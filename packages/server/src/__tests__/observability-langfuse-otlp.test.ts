@@ -17,9 +17,10 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError }))
 vi.mock('../../supabase/functions/_shared/pii-scrubber.ts', () => ({ scrubPii: (s: string) => s }))
 
 const env: Record<string, string> = {
-  LANGFUSE_SECRET_KEY: 'sk',
-  LANGFUSE_PUBLIC_KEY: 'pk',
-  LANGFUSE_BASE_URL: 'https://lf.example/',
+  // Trailing whitespace from a pasted secret must not reach the Basic header.
+  LANGFUSE_SECRET_KEY: 'sk\n',
+  LANGFUSE_PUBLIC_KEY: ' pk',
+  LANGFUSE_BASE_URL: 'https://lf.example/ ',
 }
 ;(globalThis as unknown as { Deno: unknown }).Deno = { env: { get: (k: string) => env[k] } }
 
@@ -110,5 +111,16 @@ describe('Langfuse over OTLP (v4)', () => {
     expect(reportError).toHaveBeenCalledTimes(2)
     expect(String(reportError.mock.calls[0][0])).toContain('Langfuse HTTP 410')
     expect(String(reportError.mock.calls[1][0])).toContain('1 span(s) rejected')
+  })
+
+  // Last: the 401 latch is module state. Mushi report 7ed7d41f.
+  it('stops sending after a 401 and reports it once', async () => {
+    respond = () => new Response('{"message":"Invalid credentials"}', { status: 401 })
+    await createTrace('a').end()
+    await createTrace('b').end()
+    await scoreExistingTrace('abc', 'thumbs', 1)
+    expect(calls).toHaveLength(1)
+    expect(reportError).toHaveBeenCalledTimes(1)
+    expect(String(reportError.mock.calls[0][0])).toContain('Langfuse HTTP 401')
   })
 })

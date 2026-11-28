@@ -73,16 +73,29 @@ interface Trace {
   end(): Promise<void>
 }
 
+/**
+ * Secrets pasted with a trailing newline or space produce a Basic header
+ * Langfuse rejects with 401 "Invalid credentials", so every value is trimmed;
+ * an empty base URL falls through to the next source.
+ */
 function getLangfuseConfig() {
   return {
-    secretKey: Deno.env.get('LANGFUSE_SECRET_KEY'),
-    publicKey: Deno.env.get('LANGFUSE_PUBLIC_KEY'),
+    secretKey: Deno.env.get('LANGFUSE_SECRET_KEY')?.trim(),
+    publicKey: Deno.env.get('LANGFUSE_PUBLIC_KEY')?.trim(),
     baseUrl:
-      Deno.env.get('LANGFUSE_BASE_URL') ??
-      Deno.env.get('LANGFUSE_HOST') ??
+      Deno.env.get('LANGFUSE_BASE_URL')?.trim() ||
+      Deno.env.get('LANGFUSE_HOST')?.trim() ||
       'https://cloud.langfuse.com',
   }
 }
+
+/**
+ * Set after Langfuse answers 401: the keys are wrong for this host, and every
+ * later call in this isolate would fail the same way. Tracing stops (it is
+ * best effort) and the failure is reported once, not on every model call.
+ * A key rotation redeploys the function, which starts a fresh isolate.
+ */
+let rejectedCredentials = false
 
 function isConfigured(): boolean {
   const { secretKey, publicKey } = getLangfuseConfig()
@@ -101,7 +114,7 @@ async function langfusePost(
   checkBody?: (parsed: unknown) => void,
 ): Promise<void> {
   const { secretKey, publicKey, baseUrl } = getLangfuseConfig()
-  if (!secretKey || !publicKey) return
+  if (!secretKey || !publicKey || rejectedCredentials) return
 
   const auth = btoa(`${publicKey}:${secretKey}`)
   const doPost = () =>
@@ -128,6 +141,7 @@ async function langfusePost(
   }
 
   if (!res.ok) {
+    if (res.status === 401) rejectedCredentials = true
     const detail = await res.text().then((t) => t.slice(0, 300)).catch(() => '')
     throw new Error(`Langfuse HTTP ${res.status}: ${detail}`)
   }
