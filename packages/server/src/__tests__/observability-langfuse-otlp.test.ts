@@ -111,4 +111,25 @@ describe('Langfuse over OTLP (v4)', () => {
     expect(String(reportError.mock.calls[0][0])).toContain('Langfuse HTTP 410')
     expect(String(reportError.mock.calls[1][0])).toContain('1 span(s) rejected')
   })
+
+  // Report 2dbf1261: compose passes an unset LANGFUSE_BASE_URL as '' and the
+  // host lives in LANGFUSE_HOST; `??` kept the '' and sent US-region keys to
+  // the default EU host, which answered 401 "Invalid credentials".
+  it('uses LANGFUSE_HOST when LANGFUSE_BASE_URL is empty', async () => {
+    const saved = { ...env }
+    env.LANGFUSE_BASE_URL = ''
+    env.LANGFUSE_HOST = 'https://us.cloud.langfuse.com'
+    try {
+      await createTrace('classify-report').end()
+      await scoreExistingTrace('abc', 'thumbs', 1)
+    } finally {
+      for (const k of Object.keys(env)) delete env[k]
+      Object.assign(env, saved)
+    }
+    expect(calls.map((c) => c.url)).toEqual([
+      'https://us.cloud.langfuse.com/api/public/otel/v1/traces',
+      'https://us.cloud.langfuse.com/api/public/scores',
+    ])
+    expect(reportError).not.toHaveBeenCalled()
+  })
 })
