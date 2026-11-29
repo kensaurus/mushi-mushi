@@ -22,6 +22,7 @@
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
+import { readProjectOrganizationId } from '../../_shared/project-org.ts'
 import { log } from '../../_shared/logger.ts'
 import { runnerIngestSchema } from '../../_shared/schemas.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
@@ -79,9 +80,8 @@ async function ingestRunner(c: Context, deps: RunnerIngestDeps): Promise<Respons
   }
   const body = parsed.data
 
-  const { data: project, error: projectErr } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { organizationId, error: projectErr } = await readProjectOrganizationId(db, projectId)
   if (projectErr) return jsonError(c, 'DB_ERROR', 'Could not read the project.', 500)
-  const organizationId = (project as { organization_id: string | null } | null)?.organization_id ?? null
   if (!organizationId) return jsonError(c, 'NO_ORGANIZATION', 'This project belongs to no organization, so runner data has nowhere to go.', 409)
 
   const now = deps.now()

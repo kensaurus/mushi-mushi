@@ -340,7 +340,9 @@ type ProjectAccess = { allowed: boolean; role: 'owner' | 'admin' | 'member' | 'v
  *
  * The check read projects + organization_members (and sometimes
  * project_members) on every console and worker request: about 12.6k of each
- * a day on 2026-11-28. Security cost, on purpose: removing a member or
+ * a day on 2026-11-28; since 2026-11-29 a miss is one `project_access_role`
+ * RPC. The TTL stays 30 s: an in-memory invalidation on revoke would reach
+ * only the worker that handled it. Security cost, on purpose: removing a member or
  * lowering a role reaches a worker that already answered "allowed" within
  * 30 s (a worker lives at most 400 s). A refusal is not kept, so a new
  * member gets in at once.
@@ -348,7 +350,33 @@ type ProjectAccess = { allowed: boolean; role: 'owner' | 'admin' | 'member' | 'v
 const PROJECT_ACCESS_CACHE_MS = 30_000;
 const projectAccessCache = createTtlCache<ProjectAccess>(PROJECT_ACCESS_CACHE_MS, 2_000);
 
+/** PostgREST's "no such function" (migration 20261128235055 not applied yet). */
+function isMissingFunction(error: { code?: string | null } | null): boolean {
+  return error?.code === 'PGRST202' || error?.code === '42883';
+}
+
+/**
+ * One RPC (`project_access_role`, migration 20261128235055) answers in the
+ * same owner → org member → project member order as the three reads it
+ * replaced, so a check costs one PostgREST call instead of two or three
+ * (BL-257). The table reads stay as the fallback for a database without it.
+ */
 async function readProjectAccess(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  projectId: string,
+): Promise<ProjectAccess> {
+  if (typeof db.rpc !== 'function') return readProjectAccessByTable(db, userId, projectId);
+  const { data, error } = await db.rpc('project_access_role', { p_user_id: userId, p_project_id: projectId });
+  if (error) {
+    if (isMissingFunction(error)) return readProjectAccessByTable(db, userId, projectId);
+    throw new ProjectAccessReadError('project_access_role', error);
+  }
+  const role = typeof data === 'string' && data ? (data as NonNullable<ProjectAccess['role']>) : null;
+  return role ? { allowed: true, role } : { allowed: false, role: null };
+}
+
+async function readProjectAccessByTable(
   db: ReturnType<typeof getServiceClient>,
   userId: string,
   projectId: string,

@@ -212,6 +212,7 @@ describe('useNavCounts', () => {
     // Background workers write fix_events every few seconds; each nav-meta
     // read costs the server seconds (2026-10-23: 14 reads in 2 minutes).
     api.apiFetch.mockResolvedValue({ ok: true, data: navMeta() })
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     await renderReaders(['layout'], ['fixes'])
     expect(api.apiFetch).toHaveBeenCalledTimes(1)
     vi.useFakeTimers()
@@ -236,6 +237,36 @@ describe('useNavCounts', () => {
       expect(String(api.apiFetch.mock.calls.at(-1)![0])).toContain('fresh=1')
     } finally {
       vi.useRealTimers()
+      focus.mockRestore()
+    }
+  })
+
+  it('an unfocused window re-reads at most once per 5 min and catches up on focus', async () => {
+    // A console left open on a second screen re-read nav-meta all night
+    // (2026-11-28: 207 reads in 6 h, each ~95 database calls).
+    api.apiFetch.mockResolvedValue({ ok: true, data: navMeta() })
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    await renderReaders(['layout'], ['fixes'])
+    vi.useFakeTimers()
+    try {
+      await act(async () => realtime.onChange!())
+      const afterFirst = api.apiFetch.mock.calls.length
+      focus.mockReturnValue(false)
+      await act(async () => {
+        realtime.onChange!()
+        vi.advanceTimersByTime(60_000)
+      })
+      // 60 s: past the focused 45 s window, still inside the unfocused one.
+      expect(api.apiFetch).toHaveBeenCalledTimes(afterFirst)
+      focus.mockReturnValue(true)
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(api.apiFetch).toHaveBeenCalledTimes(afterFirst + 1)
+      expect(String(api.apiFetch.mock.calls.at(-1)![0])).toContain('fresh=1')
+    } finally {
+      vi.useRealTimers()
+      focus.mockRestore()
     }
   })
 

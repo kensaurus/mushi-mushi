@@ -1,5 +1,6 @@
 // ============================================================
-// integration-health-probe — every 15 minutes (pg_cron)
+// integration-health-probe — hourly (pg_cron calls it every 15 minutes;
+// only the first run of each hour probes, see isProbeSlot)
 //
 // Sweeps every project that has at least one configured integration
 // and writes one `integration_health_history` row per (project, kind)
@@ -158,9 +159,39 @@ function routingTypeToKind(type: string): IntegrationKind | null {
 // Handler
 // ──────────────────────────────────────────────────────────────────────────
 
+/**
+ * pg_cron calls this every 15 minutes (4-49/15), but only the run in the
+ * first quarter of each hour probes (BL-256). Each probe decrypts every
+ * integration's Vault secret to test it against the provider (~46
+ * `vault_get_secret` calls a run, ~4.4k a day on 2026-11-28). Nothing that
+ * reads the results needs 15 minutes: Setup gaps treat a reading as stale
+ * after a day, the radar and the BYOK checks run once a day, and the console
+ * "Test" button probes on demand (_shared/integration-probes.ts). A body of
+ * `{"force":true}` probes in any slot.
+ */
+export function isProbeSlot(now: Date): boolean {
+  return now.getUTCMinutes() < 15
+}
+
+async function forced(req: Request): Promise<boolean> {
+  try {
+    const body = (await req.clone().json()) as { force?: unknown } | null
+    return body?.force === true
+  } catch {
+    return false
+  }
+}
+
 async function handler(req: Request): Promise<Response> {
   const authResult = requireServiceRoleAuth(req)
   if (authResult) return authResult
+
+  if (!isProbeSlot(new Date()) && !(await forced(req))) {
+    return new Response(JSON.stringify({ ok: true, data: { skipped: 'off_slot' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
 
   const db = getServiceClient()
   const cron = await startCronRun(db, 'integration-health-probe', 'cron')

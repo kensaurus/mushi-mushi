@@ -24,6 +24,7 @@
  */
 import type { getServiceClient } from './db.ts'
 import { getPlan, type PricingPlan } from './plans.ts'
+import { readProjectOrganizationId } from './project-org.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -185,9 +186,9 @@ export async function resolveProjectBilling(
 
 /** The organization of a project, or null. Throws on a read error. */
 export async function organizationIdForProject(db: Db, projectId: string): Promise<string | null> {
-  const { data, error } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { organizationId, error } = await readProjectOrganizationId(db, projectId)
   if (error) throw new Error(`projects read failed: ${error.message}`)
-  return ((data as { organization_id?: string | null } | null)?.organization_id) ?? null
+  return organizationId
 }
 
 /**

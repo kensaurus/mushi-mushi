@@ -147,10 +147,14 @@ const handler = async (req: Request): Promise<Response> => {
         if (customerId) customerByProject.set(pid, customerId)
       }
 
+      // One line per meter, not one warn per project-day every hour (~2.6k
+      // lines a day on 2026-11-28): an app on a team with no Stripe customer
+      // is the normal free-plan state, not a fault.
+      const noCustomer = new Set<string>()
       for (const row of rows) {
         const customerId = customerByProject.get(row.project_id)
         if (!customerId) {
-          ulog.warn('skipped_no_customer', { project_id: row.project_id, event: me.internal })
+          noCustomer.add(row.project_id)
           continue
         }
 
@@ -210,6 +214,7 @@ const handler = async (req: Request): Promise<Response> => {
           })
         }
       }
+      if (noCustomer.size > 0) ulog.info('skipped_no_customer', { projects: noCustomer.size, event: me.internal })
     }
 
     await cron.finish({
