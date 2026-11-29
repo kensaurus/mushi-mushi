@@ -26,6 +26,7 @@ import type { PlatformSettings } from './integration-probes.ts'
 import { log as rootLog } from './logger.ts'
 import { isOperatorProject } from './operator-gate.ts'
 import { projectOrgRow } from './project-org.ts'
+import { LANGFUSE_HOST_ENV_VARS } from './langfuse-host.ts'
 
 // Deno global — edge-function runtime only.
 declare const Deno: { env: { get(name: string): string | undefined } }
@@ -58,9 +59,12 @@ export interface EffectivePlatformSettings {
 // Env-variable fallbacks (mirrors integration-probes.ts runtime checks)
 // ──────────────────────────────────────────────────────────────────────────
 
-/** Env vars that back specific platform fields when nothing is configured in DB. */
-const FIELD_ENV_VAR: Partial<Record<PlatformField, string>> = {
-  langfuse_host: 'LANGFUSE_BASE_URL',
+/**
+ * Env vars that back specific platform fields when nothing is configured in DB;
+ * any one set counts (the Langfuse host: the tracer's own order, langfuse-host.ts).
+ */
+const FIELD_ENV_VAR: Partial<Record<PlatformField, string | readonly string[]>> = {
+  langfuse_host: LANGFUSE_HOST_ENV_VARS,
   langfuse_public_key_ref: 'LANGFUSE_PUBLIC_KEY',
   langfuse_secret_key_ref: 'LANGFUSE_SECRET_KEY',
   github_installation_token_ref: 'GITHUB_TOKEN',
@@ -257,7 +261,7 @@ export async function resolveEffectivePlatformSettings(
 
     const envVar = FIELD_ENV_VAR[field]
     if (envVar) {
-      const envVal = Deno.env.get(envVar)
+      const envVal = (typeof envVar === 'string' ? [envVar] : envVar).map((n) => Deno.env.get(n)).find((v) => !!v)
       if (envVal && (await envAllowed(field))) {
         // For env-backed fields, store a sentinel so callers (probes) that
         // already do Deno.env.get() directly still work without double-reading.
