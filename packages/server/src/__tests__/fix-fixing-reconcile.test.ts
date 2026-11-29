@@ -288,8 +288,8 @@ describe('ci-sync sweep queue', () => {
   const src = readFileSync(resolve(__dirname, '../../supabase/functions/ci-sync/index.ts'), 'utf8')
 
   it('is one round-robin queue on updated_at, stamped on every visit', () => {
-    expect(src.match(/\.or\('pr_state\.is\.null,pr_state\.in\.\(open,draft\)'\)/g)?.length).toBe(1)
-    expect(src).toMatch(/\.lt\('updated_at', cutoff\)\s*\.order\('updated_at', \{ ascending: true \}\)/)
+    expect(src.match(/or\(pr_state\.is\.null,pr_state\.in\.\(open,draft\)\)/g)?.length).toBe(1)
+    expect(src).toMatch(/\.or\(sweepDueFilter\(nowMs\)\)\s*\.lt\('updated_at', cutoff\)\s*\.order\('updated_at', \{ ascending: true \}\)/)
     // Every visit moves the row back: the check-run write stamps updated_at
     // through trg_fix_attempts_updated_at, and a visit that wrote nothing is
     // stamped explicitly (one PATCH per visit, not two).

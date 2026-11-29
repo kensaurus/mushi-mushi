@@ -81,7 +81,11 @@ class FakeApp {
   }
 }
 
-function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, roles: Record<string, string | null> = { [P1]: 'member', [P2]: 'member' }) {
+function setup(
+  seed: Record<string, Array<Record<string, unknown>>> = {},
+  roles: Record<string, string | null> = { [P1]: 'member', [P2]: 'member' },
+  opts: { rate?: { calls: string[]; allowed: boolean }; now?: () => Date } = {},
+) {
   const db: FakeDb = makeFakeDb(
     {
       projects: [{ id: P1, name: 'glot.it' }, { id: P2, name: 'yen-yen' }],
@@ -103,9 +107,12 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, roles:
       return { allowed: role !== null, role: role as never }
     },
     projectIds: async () => Object.keys(roles).filter((p) => roles[p]),
-    claimRateLimit: async () => ({ allowed: true }),
+    claimRateLimit: async (_db, key) => {
+      opts.rate?.calls.push(key)
+      return { allowed: opts.rate?.allowed ?? true }
+    },
     logAudit: (async () => {}) as never,
-    now: () => NOW,
+    now: opts.now ?? (() => NOW),
   })
   return { db, app, inserted }
 }
@@ -178,6 +185,24 @@ describe('POST /v1/worker/heartbeat', () => {
     })
     expect(again.body.data.lanes[0].config.model).toBe('grok-4.7-xhigh-fast')
     expect(s.db.table('work_lanes').filter((l) => l.name === 'glot')).toHaveLength(1)
+  })
+
+  it('an on-time beat of a known host skips the rate-limit claim; a fast repeat and a new host claim it (BL-257)', async () => {
+    const rate = { calls: [] as string[], allowed: true }
+    let at = NOW
+    const s = setup({}, undefined, { rate, now: () => at })
+    const beat = () => s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([]) })
+    expect((await beat()).status).toBe(200)
+    expect(rate.calls).toEqual([`work:${KEY}:heartbeat`]) // a new host always claims
+    at = new Date(NOW.getTime() + 60_000)
+    expect((await beat()).status).toBe(200)
+    expect(rate.calls).toHaveLength(1) // a minute later: the guarded update wins, no claim
+    expect(s.db.table('work_hosts')[0]!.last_heartbeat_at).toBe(at.toISOString())
+    at = new Date(NOW.getTime() + 65_000)
+    rate.allowed = false
+    const fast = await beat()
+    expect(rate.calls).toHaveLength(2) // 5 s later: counted, and refused over the limit
+    expect(fast.status).toBe(429)
   })
 
   it('stops a revoked host', async () => {

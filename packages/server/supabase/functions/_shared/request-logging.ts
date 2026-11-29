@@ -4,7 +4,8 @@
  *
  * OVERVIEW:
  * - Propagates or mints X-Request-Id for every request
- * - Logs start (debug) and completion (info/warn/error by status)
+ * - Logs start (debug) and completion (debug for 2xx/3xx, info when slow,
+ *   warn/error by status)
  * - Attaches trace-id fragment when W3C traceparent is present
  * - Suppresses OPTIONS noise; health checks stay at debug
  * - Keeps 5xx access logs out of Sentry; route exceptions report separately
@@ -23,6 +24,15 @@ import { parseTraceparent } from './trace.ts';
 const accessLog = log.child('http:access');
 
 const QUIET_PATHS = new Set(['/health', '/api/health']);
+
+/**
+ * A successful request logs at info only when it took this long. Every 2xx
+ * logged `request.done` at info: ~25k lines and ~19 MB a day on 2026-11-28,
+ * nearly all of mushi's function_logs (Supabase log ingest is billed from
+ * early 2027). 4xx and 5xx still log at warn and error; MUSHI_LOG_LEVEL=debug
+ * brings the rest back.
+ */
+const SLOW_REQUEST_MS = 3_000;
 
 function normalizePath(pathname: string): string {
   return pathname.replace(/^\/api(?=\/|$)/, '') || '/';
@@ -95,8 +105,10 @@ export function requestLoggingMiddleware() {
       reqLog.error('request.done', { ...doneMeta, sentry: false });
     } else if (status >= 400) {
       reqLog.warn('request.done', doneMeta);
-    } else {
+    } else if (durationMs >= SLOW_REQUEST_MS) {
       reqLog.info('request.done', doneMeta);
+    } else {
+      reqLog.debug('request.done', doneMeta);
     }
   };
 }

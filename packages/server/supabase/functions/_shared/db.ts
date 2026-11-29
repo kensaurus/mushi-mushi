@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { fanoutCoalescingFetch } from './request-memo.ts'
 
 let serviceClient: SupabaseClient | null = null
 
@@ -10,6 +11,9 @@ export function getServiceClient(): SupabaseClient {
 
   serviceClient = createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
+    // Identical reads inside one nav-meta fan-out share one request
+    // (request-memo.ts); everywhere else this is plain fetch.
+    global: { fetch: fanoutCoalescingFetch() },
   })
 
   return serviceClient
