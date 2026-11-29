@@ -17,7 +17,7 @@ import { removePlatformKeys, type PlatformKeyStore } from '../../_shared/platfor
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
 import { vaultRoutingSecrets } from '../../_shared/routing-secrets.ts';
-import { resolveEffectivePlatformSettings } from '../../_shared/integration-settings.ts';
+import { orgFieldsOf, resolveEffectivePlatformSettings } from '../../_shared/integration-settings.ts';
 import { classifyPlatformConnection } from '../../_shared/setup-signals.ts';
 import { integrationSecretHint, isIntegrationSecretPlaceholder } from '../../_shared/settings-secrets.ts';
 import { getMushiClaudeFixWorkflowYaml, MUSHI_CLAUDE_GITHUB_SECRETS } from '../../_shared/mushi-claude-workflow.ts';
@@ -782,7 +782,10 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     if (!orgResult.ok) return orgResult.response;
     const { organizationId } = orgResult;
 
-    const fields = PLATFORM_KIND_FIELDS[kind] ?? [];
+    // Only the card's fields the org table has: the Sentry card's Seer and
+    // auto-import switches and Linear's webhook secret are per app, and naming
+    // them here failed the whole org read with 400.
+    const fields = orgFieldsOf(PLATFORM_KIND_FIELDS[kind] ?? []);
     const { data: orgRow } = await db
       .from('organization_integration_settings')
       .select(fields.join(', '))
@@ -829,7 +832,9 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const invalid = validatePlatformBody(body);
     if (invalid) return c.json({ ok: false, error: invalid }, 400);
 
-    const allowed = PLATFORM_KIND_FIELDS[kind];
+    const kindFields = PLATFORM_KIND_FIELDS[kind];
+    // Per-app fields (no org column) are not org defaults: writing one failed the upsert.
+    const allowed = kindFields ? orgFieldsOf(kindFields) : undefined;
     // anthropic / openai are probe kinds (BYOK lives in Settings → API keys),
     // not cards with fields here; iterating `undefined` below used to 500.
     if (!allowed) {

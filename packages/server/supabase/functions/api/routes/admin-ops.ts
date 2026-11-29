@@ -40,6 +40,7 @@ import { resolveProjectRetention } from '../../_shared/retention-policy.ts';
 import { antiGamingListScope, requestedOwnedProject } from '../../_shared/anti-gaming-scope.ts';
 import { canManageDataGovernance, manageableProjectIds } from '../../_shared/data-governance-role.ts';
 import { readReporterUpdateFunnel, type FunnelNotificationRow, type ReporterUpdateFunnel } from '../../_shared/reporter-update-funnel.ts';
+import { projectOrgRow } from '../../_shared/project-org.ts';
 
 const SUPPORT_CATEGORIES = ['billing', 'bug', 'feature', 'other'] as const;
 type SupportCategory = (typeof SUPPORT_CATEGORIES)[number];
@@ -1828,11 +1829,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     // 400 with `resource_missing`. Surface a friendly note instead so the
     // BillingPage can render an "Invoices not applicable on a comp account"
     // empty state without a red error banner.
-    const { data: project } = await db
-      .from('projects')
-      .select('organization_id')
-      .eq('id', projectId)
-      .maybeSingle();
+    const { data: project } = await projectOrgRow(db, projectId);
     if (project?.organization_id) {
       const { data: org } = await db
         .from('organizations')

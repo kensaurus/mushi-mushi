@@ -36,12 +36,17 @@ export interface ProjectIntegrationRow {
   slack_bot_token_ref?: string | null
 }
 
+/**
+ * The org defaults the checklist reads. organization_integration_settings has
+ * no Slack column (Slack is per project): selecting `slack_bot_token_ref` from
+ * it failed every read with 400 (~50-86 an hour until 2026-11-29), and the
+ * GitHub and Sentry org defaults were silently lost with it.
+ */
 export interface OrgIntegrationRow {
   github_repo_url?: string | null
   github_installation_token_ref?: string | null
   sentry_org_slug?: string | null
   sentry_auth_token_ref?: string | null
-  slack_bot_token_ref?: string | null
 }
 
 export interface IntegrationSignalInput {
@@ -100,7 +105,6 @@ export function deriveIntegrationSignals(i: IntegrationSignalInput): Integration
   // Slack: something must be able to post. Mirrors test-slack's resolution.
   const hasBot =
     present(s.slack_bot_token_ref) ||
-    present(o.slack_bot_token_ref) ||
     (i.env.slackBotToken && i.operatorProject)
   // The project must have chosen a channel: the operator's env default
   // channel is not this project's choice, and the Slack card would still
@@ -160,7 +164,7 @@ export async function loadIntegrationSignals(
     ? await Promise.all([
         db
           .from('organization_integration_settings')
-          .select('organization_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, slack_bot_token_ref')
+          .select('organization_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref')
           .in('organization_id', orgIds),
         // An organization's shared Anthropic key counts for each of its apps (ADR 0023).
         db

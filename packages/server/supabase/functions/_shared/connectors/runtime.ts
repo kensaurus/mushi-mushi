@@ -22,6 +22,7 @@ import { catalogPathOf } from '../monetization/catalog.ts'
 import { getConnector, LEGACY_BACKED } from './index.ts'
 import { validateSnapshot } from './schema.ts'
 import { ConnectorError, type ConnectorBinding, type ConnectorContext, type ConnectorKind, type ConnectorSnapshot, type ConnectorStatus, type DriftFinding, type ProbeFailure, type RecipeConnector } from './types.ts'
+import { projectOrgRow } from '../project-org.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -62,7 +63,7 @@ function baseCtx(db: Db, deps: RuntimeDeps, organizationId: string, projectId: s
 
 /** Every connector that serves a project: legacy-backed kinds plus bound connector_instances. */
 export async function loadConnectorEntries(db: Db, projectId: string, deps: RuntimeDeps, manifest: unknown): Promise<ConnectorEntry[]> {
-  const { data: project } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { data: project } = await projectOrgRow(db, projectId)
   const organizationId = (project as { organization_id?: string } | null)?.organization_id
   if (!organizationId) return []
   const base = baseCtx(db, deps, organizationId, projectId)

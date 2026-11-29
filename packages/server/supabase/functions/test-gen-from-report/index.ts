@@ -23,6 +23,7 @@ import { logAudit } from '../_shared/audit.ts'
 import { createTrace } from '../_shared/observability.ts'
 import { tagLangfuseTrace } from '../_shared/sentry.ts'
 import { platformGithubTokenFor } from '../_shared/github.ts'
+import { projectOrgRow } from '../_shared/project-org.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -153,7 +154,7 @@ async function resolveGithubToken(
   }
 
   // Org-level default.
-  const { data: projectRow } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { data: projectRow } = await projectOrgRow(db, projectId)
   const orgId = (projectRow as { organization_id: string | null } | null)?.organization_id ?? null
   if (orgId) {
     const { data: orgRow } = await db

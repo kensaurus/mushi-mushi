@@ -20,6 +20,7 @@ import { providerForModel, setLlmPriceSource } from '../../_shared/llm-cost.ts'
 import { overrideRow, parsePriceOverride, writePriceOverride } from '../../_shared/price-override.ts'
 import { requireSuperAdmin } from '../../_shared/super-admin.ts'
 import type { Variables } from '../types.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 function db() { return getServiceClient() }
 
@@ -735,7 +736,7 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
   r.get('/reconciliation', async (c) => {
     const projectId = c.req.query('project_id')
     if (!projectId) return c.json({ ok: false, error: { code: 'ERROR', message: 'project_id required' } }, 400)
-    const { data: project, error: projErr } = await db().from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+    const { data: project, error: projErr } = await projectOrgRow(db(), projectId)
     if (projErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: projErr.message } }, 500)
     const orgId = (project as { organization_id?: string | null } | null)?.organization_id
     if (!orgId) return c.json({ ok: true, data: { providers: [], rows: [] } })

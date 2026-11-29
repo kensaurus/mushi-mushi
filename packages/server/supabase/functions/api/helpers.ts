@@ -41,6 +41,7 @@ import {
 } from '../_shared/activation.ts';
 import { reportOriginFilter } from '../_shared/report-origin.ts';
 import { emitFunnelStep, funnelStepMemo } from '../_shared/funnel-steps.ts';
+import { projectOrgRow } from '../_shared/project-org.ts';
 
 // Company funnel: projects whose first_report_received check already ran in
 // this isolate. Bounds the lookups to once per project per isolate; the
@@ -845,11 +846,7 @@ export async function ingestReport(
       // Unsigned fallback: use identity from the report payload's metadata.
       const reporterUserId = reporterIdentity.id ? reporterIdentity : undefined;
       if (!reporterUserId?.id) return;
-      const { data: proj } = await db
-        .from('projects')
-        .select('organization_id')
-        .eq('id', projectId)
-        .single();
+      const { data: proj } = await projectOrgRow(db, projectId);
       const organizationId = proj?.organization_id;
       if (!organizationId) return;
       const endUser = await resolveEndUser(db, {

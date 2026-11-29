@@ -109,6 +109,7 @@ import { matchFramePathsToTree } from '../_shared/sentry-frames.ts';
 import { canonicalPrUrl } from '../_shared/pr-substance.ts';
 import { enqueueFixReview } from '../_shared/fix-review-db.ts';
 import { featureRequestDispatchBlock } from '../_shared/report-category.ts';
+import { projectOrgRow } from '../_shared/project-org.ts';
 
 function ragSkipReasonMessage(reason: RagSkipReason | 'ok', detail: string | undefined): string {
   switch (reason) {
@@ -2818,11 +2819,7 @@ async function resolveGithubToken(
   }
 
   // Step 2: org-level default.
-  const { data: projectRow } = await db
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .maybeSingle();
+  const { data: projectRow } = await projectOrgRow(db, projectId);
   const orgId = (projectRow as { organization_id: string | null } | null)?.organization_id ?? null;
   if (orgId) {
     const { data: orgRow } = await db

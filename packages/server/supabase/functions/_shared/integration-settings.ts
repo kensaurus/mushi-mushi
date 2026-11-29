@@ -25,6 +25,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PlatformSettings } from './integration-probes.ts'
 import { log as rootLog } from './logger.ts'
 import { isOperatorProject } from './operator-gate.ts'
+import { projectOrgRow } from './project-org.ts'
 
 // Deno global — edge-function runtime only.
 declare const Deno: { env: { get(name: string): string | undefined } }
@@ -81,6 +82,48 @@ const OPERATOR_ONLY_ENV_FIELDS: ReadonlySet<PlatformField> = new Set<PlatformFie
   'langfuse_public_key_ref',
   'langfuse_secret_key_ref',
 ])
+
+/**
+ * Every column of organization_integration_settings (migrations
+ * 20260619030730 and 20260718000001). A select naming anything else fails the
+ * whole read with 400; src/__tests__/org-integration-settings-columns.test.ts
+ * holds this list to the migrations and every literal select to this list.
+ */
+export const ORG_INTEGRATION_SETTINGS_COLUMNS: ReadonlySet<string> = new Set([
+  'organization_id',
+  'sentry_org_slug',
+  'sentry_project_slug',
+  'sentry_auth_token_ref',
+  'sentry_dsn',
+  'sentry_webhook_secret',
+  'langfuse_host',
+  'langfuse_public_key_ref',
+  'langfuse_secret_key_ref',
+  'github_repo_url',
+  'github_default_branch',
+  'github_installation_token_ref',
+  'github_webhook_secret',
+  'github_deploy_key',
+  'cursor_api_key_ref',
+  'cursor_default_model',
+  'cursor_auto_create_pr',
+  'cursor_max_iterations',
+  'claude_api_key_ref',
+  'claude_default_model',
+  'claude_workflow_event',
+  'claude_default_branch',
+  'updated_at',
+  'linear_api_key_ref',
+  'linear_access_token_ref',
+  'linear_refresh_token_ref',
+  'linear_workspace_name',
+  'linear_team_id',
+])
+
+/** The fields of one card that an organization can hold a default for. */
+export function orgFieldsOf(fields: readonly string[]): string[] {
+  return fields.filter((f) => ORG_INTEGRATION_SETTINGS_COLUMNS.has(f))
+}
 
 /**
  * Fields present in organization_integration_settings (mirrors the migration
@@ -153,11 +196,7 @@ export async function resolveEffectivePlatformSettings(
       .eq('project_id', projectId)
       .maybeSingle(),
     // Find the org this project belongs to (needed for org fallback).
-    db
-      .from('projects')
-      .select('organization_id')
-      .eq('id', projectId)
-      .maybeSingle(),
+    projectOrgRow(db, projectId),
   ])
 
   if (projectResult.error) {
