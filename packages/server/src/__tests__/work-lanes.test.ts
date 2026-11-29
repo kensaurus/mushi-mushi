@@ -324,4 +324,40 @@ describe('laneWriteNeeded (2026-10-31: every heartbeat rewrote ~20 lanes)', () =
     expect(laneWriteNeeded(prev, { status: { ...busy, inflight: [], state: 'idle' }, repo: 'a/b' }, NOW)).toBe(true)
     expect(laneWriteNeeded({ ...prev, last_seen_at: at(INFLIGHT_LANE_REFRESH_MS) }, next([run]), NOW)).toBe(true)
   })
+  // 2026-11-29 06:00 UTC: 313 PATCHes an hour with no run in flight, because a
+  // working lane's agentMin and a waiting lane's idle poll count tick each beat.
+  it('does not rewrite a lane whose only change is its agentMin / idle counters inside INFLIGHT_LANE_REFRESH_MS', () => {
+    const working = { ...idle, state: 'working', agentMin: 73, idle: 0 }
+    const waiting = { ...idle, state: 'slot-wait', agentMin: 150, idle: 2 }
+    const fresh = at(INFLIGHT_LANE_REFRESH_MS - 1_000)
+    expect(laneWriteNeeded({ status: working, repo: 'a/b', last_seen_at: fresh }, { status: { ...working, agentMin: 76, stateSec: 300 }, repo: 'a/b' }, NOW)).toBe(false)
+    expect(laneWriteNeeded({ status: waiting, repo: 'a/b', last_seen_at: fresh }, { status: { ...waiting, idle: 5 }, repo: 'a/b' }, NOW)).toBe(false)
+  })
+  it('refreshes moved counters on the 3-min floor, unmoved ones on the 5-min floor, and any real change at once', () => {
+    const working = { ...idle, state: 'working', agentMin: 73, idle: 0 }
+    const moved = { status: { ...working, agentMin: 76 }, repo: 'a/b' }
+    expect(laneWriteNeeded({ status: working, repo: 'a/b', last_seen_at: at(INFLIGHT_LANE_REFRESH_MS) }, moved, NOW)).toBe(true)
+    expect(laneWriteNeeded({ status: working, repo: 'a/b', last_seen_at: at(INFLIGHT_LANE_REFRESH_MS) }, { status: working, repo: 'a/b' }, NOW)).toBe(false)
+    expect(laneWriteNeeded({ status: working, repo: 'a/b', last_seen_at: at(IDLE_LANE_REFRESH_MS) }, { status: working, repo: 'a/b' }, NOW)).toBe(true)
+    expect(laneWriteNeeded({ status: working, repo: 'a/b', last_seen_at: at(60_000) }, { status: { ...working, agentMin: 76, prs: 2 }, repo: 'a/b' }, NOW)).toBe(true)
+  })
+  it('keeps a busy lane with an unchanged stage and log unwritten for 3 minutes of beats, even as its counters tick', () => {
+    const start = { ...busy, agentMin: 10 }
+    let prev = { status: start as Record<string, unknown>, repo: 'a/b', last_seen_at: NOW.toISOString() }
+    const beat = (i: number) => ({
+      status: { ...start, agentMin: 10 + i, stateSec: 120 + 60 * i, inflight: [{ ...run, ageSec: 30 + 60 * i, stageSec: 10 + 60 * i }] },
+      repo: 'a/b',
+    })
+    const writes: number[] = []
+    for (let i = 1; i <= 6; i++) {
+      const t = new Date(NOW.getTime() + i * 60_000)
+      const next = beat(i)
+      if (laneWriteNeeded(prev, next, t)) {
+        writes.push(i)
+        prev = { status: next.status, repo: 'a/b', last_seen_at: t.toISOString() }
+      }
+    }
+    // Six one-minute beats: written at the 3-min floor and again 3 min later.
+    expect(writes).toEqual([3, 6])
+  })
 })
