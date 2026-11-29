@@ -40,6 +40,9 @@ vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => 
     const m = url?.match(/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?\/?$/)
     return m ? { owner: m[1], repo: m[2] } : null
   },
+  // The real loader's read, on this suite's fake db (github.ts caches it per worker).
+  projectReposWithInstallation: async (db: { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => Promise<{ data: unknown[] | null }> } } }, projectId: string) =>
+    (await db.from('project_repos').select('repo_url, is_primary, github_app_installation_id').eq('project_id', projectId)).data ?? [],
   resolveProjectGithubToken: async (_db: unknown, _p: string, installationId: number | null = null, opts: unknown = {}) => {
     state.resolveCalls.push({ installationId, opts })
     return state.tokens.get(installationId) ?? null

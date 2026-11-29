@@ -214,8 +214,14 @@ function getServiceClient(): SupabaseClient {
 /**
  * Factory that creates per-request middleware helpers for a given webhook source.
  */
-export function createWebhookMiddleware(source: WebhookSource) {
-  const db = getServiceClient()
+export function createWebhookMiddleware(source: WebhookSource, deps: { db?: SupabaseClient } = {}) {
+  const db = deps.db ?? getServiceClient()
+  /**
+   * The replay answer `webhook_audit_open` gave with the row it opened, by row
+   * id. checkReplay uses it for that row and delivery id instead of a second
+   * count query (2026-11-29: insert + count + patch was three calls a delivery).
+   */
+  const replayKnown = new Map<string, { deliveryId: string | null; replayed: boolean }>()
 
   /**
    * Create an audit log row for this request. Returns a handle to finalize
@@ -237,27 +243,57 @@ export function createWebhookMiddleware(source: WebhookSource) {
     let data: { id: string } | null = null
     let error: { message?: string; code?: string | null } | null = null
     let status = 0
+    let opened = false
     try {
-      const inserted = await db
-        .from('webhook_audit_log')
-        .insert({
-          webhook_source: source,
-          delivery_id: deliveryId ?? null,
-          body_hash: bodyHash,
-          outcome: 'pending',
-          source_ip: sourceIp,
-          http_method: c.req.method,
-          http_path: new URL(c.req.url).pathname,
+      // One call: insert the pending row and read the replay answer.
+      const rpc = await db
+        .rpc('webhook_audit_open', {
+          p_source: source,
+          p_delivery_id: deliveryId ?? null,
+          p_body_hash: bodyHash,
+          p_source_ip: sourceIp,
+          p_http_method: c.req.method,
+          p_http_path: new URL(c.req.url).pathname,
         })
-        .select('id')
         .single()
-      data = inserted.data
-      error = inserted.error
-      status = inserted.status
+      const row = rpc.data as { id?: string; delivery_replayed?: boolean } | null
+      if (!rpc.error && row?.id) {
+        data = { id: row.id }
+        replayKnown.set(row.id, { deliveryId: deliveryId ?? null, replayed: row.delivery_replayed === true })
+        opened = true
+      } else if (rpc.error && rpc.error.code !== 'PGRST202') {
+        error = rpc.error
+        status = rpc.status
+        opened = true // a real failure: do not insert a second row
+      }
     } catch (err) {
-      // A thrown client/gateway error is the same class of failure as a
-      // returned PostgREST error: the audit row is best-effort.
       error = { message: err instanceof Error ? err.message : String(err), code: null }
+      opened = true
+    }
+    // Before migration 20261129050017 the function does not exist (PGRST202).
+    if (!opened) {
+      try {
+        const inserted = await db
+          .from('webhook_audit_log')
+          .insert({
+            webhook_source: source,
+            delivery_id: deliveryId ?? null,
+            body_hash: bodyHash,
+            outcome: 'pending',
+            source_ip: sourceIp,
+            http_method: c.req.method,
+            http_path: new URL(c.req.url).pathname,
+          })
+          .select('id')
+          .single()
+        data = inserted.data
+        error = inserted.error
+        status = inserted.status
+      } catch (err) {
+        // A thrown client/gateway error is the same class of failure as a
+        // returned PostgREST error: the audit row is best-effort.
+        error = { message: err instanceof Error ? err.message : String(err), code: null }
+      }
     }
 
     if (error || !data) {
@@ -339,6 +375,13 @@ export function createWebhookMiddleware(source: WebhookSource) {
     deliveryId?: string | null,
   ): Promise<void> {
     if (!deliveryId) return // No delivery ID = cannot detect replay
+
+    // Answered when the row was opened (webhook_audit_open), for this delivery.
+    const known = replayKnown.get(currentRowId)
+    if (known && known.deliveryId === deliveryId) {
+      if (known.replayed) throw new ReplayAttackError(`Delivery ${deliveryId} already processed`)
+      return
+    }
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 

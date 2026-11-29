@@ -140,11 +140,6 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   }
   const hb = parsed.value
 
-  const { data: existing, error: readErr } = await db.from('work_hosts').select(HOST_COLUMNS).eq('api_key_id', keyId).eq('host_id', hb.host.hostId).maybeSingle()
-  if (readErr) return err(c, 'DB_ERROR', 'Could not read this worker.', 500)
-  if ((existing as HostRow | null)?.revoked_at) {
-    return err(c, 'HOST_REVOKED', 'This worker was revoked in the console. Stop, and set it up again with `mushi worker install`.', 403)
-  }
   const hostFields = {
     owner_user_id: userId,
     hostname: hb.host.hostname,
@@ -157,35 +152,42 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     updated_at: now.toISOString(),
   }
   let host: HostRow
-  // A known host's on-time beat: the guarded update both stores it and
-  // proves it is the only beat in the gap, so it needs no counter claim.
-  let won: HostRow | null = null
-  if (existing) {
-    const gapStart = new Date(now.getTime() - UNCOUNTED_HEARTBEAT_GAP_MS).toISOString()
-    const { data, error } = await db
-      .from('work_hosts')
-      .update(hostFields)
-      .eq('id', (existing as HostRow).id)
-      .lt('last_heartbeat_at', gapStart)
-      .select(HOST_COLUMNS)
-      .maybeSingle()
-    if (error) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
-    won = (data as HostRow | null) ?? null
-  }
-  if (!won) {
-    const limited = await claimRate()
-    if (limited) return limited
-  }
+  // A known, unrevoked host's on-time beat: one guarded update stores it and
+  // proves it is the only beat in the gap, so it needs neither the host read
+  // nor a counter claim (2026-11-29: the read was ~110 GETs an hour). A
+  // revoked host never matches (`revoked_at is null`) and is refused below.
+  const gapStart = new Date(now.getTime() - UNCOUNTED_HEARTBEAT_GAP_MS).toISOString()
+  const { data: wonRow, error: wonErr } = await db
+    .from('work_hosts')
+    .update(hostFields)
+    .eq('api_key_id', keyId)
+    .eq('host_id', hb.host.hostId)
+    .is('revoked_at', null)
+    .lt('last_heartbeat_at', gapStart)
+    .select(HOST_COLUMNS)
+    .maybeSingle()
+  if (wonErr) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
+  const won = (wonRow as HostRow | null) ?? null
+
   if (won) {
     host = won
-  } else if (existing) {
-    const { data, error } = await db.from('work_hosts').update(hostFields).eq('id', (existing as HostRow).id).select(HOST_COLUMNS).single()
-    if (error || !data) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
-    host = data as HostRow
   } else {
-    const { data, error } = await db.from('work_hosts').insert({ ...hostFields, api_key_id: keyId, host_id: hb.host.hostId }).select(HOST_COLUMNS).single()
-    if (error || !data) return err(c, 'DB_ERROR', 'This worker could not be registered.', 500)
-    host = data as HostRow
+    const { data: existing, error: readErr } = await db.from('work_hosts').select(HOST_COLUMNS).eq('api_key_id', keyId).eq('host_id', hb.host.hostId).maybeSingle()
+    if (readErr) return err(c, 'DB_ERROR', 'Could not read this worker.', 500)
+    if ((existing as HostRow | null)?.revoked_at) {
+      return err(c, 'HOST_REVOKED', 'This worker was revoked in the console. Stop, and set it up again with `mushi worker install`.', 403)
+    }
+    const limited = await claimRate()
+    if (limited) return limited
+    if (existing) {
+      const { data, error } = await db.from('work_hosts').update(hostFields).eq('id', (existing as HostRow).id).select(HOST_COLUMNS).single()
+      if (error || !data) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
+      host = data as HostRow
+    } else {
+      const { data, error } = await db.from('work_hosts').insert({ ...hostFields, api_key_id: keyId, host_id: hb.host.hostId }).select(HOST_COLUMNS).single()
+      if (error || !data) return err(c, 'DB_ERROR', 'This worker could not be registered.', 500)
+      host = data as HostRow
+    }
   }
 
   const { data: laneRows, error: lanesErr } = await db.from('work_lanes').select(LANE_COLUMNS).eq('host_id', host.id)

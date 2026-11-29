@@ -12,7 +12,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PullRequestDetails } from '../_shared/github.ts'
-import { runTrainTick, type TrainDeps, type TrainQueueRow } from './train.ts'
+import { rowsToRewrite, runTrainTick, type TrainDeps, type TrainQueueRow } from './train.ts'
 
 const { test } = Deno
 
@@ -121,6 +121,24 @@ test('nothing leaves before the window; approved PRs say they wait for the next 
   assertEquals(out, 'waiting_for_window')
   assertEquals(d.calls, [])
   assertEquals(tables.fix_merge_queue[0].detail, 'Approved; waits for the next release train.')
+})
+
+test('a tick that says the same thing again writes nothing (2026-11-29: ~60 no-op PATCHes an hour)', async () => {
+  const rows = [qrow('a', 1, { detail: 'Approved; waits for the next release train.' })]
+  const { db, tables } = setup(rows, { release_trains: [{ id: 'old', repo: 'o/r', state: 'merged', created_at: '2026-10-24T04:00:00Z' }] })
+  const updates: string[] = []
+  const counting = { from: (t: string) => { const b = (db as unknown as { from: (t: string) => Record<string, unknown> }).from(t); const u = b.update as (p: Row) => unknown; b.update = (p: Row) => (updates.push(t), u(p)); return b } } as unknown as SupabaseClient
+  const out = await runTrainTick(counting, { repo: 'o/r', projectId: 'p1', token: 't', rows, settings }, deps())
+  assertEquals(out, 'waiting_for_window')
+  assertEquals(updates.filter((t) => t === 'fix_merge_queue'), [])
+  assertEquals(tables.fix_merge_queue[0].detail, 'Approved; waits for the next release train.')
+})
+
+test('rowsToRewrite keeps only rows a patch changes; an unknown row is written', () => {
+  const rows = [{ id: 'a', state: 'queued', detail: 'x' }, { id: 'b', state: 'queued', detail: 'y' }]
+  assertEquals(rowsToRewrite(rows, ['a', 'b', 'c'], { state: 'queued', detail: 'x' }), ['b', 'c'])
+  assertEquals(rowsToRewrite(rows, ['a'], { detail: null }), ['a'])
+  assertEquals(rowsToRewrite([{ id: 'a', detail: null }], ['a'], { detail: null }), [])
 })
 
 const activeTrain = (members: number[]) => ({

@@ -32,6 +32,7 @@ import {
   laneInfraBackoff,
   laneWriteNeeded,
   IDLE_LANE_REFRESH_MS,
+  INFLIGHT_LANE_REFRESH_MS,
   recentlySkipped,
   SKIPPED_COOLDOWN_MS,
   WORK_INFRA_PREFIX,
@@ -306,8 +307,21 @@ describe('laneWriteNeeded (2026-10-31: every heartbeat rewrote ~20 lanes)', () =
     expect(laneWriteNeeded(prev, { status: idle, repo: 'a/c' }, NOW)).toBe(true)
     expect(laneWriteNeeded({ ...prev, last_seen_at: at(IDLE_LANE_REFRESH_MS) }, { status: idle, repo: 'a/b' }, NOW)).toBe(true)
   })
-  it('always writes a lane with runs in flight, so the Workers tab stays live', () => {
-    const busy = { ...idle, state: 'working', inflight: [{ claimId: 'c1', stage: 'agent', ageSec: 30 }] }
-    expect(laneWriteNeeded({ status: busy, repo: 'a/b', last_seen_at: at(1_000) }, { status: busy, repo: 'a/b' }, NOW)).toBe(true)
+  // 2026-11-29: a busy lane was rewritten every beat because each run's ages
+  // tick (~220 PATCHes an hour). The console adds the time since the write.
+  const run = { runId: 'c1', kind: 'fix', reportId: 'r1', stage: 'agent', ageSec: 30, stageSec: 10, model: 'm', log: ['a'] }
+  const busy = { ...idle, state: 'working', inflight: [run] }
+  it('skips a busy lane when only the ages of its runs ticked and the row is younger than INFLIGHT_LANE_REFRESH_MS', () => {
+    const ticked = { ...busy, inflight: [{ ...run, ageSec: 90, stageSec: 70 }] }
+    expect(laneWriteNeeded({ status: busy, repo: 'a/b', last_seen_at: at(60_000) }, { status: ticked, repo: 'a/b' }, NOW)).toBe(false)
+  })
+  it('writes a busy lane when a run moved stage, logged a line, started or ended, or the row is stale', () => {
+    const prev = { status: busy, repo: 'a/b', last_seen_at: at(60_000) }
+    const next = (inflight: unknown[]) => ({ status: { ...busy, inflight }, repo: 'a/b' })
+    expect(laneWriteNeeded(prev, next([{ ...run, stage: 'commit' }]), NOW)).toBe(true)
+    expect(laneWriteNeeded(prev, next([{ ...run, log: ['a', 'b'] }]), NOW)).toBe(true)
+    expect(laneWriteNeeded(prev, next([run, { ...run, runId: 'c2' }]), NOW)).toBe(true)
+    expect(laneWriteNeeded(prev, { status: { ...busy, inflight: [], state: 'idle' }, repo: 'a/b' }, NOW)).toBe(true)
+    expect(laneWriteNeeded({ ...prev, last_seen_at: at(INFLIGHT_LANE_REFRESH_MS) }, next([run]), NOW)).toBe(true)
   })
 })

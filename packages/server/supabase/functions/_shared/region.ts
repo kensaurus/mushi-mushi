@@ -37,9 +37,15 @@ export function regionEndpoint(region: MushiRegion): string {
  * `region_routing` table; cached in-memory for 5 minutes per project to
  * avoid a DB round-trip on every report ingest.
  */
-const routingCache = new Map<string, { region: MushiRegion; expiresAt: number }>()
+const routingCache = new Map<string, { region: MushiRegion | null; expiresAt: number }>()
 const ROUTING_TTL_MS = 5 * 60 * 1000
 
+/**
+ * A project with no `region_routing` row (nearly all of them) is kept as
+ * "no region" for the same 5 minutes: only found rows were kept, so every
+ * SDK request from such a project read the table (~100 an hour on
+ * 2026-11-29). A failed read is not kept.
+ */
 export async function lookupProjectRegion(projectId: string): Promise<MushiRegion | null> {
   const cached = routingCache.get(projectId)
   if (cached && cached.expiresAt > Date.now()) return cached.region
@@ -51,10 +57,15 @@ export async function lookupProjectRegion(projectId: string): Promise<MushiRegio
     .eq('project_id', projectId)
     .maybeSingle()
 
-  if (error || !data) return null
-  const region = data.region as MushiRegion
+  if (error) return null
+  const region = data ? (data.region as MushiRegion) : null
   routingCache.set(projectId, { region, expiresAt: Date.now() + ROUTING_TTL_MS })
   return region
+}
+
+/** Test hook: forget every cached region. */
+export function clearRegionCache(): void {
+  routingCache.clear()
 }
 
 /**
