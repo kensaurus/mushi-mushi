@@ -266,7 +266,8 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
     common?.stopAt === undefined || (c.stop_at ?? null) !== common.stopAt ? (c.stop_at ? `stop ${shortDate(c.stop_at)}` : 'no stop date') : null,
   ].filter((x): x is string => !!x)
   const testId = `worker-lane-${lane.id}`
-  const runs = laneRuns(lane)
+  // Durations as of now: a busy lane's row is not rewritten every beat (laneRuns).
+  const runs = laneRuns(lane, offline ? undefined : now)
   const followups = runs.filter((r) => r.kind === 'followup')
   // A lane with nothing queued, nothing running and nothing to warn about is one line until
   // opened: 15 idle lanes each repeated the toggles, an empty queue and an "Add reports" field

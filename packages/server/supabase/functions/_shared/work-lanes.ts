@@ -434,22 +434,41 @@ export function inLocalCooldown(attempts: readonly AttemptLite[], now: Date): bo
  */
 export const IDLE_LANE_REFRESH_MS = 5 * 60_000
 
+/**
+ * A lane with runs in flight is written when a run's stage, log, model or the
+ * set of runs changed, and otherwise at least this often. Every beat used to
+ * write it, because each run's `ageSec` / `stageSec` tick: ~220 PATCHes an
+ * hour on 2026-11-29 for a few busy lanes. The console adds the time since
+ * the row was written (`last_seen_at`) to those durations (laneRuns), so they
+ * stay live between writes.
+ */
+export const INFLIGHT_LANE_REFRESH_MS = 3 * 60_000
+
 /** The parts of a lane's reported status that tick by themselves and say nothing new. */
 const TICKING_STATUS_KEYS = new Set(['stateSec'])
+/** The same for each run in `status.inflight`. */
+const TICKING_RUN_KEYS = new Set(['ageSec', 'stageSec'])
+
+function stableValue(v: unknown, ticking: ReadonlySet<string>): unknown {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return v
+  const out: Record<string, unknown> = {}
+  for (const [k, x] of Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!ticking.has(k)) out[k] = x
+  }
+  return out
+}
 
 function stableStatus(status: Record<string, unknown> | null | undefined): string {
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(status ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
-    if (!TICKING_STATUS_KEYS.has(k)) out[k] = v
-  }
+  const out = stableValue(status ?? {}, TICKING_STATUS_KEYS) as Record<string, unknown>
+  if (Array.isArray(out.inflight)) out.inflight = out.inflight.map((r) => stableValue(r, TICKING_RUN_KEYS))
   return JSON.stringify(out)
 }
 
 /**
- * Whether a heartbeat must write the lane row. A lane with runs in flight is
- * always written (the Workers tab shows their stages live); an idle lane only
- * when its state, counters, last line or repo changed, or its row is older
- * than IDLE_LANE_REFRESH_MS.
+ * Whether a heartbeat must write the lane row: when its state, counters, last
+ * line, repo or a run's stage / log changed, or its row is older than
+ * INFLIGHT_LANE_REFRESH_MS (runs in flight) or IDLE_LANE_REFRESH_MS (idle).
+ * Ticking durations alone never need a write (see INFLIGHT_LANE_REFRESH_MS).
  */
 export function laneWriteNeeded(
   prev: { status: Record<string, unknown> | null; repo: string | null; last_seen_at: string | null },
@@ -457,10 +476,11 @@ export function laneWriteNeeded(
   now: Date,
 ): boolean {
   const inflight = (next.status as { inflight?: unknown } | null)?.inflight
-  if (Array.isArray(inflight) && inflight.length > 0) return true
+  const busy = Array.isArray(inflight) && inflight.length > 0
   if (next.repo && next.repo !== prev.repo) return true
   const seen = prev.last_seen_at ? Date.parse(prev.last_seen_at) : NaN
-  if (!Number.isFinite(seen) || now.getTime() - seen >= IDLE_LANE_REFRESH_MS) return true
+  const refresh = busy ? INFLIGHT_LANE_REFRESH_MS : IDLE_LANE_REFRESH_MS
+  if (!Number.isFinite(seen) || now.getTime() - seen >= refresh) return true
   return stableStatus(prev.status) !== stableStatus(next.status)
 }
 

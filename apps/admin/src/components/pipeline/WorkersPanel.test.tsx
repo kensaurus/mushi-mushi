@@ -384,7 +384,8 @@ describe('worker problems are loud and fixable (ADR 0048 amendment 2026-10-28)',
     expect(q('worker-host-h1')!.textContent).toContain('load 37 on 16 cores')
     // The lane card shows the run's stage and log too.
     expect(q('worker-lane-l1-run-c9-detail')!.textContent).toContain("in the repo's commit hook")
-    expect(q('worker-lane-l1-run-c9-detail')!.textContent).toContain('for 4 h · run 4 h 10 min · grok-4.7-xhigh-fast')
+    // Durations as of now: the lane row is a minute old (lastSeenAt 11:59), so a minute is added (laneRuns).
+    expect(q('worker-lane-l1-run-c9-detail')!.textContent).toContain('for 4 h 1 min · run 4 h 11 min · grok-4.7-xhigh-fast')
   })
 
   it('Stop this run asks first, then ends the claim', async () => {

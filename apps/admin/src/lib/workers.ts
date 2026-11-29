@@ -200,10 +200,24 @@ export function durationLabel(sec: number): string {
   return `${Math.round(h / 24)} d`
 }
 
-/** The runs a lane's machine reported in flight. */
-export function laneRuns(lane: Pick<WorkerLane, 'status'>): RunTelemetry[] {
+/**
+ * The runs a lane's machine reported in flight, with their durations brought
+ * up to `now`. The server writes a busy lane only when a run's stage or log
+ * changed, or every few minutes (INFLIGHT_LANE_REFRESH_MS, 2026-11-29), so the
+ * stored `ageSec` / `stageSec` are as of `lastSeenAt`. Without `now` (or a
+ * readable `lastSeenAt`) they are returned as stored.
+ */
+export function laneRuns(lane: Pick<WorkerLane, 'status'> & { lastSeenAt?: string }, now?: number): RunTelemetry[] {
   const runs = (lane.status as Record<string, unknown>).inflight
-  return Array.isArray(runs) ? (runs as RunTelemetry[]) : []
+  if (!Array.isArray(runs)) return []
+  const at = lane.lastSeenAt ? Date.parse(lane.lastSeenAt) : NaN
+  const since = now != null && Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / 1000)) : 0
+  if (since === 0) return runs as RunTelemetry[]
+  return (runs as RunTelemetry[]).map((r) => ({
+    ...r,
+    ageSec: typeof r.ageSec === 'number' ? r.ageSec + since : r.ageSec,
+    stageSec: typeof r.stageSec === 'number' ? r.stageSec + since : r.stageSec,
+  }))
 }
 
 /** The same model id rule as the server and the daemon: letters, digits and `._:-`. */

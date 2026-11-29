@@ -182,11 +182,16 @@ describe('SDK heartbeat writes', () => {
     expect(state.observations).toHaveLength(0)
   })
 
-  it('sends the heartbeat again after the 30 s window', async () => {
+  // 5 min since 2026-11-29 (was 30 s): every reader of last_seen_at works in days.
+  it('holds the heartbeat for 5 minutes, then sends it again', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const next = vi.fn(async () => {})
     await auth.apiKeyAuth(sdkCtx(SDK) as never, next)
-    vi.setSystemTime(Date.now() + 30_001)
+    vi.setSystemTime(Date.now() + 60_000)
+    await auth.apiKeyAuth(sdkCtx(SDK) as never, next)
+    await flush()
+    expect(keyWrites('last_seen_at')).toBe(1)
+    vi.setSystemTime(Date.now() + 4 * 60_000 + 1)
     await auth.apiKeyAuth(sdkCtx(SDK) as never, next)
     await flush()
     expect(keyWrites('last_seen_at')).toBe(2)

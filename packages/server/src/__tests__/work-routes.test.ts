@@ -195,14 +195,28 @@ describe('POST /v1/worker/heartbeat', () => {
     expect((await beat()).status).toBe(200)
     expect(rate.calls).toEqual([`work:${KEY}:heartbeat`]) // a new host always claims
     at = new Date(NOW.getTime() + 60_000)
+    const from = vi.spyOn(s.db, 'from')
     expect((await beat()).status).toBe(200)
     expect(rate.calls).toHaveLength(1) // a minute later: the guarded update wins, no claim
+    // ...and the host is written without being read first (2026-11-29): one
+    // work_hosts call before the lanes read (later calls are the guards'/checks').
+    const order = from.mock.calls.map(([t]) => t)
+    expect(order.slice(0, order.indexOf('work_lanes'))).toEqual(['work_hosts'])
+    from.mockRestore()
     expect(s.db.table('work_hosts')[0]!.last_heartbeat_at).toBe(at.toISOString())
     at = new Date(NOW.getTime() + 65_000)
     rate.allowed = false
     const fast = await beat()
     expect(rate.calls).toHaveLength(2) // 5 s later: counted, and refused over the limit
     expect(fast.status).toBe(429)
+  })
+
+  it('stops a revoked host even when its beat is on time', async () => {
+    const s = setup({ work_hosts: [{ id: 'h1', owner_user_id: 'u1', api_key_id: KEY, host_id: HOST_HASH, hostname: 'x', platform: 'linux', revoked_at: '2026-10-27T11:00:00Z', last_heartbeat_at: '2026-10-27T11:50:00Z', guards: {}, status: {} }] })
+    const res = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([]) })
+    expect(res.status).toBe(403)
+    expect(res.body.error?.code).toBe('HOST_REVOKED')
+    expect(s.db.table('work_hosts')[0]!.last_heartbeat_at).toBe('2026-10-27T11:50:00Z')
   })
 
   it('stops a revoked host', async () => {
