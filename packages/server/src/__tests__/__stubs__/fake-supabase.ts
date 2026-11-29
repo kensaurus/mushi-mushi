@@ -407,7 +407,28 @@ export class FakeDb {
     this.rpcCalls.push({ fn, args })
     const error = this.options.rpcError?.(fn) ?? null
     if (error) return { data: null, error }
+    if (fn === 'project_access_role') return this.projectAccessRole(args)
     return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
+  }
+
+  /**
+   * `public.project_access_role` (migration 20261128235055) over the seeded
+   * tables: owner, then organization member, then project member, else null.
+   * It fails when `failRead` fails any table the SQL reads, as one query would.
+   */
+  private projectAccessRole(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
+    for (const t of ['projects', 'organization_members', 'project_members']) {
+      const failure = this.options.failRead?.(t) ?? null
+      if (failure) return { data: null, error: typeof failure === 'string' ? { code: 'XX000', message: failure } : failure }
+    }
+    const userId = args.p_user_id
+    const project = this.table('projects').find((p) => p.id === args.p_project_id)
+    if (!project) return { data: null, error: null }
+    if (project.owner_id === userId) return { data: 'owner', error: null }
+    const org = this.table('organization_members').find((m) => m.organization_id === project.organization_id && m.user_id === userId)
+    if (org?.role) return { data: org.role, error: null }
+    const member = this.table('project_members').find((m) => m.project_id === project.id && m.user_id === userId)
+    return { data: member?.role ?? null, error: null }
   }
 }
 

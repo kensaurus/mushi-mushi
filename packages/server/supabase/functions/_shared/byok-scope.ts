@@ -16,6 +16,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { readProjectOrganizationId } from './project-org.ts';
 
 export type KeyScope = 'project' | 'organization' | 'universal';
 
@@ -225,12 +226,9 @@ export async function projectKeyOwner(
   projectId: string,
   opts: { strict?: boolean } = {},
 ): Promise<KeyOwner> {
-  const { data, error } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle();
+  const { organizationId, error } = await readProjectOrganizationId(db, projectId);
   if (error && opts.strict) throw new Error(error.message || 'project owner read failed');
-  return keyOwnerForProject(db, {
-    id: projectId,
-    organization_id: (data?.organization_id as string | null | undefined) ?? null,
-  }, opts);
+  return keyOwnerForProject(db, { id: projectId, organization_id: organizationId }, opts);
 }
 
 const SCOPE_RANK: Record<KeyScope, number> = { project: 0, organization: 1, universal: 2 };

@@ -31,6 +31,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
+import { readProjectOrganizationId } from '../_shared/project-org.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import {
@@ -114,8 +115,7 @@ async function githubUpdateBranch(token: string, ref: GithubRepoRef, n: number, 
  * env key, and only with a model the key lists.
  */
 async function followupCursorKey(db: SupabaseClient, projectId: string) {
-  const { data: project } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
-  const org = (project as { organization_id?: string | null } | null)?.organization_id
+  const org = (await readProjectOrganizationId(db, projectId)).organizationId
   if (!org) return { ok: false as const, reason: 'This app has no organization.' }
   const settings = await loadFollowupSettings(db, org)
   if (!settings.enabled) {

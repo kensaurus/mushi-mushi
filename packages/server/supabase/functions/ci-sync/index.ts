@@ -65,6 +65,25 @@ const app = new Hono()
  * of it.
  */
 const SWEEP_REVISIT_MS = 15 * 60_000
+/**
+ * An attempt older than OLD_ATTEMPT_AGE_MS is re-read hourly instead (BL-256):
+ * 37 of 49 open attempts were 7-30 days old on 2026-11-28 and were swept as
+ * often as fresh ones. A PR still open after a week rarely changes; when it
+ * merges, the next hourly visit (or a console refresh) records it.
+ */
+const OLD_ATTEMPT_AGE_MS = 7 * 24 * 3600_000
+const OLD_ATTEMPT_REVISIT_MS = 60 * 60_000
+
+/**
+ * One PostgREST `or` group: still open (or never read) AND either young or
+ * not visited for an hour. Two `.or()` calls would send two `or` params; the
+ * single group keeps both conditions in one tree.
+ */
+export function sweepDueFilter(nowMs: number): string {
+  const youngSince = new Date(nowMs - OLD_ATTEMPT_AGE_MS).toISOString()
+  const oldCutoff = new Date(nowMs - OLD_ATTEMPT_REVISIT_MS).toISOString()
+  return `and(or(pr_state.is.null,pr_state.in.(open,draft)),or(created_at.gte."${youngSince}",updated_at.lt."${oldCutoff}"))`
+}
 
 interface FixAttemptRow {
   id: string
@@ -248,7 +267,8 @@ app.post('/ci-sync', async (c) => {
     return c.json({ ok: result.ok, data: result })
   }
 
-  const cutoff = new Date(Date.now() - SWEEP_REVISIT_MS).toISOString()
+  const nowMs = Date.now()
+  const cutoff = new Date(nowMs - SWEEP_REVISIT_MS).toISOString()
   const batchLimit = Number(Deno.env.get('MUSHI_CI_SYNC_BATCH') ?? '20') | 0
 
   // One round-robin queue on updated_at: every visit stamps the row, so an
@@ -262,7 +282,7 @@ app.post('/ci-sync', async (c) => {
     .eq('status', 'completed')
     .not('pr_url', 'is', null)
     .is('merged_at', null)
-    .or('pr_state.is.null,pr_state.in.(open,draft)')
+    .or(sweepDueFilter(nowMs))
     .lt('updated_at', cutoff)
     .order('updated_at', { ascending: true })
     .limit(batchLimit)

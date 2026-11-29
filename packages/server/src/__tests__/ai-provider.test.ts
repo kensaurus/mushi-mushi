@@ -39,7 +39,7 @@ const PGRST201 = { code: 'PGRST201', message: "Could not embed because more than
  * rejects. `{ error }`: the organizations read answers with that error.
  */
 function fakeDb(aiProvider: string | null | Error | { error: { code: string; message: string } }, orgId: string | null = ORG) {
-  const reads = { projects: 0, selects: [] as string[] }
+  const reads = { projects: 0, organizations: 0, selects: [] as string[] }
   const keys = [
     { id: 'org-claude', provider_slug: 'anthropic' },
     { id: 'org-openai', provider_slug: 'openai' },
@@ -75,6 +75,7 @@ function fakeDb(aiProvider: string | null | Error | { error: { code: string; mes
             reads.projects++
             return Promise.resolve({ data: filters.id === P ? { organization_id: orgId } : null, error: null })
           }
+          reads.organizations++
           if (aiProvider instanceof Error) return Promise.reject(aiProvider)
           if (aiProvider && typeof aiProvider === 'object') return Promise.resolve({ data: null, error: aiProvider.error })
           return Promise.resolve({ data: filters.id === orgId ? { ai_provider: aiProvider } : null, error: null })
@@ -108,9 +109,11 @@ describe('aiProviderForProject', () => {
     const { db, reads } = fakeDb('openai')
     expect(await provider.aiProviderForProject(db, P, 1_000)).toBe('openai')
     expect(await provider.aiProviderForProject(db, P, 30_000)).toBe('openai')
-    expect(reads.projects).toBe(1)
+    expect(reads.organizations).toBe(1)
     await provider.aiProviderForProject(db, P, 62_000)
-    expect(reads.projects).toBe(2)
+    // The choice is read again; the app's organization is kept longer (_shared/project-org.ts).
+    expect(reads.organizations).toBe(2)
+    expect(reads.projects).toBe(1)
   })
 
   it("keeps 'anthropic' when unset, unknown, or unreadable", async () => {
@@ -140,7 +143,7 @@ describe('aiProviderForProject', () => {
     const { db, reads } = fakeDb({ error: PGRST201 })
     await provider.aiProviderForProject(db, P, 1_000)
     await provider.aiProviderForProject(db, P, 2_000)
-    expect(reads.projects).toBe(2)
+    expect(reads.organizations).toBe(2)
   })
 
   it('an app with no organization keeps the default without a warning', async () => {

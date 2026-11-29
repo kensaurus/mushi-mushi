@@ -206,10 +206,13 @@ describe('project access cache', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const db = accessDb('member')
     const from = vi.spyOn(db, 'from')
+    // Table reads plus the project_access_role RPC (one call per check since 2026-11-29).
+    const calls = () => from.mock.calls.length + db.rpcCalls.length
     expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'member' })
-    const reads = from.mock.calls.length
+    const reads = calls()
+    expect(reads).toBe(1)
     expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'member' })
-    expect(from.mock.calls.length).toBe(reads)
+    expect(calls()).toBe(reads)
     vi.setSystemTime(Date.now() + 30_001)
     db.table('organization_members').splice(0)
     expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: false, role: null })

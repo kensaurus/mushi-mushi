@@ -31,6 +31,16 @@ type Ctx = Context<{ Variables: Variables }>
 type Role = 'owner' | 'admin' | 'member' | 'viewer' | null
 
 const HEARTBEATS_PER_MINUTE = 10
+/**
+ * A known host's heartbeat this long after its last one skips the rate-limit
+ * RPC (BL-257): `mushi work --daemon` beats once a minute, so nearly every
+ * beat claimed a counter that sat at 1 (~1.3k RPCs a day). The skip is decided
+ * by the host update itself (`last_heartbeat_at < now - gap`), so of any
+ * number of concurrent beats only one can win it; every other beat claims the
+ * counter as before. Upper bound per key: HEARTBEATS_PER_MINUTE plus one per
+ * known host per gap (2 a minute each). A new host always claims.
+ */
+const UNCOUNTED_HEARTBEAT_GAP_MS = 30_000
 
 /** A new lane's settings until the console changes them (the machine may propose some on first registration). */
 const NEW_LANE_DEFAULTS: LaneConfig = { paused: false, concurrency: 1, model: null, mode: 'fix', stop_at: null, drain: false, prune_own: false }
@@ -116,10 +126,18 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   const now = deps.now()
   const keyId = c.get('apiKeyId') as string
   const userId = c.get('userId') as string
-  const rate = await deps.claimRateLimit(db, `work:${keyId}:heartbeat`, HEARTBEATS_PER_MINUTE, 60)
-  if (!rate.allowed) return err(c, 'RATE_LIMITED', 'Too many heartbeats; one a minute is enough.', 429)
-  const parsed = parseHeartbeat(await c.req.json().catch(() => null))
-  if (!parsed.ok) return err(c, 'VALIDATION_ERROR', parsed.message, 400)
+  const claimRate = async (): Promise<Response | null> => {
+    const rate = await deps.claimRateLimit(db, `work:${keyId}:heartbeat`, HEARTBEATS_PER_MINUTE, 60)
+    return rate.allowed ? null : err(c, 'RATE_LIMITED', 'Too many heartbeats; one a minute is enough.', 429)
+  }
+  const raw = await c.req.json().catch(() => null)
+  const parsed = parseHeartbeat(raw)
+  if (!parsed.ok) {
+    // Count a malformed beat too, so garbage cannot skip the limit.
+    const limited = await claimRate()
+    if (limited) return limited
+    return err(c, 'VALIDATION_ERROR', parsed.message, 400)
+  }
   const hb = parsed.value
 
   const { data: existing, error: readErr } = await db.from('work_hosts').select(HOST_COLUMNS).eq('api_key_id', keyId).eq('host_id', hb.host.hostId).maybeSingle()
@@ -139,7 +157,28 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     updated_at: now.toISOString(),
   }
   let host: HostRow
+  // A known host's on-time beat: the guarded update both stores it and
+  // proves it is the only beat in the gap, so it needs no counter claim.
+  let won: HostRow | null = null
   if (existing) {
+    const gapStart = new Date(now.getTime() - UNCOUNTED_HEARTBEAT_GAP_MS).toISOString()
+    const { data, error } = await db
+      .from('work_hosts')
+      .update(hostFields)
+      .eq('id', (existing as HostRow).id)
+      .lt('last_heartbeat_at', gapStart)
+      .select(HOST_COLUMNS)
+      .maybeSingle()
+    if (error) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
+    won = (data as HostRow | null) ?? null
+  }
+  if (!won) {
+    const limited = await claimRate()
+    if (limited) return limited
+  }
+  if (won) {
+    host = won
+  } else if (existing) {
     const { data, error } = await db.from('work_hosts').update(hostFields).eq('id', (existing as HostRow).id).select(HOST_COLUMNS).single()
     if (error || !data) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
     host = data as HostRow

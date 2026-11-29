@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { fanoutMemo, withFanoutMemo } from '../../supabase/functions/_shared/request-memo.ts'
+import { fanoutCoalescingFetch, fanoutMemo, withFanoutMemo } from '../../supabase/functions/_shared/request-memo.ts'
 
 const tick = () => new Promise((r) => setTimeout(r, 5))
 
@@ -55,5 +55,59 @@ describe('fanoutMemo', () => {
       await fanoutMemo('u1', 'k', async () => ++calls)
     })
     expect(calls).toBe(2)
+  })
+})
+
+describe('fanoutCoalescingFetch', () => {
+  function counting(status = 200) {
+    const seen: string[] = []
+    const base = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(`${init?.method ?? 'GET'} ${String(input)}`)
+      return new Response(JSON.stringify({ n: seen.length }), { status })
+    }) as typeof fetch
+    return { seen, f: fanoutCoalescingFetch(base) }
+  }
+  const url = 'https://x.supabase.co/rest/v1/projects?select=id&id=eq.1'
+
+  it('shares one identical GET inside a fan-out, and each caller can read the body', async () => {
+    const { seen, f } = counting()
+    const bodies = await withFanoutMemo('u1', () =>
+      Promise.all([f(url), f(url), f(url)].map((p) => p.then((r) => r.json()))),
+    )
+    expect(seen).toHaveLength(1)
+    expect(bodies).toEqual([{ n: 1 }, { n: 1 }, { n: 1 }])
+  })
+
+  it('never shares writes, RPC posts, or reads with different headers', async () => {
+    const { seen, f } = counting()
+    await withFanoutMemo('u1', async () => {
+      await f(url, { method: 'PATCH', body: '{}' })
+      await f(url, { method: 'PATCH', body: '{}' })
+      await f('https://x.supabase.co/rest/v1/rpc/claim', { method: 'POST', body: '{}' })
+      await f('https://x.supabase.co/rest/v1/rpc/claim', { method: 'POST', body: '{}' })
+      await f(url, { headers: { Prefer: 'count=exact' } })
+      await f(url, { headers: { Prefer: 'count=planned' } })
+    })
+    expect(seen).toHaveLength(6)
+  })
+
+  it('is plain fetch outside a fan-out', async () => {
+    const { seen, f } = counting()
+    await f(url)
+    await f(url)
+    expect(seen).toHaveLength(2)
+  })
+
+  it('reads fresh after the fan-out settles and does not keep a failed answer', async () => {
+    const ok = counting()
+    await withFanoutMemo('u1', () => ok.f(url))
+    await withFanoutMemo('u1', () => ok.f(url))
+    expect(ok.seen).toHaveLength(2)
+    const bad = counting(500)
+    await withFanoutMemo('u1', async () => {
+      await bad.f(url)
+      await bad.f(url)
+    })
+    expect(bad.seen).toHaveLength(2)
   })
 })

@@ -372,20 +372,47 @@ async function runLoad(ctx: LoadContext, fresh: boolean): Promise<void> {
  * badges do not need fresher than that, and a page's own data reloads itself.
  */
 const REALTIME_MIN_INTERVAL_MS = 45_000
+/**
+ * The same throttle while the window does not have focus: a console left
+ * open on a second screen, or a second tab, re-read nav-meta every 45-100 s
+ * all night (2026-11-28: 207 reads in 6 h from one unattended browser, each
+ * ~95 database calls, about a third of mushi's request logs). Focusing the
+ * window catches up at once when a change is pending.
+ */
+const UNFOCUSED_MIN_INTERVAL_MS = 5 * 60_000
 let lastRealtimeLoadAt = 0
 let realtimeTimer: ReturnType<typeof setTimeout> | null = null
+let pendingRealtimeCtx: LoadContext | null = null
+
+function windowFocused(): boolean {
+  return typeof document === 'undefined' || typeof document.hasFocus !== 'function' || document.hasFocus()
+}
 
 function requestRealtimeLoad(ctx: LoadContext): void {
   if (realtimeTimer) return
-  const wait = lastRealtimeLoadAt + REALTIME_MIN_INTERVAL_MS - Date.now()
+  pendingRealtimeCtx = ctx
+  const interval = windowFocused() ? REALTIME_MIN_INTERVAL_MS : UNFOCUSED_MIN_INTERVAL_MS
+  const wait = lastRealtimeLoadAt + interval - Date.now()
   const go = () => {
     realtimeTimer = null
+    pendingRealtimeCtx = null
     lastRealtimeLoadAt = Date.now()
     requestLoad(liveCtx ?? ctx, true)
   }
   if (wait <= 0) go()
   else realtimeTimer = setTimeout(go, wait)
 }
+
+/** On focus, re-plan a pending change on the focused interval. */
+function onWindowFocus(): void {
+  const ctx = pendingRealtimeCtx
+  if (!realtimeTimer || !ctx) return
+  clearTimeout(realtimeTimer)
+  realtimeTimer = null
+  requestRealtimeLoad(ctx)
+}
+
+if (typeof window !== 'undefined') window.addEventListener('focus', onWindowFocus)
 
 /** The context the `live` caller last asked for; `refreshNavCounts` reuses it. */
 let liveCtx: LoadContext | null = null

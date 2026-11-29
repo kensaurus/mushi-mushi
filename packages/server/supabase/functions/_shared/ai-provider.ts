@@ -23,6 +23,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { readProjectOrganizationId } from './project-org.ts'
 
 const log = rootLog.child('ai-provider')
 
@@ -52,9 +53,9 @@ export async function aiProviderForProject(db: SupabaseClient, projectId: string
 
 /** Two plain selects, no embed (see the header). Throws on a failed read. */
 async function readAiProvider(db: SupabaseClient, projectId: string): Promise<AiProvider> {
-  const project = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const project = await readProjectOrganizationId(db, projectId)
   if (project.error) throw new Error(`projects read failed: ${project.error.message}`)
-  const organizationId = (project.data as { organization_id?: string | null } | null)?.organization_id
+  const organizationId = project.organizationId
   if (!organizationId) return 'anthropic'
   const org = await db.from('organizations').select('ai_provider').eq('id', organizationId).maybeSingle()
   if (org.error) throw new Error(`organizations read failed: ${org.error.message}`)

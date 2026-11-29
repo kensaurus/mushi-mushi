@@ -172,13 +172,19 @@ export async function runAutoDecide(
     }
   }
 
+  // Attempts looked at with nothing to write: stamped together after the loop
+  // in one PATCH (BL-256; one PATCH per attempt every tick was ~3k a day).
+  const touched: string[] = []
   for (const a of attempts) {
     const ref = prRepoRef(a.pr_url)
     const line = (d: Decision) => {
       decisions.push({ fixAttemptId: a.id, projectId: a.project_id, pr: a.pr_url ?? '', decision: d.do, reason: d.reason })
       tally[d.do] = (tally[d.do] ?? 0) + 1
     }
-    const touch = () => (opts.dryRun ? Promise.resolve() : db.from('fix_attempts').update({ auto_decide_checked_at: now.toISOString() }).eq('id', a.id).then(() => undefined))
+    const touch = (): Promise<void> => {
+      if (!opts.dryRun) touched.push(a.id)
+      return Promise.resolve()
+    }
     if (queued.has(a.id)) {
       await touch()
       continue
@@ -287,6 +293,10 @@ export async function runAutoDecide(
       line({ do: 'wait', reason: `Will retry: ${message.slice(0, 160)}` })
       await touch()
     }
+  }
+  if (touched.length) {
+    const { error: touchErr } = await db.from('fix_attempts').update({ auto_decide_checked_at: now.toISOString() }).in('id', touched)
+    if (touchErr) log.warn('auto-decide stamp failed', { count: touched.length, err: touchErr.message.slice(0, 200) })
   }
   return { tally, decisions }
 }

@@ -89,7 +89,8 @@ app.post('/sdk-release-sync', async (c) => {
       const { releaseStatus, prState } = result
 
       results.push({ jobId: rawJob.id, releaseStatus })
-      log.info('synced job', { jobId: rawJob.id, releaseStatus, prState })
+      // Debug: one line per job every 5 minutes was ~3.6k lines a day; 'sync complete' counts them.
+      log.debug('synced job', { jobId: rawJob.id, releaseStatus, prState })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       log.error('error syncing job', { jobId: rawJob.id, err: msg })
