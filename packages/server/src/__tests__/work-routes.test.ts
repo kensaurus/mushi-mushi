@@ -211,6 +211,34 @@ describe('POST /v1/worker/heartbeat', () => {
     expect(fast.status).toBe(429)
   })
 
+  it('leaves a lane with a run in flight unwritten for 3 min when only its ages and counters ticked', async () => {
+    let at = NOW
+    const s = setup({}, undefined, { now: () => at })
+    const run = { runId: 'c0000001-0000-4000-8000-000000000000', kind: 'fix', reportId: 'r0000001-0000-4000-8000-000000000000', stage: 'agent', model: 'm', log: ['agent: editing'] }
+    const beat = (min: number) =>
+      s.app.call('POST', '/v1/worker/heartbeat', {
+        body: heartbeatBody([{ name: 'glot', projectId: P1, status: { state: 'working', runs: 1, agentMin: 5 + min, idle: 0, stateSec: 60 * min, inflight: [{ ...run, ageSec: 60 * min, stageSec: 60 * min }] } }]),
+      })
+    expect((await beat(0)).status).toBe(200)
+    const lane = () => s.db.table('work_lanes').find((l) => l.name === 'glot')!
+    // The run really is in flight on the stored row (cleanRuns keeps it).
+    expect((lane().status as { inflight: unknown[] }).inflight).toHaveLength(1)
+    const first = lane().last_seen_at
+    for (const min of [1, 2]) {
+      at = new Date(NOW.getTime() + min * 60_000)
+      expect((await beat(min)).status).toBe(200)
+      expect(lane().last_seen_at).toBe(first) // no PATCH: nothing but ticking values changed
+    }
+    at = new Date(NOW.getTime() + 3 * 60_000)
+    await beat(3)
+    expect(lane().last_seen_at).toBe(at.toISOString()) // the 3-min floor
+    at = new Date(NOW.getTime() + 3 * 60_000 + 30_000)
+    await s.app.call('POST', '/v1/worker/heartbeat', {
+      body: heartbeatBody([{ name: 'glot', projectId: P1, status: { state: 'working', runs: 1, agentMin: 8, idle: 0, stateSec: 210, inflight: [{ ...run, stage: 'commit', ageSec: 210, stageSec: 0 }] } }]),
+    })
+    expect(lane().last_seen_at).toBe(at.toISOString()) // a new stage is written at once
+  })
+
   it('stops a revoked host even when its beat is on time', async () => {
     const s = setup({ work_hosts: [{ id: 'h1', owner_user_id: 'u1', api_key_id: KEY, host_id: HOST_HASH, hostname: 'x', platform: 'linux', revoked_at: '2026-10-27T11:00:00Z', last_heartbeat_at: '2026-10-27T11:50:00Z', guards: {}, status: {} }] })
     const res = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([]) })

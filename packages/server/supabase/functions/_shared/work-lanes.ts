@@ -444,8 +444,18 @@ export const IDLE_LANE_REFRESH_MS = 5 * 60_000
  */
 export const INFLIGHT_LANE_REFRESH_MS = 3 * 60_000
 
+/**
+ * Counters a lane's machine bumps on its own while nothing new happens:
+ * `agentMin` (agent minutes so far) while an agent runs, `idle` (empty claim
+ * polls) while it waits. Either one made every beat of a working or waiting
+ * lane look changed: `work_lanes` PATCHes rose to 313 an hour (06:00 UTC,
+ * 2026-11-29) with no run in flight. They are written on the
+ * INFLIGHT_LANE_REFRESH_MS floor instead; the console does not show them.
+ */
+const TICKING_COUNTER_KEYS = ['agentMin', 'idle'] as const
+
 /** The parts of a lane's reported status that tick by themselves and say nothing new. */
-const TICKING_STATUS_KEYS = new Set(['stateSec'])
+const TICKING_STATUS_KEYS = new Set<string>(['stateSec', ...TICKING_COUNTER_KEYS])
 /** The same for each run in `status.inflight`. */
 const TICKING_RUN_KEYS = new Set(['ageSec', 'stageSec'])
 
@@ -467,8 +477,9 @@ function stableStatus(status: Record<string, unknown> | null | undefined): strin
 /**
  * Whether a heartbeat must write the lane row: when its state, counters, last
  * line, repo or a run's stage / log changed, or its row is older than
- * INFLIGHT_LANE_REFRESH_MS (runs in flight) or IDLE_LANE_REFRESH_MS (idle).
- * Ticking durations alone never need a write (see INFLIGHT_LANE_REFRESH_MS).
+ * INFLIGHT_LANE_REFRESH_MS (runs in flight, or a ticking counter moved) or
+ * IDLE_LANE_REFRESH_MS (nothing moved). Ticking durations and the
+ * TICKING_COUNTER_KEYS alone never need a write before that floor.
  */
 export function laneWriteNeeded(
   prev: { status: Record<string, unknown> | null; repo: string | null; last_seen_at: string | null },
@@ -479,7 +490,8 @@ export function laneWriteNeeded(
   const busy = Array.isArray(inflight) && inflight.length > 0
   if (next.repo && next.repo !== prev.repo) return true
   const seen = prev.last_seen_at ? Date.parse(prev.last_seen_at) : NaN
-  const refresh = busy ? INFLIGHT_LANE_REFRESH_MS : IDLE_LANE_REFRESH_MS
+  const countersMoved = TICKING_COUNTER_KEYS.some((k) => (prev.status?.[k] ?? null) !== (next.status?.[k] ?? null))
+  const refresh = busy || countersMoved ? INFLIGHT_LANE_REFRESH_MS : IDLE_LANE_REFRESH_MS
   if (!Number.isFinite(seen) || now.getTime() - seen >= refresh) return true
   return stableStatus(prev.status) !== stableStatus(next.status)
 }
