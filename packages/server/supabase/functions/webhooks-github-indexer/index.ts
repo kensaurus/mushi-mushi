@@ -606,7 +606,7 @@ async function handleCheckRun(
   // Prefer matching by branch name; fall back to commit SHA for CI runs
   // that only report a detached head. Newest first: a retried dispatch
   // reuses its branch name, and maybeSingle errors on two rows.
-  const q = db.from('fix_attempts').select('id, project_id').in('project_id', projectIds);
+  const q = db.from('fix_attempts').select('id, project_id, check_run_status, check_run_conclusion, ci_infra').in('project_id', projectIds);
   const { data: attempt } = await (headRef ? q.eq('branch', headRef) : q.eq('commit_sha', headSha))
     .order('created_at', { ascending: false })
     .limit(1)
@@ -639,6 +639,8 @@ async function handleCheckRun(
     }
   }
   const { head, infra } = await applyHeadCheckRollup(db as unknown as HeadCheckDb, [attempt.id], 'one', {
+    // Unchanged rollup: no write (check-run-head.ts).
+    stored: attempt as { check_run_status: string | null; check_run_conclusion: string | null; ci_infra: unknown },
     eventStatus,
     eventConclusion,
     token,

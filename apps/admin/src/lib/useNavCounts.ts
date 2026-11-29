@@ -380,6 +380,16 @@ const REALTIME_MIN_INTERVAL_MS = 45_000
  * window catches up at once when a change is pending.
  */
 const UNFOCUSED_MIN_INTERVAL_MS = 5 * 60_000
+/**
+ * A focused window nobody has used for this long counts as unattended and
+ * gets the unfocused throttle too: a console window left in front (a second
+ * screen, an automation browser) kept focus and re-read nav-meta once a
+ * minute (2026-11-29 07:00 UTC: 58 reads an hour from one browser, ~30
+ * database calls each, ~1,800 an hour). The next click, key or scroll catches
+ * up at once.
+ */
+const ATTENDED_WINDOW_MS = 5 * 60_000
+let lastInteractionAt = Date.now()
 let lastRealtimeLoadAt = 0
 let realtimeTimer: ReturnType<typeof setTimeout> | null = null
 let pendingRealtimeCtx: LoadContext | null = null
@@ -388,10 +398,15 @@ function windowFocused(): boolean {
   return typeof document === 'undefined' || typeof document.hasFocus !== 'function' || document.hasFocus()
 }
 
+/** Focused and used in the last ATTENDED_WINDOW_MS. */
+function windowAttended(): boolean {
+  return windowFocused() && Date.now() - lastInteractionAt < ATTENDED_WINDOW_MS
+}
+
 function requestRealtimeLoad(ctx: LoadContext): void {
   if (realtimeTimer) return
   pendingRealtimeCtx = ctx
-  const interval = windowFocused() ? REALTIME_MIN_INTERVAL_MS : UNFOCUSED_MIN_INTERVAL_MS
+  const interval = windowAttended() ? REALTIME_MIN_INTERVAL_MS : UNFOCUSED_MIN_INTERVAL_MS
   const wait = lastRealtimeLoadAt + interval - Date.now()
   const go = () => {
     realtimeTimer = null
@@ -403,8 +418,9 @@ function requestRealtimeLoad(ctx: LoadContext): void {
   else realtimeTimer = setTimeout(go, wait)
 }
 
-/** On focus, re-plan a pending change on the focused interval. */
+/** On focus or use, re-plan a pending change on the attended interval. */
 function onWindowFocus(): void {
+  lastInteractionAt = Date.now()
   const ctx = pendingRealtimeCtx
   if (!realtimeTimer || !ctx) return
   clearTimeout(realtimeTimer)
@@ -412,7 +428,19 @@ function onWindowFocus(): void {
   requestRealtimeLoad(ctx)
 }
 
-if (typeof window !== 'undefined') window.addEventListener('focus', onWindowFocus)
+/** A use of the window: only re-plans when it ends an unattended spell (cheap otherwise). */
+function onInteraction(): void {
+  const wasAttended = Date.now() - lastInteractionAt < ATTENDED_WINDOW_MS
+  lastInteractionAt = Date.now()
+  if (!wasAttended) onWindowFocus()
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('focus', onWindowFocus)
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {
+    window.addEventListener(type, onInteraction, { passive: true, capture: true })
+  }
+}
 
 /** The context the `live` caller last asked for; `refreshNavCounts` reuses it. */
 let liveCtx: LoadContext | null = null

@@ -214,7 +214,8 @@ describe('webhooks-github-indexer wiring', () => {
   it('check_run only matches attempts of the repository\'s projects', () => {
     const body = fn('handleCheckRun')
     expect(body).toMatch(/projectIdsForRepo\(db, payload\.repository\?\.full_name\)/)
-    expect(body).toMatch(/\.from\('fix_attempts'\)\.select\('id, project_id'\)\.in\('project_id', projectIds\)/)
+    // The stored head-check columns ride along so an unchanged rollup writes nothing (2026-11-29).
+    expect(body).toMatch(/\.from\('fix_attempts'\)\.select\('id, project_id(?:, check_run_status, check_run_conclusion, ci_infra)?'\)\.in\('project_id', projectIds\)/)
     expect(body).toMatch(/applyHeadCheckRollup\(db as unknown as HeadCheckDb, \[attempt\.id\], 'one'/)
   })
 
