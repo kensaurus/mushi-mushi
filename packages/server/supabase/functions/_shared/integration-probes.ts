@@ -22,6 +22,7 @@ import { dereferenceMaybeVault } from './settings-secrets.ts'
 import { resolveLlmKey } from './byok.ts'
 import { aiProviderForProject } from './ai-provider.ts'
 import { isSlackChannelUnusable } from './slack.ts'
+import { platformLangfuseBaseUrl } from './observability.ts'
 
 // Deno global — declared only where consumed (edge functions).
 declare const Deno: { env: { get(name: string): string | undefined } }
@@ -187,7 +188,7 @@ export async function probeIntegration(
       // The platform's env keys only ever go to the platform's own host. A
       // tenant-set langfuse_host gets the tenant's own keys or nothing, and is
       // called through safeFetch (public https, redirects re-checked).
-      const platformHost = Deno.env.get('LANGFUSE_BASE_URL') || 'https://cloud.langfuse.com'
+      const platformHost = platformLangfuseBaseUrl()
       const tenantHost = settings.langfuse_host?.trim() || null
       const tenantPub = await dereferenceMaybeVault(db, settings.langfuse_public_key_ref ?? null)
       const tenantSec = await dereferenceMaybeVault(db, settings.langfuse_secret_key_ref ?? null)
@@ -199,8 +200,8 @@ export async function probeIntegration(
         pub = tenantPub
         sec = tenantSec
       } else if (!tenantHost) {
-        pub = Deno.env.get('LANGFUSE_PUBLIC_KEY') ?? ''
-        sec = Deno.env.get('LANGFUSE_SECRET_KEY') ?? ''
+        pub = Deno.env.get('LANGFUSE_PUBLIC_KEY')?.trim() ?? ''
+        sec = Deno.env.get('LANGFUSE_SECRET_KEY')?.trim() ?? ''
       }
       if (!pub || !sec) {
         detail = tenantHost

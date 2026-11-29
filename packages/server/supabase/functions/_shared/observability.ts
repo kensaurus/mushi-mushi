@@ -73,14 +73,25 @@ interface Trace {
   end(): Promise<void>
 }
 
+/**
+ * The deployment's Langfuse host: LANGFUSE_BASE_URL, else its alias
+ * LANGFUSE_HOST, else Langfuse Cloud (EU). Blank values fall through, so an
+ * empty LANGFUSE_BASE_URL never hides LANGFUSE_HOST. Tracing and the health
+ * probe both use this; when they read different names, keys for one region
+ * went to the other and Langfuse answered 401 "Invalid credentials".
+ */
+export function platformLangfuseBaseUrl(
+  get: (name: string) => string | undefined = (n) => Deno.env.get(n),
+): string {
+  const url = get('LANGFUSE_BASE_URL')?.trim() || get('LANGFUSE_HOST')?.trim() || 'https://cloud.langfuse.com'
+  return url.replace(/\/+$/, '')
+}
+
 function getLangfuseConfig() {
   return {
-    secretKey: Deno.env.get('LANGFUSE_SECRET_KEY'),
-    publicKey: Deno.env.get('LANGFUSE_PUBLIC_KEY'),
-    baseUrl:
-      Deno.env.get('LANGFUSE_BASE_URL') ??
-      Deno.env.get('LANGFUSE_HOST') ??
-      'https://cloud.langfuse.com',
+    secretKey: Deno.env.get('LANGFUSE_SECRET_KEY')?.trim(),
+    publicKey: Deno.env.get('LANGFUSE_PUBLIC_KEY')?.trim(),
+    baseUrl: platformLangfuseBaseUrl(),
   }
 }
 
