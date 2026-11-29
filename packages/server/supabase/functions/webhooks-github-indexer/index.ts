@@ -99,6 +99,7 @@ import { routeGithubDeployOps } from '../_shared/ops-sources.ts';
 import { pgSafeSlice, pgSafeText } from '../_shared/pg-text.ts';
 import { dbDiagnosticMessage, isTransientDbConnectionError, logDbFailure } from '../_shared/error-codes.ts';
 import { projectIdsForRepo, RepoLookupError } from './repo-projects.ts';
+import { projectOrgRow } from '../_shared/project-org.ts';
 
 ensureSentry('webhooks-github-indexer');
 
@@ -1048,11 +1049,7 @@ async function resolveProjectGithubToken(
   }
 
   // Step 2: org-level default.
-  const { data: projectRow } = await db
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .maybeSingle();
+  const { data: projectRow } = await projectOrgRow(db, projectId);
   const orgId = (projectRow as { organization_id: string | null } | null)?.organization_id ?? null;
   if (orgId) {
     const { data: orgRow } = await db

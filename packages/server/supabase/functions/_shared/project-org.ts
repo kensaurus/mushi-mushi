@@ -8,12 +8,19 @@
  * organization (the column is NOT NULL and no route moves a project), so the
  * answer is kept per worker for PROJECT_ORG_CACHE_MS.
  *
- * This is not an access check: callers have already authenticated the caller
- * for the project (a bound key, userCanAccessProject) and only need the org
- * to scope rows. A failed read and a missing project are never kept.
+ * This is not an access check, and nothing that decides access reads it:
+ * callers have already authenticated the caller for the project (a bound key,
+ * userCanAccessProject) and only need the org to scope rows. The org checks
+ * inside access resolution (api/shared.ts) read the table directly. A failed
+ * read and a missing project are never kept.
  */
 
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+/**
+ * What the lookup needs from a client: a full SupabaseClient, or the narrow
+ * structural clients some modules type their own (`_shared/ops-events.ts`).
+ */
+// deno-lint-ignore no-explicit-any
+type ProjectsReader = { from(table: 'projects'): any }
 import { createTtlCache } from './ttl-cache.ts'
 
 const PROJECT_ORG_CACHE_MS = 10 * 60_000
@@ -25,7 +32,7 @@ export interface ProjectOrgRead {
 }
 
 /** The project's organization id; `error` set on a failed read (never cached). */
-export async function readProjectOrganizationId(db: SupabaseClient, projectId: string): Promise<ProjectOrgRead> {
+export async function readProjectOrganizationId(db: ProjectsReader, projectId: string): Promise<ProjectOrgRead> {
   const hit = projectOrgs.get(projectId)
   if (hit) return { organizationId: hit.value, error: null }
   const { data, error } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
@@ -33,4 +40,18 @@ export async function readProjectOrganizationId(db: SupabaseClient, projectId: s
   const organizationId = ((data as { organization_id?: string | null } | null)?.organization_id) ?? null
   if (organizationId) projectOrgs.set(projectId, organizationId)
   return { organizationId, error: null }
+}
+
+/**
+ * {@link readProjectOrganizationId} in the shape of the PostgREST read it
+ * replaces (`from('projects').select('organization_id').eq('id', id).maybeSingle()`),
+ * so a call site changes by one expression: `{ data: { organization_id } | null, error }`.
+ */
+export async function projectOrgRow(
+  db: ProjectsReader,
+  projectId: string,
+): Promise<{ data: { organization_id: string } | null; error: { message: string } | null }> {
+  const { organizationId, error } = await readProjectOrganizationId(db, projectId)
+  if (error) return { data: null, error }
+  return { data: organizationId ? { organization_id: organizationId } : null, error: null }
 }

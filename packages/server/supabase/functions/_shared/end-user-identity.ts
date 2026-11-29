@@ -15,6 +15,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { projectOrgRow } from './project-org.ts'
 
 const log = rootLog.child('end-user-identity')
 
@@ -169,11 +170,7 @@ export async function verifyEndUserToken(
   }
 
   // Resolve the org for this project (end_users is org-scoped).
-  const { data: project } = await db
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .maybeSingle()
+  const { data: project } = await projectOrgRow(db, projectId)
   const organizationId = (project as { organization_id?: string } | null)?.organization_id
   if (!organizationId) {
     log.warn('identity_no_org', { projectId })

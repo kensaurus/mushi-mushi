@@ -22,6 +22,7 @@ import {
   type IndexCoverageState,
 } from '../../_shared/index-coverage.ts';
 import { resolveProjectPlan } from '../../_shared/quota.ts';
+import { projectOrgRow } from '../../_shared/project-org.ts';
 
 /** The project_repos columns the codebase stats read. */
 interface CodebaseRepoRow {
@@ -339,11 +340,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
 
       if (!hasProjectPat) {
         // Check org-level PAT.
-        const { data: projectForOrg } = await db
-          .from('projects')
-          .select('organization_id')
-          .eq('id', projectId)
-          .maybeSingle();
+        const { data: projectForOrg } = await projectOrgRow(db, projectId);
         const orgId = (projectForOrg as { organization_id: string | null } | null)?.organization_id ?? null;
         let hasOrgPat = false;
         if (orgId) {

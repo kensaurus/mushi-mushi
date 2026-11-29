@@ -25,6 +25,7 @@ import { userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { isUuid } from '../ids.ts'
 import { parseSentryDsnSetting, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 declare const Deno: { env: { get(name: string): string | undefined } }
 
@@ -80,11 +81,7 @@ async function requireMarketplacePublish(
   projectId: string,
 ): Promise<{ orgId: string } | null> {
   // organization_id lives on `projects`, not `project_settings`
-  const { data: project } = await supabase
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .single()
+  const { data: project } = await projectOrgRow(supabase, projectId)
 
   if (!project?.organization_id) return null
 

@@ -39,6 +39,7 @@ import { getPlan, listPlans, type PricingPlan } from './plans.ts'
 import { resolveOrgPlan, resolveProjectBilling } from './org-billing.ts'
 import { log } from './logger.ts'
 import { isSalesLedPlan, SALES_CONTACT_EMAIL } from './billing-rules.ts'
+import { projectOrgRow } from './project-org.ts'
 
 export type FeatureFlag =
   | 'sso'
@@ -133,11 +134,7 @@ export async function resolveActiveEntitlement(
   }
 
   if (!organizationId) {
-    const { data: project } = await db
-      .from('projects')
-      .select('organization_id')
-      .eq('id', projectId)
-      .maybeSingle()
+    const { data: project } = await projectOrgRow(db, projectId)
     organizationId = (project?.organization_id as string | null) ?? undefined
   }
 

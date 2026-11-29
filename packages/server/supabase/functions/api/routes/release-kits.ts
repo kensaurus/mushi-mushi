@@ -60,6 +60,7 @@ import {
 import { loadSecurityProof } from '../../_shared/security-proof-db.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 const klog = log.child('release-kits')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -201,7 +202,7 @@ async function getKit(c: Context, deps: ReleaseKitRouteDeps, k: KitCtx): Promise
     kitBrand(k.db as never, k.kit),
     storeTargets(k.db, k.projectId),
     k.db.from('connector_actions').select('id, action, status, payload, payload_sha256, reason, requested_by, requested_at, expires_at, error, result').eq('project_id', k.projectId).eq('payload->>kitId', k.kit.id).order('requested_at', { ascending: false }).limit(20),
-    k.db.from('projects').select('organization_id').eq('id', k.projectId).maybeSingle(),
+    projectOrgRow(k.db, k.projectId),
   ])
   const urls = await signAssets(k.db as never, assets, VIEW_URL_TTL_SEC, deps.publicUrl)
   const preset = (c.req.query('preset') as typeof KIT_PRESETS[number] | undefined) ?? k.kit.preset
@@ -304,7 +305,7 @@ async function postStoreExecute(c: Context, deps: ReleaseKitRouteDeps, k: KitCtx
   if (c.get('authMethod') === 'apiKey') return jsonError(c, 'HUMAN_REQUIRED', 'Only a person signed in to the console can run a store upload. An API key can only ask.', 403)
   const actionId = c.req.param('actionId') ?? ''
   if (!UUID_RE.test(actionId)) return jsonError(c, 'NOT_FOUND', 'Action not found.', 404)
-  const { data: project } = await k.db.from('projects').select('organization_id').eq('id', k.projectId).maybeSingle()
+  const { data: project } = await projectOrgRow(k.db, k.projectId)
   const orgId = (project as { organization_id?: string } | null)?.organization_id
   if (!orgId) return jsonError(c, 'NOT_FOUND', 'This app has no team.', 404)
   const { data: member } = await k.db.from('organization_members').select('role').eq('organization_id', orgId).eq('user_id', k.userId).maybeSingle()
@@ -342,7 +343,7 @@ async function postStoreUpload(c: Context, deps: ReleaseKitRouteDeps, k: KitCtx)
     releaseId: k.release.id,
   })
   if (!built.ok) return jsonError(c, 'SPEC_CHECK_FAILED', built.message, 422)
-  const { data: project } = await k.db.from('projects').select('organization_id').eq('id', k.projectId).maybeSingle()
+  const { data: project } = await projectOrgRow(k.db, k.projectId)
   const orgId = (project as { organization_id?: string } | null)?.organization_id
   if (!orgId) return jsonError(c, 'NOT_FOUND', 'This app has no team.', 404)
   const r = await deps.requestAction(k.db, {

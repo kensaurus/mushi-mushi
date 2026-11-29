@@ -32,6 +32,7 @@ import {
   type TriggerAttempt,
   type TriggerReview,
 } from './review-followup.ts'
+import { projectOrgRow } from './project-org.ts'
 
 /** PostgREST codes while the table or a column does not exist yet (before the migration). */
 const NOT_MIGRATED = new Set(['42P01', 'PGRST205', '42703', 'PGRST204'])
@@ -206,7 +207,7 @@ export async function cursorKeyById(
   if (error || !key || key.provider_slug !== 'cursor') return { ok: false, reason: 'key_not_allowed' }
   let allowed = key.organization_id === organizationId
   if (!allowed && key.project_id) {
-    const { data: p } = await db.from('projects').select('organization_id').eq('id', key.project_id).maybeSingle()
+    const { data: p } = await projectOrgRow(db, key.project_id)
     allowed = (p as { organization_id?: string | null } | null)?.organization_id === organizationId
   }
   if (!allowed && key.owner_user_id) {
@@ -283,7 +284,7 @@ export async function followupsEnabledForProject(
   db: SupabaseClient,
   projectId: string,
 ): Promise<{ enabled: boolean; enabledAt: string | null }> {
-  const { data: project, error } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { data: project, error } = await projectOrgRow(db, projectId)
   const orgId = (project as { organization_id?: string | null } | null)?.organization_id ?? null
   if (error || !orgId) return { enabled: false, enabledAt: null }
   try {

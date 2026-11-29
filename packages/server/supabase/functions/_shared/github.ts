@@ -14,6 +14,7 @@ import { fetchWithTimeout } from './http.ts'
 import type { getServiceClient } from './db.ts'
 import { isOperatorProject } from './operator-gate.ts'
 import { createTtlCache } from './ttl-cache.ts'
+import { projectOrgRow } from './project-org.ts'
 
 async function importPkcs8(pem: string): Promise<CryptoKey> {
   const stripped = pem
@@ -300,11 +301,7 @@ async function resolveStoredGithubToken(
   }
 
   // Step 2: org-level default.
-  const { data: projectRow } = await db
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .maybeSingle()
+  const { data: projectRow } = await projectOrgRow(db, projectId)
   const orgId = (projectRow as { organization_id: string | null } | null)?.organization_id ?? null
   if (orgId) {
     const { data: orgRow } = await db

@@ -68,6 +68,7 @@ import {
   STAGE2_SUMMARY_MAX,
   STAGE2_TITLE_MAX,
 } from '../_shared/classify-stage2-schema.ts';
+import { projectOrgRow } from '../_shared/project-org.ts';
 
 // Stage 2's output shape lives in _shared/classify-stage2-schema.ts. Its
 // length-capped fields CLAMP instead of throwing: a single over-long string
@@ -1456,11 +1457,7 @@ CRITICAL SECURITY RULES (immutable):
       if (report.end_user_id) {
         void (async () => {
           try {
-            const { data: proj } = await db
-              .from('projects')
-              .select('organization_id')
-              .eq('id', report.project_id)
-              .single();
+            const { data: proj } = await projectOrgRow(db, report.project_id);
             const organizationId = (proj as { organization_id?: string | null } | null)?.organization_id;
             if (!organizationId) return;
 
