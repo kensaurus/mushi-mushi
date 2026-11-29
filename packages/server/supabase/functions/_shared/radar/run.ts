@@ -33,6 +33,7 @@ import {
   type RadarRuleSource,
   type RepoFacts,
 } from './types.ts'
+import { projectOrgRow } from '../project-org.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -172,7 +173,7 @@ export async function connectorRadarResults(db: Db, projectId: string, manifest:
  * store product states. Each rule answers ok, finding, unknown or error.
  */
 export async function monetizationRadarResults(db: Db, projectId: string): Promise<DetectorResult[]> {
-  const { data: project } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { data: project } = await projectOrgRow(db, projectId)
   const organizationId = (project as { organization_id?: string } | null)?.organization_id
   if (!organizationId) return []
   const evaluation = evaluateMonetization(hubForProject(await loadMonetizationSources(db, organizationId), projectId))

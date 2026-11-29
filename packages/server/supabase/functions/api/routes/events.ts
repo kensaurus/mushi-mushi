@@ -51,6 +51,7 @@ import {
   RESERVED_PROPERTY_PREFIX,
 } from '../../_shared/analytics-taxonomy.generated.ts';
 import { claimIngestBudget, clientIp } from './ingest-budget.ts';
+import { projectOrgRow } from '../../_shared/project-org.ts';
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 
@@ -293,7 +294,7 @@ async function loadProjectMeta(
   if (cached && Date.now() - cached.at < META_TTL_MS) return cached;
   const [settingsRes, projectRes] = await Promise.all([
     db.from('project_settings').select('product_events_enabled').eq('project_id', projectId).maybeSingle(),
-    db.from('projects').select('organization_id').eq('id', projectId).maybeSingle(),
+    projectOrgRow(db, projectId),
   ]);
   const enabled = (settingsRes.data?.product_events_enabled as boolean | undefined) ?? true;
   const orgId = (projectRes.data?.organization_id as string | undefined) ?? null;

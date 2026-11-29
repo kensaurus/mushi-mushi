@@ -28,6 +28,7 @@ import { appStoreConnectGet } from './connectors/app-store-connect.ts'
 import { isPlayPackage, playConsoleGet } from './connectors/play-console.ts'
 import { statusReason } from './connectors/http-util.ts'
 import { ConnectorError, type ConnectorContext } from './connectors/types.ts'
+import { projectOrgRow } from './project-org.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -220,7 +221,7 @@ export async function projectsDueForStoreReviews(db: Db, only: string | null = n
 
 /** The App Store apps and Play packages bound to this project through its store connectors. */
 export async function loadStoreSources(db: Db, projectId: string, deps: Pick<StoreIntakeDeps, 'fetch' | 'now'>): Promise<StoreSource[]> {
-  const { data: project, error: pErr } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { data: project, error: pErr } = await projectOrgRow(db, projectId)
   if (pErr) throw new Error(`could not read the project: ${pErr.message}`)
   const organizationId = (project as { organization_id?: string } | null)?.organization_id
   if (!organizationId) return []

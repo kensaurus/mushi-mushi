@@ -39,6 +39,7 @@ import { readWorkerResult } from '../../_shared/worker-result.ts'
 import { assertTargetProjectAccess, ownedProjectIds, resolveOwnedProject } from '../shared.ts'
 import { dbError } from '../shared.ts'
 import type { Variables } from '../types.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 function db() { return getServiceClient() }
 
@@ -503,7 +504,7 @@ export function registerExperimentsRoutes(parent: Hono<{ Variables: Variables }>
     // A client-supplied end user must belong to this project's organization.
     let end_user_id: string | null = null
     if (parsed.data.end_user_id) {
-      const { data: project } = await db().from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+      const { data: project } = await projectOrgRow(db(), projectId)
       const { data: endUser } = await db()
         .from('end_users')
         .select('id')

@@ -135,6 +135,7 @@ import {
 } from '../_shared/review-followup-db.ts'
 import { markCursorKeyExhausted, resolveCursorApiKeyWithSource } from '../_shared/agent-adapters.ts'
 import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
+import { projectOrgRow } from '../_shared/project-org.ts'
 
 const log = rootLog.child('review-followup')
 
@@ -436,7 +437,7 @@ async function projectContext(
   projectId: string,
 ): Promise<{ organizationId: string | null; settings: Record<string, unknown> | null; error: string | null }> {
   const [{ data: project, error: projectErr }, { data: settings, error: settingsErr }] = await Promise.all([
-    db.from('projects').select('organization_id').eq('id', projectId).maybeSingle(),
+    projectOrgRow(db, projectId),
     db
       .from('project_settings')
       .select('autofix_enabled, autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, cursor_default_model')

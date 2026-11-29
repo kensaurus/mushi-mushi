@@ -76,6 +76,7 @@ import { looksLikeBotToken, looksLikeSigningSecret, postSlackWebhook, slackApi, 
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 const olog = log.child('ops-routes')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -286,7 +287,7 @@ async function ingestEvent(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
     }
   }
 
-  const { data: project, error: projErr } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { data: project, error: projErr } = await projectOrgRow(db, projectId)
   if (projErr) return jsonError(c, 'DB_ERROR', 'Could not read the app.', 500)
   const orgId = (project as { organization_id?: string | null } | null)?.organization_id
   if (!orgId) return jsonError(c, 'NO_ORGANIZATION', 'This app belongs to no team, so it has no Ops hub.', 409)

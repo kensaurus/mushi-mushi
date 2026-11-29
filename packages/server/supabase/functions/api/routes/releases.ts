@@ -40,6 +40,7 @@ import { publishRelease } from '../../_shared/release-publish.ts'
 import { findOpenAutoDraft } from '../../_shared/auto-release.ts'
 import { loadReleaseCreditSummaries } from '../../_shared/release-credit-summary.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 async function assertReleaseRowAccess(
   c: Parameters<typeof assertTargetProjectAccess>[0],
@@ -611,11 +612,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
     // ran across every organization, and the reporter-token lookup filtered
     // end_users on a column that table does not have, so it always came back
     // empty.
-    const { data: project } = await db
-      .from('projects')
-      .select('organization_id')
-      .eq('id', projectId)
-      .maybeSingle()
+    const { data: project } = await projectOrgRow(db, projectId)
     const organizationId = (project?.organization_id as string | undefined) ?? null
     if (!organizationId) return c.json({ ok: true, data: [] })
 

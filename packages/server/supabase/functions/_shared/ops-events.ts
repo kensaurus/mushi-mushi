@@ -49,6 +49,7 @@ import {
   type OpsMessageContext,
 } from './ops-format.ts'
 import { postSlackWebhook, slackApi, type SlackCallDeps } from './ops-slack.ts'
+import { projectOrgRow } from './project-org.ts'
 
 const log = rootLog.child('ops-hub')
 
@@ -434,7 +435,7 @@ export async function threadIsOpen(db: Db, organizationId: string, projectId: st
 
 export async function emitOpsEvent(db: Db, args: EmitArgs, deps: OpsDeps = {}): Promise<RecordResult['status'] | 'skipped'> {
   try {
-    const { data: project, error } = await db.from('projects').select('organization_id').eq('id', args.projectId).maybeSingle()
+    const { data: project, error } = await projectOrgRow(db, args.projectId)
     const orgId = (project as { organization_id?: string | null } | null)?.organization_id
     if (error || !orgId) return 'skipped'
     const read = await readOpsSettings(db, orgId)

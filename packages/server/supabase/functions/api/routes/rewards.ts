@@ -50,6 +50,7 @@ import {
 } from '../../_shared/stripe.ts'
 import { evaluateQuestProgress } from '../../_shared/quest-tracker.ts'
 import { log } from '../../_shared/logger.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 declare const Deno: { env: { get(name: string): string | undefined } }
 
@@ -131,11 +132,7 @@ function resolveReporterToken(req: Request): string | null {
 
 // ─── Helper: get org_id for a project ────────────────────────
 async function getOrgIdForProject(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<string | null> {
-  const { data } = await db
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .single()
+  const { data } = await projectOrgRow(db, projectId)
   return data?.organization_id ?? null
 }
 

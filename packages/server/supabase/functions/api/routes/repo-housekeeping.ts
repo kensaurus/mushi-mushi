@@ -67,6 +67,7 @@ import { housekeepingPreflight, runHousekeepingAction, type HousekeepingRunDeps 
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 const hlog = log.child('repo-cleanup')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -138,7 +139,7 @@ export function registerRepoHousekeepingRoutes(app: Hono<{ Variables: Variables 
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function projectOrg(db: Db, projectId: string): Promise<string | null> {
-  const { data } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+  const { data } = await projectOrgRow(db, projectId)
   return (data as { organization_id: string | null } | null)?.organization_id ?? null
 }
 

@@ -68,6 +68,7 @@ import { registerRunnerIngestRoute } from './ci-runner-ingest.ts'
 import { defaultCiJobDebugDeps, registerCiJobDebugRoutes, type CiJobDebugDeps } from './ci-job-debug.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
+import { projectOrgRow } from '../../_shared/project-org.ts'
 
 const clog = log.child('ci-routes')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -336,7 +337,7 @@ async function resolveCostOrg(c: Context, deps: CiRouteDeps, db: Db, userId: str
     if (!UUID_RE.test(projectId)) return { response: jsonError(c, 'VALIDATION_ERROR', 'project_id must be a uuid', 400) }
     const ids = await deps.callerProjectIds(c, db, userId)
     if (!ids.includes(projectId)) return { response: jsonError(c, 'FORBIDDEN', 'You cannot read this project.', 403) }
-    const { data } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle()
+    const { data } = await projectOrgRow(db, projectId)
     const org = (data as { organization_id: string | null } | null)?.organization_id
     if (!org) return { response: jsonError(c, 'NO_ORGANIZATION', 'This project belongs to no organization.', 409) }
     return { orgId: org }
