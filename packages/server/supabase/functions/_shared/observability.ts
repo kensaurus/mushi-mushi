@@ -25,6 +25,7 @@
 import { log } from './logger.ts'
 import { reportError } from './sentry.ts'
 import { scrubPii } from './pii-scrubber.ts'
+import { platformLangfuseHost } from './langfuse-host.ts'
 
 const traceLog = log.child('trace')
 
@@ -77,10 +78,8 @@ function getLangfuseConfig() {
   return {
     secretKey: Deno.env.get('LANGFUSE_SECRET_KEY'),
     publicKey: Deno.env.get('LANGFUSE_PUBLIC_KEY'),
-    baseUrl:
-      Deno.env.get('LANGFUSE_BASE_URL') ??
-      Deno.env.get('LANGFUSE_HOST') ??
-      'https://cloud.langfuse.com',
+    // LANGFUSE_BASE_URL, then LANGFUSE_HOST: one rule with the probe (langfuse-host.ts).
+    baseUrl: platformLangfuseHost(),
   }
 }
 

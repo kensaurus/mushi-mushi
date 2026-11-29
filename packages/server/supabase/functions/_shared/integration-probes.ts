@@ -22,6 +22,7 @@ import { dereferenceMaybeVault } from './settings-secrets.ts'
 import { resolveLlmKey } from './byok.ts'
 import { aiProviderForProject } from './ai-provider.ts'
 import { isSlackChannelUnusable } from './slack.ts'
+import { platformLangfuseHost } from './langfuse-host.ts'
 
 // Deno global — declared only where consumed (edge functions).
 declare const Deno: { env: { get(name: string): string | undefined } }
@@ -149,6 +150,22 @@ async function pooledKey(db: SupabaseClient, projectId: string | undefined, prov
   }
 }
 
+/**
+ * What a Langfuse key check's HTTP status means. 401/403: this host refused
+ * these keys. Keys belong to one Langfuse region (EU, US, Japan, HIPAA), so
+ * the usual cause is keys from another region, or keys deleted there.
+ */
+export function langfuseProbeVerdict(httpStatus: number, host: string): { status: ProbeResult['status']; detail: string } {
+  if (httpStatus >= 200 && httpStatus < 300) return { status: 'ok', detail: '' }
+  if (httpStatus === 401 || httpStatus === 403) {
+    return {
+      status: 'down',
+      detail: `Keys rejected for this host (${host}, HTTP ${httpStatus}). Langfuse keys work only in the region that made them: check the host (cloud, us.cloud or jp.cloud.langfuse.com) and that the keys still exist.`,
+    }
+  }
+  return { status: 'degraded', detail: `HTTP ${httpStatus}` }
+}
+
 export async function probeIntegration(
   kind: IntegrationKind,
   db: SupabaseClient,
@@ -187,7 +204,7 @@ export async function probeIntegration(
       // The platform's env keys only ever go to the platform's own host. A
       // tenant-set langfuse_host gets the tenant's own keys or nothing, and is
       // called through safeFetch (public https, redirects re-checked).
-      const platformHost = Deno.env.get('LANGFUSE_BASE_URL') || 'https://cloud.langfuse.com'
+      const platformHost = platformLangfuseHost()
       const tenantHost = settings.langfuse_host?.trim() || null
       const tenantPub = await dereferenceMaybeVault(db, settings.langfuse_public_key_ref ?? null)
       const tenantSec = await dereferenceMaybeVault(db, settings.langfuse_secret_key_ref ?? null)
@@ -207,15 +224,21 @@ export async function probeIntegration(
           ? 'Add Langfuse public + secret keys for your Langfuse host.'
           : 'Add Langfuse public + secret keys (or set env vars on the host).'
       } else {
+        // /api/public/projects answers only to a valid key pair for this host
+        // (the project the keys belong to). /api/public/health needs no auth,
+        // so keys deleted in the 2026-11-28 US→JP move still read "ok" there
+        // for glot.it and mushi-mushi while every trace was refused with 401.
         const auth = btoa(`${pub}:${sec}`)
-        const url = `${host.replace(/\/$/, '')}/api/public/health`
+        const url = `${host.replace(/\/$/, '')}/api/public/projects`
         const init = { headers: { Authorization: `Basic ${auth}` } }
         const res = host === platformHost
           ? await fetch(url, { ...init, signal: AbortSignal.timeout(8_000) })
           : await safeFetch(url, init, { timeoutMs: 8_000, maxRedirects: 2, url: {} })
         httpStatus = res.status
-        status = res.ok ? 'ok' : res.status === 401 ? 'down' : 'degraded'
-        if (!res.ok) detail = `HTTP ${res.status}`
+        await res.body?.cancel().catch(() => {})
+        const verdict = langfuseProbeVerdict(res.status, host)
+        status = verdict.status
+        detail = verdict.detail
       }
 
     } else if (kind === 'anthropic') {
