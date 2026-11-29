@@ -243,3 +243,33 @@ describe('Claude Code probe for an organization on OpenAI (2026-11-07)', () => {
     expect(none).not.toHaveBeenCalled()
   })
 })
+
+describe('langfuse probe host', () => {
+  // Report 2dbf1261: keys on a US-region project, host set as LANGFUSE_HOST
+  // (the documented alias); the probe read only LANGFUSE_BASE_URL, called the
+  // EU host and got 401 "Invalid credentials".
+  async function probeWith(env: Record<string, string | undefined>) {
+    vi.resetModules()
+    vi.stubGlobal('Deno', { env: { get: (k: string) => env[k] } })
+    const fetchSpy = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { probeIntegration } = await import('../../supabase/functions/_shared/integration-probes.ts')
+    const r = await probeIntegration('langfuse', {} as never, {})
+    return { r, url: String((fetchSpy.mock.calls[0] as unknown[] | undefined)?.[0] ?? '') }
+  }
+  const KEYS = { LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
+
+  it('uses LANGFUSE_HOST when LANGFUSE_BASE_URL is unset or empty', async () => {
+    for (const base of [undefined, '']) {
+      const { r, url } = await probeWith({ ...KEYS, LANGFUSE_BASE_URL: base, LANGFUSE_HOST: 'https://us.cloud.langfuse.com' })
+      expect(url).toBe('https://us.cloud.langfuse.com/api/public/health')
+      expect(r.status).toBe('ok')
+    }
+  })
+
+  it('prefers LANGFUSE_BASE_URL, then falls back to the cloud default', async () => {
+    expect((await probeWith({ ...KEYS, LANGFUSE_BASE_URL: 'https://lf.example/', LANGFUSE_HOST: 'https://other.example' })).url)
+      .toBe('https://lf.example/api/public/health')
+    expect((await probeWith(KEYS)).url).toBe('https://cloud.langfuse.com/api/public/health')
+  })
+})

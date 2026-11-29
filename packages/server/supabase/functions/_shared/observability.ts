@@ -78,8 +78,9 @@ function getLangfuseConfig() {
     secretKey: Deno.env.get('LANGFUSE_SECRET_KEY'),
     publicKey: Deno.env.get('LANGFUSE_PUBLIC_KEY'),
     baseUrl:
-      Deno.env.get('LANGFUSE_BASE_URL') ??
-      Deno.env.get('LANGFUSE_HOST') ??
+      // `||`, not `??`: compose passes an unset BASE_URL as '' (`${VAR:-}`).
+      Deno.env.get('LANGFUSE_BASE_URL')?.trim() ||
+      Deno.env.get('LANGFUSE_HOST')?.trim() ||
       'https://cloud.langfuse.com',
   }
 }

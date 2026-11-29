@@ -187,7 +187,12 @@ export async function probeIntegration(
       // The platform's env keys only ever go to the platform's own host. A
       // tenant-set langfuse_host gets the tenant's own keys or nothing, and is
       // called through safeFetch (public https, redirects re-checked).
-      const platformHost = Deno.env.get('LANGFUSE_BASE_URL') || 'https://cloud.langfuse.com'
+      // LANGFUSE_HOST is the documented alias (observability.ts reads both):
+      // reading only BASE_URL sent US-region keys to the EU host, a 401.
+      const platformHost =
+        Deno.env.get('LANGFUSE_BASE_URL')?.trim() ||
+        Deno.env.get('LANGFUSE_HOST')?.trim() ||
+        'https://cloud.langfuse.com'
       const tenantHost = settings.langfuse_host?.trim() || null
       const tenantPub = await dereferenceMaybeVault(db, settings.langfuse_public_key_ref ?? null)
       const tenantSec = await dereferenceMaybeVault(db, settings.langfuse_secret_key_ref ?? null)
