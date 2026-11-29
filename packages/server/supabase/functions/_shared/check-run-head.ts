@@ -122,12 +122,21 @@ export async function applyHeadCheckRollup<T>(
     onRollupError?: (err: unknown) => void
     /** Skipped by the caller when the rollup is already green. */
     classifyInfra?: (head: StoredHeadCheck) => Promise<T | null>
+    /**
+     * The one attempt's stored columns (match 'one'). When the rollup says the
+     * same thing, nothing is written: every check_run delivery of a PR's jobs
+     * re-stored the same rollup (~235 PATCHes an hour on 2026-11-29), and
+     * check_run_updated_at, which the timeline shows, then keeps the time the
+     * head reached that state.
+     */
+    stored?: { check_run_status: string | null; check_run_conclusion: string | null; ci_infra: unknown } | null
   },
-): Promise<{ head: StoredHeadCheck; infra: T | null }> {
+): Promise<{ head: StoredHeadCheck; infra: T | null; written: boolean }> {
   const head = await resolveStoredHeadCheck(input)
   const infra = input.classifyInfra ? await input.classifyInfra(head) : null
-  if (ids.length === 0) return { head, infra }
+  if (ids.length === 0) return { head, infra, written: false }
   const patch = headCheckPatch(head, infra, (input.now ?? new Date()).toISOString())
+  if (match === 'one' && input.stored && headCheckUnchanged(patch, input.stored)) return { head, infra, written: false }
   const query = db.from('fix_attempts').update(patch)
   if (match === 'one') {
     const id = ids[0]
@@ -135,5 +144,16 @@ export async function applyHeadCheckRollup<T>(
   } else {
     await query.in('id', [...ids])
   }
-  return { head, infra }
+  return { head, infra, written: true }
+}
+
+/** True when `patch` would store what the row already holds (ignoring the timestamp). */
+export function headCheckUnchanged(
+  patch: Record<string, unknown>,
+  stored: { check_run_status: string | null; check_run_conclusion: string | null; ci_infra: unknown },
+): boolean {
+  if ((patch.check_run_status ?? null) !== (stored.check_run_status ?? null)) return false
+  if ((patch.check_run_conclusion ?? null) !== (stored.check_run_conclusion ?? null)) return false
+  if (!('ci_infra' in patch)) return true
+  return JSON.stringify(patch.ci_infra ?? null) === JSON.stringify(stored.ci_infra ?? null)
 }

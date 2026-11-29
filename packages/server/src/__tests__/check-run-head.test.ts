@@ -26,6 +26,39 @@ beforeEach(() => {
 })
 
 describe('applyHeadCheckRollup', () => {
+  // 2026-11-29: every check_run delivery of a PR's jobs re-stored the same
+  // rollup (~235 PATCHes an hour). An unchanged rollup now writes nothing.
+  it('writes nothing when the stored head check already says the same', async () => {
+    fetchLatestCheckRun.mockResolvedValue({ status: 'completed', conclusion: 'success' })
+    const { db, queries } = createFakeDb(() => ({ data: null, error: null }))
+    const out = await applyHeadCheckRollup(db as never, ['attempt-1'], 'one', {
+      eventStatus: 'completed',
+      eventConclusion: 'success',
+      token: 'ghs_test',
+      ref: REF,
+      sha: SHA,
+      stored: { check_run_status: 'completed', check_run_conclusion: 'success', ci_infra: null },
+    })
+    expect(out.written).toBe(false)
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(0)
+  })
+
+  it('still writes a changed conclusion, and a green rollup that clears a stored infra flag', async () => {
+    fetchLatestCheckRun.mockResolvedValue({ status: 'completed', conclusion: 'success' })
+    const changed = createFakeDb(() => ({ data: null, error: null }))
+    await applyHeadCheckRollup(changed.db as never, ['attempt-1'], 'one', {
+      eventStatus: 'completed', eventConclusion: 'success', token: 'ghs_test', ref: REF, sha: SHA,
+      stored: { check_run_status: 'completed', check_run_conclusion: 'failure', ci_infra: null },
+    })
+    expect(findQueries(changed.queries, 'fix_attempts', 'update')).toHaveLength(1)
+    const clearing = createFakeDb(() => ({ data: null, error: null }))
+    await applyHeadCheckRollup(clearing.db as never, ['attempt-1'], 'one', {
+      eventStatus: 'completed', eventConclusion: 'success', token: 'ghs_test', ref: REF, sha: SHA,
+      stored: { check_run_status: 'completed', check_run_conclusion: 'success', ci_infra: STALE_INFRA },
+    })
+    expect(findQueries(clearing.queries, 'fix_attempts', 'update')[0]?.payload).toMatchObject({ ci_infra: null })
+  })
+
   it('a queued or running delivery stores its status without reading GitHub', async () => {
     const { db, queries } = createFakeDb(() => ({ data: null, error: null }))
     const out = await applyHeadCheckRollup(db as never, ['attempt-1'], 'one', {
