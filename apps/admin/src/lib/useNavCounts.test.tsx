@@ -217,6 +217,8 @@ describe('useNavCounts', () => {
     expect(api.apiFetch).toHaveBeenCalledTimes(1)
     vi.useFakeTimers()
     try {
+      // Someone is using the window (an unattended one is throttled like an unfocused one).
+      window.dispatchEvent(new Event('pointerdown'))
       await act(async () => realtime.onChange!())
       const afterFirst = api.apiFetch.mock.calls.length
       await act(async () => {
@@ -263,6 +265,39 @@ describe('useNavCounts', () => {
         window.dispatchEvent(new Event('focus'))
       })
       expect(api.apiFetch).toHaveBeenCalledTimes(afterFirst + 1)
+      expect(String(api.apiFetch.mock.calls.at(-1)![0])).toContain('fresh=1')
+    } finally {
+      vi.useRealTimers()
+      focus.mockRestore()
+    }
+  })
+
+  it('a focused window nobody used for 5 min re-reads at most once per 5 min and catches up on the next click', async () => {
+    // 2026-11-29 07:00 UTC: a console window left in front kept focus and
+    // re-read nav-meta 58 times an hour (~30 database calls each).
+    api.apiFetch.mockResolvedValue({ ok: true, data: navMeta() })
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    await renderReaders(['layout'], ['fixes'])
+    vi.useFakeTimers()
+    try {
+      window.dispatchEvent(new Event('pointerdown'))
+      await act(async () => realtime.onChange!())
+      // Nobody touches the window for 6 minutes, while workers keep writing.
+      await act(async () => {
+        vi.advanceTimersByTime(6 * 60_000)
+      })
+      await act(async () => realtime.onChange!())
+      const afterIdle = api.apiFetch.mock.calls.length
+      await act(async () => {
+        realtime.onChange!()
+        vi.advanceTimersByTime(60_000)
+      })
+      // 60 s after the last read: the attended 45 s window has passed, the unattended one has not.
+      expect(api.apiFetch).toHaveBeenCalledTimes(afterIdle)
+      await act(async () => {
+        window.dispatchEvent(new Event('pointerdown'))
+      })
+      expect(api.apiFetch).toHaveBeenCalledTimes(afterIdle + 1)
       expect(String(api.apiFetch.mock.calls.at(-1)![0])).toContain('fresh=1')
     } finally {
       vi.useRealTimers()
