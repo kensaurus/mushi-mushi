@@ -26,7 +26,7 @@
 import { dbDiagnosticMessage, isTransientDbConnectionError } from '../_shared/error-codes.ts'
 
 // deno-lint-ignore no-explicit-any
-type Db = { from: (table: string) => any }
+type Db = { from: (table: string) => any; rpc?: (fn: string, args: Record<string, unknown>) => any }
 type DbError = { message: string; code?: string | null }
 type QueryResult = { data?: Array<Record<string, unknown>> | null; error?: DbError | null }
 
@@ -77,6 +77,17 @@ function likeLiteral(s: string): string {
 export async function projectIdsForRepo(db: Db, fullName: string | null | undefined): Promise<string[]> {
   if (!fullName || !fullName.includes('/')) return []
   const pattern = `%github.com/${likeLiteral(fullName)}%`
+  const viaRpc = await candidatesViaRpc(db, pattern)
+  if (viaRpc) {
+    const ids = new Set<string>()
+    const orgIds = new Set<string>()
+    for (const row of viaRpc) {
+      if (!isRepoUrl(row.url, fullName)) continue
+      if (typeof row.project_id === 'string') ids.add(row.project_id)
+      if (typeof row.organization_id === 'string') orgIds.add(row.organization_id)
+    }
+    return withOrgProjects(db, ids, orgIds)
+  }
   const sources: Array<{ table: string; column: string }> = [
     { table: 'project_repos', column: 'repo_url' },
     { table: 'project_settings', column: 'github_repo_url' },
@@ -112,6 +123,11 @@ export async function projectIdsForRepo(db: Db, fullName: string | null | undefi
       if (typeof row.organization_id === 'string') orgIds.add(row.organization_id)
     }
   })
+  return withOrgProjects(db, ids, orgIds)
+}
+
+/** Add the projects of each organization whose default is this repository. */
+async function withOrgProjects(db: Db, ids: Set<string>, orgIds: Set<string>): Promise<string[]> {
   if (orgIds.size > 0) {
     const res: QueryResult = await db.from('projects').select('id').in('organization_id', [...orgIds])
     if (res.error) {
@@ -120,4 +136,25 @@ export async function projectIdsForRepo(db: Db, fullName: string | null | undefi
     for (const row of res.data ?? []) if (typeof row.id === 'string') ids.add(row.id)
   }
   return [...ids]
+}
+
+type CandidateRow = { source?: string; project_id?: unknown; organization_id?: unknown; url?: unknown }
+
+/**
+ * The four binding lookups in one call (`repo_binding_candidates`, migration
+ * 20261129050307): same rows, same ILIKE pattern, ~3 fewer PostgREST calls a
+ * delivery. Null when the function is missing (PGRST202) or the client has no
+ * rpc, so the caller runs the four reads. A read error gets the same one
+ * retry, then throws for GitHub to redeliver.
+ */
+async function candidatesViaRpc(db: Db, pattern: string): Promise<CandidateRow[] | null> {
+  if (typeof db.rpc !== 'function') return null
+  const call = (): Promise<QueryResult> => db.rpc!('repo_binding_candidates', { p_pattern: pattern })
+  let res = await call()
+  if (res.error?.code === 'PGRST202') return null
+  if (isWorthOneRetry(res.error)) res = await call()
+  if (res.error) {
+    throw new RepoLookupError(`repository bindings lookup failed: ${dbDiagnosticMessage(res.error.message)}`, res.error)
+  }
+  return (res.data ?? []) as CandidateRow[]
 }

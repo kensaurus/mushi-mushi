@@ -44,6 +44,9 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
     const m = url?.match(/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?\/?$/)
     return m ? { owner: m[1], repo: m[2] } : null
   },
+  // The real loader's read, on this suite's fake db (github.ts caches it per worker).
+  projectReposWithInstallation: async (db: { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => Promise<{ data: unknown[] | null }> } } }, projectId: string) =>
+    (await db.from('project_repos').select('repo_url, is_primary, github_app_installation_id').eq('project_id', projectId)).data ?? [],
   resolveProjectGithubToken: async () => state.token,
   // The gated merge reads the PR's head before merging.
   fetchPullRequest: async () => ({ number: 147, draft: false, state: 'open', merged: false, headSha: 'abc1234' }),

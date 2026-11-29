@@ -6,7 +6,7 @@
  *          CI-skip markers. Shared by UX runs and the Pull requests page.
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { parseGithubRepoUrl, resolveProjectGithubToken, type GithubRepoRef } from './github.ts'
+import { parseGithubRepoUrl, projectReposWithInstallation, resolveProjectGithubToken, type GithubRepoRef } from './github.ts'
 import type { CheckRunLike } from './ux-runs.ts'
 
 export const githubJsonHeaders = (token: string) => ({
@@ -72,8 +72,9 @@ export async function connectedRepoRefs(db: SupabaseClient, projectId: string): 
  * 2026-10-14). Never the platform token. One mint per installation.
  */
 export async function repoTokenResolver(db: SupabaseClient, projectId: string): Promise<(ref: GithubRepoRef) => Promise<string | null>> {
-  const { data } = await db.from('project_repos').select('repo_url, is_primary, github_app_installation_id').eq('project_id', projectId)
-  const rows = ((data ?? []) as Array<{ repo_url: string | null; is_primary: boolean | null; github_app_installation_id: unknown }>).map((r) => ({
+  // Shared per-worker cache with resolveProjectGithubToken (github.ts).
+  const data = await projectReposWithInstallation(db as never, projectId)
+  const rows = (data as Array<{ repo_url: string | null; is_primary: boolean | null; github_app_installation_id: unknown }>).map((r) => ({
     ref: parseGithubRepoUrl(r.repo_url ?? null),
     primary: r.is_primary === true,
     installationId: Number(r.github_app_installation_id) > 0 ? Number(r.github_app_installation_id) : null,

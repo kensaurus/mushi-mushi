@@ -17,6 +17,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { readProjectOrganizationId } from './project-org.ts';
+import { createTtlCache } from './ttl-cache.ts';
 
 export type KeyScope = 'project' | 'organization' | 'universal';
 
@@ -182,8 +183,16 @@ export async function universalKeysByOrg<T extends { owner_user_id: string }>(
  */
 const ownerColumnState = new WeakMap<object, { ready: boolean; at: number }>();
 const OWNER_COLUMN_RETRY_MS = 60_000;
+/**
+ * A "yes" holds for the whole worker, whatever client asked: a column never
+ * disappears, and keying it by client re-probed for every new client (~30
+ * probes an hour on 2026-11-29, long after the migration).
+ */
+// A TTL cache (never expiring in practice) so test setups reset it like every other per-worker cache.
+const ownerColumnSeenReady = createTtlCache<true>(Number.MAX_SAFE_INTEGER, 1);
 
 export async function ownerUserColumnReady(db: SupabaseClient): Promise<boolean> {
+  if (ownerColumnSeenReady.get('ready')) return true;
   const cached = ownerColumnState.get(db);
   if (cached && (cached.ready || Date.now() - cached.at < OWNER_COLUMN_RETRY_MS)) return cached.ready;
   let ready = true;
@@ -195,6 +204,7 @@ export async function ownerUserColumnReady(db: SupabaseClient): Promise<boolean>
     ready = true;
   }
   ownerColumnState.set(db, { ready, at: Date.now() });
+  if (ready) ownerColumnSeenReady.set('ready', true);
   return ready;
 }
 

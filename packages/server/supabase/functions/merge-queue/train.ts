@@ -124,6 +124,22 @@ export function trainSettingsFrom(row: { train_interval_minutes?: number | null;
 
 const TRAIN_COLUMNS = 'id, project_id, repo, branch, base_ref, pr_number, head_sha, state, members, attempt, created_at, detail, updated_at, ci_reruns'
 
+/**
+ * The rows a per-tick note would change. A waiting PR's state and words are
+ * usually the same as last tick, and every tick rewrote them anyway (~60
+ * no-op PATCHes an hour on 2026-11-29). A row whose every patched field
+ * already holds the value is left alone.
+ * @internal Exported for tests.
+ */
+export function rowsToRewrite(rows: ReadonlyArray<Record<string, unknown> & { id: string }>, ids: readonly string[], patch: Record<string, unknown>): string[] {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  return ids.filter((id) => {
+    const row = byId.get(id)
+    if (!row) return true
+    return Object.entries(patch).some(([k, v]) => (row[k] ?? null) !== (v ?? null))
+  })
+}
+
 async function setRows(db: SupabaseClient, ids: string[], patch: Record<string, unknown>) {
   if (!ids.length) return
   await db.from('fix_merge_queue').update({ ...patch, updated_at: new Date().toISOString(), claimed_until: null }).in('id', ids)
@@ -549,9 +565,11 @@ export async function runTrainTick(
     const key = JSON.stringify(patch)
     byNote.set(key, { patch, ids: [...(byNote.get(key)?.ids ?? []), c.rowId] })
   }
-  for (const { patch, ids: rowIds } of byNote.values()) await setRows(db, rowIds, patch)
+  const rowsNow = args.rows as unknown as Array<Record<string, unknown> & { id: string }>
+  for (const { patch, ids: rowIds } of byNote.values()) await setRows(db, rowsToRewrite(rowsNow, rowIds, patch), patch)
   if (!due || !baseRef) {
-    if (members.length) await setRows(db, members.map((m) => m.rowId), { state: 'queued', detail: 'Approved; waits for the next release train.' })
+    const waiting = { state: 'queued', detail: 'Approved; waits for the next release train.' }
+    if (members.length) await setRows(db, rowsToRewrite(rowsNow, members.map((m) => m.rowId), waiting), waiting)
     return members.length ? 'waiting_for_window' : 'nothing_ready'
   }
   return buildTrain(db, { token: args.token, ref, repo: args.repo, projectId: args.projectId, baseRef, members, attempt: 1, skippedBefore: Math.max(0, candidates.filter(isTrainReady).length - members.length) }, deps)

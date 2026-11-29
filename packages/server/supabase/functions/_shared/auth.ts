@@ -247,11 +247,16 @@ const MUSHI_API_KEY_PREFIX = 'mushi_'
 
 /**
  * SDK heartbeat: how recent must `last_seen_at` be for a key before we skip
- * a redundant heartbeat write. 30s gives operators near-real-time feedback
- * on the dashboard ("we just saw your SDK") without making every
+ * a redundant heartbeat write. It gives operators "we just saw your SDK"
+ * feedback on the dashboard without making every
  * report-batch submission contend on the same row.
  */
-const SDK_HEARTBEAT_THROTTLE_MS = 30_000
+// 5 min since 2026-11-29 (was 30 s: up to 120 PATCHes an hour per busy key,
+// ~140 an hour in all). Every reader works in days ("checked in today", "quiet
+// for 2 d", setup's "never checked in"), and a key's first check-in still
+// writes at once (`last_seen_at.is.null`). This is a write throttle only: the
+// key lookup and its 30 s cache (API_KEY_CACHE_MS) are unchanged.
+const SDK_HEARTBEAT_THROTTLE_MS = 5 * 60_000
 
 /**
  * Truncate User-Agent values before they hit the DB. Some SDKs append

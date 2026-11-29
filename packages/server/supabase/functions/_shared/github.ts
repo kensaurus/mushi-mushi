@@ -104,8 +104,12 @@ const storedTokenCache = createTtlCache<string>(GITHUB_LOOKUP_CACHE_MS, 1_000)
 type ProjectRepoRow = { repo_url: string | null; is_primary: boolean | null; github_app_installation_id: unknown }
 const projectReposCache = createTtlCache<ProjectRepoRow[]>(GITHUB_LOOKUP_CACHE_MS, 1_000)
 
-/** The project's repos with their App installation. A failed read is not kept. */
-async function projectReposWithInstallation(
+/**
+ * The project's repos with their App installation, kept GITHUB_LOOKUP_CACHE_MS
+ * per worker. A failed read is not kept. Also read by repoTokenResolver
+ * (github-pr-checks.ts): ~90 uncached reads an hour on 2026-11-29.
+ */
+export async function projectReposWithInstallation(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
 ): Promise<ProjectRepoRow[]> {
