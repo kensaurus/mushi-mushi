@@ -1,0 +1,184 @@
+/**
+ * FILE: apps/admin/src/components/screens/ScreensAdd.tsx
+ * PURPOSE: Add an app's screens from the console: drop the folder a capture
+ *          wrote (or loose PNGs), see what will go in (duplicates kept
+ *          once), then one button uploads them and has Claude review each.
+ *          Uses the console session (ADR 0073 allows it): no key to mint.
+ */
+
+import { useRef, useState, type DragEvent } from 'react'
+import { Btn } from '../ui'
+import { prepareScreens, SCREENS_MAX_PER_UPLOAD, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
+
+/** The most one review may cost: each screen reserves at most this, plus one grouping call. */
+const PER_SCREEN_USD = 0.05
+const GROUP_USD = 0.08
+
+const PLATFORMS = [
+  { id: 'android', label: 'Android' },
+  { id: 'ios', label: 'iPhone / iPad' },
+  { id: 'web', label: 'Web' },
+  { id: 'other', label: 'Other' },
+] as const
+
+const STEP_LABEL: Record<UploadProgress['step'], string> = {
+  sending: 'Starting',
+  uploading: 'Uploading screens',
+  reviewing: 'Claude is reviewing each screen',
+  grouping: 'Finding the problems that repeat',
+  done: 'Done',
+}
+
+export function ScreensAdd({ projectId, appName, onDone }: { projectId: string; appName: string; onDone: (runId: string) => void }) {
+  const [prepared, setPrepared] = useState<PreparedScreens | null>(null)
+  const [reading, setReading] = useState(false)
+  const [progress, setProgress] = useState<UploadProgress | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [device, setDevice] = useState('')
+  const [platform, setPlatform] = useState<(typeof PLATFORMS)[number]['id']>('android')
+  const [over, setOver] = useState(false)
+  const folderInput = useRef<HTMLInputElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const take = async (files: File[]) => {
+    setError(null)
+    setReading(true)
+    try {
+      const p = await prepareScreens(files)
+      setPrepared(p)
+      if (!p.screens.length) setError('No PNG screenshots in what you added. Add a folder of .png files (or a capture folder with pages/<screen>/settled.png).')
+    } finally {
+      setReading(false)
+    }
+  }
+
+  const onDrop = async (e: DragEvent) => {
+    e.preventDefault()
+    setOver(false)
+    const items = [...e.dataTransfer.items]
+    const files: File[] = []
+    const walk = async (entry: FileSystemEntry | null, prefix: string): Promise<void> => {
+      if (!entry) return
+      if (entry.isFile) {
+        const f = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej))
+        files.push(Object.defineProperty(f, 'webkitRelativePath', { value: `${prefix}${f.name}` }))
+      } else if (entry.isDirectory) {
+        const reader = (entry as FileSystemDirectoryEntry).createReader()
+        let batch: FileSystemEntry[] = []
+        do {
+          batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej))
+          for (const child of batch) await walk(child, `${prefix}${entry.name}/`)
+        } while (batch.length)
+      }
+    }
+    for (const it of items) await walk(it.webkitGetAsEntry?.() ?? null, '')
+    if (!files.length) files.push(...e.dataTransfer.files)
+    await take(files)
+  }
+
+  const start = async () => {
+    if (!prepared?.screens.length) return
+    setError(null)
+    const screens = prepared.screens.slice(0, SCREENS_MAX_PER_UPLOAD)
+    try {
+      const r = await uploadScreens(
+        projectId,
+        screens,
+        { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)) },
+        setProgress,
+      )
+      if (r.errors.length) setError(`${r.reviewed} of ${screens.length} reviewed. ${r.errors.slice(0, 2).join(' · ')}`)
+      onDone(r.runId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      setProgress(null)
+    }
+  }
+
+  const count = Math.min(prepared?.screens.length ?? 0, SCREENS_MAX_PER_UPLOAD)
+  const busy = progress != null && progress.step !== 'done'
+  const pct = progress ? Math.round((stepBase(progress.step) + (progress.total ? progress.done / progress.total : 0) * stepSpan(progress.step)) * 100) : 0
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="screens-add">
+      {!prepared?.screens.length ? (
+        <div
+          onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+          onDragLeave={() => setOver(false)}
+          onDrop={onDrop}
+          className={`flex flex-col items-center gap-2 rounded-md border-2 border-dashed px-4 py-8 text-center ${over ? 'border-brand bg-brand/5' : 'border-edge'}`}
+        >
+          <p className="text-sm font-semibold text-fg">Drop your app's screenshots here</p>
+          <p className="max-w-md text-xs text-fg-muted">A folder of PNGs from your phone, an emulator or a capture script. The same picture twice is kept once.</p>
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            <Btn onClick={() => folderInput.current?.click()} loading={reading}>Choose a folder</Btn>
+            <Btn variant="ghost" onClick={() => fileInput.current?.click()}>Choose files</Btn>
+          </div>
+          <input ref={folderInput} type="file" className="hidden" multiple {...{ webkitdirectory: '' }} onChange={(e) => void take([...(e.target.files ?? [])])} />
+          <input ref={fileInput} type="file" className="hidden" multiple accept="image/png,application/json" onChange={(e) => void take([...(e.target.files ?? [])])} />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 rounded-md border border-edge-subtle bg-surface p-3">
+          <div>
+            <p className="text-sm font-semibold text-fg">{count} {count === 1 ? 'screen' : 'screens'} ready</p>
+            <p className="text-xs text-fg-muted">
+              {[
+                prepared.duplicates.length ? `${prepared.duplicates.length} duplicate ${prepared.duplicates.length === 1 ? 'picture' : 'pictures'} left out` : null,
+                prepared.rejected.length ? `${prepared.rejected.length} not added (${prepared.rejected[0]!.why})` : null,
+                prepared.screens.length > SCREENS_MAX_PER_UPLOAD ? `only the first ${SCREENS_MAX_PER_UPLOAD} go in one review` : null,
+              ].filter(Boolean).join(' · ') || 'No duplicates.'}
+            </p>
+          </div>
+          <ul className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Screens to add">
+            {prepared.screens.slice(0, 12).map((s) => (
+              <li key={s.key} className="w-14 shrink-0">
+                <Thumb file={s.file} />
+              </li>
+            ))}
+          </ul>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs text-fg-secondary">
+              Platform
+              <select value={platform} onChange={(e) => setPlatform(e.target.value as typeof platform)} className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg">
+                {PLATFORMS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-fg-secondary">
+              Device (optional)
+              <input value={device} onChange={(e) => setDevice(e.target.value)} placeholder="Pixel 8, Android emulator…" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
+            </label>
+          </div>
+          {progress ? (
+            <div role="status" className="flex flex-col gap-1">
+              <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
+                <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
+              </div>
+              <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{progress.step === 'uploading' || progress.step === 'reviewing' ? ` · ${progress.done} of ${progress.total}` : ''}</p>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Btn onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
+              Review {count} {count === 1 ? 'screen' : 'screens'} with Claude
+            </Btn>
+            <Btn variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setError(null) }} disabled={busy}>Start over</Btn>
+            <span className="text-2xs text-fg-muted">Costs at most ${(count * PER_SCREEN_USD + GROUP_USD).toFixed(2)} from your AI budget.</span>
+          </div>
+        </div>
+      )}
+      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : null}
+    </div>
+  )
+}
+
+function Thumb({ file }: { file: File }) {
+  const [url] = useState(() => URL.createObjectURL(file))
+  return <img src={url} alt="" className="aspect-[9/16] w-full rounded-xs border border-edge-subtle object-cover object-top" />
+}
+
+/** Progress: upload is the first quarter, review the next 65%, grouping the rest. */
+function stepBase(s: UploadProgress['step']): number {
+  return s === 'sending' ? 0 : s === 'uploading' ? 0.02 : s === 'reviewing' ? 0.25 : s === 'grouping' ? 0.9 : 1
+}
+function stepSpan(s: UploadProgress['step']): number {
+  return s === 'uploading' ? 0.23 : s === 'reviewing' ? 0.65 : 0
+}

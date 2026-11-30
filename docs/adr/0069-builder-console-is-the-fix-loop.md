@@ -89,3 +89,14 @@ Sources (read 2026-11-24):
 - ADR 0027's numbered cycle remains for the operator view; builders see the
   shorter loop.
 - `docs/admin` pages that walk through the sidebar must follow the new order.
+
+## Amendment 2026-11-30: Screens joins the sidebar
+
+Owner, 2026-11-30: screenshots of the apps were being exported by hand and
+pasted into another tool for review, while UX runs and the scorecard sat in
+Labs under developer names. The builder sidebar becomes Home, Bugs,
+**Screens**, Fixes, Connect, Settings. `/screens` is one page for one job:
+add an app's screenshots (drop a folder; the console session uploads them,
+as ADR 0073 allows), see every screen laid out by section with Claude's
+review beside the picture, download them all as a zip, and open any past
+check. It reads the UX scorecard (ADR 0067) and adds no new rubric.

@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 250 pages, generated from llms.txt. @internal Exported for tests. */
+/** 251 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi — one place to improve your AI-built app",
@@ -572,6 +572,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "rewards", "tester"],
     headings: ["How the pipeline works", "Overview tab", "One-click recommended defaults", "Activity rules tab", "Custom rules", "Tier ladder tab", "Contributors tab", "Quests tab"],
     excerpt: "Set up Mushi Mushi tester rewards from the console, with points for reporter activity, a tier ladder, and the perks your app grants at each tier.",
+  },
+  {
+    title: "Screens",
+    url: docUrl("/admin/screens"),
+    route: "/admin/screens",
+    markdown: "admin/screens.md",
+    keywords: ["admin", "screens"],
+    headings: ["What you see", "Taking the screenshots"],
+    excerpt: "Every screen of your app on one map, with Claude's review beside each. Drop a folder of screenshots, download them all, and compare with the last check.",
   },
   {
     title: "SDK health",
