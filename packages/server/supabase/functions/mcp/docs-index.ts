@@ -264,8 +264,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/fixes",
     markdown: "admin/fixes.md",
     keywords: ["admin", "fixes"],
-    headings: ["The fixes list", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Webhooks", "CI feedback on open PRs"],
-    excerpt: "The Fixes page tracks every draft pull request Mushi Mushi opened from a bug report, from the moment a fix run starts until the PR is ready or the run fails.",
+    headings: ["The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Webhooks"],
+    excerpt: "Fixes is one queue for every fix. What needs you comes first, then what a coding agent is writing, then what merged in the last 30 days.",
   },
   {
     title: "Full-stack audit",
@@ -300,8 +300,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/inbox",
     markdown: "admin/inbox.md",
     keywords: ["admin", "inbox", "to-do"],
-    headings: ["How it works", "Reading an action card", "Cleared stages strip", "Filtering by stage", "Common tasks", "Morning triage (the fast path)", "When To-do seems wrong", "Related pages"],
-    excerpt: "The To-do page gathers everything in Mushi Mushi that needs a human decision, like urgent reports, failed fixes, queue failures and health alerts, in one list.",
+    headings: [],
+    excerpt: "To-do is retired. What needs you now lives in the Fixes queue, and the old To-do link opens it.",
   },
   {
     title: "Integrations",

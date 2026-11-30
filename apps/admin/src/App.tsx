@@ -55,9 +55,9 @@ const InventoryPage = lazy(() => import('./pages/InventoryPage').then(m => ({ de
 const JudgePage = lazy(() => import('./pages/JudgePage').then(m => ({ default: m.JudgePage })))
 const QueryPage = lazy(() => import('./pages/QueryPage').then(m => ({ default: m.QueryPage })))
 const ResearchPage = lazy(() => import('./pages/ResearchPage').then(m => ({ default: m.ResearchPage })))
-const FixesPage = lazy(() => import('./pages/FixesPage').then(m => ({ default: m.FixesPage })))
-const PipelinePage = lazy(() => import('./pages/PipelinePage').then(m => ({ default: m.PipelinePage })))
-const RepoPage = lazy(() => import('./pages/RepoPage').then(m => ({ default: m.RepoPage })))
+// Fixes is the one merge queue (ADR 0075 batch 2): Pipeline, Pull requests and
+// Timeline are its views now, and /pipeline, /repo, /timeline redirect there.
+const FixesHubPage = lazy(() => import('./pages/FixesHubPage').then(m => ({ default: m.FixesHubPage })))
 const VoicePage = lazy(() => import('./pages/VoicePage').then(m => ({ default: m.VoicePage })))
 const FullStackAuditPage = lazy(() => import('./pages/FullStackAuditPage').then(m => ({ default: m.FullStackAuditPage })))
 const ChecksPage = lazy(() => import('./pages/ChecksPage').then(m => ({ default: m.ChecksPage })))
@@ -71,7 +71,6 @@ const TeamPage = lazy(() => import('./pages/TeamPage').then(m => ({ default: m.T
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
 const UxRunsPage = lazy(() => import('./pages/UxRunsPage').then(m => ({ default: m.UxRunsPage })))
 const ScreensPage = lazy(() => import('./pages/ScreensPage').then(m => ({ default: m.ScreensPage })))
-const TimelinePage = lazy(() => import('./pages/TimelinePage').then(m => ({ default: m.TimelinePage })))
 const FirstUserTestPage = lazy(() => import('./pages/FirstUserTestPage').then(m => ({ default: m.FirstUserTestPage })))
 const PersonasPage = lazy(() => import('./pages/PersonasPage').then(m => ({ default: m.PersonasPage })))
 const JourneysPage = lazy(() => import('./pages/JourneysPage').then(m => ({ default: m.JourneysPage })))
@@ -103,9 +102,6 @@ const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then(m =>
 const ReporterEmailLinkPage = lazy(() => import('./pages/ReporterEmailLinkPage').then(m => ({ default: m.ReporterEmailLinkPage })))
 const CliAuthPage = lazy(() => import('./pages/CliAuthPage').then(m => ({ default: m.CliAuthPage })))
 const McpAuthPage = lazy(() => import('./pages/McpAuthPage').then(m => ({ default: m.McpAuthPage })))
-// Wave T (2026-04-23) — new /inbox page, lazy-loaded like every other route so
-// the first-paint bundle isn't inflated for users who don't open it.
-const InboxPage = lazy(() => import('./pages/InboxPage').then(m => ({ default: m.InboxPage })))
 // Phase 2c (2026-04-27) — operator-only signup directory. Lazy-loaded
 // like every other route so the bundle cost is zero for non-operators.
 // The page itself re-checks `isSuperAdmin` and renders an opaque "Page
@@ -413,9 +409,7 @@ export function App() {
                   <Route path="/judge" element={<OperatorRoute><JudgePage /></OperatorRoute>} />
                   <Route path="/query" element={<OperatorRoute><QueryPage /></OperatorRoute>} />
                   <Route path="/research" element={<ResearchPage />} />
-                  <Route path="/fixes" element={<FixesPage />} />
-                  <Route path="/pipeline" element={<PipelinePage />} />
-                  <Route path="/repo" element={<RepoPage />} />
+                  <Route path="/fixes" element={<FixesHubPage />} />
                   <Route path="/voice" element={<VoicePage />} />
                   <Route path="/fullstack-audit" element={<FullStackAuditPage />} />
                   <Route path="/checks" element={<ChecksPage />} />
@@ -427,7 +421,6 @@ export function App() {
                   <Route path="/design" element={<DesignPage />} />
                   <Route path="/ux-runs" element={<UxRunsPage />} />
                   <Route path="/screens" element={<ScreensPage />} />
-                  <Route path="/timeline" element={<TimelinePage />} />
                   <Route path="/first-user-test" element={<FirstUserTestPage />} />
                   <Route path="/personas" element={<PersonasPage />} />
                   <Route path="/journeys" element={<JourneysPage />} />
@@ -475,7 +468,8 @@ export function App() {
                   <Route path="/experiments" element={<ExperimentsPage />} />
                   <Route path="/notifications" element={<NotificationsPage />} />
                   <Route path="/org/:slug/settings/*" element={<OrganizationSettingsPage />} />
-                  <Route path="/inbox" element={<InboxPage />} />
+                  {/* To-do retired into the Fixes queue (ADR 0075 batch 2): its "Needs you" is the one list of what needs you. */}
+                  <Route path="/inbox" element={<Navigate to="/fixes" replace />} />
                   <Route path="/explore" element={<ExplorePage />} />
                   <Route path="/users" element={<UsersPage />} />
                   <Route path="/docs-bridge" element={<DocsBridgePage />} />

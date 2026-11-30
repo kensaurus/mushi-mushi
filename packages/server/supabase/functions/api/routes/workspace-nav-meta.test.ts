@@ -95,6 +95,7 @@ function buildAuthedApp(counter: { drift: number }): Hono<any> {
   app.get('/v1/admin/reports', (c) => c.json({ ok: true, data: { total: c.req.query('source') === 'check' ? 2 : 7 } }))
   app.get('/v1/admin/queue/summary', (c) => c.json({ ok: true, data: { byStatus: { dead_letter: 2, failed: 1, completed: 9 } } }))
   app.get('/v1/admin/inbox/stats', (c) => c.json({ ok: true, data: { openActions: 6, urgentOpenReports: 2 } }))
+  app.get('/v1/admin/fixes/queue', (c) => c.json({ ok: true, data: { counts: { needs_you: 4, working: 1, done: 6 } } }))
   app.get('/v1/admin/judge/stats', (c) => c.json({ ok: false, error: { code: 'DB_ERROR' } }, 500))
   registerWorkspaceNavMetaRoutes(app, async (c, next) => {
     c.set('userId', 'user-1')
@@ -156,7 +157,9 @@ Deno.test('nav-meta folds the sidebar counters in when asked, keeping null for a
     assertEquals(counts.untriagedBacklog, 5)
     assertEquals(counts.untriagedAutomated, 2)
     assertEquals(counts.queueFailed, 3)
-    assertEquals(counts.inboxOpenActions, 6)
+    // ADR 0075 batch 2: the Fixes badge is the queue's "needs you", not To-do's card count.
+    assertEquals(counts.fixesNeedsYou, 4)
+    assertEquals(counts.inboxOpenActions, undefined)
     // judge/stats failed: no number, not a fake zero.
     assertEquals(counts.judgeDisagreements, null)
     // Not requested: no inventory or super-admin numbers.
@@ -184,7 +187,7 @@ Deno.test('nav-meta accepts include=inventory from a caller whose plan lacks it,
       failedSlices: Array<{ path: string; error: string }>
     }
     assertEquals(counts.regressedActions, null)
-    assertEquals(counts.inboxOpenActions, 6)
+    assertEquals(counts.fixesNeedsYou, 4)
     assert(!failedSlices.some((f) => f.path === '/v1/admin/inventory/p1'))
   })
 })

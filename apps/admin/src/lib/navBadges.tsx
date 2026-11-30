@@ -11,7 +11,6 @@
  */
 
 import type { ReactNode } from 'react'
-import { stoppedTitle } from './countDefinitions'
 import { IntegrationHealthDot } from '../components/IntegrationHealthDot'
 import { SidebarBudgetIndicator } from '../components/SidebarBudgetIndicator'
 import { SidebarHealthDot } from '../components/SidebarHealthDot'
@@ -62,7 +61,6 @@ import {
 import {
   toneForBacklog,
   toneForFailed,
-  toneForOpen,
   type HealthTone,
   type NavCounts,
 } from './useNavCounts'
@@ -306,32 +304,20 @@ function resolveUncapped(
         hideWhenZero: true,
       }
     }
-    // What a visit to Fixes clears: stopped fixes a retry can restart, then
-    // pull requests waiting for your review. The red count of every report
-    // whose fix failed in 30 days sat at 99+ and never went down (owner,
-    // 2026-11-28); fixes in flight need nothing from you.
+    // The one "needs you" number (ADR 0075 batch 2): bugs whose status is
+    // Needs you, Ready to review or Fix failed, from the server's Fixes queue.
+    // Home and the Fixes queue show the same count. Fixes in flight need
+    // nothing from you, so they never badge.
     case '/fixes': {
-      if (navCounts.fixesRetryable > 0) {
-        const n = navCounts.fixesRetryable
-        return {
-          kind: 'health',
-          tone: 'warn',
-          count: n,
-          label: `${n} stopped ${n === 1 ? 'fix' : 'fixes'} you can retry${navCounts.fixesFailed > n ? ` (${stoppedTitle(navCounts.fixesFailed)})` : ''}`,
-          hideWhenZero: true,
-        }
+      const n = navCounts.fixesNeedsYou
+      if (n <= 0) return null
+      return {
+        kind: 'health',
+        tone: 'warn',
+        count: n,
+        label: `${n} ${n === 1 ? 'fix needs' : 'fixes need'} you`,
+        hideWhenZero: true,
       }
-      if (navCounts.prsOpen > 0) {
-        const n = navCounts.prsOpen
-        return {
-          kind: 'health',
-          tone: 'ok',
-          count: n,
-          label: `${n} ${n === 1 ? 'fix' : 'fixes'} ready for your review`,
-          hideWhenZero: true,
-        }
-      }
-      return null
     }
     case '/repo': {
       const sliceBadge = repoStatsNavBadge(slices.repo)
@@ -452,17 +438,6 @@ function resolveUncapped(
           navCounts.feedbackWithReply > 0
             ? `${navCounts.feedbackWithReply} feedback ${navCounts.feedbackWithReply === 1 ? 'reply' : 'replies'} to read`
             : 'No new feedback replies',
-        hideWhenZero: true,
-      }
-    case '/inbox':
-      return {
-        kind: 'health',
-        tone: toneForOpen(navCounts.inboxOpenActions, 6),
-        count: navCounts.inboxOpenActions,
-        label:
-          navCounts.inboxOpenActions > 0
-            ? `${navCounts.inboxOpenActions} open action${navCounts.inboxOpenActions === 1 ? '' : 's'} in To-do`
-            : 'To-do — all clear',
         hideWhenZero: true,
       }
     // No badge for Reporter updates: its "unread" count is updates your bug

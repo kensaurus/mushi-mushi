@@ -65,11 +65,11 @@ describe('useLabs', () => {
     await mount()
     await act(async () => {
       latest!.setEnabled('bug-clusters', true)
-      latest!.setEnabled('to-do', true)
+      latest!.setEnabled('voice-reports', true)
       latest!.setEnabled('bug-clusters', false)
     })
     expect(latest!.isEnabled('bug-clusters')).toBe(false)
-    expect(stored()).toEqual(['to-do'])
+    expect(stored()).toEqual(['voice-reports'])
   })
 
   it('ignores ids that are not in the registry', async () => {
@@ -89,7 +89,7 @@ describe('useLabs', () => {
 describe('the pages that left the sidebar (ADR 0069)', () => {
   it('are Labs that start off, so every account sees the five-page sidebar', async () => {
     await mount()
-    for (const path of ['/portfolio', '/integrations/config', '/checks', '/team', '/pipeline', '/journeys']) {
+    for (const path of ['/portfolio', '/integrations/config', '/checks', '/team', '/journeys']) {
       const lab = mod.labForPath(path)
       expect(lab, path).not.toBeNull()
       expect(latest!.isEnabled(lab!.id), path).toBe(false)

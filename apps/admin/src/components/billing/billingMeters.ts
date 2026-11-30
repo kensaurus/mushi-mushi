@@ -61,7 +61,9 @@ export function fixesMeter(stats: Pick<BillingStats, 'fixesSucceeded' | 'fixesAt
   const byServer = Math.max(0, stats.fixesAttempted)
   return {
     id: 'fixes',
-    label: 'Fixes merged',
+    // "this period" in the label: beside Home's "merged this week" and the Fixes
+    // queue's "merged in the last 30 days", a bare "Fixes merged" read as a contradiction.
+    label: 'Fixes merged this period',
     value: merged.toLocaleString(),
     pct: null,
     tone: 'neutral',

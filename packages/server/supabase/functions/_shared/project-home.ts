@@ -390,6 +390,13 @@ export interface NeedsYouInput {
    * out here, so one cause shows once. Absent: every group shows as before.
    */
   fixFirst?: ReadonlyArray<Pick<FixFirstItem, 'id'>> | null
+  /**
+   * The Fixes queue's counts (fix-queue.ts). When present, fixes take ONE row,
+   * "N fixes need you", with the queue's number, and the pipeline's stuck
+   * groups are left to Fixes › Pipeline: they read 52 / 76 / 4 / 39 on
+   * Home, Fixes and To-do (outside review §4.11, ADR 0075 batch 2).
+   */
+  fixQueue?: { needs_you: number } | null
 }
 
 /** Worker problems take at most this many Needs you rows; the rest are counted in the last one. */
@@ -414,9 +421,20 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     const neverSent = sdk.status === 'not_connected'
     items.push({ id: 'sdk_silent', impact: 65, text: neverSent ? 'Your app is not sending to Mushi yet, so users cannot report bugs.' : 'Your app stopped checking in over a week ago.', action: { label: neverSent ? 'Set up the SDK' : 'Fix it', to: sdk.href } })
   }
-  // Same groups, labels and counts the /pipeline page shows.
+  if (input.fixQueue) {
+    const n = input.fixQueue.needs_you
+    if (n > 0) {
+      items.push({
+        id: 'fixes_need_you',
+        impact: 75,
+        text: `${plural(n, 'fix', 'fixes')} ${n === 1 ? 'needs' : 'need'} you: a pull request to review, a fix that failed, or a decision.`,
+        action: { label: 'Open Fixes', to: `/fixes?project=${encodeURIComponent(input.projectId)}` },
+      })
+    }
+  }
+  // Same groups, labels and counts the /pipeline page shows (only without the queue's count).
   const shown = new Set((input.fixFirst ?? []).map((f) => f.id))
-  for (const stage of input.pipeline ?? []) {
+  for (const stage of input.fixQueue ? [] : (input.pipeline ?? [])) {
     for (const g of stage.groups) {
       if (g.tone !== 'stuck' || g.count === 0) continue
       if (g.rootCause && shown.has(g.rootCause.checkId)) continue

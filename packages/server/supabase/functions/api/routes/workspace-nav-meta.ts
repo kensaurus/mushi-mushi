@@ -403,6 +403,8 @@ export function registerWorkspaceNavMetaRoutes(
     // used to call one by one.
     const countPaths = {
       fixesSummary: '/v1/admin/fixes/summary',
+      // The one "needs you" number (ADR 0075 batch 2, _shared/fix-queue.ts): the Fixes badge.
+      fixesQueue: '/v1/admin/fixes/queue?limit=1',
       untriagedReports: '/v1/admin/reports?status=new&limit=1',
       // ADR 0063: Mushi's own checks counted apart, so the badge is what people reported.
       untriagedChecks: '/v1/admin/reports?status=new&source=check&limit=1',
@@ -418,6 +420,7 @@ export function registerWorkspaceNavMetaRoutes(
     if (include.has('counts')) {
       paths.push(
         countPaths.fixesSummary,
+        countPaths.fixesQueue,
         countPaths.untriagedReports,
         countPaths.untriagedChecks,
         countPaths.notifications,
@@ -711,6 +714,7 @@ export function registerWorkspaceNavMetaRoutes(
     if (include.has('counts')) {
       const at = (path: string | null) => (path ? byPath[path] ?? null : null)
       const fixes = at(countPaths.fixesSummary)
+      const queueCounts = (at(countPaths.fixesQueue)?.counts ?? null) as JsonRecord | null
       const reports = at(countPaths.untriagedReports)
       const checks = at(countPaths.untriagedChecks)
       const untriagedAll = reports ? num(reports.total) ?? 0 : null
@@ -741,7 +745,8 @@ export function registerWorkspaceNavMetaRoutes(
         flaggedDevices: flagged ? num(flagged.count) ?? 0 : null,
         feedbackWithReply: feedback ? num(feedback.with_reply) ?? 0 : null,
         judgeDisagreements: judge ? num(judge.disagreementCount) ?? 0 : null,
-        inboxOpenActions: inbox ? num(inbox.openActions) ?? 0 : null,
+        // Bugs whose status is Needs you, Ready to review or Fix failed: Home and Fixes show the same number.
+        fixesNeedsYou: queueCounts ? num(queueCounts.needs_you) ?? 0 : null,
         urgentOpenReports: inbox ? num(inbox.urgentOpenReports) ?? 0 : null,
         regressedActions: inventorySummary ? num(inventorySummary.regressed) : null,
         superAdminSignups7d: superAdmin ? num(superAdmin.signups_last_7d) : null,
