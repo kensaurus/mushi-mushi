@@ -4,7 +4,7 @@
  *          attempt (ADR 0075 §4), never the raw agent log.
  */
 import { describe, expect, it } from 'vitest'
-import { proposedFixSentences } from './proposedFix'
+import { plainText, proposedFixSentences, proposedFixText } from './proposedFix'
 
 describe('proposedFixSentences', () => {
   it('nothing stored, nothing said', () => {
@@ -42,5 +42,54 @@ describe('proposedFixSentences', () => {
     expect(
       proposedFixSentences({ summary: 'Fix it', files_changed: ['a.ts'], lines_changed: 3, rationale: 'Because it broke. And more.' }),
     ).toHaveLength(3)
+  })
+})
+
+describe('live walk 2026-12-01: raw markdown cut mid-word', () => {
+  // The summary column keeps 500 characters: these are the stored texts of glot.it PRs #1361 and #1362.
+  const CUT =
+    "I fixed this by formally accepting the advisory stamp (Option B) instead of adding a server-side stamp. The earlier attempt added a trigger on Supabase's own `auth.users` table, and the reviewer held it as a change the report didn't ask for. The diagnosis is right, but part of Option B was already in place: gtm §8.10 (in `docs/growth/gtm-plan-2026-q4.md`) already says the stamp is user-editable and not a trust boundary, and that older CI rows aren't stamped. Two things were missing: 1. **`script"
+  const LIST =
+    '- `npm run check:backlog` passes. - `npx eslint` on both specs: clean. - `npx tsc --noEmit`: no errors. - No unit tests ran, because none cover these spec files: they only run under Playwright. - I didn\'t run the e2e specs themselves, as instructed.'
+
+  const words = (t: string) => t.split(/\s+/)
+
+  it('shows no markdown marks, backticks or list markers', () => {
+    for (const summary of [CUT, LIST]) {
+      const all = [...proposedFixText({ summary }).sentences, ...(proposedFixText({ summary }).more ?? [])].join(' ')
+      expect(all).not.toMatch(/\*\*|`/)
+      expect(all).not.toMatch(/(^|[.:] )- /)
+      expect(all).not.toMatch(/: 1\. /)
+    }
+    expect(plainText(LIST)).toMatch(/^npm run check:backlog passes\. npx eslint on both specs: clean\./)
+  })
+
+  it('a summary the store cut mid-word ends at its last full sentence, never on "script"', () => {
+    const { more } = proposedFixText({ summary: CUT })
+    const full = more![0]!
+    expect(full).toMatch(/older CI rows aren't stamped\.$/)
+    expect(full).not.toMatch(/script|Two things were missing/)
+  })
+
+  it('the short form is cut at a sentence and offers the rest behind Show more', () => {
+    const { sentences, more } = proposedFixText({ summary: CUT, files_changed: ['BACKLOG.md', 'metrics-dashboard.sql'], lines_changed: 16 })
+    expect(sentences[0]).toMatch(/^I fixed this by formally accepting the advisory stamp \(Option B\)/)
+    expect(sentences[0]).toMatch(/didn't ask for\.$/)
+    expect(sentences[0]!.length).toBeLessThanOrEqual(240)
+    expect(sentences[1]).toBe('Changes 2 files (BACKLOG.md and metrics-dashboard.sql), 16 lines.')
+    expect(more![0]!.length).toBeGreaterThan(sentences[0]!.length)
+    expect(more![1]).toBe(sentences[1])
+  })
+
+  it('a short summary has nothing more to show', () => {
+    expect(proposedFixText({ summary: 'Guard the empty cart.' }).more).toBeNull()
+  })
+
+  it('a long text without sentence ends is cut at a word, with an ellipsis', () => {
+    const one = Array.from({ length: 80 }, (_, i) => `word${i}`).join(' ')
+    const [short] = proposedFixSentences({ summary: one })
+    expect(short!.endsWith('…')).toBe(true)
+    const last = words(short!.slice(0, -1)).at(-1)!
+    expect(one.split(' ')).toContain(last)
   })
 })

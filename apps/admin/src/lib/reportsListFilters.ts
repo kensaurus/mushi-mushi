@@ -18,6 +18,20 @@ export interface ReportStatusStats {
   /** Stored statuses folded into the canonical buckets (pending/submitted → new). */
   byStatus?: Record<string, number>
   bySeverity?: Record<string, number>
+  /** Open bugs by severity (server _shared/open-bugs.ts): the rows the Open chip lists. Absent from an older API. */
+  bySeverityOpen?: Record<string, number>
+}
+
+/**
+ * Which rows the severity chips count, and the word that says so. Under the
+ * Open chip (the list's default) they count open bugs, the rows a click
+ * then lists and Home's open-bug bar counts; otherwise every status, said
+ * as "Any status:". Before 2026-12-01 they always counted every status:
+ * "High 145" over an Open list of 34 High bugs.
+ */
+export function severityChipScope(status: string, stats: Pick<ReportStatusStats, 'bySeverity' | 'bySeverityOpen'> | null): { label: string; counts: Record<string, number> } {
+  if (status === 'open' && stats?.bySeverityOpen) return { label: 'Open:', counts: stats.bySeverityOpen }
+  return { label: 'Any status:', counts: stats?.bySeverity ?? {} }
 }
 
 /**

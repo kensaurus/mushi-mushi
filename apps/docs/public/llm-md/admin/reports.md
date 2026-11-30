@@ -37,6 +37,17 @@ plan's diagnoses. Each row has two buttons:
 A signal leaves the tab 14 days after it arrived. The row is kept, and its page still opens.
 A guess that already had a fix sent before Signals existed stays on Bugs with its pull request.
 
+## The counts on this page
+
+| Count | What it counts |
+| --- | --- |
+| Severity tiles | Bugs filed in the last 14 days that are not fixed yet; the line under each says how many came in and how many closed. |
+| Status chips | Bugs in that status, any age. **Open** is every bug still waiting on a decision. |
+| Severity chips | Under **Open**: open bugs of that severity, the rows a click lists ("Open:"). Under any other status: every status ("Any status:"). |
+| Sidebar badge | Open critical bugs, any age. The app switcher's "critical" chip counts the same. |
+
+Home's open-bug bar counts the same bugs as **Open**.
+
 The list API takes `kind=bugs` (the default) or `kind=signals`:
 `GET /v1/admin/reports?kind=signals&status=open`.
 

@@ -22701,12 +22701,13 @@ The lights sit under Needs you: they are the app's live status.
 ## Needs you
 
 At most five things, most costly first, each one sentence and one button: a broken
-live site, critical bugs waiting for a fix, CI failing on main, an app that stopped
+live site, open critical bugs, CI failing on main, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
 for reviews, no coding agent, a red base branch), and an SDK update. Bugs take one
 row, "N bugs need you", with the same number as the **Needs you** section of
 [Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, or
-a decision. Needs you is the first thing on Home. When nothing needs you, it is
+a decision. A machine guess, a PR someone already closed and a bug that only waits
+for a fix are not in it. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 While a setup step is still open, the setup card at the top of Home names the step and
@@ -22718,11 +22719,14 @@ Shown once something is on its way to a release, a deploy was seen, or bugs wait
 a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
 
 - **Stations:** fix ready → CI → in train → merged → deployed, with the number of
-  fixes at each and how many are stuck. Same stages as [Pipeline](/admin/pipeline).
-- **Train and deploy:** the release train on the tracks (or the last one) and the
-  version last seen live ([Releases](/admin/releases)).
-- **Bugs waiting:** one bar split by severity (critical, high, medium, low, not
-  rated yet). Each colour opens the open bugs of that severity.
+  fixes at each and how many are stuck. Same stages and "Stuck" count as
+  [Pipeline](/admin/pipeline).
+- **Train and version:** the release train on the tracks (or the last one) and the
+  newest version Mushi Mushi saw, from a deploy check or a bug report's release tag
+  ([Releases](/admin/releases)).
+- **Open bugs:** one bar split by severity (critical, high, medium, low, not rated
+  yet), the same bugs as the **Open** filter on [Bugs](/admin/reports). Each colour
+  opens the open bugs of that severity.
 
 ## Pages
 
@@ -23646,15 +23650,17 @@ Fixes is one queue for every fix. You read it top to bottom:
 
 | Section | What is in it |
 | ------- | ------------- |
-| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision |
+| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
 | **Working on it** | A coding agent is writing the fix |
 | **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
-button, and the proposed fix in up to three sentences. The agent's raw notes sit
-behind **Show agent log**.
+button, and the proposed fix in up to three plain sentences, with **Show more** when
+the summary is longer. The agent's raw notes sit behind **Show agent log**.
 
-The **Needs you** count is the same number Home and the sidebar badge show.
+The **Needs you** count is the same number Home and the sidebar badge show. Machine
+guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
+merging goes back to waiting for a fix; neither is in Needs you.
 
 ### The other tabs
 
@@ -24341,7 +24347,7 @@ description: To-do is retired. What needs you now lives in the Fixes queue, and 
 
 # To-do
 
-**Route:** `/inbox` (opens **Fixes**)
+**Route:** `/inbox` and `/todo` (open **Fixes**, query kept)
 
 To-do was a second list of "things that need you", with its own count. It
 disagreed with Home and Fixes, so it is gone. Everything a fix needs from you is
@@ -26096,7 +26102,7 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | Stage | What is in it |
 | --- | --- |
 | **Reported** | Reports not triaged yet (stuck after an hour, or when triage failed), and reports the API refused at intake. |
-| **Triaged** | Triaged reports with no fix started. Stuck after 3 days. |
+| **Triaged** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on the Signals tab. |
 | **Fix PR** | Apps whose auto-fix cannot dispatch, agents writing a fix, agents that failed without a PR, and drafts whose CI never ran. |
 | **Reviewed** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
 | **CI** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
@@ -26112,7 +26118,7 @@ A PR whose own CI is red counts under **CI**, even when it is in the merge queue
 
 One row per app: who opened fixes in the last 7 days (the server, your local `mushi work` lanes, both, or nobody), the server's agent keys, dispatches in 24 hours and last dispatch, and the local lanes' runs, how many are running and the last run. The **Fix PR** stage counts apps by who opened a fix in the last 24 hours.
 
-The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or its key dispatched nothing in 48 hours, the app is red here and in a stuck group in **Fix PR** that links to the switch on the Spend credits page.
+The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or nobody (the server or a local worker) started a fix in 48 hours, the app is red here and in a stuck group in **Fix PR** that links to the switch on the Spend credits page.
 
 Local lanes are read from the workers you registered (see [Workers](#workers) below), not guessed from past runs. An app with auto-fix on and no agent key is not red while one of its lanes is online and taking new reports.
 
@@ -27615,7 +27621,7 @@ description: The Pull requests page in the Mushi Mushi console lists open pull r
 
 # Pull requests
 
-**Route:** `/fixes?view=prs` (the **Pull requests** tab of **Fixes**; the old `/repo` address opens it)
+**Route:** `/fixes?view=prs` (the **Pull requests** tab of **Fixes**; the old `/repo` and `/prs` addresses open it)
 
 This page shows every open pull request in the GitHub repositories connected to
 your Mushi Mushi app, the branch of every fix attempt with its CI status, and a log
@@ -27638,7 +27644,10 @@ The page has three tabs: **Pull requests**, **Activity** and **Clean up**.
 
 ### Open pull requests
 
-Every open pull request in the connected repos, fix or not, grouped by what you can do:
+Every open pull request in the connected repos, fix or not, grouped by what you can do.
+It lists the 30 most recently updated per repo; **Show more pull requests** reads 30 more,
+up to 100. Each row shows its CI: **CI passing**, **CI failing**, **CI running** or **No CI**,
+over every check on its latest commit, required or not.
 
 | Group | Shows |
 |-------|-------|
@@ -27694,6 +27703,16 @@ anyone who can edit the app asks for a list, an owner or admin approves exactly
 that list (it expires after an hour) and runs it once, and Mushi Mushi checks every item
 again when it runs.
 
+| Rule | Why |
+|---|---|
+| No branch is ticked for you | GitHub cannot undo a deleted branch. Tick the ones you want gone, or press **Tick all** (up to 50) |
+| A fix PR whose CI passes is never listed | It may still be merged |
+| No fix PR is ticked for you either | Each row shows its CI and last activity; you choose, or press **Tick all** |
+| Your ticks stay put | A refresh, or a list that is read again, never changes what you ticked or unticked |
+| Each repo loads on its own | A big repo shows "Reading the branches and pull requests from GitHub" with the seconds, instead of timing the tab out |
+
+**Run now** asks in a dialog that a refresh does not close.
+
 ---
 
 ## Managing the GitHub connection
@@ -27710,9 +27729,10 @@ update the GitHub token, repository URL and default branch.
 ```bash
 GET  /v1/admin/repo/overview?project_id=<pid>
 GET  /v1/admin/repo/activity?project_id=<pid>&limit=100
-GET  /v1/admin/projects/<pid>/pull-requests
+GET  /v1/admin/projects/<pid>/pull-requests?limit=30          (1..100; hasMore says a repo had more)
 POST /v1/admin/projects/<pid>/pull-requests/<owner>/<repo>/<number>/merge   { method }
-GET  /v1/admin/projects/<pid>/repo-cleanup
+GET  /v1/admin/projects/<pid>/repo-cleanup?shell=1             (decisions and restores, no repo lists)
+GET  /v1/admin/projects/<pid>/repo-cleanup?repo=<owner/name>   (one repo's list)
 ```
 
 ---
@@ -27763,6 +27783,17 @@ plan's diagnoses. Each row has two buttons:
 
 A signal leaves the tab 14 days after it arrived. The row is kept, and its page still opens.
 A guess that already had a fix sent before Signals existed stays on Bugs with its pull request.
+
+## The counts on this page
+
+| Count | What it counts |
+| --- | --- |
+| Severity tiles | Bugs filed in the last 14 days that are not fixed yet; the line under each says how many came in and how many closed. |
+| Status chips | Bugs in that status, any age. **Open** is every bug still waiting on a decision. |
+| Severity chips | Under **Open**: open bugs of that severity, the rows a click lists ("Open:"). Under any other status: every status ("Any status:"). |
+| Sidebar badge | Open critical bugs, any age. The app switcher's "critical" chip counts the same. |
+
+Home's open-bug bar counts the same bugs as **Open**.
 
 The list API takes `kind=bugs` (the default) or `kind=signals`:
 `GET /v1/admin/reports?kind=signals&status=open`.
@@ -28306,7 +28337,7 @@ description: Every screen of your app on one map, with Claude's review beside ea
 > in one place, know what looks wrong or confusing, and check that last week's
 > fixes made things better.
 
-- **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it.
+- **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it. With no address saved yet, the field holds the one Mushi knows for your app and the button reads **Use … as this app's address**.
 - **A phone app:** press **Open the pull request** once to add a capture workflow to your repo, merge it, then press **Capture now** whenever you want a new check.
 - **By hand:** drop a folder of screenshots and press **Review with Claude**. The same picture twice is kept once.
 - Click any screen on the map to read its review next to the picture. **Download all (.zip)** saves every screen.
@@ -28315,8 +28346,8 @@ description: Every screen of your app on one map, with Claude's review beside ea
 
 | Part | What it tells you |
 | --- | --- |
-| The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). "Version not recorded" when the capture did not say |
-| A check that did not finish | One line with its reason and **Try again** (with the same files while the tab still has them). It never replaces your last good check |
+| The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). An older check whose device label names its version ("glot 1.117.0") shows that label. "Version not recorded" when the capture did not say |
+| A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
 | Numbers at the top | How many screens, the typical score with how many need work, are OK with problems or are good, the serious problems, and the problems seen on 2 or more screens |
 | Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
 | Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens |
@@ -28337,11 +28368,23 @@ description: Every screen of your app on one map, with Claude's review beside ea
 
 | Way | What you do | What Mushi does |
 | --- | --- | --- |
-| **Check my site** | Confirm your site's address (from Settings) and a screen size, press the button | Lists up to 25 pages of the site, takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
+| **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
+
+### Your app's address
+
+**Check my site** uses the address saved in **Settings → General → Your app's web address**.
+With none saved, the field is filled with the best address Mushi knows: one the app already
+set up (the site watch, the audit, the monitor), else where most of its bug reports come from,
+else where the SDK reported from. An owner or admin presses **Use … as this app's address**
+to save it and start the check in one go; anyone else sees who can.
+
+Mushi checks only your own app. The address must be on a host the app uses: an address it
+set up, an origin its SDK reported from, or a host at least two of its bug reports came from.
+Any other site is refused.
 
 ## Which build a check shows
 
@@ -28677,7 +28720,8 @@ tools**, `?tab=health` and `?tab=dev` open **SDK & connection**, `?tab=keys` ope
 
 ### General
 
-Bug alerts (the Slack channel) come first. **Advanced → Show** holds the rest; it
+**Your app's web address** comes first: the address Screens' **Check my site** checks
+(owners and admins, `https://` only). Bug alerts (the Slack channel) come next. **Advanced → Show** holds the rest; it
 opens by itself when a link points into it or the saved fix branch pattern is refused:
 the older Slack webhook, error tracking (Sentry), an optional read-only link to your
 Supabase database, and **Bug sorting**: the AI models for triage, the quick check, the

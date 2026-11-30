@@ -101,6 +101,17 @@ describe('BugStateBar', () => {
     expect(onCopyPrompt).not.toHaveBeenCalled()
   })
 
+  it('with no stack trace, a closed PR still says so: the server line is never replaced (live bug page 2026-12-01)', () => {
+    render(
+      { state: 'diagnosed', label: 'Diagnosed', line: 'PR #1613 was closed without merging. Copy the fix prompt to try again, or close the bug.', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true },
+      { hasCodeLocation: false },
+    )
+    const line = q('bug-state-line')?.textContent ?? ''
+    expect(line).toMatch(/^PR #1613 was closed without merging\. /)
+    expect(line).toMatch(/no stack trace or file/)
+    expect(line).not.toMatch(/Copy the fix prompt/)
+  })
+
   it('a jump whose section is missing lands on the evidence fold', () => {
     const fold = document.createElement('details')
     fold.id = 'report-why-fold'

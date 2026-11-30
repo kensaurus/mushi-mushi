@@ -303,7 +303,16 @@ interface DeriveBugStateInput {
   attempts?: TruthAttempt[]
   /** The detail route's deploy check. The list never passes it, so the list says Merged, never Live. */
   deployLive?: { state: 'live' | 'not_live' | 'unknown' } | null
+  /**
+   * The latest AI review verdict per attempt id (fix_reviews.verdict:
+   * 'merge', 'fix_first', 'hold'), from loadReportFixTruths. An open PR the
+   * review said not to merge is a decision, never "Ready to review".
+   */
+  reviewVerdicts?: ReadonlyMap<string, string | null> | null
 }
+
+/** Review verdicts that mean "do not merge this PR as it is". */
+const REVIEW_BLOCKS: ReadonlySet<string> = new Set(['hold', 'fix_first'])
 
 export function deriveBugState(input: DeriveBugStateInput): BugState {
   const { report, truth, deployLive } = input
@@ -327,12 +336,37 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     return make('merged', `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
   }
 
+  // A machine guess waits for a person (ADR 0075 §7), whatever its fix
+  // attempts did: it is never "Needs you" or "Fix failed" until someone
+  // promotes it. Before 2026-12-01 this check ran after the fix states, so
+  // 143 of glot.it's 230 "bugs need you" were unpromoted guesses.
+  if (report.signal) {
+    return make(
+      'new',
+      'No person reported this. Mushi Mushi guessed it on its own. Promote it to a bug if it is real, or dismiss it.',
+      { kind: 'promote', label: 'Promote to bug' },
+      false,
+    )
+  }
+
   // ── A fix under way ──
   if (truth?.state === 'in_flight') {
     return make('drafting', 'A coding agent is writing a fix. This usually takes a few minutes.', NONE, fixOffered)
   }
   if (truth?.state === 'pr_open') {
     const pr = attempts.find((a) => a.pr_url && !isAttemptMerged(a) && a.pr_state !== 'closed') ?? null
+    // The AI review said not to merge it: a decision for a person, not a PR to merge.
+    const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
+    if (pr && REVIEW_BLOCKS.has(verdict)) {
+      return make(
+        'needs_you',
+        verdict === 'hold'
+          ? `The review says not to merge ${prName(pr)}. Read why, then decide.`
+          : `The review asked for changes to ${prName(pr)}. Read them, then decide.`,
+        { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null },
+        fixOffered,
+      )
+    }
     return make(
       'ready_to_review',
       `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
@@ -346,16 +380,6 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
 
   // ── No fix yet ──
-  // A machine guess waits for a person (ADR 0075 §7): it is not diagnosed or
-  // counted until someone promotes it, and it offers no fix.
-  if (report.signal) {
-    return make(
-      'new',
-      'No person reported this. Mushi Mushi guessed it on its own. Promote it to a bug if it is real, or dismiss it.',
-      { kind: 'promote', label: 'Promote to bug' },
-      false,
-    )
-  }
   if (!report.diagnosed) {
     const err = report.processing_error?.trim()
     // fix-worker stamps 'autofix_blocked: …' on the same column; that is about the fix.
@@ -398,10 +422,14 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
     return make('needs_you', verdictLine(category), { kind: 'triage', label: 'Read the notes' }, fixOffered)
   }
+  // A closed PR is a decision someone already made (closed by hand, or by
+  // the PR clean-up), not one waiting on them: the bug is back to Diagnosed,
+  // waiting for a fix. It counted as "Needs you" until 2026-12-01 (48 of
+  // glot.it's 230).
   if (latest.pr_state === 'closed') {
     return make(
-      'needs_you',
-      `${prName(latest).replace(/^the/, 'The')} was closed without merging. Decide whether to try again.`,
+      'diagnosed',
+      `${prName(latest).replace(/^the/, 'The')} was closed without merging. Copy the fix prompt to try again, or close the bug.`,
       fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' },
       fixOffered,
     )

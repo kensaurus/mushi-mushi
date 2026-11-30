@@ -1,4 +1,5 @@
 import type { Hono } from 'npm:hono@4';
+import { OPEN_BUG_SEVERITIES, openBugsQuery } from '../../_shared/open-bugs.ts';
 import type { Variables } from '../types.ts';
 // The labelled sample bug a new project starts with is not a report (sample-report.ts).
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
@@ -202,7 +203,23 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
       if (!inLane.error) return inLane.data;
       return (await db.rpc('count_by_column', { col, project_ids: projectIds }).select('*')).data;
     };
-    const [statusRows, categoryRows, severityRows] = await Promise.all([countBy('status'), countBy('category'), countBy('severity')]);
+    // Open bugs by severity (_shared/open-bugs.ts), for the severity chips under the
+    // Open chip: they read "High 145" (every status) while Open listed 34 High (2026-12-01).
+    const openSeverityCount = async (sev: string) => {
+      const q = openBugsQuery<{ eq: (c: string, v: string) => PromiseLike<{ count: number | null; error: unknown }> }>(db, projectIds, { count: true });
+      const { count, error } = await q.eq('severity', sev);
+      return error ? null : (count ?? 0);
+    };
+    const [statusRows, categoryRows, severityRows, ...openSeverity] = await Promise.all([
+      countBy('status'),
+      countBy('category'),
+      countBy('severity'),
+      ...OPEN_BUG_SEVERITIES.map(openSeverityCount),
+    ]);
+    // Absent when any count failed: the chips then keep the every-status counts, labelled so.
+    const bySeverityOpen = openSeverity.every((n) => typeof n === 'number')
+      ? Object.fromEntries(OPEN_BUG_SEVERITIES.map((s, i) => [s, openSeverity[i] as number]))
+      : undefined;
 
     const toMap = (rows: Array<{ val: string; cnt: number }> | null) =>
       Object.fromEntries((rows ?? []).map((r) => [r.val, r.cnt]));
@@ -240,6 +257,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         byStatus,
         byCategory: toMap(categoryRows),
         bySeverity: toMap(severityRows),
+        bySeverityOpen,
       },
     });
   });

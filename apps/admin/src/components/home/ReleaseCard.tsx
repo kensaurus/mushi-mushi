@@ -3,8 +3,11 @@
  * PURPOSE: What is shipping and what is waiting, as pictures:
  *            - the release stations and the train on the tracks
  *              (components/release/ReleaseStations, shared with Fixes) and
- *              the version last seen live;
- *            - open bugs waiting for a fix as one bar by severity.
+ *              the newest version seen, by a deploy check or a bug report;
+ *            - open bugs as one bar by severity: the rows the Bugs page's
+ *              Open chip lists (server _shared/open-bugs.ts). "waiting for
+ *              a fix" is Pipeline's Triaged stage, past diagnosis and with
+ *              no fix running: a different measure, so a different name.
  */
 
 import { Link } from 'react-router-dom'
@@ -53,7 +56,13 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                 )}
               </p>
               <p className="sm:text-right">
-                {r.lastDeploy ? (
+                {r.lastSeen?.seenIn === 'report' ? (
+                  // A bug report carried a newer version than the last deploy check (live walk 2026-12-01:
+                  // "1.105.0 seen live 2 months ago" while 1.117.0 reports came in that week).
+                  <Link to="/releases" className="hover:underline" data-testid="home-release-last-seen">
+                    {r.lastSeen.version} seen in a bug report <RelativeTime value={r.lastSeen.at} />
+                  </Link>
+                ) : r.lastDeploy ? (
                   <Link to="/releases" className="hover:underline">
                     {r.lastDeploy.ok ? (r.lastDeploy.version ?? 'A deploy') : 'A deploy check failed'} seen live <RelativeTime value={r.lastDeploy.at} />
                   </Link>
@@ -72,14 +81,14 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
 
 function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error: string | null }) {
   if (!waiting) {
-    return <p className="text-xs text-danger-foreground">Could not count the bugs waiting{error ? `: ${error}` : ''}.</p>
+    return <p className="text-xs text-danger-foreground">Could not count the open bugs{error ? `: ${error}` : ''}.</p>
   }
   const parts = SEVERITIES.filter((s) => waiting.counts[s] > 0)
   return (
     <div data-testid="home-release-waiting">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <Link to="/reports?status=open" className="text-xs font-medium text-fg hover:underline">
-          {waiting.total} {waiting.total === 1 ? 'bug' : 'bugs'} waiting for a fix
+          {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
       </div>
       <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-overlay" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>

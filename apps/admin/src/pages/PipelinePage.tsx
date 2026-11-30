@@ -140,9 +140,10 @@ export function PipelinePage() {
 
   const projectNames = useMemo(() => new Map((data?.projects ?? []).map((p) => [p.id, p.name])), [data])
   const stages = data?.stages ?? []
-  // One count with Home's "Needs you" (lib/pipelineSignals.ts needsYouCount, the server's
-  // buildNeedsYou rule): every stuck group, the backlog "triaged over 3 days ago, no fix
-  // started" included. This page said "Nothing needs you now" (0) while it listed that group
+  // Every stuck group (lib/pipelineSignals.ts needsYouCount), the backlog "triaged over 3
+  // days ago, no fix started" included. It counts pipeline ITEMS (PRs and reports), so it is
+  // "Stuck", never "Need you": that name is the Fixes queue's bug count, and "Need you 77"
+  // here beside "230 bugs need you" on Home was two numbers for one name (live walk 2026-12-01). This page said "Nothing needs you now" (0) while it listed that group
   // and Home said 2 (round-2 review, 2026-11-18). The backlog stays uncoloured on the stage bar
   // and only makes the status amber; red is for work that failed.
   const counted = useMemo(() => needsYouCount(stages), [stages])
@@ -190,7 +191,7 @@ export function PipelinePage() {
   const openerParts = useMemo(() => (data?.dispatchers ? openerSplit(data.dispatchers) : null), [data])
   // How fast fixes land and how long the waiting bugs take at that pace (2026-11-16).
   const pace = useMemo(() => (data ? pipelinePaceFigures(data.stages, data.dispatchers) : null), [data])
-  // How long the stuck work has waited; "Need you" adds up to the status line's count.
+  // How long the stuck work has waited; the age row adds up to the status line's "Stuck".
   const ages = useMemo(() => needYouAges(stuckAges(stages, now)), [stages, now])
   const stuckGroupCount = useMemo(() => stages.reduce((n, s) => n + s.groups.filter((g) => g.tone === 'stuck').length, 0), [stages])
   // "Nothing is stuck" was false while no agent could open a fix (audit
@@ -211,7 +212,7 @@ export function PipelinePage() {
   // cards at the bottom; they need you, so they lead, and only when they are not zero (2026-11-18).
   const nobodyApps = waitingForFix > 0 ? (openers?.nobody ?? 0) : 0
   const statusMetrics = [
-    { label: 'Need you', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs triaged over 3 days ago with no fix started, as Home counts them.` },
+    { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs triaged over 3 days ago with no fix started. These are pipeline items, not the bugs Home and Fixes say need you.` },
     ...(nobodyApps > 0
       ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor your local worker started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
       : []),
@@ -229,7 +230,7 @@ export function PipelinePage() {
       tab === 'workers'
         ? 'Local workers'
         : data
-          ? `${needYou} items need you; ${waitingForFix} bugs wait for a fix`
+          ? `${needYou} items are stuck; ${waitingForFix} bugs wait for a fix`
           : page.error
             ? "The pipeline couldn't load"
             : 'Loading the pipeline',
@@ -372,7 +373,7 @@ export function PipelinePage() {
                     ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.`
                     : 'Nothing already open is stuck, but nothing opened a fix in the last day.'
                   : waitingForFix > 0
-                    ? 'Nothing needs you now. Bugs wait for a fix: see the pace below.'
+                    ? 'Nothing is stuck. Bugs wait for a fix: see the pace below.'
                     : 'Nothing is stuck. Every fix is moving.'
             }
             // Each number once: "Waiting for a fix" is the Triaged stage's count and "Merged, 7 days"
@@ -428,7 +429,7 @@ export function PipelinePage() {
           )}
 
           <Section
-            // The count is the status line's "Need you"; the heading does not say it a third time (round-3 review, 2026-11-19).
+            // The count is the status line's "Stuck"; the heading does not say it a third time (round-3 review, 2026-11-19).
             title={stage ? `${stages.find((s) => s.id === stage)?.label ?? 'Stage'}: every group` : 'Stuck groups'}
             id="pipeline-stuck"
             icon={<IconAlertTriangle />}

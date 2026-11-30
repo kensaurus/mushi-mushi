@@ -15,15 +15,17 @@ Fixes is one queue for every fix. You read it top to bottom:
 
 | Section | What is in it |
 | ------- | ------------- |
-| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision |
+| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
 | **Working on it** | A coding agent is writing the fix |
 | **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
-button, and the proposed fix in up to three sentences. The agent's raw notes sit
-behind **Show agent log**.
+button, and the proposed fix in up to three plain sentences, with **Show more** when
+the summary is longer. The agent's raw notes sit behind **Show agent log**.
 
-The **Needs you** count is the same number Home and the sidebar badge show.
+The **Needs you** count is the same number Home and the sidebar badge show. Machine
+guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
+merging goes back to waiting for a fix; neither is in Needs you.
 
 ### The other tabs
 

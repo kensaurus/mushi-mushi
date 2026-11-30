@@ -2,8 +2,13 @@
  * FILE: apps/admin/src/components/screens/ScreensSiteCheck.tsx
  * PURPOSE: "Check my website" on Screens: one button captures a public web
  *          app from its address (no script, no terminal), then Claude reviews
- *          each page like an upload. The address comes from the project's
- *          settings. The page drives the job one step at a time
+ *          each page like an upload. The address is the app's own (Settings →
+ *          General). With none stored, the field is filled with the best
+ *          address Mushi knows (what the app set up, where its bug reports
+ *          come from) and an owner or admin confirms it in place: "Use … as
+ *          this app's address" saves it and starts the check (live walk
+ *          2026-12-01: 6 of 8 apps were refused with no way to set one).
+ *          The page drives the job one step at a time
  *          (POST …/ux-site-check/:runId/advance), so it shows real progress
  *          and picks a running check up again when the page is reopened.
  *          Signed-out pages only.
@@ -15,7 +20,12 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 
 interface SiteCheckInfo {
+  /** The stored address, or null. */
   url: string | null
+  /** The best known address when none is stored (absent from older servers). */
+  suggested?: string | null
+  /** Owners and admins may save the address from here. */
+  canSave?: boolean
   firecrawl: boolean
   maxPages: number
   perPageUsd: number
@@ -46,24 +56,64 @@ export function siteCheckLine(a: Advance | null): string {
   return 'Done'
 }
 
+type SiteViewport = (typeof VIEWPORTS)[number]['id']
+
+/** "Try again" on a failed site check: run it again with its address and size. */
+export interface SiteRetry {
+  url: string
+  viewport: SiteViewport
+  /** A new value starts the check again. */
+  at: number
+}
+
+/**
+ * Pure: what the main button does. With no address stored, an owner or admin
+ * saves the one in the field as the app's address and checks it at once.
+ * @internal Exported for tests.
+ */
+export function siteCheckAction(info: Pick<SiteCheckInfo, 'url' | 'canSave'> | null, typed: string): { label: string; save: boolean } {
+  const t = typed.trim()
+  if (!info?.url && info?.canSave && t) return { label: `Use ${t} as this app's address`, save: true }
+  return { label: 'Check my site', save: false }
+}
+
 /** Pure: the most a check may cost, before its pages are known. @internal Exported for tests. */
 export function siteCheckCap(info: Pick<SiteCheckInfo, 'maxPages' | 'perPageUsd' | 'groupUsd'>): string {
   return `$${(info.maxPages * info.perPageUsd + info.groupUsd).toFixed(2)}`
 }
 
-export function ScreensSiteCheck({ projectId, onDone, onFailed }: { projectId: string; onDone: (runId: string) => void; onFailed: () => void }) {
+export function ScreensSiteCheck({
+  projectId,
+  onDone,
+  onFailed,
+  primary = true,
+  retry = null,
+}: {
+  projectId: string
+  onDone: (runId: string) => void
+  onFailed: () => void
+  /** The view's one dark button; false when another button on the view leads. */
+  primary?: boolean
+  retry?: SiteRetry | null
+}) {
   const info = usePageData<SiteCheckInfo>(`/v1/admin/projects/${projectId}/ux-site-check`)
   const [url, setUrl] = useState('')
-  const [viewport, setViewport] = useState<(typeof VIEWPORTS)[number]['id']>('phone')
+  const [viewport, setViewport] = useState<SiteViewport>('phone')
   const [runId, setRunId] = useState<string | null>(null)
   const [progress, setProgress] = useState<Advance | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const stop = useRef(false)
 
+  // Prefill once: the stored address, else the best one Mushi knows.
+  const prefilled = useRef(false)
   useEffect(() => {
-    if (info.data?.url && !url) setUrl(info.data.url)
-  }, [info.data?.url, url])
+    const known = info.data?.url ?? info.data?.suggested ?? null
+    if (known && !prefilled.current && !url) {
+      prefilled.current = true
+      setUrl(known)
+    }
+  }, [info.data?.url, info.data?.suggested, url])
   useEffect(() => () => {
     stop.current = true
   }, [])
@@ -108,11 +158,16 @@ export function ScreensSiteCheck({ projectId, onDone, onFailed }: { projectId: s
     if (active && !runId) void drive(active.runId)
   }, [active?.runId])
 
-  const start = async () => {
+  const start = async (target = url, size = viewport) => {
     setError(null)
     setProgress(null)
     setBusy(true)
-    const r = await apiFetchMutate<{ runId: string; pages: number }>(`/v1/admin/projects/${projectId}/ux-site-check`, { method: 'POST', body: JSON.stringify({ url: url.trim(), viewport }) })
+    const { save } = siteCheckAction(info.data, target)
+    const r = await apiFetchMutate<{ runId: string; pages: number }>(`/v1/admin/projects/${projectId}/ux-site-check`, {
+      method: 'POST',
+      body: JSON.stringify({ url: target.trim(), viewport: size, ...(save ? { save: true } : {}) }),
+    })
+    if (save && r.ok) info.reload()
     if (!r.ok || !r.data?.runId) {
       setError(r.error?.message ?? 'The check could not start.')
       setBusy(false)
@@ -121,7 +176,18 @@ export function ScreensSiteCheck({ projectId, onDone, onFailed }: { projectId: s
     await drive(r.data.runId)
   }
 
+  // "Try again" on a failed site check runs it again with its own address and size.
+  const lastRetry = useRef<number | null>(null)
+  useEffect(() => {
+    if (!retry || retry.at === lastRetry.current || busy) return
+    lastRetry.current = retry.at
+    setUrl(retry.url)
+    setViewport(retry.viewport)
+    void start(retry.url, retry.viewport)
+  }, [retry?.at])
+
   const d = info.data
+  const action = siteCheckAction(d, url)
   const pct = progress && progress.total ? Math.round(((progress.captured + progress.scored) / (2 * progress.total)) * 90 + (progress.step === 'group' ? 5 : 0)) : 0
 
   return (
@@ -151,14 +217,21 @@ export function ScreensSiteCheck({ projectId, onDone, onFailed }: { projectId: s
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn onClick={() => void start()} loading={busy} disabled={busy || !url.trim() || d?.firecrawl === false}>Check my site</Btn>
+        <Btn variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || !url.trim() || d?.firecrawl === false} data-testid="screens-site-check-start">
+          {action.label}
+        </Btn>
         {d ? (
           <span className="text-2xs text-fg-muted">
             {d.firecrawl ? `Costs at most ${siteCheckCap(d)} from your AI budget (up to ${d.maxPages} pages).` : 'Needs a Firecrawl key: add one in Settings, Keys.'}
           </span>
         ) : null}
       </div>
-      {!d?.url && !info.loading ? <p className="text-2xs text-fg-muted">Use your app's own address, the one set in Settings.</p> : null}
+      {d && !d.url ? (
+        <p className="text-2xs text-fg-muted" data-testid="screens-site-check-address">
+          {d.suggested && url.trim() === d.suggested ? 'This app has no address saved yet. This is where its pages and bug reports come from. ' : 'This app has no address saved yet. '}
+          {d.canSave ? 'The button saves it in Settings, General, then checks it.' : 'An owner or admin can save it in Settings, General.'}
+        </p>
+      ) : null}
       {error ? <p className="text-xs text-danger" role="alert">{error}</p> : null}
     </section>
   )

@@ -15,7 +15,7 @@ description: Every screen of your app on one map, with Claude's review beside ea
 > in one place, know what looks wrong or confusing, and check that last week's
 > fixes made things better.
 
-- **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it.
+- **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it. With no address saved yet, the field holds the one Mushi knows for your app and the button reads **Use … as this app's address**.
 - **A phone app:** press **Open the pull request** once to add a capture workflow to your repo, merge it, then press **Capture now** whenever you want a new check.
 - **By hand:** drop a folder of screenshots and press **Review with Claude**. The same picture twice is kept once.
 - Click any screen on the map to read its review next to the picture. **Download all (.zip)** saves every screen.
@@ -24,8 +24,8 @@ description: Every screen of your app on one map, with Claude's review beside ea
 
 | Part | What it tells you |
 | --- | --- |
-| The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). "Version not recorded" when the capture did not say |
-| A check that did not finish | One line with its reason and **Try again** (with the same files while the tab still has them). It never replaces your last good check |
+| The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). An older check whose device label names its version ("glot 1.117.0") shows that label. "Version not recorded" when the capture did not say |
+| A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
 | Numbers at the top | How many screens, the typical score with how many need work, are OK with problems or are good, the serious problems, and the problems seen on 2 or more screens |
 | Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
 | Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens |
@@ -46,11 +46,23 @@ description: Every screen of your app on one map, with Claude's review beside ea
 
 | Way | What you do | What Mushi does |
 | --- | --- | --- |
-| **Check my site** | Confirm your site's address (from Settings) and a screen size, press the button | Lists up to 25 pages of the site, takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
+| **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
+
+### Your app's address
+
+**Check my site** uses the address saved in **Settings → General → Your app's web address**.
+With none saved, the field is filled with the best address Mushi knows: one the app already
+set up (the site watch, the audit, the monitor), else where most of its bug reports come from,
+else where the SDK reported from. An owner or admin presses **Use … as this app's address**
+to save it and start the check in one go; anyone else sees who can.
+
+Mushi checks only your own app. The address must be on a host the app uses: an address it
+set up, an origin its SDK reported from, or a host at least two of its bug reports came from.
+Any other site is refused.
 
 ## Which build a check shows
 

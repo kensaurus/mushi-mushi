@@ -26,6 +26,9 @@ export interface CleanupPr {
   why: Array<'superseded' | 'hold' | 'stale'>
   reason: string
   draft: boolean
+  /** CI on its head commit (absent from older servers). */
+  ci?: 'success' | 'failure' | 'pending' | 'none' | null
+  updatedAt?: string | null
 }
 
 export interface CleanupRepo {
@@ -83,6 +86,8 @@ export interface CleanupView {
   projectId: string
   staleDays: number
   repos: CleanupRepo[]
+  /** The bound repos, read one by one after the shell (`?shell=1`); absent from older servers. */
+  repoNames?: string[]
   actions: CleanupAction[]
   restorable: RestorableItem[]
   migrationPending: boolean
@@ -114,6 +119,14 @@ export const WHY_LABEL: Record<CleanupPr['why'][number], string> = {
   superseded: 'Replaced by a newer fix',
   hold: 'The AI review said hold',
   stale: 'No new commits',
+}
+
+/** A PR's CI in the row, so nobody closes a fix without seeing it. */
+export const CI_LABEL: Record<NonNullable<CleanupPr['ci']>, { label: string; tone: BadgeTone }> = {
+  success: { label: 'CI passing', tone: 'ok' },
+  failure: { label: 'CI failing', tone: 'danger' },
+  pending: { label: 'CI running', tone: 'info' },
+  none: { label: 'No CI', tone: 'neutral' },
 }
 
 export function actionTitle(a: Pick<CleanupAction, 'action' | 'itemCount' | 'repo'>): string {

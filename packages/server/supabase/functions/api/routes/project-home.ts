@@ -42,6 +42,7 @@ import {
   appAddresses,
   buildSitemap,
   buildStations,
+  latestSeenVersion,
   buildWeek,
   dailyCounts,
   ciSignal,
@@ -93,7 +94,8 @@ import { reportSourceKindFilter } from '../../_shared/report-source-kind.ts'
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts'
 import { loadActivationSteps } from '../../_shared/activation-steps-load.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
-import { dbError, OPEN_REPORT_STATUSES, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { openBugsQuery } from '../../_shared/open-bugs.ts'
 
 const hlog = log.child('project-home')
 
@@ -298,6 +300,13 @@ export async function readProjectHome(
       db.from('deploy_observations').select('observed_at, observed_version, ok').eq('project_id', id).order('observed_at', { ascending: false }).limit(1).maybeSingle(),
     ),
   )
+  // The newest reports that carried the app's version (latestSeenVersion takes the highest): a deploy check can be months old.
+  const versionReportP = settle(
+    rows<{ created_at: string; app_version: string | null; sentry_release: string | null }>(
+      'versioned reports',
+      db.from('reports').select('created_at, app_version, sentry_release').eq('project_id', id).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
+    ),
+  )
   const thumbP = settle(
     one<ThumbnailRow>(THUMBNAIL_TABLE, db.from(THUMBNAIL_TABLE).select('project_id, storage_path, page_url, captured_at, last_attempt_at, last_error').eq('project_id', id).maybeSingle()),
   )
@@ -394,14 +403,15 @@ export async function readProjectHome(
   // ── Release ──
   const waitingP = timed('waiting', settle(
     (async () => {
-      const open = [...OPEN_REPORT_STATUSES]
-      const sev = (s: string) => count(`waiting ${s}`, reportCount().in('status', open).eq('severity', s))
+      // THE open bugs (_shared/open-bugs.ts): the Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
+      const open = () => openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
+      const sev = (s: string) => count(`open ${s}`, open().eq('severity', s))
       const [critical, high, medium, low, unrated] = await Promise.all([
         sev('critical'),
         sev('high'),
         sev('medium'),
         sev('low'),
-        count('waiting unrated', reportCount().in('status', open).is('severity', null)),
+        count('open unrated', open().is('severity', null)),
       ])
       return waitingBySeverity({ critical, high, medium, low, unrated } satisfies Record<SeverityKey, number>)
     })(),
@@ -565,10 +575,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -620,6 +630,8 @@ export async function readProjectHome(
     )
   }
   const lastDeploy = deploy.ok && deploy.value ? { at: deploy.value.observed_at, version: deploy.value.observed_version, ok: deploy.value.ok } : null
+  // One answer for the app card and the Release line: the newest version seen, by a deploy check or a report.
+  const lastSeen = latestSeenVersion(lastDeploy, versionReport.ok ? versionReport.value : [])
   const app = okSection({
     name: project.name,
     slug: project.slug,
@@ -631,7 +643,7 @@ export async function readProjectHome(
       agents: keys.ok ? keys.value.map((k) => k.last_seen_user_agent) : [],
       origins,
     }) as Platform[],
-    version: lastDeploy?.version ? { value: lastDeploy.version, at: lastDeploy.at } : null,
+    version: lastSeen ? { value: lastSeen.version, at: lastSeen.at } : null,
     sdkOrigin: origins.find((o) => !!o) ?? null,
     repoUrl: repo.ok ? repo.value?.repo_url ?? null : null,
     thumbnail,
@@ -648,6 +660,7 @@ export async function readProjectHome(
       stations: buildStations(p.stages),
       train: currentTrain(trains),
       lastDeploy,
+      lastSeen,
       waiting: waiting.ok ? waiting.value : null,
       waitingError: waiting.ok ? null : String(waiting.error instanceof Error ? waiting.error.message : waiting.error),
     }
