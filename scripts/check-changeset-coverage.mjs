@@ -90,7 +90,9 @@ export function isLicenseHeaderOnlyPatch(patch) {
   return changed > 0
 }
 
-const MCP_PIN_RE = /@mushi-mushi\/mcp@(?:latest|\d+\.\d+\.\d+(?:-[\w.]+)?)/g
+// The same spec forms scripts/sync-mcp-pin.mjs rewrites: `latest`, an exact
+// version, or the caret minor range it writes since 2026-11-30 (`^0.33`).
+const MCP_PIN_RE = /@mushi-mushi\/mcp@(?:latest|\d+\.\d+\.\d+(?:-[\w.]+)?|\^\d+\.\d+)/g
 
 /**
  * True when a `git diff -U0` patch only changes the `@mushi-mushi/mcp@<version>`

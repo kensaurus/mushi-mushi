@@ -5,6 +5,7 @@ import { pickPrimaryFixAttempt } from '../../lib/mergeFix'
 import { isReportClassified } from '../../lib/reportDiagnosis'
 import { KNOWN_ISSUES_SEARCH_HREF } from '../../lib/settingsTabs'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
+import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
 import { verdictFromError } from '../../lib/pdcaAct'
 import { isAgentOutOfUsageError } from '../../lib/agentOutOfUsage'
 import type { DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
@@ -151,6 +152,9 @@ function mergeReadyRecommendation(
  * controls render disabled and the reason shows as a chip.
  * `hasCodeLocation` is reportHasCodeLocation(report): when false, no card
  * leads with Dispatch; it becomes the ghost "Dispatch anyway" (BL-061).
+ * `offerFix` is offersFix(reportPageFixOffer(report)) (lib/fixOffer.ts): when
+ * false (no person behind it and under 80% sure), the same happens, with the
+ * triage bar saying why (review B1, 2026-11-30).
  */
 export function deriveRecommendation(
   report: ReportDetail,
@@ -161,8 +165,9 @@ export function deriveRecommendation(
   block: { blocked: boolean; reason: string | null; setup?: DispatchSetupSteps | null } = { blocked: false, reason: null },
   hasCodeLocation = true,
   onClose?: (patch: ReportClosePatch) => void,
+  offerFix = true,
 ): Recommendation {
-  const rec = recommendationFor(report, dispatchState, commentCount, onRequestDispatch, nowMs, hasCodeLocation, onClose)
+  const rec = recommendationFor(report, dispatchState, commentCount, onRequestDispatch, nowMs, hasCodeLocation, onClose, offerFix)
   if (!block.blocked) return rec
   const isDispatch = (onClick: (() => void) | undefined) => onClick === onRequestDispatch
   const touchesDispatch = isDispatch(rec.cta?.onClick) || (rec.actions ?? []).some((a) => isDispatch(a.onClick))
@@ -245,19 +250,33 @@ function recommendationFor(
   nowMs: number,
   hasCodeLocation: boolean,
   onClose?: (patch: ReportClosePatch) => void,
+  offerFix = true,
 ): Recommendation {
   // A triage card whose CTA would be Dispatch fix: with nothing for an agent
   // to edit, say so, point at "Not a code bug" and keep dispatch as a ghost.
-  const triage = (rec: Recommendation): Recommendation =>
-    hasCodeLocation
-      ? rec
-      : {
-          title: rec.title,
-          description: `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`,
-          tone: rec.tone,
-          actions: [{ label: 'Dispatch anyway', onClick: onDispatch, tone: 'ghost' }],
-          repeatsTriageBar: true,
-        }
+  // A machine guess (offerFix false) gets the same ghost: read the evidence
+  // first; the triage bar below says why.
+  const triage = (rec: Recommendation): Recommendation => {
+    if (!hasCodeLocation) {
+      return {
+        title: rec.title,
+        description: `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`,
+        tone: rec.tone,
+        actions: [{ label: 'Dispatch anyway', onClick: onDispatch, tone: 'ghost' }],
+        repeatsTriageBar: true,
+      }
+    }
+    if (!offerFix) {
+      return {
+        title: rec.title,
+        description: `${machineGuessReason(reportPageFixOffer(report).confidence)} If it is not a real bug, close it with Not a code bug below.`,
+        tone: rec.tone,
+        actions: [{ label: 'Dispatch anyway', onClick: onDispatch, tone: 'ghost' }],
+        repeatsTriageBar: true,
+      }
+    }
+    return rec
+  }
 
   if (dispatchState.status === 'completed' && dispatchState.prUrl) {
     return mergeReadyRecommendation(report, dispatchState.prUrl, pickPrimaryFixAttempt(report.fix_attempts))

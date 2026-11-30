@@ -183,7 +183,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab, plainBa
       <StatusBannerShell
         tone="info"
         title={plainBanner ? 'Free plan — no usage yet' : 'Free plan — no usage this period yet'}
-        subtitle={`1 app and ${(stats.diagnosesLimit ?? 100).toLocaleString()} diagnoses a month included. Send a test report from Health or wire the SDK widget.`}
+        subtitle={`3 apps and ${(stats.diagnosesLimit ?? 300).toLocaleString()} diagnoses a month included. Send a test report from Health or wire the SDK widget.`}
         action={
           <Btn to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
         }

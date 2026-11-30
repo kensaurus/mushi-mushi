@@ -82,7 +82,8 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: Boolean(flags.soc2),
     },
     {
-      label: 'Self-hosted option',
+      // Self-hosting is free; the paid line is us running it in your cloud.
+      label: 'Managed in your cloud account',
       included: Boolean(flags.self_hosted),
     },
     {

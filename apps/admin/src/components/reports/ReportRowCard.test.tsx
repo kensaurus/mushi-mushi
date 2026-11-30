@@ -155,6 +155,25 @@ describe('Bugs list confidence and actions', () => {
     expect(container.querySelectorAll('[data-testid="low-confidence-chip"]')).toHaveLength(2)
   })
 
+  // Review B1 (2026-11-30): a red Fix sat on every 40–76% Sentry rage-tap guess.
+  it('a machine guess under 80% offers Triage, not Fix; a person report or a sure guess keeps Fix', async () => {
+    await render([
+      row('guess', { status: 'classified', source: 'sentry', confidence: 0.6 }),
+      row('sure', { status: 'classified', source: 'sentry', confidence: 0.9 }),
+      row('person', { status: 'classified', source: 'widget', confidence: 0.4 }),
+    ])
+    const actions = (id: string) => [...container.querySelectorAll(`[data-testid="report-card-${id}"] a, [data-testid="report-card-${id}"] button`)].map((el) => el.textContent)
+    expect(actions('guess')).toContain('Triage →')
+    expect(actions('guess')).not.toContain('Fix →')
+    expect(actions('sure')).toContain('Fix →')
+    expect(actions('person')).toContain('Fix →')
+    // The wide table follows the same rule.
+    const rows = container.querySelectorAll('tbody tr')
+    expect(rows[0].querySelector('[data-testid="report-row-triage-action"]')).toBeTruthy()
+    expect(rows[1].querySelector('[data-testid="report-row-triage-action"]')).toBeNull()
+    expect(rows[2].querySelector('[data-testid="report-row-triage-action"]')).toBeNull()
+  })
+
   it('labels the status in the table row and drops the "scroll for" hint', async () => {
     await render([row('c', { status: 'classified' })])
     const tr = container.querySelector('tbody tr')!

@@ -8,7 +8,7 @@ import { apiFetch, invalidateApiCache } from '../../lib/supabase'
 import { diagnoseKey, type SdkHealthApiKey } from '../SdkHealthSummary'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { RotateKeyDialog } from '../RotateKeyDialog'
-import { canRotateKey } from '../../lib/projectKeys'
+import { canRotateKey, clientSnippetKey } from '../../lib/projectKeys'
 import { describeActionError } from '../../lib/actionError'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { staleKeysToRevoke } from '../../lib/staleKeys'
@@ -69,9 +69,11 @@ export function SdkInstallKeyPanel({
   const [confirmStale, setConfirmStale] = useState(false)
   const [revokingStale, setRevokingStale] = useState(false)
 
+  // Only an SDK (report:write) key reaches the snippet. A rotated MCP or CI key
+  // still shows once in the card below, never in client code.
   useEffect(() => {
-    onRotatedKeyChange(rotatedKey)
-  }, [rotatedKey, onRotatedKeyChange])
+    onRotatedKeyChange(clientSnippetKey(rotatedKey, rotatedScopes))
+  }, [rotatedKey, rotatedScopes, onRotatedKeyChange])
 
   useEffect(() => {
     if (apiKey) return
@@ -356,7 +358,9 @@ export function SdkInstallKeyPanel({
             const old = pendingRotate
             setPendingRotate(null)
             setRotatedKey(rotated.key)
-            setRotatedScopes(rotated.scopes)
+            // The old key's scopes too: a reply without scopes reads as
+            // report:write (rotateProjectKey), and an MCP key must not pass.
+            setRotatedScopes(Array.from(new Set([...(old.scopes ?? []), ...rotated.scopes])))
             setFetchedKeys((prev) => [
               {
                 id: rotated.id ?? rotated.prefix,

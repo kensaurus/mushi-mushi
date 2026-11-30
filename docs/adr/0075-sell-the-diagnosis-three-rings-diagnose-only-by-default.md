@@ -1,0 +1,76 @@
+# 0075. Sell the diagnosis: one sentence, three rings, diagnose-only by default
+
+Status: Accepted (owner 2026-11-30, "decide everything for me thoroughly"). Supersedes the category in [0058](0058-one-stop-platform-to-enhance-vibe-coded-apps.md). Amends [0069](0069-builder-console-is-the-fix-loop.md) (the core ring keeps its sidebar, Screens included) and [0073](0073-native-ux-captures-and-project-personas.md) (how screens are captured).
+Date: 2026-11-30
+
+## Context
+
+An outside review of the hosted console (181 screens, v0.1.756), together with the repository, npm, the docs and five competing products, found one cause behind three symptoms: few people find Mushi, few use it, and the console is hard. Mushi grew as the owner's operating system for ten apps, and the product a stranger would adopt is buried inside it.
+
+The evidence, from the owner's own console:
+- **Reach.** 5 sign-ups in 8 weeks, 2 SDK installs and 0 activations.
+- **The fix loop.** 73 fix PRs opened against 6 merged in a week, with 44 stuck. The grader disagreed with 46 of 51 diagnoses.
+- **Machine guesses with a Fix button.** 31% of bugs were dismissed, and rage-tap guesses each carried a red Fix button.
+- **Seven descriptions** of the product across GitHub, npm, the landing page and the console.
+- **Prices disagree.** The README says 50 free diagnoses; everything else says 300. Self-hosting appeared under Enterprise from $499.
+
+Meanwhile Sentry, Marker.io, Userback, Jam and Gleap all connected bug reports to coding agents over MCP in 2026. "Report to agent" is no longer a difference.
+
+Checked before deciding (2026-11-30, in code):
+- The operator pages the review worried about are enforced on the server. All users: `requireSuperAdmin`. Growth: `requireOperator`. Ops: scoped to the caller's own organisation.
+- Natural-language and raw SQL go through `execute_readonly_query`. They are sanitised against a table allowlist, limited to the caller's projects and rate-limited to 60 an hour.
+- Untrusted report text is fenced in fix review and in 60 MCP tools.
+
+## Decision
+
+1. **One sentence, everywhere.** "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source." GitHub, npm, the landing page, the console title, the docs home and every directory use it. The other six descriptions retire.
+2. **Audience: the solo builder with an AI editor first, the no-code builder second.** Teams come later. The product is the diagnosis; the free site check is a way in, labelled as one.
+3. **Three rings.**
+   - **Core**, for everyone: Home, Bugs, the bug page, Screens, Fixes, Connect and Settings.
+   - **Labs**, off by default per project: Code map, the checks and audit suite, tester rewards, voice, the cluster map, experiments and research. Each Lab gets a use counter; one that no other account uses for 90 days leaves the product.
+   - **Operator**, staff only, enforced on the server (already true; kept and tested): the portfolio, ops, growth, users, providers, CI runners, health, grading, prompts, jobs, SQL, content checks, releases and payments.
+4. **One status per bug**, computed in one place on the server:
+   - New, Diagnosed, Needs you, Drafting, Ready to review, Fix failed, Merged, Live and Closed;
+   - one line and one main button for each;
+   - "Proposed fix" is three sentences written from the diff, with the raw agent log behind a link;
+   - the checker has one name: **Review**.
+5. **Autonomy is a dial, and new projects start at "Diagnose only".** The settings are: Diagnose only, Draft a fix when I ask, and Draft fixes for confident diagnoses. Existing projects keep their setting. Nothing merges without a person.
+6. **Brakes on automatic fixes:**
+   - at most 5 open Mushi PRs per project;
+   - a pause while the default branch's required check is mostly red;
+   - one PR per bug, with retries reusing its branch;
+   - for a low-confidence bug, stop after the first failed attempt and ask;
+   - a size guard that turns an oversized draft into a plan to split.
+7. **People's reports and machine guesses are separate.**
+   - A person's report goes to Bugs and is diagnosed at once.
+   - Thrown errors are grouped by cause and promoted when they repeat.
+   - Behaviour guesses (rage taps, dead clicks) go to Signals, with no Fix button, and expire after 14 days.
+   - Only person-reported or confirmed bugs count as diagnoses. Nobody pays for a guess.
+8. **MCP: a core toolset of about twelve tools by default; one server for all projects**, with the project as a parameter. Other tools load on request. Calls are logged per tool. A tool no other account calls for 90 days leaves the default set.
+9. **The open-source story is plain.**
+   - Self-hosting the open-source server is free; you pay your AI provider and your Supabase.
+   - Enterprise sells "Managed in your cloud account", never "self-hosted".
+   - The free tier is one number everywhere: the one the server enforces.
+   - Licences: the SDKs, CLI and MCP server are MIT, so using them in a closed app carries no AGPL duty; the server is AGPL; `ee/` is commercial.
+10. **Activation is three steps, measured on new accounts:**
+    - A1, your own report is diagnosed in the first session;
+    - A2, the first report from someone else;
+    - A3, the first merged fix.
+    The headline measure is median minutes from sign-up to A1, with a target under 10. A browser demo on a read-only public project is the no-sign-up path; the Cursor one-click is the second step.
+11. **Screens are captured by a command, not a device farm.**
+    - `docs/templates/ux-native/capacitor-cdp-capture.mjs` captures every route of a Capacitor (WebView) app on an emulator, with real text from the page. It dedupes by picture and by landing path, and writes the folder the Screens page takes.
+    - A Windows-side capture runner is rejected for now. The overseas CI distro has no `/dev/kvm`, and a new runner is standing infrastructure for one owner.
+    - The route to a true one-click button is the local-worker lane ([0048](0048-local-workers.md)) picking up a "capture" job, recorded in the execplan.
+
+## Rejected
+
+- **Keeping "one place to improve AI-built apps" (0058).** True of the owner's use, but it explains nothing to a stranger and competes with everyone.
+- **Removing the operator pages.** The owner runs ten apps on them. They stay, gated on the server, off the product's navigation and docs.
+- **Auto-fix on by default.** On the owner's own numbers it opens far more PRs than anyone merges.
+- **A paid launch (Hacker News, Product Hunt) now.** Wait until five watched strangers reach A1 in under ten minutes.
+
+## Consequences
+
+- The work is ordered in `docs/execplans/trust-and-focus-2026-q4.md`, a checklist that later sessions carry on.
+- Week 1 ships first: the diagnosis shown wherever it exists, no Fix button on guesses, pricing truth, the key filled into the install snippet, MCP not pinned to a patch, the fix brakes, the capture template and this record.
+- Copy that names a "QA platform", "friction intelligence", "PDCA", "companion to Sentry" or "for Software Teams" is retired as each surface is touched.

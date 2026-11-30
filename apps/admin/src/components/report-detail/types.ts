@@ -221,6 +221,8 @@ export interface ReportDetail {
   status: string
   /** Where the report came from (widget, site_audit, sentry, …). */
   source?: string | null
+  /** SDK auto-trigger behind the report (`window-error`, `shake`, …); null when a person opened the widget. */
+  proactive_trigger?: string | null
   reporter_token_hash: string
   /** Set when grouped under a canonical report; required to close as a duplicate. */
   report_group_id?: string | null

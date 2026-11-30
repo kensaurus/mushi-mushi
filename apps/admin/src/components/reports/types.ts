@@ -5,6 +5,7 @@
  *          import these.
  */
 
+import { offersFix } from '../../lib/fixOffer'
 
 export interface ReportRow {
   id: string
@@ -159,7 +160,18 @@ export function severityStripeClass(severity: string | null): string {
  * Anything still `new` needs human triage first; anything `fixed`/`dismissed`
  * is already terminal so dispatching another attempt would just be noise.
  */
-export const DISPATCH_ELIGIBLE_STATUSES = new Set(['classified', 'fixing'])
+const DISPATCH_ELIGIBLE_STATUSES = new Set(['classified', 'fixing'])
+
+/**
+ * The row's action is Fix (the dispatch popover) rather than Triage →. A
+ * machine guess (no person behind it and under 80% sure, lib/fixOffer.ts)
+ * opens with Triage instead: a red Fix sat on every 40–76% rage-tap guess
+ * (review B1, 2026-11-30). A fix already under way keeps its control.
+ */
+export function rowOffersFix(row: Pick<ReportRow, 'status' | 'source' | 'metadata_source' | 'proactive_trigger' | 'confidence'>): boolean {
+  if (!DISPATCH_ELIGIBLE_STATUSES.has(row.status)) return false
+  return row.status === 'fixing' || offersFix(row)
+}
 
 function parseTime(iso: string | null | undefined): number | null {
   if (!iso) return null

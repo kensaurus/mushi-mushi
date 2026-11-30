@@ -68,6 +68,18 @@ describe('reportDiagnosisView', () => {
     ).toEqual({ kind: 'stage1_only' })
   })
 
+  // Review D2 (2026-11-30): rootCause, suggestedFix and reproductionSteps are optional in the Stage-2 schema.
+  it('a stage 2 run with only its summary, component and confidence is a full diagnosis', () => {
+    const view = reportDiagnosisView({
+      stage1_classification: { category: 'bug' },
+      stage2_analysis: { summary: 'onClick never bound', component: 'src/settings/SaveBar.tsx', confidence: 0.95 },
+    })
+    expect(view.kind).toBe('full')
+    if (view.kind !== 'full') return
+    expect(view.diagnosis.component).toBe('src/settings/SaveBar.tsx')
+    expect(view.diagnosis.confidence).toBe(0.95)
+  })
+
   it('an empty stage 2 object is not a diagnosis', () => {
     expect(reportDiagnosisView({ stage2_analysis: { code_context: { status: 'disabled' } }, stage1_classification: {} }).kind).toBe(
       'stage1_only',

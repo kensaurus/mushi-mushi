@@ -334,7 +334,7 @@ Add to `.cursor/mcp.json` in your repo root:
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@0.33.1"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.33"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -366,7 +366,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@0.33.1"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.33"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -3146,7 +3146,7 @@ No. Annual plans include the plan's diagnoses every month (1,000 on Builder, 3,0
 
 ### What does Enterprise cost?
 
-From $499 a month, billed annually: unlimited apps, SAML SSO, the SOC 2 readiness pack, self-host support and up to 365 days of history. [Contact us](mailto:kensaurus@gmail.com?subject=Mushi%20Mushi%20Enterprise%20inquiry) for a quote.
+From $499 a month, billed annually: unlimited apps, SAML SSO, the SOC 2 readiness pack, Mushi Mushi run and supported in your own cloud account, and up to 365 days of history. Self-hosting it yourself is free on any plan. [Contact us](mailto:kensaurus@gmail.com?subject=Mushi%20Mushi%20Enterprise%20inquiry) for a quote.
 
 ### How do I estimate before signing up?
 
@@ -6838,7 +6838,7 @@ flowchart TB
 Mushi Mushi ships BOTH MCP transports so you can pick the one that matches
 your client:
 
-- **stdio** — `npx -y @mushi-mushi/mcp@0.33.1`. Default for editor
+- **stdio** — `npx -y @mushi-mushi/mcp@^0.33`. Default for editor
   integrations (Cursor / Claude Desktop / Claude Code / Continue /
   Cline / Zed / Windsurf). Your client launches the server as a
   subprocess and pipes JSON-RPC over stdio.
@@ -10510,7 +10510,7 @@ entry.
 
 ## Two transports
 
-- **stdio (local)**: `npx -y @mushi-mushi/mcp@0.33.1`. This is what
+- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.33`. This is what
   `mushi setup --stdio` writes, and what `setup` always writes for Continue and
   Zed. Use it for any client that only runs local servers. Your client launches
   the server as a subprocess and pipes JSON-RPC over stdio.
@@ -21147,13 +21147,13 @@ reviews and error monitoring, and nobody sees all of them.
 - Sends issues to Linear, Jira or GitHub Issues and alerts to Slack or Discord,
   so nobody has to leave the tools they already use.
 - Team seats and roles, an audit log, and a monthly spending cap you set.
-- For companies: single sign-on, longer data retention, and the option to run it
-  on your own servers. See [security](/security) and
+- For companies: single sign-on, longer data retention, and Mushi Mushi run for
+  you in your own cloud account. See [security](/security) and
   [data residency](/security/data-residency).
 
 **Start here:** compare the plans on [pricing](/pricing). The Studio plan
-includes 10 apps and 5 seats; Enterprise adds single sign-on and self-hosting
-support.
+includes 10 apps and 5 seats; Enterprise adds single sign-on and Mushi Mushi
+managed in your cloud account. Self-hosting it yourself is free on any plan.
 
 ## Not sure?
 
@@ -25555,7 +25555,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-myproject": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@0.33.1"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.33"],
       "env": {
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",
@@ -28667,6 +28667,7 @@ empty for no limit.
 | **Monthly AI budget** | Every AI call for the project (triage, fixes, chat) stops until the 1st of next month (UTC). New reports get a short explanation instead of a diagnosis. Calls on your own API keys count too. |
 | **Auto-fix spend limit, last 30 days** | Mushi Mushi stops starting fixes on its own. Fixes you start yourself still run, and show the 30-day spend. |
 | **Automatic fixes per day** | Same, counted per UTC day. A limit of 3 allows 3 automatic fixes. |
+| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
 | **Ask me before fixes that may cost more than** | A high or critical fix estimated above this waits for your approval, including fixes you start. |
 
 New projects start with $2 per 30 days and 3 automatic fixes a day.

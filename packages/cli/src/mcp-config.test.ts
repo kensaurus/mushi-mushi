@@ -86,8 +86,8 @@ describe('buildMcpServerBlock', () => {
     })
   })
 
-  it('pins the MCP package to an exact version (never @latest)', () => {
-    expect(MUSHI_MCP_PIN_SPEC).toMatch(/^@mushi-mushi\/mcp@\d+\.\d+\.\d+/)
+  it('pins the MCP package to a caret minor range (never @latest)', () => {
+    expect(MUSHI_MCP_PIN_SPEC).toMatch(/^@mushi-mushi\/mcp@\^\d+\.\d+$/)
     expect(MUSHI_MCP_PIN_SPEC).not.toContain('@latest')
   })
 })

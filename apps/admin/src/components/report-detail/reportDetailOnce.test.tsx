@@ -59,6 +59,8 @@ describe('summaryPlace', () => {
     expect(summaryPlace(r())).toBe('hero')
     expect(summaryPlace(r({ title: 'Retention sweep broke' }))).toBe('diagnosis')
     expect(summaryPlace(r({ title: 'Retention sweep broke', stage2_analysis: { rootCause: 'Ambiguous embed' } }))).toBe('classification')
+    // Stage 2 without a root cause: the diagnosis card leads with the summary.
+    expect(summaryPlace(r({ title: 'Retention sweep broke', stage2_analysis: { summary: 'Ambiguous embed', confidence: 0.95 } }))).toBe('diagnosis')
   })
 
   it('the classification card shows the summary only when it is the one place', () => {
