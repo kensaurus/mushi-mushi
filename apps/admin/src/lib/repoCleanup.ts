@@ -29,8 +29,6 @@ export interface CleanupPr {
   /** CI on its head commit (absent from older servers). */
   ci?: 'success' | 'failure' | 'pending' | 'none' | null
   updatedAt?: string | null
-  /** The server's pick: a quiet, failing Mushi fix starts ticked; nothing else does. */
-  preselect?: boolean
 }
 
 export interface CleanupRepo {
@@ -129,15 +127,6 @@ export const CI_LABEL: Record<NonNullable<CleanupPr['ci']>, { label: string; ton
   failure: { label: 'CI failing', tone: 'danger' },
   pending: { label: 'CI running', tone: 'info' },
   none: { label: 'No CI', tone: 'neutral' },
-}
-
-/**
- * Pure: whether an item starts ticked. Branches never do: deleting one is not
- * undone on GitHub (live walk 2026-12-01: 50 of 188 were ticked, including
- * branches of PRs closed minutes before). A PR only when the server picked it.
- */
-export function defaultTicked(kind: 'branch' | 'pr', item: { preselect?: boolean }): boolean {
-  return kind === 'pr' && item.preselect === true
 }
 
 export function actionTitle(a: Pick<CleanupAction, 'action' | 'itemCount' | 'repo'>): string {

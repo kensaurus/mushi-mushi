@@ -282,12 +282,9 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
     <>
       {/* Every app needs one for Screens; no tab had the field (live walk 2026-12-01: 6 of 8 apps refused). */}
       <SettingsList id="web-address" title="Your app">
-        <SettingsRow
-          title="Your app's web address"
-          purpose="Screens checks the pages at this address."
-        >
+        <SettingsRow title="Web address" purpose="Screens checks the pages here.">
           <Input
-            label="Web address"
+            aria-label="Your app's web address"
             containerClassName="max-w-lg"
             type="url"
             value={settings.crawler_base_url ?? ''}

@@ -136,15 +136,20 @@ export async function loadRecorded(db: Db, projectId: string): Promise<Recorded>
 /** Latest AI reviews of the given fixes. */
 export async function loadReviews(db: Db, projectId: string, fixIds: string[]): Promise<ReviewRow[]> {
   const out: ReviewRow[] = []
-  for (let i = 0; i < fixIds.length; i += 100) {
-    const { data, error } = await db
-      .from('fix_reviews')
-      .select('fix_attempt_id, verdict, head_sha, summary, reviewed_at, created_at')
-      .eq('project_id', projectId)
-      .in('fix_attempt_id', fixIds.slice(i, i + 100))
-    if (error) throw new Error(`fix_reviews read failed: ${error.message}`)
-    for (const r of (data ?? []) as Array<{ fix_attempt_id: string; verdict: string | null; head_sha: string | null; summary: string | null; reviewed_at: string | null; created_at: string }>) {
-      out.push({ fixAttemptId: r.fix_attempt_id, verdict: r.verdict, headSha: r.head_sha, summary: r.summary, at: r.reviewed_at ?? r.created_at })
+  const chunks: string[][] = []
+  for (let i = 0; i < fixIds.length; i += 100) chunks.push(fixIds.slice(i, i + 100))
+  // Five reads at a time: one after another, a big app's reviews added seconds to the clean-up list.
+  for (let i = 0; i < chunks.length; i += 5) {
+    const results = await Promise.all(
+      chunks.slice(i, i + 5).map((ids) =>
+        db.from('fix_reviews').select('fix_attempt_id, verdict, head_sha, summary, reviewed_at, created_at').eq('project_id', projectId).in('fix_attempt_id', ids),
+      ),
+    )
+    for (const { data, error } of results) {
+      if (error) throw new Error(`fix_reviews read failed: ${error.message}`)
+      for (const r of (data ?? []) as Array<{ fix_attempt_id: string; verdict: string | null; head_sha: string | null; summary: string | null; reviewed_at: string | null; created_at: string }>) {
+        out.push({ fixAttemptId: r.fix_attempt_id, verdict: r.verdict, headSha: r.head_sha, summary: r.summary, at: r.reviewed_at ?? r.created_at })
+      }
     }
   }
   return out

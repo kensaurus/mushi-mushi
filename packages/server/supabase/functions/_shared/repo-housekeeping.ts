@@ -144,14 +144,9 @@ export interface PrCandidate {
   why: Array<'superseded' | 'hold' | 'stale'>
   reason: string
   draft: boolean
-  /** CI on its head commit; null when GitHub did not say. */
+  /** CI on its head commit; null when GitHub did not say. Nothing is ticked for the person: they choose. */
   ci: PrCiState | null
   updatedAt: string | null
-  /**
-   * Ticked for the person when the list opens. Only a quiet, failing Mushi
-   * fix (prPreselected); everything else starts unticked.
-   */
-  preselect: boolean
 }
 
 export interface KeptItem {
@@ -249,28 +244,6 @@ export function branchCandidates(
   return { candidates, kept, gone }
 }
 
-/** A PR touched in the last this-many days is never ticked for the person. */
-const PRESELECT_QUIET_DAYS = 14
-
-/** Pure: the branch looks like one Mushi opens (`mushi/fix-…`, `…/MUSHI-<id>-…`). @internal Exported for tests. */
-export function isMushiBranch(branch: string): boolean {
-  return /^mushi\//i.test(branch) || /(^|\/)MUSHI-/.test(branch)
-}
-
-/**
- * Pure: whether a close candidate starts ticked (live walk 2026-12-01: the
- * clean-up pre-ticked green PRs). Never when its CI passes or is unknown or
- * still running, when it was updated in the last PRESELECT_QUIET_DAYS days,
- * or when it is not on a Mushi branch. @internal Exported for tests.
- */
-export function prPreselected(input: { ci: PrCiState | null; updatedAt: string | null; branch: string; now: Date }): boolean {
-  if (input.ci !== 'failure' && input.ci !== 'none') return false
-  if (!input.updatedAt) return false
-  const at = Date.parse(input.updatedAt)
-  if (!Number.isFinite(at) || input.now.getTime() - at < PRESELECT_QUIET_DAYS * 24 * 3600_000) return false
-  return isMushiBranch(input.branch)
-}
-
 export function prCandidates(
   facts: RepoFacts,
   attempts: FixAttemptPr[],
@@ -345,7 +318,6 @@ export function prCandidates(
       reason: `Close #${a.prNumber}: ${words.join('; ')}.`,
       ci,
       updatedAt: pull.updatedAt ?? null,
-      preselect: prPreselected({ ci, updatedAt: pull.updatedAt ?? null, branch: pull.headRef, now: opts.now }),
     })
   }
   return { candidates, kept }

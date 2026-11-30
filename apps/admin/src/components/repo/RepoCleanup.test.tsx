@@ -175,29 +175,30 @@ describe('RepoCleanup', () => {
   })
 
   // Live walk 2026-12-01: green PRs were pre-ticked for closing.
-  it('ticks only the PRs the server picked, and shows each PR’s CI', () => {
+  it('never ticks a PR for the person, and shows each PR’s CI', async () => {
     const v = view()
     v.repos[0].prs = [
-      { key: 'pr:5', prNumber: 5, headSha: A, branch: 'mushi/fix-5', fixAttemptId: 'f5', reportId: 'r5', why: ['stale'], reason: 'Close #5.', draft: false, ci: 'failure', updatedAt: '2026-09-01T00:00:00Z', preselect: true },
-      { key: 'pr:6', prNumber: 6, headSha: B, branch: 'mushi/fix-6', fixAttemptId: 'f6', reportId: 'r6', why: ['superseded'], reason: 'Close #6.', draft: false, ci: 'pending', updatedAt: '2026-10-26T00:00:00Z', preselect: false },
-      // An older server sends no pick: nothing is ticked.
-      { key: 'pr:7', prNumber: 7, headSha: B, branch: 'mushi/fix-7', fixAttemptId: 'f7', reportId: 'r7', why: ['hold'], reason: 'Close #7.', draft: false },
+      { key: 'pr:5', prNumber: 5, headSha: A, branch: 'mushi/fix-5', fixAttemptId: 'f5', reportId: 'r5', why: ['stale'], reason: 'Close #5.', draft: false, ci: 'failure', updatedAt: '2026-09-01T00:00:00Z' },
+      { key: 'pr:6', prNumber: 6, headSha: B, branch: 'mushi/fix-6', fixAttemptId: 'f6', reportId: 'r6', why: ['superseded'], reason: 'Close #6.', draft: false, ci: 'pending', updatedAt: '2026-10-26T00:00:00Z' },
+      // A server that still sends a pick is ignored.
+      { key: 'pr:7', prNumber: 7, headSha: B, branch: 'mushi/fix-7', fixAttemptId: 'f7', reportId: 'r7', why: ['hold'], reason: 'Close #7.', draft: false, preselect: true },
     ] as never
     render(v)
     const boxes = [...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[]
-    expect(boxes.slice(2, 5).map((b) => b.checked)).toEqual([true, false, false])
+    expect(boxes.slice(2, 5).map((b) => b.checked)).toEqual([false, false, false])
     expect(host.textContent).toContain('CI failing')
     expect(host.textContent).toContain('CI running')
-    expect(button(/Ask to close 1 pull request$/)).toBeDefined()
+    expect(button(/Ask to close 0 pull requests/)?.disabled).toBe(true)
+    await act(async () => boxes[2]!.click())
+    expect(button(/Ask to close 1 pull request$/)?.disabled).toBe(false)
   })
 
   // Live walk 2026-12-01: an auto-refresh re-ticked everything the person had unticked.
   it('keeps the person’s ticks across a refresh', async () => {
     const v = view()
-    v.repos[0].prs = [{ ...v.repos[0].prs[0], preselect: true }] as never
     render(v)
     const pr = () => ([...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[])[2]!
-    expect(pr().checked).toBe(true)
+    expect(pr().checked).toBe(false)
     await act(async () => pr().click())
     const branch = () => ([...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[])[1]!
     await act(async () => branch().click())
@@ -205,7 +206,7 @@ describe('RepoCleanup', () => {
     mocks.usePageData.mockReturnValue({ data: v, loading: false, error: 'Request timed out (TIMEOUT)', reload: vi.fn() })
     act(() => root.render(createElement(RepoCleanup, { projectId: P })))
     render(JSON.parse(JSON.stringify(v)))
-    expect(pr().checked).toBe(false)
+    expect(pr().checked).toBe(true)
     expect(branch().checked).toBe(true)
   })
 

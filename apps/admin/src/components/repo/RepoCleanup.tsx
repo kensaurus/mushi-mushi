@@ -10,9 +10,10 @@
  * an hour) and runs it once; Mushi checks every item again when it runs and
  * says, per item, what it did or why it refused.
  *
- * Nothing is ticked for the person except a PR the server picked (a quiet,
- * failing Mushi fix); branches never are. What the person ticks or unticks is
- * kept across every refresh, keyed by repo and item (live walk 2026-12-01).
+ * Nothing is ticked for the person: they choose every branch and PR (live walk
+ * 2026-12-01: 50 of 188 branches and green PRs were pre-ticked). A fix whose CI
+ * passes is never listed. What the person ticks is kept across every refresh,
+ * keyed by repo and item.
  *
  * Data: GET  /v1/admin/projects/:id/repo-cleanup?shell=1, then ?repo=<name> per repo
  *       POST /v1/admin/projects/:id/repo-cleanup/requests         (ask)
@@ -32,7 +33,6 @@ import {
   CI_LABEL,
   cleanupBlockers,
   CLEANUP_STATUS,
-  defaultTicked,
   GITHUB_TOKEN_SETTINGS_PATH,
   OUTCOME,
   shortSha,
@@ -47,7 +47,7 @@ type Ask = (repo: string, action: 'delete_branches' | 'close_prs' | 'set_delete_
 /** One repository's list may take this long: GitHub pages through hundreds of branches. */
 const REPO_READ_TIMEOUT_MS = 90_000
 
-/** The person's own ticks, by `repo|key`; an item with none uses defaultTicked. */
+/** The person's own ticks, by `repo|key`; an item with none is unticked. */
 type Choices = ReadonlyMap<string, boolean>
 
 export function RepoCleanup({ projectId }: { projectId: string }) {
@@ -311,9 +311,9 @@ function ReadingLine() {
 }
 
 function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk, choices, onChoose }: CardProps & { repo: CleanupRepo }) {
-  const ticked = (kind: 'branch' | 'pr', item: { key: string; preselect?: boolean }) => choices.get(`${repo.repo}|${item.key}`) ?? defaultTicked(kind, item)
-  const chosenBranches = repo.branches.filter((b) => ticked('branch', b)).map((b) => b.key)
-  const chosenPrs = repo.prs.filter((p) => ticked('pr', p)).map((p) => p.key)
+  const ticked = (item: { key: string }) => choices.get(`${repo.repo}|${item.key}`) ?? false
+  const chosenBranches = repo.branches.filter(ticked).map((b) => b.key)
+  const chosenPrs = repo.prs.filter(ticked).map((p) => p.key)
 
   return (
     <Card className="flex flex-col gap-3 p-3">
@@ -336,7 +336,7 @@ function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk, choices,
               <ul className="flex flex-col gap-1">
                 {repo.branches.map((b) => (
                   <li key={b.key} className="flex flex-col gap-0.5">
-                    <Checkbox label={`${b.branch} at ${shortSha(b.headSha)}`} checked={ticked('branch', b)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [b.key], on)} />
+                    <Checkbox label={`${b.branch} at ${shortSha(b.headSha)}`} checked={ticked(b)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [b.key], on)} />
                     <span className="pl-5 text-2xs text-fg-muted">{b.reason}</span>
                   </li>
                 ))}
@@ -365,12 +365,12 @@ function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk, choices,
             <p className="text-2xs text-fg-muted">None: no open Mushi Mushi fix is replaced by a newer one, held by the AI review, or without new commits for {staleDays} days.</p>
           ) : (
             <>
-              <p className="text-2xs text-fg-muted">A fix whose CI passes is never listed. Only a fix with failing or no CI and no activity for 14 days starts ticked.</p>
+              <p className="text-2xs text-fg-muted">A fix whose CI passes is never listed, and nothing is ticked for you.</p>
               <ul className="flex flex-col gap-1">
                 {repo.prs.map((p) => (
                   <li key={p.key} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Checkbox label={`#${p.prNumber} (${p.branch})`} checked={ticked('pr', p)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [p.key], on)} />
+                      <Checkbox label={`#${p.prNumber} (${p.branch})`} checked={ticked(p)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [p.key], on)} />
                       {p.ci ? <Badge tone={CI_LABEL[p.ci].tone}>{CI_LABEL[p.ci].label}</Badge> : null}
                       {p.why.map((w) => <Badge key={w} tone="neutral">{WHY_LABEL[w]}</Badge>)}
                     </div>
@@ -378,10 +378,15 @@ function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk, choices,
                   </li>
                 ))}
               </ul>
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Btn size="sm" disabled={busy || !canRequest || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onAsk(repo.repo, 'close_prs', chosenPrs)}>
                   Ask to close {chosenPrs.length} pull request{chosenPrs.length === 1 ? '' : 's'}
                 </Btn>
+                {canRequest && chosenPrs.length === 0 && (
+                  <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.prs.slice(0, maxItems).map((p) => p.key), true)}>
+                    Tick {repo.prs.length > maxItems ? `the first ${maxItems}` : 'all'}
+                  </Btn>
+                )}
               </div>
               {chosenPrs.length > maxItems && <p className="text-2xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenPrs.length - maxItems}.</p>}
             </>

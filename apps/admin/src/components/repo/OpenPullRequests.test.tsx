@@ -85,10 +85,10 @@ describe('PR list: every PR and its CI', () => {
   it('asks for 30 per repo, shows each row’s CI, and reads more on "Show more"', () => {
     mocks.usePageData.mockReturnValue({ data: { pullRequests: [pr(7, [check('gate', 'failure')])], repos: ['o/web'], hasMore: true }, loading: false, error: null, reload: vi.fn() })
     act(() => root.render(createElement(OpenPullRequests, { projectId: P })))
-    expect(mocks.usePageData).toHaveBeenLastCalledWith(`/v1/admin/projects/${P}/pull-requests?limit=30`)
+    expect(mocks.usePageData).toHaveBeenLastCalledWith(`/v1/admin/projects/${P}/pull-requests?limit=30`, undefined)
     expect(host.textContent).toContain('CI failing')
     act(() => button('Show more pull requests')!.click())
-    expect(mocks.usePageData).toHaveBeenLastCalledWith(`/v1/admin/projects/${P}/pull-requests?limit=60`)
+    expect(mocks.usePageData).toHaveBeenLastCalledWith(`/v1/admin/projects/${P}/pull-requests?limit=60`, { timeoutMs: 60_000 })
   })
 })
 

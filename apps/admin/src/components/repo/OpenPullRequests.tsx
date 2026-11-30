@@ -131,7 +131,11 @@ export function OpenPullRequests({
   footer?: ReactNode
 }) {
   const [limit, setLimit] = useState(PAGE)
-  const list = usePageData<{ pullRequests: OpenPullRequest[]; repos: string[]; hasMore?: boolean }>(`/v1/admin/projects/${projectId}/pull-requests?limit=${limit}`)
+  // A longer list reads CI for more PRs: give it longer than the 15 s default.
+  const list = usePageData<{ pullRequests: OpenPullRequest[]; repos: string[]; hasMore?: boolean }>(
+    `/v1/admin/projects/${projectId}/pull-requests?limit=${limit}`,
+    limit > PAGE ? { timeoutMs: 60_000 } : undefined,
+  )
   // "Show more" reads a longer list: keep the rows on screen while it loads.
   const last = useRef(list.data)
   if (list.data) last.current = list.data

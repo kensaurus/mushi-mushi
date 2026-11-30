@@ -211,11 +211,14 @@ export async function headCommitDates(gh: Gh, repo: string, numbers: number[]): 
     body: JSON.stringify({ query: `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, variables: { owner, name } }),
   })
   const repoNode = r.status === 200 ? r.body?.data?.repository : null
+  // A token without Checks or Commit statuses read gets the rollup as null plus an error:
+  // that is "not known", never "no CI".
+  const rollupUnreadable = Array.isArray(r.body?.errors) && r.body.errors.length > 0
   for (const n of list) {
     const commit = repoNode?.[`p${n}`]?.commits?.nodes?.[0]?.commit
     const at = commit?.committedDate
     out.set(n, typeof at === 'string' ? at : null)
-    if (commit) out.ci.set(n, ciStateOf(commit.statusCheckRollup))
+    if (commit && (commit.statusCheckRollup || !rollupUnreadable)) out.ci.set(n, ciStateOf(commit.statusCheckRollup))
   }
   return out
 }

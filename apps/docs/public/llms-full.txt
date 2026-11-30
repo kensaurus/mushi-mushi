@@ -27701,8 +27701,8 @@ again when it runs.
 |---|---|
 | No branch is ticked for you | GitHub cannot undo a deleted branch. Tick the ones you want gone, or press **Tick all** (up to 50) |
 | A fix PR whose CI passes is never listed | It may still be merged |
-| A fix PR starts ticked only when its CI fails or it has none, nobody touched it for 14 days, and it is on a Mushi Mushi branch | Anything else waits for you |
-| Your ticks stay put | A refresh, or a list that is read again, never re-ticks what you unticked |
+| No fix PR is ticked for you either | Each row shows its CI and last activity; you choose, or press **Tick all** |
+| Your ticks stay put | A refresh, or a list that is read again, never changes what you ticked or unticked |
 | Each repo loads on its own | A big repo shows "Reading the branches and pull requests from GitHub" with the seconds, instead of timing the tab out |
 
 **Run now** asks in a dialog that a refresh does not close.
