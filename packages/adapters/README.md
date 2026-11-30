@@ -1,6 +1,6 @@
 # `@mushi-mushi/adapters`
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **Optional, runs on your own server:** you need it only to forward an error tool you already run into Mushi Mushi. It is never part of your app. To add Mushi Mushi to an app, install [`mushi-mushi`](https://www.npmjs.com/package/mushi-mushi).
 

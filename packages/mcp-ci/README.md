@@ -1,6 +1,6 @@
 # `@mushi-mushi/mcp-ci`
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 A GitHub Action for people who already use Mushi Mushi and want CI to act on
 their bug reports: hand one report to an agent that opens a fix PR, ask

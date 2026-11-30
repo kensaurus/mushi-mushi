@@ -1,6 +1,6 @@
 # eslint-plugin-mushi-mushi
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **These rules now ship in [`mushi-mushi`](https://www.npmjs.com/package/mushi-mushi) as `mushi-mushi/eslint`.** This folder is their source inside the Mushi Mushi monorepo and is no longer published (ADR 0060, Phase 1b). `eslint-plugin-mushi-mushi@0.3.7` was the last published version.
 

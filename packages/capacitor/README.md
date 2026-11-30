@@ -1,6 +1,6 @@
 # @mushi-mushi/capacitor
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 The Capacitor and Ionic plugin for [Mushi Mushi](https://kensaur.us/mushi-mushi). Users shake the phone or tap a button to report a bug. Mushi Mushi gets a screenshot and their note, explains the cause in plain English, and hands your editor a fix to start from.
 

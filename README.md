@@ -2,11 +2,11 @@
 
 # Mushi Mushi
 
-**Your AI built it. Mushi Mushi makes it better.**
+**The bug button for apps built with AI.**
 
-Mushi Mushi checks your live site, shows where people get stuck, and reviews your code. Your users can tap a button to report a bug. Each problem comes with a plain-English explanation and a fix that Lovable, Cursor or Claude Code can apply.
+A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
-**Fix what breaks** · **Smooth the journeys people take** · **Clean up the code** — one place, from your editor.
+Add the button to your app. When someone taps it to report a bug, Mushi Mushi reads the screenshot, console and network log, finds the cause in your code, and writes a fix prompt that Cursor, Claude Code, Lovable or Bolt can apply.
 
 **[Check your live app free →](https://kensaur.us/mushi-mushi/docs/check?src=github-readme)** No sign-up, nothing to install.
 
@@ -22,7 +22,7 @@ Or, in your app's folder:
 npx mushi-mushi
 ```
 
-<sub>Built for the vibe coder who ships fast with Cursor, Claude Code, Lovable or Bolt.</sub>
+<sub>Built for the solo builder who ships with Cursor, Claude Code, Lovable or Bolt.</sub>
 
 [![npm](https://img.shields.io/npm/v/mushi-mushi?label=mushi-mushi&color=cb3837)](https://www.npmjs.com/package/mushi-mushi)
 [![Server](https://img.shields.io/badge/server-AGPL--3.0-brightgreen.svg)](./packages/server/LICENSE)

@@ -5,13 +5,17 @@
 import { MUSHI_CANONICAL_URLS, MUSHI_TAGLINE_V2 } from '@mushi-mushi/brand'
 import { ADMIN_DEMO_BASE } from '../data/admin-screenshots'
 
-/** EditorialHero — category eyebrow + lead (title stays JSX in index.mdx for <em>). */
+/** EditorialHero — eyebrow + lead (title stays JSX in index.mdx for <em>). */
 export const LANDING_HERO = {
-  eyebrow: MUSHI_TAGLINE_V2.category,
   /**
-   * The plain subline under the H1 (ADR 0056): both ways in (a user taps a
-   * button, Mushi Mushi checks the live site) and what every bug gets. Straight
-   * from the brand ladder so the landing, README and npm cannot drift.
+   * Not the category: the H1 already is the short form of the one sentence
+   * (ADR 0075), and an eyebrow that repeats it says nothing.
+   */
+  eyebrow: 'Open source',
+  /**
+   * The plain subline under the H1: what happens when someone taps the
+   * button. Straight from the brand ladder so the landing, README and npm
+   * cannot drift.
    */
   lead: MUSHI_TAGLINE_V2.subHero,
   /**
@@ -290,10 +294,10 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 export const LANDING_WHAT_THIS_IS = {
   /**
    * One plain "Mushi Mushi is …" sentence, the shape answer engines lift as a
-   * definition. Category and promise come from the brand SSOT so it cannot
-   * drift from the eyebrow, the npm cards or the JSON-LD.
+   * definition. Short form and promise come from the brand SSOT so it cannot
+   * drift from the H1, the npm cards or the JSON-LD.
    */
-  definition: `Mushi Mushi is open source and ${lowerFirst(MUSHI_TAGLINE_V2.category)}: ${lowerFirst(MUSHI_TAGLINE_V2.promise)}, each with a plain-English explanation and a fix your AI can apply.`,
+  definition: `Mushi Mushi is the open-source ${MUSHI_TAGLINE_V2.short.replace(/^The /, '')}: ${lowerFirst(MUSHI_TAGLINE_V2.promise)}.`,
   who: 'Solo founders who build with AI tools and then lose whole afternoons fixing code they did not fully write themselves. People who work this way are often called vibe coders.',
   boundary:
     'It works where you already build: you paste the fix into Lovable or Bolt, or your code editor (Cursor, Claude Code) reads it itself. It is not one more dashboard you have to keep checking. Sentry, Linear and Slack can feed into the same list, but you need none of them to start.',

@@ -14,16 +14,18 @@
  *   - `author`      → the maintainer, linked to an account that exists
  *   - `engines.node`→ one floor for the whole constellation
  *   - `keywords`    → no stance-contradicting terms; `mushi` on the entry points
- *   - `description` → mojibake repaired; never past npm's 255-char search cut;
- *                     no legacy (comparison-tables-only) tagline
+ *   - `description` → starts with the short form of the one sentence
+ *                     (ADR 0075 §1); mojibake repaired; never past npm's
+ *                     255-char search cut; no legacy or retired tagline
  *
  * Descriptions stay role-specific — npm discovery relies on that text, and
  * deleting it to satisfy a "one tagline" reading would be a discovery
- * regression. The primary entry points (PRIMARY_ROLES) get a short role phrase
- * followed by ONE shared pitch composed from @mushi-mushi/brand
- * (MUSHI_TAGLINE_V2.category + MUSHI_TAGLINE_V2.promise), so the seven cards a
- * stranger actually lands on all say the positioning, and a brand change
- * propagates here on the next --write.
+ * regression. Every card opens with the short form from @mushi-mushi/brand
+ * (MUSHI_TAGLINE_SHORT, "The bug button for apps built with AI") and then
+ * says the package's role. The primary entry points (PRIMARY_ROLES) are
+ * composed in full here; every other package keeps its hand-written role
+ * after the short form, which --write prepends when it is missing. A brand
+ * change propagates on the next --write.
  *
  * Usage:
  *   node scripts/normalize-package-metadata.mjs           # check (default)
@@ -36,7 +38,7 @@
 import { closeSync, ftruncateSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { MUSHI_TAGLINE_LEGACY, MUSHI_TAGLINE_V2 } from '../packages/brand/src/index.js'
+import { MUSHI_TAGLINE_LEGACY, MUSHI_TAGLINE_SHORT } from '../packages/brand/src/index.js'
 
 const __dir = fileURLToPath(new URL('.', import.meta.url))
 const ROOT = join(__dir, '..')
@@ -64,26 +66,25 @@ export const PRIMARY_DESCRIPTION_MAX = 140
 export const BANNED_KEYWORDS = ['sentry-alternative']
 
 /**
- * "One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code."
- * Composed once in the brand package (category + promise) so the docs site's
- * JSON-LD and meta description quote the same sentence as the npm cards.
+ * "The bug button for apps built with AI." Every npm card opens with it
+ * (ADR 0075 §1), then says what the package is.
  */
-export const NPM_PITCH = MUSHI_TAGLINE_V2.pitch
+export const NPM_PITCH = `${MUSHI_TAGLINE_SHORT}.`
 
 /**
  * Role phrase for each primary entry point. The npm description is
- * `${role} ${NPM_PITCH}` — keep the role concrete (what the package is, in the
+ * `${NPM_PITCH} ${role}` — keep the role concrete (what the package is, in the
  * words people search for) and short enough to stay under
  * PRIMARY_DESCRIPTION_MAX.
  */
 export const PRIMARY_ROLES = {
-  'mushi-mushi': 'The one package: SDK and setup wizard for any app.',
-  '@mushi-mushi/cli': 'Mushi Mushi CLI: SDK setup, MCP wiring, triage.',
-  '@mushi-mushi/mcp': 'MCP server for Cursor, Claude Code and Copilot.',
-  '@mushi-mushi/core': 'Mushi Mushi SDK types, API client, pre-filter.',
-  '@mushi-mushi/web': 'Bug report and user feedback widget for the web.',
-  '@mushi-mushi/react': 'React and Next.js bug report widget and hooks.',
-  '@mushi-mushi/react-native': 'Bug report widget for React Native and Expo.',
+  'mushi-mushi': 'The one package: SDK and setup wizard for any app. Open source.',
+  '@mushi-mushi/cli': 'Mushi Mushi CLI: SDK setup and MCP wiring. Open source.',
+  '@mushi-mushi/mcp': 'MCP server for Cursor, Claude Code and Copilot. Open source.',
+  '@mushi-mushi/core': 'Mushi Mushi SDK types, API client and pre-filter. Open source.',
+  '@mushi-mushi/web': 'Bug report widget for any website. Open source.',
+  '@mushi-mushi/react': 'React and Next.js bug report widget and hooks. Open source.',
+  '@mushi-mushi/react-native': 'Bug report widget for React Native and Expo. Open source.',
 }
 
 /** Keywords an entry point must carry (npm ranks the bare brand query on them). */
@@ -95,9 +96,23 @@ export const REQUIRED_KEYWORDS = {
 /** Legacy v1 tagline strings — comparison-tables-only, never a package card. */
 const LEGACY_LINES = [MUSHI_TAGLINE_LEGACY.full, MUSHI_TAGLINE_LEGACY.short]
 
+/**
+ * Positioning retired by ADR 0058 and ADR 0075 §1: never on a package card.
+ * Matched case-insensitively.
+ */
+export const RETIRED_PHRASES = [
+  'One place to improve',
+  'Your AI built it',
+  'QA platform',
+  'friction intelligence',
+  'PDCA',
+  'companion to Sentry',
+  'for Software Teams',
+]
+
 export function primaryDescription(name) {
   const role = PRIMARY_ROLES[name]
-  return role === undefined ? undefined : `${role} ${NPM_PITCH}`
+  return role === undefined ? undefined : `${NPM_PITCH} ${role}`
 }
 
 // Common UTF-8-read-as-latin1 mojibake → correct glyph.
@@ -146,6 +161,10 @@ export function normalizeManifest(manifest, dir) {
       json.description = fixedDesc
       changes.push('description (encoding)')
     }
+    if (typeof json.description === 'string' && json.description.length > 0 && !json.description.startsWith(`${NPM_PITCH} `)) {
+      json.description = `${NPM_PITCH} ${json.description}`
+      changes.push('description (short form)')
+    }
   }
 
   if (typeof json.description !== 'string' || json.description.length === 0) {
@@ -159,6 +178,12 @@ export function normalizeManifest(manifest, dir) {
     for (const legacy of LEGACY_LINES) {
       if (json.description.includes(legacy)) {
         errors.push(`description uses the legacy tagline "${legacy}" (comparison tables only)`)
+      }
+    }
+    const lower = json.description.toLowerCase()
+    for (const retired of RETIRED_PHRASES) {
+      if (lower.includes(retired.toLowerCase())) {
+        errors.push(`description uses retired positioning "${retired}" (ADR 0075 §1)`)
       }
     }
   }

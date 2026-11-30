@@ -1,5 +1,5 @@
-/// Mushi Mushi Flutter SDK — open source. One place to improve AI-built apps:
-/// fix bugs, smooth user journeys and clean up the code.
+/// Mushi Mushi Flutter SDK, open source. The bug button for apps built with
+/// AI: a user taps it; you get the cause and a fix prompt in your editor.
 ///
 /// Public surface intentionally mirrors the JS, iOS, and Android SDKs so
 /// cross-platform docs stay accurate.

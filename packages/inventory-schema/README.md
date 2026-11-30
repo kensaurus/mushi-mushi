@@ -1,6 +1,6 @@
 # @mushi-mushi/inventory-schema
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **Optional tooling:** you need this only to validate an `inventory.yaml` in your own scripts or CI. To add Mushi Mushi to an app, install [`mushi-mushi`](https://www.npmjs.com/package/mushi-mushi).
 

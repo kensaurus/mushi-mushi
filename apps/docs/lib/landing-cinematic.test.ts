@@ -44,14 +44,16 @@ const DOCS = join(__dirname, '..')
 const read = (...rel: string[]) => readFileSync(join(DOCS, ...rel), 'utf8')
 
 describe('landing cinematic copy SSOT', () => {
-  it('keeps category eyebrow on the v2 ladder', () => {
-    expect(LANDING_HERO.eyebrow).toBe(MUSHI_TAGLINE_V2.category)
+  it('keeps the eyebrow from repeating the H1 (ADR 0075)', () => {
+    expect(LANDING_HERO.eyebrow).toBe('Open source')
+    const landing = readFileSync(join(__dirname, '..', 'content', 'index.mdx'), 'utf8')
+    expect(landing).toContain('The bug button for apps <em>built with AI.</em>')
   })
 
   it('says what Mushi Mushi is in one sentence built from the brand ladder', () => {
     const { definition } = LANDING_WHAT_THIS_IS
     expect(definition.startsWith('Mushi Mushi is ')).toBe(true)
-    expect(definition.toLowerCase()).toContain(MUSHI_TAGLINE_V2.category.toLowerCase())
+    expect(definition.toLowerCase()).toContain('bug button for apps built with ai')
     expect(definition.toLowerCase()).toContain(MUSHI_TAGLINE_V2.promise.toLowerCase())
     expect(definition.split(/[.!?](?:\s|$)/).filter(Boolean)).toHaveLength(1)
     // index.mdx carries it as plain text so the Markdown mirrors keep it.
@@ -177,11 +179,11 @@ describe('landing cinematic copy SSOT', () => {
     expect(read('components', 'landing', 'LandingInstallStrip.tsx')).toContain('LANDING_HERO_START.console.href')
   })
 
-  it('leads with the plain subline from the brand ladder: both ways in, then what every bug gets (ADR 0056)', () => {
+  it('leads with the plain subline from the brand ladder: the button, then what every bug gets (ADR 0075)', () => {
     expect(LANDING_HERO.lead).toBe(MUSHI_TAGLINE_V2.subHero)
-    expect(LANDING_HERO.lead).toMatch(/tap a button/)
-    expect(LANDING_HERO.lead).toMatch(/checks your live site/)
-    expect(LANDING_HERO.lead).toMatch(/plain-English/)
+    expect(LANDING_HERO.lead).toMatch(/taps it to report a bug/)
+    expect(LANDING_HERO.lead).toMatch(/finds the cause in your code/)
+    expect(LANDING_HERO.lead).toMatch(/fix prompt/)
   })
 
   it('has one primary and one secondary action in the hero: the free check box, then the install box (ADR 0056)', () => {

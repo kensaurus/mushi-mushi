@@ -1,6 +1,6 @@
 # @mushi-mushi/wasm-classifier
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **Optional add-on for the browser SDK; most apps don't need it.** To add Mushi Mushi to an app, install [`mushi-mushi`](https://www.npmjs.com/package/mushi-mushi). Add this next to it only if junk reports cost you LLM calls.
 

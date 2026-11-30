@@ -1,5 +1,5 @@
 name: mushi_mushi
-description: Flutter SDK for Mushi Mushi. One place to improve AI-built apps — fix bugs, smooth user journeys and clean up the code.
+description: The bug button for apps built with AI. Flutter SDK for Mushi Mushi. A user taps it; you get the cause in plain English and a fix prompt in your editor.
 version: 0.3.0
 homepage: https://kensaur.us/mushi-mushi
 repository: https://github.com/kensaurus/mushi-mushi

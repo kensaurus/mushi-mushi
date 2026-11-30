@@ -2,7 +2,7 @@
   "name": "mushi-mushi",
   "version": "1.40.1",
   "license": "MIT",
-  "description": "The one package: SDK and setup wizard for any app. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.",
+  "description": "The bug button for apps built with AI. The one package: SDK and setup wizard for any app. Open source.",
   "bin": {
     "mushi-mushi": "./dist/bin.js"
   },

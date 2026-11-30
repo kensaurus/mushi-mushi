@@ -137,9 +137,9 @@ describe('structured data describes Mushi only', () => {
   it('the site-wide and landing JSON-LD use the brand pitch the npm cards end with', () => {
     expect(WEBSITE_JSONLD.description).toBe(MUSHI_TAGLINE_V2.pitch)
     expect(SOFTWARE_APPLICATION_JSONLD.description).toBe(MUSHI_TAGLINE_V2.pitch)
-    // Category line from ADR 0056 (was "The bug mediator for AI-built apps").
+    // The one sentence (ADR 0075; was "One place to improve AI-built apps", ADR 0058).
     expect(MUSHI_TAGLINE_V2.pitch).toBe(
-      'One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.',
+      'The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.',
     )
   })
 

@@ -1,6 +1,6 @@
 # @mushi-mushi/inventory-auth-runner
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **Optional CI tool:** you run it with `npx` from CI or your own machine, never inside your app. To add Mushi Mushi to an app, install [`mushi-mushi`](https://www.npmjs.com/package/mushi-mushi).
 

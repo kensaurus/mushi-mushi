@@ -1,6 +1,6 @@
 # `@mushi-mushi/plugin-sdk`
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **For plugin authors:** you need this only to write a plugin for a tool Mushi Mushi does not connect to. To add Mushi Mushi to an app, install [`mushi-mushi`](https://www.npmjs.com/package/mushi-mushi).
 

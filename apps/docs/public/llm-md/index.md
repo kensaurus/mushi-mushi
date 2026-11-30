@@ -1,13 +1,13 @@
-# Mushi Mushi — one place to improve your AI-built app
+# Mushi Mushi: the bug button for apps built with AI
 
 Source: https://kensaur.us/mushi-mushi/docs
 
 ---
-title: Mushi Mushi — one place to improve your AI-built app
-description: "Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands you the fix."
+title: "Mushi Mushi: the bug button for apps built with AI"
+description: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source."
 ---
 
-Your AI built it. Mushi Mushi makes it better.</>}
+The bug button for apps built with AI.</>}
   lead={LANDING_HERO.lead}
 />
 
@@ -46,7 +46,7 @@ So I built Mushi Mushi and run it on 9 of my own apps. What it found and fixed t
 
 ## What this is (and is not)
 
-Mushi Mushi is open source and one place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code, each with a plain-English explanation and a fix your AI can apply.
+Mushi Mushi is the open-source bug button for apps built with AI: a user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor.
 
 **Who it is for.** {LANDING_WHAT_THIS_IS.who} {LANDING_WHAT_THIS_IS.boundary}
 

@@ -16,14 +16,13 @@ can execute without additional context.
 > here, don't fork it. Drift is enforced against by
 > [`scripts/check-positioning-consistency.mjs`](./scripts/check-positioning-consistency.mjs).
 
-**North star.** Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands your editor the fix in plain English.
+**North star (the one sentence).** The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
-**Category we own.** One place to improve AI-built apps ([ADR 0058](./docs/adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md), the owner, 2026-11-13; it superseded "Bug fixing for AI-built apps", ADR 0056). Bug fixing is one pillar, not the category. Three pillars, inside the editor or agent the user already has (MCP, CLI, skills):
-1. **Fix what breaks** — bug reports, the free Production Check, the live-site watch, Sentry; each bug gets a plain-English diagnosis and a ready fix.
-2. **Improve the journeys people take** — the Journey optimizer (`/journeys`), the first-time user test (`/first-user-test`).
-3. **Improve the code** — known holes, code audits, design system, repo clean-up, CI cost; changes land as reviewed draft PRs.
+**Category we own.** The bug button for apps built with AI ([ADR 0075](./docs/adr/0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md), the owner, 2026-11-30; it superseded "One place to improve AI-built apps", ADR 0058). The product is the diagnosis, delivered inside the editor or agent the user already has (MCP, CLI, skills). The free site check is a way in, labelled as one. Code map, checks and audits, journeys, tester rewards and voice are Labs, off by default per project; they never lead a public surface.
 
-"Bug mediator" is the inside view (one queue between your users, your monitoring, your tracker, your chat and your coding agents), never a hero word. (Not "error monitoring", not "observability", not "growth analytics" — those are someone else's words.)
+**Buyer.** The solo builder with an AI editor first (often called a vibe coder), the no-code builder on Lovable or Bolt second. Teams come later.
+
+"Bug mediator" is the inside view (one queue between your users, your monitoring, your tracker, your chat and your coding agents), never a hero word. (Not "error monitoring", not "observability", not "QA platform" — those are someone else's words.)
 
 **The app recipe** (ADR 0016) is diagnosis context, not a new category: every
 recipe element is optional, renders "not connected" when empty, and changes

@@ -1,6 +1,6 @@
 # create-mushi-mushi
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **Same as `npx mushi-mushi`.** This package is kept so `npm create mushi-mushi`
 keeps working. It forwards every argument to the same code in
