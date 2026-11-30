@@ -37,6 +37,13 @@ const VIEWS: Array<{ id: View; label: string }> = [
 ]
 
 type ScreensData = UxScorecardData & { shots?: Record<string, string> }
+type ProjectsList = { projects?: Array<{ id: string; name: string }> } | Array<{ id: string; name: string }>
+
+/** The project's name from GET /v1/admin/projects (either envelope shape). */
+function projectName(data: ProjectsList | null | undefined, id: string): string | null {
+  const list = Array.isArray(data) ? data : (data?.projects ?? [])
+  return list.find((p) => p.id === id)?.name?.trim() || null
+}
 
 export function ScreensPage() {
   const projectId = useActiveProjectId()
@@ -80,7 +87,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       return { key, label, url: data.shots?.[key] ?? null, row }
     })
   }, [data])
-  const appName = run?.detail?.split(' · ')[0]?.trim() || 'this app'
+  // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
+  // file name. A first upload has no earlier run to read it from (live test 2026-11-30).
+  const projects = usePageData<ProjectsList>('/v1/admin/projects')
+  const appName = projectName(projects.data, projectId) ?? 'this app'
 
   const header = (
     <PageHeaderBar
