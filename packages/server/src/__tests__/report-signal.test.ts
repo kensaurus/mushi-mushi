@@ -154,6 +154,16 @@ describe('no Fix button and no diagnosis for a guess', () => {
     expect(src).toContain('if (signalDeferred || (classification.confidence > confidenceThreshold && !forceStage2) || usedHeuristic)')
   })
 
+  it('a promoted guess is never closed as a bot duplicate on its re-run', () => {
+    expect(readFileSync(resolve(FUNCTIONS, '_shared/duplicate-merge.ts'), 'utf8')).toContain('if (incoming?.signal_promoted_at) return null')
+  })
+
+  it("the Bugs page's status chips count bugs only, with the old count before the migration", () => {
+    const src = readFileSync(resolve(FUNCTIONS, 'api/routes/dashboard.ts'), 'utf8')
+    expect(src).toContain("db.rpc('count_by_column_in_lane', { col, project_ids: projectIds, p_lane: 'bug' })")
+    expect(MIGRATION).toContain('revoke all on function public.count_by_column_in_lane(text, uuid[], text) from anon, authenticated')
+  })
+
   it('every dispatch path refuses an unpromoted guess', () => {
     expect(readFileSync(resolve(FUNCTIONS, 'api/routes/fix-dispatch.ts'), 'utf8')).toContain("code: 'SIGNAL_NOT_PROMOTED'")
     expect(readFileSync(resolve(FUNCTIONS, '_shared/dispatch.ts'), 'utf8')).toContain("code: 'SIGNAL_NOT_PROMOTED'")

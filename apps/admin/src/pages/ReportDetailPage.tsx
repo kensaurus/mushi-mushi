@@ -722,7 +722,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the
           detailed classification + evidence sections stay below. */}
-      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} />
+      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal'} />
 
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
       {agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (

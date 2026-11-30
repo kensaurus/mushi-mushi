@@ -77,7 +77,7 @@ export function scriptUrlFromStack(stack: unknown): string | undefined {
 const DRAG_PX = 5
 
 /** Inputs and roles a person steps through on purpose. */
-const STEPPER_SELECTOR = 'input[type="number"],[role="spinbutton"],[data-stepper],[data-step],[data-increment],[data-decrement]'
+const STEPPER_SELECTOR = 'input[type="number"],[role="spinbutton"],[data-stepper],[data-increment],[data-decrement]'
 
 /** Button names of a stepper: "+", "−", "Increase", "Decrement quantity", … */
 const STEPPER_NAME = /^(?:[+\-\u2212\u2013\uFF0B\uFF0D]|(?:increase|decrease|increment|decrement)\b.*)$/i

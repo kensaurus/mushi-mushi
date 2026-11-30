@@ -63,6 +63,14 @@ describe('dispatchBlock (one gate for every dispatch control, #19)', () => {
     const r = dispatchBlock({ report: { status: 'new', user_category: 'feature', category: 'other' }, preflight: ready })
     expect(r.reason).toMatch(/Feature request/)
   })
+  it('blocks a machine guess until a person promotes it (ADR 0075 §7)', () => {
+    expect(dispatchBlock({ report: { status: 'classified', lane: 'signal' }, preflight: ready })).toEqual({
+      blocked: true,
+      reason: 'No person reported this. Promote it to a bug first, then send a fix.',
+    })
+    expect(dispatchBlock({ report: { status: 'classified', lane: 'bug' }, preflight: ready }).blocked).toBe(false)
+    expect(dispatchErrorText({ code: 'SIGNAL_NOT_PROMOTED' })).toMatch(/Promote it to a bug first/)
+  })
   it('blocks on failing preflight and names what is missing', () => {
     const r = dispatchBlock({
       report: { status: 'new' },

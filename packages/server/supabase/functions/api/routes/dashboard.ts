@@ -181,20 +181,23 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
     if (projectIds.length === 0)
       return c.json({ ok: true, data: { total: 0, byStatus: {}, byCategory: {}, bySeverity: {} } });
 
-    const { count: total } = await db
+    // Bugs only (ADR 0075 §7): the chips count the rows GET /v1/admin/reports
+    // lists by default; machine guesses have the Signals tab. Before the
+    // 20261130200000 migration there is no lane: count every report, as before.
+    const bugTotal = await db
       .from('reports')
       .select('id', { count: 'exact', head: true })
-      .in('project_id', projectIds);
-
-    const { data: statusRows } = await db
-      .rpc('count_by_column', { col: 'status', project_ids: projectIds })
-      .select('*');
-    const { data: categoryRows } = await db
-      .rpc('count_by_column', { col: 'category', project_ids: projectIds })
-      .select('*');
-    const { data: severityRows } = await db
-      .rpc('count_by_column', { col: 'severity', project_ids: projectIds })
-      .select('*');
+      .in('project_id', projectIds)
+      .eq('lane', 'bug');
+    const total = bugTotal.error
+      ? (await db.from('reports').select('id', { count: 'exact', head: true }).in('project_id', projectIds)).count
+      : bugTotal.count;
+    const countBy = async (col: string) => {
+      const inLane = await db.rpc('count_by_column_in_lane', { col, project_ids: projectIds, p_lane: 'bug' }).select('*');
+      if (!inLane.error) return inLane.data;
+      return (await db.rpc('count_by_column', { col, project_ids: projectIds }).select('*')).data;
+    };
+    const [statusRows, categoryRows, severityRows] = await Promise.all([countBy('status'), countBy('category'), countBy('severity')]);
 
     const toMap = (rows: Array<{ val: string; cnt: number }> | null) =>
       Object.fromEntries((rows ?? []).map((r) => [r.val, r.cnt]));

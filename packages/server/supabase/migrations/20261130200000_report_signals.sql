@@ -15,8 +15,8 @@
 -- mirrored by `_shared/report-signal.ts` (reportLane); a unit test keeps the
 -- two in step.
 --
--- Additive only: three nullable columns, one generated column, one index, one
--- function and one daily job. No row is deleted or rewritten by hand; the job
+-- Additive only: three nullable columns, one generated column, one index, two
+-- functions and one daily job. No row is deleted or rewritten by hand; the job
 -- only stamps signal_expired_at on guesses older than 14 days.
 -- =============================================================================
 
@@ -46,6 +46,40 @@ comment on column public.reports.lane is
 
 create index if not exists reports_project_lane_created_idx
   on public.reports (project_id, lane, created_at desc);
+
+-- count_by_column for one lane: the Bugs page's status chips (GET /v1/admin/stats)
+-- count bugs only, the same rows as the list under them. Same column allowlist
+-- as count_by_column.
+create or replace function public.count_by_column_in_lane(col text, project_ids uuid[], p_lane text)
+returns table (val text, cnt bigint)
+language plpgsql
+security definer
+set search_path = 'public', 'pg_catalog'
+as $$
+begin
+  if col not in ('status', 'category', 'severity', 'platform', 'component') then
+    raise exception 'count_by_column_in_lane: unsupported column %', col;
+  end if;
+  if p_lane not in ('bug', 'signal') then
+    raise exception 'count_by_column_in_lane: unsupported lane %', p_lane;
+  end if;
+  return query execute format(
+    'select %I::text as val, count(*)::bigint as cnt
+       from reports
+      where project_id = any($1)
+        and lane = $2
+        and %I is not null
+      group by %I
+      order by cnt desc',
+    col, col, col
+  ) using project_ids, p_lane;
+end;
+$$;
+
+-- Service role only, like count_by_column (CREATE FUNCTION re-grants anon by default).
+revoke all on function public.count_by_column_in_lane(text, uuid[], text) from public;
+revoke all on function public.count_by_column_in_lane(text, uuid[], text) from anon, authenticated;
+grant execute on function public.count_by_column_in_lane(text, uuid[], text) to service_role;
 
 -- Stamp guesses that passed their 14 days. Filter-on-read already hides them;
 -- this records when they left. Batched so one run never holds long locks.

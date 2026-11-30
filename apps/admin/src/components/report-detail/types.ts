@@ -277,6 +277,8 @@ export interface ReportDetail {
   /** The bug's one status, line and main action (server `_shared/bug-state.ts`, ADR 0075 §4).
    *  Absent on responses from an API older than the console. */
   bug_state?: BugState | null
+  /** 'signal': a machine guess no person promoted (ADR 0075 §7). No fix is offered for it. */
+  lane?: 'bug' | 'signal' | null
   /** Latest classification judge evaluation, if the judge has run. */
   judge_eval?: ReportJudgeEval | null
   // 2026-05-07 SDK observability boost — these populate from the
