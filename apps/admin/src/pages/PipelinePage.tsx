@@ -212,7 +212,7 @@ export function PipelinePage() {
   // cards at the bottom; they need you, so they lead, and only when they are not zero (2026-11-18).
   const nobodyApps = waitingForFix > 0 ? (openers?.nobody ?? 0) : 0
   const statusMetrics = [
-    { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs triaged over 3 days ago with no fix started, as Home counts them.` },
+    { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs triaged over 3 days ago with no fix started. These are pipeline items, not the bugs Home and Fixes say need you.` },
     ...(nobodyApps > 0
       ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor your local worker started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
       : []),
