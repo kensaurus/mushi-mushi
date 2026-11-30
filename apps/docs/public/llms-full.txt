@@ -22680,10 +22680,11 @@ The lights sit under Needs you: they are the app's live status.
 
 At most five things, most costly first, each one sentence and one button: a broken
 live site, critical bugs waiting for a fix, CI failing on main, an app that stopped
-sending, a local worker that stopped, and an SDK update. Fixes take one row,
-"N fixes need you", with the same number as the **Needs you** section of
-[Fixes](/admin/fixes) and the sidebar badge: a pull request to review, a fix that
-failed, or a decision. Needs you is the first thing on Home. When nothing needs you, it is
+sending, a local worker that stopped, a setting that blocks every fix (no Claude key
+for reviews, no coding agent, a red base branch), and an SDK update. Bugs take one
+row, "N bugs need you", with the same number as the **Needs you** section of
+[Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, or
+a decision. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 While a setup step is still open, the setup card at the top of Home names the step and
@@ -23625,7 +23626,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision |
 | **Working on it** | A coding agent is writing the fix |
-| **Done** | Fixes merged in the last 30 days |
+| **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three sentences. The agent's raw notes sit
@@ -24279,8 +24280,10 @@ param `?recent=` persists the filter. The list auto-updates via a realtime subsc
 
 ## Recommended actions
 
-On the **Overview** tab, the summary reads **Critical probes failing**, **Degraded
-probes** or **All systems nominal**, from the count of red and amber signals on the page.
+On the **Overview** tab, the summary reads **Critical probes failing**, **Something is
+failing**, **Degraded probes**, **Needs a look** or **All systems nominal**, from the red and
+amber signals and the same status line the page leads with. A scheduled job that has never
+run is never "nominal".
 When something needs you (error rate, a fallback spike, a failed or late job, or no AI
 calls at all in the window), a recommended next step appears with a link.
 
@@ -24572,7 +24575,7 @@ Mushi Mushi does not email the digest.
 ## Generating on demand
 
 Click **Generate this week** to run the digest for the current app now. The **Jobs** tab
-shows each generation job with its status and error, and you can cancel a running job.
+shows each generation job with its status (the raw error is behind **Show**), and you can cancel a running job. A failed run leads the page in one plain sentence only until a newer summary lands.
 Generation is limited to 20 per hour. A run is skipped, with a reason, when no usable AI
 key is configured.
 
@@ -25786,7 +25789,7 @@ Below the rail, the page has five tabs:
 | --- | --- |
 | **Overview** | Setup status, a diagram of what happens after a report, and what to do next |
 | **More to connect** | Optional tools to connect once the app is set up (and the create form in CLI setup mode) |
-| **Test it** | **Generate API key**, **Submit test report** / **Send another**, and the **First report in your queue** timer |
+| **Test it** | **Generate API key**, **Submit test report** / **Send another**, and the **Time from your key to the first diagnosis** timer |
 | **Install** | The SDK install snippet and a **Go to Dashboard** button |
 | **Fix a problem** | SDK heartbeat, version and fix-dispatch checks for one project, with copy-paste commands |
 
@@ -25811,7 +25814,7 @@ Click **Submit test report** to send a synthetic report through the ingest pipel
 A status chip shows `idle` → `running` → `pass` / `fail`. Click **Send another** to send
 more. Test reports are limited to 10 per user per hour.
 
-The **Test it** tab also shows a **First report in your queue** timer: how long from
+The **Test it** tab also shows a **Time from your key to the first diagnosis** timer: how long from
 making your first API key to seeing a plain-English diagnosis on a report. The target
 is **under 2 minutes**; the card reads "Under the 2-minute target ✓" once you beat it,
 or "Target: under 2 minutes" while pending.
