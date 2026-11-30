@@ -13,7 +13,7 @@ import { CHIP_TONE } from '../../lib/chipTone'
 function feedbackSignalTooltip(signal: FeedbackSignal): string {
   switch (signal) {
     case 'confirms':
-      return 'Reporter confirmed this IS the bug they meant. Strongest positive signal — feeds the judge as ground truth.'
+      return 'Reporter confirmed this IS the bug they meant. Strongest positive signal — Review uses it as ground truth.'
     case 'wrong_target':
       return "Reporter says we fixed the wrong thing. Stage 1/2 mis-classified the report; the prompt-tuner pulls these as negative training examples."
     case 'agent_fixed_wrong_thing':

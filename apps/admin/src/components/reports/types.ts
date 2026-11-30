@@ -6,6 +6,7 @@
  */
 
 import { offersFix } from '../../lib/fixOffer'
+import type { BugState } from '../../lib/bugState'
 
 export interface ReportRow {
   id: string
@@ -32,6 +33,8 @@ export interface ReportRow {
   /** Why "Fix →" cannot queue this report (a feature request not yet
    *  re-categorized), computed by the list route with the dispatch rule. */
   dispatch_block?: string | null
+  /** The bug's one status (server `_shared/bug-state.ts`). The list never says Live: only the bug page checks the deploy. */
+  bug_state?: BugState | null
   confidence: number | null
   component: string | null
   /** Total reports filed against the same fingerprint (>=1). Lets the table
@@ -168,9 +171,10 @@ const DISPATCH_ELIGIBLE_STATUSES = new Set(['classified', 'fixing'])
  * opens with Triage instead: a red Fix sat on every 40–76% rage-tap guess
  * (review B1, 2026-11-30). A fix already under way keeps its control.
  */
-export function rowOffersFix(row: Pick<ReportRow, 'status' | 'source' | 'metadata_source' | 'proactive_trigger' | 'confidence'>): boolean {
+export function rowOffersFix(row: Pick<ReportRow, 'status' | 'source' | 'metadata_source' | 'proactive_trigger' | 'confidence' | 'bug_state'>): boolean {
   if (!DISPATCH_ELIGIBLE_STATUSES.has(row.status)) return false
-  return row.status === 'fixing' || offersFix(row)
+  // The server's rule (bug_state.fix_offered); the console copy only for an older API.
+  return row.status === 'fixing' || (row.bug_state?.fix_offered ?? offersFix(row))
 }
 
 function parseTime(iso: string | null | undefined): number | null {

@@ -52,7 +52,7 @@ describe('computeNextAction', () => {
   it('names judge disagreements after setup gaps, before all clear', () => {
     const work = { ...QUIET, judgeDisagreements: 19 }
     const a = computeNextAction(SETUP_DONE, work, '/inbox')
-    expect(a?.title).toBe('The judge disagreed with 19 diagnoses')
+    expect(a?.title).toBe('Review disagreed with 19 diagnoses')
     expect(a?.cta).toMatchObject({ to: '/judge?tab=evaluations&filter=disagreement' })
     const setupGap = { ...SETUP_DONE, isStepIncomplete: (s: string) => s === 'sentry_connected' }
     expect(computeNextAction(setupGap, work, '/inbox')?.title).toBe('Wire merged fixes back to Sentry / Slack')

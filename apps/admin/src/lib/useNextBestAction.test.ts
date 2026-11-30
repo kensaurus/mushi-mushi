@@ -51,7 +51,7 @@ describe('computeNextBestAction — rule priority', () => {
         sampledCount: 50,
       })
       expect(action?.tone).toBe('check')
-      expect(action?.title).toMatch(/30% judge disagreement/i)
+      expect(action?.title).toMatch(/30% Review disagreement/i)
     })
 
     it('returns null when fresh and aligned', () => {

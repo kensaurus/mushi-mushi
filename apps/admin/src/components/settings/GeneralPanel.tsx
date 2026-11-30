@@ -522,8 +522,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             </SettingsRow>
             <SettingsRow
               icon={<IconJudge size={16} />}
-              title="Judge model"
-              purpose="The model that double-checks a sample of triage results on the Judge page."
+              title="Review model"
+              purpose="The model Review uses to double-check a sample of triage results."
             >
               <ClaudeModelSelect
                 role="judge"

@@ -19,7 +19,7 @@
  */
 import { roundLongDecimals } from '../lib/format'
 import { reportSourceKind } from '../lib/reportSourceKind'
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { buildDiagnosisGraph } from '../lib/reportDiagnosisGraph'
 import { useNow } from '../lib/useNow'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -68,6 +68,8 @@ import {
   IconStory,
 } from '../components/icons'
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
+import { BugStateBar } from '../components/report-detail/BugStateBar'
+import { useCopyFixPrompt } from '../components/report-detail/useCopyFixPrompt'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
@@ -537,7 +539,23 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   // request, "Not a code bug" leads and Dispatch is "Dispatch anyway" (BL-061).
   const hasCodeLocation = useMemo(() => reportHasCodeLocation(report), [report])
   // The Bugs list's rule: a machine guess (no person, under 80% sure) does not lead with Fix (review B1).
-  const offerFix = useMemo(() => offersFix(reportPageFixOffer(report)), [report])
+  // The server decides (bug_state.fix_offered); the console copy covers an API older than the console.
+  const offerFix = useMemo(() => report.bug_state?.fix_offered ?? offersFix(reportPageFixOffer(report)), [report])
+  // One status per bug (ADR 0075 §4): the bar at the top owns the state and the one main button.
+  const bugState = report.bug_state ?? null
+  const promptCopy = useCopyFixPrompt(report)
+
+  // When this page's own dispatch ends, read the report again: the bar, the
+  // open-PR gate and the attempts all come from that read. Without it the bar
+  // fell back to "Diagnosed" beside a new PR, and the gate let a second
+  // dispatch through (ADR 0075 §6: one PR per bug).
+  const lastDispatchStatus = useRef(dispatchState.status)
+  useEffect(() => {
+    const was = lastDispatchStatus.current
+    lastDispatchStatus.current = dispatchState.status
+    const busy = (s: string) => s === 'queueing' || s === 'queued' || s === 'running'
+    if (busy(was) && !busy(dispatchState.status)) onReload()
+  }, [dispatchState.status, onReload])
 
   // Autofix opens a PR, so its Dispatch shows once GitHub is connected (ADR 0069). Hidden only
   // when the preflight says so: a slow or failed preflight never hides it for good.
@@ -621,34 +639,50 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         </Callout>
       )}
 
-      <PagePosture
-        maxRows={1}
-        className="mb-3"
-        slots={[
-          {
-            id: 'report-detail-ops',
-            priority: POSTURE_PRIORITY.status,
-            show: Boolean(latestFix?.pr_url),
-            children: (
-              <div className="flex flex-wrap items-center gap-2">
-                {latestFix?.pr_url ? (
-                  <FixCiFeedback
-                    fixId={latestFix.id}
-                    prUrl={latestFix.pr_url}
-                    prNumber={latestFix.pr_number}
-                    ciConclusion={latestFix.check_run_conclusion}
-                    ciStatus={latestFix.check_run_status}
-                    ciUpdatedAt={latestFix.check_run_updated_at}
-                    ciInfra={latestFix.ci_infra}
-                    projectId={report.project_id}
-                    compact
-                  />
-                ) : null}
-              </div>
-            ),
-          },
-        ]}
-      />
+      {/* The bug's one status, one line and one main button, from the server (ADR 0075 §4).
+          An API older than the console has no bug_state: the CI chip stays as before. */}
+      {bugState ? (
+        <BugStateBar
+          bugState={bugState}
+          onDispatch={requestDispatch}
+          onCopyPrompt={() => void promptCopy.copy('fix')}
+          copied={promptCopy.copied === 'fix'}
+          hasCodeLocation={hasCodeLocation}
+          dispatchBusy={isDispatchBusy}
+          dispatchBlockedReason={dispatchBlockState.blocked ? dispatchBlockState.reason : null}
+          githubConnected={githubConnected}
+          hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
+        />
+      ) : (
+        <PagePosture
+          maxRows={1}
+          className="mb-3"
+          slots={[
+            {
+              id: 'report-detail-ops',
+              priority: POSTURE_PRIORITY.status,
+              show: Boolean(latestFix?.pr_url),
+              children: (
+                <div className="flex flex-wrap items-center gap-2">
+                  {latestFix?.pr_url ? (
+                    <FixCiFeedback
+                      fixId={latestFix.id}
+                      prUrl={latestFix.pr_url}
+                      prNumber={latestFix.pr_number}
+                      ciConclusion={latestFix.check_run_conclusion}
+                      ciStatus={latestFix.check_run_status}
+                      ciUpdatedAt={latestFix.check_run_updated_at}
+                      ciInfra={latestFix.ci_infra}
+                      projectId={report.project_id}
+                      compact
+                    />
+                  ) : null}
+                </div>
+              ),
+            },
+          ]}
+        />
+      )}
 
       {/* Where the open fix PR is stuck, its failing checks, and only the actions the server would take.
           Merge sits in the same bar: "you decide" used to offer only Re-run review and Close PR, with
@@ -676,14 +710,14 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         </div>
       ) : null}
 
-      <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} />
+      <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} />
 
       <RegressionChain report={report} className="mb-3" />
 
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the
           detailed classification + evidence sections stay below. */}
-      <DiagnosisFixHero report={report} showInternals={showInternals} />
+      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} />
 
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
       {agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (
@@ -693,19 +727,23 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* The next step for this report's state (a PR ready, a fix running, a failed attempt). It is
           left out when it only repeats the triage row below (repeatsTriageBar). */}
       {recommendation.repeatsTriageBar ? null : (
+      <div id="report-next-step" className="scroll-mt-20">
       <RecommendedAction
         title={recommendation.title}
         description={recommendation.description}
-        cta={recommendation.cta}
-        tone={recommendation.tone}
+        // With the state bar on top, its button is the page's one main action:
+        // this card keeps the details and only quiet recovery links.
+        cta={bugState ? undefined : recommendation.cta}
+        tone={bugState ? 'neutral' : recommendation.tone}
         meta={recommendation.meta}
-        actions={recommendation.actions}
+        actions={bugState ? recommendation.actions?.map((a) => (a.tone === 'primary' ? { ...a, tone: 'ghost' as const } : a)) : recommendation.actions}
         ctaNote={
           recommendation.setupSteps ? (
             <DispatchSetupLine setup={recommendation.setupSteps} data-testid="recommendation-dispatch-setup" />
           ) : undefined
         }
       />
+      </div>
       )}
 
       {/* One status line ("Progress · Next: Fix") with the failed stage's Retry; the eight stages
@@ -716,6 +754,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         dispatchBlock={dispatchBlockState}
         hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
         onReportChanged={onReload}
+        stateInHeader={Boolean(bugState)}
       >
         <ReportPdcaStory report={report} dispatchState={dispatchState} showInternals={showInternals} dispatchBlock={dispatchBlockState} bare />
       </ReportPipelineStrip>
@@ -733,6 +772,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         hasCodeLocation={hasCodeLocation}
         offerFix={offerFix}
         showDispatch={githubConnected}
+        reasonInHeader={Boolean(bugState)}
       />
       {confirmed.dialog}
 
@@ -781,7 +821,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           marked (console audit 2026-10-20). Closed by default (ADR 0069); the
           graph measures its links, so it mounts only once opened. */}
       <details
-        className="group/why mb-3 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2"
+        id="report-why-fold"
+        className="group/why mb-3 scroll-mt-20 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2"
         data-testid="report-why-fold"
         onToggle={(e) => setWhyOpen(e.currentTarget.open)}
       >

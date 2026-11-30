@@ -98,7 +98,7 @@ export function computeNextBestAction(input: Input): PageAction | null {
       if (input.disagreementRate != null && input.disagreementRate > 0.25) {
         return {
           tone: 'check',
-          title: `Investigate ${(input.disagreementRate * 100).toFixed(0)}% judge disagreement`,
+          title: `Investigate ${(input.disagreementRate * 100).toFixed(0)}% Review disagreement`,
           reason: 'Disagreement above 25% usually means a prompt drift — open Prompt Lab.',
           primary: { kind: 'link', to: '/prompt-lab', label: 'Open Prompt Lab' },
           secondary: [{ kind: 'link', to: '/judge?filter=disagreement', label: 'Browse disagreements' }],
@@ -259,7 +259,7 @@ export function computeNextBestAction(input: Input): PageAction | null {
         return {
           tone: 'check',
           title: 'Eval set has not run this week',
-          reason: 'Regression tests on prompts drift fast — kick a run so the judge has fresh baselines.',
+          reason: 'Regression tests on prompts drift fast — kick a run so Review has fresh baselines.',
           primary: { kind: 'link', to: '/prompt-lab?action=eval', label: 'Run eval set' },
         }
       }
@@ -267,7 +267,7 @@ export function computeNextBestAction(input: Input): PageAction | null {
         return {
           tone: 'plan',
           title: 'Draft your first prompt variant',
-          reason: 'Iterating prompts in the Lab is how you raise judge scores without touching code.',
+          reason: 'Iterating prompts in the Lab is how you raise Review scores without touching code.',
           primary: { kind: 'link', to: '/prompt-lab?action=new', label: 'New draft' },
         }
       }

@@ -1,0 +1,267 @@
+/**
+ * FILE: packages/server/src/__tests__/bug-state.test.ts
+ * PURPOSE: One status per bug (ADR 0075 §4). Regression guard for the live
+ *          bug page of 2026-11-30 that read "Failed at Fix", "Not started"
+ *          and "CI NOT STARTED" at once: a fix attempt failed before it
+ *          opened a PR, so CI never started.
+ */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+import {
+  BUG_STATE_LIST_COLUMNS,
+  bugStateReportInput,
+  deriveBugState,
+  machineGuessReason,
+  offersFix,
+  reportFromPerson,
+  type BugStateReport,
+} from '../../supabase/functions/_shared/bug-state.ts'
+import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
+import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
+
+const PERSON: BugStateReport = { status: 'classified', source: 'widget', confidence: 0.9, diagnosed: true }
+const GUESS: BugStateReport = { status: 'classified', source: 'sentry', proactive_trigger: 'rage-click', confidence: 0.55, diagnosed: true }
+
+function attempt(over: Partial<TruthAttempt> = {}): TruthAttempt {
+  return { id: 'a1', report_id: 'r1', status: 'failed', created_at: '2026-11-30T01:00:00Z', ...over }
+}
+
+function stateOf(report: BugStateReport, attempts: TruthAttempt[] = [], extra: { healthy?: string[]; checked?: string[]; deployLive?: { state: 'live' | 'not_live' | 'unknown' } } = {}) {
+  const truth = attempts.length
+    ? deriveReportFixTruth({
+        reportId: 'r1',
+        report: { id: 'r1', status: report.status },
+        attempts,
+        healthyKeyProviders: new Set(extra.healthy ?? []),
+        checkedKeyProviders: new Set(extra.checked ?? []),
+      })
+    : null
+  return deriveBugState({ report, truth, attempts, deployLive: extra.deployLive ?? null })
+}
+
+describe('the live contradiction (2026-11-30)', () => {
+  it('a failed attempt with no PR and no check run is Fix failed with one Retry', () => {
+    const s = stateOf({ ...PERSON, status: 'classified' }, [attempt({ error: 'Agent exited 1', check_run_conclusion: null, pr_url: null })])
+    expect(s.state).toBe('fix_failed')
+    expect(s.label).toBe('Fix failed')
+    expect(s.action).toEqual({ kind: 'retry', label: 'Try again' })
+    expect(s.line).toMatch(/before it opened a pull request/)
+    expect(s.line).not.toMatch(/CI|not started/i)
+  })
+
+  it('the same attempt with the agent saying a person must decide is Needs you', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human' })])
+    expect(s.state).toBe('needs_you')
+    expect(s.action.kind).toBe('triage')
+  })
+})
+
+describe('every state', () => {
+  it('New: not diagnosed yet, nothing to press', () => {
+    const s = stateOf({ status: 'new', source: 'widget', diagnosed: false })
+    expect(s).toMatchObject({ state: 'new', label: 'New', action: { kind: 'none', label: '' }, fix_offered: false })
+  })
+
+  it('Needs you: the diagnosis failed', () => {
+    const s = stateOf({ status: 'new', source: 'widget', diagnosed: false, processing_error: 'stage1: 401 from provider' })
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'retry_diagnosis' } })
+  })
+
+  it('an autofix_blocked stamp is not a failed diagnosis', () => {
+    const s = stateOf({ status: 'new', source: 'widget', diagnosed: false, processing_error: 'autofix_blocked: 5 PRs open' })
+    expect(s.state).toBe('new')
+  })
+
+  it("Diagnosed: a person's report leads with Fix", () => {
+    const s = stateOf(PERSON)
+    // ADR 0069 / 0075 §5: the prompt is the main path; dispatch stays secondary.
+    expect(s).toMatchObject({ state: 'diagnosed', label: 'Diagnosed', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true })
+  })
+
+  it('Diagnosed: a machine guess leads with the evidence, not Fix, and stays out of Needs you', () => {
+    const s = stateOf(GUESS)
+    expect(s).toMatchObject({ state: 'diagnosed', action: { kind: 'triage' }, fix_offered: false })
+    expect(s.line).toBe(machineGuessReason(0.55))
+    expect(s.line).toMatch(/55%/)
+  })
+
+  it('Diagnosed: a reopened bug says it came back', () => {
+    expect(stateOf({ ...PERSON, status: 'reopened' }).line).toMatch(/came back/)
+  })
+
+  it('Drafting: an attempt is running', () => {
+    const s = stateOf(PERSON, [attempt({ status: 'running' })])
+    expect(s).toMatchObject({ state: 'drafting', label: 'Drafting', action: { kind: 'none' } })
+  })
+
+  it('Drafting: fixing set by hand with no attempt', () => {
+    expect(stateOf({ ...PERSON, status: 'fixing' }).state).toBe('drafting')
+  })
+
+  it('Ready to review: an open PR, with its link', () => {
+    const s = stateOf({ ...PERSON, status: 'fixing' }, [
+      attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/12', pr_number: 12, pr_state: 'open' }),
+    ])
+    expect(s).toMatchObject({
+      state: 'ready_to_review',
+      label: 'Ready to review',
+      action: { kind: 'review_pr', label: 'Review PR #12', url: 'https://github.com/o/r/pull/12' },
+    })
+  })
+
+  it('Fix failed: red CI on an open PR opens the PR', () => {
+    const s = stateOf(PERSON, [
+      attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/3', pr_number: 3, pr_state: 'open', check_run_conclusion: 'failure' }),
+    ])
+    expect(s).toMatchObject({ state: 'fix_failed', action: { kind: 'review_pr', url: 'https://github.com/o/r/pull/3' } })
+    expect(s.line).toMatch(/checks failed on PR #3/)
+  })
+
+  it('Fix failed: an infra stop says the fix was not tested', () => {
+    const s = stateOf(PERSON, [
+      attempt({
+        status: 'completed',
+        pr_url: 'https://github.com/o/r/pull/4',
+        pr_number: 4,
+        pr_state: 'open',
+        check_run_conclusion: 'cancelled',
+        ci_infra: { infra: true, kind: 'runner_lost', at: '2026-11-30T02:00:00Z' },
+      }),
+    ])
+    expect(s.state).toBe('fix_failed')
+    expect(s.line).toMatch(/not tested/)
+  })
+
+  it('Fix failed: out of agent credits still offers Try again', () => {
+    const s = stateOf(PERSON, [attempt({ error: "ActionRequiredError: You're out of usage." })])
+    expect(s).toMatchObject({ state: 'fix_failed', action: { kind: 'retry' } })
+    expect(s.line).toMatch(/credits/)
+  })
+
+  it('Needs you: a refused key asks for a working key, not a retry', () => {
+    const s = stateOf(PERSON, [attempt({ error: 'Anthropic 401 invalid x-api-key' })], { checked: ['anthropic'] })
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'connect_key', provider: 'anthropic', label: 'Fix the Anthropic key' } })
+  })
+
+  it('a refused key that now has a healthy replacement is a plain retry', () => {
+    const s = stateOf(PERSON, [attempt({ error: 'Anthropic 401 invalid x-api-key' })], { checked: ['anthropic'], healthy: ['anthropic'] })
+    expect(s).toMatchObject({ state: 'fix_failed', action: { kind: 'retry' } })
+  })
+
+  it('Needs you: a PR closed without merging', () => {
+    const s = stateOf(PERSON, [attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/9', pr_number: 9, pr_state: 'closed' })])
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'fix', label: 'Copy the fix prompt' } })
+    expect(s.line).toMatch(/^PR #9 was closed without merging/)
+  })
+
+  it('Needs you: a skipped fix', () => {
+    const s = stateOf(PERSON, [attempt({ status: 'skipped_no_sandbox' })])
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'triage' } })
+  })
+
+  it('Needs you: a low-confidence bug stops after its first failed attempt (ADR 0075 §6)', () => {
+    const s = stateOf(GUESS, [attempt({ error: 'Agent exited 1' })])
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'triage' }, fix_offered: false })
+    expect(s.line).toMatch(/55% sure/)
+  })
+
+  it('Merged: a merged PR not seen in production', () => {
+    const s = stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], {
+      deployLive: { state: 'not_live' },
+    })
+    expect(s).toMatchObject({ state: 'merged', label: 'Merged', action: { kind: 'none' } })
+    expect(s.line).toMatch(/PR #7 is merged\. It is not in production yet/)
+  })
+
+  it('Merged without a deploy check (the list) never claims Live', () => {
+    const s = stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, pr_state: 'merged' })])
+    expect(s.state).toBe('merged')
+  })
+
+  it('Live: merged and running in production', () => {
+    const s = stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], {
+      deployLive: { state: 'live' },
+    })
+    expect(s).toMatchObject({ state: 'live', label: 'Live' })
+  })
+
+  it('a merged attempt wins over older failures', () => {
+    const s = stateOf({ ...PERSON, status: 'fixed' }, [
+      attempt({ id: 'old', status: 'failed', created_at: '2026-11-29T00:00:00Z' }),
+      attempt({ id: 'new', status: 'completed', pr_url: 'u', pr_number: 8, merged_at: '2026-11-30T03:00:00Z', created_at: '2026-11-30T00:00:00Z' }),
+    ])
+    expect(s.state).toBe('merged')
+  })
+
+  it('Closed: dismissed', () => {
+    const s = stateOf({ ...PERSON, status: 'dismissed' }, [attempt()])
+    expect(s).toMatchObject({ state: 'closed', label: 'Closed', action: { kind: 'none' } })
+  })
+
+  it('Closed: marked fixed by hand with no merged PR', () => {
+    expect(stateOf({ ...PERSON, status: 'fixed' }).state).toBe('closed')
+  })
+})
+
+describe('fix offer (moved from the console, review B1)', () => {
+  it("a person's report, the owner's test and a prompted widget report lead with Fix", () => {
+    expect(offersFix({ source: 'widget', confidence: 0.1 })).toBe(true)
+    expect(offersFix({ source: null, metadata_source: 'admin_test_report' })).toBe(true)
+    expect(offersFix({ source: 'widget', proactive_trigger: 'rage-click', confidence: 0.2 })).toBe(true)
+  })
+
+  it('an error the SDK captured by itself, Sentry and checks need 80%', () => {
+    expect(reportFromPerson({ source: 'sdk', proactive_trigger: 'window-error' })).toBe(false)
+    expect(offersFix({ source: 'sdk', proactive_trigger: 'node-uncaught', confidence: 0.79 })).toBe(false)
+    expect(offersFix({ source: 'sentry', confidence: 0.8 })).toBe(true)
+    expect(offersFix({ source: 'code_audit', confidence: null })).toBe(false)
+  })
+
+  it('source kinds match the console list', () => {
+    expect(reportSourceKindOf({ source: 'cloudwatch' })).toBe('alarm')
+    expect(reportSourceKindOf({ source: 'sdk_health' })).toBe('task')
+    expect(reportSourceKindOf({ source: 'site_audit' })).toBe('check')
+    expect(reportSourceKindOf({ source: 'sentry', metadata_source: 'admin_test_report' })).toBe('test')
+    expect(reportSourceKindOf({ source: 'whatever' })).toBe('user')
+  })
+})
+
+describe('one adapter for the list and the detail row', () => {
+  it('reads the list aliases', () => {
+    const r = bugStateReportInput({
+      status: 'new',
+      source: 'sentry',
+      metadata_source: null,
+      confidence: null,
+      stage2_confidence: '0.92',
+      stage2_category: 'bug',
+    })
+    expect(r).toMatchObject({ confidence: 0.92, diagnosed: true, source: 'sentry' })
+  })
+
+  it('reads the detail row (full jsonb), confidence column first', () => {
+    const r = bugStateReportInput({
+      status: 'new',
+      source: 'widget',
+      custom_metadata: { source: 'admin_test_report' },
+      confidence: 0.4,
+      stage2_analysis: { confidence: 0.95, summary: 'x' },
+    })
+    expect(r).toMatchObject({ confidence: 0.4, diagnosed: true, metadata_source: 'admin_test_report' })
+  })
+
+  it('a brand-new row is not diagnosed', () => {
+    expect(bugStateReportInput({ status: 'new', source: 'widget' }).diagnosed).toBe(false)
+  })
+
+  it('the list route selects every column the adapter reads', () => {
+    const route = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/reports.ts'), 'utf8')
+    const start = route.indexOf("app.get('/v1/admin/reports', adminOrApiKey()")
+    const select = route.slice(start, route.indexOf('{ count: \'exact\' }', start))
+    const columns = new Set(select.slice(select.lastIndexOf("'id, ")).split(',').map((c) => c.replace(/'/g, '').trim()))
+    // A column the adapter reads but the list never selects would make the list and the page disagree.
+    for (const col of BUG_STATE_LIST_COLUMNS) expect(columns, col).toContain(col)
+  })
+})

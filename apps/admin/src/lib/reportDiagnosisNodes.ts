@@ -396,36 +396,36 @@ export function checkNodes(report: ReportDetail): DiagnosisNode[] {
     nodes.push({
       id: 'judge',
       lane: 'check',
-      title: agreed ? 'A second AI agrees with the triage' : 'A second AI disagrees with the triage',
+      title: agreed ? 'Review agrees with the triage' : 'Review disagrees with the triage',
       detail: score != null ? `score ${Math.round(score * 100)}%` : 'second model',
       state: agreed && (score == null || score >= NEEDS_LOOK_BELOW) ? 'ok' : 'weak',
       confidence: score,
       needsLook: !agreed || (score != null && score < NEEDS_LOOK_BELOW),
-      why: text(judge.judge_reasoning) ?? 'A second model graded the category, severity, component and repro steps.',
+      why: text(judge.judge_reasoning) ?? 'Review, a second model, checked the category, severity, component and repro steps.',
       source: 'judge_eval',
     })
   } else if (sortedWithoutModel(report)) {
     nodes.push({
       id: 'judge',
       lane: 'check',
-      title: 'Nothing for the judge to grade',
+      title: 'Nothing for Review to check',
       detail: 'no AI triage ran',
       state: 'unchecked',
       confidence: null,
       needsLook: false,
-      why: 'The judge grades what an AI model decided about a report. No model sorted this one, so there is no grade to wait for.',
+      why: 'Review checks what an AI model decided about a report. No model sorted this one, so there is nothing to wait for.',
       source: 'judge_eval',
     })
   } else {
     nodes.push({
       id: 'judge',
       lane: 'check',
-      title: 'Not graded yet',
-      detail: 'judge grades a sample',
+      title: 'Not reviewed yet',
+      detail: 'Review checks a sample',
       state: 'unchecked',
       confidence: null,
       needsLook: false,
-      why: 'A second model grades a sample of triaged reports (category, severity, component, repro). This one has not been graded yet.',
+      why: 'Review, a second model, checks a sample of triaged reports (category, severity, component, repro). This one has not been reviewed yet.',
       source: 'judge_eval',
     })
   }

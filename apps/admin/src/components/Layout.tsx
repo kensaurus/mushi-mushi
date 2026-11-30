@@ -1256,8 +1256,8 @@ function computeStaleness(
           count: disagreements + (extended?.count ?? 0),
           tone: disagreements > 3 ? 'danger' : 'warn',
           label: extended
-            ? `${disagreements} judge disagreements · ${extended.label}`
-            : `${disagreements} judge ${disagreements === 1 ? 'disagreement' : 'disagreements'} with classifier`,
+            ? `${disagreements} Review disagreements · ${extended.label}`
+            : `${disagreements} Review ${disagreements === 1 ? 'disagreement' : 'disagreements'} with the diagnosis`,
         }
       }
       if (extended) {

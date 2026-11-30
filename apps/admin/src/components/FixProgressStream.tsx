@@ -16,6 +16,7 @@ import type { DispatchState } from '../lib/dispatchFix'
 import { CHIP_TONE } from '../lib/chipTone'
 import { readFixCi } from '../lib/ciInfra'
 import { agentFlaggedFix, verdictFromError } from '../lib/pdcaAct'
+import { ProposedFix } from './fixes/ProposedFix'
 import type { CiInfraVerdict } from '../lib/ciTypes'
 
 interface FixAttempt {
@@ -46,7 +47,6 @@ interface FixAttempt {
 }
 
 const STAGE_LABEL: Record<string, string> = {
-  idle: 'Not started',
   queueing: 'Queueing',
   queued: 'Queued',
   running: 'Agent running',
@@ -153,9 +153,14 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
     <Card  className="px-3 py-2.5 mb-3">
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2">
-          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-medium ${STAGE_TONE[stage] ?? STAGE_TONE.idle}`}>
-            {STAGE_LABEL[stage] ?? stage}
-          </span>
+          {/* Only a live dispatch gets a chip. Idle read "Not started" beside a failed
+              attempt, and a finished dispatch's "Completed" beside red CI: the page
+              header owns the bug's state (BugStateBar, ADR 0075 §4). */}
+          {isInFlight ? (
+            <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-medium ${STAGE_TONE[stage] ?? STAGE_TONE.idle}`}>
+              {STAGE_LABEL[stage] ?? stage}
+            </span>
+          ) : null}
           <span
             title="Each automatic fix goes through four steps: plan it, write it, check it, ship it."
             className="text-2xs text-fg-secondary font-semibold"
@@ -183,47 +188,14 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
         </ContainedBlock>
       )}
 
-      {latest?.summary && stage !== 'queueing' && (
-        <ContainedBlock label="Proposed fix" tone="neutral" className="mt-1.5">
-          <p className="text-xs leading-relaxed text-fg-secondary text-pretty">{latest.summary}</p>
-        </ContainedBlock>
-      )}
-
-      {latest?.rationale && (stage === 'completed' || latest.status === 'completed' || latest.status === 'failed') && (
-        <details className="mt-1.5 rounded-md border border-edge-subtle/60 bg-surface-overlay/20 px-2.5 py-2 text-xs text-fg-muted">
-          <summary className="cursor-pointer text-3xs font-semibold text-fg-secondary hover:text-fg-secondary">
-            Agent rationale
-          </summary>
-          <p className="mt-1.5 whitespace-pre-wrap text-fg-secondary leading-relaxed">{latest.rationale}</p>
-        </details>
-      )}
-
-      {latest?.files_changed && latest.files_changed.length > 0 && (
-        <div className="mt-1.5">
-          <div className="mb-1 text-3xs font-semibold text-fg-secondary">Files touched</div>
-          <div className="flex flex-wrap gap-1">
-            {latest.files_changed.slice(0, 6).map((file) => (
-              <code
-                key={file}
-                className={`inline-flex max-w-full truncate rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px font-mono text-3xs`}
-                title={file}
-              >
-                {file}
-              </code>
-            ))}
-            {latest.files_changed.length > 6 && (
-              <span className={`inline-flex items-center rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-3xs`}>
-                +{latest.files_changed.length - 6} more
-              </span>
-            )}
-            {latest.lines_changed != null && (
-              <span className="inline-flex items-center rounded-sm px-1.5 py-0.5 text-3xs font-mono tabular-nums bg-brand/12 text-brand border border-brand/28">
-                {latest.lines_changed} lines
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Three plain sentences from the diff; the agent's own explanation behind "Show agent log".
+          The error stays in its own block below, so it is not in the log twice. */}
+      {latest && stage !== 'queueing' ? (
+        <ProposedFix
+          attempt={{ summary: latest.summary, rationale: latest.rationale, files_changed: latest.files_changed, lines_changed: latest.lines_changed }}
+          className="mt-1.5"
+        />
+      ) : null}
 
       <ActionPillRow className="mt-2">
         {(dispatchState.prUrl ?? latest?.pr_url) && (

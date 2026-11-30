@@ -1,4 +1,5 @@
 import type { CiInfraVerdict } from '../../lib/ciTypes'
+import type { BugState } from '../../lib/bugState'
 interface ReportEnvironment {
   url?: string
   userAgent?: string
@@ -52,6 +53,10 @@ export interface ReportFixAttempt {
   commit_sha: string | null
   files_changed: string[] | null
   lines_changed: number | null
+  /** The fix's PR title, as the agent wrote it. */
+  summary?: string | null
+  /** The agent's own explanation of the change (the raw log behind "Show agent log"). */
+  rationale?: string | null
   review_passed: boolean | null
   /** The agent's own reason when it flagged the fix. */
   review_reasoning?: string | null
@@ -269,6 +274,9 @@ export interface ReportDetail {
   /** Whether the merged fix runs in production; null when no fix merged.
    *  Server: `_shared/report-deploy-live.ts`. */
   deploy_live?: ReportDeployLive | null
+  /** The bug's one status, line and main action (server `_shared/bug-state.ts`, ADR 0075 §4).
+   *  Absent on responses from an API older than the console. */
+  bug_state?: BugState | null
   /** Latest classification judge evaluation, if the judge has run. */
   judge_eval?: ReportJudgeEval | null
   // 2026-05-07 SDK observability boost — these populate from the
