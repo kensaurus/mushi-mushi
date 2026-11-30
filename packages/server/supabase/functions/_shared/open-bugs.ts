@@ -38,13 +38,16 @@ export const OPEN_REPORT_STATUSES = [
   'reopened',
 ] as const
 
-/** PostgREST `or` filter: reports from the app, not the sample bug, a test report or a marketing seed. */
+/**
+ * PostgREST `or` filter: reports from the app, not the sample bug, a test report or a marketing seed.
+ * @internal Exported for unit tests only.
+ */
 export const REAL_REPORT_OR_FILTER = `custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${[...NON_REAL_REPORT_SOURCES].join(',')})`
 
 export const OPEN_BUG_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
 type OpenBugSeverity = (typeof OPEN_BUG_SEVERITIES)[number]
 
-export type OpenBugsBySeverity = Record<OpenBugSeverity | 'unrated', number> & { total: number }
+type OpenBugsBySeverity = Record<OpenBugSeverity | 'unrated', number> & { total: number }
 
 // Structural: the Supabase builder chain this file uses, so it imports no client.
 interface OpenBugsChain {
@@ -70,7 +73,10 @@ export function openBugsQuery<T = OpenBugsChain>(db: OpenBugsDb, projectIds: rea
     .or(REAL_REPORT_OR_FILTER) as unknown as T
 }
 
-/** Tally open-bug rows (`severity` only) by severity; anything else is unrated. */
+/**
+ * Tally open-bug rows (`severity` only) by severity; anything else is unrated.
+ * @internal Exported for unit tests only (a caller that reads rows, not counts, tallies with it).
+ */
 export function tallyOpenBugs(rows: ReadonlyArray<{ severity?: string | null }>): OpenBugsBySeverity {
   const out: OpenBugsBySeverity = { critical: 0, high: 0, medium: 0, low: 0, unrated: 0, total: 0 }
   for (const r of rows) {
