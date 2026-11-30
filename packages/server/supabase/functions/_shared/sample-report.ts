@@ -24,8 +24,9 @@
 
 import { precomputedClassification, type DemoReportFixture } from './demo-report-fixtures.ts'
 
-/** custom_metadata.source of the sample bug. */
-export const SAMPLE_REPORT_METADATA_SOURCE = 'mushi_sample'
+import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
+
+export { SAMPLE_REPORT_METADATA_SOURCE }
 
 /**
  * PostgREST `or` group that keeps every report except the sample. A plain
