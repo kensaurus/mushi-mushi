@@ -69,7 +69,7 @@ function actionTestCount(a: StoryAction): number {
   return Array.isArray(meta.verified_by) ? meta.verified_by.length : 0
 }
 
-type StoryFilter = 'all' | 'open' | 'regressed'
+export type StoryFilter = 'all' | 'open' | 'regressed'
 
 const STORY_FILTERS: Array<{ id: StoryFilter; label: string }> = [
   { id: 'all', label: 'All' },
@@ -78,6 +78,15 @@ const STORY_FILTERS: Array<{ id: StoryFilter; label: string }> = [
 ]
 
 /** Actions a filter keeps; `all` keeps every action. */
+/**
+ * The stories a filter shows. "All" shows every story, also one with no action linked yet:
+ * "0 of 9 stories" with All selected (outside review §4.11, ADR 0075 batch 2).
+ * @internal Exported for tests.
+ */
+export function visibleStoriesFor(stories: readonly Story[], filter: StoryFilter): Story[] {
+  return filter === 'all' ? [...stories] : stories.filter((s) => actionsFor(s, filter).length > 0)
+}
+
 function actionsFor(story: Story, filter: StoryFilter): StoryAction[] {
   if (filter === 'open') return story.actions.filter((a) => a.status !== 'verified')
   if (filter === 'regressed') return story.actions.filter((a) => a.status === 'regressed')
@@ -173,7 +182,7 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
     )
   }
 
-  const visibleStories = stories.filter((s) => actionsFor(s, filter).length > 0)
+  const visibleStories = visibleStoriesFor(stories, filter)
 
   return (
     <div className="space-y-4">

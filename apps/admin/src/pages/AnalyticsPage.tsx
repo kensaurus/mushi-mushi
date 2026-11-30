@@ -62,7 +62,7 @@ import {
   saveFunnel,
   type FunnelDefinition,
 } from '../lib/funnelBuilder'
-import { distinctEventsLabel, eventCatalogue, mergePeoplePage } from '../lib/analyticsLists'
+import { distinctEventsLabel, eventCatalogue, mergePeoplePage, peopleListTitle, peopleWindowDetail, retentionTitle } from '../lib/analyticsLists'
 
 // ─── Types (server contract) ─────────────────────────────────────────────────
 
@@ -206,7 +206,7 @@ export function AnalyticsPage() {
                 <StatCard
                   label="People"
                   value={fmt(summary.data.persons)}
-                  detail={`${fmt(summary.data.identified)} identified`}
+                  detail={peopleWindowDetail(fmt(summary.data.identified), summary.data.window_days)}
                 />
                 <StatCard
                   label="Anonymous"
@@ -493,7 +493,7 @@ function PeopleTab() {
         <PageLoadError error={people.error} code={people.errorCode} resource="people" endpoint={people.errorEndpoint} requestId={people.requestId} onRetry={people.reload} />
       )}
       {people.data && (
-        <Section title="People" freshness={{ at: people.lastFetchedAt, isValidating: people.isValidating }}>
+        <Section title={peopleListTitle(rows.length, Boolean(people.data.next_before))} freshness={{ at: people.lastFetchedAt, isValidating: people.isValidating }}>
           {rows.length === 0 ? (
             <p className="text-xs text-fg-faint">No people in this window.</p>
           ) : (
@@ -585,7 +585,7 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
         <PageLoadError error={retention.error} code={retention.errorCode} resource="retention" endpoint={retention.errorEndpoint} requestId={retention.requestId} onRetry={retention.reload} />
       )}
       {retention.data && (
-        <Section title={`Weekly retention — ${RETENTION_WEEKS} cohorts`} freshness={{ at: retention.lastFetchedAt, isValidating: retention.isValidating }}>
+        <Section title={retentionTitle(retention.data.cohorts.length, RETENTION_WEEKS)} freshness={{ at: retention.lastFetchedAt, isValidating: retention.isValidating }}>
           {retention.data.cohorts.length === 0 ? (
             <p className="text-xs text-fg-faint">No cohorts yet — people appear here the week after they are first seen.</p>
           ) : (

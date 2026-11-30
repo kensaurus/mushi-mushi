@@ -14,7 +14,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { UserStoryMap, type Story } from './UserStoryMap'
+import { UserStoryMap, visibleStoriesFor, type Story } from './UserStoryMap'
 
 const stories: Story[] = Array.from({ length: 12 }, (_, i) => ({
   id: `story-${i}`,
@@ -96,5 +96,15 @@ describe('UserStoryMap story actions', () => {
       root.render(createElement(UserStoryMap, { stories }))
     })
     expect(container.querySelectorAll('button[aria-label^="Actions for "]')).toHaveLength(0)
+  })
+})
+
+// Outside review §4.11 (ADR 0075 batch 2): "0 of 9 stories" with All selected.
+describe('visibleStoriesFor', () => {
+  it('shows every story under All, also one with no action yet; the other filters still narrow', () => {
+    const bare = { ...stories[0], id: 'bare', actions: [] } as Story
+    const list = [bare, ...stories.slice(0, 2)]
+    expect(visibleStoriesFor(list, 'all').map((s) => s.id)).toEqual(list.map((s) => s.id))
+    expect(visibleStoriesFor(list, 'regressed').some((s) => s.id === 'bare')).toBe(false)
   })
 })
