@@ -9,7 +9,7 @@
  *   (2) 7d EMA — exponentially weighted average of last 7 days * daysInMonth
  *
  * When a monthly_llm_budget_usd is set for the project and the linear
- * forecast exceeds 80%, shows a yellow/red warning banner so the user
+ * forecast reaches 80% of it, says so in words (budgetForecast) so the user
  * can act before the month ends.
  *
  * Budget is stored in project_settings.monthly_llm_budget_usd via
@@ -27,6 +27,7 @@ import { describeApiError } from '../../lib/humanizeApiError'
 import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { parseBudgetInput } from './budgetInput'
+import { budgetForecast } from './budgetForecast'
 import type { DailySpendSeries } from './dailySpendSeries'
 
 interface Props {
@@ -143,9 +144,10 @@ export function BudgetForecastCard({ projectId, series, fmtSpend }: Props) {
   const emaDaily = ema7(series.values)
   const emaForecast = emaDaily * daysTotal
 
-  const pctOfBudget = budget && budget > 0 ? (linearForecast / budget) * 100 : null
-  const isOverBudget80 = pctOfBudget !== null && pctOfBudget >= 80
-  const isOverBudget100 = pctOfBudget !== null && pctOfBudget >= 100
+  // A forecast is said as a forecast, never as a percent of the budget (budgetForecast).
+  const forecast = budgetForecast({ budgetUsd: budget, forecastUsd: linearForecast, fmt: fmtSpend })
+  const isOverBudget80 = forecast.tone !== 'ok'
+  const isOverBudget100 = forecast.tone === 'over'
 
   if (series.activeDays === 0) return null
 
@@ -206,7 +208,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend }: Props) {
       )}
 
       {/* Budget alert banner */}
-      {isOverBudget80 && (
+      {forecast.alert && (
         <div
           role="alert"
           className={`mb-3 flex items-start gap-2 rounded-md px-3 py-2 text-2xs ${
@@ -214,12 +216,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend }: Props) {
           }`}
         >
           <span aria-hidden="true">{isOverBudget100 ? '🚨' : '⚠️'}</span>
-          <span>
-            Projected to {isOverBudget100 ? 'exceed' : 'reach ≥80% of'} your{' '}
-            {fmtSpend(budget!)} budget — forecast is{' '}
-            <strong>{fmtSpend(linearForecast)}</strong> ({Math.round(pctOfBudget!)}%). When this
-            month&apos;s spend reaches the budget, Mushi Mushi stops AI calls until next month.
-          </span>
+          <span>{forecast.alert}</span>
         </div>
       )}
 
@@ -249,16 +246,8 @@ export function BudgetForecastCard({ projectId, series, fmtSpend }: Props) {
         />
       </div>
 
-      {budget !== null && (
-        <div className="mt-3 h-1.5 rounded-full bg-surface-raised/30 overflow-hidden">
-          <div
-            className={`h-full rounded-full motion-safe:transition-[transform,opacity] ${
-              isOverBudget100 ? 'bg-critical' : isOverBudget80 ? 'bg-warn' : 'bg-ok'
-            }`}
-            style={{ width: `${Math.min(pctOfBudget ?? 0, 100).toFixed(1)}%` }}
-          />
-        </div>
-      )}
+      {/* No bar of forecast ÷ budget: it read as money spent ("$25 at 404%"). Spent of budget is the
+          server's number (Personas, Settings); this card only forecasts. */}
     </Card>
   )
 }

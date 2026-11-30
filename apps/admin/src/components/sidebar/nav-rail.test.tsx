@@ -53,7 +53,7 @@ const NAV_COUNTS_ZERO: NavCounts = {
   fixesRetryable: 0,
   urgentOpenReports: 0,
   regressedActions: 0,
-  inboxOpenActions: 0,
+  fixesNeedsYou: 0,
   notificationsUnread: 0,
   queueFailed: 0,
   healthIssues: 0,
@@ -319,24 +319,17 @@ describe('resolveNavBadge', () => {
     })
   })
 
-  // Fixes counts what a visit clears (owner, 2026-11-28: 99+ red pills).
-  it('counts stopped fixes a retry can restart on /fixes, naming the rest', () => {
-    const counts = { ...NAV_COUNTS_ZERO, fixesFailed: 140, fixesRetryable: 3, fixesInFlight: 5, prsOpen: 2 }
+  // ADR 0075 batch 2: the Fixes badge is the one "needs you" number, the Fixes queue's
+  // (it read 52 / 76 / 4 / 39 across Home, Fixes and To-do). Fixes in flight need nothing.
+  it('counts the bugs that need you on /fixes, and nothing else', () => {
+    const counts = { ...NAV_COUNTS_ZERO, fixesFailed: 140, fixesRetryable: 3, fixesInFlight: 5, prsOpen: 2, fixesNeedsYou: 4 }
     expect(resolveNavBadge('/fixes', counts, NO_EXTRAS)).toMatchObject({
       kind: 'health',
       tone: 'warn',
-      count: 3,
-      label: '3 stopped fixes you can retry (Auto-fix stopped on 140 reports)',
+      count: 4,
+      label: '4 bugs need you',
     })
-  })
-
-  it('falls back to pull requests waiting for review, never fixes in flight', () => {
-    expect(resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesFailed: 9, prsOpen: 2, fixesInFlight: 5 }, NO_EXTRAS)).toMatchObject({
-      tone: 'ok',
-      count: 2,
-      label: '2 fixes ready for your review',
-    })
-    expect(resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesFailed: 9, fixesInFlight: 5 }, NO_EXTRAS)).toBeNull()
+    expect(resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesFailed: 9, prsOpen: 2, fixesInFlight: 5 }, NO_EXTRAS)).toBeNull()
   })
 
   it('gives Reporter updates no badge: reporters read those in the widget', () => {
@@ -344,10 +337,10 @@ describe('resolveNavBadge', () => {
   })
 
   it('turns a count over 99 into a dot that keeps the exact number in its label', () => {
-    const spec = resolveNavBadge('/inbox', { ...NAV_COUNTS_ZERO, inboxOpenActions: 250 }, NO_EXTRAS)
-    expect(spec).toMatchObject({ kind: 'health', count: 0, hideWhenZero: false, label: '250 open actions in To-do' })
-    expect(navBadgeStatus(spec)).toMatchObject({ count: null, label: '250 open actions in To-do' })
-    expect(resolveNavBadge('/inbox', { ...NAV_COUNTS_ZERO, inboxOpenActions: 99 }, NO_EXTRAS)).toMatchObject({ count: 99 })
+    const spec = resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesNeedsYou: 250 }, NO_EXTRAS)
+    expect(spec).toMatchObject({ kind: 'health', count: 0, hideWhenZero: false, label: '250 bugs need you' })
+    expect(navBadgeStatus(spec)).toMatchObject({ count: null, label: '250 bugs need you' })
+    expect(resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesNeedsYou: 99 }, NO_EXTRAS)).toMatchObject({ count: 99 })
   })
 
   it('shows no inventory totals, only counts that need you', () => {

@@ -34,6 +34,8 @@ export function PageHubView({ hub, render }: { hub: PageHub; render: Record<stri
 
   const select = (id: string) => {
     const next = new URLSearchParams(searchParams)
+    // One view's filters (Fixes: `status`, `tab`) mean something else in the next.
+    for (const key of hub.viewParams ?? []) next.delete(key)
     if (id === hub.views[0].id) next.delete('view')
     else next.set('view', id)
     setSearchParams(next, { replace: true })

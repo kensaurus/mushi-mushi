@@ -1141,7 +1141,7 @@ export function FixesPage() {
               onChange={setStatusBucket}
             />
             <Link
-              to="/repo"
+              to="/fixes?view=prs"
               className="text-2xs text-fg-muted underline-offset-2 hover:text-fg hover:underline"
               title="Counts here are fix attempts. PR open counts every attempt with an open PR, as Pull requests does."
             >

@@ -81,6 +81,8 @@ import {
   type ThumbnailRow,
 } from '../../_shared/home-thumbnail.ts'
 import { readPipeline, type DispatcherProject } from './pipeline.ts'
+import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
+import type { FixQueue } from '../../_shared/fix-queue.ts'
 import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
 import { tagRootCauses } from '../../_shared/pipeline-view.ts'
@@ -126,6 +128,12 @@ export interface ProjectHomeDeps {
    * a live probe). Absent: Home shows no "Fix these first" and Needs you as before.
    */
   healthChecks?: (db: Db, project: DispatcherProject) => Promise<HealthCheck[]>
+  /**
+   * The Fixes queue's counts (ADR 0075 batch 2, _shared/fix-queue.ts). When
+   * given, Needs you shows one "N bugs need you" row from it instead of the
+   * pipeline's stuck groups, so Home, Fixes and the sidebar give one number.
+   */
+  fixQueueCounts?: (db: Db, projectId: string, now: Date) => Promise<FixQueue['counts']>
   /** The deadline for the reads behind a dependency (pipeline, Firecrawl key, workers, health checks). Default 12 s. */
   sectionMs?: number
   /** The account's A1-A3 activation steps (activation-steps.ts); the default reads them for the app's organization. */
@@ -156,6 +164,7 @@ export const defaultProjectHomeDeps: ProjectHomeDeps = {
   lookupUser,
   workerFlags,
   healthChecks: (db, project) => homeHealthChecks(db, project),
+  fixQueueCounts: async (db, projectId, now) => (await loadFixQueue(db, projectId, { limit: 1, now, countsOnly: true })).counts,
 }
 
 function within<T>(p: PromiseLike<T>, what: string, ms = SECTION_MS): Promise<T> {
@@ -301,6 +310,7 @@ export async function readProjectHome(
   const activationP = project.organization_id
     ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
     : null
+  const fixQueueP = deps.fixQueueCounts ? timed('fixQueue', settle(within(deps.fixQueueCounts(db, id, now), 'fixes queue', depMs))) : null
   // The site light's latency, read beside the watch rather than after it.
   const latenciesP = rows<{ latency_ms: number | null }>(
     'synthetic_runs',
@@ -555,10 +565,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -661,6 +671,7 @@ export async function readProjectHome(
       sdk: sdkFreshness,
       workers: workers.ok ? workers.value : null,
       fixFirst: fixFirstItems,
+      fixQueue: fixQueue?.ok ? fixQueue.value : null,
     }),
   )
 
@@ -690,7 +701,7 @@ export async function readProjectHome(
       return null
     })) ?? null,
     // Reads Needs you could not use, so the console can say the list may be incomplete.
-    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health'].filter(Boolean) as string[],
+    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes'].filter(Boolean) as string[],
   }
 }
 

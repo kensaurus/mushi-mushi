@@ -78,7 +78,7 @@ describe('BillingUsageBar', () => {
 
   it('scopes the 30-day line to the app and links an empty app to SDK health', async () => {
     const text = await renderBar({ quotaInStrip: true })
-    expect(text).toContain('Reports from kensaur.us · last 30 days')
+    expect(text).toContain('Billed reports from kensaur.us · last 30 days')
     const link = [...container.querySelectorAll('a')].find((a) => a.textContent === 'Check SDK health')
     expect(link?.getAttribute('href')).toBe('/connect?project=p1#connect-sdk-health')
   })

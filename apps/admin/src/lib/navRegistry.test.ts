@@ -35,7 +35,11 @@ describe('navigation names', () => {
       '/portfolio?view=insights': 'intelligence',
       '/health?view=spikes': 'anomalies',
       '/prompt-lab': 'prompt lab',
-      '/inbox': 'action inbox',
+      // ADR 0075 batch 2: To-do retired into the Fixes queue; Pipeline, Pull requests and Timeline are Fixes views.
+      '/fixes': 'action inbox',
+      '/fixes?view=pipeline': 'pipeline',
+      '/fixes?view=prs': 'pull requests',
+      '/fixes?view=timeline': 'timeline',
       '/queue': 'failed events',
       '/reports': 'reports',
       '/portfolio': 'portfolio',
@@ -66,7 +70,8 @@ describe('palette ranking', () => {
     expect(top('judge')).toBe('/judge')
     expect(top('drift')).toBe('/health?view=schema')
     expect(top('iterate')).toBe('/iterate')
-    expect(top('action inbox')).toBe('/inbox')
+    expect(top('action inbox')).toBe('/fixes')
+    expect(top('to-do')).toBe('/fixes')
     expect(top('prompt lab')).toBe('/prompt-lab')
   })
 

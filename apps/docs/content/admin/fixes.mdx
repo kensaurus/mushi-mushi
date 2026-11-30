@@ -1,6 +1,6 @@
 ---
 title: Fixes
-description: The Fixes page tracks every draft pull request Mushi Mushi opened from a bug report, from the moment a fix run starts until the PR is ready or the run fails.
+description: Fixes is one queue for every fix. What needs you comes first, then what a coding agent is writing, then what merged in the last 30 days.
 ---
 
 import { Callout } from 'nextra/components'
@@ -11,13 +11,37 @@ import { Callout } from 'nextra/components'
 
 **Route:** `/fixes` (sidebar: **Fixes**)
 
-The Fixes page shows every draft pull request Mushi Mushi opened from a real bug,
-from the moment a fix run starts to when a PR is ready to review (or the run fails).
-Multi-repo coordination rows appear when one report spans several repos.
+Fixes is one queue for every fix. You read it top to bottom:
+
+| Section | What is in it |
+| ------- | ------------- |
+| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision |
+| **Working on it** | A coding agent is writing the fix |
+| **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
+
+Each row is one bug. It shows the bug's status, one plain sentence and one main
+button, and the proposed fix in up to three sentences. The agent's raw notes sit
+behind **Show agent log**.
+
+The **Needs you** count is the same number Home and the sidebar badge show.
+
+### The other tabs
+
+| Tab | What it shows | Old address (still works) |
+| --- | ------------- | ------------------------- |
+| **Queue** | The list above | |
+| **All attempts** | Every fix run, with filters | |
+| **Pull requests** | Every fix branch and pull request, with CI | `/repo` |
+| **Pipeline** | Every bug on its way to a merged fix, stage by stage | `/pipeline` |
+| **Timeline** | Your app release by release | `/timeline` |
+
+To-do (`/inbox`) is retired. Its link opens this queue.
 
 ---
 
-## The fixes list
+## All attempts
+
+Multi-repo coordination rows appear when one report spans several repos.
 
 Tiles above the list count **Attempts (30d)**, **Reports fixed**, **In flight**,
 **PRs open** and, when any exist, **Spec warnings** and why auto-fix stopped.

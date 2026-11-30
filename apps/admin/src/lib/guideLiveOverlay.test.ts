@@ -7,7 +7,6 @@ import {
   exploreTabOverlay,
   fixesStageOverlay,
   healthProbeOverlay,
-  inboxStageOverlay,
   judgeStageOverlay,
   projectsHealthOverlay,
   promptLabStageOverlay,
@@ -16,18 +15,6 @@ import {
 } from './guideLiveOverlay'
 
 describe('guideLiveOverlay', () => {
-  it('inbox open plan stage', () => {
-    const overlay = inboxStageOverlay('plan', {
-      openPlan: true,
-      openDo: false,
-      openCheck: false,
-      openAct: false,
-      openOps: false,
-    })
-    expect(overlay.posture).toBe('open')
-    expect(overlay.metric).toBe('Open')
-  })
-
   it('fixes dispatch shows failed count', () => {
     const overlay = fixesStageOverlay('dispatch', {
       failed: 2,

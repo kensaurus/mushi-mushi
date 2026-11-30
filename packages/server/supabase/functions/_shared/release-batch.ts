@@ -338,7 +338,18 @@ export function deployAfterMerge(trains: BatchTrainRow[], deploys: DeployObserva
   return { state: 'not_seen', train, seenAt: null, version: null, setupGapHref }
 }
 
-function whyText(c: TrainCandidate, ci: MemberCi, failing: string[], mode: BatchSettings['mode'], picked: boolean, riding: boolean): string {
+/**
+ * The merge queue row says this PR conflicts with its base: an agent is resolving it, or the
+ * detail names a conflict. Outside review §4.11 (ADR 0075 batch 2): "Ready: it rides the next
+ * train" sat above "Merge queue: merge conflict". A conflict wins over ready.
+ * @internal Exported for tests.
+ */
+export function queueConflict(q: Pick<BatchQueueRow, 'state' | 'detail'> | null | undefined): boolean {
+  if (!q) return false
+  return q.state === 'resolving' || /merge conflict|conflicts with the base/i.test(q.detail ?? '')
+}
+
+function whyText(c: TrainCandidate, ci: MemberCi, failing: string[], mode: BatchSettings['mode'], picked: boolean, riding: boolean, conflict = false): string {
   if (riding) return 'Riding this train.'
   if (mode === 'each') return 'This app merges each fix on its own (release mode "each"), not in trains.'
   if (!c.prOpen) return 'Its pull request is closed.'
@@ -354,6 +365,7 @@ function whyText(c: TrainCandidate, ci: MemberCi, failing: string[], mode: Batch
   if (ci === 'failing') return `CI is failing on its latest commit${failing.length ? ` (${failing.slice(0, 3).join(', ')})` : ''}.`
   if (ci === 'machine') return 'The test machine stopped; CI runs again.'
   if (ci === 'unknown') return 'Mushi has no CI result for its latest commit yet.'
+  if (conflict) return 'Approved and green, but it has a merge conflict with the base branch. It rides once the conflict is resolved.'
   return picked ? 'Ready: it rides the next train.' : 'Ready, but the next train is full; it rides the one after.'
 }
 
@@ -403,7 +415,9 @@ export function buildRepoBatch(input: RepoBatchInput): RepoBatch {
     return { c, a, ci, failing }
   })
 
-  const waiting = built.filter((b) => !riding.has(b.c.fixAttemptId))
+  const conflicted = new Set(built.filter((b) => queueConflict(queueByAttempt.get(b.c.fixAttemptId))).map((b) => b.c.fixAttemptId))
+  // A conflicted PR is not ready and not picked: the train would skip it (merge-train.ts).
+  const waiting = built.filter((b) => !riding.has(b.c.fixAttemptId) && !conflicted.has(b.c.fixAttemptId))
   const picked = settings.mode === 'train' && !open ? new Set(pickTrainMembers(waiting.map((b) => b.c), settings.maxMembers).map((c) => c.fixAttemptId)) : new Set<string>()
   const ready = settings.mode === 'train' ? waiting.filter((b) => pickTrainMembers([b.c], 1).length === 1).length : 0
   const lastTrainAt = sorted[0]?.created_at ?? null
@@ -433,7 +447,7 @@ export function buildRepoBatch(input: RepoBatchInput): RepoBatch {
       express: isExpress(c),
       benched: c.benched,
       rides: isRiding || isPicked,
-      why: whyText(c, ci, failing, settings.mode, isPicked, isRiding),
+      why: whyText(c, ci, failing, settings.mode, isPicked, isRiding, conflicted.has(c.fixAttemptId)),
       queueDetail: queueByAttempt.get(c.fixAttemptId)?.detail ?? null,
     }
   })

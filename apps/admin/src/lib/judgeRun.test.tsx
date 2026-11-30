@@ -13,7 +13,7 @@ describe('describeJudgeRun', () => {
   it('reports a dispatched batch with the eligible count', () => {
     const out = describeJudgeRun({ dispatched: 1, eligible: 3 })
     expect(out.kind).toBe('dispatched')
-    expect(out.receipt).toMatch(/Dispatched 1 project · 3 reports to grade/)
+    expect(out.receipt).toMatch(/Dispatched 1 project · 3 reports to review/)
   })
 
   it('turns an empty server answer into a "nothing to grade" outcome, not a success', () => {
@@ -21,17 +21,17 @@ describe('describeJudgeRun', () => {
       dispatched: 0,
       evaluated: 0,
       reason: 'nothing_to_grade',
-      message: 'Nothing new to grade: every classified report already has a judge score.',
+      message: 'Nothing new to review: every diagnosed report already has a Review score.',
     })
     expect(out.kind).toBe('nothing')
-    expect(out.title).toBe('Nothing new to grade')
-    expect(out.description).toMatch(/already has a judge score/)
+    expect(out.title).toBe('Nothing new to review')
+    expect(out.description).toMatch(/already has a Review score/)
   })
 
   it('names a disabled judge', () => {
     const out = describeJudgeRun({ dispatched: 0, evaluated: 0, reason: 'judge_disabled' })
     expect(out.kind).toBe('nothing')
-    expect(out.title).toBe('Judge is turned off')
+    expect(out.title).toBe('Review is turned off')
   })
 })
 

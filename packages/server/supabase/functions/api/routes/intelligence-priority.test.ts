@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { isJobFailureSuperseded } from './intelligence-priority.ts';
+import { isJobFailureSuperseded, jobFailureSentence } from './intelligence-priority.ts';
 
 const FAILED_IN_MAY = {
   status: 'failed',
@@ -51,4 +51,14 @@ Deno.test('null or unparseable timestamps never supersede', () => {
     ]),
     false,
   );
+});
+
+// Outside review §4.11: a raw JSON error led the page. The label is a plain sentence.
+Deno.test('a failed run reads as one plain sentence, never the raw error', () => {
+  const rawJson = '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}';
+  const sentence = jobFailureSentence(rawJson);
+  assertEquals(sentence, 'The last weekly summary failed: the AI provider did not accept the key. Check your AI key in Settings, then try again.');
+  assertEquals(sentence.includes('{'), false);
+  assertEquals(jobFailureSentence(null), 'The last weekly summary failed. Try again; if it fails again, check your AI key in Settings.');
+  assertEquals(jobFailureSentence('HTTP 429 rate_limit_error').includes('busy'), true);
 });

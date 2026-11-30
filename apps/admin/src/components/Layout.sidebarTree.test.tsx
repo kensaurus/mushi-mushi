@@ -142,10 +142,19 @@ function current(): string[] {
 }
 
 describe('the sidebar shows where you are', () => {
-  it('lists Pipeline under More pages and highlights it on /pipeline', () => {
-    renderAt('/pipeline')
-    expect(nav().querySelector('[data-testid="nav-more-pages"] a[href="/pipeline"]')).not.toBeNull()
-    expect(current()).toEqual(['/pipeline'])
+  it('lists Checks under More pages and highlights it on /checks', () => {
+    renderAt('/checks')
+    expect(nav().querySelector('[data-testid="nav-more-pages"] a[href="/checks"]')).not.toBeNull()
+    expect(current()).toEqual(['/checks'])
+  })
+
+  // ADR 0075 batch 2: Pipeline, Pull requests, To-do and Timeline are views of Fixes.
+  it('lists no Pipeline, Pull requests, To-do or Timeline page; Fixes holds them', () => {
+    renderAt('/credits')
+    for (const p of ['/pipeline', '/repo', '/inbox', '/timeline']) {
+      expect(nav().querySelector(`a[href="${p}"]`), p).toBeNull()
+    }
+    expect(nav().querySelector('a[href="/fixes"]')).not.toBeNull()
   })
 
   it("opens a pinned page's sub-pages under it and highlights the one you are on", () => {
@@ -282,8 +291,8 @@ describe('a builder gets the short sidebar', () => {
       expect(nav().querySelector(`a[href="${p}"]`), p).not.toBeNull()
     }
     const more = nav().querySelector('[data-testid="nav-more-pages"]')!
-    // Team, Apps, Checks, Pipeline and Journeys are under More pages for a builder (ADR 0069).
-    for (const p of ['/team', '/checks', '/pipeline', '/journeys']) {
+    // Team, Apps, Checks and Journeys are under More pages for a builder (ADR 0069).
+    for (const p of ['/team', '/checks', '/journeys']) {
       const links = [...nav().querySelectorAll(`a[href="${p}"]`)]
       expect(links.length, p).toBeGreaterThan(0)
       expect(links.every((a) => more.contains(a)), p).toBe(true)
@@ -299,7 +308,7 @@ describe('a builder gets the short sidebar', () => {
  * customers see; operator pages one click away."
  */
 describe('the owner gets the same six pages as a builder', () => {
-  it('lists only the six as pages (Screens joined 2026-11-30, ADR 0069), with Apps, Integrations, Checks, Team, Pipeline and Journeys under More pages', () => {
+  it('lists only the six as pages (Screens joined 2026-11-30, ADR 0069), with Apps, Integrations, Checks, Team and Journeys under More pages', () => {
     renderAt('/credits')
     // More pages also sits in the core section; only the pages above it count.
     const core = [...nav().querySelectorAll('#nav-section-core a[href]')]
@@ -308,7 +317,7 @@ describe('the owner gets the same six pages as a builder', () => {
     expect(core).toEqual(['/dashboard', '/reports', '/screens', '/fixes', '/connect', '/settings'])
     expect(nav().querySelector('#nav-section-labs')).toBeNull()
     const more = nav().querySelector('[data-testid="nav-more-pages"]')!
-    for (const p of ['/portfolio', '/integrations/config', '/checks', '/team', '/pipeline', '/journeys']) {
+    for (const p of ['/portfolio', '/integrations/config', '/checks', '/team', '/journeys']) {
       expect(more.querySelector(`a[href="${p}"]`), p).not.toBeNull()
     }
   })
@@ -371,7 +380,7 @@ describe('a sub-page whose parent is under More pages', () => {
   })
 })
 
-const ZERO_COUNTS = { untriagedBacklog: 0, untriagedAutomated: 0, fixesInFlight: 0, fixesFailed: 0, fixesRetryable: 0, prsOpen: 0, urgentOpenReports: 0, regressedActions: 0, inboxOpenActions: 0, notificationsUnread: 0, queueFailed: 0, healthIssues: 0, flaggedDevices: 0, feedbackWithReply: 0, judgeDisagreements: 0, projectCount: 0, projectsNeedingAttention: 0, neverIngestedCount: 0, staleKeyCount: 0, memberCount: null, pendingInvites: 0, membersInactiveCount: 0, membersAtSeatCap: false, membersExpiringInvites: 0, superAdminSignups7d: null, superAdminChurn30d: null, slices: {}, ready: true }
+const ZERO_COUNTS = { untriagedBacklog: 0, untriagedAutomated: 0, fixesInFlight: 0, fixesFailed: 0, fixesRetryable: 0, prsOpen: 0, urgentOpenReports: 0, regressedActions: 0, fixesNeedsYou: 0, notificationsUnread: 0, queueFailed: 0, healthIssues: 0, flaggedDevices: 0, feedbackWithReply: 0, judgeDisagreements: 0, projectCount: 0, projectsNeedingAttention: 0, neverIngestedCount: 0, staleKeyCount: 0, memberCount: null, pendingInvites: 0, membersInactiveCount: 0, membersAtSeatCap: false, membersExpiringInvites: 0, superAdminSignups7d: null, superAdminChurn30d: null, slices: {}, ready: true }
 
 describe('a pinned page with sub-pages (Checks as a Lab)', () => {
   it('keeps its sub-pages one click away on any page, open while you are in that family', () => {
@@ -395,10 +404,10 @@ describe('a pinned page with sub-pages (Checks as a Lab)', () => {
 
 describe('a closed More pages still says when something in it needs you', () => {
   it('shows one dot naming the pages, and drops it once the list is open', () => {
-    state.counts = { ...ZERO_COUNTS, inboxOpenActions: 3, notificationsUnread: 400 }
+    state.counts = { ...ZERO_COUNTS, flaggedDevices: 3, notificationsUnread: 400 }
     renderAt('/dashboard')
     const dot = nav().querySelector('[data-testid="nav-more-attention"]')!
-    expect(dot.getAttribute('aria-label')).toBe('Needs you under More pages: To-do')
+    expect(dot.getAttribute('aria-label')).toBe('Needs you under More pages: Spam & abuse')
     const toggle = [...nav().querySelectorAll('button')].find((b) => b.textContent === 'More pages') as HTMLButtonElement
     act(() => toggle.click())
     expect(nav().querySelector('[data-testid="nav-more-attention"]')).toBeNull()
