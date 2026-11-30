@@ -11,10 +11,21 @@
  *      branch failed, a fix PR branched from it cannot go green either, so
  *      the dispatch waits until main is green again.
  *
+ *   3. The autonomy dial (autofix-mode.ts). Only "Draft fixes for confident
+ *      diagnoses" lets Mushi start a fix on its own, and then only for a
+ *      confident diagnosis: a person sent the report, or Mushi is at least
+ *      CONFIDENT_DIAGNOSIS_MIN sure.
+ *   4. Stop after one failed try on a low-confidence bug (ADR 0075 §6): once
+ *      a fix for a machine guess failed (or its PR was closed unmerged), no
+ *      automatic retry. The report waits for a person.
+ *
  *          Pure: fix-worker reads the rows and calls these. The vitest suite
  *          imports this file directly (src/__tests__/autofix-brakes.test.ts),
- *          so it has no runtime imports.
+ *          so it imports only other import-free files.
  */
+
+import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } from './autofix-mode.ts'
+import { SOURCE_VALUES_BY_KIND } from './report-source-kind.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -72,7 +83,8 @@ export function countOpenFixPrs(rows: readonly OpenFixPrRow[]): number {
   return keys.size
 }
 
-export type BrakeVerdict = { allowed: true } | { allowed: false; brake: 'open_pr_cap' | 'base_branch_red'; reason: string }
+export type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you'
+export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string }
 
 /**
  * The open-PR cap. `cap` is project_settings.autofix_max_open_prs: null means
@@ -201,5 +213,117 @@ export function decideBaseBranchRed(runs: readonly CiRunRow[], defaultBranch: st
     reason:
       `Skipped: Your '${worst.workflow}' check is failing on ${defaultBranch} ` +
       `(${worst.failed} of the last ${worst.counted} runs). Fixes cannot go green until it does.`,
+  }
+}
+
+// ── Confident diagnoses and the one-try stop (ADR 0075 §5, §6) ──────────────
+
+/**
+ * At or above this, a report no person sent counts as a confident diagnosis.
+ * The console's Fix button uses the same number
+ * (apps/admin/src/lib/fixOffer.ts FIX_OFFER_MIN_CONFIDENCE); keep them in step.
+ */
+export const CONFIDENT_DIAGNOSIS_MIN = 0.8
+
+/** `reports.source` values a person never wrote (Sentry, alarms, setup tasks, Mushi's own checks). */
+const MACHINE_SOURCES: ReadonlySet<string> = new Set([
+  ...SOURCE_VALUES_BY_KIND.sentry,
+  ...SOURCE_VALUES_BY_KIND.alarm,
+  ...SOURCE_VALUES_BY_KIND.task,
+  ...SOURCE_VALUES_BY_KIND.check,
+])
+
+/** SDK triggers that file a report with nobody writing it (fixOffer.ts AUTO_CAPTURE_TRIGGERS). */
+const AUTO_CAPTURE_TRIGGERS: ReadonlySet<string> = new Set(['window-error', 'unhandled-rejection', 'captureException', 'captureMessage'])
+
+export interface DiagnosisReportRow {
+  source?: string | null
+  proactive_trigger?: string | null
+  confidence?: number | null
+  custom_metadata?: Record<string, unknown> | null
+  stage2_analysis?: Record<string, unknown> | null
+}
+
+/**
+ * A person wrote this report: the widget, the SDK, a manual report or the
+ * owner's own test sample. A prompt (rage-click, shake) that opens the widget
+ * still counts; an error the SDK captured on its own does not.
+ * Mirrors fixOffer.ts reportFromPerson.
+ */
+export function reportFromPerson(r: DiagnosisReportRow): boolean {
+  if (r.custom_metadata?.source === 'admin_test_report') return true
+  if (r.source && MACHINE_SOURCES.has(r.source)) return false
+  const trigger = r.proactive_trigger ?? ''
+  return !(AUTO_CAPTURE_TRIGGERS.has(trigger) || trigger.startsWith('node-'))
+}
+
+/** The diagnosis confidence: the column, else Stage 2's (fixOffer.ts reportPageFixOffer). */
+export function diagnosisConfidence(r: DiagnosisReportRow): number | null {
+  const c = typeof r.confidence === 'number' ? r.confidence : r.stage2_analysis?.confidence
+  return typeof c === 'number' && Number.isFinite(c) ? c : null
+}
+
+/** A machine guess: no person sent it and Mushi is less than CONFIDENT_DIAGNOSIS_MIN sure. */
+export function isLowConfidenceReport(r: DiagnosisReportRow): boolean {
+  if (reportFromPerson(r)) return false
+  const c = diagnosisConfidence(r)
+  return c == null || c < CONFIDENT_DIAGNOSIS_MIN
+}
+
+export interface PriorFixAttemptRow {
+  status?: string | null
+  failure_category?: string | null
+  error?: string | null
+  pr_url?: string | null
+  pr_state?: string | null
+  merged_at?: string | null
+}
+
+/**
+ * Failures that say nothing about the bug: the provider was busy, or the
+ * agent's account ran out of usage. A new run on another key may work.
+ */
+const NOT_ABOUT_THE_BUG = /rate.?limit|usage limit|out of usage|quota|\b429\b|overloaded/i
+
+/**
+ * True when Mushi really tried this bug and it did not work: the run failed
+ * with a category (a budget skip writes none), or its PR was closed unmerged.
+ * @internal Exported for unit tests only.
+ */
+export function isFailedFixTry(a: PriorFixAttemptRow): boolean {
+  if (a.merged_at) return false
+  if (a.pr_url && a.pr_state === 'closed') return true
+  if ((a.status ?? '').toLowerCase() !== 'failed' || !a.failure_category) return false
+  if (a.failure_category === 'llm_rate_limit') return false
+  return !NOT_ABOUT_THE_BUG.test(a.error ?? '')
+}
+
+/**
+ * The dial and the low-confidence rules for a fix Mushi would start on its
+ * own. A fix a person starts never comes here.
+ */
+export function decideAutomaticFixGate(input: {
+  mode: AutofixMode
+  report: DiagnosisReportRow
+  attempts: readonly PriorFixAttemptRow[]
+}): BrakeVerdict {
+  const byMode = automaticFixBlockedByMode(input.mode)
+  if (byMode || !allowsAutomaticFixes(input.mode)) {
+    return { allowed: false, brake: 'autonomy', reason: byMode ?? 'Skipped: automatic fixes are off for this app.' }
+  }
+  if (!isLowConfidenceReport(input.report)) return { allowed: true }
+  const c = diagnosisConfidence(input.report)
+  const sure = c == null ? 'Mushi is not sure of the cause' : `Mushi is only ${Math.round(c * 100)}% sure of the cause`
+  if (input.attempts.some(isFailedFixTry)) {
+    return {
+      allowed: false,
+      brake: 'needs_you',
+      reason: `Needs you: one fix for this bug already failed, no person reported it, and ${sure}. Mushi will not try again on its own. Read the evidence, then start a fix yourself or close it.`,
+    }
+  }
+  return {
+    allowed: false,
+    brake: 'low_confidence',
+    reason: `Skipped: no person reported this bug and ${sure}, so Mushi drafts a fix only when you ask.`,
   }
 }

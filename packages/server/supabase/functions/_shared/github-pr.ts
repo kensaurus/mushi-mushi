@@ -12,6 +12,7 @@ import { markPullRequestReady } from './github.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
 import { parseContentsResponse, type BaseFileState } from './fix-file-guard.ts'
+import { pickShortFixBranchName, SHORT_FIX_BRANCH_PREFIX, SHORT_FIX_BRANCH_RE, shortFixBranchName } from './fix-pr-reuse.ts'
 
 const ghLog = log.child('github-pr')
 
@@ -577,6 +578,102 @@ export async function createBranchWithSingleCommit(
   return commit.sha
 }
 
+/**
+ * Write a fix to `branch` as ONE new commit whose files are `baseSha` plus
+ * `files`, without a force push (ADR 0075 §6: a retry reuses its bug's
+ * branch and pull request).
+ *
+ *   - The branch does not exist: it is created at that commit (parent
+ *     `baseSha`).
+ *   - It exists: the commit gets two parents, the branch's current head and
+ *     `baseSha`, and the branch moves forward to it. Its tree is built from
+ *     `baseSha`, so the pull request then shows exactly this fix against the
+ *     base: files only an earlier attempt changed go back to the base, and
+ *     the earlier commits stay in the history.
+ *
+ * Returns the new commit SHA. Throws when GitHub refuses (for example the
+ * branch moved in between, which is not a fast-forward).
+ */
+export async function commitFixToBranch(opts: {
+  token: string
+  owner: string
+  repo: string
+  branch: string
+  baseSha: string
+  message: string
+  files: FileChange[]
+}): Promise<{ commitSha: string; created: boolean }> {
+  const { token, owner, repo, branch, baseSha, message, files } = opts
+  const headers = ghHeaders(token)
+  const api = `https://api.github.com/repos/${owner}/${repo}`
+
+  const ref = (await ghFetchOptional(`${api}/git/ref/heads/${branch}`, { headers })) as
+    | { object?: { sha?: string } }
+    | null
+  const head = typeof ref?.object?.sha === 'string' ? ref.object.sha : null
+
+  const baseCommit = (await ghFetch(`${api}/git/commits/${baseSha}`, { headers })) as { tree: { sha: string } }
+  const tree = (await ghFetch(`${api}/git/trees`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      base_tree: baseCommit.tree.sha,
+      tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.contents })),
+    }),
+  })) as { sha: string }
+  const parents = head && head !== baseSha ? [head, baseSha] : [baseSha]
+  const commit = (await ghFetch(`${api}/git/commits`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ message, tree: tree.sha, parents }),
+  })) as { sha: string }
+
+  if (!head) {
+    await ghFetch(`${api}/git/refs`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha }),
+    })
+    return { commitSha: commit.sha, created: true }
+  }
+  await ghFetch(`${api}/git/refs/heads/${branch}`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ sha: commit.sha, force: false }),
+  })
+  return { commitSha: commit.sha, created: false }
+}
+
+/** Replace an open pull request's title and body (best effort; true when GitHub took it). */
+export async function updatePullRequestText(
+  token: string,
+  ref: { owner: string; repo: string },
+  number: number,
+  text: { title: string; body: string },
+): Promise<boolean> {
+  const res = await ghFetchOptional(`https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${number}`, {
+    method: 'PATCH',
+    headers: ghHeaders(token),
+    body: JSON.stringify(text),
+  })
+  return res != null
+}
+
+/** Comment on a pull request (best effort; true when GitHub took it). */
+export async function commentOnPullRequest(
+  token: string,
+  ref: { owner: string; repo: string },
+  number: number,
+  body: string,
+): Promise<boolean> {
+  const res = await ghFetchOptional(`https://api.github.com/repos/${ref.owner}/${ref.repo}/issues/${number}/comments`, {
+    method: 'POST',
+    headers: ghHeaders(token),
+    body: JSON.stringify({ body }),
+  })
+  return res != null
+}
+
 export interface OpenPrRef {
   number: number
   url: string
@@ -715,13 +812,25 @@ function slugifyDescription(text: string, maxLen = 40): string {
   return slug.length > 0 ? slug : 'fix'
 }
 
+/**
+ * A fix branch is either the short default, `mushi/fix-<6+ hex of the report
+ * id>` (ADR 0075 §6), or the older `<type>/MUSHI-<reportId>-<slug>`, which
+ * existing branches and saved templates still use.
+ */
+export function isValidFixBranchName(name: string): boolean {
+  return SHORT_FIX_BRANCH_RE.test(name) || FIX_BRANCH_MUSHI_ID_REGEX.test(name)
+}
+
 export function validateFixBranchName(name: string): void {
-  if (!FIX_BRANCH_MUSHI_ID_REGEX.test(name)) {
+  if (!isValidFixBranchName(name)) {
     throw new Error(
-      `Branch name "${name}" does not match required pattern ${FIX_BRANCH_MUSHI_ID_REGEX.source}`,
+      `Branch name "${name}" does not match required pattern ${SHORT_FIX_BRANCH_RE.source} or ${FIX_BRANCH_MUSHI_ID_REGEX.source}`,
     )
   }
 }
+
+/** The short default as a template: `{id6}` is the first 6 hex characters of the report id. */
+export const SHORT_FIX_BRANCH_TEMPLATE = 'mushi/fix-{id6}'
 
 export function validateFixBranchTemplate(template: string): void {
   // replaceAll: a template may repeat a token (`{shortId}-{shortId}`).
@@ -729,10 +838,11 @@ export function validateFixBranchTemplate(template: string): void {
     .replaceAll('{date}', '2026-06-23')
     .replaceAll('{category}', 'ui-bug')
     .replaceAll('{shortId}', 'abc12345')
+    .replaceAll('{id6}', 'abc123')
     .replaceAll('{reportId}', '00000000-0000-4000-8000-000000000001')
-  if (!FIX_BRANCH_MUSHI_ID_REGEX.test(sample)) {
+  if (!isValidFixBranchName(sample)) {
     throw new Error(
-      `fix_branch_template must compile to <type>/MUSHI-<reportId>-<slug>; got sample "${sample}"`,
+      `fix_branch_template must compile to mushi/fix-{id6} or <type>/MUSHI-<reportId>-<slug>; got sample "${sample}"`,
     )
   }
 }
@@ -773,21 +883,27 @@ export function formatFixPrTitle(summary: string, reportId: string): string {
 }
 
 /**
- * Generate a spec-compliant branch name: <type>/MUSHI-<reportId>-<slug>.
- * Optional template tokens: {date}, {category}, {shortId}, {reportId}, {slug}.
+ * The branch a fix-worker fix is pushed to.
+ *
+ * No template (the default): `mushi/fix-<first 6 of the report id>`, longer
+ * when `takenByOthers` (branches other reports in the project recorded)
+ * already holds it (fix-pr-reuse.ts pickShortFixBranchName). A saved
+ * template is kept as the owner wrote it. Tokens: {date}, {category},
+ * {shortId} (8 characters), {id6}, {reportId}, {slug}. A template that
+ * expands to `mushi/fix-{id6}` gets the same lengthening as the default.
  */
 export function generateFixBranchName(
   reportId: string,
   template?: string | null,
   category?: string | null,
   descriptionSlug?: string | null,
+  takenByOthers: ReadonlySet<string> = new Set(),
 ): string {
-  const prefix = categoryToBranchPrefix(category)
   const slug = slugifyDescription(descriptionSlug ?? category ?? 'fix')
-  const defaultName = `${prefix}/MUSHI-${reportId}-${slug}`
+  const defaultName = pickShortFixBranchName(reportId, takenByOthers)
 
   const effectiveTemplate = template && template.trim().length > 0 ? template.trim() : null
-  if (!effectiveTemplate) {
+  if (!effectiveTemplate || effectiveTemplate === SHORT_FIX_BRANCH_TEMPLATE) {
     validateFixBranchName(defaultName)
     return defaultName
   }
@@ -800,6 +916,7 @@ export function generateFixBranchName(
     .replaceAll('{date}', date)
     .replaceAll('{category}', categorySlug)
     .replaceAll('{shortId}', shortId)
+    .replaceAll('{id6}', shortFixBranchName(reportId).slice(SHORT_FIX_BRANCH_PREFIX.length))
     .replaceAll('{reportId}', reportId)
     .replaceAll('{slug}', slug)
 
