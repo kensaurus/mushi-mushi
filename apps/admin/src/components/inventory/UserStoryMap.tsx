@@ -69,7 +69,7 @@ function actionTestCount(a: StoryAction): number {
   return Array.isArray(meta.verified_by) ? meta.verified_by.length : 0
 }
 
-export type StoryFilter = 'all' | 'open' | 'regressed'
+type StoryFilter = 'all' | 'open' | 'regressed'
 
 const STORY_FILTERS: Array<{ id: StoryFilter; label: string }> = [
   { id: 'all', label: 'All' },

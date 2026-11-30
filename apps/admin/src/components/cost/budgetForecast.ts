@@ -9,9 +9,9 @@
  * is said as a forecast and never as a percent of the budget.
  */
 
-export type BudgetForecastTone = 'ok' | 'warn' | 'over'
+type BudgetForecastTone = 'ok' | 'warn' | 'over'
 
-export interface BudgetForecast {
+interface BudgetForecast {
   tone: BudgetForecastTone
   /** Null when there is nothing to warn about. */
   alert: string | null
