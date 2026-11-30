@@ -1,6 +1,6 @@
 # UX scorecard rubric
 
-Version: `ux-scorecard-2026-11-21.2` (ADR 0067).
+Version: `ux-scorecard-2026-11-30.1` (ADR 0067, corrections of 2026-11-30).
 
 Every scored page stores this version (`ux_surfaces.scorecard.promptVersion`, `ux_runs.counts.prompt`), so two runs compare only when their versions match. The text below is the rubric the model gets, word for word; `packages/server/src/__tests__/ux-scorecard.test.ts` fails when it drifts from `_shared/ux-scorecard.ts`. A change to the rubric bumps the version and this file in the same commit.
 
@@ -25,10 +25,21 @@ Every scored page stores this version (`ux_surfaces.scorecard.promptVersion`, `u
 
 ## Computed in code, not asked
 
-- Overall: 0.5 × the mean of the eight + 0.5 × the lowest, rounded (`overallScore`).
-- Performance is capped by the measured settle time: ≤1.5 s 10, ≤3 s 8, ≤5 s 6, ≤8 s 4, slower or never settled 3–4 (`performanceCap`).
+- Overall: 0.5 × the mean of the counted dimensions + 0.5 × the lowest of them, rounded (`overallScore`).
+- Counted dimensions (`countedDimensions`): not measured is left out, never guessed. Performance counts only with a measured settle time. Accessibility counts with an axe run or a screen hierarchy (controls or headings read from the screen); from the pixels alone its issues stay and its score is left out.
+- Performance is capped by the measured settle time: ≤1.5 s 10, ≤3 s 8, ≤5 s 6, ≤8 s 4, slower 3 (`performanceCap`). A web page still changing after the 15 s wait records 15 s (so 3). No settle time (a phone screenshot) caps nothing and the model is told "not measured on this page".
 - Accessibility is capped by axe: 1+ serious 8, 3+ serious 6, any critical 5, sideways scroll 6 (`accessibilityCap`).
-- Issues: at most 5 a page, confidence ≥ 0.5, quoted evidence and a fix, no taste wording. A cause is filed at confidence ≥ 0.6, at most 5 a run. A run keeps its top 60 causes: those that span pages or contradict first, then by rank (`topCauses`).
+- Issues: at most 5 a page, confidence ≥ 0.5, quoted evidence and a fix, no taste wording. A cause is filed at confidence ≥ 0.6, at most 5 a run. A run keeps its top 60 causes: those that span pages or contradict first, then by rank (`topCauses`); `ux_runs.counts.causes` is the true total.
+
+## The numbers a run shows (`_shared/ux-scorecard-stats.ts`)
+
+- Duplicates are set aside first: the same picture, or the same visible text and controls (24 characters or more), is one screen. The first by key is kept; the others are "same as" it, shown greyed and not counted.
+- Typical score: the median of the counted screens, a whole number (the lower middle one for an even count). Bands: needs work (4 or less), OK with problems (5–6), good (7 or more). No one-decimal mean.
+- Serious: high impact with the evidence seen on the screen. Everything else is "other".
+- On many screens: causes covering two or more distinct screens after duplicates. Contradictions are counted on their own.
+- Causes are listed serious first, then by `causeRank` counted on distinct screens.
+- A check is compared only with the latest earlier check of the same platform, viewport and rubric version (and model, when both say), screen by screen; a screen is better or worse only when it moved 2 points or more.
+- Stored rows are never rewritten. Old runs are read again under these rules from their per-dimension scores (`rescorePage`).
 
 ## The system prompt
 

@@ -13,13 +13,18 @@
  * Facts stay in code (ADR 0039): the model gives each rubric dimension a 1–10
  * score and names issues with quoted evidence; the measured settle time and
  * the axe counts cap the performance and accessibility scores, the overall
- * score is computed here from the eight, and only causes with evidence seen on
- * the page are filed.
+ * score is computed here from the dimensions that were measured, and only
+ * causes with evidence seen on the page are filed.
+ *
+ * Not measured is left out, never guessed (ADR 0067 corrections, 2026-11-30):
+ * a page with no settle time keeps its speed score out of the overall and
+ * uncapped; a page with no axe run and no screen hierarchy (no controls, no
+ * headings) keeps its accessibility issues but not the score.
  *
  * No imports, no Deno or Node globals: vitest and Deno both load it as is.
  */
 
-export const UX_SCORECARD_PROMPT_VERSION = 'ux-scorecard-2026-11-21.2'
+export const UX_SCORECARD_PROMPT_VERSION = 'ux-scorecard-2026-11-30.1'
 
 export const UX_DIMENSIONS = ['clarity', 'hierarchy', 'consistency', 'states', 'truthfulness', 'copy', 'accessibility', 'performance'] as const
 export type UxDimension = (typeof UX_DIMENSIONS)[number]
@@ -104,7 +109,11 @@ export interface UxPageFacts {
   controls: string[]
   /** Visible text early in the load (about 1 s), when it differs: loading and placeholder states. */
   earlyText?: string
-  /** Milliseconds until the page stopped changing; null when it never settled within the wait. */
+  /**
+   * Milliseconds until the page stopped changing; null when it was not
+   * measured (a phone screenshot). A web page still changing at the end of
+   * the wait reports the wait it took, never null.
+   */
   settleMs: number | null
   /** Serious and critical axe results; null when axe could not run on the page. */
   axe: { critical: number; serious: number; rules: string[] } | null
@@ -146,6 +155,8 @@ export interface UxPageScore {
   issues: UxIssue[]
   claims: UxClaim[]
   promptVersion: string
+  /** The model that scored the page, when the scorer knows it. */
+  model?: string
 }
 
 // ── Page identity ───────────────────────────────────────────────────────────
@@ -230,7 +241,7 @@ export function pageUserPrompt(f: UxPageFacts, ctx: UxPagePromptContext): string
     `Page: ${f.label} (${f.path}), viewport ${f.viewport.width}x${f.viewport.height}`,
     `Browser tab title: ${JSON.stringify(f.title)}`,
     f.breadcrumb ? `Breadcrumb: ${JSON.stringify(f.breadcrumb)}` : null,
-    `Settled after: ${f.settleMs == null ? 'did not settle within the wait' : `${(f.settleMs / 1000).toFixed(1)} s`}`,
+    `Settled after: ${f.settleMs == null ? 'not measured on this page' : `${(f.settleMs / 1000).toFixed(1)} s`}`,
     f.axe ? `Accessibility (axe): ${f.axe.critical} critical, ${f.axe.serious} serious${f.axe.rules.length ? ` (${f.axe.rules.slice(0, 8).join(', ')})` : ''}` : 'Accessibility (axe): not measured on this page',
     `Scrolls sideways: ${f.overflowX ? 'yes' : 'no'}; console errors: ${f.consoleErrors}; layout shift: ${f.cls.toFixed(2)}`,
     ctx.otherPages.length ? `The app's other pages: ${ctx.otherPages.slice(0, 80).join(' | ')}` : null,
@@ -328,9 +339,9 @@ function str(v: unknown, max: number): string {
   return typeof v === 'string' ? v.trim().slice(0, max) : ''
 }
 
-/** Pure: the performance score the measured settle time allows. */
+/** Pure: the performance score the measured settle time allows. Not measured caps nothing (it is left out of the overall instead). */
 export function performanceCap(settleMs: number | null): number {
-  if (settleMs == null) return 4
+  if (settleMs == null) return 10
   if (settleMs <= 1500) return 10
   if (settleMs <= 3000) return 8
   if (settleMs <= 5000) return 6
@@ -349,15 +360,79 @@ export function accessibilityCap(f: Pick<UxPageFacts, 'axe' | 'overflowX'>): num
 }
 
 /**
- * Pure: the page's overall score from its eight. A page is as good as its
- * worst problem lets it be: one terrible dimension drags it down as much as
- * the average does (0.5 × mean + 0.5 × min), rounded to a whole number.
+ * Pure: the dimensions a page's overall score counts. Performance counts only
+ * with a measured settle time. Accessibility counts with an axe run or a
+ * screen hierarchy (controls or headings read from the screen); from the
+ * pixels alone it is checked by eye only: its issues stay, its score does not
+ * count.
  */
-export function overallScore(scores: Record<UxDimension, number>): number {
-  const vals = UX_DIMENSIONS.map((d) => scores[d])
+export function countedDimensions(f: Pick<UxPageFacts, 'settleMs' | 'axe' | 'controls' | 'headings'>): UxDimension[] {
+  return UX_DIMENSIONS.filter((d) => {
+    if (d === 'performance') return f.settleMs != null
+    if (d === 'accessibility') return f.axe != null || f.controls.length > 0 || f.headings.length > 0
+    return true
+  })
+}
+
+/**
+ * Pure: the page's overall score from the dimensions it counts (all eight
+ * when none are named). A page is as good as its worst problem lets it be:
+ * one terrible dimension drags it down as much as the average does
+ * (0.5 × mean + 0.5 × min), rounded to a whole number.
+ */
+export function overallScore(scores: Record<UxDimension, number>, counted: readonly UxDimension[] = UX_DIMENSIONS): number {
+  const dims = counted.length ? counted : UX_DIMENSIONS
+  const vals = dims.map((d) => scores[d])
   const mean = vals.reduce((a, b) => a + b, 0) / vals.length
   const min = Math.min(...vals)
   return Math.max(1, Math.min(10, Math.round(0.5 * mean + 0.5 * min)))
+}
+
+/**
+ * Pure: the model's own numbers with the facts applied: performance and
+ * accessibility capped by what was measured, the overall from the counted
+ * dimensions. `raw` is what the model said (rawScores of a stored score).
+ */
+export function applyFacts(raw: Record<UxDimension, number>, facts: UxPageFacts): { scores: Record<UxDimension, number>; capped: Partial<Record<UxDimension, number>>; overall: number } {
+  const scores = { ...raw }
+  const capped: Partial<Record<UxDimension, number>> = {}
+  const caps: Partial<Record<UxDimension, number>> = { performance: performanceCap(facts.settleMs), accessibility: accessibilityCap(facts) }
+  for (const [d, cap] of Object.entries(caps) as Array<[UxDimension, number]>) {
+    if (scores[d] > cap) {
+      capped[d] = scores[d]
+      scores[d] = cap
+    }
+  }
+  return { scores, capped, overall: overallScore(scores, countedDimensions(facts)) }
+}
+
+/** Pure: what the model said for each dimension, before any fact capped it (NaN where a stored score lacks one). */
+export function rawScores(s: Pick<UxPageScore, 'scores' | 'capped'>): Record<UxDimension, number> {
+  const raw = {} as Record<UxDimension, number>
+  for (const d of UX_DIMENSIONS) raw[d] = Math.max(1, Math.min(10, Math.round(Number(s.capped?.[d] ?? s.scores?.[d]))))
+  return raw
+}
+
+/**
+ * Pure: a stored page score read under today's rules (caps and counted
+ * dimensions), from the per-dimension numbers it kept. Stored rows are never
+ * rewritten: a run scored under an older rule shows the corrected score when
+ * it is read. Without the facts it was scored on, or with a dimension
+ * missing, the score stays as stored and says so (`rescored: false`).
+ */
+export function rescorePage(score: UxPageScore, facts: UxPageFacts | undefined): { score: UxPageScore; rescored: boolean } {
+  if (!facts) return { score, rescored: false }
+  const raw = rawScores(score)
+  if (UX_DIMENSIONS.some((d) => !Number.isFinite(raw[d]))) return { score, rescored: false }
+  const applied = applyFacts(raw, facts)
+  return { score: { ...score, scores: applied.scores, capped: applied.capped, overall: applied.overall }, rescored: true }
+}
+
+/** Pure: the typical score of a set of pages: the median, the lower middle one when the count is even (a score some page really has). */
+export function typicalScore(overalls: readonly number[]): number | null {
+  if (!overalls.length) return null
+  const sorted = [...overalls].sort((a, b) => a - b)
+  return sorted[Math.floor((sorted.length - 1) / 2)] ?? null
 }
 
 export type ParsedPageScore = { ok: true; value: UxPageScore } | { ok: false; error: string }
@@ -372,24 +447,17 @@ export function parsePageAnswer(answer: unknown, facts: UxPageFacts): ParsedPage
   const o = typeof answer === 'string' ? firstJsonObject(answer) : answer && typeof answer === 'object' ? (answer as Record<string, unknown>) : null
   if (!o) return { ok: false, error: 'The answer has no JSON object.' }
   const rawScores = (o.scores ?? {}) as Record<string, unknown>
-  const scores = {} as Record<UxDimension, number>
+  const raw = {} as Record<UxDimension, number>
   const why: Partial<Record<UxDimension, string>> = {}
-  const capped: Partial<Record<UxDimension, number>> = {}
   for (const d of UX_DIMENSIONS) {
     const entry = rawScores[d]
     const n = typeof entry === 'number' ? entry : typeof entry === 'object' && entry ? Number((entry as Record<string, unknown>).score) : NaN
     if (!Number.isFinite(n)) return { ok: false, error: `The answer has no score for ${d}.` }
-    scores[d] = Math.max(1, Math.min(10, Math.round(n)))
+    raw[d] = Math.max(1, Math.min(10, Math.round(n)))
     const w = typeof entry === 'object' && entry ? str((entry as Record<string, unknown>).why, 300) : ''
     if (w) why[d] = w
   }
-  const caps: Partial<Record<UxDimension, number>> = { performance: performanceCap(facts.settleMs), accessibility: accessibilityCap(facts) }
-  for (const [d, cap] of Object.entries(caps) as Array<[UxDimension, number]>) {
-    if (scores[d] > cap) {
-      capped[d] = scores[d]
-      scores[d] = cap
-    }
-  }
+  const { scores, capped, overall } = applyFacts(raw, facts)
   const issues: UxIssue[] = []
   for (const raw of (Array.isArray(o.issues) ? o.issues : []) as Array<Record<string, unknown>>) {
     if (issues.length >= UX_SCORECARD_LIMITS.issues) break
@@ -415,7 +483,7 @@ export function parsePageAnswer(answer: unknown, facts: UxPageFacts): ParsedPage
   }
   return {
     ok: true,
-    value: { key: facts.key, page: str(o.page, 200), scores, why, capped, overall: overallScore(scores), issues, claims, promptVersion: UX_SCORECARD_PROMPT_VERSION },
+    value: { key: facts.key, page: str(o.page, 200), scores, why, capped, overall, issues, claims, promptVersion: UX_SCORECARD_PROMPT_VERSION },
   }
 }
 
@@ -775,11 +843,11 @@ export function scorecardRows(pages: readonly ScoredPage[], history: ReadonlyArr
 /** Pure: the scorecard as Markdown: cross-cutting causes, then pages worst first. */
 export function scorecardMarkdown(input: { app: string; url: string; at: string; viewport: { width: number; height: number }; rows: readonly ScorecardRow[]; causes: readonly UxCause[] }): string {
   const cross = input.causes.filter((c) => c.kind !== 'page')
-  const mean = input.rows.length ? input.rows.reduce((n, r) => n + r.overall, 0) / input.rows.length : 0
+  const typical = typicalScore(input.rows.map((r) => r.overall))
   const out: string[] = [
     `# ${input.app}: UX scorecard`,
     '',
-    `${input.rows.length} pages of ${input.url} at ${input.viewport.width}x${input.viewport.height}, ${input.at}. Average ${mean.toFixed(1)}/10. Rubric ${UX_SCORECARD_PROMPT_VERSION}.`,
+    `${input.rows.length} pages of ${input.url} at ${input.viewport.width}x${input.viewport.height}, ${input.at}. Typical score ${typical ?? '-'}/10. Rubric ${UX_SCORECARD_PROMPT_VERSION}.`,
     '',
     '## Cross-cutting problems (root causes)',
     '',

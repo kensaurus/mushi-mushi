@@ -38,6 +38,8 @@ export interface PreparedScreen {
   key: string
   file: File
   facts: ScreenFacts
+  /** The picture's hash (first 16 hex of its sha256), sent as shot_hash: an identical picture keeps its score. */
+  shotHash?: string
 }
 
 export interface PreparedScreens {
@@ -165,7 +167,7 @@ export async function prepareScreens(files: readonly File[], opts: { scale?: num
     let key = f.key
     for (let n = 2; keys.has(key); n++) key = `${f.key}#${n}`
     keys.add(key)
-    screens.push({ key, file, facts: { ...f, key } })
+    screens.push({ key, file, facts: { ...f, key }, shotHash: hash.slice(0, 16) })
   }
   return { screens, duplicates, rejected }
 }
@@ -379,7 +381,7 @@ export async function uploadScreens(
       const ask = () =>
         apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
           method: 'POST',
-          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.key) ?? [], app: opts.app ?? 'this app', other_pages: labels.filter((l) => l !== s.facts.label) }),
+          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.key) ?? [], app: opts.app ?? 'this app', other_pages: labels.filter((l) => l !== s.facts.label), ...(s.shotHash ? { shot_hash: s.shotHash } : {}) }),
         })
       let r = await ask()
       if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()

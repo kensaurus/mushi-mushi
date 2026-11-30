@@ -16,6 +16,9 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   accessibilityCap,
+  countedDimensions,
+  rescorePage,
+  typicalScore,
   causeRank,
   causeReportBody,
   evidenceSeenIn,
@@ -170,7 +173,8 @@ describe('facts cap the scores', () => {
     expect(performanceCap(4000)).toBe(6)
     expect(performanceCap(7600)).toBe(4)
     expect(performanceCap(12_000)).toBe(3)
-    expect(performanceCap(null)).toBe(4)
+    // Not measured is not slow: no cap (it used to cap every phone screenshot at 4).
+    expect(performanceCap(null)).toBe(10)
   })
 
   it('axe failures and a sideways scroll cap accessibility', () => {
@@ -192,6 +196,76 @@ describe('facts cap the scores', () => {
     expect(overallScore(s(7, 2))).toBe(4)
     expect(overallScore(s(6, 3))).toBe(4)
     expect(overallScore(s(9, 1))).toBe(5)
+  })
+})
+
+// ── ADR 0067 corrections (2026-11-30): not measured is left out, never guessed ──
+
+describe('not measured is left out', () => {
+  // A phone screenshot: no settle time, no axe run, a hierarchy (controls) read from the screen.
+  const phone = (over: Partial<UxPageFacts> = {}) => facts({ settleMs: null, axe: null, ...over })
+
+  it('the model is told the settle time was not measured, never that the page did not settle', () => {
+    const user = pageUserPrompt(phone(), { app: 'x', otherPages: [] })
+    expect(user).toContain('Settled after: not measured on this page')
+    expect(user).not.toContain('did not settle')
+  })
+
+  it('a screen with no settle time keeps its speed score uncapped and out of the overall', () => {
+    // Speed 7 and everything else 8: the old rule capped speed at 4 and scored the page 6.
+    const r = parsePageAnswer(answer({ scores: allScores(8, { performance: 7 }), issues: [] }), phone())
+    if (!r.ok) throw new Error(r.error)
+    expect(r.value.scores.performance).toBe(7)
+    expect(r.value.capped).toEqual({})
+    expect(r.value.overall).toBe(8)
+    // A low speed guess from pixels alone cannot drag the page down either.
+    const slow = parsePageAnswer(answer({ scores: allScores(8, { performance: 2 }), issues: [] }), phone())
+    expect(slow.ok && slow.value.overall).toBe(8)
+  })
+
+  it('a measured settle time still counts and still caps', () => {
+    const r = parsePageAnswer(answer({ scores: allScores(8), issues: [] }), facts({ settleMs: 12_000 }))
+    expect(r.ok && r.value.scores.performance).toBe(3)
+    expect(r.ok && r.value.overall).toBe(Math.round(0.5 * ((8 * 7 + 3) / 8) + 0.5 * 3))
+  })
+
+  it('accessibility from the pixels alone is checked by eye only: its score is left out, its issues stay', () => {
+    expect(countedDimensions(phone())).toEqual(UX_DIMENSIONS.filter((d) => d !== 'performance'))
+    const pixelsOnly = phone({ controls: [], headings: [] })
+    expect(countedDimensions(pixelsOnly)).toEqual(UX_DIMENSIONS.filter((d) => d !== 'performance' && d !== 'accessibility'))
+    const issue = { dimension: 'accessibility', severity: 'medium', title: 'Small tap targets', problem: 'The icons in the top bar are too small to tap.', evidence: 'top bar icons', fix: 'Make each icon at least 44 points.', cause: '', confidence: 0.9 }
+    const r = parsePageAnswer(answer({ scores: allScores(8, { accessibility: 2 }), issues: [issue] }), pixelsOnly)
+    if (!r.ok) throw new Error(r.error)
+    expect(r.value.overall).toBe(8)
+    expect(r.value.issues.map((i) => i.dimension)).toEqual(['accessibility'])
+  })
+
+  it('a score stored under the old rule is read again from its own numbers, never rewritten', () => {
+    // The glot run's shape: speed capped 7 → 4 because the settle time was null.
+    const stored = { key: '/', page: 'x', scores: { clarity: 8, hierarchy: 9, consistency: 8, states: 8, truthfulness: 9, copy: 8, accessibility: 4, performance: 4 }, why: {}, capped: { performance: 7 }, overall: 6, issues: [], claims: [], promptVersion: 'ux-scorecard-2026-11-21.2' }
+    const r = rescorePage(stored, phone())
+    expect(r.rescored).toBe(true)
+    expect(r.score.scores.performance).toBe(7)
+    expect(r.score.capped).toEqual({})
+    // Seven counted: mean 54/7, lowest 4 → round(0.5 × 7.71 + 2) = 6.
+    expect(r.score.overall).toBe(6)
+    expect(stored.overall).toBe(6)
+    expect(stored.scores.performance).toBe(4)
+    // Without the facts it was scored on, the stored score stands and says so.
+    expect(rescorePage(stored, undefined)).toEqual({ score: stored, rescored: false })
+  })
+
+  it('the typical score is the median, a score some page really has', () => {
+    expect(typicalScore([5, 7, 6])).toBe(6)
+    expect(typicalScore([4, 7])).toBe(4)
+    expect(typicalScore([])).toBeNull()
+  })
+
+  it('reads a slim history row under the current rules, or says it cannot', async () => {
+    const io = await import('../../supabase/functions/_shared/ux-scorecard-io.ts')
+    const scores = { clarity: 8, hierarchy: 8, consistency: 8, states: 8, truthfulness: 8, copy: 8, accessibility: 8, performance: 4 }
+    expect(io.storedOverall({ scores, capped: { performance: 8 }, settleMs: null, axe: null, controls: ['Go'], headings: [] })).toBe(8)
+    expect(io.storedOverall({ scores: null })).toBeNull()
   })
 })
 
@@ -480,7 +554,11 @@ describe('a run keeps its top causes and its screenshots', () => {
     if (!snap.success) return
     const row = io.scorecardRunRow(snap.data, { projectId: 'p', localRunId: '20261121-130357-tfwt', userId: 'u', now: new Date() })
     expect((row.findings as unknown[]).length).toBe(60)
-    expect((row.counts as { causes: number }).causes).toBe(60)
+    // The stored list is capped; the count is the true total (it stored the cap before).
+    expect((row.counts as { causes: number }).causes).toBe(235)
+    // A sync that sends the capped list keeps the total the group route counted.
+    const capped = io.UxScorecardSnapshot.parse({ status: 'done', viewport: '1440x900', scored_by: 'server', started_at: '2026-11-21T13:03:57Z', pages: [], causes: many(60) })
+    expect((io.scorecardRunRow(capped, { projectId: 'p', localRunId: '20261121-130357-tfwt', userId: 'u', now: new Date(), causesFound: 235 }).counts as { causes: number }).causes).toBe(235)
   })
 
   it('a page synced with no screenshot names keeps the ones it was scored with', async () => {

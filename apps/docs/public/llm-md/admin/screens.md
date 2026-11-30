@@ -23,11 +23,21 @@ description: Every screen of your app on one map, with Claude's review beside ea
 
 | Part | What it tells you |
 | --- | --- |
-| Numbers at the top | How many screens, the average score and how it moved since the last check, the serious problems, and the problems that repeat across screens |
-| Fix these first | The repeating causes, worst first. One fix lifts every screen listed |
-| The map | Every screen, grouped by section (Home, Practice, Chat…), with its score |
-| A screen, opened | The picture beside Claude's review: what is wrong, how serious, and the fix |
+| Numbers at the top | How many screens, the typical score with how many need work, are OK with problems or are good, the serious problems, and the problems seen on 2 or more screens |
+| Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
+| Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens |
+| The map | Every screen, grouped by section (Home, Practice, Chat…), with its score. A screen that is the same as another is greyed out |
+| A screen, opened | The picture beside Claude's review: what is wrong, whether it is serious, and the fix |
 | Past checks | Every earlier check, to open and compare |
+
+## How the numbers work
+
+- **Duplicates are set aside.** Two screens with the same picture, or the same text and buttons, count once. The other one shows "Same as …" and is not in any number.
+- **Typical score** is the middle score of your screens, out of 10. 4 or less needs work, 5 or 6 is OK with problems, 7 or more is good.
+- **Not measured is left out.** A screenshot has no load time, so speed is not part of its score. Accessibility from the picture alone is reviewed, but not scored.
+- **Serious** means a problem that misleads people or stops the screen working, and that Claude could see on the screen. Every other problem is "other". The map, the card and the review all count them this way.
+- **Better or worse** only counts a screen whose score moved by 2 or more. Smaller changes are the same score read twice.
+- **Same picture, same score.** A screen you add again unchanged keeps its review from the last 30 days instead of being reviewed again.
 
 ## Taking the screenshots
 
