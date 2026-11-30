@@ -43,6 +43,15 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },
   { file: 'security-proof', register: 'registerSecurityProofRoutes', count: 5 },
   { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
+  // 2026-11-30: api and api-ext over their upload budgets again, so rarely
+  // called groups from both moved here (scripts/deploy-edge-function.test.mjs).
+  { file: 'site-watch', register: 'registerSiteWatchRoutes', count: 2 },
+  { file: 'store-ops', register: 'registerStoreOpsRoutes', count: 2 },
+  { file: 'store-review-intake', register: 'registerStoreReviewIntakeRoutes', count: 3 },
+  { file: 'connectors', register: 'registerConnectorRoutes', count: 4 },
+  { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
+  { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
+  { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
 ]
 
 describe('route groups that run in api-loop', () => {
@@ -50,17 +59,30 @@ describe('route groups that run in api-loop', () => {
   const loopPatterns = [...loopForwards.matchAll(/'([^']+)'/g)].map((m) => m[1])
   // A forward ending in /* covers every path under its prefix (Hono wildcard).
   const forwardedToLoop = (p: string) => loopPatterns.some((f) => f === p || (f.endsWith('/*') && p.startsWith(f.slice(0, -1))))
+  const extForwards = [...api.matchAll(/forwardToApiExt\(\[([\s\S]*?)\]\)/g)].map((m) => m[1]).join(' ')
+  const extPatterns = [...extForwards.matchAll(/'([^']+)'/g)].map((m) => m[1])
+  const forwardedToExt = (p: string) => extPatterns.some((f) => f === p || (f.endsWith('/*') && p.startsWith(f.slice(0, -1))))
   for (const g of LOOP) {
     it(`api forwards every ${g.file} path to api-loop, and only api-loop registers the group`, () => {
       const src = fn(`api/routes/${g.file}.ts`)
       const paths = [...new Set([...src.matchAll(/(?:app|parent)\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)].map((m) => m[1]))]
       expect(paths).toHaveLength(g.count)
       for (const p of paths) expect(forwardedToLoop(p), p).toBe(true)
+      // A leftover api-ext forward would catch the path first and 404 there.
+      for (const p of paths) expect(forwardedToExt(p), p).toBe(false)
       expect(api).not.toContain(`${g.register}(app)`)
       expect(ext).not.toContain(`${g.register}(app)`)
       expect(loop).toContain(`${g.register}(app)`)
     })
   }
+
+  it('the store and connector forwards are exact paths, so the routes api keeps beside them still reach api', () => {
+    // A /store/* or /orgs/:orgId/* wildcard would swallow these.
+    for (const p of loopPatterns.filter((f) => f.includes('/store') || f.includes('/orgs/'))) expect(p.endsWith('*'), p).toBe(false)
+    expect(fn('api/routes/recipe-changes.ts')).toContain("'/v1/admin/orgs/:orgId/connector-actions'")
+    expect(api).toContain('registerRecipeChangeRoutes(app)')
+    expect(forwardedToLoop('/v1/admin/orgs/:orgId/connector-actions')).toBe(false)
+  })
 
   it('api forwards every release-kit path to api-loop through the release prefix', () => {
     expect(loopForwards).toContain("'/v1/admin/projects/:id/releases/:rid/*'")

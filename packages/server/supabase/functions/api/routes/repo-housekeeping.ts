@@ -1,6 +1,7 @@
 /**
  * repo-housekeeping.ts — repo clean-up from the console (ADR 0051, console
- * ops plan P4). Served by api-ext; `api` forwards /v1/admin/projects/:id/repo-cleanup*.
+ * ops plan P4). Served by api-loop (from api-ext on 2026-11-30, size budget); `api`
+ * forwards /v1/admin/projects/:id/repo-cleanup*.
  *
  *   GET  /v1/admin/projects/:id/repo-cleanup                 adminOrApiKey(mcp:read)
  *        ?staleDays=7..90 (default 14) — per bound repo: the branches and PRs
