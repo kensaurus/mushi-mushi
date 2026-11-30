@@ -5,10 +5,11 @@ const usd = { unit: 'usd' as const }
 const count = { unit: 'count' as const }
 
 describe('spend limits', () => {
-  it('covers the four limits the server accepts, each with a label and help', () => {
+  it('covers the five limits the server accepts, each with a label and help', () => {
     expect(SPEND_LIMITS.map((m) => m.field).sort()).toEqual([
       'autofix_approval_cost_threshold_usd',
       'autofix_max_dispatches_per_day',
+      'autofix_max_open_prs',
       'autofix_max_spend_usd',
       'monthly_llm_budget_usd',
     ])

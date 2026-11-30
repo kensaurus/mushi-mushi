@@ -596,6 +596,25 @@ describe('a report with no code location', () => {
   })
 })
 
+// Review B1 (2026-11-30): a 60% Sentry guess led with a red Fix. offerFix false
+// (lib/fixOffer.ts) demotes the card's Dispatch to a ghost, as BL-061 does.
+describe('a machine guess under the Fix threshold', () => {
+  it('has no dispatch CTA, says why, and keeps "Dispatch anyway" as a ghost', () => {
+    const request = vi.fn()
+    const guess = makeReport({ status: 'new', severity: 'critical', source: 'sentry', confidence: 0.6, stage1_classification: { category: 'bug' } })
+    const rec = deriveRecommendation(guess, makeDispatchState(), 0, request, Date.now(), undefined, true, undefined, false)
+    expect(rec.cta).toBeUndefined()
+    expect(rec.description).toContain('No person reported this, and Mushi Mushi is only 60% sure.')
+    const anyway = rec.actions?.find((a) => a.label === 'Dispatch anyway')
+    expect(anyway?.tone).toBe('ghost')
+    anyway?.onClick?.()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(rec.repeatsTriageBar).toBe(true)
+    // Default (a person's report or a sure guess): unchanged.
+    expect(deriveRecommendation(guess, makeDispatchState(), 0, request, Date.now(), undefined, true).cta?.label).toBe('Dispatch fix')
+  })
+})
+
 describe('agent verdicts are answers, not breakages (sweep 2026-10-29)', () => {
   const dispatch = vi.fn()
   const run = (attempt: Parameters<typeof makeFixAttempt>[0], onClose = vi.fn()) => ({

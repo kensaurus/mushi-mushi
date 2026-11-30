@@ -309,10 +309,16 @@ describe('pinSpec override', () => {
 
   it('uses a published pin the caller passes', () => {
     expect(argsOf('@mushi-mushi/mcp@9.9.9')).toEqual(['-y', '@mushi-mushi/mcp@9.9.9'])
+    expect(argsOf('@mushi-mushi/mcp@^9.9')).toEqual(['-y', '@mushi-mushi/mcp@^9.9'])
   })
 
-  it('ignores anything that is not an exact @mushi-mushi/mcp@semver', () => {
-    for (const bad of ['@mushi-mushi/mcp@latest', 'evil-pkg@1.0.0', '@mushi-mushi/mcp@1.0.0 && rm -rf /']) {
+  // Trust review 2026-11-30: configs track patch fixes (a caret minor range), not one patch.
+  it('defaults to a caret range on the current minor, never a tag', () => {
+    expect(MCP_PIN_SPEC).toMatch(/^@mushi-mushi\/mcp@\^\d+\.\d+$/)
+  })
+
+  it('ignores anything that is not a @mushi-mushi/mcp caret range or exact semver', () => {
+    for (const bad of ['@mushi-mushi/mcp@latest', 'evil-pkg@1.0.0', '@mushi-mushi/mcp@1.0.0 && rm -rf /', '@mushi-mushi/mcp@*', '@mushi-mushi/mcp@>=0.1', '@mushi-mushi/mcp@^1']) {
       expect(argsOf(bad)).toEqual(['-y', MCP_PIN_SPEC])
     }
   })

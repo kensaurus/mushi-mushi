@@ -44,6 +44,7 @@ empty for no limit.
 | **Monthly AI budget** | Every AI call for the project (triage, fixes, chat) stops until the 1st of next month (UTC). New reports get a short explanation instead of a diagnosis. Calls on your own API keys count too. |
 | **Auto-fix spend limit, last 30 days** | Mushi Mushi stops starting fixes on its own. Fixes you start yourself still run, and show the 30-day spend. |
 | **Automatic fixes per day** | Same, counted per UTC day. A limit of 3 allows 3 automatic fixes. |
+| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
 | **Ask me before fixes that may cost more than** | A high or critical fix estimated above this waits for your approval, including fixes you start. |
 
 New projects start with $2 per 30 days and 3 automatic fixes a day.

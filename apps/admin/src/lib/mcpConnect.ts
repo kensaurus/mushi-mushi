@@ -107,18 +107,19 @@ export function resetMcpConnectCacheForTests(): void {
   publishedPin = null
 }
 
-const SEMVER_RE = /^\d+\.\d+\.\d+$/
+const SEMVER_RE = /^(\d+)\.(\d+)\.\d+$/
 
 /**
- * The npm spec to write into an MCP config: the catalog's published version
- * when it is a plain semver, else the version this console was built with.
+ * The npm spec to write into an MCP config: a caret range on the catalog's
+ * published minor (0.33.1 → `^0.33`, any 0.33.x) when it is a plain semver,
+ * else the range this console was built with. The range takes patch fixes
+ * without a config edit; a 0.x minor may break, so it stays out
+ * (scripts/sync-mcp-pin.mjs writes the same form).
  * @internal Exported for unit tests only.
  */
 export function mcpPinSpecFrom(catalogVersion: unknown, buildPin: string = MCP_PIN_SPEC): string {
-  if (typeof catalogVersion === 'string' && SEMVER_RE.test(catalogVersion.trim())) {
-    return `@mushi-mushi/mcp@${catalogVersion.trim()}`
-  }
-  return buildPin
+  const m = typeof catalogVersion === 'string' ? SEMVER_RE.exec(catalogVersion.trim()) : null
+  return m ? `@mushi-mushi/mcp@^${m[1]}.${m[2]}` : buildPin
 }
 
 const PIN_TIMEOUT_MS = 2_500

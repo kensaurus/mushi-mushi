@@ -34,6 +34,7 @@ Settle time and accessibility checks are not measured on a device and show as
 | [`maestro-flow.yaml`](maestro-flow.yaml) | [Maestro](https://maestro.mobile.dev) (Android and iOS) | Walks your onboarding and takes a screenshot per screen; `maestro hierarchy` on a screen adds its words and buttons |
 | [`android-capture.sh`](android-capture.sh) | `adb` | The screen on the connected device or emulator, with its `uiautomator` dump |
 | [`ios-simulator-capture.sh`](ios-simulator-capture.sh) | `xcrun simctl` | The booted iOS simulator's screen |
+| [`capacitor-cdp-capture.mjs`](capacitor-cdp-capture.mjs) | `adb` + the app's WebView (Playwright) | **Every screen of a Capacitor app in one command**: each route from a `routes.json`, the page's own words read from the WebView, the same picture or redirect kept once. Drop the folder on the Screens page. Used on glot.it on 2026-11-30 (37 screens). |
 
 Run the shell scripts in bash or Git Bash. **Not in Windows PowerShell 5.1:**
 `adb exec-out screencap -p > x.png` there re-encodes the bytes and corrupts the

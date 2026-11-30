@@ -57,16 +57,18 @@ import {
 import { MUSHI_ICON_PNG_URL } from './branding.js'
 
 /**
- * Pinned npm spec written into persistent MCP configs (mcp.json, settings.json).
- * Pinning avoids the supply-chain and cold-start costs of `@latest` on every
- * editor launch. Synced to package.json by `scripts/sync-mcp-pin.mjs` — never
- * hand-edit the version.
+ * npm spec written into persistent MCP configs (mcp.json, settings.json): a
+ * caret range on the current minor (`^0.33` = 0.33.x). Editors get patch
+ * fixes without a config edit, and a 0.x minor, which may break, still needs
+ * one. Never `@latest`: that is the supply-chain and cold-start risk. Synced
+ * to package.json by `scripts/sync-mcp-pin.mjs` — never hand-edit the version.
  */
-export const MCP_PIN_SPEC = '@mushi-mushi/mcp@0.33.1'
+export const MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.33'
 
-const PIN_SPEC_RE = /^@mushi-mushi\/mcp@\d+\.\d+\.\d+$/
+/** A caret minor range (`^0.33`) or an exact version (`0.33.1`); never a tag. */
+const PIN_SPEC_RE = /^@mushi-mushi\/mcp@(?:\^\d+\.\d+|\d+\.\d+\.\d+)$/
 
-/** A caller-supplied pin when it is an exact published spec, else the build pin. */
+/** A caller-supplied pin when it is a range or exact published spec, else the build pin. */
 function pinOf(pinSpec: string | undefined): string {
   return pinSpec && PIN_SPEC_RE.test(pinSpec) ? pinSpec : MCP_PIN_SPEC
 }

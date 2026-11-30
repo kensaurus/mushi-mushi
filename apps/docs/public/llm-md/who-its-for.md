@@ -97,13 +97,13 @@ reviews and error monitoring, and nobody sees all of them.
 - Sends issues to Linear, Jira or GitHub Issues and alerts to Slack or Discord,
   so nobody has to leave the tools they already use.
 - Team seats and roles, an audit log, and a monthly spending cap you set.
-- For companies: single sign-on, longer data retention, and the option to run it
-  on your own servers. See [security](/security) and
+- For companies: single sign-on, longer data retention, and Mushi Mushi run for
+  you in your own cloud account. See [security](/security) and
   [data residency](/security/data-residency).
 
 **Start here:** compare the plans on [pricing](/pricing). The Studio plan
-includes 10 apps and 5 seats; Enterprise adds single sign-on and self-hosting
-support.
+includes 10 apps and 5 seats; Enterprise adds single sign-on and Mushi Mushi
+managed in your cloud account. Self-hosting it yourself is free on any plan.
 
 ## Not sure?
 

@@ -3,6 +3,8 @@
  * Keeps color thresholds aligned with `confidenceBadgeClass` + severity traffic.
  */
 
+import { FIX_OFFER_MIN_CONFIDENCE } from '../../lib/fixOffer'
+
 const CONFIDENCE_SEGMENTS = 5
 
 export function confidencePercent(confidence: number | null | undefined): number | null {
@@ -28,9 +30,11 @@ export function confidenceBarTone(confidence: number): string {
  * The bugs list shows confidence only below this (console UX pass
  * 2026-11-22): a "Conf." column read 95–100% on nearly every row, so it
  * said nothing and took width from the summary. A low score is the one
- * that changes what you do (read the evidence before you send a fix).
+ * that changes what you do (read the evidence before you send a fix). The
+ * same number decides whether a machine-found bug leads with Fix
+ * (lib/fixOffer.ts), so the chip and the button never disagree.
  */
-const LOW_CONFIDENCE_BELOW = 0.8
+const LOW_CONFIDENCE_BELOW = FIX_OFFER_MIN_CONFIDENCE
 
 /** True when a row should carry the low-confidence chip. */
 export function isLowConfidence(confidence: number | null | undefined): confidence is number {

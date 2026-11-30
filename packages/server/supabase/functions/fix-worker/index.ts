@@ -172,6 +172,7 @@ import type { FollowupFinding } from '../_shared/review-followup.ts';
 import { sanitizeForLLM } from '../_shared/sanitize.ts';
 import { reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
+import { countOpenFixPrs, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type OpenFixPrRow } from '../_shared/autofix-brakes.ts';
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
 
@@ -330,6 +331,27 @@ Deno.serve(
           .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
           .eq('id', dispatch.id);
         log.info('job.skipped_health_gate', { dispatchId: dispatch.id, projectId: dispatch.project_id, checks: health.pausing.map((c) => c.key) });
+        await trace.end();
+        return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      // ---- 1d. Auto-fix brakes (_shared/autofix-brakes.ts) -----------------
+      // Too many Mushi PRs already wait for review, or the default branch is
+      // red so no fix PR can go green: an automatic dispatch waits. Before
+      // the fix_attempts insert and the cloud-agent hand-off, so neither path
+      // opens a PR. A person's dispatch never reaches this block.
+      const brake = await autofixBrakeVerdict(db, dispatch.project_id, log);
+      if (!brake.allowed) {
+        const reason = brake.reason.slice(0, 500);
+        await db
+          .from('fix_dispatch_jobs')
+          .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
+          .eq('id', dispatch.id);
+        await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+        log.info('job.skipped_autofix_brake', { dispatchId: dispatch.id, projectId: dispatch.project_id, brake: brake.brake });
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
           status: 200,
@@ -2338,6 +2360,99 @@ async function stampReportAutofixBlocked(
       error: error.message,
     });
   }
+}
+
+/** Newest default-branch CI runs read for the red-branch brake (all workflows). */
+const BRAKE_CI_RUNS_READ = 300;
+
+/**
+ * The two auto-fix brakes for an automatic dispatch (_shared/autofix-brakes.ts).
+ *   - Open-PR cap: an unreadable count skips this dispatch (a failed read is
+ *     never "0 open"); the next dispatch tries again.
+ *   - Red default branch: no CI rows, or an unreadable CI table, never blocks.
+ */
+async function autofixBrakeVerdict(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  log: Logger,
+): Promise<BrakeVerdict> {
+  // Before migration 20261130090000 the cap column does not exist: default cap.
+  let cap: number | null | undefined;
+  let settings: Record<string, unknown> | null = null;
+  {
+    const first = await db
+      .from('project_settings')
+      .select('autofix_max_open_prs, github_default_branch')
+      .eq('project_id', projectId)
+      .maybeSingle();
+    const err = first.error as { code?: string; message: string } | null;
+    if (err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_max_open_prs/.test(err.message))) {
+      const legacy = await db.from('project_settings').select('github_default_branch').eq('project_id', projectId).maybeSingle();
+      settings = (legacy.data as Record<string, unknown> | null) ?? null;
+      cap = undefined;
+    } else {
+      settings = (first.data as Record<string, unknown> | null) ?? null;
+      const raw = settings?.autofix_max_open_prs;
+      cap = raw === undefined ? undefined : typeof raw === 'number' ? raw : null;
+    }
+  }
+
+  const { data: openRows, error: openErr } = await db
+    .from('fix_attempts')
+    .select('pr_url, pr_number, pr_state, merged_at, status')
+    .eq('project_id', projectId)
+    .not('pr_url', 'is', null)
+    .is('merged_at', null)
+    .or('pr_state.in.(open,draft),pr_state.is.null')
+    .limit(1000);
+  if (openErr) {
+    log.warn('autofix brake: open fix PRs not counted', { projectId, err: openErr.message });
+    return {
+      allowed: false,
+      brake: 'open_pr_cap',
+      reason: 'Skipped: could not count the Mushi fixes waiting for review; the next dispatch tries again.',
+    };
+  }
+  const openPrs = countOpenFixPrs((openRows ?? []) as unknown as OpenFixPrRow[]);
+  const capVerdict = decideOpenPrCap(openPrs, cap);
+  if (!capVerdict.allowed) return capVerdict;
+
+  // The connected repo's branch, then the branch saved on the GitHub card,
+  // then main: the same order resolveRepo uses for the PR base.
+  const { data: primary } = await db
+    .from('project_repos')
+    .select('default_branch')
+    .eq('project_id', projectId)
+    .eq('is_primary', true)
+    .maybeSingle();
+  const defaultBranch =
+    ((primary as { default_branch?: string | null } | null)?.default_branch || savedBranch(settings) || 'main');
+
+  const { data: runs, error: runsErr } = await db
+    .from('ci_workflow_runs')
+    .select('repo, name, workflow_path, event, head_branch, status, conclusion, started_at, completed_at')
+    .eq('project_id', projectId)
+    .eq('status', 'completed')
+    .order('started_at', { ascending: false, nullsFirst: false })
+    .limit(BRAKE_CI_RUNS_READ);
+  if (runsErr) {
+    log.warn('autofix brake: CI runs not read, not pausing', { projectId, err: runsErr.message });
+    return { allowed: true };
+  }
+  if (!runs || runs.length === 0) return { allowed: true };
+  // Which workflows run on PRs, from the GitHub connector's workflow files.
+  // Unreadable or absent: every workflow counts.
+  const { data: snap } = await db
+    .from('connector_snapshots')
+    .select('workflow_files:snapshot->facts->workflowFiles')
+    .eq('project_id', projectId)
+    .eq('kind', 'github')
+    .eq('is_current', true)
+    .eq('ok', true)
+    .limit(1)
+    .maybeSingle();
+  const prWorkflowPaths = prTriggeredWorkflowPaths((snap as unknown as { workflow_files?: unknown } | null)?.workflow_files);
+  return decideBaseBranchRed(runs as unknown as CiRunRow[], defaultBranch, { prWorkflowPaths });
 }
 
 /**

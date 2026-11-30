@@ -33,6 +33,21 @@ export function canRotateKey(key: Pick<RotatableKey, 'id'>): boolean {
   return UUID_RE.test(key.id)
 }
 
+/**
+ * The secret an SDK install snippet may carry, or null for the placeholder.
+ * A snippet ships to every browser that loads the app, so only a key whose
+ * scopes are all `report:write` goes in. Rotating an `mcp:write` key in the
+ * install card used to fill that key into the client code (trust review
+ * 2026-11-30). Unknown or empty scopes are not safe.
+ */
+export function clientSnippetKey(
+  key: string | null | undefined,
+  scopes: readonly string[] | null | undefined,
+): string | null {
+  if (!key || !scopes || scopes.length === 0) return null
+  return scopes.every((s) => s === 'report:write') ? key : null
+}
+
 /** Body and bullet lines for the rotate confirm. */
 export function rotateKeyConfirmCopy(key: RotatableKey): {
   title: string

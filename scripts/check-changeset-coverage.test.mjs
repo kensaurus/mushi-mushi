@@ -166,6 +166,11 @@ test('isVersionPinOnlyPatch accepts the version PR pin bump', () => {
     true,
   )
   assert.equal(isVersionPinOnlyPatch("-x('@mushi-mushi/mcp@1.0.0-rc.1')\n+x('@mushi-mushi/mcp@1.0.0')"), true)
+  // The caret minor range sync-mcp-pin writes since 2026-11-30: a minor release moves it.
+  assert.equal(
+    isVersionPinOnlyPatch("-export const MUSHI_MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.33'\n+export const MUSHI_MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.34'"),
+    true,
+  )
 })
 
 test('isVersionPinOnlyPatch rejects any change beyond the pin', () => {

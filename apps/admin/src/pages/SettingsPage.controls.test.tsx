@@ -65,10 +65,14 @@ const ESTABLISHED: Fixture = {
   },
 }
 
-/** Ratchets: the counts after ADR 0069 (lower them when they drop). */
+/**
+ * Ratchets: the counts after ADR 0069 (lower them when they drop). +2 controls
+ * and +20 words on 2026-11-30 (ADR 0075): "Fixes waiting for review", the open-PR cap that
+ * stops automatic fixes piling up faster than anyone reviews them.
+ */
 const BUDGET = {
-  fresh: { controls: 28, words: 304 },
-  established: { controls: 29 },
+  fresh: { controls: 30, words: 324 },
+  established: { controls: 31 },
 }
 
 const state = vi.hoisted(() => ({ fx: null as unknown as Fixture }))

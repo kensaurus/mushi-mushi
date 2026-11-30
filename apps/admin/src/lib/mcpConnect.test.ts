@@ -70,12 +70,14 @@ describe('mcpKeyLabel', () => {
 })
 
 describe('mcpPinSpecFrom', () => {
-  it('follows the published catalog version', () => {
-    expect(mcpPinSpecFrom('0.24.2', '@mushi-mushi/mcp@0.24.1')).toBe('@mushi-mushi/mcp@0.24.2')
+  // Trust review 2026-11-30: a caret range on the published minor, so editors get patch fixes.
+  it('follows the published catalog minor as a caret range', () => {
+    expect(mcpPinSpecFrom('0.24.2', '@mushi-mushi/mcp@^0.23')).toBe('@mushi-mushi/mcp@^0.24')
+    expect(mcpPinSpecFrom('1.4.0')).toBe('@mushi-mushi/mcp@^1.4')
   })
 
   it('prefers the catalog even when the build pin is ahead (unpublished = npx 404)', () => {
-    expect(mcpPinSpecFrom('0.24.2', '@mushi-mushi/mcp@0.25.0')).toBe('@mushi-mushi/mcp@0.24.2')
+    expect(mcpPinSpecFrom('0.24.2', '@mushi-mushi/mcp@^0.25')).toBe('@mushi-mushi/mcp@^0.24')
   })
 
   it('falls back to the build pin for a missing or malformed version', () => {

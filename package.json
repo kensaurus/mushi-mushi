@@ -275,7 +275,8 @@
           "!deploy/**",
           "!supabase/**",
           "!session-artifacts/**",
-          "!tmp/**"
+          "!tmp/**",
+          "!docs/templates/**"
         ],
         "ignoreBinaries": [
           "rg",

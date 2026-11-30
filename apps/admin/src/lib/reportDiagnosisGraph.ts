@@ -42,6 +42,8 @@ function verdictFor(report: ReportDetail, byId: Map<string, DiagnosisNode>): Dia
   // Written from a template or sorted by a person: no model, so nothing to confirm.
   if (view === 'no_model') return { tone: 'info', label: cause?.title ?? 'Sorted without AI' }
   if (cause?.title === 'Not diagnosed') return { tone: 'warn', label: 'Not diagnosed' }
+  // Stage 2 ran but wrote only its summary: no "Confident diagnosis" over "Root cause not stated".
+  if (cause?.title === 'Root cause not stated') return { tone: 'info', label: 'Diagnosed; root cause not stated' }
   const confident = cause?.confidence != null && cause.confidence >= NEEDS_LOOK_BELOW
   if (confident && judge?.state === 'ok') return { tone: 'ok', label: 'Diagnosis confirmed by the judge' }
   if (confident) return { tone: 'info', label: 'Confident diagnosis, not graded yet' }

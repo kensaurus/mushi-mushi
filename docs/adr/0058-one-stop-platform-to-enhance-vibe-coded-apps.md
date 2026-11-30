@@ -1,6 +1,6 @@
 # 0058. One place to improve AI-built apps; bug fixing is one pillar, not the category
 
-Status: Accepted 2026-11-13 (owner). Date: 2026-11-13
+Status: Accepted 2026-11-13 (owner). Date: 2026-11-13. Category superseded by [0075](0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md) (2026-11-30).
 
 Supersedes: [0056](0056-lead-with-what-breaks-in-the-live-app.md) decision 1
 (the one job), decision 2 (the tagline and north star stay), decision 3 (the

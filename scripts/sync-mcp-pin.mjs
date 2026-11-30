@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 /**
  * FILE: scripts/sync-mcp-pin.mjs
- * PURPOSE: Keeps every surface that writes `@mushi-mushi/mcp@<version>` into a
- *          persistent MCP config pinned to the canonical version in
- *          packages/mcp/package.json. Pinning (instead of `@latest`) avoids
- *          supply-chain drift and npx cold-start cost on every editor launch.
+ * PURPOSE: Keeps every surface that writes `@mushi-mushi/mcp@<spec>` into a
+ *          persistent MCP config on a caret range of the canonical version in
+ *          packages/mcp/package.json: 0.33.1 → `^0.33` (any 0.33.x). Editors
+ *          get patch fixes without a config edit; a 0.x minor, which may
+ *          break, moves the range on the next release. Never `@latest`: that
+ *          is supply-chain drift and an npx registry check on every launch.
+ *          The discovery card's packagePin stays the exact version (it names
+ *          the build its metadata came from; sync-mcp-discovery-card.mjs).
  *
  *          Run locally:  node scripts/sync-mcp-pin.mjs
  *          --check mode: exits 1 if any file is out of sync (used in CI)
@@ -25,10 +29,19 @@ const CHECK_MODE = process.argv.includes('--check')
 const { version } = JSON.parse(
   readFileSync(resolve(ROOT, 'packages/mcp/package.json'), 'utf8'),
 )
-const PIN = `@mushi-mushi/mcp@${version}`
+const semver = /^(\d+)\.(\d+)\.\d+(?:-[\w.]+)?$/.exec(version)
+if (!semver) {
+  console.error(`✗ packages/mcp/package.json version "${version}" is not semver`)
+  process.exit(1)
+}
+/** The caret range on the current minor: `^0.33` (0.33.x), `^1.4` (>=1.4.0 <2). */
+const PIN = `@mushi-mushi/mcp@^${semver[1]}.${semver[2]}`
+/** The exact build, for the discovery card's packagePin only. */
+const EXACT_PIN = `@mushi-mushi/mcp@${version}`
 
 // Files holding a pinned literal. Each must contain the spec at least once and
-// must never contain `@mushi-mushi/mcp@latest`.
+// must never contain `@mushi-mushi/mcp@latest` (or an exact patch: SPEC_RE
+// matches both, so either is rewritten to the range).
 const PINNED_FILES = [
   'packages/mcp/src/clients.ts',
   'packages/cli/src/version.ts',
@@ -45,10 +58,12 @@ const PINNED_FILES = [
   'docs/operators/mcp-multi-project.md',
   'docs/operators/reporter-comms-and-mcp-setup.md',
   'packages/mcp/README.md',
-  // The Cursor plugin bundle installs this into every user's editor; an
-  // unpinned npx -y is what a marketplace security review flags.
-  'packages/cursor-plugin/mcp.json',
 ]
+
+// Exact pins (ADR 0075): the Cursor plugin bundle installs this into every
+// user's editor, and a marketplace security review flags an `npx -y` that
+// is not pinned to one build. Everywhere else takes the caret range.
+const EXACT_PINNED_FILES = ['packages/cursor-plugin/mcp.json']
 
 // The hosted MCP's generated catalog copy reports this version in serverInfo
 // and the server card. Only its packagePin field is rewritten: the rest of the
@@ -56,10 +71,11 @@ const PINNED_FILES = [
 const DISCOVERY_JSON = 'packages/server/supabase/functions/_shared/mcp-discovery-tools.json'
 const PACKAGE_PIN_RE = /("packagePin":\s*")@mushi-mushi\/mcp@[^"]*(")/
 
-const SPEC_RE = /@mushi-mushi\/mcp@(?:latest|\d+\.\d+\.\d+(?:-[\w.]+)?)/g
+// `latest`, an exact version or a caret minor range: every form gets rewritten to PIN.
+const SPEC_RE = /@mushi-mushi\/mcp@(?:latest|\d+\.\d+\.\d+(?:-[\w.]+)?|\^\d+\.\d+)/g
 
 let outOfSync = []
-for (const rel of PINNED_FILES) {
+for (const [rel, want] of [...PINNED_FILES.map((f) => [f, PIN]), ...EXACT_PINNED_FILES.map((f) => [f, EXACT_PIN])]) {
   const path = resolve(ROOT, rel)
   const source = readFileSync(path, 'utf8')
   const matches = source.match(SPEC_RE) ?? []
@@ -68,11 +84,11 @@ for (const rel of PINNED_FILES) {
     process.exitCode = 1
     continue
   }
-  if (matches.every((m) => m === PIN)) continue
+  if (matches.every((m) => m === want)) continue
   outOfSync.push(rel)
   if (!CHECK_MODE) {
-    writeFileSync(path, source.replace(SPEC_RE, PIN), 'utf8')
-    console.log(`✓ Updated ${rel} → ${PIN}`)
+    writeFileSync(path, source.replace(SPEC_RE, want), 'utf8')
+    console.log(`✓ Updated ${rel} → ${want}`)
   }
 }
 
@@ -83,11 +99,11 @@ for (const rel of PINNED_FILES) {
   if (!field) {
     console.error(`✗ ${DISCOVERY_JSON}: expected a "packagePin": "@mushi-mushi/mcp@<version>" field, found none`)
     process.exitCode = 1
-  } else if (field[0] !== `${field[1]}${PIN}${field[2]}`) {
+  } else if (field[0] !== `${field[1]}${EXACT_PIN}${field[2]}`) {
     outOfSync.push(DISCOVERY_JSON)
     if (!CHECK_MODE) {
-      writeFileSync(path, source.replace(PACKAGE_PIN_RE, `$1${PIN}$2`), 'utf8')
-      console.log(`✓ Updated ${DISCOVERY_JSON} → ${PIN}`)
+      writeFileSync(path, source.replace(PACKAGE_PIN_RE, `$1${EXACT_PIN}$2`), 'utf8')
+      console.log(`✓ Updated ${DISCOVERY_JSON} → ${EXACT_PIN}`)
     }
   }
 }

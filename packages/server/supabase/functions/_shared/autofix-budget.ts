@@ -286,12 +286,14 @@ export const DEFAULT_AUTOFIX_MAX_DISPATCHES_PER_DAY = 3
  * Each is a positive number, or null for "no limit".
  *   autofix_max_spend_usd                 fix-worker LLM spend per 30 days (automatic dispatches)
  *   autofix_max_dispatches_per_day        automatic dispatches per UTC day
+ *   autofix_max_open_prs                  open Mushi fix PRs at which automatic fixes stop (_shared/autofix-brakes.ts)
  *   autofix_approval_cost_threshold_usd   estimated fix cost that needs approval (high/critical)
  *   monthly_llm_budget_usd                all LLM spend per UTC month (_shared/llm-budget.ts)
  */
 export const SPEND_LIMIT_FIELDS = [
   'autofix_max_spend_usd',
   'autofix_max_dispatches_per_day',
+  'autofix_max_open_prs',
   'autofix_approval_cost_threshold_usd',
   'monthly_llm_budget_usd',
 ] as const
@@ -302,7 +304,7 @@ export function isSpendLimitField(key: string): key is SpendLimitField {
   return (SPEND_LIMIT_FIELDS as readonly string[]).includes(key)
 }
 
-/** Validate one spend-limit value: a positive number (whole for the daily cap) or null. */
+/** Validate one spend-limit value: a positive number (whole for the two count caps) or null. */
 export function validateSpendLimit(
   field: SpendLimitField,
   value: unknown,
@@ -311,7 +313,7 @@ export function validateSpendLimit(
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return { ok: false, message: `${field} must be a number, or null for no limit` }
   }
-  if (field === 'autofix_max_dispatches_per_day') {
+  if (field === 'autofix_max_dispatches_per_day' || field === 'autofix_max_open_prs') {
     if (!Number.isInteger(value) || value < 1 || value > 1_000) {
       return { ok: false, message: `${field} must be a whole number from 1 to 1000, or null for no limit` }
     }

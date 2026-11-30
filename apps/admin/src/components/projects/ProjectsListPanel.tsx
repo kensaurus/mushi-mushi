@@ -23,6 +23,7 @@ import { ProjectFolderTabRail } from './ProjectFolderTabRail'
 import { ProjectBottleneckCard } from './ProjectBottleneckCard'
 import { RevealedKeyCard } from '../RevealedKeyCard'
 import { SdkInstallCard } from '../SdkInstallCard'
+import { clientSnippetKey } from '../../lib/projectKeys'
 import { AssistantConfigCard } from '../AssistantConfigCard'
 import { IdentitySecretCard } from '../IdentitySecretCard'
 import { SdkHealthSummary } from '../SdkHealthSummary'
@@ -582,8 +583,16 @@ export function ProjectsListPanel({
                   inches above. Once the user dismisses the reveal
                   (or reloads), `revealed` becomes undefined and the
                   card cleanly falls back to the placeholder — which
-                  is what we want, since we don't persist plaintext. */}
-              <SdkInstallCard projectId={project.id} projectSlug={project.slug} apiKey={revealed?.key} compact embedded />
+                  is what we want, since we don't persist plaintext.
+                  Only a report:write key: an MCP key revealed above must
+                  never land in client code (clientSnippetKey). */}
+              <SdkInstallCard
+                projectId={project.id}
+                projectSlug={project.slug}
+                apiKey={clientSnippetKey(revealed?.key, revealed?.scopes)}
+                compact
+                embedded
+              />
               <div className="mt-4 border-t border-edge-subtle pt-4">
                 <AssistantConfigCard projectId={project.id} />
               </div>

@@ -15,10 +15,11 @@ export const MUSHI_CLI_VERSION: string =
   typeof __MUSHI_CLI_VERSION__ === 'string' ? __MUSHI_CLI_VERSION__ : '0.0.0-dev'
 
 /**
- * Pinned npm spec for the MCP server written into persistent IDE configs
- * (mcp.json, Zed settings). Pinning avoids the supply-chain and cold-start
- * costs of `@latest` on every editor launch; `mushi upgrade` / re-running
- * setup refreshes the pin. Synced to packages/mcp/package.json by
+ * npm spec for the MCP server written into persistent IDE configs (mcp.json,
+ * Zed settings): a caret range on the current minor (`^0.33` = 0.33.x), so
+ * patch fixes arrive without a config edit. Never `@latest` (supply-chain and
+ * cold-start costs on every editor launch); `mushi upgrade` / re-running
+ * setup moves the range to a new minor. Synced to packages/mcp/package.json by
  * `scripts/sync-mcp-pin.mjs` — never hand-edit the version.
  */
-export const MUSHI_MCP_PIN_SPEC = '@mushi-mushi/mcp@0.33.1'
+export const MUSHI_MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.33'

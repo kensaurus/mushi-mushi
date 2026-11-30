@@ -96,9 +96,9 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
     bullets: ['Pre-mapped to AICPA TSC.', 'Auditor-ready evidence export.', 'Vendor sub-processor list.'],
   },
   self_hosted: {
-    title: 'Self-hosted deployment',
-    tagline: 'Run Mushi Mushi inside your VPC.',
-    bullets: ['Helm chart + Terraform module.', 'Air-gapped install supported.', 'Annual contract.'],
+    title: 'Managed in your cloud account',
+    tagline: 'We run and support Mushi Mushi inside your own cloud account.',
+    bullets: ['We install, update and watch it for you.', 'Self-hosting it yourself stays free on any plan.', 'Annual contract.'],
   },
   teams: {
     title: 'Teams and shared projects',
