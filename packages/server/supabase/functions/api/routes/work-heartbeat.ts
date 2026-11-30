@@ -23,7 +23,7 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { WORK_LEASE_MS } from '../../_shared/work-claims.ts'
 import { lanesToWake } from './work-fresh-eyes-wake.ts'
 import { hostGuardsFrom, laneConfigFromRow, laneWriteNeeded, parseHeartbeat, type LaneConfig } from '../../_shared/work-lanes.ts'
-import { callerCanAccessProject } from '../shared.ts'
+import { callerCanAccessProjects } from '../shared.ts'
 import { mergeCursorLoginReport, parseStoredCursorLogin, pendingCursorLogin, type CursorLoginReport } from '../../_shared/cursor-login.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -97,12 +97,22 @@ export interface LaneRow {
 export const HOST_COLUMNS = 'id, owner_user_id, api_key_id, host_id, hostname, platform, mushi_version, last_heartbeat_at, status, guards, revoked_at, takes'
 export const LANE_COLUMNS = 'id, host_id, project_id, name, model, mode, concurrency, paused, stop_at, drain, prune_own, review_model, min_severity, repo, status, last_seen_at'
 
+/**
+ * The host row the heartbeat reads back from its own update, with the console's
+ * requests for this machine (re-check, Cursor account and sign-in). Those used
+ * to be two more work_hosts reads per beat (~1.3k a day, 2026-11-30); the
+ * columns exist since the 2026-10-28 migrations.
+ */
+const BEAT_HOST_COLUMNS = `${HOST_COLUMNS}, recheck_requested_at, cursor_account, cursor_login`
+type BeatHostRow = HostRow & { recheck_requested_at?: string | null; cursor_account?: string | null; cursor_login?: unknown }
+
 /** What the heartbeat needs; WorkRouteDeps (work.ts) is a superset. */
 export interface WorkerHeartbeatDeps {
   getServiceClient: () => Db
   /** A worker:run key (JWTs fall through and are refused in workerOnly). */
   workerAuth: MiddlewareHandler
-  access: (c: Ctx, db: Db, userId: string, projectId: string) => Promise<{ allowed: boolean; role: Role }>
+  /** Access to each app the beat names, in one read (callerCanAccessProjects). */
+  accessMany: (c: Ctx, db: Db, userId: string, projectIds: string[]) => Promise<Map<string, { allowed: boolean; role: Role }>>
   claimRateLimit: (db: Db, key: string, limit: number, windowSec: number) => Promise<{ allowed: boolean; retryAfterSec?: number }>
   now: () => Date
 }
@@ -110,7 +120,7 @@ export interface WorkerHeartbeatDeps {
 export const defaultWorkerHeartbeatDeps: WorkerHeartbeatDeps = {
   getServiceClient,
   workerAuth: adminOrApiKey({ scope: 'worker:run' }) as MiddlewareHandler,
-  access: (c, db, userId, projectId) => callerCanAccessProject(c, db, userId, projectId),
+  accessMany: (c, db, userId, projectIds) => callerCanAccessProjects(c, db, userId, projectIds),
   claimRateLimit: (db, key, limit, windowSec) => claimTenantRateLimit(db, key, limit, windowSec),
   now: () => new Date(),
 }
@@ -151,7 +161,7 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     last_heartbeat_at: now.toISOString(),
     updated_at: now.toISOString(),
   }
-  let host: HostRow
+  let host: BeatHostRow
   // A known, unrevoked host's on-time beat: one guarded update stores it and
   // proves it is the only beat in the gap, so it needs neither the host read
   // nor a counter claim (2026-11-29: the read was ~110 GETs an hour). A
@@ -164,15 +174,15 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     .eq('host_id', hb.host.hostId)
     .is('revoked_at', null)
     .lt('last_heartbeat_at', gapStart)
-    .select(HOST_COLUMNS)
+    .select(BEAT_HOST_COLUMNS)
     .maybeSingle()
   if (wonErr) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
-  const won = (wonRow as HostRow | null) ?? null
+  const won = (wonRow as BeatHostRow | null) ?? null
 
   if (won) {
     host = won
   } else {
-    const { data: existing, error: readErr } = await db.from('work_hosts').select(HOST_COLUMNS).eq('api_key_id', keyId).eq('host_id', hb.host.hostId).maybeSingle()
+    const { data: existing, error: readErr } = await db.from('work_hosts').select(BEAT_HOST_COLUMNS).eq('api_key_id', keyId).eq('host_id', hb.host.hostId).maybeSingle()
     if (readErr) return err(c, 'DB_ERROR', 'Could not read this worker.', 500)
     if ((existing as HostRow | null)?.revoked_at) {
       return err(c, 'HOST_REVOKED', 'This worker was revoked in the console. Stop, and set it up again with `mushi worker install`.', 403)
@@ -180,13 +190,13 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     const limited = await claimRate()
     if (limited) return limited
     if (existing) {
-      const { data, error } = await db.from('work_hosts').update(hostFields).eq('id', (existing as HostRow).id).select(HOST_COLUMNS).single()
+      const { data, error } = await db.from('work_hosts').update(hostFields).eq('id', (existing as HostRow).id).select(BEAT_HOST_COLUMNS).single()
       if (error || !data) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
-      host = data as HostRow
+      host = data as BeatHostRow
     } else {
-      const { data, error } = await db.from('work_hosts').insert({ ...hostFields, api_key_id: keyId, host_id: hb.host.hostId }).select(HOST_COLUMNS).single()
+      const { data, error } = await db.from('work_hosts').insert({ ...hostFields, api_key_id: keyId, host_id: hb.host.hostId }).select(BEAT_HOST_COLUMNS).single()
       if (error || !data) return err(c, 'DB_ERROR', 'This worker could not be registered.', 500)
-      host = data as HostRow
+      host = data as BeatHostRow
     }
   }
 
@@ -195,12 +205,11 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   const known = new Map(((laneRows ?? []) as LaneRow[]).map((l) => [l.name, l]))
   const lanes: Array<{ id: string; name: string; projectId: string; config: LaneConfig }> = []
   const refused: Array<{ name: string; reason: string }> = []
-  // One access check per app, not per lane: a machine runs many lanes on a
-  // few apps, and each check is several membership reads.
-  const accessByProject = new Map<string, ReturnType<typeof deps.access>>()
+  // Every app the beat names, checked in one read (not one per app, and not
+  // one per lane: a machine runs many lanes on a few apps).
+  const accessByProject = await deps.accessMany(c, db, userId, [...new Set(hb.lanes.map((l) => l.projectId))])
   for (const l of hb.lanes) {
-    if (!accessByProject.has(l.projectId)) accessByProject.set(l.projectId, deps.access(c, db, userId, l.projectId))
-    const access = await accessByProject.get(l.projectId)!
+    const access = accessByProject.get(l.projectId) ?? { allowed: false, role: null }
     if (!access.allowed || access.role === 'viewer') {
       refused.push({ name: l.name, reason: access.allowed ? 'A viewer cannot run fixes for this app.' : 'This key cannot reach that app.' })
       continue
@@ -253,12 +262,11 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   const lost = hb.claims.filter((id) => !renewed.includes(id))
   // Lanes whose app has a first-time user test waiting ask for work now
   // instead of after their idle wait. Lane ids only: never a command.
-  // The three reads are independent (ux_runs; two separate work_hosts
-  // columns), so they run together: one round trip of latency, not three.
-  const [wake, recheckAccount, account] = await Promise.all([
+  // The re-check and the Cursor account come from the host row read above.
+  const recheckAccount = recheckAsked(host.recheck_requested_at ?? null, hb.status, now)
+  const [wake, account] = await Promise.all([
     lanesToWake(db, lanes, hb.host.takes.includes('fresh_eyes'), now),
-    recheckAsked(db, host.id, hb.status, now),
-    syncCursorLogin(db, host.id, hb.cursorLogin, now),
+    syncCursorLogin(db, host, hb.cursorLogin, now),
   ])
   return c.json({
     ok: true,
@@ -270,20 +278,17 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
 /**
  * The Cursor account the console set for this machine, and the sign-in it
  * asked for (ADR 0048 amendment 2026-10-28): stores what the machine reports
- * about that sign-in, then answers with the open request, if any. Read on its
- * own: before migration 20261028150000_worker_cursor_account the columns are
- * missing, and that must never fail a heartbeat.
+ * about that sign-in, then answers with the open request, if any. The columns
+ * come with the host row (BEAT_HOST_COLUMNS, migration
+ * 20261028150000_worker_cursor_account).
  */
-async function syncCursorLogin(db: Db, hostId: string, report: CursorLoginReport | null, now: Date): Promise<{ cursorAccount: string | null; cursorLogin: { requestId: string } | null }> {
-  const { data, error } = await db.from('work_hosts').select('cursor_account, cursor_login').eq('id', hostId).maybeSingle()
-  if (error || !data) return { cursorAccount: null, cursorLogin: null }
-  const row = data as { cursor_account: string | null; cursor_login: unknown }
-  const stored = parseStoredCursorLogin(row.cursor_login)
+async function syncCursorLogin(db: Db, host: BeatHostRow, report: CursorLoginReport | null, now: Date): Promise<{ cursorAccount: string | null; cursorLogin: { requestId: string } | null }> {
+  const stored = parseStoredCursorLogin(host.cursor_login)
   const merged = mergeCursorLoginReport(stored, report, now)
   if (merged && JSON.stringify(merged) !== JSON.stringify(stored)) {
-    await db.from('work_hosts').update({ cursor_login: merged }).eq('id', hostId)
+    await db.from('work_hosts').update({ cursor_login: merged }).eq('id', host.id)
   }
-  return { cursorAccount: row.cursor_account ?? null, cursorLogin: pendingCursorLogin(merged, now) }
+  return { cursorAccount: host.cursor_account ?? null, cursorLogin: pendingCursorLogin(merged, now) }
 }
 
 /** How long a "Re-check the account" request stays open for a machine that has not run the check yet. */
@@ -291,13 +296,10 @@ const RECHECK_OPEN_MS = 30 * 60_000
 
 /**
  * True when someone asked for a new Cursor account check (POST
- * /v1/admin/work/hosts/:id/recheck) after the machine's last one. Read on its
- * own: before migration 20261028120000_worker_recheck the column is missing,
- * and that must never fail a heartbeat.
+ * /v1/admin/work/hosts/:id/recheck) after the machine's last one. `at` is the
+ * host row's recheck_requested_at (migration 20261028120000_worker_recheck).
  */
-async function recheckAsked(db: Db, hostId: string, status: Record<string, unknown>, now: Date): Promise<boolean> {
-  const { data, error } = await db.from('work_hosts').select('recheck_requested_at').eq('id', hostId).maybeSingle()
-  const at = error ? null : ((data as { recheck_requested_at?: string | null } | null)?.recheck_requested_at ?? null)
+function recheckAsked(at: string | null, status: Record<string, unknown>, now: Date): boolean {
   const asked = at ? Date.parse(at) : NaN
   if (!Number.isFinite(asked) || now.getTime() - asked > RECHECK_OPEN_MS) return false
   const age = (status.checks as { cursor?: { ageSec?: number } } | undefined)?.cursor?.ageSec

@@ -13,7 +13,10 @@
  *     and an account key's project limit is checked on every call;
  *   - a resolved GitHub token and a project's repo rows are reused for 60 s;
  *     "no token" is not kept;
- *   - the Sentry callers read only the Sentry token from Vault.
+ *   - the Sentry callers read only the Sentry token from Vault;
+ *   - (2026-11-30) the org-member activity touch is sent once per org and
+ *     user per 5 min per worker, and again after a failed one; the worker
+ *     heartbeat's access check reads every app in one call.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
@@ -25,6 +28,8 @@ const state = vi.hoisted(() => ({
   keyReply: { data: null as unknown, error: null as unknown },
   heartbeatRows: [] as unknown[],
   observations: [] as unknown[],
+  rpcs: [] as string[],
+  touchError: null as unknown,
 }))
 
 /** A query builder that records what it was asked and answers from `state`. */
@@ -52,7 +57,13 @@ function chain(table: string) {
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => ({
     from: (t: string) => chain(t),
-    rpc: () => ({ abortSignal: () => Promise.resolve({ data: null, error: null }) }),
+    rpc: (fn: string) => {
+      state.rpcs.push(fn)
+      const reply = Promise.resolve({ data: null, error: fn === 'touch_org_member_activity' ? state.touchError : null })
+      return { abortSignal: () => reply, then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => reply.then(ok, bad) }
+    },
+    // jwtAuth verifies a console token locally (getClaims).
+    auth: { getClaims: async () => ({ data: { claims: { sub: '7000000c-0000-4000-8000-000000000000', role: 'authenticated' } }, error: null }) },
   }),
 }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
@@ -99,6 +110,8 @@ const KEY_ROW = {
 beforeEach(() => {
   state.calls = []
   state.observations = []
+  state.rpcs = []
+  state.touchError = null
   state.heartbeatRows = [{ id: 'key-1', owner_user_id: 'owner-1', last_seen_at: null }]
   state.keyReply = { data: { ...KEY_ROW }, error: null }
 })
@@ -237,6 +250,96 @@ describe('project access cache', () => {
       shared.userCanAccessProject(db as never, 'u1', P),
     )
     expect(limited).toEqual({ allowed: false, role: null })
+  })
+})
+
+describe('org member activity touch', () => {
+  const ORG_B = '5000000d-0000-4000-8000-000000000000'
+  const consoleCtx = (org: string) => sdkCtx({ Authorization: 'Bearer console-token', 'X-Mushi-Org-Id': org }, '/v1/admin/x')
+  const touches = () => state.rpcs.filter((f) => f === 'touch_org_member_activity').length
+
+  it('sends one touch per org and user per 5 minutes per worker', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const next = vi.fn(async () => {})
+    for (let i = 0; i < 3; i++) await auth.jwtAuth(consoleCtx(ORG) as never, next)
+    expect(next).toHaveBeenCalledTimes(3)
+    expect(touches()).toBe(1)
+    await auth.jwtAuth(consoleCtx(ORG_B) as never, next)
+    expect(touches()).toBe(2)
+    vi.setSystemTime(Date.now() + 5 * 60_000 - 1_000)
+    await auth.jwtAuth(consoleCtx(ORG) as never, next)
+    expect(touches()).toBe(2)
+    vi.setSystemTime(Date.now() + 1_001)
+    await auth.jwtAuth(consoleCtx(ORG) as never, next)
+    expect(touches()).toBe(3)
+  })
+
+  it('sends the next touch at once after a failed one', async () => {
+    const next = vi.fn(async () => {})
+    state.touchError = { code: 'XX000', message: 'boom' }
+    await auth.jwtAuth(consoleCtx(ORG) as never, next)
+    await flush()
+    state.touchError = null
+    await auth.jwtAuth(consoleCtx(ORG) as never, next)
+    await flush()
+    await auth.jwtAuth(consoleCtx(ORG) as never, next)
+    expect(touches()).toBe(2)
+    expect(next).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('project access for several apps (worker heartbeat)', () => {
+  const P2 = '1000000d-0000-4000-8000-000000000000'
+  const P3 = '1000000e-0000-4000-8000-000000000000'
+  const reqCtx = (vars: Record<string, unknown> = {}) => ({ get: (k: string) => vars[k] })
+  function accessDb(opts: { missing?: boolean } = {}): FakeDb {
+    return makeFakeDb(
+      {
+        projects: [
+          { id: P, owner_id: 'someone-else', organization_id: ORG },
+          { id: P2, owner_id: 'u1', organization_id: null },
+          { id: P3, owner_id: 'someone-else', organization_id: null },
+        ],
+        organization_members: [{ organization_id: ORG, user_id: 'u1', role: 'viewer' }],
+        project_members: [],
+      },
+      opts.missing ? { rpcError: (fn) => (fn === 'project_access_roles' ? { code: 'PGRST202', message: 'not found' } : null) } : {},
+    )
+  }
+  const want = new Map([
+    [P, { allowed: true, role: 'viewer' }],
+    [P2, { allowed: true, role: 'owner' }],
+    [P3, { allowed: false, role: null }],
+  ])
+
+  it('answers every app in one call, as the per-app check would, and reuses allowed answers', async () => {
+    const db = accessDb()
+    const from = vi.spyOn(db, 'from')
+    const got = await shared.callerCanAccessProjects(reqCtx() as never, db as never, 'u1', [P, P2, P3, P])
+    expect(got).toEqual(want)
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(['project_access_roles'])
+    expect(from).not.toHaveBeenCalled()
+    for (const id of [P, P2, P3]) expect(await shared.userCanAccessProject(db as never, 'u1', id)).toEqual(want.get(id))
+    // P and P2 came from the cache; only the refused P3 was read again.
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(['project_access_roles', 'project_access_role'])
+  })
+
+  it('falls back to one check per app while the function is missing', async () => {
+    const db = accessDb({ missing: true })
+    expect(await shared.callerCanAccessProjects(reqCtx() as never, db as never, 'u1', [P, P2, P3])).toEqual(want)
+    expect(db.rpcCalls.map((c) => c.fn).sort()).toEqual(['project_access_role', 'project_access_role', 'project_access_role', 'project_access_roles'])
+  })
+
+  it("applies a bound key and an account key's project limit before reading", async () => {
+    const db = accessDb()
+    const bound = await shared.callerCanAccessProjects(reqCtx({ authMethod: 'apiKey', projectId: P2 }) as never, db as never, 'u1', [P, P2])
+    expect(bound.get(P)).toEqual({ allowed: false, role: null })
+    expect(bound.get(P2)).toEqual({ allowed: true, role: 'owner' })
+    const limited = await keyScope.runWithKeyProjectScope('u1', [P], () =>
+      shared.callerCanAccessProjects(reqCtx() as never, db as never, 'u1', [P, P2]),
+    )
+    expect(limited.get(P2)).toEqual({ allowed: false, role: null })
+    expect(limited.get(P)).toEqual({ allowed: true, role: 'viewer' })
   })
 })
 

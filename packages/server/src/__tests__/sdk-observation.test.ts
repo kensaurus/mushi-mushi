@@ -9,8 +9,12 @@ import {
   isValidSdkObservation,
   shouldReplaceObservation,
   resolveProjectSdkIdentity,
+  fetchLatestReportsBatch,
+  fetchLatestReportTimestamps,
+  fetchLatestStampedSdkReports,
   SDK_SEED_VERSION,
 } from '../../supabase/functions/_shared/sdk-observation.ts'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 describe('isValidSdkObservation', () => {
   it('rejects missing fields and QA seed sentinel', () => {
@@ -102,5 +106,59 @@ describe('resolveProjectSdkIdentity', () => {
     expect(resolved.sdk_package).toBeNull()
     expect(resolved.sdk_version).toBeNull()
     expect(resolved.sdk_observation_source).toBeNull()
+  })
+})
+
+// GET /v1/admin/projects read these with two queries per project (~28 report
+// reads a call, 2026-11-29/30); project_latest_reports answers them in one.
+describe('fetchLatestReportsBatch', () => {
+  const A = '1000000a-0000-4000-8000-000000000000'
+  const B = '1000000b-0000-4000-8000-000000000000'
+  const C = '1000000c-0000-4000-8000-000000000000'
+  const seed = () => ({
+    reports: [
+      { id: 'r1', project_id: A, created_at: '2026-11-01T00:00:00.000+00:00', sdk_package: '@mushi-mushi/web', sdk_version: '1.40.0' },
+      { id: 'r2', project_id: A, created_at: '2026-11-03T00:00:00.000+00:00', sdk_package: null, sdk_version: null },
+      { id: 'r3', project_id: A, created_at: '2026-11-02T00:00:00.000+00:00', sdk_package: '@mushi-mushi/web', sdk_version: SDK_SEED_VERSION },
+      { id: 'r4', project_id: B, created_at: '2026-11-05T00:00:00.000+00:00', sdk_package: '@mushi-mushi/react', sdk_version: '1.2.0' },
+    ],
+  })
+  const ids = [A, B, C]
+
+  it('answers in one call with exactly what the two per-project reads answer', async () => {
+    const db = makeFakeDb(seed())
+    const old = {
+      latest: await fetchLatestReportTimestamps(db as never, ids),
+      stamped: await fetchLatestStampedSdkReports(db as never, ids),
+    }
+    const fresh = makeFakeDb(seed())
+    const reads: string[] = []
+    const from = fresh.from.bind(fresh)
+    fresh.from = ((t: string) => (reads.push(t), from(t))) as typeof fresh.from
+    const got = await fetchLatestReportsBatch(fresh as never, ids)
+    expect(got).toEqual(old)
+    expect(got.latest).toEqual([
+      { project_id: A, created_at: '2026-11-03T00:00:00.000+00:00' },
+      { project_id: B, created_at: '2026-11-05T00:00:00.000+00:00' },
+      { project_id: C, created_at: null },
+    ])
+    expect(got.stamped[0]).toEqual({ project_id: A, created_at: '2026-11-01T00:00:00.000+00:00', sdk_package: '@mushi-mushi/web', sdk_version: '1.40.0' })
+    expect(fresh.rpcCalls).toEqual([{ fn: 'project_latest_reports', args: { p_project_ids: ids, p_seed_version: SDK_SEED_VERSION } }])
+    expect(reads).toEqual([])
+  })
+
+  it('falls back to the per-project reads while the function is missing, with the same answer', async () => {
+    const db = makeFakeDb(seed(), { rpcError: (fn) => (fn === 'project_latest_reports' ? { code: 'PGRST202', message: 'not found' } : null) })
+    const want = {
+      latest: await fetchLatestReportTimestamps(makeFakeDb(seed()) as never, ids),
+      stamped: await fetchLatestStampedSdkReports(makeFakeDb(seed()) as never, ids),
+    }
+    expect(await fetchLatestReportsBatch(db as never, ids)).toEqual(want)
+  })
+
+  it('reads nothing for no projects', async () => {
+    const db = makeFakeDb(seed())
+    expect(await fetchLatestReportsBatch(db as never, [])).toEqual({ latest: [], stamped: [] })
+    expect(db.rpcCalls).toEqual([])
   })
 })

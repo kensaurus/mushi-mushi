@@ -300,6 +300,12 @@ describe('laneWriteNeeded (2026-10-31: every heartbeat rewrote ~20 lanes)', () =
   it('skips an idle lane whose state is unchanged and whose row is fresh, even as stateSec ticks', () => {
     expect(laneWriteNeeded({ status: idle, repo: 'a/b', last_seen_at: at(60_000) }, { status: { ...idle, stateSec: 180 }, repo: 'a/b' }, NOW)).toBe(false)
   })
+  // 2026-11-30: the 5-min floor alone was the ~225 PATCHes an hour left (19 lanes x 12).
+  it('leaves an unchanged idle lane unwritten for 15 minutes of beats, then refreshes it', () => {
+    expect(IDLE_LANE_REFRESH_MS).toBe(15 * 60_000)
+    expect(laneWriteNeeded({ status: idle, repo: 'a/b', last_seen_at: at(10 * 60_000) }, { status: { ...idle, stateSec: 720 }, repo: 'a/b' }, NOW)).toBe(false)
+    expect(laneWriteNeeded({ status: idle, repo: 'a/b', last_seen_at: at(15 * 60_000) }, { status: idle, repo: 'a/b' }, NOW)).toBe(true)
+  })
   it('writes when the state, a counter, the last line or the repo changed, or the row is stale', () => {
     const prev = { status: idle, repo: 'a/b', last_seen_at: at(60_000) }
     expect(laneWriteNeeded(prev, { status: { ...idle, state: 'backoff' }, repo: 'a/b' }, NOW)).toBe(true)
@@ -333,7 +339,7 @@ describe('laneWriteNeeded (2026-10-31: every heartbeat rewrote ~20 lanes)', () =
     expect(laneWriteNeeded({ status: working, repo: 'a/b', last_seen_at: fresh }, { status: { ...working, agentMin: 76, stateSec: 300 }, repo: 'a/b' }, NOW)).toBe(false)
     expect(laneWriteNeeded({ status: waiting, repo: 'a/b', last_seen_at: fresh }, { status: { ...waiting, idle: 5 }, repo: 'a/b' }, NOW)).toBe(false)
   })
-  it('refreshes moved counters on the 3-min floor, unmoved ones on the 5-min floor, and any real change at once', () => {
+  it('refreshes moved counters on the 3-min floor, unmoved ones on the 15-min floor, and any real change at once', () => {
     const working = { ...idle, state: 'working', agentMin: 73, idle: 0 }
     const moved = { status: { ...working, agentMin: 76 }, repo: 'a/b' }
     expect(laneWriteNeeded({ status: working, repo: 'a/b', last_seen_at: at(INFLIGHT_LANE_REFRESH_MS) }, moved, NOW)).toBe(true)

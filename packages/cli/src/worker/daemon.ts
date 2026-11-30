@@ -252,6 +252,15 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     counters: { runs: 0, prs: 0, pushes: 0, timeouts: 0, errors: 0, idle: 0, agentMs: 0 },
     last: '',
   }))
+  /**
+   * Per app: no lane of this machine lists its follow-ups again before this
+   * time, after one lane's list came back empty. Each lane listed on its own
+   * before, so two lanes on one app (a fix lane and a followups lane) read the
+   * same empty list twice every IDLE_MS: 48 lists an hour for 12 lanes on 7
+   * apps (2026-11-30), each one two edge invocations. A list with work in it
+   * is not shared: the lane that got it starts the round as before.
+   */
+  const followupsEmptyUntil = new Map<string, number>()
   let guards: HostGuards | null = null
   let hostState = 'starting'
   let hostSeenState = ''
@@ -573,11 +582,13 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     // Follow-ups first, as lane-v4 did: they finish PRs already open. Conflict
     // and audit lanes open no PRs of their own, so they take none.
     const takesFollowups = c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill'
-    if (takesFollowups && now >= lane.nextFollowupAt && !lane.followup && agents() < g.max_agents) {
+    const appFollowupsAt = followupsEmptyUntil.get(lane.local.projectId) ?? 0
+    if (takesFollowups && now >= lane.nextFollowupAt && now >= appFollowupsAt && !lane.followup && agents() < g.max_agents) {
       const listed = await deps.call<{ fixes: LocalFollowupCandidate[] }>(`/v1/admin/projects/${lane.local.projectId}/local-followups`)
       if (listed.ok && listed.data.fixes.length > 0) startFollowup(lane, listed.data.fixes[0]!)
       else {
         lane.nextFollowupAt = now + (listed.ok ? IDLE_MS : BACKOFF_MS)
+        if (listed.ok) followupsEmptyUntil.set(lane.local.projectId, lane.nextFollowupAt)
         if (!listed.ok) say(lane, `follow-ups not read: ${listed.error.code} ${listed.error.message}`)
       }
     }

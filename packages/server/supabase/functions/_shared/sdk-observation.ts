@@ -124,6 +124,47 @@ export async function fetchLatestReportTimestamps(
   )
 }
 
+/**
+ * {@link fetchLatestReportTimestamps} and {@link fetchLatestStampedSdkReports}
+ * in one call (`project_latest_reports`, migration 20261130120000), with the
+ * same rows in the same order: one LATERAL ... LIMIT 1 per project instead of
+ * two queries per project (~28 report reads per GET /v1/admin/projects,
+ * 2026-11-29/30). Any RPC error, including the function not being applied
+ * yet, falls back to the per-project queries, so the answer never changes.
+ */
+export async function fetchLatestReportsBatch(
+  db: ReturnType<typeof getServiceClient>,
+  projectIds: string[],
+): Promise<{ latest: Array<{ project_id: string; created_at: string | null }>; stamped: StampedSdkReportRow[] }> {
+  if (projectIds.length === 0) return { latest: [], stamped: [] }
+  const { data, error } = await db.rpc('project_latest_reports', {
+    p_project_ids: projectIds,
+    p_seed_version: SDK_SEED_VERSION,
+  })
+  if (error || !Array.isArray(data)) {
+    if (error) log.warn('project_latest_reports failed; per-project reads', { code: error.code, errMsg: error.message })
+    const [latest, stamped] = await Promise.all([
+      fetchLatestReportTimestamps(db, projectIds),
+      fetchLatestStampedSdkReports(db, projectIds),
+    ])
+    return { latest, stamped }
+  }
+  type Row = { project_id: string; last_report_at: string | null; stamped_at: string | null; sdk_package: string | null; sdk_version: string | null }
+  const byId = new Map((data as Row[]).map((r) => [r.project_id, r]))
+  return {
+    latest: projectIds.map((pid) => ({ project_id: pid, created_at: byId.get(pid)?.last_report_at ?? null })),
+    stamped: projectIds.map((pid) => {
+      const r = byId.get(pid)
+      return {
+        project_id: pid,
+        created_at: r?.stamped_at ?? null,
+        sdk_package: r?.sdk_package ?? null,
+        sdk_version: r?.sdk_version ?? null,
+      }
+    }),
+  }
+}
+
 export async function fetchProjectSdkObservations(
   db: ReturnType<typeof getServiceClient>,
   projectIds: string[],

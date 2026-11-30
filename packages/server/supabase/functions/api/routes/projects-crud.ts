@@ -6,8 +6,7 @@ import { log } from '../../_shared/logger.ts';
 import { reportMessage } from '../../_shared/sentry.ts';
 import { compareSemver, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts';
 import {
-  fetchLatestReportTimestamps,
-  fetchLatestStampedSdkReports,
+  fetchLatestReportsBatch,
   fetchProjectSdkObservations,
   resolveProjectSdkIdentity,
 } from '../../_shared/sdk-observation.ts';
@@ -120,8 +119,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
 
     const projectIds = projects.map((p) => p.id);
 
-    // `latestReports` is one query per project so each project gets its true
-    // most-recent report. The previous single-query approach with a global
+    // `latestReports` takes each project's own newest report (one LATERAL
+    // LIMIT 1 per project in project_latest_reports, or one query per project
+    // as the fallback). The previous single-query approach with a global
     // `limit(projectIds.length * 2)` would silently report `last_report_at: null`
     // for any project whose newest report was older than the top N rows of a
     // sibling project — see UX audit: glot.it showed "last report never" despite
@@ -146,8 +146,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       projectCounts,
       allKeys,
       members,
-      latestReportTimestamps,
-      stampedSdkReports,
+      latestReports,
       sdkObservations,
       planBacklogs,
       checkPending,
@@ -182,8 +181,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           .in('project_id', projectIds)
           .order('created_at', { ascending: false }),
         db.from('project_members').select('project_id, user_id, role').in('project_id', projectIds),
-        fetchLatestReportTimestamps(db, projectIds),
-        fetchLatestStampedSdkReports(db, projectIds),
+        // The newest report and the newest SDK-stamped report per project, in
+        // one call (project_latest_reports) instead of two queries per project.
+        fetchLatestReportsBatch(db, projectIds),
         fetchProjectSdkObservations(db, projectIds),
         db
           .from('reports')
@@ -239,6 +239,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // failed. Same 30-day report window as the dashboard and /fixes.
         loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds),
       ]);
+
+    const { latest: latestReportTimestamps, stamped: stampedSdkReports } = latestReports;
 
     const settingsGithubByProject: Record<string, string | null> = {};
     for (const s of projectSettingsRows.data ?? []) {

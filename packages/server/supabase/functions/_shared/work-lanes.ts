@@ -431,8 +431,14 @@ export function inLocalCooldown(attempts: readonly AttemptLite[], now: Date): bo
  * often. Every heartbeat (once a minute) used to rewrite every lane of the
  * machine, about 20 of them: 1,240 PATCHes an hour on 2026-10-31, each one a
  * logged API request.
+ *
+ * 15 min since 2026-11-30 (was 5): with every real change written at once,
+ * the 5-min floor alone was the ~225 PATCHes an hour left (19 lanes x 12).
+ * Nothing reads an idle lane's `last_seen_at`: machine liveness is
+ * `work_hosts.last_heartbeat_at` (every beat), and the console uses the lane's
+ * row age only to age runs in flight, which keep INFLIGHT_LANE_REFRESH_MS.
  */
-export const IDLE_LANE_REFRESH_MS = 5 * 60_000
+export const IDLE_LANE_REFRESH_MS = 15 * 60_000
 
 /**
  * A lane with runs in flight is written when a run's stage, log, model or the
