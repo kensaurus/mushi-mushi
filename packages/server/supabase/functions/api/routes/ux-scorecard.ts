@@ -529,7 +529,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
       .order('started_at', { ascending: false })
       .limit(TREND_RUNS)
     if (error) return dbError(c, error)
-    const list = (runs ?? []) as Array<{ id: string; local_run_id: string; started_at: string; findings: unknown; [k: string]: unknown }>
+    const list = (runs ?? []) as Array<{ id: string; local_run_id: string; status: string; started_at: string; findings: unknown; [k: string]: unknown }>
     const { data: settings } = await db.from('project_settings').select('ux_scorecard_viewport').eq('project_id', projectId).maybeSingle()
     const viewport = (settings as { ux_scorecard_viewport?: string } | null)?.ux_scorecard_viewport ?? UX_SCORECARD_DEFAULT_VIEWPORT
     // Screens each run actually saved (counts.pages is the number sent: a refused upload said "24 screens").
