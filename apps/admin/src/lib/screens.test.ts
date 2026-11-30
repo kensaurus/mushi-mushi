@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crc32, groupScreens, pageKeyOf, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, zipName, zipStore } from './screens'
+import { crc32, groupScreens, pageKeyOf, readBuild, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, zipName, zipStore } from './screens'
 
 /** A minimal PNG header (signature + IHDR) of the given size, padded with `fill`. */
 function png(width: number, height: number, fill = 0): Uint8Array {
@@ -96,6 +96,18 @@ describe('reading dropped screenshots', () => {
       file('c/pages/x /facts.json', JSON.stringify({ path: '/x' })),
     ])
     expect(out.screens.map((x) => x.key)).toEqual(['/x', '/x-2'])
+  })
+
+  it("reads the build a capture wrote (build.json), and drops what does not look right", async () => {
+    const out = await prepareScreens([
+      file('c/build.json', JSON.stringify({ appVersion: '1.117.0', buildNumber: 1117, otaId: 'ota.429', commitSha: 'nothex', envUrl: 'ftp://x' })),
+      file('c/pages/home/settled.png', png(390, 844)),
+    ])
+    expect(out.build).toMatchObject({ appVersion: '1.117.0', buildNumber: '1117', otaId: 'ota.429' })
+    expect(out.build.commitSha).toBeUndefined()
+    expect(out.build.envUrl).toBeUndefined()
+    expect(out.build.capturedAt).toMatch(/^\d{4}-/)
+    expect(readBuild({ appVersion: 'a\nb',osVersion: 'Android 15' })).toEqual({ osVersion: 'Android 15' })
   })
 
   it('fills facts from the picture, in points, within the server limits', () => {

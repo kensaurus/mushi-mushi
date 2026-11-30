@@ -40,8 +40,48 @@ export interface PreparedScreen {
   facts: ScreenFacts
 }
 
+/** Which build the screens show (the server's ux-provenance fields). */
+export interface ScreensBuild {
+  appVersion?: string
+  buildNumber?: string
+  otaId?: string
+  commitSha?: string
+  envUrl?: string
+  capturedAt?: string
+  osVersion?: string
+  deviceModel?: string
+}
+
+const BUILD_FIELDS = ['appVersion', 'buildNumber', 'otaId', 'commitSha', 'envUrl', 'capturedAt', 'osVersion', 'deviceModel'] as const
+
+/**
+ * Pure: the build fields a capture wrote (a `build.json` beside the pages, or
+ * the same names in a facts.json), kept only when they look right. Anything
+ * else is dropped, never sent.
+ */
+/** @internal Exported for tests only. */
+export function readBuild(raw: unknown): ScreensBuild {
+  const out: ScreensBuild = {}
+  if (!raw || typeof raw !== 'object') return out
+  const r = raw as Record<string, unknown>
+  for (const k of BUILD_FIELDS) {
+    const v = r[k]
+    const t = typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'string' ? v.trim() : ''
+    if (!t || /[\u0000-\u001f]/.test(t)) continue
+    if (k === 'commitSha' && !/^[0-9a-f]{7,40}$/i.test(t)) continue
+    if (k === 'envUrl' && !/^https?:\/\//i.test(t)) continue
+    if (k === 'capturedAt' && Number.isNaN(Date.parse(t))) continue
+    const max = k === 'envUrl' ? 500 : k === 'deviceModel' ? 120 : k === 'otaId' ? 80 : k === 'osVersion' ? 60 : 40
+    if (t.length > max) continue
+    out[k] = k === 'capturedAt' ? new Date(t).toISOString() : k === 'commitSha' ? t.toLowerCase() : t
+  }
+  return out
+}
+
 export interface PreparedScreens {
   screens: PreparedScreen[]
+  /** What the capture says about its build (build.json, facts.json, the files' own times). */
+  build: ScreensBuild
   /** Same picture as another screen: kept once, never uploaded twice. */
   duplicates: Array<{ name: string; sameAs: string }>
   /** Not a PNG, or over the size cap. */
@@ -170,8 +210,17 @@ export async function prepareScreens(files: readonly File[], opts: { scale?: num
   const pngs = new Map<string, File>()
   const facts = new Map<string, File>()
   const rejected: PreparedScreens['rejected'] = []
+  let build: ScreensBuild = {}
   for (const f of files) {
     const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name
+    if (/(^|\/)build\.json$/i.test(rel)) {
+      try {
+        build = readBuild(JSON.parse(await f.text()))
+      } catch {
+        // A build.json that is not JSON says nothing.
+      }
+      continue
+    }
     const named = screenNameOf(rel)
     if (!named) continue
     if (named.part === 'facts') facts.set(named.screen, f)
@@ -208,10 +257,15 @@ export async function prepareScreens(files: readonly File[], opts: { scale?: num
         given = null
       }
     }
+    // A facts.json may carry the build too; build.json wins.
+    if (given) build = { ...readBuild(given), ...build }
     const f = screenFacts(screen, given, size, scale)
     named.push({ name: screen, screen: { key: f.key, file, facts: f } })
   }
-  return { screens: uniqueKeys(named), duplicates, rejected }
+  // When the screens were taken: the newest file's own time, unless the capture said.
+  const newest = Math.max(0, ...named.map((n) => n.screen.file.lastModified || 0))
+  if (!build.capturedAt && newest > 0) build = { ...build, capturedAt: new Date(newest).toISOString() }
+  return { screens: uniqueKeys(named), build, duplicates, rejected }
 }
 
 /**
@@ -382,6 +436,24 @@ export async function downloadScreensZip(
   return { saved: files.length, failed }
 }
 
+// ── A failed upload can be tried again with the same files ─────────────────
+
+/** The last upload this tab started, kept in memory (never stored) so "Try again" needs no new drop. */
+let lastAttempt: { projectId: string; prepared: PreparedScreens } | null = null
+
+export function rememberAttempt(projectId: string, prepared: PreparedScreens): void {
+  lastAttempt = { projectId, prepared }
+}
+
+/** The files of this app's last upload, while this tab still holds them. */
+export function lastAttemptFor(projectId: string): PreparedScreens | null {
+  return lastAttempt?.projectId === projectId ? lastAttempt.prepared : null
+}
+
+export function forgetAttempt(): void {
+  lastAttempt = null
+}
+
 // ── Upload: the ADR 0073 routes, with the console session ──────────────────
 
 type UploadStep = 'sending' | 'uploading' | 'reviewing' | 'grouping' | 'done'
@@ -400,7 +472,7 @@ export interface UploadProgress {
 export async function uploadScreens(
   projectId: string,
   screens: readonly PreparedScreen[],
-  opts: { platform: string; device?: string; app?: string; maxCostUsd?: number },
+  opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild },
   onProgress: (p: UploadProgress) => void,
 ): Promise<{ runId: string; reviewed: number; errors: string[] }> {
   const total = screens.length
@@ -415,6 +487,7 @@ export async function uploadScreens(
       source: 'other',
       ...(opts.app ? { app: opts.app } : {}),
       ...(opts.maxCostUsd ? { maxCostUsd: opts.maxCostUsd } : {}),
+      ...readBuild(opts.build),
       pages: screens.map((s) => ({ facts: s.facts, shots: ['settled'] })),
     }),
   })

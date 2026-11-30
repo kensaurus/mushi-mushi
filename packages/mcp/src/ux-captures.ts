@@ -151,3 +151,32 @@ export function readCapturePages(dir: string): CapturePage[] {
   if (out.length > UX_CAPTURE_MAX_PAGES) throw new Error(`${out.length} screens; one upload takes at most ${UX_CAPTURE_MAX_PAGES}.`);
   return out;
 }
+
+const BUILD_LIMITS = { appVersion: 40, buildNumber: 40, otaId: 80, commitSha: 40, envUrl: 500, capturedAt: 40, osVersion: 60, deviceModel: 120 } as const;
+
+/**
+ * Which build a capture folder shows: `<dir>/build.json`, which the capture
+ * templates write. Only one-line values within the server's limits go out (a
+ * stray value is left out, never sent to be refused); a commit must be hex.
+ */
+export function readCaptureBuild(dir: string): Record<string, string> {
+  const file = join(dir, 'build.json');
+  if (!existsSync(file)) return {};
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  } catch {
+    throw new Error(`${file} is not valid JSON.`);
+  }
+  const out: Record<string, string> = {};
+  for (const [k, max] of Object.entries(BUILD_LIMITS)) {
+    const v = raw?.[k];
+    const t = typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'string' ? v.trim() : '';
+    if (!t || t.length > max || [...t].some((ch) => ch.charCodeAt(0) < 32)) continue;
+    if (k === 'commitSha' && !/^[0-9a-f]{7,40}$/i.test(t)) continue;
+    if (k === 'envUrl' && !/^https?:/i.test(t)) continue;
+    if (k === 'capturedAt' && Number.isNaN(Date.parse(t))) continue;
+    out[k] = k === 'commitSha' ? t.toLowerCase() : t;
+  }
+  return out;
+}

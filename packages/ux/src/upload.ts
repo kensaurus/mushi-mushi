@@ -25,6 +25,7 @@ import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, screenPa
 import { fileScorecard, type ScorecardFileOutcome } from './scorecard.js'
 import { scorecardPageKey, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 import { consoleBaseUrl, type SyncConfig } from './sync.js'
+import { readBuild, type UploadBuild } from './build-info.js'
 
 /** A file's size and first 32 bytes, read through one descriptor so both describe the same file. */
 function sizeAndHead(file: string): { size: number; head: Uint8Array } {
@@ -145,6 +146,10 @@ export interface UploadOptions {
   file?: boolean
   /** With file: show what would be filed. */
   dryRun?: boolean
+  /** Which build the screens show; a field given here wins over `<dir>/build.json`. */
+  build?: UploadBuild
+  /** The CI's commit (GITHUB_SHA), used when neither the flags nor build.json name one. */
+  ciCommit?: string
   concurrency?: number
   onProgress?: (msg: string) => void
   fetchImpl?: typeof fetch
@@ -176,7 +181,8 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   const progress = opts.onProgress ?? (() => {})
   const doFetch = opts.fetchImpl ?? fetch
   const screens = readScreens(opts.dir, { scale: opts.scale })
-  progress(`${screens.length} screen(s) to upload (${opts.platform}${opts.device ? `, ${opts.device}` : ''})`)
+  const build = readBuild(opts.dir, opts.build, opts.ciCommit)
+  progress(`${screens.length} screen(s) to upload (${opts.platform}${opts.device ? `, ${opts.device}` : ''}${build.appVersion ? `, version ${build.appVersion}` : ', version not recorded'})`)
   const startedAt = new Date().toISOString()
   const created = await api(
     cfg,
@@ -190,6 +196,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         ...(opts.app ? { app: opts.app } : {}),
         ...(opts.viewport ? { viewport: opts.viewport } : {}),
         ...(opts.maxCostUsd !== undefined ? { maxCostUsd: opts.maxCostUsd } : {}),
+        ...build,
         pages: screens.map((s) => ({ facts: s.facts, shots: s.shots })),
       }),
     },

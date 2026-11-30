@@ -12,6 +12,7 @@
 import { z } from 'npm:zod@3'
 import { causeReportBody, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
+import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
 
 export const UX_SCORECARD_RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 export const UX_SCORECARD_REPORTER = 'ux-scorecard'
@@ -129,6 +130,8 @@ export const UxScorecardSnapshot = z.object({
   finished_at: z.string().datetime({ offset: true }).nullable().optional(),
   error: z.string().max(1000).nullable().optional(),
   pages: z.array(UxScorecardPage).max(UX_SCORECARD_MAX_PAGES),
+  /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
+  ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */
   causes: z.array(z.unknown()).max(5000).optional().transform((c) => (c === undefined ? undefined : parseCauses(c))),
 })
@@ -180,10 +183,22 @@ export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string
     counts: { pages: s.pages.length, scored: scored.length, failed: s.pages.filter((p) => p.error).length, mean: mean == null ? null : Math.round(mean * 10) / 10, causes: s.causes?.length ?? 0, prompt: UX_SCORECARD_PROMPT_VERSION },
     ...(s.causes ? { findings: s.causes } : {}),
     error: s.error ?? null,
+    ...provenanceColumns(s),
     started_at: s.started_at,
     finished_at: s.finished_at ?? null,
     updated_at: ctx.now.toISOString(),
   }
+}
+
+/**
+ * Pure: the check Screens opens by default: the newest run that saved
+ * screens. A refused or empty upload is never "the latest check" (live
+ * 2026-11-30: a failed run with 0 screens hid every earlier one). With no run
+ * that saved any, the newest run, so its error can be shown.
+ */
+export function defaultScorecardRun<T extends { id: string; status: string }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): T | null {
+  const withScreens = runs.find((r) => r.status !== 'failed' && (saved.get(r.id) ?? 0) > 0) ?? runs.find((r) => (saved.get(r.id) ?? 0) > 0)
+  return withScreens ?? runs[0] ?? null
 }
 
 /** Pure: the ux_surfaces row of one page. */

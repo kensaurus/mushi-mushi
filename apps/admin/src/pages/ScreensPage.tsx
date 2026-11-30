@@ -23,10 +23,12 @@ import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
+import { failedNewestRun, ScreensFailedCheck } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { downloadScreensZip } from '../lib/screens'
+import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
+import { runProvenance } from '../lib/screensProvenance'
 import { runMean, runPlatformLabel, scoreTone, type UxScorecardData } from '../lib/uxScorecard'
 
 type View = 'overview' | 'checks' | 'add'
@@ -111,23 +113,41 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     />
   )
 
+  // A failed or empty newest check: one line with its reason, one "Try again" (never the default check).
+  const failed = data ? failedNewestRun(data.runs) : null
+  const retryFiles = lastAttemptFor(projectId)
+  const failedLine = failed ? <ScreensFailedCheck run={failed} canRetryFiles={!!retryFiles} onRetry={() => set({ view: 'add', run: null, retry: retryFiles ? '1' : null })} /> : null
+  const newest = data?.runs[0] ?? null
+  const add = (
+    <ScreensAdd
+      key={params.get('retry') ?? 'new'}
+      projectId={projectId}
+      appName={appName}
+      initial={params.get('retry') === '1' ? retryFiles : null}
+      last={newest ? { appVersion: data?.runs.find((r) => r.app_version)?.app_version ?? null, platform: newest.platform ?? null, device: newest.device ?? null } : null}
+      onDone={(id) => { set({ run: id, view: null, retry: null }); q.reload() }}
+      onFailed={() => q.reload()}
+    />
+  )
+
   if (q.loading && !data) return <div className={PAGE_CONTENT_STACK}>{header}<Loading text="Loading screens…" /></div>
   if (q.error && !data) return <div className={PAGE_CONTENT_STACK}>{header}<PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /></div>
 
-  // First visit: nothing to show, so the only thing on the page is how to add screens.
-  if (!run || view === 'add') {
+  // First visit (or only checks that saved nothing): the only thing on the page is how to add screens.
+  if (!run || view === 'add' || (run.saved === 0 && !runId)) {
     return (
       <div className={PAGE_CONTENT_STACK}>
         {header}
         {run ? tabs : null}
+        {view === 'add' && params.get('retry') ? null : failedLine}
         <section className="flex flex-col gap-3">
-          {!run ? (
+          {!run || run.saved === 0 ? (
             <div>
               <h2 className="text-base font-semibold text-fg">See every screen of your app, and what to fix</h2>
               <p className="text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
             </div>
           ) : null}
-          <ScreensAdd projectId={projectId} appName={appName} onDone={(id) => { set({ run: id, view: null }); q.reload() }} />
+          {add}
           <CaptureHelp />
         </section>
       </div>
@@ -159,14 +179,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     <div className={PAGE_CONTENT_STACK}>
       {header}
       {tabs}
+      {failedLine}
       {view === 'checks' ? (
-        <PastChecks data={data!} current={run.local_run_id} onOpen={(id) => set({ run: id, view: null })} />
+        <PastChecks data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => set({ run: id, view: null })} />
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-fg-muted">
-              Check from {formatRelative(run.started_at)}
-              {runPlatformLabel(run) ? ` · ${runPlatformLabel(run)}` : ''}
+            <p className="text-xs text-fg-muted" data-testid="screens-check-line">
+              Check from {formatRelative(run.started_at)} · {runProvenance(run, appName)}
               {run.status !== 'done' ? ` · ${run.status}` : ''}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -213,7 +233,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   )
 }
 
-function PastChecks({ data, current, onOpen }: { data: ScreensData; current: string; onOpen: (id: string) => void }) {
+function PastChecks({ data, current, appName, onOpen }: { data: ScreensData; current: string; appName: string; onOpen: (id: string) => void }) {
   return (
     <ol className="flex flex-col gap-1.5" data-testid="screens-checks">
       {data.runs.map((r) => {
@@ -222,9 +242,10 @@ function PastChecks({ data, current, onOpen }: { data: ScreensData; current: str
           <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 ${r.local_run_id === current ? 'border-brand' : 'border-edge-subtle'} bg-surface`}>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium text-fg">{formatRelative(r.started_at)}{runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}</span>
-              <span className="block truncate text-2xs text-fg-muted">{r.detail ?? r.start_url ?? ''}</span>
+              <span className="block truncate text-2xs text-fg-muted">{runProvenance(r, appName)}</span>
             </span>
-            <span className="text-xs text-fg-secondary">{r.counts?.pages ?? 0} screens</span>
+            {/* What was saved, not what was sent: a refused upload of 24 saved 0. */}
+            <span className="text-xs text-fg-secondary">{r.saved ?? r.counts?.pages ?? 0} {(r.saved ?? r.counts?.pages ?? 0) === 1 ? 'screen' : 'screens'}</span>
             {mean != null ? <Badge tone={scoreTone(mean)}>{mean}/10</Badge> : <Badge tone="neutral">{r.status}</Badge>}
             <Btn variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)} disabled={r.local_run_id === current}>
               {r.local_run_id === current ? 'Open now' : 'Open'}

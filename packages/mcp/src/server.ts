@@ -41,7 +41,7 @@ import {
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
 import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
 import { installStdoutGuard } from './stdout-guard.js';
-import { readCapturePages } from './ux-captures.js';
+import { readCaptureBuild, readCapturePages } from './ux-captures.js';
 import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
 import { changedWidgetKeys, WIDGET_LAUNCHERS, WIDGET_POSITIONS, WIDGET_THEMES, widgetSettingsBody, widgetSettingsView } from './widget-settings.js';
 import { normalizeArgAliases, snakeAliasOf } from './arg-aliases.js';
@@ -4554,6 +4554,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         app: z.string().max(120).optional().describe('What to call the app'),
         viewport: z.string().optional().describe('WIDTHxHEIGHT, e.g. 390x844 (default: the first screen)'),
         maxCostUsd: z.number().min(0.05).max(20).optional().describe('The most the run may spend on server scoring'),
+        appVersion: z.string().max(40).optional().describe('The app version the screens show, e.g. "1.4.0" (with dir: default <dir>/build.json)'),
+        buildNumber: z.string().max(40).optional().describe('Its build number or Android versionCode'),
+        otaId: z.string().max(80).optional().describe('The over-the-air update the app ran, if any'),
+        commitSha: z.string().max(40).optional().describe('The commit the build came from (hex)'),
+        osVersion: z.string().max(60).optional().describe('e.g. "Android 15"'),
+        deviceModel: z.string().max(120).optional().describe('e.g. "Pixel 8"'),
         pages: z
           .array(z.object({ facts: z.record(z.string(), z.unknown()), shots: z.array(z.enum(['early', 'settled'])).min(1).max(2) }))
           .max(60)
@@ -4578,6 +4584,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           ...(args.app ? { app: args.app } : {}),
           ...(args.viewport ? { viewport: args.viewport } : {}),
           ...(args.maxCostUsd !== undefined ? { maxCostUsd: args.maxCostUsd } : {}),
+          // Which build the screens show: <dir>/build.json, then the arguments.
+          ...(args.dir ? readCaptureBuild(args.dir) : {}),
+          ...Object.fromEntries((['appVersion', 'buildNumber', 'otaId', 'commitSha', 'osVersion', 'deviceModel'] as const).flatMap((k) => (args[k] ? [[k, args[k]]] : []))),
           pages,
         }),
       });

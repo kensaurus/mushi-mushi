@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { pageKeyOf, pngDimensions, readCapturePages } from '../ux-captures.js'
+import { pageKeyOf, pngDimensions, readCaptureBuild, readCapturePages } from '../ux-captures.js'
 
 function png(width: number, height: number): Buffer {
   const b = Buffer.alloc(32)
@@ -46,6 +46,13 @@ describe('upload_ux_captures on stdio: reading a captures folder', () => {
     })
     expect(readCapturePages(dir).map((p) => p.facts.key)).toEqual(['/01-home', '/02-learn', '/about'])
     expect(pageKeyOf('/team?utm=1&view=sso#x')).toBe('/team?view=sso')
+  })
+
+  it("reads the build a capture wrote in build.json, leaving out what the server would refuse", () => {
+    const dir = folder({ home: { 'settled.png': png(390, 844) } })
+    writeFileSync(join(dir, 'build.json'), JSON.stringify({ appVersion: '1.117.0', buildNumber: 1117, commitSha: 'main', otaId: 'ota.429' }))
+    expect(readCaptureBuild(dir)).toEqual({ appVersion: '1.117.0', buildNumber: '1117', otaId: 'ota.429' })
+    expect(readCaptureBuild(folder({}))).toEqual({})
   })
 
   it('refuses what cannot be uploaded', () => {

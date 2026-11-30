@@ -515,7 +515,7 @@ program
       const uploaded = scorer.uploaded ?? (await uploadAllShots(cfg, runId, result.pages))
       // The run keeps its top causes, cross-page first; scorecard.json on this machine has them all.
       const causes = topCauses(result.causes)
-      const err = await syncScorecard(cfg, { runId, url: o.url, viewport, scoredBy: scorer.name, startedAt, finished: true, pages: result.pages, causes, uploaded })
+      const err = await syncScorecard(cfg, { runId, url: o.url, viewport, scoredBy: scorer.name, startedAt, finished: true, pages: result.pages, causes, uploaded, build: result.build })
       console.log(err ? `Console sync did not finish: ${err}` : `On the console: ${consoleBaseUrl()}/ux-runs?view=scorecard&run=${runId}`)
       if (!o.file) return
       const outcome = await fileScorecard(cfg, runId, { causes, dryRun: o.dryRun })
@@ -611,8 +611,12 @@ program
   .option('--no-score', 'Only upload; score later')
   .option('--file', 'File the top root causes as reports (one per cause, at most 5 a run)')
   .option('--dry-run', 'With --file: show what would be filed, file nothing')
+  .option('--app-version <v>', 'The app version the screens show, e.g. 1.4.0 (default: <dir>/build.json)')
+  .option('--build <n>', 'Its build number or Android versionCode (default: <dir>/build.json)')
+  .option('--ota <id>', 'The over-the-air update the app ran, if any (default: <dir>/build.json)')
+  .option('--commit <sha>', 'The commit the build came from (default: <dir>/build.json, else GITHUB_SHA)')
   .action(
-    async (dir: string, o: { platform: UploadPlatform; device?: string; source?: UploadSource; app?: string; about?: string; scale?: string; viewport?: string; maxCost?: string; score: boolean; file?: boolean; dryRun?: boolean }) => {
+    async (dir: string, o: { platform: UploadPlatform; device?: string; source?: UploadSource; app?: string; about?: string; scale?: string; viewport?: string; maxCost?: string; score: boolean; file?: boolean; dryRun?: boolean; appVersion?: string; build?: string; ota?: string; commit?: string }) => {
       const cfg = syncConfigFromEnv()
       for (const k of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT']) delete process.env[k]
       if (!cfg) throw new Error('upload needs MUSHI_API_KEY and MUSHI_PROJECT_ID (run mushi login, or `mushi ux upload`, which passes your login).')
@@ -635,6 +639,8 @@ program
         score: o.score,
         file: o.file,
         dryRun: o.dryRun,
+        build: { appVersion: o.appVersion, buildNumber: o.build, otaId: o.ota, commitSha: o.commit },
+        ciCommit: process.env.GITHUB_SHA,
         onProgress: (m) => process.stderr.write(`  ${m}\n`),
       })
       console.log(

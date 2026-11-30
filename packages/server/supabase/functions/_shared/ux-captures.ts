@@ -15,6 +15,7 @@
 
 import { z } from 'npm:zod@3'
 import { scorecardPageKey, UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
+import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
 import { parseViewport, scorecardShotPath, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardFacts, UX_SCORECARD_RUN_ID_RE } from './ux-scorecard-io.ts'
 
 export const UX_CAPTURE_PLATFORMS = ['web', 'ios', 'android', 'flutter', 'react_native', 'capacitor', 'other'] as const
@@ -46,6 +47,8 @@ export const UxCapturesBody = z
     viewport: z.string().optional(),
     /** The most this run may spend on server scoring (default: its pages' estimate). */
     maxCostUsd: z.number().min(0.05).max(20).optional(),
+    /** Which build the screens show: app version, build, OTA, commit, address, time, OS, model (ux-provenance.ts). */
+    ...UxProvenanceFields,
     pages: z
       .array(z.object({ facts: UxScorecardFacts, shots: z.array(Shot).min(1).max(2) }))
       .min(1)
@@ -108,6 +111,7 @@ export function capturesRunRow(b: UxCapturesBody, ctx: { projectId: string; loca
     device: b.device ?? null,
     capture_source: b.source ?? (b.platform === 'web' ? 'playwright' : 'other'),
     detail: capturesDetail(b, ctx.viewport),
+    ...provenanceColumns(b),
     counts: { pages: b.pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
     started_at: at,
     finished_at: null,
