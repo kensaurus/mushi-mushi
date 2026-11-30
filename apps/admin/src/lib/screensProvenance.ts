@@ -14,7 +14,7 @@ type ProvenanceRun = Pick<
   'platform' | 'device' | 'started_at' | 'app_version' | 'build_number' | 'ota_id' | 'commit_sha' | 'env_url' | 'captured_at' | 'os_version' | 'device_model'
 >
 
-/** "1.117.0 (build 1117, OTA 429)", or null when the run did not say. */
+/** "1.117.0 (build 1117, OTA 429)", or null when the run did not say. @internal Exported for tests. */
 export function runBuildLabel(run: ProvenanceRun): string | null {
   const extra = [
     run.build_number ? `build ${run.build_number}` : null,

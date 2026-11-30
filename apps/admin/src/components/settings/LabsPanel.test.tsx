@@ -69,14 +69,24 @@ describe('LabsPanel', () => {
   // only decides the sidebar, so that is what it says.
   it('says where the page is listed, never that the page is off', () => {
     render()
-    const row = container.querySelector('#lab-to-do') ?? switchFor('To-do').closest('[id]')
+    const row = container.querySelector('#lab-ci-runners') ?? switchFor('CI runners').closest('[id]')
     // 2026-11-18: an off row says nothing (the heading explains the switches); never "Off".
     expect(row?.textContent).not.toContain('Not in sidebar')
     expect(row?.textContent).not.toMatch(/Off/)
-    act(() => switchFor('To-do').click())
-    expect((container.querySelector('#lab-to-do') ?? switchFor('To-do').closest('[id]'))?.textContent).toContain('In sidebar')
+    act(() => switchFor('CI runners').click())
+    expect((container.querySelector('#lab-ci-runners') ?? switchFor('CI runners').closest('[id]'))?.textContent).toContain('In sidebar')
     // labs.ts caches the set in memory: switch it back so the next test starts clean.
-    act(() => switchFor('To-do').click())
+    act(() => switchFor('CI runners').click())
+  })
+
+  // ADR 0075 batch 2: To-do, Pull requests, Pipeline and Timeline are views
+  // of Fixes now, so they have no Labs switch.
+  it('has no switch for the pages that became views of Fixes', () => {
+    render()
+    const labels = Array.from(container.querySelectorAll('button[role="switch"]')).map((b) => b.getAttribute('aria-label'))
+    for (const page of ['To-do', 'Pull requests', 'Pipeline', 'Timeline']) {
+      expect(labels).not.toContain(`${page} in the sidebar`)
+    }
   })
 
   it('links Open to the page whether or not the Lab is on (the switch only pins it to the sidebar)', () => {

@@ -19,7 +19,7 @@ export function failedNewestRun(runs: readonly UxScorecardRun[]): UxScorecardRun
   return newest.status === 'failed' || newest.saved === 0 ? newest : null
 }
 
-/** Pure: the reason in plain words, without the server's "Start a new upload." tail (the button says it). */
+/** Pure: the reason in plain words, without the server's "Start a new upload." tail (the button says it). @internal Exported for tests. */
 export function failedReason(run: Pick<UxScorecardRun, 'error' | 'status'>): string {
   const e = run.error?.replace(/\s*(Start a new upload|Retry with runId \S+)\.?\s*$/i, '').trim()
   if (e) return e

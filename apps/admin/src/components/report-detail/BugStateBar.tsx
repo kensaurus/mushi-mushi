@@ -75,6 +75,7 @@ export function BugStateBar(props: Props) {
 
   return (
     <section
+      // mushi-mushi-allowlist: one status row, a labelled <section> landmark with data-state; Card renders a div and takes no aria-label
       className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5"
       aria-label="Bug status"
       data-testid="bug-state-bar"

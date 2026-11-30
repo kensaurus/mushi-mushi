@@ -16,6 +16,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as SupabaseModule from '../../lib/supabase'
 
 const pageData = vi.hoisted(() => ({
   current: { data: null as { deliveries: unknown[] } | null, error: null as string | null, loading: false, reload: () => {} },
@@ -27,7 +28,7 @@ vi.mock('../../lib/usePageData', () => ({
 vi.mock('../ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 const api = vi.hoisted(() => ({ apiFetchMutate: vi.fn() }))
 vi.mock('../../lib/supabase', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lib/supabase')>()),
+  ...(await importOriginal<typeof SupabaseModule>()),
   apiFetchMutate: api.apiFetchMutate,
 }))
 
