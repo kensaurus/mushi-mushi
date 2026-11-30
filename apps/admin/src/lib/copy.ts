@@ -1638,7 +1638,7 @@ const COPY: CopyRegistry = {
     },
     '/fixes': {
       title: 'Fixes',
-      description: 'Draft PRs from the agent. Judge score + screenshot-diff per attempt.',
+      description: 'Every bug with a fix on the way: what needs you, what is being written, and what merged.',
     },
     '/judge': {
       title: 'Triage grading',

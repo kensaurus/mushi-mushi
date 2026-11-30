@@ -261,6 +261,14 @@ export function humanizeApiError(
         code,
         raw,
       }
+    case 'SIGNAL_NOT_PROMOTED':
+      return {
+        title: 'Nobody reported this yet.',
+        hint: 'Mushi Mushi guessed it on its own. Promote it to a bug first, then send a fix.',
+        severity: 'hard',
+        code,
+        raw,
+      }
     case 'ALREADY_DISPATCHED':
       return {
         title: 'A fix is already running for this report.',

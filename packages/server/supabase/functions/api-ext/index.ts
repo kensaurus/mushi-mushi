@@ -13,14 +13,14 @@
  *
  *          Routes here: CI runners, placement and the real bill (Plan 022), CI cost fix PRs
  *          (ADR 0047) and their one-PR-per-repo bundles, inventory, Ask Mushi,
- *          verified fixes (Plan 024), known holes in dependencies (ADR 0038),
+ *          verified fixes (Plan 024),
  *          the merge queue (ADR 0041), skill runs (ADR 0042), local review
  *          follow-ups for `mushi work` PRs (ADR 0032 amendment 2026-10-24),
  *          SDK health and its fix tasks, the pipeline view and its actions,
  *          the tester marketplace (tester portal, public marketplace and
  *          roadmap, submission and redemption review, Tremendous webhook),
  *          the per-app Home, setup gaps and the release batch (console ops
- *          plan P1), the Health check registry (plan-simplicity-2026-10 Phase 1), local workers (`mushi work --daemon`, ADR 0048), repo clean-up (ADR 0051)
+ *          plan P1), the Health check registry (plan-simplicity-2026-10 Phase 1), local workers (`mushi work --daemon`, ADR 0048),
  *          the Journey optimizer (ADR 0058), the public free Production Check and
  *          scoreboard (docs /check and /proof, GTM plan November 2026), and the
  *          cookieless landing page-view count with the daily GTM scorecard
@@ -38,7 +38,8 @@
  *          The loop's route groups (UX runs, fresh-eyes runs, the UX scorecard,
  *          timeline, captures, personas, security proof, release kits,
  *          fine-tuning) run in `api-loop` (2026-11-27,
- *          api-ext over the deployment size limit).
+ *          api-ext over the deployment size limit), and so do known holes in
+ *          dependencies (ADR 0038) and repo clean-up (ADR 0051) since 2026-11-30.
  */
 
 import { Hono } from 'npm:hono@4'
@@ -62,7 +63,6 @@ import { registerAnthropicModelRoutes } from '../api/routes/anthropic-models.ts'
 import { registerSdkUpgradeRoutes } from '../api/routes/sdk-upgrade.ts'
 import { registerQaCoverageRoutes } from '../api/routes/qa-coverage.ts'
 import { registerFullstackAuditRoutes } from '../api/routes/fullstack-audit.ts'
-import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
 import { registerSiteAuditRoutes } from '../api/routes/site-audit.ts'
 import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
 import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
@@ -84,7 +84,6 @@ import { registerByokSpendDownRoutes } from '../api/routes/byok-spend-down.ts'
 import { registerGithubConnectRoutes } from '../api/routes/github-connect.ts'
 import { registerReleaseBatchRoutes } from '../api/routes/release-batch.ts'
 import { registerWorkRoutes } from '../api/routes/work.ts'
-import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
 import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 import { registerProductionCheckRoutes } from '../api/routes/production-check.ts'
 import { registerPublicScoreboardRoutes } from '../api/routes/public-scoreboard.ts'
@@ -121,7 +120,6 @@ registerAnthropicModelRoutes(app)
 registerSdkUpgradeRoutes(app)
 registerQaCoverageRoutes(app)
 registerFullstackAuditRoutes(app)
-registerVulnerabilityRoutes(app)
 registerSiteAuditRoutes(app)
 registerMergeQueueRoutes(app)
 registerSkillRunRoutes(app)
@@ -143,7 +141,6 @@ registerByokSpendDownRoutes(app)
 registerGithubConnectRoutes(app)
 registerReleaseBatchRoutes(app)
 registerWorkRoutes(app)
-registerRepoHousekeepingRoutes(app)
 registerJourneyRoutes(app)
 registerProductionCheckRoutes(app)
 registerPublicScoreboardRoutes(app)

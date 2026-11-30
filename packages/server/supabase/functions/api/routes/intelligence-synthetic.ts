@@ -7,7 +7,7 @@ import { requireFeature, resolveActiveEntitlement } from '../../_shared/entitlem
 import { dbError, callerProjectIds, resolveOwnedProject, scopedOwnedProjectIds } from '../shared.ts';
 import { sanitizeRenderedHtml } from '../../_shared/html-sanitize.ts';
 import { log } from '../../_shared/logger.ts';
-import { isJobFailureSuperseded } from './intelligence-priority.ts';
+import { isJobFailureSuperseded, jobFailureSentence } from './intelligence-priority.ts';
 import { readWorkerResult } from '../../_shared/worker-result.ts';
 
 /**
@@ -234,7 +234,8 @@ export function registerIntelligenceSyntheticRoutes(app: Hono<{ Variables: Varia
       // A failure only leads while no digest has landed since — the weekly
       // cron writes digests without a job row (intelligence-priority.ts).
       topPriority = 'job_failed';
-      topPriorityLabel = latestJob.error ?? 'Last generation failed — check Settings → LLM Keys and retry.';
+      // One plain sentence; the raw error stays in the jobs list (review §4.11).
+      topPriorityLabel = jobFailureSentence(latestJob.error);
       topPriorityTo = '/intelligence?tab=pipeline';
     } else if (reports.length === 0) {
       topPriority = 'no_reports';

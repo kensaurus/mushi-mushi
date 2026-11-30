@@ -135,10 +135,11 @@ console.
 
 ## What `?features=vibe` gives you
 
-`?features=vibe` keeps the connection to the 12 tools this loop needs. Without
-it the connection lists about 80. A chat assistant picks the right tool more
-often from a short list, and some clients, Cursor among them, warn once all
-their servers together pass about 40 tools.
+`?features=vibe` keeps the connection to the 12 tools this loop needs, with
+the reply and docs tools a chat assistant uses. With `?features=all` it lists
+about 150. A chat assistant picks the right tool more often from a short list,
+and some clients, Cursor among them, warn once all their servers together pass
+about 40 tools.
 
 | Tool | What it does | Changes anything? |
 | --- | --- | --- |
@@ -157,9 +158,9 @@ their servers together pass about 40 tools.
 If you approved more than one app, the connection also lists `list_projects`
 and `get_account_overview`, so Lovable can find the app you mean.
 
-Want more? Drop `?features=vibe` for the default set (reports, fixes, app
-inventory, setup, docs), or use `?features=all` for every tool. You can also
-combine them, for example `?features=vibe,qa`.
+Want more? Use `?features=all` for every tool, or add a group, for example
+`?features=vibe,qa`. Dropping `?features=vibe` gives the editor default
+(`core`), which swaps the reply and docs tools for PR linking and tool search.
 
 ## Troubleshooting
 

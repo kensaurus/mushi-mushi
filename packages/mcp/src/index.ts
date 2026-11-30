@@ -18,6 +18,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { createLogger, DEFAULT_API_ENDPOINT } from '@mushi-mushi/core'
@@ -155,10 +156,10 @@ const SCOPES: readonly McpScope[] =
 
 /**
  * Tool surface to expose. When `MUSHI_FEATURES` is unset we default to the
- * lean `DEFAULT_FEATURE_GROUPS` (triage + fixes + inventory + setup + docs)
- * rather than the full catalog, so a fresh install presents a focused,
- * easy-to-reason-about toolset. Set `MUSHI_FEATURES=all` (or a CSV of groups,
- * e.g. `triage,qa,skills`) to widen the surface.
+ * `core` preset (about twelve tools, ADR 0075 §8) rather than the full
+ * catalog; find_tools and enable_toolset reach the rest mid-session. Set
+ * `MUSHI_FEATURES=all` (or a CSV of groups, e.g. `core,qa,skills`) to widen
+ * the starting surface.
  */
 const FEATURES = process.env.MUSHI_FEATURES?.trim()
   ? parseFeaturesCsv(process.env.MUSHI_FEATURES)
@@ -274,8 +275,8 @@ async function main() {
     // it to be passed explicitly on each call.
     log.info(
       '[mushi-mcp] Running in account mode (no MUSHI_PROJECT_ID set). ' +
-        'Project-scoped tools accept an explicit projectId argument. ' +
-        'To list accessible projects, add `admin` to MUSHI_FEATURES and run `list_projects`.',
+        'Project-scoped tools take projectId (an id or a project name); without it they use the ' +
+        "project connected to this folder's git remote. list_projects names the projects.",
     )
   }
   log.info('Starting Mushi MCP server', {
@@ -301,6 +302,7 @@ async function main() {
         projectId: PROJECT_ID || undefined,
         scopes,
         features: FEATURES,
+        gitRemoteUrl: readGitRemoteUrl,
       })
       log.debug('[mushi-mcp] server instance created', { era: ctx.era })
       return server
@@ -455,3 +457,20 @@ main().catch((err) => {
   log.fatal('MCP server crashed', { err: String(err) })
   process.exit(1)
 })
+
+/**
+ * The `origin` remote of the folder the MCP client started this server in
+ * (Cursor and Claude Code start it in the workspace folder). Used only when no
+ * MUSHI_PROJECT_ID is set, to pick the project connected to this repo. Any
+ * failure (no git, no repo, no remote, slow disk) means "no remote".
+ */
+function readGitRemoteUrl(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'git',
+      ['-C', process.cwd(), 'remote', 'get-url', 'origin'],
+      { timeout: 2000, windowsHide: true },
+      (err, stdout) => resolve(err ? null : String(stdout).trim() || null),
+    )
+  })
+}

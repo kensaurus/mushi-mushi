@@ -12,6 +12,11 @@
  * answer as reportHasReporter), or when Mushi Mushi is at least
  * FIX_OFFER_MIN_CONFIDENCE sure. Anything else offers the look-at-it path
  * (open the report, read the evidence) first.
+ *
+ * ADR 0075 §4 (2026-11-30): the server owns this rule now
+ * (`packages/server/supabase/functions/_shared/bug-state.ts`) and returns it
+ * as `bug_state.fix_offered` on the list and the bug page. This copy is only
+ * the fallback for an API response without `bug_state`; keep the two in step.
  */
 
 import { reportSourceKind } from './reportSourceKind'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rate, scorecardTotals, sortedSources, type ScorecardSource } from './dailyScorecard'
+import { rate, scorecardTotals, sortedSources, sourceLabel, type ScorecardSource } from './dailyScorecard'
 
 describe('daily scorecard helpers', () => {
   it('totals page views, signups and activated over the window', () => {
@@ -26,5 +26,17 @@ describe('daily scorecard helpers', () => {
       { src: 'x-thread', page_views: 40, signups: 5, activated: 0 },
     ]
     expect(sortedSources(rows).map((r) => r.src)).toEqual(['hn', 'x-thread', 'reddit', 'unknown'])
+  })
+
+  it('names an untagged referrer row by its site, and unknown as no tag or referrer', () => {
+    expect(sourceLabel('ref:github.com')).toBe('github.com (link without a tag)')
+    expect(sourceLabel('unknown')).toBe('No tag or referrer')
+    expect(sourceLabel('widget')).toBe('widget')
+    const rows: ScorecardSource[] = [
+      { src: 'unknown', page_views: 50, signups: 0, activated: 0 },
+      { src: 'ref:github.com', page_views: 9, signups: 0, activated: 0 },
+      { src: 'widget', page_views: 13, signups: 0, activated: 0 },
+    ]
+    expect(sortedSources(rows).map((r) => r.src)).toEqual(['widget', 'ref:github.com', 'unknown'])
   })
 })

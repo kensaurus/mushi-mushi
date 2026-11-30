@@ -10,7 +10,6 @@ import { proxyToFunction } from '../_shared/edge-proxy.ts';
 import { registerSdkAssistantRoutes } from './routes/sdk-assistant.ts';
 import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
 import { registerAdminOpsRoutes } from './routes/admin-ops.ts';
-import { registerSiteWatchRoutes } from './routes/site-watch.ts';
 import { registerBillingProjectsQueueGraphRoutes } from './routes/billing-projects-queue-graph.ts';
 import { registerCodebaseRoutes } from './routes/codebase.ts';
 import { registerRepoDigestRoutes } from './routes/repo-digest.ts';
@@ -56,13 +55,10 @@ import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
 import { registerRadarRoutes } from './routes/radar.ts';
-import { registerConnectorRoutes } from './routes/connectors.ts';
 import { registerRecipeChangeRoutes } from './routes/recipe-changes.ts';
-import { registerStoreOpsRoutes } from './routes/store-ops.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
 import { registerPortfolioFunnelRoutes } from './routes/portfolio-funnel.ts';
-import { registerStoreReviewIntakeRoutes } from './routes/store-review-intake.ts';
 import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
 import { registerActivationRoutes } from './routes/activation.ts';
 import { registerPullRequestRoutes } from './routes/pull-requests.ts';
@@ -80,7 +76,6 @@ import { registerSlackEventsRoutes } from './routes/slack-events.ts';
 import { registerTelegramAdminRoutes } from './routes/telegram-admin.ts';
 import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
 import { registerPushRoutes } from './routes/push.ts';
-import { registerSentryImportRoutes } from './routes/sentry-import.ts';
 import { registerReportFileRoutes } from './routes/report-file.ts';
 import { registerRunnerIngestRoute } from './routes/ci-runner-ingest.ts';
 import { registerWorkerHeartbeatRoute } from './routes/work-heartbeat.ts';
@@ -99,7 +94,10 @@ app.onError(sentryHonoErrorHandler);
 function forwardToApiExt(paths: string[]): void {
   forwardTo('api-ext', paths);
 }
-/** The loop's route groups run in `api-loop` (api-ext reached the deployment size limit, 2026-11-27). */
+/**
+ * The loop's route groups run in `api-loop` (api-ext reached the deployment size limit, 2026-11-27),
+ * and so do a few rarely called groups moved out of `api` and `api-ext` for the same reason (2026-11-30).
+ */
 function forwardToApiLoop(paths: string[]): void {
   forwardTo('api-loop', paths);
 }
@@ -659,7 +657,8 @@ registerMigrationProgressRoutes(app);
 registerAdminOpsRoutes(app);
 
 // Live-site watch: Firecrawl monitors that file broken pages as reports (ADR 0024).
-registerSiteWatchRoutes(app);
+// site-watch.ts: served by api-loop (api size budget, 2026-11-30).
+forwardToApiLoop(['/v1/admin/projects/:id/site-watch', '/v1/admin/projects/:id/site-watch/run']);
 // Spend-down, review follow-ups and the AI provider switch (ADR 0028, 0032, 0039): served by api-ext (api size budget).
 forwardToApiExt([
   '/v1/admin/byok/spend-down',
@@ -796,7 +795,14 @@ registerPortfolioRoutes(app);
 registerRadarRoutes(app);
 // The operator digest (_shared/operator-digest.ts): served by api-ext (api size budget, 2026-11-21, ADR 0065).
 forwardToApiExt(['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']);
-registerConnectorRoutes(app);
+// Recipe connectors (connectors.ts, ADR 0017): served by api-loop (api size budget, 2026-11-30).
+// Exact paths: connector-actions under the same org prefix stays here (recipe-changes.ts).
+forwardToApiLoop([
+  '/v1/admin/orgs/:orgId/connectors',
+  '/v1/admin/orgs/:orgId/connectors/:id',
+  '/v1/admin/orgs/:orgId/connectors/:id/probe',
+  '/v1/admin/orgs/:orgId/monetization',
+]);
 // recipe-ingest.ts (design CI push, portfolio resources, recipe drift): served
 // by api-ext, so `api` has room for the runner and worker heartbeats it now
 // serves itself. Under ten calls a day (2026-11-11), so the forward is cheap.
@@ -816,14 +822,20 @@ forwardToApiExt([
   '/v1/admin/orgs/:orgId/domains/:id',
 ]);
 registerRecipeChangeRoutes(app);
-registerStoreOpsRoutes(app);
+// Store review (store-ops.ts): served by api-loop (api size budget, 2026-11-30).
+forwardToApiLoop(['/v1/admin/projects/:id/store', '/v1/admin/projects/:id/store/review']);
 registerFindingExplainRoutes(app);
 registerGateFindingDismissRoutes(app);
 registerPortfolioFunnelRoutes(app);
 // spend-ledger.ts (the org's bill imports): served by api-ext for the same
 // reason; a few calls a day.
 forwardToApiExt(['/v1/admin/orgs/:orgId/spend', '/v1/admin/orgs/:orgId/spend/imports', '/v1/admin/orgs/:orgId/spend/imports/:importId']);
-registerStoreReviewIntakeRoutes(app);
+// Store reviews as reports (store-review-intake.ts): served by api-loop (api size budget, 2026-11-30).
+forwardToApiLoop([
+  '/v1/admin/projects/:id/store/reviews',
+  '/v1/admin/projects/:id/store/reviews/settings',
+  '/v1/admin/projects/:id/store/reviews/pull',
+]);
 registerWorkspaceNavMetaRoutes(app);
 // Agent skills (skills.ts); deploy size limit, 2026-10-22.
 forwardToApiExt(['/v1/admin/skills', '/v1/admin/skills/*']);
@@ -861,6 +873,13 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-scorecard/:runId/score',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/group',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/file',
+  // Screens' "Check my site" (ux-site-check.ts): it calls the scorecard routes in api-loop.
+  '/v1/admin/projects/:pid/ux-site-check',
+  '/v1/admin/projects/:pid/ux-site-check/:runId/advance',
+  // Screens' "Set up automatic captures" (ux-capture-setup.ts).
+  '/v1/admin/projects/:pid/ux-captures/automation',
+  '/v1/admin/projects/:pid/ux-captures/automation/pr',
+  '/v1/admin/projects/:pid/ux-captures/automation/run',
 ]);
 // The iteration timeline (ux-timeline.ts, ADR 0072).
 forwardToApiLoop([
@@ -897,7 +916,8 @@ registerSlackEventsRoutes(app);
 registerTelegramAdminRoutes(app);
 registerIntakeVoiceRoutes(app);
 registerPushRoutes(app);
-registerSentryImportRoutes(app);
+// Sentry issue import (sentry-import.ts): served by api-loop (api size budget, 2026-11-30).
+forwardToApiLoop(['/v1/admin/projects/:id/sentry/import']);
 registerReportFileRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
 // The runner push (about one a minute per runner) is served here, not
@@ -906,7 +926,7 @@ registerRunnerIngestRoute(app);
 forwardToApiExt(['/v1/admin/ci/*', '/v1/admin/fixes/:id/ci/rerun', '/v1/admin/projects/:id/runner-key']);
 // A report's pipeline trail and its stage retry (report-pipeline.ts): served by api-ext so api
 // stays under its upload budget (scripts/deploy-edge-function.test.mjs, 2026-11-19).
-forwardToApiExt(['/v1/admin/reports/:id/pipeline', '/v1/admin/reports/:id/pipeline/retry']);
+forwardToApiExt(['/v1/admin/reports/:id/pipeline', '/v1/admin/reports/:id/pipeline/retry', '/v1/admin/reports/:id/promote']);
 // Verified fixes (Plan 024, ADR 0035): settings, gates, re-check, the verify workflow.
 forwardToApiExt([
   '/v1/admin/projects/:id/verify-settings',
@@ -941,8 +961,8 @@ forwardToApiLoop([
 ]);
 // Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27.
 forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
-// Known holes in dependencies and the runtime (ADR 0038).
-forwardToApiExt(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
+// Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
+forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.
@@ -958,8 +978,9 @@ forwardToApiExt(['/v1/admin/health-checks']);
 // before the /v1/worker/* forward, so it costs one edge invocation, not two.
 registerWorkerHeartbeatRoute(app);
 forwardToApiExt(['/v1/worker/*', '/v1/admin/work/*']);
-// repo-housekeeping.ts (ADR 0051, console ops plan P4): repo clean-up from /repo; deploy size limit, 2026-10-27.
-forwardToApiExt(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id/repo-cleanup/*']);
+// repo-housekeeping.ts (ADR 0051, console ops plan P4): repo clean-up from /repo; deploy size limit, 2026-10-27;
+// api-loop since 2026-11-30 (api-ext size budget).
+forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id/repo-cleanup/*']);
 
 registerA2ATaskRoutes(app);
 

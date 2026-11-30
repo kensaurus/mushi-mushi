@@ -415,10 +415,14 @@ export function pagerdutyRoutingKey(opts?: ValidatorOptions): Validator {
 /**
  * Fix branch names. Mirrors `validateFixBranchTemplate` in the server's
  * `_shared/github-pr.ts`: the template is filled with the same sample values
- * (first occurrence of each token, like String.replace) and must then match
- * `<type>/MUSHI-<reportId>-<slug>`.
+ * (first occurrence of each token, like String.replace) and must then be the
+ * short default `mushi/fix-<6+ hex>` (ADR 0075) or `<type>/MUSHI-<reportId>-<slug>`.
  */
 const FIX_BRANCH_RE = /^(feature|bugfix|hotfix|refactor|chore|docs|test|ci)\/MUSHI-[a-f0-9-]+-[a-z0-9][a-z0-9-]*$/
+const SHORT_FIX_BRANCH_RE = /^mushi\/fix-[a-f0-9]{6,32}$/
+
+/** The default: `mushi/fix-` and the first 6 characters of the report id. */
+export const SHORT_FIX_BRANCH_TEMPLATE = 'mushi/fix-{id6}'
 
 function fillBranchTemplate(
   template: string,
@@ -428,11 +432,12 @@ function fillBranchTemplate(
     .replace('{date}', values.date)
     .replace('{category}', values.category)
     .replace('{shortId}', values.shortId)
+    .replace('{id6}', values.reportId.replace(/-/g, '').slice(0, 6))
     .replace('{reportId}', values.reportId)
 }
 
 const FIX_BRANCH_TEMPLATE_RULE =
-  'Start with a type (bugfix/, feature/, hotfix/, refactor/, chore/, docs/, test/ or ci/), then MUSHI-{reportId}-, then lowercase words, {category}, {date} or {shortId}.'
+  'Use mushi/fix-{id6}, or start with a type (bugfix/, feature/, hotfix/, refactor/, chore/, docs/, test/ or ci/), then MUSHI-{reportId}-, then lowercase words, {category}, {date} or {shortId}.'
 
 export function fixBranchTemplate(opts?: ValidatorOptions): Validator {
   return withOptional(opts, (value) => {
@@ -442,7 +447,7 @@ export function fixBranchTemplate(opts?: ValidatorOptions): Validator {
       shortId: 'abc12345',
       reportId: '00000000-0000-4000-8000-000000000001',
     })
-    return FIX_BRANCH_RE.test(sample) ? null : { message: FIX_BRANCH_TEMPLATE_RULE }
+    return FIX_BRANCH_RE.test(sample) || SHORT_FIX_BRANCH_RE.test(sample) ? null : { message: FIX_BRANCH_TEMPLATE_RULE }
   })
 }
 

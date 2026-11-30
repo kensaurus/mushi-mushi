@@ -171,8 +171,8 @@ export function computeNextAction(setup: NbaSetup, work: NbaWork, pathname: stri
     const n = work.judgeDisagreements
     return {
       tone: 'check',
-      title: `The judge disagreed with ${n} ${plural(n, 'diagnosis', 'diagnoses')}`,
-      why: 'A second model graded these differently. Check them so the next diagnoses get better.',
+      title: `Review disagreed with ${n} ${plural(n, 'diagnosis', 'diagnoses')}`,
+      why: 'Review, a second model, read these differently. Check them so the next diagnoses get better.',
       cta: { kind: 'link', to: '/judge?tab=evaluations&filter=disagreement', label: 'Check them' },
     }
   }

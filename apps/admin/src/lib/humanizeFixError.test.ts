@@ -116,3 +116,12 @@ describe('humanizeFixError: the local worker could not commit', () => {
     expect(humanizeFixError('mushi work: git push failed: remote: Permission denied')?.title).toBe("The local worker couldn't push the fix branch.")
   })
 })
+
+describe('humanizeFixError: size guard (ADR 0075)', () => {
+  it('reads a too-large draft as "split it", not as a retryable failure', () => {
+    const h = humanizeFixError('too_large: This draft changes 12 files and 640 lines…', { category: 'validation_rejected' })
+    expect(h?.title).toBe('This fix is too large for one review.')
+    expect(h?.severity).toBe('hard')
+    expect(h?.action).toBeUndefined()
+  })
+})

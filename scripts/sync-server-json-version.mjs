@@ -14,8 +14,8 @@
  * rejects — a release-time failure with no local signal, because nothing
  * checked the manifest shape. See docs/marketing/GTM-DISTRIBUTION.md.
  *
- * The description is synced too, from the brand pitch the npm descriptions
- * share (NPM_PITCH), and a remote may not require an Authorization header:
+ * The description is synced too, from the @mushi-mushi/mcp npm description
+ * (primaryDescription), and a remote may not require an Authorization header:
  * that makes clients send a static key and skip the OAuth flow.
  *
  *   node scripts/sync-server-json-version.mjs           # write
@@ -26,7 +26,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { oauthDiscoveryUnreachableReason } from './lib/mcp-configs.mjs'
-import { NPM_PITCH } from './normalize-package-metadata.mjs'
+import { primaryDescription } from './normalize-package-metadata.mjs'
+
+// The registry card is the MCP package's own npm card: the short form of the
+// one sentence (ADR 0075 §1) plus its role.
+const REGISTRY_DESCRIPTION = primaryDescription('@mushi-mushi/mcp')
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -111,12 +115,12 @@ if (problems.length > 0) {
 const version = pkg.version
 let drift = false
 
-// The registry description is the brand pitch the npm descriptions share
-// (NPM_PITCH, composed from @mushi-mushi/brand), so a tagline change reaches
+// The registry description is the @mushi-mushi/mcp npm card
+// (primaryDescription, composed from @mushi-mushi/brand), so a tagline change reaches
 // the registry listing on the next sync instead of going stale there.
-if (server.description !== NPM_PITCH) {
+if (server.description !== REGISTRY_DESCRIPTION) {
   drift = true
-  server.description = NPM_PITCH
+  server.description = REGISTRY_DESCRIPTION
 }
 
 if (server.version !== version) {

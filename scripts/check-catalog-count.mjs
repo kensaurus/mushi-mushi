@@ -4,7 +4,7 @@
  *
  * Counts MCP **tools** in packages/mcp/src/catalog.ts (TOOL_CATALOG +
  * TDD_TOOL_CATALOG + CODEBASE_TOOL_CATALOG) and asserts that glama.json
- * lists the `vibe` preset and names both counts (the preset, and the whole
+ * lists the `core` preset and names both counts (the preset, and the whole
  * catalog under features=all). (smithery.yaml was removed on 2026-11-14:
  * Smithery shut down its hosted services on 2026-10-31.) Resources and prompts are
  * counted separately for logging — they must not be marketed as "tools".
@@ -67,16 +67,17 @@ let hasError = false
 
 // ─── 2. Check glama.json ─────────────────────────────────────────────────────
 //
-// glama.json lists the `vibe` preset (PRESET_TOOLS.vibe in feature-groups.ts),
+// glama.json lists the `core` preset (CORE_TOOLS in feature-groups.ts),
 // the tool set new installs and directory listings get, and its description
 // names two counts: "<N> tools by default" (the preset) and
 // "features=all lists <M> tools" (the whole catalog).
 
 const featureGroupsSrc = readFileSync(join(ROOT, 'packages', 'mcp', 'src', 'feature-groups.ts'), 'utf8')
-const vibeBlock = /\bvibe:\s*\[([\s\S]*?)\]/.exec(featureGroupsSrc)
-const vibeTools = vibeBlock ? [...vibeBlock[1].matchAll(/'([a-z_][a-z0-9_]*)'/g)].map((m) => m[1]) : []
-if (vibeTools.length === 0) {
-  console.error('✗ Failed to parse PRESET_TOOLS.vibe from feature-groups.ts.')
+// The default since ADR 0075 §8.
+const coreBlock = /const CORE_TOOLS[^=]*=\s*\[([\s\S]*?)\]/.exec(featureGroupsSrc)
+const coreTools = coreBlock ? [...coreBlock[1].matchAll(/'([a-z_][a-z0-9_]*)'/g)].map((m) => m[1]) : []
+if (coreTools.length === 0) {
+  console.error('✗ Failed to parse CORE_TOOLS (PRESET_TOOLS.core) from feature-groups.ts.')
   process.exit(1)
 }
 
@@ -88,39 +89,39 @@ const allMatch = /features=all lists (\d+) tools/.exec(glama.description ?? '')
 const defaultCount = defaultMatch ? parseInt(defaultMatch[1], 10) : null
 const allCount = allMatch ? parseInt(allMatch[1], 10) : null
 
-if (defaultCount !== vibeTools.length || allCount !== toolCount) {
+if (defaultCount !== coreTools.length || allCount !== toolCount) {
   if (FIX && defaultMatch && allMatch) {
     glamaSrc = glamaSrc
-      .replace(/\d+ tools by default/, `${vibeTools.length} tools by default`)
+      .replace(/\d+ tools by default/, `${coreTools.length} tools by default`)
       .replace(/features=all lists \d+ tools/, `features=all lists ${toolCount} tools`)
     writeFileSync(glamaPath, glamaSrc, 'utf8')
-    console.log(`✓ glama.json counts updated to ${vibeTools.length} by default / ${toolCount} with features=all.`)
+    console.log(`✓ glama.json counts updated to ${coreTools.length} by default / ${toolCount} with features=all.`)
   } else {
     console.error(
       `✗ glama.json description says "${defaultCount} tools by default" and "features=all lists ${allCount} tools";` +
-        ` expected ${vibeTools.length} (PRESET_TOOLS.vibe) and ${toolCount} (catalog.ts;` +
+        ` expected ${coreTools.length} (PRESET_TOOLS.core) and ${toolCount} (catalog.ts;` +
         ` ${resourceCount} resources · ${promptCount} prompts are separate).\n` +
         `  Fix: run "node scripts/check-catalog-count.mjs --fix" or update glama.json manually.`
     )
     hasError = true
   }
 } else {
-  console.log(`✓ glama.json counts match (${vibeTools.length} by default, ${toolCount} with features=all).`)
+  console.log(`✓ glama.json counts match (${coreTools.length} by default, ${toolCount} with features=all).`)
 }
 
 const listed = (glama.tools ?? []).map((t) => t.name)
-const missing = vibeTools.filter((name) => !listed.includes(name))
-const extra = listed.filter((name) => !vibeTools.includes(name))
+const missing = coreTools.filter((name) => !listed.includes(name))
+const extra = listed.filter((name) => !coreTools.includes(name))
 if (missing.length || extra.length) {
   console.error(
-    `✗ glama.json tools[] must be exactly PRESET_TOOLS.vibe.` +
+    `✗ glama.json tools[] must be exactly PRESET_TOOLS.core.` +
       (missing.length ? ` Missing: ${missing.join(', ')}.` : '') +
       (extra.length ? ` Extra: ${extra.join(', ')}.` : '') +
       `\n  Fix: pnpm --filter @mushi-mushi/mcp build && node packages/mcp/scripts/generate-glama-json.mjs`
   )
   hasError = true
 } else {
-  console.log(`✓ glama.json tools[] is the vibe preset (${listed.length}).`)
+  console.log(`✓ glama.json tools[] is the core preset (${listed.length}).`)
 }
 
 // ─── 3. Soft-check AGENTS.md + generated MDX for "N tools" ───────────────────

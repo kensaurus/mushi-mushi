@@ -54,6 +54,7 @@ import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
+import { loadFixQueue } from '../../_shared/fix-queue-load.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { isWorkerOnlyKey, workerClaimDenial } from '../../_shared/work-claims.ts';
 import {
@@ -791,6 +792,28 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     return c.json({ ok: true, data: { fixId: fix!.id } });
     }); // withIdempotency
   });
+
+  // GET /v1/admin/fixes/queue — the Fixes queue (ADR 0075, fix-queue.ts):
+  // Needs you, Working on it, Done, each bug once with its server status.
+  // `counts.needs_you` is the one "needs you" number (Home and the sidebar
+  // read the same loader). Registered before /v1/admin/fixes/:id.
+  app.get('/v1/admin/fixes/queue', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const empty = { projectId: null as string | null, needs_you: [], working: [], done: [], counts: { needs_you: 0, working: 0, done: 0 } }
+    const projectIds = await callerProjectIds(c, db, userId)
+    if (projectIds.length === 0) return c.json({ ok: true, data: empty })
+    const resolvedProject = await resolveOwnedProject(c, db, userId, {
+      noProjectResponse: () => c.json({ ok: true, data: empty }),
+    })
+    if ('response' in resolvedProject) return resolvedProject.response
+    const pid = resolvedProject.project.id as string
+    const limit = Math.min(Math.max(Number(c.req.query('limit')) || 50, 1), 200)
+    // `counts=1`: the sidebar badge reads only the numbers (no proposed-fix columns).
+    const countsOnly = c.req.query('counts') === '1'
+    const queue = await loadFixQueue(db, pid, { limit: countsOnly ? 1 : limit, countsOnly })
+    return c.json({ ok: true, data: { projectId: pid, ...queue } })
+  })
 
   // Aggregate KPIs for the Fixes page header — last 30 days.
   // MUST be registered before /v1/admin/fixes/:id so Hono doesn't match

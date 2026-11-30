@@ -6,8 +6,8 @@
  * docs and landing, dev.to cover) from the brand SSOT, so a tagline or license
  * change reaches the image the same way it reaches READMEs and npm:
  *
- *   hero     MUSHI_TAGLINE_V2.hero      "Your AI built it. Mushi Mushi makes it better."
- *   eyebrow  MUSHI_TAGLINE_V2.category
+ *   hero     MUSHI_TAGLINE_V2.hero      "The bug button for apps built with AI."
+ *   eyebrow  "Open source" (the category is the hero; repeating it says nothing)
  *   lead     MUSHI_TAGLINE_V2.promise
  *   footer   MUSHI_CANONICAL_URLS.repo · MUSHI_OSS.license
  *   colours  editorialTokens (paper, ink, vermillion), the landing page's palette
@@ -53,11 +53,11 @@ const dataUri = (file, type) => `data:${type};base64,${readFileSync(file).toStri
 const escapeHtml = (s) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
-/** "Your AI built it. Mushi Mushi makes it better." → ["Your AI built it.", "Mushi Mushi makes it better."] */
+/** "The bug button for apps built with AI." → ["The bug button ", "for apps built with AI."] */
 function splitHero(hero) {
-  const cut = hero.indexOf('. ')
+  const cut = hero.indexOf(' for ')
   if (cut < 0) return [hero, '']
-  return [hero.slice(0, cut + 1), hero.slice(cut + 2)]
+  return [hero.slice(0, cut + 1), hero.slice(cut + 1)]
 }
 
 function html() {
@@ -126,7 +126,7 @@ function html() {
       <img class="stamp" src="${stamp}" alt="">
       <div>
         <div class="wordmark">Mushi Mushi</div>
-        <div class="eyebrow">${escapeHtml(MUSHI_TAGLINE_V2.category)}</div>
+        <div class="eyebrow">Open source</div>
       </div>
     </div>
     <h1>${escapeHtml(heroLead)}<span class="punch">${escapeHtml(heroPunch)}</span></h1>

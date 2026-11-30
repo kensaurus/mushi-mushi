@@ -1,6 +1,6 @@
 # eslint-plugin-mushi-mushi
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 **These rules now ship in [`mushi-mushi`](https://www.npmjs.com/package/mushi-mushi) as `mushi-mushi/eslint`.** This folder is their source inside the Mushi Mushi monorepo and is no longer published (ADR 0060, Phase 1b). `eslint-plugin-mushi-mushi@0.3.7` was the last published version.
 
@@ -112,4 +112,4 @@ MIT.
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 79 edge functions · 598 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 79 edge functions · 603 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

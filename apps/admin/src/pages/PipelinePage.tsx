@@ -221,7 +221,8 @@ export function PipelinePage() {
   ] as unknown as PageStatusMetrics
 
   usePublishPageContext({
-    route: '/pipeline',
+    // A view of Fixes (ADR 0075 batch 2): the route Ask Mushi and the tab title match on.
+    route: '/fixes',
     title: 'Pipeline',
     // The Workers tab never loads the pipeline, so it must not say it is loading it.
     summary:

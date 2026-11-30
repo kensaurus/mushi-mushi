@@ -447,7 +447,9 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
       {/* ── Stats + budget ── */}
       {!sLoading && stats && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <StatCard label="Testers" value={stats.active_testers} />
+          {/* Named by scope: three bare "testers" counts (75 earning points in 30 days, 500 max on the
+              listing, 909 with points ever) read as one disagreeing number (review §4.11). */}
+          <StatCard label="Signed up to this listing" value={stats.active_testers} />
           <StatCard label="Submissions (30d)" value={stats.submissions_30d} />
           <StatCard label="Accepted (30d)" value={stats.accepted_30d} />
           <StatCard label="Points spent (30d)" value={stats.points_spent_30d.toLocaleString()} />
@@ -568,7 +570,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               </div>
               <div>
                 <label className="block text-xs font-medium text-fg-muted mb-1">
-                  Max active testers
+                  Most testers this listing takes
                 </label>
                 <Input
                   type="number"

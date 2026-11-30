@@ -2,7 +2,7 @@
   "name": "@mushi-mushi/ux",
   "version": "0.5.1",
   "license": "MIT",
-  "description": "Local visual UX loop: maps a running app's pages, tabs and dialogs, runs your coding agent on each one against screenshot baselines, and shows before/after diffs, regressions and a pairwise judge.",
+  "description": "The bug button for apps built with AI. Local visual UX loop: maps a running app's pages, tabs and dialogs, runs your coding agent on each one against screenshot baselines, and shows before/after diffs, regressions and a pairwise judge.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -1,7 +1,7 @@
 {
   "name": "@mushi-mushi/node",
   "version": "1.3.7",
-  "description": "Server-side Node SDK — framework middleware (Express / Fastify / Hono), unhandled-rejection hook, OTel trace propagation, bidirectional Sentry correlation. The 'glue' SDK for server-originated reports.",
+  "description": "The bug button for apps built with AI. Server-side Node SDK — framework middleware (Express / Fastify / Hono), unhandled-rejection hook, OTel trace propagation, bidirectional Sentry correlation. The 'glue' SDK for server-originated reports.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",

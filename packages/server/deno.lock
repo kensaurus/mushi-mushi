@@ -367,5 +367,21 @@
     "https://esm.sh/libsodium-wrappers@0.7.13/denonext/libsodium-wrappers.mjs": "a10cd6613ac1325f7ae494e45142395677d38dff495ad10abdbcbce7577e7ed9",
     "https://esm.sh/libsodium@0.7.16/denonext/libsodium.mjs": "24b8825e67d9f37ef1136b465c1a5011081459e56aea74649a480cb00659b987",
     "https://esm.sh/libsodium@0.7.16?target=denonext": "eb41f100adc00b0aa0c12da8fa5be296db0be56135597e14b5851c546373d1fc"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@ai-sdk/ui-utils@1.2.11",
+        "npm:@electric-sql/pglite-pgvector@0.0.12",
+        "npm:@electric-sql/pglite@0.5.11",
+        "npm:@supabase/supabase-js@^2.108.2",
+        "npm:hono@^4.13.11",
+        "npm:supabase@^3.2.0",
+        "npm:typescript@^6.0.3",
+        "npm:vitest@^5.1.1",
+        "npm:yaml@^2.9.0",
+        "npm:zod@^3.25.76"
+      ]
+    }
   }
 }

@@ -16,7 +16,7 @@ your agent can read reports, pull fix context, and optionally dispatch fixes —
 without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
-**Catalog** tab mirrors the server registry (**145 tools**, 8 resources, 4 prompts).
+**Catalog** tab mirrors the server registry (**147 tools**, 8 resources, 4 prompts).
 
 ---
 
@@ -30,7 +30,7 @@ shows complete when you already have an `mcp:read` key.
 Mint a key with **MCP read** (to browse) or **MCP read + write** (to dispatch fixes), or use **Add to Cursor**, which creates a key for you. This is separate from your app's SDK ingest key (`report:write`).
 
 ### 2. Paste the snippet
-Copy the **Stdio (.cursor/mcp.json)** or **Hosted HTTP** block, or click **Add to Cursor** (or the button for your editor on [Connect](/admin/connect)) for a one-click deeplink. The deeplink includes `MUSHI_FEATURES=triage,fixes,inventory,setup,docs` (lean catalog).
+Copy the **Stdio (.cursor/mcp.json)** or **Hosted HTTP** block, or click **Add to Cursor** (or the button for your editor on [Connect](/admin/connect)) for a one-click deeplink. The deeplink includes `MUSHI_FEATURES=core`: twelve tools to start, and `find_tools` / `enable_toolset` turn on the rest.
 
 ### 3. Ask the agent
 Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See [MCP quickstart](/quickstart/mcp) and [Incident loop](/quickstart/incident-loop).
@@ -52,7 +52,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",
         "MUSHI_API_KEY": "mushi_...",
-        "MUSHI_FEATURES": "triage,fixes,inventory,setup,docs"
+        "MUSHI_FEATURES": "core"
       }
     }
   }
@@ -70,7 +70,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-http": {
       "type": "http",
-      "url": "https://<your-ref>.supabase.co/functions/v1/mcp?features=triage,fixes,inventory,setup,docs",
+      "url": "https://<your-ref>.supabase.co/functions/v1/mcp?features=core",
       "headers": {
         "X-Mushi-Api-Key": "mushi_...",
         "X-Mushi-Project-Id": "<your-project-id>"
@@ -80,10 +80,13 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
 }
 ```
 
+`core` is the default: twelve tools for the reported-bug loop, including `find_tools` and
+`enable_toolset` to turn on another group mid-session. The hosted server cannot change
+a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
-Smallest set: `?features=vibe` lists a dozen tools for the reported-bug loop (reports,
-diagnosis, fix context, mark fixed, reply, setup, docs); chat connectors such as
-Lovable use it ([guide](/quickstart/lovable-mcp)).
+Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
+and docs tools ([guide](/quickstart/lovable-mcp)). Before 2026-11-30 the default was
+`triage,fixes,inventory,setup,docs`; that value still works.
 
 ---
 

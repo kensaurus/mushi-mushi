@@ -72,7 +72,7 @@ publishing {
 
             pom {
                 name.set("Mushi Mushi Android SDK")
-                description.set("Native Android SDK for Mushi Mushi. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.")
+                description.set("The bug button for apps built with AI. Native Android SDK for Mushi Mushi. Open source.")
                 url.set("https://github.com/kensaurus/mushi-mushi")
                 licenses {
                     license {

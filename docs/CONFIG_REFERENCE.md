@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_121 configuration knobs across 19 sections · last regenerated 2026-11-28._
+_121 configuration knobs across 19 sections · last regenerated 2026-11-30._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -149,23 +149,23 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Where it lives** — table `project_settings.stage1_model` · endpoint `PATCH /v1/admin/settings` · read by `fast-filter edge function`
 
-**When to change** — Pick Haiku 5.5 to cut the cost of every report. Check the Judge page after a week to see whether triage quality held.
+**When to change** — Pick Haiku 5.5 to cut the cost of every report. Check the Review scores after a week to see whether triage quality held.
 
 **Learn more** — [Architecture overview](https://kensaur.us/mushi-mushi/docs/concepts/architecture)
 
-### Judge model
+### Review model
 
 <a id="settings-general-judge-model"></a>
 
 `settings.general.judge_model`
 
-**Summary** — Which Claude model grades a sample of triage results on the Judge page.
+**Summary** — Which Claude model Review uses to check a sample of triage results.
 
-**How it works** — The judge re-reads classified reports and scores the triage for accuracy, severity, component and reproduction steps. Sonnet 5.5 is the default. Haiku 5.5 is much cheaper, but a judge on the same model as the triage tends to agree with it, so scores read more generously.
+**How it works** — Review re-reads classified reports and scores the triage for accuracy, severity, component and reproduction steps. Sonnet 5.5 is the default. Haiku 5.5 is much cheaper, but Review on the same model as the triage tends to agree with it, so scores read more generously.
 
 **Default** — `claude-sonnet-5-5`
 
-**Recommended** — `claude-sonnet-5-5`. Never the model it grades: judges score text they find more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 grades it from outside at half the price. Sources: [Adaline: LLM-as-a-judge reliability and bias (2026-04-08)](https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias), [Future AGI: Evaluating LLM judge bias mitigation (2026)](https://futureagi.com/blog/evaluating-llm-judge-bias-mitigation-2026/) (read 2026-10-22).
+**Recommended** — `claude-sonnet-5-5`. Never the model it checks: a model scores text it finds more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 checks it from outside at half the price. Sources: [Adaline: LLM-as-a-judge reliability and bias (2026-04-08)](https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias), [Future AGI: Evaluating LLM judge bias mitigation (2026)](https://futureagi.com/blog/evaluating-llm-judge-bias-mitigation-2026/) (read 2026-10-22).
 
 **Where it lives** — table `project_settings.judge_model` · endpoint `PATCH /v1/admin/settings` · read by `judge-batch edge function`
 
@@ -255,13 +255,13 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Branch name pattern when Mushi Mushi opens a draft fix PR on GitHub.
 
-**How it works** — When auto-fix opens a PR, it names the branch from this pattern. Every name must look like `<type>/MUSHI-<reportId>-<words>`: a type (`bugfix/`, `feature/`, `hotfix/`, `refactor/`, `chore/`, `docs/`, `test/` or `ci/`), then `MUSHI-{reportId}-`, then lowercase words. After that you can use `{category}` (the report category), `{date}` (`YYYY-MM-DD`, UTC) and `{shortId}` (the first 8 characters of the report id). Leave it empty to use `bugfix/MUSHI-<reportId>-<summary words>`.
+**How it works** — When Mushi Mushi opens a PR, it names the branch from this pattern. The default is `mushi/fix-{id6}`: `mushi/fix-` and the first 6 characters of the report id, longer only when another bug already uses that name. One branch per bug: a retry pushes a new commit to the same branch and pull request. A custom name must look like `<type>/MUSHI-<reportId>-<words>`: a type (`bugfix/`, `feature/`, `hotfix/`, `refactor/`, `chore/`, `docs/`, `test/` or `ci/`), then `MUSHI-{reportId}-`, then lowercase words, `{category}`, `{date}` (`YYYY-MM-DD`, UTC) or `{shortId}` (the first 8 characters of the report id).
 
-**Default** — `bugfix/MUSHI-{reportId}-{category}`
+**Default** — `mushi/fix-{id6}`
 
 **Where it lives** — table `project_settings.fix_branch_template` · endpoint `PATCH /v1/admin/settings` · read by `fix-worker edge function`
 
-**When to change** — Change the type or the words after `MUSHI-{reportId}-` to match your team’s convention (e.g. `hotfix/MUSHI-{reportId}-{date}`). The `MUSHI-{reportId}-` part is required: it keeps each branch unique and links the PR back to its report.
+**When to change** — Keep the default unless your team has a branch convention. A custom name (e.g. `hotfix/MUSHI-{reportId}-{date}`) needs the `MUSHI-{reportId}-` part: it keeps each branch unique and links the PR back to its report.
 
 ### Supabase project ref
 
@@ -307,9 +307,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `settings.byok.openai_key`
 
-**Summary** — Your OpenAI key: backup when Anthropic is down, search embeddings, judge scoring, and speech-to-text for voice reports.
+**Summary** — Your OpenAI key: backup when Anthropic is down, search embeddings, Review scoring, and speech-to-text for voice reports.
 
-**How it works** — Used as automatic failover when Anthropic fails, for the embeddings behind search and similar bugs, as the judge fallback, and for voice transcription. OpenRouter keys have their own row; a Base URL here is for other OpenAI-compatible hosts (Azure, Together, Fireworks).
+**How it works** — Used as automatic failover when Anthropic fails, for the embeddings behind search and similar bugs, as the Review fallback, and for voice transcription. OpenRouter keys have their own row; a Base URL here is for other OpenAI-compatible hosts (Azure, Together, Fireworks).
 
 **Default** — `unset (failover disabled)`
 
@@ -401,7 +401,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Where it lives** — table `project_settings.firecrawl_max_pages_per_call` · endpoint `PUT /v1/admin/byok/firecrawl` · read by `_shared/firecrawl.ts firecrawlSearch (api Research search, fix-worker)`, `fix-worker edge function`
 
-**When to change** — Raise to 10–15 when fix-augmentation is consistently hitting the cap and the judge isn't getting enough context. Lower to 2–3 once your Firecrawl bill becomes the noisy line item.
+**When to change** — Raise to 10–15 when fix-augmentation is consistently hitting the cap and Review isn't getting enough context. Lower to 2–3 once your Firecrawl bill becomes the noisy line item.
 
 ### Search the web for known fixes
 

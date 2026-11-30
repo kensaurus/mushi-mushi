@@ -263,7 +263,8 @@ describe('wiring (source shape)', () => {
 
   it('fix-worker passes the Fixes trailers into the PR commit', () => {
     const src = fn('fix-worker/index.ts')
-    expect(src).toMatch(/commitTrailers: sentryFixesTrailers\(\s*await sentryShortIdsForReport\(/)
+    // Since ADR 0075 §6 the fix is one commit (commitFixToBranch); the trailers end its message.
+    expect(src).toMatch(/formatFixCommitMessage\([\s\S]{0,400}?sentryFixesTrailers\(\s*await sentryShortIdsForReport\(/)
   })
 })
 

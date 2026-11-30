@@ -13,7 +13,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PageActionMap, actionHealth, buildPageActionMap } from './PageActionMap'
+import { PageActionMap, actionHealth, buildPageActionMap, pageMapSummary } from './PageActionMap'
 import type { TreeRow } from './InventoryTree'
 
 function row(pagePath: string, actionLabel: string, status: string): TreeRow {
@@ -89,5 +89,13 @@ describe('PageActionMap', () => {
     expect(more).toBeDefined()
     act(() => more.click())
     expect(onShowAll).toHaveBeenCalled()
+  })
+})
+
+// Outside review §4.11 (ADR 0075 batch 2): the header counted 25 actions while the map listed 5.
+describe('pageMapSummary', () => {
+  it('counts every action in the map file and every page, not only the ones a card lists', () => {
+    expect(pageMapSummary(buildPageActionMap(rows))).toBe('5 actions on 3 pages in your map file')
+    expect(pageMapSummary(buildPageActionMap([rows[0]]))).toBe('1 action on 1 page in your map file')
   })
 })

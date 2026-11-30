@@ -1,13 +1,13 @@
 ---
-title: Mushi Mushi — one place to improve your AI-built app
-description: "Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands you the fix."
+title: "Mushi Mushi: the bug button for apps built with AI"
+description: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source."
 ---
 
 import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
 
-{/* One place to improve AI-built apps (ADR 0058, owner 2026-11-13, superseding
-    ADR 0056's one job): fix what breaks, smooth the journeys people take, clean
-    up the code. ADR 0056's front door stays: one primary
+{/* The bug button for apps built with AI (ADR 0075, owner 2026-11-30,
+    superseding ADR 0058's "one place to improve AI-built apps"): the product
+    is the diagnosis. ADR 0056's front door stays: one primary
     action (the free check's address box in the hero), one secondary action (the
     install box, Lovable or Bolt first), how it works with the sample diagnosis,
     proof, FAQ. Everything else lives on docs pages linked from "More".
@@ -18,7 +18,7 @@ import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
 
 <CinematicEditorialHero
   eyebrow={LANDING_HERO.eyebrow}
-  title={<>Your AI built it. Mushi Mushi <em>makes it better.</em></>}
+  title={<>The bug button for apps <em>built with AI.</em></>}
   lead={LANDING_HERO.lead}
 />
 
@@ -81,7 +81,7 @@ So I built Mushi Mushi and run it on 9 of my own apps. What it found and fixed t
     llm-md mirrors drop expression-only lines, and this is the sentence answer
     engines quote. lib/landing-cinematic.test.ts fails if it drifts from the
     brand-built LANDING_WHAT_THIS_IS.definition. */}
-Mushi Mushi is open source and one place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code, each with a plain-English explanation and a fix your AI can apply.
+Mushi Mushi is the open-source bug button for apps built with AI: a user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor.
 
 **Who it is for.** {LANDING_WHAT_THIS_IS.who} {LANDING_WHAT_THIS_IS.boundary}
 

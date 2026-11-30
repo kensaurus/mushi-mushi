@@ -482,7 +482,6 @@ function judgeScoreLabel(score: number | null | undefined): string {
 }
 
 function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: () => void }) {
-  const navigate = useNavigate()
   const toast = useToast()
   const [evals, setEvals] = useState<JudgeEval[]>([])
   const [loading, setLoading] = useState(true)
@@ -515,7 +514,7 @@ function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: ()
         if (outcome.kind === 'nothing') toast.info(outcome.title, outcome.description)
         else toast.success(outcome.title, outcome.description)
       } else {
-        toast.error('Judge run failed', actionErrorText(res.error))
+        toast.error('Review run failed', actionErrorText(res.error))
       }
     } finally {
       setRunning(false)
@@ -528,19 +527,19 @@ function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: ()
 
       <div className="mt-3 flex items-center gap-2">
         <Btn variant="primary" size="sm" loading={running} onClick={runJudge} data-primary>
-          Run judge now
+          Run Review now
         </Btn>
         <span className="text-2xs text-fg-muted">Rescore every fix awaiting verification.</span>
       </div>
 
-      <section className="mt-3" aria-label="Recent judge evaluations">
+      <section className="mt-3" aria-label="Recent Review evaluations">
         <h4 className="text-3xs font-semibold text-fg-secondary mb-1.5">
           Recent scores
         </h4>
         {loading ? (
           <Loading text="Fetching evaluations…" />
         ) : evals.length === 0 ? (
-          <p className="text-2xs text-fg-muted">No evaluations yet. Ship a fix to unlock the judge.</p>
+          <p className="text-2xs text-fg-muted">No evaluations yet. Ship a fix to unlock Review.</p>
         ) : (
           <ul className="space-y-1.5">
             {evals.map((e) => (
@@ -558,10 +557,10 @@ function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: ()
                   }`}
                   title={
                     e.classification_agreed === true
-                      ? 'The judge agreed with the classification'
+                      ? 'Review agreed with the classification'
                       : e.classification_agreed === false
-                        ? 'The judge disagreed with the classification'
-                        : 'The judge did not say whether it agreed'
+                        ? 'Review disagreed with the classification'
+                        : 'Review did not say whether it agreed'
                   }
                 >
                   {judgeScoreLabel(e.judge_score)}
@@ -587,7 +586,7 @@ function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: ()
         )}
       </section>
 
-      <FooterCta label="Open Judge" onClick={() => { onClose(); navigate('/judge') }} />
+      {/* No link to the grading page: it is for the Mushi Mushi team (OPERATOR_ROUTES), and this drawer is not. */}
     </>
   )
 }

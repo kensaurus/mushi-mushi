@@ -12,6 +12,12 @@
  *          media uploads (ADR 0074), and fine-tuning jobs with the OpenAI
  *          fine-tuning webhook.
  *
+ *          Since 2026-11-30 (api and api-ext over their upload budgets) it
+ *          also serves rarely called groups from both: from `api` the live-site
+ *          watch, store review and store reviews as reports, recipe connectors
+ *          and the Sentry issue import; from `api-ext` known holes in
+ *          dependencies (ADR 0038) and repo clean-up (ADR 0051).
+ *
  *          Same contract as `api-ext`: `api` forwards these paths
  *          (`_shared/edge-proxy.ts`), so clients keep calling
  *          `/functions/v1/api/v1/...`. CORS stays in `api`; every route here
@@ -31,10 +37,19 @@ import { registerFreshEyesRoutes } from '../api/routes/fresh-eyes.ts'
 import { registerUxScorecardRoutes } from '../api/routes/ux-scorecard.ts'
 import { registerUxTimelineRoutes } from '../api/routes/ux-timeline.ts'
 import { registerUxCaptureRoutes } from '../api/routes/ux-captures.ts'
+import { registerUxSiteCheckRoutes } from '../api/routes/ux-site-check.ts'
+import { registerUxCaptureSetupRoutes } from '../api/routes/ux-capture-setup.ts'
 import { registerPersonaRoutes } from '../api/routes/personas.ts'
 import { registerSecurityProofRoutes } from '../api/routes/security-proof.ts'
 import { registerReleaseKitRoutes } from '../api/routes/release-kits.ts'
 import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
+import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
+import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
+import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
+import { registerConnectorRoutes } from '../api/routes/connectors.ts'
+import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
+import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
+import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
 
 ensureSentry('api-loop')
 
@@ -52,6 +67,10 @@ registerUxScorecardRoutes(app)
 registerUxTimelineRoutes(app)
 // UX captures from any driver and project personas with test accounts (ADR 0073).
 registerUxCaptureRoutes(app)
+// Screens' "Check my site": a public web app captured from its address (ux-site-check.ts).
+registerUxSiteCheckRoutes(app)
+// Screens' "Set up automatic captures": a capture workflow PR and Capture now (ux-capture-setup.ts).
+registerUxCaptureSetupRoutes(app)
 registerPersonaRoutes(app)
 // Security proof and release kits (Plan 025 P4-P6, ADR 0074): CI scan results, a release's proof,
 // its kit for a product video, and store media uploads as approval requests.
@@ -59,6 +78,14 @@ registerSecurityProofRoutes(app)
 registerReleaseKitRoutes(app)
 // Fine-tuning jobs and the OpenAI fine-tuning webhook.
 registerFineTuningRoutes(app)
+// Rarely called groups moved for the api and api-ext upload budgets (2026-11-30); api forwards them.
+registerSiteWatchRoutes(app)
+registerStoreOpsRoutes(app)
+registerStoreReviewIntakeRoutes(app)
+registerConnectorRoutes(app)
+registerSentryImportRoutes(app)
+registerVulnerabilityRoutes(app)
+registerRepoHousekeepingRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

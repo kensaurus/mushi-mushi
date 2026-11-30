@@ -79,9 +79,12 @@ if (rootPkg.description !== V2.oneLiner) {
   )
 }
 
-// 2. North-star sentence — the source + the agent guidance must carry it verbatim.
-mustContain('docs/VISION.md', V2.northStar, 'north-star sentence (MUSHI_TAGLINE_V2.northStar)')
-mustContain('AGENTS.md', V2.northStar, 'north-star sentence (MUSHI_TAGLINE_V2.northStar)')
+// 2. The one sentence (ADR 0075 §1) — the source, the agent guidance and the
+//    README front door must carry it verbatim (the README splits it across the
+//    bold hero and the next paragraph; normalize() joins them).
+mustContain('docs/VISION.md', V2.northStar, 'the one sentence (MUSHI_TAGLINE_V2.northStar)')
+mustContain('AGENTS.md', V2.northStar, 'the one sentence (MUSHI_TAGLINE_V2.northStar)')
+mustContain('README.md', V2.sentence, 'the one sentence (MUSHI_TAGLINE_V2.sentence)')
 
 // 3. The category we own — verbatim where positioning is declared.
 mustContain('docs/VISION.md', V2.category, 'category line (MUSHI_TAGLINE_V2.category)')
@@ -89,8 +92,8 @@ mustContain('AGENTS.md', V2.category, 'category line (MUSHI_TAGLINE_V2.category)
 
 // 4. The v2 hero must lead primary surfaces (reinforces the tagline guard).
 //    JSX/MDX may split the sentence across tags — match the two anchors.
-const HERO_A = 'Your AI built it'
-const HERO_B = 'makes it better'
+const HERO_A = 'The bug button for apps'
+const HERO_B = 'built with AI'
 function mustContainHero(rel, label) {
   const content = read(rel)
   if (content === null) return
@@ -106,9 +109,10 @@ mustContain('README.md', V2.hero, 'v2 hero (MUSHI_TAGLINE_V2.hero)')
 // 2026-11-11 (nothing rendered it since PublicHomePage went in #380).
 mustContainHero('apps/docs/content/index.mdx', 'v2 hero on docs landing')
 
-// 5. Primary-buyer anchor — every positioning surface names the buyer.
+// 5. Primary-buyer anchor — every positioning surface names the buyer
+//    (ADR 0075 §2: the solo builder with an AI editor first).
 for (const f of ['docs/VISION.md', 'AGENTS.md', 'README.md']) {
-  mustContain(f, 'vibe coder', 'primary-buyer anchor ("vibe coder")')
+  mustContain(f, 'solo builder', 'primary-buyer anchor ("solo builder")')
 }
 
 // 6. The three "will not"s — the drift tripwires from docs/VISION.md §1.7, mirrored
@@ -125,7 +129,7 @@ for (const w of WILL_NOTS) {
 
 if (failures.length === 0) {
   console.log(
-    '\u2713  Positioning consistency: north-star, category, buyer, and the three "will not"s are aligned across docs/VISION.md, AGENTS.md, README.md, and package.json.',
+    '\u2713  Positioning consistency: the one sentence, category, buyer, and the three "will not"s are aligned across docs/VISION.md, AGENTS.md, README.md, and package.json.',
   )
   process.exit(0)
 }

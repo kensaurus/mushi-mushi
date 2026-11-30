@@ -37,26 +37,6 @@ export function RelativeTime({ value, className = '' }: { value: string | Date; 
   )
 }
 
-/** Compact staleness chip — same relative formatter as RelativeTime, tuned for dense rows/cards. */
-export function AgeChip({
-  at,
-  className = '',
-  title,
-}: {
-  at: string | Date | null | undefined
-  className?: string
-  title?: string
-}) {
-  if (at == null) return null
-  const date = typeof at === 'string' ? new Date(at) : at
-  if (Number.isNaN(date.getTime())) return null
-  return (
-    <Tooltip content={title ?? date.toLocaleString()}>
-      <span className={`text-2xs text-fg-faint tabular-nums ${className}`}>{formatRelative(date)}</span>
-    </Tooltip>
-  )
-}
-
 /** Thin horizontal bar for confidence, spend share, coverage %, etc. */
 export function MiniInlineBar({
   value,

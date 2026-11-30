@@ -135,9 +135,17 @@ describe('isSampleReport', () => {
     const { isSampleReport } = await loadPage()
     expect(isSampleReport({ source: 'admin_test_report' })).toBe(true)
     expect(isSampleReport({ source: 'mushi-marketing-seed' })).toBe(true)
+    expect(isSampleReport({ source: 'mushi_sample' })).toBe(true)
     expect(isSampleReport({ source: 'sdk' })).toBe(false)
     expect(isSampleReport({})).toBe(false)
     expect(isSampleReport(null)).toBe(false)
     expect(isSampleReport(undefined)).toBe(false)
+  })
+
+  it('isNewProjectSample picks out only the new-project sample bug', async () => {
+    const { isNewProjectSample } = await loadPage()
+    expect(isNewProjectSample({ source: 'mushi_sample' })).toBe(true)
+    expect(isNewProjectSample({ source: 'admin_test_report' })).toBe(false)
+    expect(isNewProjectSample(null)).toBe(false)
   })
 })

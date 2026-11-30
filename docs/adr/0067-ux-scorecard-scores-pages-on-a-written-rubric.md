@@ -58,8 +58,10 @@ Mushi had the parts and no scorecard:
      quotes its evidence, names a fix and, when it likely comes from something
      shared, that shared root. It also lists the page's claims (statuses and
      counts) for the cross-page check.
-   - The overall score is computed, not asked: 0.55 × mean + 0.45 × the worst
-     dimension, so one misleading status drags a page down.
+   - The overall score is computed, not asked: 0.5 × the mean + 0.5 × the
+     worst of the dimensions it counts, so one misleading status drags a page
+     down. (The first text said 0.55 and 0.45; the code has always used 0.5
+     and 0.5. Corrected 2026-11-30.)
    - An answer missing a dimension is refused. An issue worded as taste, under
      0.5 confidence, or without evidence or a fix is dropped. Evidence is
      checked against the page's own text (`evidenceSeen`).
@@ -149,3 +151,50 @@ hand-made scorecard. The numbers are in the PR, not here.
   so a trend across a prompt change says so.
 - Scores of runs taken while an app was scoped differently (a different active
   app in the console) are not comparable page by page.
+
+## 2026-11-30 corrections
+
+The owner asked whether the score was sound. A check of one real run (37
+phone screens of one app) found it was not. These rules now hold:
+
+1. **Not measured is left out, never guessed.** A missing settle time used
+   to mean "did not settle": the model was told so and speed was capped at 4,
+   so every phone screenshot was capped at 7 of 10. Now a missing settle time
+   caps nothing, the model is told "not measured", and speed is left out of
+   the overall. A web page still loading after the 15 s wait records 15 s,
+   so it is still capped. Accessibility counts only with an axe run or a
+   screen hierarchy (controls or headings); from pixels alone its issues stay
+   and its score is left out. Rubric version `ux-scorecard-2026-11-30.1`.
+2. **Duplicates are set aside before any number.** The same picture, or the
+   same visible text and controls, is one screen. The first by key is kept;
+   the others show "same as" it and are not counted.
+3. **The headline is a typical score**: the median, a whole number, with a
+   count in three bands (needs work 4 or less, OK with problems 5–6, good 7
+   or more). A one-decimal mean of 2-point verbal bands claimed precision the
+   scores do not have.
+4. **"Serious" means one thing everywhere**: high impact with the evidence
+   seen on the screen. Every other problem is "other". The tile, the card and
+   the panel count the same way.
+5. **Causes.** "On many screens" counts causes on two or more distinct screens
+   after duplicates; contradictions are their own count. The order to fix is
+   serious first, then `causeRank` on distinct screens. "One fix lifts each of
+   them" is gone (one perfect fix lifted 6 of 24 screens); the console says
+   "seen on N screens". `counts.causes` is the true total, not the stored cap.
+6. **Comparing checks.** A check is compared only with the latest earlier
+   check of the same platform, viewport and rubric version (and model, when
+   both pages say which), screen by screen on matching keys. A screen is
+   better or worse only when it moved 2 points or more. There is no mean
+   delta.
+7. **Reliability without more calls.** The console sends each picture's hash
+   (`shot_hash`), so an unchanged screen keeps its score from the cache
+   (ADR 0072) instead of a second, different sample. The model that scored a
+   page is kept with it. Scoring each page three times was rejected on cost.
+8. **Old runs are read, not rewritten.** Stored rows are never updated. The
+   console derives every number again from the stored per-dimension scores
+   (`rescorePage`); a page without its facts shows its stored score with a
+   note.
+
+The rules live in `_shared/ux-scorecard.ts` (`countedDimensions`,
+`applyFacts`, `rescorePage`, `typicalScore`) and
+`_shared/ux-scorecard-stats.ts`, tested in `ux-scorecard.test.ts` and
+`ux-scorecard-stats.test.ts`.

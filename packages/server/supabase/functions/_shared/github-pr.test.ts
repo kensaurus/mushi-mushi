@@ -37,13 +37,16 @@ Deno.test('generateFixBranchName falls back when legacy template is invalid', ()
     'null-pointer',
   )
 
-  assertEquals(name, `bugfix/MUSHI-${reportId}-null-pointer`)
+  // The default is the short name (ADR 0075 §6).
+  assertEquals(name, 'mushi/fix-426f1b')
 })
 
 Deno.test('generateFixBranchName uses default when template is empty', () => {
   const reportId = '426f1bf0-0000-4000-8000-000000000001'
   const name = generateFixBranchName(reportId, null, 'ui-bug', 'crash')
-  assertEquals(name, `bugfix/MUSHI-${reportId}-crash`)
+  assertEquals(name, 'mushi/fix-426f1b')
+  // Longer only when another report already took the short name.
+  assertEquals(generateFixBranchName(reportId, null, 'ui-bug', 'crash', new Set(['mushi/fix-426f1b'])), 'mushi/fix-426f1bf0')
 })
 
 Deno.test('ghFetch retries a transient 503 then succeeds', async () => {

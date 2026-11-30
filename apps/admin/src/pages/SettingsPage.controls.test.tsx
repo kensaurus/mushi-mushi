@@ -68,11 +68,15 @@ const ESTABLISHED: Fixture = {
 /**
  * Ratchets: the counts after ADR 0069 (lower them when they drop). +2 controls
  * and +20 words on 2026-11-30 (ADR 0075): "Fixes waiting for review", the open-PR cap that
- * stops automatic fixes piling up faster than anyone reviews them.
+ * stops automatic fixes piling up faster than anyone reviews them. +3 controls
+ * and +31 words on 2026-11-30 (ADR 0075 §5): the autonomy dial, one control
+ * with three positions (Diagnose only / when I ask / confident diagnoses). It
+ * replaces nothing on this page: before it, whether Mushi fixed bugs on its own
+ * was a hidden side effect of the Integrations autofix switch.
  */
 const BUDGET = {
-  fresh: { controls: 30, words: 324 },
-  established: { controls: 31 },
+  fresh: { controls: 33, words: 355 },
+  established: { controls: 34 },
 }
 
 const state = vi.hoisted(() => ({ fx: null as unknown as Fixture }))
@@ -83,6 +87,8 @@ function dataFor(path: string): unknown {
   if (path === '/v1/admin/settings/stats') return fx.stats
   if (path === '/v1/admin/settings') return fx.settings
   if (path === '/v1/admin/byok/keys') return { keys: [], legacyKeys: [], sharing: null, universal: null }
+  // A new app starts at "Diagnose only" (ADR 0075 §5); an owner may change it.
+  if (path === `/v1/admin/projects/${PROJECT}/autofix`) return { autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true }
   return null
 }
 

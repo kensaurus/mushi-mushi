@@ -52,7 +52,7 @@ Mushi Mushi does not email the digest.
 ## Generating on demand
 
 Click **Generate this week** to run the digest for the current app now. The **Jobs** tab
-shows each generation job with its status and error, and you can cancel a running job.
+shows each generation job with its status (the raw error is behind **Show**), and you can cancel a running job. A failed run leads the page in one plain sentence only until a newer summary lands.
 Generation is limited to 20 per hour. A run is skipped, with a reason, when no usable AI
 key is configured.
 

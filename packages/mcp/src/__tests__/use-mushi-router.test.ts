@@ -78,7 +78,7 @@ describe('use_mushi on the lean default', () => {
     const hidden = text.split('### Also relevant, not enabled on this connection')[1] ?? ''
     expect(hidden).toContain('`start_skill_pipeline`')
     expect(hidden).toContain('`skills`')
-    expect(text).toContain(`This connection exposes ${tools.length} tools.`)
+    expect(text).toContain(`This connection exposes ${tools.length} tools; find_tools searches the rest.`)
     expect(text).not.toMatch(/All \d+ tools remain available/)
   })
 

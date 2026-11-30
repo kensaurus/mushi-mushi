@@ -31,7 +31,7 @@ const ICON_VERSION = '20261117'
 export const metadata: Metadata = {
   metadataBase: new URL('https://kensaur.us/mushi-mushi'),
   title: {
-    default: 'Mushi Mushi — one place to improve your AI-built app',
+    default: 'Mushi Mushi: the bug button for apps built with AI',
     template: '%s · Mushi Mushi',
   },
   // Fallback for pages without their own `description:` (the admin-console

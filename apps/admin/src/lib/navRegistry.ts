@@ -171,13 +171,13 @@ export const NAV_SECTION_META: Record<
     title: 'Find & sort bugs',
     step: 2,
     stage: 'P',
-    hint: 'Your home page, your to-do list and the bugs your users and monitoring send in, sorted and grouped.',
+    hint: 'Your home page and the bugs your users and monitoring send in, sorted and grouped.',
   },
   do: {
     title: 'Fix',
     step: 3,
     stage: 'D',
-    hint: 'Turn a bug into a draft pull request with its checks, and see what changed in your code.',
+    hint: 'Every fix in one queue: what needs you, what is being written and what merged.',
   },
   check: {
     title: 'Verify',
@@ -266,17 +266,6 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Plan',
   },
   {
-    id: 'nav:inbox',
-    path: '/inbox',
-    label: 'To-do',
-    sectionId: 'plan',
-    pdcaStage: 'plan',
-    iconKey: 'inbox',
-    paletteDescription: 'One card for each decision waiting on you — bugs to triage, fixes to review, setup to finish.',
-    paletteKeywords: ['action inbox', 'inbox', 'action', 'todo', 'to do', 'pending', 'decision', 'next'],
-    paletteGroup: 'Plan',
-  },
-  {
     id: 'nav:reports',
     path: '/reports',
     label: 'Bugs',
@@ -328,14 +317,17 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     sectionId: 'do',
     pdcaStage: 'do',
     iconKey: 'fixes',
-    paletteDescription: 'Draft pull requests written by the fix agent, with their checks, ready to review and merge.',
-    paletteKeywords: ['fixes ready', 'pull request', 'pr', 'patch', 'diff', 'merge', 'codex', 'llm', 'agent', 'drafts'],
+    // ADR 0075 batch 2: the one merge queue. To-do (/inbox) retired into its Queue; its former names stay searchable.
+    paletteDescription: 'Every fix in one list: what needs you, what a coding agent is writing, and what merged.',
+    paletteKeywords: ['to-do', 'todo', 'to do', 'action inbox', 'inbox', 'needs you', 'queue', 'merge queue', 'fixes ready', 'pull request', 'pr', 'patch', 'diff', 'merge', 'codex', 'llm', 'agent', 'drafts'],
     paletteGroup: 'Do',
   },
   {
     id: 'nav:pipeline',
-    path: '/pipeline',
+    path: '/fixes?view=pipeline',
     label: 'Pipeline',
+    // A view of Fixes now (ADR 0075 batch 2; lib/pageHubs.ts FIXES_HUB): searchable, not a sidebar entry.
+    inSidebar: false,
     sectionId: 'do',
     pdcaStage: 'do',
     iconKey: 'pipeline',
@@ -345,8 +337,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   },
   {
     id: 'nav:repo',
-    path: '/repo',
+    path: '/fixes?view=prs',
     label: 'Pull requests',
+    // A view of Fixes now (ADR 0075 batch 2): searchable, not a sidebar entry.
+    inSidebar: false,
     sectionId: 'do',
     pdcaStage: 'do',
     iconKey: 'git',
@@ -381,8 +375,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // Plan 025 P1 / ADR 0072: how the app got better, release by release. For every builder (not
     // operator-only like UX runs): releases, fixed bugs and pinned screens are the founder's own.
     id: 'nav:timeline',
-    path: '/timeline',
+    path: '/fixes?view=timeline',
     label: 'Timeline',
+    // A view of Fixes now (ADR 0075 batch 2): searchable, not a sidebar entry.
+    inSidebar: false,
     sectionId: 'do',
     pdcaStage: 'do',
     iconKey: 'releases',
@@ -1258,7 +1254,6 @@ export const CORE_NAV_PATHS: readonly string[] = [
   '/reports',
   '/fixes',
   '/journeys',
-  '/pipeline',
   '/portfolio',
   '/connect',
   '/integrations/config',
@@ -1271,9 +1266,10 @@ export const CORE_NAV_PATHS: readonly string[] = [
  * The sidebar is the fix loop (ADR 0069, owner 2026-11-24): Home, Bugs,
  * Fixes, Connect, Settings. Set up shows above it until setup is done
  * (Layout). Every account gets this list, the owner's too: they see what
- * customers see. Pipeline, the Journey optimizer, Apps, Integrations, Checks
- * and Team became Labs, off by default; like every other page they are under
- * "More pages" and in ⌘K.
+ * customers see. The Journey optimizer, Apps, Integrations, Checks and Team
+ * became Labs, off by default; like every other page they are under "More
+ * pages" and in ⌘K. Pipeline, Pull requests, To-do and Timeline are views of
+ * Fixes (ADR 0075 batch 2).
  */
 export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/connect', '/settings']
 

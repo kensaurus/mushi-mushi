@@ -57,6 +57,7 @@ import { jsonError, OPEN_REPORT_STATUSES } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { composeRecipe, latestPerGate, loadLatestDesignScans, type ComposeDeps } from './recipe-compose.ts'
 import { defaultRecipeDeps } from './recipe.ts'
+import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 
 const plog = log.child('portfolio')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -466,6 +467,8 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
       .select('id, project_id', { count })
       .in('project_id', projectIds)
       .in('status', [...OPEN_REPORT_STATUSES])
+      // The labelled sample bug a new project starts with is not open work.
+      .or(SAMPLE_REPORT_OR_FILTER)
       .order('id', { ascending: true })
       .range(from, to),
     { what: 'reports', maxRows: MAX_REPORT_ROWS },

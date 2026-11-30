@@ -1,0 +1,455 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/bug-state.ts
+ * PURPOSE: One status per bug (ADR 0075 §4), computed here and nowhere else.
+ *          GET /v1/admin/reports and GET /v1/admin/reports/:id return it as
+ *          `bug_state`; the bug page's header and the Bugs list read it.
+ *
+ * REGRESSION (2026-11-30, live bug page): one report read "Failed at Fix",
+ * "Not started" and "CI NOT STARTED" at the same time. The pipeline strip,
+ * the fix stream and the branch graph each derived their own answer from
+ * different inputs, so nobody could tell what was going on or what to do.
+ *
+ * States, each with one plain line and one main action:
+ *   New · Diagnosed · Needs you · Drafting · Ready to review · Fix failed ·
+ *   Merged · Live · Closed
+ *
+ * This layers on `deriveReportFixTruth` (fix-report-truth.ts), which already
+ * answers "what is the fix state of this report?" for every count; it never
+ * re-reads attempts on its own. The week-1 fix-offer rule (review B1: Fix
+ * only for a person's report or a diagnosis at least 80% sure) moved here
+ * from the console's lib/fixOffer.ts, so the server is its one source.
+ *
+ * Pure (only pure imports, no env): vitest and the permission-less Deno CI
+ * run import it directly.
+ */
+
+import {
+  AGENT_VERDICT_CATEGORIES,
+  isAttemptMerged,
+  type CredentialProvider,
+  type ReportFixTruth,
+  type TruthAttempt,
+} from './fix-report-truth.ts'
+import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
+import { readFixCiInfra } from './ci-infra.ts'
+import { reportSourceKindOf } from './report-source-kind.ts'
+import { reportLane } from './report-signal.ts'
+import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
+
+type BugStateName =
+  | 'new'
+  | 'diagnosed'
+  | 'needs_you'
+  | 'drafting'
+  | 'ready_to_review'
+  | 'fix_failed'
+  | 'merged'
+  | 'live'
+  | 'closed'
+
+const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
+  new: 'New',
+  diagnosed: 'Diagnosed',
+  needs_you: 'Needs you',
+  drafting: 'Drafting',
+  ready_to_review: 'Ready to review',
+  fix_failed: 'Fix failed',
+  merged: 'Merged',
+  live: 'Live',
+  closed: 'Closed',
+}
+
+/**
+ * What the one main button does. The console maps each kind to its own
+ * control (the page's dispatch gate for `fix` / `retry`, a link for the rest).
+ *   fix             — copy the fix prompt into an editor (ADR 0069; sending
+ *                     it to an agent stays a secondary control, ADR 0075 §5)
+ *   retry           — send it again after a failed attempt
+ *   review_pr       — open the fix PR (`url`)
+ *   triage          — read the evidence and decide
+ *   retry_diagnosis — run the diagnosis again
+ *   connect_key     — replace a refused key (`provider`)
+ *   promote         — a machine guess: a person confirms it is a bug
+ *                     (POST /v1/admin/reports/:id/promote, ADR 0075 §7)
+ *   none            — nothing to do
+ */
+type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'promote' | 'none'
+
+interface BugAction {
+  kind: BugActionKind
+  /** Button text; empty for `none`. */
+  label: string
+  /** The PR for `review_pr`. */
+  url?: string | null
+  /** The refused key for `connect_key`. */
+  provider?: CredentialProvider
+}
+
+interface BugState {
+  state: BugStateName
+  /** "Needs you", "Fix failed", … */
+  label: string
+  /** One plain sentence (two at most) for a solo builder. */
+  line: string
+  action: BugAction
+  /** The bug may lead with Fix (review B1). The Bugs list's row button reads it. */
+  fix_offered: boolean
+}
+
+// ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts) ────────────────────
+
+/**
+ * At or above this, a report no person sent may still lead with Fix. The Bugs
+ * list's "Low confidence" chip shows below the same number.
+ */
+const FIX_OFFER_MIN_CONFIDENCE = 0.8
+
+/** SDK triggers that file a report on their own, with nobody writing it. */
+const AUTO_CAPTURE_TRIGGERS: ReadonlySet<string> = new Set([
+  'window-error',
+  'unhandled-rejection',
+  'captureException',
+  'captureMessage',
+])
+
+function isAutoCapture(trigger: string | null | undefined): boolean {
+  if (!trigger) return false
+  return AUTO_CAPTURE_TRIGGERS.has(trigger) || trigger.startsWith('node-')
+}
+
+interface FixOfferInput {
+  source?: string | null
+  /** custom_metadata.source ('admin_test_report' marks a test sample). */
+  metadata_source?: string | null
+  proactive_trigger?: string | null
+  confidence?: number | null
+  /** An unpromoted machine guess (report-signal.ts): never offered a fix. */
+  signal?: boolean
+}
+
+/**
+ * A person wrote this report. A prompt such as a rage-click or shake opens the
+ * widget, and the person still sends it, so it counts; an error the SDK
+ * captured by itself does not.
+ * @internal Exported for unit tests only.
+ */
+export function reportFromPerson(r: FixOfferInput): boolean {
+  const kind = reportSourceKindOf(r)
+  if (kind !== 'user' && kind !== 'test') return false
+  return !isAutoCapture(r.proactive_trigger)
+}
+
+/**
+ * True when the report may lead with Fix; false means "look at it first".
+ * @internal Exported for unit tests only.
+ */
+export function offersFix(r: FixOfferInput): boolean {
+  // ADR 0075 §7: a guess has no Fix button, however sure the diagnosis.
+  if (r.signal) return false
+  // The labelled sample bug: its files are not in the user's repo.
+  if (r.metadata_source === SAMPLE_REPORT_METADATA_SOURCE) return false
+  if (reportFromPerson(r)) return true
+  const c = r.confidence
+  return typeof c === 'number' && !Number.isNaN(c) && c >= FIX_OFFER_MIN_CONFIDENCE
+}
+
+function pct(confidence: number | null | undefined): number | null {
+  return typeof confidence === 'number' && !Number.isNaN(confidence) ? Math.round(confidence * 100) : null
+}
+
+/**
+ * The sentence a machine guess shows instead of a Fix button.
+ * @internal Exported for unit tests only.
+ */
+export function machineGuessReason(confidence: number | null | undefined): string {
+  const p = pct(confidence)
+  return p == null
+    ? 'No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.'
+    : `No person reported this, and Mushi Mushi is only ${p}% sure. Read the evidence before you send a fix.`
+}
+
+// ── Report input: one adapter for the list row and the detail row ────────────
+
+/** @internal Exported for unit tests only. */
+export interface BugStateReport extends FixOfferInput {
+  status?: string | null
+  processing_error?: string | null
+  /** A diagnosis exists (stage 1 or stage 2 ran, or a person classified it). */
+  diagnosed: boolean
+}
+
+/** Statuses a report reaches only after the pipeline (or a person) classified it. */
+const CLASSIFIED_STATUSES: ReadonlySet<string> = new Set(['classified', 'triaged', 'grouped', 'fixing', 'fixed', 'verified', 'resolved'])
+
+/**
+ * Report columns the list selects for `bugStateReportInput`. The detail route
+ * selects `*`, which carries the full jsonb instead of these aliases.
+ * @internal Exported for unit tests only.
+ */
+export const BUG_STATE_LIST_COLUMNS = [
+  'status',
+  'source',
+  'proactive_trigger',
+  'confidence',
+  'processing_error',
+  'metadata_source:custom_metadata->>source',
+  'stage1_category:stage1_classification->>category',
+  'stage2_category:stage2_analysis->>category',
+  'stage2_confidence:stage2_analysis->>confidence',
+  'lane',
+] as const
+
+function obj(v: unknown): Record<string, unknown> | null {
+  return v != null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+}
+
+function num(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v === 'string' && v.trim()) {
+    const n = Number(v)
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+
+/**
+ * Read a report row (the list's aliased columns, or the detail's full row)
+ * into the state function's input. Confidence is the column, else Stage 2's.
+ */
+export function bugStateReportInput(row: Record<string, unknown>): BugStateReport {
+  const meta = obj(row.custom_metadata)
+  const stage1 = obj(row.stage1_classification)
+  const stage2 = obj(row.stage2_analysis)
+  const status = typeof row.status === 'string' ? row.status : null
+  const metadataSource =
+    typeof row.metadata_source === 'string' ? row.metadata_source : typeof meta?.source === 'string' ? meta.source : null
+  const diagnosed =
+    (status != null && CLASSIFIED_STATUSES.has(status.toLowerCase())) ||
+    stage1 != null ||
+    stage2 != null ||
+    Boolean(row.stage1_category) ||
+    Boolean(row.stage2_category) ||
+    row.stage2_confidence != null ||
+    Boolean(row.classified_at)
+  return {
+    status,
+    source: typeof row.source === 'string' ? row.source : null,
+    metadata_source: metadataSource,
+    proactive_trigger: typeof row.proactive_trigger === 'string' ? row.proactive_trigger : null,
+    confidence: num(row.confidence) ?? num(stage2?.confidence) ?? num(row.stage2_confidence),
+    processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
+    diagnosed,
+    signal:
+      reportLane({
+        lane: typeof row.lane === 'string' ? row.lane : null,
+        source: typeof row.source === 'string' ? row.source : null,
+        description: typeof row.description === 'string' ? row.description : null,
+        status,
+        signal_promoted_at: typeof row.signal_promoted_at === 'string' ? row.signal_promoted_at : null,
+      }) === 'signal',
+  }
+}
+
+// ── The state ────────────────────────────────────────────────────────────────
+
+const PROVIDER_NAME: Readonly<Record<CredentialProvider, string>> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  cursor: 'Cursor',
+  github: 'GitHub',
+}
+
+const CI_HARD_FAIL: ReadonlySet<string> = new Set(['failure', 'timed_out', 'cancelled', 'action_required'])
+
+const NONE: BugAction = { kind: 'none', label: '' }
+const COPY_PROMPT: BugAction = { kind: 'fix', label: 'Copy the fix prompt' }
+
+function ts(a: TruthAttempt): number {
+  const t = Date.parse(a.created_at ?? a.started_at ?? '')
+  return Number.isFinite(t) ? t : 0
+}
+
+function prName(a: TruthAttempt | null | undefined): string {
+  return a?.pr_number != null ? `PR #${a.pr_number}` : 'the fix PR'
+}
+
+function prLabel(verb: string, a: TruthAttempt | null | undefined): string {
+  return a?.pr_number != null ? `${verb} PR #${a.pr_number}` : `${verb} the PR`
+}
+
+function make(state: BugStateName, line: string, action: BugAction, fixOffered: boolean): BugState {
+  return { state, label: BUG_STATE_LABEL[state], line, action, fix_offered: fixOffered }
+}
+
+/** The agent's own answer when it opened no PR (cloud-agent-no-pr.ts). */
+function verdictLine(category: string): string {
+  switch (category) {
+    case 'already_fixed':
+      return 'The coding agent says this is already fixed. Check it, then close the bug.'
+    case 'wrong_repo':
+      return 'The coding agent says this code lives in another repository. Pick the right one, then try again.'
+    case 'not_actionable':
+      return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
+    default:
+      return 'The coding agent says a person must decide this. Read its notes, then decide.'
+  }
+}
+
+interface DeriveBugStateInput {
+  report: BugStateReport
+  /** From deriveReportFixTruth; null when the report has no fix attempt. */
+  truth: ReportFixTruth | null | undefined
+  /** Every attempt on the report (any order), for PR numbers and links. */
+  attempts?: TruthAttempt[]
+  /** The detail route's deploy check. The list never passes it, so the list says Merged, never Live. */
+  deployLive?: { state: 'live' | 'not_live' | 'unknown' } | null
+}
+
+export function deriveBugState(input: DeriveBugStateInput): BugState {
+  const { report, truth, deployLive } = input
+  const attempts = [...(input.attempts ?? [])].sort((a, b) => ts(b) - ts(a))
+  const latest = attempts[0] ?? null
+  const status = (report.status ?? '').toLowerCase()
+  const fixOffered = offersFix(report)
+
+  // ── Done ──
+  if (status === 'dismissed') return make('closed', 'Dismissed. Nothing more to do here.', NONE, false)
+  if (truth?.state === 'resolved' || status === 'fixed' || status === 'resolved' || status === 'verified') {
+    const merged = attempts.find(isAttemptMerged) ?? null
+    if (!merged) return make('closed', 'Marked as fixed. No fix PR was merged from Mushi Mushi.', NONE, false)
+    if (deployLive?.state === 'live') {
+      return make('live', `The fix in ${prName(merged)} is merged and running in production.`, NONE, false)
+    }
+    const tail =
+      deployLive?.state === 'not_live'
+        ? ' It is not in production yet.'
+        : ' Mushi Mushi has not seen it in production yet.'
+    return make('merged', `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
+  }
+
+  // ── A fix under way ──
+  if (truth?.state === 'in_flight') {
+    return make('drafting', 'A coding agent is writing a fix. This usually takes a few minutes.', NONE, fixOffered)
+  }
+  if (truth?.state === 'pr_open') {
+    const pr = attempts.find((a) => a.pr_url && !isAttemptMerged(a) && a.pr_state !== 'closed') ?? null
+    return make(
+      'ready_to_review',
+      `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
+      { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
+      fixOffered,
+    )
+  }
+  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered)
+
+  // A person set 'fixing' by hand, with no attempt behind it.
+  if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
+
+  // ── No fix yet ──
+  // A machine guess waits for a person (ADR 0075 §7): it is not diagnosed or
+  // counted until someone promotes it, and it offers no fix.
+  if (report.signal) {
+    return make(
+      'new',
+      'No person reported this. Mushi Mushi guessed it on its own. Promote it to a bug if it is real, or dismiss it.',
+      { kind: 'promote', label: 'Promote to bug' },
+      false,
+    )
+  }
+  if (!report.diagnosed) {
+    const err = report.processing_error?.trim()
+    // fix-worker stamps 'autofix_blocked: …' on the same column; that is about the fix.
+    if (err && !err.startsWith('autofix_blocked:')) {
+      return make(
+        'needs_you',
+        'The diagnosis did not finish. Run it again.',
+        { kind: 'retry_diagnosis', label: 'Diagnose again' },
+        false,
+      )
+    }
+    return make('new', 'Mushi Mushi is reading this report. The diagnosis usually takes under a minute.', NONE, false)
+  }
+  if (report.metadata_source === SAMPLE_REPORT_METADATA_SOURCE) {
+    return make('diagnosed', 'This is a sample bug, so you can see what a diagnosis looks like. Dismiss it when you are done.', NONE, false)
+  }
+  if (!fixOffered) {
+    // A machine guess stays out of "Needs you": that count is for bugs a person must act on.
+    return make('diagnosed', machineGuessReason(report.confidence), { kind: 'triage', label: 'Check the evidence' }, false)
+  }
+  const line =
+    status === 'reopened'
+      ? 'This bug came back after a fix. Copy the fix prompt into your editor, or send it to a coding agent below.'
+      : 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor, or send it to a coding agent below.'
+  return make('diagnosed', line, COPY_PROMPT, true)
+}
+
+function failedState(report: BugStateReport, truth: ReportFixTruth, latest: TruthAttempt, fixOffered: boolean): BugState {
+  // A refused key is cleared by a working key, not by running again.
+  if (truth.credential && truth.credential.keyHealthy !== true) {
+    const name = PROVIDER_NAME[truth.credential.provider]
+    return make(
+      'needs_you',
+      `The ${name} key was refused, so the fix did not run. Add a working key, then try again.`,
+      { kind: 'connect_key', label: `Fix the ${name} key`, provider: truth.credential.provider },
+      fixOffered,
+    )
+  }
+  const category = (latest.failure_category ?? '').toLowerCase()
+  if (AGENT_VERDICT_CATEGORIES.has(category)) {
+    return make('needs_you', verdictLine(category), { kind: 'triage', label: 'Read the notes' }, fixOffered)
+  }
+  if (latest.pr_state === 'closed') {
+    return make(
+      'needs_you',
+      `${prName(latest).replace(/^the/, 'The')} was closed without merging. Decide whether to try again.`,
+      fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' },
+      fixOffered,
+    )
+  }
+  const conclusion = (latest.check_run_conclusion ?? '').toLowerCase()
+  if (latest.pr_url && !isAttemptMerged(latest) && CI_HARD_FAIL.has(conclusion)) {
+    const infra = readFixCiInfra(latest.ci_infra)?.infra
+    return make(
+      'fix_failed',
+      infra
+        ? `The test machine stopped, so the fix in ${prName(latest)} was not tested. Run the checks again.`
+        : `The checks failed on ${prName(latest)}. Open it to see why.`,
+      { kind: 'review_pr', label: prLabel('Open', latest), url: latest.pr_url },
+      fixOffered,
+    )
+  }
+  if ((latest.status ?? '').toLowerCase().startsWith('skipped')) {
+    return make('needs_you', 'Mushi Mushi skipped the fix. The reason is below.', { kind: 'triage', label: 'See why' }, fixOffered)
+  }
+  // ADR 0075 §6: on a low-confidence bug, stop after a failed attempt and ask.
+  if (!fixOffered) {
+    const p = pct(report.confidence)
+    return make(
+      'needs_you',
+      p == null
+        ? 'The fix failed, and no person reported this bug. Check the evidence before you try again.'
+        : `The fix failed, and Mushi Mushi is only ${p}% sure of the cause. Check the evidence before you try again.`,
+      { kind: 'triage', label: 'Check the evidence' },
+      false,
+    )
+  }
+  if (truth.failureBucket === AGENT_OUT_OF_USAGE_BUCKET) {
+    return make(
+      'fix_failed',
+      "The coding agent's account ran out of credits. Try again when they are back.",
+      { kind: 'retry', label: 'Try again' },
+      true,
+    )
+  }
+  if (truth.retryable) {
+    return make(
+      'fix_failed',
+      latest.pr_url
+        ? `The last fix attempt failed after it opened ${prName(latest)}. The details are below.`
+        : 'The last fix attempt failed before it opened a pull request. The details are below.',
+      { kind: 'retry', label: 'Try again' },
+      true,
+    )
+  }
+  return make('fix_failed', 'The last fix attempt failed. The details are below.', { kind: 'triage', label: 'See what happened' }, true)
+}

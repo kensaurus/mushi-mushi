@@ -127,8 +127,10 @@ param `?recent=` persists the filter. The list auto-updates via a realtime subsc
 
 ## Recommended actions
 
-On the **Overview** tab, the summary reads **Critical probes failing**, **Degraded
-probes** or **All systems nominal**, from the count of red and amber signals on the page.
+On the **Overview** tab, the summary reads **Critical probes failing**, **Something is
+failing**, **Degraded probes**, **Needs a look** or **All systems nominal**, from the red and
+amber signals and the same status line the page leads with. A scheduled job that has never
+run is never "nominal".
 When something needs you (error rate, a fallback spike, a failed or late job, or no AI
 calls at all in the window), a recommended next step appears with a link.
 

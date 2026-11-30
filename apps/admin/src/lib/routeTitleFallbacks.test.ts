@@ -8,7 +8,7 @@ import { buildRouteTitleMatchers, routeFallbackTitle } from './navRegistry'
 
 describe('routeFallbackTitle', () => {
   it('uses IA nav labels from the registry', () => {
-    expect(routeFallbackTitle('/inbox')).toBe('To-do')
+    expect(routeFallbackTitle('/fixes')).toBe('Fixes')
     expect(routeFallbackTitle('/queue')).toBe('Processing jobs')
     expect(routeFallbackTitle('/notifications')).toBe('Reporter updates')
     expect(routeFallbackTitle('/setup-copilot')).toBe('Setup copilot')

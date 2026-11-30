@@ -175,7 +175,10 @@ describe('fix-worker wiring', () => {
   const reviewGate = src.indexOf('if (!fixReviewPassed(fix) && !(ghToken && base))')
   const materialize = src.indexOf('materializeFixFiles(fix.files, baseStates)')
   const fileGuard = src.indexOf('assessFixFiles(materialized, baseStates')
-  const prCreate = src.indexOf('await createPrFromFiles(')
+  // The first GitHub write: one commit on the bug's branch (ADR 0075 §6, a
+  // retry reuses the branch), then the PR is opened or reused.
+  const prCreate = src.indexOf('await commitFixToBranch(')
+  const sizeGuard = src.indexOf('decideFixSize(')
 
   it('runs the review gate before any edit is applied or GitHub write', () => {
     expect(tokenResolve).toBeGreaterThan(0)
@@ -193,7 +196,7 @@ describe('fix-worker wiring', () => {
     expect(src).toContain('markReady: false,')
     expect(src).not.toContain('markReady: fixReviewPassed(fix)')
     expect(src).toContain('review_passed: fixReviewPassed(fix),')
-    expect(src).toContain("labels: fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'],")
+    expect(src).toContain("const labels = fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'];")
     // A second failure to apply the edits still ends the attempt without a PR.
     expect(src).toMatch(/the fix's edits could not be applied/)
   })
@@ -203,6 +206,11 @@ describe('fix-worker wiring', () => {
     const enqueue = src.indexOf('await enqueueFixReview(db, {')
     expect(recorded).toBeGreaterThan(prCreate)
     expect(enqueue).toBeGreaterThan(recorded)
+  })
+
+  it('runs the size guard after the blind-write guard and before any GitHub write (ADR 0075 §6)', () => {
+    expect(sizeGuard).toBeGreaterThan(fileGuard)
+    expect(sizeGuard).toBeLessThan(prCreate)
   })
 
   it('runs the blind-write guard on the patched files before the PR and commits only the files it kept', () => {

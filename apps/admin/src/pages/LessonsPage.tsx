@@ -37,6 +37,7 @@ import {
 import { LessonsStatusBanner } from '../components/lessons/LessonsStatusBanner'
 import { LessonsSnapshotStrip, lessonsNothingYet } from '../components/lessons/LessonsSnapshotStrip'
 import { LessonsReadout } from '../components/lessons/LessonsReadout'
+import { lessonsTabCount } from '../components/lessons/lessonsTabCount'
 import {
   EMPTY_LESSONS_STATS,
   type LessonsStats,
@@ -602,14 +603,10 @@ export function LessonsPage() {
       TABS.map((t) => ({
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
-        count:
-          t.id === 'clusters' && stats.readyToPromote > 0
-            ? stats.readyToPromote
-            : t.id === 'lessons' && stats.criticalLessons > 0
-              ? stats.criticalLessons
-              : undefined,
+        // The header's number for the same thing, never a different one (lessonsTabCount).
+        count: lessonsTabCount(t.id, { activeLessons: stats.activeLessons, readyToPromote: stats.readyToPromote }),
       })),
-    [copy?.tabLabels, stats.readyToPromote, stats.criticalLessons],
+    [copy?.tabLabels, stats.activeLessons, stats.readyToPromote],
   )
 
   usePublishPageContext({

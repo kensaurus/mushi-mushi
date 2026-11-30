@@ -38,8 +38,10 @@
  * (migration 20261020090056; every 10 minutes, `8-58/10 * * * *`, since 20261020140720).
  */
 
+import { isLowConfidenceReport } from '../_shared/autofix-brakes.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
+import { SAMPLE_REPORT_OR_FILTER } from '../_shared/sample-report.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -182,13 +184,31 @@ function utcDayStart(now: Date): string {
 async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): Promise<SpendDownCandidate[]> {
   const { data: reports, error } = await db
     .from('reports')
-    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status`)
+    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, stage2_confidence:stage2_analysis->confidence`)
     .eq('project_id', projectId)
     .in('status', ['classified', 'reopened', 'fixing'])
+    // Signals (machine guesses not promoted by a person) are never fixed:
+    // dispatch refuses them with SIGNAL_NOT_PROMOTED, so do not spend a slot.
+    .eq('lane', 'bug')
+    // Never spend a fix on the labelled sample bug a new project starts with.
+    .or(SAMPLE_REPORT_OR_FILTER)
     .order('created_at', { ascending: false })
     .limit(60)
   if (error) throw new Error(`spend-down: reports read failed: ${error.message}`)
-  const raw = (reports ?? []) as Array<SpendDownCandidate & SpendDownEvidenceRow & { status: string }>
+  // Machine guesses are not fixed on their own (ADR 0075 §5): a person asks
+  // for those. fix-worker checks the same rule (decideAutomaticFixGate).
+  const raw = ((reports ?? []) as Array<
+    SpendDownCandidate & SpendDownEvidenceRow & { status: string; proactive_trigger?: string | null; confidence?: number | null; stage2_confidence?: unknown }
+  >).filter(
+    (r) =>
+      !isLowConfidenceReport({
+        source: r.source ?? null,
+        proactive_trigger: r.proactive_trigger ?? null,
+        confidence: r.confidence ?? null,
+        custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
+        stage2_analysis: { confidence: r.stage2_confidence },
+      }),
+  )
   const fixing = new Set(raw.filter((r) => r.status === 'fixing').map((r) => r.id))
   const rows = raw.map(spendDownCandidateFromReport)
   if (rows.length === 0) return []

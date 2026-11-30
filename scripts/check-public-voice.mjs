@@ -217,10 +217,10 @@ for (const rel of ALL_SCAN_PATHS) {
 const indexMdx = read('apps/docs/content/index.mdx')
 if (
   indexMdx !== null &&
-  !(indexMdx.includes('Your AI built it') && indexMdx.includes('makes it better'))
+  !(indexMdx.includes('The bug button for apps') && indexMdx.includes('built with AI'))
 ) {
   failures.push(
-    'apps/docs/content/index.mdx\n      missing v2 hero H1 fragments:\n      "Your AI built it" + "makes it better"',
+    'apps/docs/content/index.mdx\n      missing v2 hero H1 fragments:\n      "The bug button for apps" + "built with AI"',
   )
 }
 

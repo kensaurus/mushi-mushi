@@ -2,7 +2,7 @@
   "name": "@mushi-mushi/cli",
   "version": "0.43.1",
   "license": "MIT",
-  "description": "Mushi Mushi CLI: SDK setup, MCP wiring, triage. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.",
+  "description": "The bug button for apps built with AI. Mushi Mushi CLI: SDK setup and MCP wiring. Open source.",
   "bin": {
     "mushi": "./dist/index.js"
   },

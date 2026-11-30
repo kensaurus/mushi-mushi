@@ -24,6 +24,7 @@ import { Btn, Card, PageScopeHint, SegmentedControl, StatCard, ErrorAlert } from
 import { PageHeaderBar } from '../components/PageHeaderBar';
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture';
 import { GeneralPanel } from '../components/settings/GeneralPanel';
+import { AutofixModePanel } from '../components/settings/AutofixModePanel';
 import { SpendLimitsPanel } from '../components/settings/SpendLimitsPanel';
 import { SlackBotCard } from '../components/ops/SlackBotCard';
 import { AgentPrReviewCard } from '../components/settings/AgentPrReviewCard';
@@ -376,6 +377,7 @@ function SettingsPageBody({
                 it has loaded, below the fold, where growth moves nothing. */}
             {generalLoaded && (
               <>
+                <AutofixModePanel />
                 <SpendLimitsPanel />
                 {/* The team's own Slack bot for the Ops hub (/ops); one per team, not per app. */}
                 <SlackBotCard id={SETTINGS_SECTION_IDS.opsSlackBot} />

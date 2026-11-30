@@ -36,7 +36,7 @@ export function PipelineActionPanel({
         if (outcome.kind === 'nothing') toast.info(outcome.title, outcome.description)
         else toast.success(outcome.title, 'Scores will refresh in a moment.')
       } else {
-        toast.error('Judge run failed', actionErrorText(res.error, 'Please try again in a minute.'))
+        toast.error('Review run failed', actionErrorText(res.error, 'Please try again in a minute.'))
       }
     } finally {
       setJudgeBusy(false)
@@ -49,7 +49,7 @@ export function PipelineActionPanel({
       role="toolbar"
       aria-label="Pipeline actions"
     >
-      <ActionBtn label="Run judge now" onClick={runJudge} busy={judgeBusy}>
+      <ActionBtn label="Run Review now" onClick={runJudge} busy={judgeBusy}>
         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <path d="M8 2v12M3 7l5-5 5 5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>

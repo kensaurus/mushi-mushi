@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APPS_HUB, HEALTH_HUB, TEAM_HUB, homeViewRedirect, hubRedirectTarget, hubViewLabel, legacyHubRoutes, lockedHubView, resolveHubView, visibleViews } from './pageHubs'
+import { APPS_HUB, FIXES_HUB, HEALTH_HUB, TEAM_HUB, fixesLegacyView, homeViewRedirect, hubRedirectTarget, hubViewLabel, legacyHubRoutes, lockedHubView, resolveHubView, visibleViews } from './pageHubs'
 
 const viewer = (over: Partial<{ isOperator: boolean; isSuperAdmin: boolean; flags: string[] }> = {}) => ({
   isOperator: over.isOperator ?? false,
@@ -28,7 +28,7 @@ describe('page hubs', () => {
     expect(hubRedirectTarget(HEALTH_HUB, 'code', '')).toBe('/health?view=code')
     expect(hubRedirectTarget(TEAM_HUB, 'members', '?tab=roles')).toBe('/team?tab=roles')
     expect(legacyHubRoutes().map((r) => r.path).sort()).toEqual(
-      ['/activity', '/analytics', '/anomalies', '/audit', '/billing', '/code-health', '/compliance', '/cost', '/drift', '/growth', '/intelligence', '/organization/members', '/overview', '/sso', '/storage'].sort(),
+      ['/activity', '/analytics', '/anomalies', '/audit', '/billing', '/code-health', '/compliance', '/cost', '/drift', '/growth', '/intelligence', '/organization/members', '/overview', '/pipeline', '/repo', '/sso', '/storage', '/timeline'].sort(),
     )
   })
 
@@ -69,5 +69,30 @@ describe('homeViewRedirect', () => {
     expect(homeViewRedirect('?view=nope&project=p1')).toBeNull()
     // `all` is Apps' own first view, never a Home view.
     expect(homeViewRedirect('?view=all')).toBeNull()
+  })
+})
+
+// ADR 0075 batch 2: Fixes is the one merge queue; Pipeline, Pull requests and Timeline are its views.
+describe('the Fixes hub', () => {
+  it('opens the Queue first and keeps every old deep link working', () => {
+    expect(resolveHubView(FIXES_HUB, null, viewer())).toBe('queue')
+    expect(hubRedirectTarget(FIXES_HUB, 'pipeline', '?tab=workers&project=p1')).toBe('/fixes?tab=workers&project=p1&view=pipeline')
+    expect(hubRedirectTarget(FIXES_HUB, 'prs', '?tab=branches&status=open')).toBe('/fixes?tab=branches&status=open&view=prs')
+    expect(hubRedirectTarget(FIXES_HUB, 'timeline', '')).toBe('/fixes?view=timeline')
+    expect(hubViewLabel('/fixes', '?view=prs')).toBe('Pull requests')
+  })
+
+  it('sends an attempts-list link (filters, a fix id) to All attempts, and leaves the Queue alone', () => {
+    expect(fixesLegacyView('?status=failed&cause=timeout')).toBe('attempts')
+    expect(fixesLegacyView('?tab=attempts&fix=0b6f6a3e-1111-2222-3333-444455556666')).toBe('attempts')
+    expect(fixesLegacyView('?report=r1')).toBe('attempts')
+    expect(fixesLegacyView('', '#fix-0b6f6a3e')).toBe('attempts')
+    expect(fixesLegacyView('', '#merge-queue')).toBe('attempts')
+    expect(fixesLegacyView('?tab=pipeline')).toBe('attempts')
+    expect(fixesLegacyView('')).toBeNull()
+    expect(fixesLegacyView('?project=p1')).toBeNull()
+    // An explicit view wins: `/pipeline?tab=workers` lands on `?view=pipeline&tab=workers`.
+    expect(fixesLegacyView('?view=pipeline&tab=workers')).toBeNull()
+    expect(fixesLegacyView('?view=prs&status=open')).toBeNull()
   })
 })

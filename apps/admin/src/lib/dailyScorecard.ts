@@ -48,6 +48,18 @@ export function rate(part: number, whole: number): string {
   return pct < 10 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`
 }
 
+/**
+ * What a source row says. Since migration 20261130173000 a page view with no
+ * `?src=` tag is grouped by the site it came from as `ref:<host>`; 'unknown'
+ * is left for a view with neither (typed, bookmarked, or an app that sends
+ * no referrer). Pure.
+ */
+export function sourceLabel(src: string): string {
+  if (src === 'unknown') return 'No tag or referrer'
+  if (src.startsWith('ref:')) return `${src.slice('ref:'.length)} (link without a tag)`
+  return src
+}
+
 /** Sources by page views, then signups; 'unknown' (no tag) last. */
 export function sortedSources(rows: readonly ScorecardSource[]): ScorecardSource[] {
   return [...rows].sort((a, b) => {

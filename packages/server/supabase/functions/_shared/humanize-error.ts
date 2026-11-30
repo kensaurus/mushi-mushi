@@ -382,6 +382,18 @@ export function humanizeFixError(
     };
   }
 
+  // The size guard (ADR 0075, _shared/fix-size-guard.ts): the draft was too
+  // big for one review, so no PR was opened. The plan to split it is the rest
+  // of the error, shown under Details.
+  if (m.startsWith('too_large:')) {
+    return {
+      title: 'This fix is too large for one review.',
+      hint: 'No pull request was opened. Details has a plan to split it into smaller fixes; start a fix for each part.',
+      severity: 'hard',
+      raw,
+    };
+  }
+
   // The agent's own review gate refused the patch, or its edits did not
   // apply to the current code. Both stop before a PR is opened.
   if (m.startsWith('review_failed') && m.includes('could not be applied')) {

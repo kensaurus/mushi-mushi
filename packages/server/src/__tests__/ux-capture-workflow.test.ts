@@ -1,0 +1,181 @@
+/**
+ * FILE: ux-capture-workflow.test.ts
+ * PURPOSE: Screens' "Set up automatic captures": the workflow the pull
+ *          request adds keeps the owner's CI cost rules (the rules of
+ *          scripts/check-workflow-cost.mjs in his repos, applied here to the
+ *          generated YAML), reaches the workflow only through checked values,
+ *          and the routes refuse without a repo, GitHub access or the merged
+ *          workflow.
+ */
+
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parse } from 'yaml'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import {
+  CAPTURE_ANDROID_SCRIPT_PATH,
+  CAPTURE_DISPATCH_EVENT,
+  CAPTURE_IOS_SCRIPT_PATH,
+  CAPTURE_WORKFLOW_PATH,
+  captureSetupFiles,
+  captureSetupPrBody,
+  captureWorkflowYaml,
+  CaptureSetupInput,
+} from '../../supabase/functions/_shared/ux-capture-workflow.ts'
+
+const P = '1a000000-0000-4000-8000-000000000000'
+
+type Job = { 'runs-on'?: string; 'timeout-minutes'?: number; if?: string; steps?: Array<{ uses?: string; with?: Record<string, unknown> }> }
+
+/** The check-workflow-cost.mjs rules (concurrency, timeout, retention, macos, hosted), as that script states them. */
+function costFindings(yamlText: string): string[] {
+  const wf = parse(yamlText) as { on: Record<string, unknown>; concurrency?: unknown; jobs: Record<string, Job> }
+  const out: string[] = []
+  const events = Object.keys(wf.on ?? {})
+  const codeTriggered = events.some((e) => /^(push|pull_request|pull_request_target)$/.test(e))
+  if (codeTriggered && !wf.concurrency) out.push('concurrency')
+  for (const [id, job] of Object.entries(wf.jobs)) {
+    if (job['timeout-minutes'] == null) out.push(`timeout:${id}`)
+    const runsOn = String(job['runs-on'] ?? '').toLowerCase()
+    if (runsOn.includes('macos') && !job.if) out.push(`macos:${id}`)
+    if (!runsOn.includes('macos') && /ubuntu|windows/.test(runsOn) && !/vars\.(linux_runner|deploy_runner)/.test(runsOn)) out.push(`hosted:${id}`)
+    for (const s of job.steps ?? []) {
+      if (s.uses?.startsWith('actions/upload-artifact@')) {
+        const days = Number(s.with?.['retention-days'])
+        if (!Number.isFinite(days) || days > 14) out.push(`retention:${id}`)
+      }
+    }
+  }
+  return out
+}
+
+describe('the capture workflow', () => {
+  it('keeps every cost rule, Android only and with iOS', () => {
+    for (const ios of [false, true]) {
+      const y = captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app', ios }))
+      expect(costFindings(y)).toEqual([])
+      const wf = parse(y) as { concurrency: unknown; on: { repository_dispatch: { types: string[] } }; jobs: Record<string, Job> }
+      expect(wf.concurrency).toBeTruthy()
+      expect(wf.on.repository_dispatch.types).toEqual([CAPTURE_DISPATCH_EVENT])
+      expect(wf.jobs.android!['runs-on']).toBe("${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}")
+      expect(Object.keys(wf.jobs)).toEqual(ios ? ['android', 'ios'] : ['android'])
+    }
+  })
+
+  it('runs the macOS job only when iOS is asked for', () => {
+    const wf = parse(captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app', ios: true }))) as { jobs: Record<string, Job> }
+    expect(wf.jobs.ios!['runs-on']).toBe('macos-latest')
+    expect(wf.jobs.ios!.if).toContain("== 'ios'")
+  })
+
+  it('accepts only a reverse-DNS app id, so nothing else reaches the workflow', () => {
+    expect(CaptureSetupInput.safeParse({ appId: 'com.example.app' }).success).toBe(true)
+    expect(CaptureSetupInput.safeParse({ appId: 'x; curl evil' }).success).toBe(false)
+    expect(CaptureSetupInput.safeParse({ appId: 'com.example.app', iosScheme: 'App"; rm' }).success).toBe(false)
+    expect(CaptureSetupInput.safeParse({ appId: 'com.example.app', extra: 1 }).success).toBe(false)
+  })
+
+  it('adds the scripts beside the workflow and tells the person what to do before merging', () => {
+    const files = captureSetupFiles(CaptureSetupInput.parse({ appId: 'com.example.app', ios: true }))
+    expect(files.map((f) => f.path)).toEqual([CAPTURE_WORKFLOW_PATH, CAPTURE_ANDROID_SCRIPT_PATH, CAPTURE_IOS_SCRIPT_PATH])
+    const android = files[1]!.contents
+    expect(android).toContain('build.json')
+    expect(android).toContain('--score')
+    expect(android).toContain("tr -d '\\r'")
+    const body = captureSetupPrBody(CaptureSetupInput.parse({ appId: 'com.example.app' }), P)
+    expect(body).toContain('MUSHI_API_KEY')
+    expect(body).toContain(P)
+    expect(body).toContain('merged into the default branch')
+  })
+})
+
+// ── The routes ──────────────────────────────────────────────────────────────
+
+const state = vi.hoisted(() => ({ db: null as unknown, role: 'admin' as string, token: 'tok' as string | null, pr: null as null | (() => Promise<unknown>), installed: 404 }))
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: async (_c: unknown, next: () => Promise<void>) => next() }))
+vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => undefined }))
+vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({ claimTenantRateLimit: async () => ({ allowed: true }) }))
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const l = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => l }
+  return { log: l }
+})
+vi.mock('../../supabase/functions/_shared/github.ts', () => ({
+  parseGithubRepoUrl: (u: string | null) => (u ? { owner: 'acme', repo: 'shop' } : null),
+  resolveProjectGithubToken: async () => state.token,
+}))
+vi.mock('../../supabase/functions/_shared/github-pr.ts', () => ({ createPrFromFiles: async () => (state.pr ? state.pr() : { url: 'https://github.com/acme/shop/pull/7', number: 7, branch: 'mushi/x', commitSha: 'a' }) }))
+vi.mock('../../supabase/functions/api/shared.ts', () => ({
+  jsonError: (c: { json: (b: unknown, s: number) => unknown }, code: string, message: string, status = 400) => c.json({ ok: false, error: { code, message } }, status),
+  callerCanAccessProject: async () => ({ allowed: true, role: state.role }),
+}))
+
+let routes: typeof import('../../supabase/functions/api/routes/ux-capture-setup.ts')
+beforeAll(async () => {
+  routes = await import('../../supabase/functions/api/routes/ux-capture-setup.ts')
+})
+
+type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
+type Handler = (c: unknown) => Promise<unknown>
+
+function setup(opts: { repo?: boolean } = {}) {
+  state.db = makeFakeDb({
+    project_repos: opts.repo === false ? [] : [{ project_id: P, repo_url: 'https://github.com/acme/shop', role: 'mobile', is_primary: true, default_branch: 'main', github_app_installation_id: 1 }],
+    project_settings: [{ project_id: P, github_repo_url: null }],
+  })
+  const handlers = new Map<string, Handler>()
+  const reg = (m: string) => (p: string, ...h: Handler[]) => handlers.set(`${m} ${p}`, h[h.length - 1]!)
+  routes.registerUxCaptureSetupRoutes({ get: reg('GET'), post: reg('POST') } as never)
+  return async (key: string, b: unknown = {}) => {
+    const c = { req: { json: async () => b, param: (k: string) => ({ pid: P })[k as 'pid'] }, get: (k: string) => ({ userId: 'u1' })[k as 'userId'], json: (x: unknown, status = 200) => ({ body: x, status }) }
+    return (await handlers.get(key)!(c)) as Res
+  }
+}
+
+const dispatched: string[] = []
+beforeEach(() => {
+  state.role = 'admin'
+  state.token = 'tok'
+  state.pr = null
+  state.installed = 404
+  dispatched.length = 0
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (String(url).includes('/contents/')) return new Response('{}', { status: state.installed })
+    if (String(url).endsWith('/dispatches')) {
+      dispatched.push(String(init?.body))
+      return new Response(null, { status: 204 })
+    }
+    return new Response('{}', { status: 200 })
+  }) as typeof fetch
+})
+
+describe('the automatic-capture routes', () => {
+  it('says how to connect when the repo is missing or Mushi cannot write to it', async () => {
+    expect((await setup({ repo: false })('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data).toMatchObject({ repo: null, connected: false })
+    state.token = null
+    expect((await setup()('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data).toMatchObject({ repo: 'acme/shop', connected: false })
+    expect((await setup()('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })).body.error?.code).toBe('GITHUB_NOT_CONNECTED')
+  })
+
+  it('opens the pull request, refuses viewers and a bad app id, and explains a missing workflows permission', async () => {
+    const call = setup()
+    expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })).body.data).toMatchObject({ prUrl: 'https://github.com/acme/shop/pull/7' })
+    expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'not an id' })).status).toBe(400)
+    state.pr = async () => {
+      throw new Error('PUT contents → 403')
+    }
+    expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })).body.error?.code).toBe('GITHUB_WORKFLOWS_WRITE_MISSING')
+    state.role = 'viewer'
+    expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })).status).toBe(403)
+  })
+
+  it('Capture now: waits for the merge, then fires the dispatch with the platform only', async () => {
+    const call = setup()
+    expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })).body.error?.code).toBe('WORKFLOW_MISSING')
+    expect(dispatched).toHaveLength(0)
+    state.installed = 200
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'ios' })
+    expect(r.status).toBe(202)
+    expect(JSON.parse(dispatched[0]!)).toEqual({ event_type: CAPTURE_DISPATCH_EVENT, client_payload: { platform: 'ios' } })
+  })
+})

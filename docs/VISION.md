@@ -11,7 +11,7 @@
 > [`scripts/check-positioning-consistency.mjs`](../scripts/check-positioning-consistency.mjs)
 > and the pre-release checklist.
 
-*Owner: Kensaurus 合同会社 · Last ratified: June 2026 · Category and north star amended 2026-11-13 by the owner ([ADR 0058](./adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md))*
+*Owner: Kensaurus 合同会社 · Last ratified: June 2026 · Category, north star and buyer amended 2026-11-30 by the owner ([ADR 0075](./adr/0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md), superseding [ADR 0058](./adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md))*
 
 ---
 
@@ -37,47 +37,43 @@ code itself — without the builder ever leaving their editor.**
 
 ### 1.3 The one-sentence north star
 
-> **Your AI built it. Mushi Mushi makes it better: it finds what breaks, where
-> people get stuck and what the code needs, then hands your editor the fix in
-> plain English.**
+> **The bug button for apps built with AI. A user taps it; you get the cause
+> in plain English with the file and line, and a fix prompt in your editor.
+> Open source.**
 
-Every surface leads with a compression of this sentence. No surface contradicts
-it.
+This is the one sentence (ADR 0075 §1). GitHub, npm, the landing page, the
+console title, the docs home and every directory use it, or its short form
+"The bug button for apps built with AI" where space is tight. No surface
+contradicts it.
 
 ### 1.4 Who it is for (and who it is *not*)
 
 | | |
 |---|---|
-| **Primary buyer** | The solo / indie **vibe coder** — builds fast with AI (Cursor, Claude Code, Lovable, Bolt), ships to real users, then loses whole afternoons when something breaks because they don't fully grasp the generated code. |
-| **The same buyer, later** | The vibe coder who now runs several apps, sites and services alone — a **portfolio operator**. Same person, same editor, same diagnosis; Mushi also checks every app they connect for holes that never throw. Never a separate hero. |
-| **Secondary** | Small teams and agencies who feel the same pain at slightly larger scale. |
+| **Primary buyer** | The **solo builder** with an AI editor (Cursor, Claude Code), often called a vibe coder: builds fast with AI, ships to real users, then loses whole afternoons when something breaks because they don't fully grasp the generated code. |
+| **Second** | The no-code builder on Lovable or Bolt: same pain, no terminal. They paste the fix prompt into the builder. |
+| **The same buyer, later** | The solo builder who now runs several apps alone. Same person, same editor, same diagnosis. Never a separate hero. |
+| **Later** | Small teams and agencies. Not before the first two are served (ADR 0075 §2). |
 | **Explicitly NOT (for now)** | The enterprise SRE running Sentry + Datadog + Firebase who wants a fourth integration hub. We may serve them later via the Enterprise tier — but **we do not lead with them, market to them, or shape the README around them.** That audience pulled the product off its wedge once already. |
 
 ### 1.5 The category we own
 
-**One place to improve AI-built apps.** (ADR 0058, the owner, 2026-11-13. It
-was "Bug fixing for AI-built apps", ADR 0056, and before that "the bug mediator
-for AI-built apps", ADR 0004. "Mediator" still names how it works inside, below,
-but never leads a public surface.) Bug fixing is one pillar, not the category.
-Three pillars, one queue, all inside the editor or agent the builder already
-uses (MCP, CLI, skills):
+**The bug button for apps built with AI.** (ADR 0075, the owner, 2026-11-30.
+It was "One place to improve AI-built apps", ADR 0058; "Bug fixing for AI-built
+apps", ADR 0056; and "the bug mediator for AI-built apps", ADR 0004. "Mediator"
+still names how it works inside, below, but never leads a public surface.)
 
-1. **Fix what breaks.** A user tap on the widget, a Sentry alert, a Slack
-   thread, a failing check, the free Production Check, the live-site watch —
-   each bug gets understood in plain English and comes out the other side as a
-   ready-to-apply fix.
-2. **Improve the journeys people take.** The Journey optimizer maps how people
-   move from page to page, from real visits plus a crawl of the live site, and
-   flags dead ends, loops, pages people leave from, orphan, deep and duplicate
-   pages — each with a plain suggestion and a prompt for the coding agent. The
-   first-time user test shows where a new user gets stuck.
-3. **Improve the code.** Known holes, code audits, the design system, repo
-   clean-up and CI cost — each finding explained, each change a reviewed draft
-   PR.
+The product is the diagnosis. A person taps the button (or a Sentry alert, a
+Slack thread or a failing check feeds the same queue), and each bug comes out
+as the cause in plain English, with the file and line, and a fix prompt for
+the editor or agent the builder already uses (MCP, CLI, skills). The free site
+check is a way in, labelled as one. Everything else (the code map, checks and
+audits, journeys, tester rewards, voice) is a Lab, off by default per project
+(ADR 0075 §3), and never leads a public surface.
 
 Not "error monitoring" (that's Sentry's word, and it sounds like ops work). Not
-"observability" (enterprise-coded, config-heavy, allergy trigger). Not "growth
-analytics" either: the journey pillar ends in a fix, never a dashboard.
+"observability" (enterprise-coded, config-heavy, allergy trigger). Not a "QA
+platform" either: the button ends in a fix, never a dashboard.
 
 The mediator sits *between* your users, your monitoring, your tracker, your
 chat, and your coding agents: one queue, one audit trail, one diagnosis per
@@ -146,12 +142,12 @@ mediator's on-ramps and off-ramps: how bugs get *into* the queue and how fixes
 get *out*. What stays banned is leading with enterprise plumbing (SSO, region
 routing, Helm) — that remains operator-page material.
 
-The landing page and the README's first screen lead with the category and its
-three pillars (ADR 0058, owner 2026-11-13; it replaced the one job of ADR 0056
-and ADR 0052). The free Production Check stays the first action (ADR 0056).
-Each pillar is named with what it needs — nothing, an account you already have,
-a paid key such as Firecrawl, or your own computer running the worker — and
-only what works free with no key of your own is promised as free. Buckets B
+The landing page and the README's first screen lead with the one sentence
+(ADR 0075, owner 2026-11-30; it replaced the three pillars of ADR 0058). The
+free Production Check stays a way in, labelled as one (ADR 0056). Each feature
+is named with what it needs — nothing, an account you already have, a paid key
+such as Firecrawl, or your own computer running the worker — and only what
+works free with no key of your own is promised as free. Buckets B
 and C live on docs pages one click away. The operator cockpit
 (release trains, workers, credits, CI cost) stays behind the operator account
 and never appears on the public path.

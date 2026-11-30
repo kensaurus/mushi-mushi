@@ -28,4 +28,4 @@ Open a ticket to see its detail. Feature-category tickets with community votes l
 ## Related pages
 
 - [Feature requests](/admin/feature-board): upvote community requests
-- [To-do](/admin/inbox): decisions waiting on you for bugs and fixes
+- [Fixes](/admin/fixes): fixes waiting on you (review, failed, decide)

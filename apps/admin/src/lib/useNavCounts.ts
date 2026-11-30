@@ -46,10 +46,10 @@ export interface NavCounts {
   /** Action nodes in inventory with status regressed (v2). */
   regressedActions: number
   /**
-   * Cards on /inbox with a non-null action — same derivation as
-   * `buildInboxCards` on `/v1/admin/dashboard`.
+   * Bugs whose status is Needs you, Ready to review or Fix failed (GET
+   * /v1/admin/fixes/queue): the one "needs you" number, also on Home.
    */
-  inboxOpenActions: number
+  fixesNeedsYou: number
   /** Unread reporter_notifications across owned projects. */
   notificationsUnread: number
   /** processing_queue rows in dead_letter or failed status. */
@@ -96,7 +96,7 @@ const INITIAL: NavCounts = {
   prsOpen: 0,
   urgentOpenReports: 0,
   regressedActions: 0,
-  inboxOpenActions: 0,
+  fixesNeedsYou: 0,
   notificationsUnread: 0,
   queueFailed: 0,
   healthIssues: 0,
@@ -206,7 +206,7 @@ function navCountsFromNavMeta(data: WorkspaceNavMetaResponse): NavCounts {
     prsOpen: countOrZero(counts?.prsOpen),
     urgentOpenReports: countOrZero(counts?.urgentOpenReports),
     regressedActions: countOrZero(counts?.regressedActions),
-    inboxOpenActions: countOrZero(counts?.inboxOpenActions),
+    fixesNeedsYou: countOrZero(counts?.fixesNeedsYou),
     notificationsUnread: countOrZero(counts?.notificationsUnread),
     queueFailed: countOrZero(counts?.queueFailed),
     // Same definition the full /v1/admin/dashboard payload used here before:
@@ -518,10 +518,4 @@ export function toneForFailed(n: number): HealthTone {
   if (n === 0) return 'ok'
   if (n <= 2) return 'warn'
   return 'danger'
-}
-
-export function toneForOpen(n: number, dangerAt: number): HealthTone {
-  if (n === 0) return 'ok'
-  if (n >= dangerAt) return 'danger'
-  return 'warn'
 }

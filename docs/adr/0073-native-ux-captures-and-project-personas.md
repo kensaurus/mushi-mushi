@@ -83,6 +83,35 @@ that ran the CLI, and only as a web run.
 - Text-less captures (a bare PNG with no `facts.json` or hierarchy) score on
   pixels only; the upload says nothing is measured rather than inventing it.
 
+### Amendment (2026-11-30): every capture says which build it shows; the console captures without a terminal
+
+The owner asked "how do we know if the screen is based on what version? what
+apk or what build?" and "make sure everything can be done automatically via
+the UI console". Migration `20261130233000_ux_run_provenance.sql`,
+`_shared/ux-provenance.ts`, `_shared/ux-site-check.ts`,
+`_shared/ux-capture-workflow.ts`, `api/routes/ux-site-check.ts`,
+`api/routes/ux-capture-setup.ts`.
+
+1. **Provenance on the run.** `ux_runs` keeps `app_version`, `build_number`,
+   `ota_id`, `commit_sha`, `env_url`, `captured_at`, `os_version` and
+   `device_model`, all optional. Captures send them (the console, `mushi-ux
+   upload --app-version --build --ota --commit`, `upload_ux_captures`, a web
+   scorecard sync); the capture scripts write them to `build.json`. Nothing is
+   guessed: a run that did not say shows "version not recorded".
+2. **A screen key is a path.** `scorecardPageKey` always starts with `/`
+   (`ux_surfaces.path` must), so a screen named `01-home` saves as
+   `/01-home`; its surface key does not change.
+3. **Check my site.** A public web app is captured on the server through
+   Firecrawl (map, then a screenshot per page, at most 25, signed-out only, on
+   the project's own address), copied into `ux-captures` at once, and scored
+   through the scorecard's own routes. This moves 5 above for web pages
+   only: the CLI still captures signed-in pages on the person's machine.
+4. **Phone apps stay off Mushi's machines.** "Set up automatic captures"
+   opens a pull request adding a capture workflow to the app's repo (as
+   "Start a cloud UX run" does); "Capture now" fires `repository_dispatch`.
+   The workflow runs on the app's own CI (Android emulator; iOS on macOS only
+   when asked), so 4 and "Mushi driving emulators" stay as decided.
+
 ## Part 2 (P3). Personas are project profiles; test accounts are a per-project opt-in; a run reserves its budget
 
 **Amends ADR [0053](0053-fresh-eyes-runs-may-sign-up.md)** and its

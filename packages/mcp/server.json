@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.kensaurus/mushi-mushi",
   "title": "Mushi Mushi",
-  "description": "One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.",
+  "description": "The bug button for apps built with AI. MCP server for Cursor, Claude Code and Copilot. Open source.",
   "version": "0.33.1",
   "icons": [
     {
@@ -46,7 +46,7 @@
         },
         {
           "name": "MUSHI_FEATURES",
-          "description": "Tool set to expose. Recommended: vibe (12 tools: triage, plain-English diagnosis, fix context, setup, docs). Add fixes (vibe,fixes) to dispatch fixes to cloud agents; all lists every tool. Unset keeps the earlier groups (triage,fixes,inventory,setup,docs).",
+          "description": "Tool set to expose. Unset means core: 12 tools to triage a bug, read its diagnosis, get the fix prompt and mark it fixed, plus find_tools and enable_toolset to turn on more. Add groups (core,qa), or all for every tool.",
           "isRequired": false,
           "isSecret": false
         }

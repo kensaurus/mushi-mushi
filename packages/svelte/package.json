@@ -2,7 +2,7 @@
   "name": "@mushi-mushi/svelte",
   "version": "1.0.5",
   "license": "MIT",
-  "description": "Svelte SDK for Mushi Mushi — context-based init, SvelteKit error hook integration",
+  "description": "The bug button for apps built with AI. Svelte SDK for Mushi Mushi — context-based init, SvelteKit error hook integration",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

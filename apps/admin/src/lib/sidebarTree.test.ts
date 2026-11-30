@@ -63,7 +63,8 @@ describe('every page has a place in the sidebar', () => {
 
   it('keeps every top-level page that left the sidebar as a Lab, so it can be pinned again', () => {
     const leftSidebar = CORE_NAV_PATHS.filter((p) => !BUILDER_CORE_NAV_PATHS.includes(p))
-    expect([...leftSidebar].sort()).toEqual([...['/portfolio', '/integrations/config', '/checks', '/team', '/pipeline', '/journeys']].sort())
+    // Pipeline left this list for good: it is a view of Fixes (ADR 0075 batch 2).
+    expect([...leftSidebar].sort()).toEqual([...['/portfolio', '/integrations/config', '/checks', '/team', '/journeys']].sort())
     for (const p of leftSidebar) expect(LAB_FEATURES.some((f) => f.paths[0] === p), p).toBe(true)
   })
 
@@ -84,6 +85,8 @@ describe('every page has a place in the sidebar', () => {
       '/projects/:pid/qa-coverage/:storyId', '/rewards/tester-review', '/org/:slug/settings/',
       // Stripe Checkout's return URLs, redirected to Billing (lib/billingFunnel.ts).
       '/billing/success', '/billing/cancel',
+      // To-do, retired into the Fixes queue (ADR 0075 batch 2): redirects to /fixes.
+      '/inbox',
     ])
     const bases = [...registryPaths].map((p) => p.split('?')[0] as string)
     const orphans = routes.filter(
@@ -113,8 +116,9 @@ describe('More pages', () => {
       .filter((p) => !BUILDER_CORE_NAV_PATHS.includes(p) && !more.has(p) && !FOOTER_NAV_PATHS.includes(p))
     expect(missing).toEqual([])
     // The top-level pages that left the sidebar are under More pages until their Lab is on (ADR 0069).
-    for (const p of ['/team', '/checks', '/portfolio', '/integrations/config', '/pipeline', '/journeys']) expect(more.has(p), p).toBe(true)
-    expect(BUILDER_CORE_NAV_PATHS).not.toContain('/pipeline')
+    for (const p of ['/team', '/checks', '/portfolio', '/integrations/config', '/journeys']) expect(more.has(p), p).toBe(true)
+    // ADR 0075 batch 2: Pipeline, Pull requests, To-do and Timeline are views of Fixes, not pages.
+    for (const p of ['/pipeline', '/repo', '/inbox', '/timeline']) expect(more.has(p), p).toBe(false)
     expect(BUILDER_CORE_NAV_PATHS).not.toContain('/journeys')
   })
 
@@ -122,8 +126,8 @@ describe('More pages', () => {
     for (const p of OPERATOR_ROUTES) expect(NAV_REGISTRY.find((e) => e.path === p)?.operatorOnly, p).toBe(true)
   })
 
-  it('gives an operator the same More pages for those six until a Lab pins them (ADR 0069)', () => {
-    const six = ['/portfolio', '/integrations/config', '/checks', '/team', '/pipeline', '/journeys']
+  it('gives an operator the same More pages for those five until a Lab pins them (ADR 0069)', () => {
+    const six = ['/portfolio', '/integrations/config', '/checks', '/team', '/journeys']
     for (const p of six) expect(morePaths(EVERYONE).has(p), p).toBe(true)
     const pinned = new Set(LAB_FEATURES.filter((f) => six.includes(f.paths[0]!)).map((f) => f.id))
     for (const p of six) expect(morePaths(EVERYONE, pinned).has(p), p).toBe(false)

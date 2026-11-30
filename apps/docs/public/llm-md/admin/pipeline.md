@@ -9,7 +9,7 @@ description: The Pipeline page in the Mushi Mushi console shows every bug from r
 
 # Pipeline
 
-**Route:** `/pipeline` (sidebar: More pages → Fix → Pipeline. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/fixes?view=pipeline` (the **Pipeline** tab of **Fixes**; the old `/pipeline` address opens it)
 
 In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a release train, a merge and a deploy. This page shows how many items are in each step now, which are stuck, and why. **This app** follows the app you have open. **All apps** reads every project you can see.
 

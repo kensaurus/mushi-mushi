@@ -62,7 +62,8 @@ export async function auditFiledLastHour(db: Db, projectId: string, now: Date): 
 export async function codeAuditBacklog(db: Db, projectId: string): Promise<{ open: number; cap: number } | null> {
   const [settings, open] = await Promise.all([
     db.from('project_settings').select('code_audit_open_cap').eq('project_id', projectId).maybeSingle(),
-    db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', projectId).eq('source', 'code_audit').is('parent_report_id', null).in('status', [...CODE_AUDIT_OPEN_STATUSES]),
+    // A finding that expired off the Signals tab (14 days, ADR 0075 §7) no longer holds a place under the cap.
+    db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', projectId).eq('source', 'code_audit').is('parent_report_id', null).in('status', [...CODE_AUDIT_OPEN_STATUSES]).is('signal_expired_at', null),
   ])
   if (open.error) {
     mlog.warn('code-audit backlog unreadable', { projectId, err: open.error.message })

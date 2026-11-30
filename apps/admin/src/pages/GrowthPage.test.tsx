@@ -120,6 +120,32 @@ describe('GrowthPage', () => {
     expect(container.querySelectorAll('tbody tr')).toHaveLength(3)
   })
 
+  // ADR 0075 §10: the headline activation measure, for accounts created in the last 30 days.
+  it('shows the median minutes from sign-up to the first diagnosis, and says so when nobody got there', async () => {
+    data.byPath = {
+      '/v1/admin/growth/funnel': {
+        data: {
+          weeks: [],
+          by_source: [],
+          activation: { window_days: 30, accounts: 4, reached_a1: 3, median_minutes_to_a1: 7.5 },
+          generated_at: '2026-11-30T13:27:15Z',
+        },
+      },
+      '/v1/admin/growth/daily': { data: { days: [], by_src: [] } },
+    }
+    await render()
+    expect(container.querySelector('[data-testid="growth-signup-to-a1"]')!.textContent).toBe(
+      'Sign-up to first diagnosis: median 7.5 min · 3 of 4 accounts from the last 30 days',
+    )
+    act(() => root.unmount())
+    root = createRoot(container)
+    data.byPath['/v1/admin/growth/funnel'] = {
+      data: { weeks: [], by_source: [], activation: { window_days: 30, accounts: 2, reached_a1: 0, median_minutes_to_a1: null }, generated_at: '2026-11-30T13:27:15Z' },
+    }
+    await render()
+    expect(container.querySelector('[data-testid="growth-signup-to-a1"]')!.textContent).toContain('no new account has reached it yet')
+  })
+
   it('says the daily scorecard was not checked when its read timed out', async () => {
     data.byPath = {
       '/v1/admin/growth/funnel': { data: { weeks: [], by_source: [], generated_at: '2026-11-18T13:27:15Z' } },

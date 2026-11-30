@@ -81,6 +81,8 @@ import {
   type ThumbnailRow,
 } from '../../_shared/home-thumbnail.ts'
 import { readPipeline, type DispatcherProject } from './pipeline.ts'
+import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
+import type { FixQueue } from '../../_shared/fix-queue.ts'
 import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
 import { tagRootCauses } from '../../_shared/pipeline-view.ts'
@@ -88,6 +90,8 @@ import { readWorkerFlags } from './work-status.ts'
 import { flagsForProject, type WorkerFlag } from '../../_shared/work-flags.ts'
 import { combineOrGroups, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
 import { reportSourceKindFilter } from '../../_shared/report-source-kind.ts'
+import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts'
+import { loadActivationSteps } from '../../_shared/activation-steps-load.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, OPEN_REPORT_STATUSES, parseUuidParam, userCanAccessProject } from '../shared.ts'
 
@@ -124,8 +128,16 @@ export interface ProjectHomeDeps {
    * a live probe). Absent: Home shows no "Fix these first" and Needs you as before.
    */
   healthChecks?: (db: Db, project: DispatcherProject) => Promise<HealthCheck[]>
+  /**
+   * The Fixes queue's counts (ADR 0075 batch 2, _shared/fix-queue.ts). When
+   * given, Needs you shows one "N bugs need you" row from it instead of the
+   * pipeline's stuck groups, so Home, Fixes and the sidebar give one number.
+   */
+  fixQueueCounts?: (db: Db, projectId: string, now: Date) => Promise<FixQueue['counts']>
   /** The deadline for the reads behind a dependency (pipeline, Firecrawl key, workers, health checks). Default 12 s. */
   sectionMs?: number
+  /** The account's A1-A3 activation steps (activation-steps.ts); the default reads them for the app's organization. */
+  activationSteps?: typeof loadActivationSteps
 }
 
 async function workerFlags(db: Db, userId: string, projectId: string, now: Date): Promise<WorkerFlag[]> {
@@ -152,6 +164,7 @@ export const defaultProjectHomeDeps: ProjectHomeDeps = {
   lookupUser,
   workerFlags,
   healthChecks: (db, project) => homeHealthChecks(db, project),
+  fixQueueCounts: async (db, projectId, now) => (await loadFixQueue(db, projectId, { limit: 1, now, countsOnly: true })).counts,
 }
 
 function within<T>(p: PromiseLike<T>, what: string, ms = SECTION_MS): Promise<T> {
@@ -232,10 +245,12 @@ export async function readProjectHome(
   const weekStart = reportWindowStartIso(7, now)
   const priorStart = reportWindowStartIso(14, now)
   const sdkHref = `/connect?project=${encodeURIComponent(id)}#connect-sdk-health`
-  // The sample from "Send a test report" (and the demo seed) is not one of the
-  // app's bugs: it never counts as waiting, new today or a page of the app.
-  const NOT_SAMPLE = 'custom_metadata->>source.is.null,custom_metadata->>source.not.in.(admin_test_report,mushi-marketing-seed)'
-  const reportCount = () => db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).or(NOT_SAMPLE)
+  // The sample from "Send a test report", the demo seed and the labelled
+  // sample bug a new project starts with are not the app's bugs: they never
+  // count as waiting, new today or a page of the app.
+  // Bugs only (ADR 0075 §7): machine guesses (code audit, rage clicks) have the Bugs page's Signals tab.
+  const NOT_SAMPLE = `custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${[...NON_REAL_REPORT_SOURCES].join(',')})`
+  const reportCount = () => db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE)
   const mergedCount = () => db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', id)
   const started = performance.now()
   // When each section settled, in ms since the call began (it never throws: every section settles).
@@ -291,6 +306,11 @@ export async function readProjectHome(
   const workersP = timed('workers', settle(userId ? within((deps.workerFlags ?? workerFlags)(db, userId, id, now), 'local workers', depMs) : Promise.resolve([] as WorkerFlag[])))
   // Root causes for "Fix these first" (plan-simplicity-2026-10 Phase 1): stored answers only.
   const healthP = deps.healthChecks ? timed('checks', settle(within(deps.healthChecks(db, project), 'health checks', depMs))) : null
+  // The account's three first steps (ADR 0075 §10): Home lists them until all are done.
+  const activationP = project.organization_id
+    ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
+    : null
+  const fixQueueP = deps.fixQueueCounts ? timed('fixQueue', settle(within(deps.fixQueueCounts(db, id, now), 'fixes queue', depMs))) : null
   // The site light's latency, read beside the watch rather than after it.
   const latenciesP = rows<{ latency_ms: number | null }>(
     'synthetic_runs',
@@ -314,7 +334,7 @@ export async function readProjectHome(
       // From a person, not Sentry, an alarm, a setup task or a check.
       const userOnly = reportSourceKindFilter('user')
       const userReportsToday = () =>
-        db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id)
+        db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('lane', 'bug')
           .or(combineOrGroups([NOT_SAMPLE, ...(userOnly.kind === 'or' ? userOnly.groups : [])]) ?? NOT_SAMPLE)
           .gte('created_at', todayStart)
       const [todayCount, yesterdayCount, criticalToday, ever, latest, fromUsersToday, keys] = await Promise.all([
@@ -322,7 +342,7 @@ export async function readProjectHome(
         count('reports yesterday', reportCount().gte('created_at', yesterdayStart).lt('created_at', todayStart)),
         count('critical today', reportCount().gte('created_at', todayStart).eq('severity', 'critical')),
         count('reports ever', reportCount()),
-        one<{ created_at: string }>('latest report', db.from('reports').select('created_at').eq('project_id', id).order('created_at', { ascending: false }).limit(1).maybeSingle()),
+        one<{ created_at: string }>('latest report', db.from('reports').select('created_at').eq('project_id', id).or(NOT_SAMPLE).order('created_at', { ascending: false }).limit(1).maybeSingle()),
         // A failed count only drops the "where from" note, never the tile
         // (also when building the query throws).
         Promise.resolve()
@@ -398,7 +418,7 @@ export async function readProjectHome(
       const seriesP = Promise.all([
         rows<{ created_at: string; severity: string | null }>(
           'reports series',
-          db.from('reports').select('created_at, severity').eq('project_id', id).or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
+          db.from('reports').select('created_at, severity').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
         ).catch(() => null),
         rows<{ merged_at: string | null }>(
           'merged series',
@@ -545,10 +565,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -651,6 +671,7 @@ export async function readProjectHome(
       sdk: sdkFreshness,
       workers: workers.ok ? workers.value : null,
       fixFirst: fixFirstItems,
+      fixQueue: fixQueue?.ok ? fixQueue.value : null,
     }),
   )
 
@@ -672,8 +693,15 @@ export async function readProjectHome(
     week: week.ok ? okSection(week.value) : errorSection(week.error),
     activity: activity.ok ? okSection(activity.value) : errorSection(activity.error),
     access: access.ok ? okSection(access.value) : errorSection(access.error),
+    // A1-A3 for the app's account; null when the read failed or the app has no organization
+    // (the console then shows no checklist rather than a wrong one).
+    activation: (await activationP?.then((r) => {
+      if (r.ok) return r.value
+      hlog.warn('home: activation steps read failed', { projectId: id, err: String(r.error instanceof Error ? r.error.message : r.error) })
+      return null
+    })) ?? null,
     // Reads Needs you could not use, so the console can say the list may be incomplete.
-    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health'].filter(Boolean) as string[],
+    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes'].filter(Boolean) as string[],
   }
 }
 

@@ -43,6 +43,11 @@ describe('readScreens', () => {
     expect(s[0]!.facts.label).toBe('Checkout')
   })
 
+  it('keys screens by path, and by their own names when they share one (yen-yen facts.json, live 2026-11-30)', () => {
+    const s = readScreens(captures({ '01-home': { 'settled.png': png(), 'facts.json': '{"key":"01-home","path":"/"}' }, '02-learn': { 'settled.png': png(), 'facts.json': '{"key":"02-learn","path":"/"}' }, about: { 'settled.png': png(), 'facts.json': '{"key":"x","path":"/about"}' } }))
+    expect(s.map((x) => x.facts.key)).toEqual(['/01-home', '/02-learn', '/about'])
+  })
+
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {
     expect(() => readScreens(captures({}))).toThrow(/pages/)
     expect(() => readScreens(captures({ a: { 'settled.png': 'not a png' } }))).toThrow(/not a PNG.*PowerShell/)

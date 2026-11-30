@@ -2,7 +2,7 @@
   "name": "@mushi-mushi/plugin-linear",
   "version": "0.3.6",
   "license": "MIT",
-  "description": "Optional, runs on your own server: Mushi Mushi plugin for Linear — opens a Linear issue for each bug report and updates it once Mushi Mushi triages it. Mushi Mushi Cloud connects Linear natively.",
+  "description": "The bug button for apps built with AI. Optional, runs on your own server: Mushi Mushi plugin for Linear — opens a Linear issue for each bug report and updates it once Mushi Mushi triages it. Mushi Mushi Cloud connects Linear natively.",
   "type": "module",
   "exports": {
     ".": {

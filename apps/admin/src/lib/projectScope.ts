@@ -51,8 +51,10 @@ type ProjectScopeMode = ProjectScope['mode']
  *
  *   /ci — GET /v1/admin/ci/overview without project_id reads every project
  *         the caller can open (routes/ci.ts, callerProjectIds).
- *   /pipeline — GET /v1/admin/pipeline without projectId reads every
- *         project the caller can open (routes/pipeline.ts).
+ *   /fixes?view=pipeline — GET /v1/admin/pipeline without projectId reads
+ *         every project the caller can open (routes/pipeline.ts). It was
+ *         /pipeline until ADR 0075 batch 2 made it a view of Fixes; the rest
+ *         of Fixes stays one app.
  *   /reports — the list, severity tiles, quick-filter counts and
  *         /reports/stats?apps=all. The page omits the project pin; rows carry
  *         the app name. Report detail (/reports/:id) stays one report.
@@ -63,6 +65,8 @@ type ProjectScopeMode = ProjectScope['mode']
  * and counts are per app): /fixes, /releases, /lessons.
  */
 const ALL_APPS_ROUTES: readonly string[] = ['/ci', '/pipeline']
+/** Fixes (/fixes) views that combine every app: the Pipeline view, the old /pipeline page. */
+const FIXES_ALL_APPS_VIEWS: readonly string[] = ['pipeline']
 /** Exact paths only — a prefix would also opt in /reports/:id. */
 const ALL_APPS_EXACT: readonly string[] = ['/reports']
 
@@ -113,6 +117,7 @@ export function allAppsSupportFor(pathname: string, search?: string): AllAppsSup
     const view = new URLSearchParams(query()).get('view') ?? 'members'
     if (TEAM_ACCOUNT_WIDE_VIEWS.includes(view)) return 'account'
   }
+  if (pathname === '/fixes' && FIXES_ALL_APPS_VIEWS.includes(new URLSearchParams(query()).get('view') ?? '')) return 'combined'
   if (ALL_APPS_EXACT.includes(pathname)) return 'combined'
   if (ALL_APPS_ROUTES.some((r) => matchesRoute(pathname, r))) return 'combined'
   if (ACCOUNT_WIDE_ROUTE_PREFIXES.some((r) => matchesRoute(pathname, r))) return 'account'

@@ -50,8 +50,8 @@ Tick these off in order. Most are one-time.
 Keywords have been populated. Now confirm each package README opens strong:
 
 - [ ] Every SDK `README.md` leads with the canonical v2 hero (`MUSHI_TAGLINE_V2.hero`
-  / `MUSHI_TAGLINE.full` in `@mushi-mushi/brand`): *"Your AI built it. Mushi
-  Mushi makes it better."* (ADR 0058) followed by `MUSHI_TAGLINE_V2.subHero`.
+  / `MUSHI_TAGLINE.full` in `@mushi-mushi/brand`): *"The bug button for apps
+  built with AI."* (ADR 0075) followed by `MUSHI_TAGLINE_V2.heroOffer`.
   The legacy 12-word Sentry-contrast line
   is comparison-tables-only — never the opener. CI enforces the v2 hero on every
   primary README via `scripts/check-tagline-consistency.mjs`.
@@ -121,8 +121,8 @@ cared-for.
 - [ ] X / Twitter: `@mushimushi_dev` (the underscore because `@mushimushi` is
   probably taken; check both). **Not reserved as of 2026-09-21** (the profile
   404s) — do not reference it in metadata or copy until it exists.
-- [ ] Bio on both: *"Your AI built it. Mushi Mushi makes it better — fix bugs, smooth
-  user journeys, clean up the code, from your editor. 🐛 OSS, self-hostable, MIT SDKs."*
+- [ ] Bio on both: *"The bug button for apps built with AI. A user taps it; you get
+  the cause and a fix prompt in your editor. 🐛 Open source, MIT SDKs."*
 - [ ] Profile image: Mushi-chan's happy cameo
   ([`docs/mascot/mushi-happy.png`](../mascot/mushi-happy.png)).
 - [ ] Header image: same canvas as the GitHub social preview
@@ -168,7 +168,7 @@ See [`canonical-urls.md`](./canonical-urls.md). Do not use `api.mushimushi.dev` 
 | Homepage | `https://kensaur.us/mushi-mushi` |
 | Connect | `https://kensaur.us/mushi-mushi/docs/connect` |
 | License | MIT (SDK) · AGPLv3 (server) |
-| One-liner | *Your AI built it. Mushi Mushi makes it better: fix bugs, smooth user journeys and clean up the code, with a paste-ready prompt in Cursor. No second LLM key.* |
+| One-liner | *The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.* |
 
 > **Publish to the official registry FIRST.** Glama, PulseMCP, and VS Code's
 > gallery all auto-index from `registry.modelcontextprotocol.io`. Release CI

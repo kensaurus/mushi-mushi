@@ -82,9 +82,19 @@ interface FunnelSource {
   activated: number
 }
 
+/** Sign-up to A1 (your own report diagnosed) for accounts created in the window (ADR 0075 §10). */
+interface FunnelActivation {
+  window_days: number
+  accounts: number
+  reached_a1: number
+  median_minutes_to_a1: number | null
+}
+
 interface GrowthFunnel {
   weeks: FunnelWeek[]
   by_source: FunnelSource[]
+  /** Absent on older servers; null when the read failed. */
+  activation?: FunnelActivation | null
   generated_at: string
 }
 
@@ -238,6 +248,8 @@ export function GrowthPage() {
       />
 
       <DailyScorecard />
+
+      {data?.activation && <SignupToA1Line a={data.activation} />}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="w-full max-w-xs">
@@ -472,4 +484,22 @@ function shortWeek(week: string): string {
   const d = new Date(`${week}T00:00:00Z`)
   if (Number.isNaN(d.getTime())) return week
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+/** ADR 0075 §10's headline measure, target under 10 minutes. */
+function SignupToA1Line({ a }: { a: FunnelActivation }) {
+  return (
+    <Card className="px-3 py-2 text-sm" data-testid="growth-signup-to-a1">
+      <span className="font-medium text-fg">Sign-up to first diagnosis: </span>
+      {a.median_minutes_to_a1 === null ? (
+        <span className="text-fg-muted">no new account has reached it yet</span>
+      ) : (
+        <span className="text-fg">median {fmt(a.median_minutes_to_a1)} min</span>
+      )}
+      <span className="text-fg-muted">
+        {' '}
+        · {fmt(a.reached_a1)} of {fmt(a.accounts)} accounts from the last {a.window_days} days
+      </span>
+    </Card>
+  )
 }

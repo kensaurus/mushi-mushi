@@ -468,6 +468,18 @@ describe('?src= attribution (November GTM plan §6.1)', () => {
     expect(readLandingSrc('')).toBeNull()
   })
 
+  it('attributes the widget mark link and a bare ref= (2026-11-30: "source unknown" on Growth)', () => {
+    // The exact href the widget's "Powered by" mark carries (packages/web/src/widget-helpers.ts).
+    expect(readLandingSrc('?utm_source=widget&utm_medium=powered-by&ref=3fa9c1d2')).toBe('widget')
+    // ref= alone: the widget mark's project hash is the widget; a slug counts as itself.
+    expect(readLandingSrc('?ref=3fa9c1d2e4b5')).toBe('widget')
+    expect(readLandingSrc('?ref=ProductHunt')).toBe('producthunt')
+    // src and utm_source still win over ref.
+    expect(readLandingSrc('?ref=producthunt&src=github-readme')).toBe('github-readme')
+    expect(readLandingSrc('?ref=producthunt&utm_source=x')).toBe('x')
+    expect(readLandingSrc('?ref=a%20b')).toBeNull()
+  })
+
   it('records ?src= as the first touch source when there is no utm_source', () => {
     expect(buildFirstTouch({ search: '?src=hn', referrer: '', pathname: '/' }).utm_source).toBe('hn')
     expect(buildFirstTouch({ search: '?src=hn&utm_source=x', referrer: '', pathname: '/' }).utm_source).toBe('x')
@@ -515,15 +527,30 @@ describe('cookieless page-view beacon', () => {
         src: 'hn',
         referrer: 'https://news.ycombinator.com/item?id=1',
         siteHost: 'kensaur.us',
-      }),
+      }) ?? 'null',
     )
     expect(body).toEqual({ path: '/quickstart/web', src: 'hn', ref: 'news.ycombinator.com' })
   })
 
   it('drops a same-site referrer and an absent src', () => {
     const body = JSON.parse(
-      pageViewBeaconBody({ pathname: '/', src: null, referrer: 'https://kensaur.us/mushi-mushi/pricing', siteHost: 'kensaur.us' }),
+      pageViewBeaconBody({ pathname: '/', src: null, referrer: 'https://kensaur.us/mushi-mushi/pricing', siteHost: 'kensaur.us' }) ??
+        'null',
     )
     expect(body).toEqual({ path: '/' })
+  })
+
+  it('sends nothing for a file the 404 page rendered for, but keeps pages with a dot in them', () => {
+    // 19 "source unknown" views on 2026-11-28 were this one file.
+    expect(
+      pageViewBeaconBody({ pathname: '/mushi-mushi/admin/version.txt', src: null, referrer: '', siteHost: 'kensaur.us' }),
+    ).toBeNull()
+    expect(pageViewBeaconBody({ pathname: '/manifest.webmanifest', src: null, referrer: '', siteHost: 'kensaur.us' })).toBeNull()
+    expect(
+      JSON.parse(
+        pageViewBeaconBody({ pathname: '/mushi-mushi/r/kensaurus/glot.it', src: null, referrer: '', siteHost: 'kensaur.us' }) ??
+          'null',
+      ),
+    ).toEqual({ path: '/mushi-mushi/r/kensaurus/glot.it' })
   })
 })

@@ -42,6 +42,7 @@
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
+import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -212,6 +213,8 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       .select('id, project_id, status, title, summary, description, created_at, processing_error')
       .in('project_id', projectIds)
       .in('status', ['new', 'queued', 'pending', 'classified'])
+      // The labelled sample bug never waits for a fix (sample-report.ts).
+      .or(SAMPLE_REPORT_OR_FILTER)
       .order('created_at', { ascending: true })
       .limit(2000),
     db

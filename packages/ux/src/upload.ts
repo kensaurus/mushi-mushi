@@ -21,10 +21,11 @@
 
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, type NativeNode } from './native-facts.js'
+import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, screenPath, type NativeNode } from './native-facts.js'
 import { fileScorecard, type ScorecardFileOutcome } from './scorecard.js'
-import { scorecardPageKey, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
+import { scorecardPageKey, typicalScore, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 import { consoleBaseUrl, type SyncConfig } from './sync.js'
+import { readBuild, type UploadBuild } from './build-info.js'
 
 /** A file's size and first 32 bytes, read through one descriptor so both describe the same file. */
 function sizeAndHead(file: string): { size: number; head: Uint8Array } {
@@ -58,6 +59,7 @@ export function readScreens(dir: string, opts: { scale?: number } = {}): Capture
   const root = join(dir, 'pages')
   if (!existsSync(root)) throw new Error(`No ${root} folder. Put each screen in <dir>/pages/<screen>/settled.png (see docs/templates/ux-native/).`)
   const out: CapturedScreen[] = []
+  const nameKeys: string[] = []
   for (const name of readdirSync(root).sort()) {
     const folder = join(root, name)
     if (!statSync(folder).isDirectory()) continue
@@ -87,7 +89,14 @@ export function readScreens(dir: string, opts: { scale?: number } = {}): Capture
     const facts = nativeFacts({ folder: name, given, nodes, png: settledSize, scale: opts.scale })
     // The page's identity as the server keys it (as readCaptures does), so the upload URLs match.
     out.push({ folder, facts: { ...facts, key: scorecardPageKey(facts.key) }, shots: [...shots] })
+    nameKeys.push(scorecardPageKey(typeof given?.key === 'string' && given.key ? given.key : screenPath(name)))
   }
+  // Screens that share a path (a phone app whose facts.json says "/" on every screen) are keyed by their own names.
+  const byPath = new Map<string, number>()
+  for (const s of out) byPath.set(s.facts.key, (byPath.get(s.facts.key) ?? 0) + 1)
+  out.forEach((s, i) => {
+    if ((byPath.get(s.facts.key) ?? 0) > 1) s.facts = { ...s.facts, key: nameKeys[i]! }
+  })
   if (!out.length) throw new Error(`No screenshots in ${root}: each screen needs a settled.png (or early.png).`)
   if (out.length > UPLOAD_MAX_PAGES) throw new Error(`${out.length} screens; one upload takes at most ${UPLOAD_MAX_PAGES}. Split the folder.`)
   const keys = new Set<string>()
@@ -137,6 +146,10 @@ export interface UploadOptions {
   file?: boolean
   /** With file: show what would be filed. */
   dryRun?: boolean
+  /** Which build the screens show; a field given here wins over `<dir>/build.json`. */
+  build?: UploadBuild
+  /** The CI's commit (GITHUB_SHA), used when neither the flags nor build.json name one. */
+  ciCommit?: string
   concurrency?: number
   onProgress?: (msg: string) => void
   fetchImpl?: typeof fetch
@@ -149,6 +162,8 @@ export interface UploadResult {
   reservedUsd: number | null
   scored: number
   mean: number | null
+  /** The median page score, a whole number (what the CLI prints). */
+  typical: number | null
   causes: UxCause[]
   errors: string[]
   filed?: ScorecardFileOutcome
@@ -168,7 +183,8 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   const progress = opts.onProgress ?? (() => {})
   const doFetch = opts.fetchImpl ?? fetch
   const screens = readScreens(opts.dir, { scale: opts.scale })
-  progress(`${screens.length} screen(s) to upload (${opts.platform}${opts.device ? `, ${opts.device}` : ''})`)
+  const build = readBuild(opts.dir, opts.build, opts.ciCommit)
+  progress(`${screens.length} screen(s) to upload (${opts.platform}${opts.device ? `, ${opts.device}` : ''}${build.appVersion ? `, version ${build.appVersion}` : ', version not recorded'})`)
   const startedAt = new Date().toISOString()
   const created = await api(
     cfg,
@@ -182,6 +198,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         ...(opts.app ? { app: opts.app } : {}),
         ...(opts.viewport ? { viewport: opts.viewport } : {}),
         ...(opts.maxCostUsd !== undefined ? { maxCostUsd: opts.maxCostUsd } : {}),
+        ...build,
         pages: screens.map((s) => ({ facts: s.facts, shots: s.shots })),
       }),
     },
@@ -198,7 +215,8 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   let uploaded = 0
   for (const u of d.uploads ?? []) {
     const screen = byKey.get(u.page)
-    if (!screen) continue
+    // Never skip a screenshot quietly: the screen would be scored blind.
+    if (!screen) throw new Error(`The API named a screen this upload does not have (${u.page.slice(0, 80)}). The run is ${runId}.`)
     const shot = u.name.endsWith('/early.png') ? 'early' : 'settled'
     const png = readFileSync(join(screen.folder, `${shot}.png`))
     const put = await doFetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(png) })
@@ -208,7 +226,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   }
   progress(`uploaded ${uploaded} screenshot(s) to run ${runId}`)
   const consoleUrl = `${consoleBaseUrl()}/ux-runs?view=scorecard&run=${runId}`
-  const result: UploadResult = { runId, pages: screens.length, uploaded, reservedUsd: d.reservedUsd ?? null, scored: 0, mean: null, causes: [], errors: [], consoleUrl }
+  const result: UploadResult = { runId, pages: screens.length, uploaded, reservedUsd: d.reservedUsd ?? null, scored: 0, mean: null, typical: null, causes: [], errors: [], consoleUrl }
   if (!opts.score) return result
 
   // Score on the server: one model call a screen, on the run's reservation.
@@ -236,6 +254,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   })
   result.scored = scores.size
   result.mean = scores.size ? Math.round(([...scores.values()].reduce((n, x) => n + x.overall, 0) / scores.size) * 10) / 10 : null
+  result.typical = typicalScore([...scores.values()].map((x) => x.overall))
   const grouped = await api(cfg, `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/group`, { method: 'POST', body: '{}' }, doFetch)
   if (grouped.ok) result.causes = ((grouped.body as { data?: { causes?: UxCause[] } } | null)?.data?.causes ?? []) as UxCause[]
   else result.errors.push(`grouping: ${apiError(grouped)}`)

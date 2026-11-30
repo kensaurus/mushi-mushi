@@ -184,11 +184,26 @@ export function reportEvidenceOf(report: Row, reportId: string): Row {
  * `fix_packet` server-side, so get_fix_context and triage_issue both read it
  * from the report instead of a separate route.
  */
+/**
+ * The labelled sample bug every new project starts with (ADR 0075 §10,
+ * functions/_shared/sample-report.ts). Its diagnosis is real-looking but its
+ * files are not in the user's repo, so an agent must never act on it.
+ */
+const SAMPLE_REPORT_SOURCE = 'mushi_sample'
+const SAMPLE_FIX_PROMPT =
+  "This is Mushi Mushi's sample bug, not a report from your app. Do not change any code for it. " +
+  'Dismiss it with transition_status (status "dismissed") when you are done looking.'
+
+function isSampleReportRow(report: Row): boolean {
+  return (report.custom_metadata as Row | null | undefined)?.source === SAMPLE_REPORT_SOURCE
+}
+
 export function fixContextOf(report: Row): Row {
   return {
     // Paste-ready fix prompt composed server-side by composeFixPacket()
     // (diagnosis + repro + suggested fix + relevant code + blast radius).
-    fixPrompt: report.fix_packet ?? null,
+    // The sample bug gets a "do not fix" note instead.
+    fixPrompt: isSampleReportRow(report) ? SAMPLE_FIX_PROMPT : (report.fix_packet ?? null),
     reproductionSteps: report.reproduction_steps ?? [],
     component: report.component ?? null,
     rootCause: (report.stage2_analysis as Row | null | undefined)?.rootCause ?? null,

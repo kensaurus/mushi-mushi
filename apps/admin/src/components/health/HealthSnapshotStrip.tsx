@@ -53,9 +53,14 @@ export function healthLead(input: {
   stats: Pick<HealthStats, 'errorRatePct' | 'fallbackRatePct' | 'totalCalls'>
   failing: readonly string[]
   overdue: readonly string[]
+  /** Jobs with no run on record. Outside review §4.11: "All systems nominal" sat above three jobs that never ran. */
+  neverRun?: readonly string[]
+  /** How many scheduled jobs there are, to say "none has run yet". */
+  jobCount?: number
   window: string
 }): HealthLead {
   const { stats, failing, overdue, window } = input
+  const neverRun = input.neverRun ?? []
   const jobAction = (jobs: readonly string[]): HealthLeadAction => {
     const runnable = jobs.find(isRunnable)
     return jobs.length === 1 && runnable ? { kind: 'run', job: runnable, label: 'Run now' } : { kind: 'tab', tab: 'cron', label: 'Open jobs' }
@@ -79,6 +84,16 @@ export function healthLead(input: {
       sentence: `${overdue.length === 1 ? '1 scheduled job is' : `${overdue.length} scheduled jobs are`} overdue: ${names(overdue)}.`,
       tone: 'warn',
       action: jobAction(overdue),
+    }
+  }
+  if (neverRun.length > 0) {
+    const none = input.jobCount != null && neverRun.length >= input.jobCount
+    return {
+      sentence: none
+        ? `No scheduled job has run yet: ${names(neverRun)}.`
+        : `${neverRun.length === 1 ? '1 scheduled job has' : `${neverRun.length} scheduled jobs have`} never run: ${names(neverRun)}.`,
+      tone: 'warn',
+      action: jobAction(neverRun),
     }
   }
   if (stats.errorRatePct > 0) {
@@ -108,6 +123,8 @@ interface Props {
   /** Failing and overdue job ids (cronJobState). */
   failingJobs?: readonly string[]
   overdueJobs?: readonly string[]
+  /** Jobs with no run on record (healthLead). */
+  neverRunJobs?: readonly string[]
   window?: string
   /** Run a job now (the lead's "Run now"). */
   onRunJob?: (job: RunnableJob) => void
@@ -126,6 +143,18 @@ function jobsLate(stats: HealthStats, lateJobs = 0, jobs?: JobCount): boolean {
 
 function jobsFailed(stats: HealthStats, jobs?: JobCount): number {
   return jobs ? jobs.failed : stats.cronErrorCount
+}
+
+/**
+ * The page's one-word verdict (hero label and tab title), from the same lead as the status line:
+ * never "All systems nominal" while the line names a problem (review §4.11).
+ */
+export function healthVerdict(stats: Pick<HealthStats, 'redCount' | 'amberCount'>, lead: Pick<HealthLead, 'sentence' | 'tone'>): string {
+  if (stats.redCount > 0) return 'Critical probes failing'
+  if (lead.sentence && lead.tone === 'danger') return 'Something is failing'
+  if (stats.amberCount > 0) return 'Degraded probes'
+  if (lead.sentence) return 'Needs a look'
+  return 'All systems nominal'
 }
 
 /** @internal Exported for tests. */
@@ -161,12 +190,13 @@ export function HealthSnapshotStrip({
   jobMarks = [],
   failingJobs = [],
   overdueJobs = [],
+  neverRunJobs = [],
   window = '24h',
   onRunJob,
   runningJob = null,
   onTab,
 }: Props) {
-  const lead = healthLead({ stats, failing: failingJobs, overdue: overdueJobs, window })
+  const lead = healthLead({ stats, failing: failingJobs, overdue: overdueJobs, neverRun: neverRunJobs, jobCount: jobs?.total, window })
   const tone = healthTone(stats, lateJobs, jobs)
   const action = lead.action
   const button =

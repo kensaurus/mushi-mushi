@@ -1,6 +1,6 @@
 # @mushi-mushi/brand
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 Shared taglines and brand tokens for docs, npm, and the admin console.
 

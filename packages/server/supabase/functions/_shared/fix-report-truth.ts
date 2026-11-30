@@ -91,7 +91,7 @@ export interface ReportFixTruth {
  * kept here so this file imports nothing else): the agent's answer, not a
  * failure a new run clears.
  */
-const AGENT_VERDICT_CATEGORIES: ReadonlySet<string> = new Set(['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human'])
+export const AGENT_VERDICT_CATEGORIES: ReadonlySet<string> = new Set(['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human'])
 
 function ts(a: TruthAttempt): number {
   const t = Date.parse(a.created_at ?? a.started_at ?? '')

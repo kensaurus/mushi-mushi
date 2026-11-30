@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildRepoBatch,
+  queueConflict,
   deployAfterMerge,
   DEPLOY_GAP_HREF,
   memberCi,
@@ -84,6 +85,18 @@ describe('buildRepoBatch: who rides the next train', () => {
     expect(b.gates.find((g) => g.id === 'approved_at_head')).toMatchObject({ passed: 2, total: 3 })
     expect(b.gates.find((g) => g.id === 'ci_green')).toMatchObject({ passed: 2, total: 3 })
     expect(b.train.readyCount).toBe(1)
+  })
+
+  // Outside review §4.11 (ADR 0075 batch 2): "Ready: it rides the next train" above "Merge conflict".
+  it('a merge conflict wins over ready: not picked, not counted, and the line says why', () => {
+    const conflict = input({ queue: [queued('a1', 101, { state: 'blocked', detail: 'Merge conflict with main; a Cursor agent can resolve it.' }), queued('a2', 102), queued('a3', 103)] })
+    const b = buildRepoBatch(conflict)
+    const a1 = b.members.find((m) => m.prNumber === 101)!
+    expect(a1.rides).toBe(false)
+    expect(a1.why).toBe('Approved and green, but it has a merge conflict with the base branch. It rides once the conflict is resolved.')
+    expect(b.train.readyCount).toBe(0)
+    expect(queueConflict({ state: 'resolving', detail: null })).toBe(true)
+    expect(queueConflict({ state: 'queued', detail: 'Approved; waits for the next release train.' })).toBe(false)
   })
 
   it('leaves now when no train left yet; otherwise one interval after the last one', () => {

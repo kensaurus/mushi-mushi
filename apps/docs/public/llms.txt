@@ -1,6 +1,6 @@
 # Mushi Mushi
 
-> One place to improve your AI-built app. Fix bugs, smooth user journeys and clean up the code, from your editor. Open source.
+> The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
 Product home: https://kensaur.us/mushi-mushi
@@ -38,7 +38,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 
 ## All pages
 
-- [Mushi Mushi — one place to improve your AI-built app](https://kensaur.us/mushi-mushi/docs): Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands you the fix.
+- [Mushi Mushi: the bug button for apps built with AI](https://kensaur.us/mushi-mushi/docs): The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 - [Mushi Mushi admin console](https://kensaur.us/mushi-mushi/docs/admin): Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.
 - [User activity](https://kensaur.us/mushi-mushi/docs/admin/activity): The User activity view on Home in the Mushi Mushi console shows an app's end-user sessions, top pages, and signed-in vs anonymous users over the last 30 days.
 - [Unusual spikes](https://kensaur.us/mushi-mushi/docs/admin/anomalies): The Unusual spikes view in the Mushi Mushi console runs statistical detectors on your metrics and files a bug report when a spike starts right after a release.
@@ -63,11 +63,11 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Feature requests](https://kensaur.us/mushi-mushi/docs/admin/feature-board): The Feature requests board in Mushi Mushi collects requests from support tickets so members can upvote and comment, and owners or admins can mark them shipped.
 - [Help & support](https://kensaur.us/mushi-mushi/docs/admin/feedback): The Help & support page in Mushi Mushi lists the support tickets you filed from the console, active, shipped and all, with unread replies in one place.
 - [Fine-tuning](https://kensaur.us/mushi-mushi/docs/admin/fine-tuning): Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the fast filter or diagnosis.
-- [Fixes](https://kensaur.us/mushi-mushi/docs/admin/fixes): The Fixes page tracks every draft pull request Mushi Mushi opened from a bug report, from the moment a fix run starts until the PR is ready or the run fails.
+- [Fixes](https://kensaur.us/mushi-mushi/docs/admin/fixes): Fixes is one queue for every fix. What needs you comes first, then what a coding agent is writing, then what merged in the last 30 days.
 - [Full-stack audit](https://kensaur.us/mushi-mushi/docs/admin/fullstack-audit): The Full-stack audit in Mushi Mushi runs one health check across RLS gaps, recent backend errors and API contract drift, and returns a readable scorecard.
 - [Bug clusters (knowledge graph)](https://kensaur.us/mushi-mushi/docs/admin/graph): The Bug clusters page in Mushi Mushi graphs your bug groups, components, pages and fixes, so you see which bugs share a cause and what one fix might touch.
 - [Mushi Mushi health](https://kensaur.us/mushi-mushi/docs/admin/health): The Mushi Mushi health page shows whether Mushi Mushi itself works (AI calls, background jobs, provider connections), so you catch a degraded integration early.
-- [To-do](https://kensaur.us/mushi-mushi/docs/admin/inbox): The To-do page gathers everything in Mushi Mushi that needs a human decision, like urgent reports, failed fixes, queue failures and health alerts, in one list.
+- [To-do](https://kensaur.us/mushi-mushi/docs/admin/inbox): To-do is retired. What needs you now lives in the Fixes queue, and the old To-do link opens it.
 - [Integrations](https://kensaur.us/mushi-mushi/docs/admin/integrations): Set up Mushi Mushi integrations on one page. Open fix pull requests on GitHub, send bugs to Linear, Jira or GitHub Issues, alert Slack and import Sentry errors.
 - [Weekly insights](https://kensaur.us/mushi-mushi/docs/admin/intelligence): Weekly insights is the Mushi Mushi plain-English bug digest per app, with bug trends, fix velocity and what to check next, in the console and optionally Slack.
 - [User stories · Inventory](https://kensaur.us/mushi-mushi/docs/admin/inventory): The User stories page in the Mushi Mushi console manages inventory.yaml, the pages, actions and stories your app should have, and shows which the gates cover.
@@ -95,10 +95,10 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Release kits](https://kensaur.us/mushi-mushi/docs/admin/release-kits): A release kit gathers a release's screenshots, flow clips, changelog and brand colours for a product video, and store media you approve.
 - [Releases](https://kensaur.us/mushi-mushi/docs/admin/releases): The Releases page in the Mushi Mushi console drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.
 - [Pull requests](https://kensaur.us/mushi-mushi/docs/admin/repo): The Pull requests page in the Mushi Mushi console lists open pull requests in connected GitHub repos, with fix branches, CI status and what each fix agent did.
-- [Bugs](https://kensaur.us/mushi-mushi/docs/admin/reports): The Bugs page is the Mushi Mushi bug list. Filter by status, severity, category and component, and start with the recommended action at the top.
+- [Bugs](https://kensaur.us/mushi-mushi/docs/admin/reports): Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.
 - [Research](https://kensaur.us/mushi-mushi/docs/admin/research): The Research page in the Mushi Mushi console runs a web search through your Firecrawl key and lets you attach useful results to a bug.
 - [Tester rewards](https://kensaur.us/mushi-mushi/docs/admin/rewards): Set up Mushi Mushi tester rewards from the console, with points for reporter activity, a tier ladder, and the perks your app grants at each tier.
-- [Screens](https://kensaur.us/mushi-mushi/docs/admin/screens): Every screen of your app on one map, with Claude's review beside each. Drop a folder of screenshots, download them all, and compare with the last check.
+- [Screens](https://kensaur.us/mushi-mushi/docs/admin/screens): Every screen of your app on one map, with Claude's review beside each. Check a website or a phone app in one click, see which build each check shows.
 - [SDK health](https://kensaur.us/mushi-mushi/docs/admin/sdk-health): SDK health in Mushi Mushi lists what stops your app's reports arriving, like a missing install, missing CI keys, an outdated SDK or a blocking CSP, with fixes.
 - [SDK upgrade lockfile helper](https://kensaur.us/mushi-mushi/docs/admin/sdk-upgrade-lockfile): Add one workflow to your repo so Mushi Mushi's SDK upgrade PRs arrive with a refreshed lockfile and pass npm ci or pnpm install --frozen-lockfile.
 - [Security proof](https://kensaur.us/mushi-mushi/docs/admin/security-proof): Each release's Security proof: the scans your own CI ran for the commit it ships. Dependencies, secrets, an optional AI review, a live scan.

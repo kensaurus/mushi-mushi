@@ -36,6 +36,20 @@ names. It also holds daily limits for Firecrawl and test writing, and the feedba
 "Bug reports by Mushi Mushi" line. Behind **Fixes and CI → Show** are the pull request
 review, verified merge, CI cost and CI policy settings.
 
+**Fixes** (project owners and admins) sets what Mushi Mushi does with a bug. New
+projects start at **Diagnose only**.
+
+| Setting | What Mushi Mushi does |
+|---|---|
+| **Diagnose only** | Explains each bug. It never writes a fix. |
+| **Draft a fix when I ask** | Writes a fix only when you press Fix on a bug. |
+| **Draft fixes for confident diagnoses** | Also writes fixes on its own for bugs a person reported, or that Mushi Mushi is at least 80% sure about. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
+
+Nothing merges without you, in any setting. Each bug gets one pull request: a new
+try pushes to the same branch (`mushi/fix-` and the first 6 characters of the report
+id). A draft that changes more than 8 files or 400 lines opens no pull request; the
+fix shows a plan to split it into smaller fixes instead.
+
 **Spend limits** (project admins) cap what the project spends. Leave a field
 empty for no limit.
 

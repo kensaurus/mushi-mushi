@@ -148,6 +148,8 @@ write.
 3. Click **Save**, then **Test connection**.
 4. For live delivery, create a Sentry internal integration whose webhook URL is the card's
    **Receive URL**, and paste its Client Secret as the **Webhook secret**.
+   If the card says alerts are being dropped, click **Fix it for me** instead:
+   Mushi Mushi uses your token to make that integration a new Client Secret and saves it.
 
 ### Routing critical reports to PagerDuty
 1. In **Issue trackers**, find PagerDuty and click **Connect**.

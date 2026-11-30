@@ -47,8 +47,11 @@ import {
   pageUserPrompt,
   parsePageAnswer,
   planFiling,
+  countedDimensions,
+  rescorePage,
   scorecardPageKey,
   scorecardRows,
+  UX_DIMENSIONS,
   UX_SCORECARD_LIMITS,
   UX_SCORECARD_PROMPT_VERSION,
   type ScoredPage,
@@ -68,12 +71,17 @@ import {
   UX_SCORECARD_OPEN_CAP,
   UX_SCORECARD_OPEN_STATUSES,
   UX_SCORECARD_RUN_ID_RE,
+  defaultScorecardRun,
   keepThumbs,
   parseCauses,
+  settleForRescore,
+  storedOverall,
   UxScorecardFacts,
   UxScorecardSnapshot,
 } from '../../_shared/ux-scorecard-io.ts'
+import { comparableRuns, compareChecks, findDuplicates, issueCounts, orderCauses, runModel, summarizeRun, type CheckComparison } from '../../_shared/ux-scorecard-stats.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
+import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -93,7 +101,7 @@ type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
 
 async function runRow(db: Db, projectId: string, localRunId: string) {
-  return db.from('ux_runs').select('id, kind, status, start_url, findings').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
+  return db.from('ux_runs').select('id, kind, status, start_url, findings, counts').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
 }
 
 /** Access for a write: a member who is not a viewer, on a well-formed run id. */
@@ -109,11 +117,24 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
 }
 
 /** The scorecard run a write names, or a response saying why there is none. */
-async function scorecardRun(c: Ctx, db: Db, projectId: string, localRunId: string): Promise<{ id: string; start_url: string | null; findings: unknown } | Response> {
+async function scorecardRun(c: Ctx, db: Db, projectId: string, localRunId: string): Promise<{ id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null } | Response> {
   const { data, error } = await runRow(db, projectId, localRunId)
   if (error) return dbError(c, error)
   if (!data || (data as { kind: string }).kind !== 'scorecard') return jsonError(c, 'NOT_FOUND', 'Sync the scorecard run (PUT) first.', 404)
-  return data as { id: string; start_url: string | null; findings: unknown }
+  return data as { id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null }
+}
+
+/**
+ * Scored pages read under today's rules (rescorePage): stored rows are never
+ * rewritten. An old web page's null settle time reads as the 15 s wait it
+ * meant then (settleForRescore), never as "not measured".
+ */
+function rescored(pages: readonly ScoredPage[], platform: string | null | undefined): Array<ScoredPage & { rescored: boolean }> {
+  return pages.map((p) => {
+    const facts = p.facts ? { ...p.facts, settleMs: settleForRescore(p.facts.settleMs, { platform, promptVersion: p.score.promptVersion }) } : undefined
+    const r = rescorePage(p.score, facts)
+    return { ...p, score: r.score, rescored: r.rescored }
+  })
 }
 
 /**
@@ -179,9 +200,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     if (priorErr) return dbError(c, priorErr)
     if (prior && (prior as { kind: string }).kind !== 'scorecard') return jsonError(c, 'CONFLICT', 'That run id belongs to another kind of UX run.', 409)
     const now = new Date()
+    // The group route counted every cause before the stored list was cut; a later sync keeps that count.
+    const found = Number((prior as { counts?: { causes_found?: unknown } | null } | null)?.counts?.causes_found)
     const { data: saved, error } = await db
       .from('ux_runs')
-      .upsert(scorecardRunRow(parsed.data, { projectId: a.projectId, localRunId: a.localRunId, userId: a.userId, now }), { onConflict: 'project_id,local_run_id' })
+      .upsert(scorecardRunRow(parsed.data, { projectId: a.projectId, localRunId: a.localRunId, userId: a.userId, now, causesFound: Number.isFinite(found) ? found : null }), { onConflict: 'project_id,local_run_id' })
       .select('id')
       .single()
     if (error) return dbError(c, error)
@@ -338,6 +361,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
       await refundRunBudget(db, run.id, UX_SCORE_CALL_RESERVE_USD)
       return jsonError(c, 'LLM_BAD_ANSWER', parsed.error, 502)
     }
+    // The model is kept with the page, so two checks are compared only when one model scored both.
+    parsed.value.model = usedModel.slice(0, 120)
     const priced = await priceLlmCall({ model: usedModel, inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens })
     const { error } = await db
       .from('ux_surfaces')
@@ -392,10 +417,13 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
       }
     }
     // The run keeps its top causes, cross-page first (topCauses); the rest stay in the CLI's scorecard.json.
+    // The true total is kept in the counts (causes_found), so the stored list's cap is never read as the total.
+    const found = causes.length
     causes = topCauses(causes)
-    const { error } = await db.from('ux_runs').update({ findings: causes, updated_at: new Date().toISOString() }).eq('id', run.id)
+    const counts = { ...(run.counts ?? {}), causes: found, causes_found: found }
+    const { error } = await db.from('ux_runs').update({ findings: causes, counts, updated_at: new Date().toISOString() }).eq('id', run.id)
     if (error) return dbError(c, error)
-    return c.json({ ok: true, data: { causes, grouped_by: modelUsed ? 'model' : 'code', model: modelUsed } })
+    return c.json({ ok: true, data: { causes, found, grouped_by: modelUsed ? 'model' : 'code', model: modelUsed } })
   })
 
   // ── CLI: file the top root causes ─────────────────────────────────────────
@@ -495,43 +523,84 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const { data: runs, error } = await db
       .from('ux_runs')
-      .select('id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source')
+      .select(`id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source, ${UX_RUN_PROVENANCE_COLUMNS}`)
       .eq('project_id', projectId)
       .eq('kind', 'scorecard')
       .order('started_at', { ascending: false })
       .limit(TREND_RUNS)
     if (error) return dbError(c, error)
-    const list = (runs ?? []) as Array<{ id: string; local_run_id: string; started_at: string; findings: unknown; [k: string]: unknown }>
+    const list = (runs ?? []) as Array<{ id: string; local_run_id: string; status: string; started_at: string; findings: unknown; [k: string]: unknown }>
     const { data: settings } = await db.from('project_settings').select('ux_scorecard_viewport').eq('project_id', projectId).maybeSingle()
     const viewport = (settings as { ux_scorecard_viewport?: string } | null)?.ux_scorecard_viewport ?? UX_SCORECARD_DEFAULT_VIEWPORT
+    // Screens each run actually saved (counts.pages is the number sent: a refused upload said "24 screens").
+    // One head count a run: a single select over 12 runs can pass PostgREST's 1,000-row cap.
+    const savedCounts = await Promise.all(list.map((r) => db.from('ux_surfaces').select('id', { count: 'exact', head: true }).eq('run_id', r.id)))
+    const saved = new Map(list.map((r, i) => [r.id, savedCounts[i]?.error ? null : (savedCounts[i]?.count ?? null)]))
     const chosenId = c.req.query('run')
-    const run = (chosenId ? list.find((r) => r.local_run_id === chosenId) : list[0]) ?? null
+    const run = (chosenId ? list.find((r) => r.local_run_id === chosenId) : defaultScorecardRun(list, saved)) ?? null
     const strip = (r: (typeof list)[number]) => {
       const { id: _id, findings: _f, ...rest } = r
-      return rest
+      return { ...rest, saved: saved.get(r.id) ?? null }
     }
     if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport } })
     const older = list.filter((r) => r.started_at < run.started_at).map((r) => r.id)
     const [pagesRes, histRes, reportsRes] = await Promise.all([
       db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs').eq('run_id', run.id).order('path').limit(200),
-      older.length ? db.from('ux_surfaces').select('run_id, path, score, updated_at, version:scorecard->>promptVersion').in('run_id', older).not('score', 'is', null).limit(2000) : Promise.resolve({ data: [], error: null }),
+      older.length
+        ? db
+            .from('ux_surfaces')
+            .select('run_id, path, score, updated_at, version:scorecard->>promptVersion, scores:scorecard->scores, capped:scorecard->capped, settleMs:facts->settleMs, axe:facts->axe, overflowX:facts->overflowX, controls:facts->controls, headings:facts->headings')
+            .in('run_id', older)
+            .not('score', 'is', null)
+            .limit(2000)
+        : Promise.resolve({ data: [], error: null }),
       db.from('reports').select('id, title, status, severity, pattern_key, created_at').eq('project_id', projectId).eq('source', 'ux_scorecard').order('created_at', { ascending: false }).limit(50),
     ])
     if (pagesRes.error) return dbError(c, pagesRes.error)
     if (histRes.error) return dbError(c, histRes.error)
     if (reportsRes.error) return dbError(c, reportsRes.error)
     const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null }>
-    const scored = pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p)
+    // Every number is derived again from the stored per-dimension scores under today's rules (ADR 0067 corrections).
+    const scored = rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), run.platform as string | null | undefined)
     const startedAt = new Map(list.map((r) => [r.id, r.started_at]))
+    const platformOf = new Map(list.map((r) => [r.id, (r.platform as string | null | undefined) ?? null]))
     // A trend compares scores of one rubric version only (docs/ux-scorecard-rubric.md); older versions are left out.
     const version = scored[0]?.score.promptVersion ?? null
-    const history = ((histRes.data ?? []) as Array<{ run_id: string; path: string; score: number; version: string | null }>)
+    const history = ((histRes.data ?? []) as Array<{ run_id: string; path: string; score: number; version: string | null } & Record<string, unknown>>)
       .filter((h) => !version || h.version === version)
-      .map((h) => ({ key: h.path, overall: h.score, at: startedAt.get(h.run_id) ?? '' }))
-    const rows = scorecardRows(scored, history)
+      .map((h) => ({ key: h.path, overall: storedOverall(h, { platform: platformOf.get(h.run_id) }) ?? h.score, at: startedAt.get(h.run_id) ?? '' }))
+    // Duplicate screens (same picture, or same text and controls) are set aside before any number.
+    const sameAs = findDuplicates(scored.map((p) => ({ key: p.key, facts: p.facts })))
+    const rows = scorecardRows(scored, history).map((r) => {
+      const facts = scored.find((p) => p.key === r.key)?.facts
+      const counted = facts ? countedDimensions(facts) : [...UX_DIMENSIONS]
+      return { ...r, ...issueCounts(r.issues), sameAs: sameAs.get(r.key) ?? null, notCounted: UX_DIMENSIONS.filter((d) => !counted.includes(d)) }
+    })
     const unscored = pageRows.filter((p) => !scored.some((s) => s.key === p.path)).map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note }))
-    // Read whatever the run stored: a blob over the limit reads as its top causes.
-    const causes = parseCauses(run.findings)
+    // Read whatever the run stored (a blob over the limit reads as its top causes), serious first, then by rank on distinct screens.
+    const causes = orderCauses(parseCauses(run.findings), sameAs)
+    const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), causes, sameAs)
+    // A run whose pages could not be read under today's rules shows its stored scores and says so.
+    const oldRule = scored.some((p) => !p.rescored)
+    // Compared only with the latest earlier check of the same platform, viewport and rubric (and model, when both say).
+    let compare: CheckComparison | null = null
+    const model = runModel(scored.map((p) => p.score))
+    for (const cand of list.filter((r) => comparableRuns(run as never, r as never)).slice(0, 3)) {
+      const { data: prev, error: prevErr } = await db.from('ux_surfaces').select('path, label, scorecard, facts').eq('run_id', cand.id).not('score', 'is', null).limit(200)
+      if (prevErr) {
+        slog.warn('earlier check unreadable; not compared', { projectId, run: cand.local_run_id, err: prevErr.message })
+        break
+      }
+      const prevPages = rescored(((prev ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), cand.platform as string | null | undefined)
+      const prevModel = runModel(prevPages.map((p) => p.score))
+      if (model && prevModel && model !== prevModel) continue
+      compare = compareChecks(
+        scored.map((p) => ({ key: p.key, overall: p.score.overall })),
+        sameAs,
+        { runId: cand.local_run_id, at: cand.started_at, pages: prevPages.map((p) => ({ key: p.key, overall: p.score.overall })), sameAs: findDuplicates(prevPages.map((p) => ({ key: p.key, facts: p.facts }))) },
+      )
+      break
+    }
     // ?shots=1 (the Screens page): one signed URL per page, its settled shot
     // when it has one, so the console can show and zip every screen.
     let shots: Record<string, string> | undefined
@@ -561,6 +630,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
         rows,
         unscored,
         causes,
+        summary,
+        compare,
+        oldRule,
         reports: reportsRes.data ?? [],
         viewport,
         rubricVersion: version,

@@ -174,13 +174,13 @@ describe('buildDiagnosisGraph verdicts', () => {
         fix_attempts: [],
       }),
     )
-    expect(g.verdict).toEqual({ tone: 'ok', label: 'Diagnosis confirmed by the judge' })
+    expect(g.verdict).toEqual({ tone: 'ok', label: 'Diagnosis confirmed by Review' })
     expect(g.nodes.find((n) => n.id === 'next')!.title).toBe('Fix it: dispatch or paste the prompt')
   })
 
   it('a judge that disagrees wins over confidence', () => {
     const g = buildDiagnosisGraph(report({ judge_eval: { id: 'j', judge_score: 0.4, classification_agreed: false, judge_reasoning: 'Wrong severity.', created_at: '' } }))
-    expect(g.verdict.label).toBe('A second AI disagrees: check the triage')
+    expect(g.verdict.label).toBe('Review disagrees: check the triage')
   })
 
   it('a merged fix reads as fixed, with production as the next step', () => {
@@ -268,7 +268,7 @@ describe('symptom node with no stated symptom', () => {
   it('an ungraded report is "not checked", not "in progress"', () => {
     const g = buildDiagnosisGraph(report({ judge_eval: null }))
     const judge = g.nodes.find((n) => n.id === 'judge')!
-    expect(judge.title).toBe('Not graded yet')
+    expect(judge.title).toBe('Not reviewed yet')
     expect(judge.state).toBe('unchecked')
   })
 })

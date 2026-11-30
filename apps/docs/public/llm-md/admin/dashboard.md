@@ -70,11 +70,12 @@ The lights sit under Needs you: they are the app's live status.
 ## Needs you
 
 At most five things, most costly first, each one sentence and one button: a broken
-live site, critical bugs waiting for a fix, fixes Opus put on hold, CI failing on main,
-an app that stopped sending, stuck fixes in the [pipeline](/admin/pipeline) (agent
-failed, approved but not queued, red release train), and an SDK update. Pipeline
-items use the same groups and counts the Pipeline page shows, so the click lands on
-the same number. Needs you is the first thing on Home. When nothing needs you, it is
+live site, critical bugs waiting for a fix, CI failing on main, an app that stopped
+sending, a local worker that stopped, a setting that blocks every fix (no Claude key
+for reviews, no coding agent, a red base branch), and an SDK update. Bugs take one
+row, "N bugs need you", with the same number as the **Needs you** section of
+[Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, or
+a decision. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 While a setup step is still open, the setup card at the top of Home names the step and
@@ -143,7 +144,7 @@ project: the "first merged fix" milestone.
 
 ## Related pages
 
-- [To-do](/admin/inbox): all open actions in one list
+- [Fixes](/admin/fixes): what needs you, then what is being written, then what merged
 - [Bugs](/admin/reports): the full bug queue
 - [Pipeline](/admin/pipeline): every fix from report to deploy
 - [Mushi Mushi health](/admin/health): Mushi Mushi's own AI and background job health

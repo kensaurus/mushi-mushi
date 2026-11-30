@@ -28,7 +28,8 @@ import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { newLocalRunId } from '../../_shared/fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from '../../_shared/llm-reservations.ts'
-import { capturesPlan, capturesRunRow, capturesViewport, UX_CAPTURE_MAX_PNG_BYTES, UxCapturesBody } from '../../_shared/ux-captures.ts'
+import { capturesBodyError, capturesPlan, capturesRunRow, capturesViewport, UX_CAPTURE_MAX_PNG_BYTES, UxCapturesBody } from '../../_shared/ux-captures.ts'
+import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -36,8 +37,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): void {
   app.post('/v1/ux/captures', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
     const userId = c.get('userId') as string
-    const parsed = UxCapturesBody.safeParse(await c.req.json().catch(() => null))
-    if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
+    const raw = await c.req.json().catch(() => null)
+    const parsed = UxCapturesBody.safeParse(raw)
+    if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', capturesBodyError(parsed.error.issues, raw))
     const body = parsed.data
 
     // The app: the key's own, else the one named. A named app that is not the key's is refused.
@@ -100,7 +102,11 @@ export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): vo
       return c.json({ ok: false, error: { code, message: `${message} Retry with runId ${localRunId}.` }, data: { runId: localRunId } }, status)
     }
     const { error: sErr } = await db.from('ux_surfaces').upsert(plan.surfaces, { onConflict: 'run_id,surface_key' })
-    if (sErr) return abandon('DB_ERROR', 'The pages could not be saved.', 500)
+    if (sErr) {
+      // Say why in the log: the 2026-11-30 failure (a check constraint) left only "could not be saved".
+      log.error('ux captures: pages not saved', { projectId, runId: localRunId, code: (sErr as { code?: string }).code ?? null, message: String((sErr as { message?: string }).message ?? '').slice(0, 300) })
+      return abandon('DB_ERROR', 'The pages could not be saved.', 500)
+    }
 
     const uploads: Array<{ page: string; name: string; signedUrl: string }> = []
     for (const u of plan.uploads) {

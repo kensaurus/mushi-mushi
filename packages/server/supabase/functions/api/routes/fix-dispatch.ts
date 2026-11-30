@@ -40,6 +40,7 @@ import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
 import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject } from '../shared.ts';
 import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
+import { signalDispatchBlock } from '../../_shared/report-signal.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
 import {
   canManageProjectSdkConfig,
@@ -173,7 +174,7 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       // into a PR on the caller's repo and flip its status.
       const { data: ownReport, error: reportErr } = await db
         .from('reports')
-        .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis')
+        .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
         .eq('id', body.reportId)
         .eq('project_id', body.projectId)
         .maybeSingle();
@@ -183,6 +184,12 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
           { ok: false, error: { code: 'REPORT_NOT_FOUND', message: 'Report not found in this project' } },
           404,
         );
+      }
+
+      // A machine guess has no Fix until a person promotes it (ADR 0075 §7).
+      const signalBlock = signalDispatchBlock(ownReport as { lane?: string | null });
+      if (signalBlock) {
+        return c.json({ ok: false, error: { code: 'SIGNAL_NOT_PROMOTED', message: signalBlock } }, 409);
       }
 
       // The reporter filed a feature request: no auto-fix until a human
@@ -219,7 +226,7 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
             ok: false,
             error: {
               code: 'AUTOFIX_DISABLED',
-              message: 'Enable Autofix in project settings first',
+              message: 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.',
             },
           },
           400,

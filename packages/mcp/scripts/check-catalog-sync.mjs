@@ -363,8 +363,11 @@ console.log(`\n── Check 5: Feature-group map ──────────�
   }
   // A preset (?features=vibe) names tools directly; a renamed tool would
   // silently drop out of the Lovable connector's list.
-  const presetSource = stdioGroups.split('export const PRESET_TOOLS')[1]?.split('\n}')[0] ?? ''
-  for (const [, name] of presetSource.matchAll(/^ {4}'([a-z_]+)',/gm)) {
+  // The presets point at CORE_TOOLS, so read that list too.
+  const presetSource =
+    (stdioGroups.split('export const PRESET_TOOLS')[1]?.split('\n}')[0] ?? '') +
+    (stdioGroups.split('const CORE_TOOLS')[1]?.split('\n]')[0] ?? '')
+  for (const [, name] of presetSource.matchAll(/^ {2,4}'([a-z_]+)',/gm)) {
     if (!canonicalToolNames.has(name)) {
       fail(`PRESET_TOOLS names "${name}", which is not a catalog tool`)
       unmapped++
@@ -467,7 +470,7 @@ console.log(`\n── Check 7: Hosted metadata from the generated catalog ──
 
   // Files both transports run byte-for-byte: the argument alias rule and the
   // report projections behind get_report_detail / triage_issue / evidence.
-  for (const file of ['arg-aliases.ts', 'report-shapes.ts']) {
+  for (const file of ['arg-aliases.ts', 'report-shapes.ts', 'tool-search.ts']) {
     const stdio = read(`packages/mcp/src/${file}`)
     const hosted = read(`packages/server/supabase/functions/mcp/${file}`)
     if (stdio !== hosted) {

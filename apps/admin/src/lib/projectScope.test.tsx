@@ -114,6 +114,10 @@ describe('allAppsSupportFor', () => {
     expect(allAppsSupportFor('/reports')).toBe('combined')
     expect(allAppsSupportFor('/reports/123')).toBe('single')
     expect(allAppsSupportFor('/fixes')).toBe('single')
+    // ADR 0075 batch 2: Pipeline is a view of Fixes and still combines every app; the other views stay one app.
+    expect(allAppsSupportFor('/fixes', '?view=pipeline')).toBe('combined')
+    expect(allAppsSupportFor('/fixes', '?view=prs')).toBe('single')
+    expect(allAppsSupportFor('/fixes', '?view=attempts')).toBe('single')
     expect(allAppsSupportFor('/cinema')).toBe('single')
   })
 

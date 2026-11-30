@@ -156,7 +156,10 @@ export function nativeFacts(input: { folder: string; given?: Partial<UxPageFacts
   const g = input.given ?? {}
   const content = input.nodes?.length ? nodesToContent(input.nodes) : { text: '', controls: [], headings: [] }
   const path = typeof g.path === 'string' && g.path.startsWith('/') ? g.path.slice(0, 500) : screenPath(typeof g.key === 'string' && g.key ? g.key : input.folder)
-  const key = typeof g.key === 'string' && g.key ? g.key.slice(0, 500) : path
+  // A screen's path is its identity when facts.json gives one: a bare key such as "01-home" is a name,
+  // not a path (ux_surfaces.path must start with /; live 2026-11-30). readScreens falls back to the
+  // name when several screens share one path.
+  const key = typeof g.path === 'string' && g.path.startsWith('/') ? path : typeof g.key === 'string' && g.key ? g.key.slice(0, 500) : path
   const scale = input.scale && input.scale > 0 ? input.scale : 1
   const vp = g.viewport && Number.isFinite(g.viewport.width) && Number.isFinite(g.viewport.height)
     ? { width: clampDim(g.viewport.width), height: clampDim(g.viewport.height) }

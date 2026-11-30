@@ -19,6 +19,7 @@ import { resolvePlanForScope } from '../../_shared/entitlements.ts';
 import { appLimitDenial } from '../../_shared/plan-app-limit.ts';
 import { moveBillingAnchors } from '../../_shared/org-billing.ts';
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts';
+import { SAMPLE_REPORT_OR_FILTER, seedSampleReport } from '../../_shared/sample-report.ts';
 import { failedFixPreviews, loadRecentFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { projectCapabilities } from '../../_shared/project-capabilities.ts';
 import { freshestHeartbeat, isSdkKey, loadProjectCounts } from '../../_shared/setup-signals.ts';
@@ -37,7 +38,9 @@ async function countReportsPerProject(
       const { count, error } = await db
         .from('reports')
         .select('id', { count: 'exact', head: true })
-        .eq('project_id', id);
+        .eq('project_id', id)
+        // The labelled sample bug is not an ingested report (sample-report.ts).
+        .or(SAMPLE_REPORT_OR_FILTER);
       if (error) throw error;
       return [id, count ?? 0] as const;
     }),
@@ -223,6 +226,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           .from('reports')
           .select('project_id, severity, created_at, sentry_trace_id')
           .in('project_id', projectIds)
+          .or(SAMPLE_REPORT_OR_FILTER)
           .gte('created_at', thirtyDaysAgo),
         db
           .from('project_settings')
@@ -727,11 +731,13 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         .from('reports')
         .select('id', { count: 'exact', head: true })
         .in('project_id', accessibleIds)
+        .or(SAMPLE_REPORT_OR_FILTER)
         .gte('created_at', since24h),
       db
         .from('reports')
         .select('id', { count: 'exact', head: true })
         .in('project_id', accessibleIds)
+        .or(SAMPLE_REPORT_OR_FILTER)
         .gte('created_at', since30d),
       activeProjectHint && accessibleIds.includes(activeProjectHint)
         ? db.from('projects').select('name').eq('id', activeProjectHint).maybeSingle()
@@ -1022,6 +1028,11 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         { project_id: data.id, user_id: userId, role: 'owner' },
         { onConflict: 'project_id,user_id' },
       );
+
+    // One labelled sample bug with a ready diagnosis, so the bug page is not
+    // empty (ADR 0075 §10). Never counts or runs the pipeline; never blocks.
+    const sampleErr = await seedSampleReport(db, data.id);
+    if (sampleErr) log.warn('project create: sample report insert failed', { projectId: data.id, err: sampleErr });
 
     // Auto-mint a report:write SDK ingest key so the user gets everything
     // they need on one screen — no need to navigate to Settings → AI keys.

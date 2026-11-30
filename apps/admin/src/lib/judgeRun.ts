@@ -29,9 +29,9 @@ export type JudgeRunOutcome =
   | { kind: 'nothing'; reason: JudgeRunEmptyReason; title: string; description: string; receipt: string }
 
 const EMPTY_TITLES: Record<JudgeRunEmptyReason, string> = {
-  no_projects: 'No project to grade',
-  judge_disabled: 'Judge is turned off',
-  nothing_to_grade: 'Nothing new to grade',
+  no_projects: 'No project to review',
+  judge_disabled: 'Review is turned off',
+  nothing_to_grade: 'Nothing new to review',
 }
 
 export function describeJudgeRun(data: JudgeRunResponse | null | undefined): JudgeRunOutcome {
@@ -40,17 +40,17 @@ export function describeJudgeRun(data: JudgeRunResponse | null | undefined): Jud
     return {
       kind: 'nothing',
       reason: data.reason,
-      title: EMPTY_TITLES[data.reason] ?? 'Nothing to grade',
+      title: EMPTY_TITLES[data.reason] ?? 'Nothing to review',
       description,
       receipt: description,
     }
   }
   const count = data?.dispatched ?? 0
   const eligible = data?.eligible
-  const reports = eligible != null ? ` · ${eligible} report${eligible === 1 ? '' : 's'} to grade` : ''
+  const reports = eligible != null ? ` · ${eligible} report${eligible === 1 ? '' : 's'} to review` : ''
   return {
     kind: 'dispatched',
-    title: 'Judge batch dispatched',
+    title: 'Review started',
     description: `${count} project(s)${reports}. Refreshing in ~30s.`,
     receipt: `Dispatched ${count} project${count === 1 ? '' : 's'}${reports} — refreshing in ~30s`,
   }

@@ -123,7 +123,7 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
                     : CHIP_TONE.ok
                 }
               >
-                judge {(judge.judge_score * 100).toFixed(0)}%
+                Review {(judge.judge_score * 100).toFixed(0)}%
               </Chip>
             )}
           </div>

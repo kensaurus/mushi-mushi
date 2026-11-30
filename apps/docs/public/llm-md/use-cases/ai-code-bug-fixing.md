@@ -14,9 +14,9 @@ having written the module; every investigation starts cold. The fix itself is
 cheap — an agent can write it in seconds — but only once someone has worked
 out **what actually broke and where**.
 
-Mushi Mushi is one place to improve AI-built apps, and fixing what breaks is
-the pillar built around that bottleneck: it turns raw user reports into
-diagnoses an agent (or you) can act on right away.
+Mushi Mushi is the bug button for apps built with AI, built around that
+bottleneck: it turns raw user reports into diagnoses an agent (or you) can act
+on right away.
 
 ## The pipeline
 

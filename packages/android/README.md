@@ -1,6 +1,6 @@
 # Mushi Mushi for Android (`dev.mushimushi:mushi-android`)
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 The native Kotlin SDK for [Mushi Mushi](https://kensaur.us/mushi-mushi), for
 Android apps whose users find bugs you never see. A user shakes the phone or

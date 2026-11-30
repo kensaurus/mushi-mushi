@@ -61,6 +61,7 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['_shared/design-actions.ts reporter_token_hash', 'sentinel'], // 'cron:design-drift' (DESIGN_DRIFT_REPORTER), 'design-drift:file' (DESIGN_FILE_REPORTER)
   ['_shared/modernization-dispatch-db.ts reporter_token_hash', 'sentinel'], // 'console:modernization-dispatch'
   ['_shared/report-file.ts reporter_token_hash', 'sentinel'], // 'admin-filed' (no SDK reporter behind a filed report)
+  ['_shared/sample-report.ts reporter_token_hash', 'sentinel'], // 'mushi-sample': the labelled sample bug a new project starts with, no reporter
   ['_shared/voice-intake.ts reporter_token_hash', 'sentinel'], // 'voice-intake'
   ['site-audit/index.ts reporter_token_hash', 'sentinel'], // 'site-audit' (ADR 0040: no reporter behind an audit report)
   ['_shared/store-review-intake.ts reporter_token_hash', 'sentinel'], // 'store-review'; the reviewer's identity is never stored

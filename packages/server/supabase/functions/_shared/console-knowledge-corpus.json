@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30T02:03:42.473Z",
+  "generatedAt": "2026-11-30T09:07:38.407Z",
   "docs": [
     {
       "doc_path": "recipes/connect-github-and-sdk.md",
@@ -111,15 +111,6 @@
       "content_hash": "3c957bdbae90500d40497f59d8f8035ce7bc273e8cfc21a87dd567b9269768fc"
     },
     {
-      "doc_path": "pages/inbox.md",
-      "section": "main",
-      "title": "To-do",
-      "body": "# To-do\n\nOne card for each decision waiting on you — bugs to triage, fixes to review, setup to finish.\n\nRoute: /inbox\nSection: Plan\n\nKeywords: action inbox, inbox, action, todo, to do, pending, decision, next\n\nUse this page when the user asks about: action inbox, inbox, action, todo, to do, pending",
-      "route_path": "/inbox",
-      "kind": "page",
-      "content_hash": "03c7fd33c0a7bf0c4a51042efdc7f121585573bf7912c7efe18975038bac6219"
-    },
-    {
       "doc_path": "pages/reports.md",
       "section": "main",
       "title": "Bugs",
@@ -159,28 +150,28 @@
       "doc_path": "pages/fixes.md",
       "section": "main",
       "title": "Fixes",
-      "body": "# Fixes\n\nDraft pull requests written by the fix agent, with their checks, ready to review and merge.\n\nRoute: /fixes\nSection: Do\n\nKeywords: fixes ready, pull request, pr, patch, diff, merge, codex, llm, agent, drafts\n\nUse this page when the user asks about: fixes ready, pull request, pr, patch, diff, merge",
+      "body": "# Fixes\n\nEvery fix in one list: what needs you, what a coding agent is writing, and what merged.\n\nRoute: /fixes\nSection: Do\n\nKeywords: to-do, todo, to do, action inbox, inbox, needs you, queue, merge queue, fixes ready, pull request, pr, patch, diff, merge, codex, llm, agent, drafts\n\nUse this page when the user asks about: to-do, todo, to do, action inbox, inbox, needs you",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "84ac51ce36cd397d4b9240f3e57f95eb468a052b2cb0b8a779ecf336d6a32046"
+      "content_hash": "d316528e67683faceef195b3d8cea2eb3dc5f35ebcaea7ebb8ce1049adf280d7"
     },
     {
-      "doc_path": "pages/pipeline.md",
+      "doc_path": "pages/fixes--view-pipeline.md",
       "section": "main",
       "title": "Pipeline",
-      "body": "# Pipeline\n\nEvery bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.\n\nRoute: /pipeline\nSection: Do\n\nKeywords: pipeline, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, stuck, funnel, release train, merge queue, ci red",
-      "route_path": "/pipeline",
+      "body": "# Pipeline\n\nEvery bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.\n\nRoute: /fixes?view=pipeline\nSection: Do\n\nKeywords: pipeline, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, stuck, funnel, release train, merge queue, ci red",
+      "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "130fbb8c39a5af641e037161825554fd80944015614bc2a9add5cba75328011f"
+      "content_hash": "876232f239890fb7e00769d75b697534c01c84da2bf8ea1ad845920b68514d63"
     },
     {
-      "doc_path": "pages/repo.md",
+      "doc_path": "pages/fixes--view-prs.md",
       "section": "main",
       "title": "Pull requests",
-      "body": "# Pull requests\n\nEvery fix branch and pull request in your connected GitHub repo, with CI status.\n\nRoute: /repo\nSection: Do\n\nKeywords: repo, repository, branch, branches, git, github, pr, prs, pull request, pull requests, mergeable, ci, checks, merge, activity\n\nUse this page when the user asks about: repo, repository, branch, branches, git, github",
-      "route_path": "/repo",
+      "body": "# Pull requests\n\nEvery fix branch and pull request in your connected GitHub repo, with CI status.\n\nRoute: /fixes?view=prs\nSection: Do\n\nKeywords: repo, repository, branch, branches, git, github, pr, prs, pull request, pull requests, mergeable, ci, checks, merge, activity\n\nUse this page when the user asks about: repo, repository, branch, branches, git, github",
+      "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "99e4a1165a7ee130684acb4d176a8ef6f663c832f99a614d26774a61d419b173"
+      "content_hash": "522005557e48baafa82223cf7f5b1afccd041b67cffa4bb8adcb948d59df6c85"
     },
     {
       "doc_path": "pages/explore.md",
@@ -201,13 +192,13 @@
       "content_hash": "dd55f95acb2491084e08dbfe80d0bd727d99807de450998fad6c1aac41c50668"
     },
     {
-      "doc_path": "pages/timeline.md",
+      "doc_path": "pages/fixes--view-timeline.md",
       "section": "main",
       "title": "Timeline",
-      "body": "# Timeline\n\nRelease by release: bugs fixed, screens improved, scores, AI cost, and a before/after of every screen.\n\nRoute: /timeline\nSection: Do\n\nKeywords: timeline, history, before after, filmstrip, releases, screenshots, baseline, compare, progress, cost\n\nUse this page when the user asks about: timeline, history, before after, filmstrip, releases, screenshots",
-      "route_path": "/timeline",
+      "body": "# Timeline\n\nRelease by release: bugs fixed, screens improved, scores, AI cost, and a before/after of every screen.\n\nRoute: /fixes?view=timeline\nSection: Do\n\nKeywords: timeline, history, before after, filmstrip, releases, screenshots, baseline, compare, progress, cost\n\nUse this page when the user asks about: timeline, history, before after, filmstrip, releases, screenshots",
+      "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "61c1d899a15149202ceec8f8fea031d5d05e274a747fe4ec7f517da89bb395ad"
+      "content_hash": "8d0b39889abb4bb3df107ce58b3c8c01bdce4e0c4bd43efd7523b42f983826f0"
     },
     {
       "doc_path": "pages/iterate.md",

@@ -225,3 +225,60 @@ describe('Home: problems first', () => {
     expect(needs.compareDocumentPosition(health) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
+
+// ADR 0075 §10: the account's three first steps show on Home only while one is open, only
+// when no setup step holds the page, and the "How this works" explainer waits behind them.
+describe('Home: first steps (A1-A3)', () => {
+  let container: HTMLDivElement
+  let root: Root
+  const open = { done: false, at: null }
+  const done = { done: true, at: '2026-11-30T12:00:00Z' }
+  const withHome = home as typeof home & { activation?: unknown }
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    delete withHome.activation
+    steps[2].complete = false
+    setup.selectors.done = false
+  })
+  async function mount() {
+    const { DashboardPage } = await import('./DashboardPage')
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(DashboardPage)))
+    })
+    await flush()
+  }
+  function setupDone() {
+    steps[2].complete = true
+    setup.selectors.done = true
+  }
+
+  it('waits while a setup step is open', async () => {
+    withHome.activation = { a1: open, a2: open, a3: open, complete: false, next: 'a1' }
+    await mount()
+    expect(container.querySelector('[data-testid="home-first-steps"]')).toBeNull()
+  })
+
+  it('shows one line per step and one action, for the next open step, in place of the explainer', async () => {
+    setupDone()
+    withHome.activation = { a1: done, a2: open, a3: open, complete: false, next: 'a2' }
+    await mount()
+    expect(container.querySelector('[data-testid="home-first-step-a1"]')!.getAttribute('data-done')).toBe('true')
+    expect(container.querySelector('[data-testid="home-first-step-a2"]')!.getAttribute('data-done')).toBe('false')
+    expect(container.querySelector('[data-testid="home-first-steps-next"]')!.textContent).toBe('Check the bug button is live')
+    expect(container.querySelector('[data-testid="home-how-this-works"]')).toBeNull()
+  })
+
+  it('is gone once all three are done', async () => {
+    setupDone()
+    withHome.activation = { a1: done, a2: done, a3: done, complete: true, next: null }
+    await mount()
+    expect(container.querySelector('[data-testid="home-first-steps"]')).toBeNull()
+    expect(container.querySelector('[data-testid="home-how-this-works"]')).toBeTruthy()
+  })
+})

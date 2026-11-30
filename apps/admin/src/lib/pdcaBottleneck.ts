@@ -60,7 +60,7 @@ export function bottleneckHumanHeadline(ctx: BottleneckContext): string {
     case 'plan':
       return `${count} report${count === 1 ? '' : 's'} waiting to triage`
     case 'check':
-      return `${count} classifier vs judge disagreement${count === 1 ? '' : 's'}`
+      return `${count} Review disagreement${count === 1 ? '' : 's'}`
     case 'act':
       return 'Ship step blocked'
     default:
@@ -91,7 +91,7 @@ export function bottleneckHumanHint(ctx: BottleneckContext): string {
     case 'plan':
       return 'These reports landed but have not been classified yet. Triage them so auto-fix can pick them up.'
     case 'check':
-      return 'The judge disagreed with how the classifier scored these reports. Review before merging fixes.'
+      return 'Review disagreed with how these reports were diagnosed. Look at them before you merge fixes.'
     case 'act':
       return 'A PR or integration step is blocking the ship loop.'
     default:

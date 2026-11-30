@@ -76,6 +76,7 @@ describe('FixesSnapshotStrip once fixes have run (ADR 0069)', () => {
     const links = [...status.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])
     expect(links).toContainEqual(['1 fix running', '/fixes?status=inflight'])
     expect(links.some(([, href]) => href?.includes('status=failed'))).toBe(true)
-    expect(links.some(([text, href]) => text?.includes('fixed in the last 30 days') && href?.includes('status=merged'))).toBe(true)
+    // The Queue's Done owns the merged count (ADR 0075 batch 2): no second "fixed in 30 days" number here.
+    expect(links.some(([text]) => text?.includes('fixed in the last 30 days'))).toBe(false)
   })
 })

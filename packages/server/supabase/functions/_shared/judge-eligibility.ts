@@ -67,20 +67,20 @@ export function judgeEmptyResult(input: {
   eligibleReports: number
 }): JudgeEmptyResult | null {
   if (input.projectsChecked === 0) {
-    return { evaluated: 0, reason: 'no_projects', message: 'No project to grade.' }
+    return { evaluated: 0, reason: 'no_projects', message: 'No project to review.' }
   }
   if (input.judgeEnabledProjects === 0) {
     return {
       evaluated: 0,
       reason: 'judge_disabled',
-      message: 'The quality judge is turned off for this project. Turn it on in Settings to grade new reports.',
+      message: 'Review (the second opinion on each diagnosis) is turned off for this project. Turn it on in Settings to check new reports.',
     }
   }
   if (input.eligibleReports === 0) {
     return {
       evaluated: 0,
       reason: 'nothing_to_grade',
-      message: 'Nothing new to grade: every classified report already has a judge score.',
+      message: 'Nothing new to review: every diagnosed report already has a Review score.',
     }
   }
   return null

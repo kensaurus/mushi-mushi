@@ -2,9 +2,9 @@
 
 # Mushi Mushi
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
-One place to improve your AI-built app. Mushi Mushi finds what breaks, where people get stuck and what the code needs. Then it hands the fix to Lovable, Cursor or Claude Code, in plain English.
+A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 ```bash
 npx mushi-mushi

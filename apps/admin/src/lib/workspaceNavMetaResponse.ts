@@ -20,7 +20,8 @@ interface NavMetaCounts {
   flaggedDevices: number | null
   feedbackWithReply: number | null
   judgeDisagreements: number | null
-  inboxOpenActions: number | null
+  /** Bugs in the Fixes queue's Needs you (server _shared/fix-queue.ts): the one "needs you" number. */
+  fixesNeedsYou: number | null
   regressedActions: number | null
   superAdminSignups7d: number | null
   superAdminChurn30d: number | null

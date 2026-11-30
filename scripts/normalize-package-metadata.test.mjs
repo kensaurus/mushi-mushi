@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MUSHI_TAGLINE_LEGACY, MUSHI_TAGLINE_V2 } from '../packages/brand/src/index.js'
+import { MUSHI_TAGLINE_LEGACY, MUSHI_TAGLINE_SHORT, MUSHI_TAGLINE_V2 } from '../packages/brand/src/index.js'
 import {
   BANNED_KEYWORDS,
   CANONICAL_AUTHOR,
@@ -18,6 +18,7 @@ import {
   PRIMARY_DESCRIPTION_MAX,
   PRIMARY_ROLES,
   REQUIRED_KEYWORDS,
+  RETIRED_PHRASES,
   normalizeManifest,
   primaryDescription,
 } from './normalize-package-metadata.mjs'
@@ -36,23 +37,20 @@ function legacyManifest(overrides = {}) {
   }
 }
 
-test('the npm pitch is composed from the brand SSOT, not hand-written', () => {
-  assert.equal(
-    NPM_PITCH,
-    'One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.',
-  )
-  assert.equal(NPM_PITCH, MUSHI_TAGLINE_V2.pitch)
-  assert.ok(NPM_PITCH.startsWith(`${MUSHI_TAGLINE_V2.category}: `))
-  assert.ok(NPM_PITCH.toLowerCase().includes(MUSHI_TAGLINE_V2.promise.toLowerCase()))
-  // The one-liner and the npm cards share the same promise text.
-  assert.ok(MUSHI_TAGLINE_V2.oneLiner.includes(MUSHI_TAGLINE_V2.promise))
+test('the npm pitch is the short form of the one sentence (ADR 0075), not hand-written', () => {
+  assert.equal(NPM_PITCH, 'The bug button for apps built with AI.')
+  assert.equal(NPM_PITCH, `${MUSHI_TAGLINE_SHORT}.`)
+  assert.equal(MUSHI_TAGLINE_SHORT, MUSHI_TAGLINE_V2.short)
+  // The one sentence opens with the same short form the npm cards open with.
+  assert.ok(MUSHI_TAGLINE_V2.sentence.startsWith(NPM_PITCH))
+  assert.equal(MUSHI_TAGLINE_V2.oneLiner, MUSHI_TAGLINE_V2.sentence)
 })
 
 test('every primary description fits a search card and carries the pitch', () => {
   for (const name of Object.keys(PRIMARY_ROLES)) {
     const d = primaryDescription(name)
     assert.ok(d.length <= PRIMARY_DESCRIPTION_MAX, `${name}: ${d.length} chars`)
-    assert.ok(d.endsWith(NPM_PITCH), name)
+    assert.ok(d.startsWith(`${NPM_PITCH} `), name)
     for (const legacy of [MUSHI_TAGLINE_LEGACY.full, MUSHI_TAGLINE_LEGACY.short]) {
       assert.ok(!d.includes(legacy), name)
     }
@@ -74,8 +72,9 @@ test('a legacy manifest is fully normalized', () => {
     directory: 'packages/plugin-example',
   })
   for (const banned of BANNED_KEYWORDS) assert.ok(!json.keywords.includes(banned))
-  // Role-specific text is kept; only the mis-encoded dash is repaired.
-  assert.equal(json.description, 'Mushi Mushi plugin for Example — mirrors reports.')
+  // Role-specific text is kept after the short form; the mis-encoded dash is repaired.
+  assert.equal(json.description, `${NPM_PITCH} Mushi Mushi plugin for Example — mirrors reports.`)
+  assert.ok(changes.includes('description (short form)'))
   assert.ok(changes.includes('author'))
   assert.ok(changes.includes('engines.node'))
   // Pure: the input object is untouched.
@@ -122,6 +121,15 @@ test('problems --write cannot fix are reported as errors', () => {
 
   const missing = normalizeManifest(legacyManifest({ description: undefined }), 'plugin-example')
   assert.deepEqual(missing.errors, ['description is missing'])
+
+  for (const retired of RETIRED_PHRASES) {
+    const r = normalizeManifest(
+      legacyManifest({ description: `${NPM_PITCH} A ${retired.toLowerCase()} for apps.` }),
+      'plugin-example',
+    )
+    assert.equal(r.errors.length, 1, retired)
+    assert.match(r.errors[0], /retired positioning/)
+  }
 })
 
 test('the check still runs when invoked through a symlink', (t) => {

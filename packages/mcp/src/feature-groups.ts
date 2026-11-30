@@ -3,7 +3,10 @@
  *
  * Both transports expose DEFAULT_FEATURE_GROUPS when the caller names none:
  * stdio when MUSHI_FEATURES is unset, the hosted server when `?features=` is
- * absent. `features=all` opts into every group.
+ * absent. That default is the `core` preset: about a dozen tools for the
+ * "a user reported a bug, fix it in my editor" loop (ADR 0075 §8). The rest
+ * load on request: find_tools searches them and enable_toolset turns a group
+ * on. `features=all` opts into every group.
  *
  * This file is kept byte-identical with
  * packages/server/supabase/functions/mcp/feature-groups.ts (checked by
@@ -26,27 +29,30 @@ export const FEATURE_GROUPS = [
   /** Deprecated aliases kept for one release — hidden unless `legacy` or `all`. */
   'legacy',
   /**
-   * A preset, not a group: no tool maps to it. It lists PRESET_TOOLS.vibe
-   * (about a dozen tools across triage, fixes, setup and docs) for chat
-   * connectors such as Lovable and for clients that cap their tool count.
+   * Presets, not groups: no tool maps to them. `core` lists PRESET_TOOLS.core
+   * (twelve tools for the editor loop) and is the default. `vibe` lists
+   * PRESET_TOOLS.vibe, the dozen tools chat connectors such as Lovable use
+   * (`?features=vibe` in their saved URLs).
    */
+  'core',
   'vibe',
 ] as const
 
 export type FeatureGroup = (typeof FEATURE_GROUPS)[number]
 
-/** Lean default for new installs — a focused subset of the full catalog. */
-export const DEFAULT_FEATURE_GROUPS: readonly FeatureGroup[] = [
-  'triage',
-  'fixes',
-  'inventory',
-  'setup',
-  'docs',
-] as const
+/**
+ * Default for new installs: the `core` preset (PRESET_TOOLS.core). Before
+ * 2026-11-30 it was triage,fixes,inventory,setup,docs; name those groups in
+ * MUSHI_FEATURES (or ?features=) to keep that surface.
+ */
+export const DEFAULT_FEATURE_GROUPS: readonly FeatureGroup[] = ['core'] as const
 
 export const ALL_FEATURE_GROUPS: readonly FeatureGroup[] = FEATURE_GROUPS.filter(
-  (g) => g !== 'legacy' && g !== 'vibe',
+  (g) => g !== 'legacy' && g !== 'vibe' && g !== 'core',
 )
+
+/** Groups enable_toolset can turn on: every real group, plus `all`. */
+export const ENABLEABLE_TOOLSETS: readonly string[] = [...ALL_FEATURE_GROUPS, 'all']
 
 /**
  * Map every tool name → feature group. A tool with no entry is listed under
@@ -233,16 +239,52 @@ export const TOOL_FEATURE_MAP: Record<string, FeatureGroup> = {
   search_mushi_docs: 'docs',
   get_mushi_doc: 'docs',
   use_mushi: 'docs',
+  // Tool discovery (ADR 0075 §8): search every tool, turn a group on.
+  find_tools: 'docs',
+  enable_toolset: 'docs',
 }
 
 /**
- * Presets: a named tool list that crosses groups. `?features=vibe` lists only
- * these; `?features=vibe,fixes` adds a whole group. The vibe set is the
- * "a user said my app is broken" loop: what came in, why it broke, the fix
- * prompt, mark it fixed, tell the reporter, plus setup and docs. Keep it
- * small: chat connectors and Cursor degrade past about 40 tools.
+ * The core toolset (ADR 0075 §8), the default on both transports. It is the
+ * "a user reported a bug, fix it in my editor" loop for one solo builder:
+ *
+ * - see what needs attention: triage_next_steps, get_recent_reports, search_reports;
+ * - read one bug with its diagnosis: get_report_detail;
+ * - fix it: get_fix_context (the fix prompt, files and repro);
+ * - close it: submit_fix_result (link your PR), transition_status (mark it fixed);
+ * - prove the install works: file_report (a test report), diagnose_setup;
+ * - find the rest: use_mushi (tools for an intent), find_tools, enable_toolset.
+ *
+ * Keep it about twelve: chat connectors and Cursor degrade past about 40 tools,
+ * and every tool description costs context on every turn.
+ */
+const CORE_TOOLS: readonly string[] = [
+  'triage_next_steps',
+  'get_recent_reports',
+  'search_reports',
+  'get_report_detail',
+  'get_fix_context',
+  'submit_fix_result',
+  'transition_status',
+  'file_report',
+  'diagnose_setup',
+  'use_mushi',
+  'find_tools',
+  'enable_toolset',
+]
+
+/**
+ * Presets: a named tool list that crosses groups. `?features=core` lists only
+ * the core set; `?features=core,qa` adds a whole group.
+ *
+ * `vibe` is the chat-connector set (Lovable, Bolt, Replit): the "a user said
+ * my app is broken" loop where the chat assistant writes the fix itself, so it
+ * keeps reply_to_reporter and the docs tools instead of submit_fix_result and
+ * the discovery pair (the hosted server cannot turn a toolset on mid-session).
+ * Keep both small: chat connectors and Cursor degrade past about 40 tools.
  */
 export const PRESET_TOOLS: Partial<Record<FeatureGroup, readonly string[]>> = {
+  core: CORE_TOOLS,
   vibe: [
     'triage_next_steps',
     'get_recent_reports',

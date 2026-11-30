@@ -64,8 +64,11 @@ export function dispatchConfirmBody(input: { repoUrl: string | null | undefined;
  * used to call dispatch directly, skipping the confirm and this check.
  * `busy` (a dispatch already in flight) blocks without a reason to show.
  */
+/** Same words as the server's signalDispatchBlock (_shared/report-signal.ts). */
+const SIGNAL_DISPATCH_REASON = 'No person reported this. Promote it to a bug first, then send a fix.'
+
 export function dispatchBlock(input: {
-  report: Parameters<typeof featureRequestDispatchBlock>[0] & { status: string }
+  report: Parameters<typeof featureRequestDispatchBlock>[0] & { status: string; lane?: string | null }
   preflight?: { loading: boolean; ready: boolean; failing: ReadonlyArray<{ label: string }> } | null
   busy?: boolean
   /** The report's fix PR that is still open: a second paid fix of the same bug is not offered (report 9831ade8). */
@@ -79,6 +82,8 @@ export function dispatchBlock(input: {
     const pr = openPr.number ? `#${openPr.number}` : 'for this report'
     return { blocked: true, reason: `A fix PR is already open (${pr}). Review it, merge it or close it before paying for another fix.` }
   }
+  // A machine guess gets no fix until a person promotes it (ADR 0075 §7; the server refuses too).
+  if (report.lane === 'signal') return { blocked: true, reason: SIGNAL_DISPATCH_REASON }
   const feature = featureRequestDispatchBlock(report)
   if (feature) return { blocked: true, reason: feature }
   if (preflight && !preflight.loading && !preflight.ready) {

@@ -34,13 +34,13 @@ function docUrl(route: string): string {
 /** 251 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
-    title: "Mushi Mushi — one place to improve your AI-built app",
+    title: "Mushi Mushi: the bug button for apps built with AI",
     url: docUrl("/"),
     route: "/",
     markdown: "index.md",
-    keywords: ["one", "place", "improve", "ai-built", "app"],
+    keywords: ["bug", "button", "apps", "built", "ai"],
     headings: ["Will my customers actually report bugs?", "See it work, on a real bug", "What it takes", "Why I built it", "What this is (and is not)"],
-    excerpt: "Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands you the fix.",
+    excerpt: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.",
   },
   {
     title: "Mushi Mushi admin console",
@@ -264,8 +264,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/fixes",
     markdown: "admin/fixes.md",
     keywords: ["admin", "fixes"],
-    headings: ["The fixes list", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Webhooks", "CI feedback on open PRs"],
-    excerpt: "The Fixes page tracks every draft pull request Mushi Mushi opened from a bug report, from the moment a fix run starts until the PR is ready or the run fails.",
+    headings: ["The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Webhooks"],
+    excerpt: "Fixes is one queue for every fix. What needs you comes first, then what a coding agent is writing, then what merged in the last 30 days.",
   },
   {
     title: "Full-stack audit",
@@ -300,8 +300,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/inbox",
     markdown: "admin/inbox.md",
     keywords: ["admin", "inbox", "to-do"],
-    headings: ["How it works", "Reading an action card", "Cleared stages strip", "Filtering by stage", "Common tasks", "Morning triage (the fast path)", "When To-do seems wrong", "Related pages"],
-    excerpt: "The To-do page gathers everything in Mushi Mushi that needs a human decision, like urgent reports, failed fixes, queue failures and health alerts, in one list.",
+    headings: [],
+    excerpt: "To-do is retired. What needs you now lives in the Fixes queue, and the old To-do link opens it.",
   },
   {
     title: "Integrations",
@@ -552,8 +552,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
-    excerpt: "The Bugs page is the Mushi Mushi bug list. Filter by status, severity, category and component, and start with the recommended action at the top.",
+    headings: ["Bugs and Signals", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
+    excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {
     title: "Research",
@@ -579,8 +579,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/screens",
     markdown: "admin/screens.md",
     keywords: ["admin", "screens"],
-    headings: ["What you see", "Taking the screenshots"],
-    excerpt: "Every screen of your app on one map, with Claude's review beside each. Drop a folder of screenshots, download them all, and compare with the last check.",
+    headings: ["What you see", "How the numbers work", "Adding screens", "Which build a check shows", "Doing it by hand"],
+    excerpt: "Every screen of your app on one map, with Claude's review beside each. Check a website or a phone app in one click, see which build each check shows.",
   },
   {
     title: "SDK health",

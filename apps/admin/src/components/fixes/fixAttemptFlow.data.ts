@@ -48,7 +48,7 @@ const STAGE_ORDER: Array<{ key: string; pdca: PdcaStageId; letter: string; label
   { key: 'report', pdca: 'plan', letter: 'P', label: 'Report' },
   { key: 'dispatch', pdca: 'do', letter: 'D', label: 'Dispatch' },
   { key: 'pr', pdca: 'do', letter: 'D', label: 'Draft PR' },
-  { key: 'judge', pdca: 'check', letter: 'C', label: 'Judge' },
+  { key: 'judge', pdca: 'check', letter: 'C', label: 'Review' },
   { key: 'act', pdca: 'act', letter: 'A', label: 'Ship' },
 ]
 
@@ -181,7 +181,8 @@ function hrefFor(key: string, fix: FixAttempt): string | null {
     case 'pr':
       return fix.pr_url ?? null
     case 'judge':
-      return '/judge'
+      // The fix's review lives on the bug page (Proposed fix); /judge grades diagnoses and is staff-only.
+      return `/reports/${fix.report_id}`
     case 'act':
       return '/integrations/config'
   }

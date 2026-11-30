@@ -1,0 +1,107 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * The autonomy dial on Settings → General (ADR 0075 §5): one control, three
+ * positions, saved through POST /v1/admin/projects/:id/autofix/toggle { mode }.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode } from './autofixMode'
+
+const PROJECT = '55555555-5555-4555-8555-555555555555'
+const state = vi.hoisted(() => ({
+  get: { autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true } as Record<string, unknown>,
+  posts: [] as Array<{ path: string; body: unknown }>,
+  postOk: true,
+}))
+
+vi.mock('../../lib/supabase', () => ({
+  apiFetch: vi.fn(async (path: string, init?: { method?: string; body?: string }) => {
+    if (init?.method === 'POST') {
+      state.posts.push({ path, body: JSON.parse(init.body ?? 'null') })
+      return state.postOk ? { ok: true, data: {} } : { ok: false, error: { code: 'FORBIDDEN', message: 'no' } }
+    }
+    return { ok: true, data: state.get }
+  }),
+}))
+vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }) }))
+vi.mock('../ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+describe('autofixMode words', () => {
+  it('has the three positions in order, new apps first', () => {
+    expect(AUTOFIX_MODE_OPTIONS.map((o) => o.id)).toEqual(['diagnose_only', 'on_request', 'confident'])
+    expect(AUTOFIX_MODE_OPTIONS.map((o) => o.label)).toEqual(['Diagnose only', 'Draft a fix when I ask', 'Draft fixes for confident diagnoses'])
+  })
+
+  it('reads an unknown position as Diagnose only, like the server', () => {
+    expect(isAutofixMode('auto')).toBe(false)
+    expect(autofixModeHelp(null)).toBe(autofixModeHelp('diagnose_only'))
+  })
+})
+
+describe('AutofixModePanel', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    state.posts = []
+    state.postOk = true
+    state.get = { autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true }
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  async function render() {
+    const { AutofixModePanel } = await import('./AutofixModePanel')
+    await act(async () => {
+      root.render(createElement(AutofixModePanel))
+    })
+    await act(async () => {})
+  }
+  const radios = () => [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+  const checked = () => radios().find((r) => r.getAttribute('aria-checked') === 'true')?.textContent
+
+  it('shows one three-option control at the saved position', async () => {
+    await render()
+    expect(radios()).toHaveLength(3)
+    expect(checked()).toBe('Diagnose only')
+    expect(container.textContent).toContain('never writes a fix')
+  })
+
+  it('saves the chosen position as { mode }', async () => {
+    await render()
+    await act(async () => radios()[1]!.click())
+    expect(state.posts).toEqual([{ path: `/v1/admin/projects/${PROJECT}/autofix/toggle`, body: { mode: 'on_request' } }])
+    expect(checked()).toBe('Draft a fix when I ask')
+  })
+
+  it('goes back to the saved position when the server refuses', async () => {
+    state.postOk = false
+    await render()
+    await act(async () => radios()[2]!.click())
+    expect(checked()).toBe('Diagnose only')
+  })
+
+  it('is read-only for someone who may not change it', async () => {
+    state.get = { autofix_enabled: true, autofix_mode: 'on_request', can_toggle: false }
+    await render()
+    expect(radios().every((r) => r.disabled)).toBe(true)
+    expect(container.textContent).toContain('Only a project owner or admin can change this.')
+  })
+
+  it('reads an older server that sends only the switch', async () => {
+    state.get = { autofix_enabled: true, can_toggle: true }
+    await render()
+    expect(checked()).toBe('Draft fixes for confident diagnoses')
+  })
+})

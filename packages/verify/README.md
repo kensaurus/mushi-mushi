@@ -1,6 +1,6 @@
 # @mushi-mushi/verify
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 Internal package, not published to npm. It checks a fix before anyone trusts
 it: it replays the bug report's steps in a Playwright browser against the fix's

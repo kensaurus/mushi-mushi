@@ -45,7 +45,7 @@ const MEMBER = 'user-member'
 const VIEWER = 'user-viewer'
 const STRANGER = 'user-stranger'
 
-type Res = { status: number; body: { ok: boolean; data?: { autofix_enabled?: boolean; can_toggle?: boolean }; error?: { code: string } } }
+type Res = { status: number; body: { ok: boolean; data?: { autofix_enabled?: boolean; autofix_mode?: string; can_toggle?: boolean }; error?: { code: string } } }
 type Handler = (c: unknown, next?: () => Promise<void>) => Promise<unknown> | unknown
 
 class FakeApp {
@@ -83,7 +83,7 @@ class FakeApp {
   }
 }
 
-function setup(opts: { settings?: boolean | null; logAudit?: (...args: unknown[]) => Promise<void> } = {}) {
+function setup(opts: { settings?: boolean | null; mode?: string; logAudit?: (...args: unknown[]) => Promise<void> } = {}) {
   const db = makeFakeDb({
     projects: [
       { id: PROJECT, owner_id: OWNER, organization_id: ORG },
@@ -95,7 +95,10 @@ function setup(opts: { settings?: boolean | null; logAudit?: (...args: unknown[]
       { organization_id: ORG, user_id: VIEWER, role: 'viewer' },
     ],
     project_members: [],
-    project_settings: opts.settings === undefined || opts.settings === null ? [] : [{ project_id: PROJECT, autofix_enabled: opts.settings }],
+    project_settings:
+      opts.settings === undefined || opts.settings === null
+        ? []
+        : [{ project_id: PROJECT, autofix_enabled: opts.settings, ...(opts.mode ? { autofix_mode: opts.mode } : {}) }],
     audit_logs: [],
   }, { uniques: { project_settings: ['project_id'] } })
   const audits: unknown[][] = []
@@ -112,6 +115,7 @@ function setup(opts: { settings?: boolean | null; logAudit?: (...args: unknown[]
 }
 
 const settingOf = (db: FakeDb) => (db.table('project_settings').find((r) => r.project_id === PROJECT)?.autofix_enabled ?? null)
+const modeOf = (db: FakeDb) => (db.table('project_settings').find((r) => r.project_id === PROJECT)?.autofix_mode ?? null)
 
 describe('GET /v1/admin/projects/:id/autofix', () => {
   it('returns the flag to a member, with can_toggle false', async () => {
@@ -124,14 +128,24 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
     const { app } = setup({ settings: false })
     for (const user of [OWNER, ADMIN]) {
       const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user })
-      expect(res.body.data, user).toEqual({ autofix_enabled: false, can_toggle: true })
+      expect(res.body.data, user).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true })
     }
   })
 
   it('defaults to off when no project_settings row exists', async () => {
     const { app } = setup()
     const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: VIEWER })
-    expect(res.body.data).toEqual({ autofix_enabled: false, can_toggle: false })
+    expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false })
+  })
+
+  it('reads a project from before the dial off its old switch (on was "fixes on their own")', async () => {
+    const { app } = setup({ settings: true })
+    expect((await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`)).body.data?.autofix_mode).toBe('confident')
+  })
+
+  it('returns the saved dial position', async () => {
+    const { app } = setup({ settings: true, mode: 'on_request' })
+    expect((await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`)).body.data).toMatchObject({ autofix_enabled: true, autofix_mode: 'on_request' })
   })
 
   it('is a 404 for a stranger and for a key bound to another project', async () => {
@@ -147,9 +161,35 @@ describe('POST /v1/admin/projects/:id/autofix/toggle', () => {
 
   it('lets an owner turn autofix on, and an admin turn it off again', async () => {
     const { app, db } = setup()
-    expect((await app.call('POST', url, { user: OWNER, body: { enabled: true } })).body).toEqual({ ok: true, data: { autofix_enabled: true } })
+    // On from off is "Draft a fix when I ask", never fixes on their own.
+    expect((await app.call('POST', url, { user: OWNER, body: { enabled: true } })).body).toEqual({ ok: true, data: { autofix_enabled: true, autofix_mode: 'on_request' } })
     expect(settingOf(db)).toBe(true)
-    expect((await app.call('POST', url, { user: ADMIN, body: { enabled: false } })).body).toEqual({ ok: true, data: { autofix_enabled: false } })
+    expect(modeOf(db)).toBe('on_request')
+    expect((await app.call('POST', url, { user: ADMIN, body: { enabled: false } })).body).toEqual({ ok: true, data: { autofix_enabled: false, autofix_mode: 'diagnose_only' } })
+    expect(settingOf(db)).toBe(false)
+    expect(modeOf(db)).toBe('diagnose_only')
+  })
+
+  it('sets a dial position and keeps autofix_enabled in step with it', async () => {
+    const { app, db } = setup({ settings: false })
+    for (const [mode, enabled] of [['confident', true], ['diagnose_only', false], ['on_request', true]] as const) {
+      const res = await app.call('POST', url, { user: OWNER, body: { mode } })
+      expect(res.body, mode).toEqual({ ok: true, data: { autofix_enabled: enabled, autofix_mode: mode } })
+      expect(settingOf(db)).toBe(enabled)
+      expect(modeOf(db)).toBe(mode)
+    }
+  })
+
+  it('turning the old switch on keeps a project that already drafts fixes on its own', async () => {
+    const { app, db } = setup({ settings: true, mode: 'confident' })
+    await app.call('POST', url, { user: OWNER, body: { enabled: true } })
+    expect(modeOf(db)).toBe('confident')
+  })
+
+  it('refuses an unknown dial position', async () => {
+    const { app, db } = setup({ settings: false })
+    const res = await app.call('POST', url, { user: OWNER, body: { mode: 'auto_merge' } })
+    expect(res.status).toBe(400)
     expect(settingOf(db)).toBe(false)
   })
 
@@ -179,7 +219,7 @@ describe('POST /v1/admin/projects/:id/autofix/toggle', () => {
     expect(res.status).toBe(200)
     expect(audits).toHaveLength(1)
     expect(audits[0][3]).toBe('settings.updated')
-    expect(audits[0][6]).toEqual({ action: 'autofix.toggle', enabled: true, via: 'api_key' })
+    expect(audits[0][6]).toEqual({ action: 'autofix.toggle', enabled: true, mode: 'on_request', via: 'api_key' })
   })
 
   it('is a 404 for a stranger and for a key bound to another project', async () => {
@@ -208,7 +248,7 @@ describe('POST /v1/admin/projects/:id/autofix/toggle', () => {
     const { app, db } = setup()
     expect(db.table('project_settings')).toHaveLength(0)
     await app.call('POST', url, { user: OWNER, body: { enabled: true } })
-    expect(db.table('project_settings')).toEqual([{ project_id: PROJECT, autofix_enabled: true }])
+    expect(db.table('project_settings')).toEqual([{ project_id: PROJECT, autofix_mode: 'on_request', autofix_enabled: true }])
   })
 
   it('rejects a non-uuid project id', async () => {

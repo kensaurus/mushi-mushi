@@ -8,11 +8,14 @@ should use v2 hero.
 
 | Slot | Form | Use on |
 |------|------|--------|
-| Hero | *"Your AI built it. Mushi Mushi makes it better."* | README headers, landing H1, docs landing. ADR 0058 (owner, 2026-11-13) replaced the bug-only "Your AI wrote it. Mushi Mushi tells you why it broke." |
-| Offer line | *"…with fixes your AI can apply, and a reviewer that says no."* | Directly after the hero, in posts and decks (`heroOffer`; owner decision D1, 2026-10-28). Never add a price to it. |
-| Sub-hero | *"Mushi Mushi checks your live site, shows where people get stuck, and reviews your code. Your users can tap a button to report a bug. Each problem comes with a plain-English explanation and a fix that Lovable, Cursor or Claude Code can apply."* | Lead paragraphs under hero |
-| Category | *"One place to improve AI-built apps"* | Eyebrow, npm, llms.txt. ADR 0058 (owner, 2026-11-13) replaced "Bug fixing for AI-built apps" (ADR 0056), which had replaced "The bug mediator for AI-built apps" (ADR 0004). Bug fixing is one of three pillars: fix what breaks, improve the journeys people take, improve the code. "Mediator" stays in `docs/operators/` and integration pages, never in a hero. |
-| Micro CTA | *"Fix it. Then make it better."* | og:description, slide headers |
+| The one sentence | *"The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source."* | GitHub description, root `package.json`, docs JSON-LD and meta description, console title, directories (`sentence`, `oneLiner`, `pitch`). ADR 0075 (owner, 2026-11-30) replaced the six other descriptions. |
+| Short form | *"The bug button for apps built with AI"* | Tight fields: npm `description` (followed by the package's role), titles, server.json (`short`, `category`). |
+| Hero | *"The bug button for apps built with AI."* | README headers, landing H1, docs landing. ADR 0075 replaced "Your AI built it. Mushi Mushi makes it better." (ADR 0058). |
+| Offer line | *"A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor."* | Directly after the hero (`heroOffer`). Never add a price to it. |
+| Sub-hero | *"Add the button to your app. When someone taps it to report a bug, Mushi Mushi reads the screenshot, console and network log, finds the cause in your code, and writes a fix prompt that Cursor, Claude Code, Lovable or Bolt can apply."* | Lead paragraphs under hero |
+| Micro CTA | *"A user taps it. You get the cause and the fix."* | og:description, slide headers |
+
+**Retired (ADR 0058, ADR 0075):** "One place to improve AI-built apps", "Your AI built it. Mushi Mushi makes it better.", "QA platform", "friction intelligence", "PDCA", "companion to Sentry", "for Software Teams". `scripts/check-tagline-consistency.mjs` fails them on primary surfaces. "Mediator" stays in `docs/operators/` and integration pages, never in a hero.
 | Mark | *"虫虫"* | Logo-adjacent, footer whisper |
 
 **Voice principles (v2):** plain over precise, momentum-obsessed, confident diagnosis,
@@ -47,7 +50,7 @@ Deprecated on primary surfaces. Keep for Sentry comparison tables and deep conce
 |--------|------|--------|
 | 12 words | *"Sentry sees what code throws. Mushi sees what users feel — and closes the loop with AI."* | Comparison tables, evolution-loop essays |
 | 5 words | *"Bug reports that close themselves."* | Legacy social bios until refreshed |
-| 3 words | *"Capture. Classify. Fix."* | PDCA / team-grade CTAs |
+| 3 words | *"Capture. Classify. Fix."* | Legacy team-grade CTAs |
 | Sub-tagline | *"the evolution loop for AI-assisted software"* | Concept pages, not hero |
 
 **Never write a variant** of either ladder. If none fits, use the closest canonical form.

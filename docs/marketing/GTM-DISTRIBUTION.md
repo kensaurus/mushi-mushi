@@ -63,7 +63,7 @@ scores. Full URL table: [`canonical-urls.md`](./canonical-urls.md).
 | Connect | `https://kensaur.us/mushi-mushi/docs/connect` |
 | Docs / MCP quickstart | `https://kensaur.us/mushi-mushi/docs/quickstart/mcp` |
 | License | MIT (SDK) · AGPLv3 (server) |
-| One-liner | *One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.* (`MUSHI_TAGLINE_V2.pitch`, ADR 0058) |
+| One-liner | *The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.* (`MUSHI_TAGLINE_V2.sentence`, ADR 0075) |
 
 > **Registry `description` cap:** `packages/mcp/server.json` `description` must
 > stay ≤ **100 characters** or `mcp-publisher` returns HTTP 422.

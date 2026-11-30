@@ -58,11 +58,18 @@ interface Props {
   onReportChanged?: () => void
   /** More progress detail folded with the stages (the page's "story so far"). */
   children?: ReactNode
+  /**
+   * The bug page's header already shows the bug's one status and main button
+   * (BugStateBar, ADR 0075 §4). The strip then drops its own verdict ("Failed
+   * at Fix" beside "Not started" was the live contradiction) and its Retry fix
+   * / CI jump; a triage or diagnosis retry stays, since the header points here.
+   */
+  stateInHeader?: boolean
 }
 
 const POLL_MS = 8_000
 
-export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, hasFixActions, onReportChanged, children }: Props) {
+export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, hasFixActions, onReportChanged, children, stateInHeader = false }: Props) {
   const toast = useToast()
   const { data, error, reload } = usePageData<ReportTrail>(reportTrailPath(reportId), { deps: [reportId] })
   const [busy, setBusy] = useState(false)
@@ -107,7 +114,8 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
 
   const verdict = trailVerdict(data)
   const callout = calloutStage(data)
-  const button = callout ? retryButtonFor(callout, { dispatchBlocked: dispatchBlock.blocked, dispatchReason: dispatchBlock.reason, hasFixActions }) : null
+  const anyButton = callout ? retryButtonFor(callout, { dispatchBlocked: dispatchBlock.blocked, dispatchReason: dispatchBlock.reason, hasFixActions }) : null
+  const button = stateInHeader && anyButton && anyButton.kind !== 'triage' ? null : anyButton
 
   const runTriage = async (stage: 'triage' | 'diagnosis') => {
     setBusy(true)
@@ -126,7 +134,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
     <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
       <div className="flex flex-wrap items-center gap-2" data-failing={data.failing ?? undefined}>
         <h3 className="text-2xs font-semibold text-fg-secondary">Progress</h3>
-        <StatusPill status={verdict.status} label={verdict.label} />
+        {stateInHeader ? null : <StatusPill status={verdict.status} label={verdict.label} />}
       </div>
 
       {callout && (

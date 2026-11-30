@@ -75,13 +75,13 @@ afterEach(() => {
   container.remove()
 })
 
-async function render(onRetryDispatch = vi.fn(), children?: ReactNode) {
+async function render(onRetryDispatch = vi.fn(), children?: ReactNode, extra: { stateInHeader?: boolean } = {}) {
   await act(async () => {
     root.render(
       createElement(
         MemoryRouter,
         null,
-        createElement(ReportPipelineStrip, { reportId: 'r1', onRetryDispatch, dispatchBlock: { blocked: false, reason: null }, hasFixActions: false }, children),
+        createElement(ReportPipelineStrip, { reportId: 'r1', onRetryDispatch, dispatchBlock: { blocked: false, reason: null }, hasFixActions: false, ...extra }, children),
       ),
     )
   })
@@ -155,6 +155,29 @@ describe('ReportPipelineStrip', () => {
     await render(vi.fn(), createElement('p', { 'data-testid': 'story' }, 'The story so far'))
     expect((q('report-pipeline-steps') as HTMLDetailsElement).contains(q('story'))).toBe(true)
     expect(container.querySelectorAll('li[data-testid^="trail-stage-"]')).toHaveLength(0)
+  })
+
+  it('with the bug state in the page header, says no verdict of its own and leaves Retry fix to the header (ADR 0075 §4)', async () => {
+    // The live contradiction: the fix stage failed before a PR, so CI never started.
+    const t = trail({ state: 'passed' }) as { stages: Array<Record<string, unknown>>; current: string; failing: string | null }
+    t.current = 'fix'
+    t.failing = 'fix'
+    t.stages = t.stages.map((s) =>
+      s.id === 'fix' ? { ...s, state: 'failed', problem: 'The agent stopped before it opened a pull request.', retry: { kind: 'dispatch', allowed: true, reason: null } } : s,
+    )
+    state.trail = t
+    const onRetryDispatch = vi.fn()
+    await render(onRetryDispatch, undefined, { stateInHeader: true })
+    expect(container.textContent).not.toContain('Failed at')
+    expect(q('report-pipeline-callout')?.textContent).toContain('stopped before it opened a pull request')
+    expect(q('report-pipeline-retry')).toBeNull()
+  })
+
+  it('with the bug state in the page header, a failed triage keeps its own Retry (the header points here)', async () => {
+    state.trail = trail({ state: 'failed', problem: 'Triage failed.', retry: { kind: 'triage', allowed: true, reason: null } })
+    await render(vi.fn(), undefined, { stateInHeader: true })
+    expect(container.textContent).not.toContain('Failed at Quick check')
+    expect(q('report-pipeline-retry')?.textContent).toBe('Retry triage')
   })
 
   it('a moving report has no callout', async () => {

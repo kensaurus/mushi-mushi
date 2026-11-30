@@ -5,7 +5,7 @@
  *          snake_case spelling of any declared camelCase parameter
  *          (project_id, report_id, include_raw) is accepted as an alias, so
  *          configs and prompts written against the old mixed-case schemas
- *          keep working.
+ *          keep working. `project` is accepted for `projectId` too.
  *
  *          The stdio server runs this before zod validates the arguments
  *          (packages/mcp/src/server.ts); the hosted server runs it before a
@@ -31,10 +31,21 @@ export function normalizeArgAliases(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...args }
   for (const name of declared) {
-    const alias = snakeAliasOf(name)
-    if (alias === name || !Object.prototype.hasOwnProperty.call(out, alias)) continue
-    if (out[name] === undefined) out[name] = out[alias]
-    delete out[alias]
+    for (const alias of aliasesOf(name)) {
+      if (alias === name || !Object.prototype.hasOwnProperty.call(out, alias)) continue
+      if (out[name] === undefined) out[name] = out[alias]
+      delete out[alias]
+    }
   }
   return out
+}
+
+/**
+ * Every accepted spelling of a declared parameter. `projectId` also takes
+ * `project` (one server for all projects, ADR 0075 §8): an agent says
+ * project="My App" or project=<id>, and the server resolves it.
+ */
+function aliasesOf(name: string): string[] {
+  const snake = snakeAliasOf(name)
+  return name === 'projectId' ? [snake, 'project'] : [snake]
 }

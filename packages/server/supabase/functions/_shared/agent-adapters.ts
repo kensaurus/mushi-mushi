@@ -38,6 +38,7 @@ import { generateCursorCloudBranchName, validateFixBranchName } from './github-p
 import { notifyTeamFixEvent } from './team-notify.ts'
 import { dispatchPluginEventDetached } from './plugins.ts'
 import { enqueueFixReview } from './fix-review-db.ts'
+import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
 import { resolveLinkedSentryIssues } from './sentry-resolve-back.ts'
 import {
   CursorApiError,
@@ -446,6 +447,13 @@ export interface CloudAgentPromptContext {
   branchName: string
   /** 'cursor_cloud' | 'github_cloud_agent' — only changes the wording. */
   kind: CloudAgentKind
+  /**
+   * The bug's pull request that is still open (fix-pr-reuse.ts
+   * pickReusableFixPr). The agent is asked to push to its branch instead of
+   * opening another; if it opens one anyway, the older PR is closed with a
+   * link to the new one (fix-supersede.ts).
+   */
+  existingPr?: { number: number; url: string; branch: string } | null
 }
 
 /**
@@ -458,14 +466,21 @@ export interface CloudAgentPromptContext {
  */
 export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptContext): string {
   const agentLabel = ctx.kind === 'github_cloud_agent' ? 'GitHub Copilot cloud agent' : 'Cursor Cloud Agent'
+  const pr = ctx.existingPr ?? null
+  const step1 = pr
+    ? `1. This bug already has an open draft pull request: #${pr.number} (${pr.url}) on the branch \`${pr.branch}\`. Check out \`${pr.branch}\`, bring it up to date with \`${ctx.baseRef}\`, and push your commits there so they land on #${pr.number}. Do not open a second pull request for this bug. If the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it.`
+    : `1. Start from \`${ctx.baseRef}\`. Create the branch \`${ctx.branchName}\` and push your commits there (if the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it).`
+  const step3 = pr
+    ? `3. Keep #${pr.number} a DRAFT against \`${ctx.baseRef}\`. Rewrite its description: keep the line \`Mushi report: ${ctx.reportId}\`, then say what you changed and why.`
+    : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\` and include the line \`Mushi report: ${ctx.reportId}\` in the description, followed by what you changed and why.`
   return `${basePrompt.trimEnd()}
 
 ## Cloud agent instructions (${agentLabel})
 You have the full repository \`${ctx.repoOwner}/${ctx.repoName}\` checked out. The "Relevant Code" above is a retrieval hint, not a boundary — read whatever you need.
 
-1. Start from \`${ctx.baseRef}\`. Create the branch \`${ctx.branchName}\` and push your commits there (if the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it).
+${step1}
 2. Make the smallest change that fixes the bug. Add or update a test when you change behaviour. Do not refactor unrelated code.
-3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\` and include the line \`Mushi report: ${ctx.reportId}\` in the description, followed by what you changed and why.
+${step3}
 4. Never merge, never force-push, never touch secrets or CI credentials. A human reviews every line before merge.
 5. If you cannot find the cause, do NOT open a pull request. Finish the run without one and explain in your final message what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.
 6. When you finish without a pull request, make the first line of your final message \`Mushi verdict: <verdict>\`, where <verdict> is one of: \`already_fixed\` (the bug no longer happens on \`${ctx.baseRef}\` or the live site), \`wrong_repo\` (the code to change is in another repository), \`not_actionable\` (nothing in the evidence ties it to code), \`needs_human\` (it waits on a person: a decision, an account, a device, money). Leave the line out if none fits. Mushi reads it to decide whether to run an agent on this report again.`
@@ -784,6 +799,61 @@ export type CloudPrInspection =
 export interface CloudAgentOutcomeDeps {
   /** Reads the PR's changed files; injectable for tests. */
   inspectPr?: (db: SupabaseClient, projectId: string, prUrl: string) => Promise<CloudPrInspection>
+  /** Moves the PR from an older attempt of the same report; injectable for tests. */
+  takeOverPr?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
+  /** Closes the report's older open PRs; injectable for tests. */
+  supersede?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
+}
+
+/**
+ * When another attempt of the SAME report holds `prUrl` (a retry pushed to
+ * the bug's open PR), move the PR to `target` (fix-pr-reuse.ts
+ * transferFixPr). An attempt of another report keeps it: the claim below
+ * then hits the unique index and is skipped, as before.
+ * @internal Exported for unit tests; applyCloudAgentOutcome calls it.
+ */
+export async function takeOverPrFromSameReport(db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string): Promise<void> {
+  const { data } = await db
+    .from('fix_attempts')
+    .select('id, project_id, report_id, created_at')
+    .eq('pr_url', prUrl)
+    .neq('id', target.attemptId)
+    .limit(1)
+    .maybeSingle()
+  const holder = data as { id: string; project_id: string; report_id: string | null; created_at?: string | null } | null
+  if (!holder || holder.project_id !== target.projectId || holder.report_id !== target.reportId) return
+  // A late outcome from an older attempt never pulls the PR back from a newer one.
+  const { data: mine } = await db.from('fix_attempts').select('created_at').eq('id', target.attemptId).maybeSingle()
+  const mineAt = Date.parse((mine as { created_at?: string | null } | null)?.created_at ?? '')
+  const holderAt = Date.parse(holder.created_at ?? '')
+  if (Number.isFinite(mineAt) && Number.isFinite(holderAt) && mineAt < holderAt) return
+  const moved = await transferFixPr(db as unknown as FixPrTransferDb, { fromAttemptId: holder.id, toAttemptId: target.attemptId, now: new Date() })
+  if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: moved.error })
+}
+
+/** supersedeOlderFixPrs with the project's GitHub token for the PR's repo (inspectCloudAgentPr's order). */
+async function supersedeAfterCloudPr(db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string): Promise<void> {
+  const pr = parsePullRequestUrl(prUrl)
+  if (!pr) return
+  const { data: repoRow } = await db
+    .from('project_repos')
+    .select('github_app_installation_id')
+    .eq('project_id', target.projectId)
+    .eq('repo_url', `https://github.com/${pr.owner}/${pr.repo}`)
+    .limit(1)
+    .maybeSingle()
+  const installationId = (repoRow as { github_app_installation_id?: number | null } | null)?.github_app_installation_id ?? null
+  const token = await resolveProjectGithubToken(db, target.projectId, installationId)
+  if (!token) return
+  // Loaded on use: fix-supersede pulls in fix-merge, whose imports read Deno
+  // at load time, and this file is imported by unit tests that run in Node.
+  const { supersedeOlderFixPrs } = await import('./fix-supersede.ts')
+  await supersedeOlderFixPrs(db as never, {
+    token,
+    projectId: target.projectId,
+    reportId: target.reportId,
+    keep: { attemptId: target.attemptId, prUrl, prNumber: pr.number },
+  })
 }
 
 /**
@@ -877,6 +947,12 @@ export async function applyCloudAgentOutcome(
 
   if (outcome.kind === 'pr_opened') {
     const finished = outcome.agentFinished === true
+    // A retry that pushed to its bug's open PR reports that same PR. The
+    // older attempt of the same report lets go of it first (pr_url is
+    // unique, ADR 0075 §6 one PR per bug); another report's PR stays theirs.
+    await (deps.takeOverPr ?? takeOverPrFromSameReport)(db, target, outcome.prUrl).catch((err) =>
+      alog.warn('PR take-over from an earlier attempt failed', { attemptId: target.attemptId, err: String(err).slice(0, 200) }),
+    )
     const inspection = await (deps.inspectPr ?? inspectCloudAgentPr)(db, target.projectId, outcome.prUrl).catch(
       (err): CloudPrInspection => ({ kind: 'unread', reason: String(err).slice(0, 200) }),
     )
@@ -956,6 +1032,12 @@ export async function applyCloudAgentOutcome(
       .update({ status: 'completed', pr_url: outcome.prUrl, finished_at: now })
       .eq('fix_attempt_id', target.attemptId)
       .in('status', ['queued', 'running'])
+
+    // One PR per bug: the report's older open PRs in this repo are closed
+    // with a link to this one. Never throws.
+    await (deps.supersede ?? supersedeAfterCloudPr)(db, target, outcome.prUrl).catch((err) =>
+      alog.warn('supersede after a cloud PR failed', { attemptId: target.attemptId, err: String(err).slice(0, 200) }),
+    )
 
     // Mirror onto the report exactly like the in-edge success path and
     // PATCH /v1/admin/fixes/:id do (reports.fix_pr_url is what the console

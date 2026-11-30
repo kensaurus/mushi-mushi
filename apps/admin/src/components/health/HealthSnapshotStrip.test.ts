@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { EMPTY_HEALTH_STATS, type HealthStats } from './HealthStatsTypes'
-import { healthLead, healthTone } from './HealthSnapshotStrip'
+import { healthLead, healthTone, healthVerdict } from './HealthSnapshotStrip'
 
 const stats = (over: Partial<HealthStats>): HealthStats => ({ ...EMPTY_HEALTH_STATS, totalCalls: 14, cronJobCount: 3, cronHealthyCount: 3, ...over })
 
@@ -65,5 +65,28 @@ describe('healthLead (2026-11-19: what is wrong, then one button)', () => {
 
   it('has no sentence and no button when all is well', () => {
     expect(healthLead({ stats: calm, failing: [], overdue: [], window: '24h' })).toEqual({ sentence: null, tone: 'ok', action: null })
+  })
+})
+
+// Outside review §4.11 (ADR 0075 batch 2): "All systems nominal" above three jobs that never ran.
+describe('never-run jobs and the verdict', () => {
+  const calm = { errorRatePct: 0, fallbackRatePct: 0, totalCalls: 14 }
+
+  it('names jobs that never ran, and says so plainly when none has', () => {
+    const none = healthLead({ stats: calm, failing: [], overdue: [], neverRun: ['judge-batch', 'intelligence-report', 'data-retention'], jobCount: 3, window: '24h' })
+    expect(none.sentence).toBe('No scheduled job has run yet: Triage grading, Weekly summary, Data clean-up.')
+    expect(none.tone).toBe('warn')
+    expect(healthLead({ stats: calm, failing: [], overdue: [], neverRun: ['intelligence-report'], jobCount: 3, window: '24h' }).sentence).toBe(
+      '1 scheduled job has never run: Weekly summary.',
+    )
+  })
+
+  it('is never "All systems nominal" while the line names a problem', () => {
+    const probes = { redCount: 0, amberCount: 0 }
+    const lead = healthLead({ stats: calm, failing: [], overdue: [], neverRun: ['data-retention', 'judge-batch', 'intelligence-report'], jobCount: 3, window: '24h' })
+    expect(healthVerdict(probes, lead)).toBe('Needs a look')
+    expect(healthVerdict(probes, healthLead({ stats: calm, failing: ['judge-batch'], overdue: [], window: '24h' }))).toBe('Something is failing')
+    expect(healthVerdict(probes, healthLead({ stats: calm, failing: [], overdue: [], window: '24h' }))).toBe('All systems nominal')
+    expect(healthVerdict({ redCount: 1, amberCount: 0 }, lead)).toBe('Critical probes failing')
   })
 })

@@ -1107,7 +1107,9 @@ function TimeToFirstDiagnosisCard({ hasApiKey, onOpenSdk }: { hasApiKey: boolean
       <Card className={`p-5 ${underTarget ? 'border border-ok/30 bg-ok/5' : ''}`} data-testid="ttfd-measured">
         <div className="flex items-baseline justify-between gap-3">
           <div>
-            <p className="text-3xs font-semibold text-fg-secondary">First report in your queue</p>
+            {/* A duration, not an age: beside the rail's "Diagnosed 77d ago", "First report in
+                your queue: 150 d" read as a second, different age (outside review §4.11). */}
+            <p className="text-3xs font-semibold text-fg-secondary">Time from your key to the first diagnosis</p>
             <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${underTarget ? 'text-ok' : 'text-fg'}`}>
               {formatDiagnosisDuration(ms)}
             </p>

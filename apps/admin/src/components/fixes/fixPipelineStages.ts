@@ -12,7 +12,7 @@ const STAGE_META = [
   { key: 'report', label: 'Report' },
   { key: 'dispatch', label: 'Dispatch' },
   { key: 'pr', label: 'PR' },
-  { key: 'judge', label: 'Judge' },
+  { key: 'judge', label: 'Review' },
   { key: 'act', label: 'Ship' },
 ] as const
 

@@ -1,7 +1,7 @@
 {
   "name": "@mushi-mushi/react",
   "version": "1.35.0",
-  "description": "React and Next.js bug report widget and hooks. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.",
+  "description": "The bug button for apps built with AI. React and Next.js bug report widget and hooks. Open source.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",

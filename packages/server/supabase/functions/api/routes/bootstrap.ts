@@ -21,6 +21,7 @@ import { Hono } from 'npm:hono@4'
 import { requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts'
+import { seedSampleReport } from '../../_shared/sample-report.ts'
 import type { Variables } from '../types.ts'
 
 export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
@@ -142,6 +143,8 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
         }
         result.project_id = data.id
         resolvedProjectId = data.id
+        // A new project starts with the labelled sample bug (sample-report.ts); a failure never fails bootstrap.
+        await seedSampleReport(db, data.id)
       }
     }
 

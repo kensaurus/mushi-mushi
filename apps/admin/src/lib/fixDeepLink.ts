@@ -13,12 +13,13 @@ const FIX_DEEP_LINK_PARAM = 'fix'
 
 /** In-app path that opens the Attempts list with this fix expanded. */
 export function fixDeepLinkPath(fixId: string): string {
-  return `/fixes?tab=attempts&${FIX_DEEP_LINK_PARAM}=${encodeURIComponent(fixId)}`
+  // `view=attempts`: All attempts is a view of Fixes since the Queue (ADR 0075 batch 2).
+  return `/fixes?view=attempts&${FIX_DEEP_LINK_PARAM}=${encodeURIComponent(fixId)}`
 }
 
 /** In-app path that opens the Fixes list narrowed to one report's attempts. */
 export function fixesForReportPath(reportId: string): string {
-  return `/fixes?report=${encodeURIComponent(reportId)}`
+  return `/fixes?view=attempts&report=${encodeURIComponent(reportId)}`
 }
 
 const FIX_ID = /^[0-9a-f-]{8,64}$/i

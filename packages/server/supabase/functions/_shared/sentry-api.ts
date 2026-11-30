@@ -13,6 +13,7 @@
 import { isTransientDbConnectionError } from './error-codes.ts';
 import { fetchWithTimeout } from './http.ts';
 import type { SentryEventPayload } from './sentry-ingest.ts';
+import type { SentryAppSummary } from './sentry-webhook-app-match.ts';
 
 export const SENTRY_API_BASE = 'https://sentry.io/api/0';
 
@@ -317,6 +318,37 @@ export async function commentOnSentryIssue(
     method: 'POST',
     body: JSON.stringify({ text }),
   });
+}
+
+/** The org's Sentry apps (internal integrations included), first page. */
+export async function listOrgSentryApps(
+  token: string,
+  org: string,
+  fetchImpl: FetchLike = defaultFetch,
+): Promise<SentryAppSummary[]> {
+  const rows = await sentryJson<unknown>(fetchImpl, token, `/organizations/${seg(org)}/sentry-apps/`);
+  return Array.isArray(rows) ? (rows as SentryAppSummary[]) : [];
+}
+
+/**
+ * Make a new Client Secret for one Sentry app and return it. The old secret
+ * stops working at once, so callers store the new one straight away. The
+ * value is a secret: never log it or put it in an error.
+ */
+export async function rotateSentryAppSecret(
+  token: string,
+  appSlug: string,
+  fetchImpl: FetchLike = defaultFetch,
+): Promise<string> {
+  const body = await sentryJson<{ clientSecret?: unknown }>(
+    fetchImpl,
+    token,
+    `/sentry-apps/${seg(appSlug)}/rotate-secret/`,
+    { method: 'POST' },
+  );
+  const secret = typeof body?.clientSecret === 'string' ? body.clientSecret.trim() : '';
+  if (!secret) throw new SentryApiError(502, 'Sentry rotate-secret answered without a clientSecret');
+  return secret;
 }
 
 /** REST issue + latest event → the webhook `data.event` shape. */

@@ -34,9 +34,10 @@ export const OG_CARD_HEIGHT = 630
  * (docs-meta.test.ts enforces it).
  */
 export const LANDING_META = {
-  title: 'Mushi Mushi — one place to improve your AI-built app',
-  description:
-    'Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands you the fix.',
+  title: 'Mushi Mushi: the bug button for apps built with AI',
+  // The one sentence without its closing "Open source." (159 characters is
+  // past the 155 a search result shows).
+  description: `${MUSHI_TAGLINE_V2.hero} ${MUSHI_TAGLINE_V2.heroOffer}`,
 } as const
 
 /** One `openGraph.images` / `twitter.images` entry for the card. */
@@ -44,7 +45,7 @@ export const OG_CARD_IMAGE = {
   url: OG_CARD_URL,
   width: OG_CARD_WIDTH,
   height: OG_CARD_HEIGHT,
-  alt: 'Mushi Mushi — Your AI built it. Mushi Mushi makes it better. Fix bugs, smooth user journeys and clean up the code.',
+  alt: 'Mushi Mushi: the bug button for apps built with AI.',
 } as const
 
 const ORGANIZATION_ID = `${PRODUCT_ROOT}#organization`

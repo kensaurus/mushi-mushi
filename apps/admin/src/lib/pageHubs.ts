@@ -6,6 +6,9 @@
  *            Apps (/portfolio)  — Apps, Overview, User activity, Users & funnels, Weekly insights, Growth
  *            Mushi health (/health) — Mushi's AI & jobs, Code size, Schema changes, Unusual spikes
  *            Team (/team)       — Members, Billing, AI spend, Audit log, Single sign-on, Compliance, Storage
+ *            Fixes (/fixes)     — Queue, All attempts, Pull requests, Pipeline, Timeline
+ *                                 (ADR 0075 batch 2: Fixes is the one merge queue; To-do,
+ *                                 /inbox, opens the Queue, which lists what needs you)
  *
  *          Every retired route redirects to its view with the query kept, so
  *          old links, bookmarks and server-sent URLs keep working.
@@ -31,6 +34,8 @@ export interface PageHub {
   /** Shown as the switcher's accessible name. */
   title: string
   views: readonly HubView[]
+  /** Query params that belong to one view; switching views drops them. */
+  viewParams?: readonly string[]
 }
 
 export const APPS_HUB: PageHub = {
@@ -72,7 +77,44 @@ export const TEAM_HUB: PageHub = {
   ],
 }
 
-const PAGE_HUBS: readonly PageHub[] = [APPS_HUB, HEALTH_HUB, TEAM_HUB]
+/**
+ * Fixes is the one merge queue (ADR 0075, batch 2). The Queue reads top to
+ * bottom: Needs you, Working on it, Done. The other views are the detail the
+ * four old pages held. A view's own filters (`status`, `tab`, `cause`, …)
+ * belong to that view, so switching views drops them (`viewParams`).
+ */
+export const FIXES_HUB: PageHub = {
+  path: '/fixes',
+  title: 'Fixes view',
+  views: [
+    { id: 'queue', label: 'Queue', legacyPath: null },
+    { id: 'attempts', label: 'All attempts', legacyPath: null },
+    { id: 'prs', label: 'Pull requests', legacyPath: '/repo' },
+    { id: 'pipeline', label: 'Pipeline', legacyPath: '/pipeline' },
+    { id: 'timeline', label: 'Timeline', legacyPath: '/timeline' },
+  ],
+  viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight'],
+}
+
+const PAGE_HUBS: readonly PageHub[] = [APPS_HUB, HEALTH_HUB, TEAM_HUB, FIXES_HUB]
+
+/**
+ * `/fixes` links from before the Queue (server banners, Slack, ⌘K) carry
+ * the attempts list's own filters: `?status=failed`, `?tab=attempts`,
+ * `?report=`, `?fix=` or a `#fix-<id>` hash. They open All attempts, where
+ * those filters live, instead of the Queue.
+ */
+export function fixesLegacyView(search: string, hash = ''): string | null {
+  const params = new URLSearchParams(search)
+  if (params.get('view')) return null
+  const attemptsLink =
+    params.has('status') || params.has('cause') || params.has('report') || params.has('fix') ||
+    params.has('expand') || params.has('highlight') ||
+    params.get('tab') === 'attempts' || params.get('tab') === 'pipeline' ||
+    // `#fix-<id>`, a bare `#<id>`, and the Automation anchors (`#fixes-stopped`, `#merge-queue`).
+    /^#(fix-)?[0-9a-f-]{8,64}$/i.test(hash) || /^#(fixes-|merge-queue)/.test(hash)
+  return attemptsLink ? 'attempts' : null
+}
 
 export interface HubViewer {
   isOperator: boolean

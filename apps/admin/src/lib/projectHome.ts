@@ -5,6 +5,8 @@
  *          and small display helpers its sections share.
  */
 
+import type { ActivationStepsPayload } from './activationChecklist'
+
 type SectionStatus = 'ok' | 'not_connected' | 'error'
 
 interface ConnectHint {
@@ -165,6 +167,8 @@ export interface ProjectHome {
   access: HomeSection<HomeAccess>
   /** Reads Needs you could not use; the list may be incomplete. */
   partial: string[]
+  /** The account's A1-A3 first steps (ADR 0075 §10); null or absent when not read. */
+  activation?: ActivationStepsPayload | null
 }
 
 

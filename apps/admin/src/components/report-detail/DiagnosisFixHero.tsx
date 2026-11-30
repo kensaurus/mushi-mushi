@@ -46,11 +46,17 @@ export function DiagnosisFixHero({
   report,
   cursorWorkspace,
   showInternals = false,
+  mainActionInHeader = false,
+  hideFix = false,
 }: {
   report: ReportDetail
   cursorWorkspace?: string
   /** Operator accounts: show which model wrote the diagnosis. */
   showInternals?: boolean
+  /** The page header holds the one main button (BugStateBar); the card's Copy is secondary. */
+  mainActionInHeader?: boolean
+  /** A machine guess (ADR 0075 §7): no fix prompt until a person promotes it. */
+  hideFix?: boolean
 }) {
   const conf = report.confidence
   const reproHint = (report.stage1_classification as { reproductionHint?: string } | null)
@@ -155,7 +161,7 @@ export function DiagnosisFixHero({
       </div>
 
       {/* Part 2 — Fix: the editor-neutral, paste-ready prompt. */}
-      <FixWithAgentPanel report={report} cursorWorkspace={cursorWorkspace} />
+      {hideFix ? null : <FixWithAgentPanel report={report} cursorWorkspace={cursorWorkspace} mainActionInHeader={mainActionInHeader} />}
     </>
   )
 }

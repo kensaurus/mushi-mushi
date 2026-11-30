@@ -109,6 +109,14 @@ describe('PublishingTab form inputs', () => {
     expect(inputByPlaceholder('0 = no cap').value).toBe('50')
   })
 
+  // Review §4.11: three bare "testers" numbers (75 / 500 / 909). Each says its scope.
+  it('names the listing tester count and cap by scope, never a bare "Testers"', async () => {
+    await render()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Signed up to this listing')
+    expect(text).toContain('Most testers this listing takes')
+  })
+
   it('keeps what the user types in the listing, targeting and budget inputs', async () => {
     await render()
     const name = inputByPlaceholder('e.g. Mushi Mushi')

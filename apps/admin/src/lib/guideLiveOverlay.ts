@@ -14,35 +14,6 @@ export interface WorkflowStageOverlay {
   actionHref?: string
 }
 
-/** Inbox PDCA stage open flags → row overlay. */
-export function inboxStageOverlay(
-  stageId: string,
-  stats: {
-    openPlan: boolean
-    openDo: boolean
-    openCheck: boolean
-    openAct: boolean
-    openOps: boolean
-  },
-): WorkflowStageOverlay {
-  const open =
-    (stageId === 'plan' && stats.openPlan) ||
-    (stageId === 'do' && stats.openDo) ||
-    (stageId === 'check' && stats.openCheck) ||
-    (stageId === 'act' && stats.openAct) ||
-    (stageId === 'ops' && stats.openOps)
-
-  if (!open) {
-    return { posture: 'clear', metric: 'Clear' }
-  }
-
-  return {
-    posture: stageId === 'ops' ? 'warn' : 'open',
-    metric: 'Open',
-    actionLine: 'Work this stage before moving on.',
-  }
-}
-
 /** Fixes lifecycle stage overlay from aggregate stats. */
 export function fixesStageOverlay(
   stageId: string,

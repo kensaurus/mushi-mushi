@@ -33,8 +33,12 @@ interface Clause {
   to: string
 }
 
-/** The sentence's clauses, each with the list it counts. */
-function fixesClauses(stats: FixesStats, inFlight: number, ready: number): { lead: Clause[]; fixed: Clause | null } {
+/**
+ * The sentence's clauses, each with the list it counts. No "reports fixed in
+ * the last 30 days" clause: the Queue's Done says how many merged, and the
+ * two disagreed (per report vs per merged PR; ADR 0075 batch 2).
+ */
+function fixesClauses(stats: FixesStats, inFlight: number, ready: number): { lead: Clause[] } {
   const lead: Clause[] = []
   if (ready > 0) lead.push({ text: `${pluralizeWithCount(ready, 'fix PR')} ready to merge`, to: '#fixes-ready' })
   // "Auto-fix stopped…" starts the sentence only when nothing comes before it.
@@ -45,8 +49,7 @@ function fixesClauses(stats: FixesStats, inFlight: number, ready: number): { lea
     lead.push({ text: `${pluralizeWithCount(stats.prsOpen - ready, 'other PR')} waiting for review or CI`, to: fixesLinks.prsOpen })
   }
   if (inFlight > 0) lead.push({ text: `${pluralizeWithCount(inFlight, 'fix', 'fixes')} running`, to: '/fixes?status=inflight' })
-  const fixed = stats.completed > 0 ? { text: `${pluralizeWithCount(stats.completed, 'report')} fixed in the last 30 days`, to: fixesLinks.completed } : null
-  return { lead, fixed }
+  return { lead }
 }
 
 const CLAUSE_LINK = 'font-medium text-fg underline-offset-2 hover:underline'
@@ -61,10 +64,8 @@ function ClauseLink({ clause, className = CLAUSE_LINK }: { clause: Clause; class
 }
 
 function FixesSentence({ stats, inFlight, ready }: { stats: FixesStats; inFlight: number; ready: number }) {
-  const { lead, fixed } = fixesClauses(stats, inFlight, ready)
-  if (lead.length === 0) {
-    return <>{fixed ? <><ClauseLink clause={fixed} />; nothing waiting.</> : 'Nothing waiting.'}</>
-  }
+  const { lead } = fixesClauses(stats, inFlight, ready)
+  if (lead.length === 0) return <>Nothing waiting.</>
   return (
     <>
       {lead.map((c, i) => {
@@ -77,12 +78,6 @@ function FixesSentence({ stats, inFlight, ready }: { stats: FixesStats; inFlight
         )
       })}
       .
-      {fixed ? (
-        <span className="text-fg-muted">
-          {' '}
-          <ClauseLink clause={{ ...fixed, text: `${fixed.text.charAt(0).toUpperCase()}${fixed.text.slice(1)}` }} className="underline-offset-2 hover:underline" />.
-        </span>
-      ) : null}
     </>
   )
 }

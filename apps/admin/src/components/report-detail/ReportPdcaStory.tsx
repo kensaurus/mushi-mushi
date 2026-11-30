@@ -236,7 +236,7 @@ function StoryRow({ node, isLast }: { node: StoryNode; isLast: boolean }) {
  */
 function GradeLine({ grade }: { grade: NonNullable<StoryNode['grade']> }) {
   const pct = grade.score != null ? `${Math.round(grade.score * 100)}%` : null
-  const verdict = grade.agreed ? 'the judge agreed with the triage' : 'the judge disagreed with the triage'
+  const verdict = grade.agreed ? 'Review agreed with the triage' : 'Review disagreed with the triage'
   return (
     <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-muted" data-testid="story-diagnosis-grade">
       <span className="font-medium text-fg-secondary">Diagnosis grade:</span>

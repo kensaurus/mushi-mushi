@@ -63,69 +63,80 @@ export const MUSHI_TAGLINE_LEGACY = {
 }
 
 /**
- * What the product does for an AI-built app, as its three pillars (ADR 0058):
- * fix what breaks, improve the journeys people take, improve the code. Shared
- * by `oneLiner` below and by the npm descriptions that
- * scripts/normalize-package-metadata.mjs composes (which lower-case its first
- * letter), so the two cannot drift. It was "Plain-English diagnosis + a ready
- * fix, in your editor" (bug fixing only) until 2026-11-13.
+ * The one sentence (ADR 0075 §1, owner 2026-11-30). GitHub, npm, the landing
+ * page, the console title, the docs home and every directory use it; the six
+ * other descriptions it replaced are retired. 159 characters: it fits the
+ * docs' 160-character meta description and nothing more can be added to it.
  */
-const PROMISE = 'Fix bugs, smooth user journeys and clean up the code'
-
-/** The category we own (docs/VISION.md §1.5) — shared by `category` and `pitch`. */
-const CATEGORY = 'One place to improve AI-built apps' // ADR 0058 (was "Bug fixing for AI-built apps", ADR 0056; "The bug mediator for AI-built apps", ADR 0004)
+const SENTENCE =
+  'The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.'
 
 /**
- * Primary tagline ladder (v2) — one place to improve AI-built apps (ADR 0058).
- * Import and use these on README headers, landing H1, docs landing, npm.
- * The canonical identity lives in /VISION.md (the constitution); this ladder
- * is the compressed propagation of its north-star sentence. See
- * docs/marketing/VOICE.md.
+ * The short form, for tight fields: npm `description` (followed by the
+ * package's role), page titles, server.json, directory names. No period.
+ */
+const SHORT = 'The bug button for apps built with AI'
+
+/**
+ * What happens when someone taps it, no trailing period. Shared by `heroOffer`
+ * and the landing's one-line definition, so the two cannot drift. It was the
+ * three-pillar "Fix bugs, smooth user journeys and clean up the code"
+ * (ADR 0058) until 2026-11-30.
+ */
+const PROMISE =
+  'A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor'
+
+/**
+ * Primary tagline ladder (v2): the bug button for apps built with AI
+ * (ADR 0075). Import and use these on README headers, landing H1, docs
+ * landing, npm. The canonical identity lives in docs/VISION.md; this ladder
+ * is the propagation of its one sentence. See docs/marketing/VOICE.md.
  */
 export const MUSHI_TAGLINE_V2 = {
+  /** The one sentence (ADR 0075 §1). Every field below is a part of it. */
+  sentence: SENTENCE,
+  /** The short form: npm descriptions (`${short}. ${role}`), titles, server.json. */
+  short: SHORT,
+  /** North star: the one sentence (docs/VISION.md §1.3). */
+  northStar: SENTENCE,
   /**
-   * North star — the full sentence (docs/VISION.md §1.3). Every other field below is
-   * a compression of this. Use on the about/concept pages where there's room.
+   * One-liner for fixed-width fields: GitHub repo description, root
+   * package.json `description`, og:description fallback. The one sentence,
+   * byte for byte (the positioning check enforces it).
    */
-  northStar:
-    'Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands your editor the fix in plain English.',
-  /**
-   * One-liner — the compressed north-star for fixed-width fields: GitHub repo
-   * description, npm `description`, og:description fallback. Keep these byte-for-
-   * byte identical across surfaces (the consistency check enforces it).
-   */
-  oneLiner: `One place to improve your AI-built app. ${PROMISE}, from your editor. Open source.`,
-  /**
-   * The three-pillar promise, no trailing period. Package npm descriptions append
-   * it to a role phrase and `category` (scripts/normalize-package-metadata.mjs).
-   */
+  oneLiner: SENTENCE,
+  /** What happens when someone taps it, no trailing period. */
   promise: PROMISE,
-  /** Hero — README headers, landing H1, docs landing. */
-  hero: 'Your AI built it. Mushi Mushi makes it better.',
+  /** Hero: README headers, landing H1, docs landing. */
+  hero: 'The bug button for apps built with AI.',
   /**
-   * The offer line that continues the hero (owner decision D1, 2026-10-28,
-   * docs/plan-gtm-november-2026.md §3): the hero says why, this says what
-   * happens next. Never a price — prices change with the plan and this ladder
-   * is copied everywhere (check-tagline-consistency rule 4).
+   * The line that continues the hero: what happens next. Never a price;
+   * prices change with the plan and this ladder is copied everywhere
+   * (check-tagline-consistency rule 4).
    */
-  heroOffer: '…with fixes your AI can apply, and a reviewer that says no.',
+  heroOffer: `${PROMISE}.`,
   /** Lead paragraph directly under hero. */
   subHero:
-    'Mushi Mushi checks your live site, shows where people get stuck, and reviews your code. Your users can tap a button to report a bug. Each problem comes with a plain-English explanation and a fix that Lovable, Cursor or Claude Code can apply.',
-  /** Eyebrow, npm category line, llms.txt. The category we own (docs/VISION.md §1.5). */
-  category: CATEGORY,
+    'Add the button to your app. When someone taps it to report a bug, Mushi Mushi reads the screenshot, console and network log, finds the cause in your code, and writes a fix prompt that Cursor, Claude Code, Lovable or Bolt can apply.',
+  /** The category we own (docs/VISION.md §1.5): the short form. */
+  category: SHORT,
   /**
-   * The one-sentence pitch: category + promise. It closes every primary npm
-   * description (NPM_PITCH in scripts/normalize-package-metadata.mjs) and is
-   * the docs site's JSON-LD description, default meta description and
-   * llms-full/llms-ctx summary, so a search card, an answer engine and a
-   * package page quote the same sentence.
+   * The docs site's JSON-LD description, default meta description and
+   * llms-full/llms-ctx summary: the one sentence, so a search card, an
+   * answer engine and the GitHub page quote the same words. npm cards use
+   * `short` plus the package's role instead (they cap at 140 characters).
    */
-  pitch: `${CATEGORY}: ${PROMISE.charAt(0).toLowerCase()}${PROMISE.slice(1)}.`,
+  pitch: SENTENCE,
   /** og:description, slide headers. */
-  micro: 'Fix it. Then make it better.',
+  micro: 'A user taps it. You get the cause and the fix.',
   mark: '虫虫',
 }
+
+/** The one sentence (ADR 0075 §1), as a plain string. Same as MUSHI_TAGLINE_V2.sentence. */
+export const MUSHI_SENTENCE = SENTENCE
+
+/** The short form, as a plain string. Same as MUSHI_TAGLINE_V2.short. */
+export const MUSHI_TAGLINE_SHORT = SHORT
 
 /**
  * Canonical tagline ladder — the single source of truth for primary copy.

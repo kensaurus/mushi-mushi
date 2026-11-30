@@ -1,6 +1,6 @@
 # @mushi-mushi/marketing-ui
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 Shared landing and connect-page React components.
 

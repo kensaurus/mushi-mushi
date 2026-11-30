@@ -130,7 +130,12 @@ export const BUDGETS = [
   // ADR 0074 get_security_proof, export_release_kit, request_store_media_upload), their
   // catalog text in every built entry, and the docs index's new admin pages (Timeline, Security proof,
   // Release kits). No new dependencies; measured 283.1 kB packed, 1,107.5 kB unpacked.
-  { name: '@mushi-mushi/mcp', dir: 'packages/mcp', packed: 290_000, unpacked: 1_120_000 },
+  // 2026-12-01: packed 290 → 300 kB, unpacked 1,120 → 1,150 kB: ADR 0075 batch 2: the
+  // core toolset with find_tools and enable_toolset, project resolution from the git
+  // remote, the upload_ux_captures build fields and typical-score summary, their catalog
+  // text in every built entry, and the docs index's Signals, Fixes queue and Screens
+  // pages. No new dependencies; measured 293.1 kB packed, 1,140.0 kB unpacked in CI (#1276).
+  { name: '@mushi-mushi/mcp', dir: 'packages/mcp', packed: 300_000, unpacked: 1_150_000 },
   // 2026-10-28: packed 262 → 270 kB: release 5's version bump adds its CHANGELOG
   // entries (the changelog ships in the tarball), measured 265.4 kB packed.
   // 2026-10-29: 990 → 995 kB unpacked: `mushi doctor` reads the Health check

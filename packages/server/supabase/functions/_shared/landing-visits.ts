@@ -29,9 +29,21 @@ const MAX_PATH = 96
 const PATH_RE = /^\/[a-z0-9/_.-]*$/
 
 /**
+ * A file, not a page. The docs 404 page renders for any missing object under
+ * /mushi-mushi/, so a browser that loaded /mushi-mushi/admin/version.txt sent
+ * it as a page view (19 "source unknown" views on 2026-11-28). Keep in step
+ * with ASSET_PATH_RE in apps/docs/lib/site-analytics.ts, which stops the
+ * beacon; this drops one an older bundle still sends. File types only: a
+ * diagram page such as /mushi-mushi/r/kensaurus/glot.it is a page.
+ */
+const ASSET_PATH_RE =
+  /\.(?:txt|json|xml|m?js|cjs|css|map|png|jpe?g|webp|avif|gif|svg|ico|webmanifest|md|pdf|zip|ya?ml|woff2?|ttf|wasm)$/i
+
+/**
  * The site path a view counts under: query, hash and trailing slashes
  * dropped, lowercased (docs routes are lowercase). Null for anything that is
- * not a short site path, so a beacon cannot write arbitrary text.
+ * not a short site path, so a beacon cannot write arbitrary text, and for a
+ * file path (ASSET_PATH_RE).
  */
 export function normalizeVisitPath(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
@@ -39,6 +51,7 @@ export function normalizeVisitPath(raw: unknown): string | null {
   if (bare === '') return '/'
   const path = bare.length > 1 ? bare.replace(/\/+$/, '') || '/' : bare
   if (path.length > MAX_PATH || !PATH_RE.test(path)) return null
+  if (ASSET_PATH_RE.test(path)) return null
   return path
 }
 

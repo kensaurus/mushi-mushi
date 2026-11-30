@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from '../components/judge/JudgeStatsTypes'
-import { firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
+import { agreementSummary, firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
 import { unreviewedFirst } from '../components/judge/JudgeReviewRows'
 
 const stats = (over: Partial<JudgeStats>): JudgeStats => ({
@@ -95,5 +95,20 @@ describe('unreviewedFirst', () => {
   it('puts rows still waiting for a decision first and keeps their order', () => {
     const rows = [{ id: 'a', reviewed: true }, { id: 'b', reviewed: false }, { id: 'c' }, { id: 'd', reviewed: true }]
     expect(unreviewedFirst(rows).map((r) => r.id)).toEqual(['b', 'c', 'a', 'd'])
+  })
+})
+
+// Outside review §4.11 (ADR 0075 batch 2): the tab title said "57% this week" (a week's
+// average score) above "10% (5 of 51)" over 14 days. The title now says the headline's number.
+describe('agreementSummary', () => {
+  it('says the agreement of the headline window, with its counts', () => {
+    expect(agreementSummary(stats({ recentEvaluations: 51, recentDisagreements: 46 }))).toBe('10% agreed · last 14 days (5 of 51)')
+    expect(agreementSummary(stats({ recentEvaluations: 51, recentDisagreements: 46 }))).toContain(`${judgeLead(stats({ recentEvaluations: 51, recentDisagreements: 46 })).agreementPct}%`)
+  })
+
+  it('falls back to all time without a recent window, and says when nothing was graded', () => {
+    expect(agreementSummary(stats({ recentEvaluations: null, recentDisagreements: null }))).toBe('78% agreed · so far (31 of 40)')
+    expect(agreementSummary(stats({ totalEvaluations: 0, recentEvaluations: 0, recentDisagreements: 0 }))).toBe('Nothing graded yet')
+    expect(agreementSummary(stats({ recentEvaluations: 0, recentDisagreements: 0 }))).toBe('Nothing graded in the last 14 days')
   })
 })

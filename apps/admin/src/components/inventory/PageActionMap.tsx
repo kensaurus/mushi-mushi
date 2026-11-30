@@ -57,6 +57,17 @@ export function buildPageActionMap(rows: readonly TreeRow[]): MappedPage[] {
   return pages.sort((a, b) => b.broken - a.broken || a.path.localeCompare(b.path))
 }
 
+/**
+ * The map's own count, named by its source: "25 actions on 5 pages in your map file". The
+ * header counted 25 actions while a page card listed 8 and the rest hid behind a link with no
+ * total (outside review §4.11, ADR 0075 batch 2).
+ * @internal Exported for tests.
+ */
+export function pageMapSummary(pages: readonly MappedPage[]): string {
+  const actions = pages.reduce((n, p) => n + p.actions.length, 0)
+  return `${actions} ${actions === 1 ? 'action' : 'actions'} on ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} in your map file`
+}
+
 const DOT: Record<ActionHealth, string> = {
   broken: 'bg-danger',
   warn: 'bg-warn',
@@ -90,6 +101,9 @@ export function PageActionMap({
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 id="inventory-page-map" className="text-sm font-semibold text-fg">
           Your app, page by page
+          <span className="ml-2 text-2xs font-normal text-fg-muted" data-testid="inventory-page-map-summary">
+            {pageMapSummary(pages)}
+          </span>
         </h2>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-muted">
           {(['broken', 'warn', 'ok', 'unknown'] as const).map((h) => (
@@ -138,6 +152,7 @@ export function PageActionMap({
                   </li>
                 ))}
               </ul>
+              {more > 0 && !onShowAll ? <p className="mt-1 px-1 text-2xs text-fg-muted">+{more} more</p> : null}
               {more > 0 && onShowAll ? (
                 <button
                   type="button"

@@ -5,14 +5,14 @@
     "url": "https://github.com/kensaurus"
   },
   "metadata": {
-    "description": "Mushi Mushi for Claude Code. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.",
+    "description": "Mushi Mushi for Claude Code. The bug button for apps built with AI.",
     "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "mushi-debugger",
       "source": "./plugins/mushi-debugger",
-      "description": "One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code. Inside Claude Code: hosted MCP (OAuth sign-in, no keys), a mushi-debugger subagent that pulls reports, diagnosis and fix context, and the Mushi Mushi skills (setup, triage, debug, test, SDK upgrade, live-site check)",
+      "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in Claude Code. Inside Claude Code: hosted MCP (OAuth sign-in, no keys), a mushi-debugger subagent that pulls reports, diagnosis and fix context, and the Mushi Mushi skills (setup, triage, debug, test, SDK upgrade, live-site check)",
       "category": "debugging"
     }
   ]

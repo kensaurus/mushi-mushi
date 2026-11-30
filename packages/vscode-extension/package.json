@@ -3,7 +3,7 @@
   "private": true,
   "publisher": "mushimushi",
   "displayName": "Mushi Mushi",
-  "description": "Your AI built it. Mushi Mushi makes it better. One-click MCP server for bug triage, evidence, blast radius, and fix dispatch — right inside VS Code agent mode.",
+  "description": "The bug button for apps built with AI. One-click MCP server for VS Code agent mode: read each bug report with its cause, evidence and a fix prompt. Open source.",
   "version": "0.17.0",
   "license": "MIT",
   "icon": "icon.png",

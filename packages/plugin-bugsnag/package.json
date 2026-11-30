@@ -1,7 +1,7 @@
 {
   "name": "@mushi-mushi/plugin-bugsnag",
   "version": "0.1.10",
-  "description": "Self-host only: Mushi Mushi plugin for Bugsnag — copies triaged bug reports into Bugsnag as errors and marks them fixed when Mushi Mushi applies a fix.",
+  "description": "The bug button for apps built with AI. Self-host only: Mushi Mushi plugin for Bugsnag — copies triaged bug reports into Bugsnag as errors and marks them fixed when Mushi Mushi applies a fix.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",

@@ -41,7 +41,7 @@ import {
 } from '../components/charts'
 import { useToast } from '../lib/toast'
 import { useEntitlements } from '../lib/useEntitlements'
-import type { GraderPatch } from '../lib/judgeReview'
+import { agreementSummary, type GraderPatch } from '../lib/judgeReview'
 import { JudgeReviewRows } from '../components/judge/JudgeReviewRows'
 import { describeJudgeRun, useJudgeRunPrefill, type JudgeRunResponse } from '../lib/judgeRun'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -464,19 +464,16 @@ export function JudgePage() {
   // judge batch on page load. It now only points at the Run button.
   const runPrefilled = useJudgeRunPrefill(JUDGE_RUN_BUTTON_ID)
 
-  // Publish page context so the browser tab reflects the latest judge
-  // week score (e.g. "Judge · 65% this week — Mushi Mushi") and the
+  // Publish page context so the browser tab says the headline agreement
+  // ("10% agreed · last 14 days (5 of 51)", agreementSummary) and the
   // Ask Mushi / palette pick up the same summary. Called before the
   // loading / error early-returns so hook order stays stable.
   const latestWeek = weeksQuery.data?.weeks?.[0]
   usePublishPageContext({
     route: '/judge',
     title: projectName ? `Triage grading · ${projectName}` : 'Triage grading',
-    summary: loading
-      ? 'Loading judge scores…'
-      : latestWeek
-        ? `${Math.round((latestWeek.avg_score ?? 0) * 100)}% ${stats.latestWeekLabel ?? 'this week'} · ${latestWeek.eval_count} evals`
-        : 'No evaluations yet',
+    // The headline's agreement over the same window, never a week's average score (agreementSummary).
+    summary: loading ? 'Loading Review scores…' : agreementSummary(stats),
     questions: latestWeek
       ? [
           'Why did the judge score change week-over-week?',

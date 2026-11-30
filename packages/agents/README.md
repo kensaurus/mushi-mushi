@@ -1,6 +1,6 @@
 # @mushi-mushi/agents
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 Internal package, not published to npm. It is the Node-side fix pipeline for
 Mushi Mushi: it hands a triaged bug report to a coding agent, checks the

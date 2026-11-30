@@ -237,7 +237,12 @@ export function PlatformIntegrationCard({
       ? `/v1/admin/integrations/inbound-deliveries?source=${encodeURIComponent(def.kind)}`
       : null,
   )
-  const latestDelivery = deliveries.data?.deliveries?.[0]
+  // Set when "Fix it for me" saved a secret. The newest delivery stays the
+  // rejected one until Sentry sends again; showing it would keep the panel up
+  // and the status line saying "rejected" right after the fix. Until the next
+  // delivery, the card reads as waiting for the first event.
+  const [secretSaved, setSecretSaved] = useState(false)
+  const latestDelivery = secretSaved ? undefined : deliveries.data?.deliveries?.[0]
   const secretMissing = def.kind === 'sentry' && isMissingSentrySecret(latestDelivery)
   // Set when the secret-missing panel turned automatic import on, so the
   // toggle below agrees without a page reload.
@@ -625,6 +630,7 @@ export function PlatformIntegrationCard({
               canManage={canManage}
               onPasteSecret={onStartEdit}
               onChanged={() => setAutoImportTurnedOn(true)}
+              onSecretSaved={() => setSecretSaved(true)}
             />
           )}
           <SentryAutoImportToggle

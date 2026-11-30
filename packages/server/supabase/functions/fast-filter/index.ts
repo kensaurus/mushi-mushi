@@ -23,6 +23,7 @@ import { isStage1LlmUnavailable, sanitizeLlmError, withAnthropicOrOpenAi } from 
 import { isLlmAccountState } from '../_shared/llm-account-state.ts'
 import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_shared/stage1-heuristic.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { appDiagnosticsSection, summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
@@ -466,8 +467,13 @@ ${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosti
     // site activates the organization. The quota gate in classify-report
     // stays authoritative. A failed lookup keeps the normal path, loudly: a
     // silent fallback here would hide the feature being off.
-    let forceStage2 = false
-    if (classification.confidence > confidenceThreshold && !usedHeuristic) {
+    // ADR 0075 §7: a machine guess (code audit, rage click) stops at Stage 1
+    // until a person promotes it, so nobody pays a diagnosis for a guess.
+    // A promoted guess always gets the full diagnosis: a person asked for it.
+    const signalDeferred = deferDiagnosisForSignal(report as Record<string, string | null>)
+    const promoted = Boolean((report as { signal_promoted_at?: string | null }).signal_promoted_at)
+    let forceStage2 = promoted
+    if (!forceStage2 && !signalDeferred && classification.confidence > confidenceThreshold && !usedHeuristic) {
       const { data: oldest, error: oldestErr } = await db
         .from('reports')
         .select('id, custom_metadata, source, url:environment->>url')
@@ -493,7 +499,7 @@ ${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosti
       }
     }
 
-    if ((classification.confidence > confidenceThreshold && !forceStage2) || usedHeuristic) {
+    if (signalDeferred || (classification.confidence > confidenceThreshold && !forceStage2) || usedHeuristic) {
       const summary = clipAtWord(`${classification.symptom} — ${classification.actual}`, 200)
       // ADR 0063: grouping (fire-and-forget above) may already have closed it as a duplicate.
       await db.from('reports').update({

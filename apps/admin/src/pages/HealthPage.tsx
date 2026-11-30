@@ -28,7 +28,7 @@ import {
   RelativeTime,
   Loading, } from '../components/ui'
 import { HealthStatusBanner, isHealthStatusBannerCritical } from '../components/health/HealthStatusBanner'
-import { HealthSnapshotStrip, healthLead } from '../components/health/HealthSnapshotStrip'
+import { HealthSnapshotStrip, healthLead, healthVerdict } from '../components/health/HealthSnapshotStrip'
 import { PipelineRecoveryPanel } from '../components/health/PipelineRecoveryPanel'
 import { HealthProbesGuide } from '../components/health/HealthProbesGuide'
 import {
@@ -336,6 +336,24 @@ function HealthPageContent() {
     }
   }
 
+  // An overdue or late job is a problem too: never "All systems nominal" beside it. One count for
+  // the overdue card and the summary's tone, so the summary is never green beside it (2026-11-18).
+  // Round 3: the rows, the overdue card and the strip's "Jobs on time" all read cronJobState, so a
+  // row is never green beside "1 job is overdue". The stats route stands in only without the rows.
+  // A job that never ran is not nominal either (review §4.11): the hero label, the tab title and
+  // the status line all read one lead (healthLead → healthVerdict).
+  const cronStates = KNOWN_JOBS.map((j) => ({ job: j, state: cronJobState(cron?.byJob[j]) }))
+  const overdueCron = cron ? cronStates.filter((c) => c.state.overdue).map((c) => c.job) : []
+  const failingCron = cron ? cronStates.filter((c) => c.state.failed).map((c) => c.job) : []
+  // No run on record. Only once there are AI calls: a fresh app whose jobs have not come round yet is not a problem.
+  const neverRunCron = cron && stats.totalCalls > 0 ? KNOWN_JOBS.filter((j) => !cron.byJob[j]?.lastRun) : []
+  const lateCount = cron ? overdueCron.length : stats.cronStaleCount + stats.cronWarnCount
+  const jobsOnTime = cron
+    ? { ok: cronStates.filter((c) => c.state.tone === 'ok').length, total: KNOWN_JOBS.length, failed: failingCron.length }
+    : undefined
+  const lead = healthLead({ stats, failing: failingCron, overdue: overdueCron, neverRun: neverRunCron, jobCount: KNOWN_JOBS.length, window })
+  const verdict = healthVerdict(stats, lead)
+
   const healthRed = stats.redCount
   const healthAmber = stats.amberCount
 
@@ -348,7 +366,7 @@ function HealthPageContent() {
         ? `${healthRed} red · ${stats.totalCalls} calls · ${stats.errorRatePct}% errors`
         : healthAmber > 0
           ? `${healthAmber} warning · ${stats.totalCalls} calls`
-          : `All systems nominal · ${stats.totalCalls} calls`,
+          : `${verdict} · ${stats.totalCalls} calls`,
     criticalCount: healthRed,
     questions: stats.hasAnyProject
       ? [
@@ -449,23 +467,11 @@ function HealthPageContent() {
       : []),
   ]
 
-  // An overdue or late job is a problem too: never "All systems nominal" beside it. One count for
-  // the overdue card and the summary's tone, so the summary is never green beside it (2026-11-18).
-  // Round 3: the rows, the overdue card and the strip's "Jobs on time" all read cronJobState, so a
-  // row is never green beside "1 job is overdue". The stats route stands in only without the rows.
-  const cronStates = KNOWN_JOBS.map((j) => ({ job: j, state: cronJobState(cron?.byJob[j]) }))
-  const overdueCron = cron ? cronStates.filter((c) => c.state.overdue).map((c) => c.job) : []
-  const failingCron = cron ? cronStates.filter((c) => c.state.failed).map((c) => c.job) : []
-  const lateCount = cron ? overdueCron.length : stats.cronStaleCount + stats.cronWarnCount
-  const jobsOnTime = cron
-    ? { ok: cronStates.filter((c) => c.state.tone === 'ok').length, total: KNOWN_JOBS.length, failed: failingCron.length }
-    : undefined
-
   // A failed or overdue job, and a failing share of AI calls, lead the status line below with
   // their one button ("Run now", "See failed calls"); the cards that said them again are gone
   // (console UX overhaul, 2026-11-19).
   // Quick mode hides the strip, but never while it carries a problem and its button.
-  const leadProblem = healthLead({ stats, failing: failingCron, overdue: overdueCron, window }).sentence != null
+  const leadProblem = lead.sentence != null
   const showStrip = !ux.hideHealthSnapshot || leadProblem
   const jobMarks = cronStates.map(({ job, state }) => ({ job, tone: state.tone, label: state.label }))
   const recommendedAction = (() => {
@@ -558,6 +564,7 @@ function HealthPageContent() {
                 jobMarks={cron ? jobMarks : undefined}
                 failingJobs={failingCron}
                 overdueJobs={overdueCron}
+                neverRunJobs={neverRunCron}
                 window={window}
                 onRunJob={(job) => void triggerJob(job)}
                 runningJob={triggering}
@@ -589,11 +596,7 @@ function HealthPageContent() {
             title={copy?.title ?? 'Mushi Mushi health'}
             kicker="Pipeline vitals"
             decide={{
-              label: stats.redCount > 0
-                ? 'Critical probes failing'
-                : stats.amberCount > 0
-                  ? 'Degraded probes'
-                  : 'All systems nominal',
+              label: verdict,
               metric: `${llm.totalCalls} calls · ${errorPct}% err`,
               summary: stats.redCount > 0
                 ? `${stats.redCount} red probe${stats.redCount === 1 ? '' : 's'} — blocking the pipeline. Act now.`

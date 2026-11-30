@@ -51,6 +51,7 @@ import { log } from '../../_shared/logger.ts'
 import { dbError, callerCanAccessProject } from '../shared.ts'
 import { emitFunnelEvent } from '../../_shared/setup-funnel.ts'
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts'
+import { seedSampleReport } from '../../_shared/sample-report.ts'
 import {
   evaluateTokenDelivery,
   parseClientId,
@@ -684,6 +685,9 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       { project_id: data.id, user_id: userId, role: 'owner' },
       { onConflict: 'project_id,user_id' },
     )
+    // The same labelled sample bug the console's new projects get (sample-report.ts).
+    const sampleErr = await seedSampleReport(db, data.id)
+    if (sampleErr) log.warn('cli project create: sample report insert failed', { projectId: data.id, err: sampleErr })
 
     // Mint the CLI key: by default the full set, report:write (SDK ingest) +
     // mcp:read + mcp:write (CLI admin + MCP tools), or the narrower subset the

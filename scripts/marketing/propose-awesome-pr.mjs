@@ -59,7 +59,7 @@ const BRANCH = args.branch || 'add-mushi-mushi'
 const PR_TITLE = args['pr-title'] || `Add Mushi Mushi (${SECTION.replace(/^#+\s*/, '')})`
 const PR_BODY =
   args['pr-body'] ||
-  `Hi! Mushi Mushi is an open-source (MIT) user-friction intelligence layer that catches user-felt bugs that traditional monitoring misses, classifies them with an LLM, and dispatches a draft PR fix. Live admin demo: https://kensaur.us/mushi-mushi/
+  `Hi! Mushi Mushi is the bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source (SDKs MIT). Home: https://kensaur.us/mushi-mushi/
 
 Trying to slot it under **${SECTION}** alphabetically. Happy to adjust placement, formatting, or wording — just let me know what works for the list.`
 

@@ -58,3 +58,25 @@ export function distinctEventsLabel(summary: EventCatalogueSource): string {
   const n = summary.top_events.length
   return n >= 20 ? `${n}+` : String(n)
 }
+
+/**
+ * Each people count says its window. Outside review §4.11 (ADR 0075 batch 2): the header said
+ * 2 people (active in the summary window) while the People list showed 3 (everyone, newest
+ * first). Same word, two windows.
+ */
+export function peopleWindowDetail(identified: string, windowDays: number): string {
+  return `active in the last ${windowDays}d · ${identified} identified`
+}
+
+/** The People list's heading: everyone ever seen, with how many are on screen. */
+export function peopleListTitle(shown: number, more: boolean): string {
+  return `Everyone seen, newest first · ${shown}${more ? '+' : ''} shown`
+}
+
+/**
+ * The retention heading counts the cohorts it shows, then the window: "3 weekly cohorts in the
+ * last 8 weeks", not "8 cohorts" above 3 rows (review §4.11).
+ */
+export function retentionTitle(cohorts: number, weeks: number): string {
+  return `Weekly retention · ${cohorts} ${cohorts === 1 ? 'cohort' : 'cohorts'} in the last ${weeks} weeks`
+}

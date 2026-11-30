@@ -55,45 +55,34 @@ export function ActiveJobCard({ job, onCancel }: ActiveJobProps) {
 
 interface FailureNoteProps {
   jobs: IntelligenceJob[]
+  /**
+   * The server's one sentence for a failed run (GET /v1/admin/intelligence/stats,
+   * topPriority 'job_failed', jobFailureSentence). Null when the failure is not current:
+   * a digest landed after it, so an old error is never the page's news (review §4.11).
+   */
+  sentence: string | null
   onRetry?: () => void
   retrying?: boolean
 }
 
-function failureHint(error: string | null | undefined): string {
-  const raw = error ?? ''
-  if (raw.includes('UNAUTHORIZED_INVALID_JWT_FORMAT')) {
-    return (
-      'The edge gateway rejected the internal service call (JWT format). ' +
-      'This is usually fixed by redeploying intelligence-report with verify_jwt disabled — retry generation; ' +
-      'if it persists, contact support.'
-    )
-  }
-  if (raw.toLowerCase().includes('anthropic') || raw.toLowerCase().includes('api key')) {
-    return 'Check Settings → LLM Keys for a valid Anthropic BYOK key, then retry.'
-  }
-  return 'Check Settings → LLM Keys for a valid BYOK key, then retry.'
-}
-
-export function LastFailureNote({ jobs, onRetry, retrying }: FailureNoteProps) {
-  // Jobs are newest-first — only nag when the *latest* run failed, not a stale row
-  // from before a successful retry (e.g. gateway JWT issue fixed by redeploy).
+export function LastFailureNote({ jobs, sentence, onRetry, retrying }: FailureNoteProps) {
   const latest = jobs[0]
-  if (!latest || latest.status !== 'failed') return null
-  const lastFailed = latest
-  const hint = failureHint(lastFailed.error)
+  if (!sentence || !latest || latest.status !== 'failed') return null
   return (
     <Card className="border border-danger/30 bg-danger/5 p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="mb-1 text-xs font-semibold text-danger">Last generation failed</div>
-          <p className="text-2xs text-fg-muted leading-relaxed">
-            {lastFailed.error ?? 'Unknown error.'}
-            {' '}
-            {hint}
+          <div className="mb-1 text-xs font-semibold text-danger">Last weekly summary failed</div>
+          <p className="text-2xs text-fg-muted leading-relaxed">{sentence}</p>
+          <p className="mt-1 text-3xs text-fg-faint">
+            <RelativeTime value={latest.finished_at ?? latest.created_at} />
           </p>
-          <p className="mt-1 font-mono text-3xs text-fg-faint">
-            Job {lastFailed.id.slice(0, 8)}… · <RelativeTime value={lastFailed.finished_at ?? lastFailed.created_at} />
-          </p>
+          {latest.error ? (
+            <details className="mt-1 text-3xs text-fg-faint">
+              <summary className="cursor-pointer">Show the error</summary>
+              <code className="mt-1 block break-words font-mono">{latest.error}</code>
+            </details>
+          ) : null}
         </div>
         {onRetry && (
           <Btn size="sm" variant="primary" onClick={onRetry} loading={retrying} className="shrink-0">
@@ -166,8 +155,16 @@ export function RecentJobsList({ jobs, projectName, loading }: RecentJobsProps) 
                     ? '…'
                     : '—'}
               </td>
-              <td className="max-w-56 truncate px-3 py-2 text-2xs text-danger" title={j.error ?? undefined}>
-                {j.error ?? '—'}
+              {/* The raw error behind a click, not red text in the row (review §4.11). */}
+              <td className="max-w-56 px-3 py-2 text-2xs text-fg-muted">
+                {j.error ? (
+                  <details>
+                    <summary className="cursor-pointer">Show</summary>
+                    <code className="mt-1 block break-words font-mono text-3xs">{j.error}</code>
+                  </details>
+                ) : (
+                  '—'
+                )}
               </td>
             </tr>
           ))}
