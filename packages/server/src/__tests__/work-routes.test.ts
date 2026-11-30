@@ -19,6 +19,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { accessManyFrom } from './__stubs__/work-access.ts'
 
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
@@ -99,13 +100,16 @@ function setup(
   )
   const app = new FakeApp()
   const inserted: Array<Record<string, unknown>> = []
+  const access = async (_c: unknown, _db: unknown, _u: string, projectId: string) => {
+    const role = roles[projectId] ?? null
+    return { allowed: role !== null, role: role as never }
+  }
+  const accessMany = accessManyFrom(access)
   work.registerWorkRoutes(app as never, {
     ...work.defaultWorkRouteDeps,
     getServiceClient: () => db as never,
-    access: async (_c, _db, _u, projectId) => {
-      const role = roles[projectId] ?? null
-      return { allowed: role !== null, role: role as never }
-    },
+    access,
+    accessMany,
     projectIds: async () => Object.keys(roles).filter((p) => roles[p]),
     claimRateLimit: async (_db, key) => {
       opts.rate?.calls.push(key)
@@ -114,7 +118,7 @@ function setup(
     logAudit: (async () => {}) as never,
     now: opts.now ?? (() => NOW),
   })
-  return { db, app, inserted }
+  return { db, app, inserted, accessMany }
 }
 
 const heartbeatBody = (lanes: Array<Record<string, unknown>>, claims: string[] = []) => ({
@@ -185,6 +189,29 @@ describe('POST /v1/worker/heartbeat', () => {
     })
     expect(again.body.data.lanes[0].config.model).toBe('grok-4.7-xhigh-fast')
     expect(s.db.table('work_lanes').filter((l) => l.name === 'glot')).toHaveLength(1)
+  })
+
+  it('checks every app of a beat in one access call and reads work_hosts only through its own update (2026-11-30)', async () => {
+    let at = NOW
+    const s = setup({}, { [P1]: 'member', [P2]: 'viewer' }, { now: () => at })
+    const body = heartbeatBody([
+      { name: 'glot-a', projectId: P1, status: {} },
+      { name: 'glot-b', projectId: P1, status: {} },
+      { name: 'yen', projectId: P2, status: {} },
+    ])
+    expect((await s.app.call('POST', '/v1/worker/heartbeat', { body })).status).toBe(200)
+    at = new Date(NOW.getTime() + 60_000)
+    const from = vi.spyOn(s.db, 'from')
+    const res = await s.app.call('POST', '/v1/worker/heartbeat', { body })
+    expect(res.status).toBe(200)
+    // One batch per beat, each app once, the viewer app still refused.
+    expect(s.accessMany.calls).toEqual([[P1, P2], [P1, P2]])
+    expect(res.body.data.refused).toEqual([{ name: 'yen', reason: expect.stringMatching(/viewer/) }])
+    expect(res.body.data.lanes.map((l: { name: string }) => l.name)).toEqual(['glot-a', 'glot-b'])
+    // An on-time beat of a known host: the guarded update is its only work_hosts call
+    // (the re-check and Cursor account columns come back with it).
+    expect(from.mock.calls.filter(([t]) => t === 'work_hosts')).toHaveLength(1)
+    expect(res.body.data).toMatchObject({ recheckAccount: false, cursorAccount: null, cursorLogin: null })
   })
 
   it('an on-time beat of a known host skips the rate-limit claim; a fast repeat and a new host claim it (BL-257)', async () => {

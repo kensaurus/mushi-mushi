@@ -439,6 +439,72 @@ export async function callerCanAccessProject(
   return userCanAccessProject(db, userId, projectId);
 }
 
+/**
+ * {@link callerCanAccessProject} for several projects at once, with the same
+ * rules per project (bound key, account key limit, the 30 s allowed-answer
+ * cache) and every miss read in ONE `project_access_roles` call (migration
+ * 20261130120000), not one call per project.
+ *
+ * Why: the worker heartbeat checks each of its apps on every beat, once a
+ * minute, so the 30 s cache always misses: 5,232 of 6,168
+ * project_access_role calls in 12 h (2026-11-29/30) came from heartbeats,
+ * about 7 a beat. Same freshness as before; only the round trips change.
+ * Falls back to one read per project while the function is missing.
+ */
+export async function callerCanAccessProjects(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  projectIds: readonly string[],
+): Promise<Map<string, ProjectAccess>> {
+  const out = new Map<string, ProjectAccess>();
+  const misses: string[] = [];
+  for (const projectId of new Set(projectIds)) {
+    if (
+      boundKeyTargetsOtherProject(c.get('authMethod'), c.get('projectId'), projectId) ||
+      !keyAllowsProject(userId, projectId)
+    ) {
+      out.set(projectId, { allowed: false, role: null });
+      continue;
+    }
+    const hit = projectAccessCache.get(`${userId}:${projectId}`);
+    if (hit) out.set(projectId, { ...hit.value });
+    else misses.push(projectId);
+  }
+  if (misses.length === 0) return out;
+  const read = await readProjectAccessMany(db, userId, misses);
+  for (const [projectId, answer] of read) {
+    out.set(projectId, answer);
+    if (answer.allowed) projectAccessCache.set(`${userId}:${projectId}`, { ...answer });
+  }
+  return out;
+}
+
+async function readProjectAccessMany(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  projectIds: string[],
+): Promise<Map<string, ProjectAccess>> {
+  const one = async () =>
+    new Map(await Promise.all(projectIds.map(async (id) => [id, await readProjectAccess(db, userId, id)] as const)));
+  if (projectIds.length === 1 || typeof db.rpc !== 'function') return one();
+  const { data, error } = await db.rpc('project_access_roles', { p_user_id: userId, p_project_ids: projectIds });
+  if (error) {
+    if (isMissingFunction(error)) return one();
+    throw new ProjectAccessReadError('project_access_roles', error);
+  }
+  const roles = new Map<string, string | null>();
+  for (const row of (Array.isArray(data) ? data : []) as Array<{ project_id?: string; role?: string | null }>) {
+    if (row.project_id) roles.set(row.project_id, row.role ?? null);
+  }
+  return new Map(
+    projectIds.map((id) => {
+      const role = roles.get(id) ?? null;
+      return [id, role ? { allowed: true, role: role as NonNullable<ProjectAccess['role']> } : { allowed: false, role: null }] as const;
+    }),
+  );
+}
+
 export interface OwnedProjectRef {
   id: string;
   name?: string | null;

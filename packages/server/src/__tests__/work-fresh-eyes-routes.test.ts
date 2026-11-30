@@ -16,6 +16,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { accessManyFrom } from './__stubs__/work-access.ts'
 
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
@@ -95,6 +96,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, mint =
     ...work.defaultWorkRouteDeps,
     getServiceClient: () => db as never,
     access: async () => ({ allowed: true, role: 'member' as never }),
+    accessMany: accessManyFrom(async () => ({ allowed: true, role: 'member' as never })),
     projectIds: async () => [GLOT],
     claimRateLimit: async () => ({ allowed: true }),
     logAudit: (async () => {}) as never,

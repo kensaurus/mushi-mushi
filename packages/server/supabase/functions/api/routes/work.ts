@@ -87,7 +87,7 @@ import {
   type LaneConfig,
   type MinSeverity,
 } from '../../_shared/work-lanes.ts'
-import { callerCanAccessProject, callerProjectIds } from '../shared.ts'
+import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
 import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
 import { err, HOST_COLUMNS, LANE_COLUMNS, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
@@ -130,6 +130,8 @@ export interface WorkRouteDeps {
   adminOrApiKeyWrite: MiddlewareHandler
   jwtAuth: MiddlewareHandler
   access: (c: Ctx, db: Db, userId: string, projectId: string) => Promise<{ allowed: boolean; role: Role }>
+  /** The heartbeat's check of every app it names, in one read (work-heartbeat.ts). */
+  accessMany: (c: Ctx, db: Db, userId: string, projectIds: string[]) => Promise<Map<string, { allowed: boolean; role: Role }>>
   projectIds: (c: Ctx, db: Db, userId: string) => Promise<string[]>
   claimRateLimit: (db: Db, key: string, limit: number, windowSec: number) => Promise<{ allowed: boolean; retryAfterSec?: number }>
   logAudit: typeof logAudit
@@ -147,6 +149,7 @@ export const defaultWorkRouteDeps: WorkRouteDeps = {
   adminOrApiKeyWrite: adminOrApiKey({ scope: 'mcp:write' }) as MiddlewareHandler,
   jwtAuth: jwtAuth as MiddlewareHandler,
   access: (c, db, userId, projectId) => callerCanAccessProject(c, db, userId, projectId),
+  accessMany: (c, db, userId, projectIds) => callerCanAccessProjects(c, db, userId, projectIds),
   projectIds: (c, db, userId) => callerProjectIds(c, db, userId),
   claimRateLimit: (db, key, limit, windowSec) => claimTenantRateLimit(db, key, limit, windowSec),
   logAudit,

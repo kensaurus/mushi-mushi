@@ -69,6 +69,8 @@ const SHA_RE = /^[0-9a-f]{40}$/i;
 const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, pr_url, pr_number, pr_state, merged_at, repo_id, commit_sha, ci_infra';
 /** Local PRs older than this are not offered for a follow-up. */
 const LIST_WINDOW_DAYS = 30;
+/** Newest local / cloud-agent PRs the list considers. */
+const LIST_ATTEMPTS_MAX = 100;
 
 interface AttemptRow {
   id: string;
@@ -106,22 +108,97 @@ function asFindings(raw: unknown): FollowupFinding[] {
  * Also read by the console hand-off (pipeline.ts), so both count rounds the same way.
  */
 export async function roundHeadsFor(db: ReturnType<typeof getServiceClient>, fixIds: string[]): Promise<Map<string, string[]> | { error: string }> {
-  const out = new Map<string, string[]>();
-  if (fixIds.length === 0) return out;
-  const add = (fixId: string, head: string | null | undefined) => {
-    if (!head) return;
-    const heads = out.get(fixId) ?? [];
-    if (!heads.includes(head)) out.set(fixId, [...heads, head]);
-  };
+  if (fixIds.length === 0) return new Map();
   const [local, cloud] = await Promise.all([
     db.from('fix_events').select('fix_attempt_id, dedupe_key').in('fix_attempt_id', fixIds).eq('kind', 'followup').like('dedupe_key', 'local-followup:%'),
     db.from('fix_review_followups').select('fix_attempt_id, head_sha_before').in('fix_attempt_id', fixIds).not('cursor_agent_id', 'is', null),
   ]);
   if (local.error) return { error: local.error.message };
   if (cloud.error) return { error: cloud.error.message };
-  for (const row of (local.data ?? []) as Array<{ fix_attempt_id: string; dedupe_key: string }>) add(row.fix_attempt_id, row.dedupe_key.split(':')[2]);
-  for (const row of (cloud.data ?? []) as Array<{ fix_attempt_id: string; head_sha_before: string | null }>) add(row.fix_attempt_id, row.head_sha_before);
+  return headsFrom((local.data ?? []) as EventRow[], (cloud.data ?? []) as CloudRoundRow[]);
+}
+
+type EventRow = { fix_attempt_id: string; dedupe_key: string; kind?: string | null };
+type CloudRoundRow = { fix_attempt_id: string; head_sha_before: string | null };
+type ReviewRow = { fix_attempt_id: string; status: string; verdict: string | null; head_sha: string | null; findings: unknown };
+
+/** roundHeadsFor's answer from its rows: local claimed rounds, then cloud rounds whose agent started. */
+function headsFrom(local: readonly EventRow[], cloud: readonly CloudRoundRow[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const add = (fixId: string, head: string | null | undefined) => {
+    if (!head) return;
+    const heads = out.get(fixId) ?? [];
+    if (!heads.includes(head)) out.set(fixId, [...heads, head]);
+  };
+  for (const row of local) add(row.fix_attempt_id, row.dedupe_key.split(':')[2]);
+  for (const row of cloud) add(row.fix_attempt_id, row.head_sha_before);
   return out;
+}
+
+/** `fix:head` keys of skip / CI-repair-request events (dedupe_key `<prefix>:<fix>:<head>`). */
+const fixHeadKeys = (rows: readonly EventRow[]) => new Set(rows.map((e) => `${e.fix_attempt_id}:${e.dedupe_key.split(':')[2] ?? ''}`));
+
+/** What the follow-up list reads once it knows which attempts are open. */
+interface ListRows {
+  reviews: ReviewRow[];
+  localRounds: EventRow[];
+  cloudRounds: CloudRoundRow[];
+  skips: EventRow[];
+  requests: EventRow[];
+}
+
+/**
+ * Every row the follow-up list reads, in one `local_followup_inputs` call
+ * (migration 20261130150000) instead of ~6 PostgREST calls (3,408 for 561
+ * lists in 12 h, 2026-11-29/30). Null when the function is missing or
+ * failed: the caller then reads table by table, so the answer never changes.
+ */
+async function listInputsInOneCall(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  since: string,
+): Promise<(ListRows & { attempts: AttemptRow[] }) | null> {
+  if (typeof db.rpc !== 'function') return null;
+  const { data, error } = await db.rpc('local_followup_inputs', {
+    p_project_id: projectId,
+    p_agents: [LOCAL_FIX_AGENT, ...CLOUD_FIX_AGENTS],
+    p_since: since,
+    p_limit: LIST_ATTEMPTS_MAX,
+  });
+  if (error || !data || typeof data !== 'object' || !Array.isArray((data as { attempts?: unknown }).attempts)) {
+    if (error) llog.warn('local_followup_inputs failed; reading table by table', { projectId, code: error.code, err: error.message });
+    return null;
+  }
+  const d = data as { attempts: AttemptRow[]; reviews?: ReviewRow[]; events?: EventRow[]; cloud_rounds?: CloudRoundRow[] };
+  const events = d.events ?? [];
+  return {
+    attempts: d.attempts,
+    reviews: d.reviews ?? [],
+    // The same filters as the table reads in listRowsByTable.
+    localRounds: events.filter((e) => e.kind === 'followup' && e.dedupe_key.startsWith('local-followup:')),
+    cloudRounds: d.cloud_rounds ?? [],
+    skips: events.filter((e) => e.dedupe_key.startsWith('local-followup-skip:')),
+    requests: events.filter((e) => e.dedupe_key.startsWith('local-ci-repair-request:')),
+  };
+}
+
+/** The same rows as listInputsInOneCall, table by table (the path before that function existed). */
+async function listRowsByTable(db: ReturnType<typeof getServiceClient>, ids: string[]): Promise<ListRows | { error: { message: string; code?: string } }> {
+  const [reviews, local, cloud, skips, requests] = await Promise.all([
+    db.from('fix_reviews').select('fix_attempt_id, status, verdict, head_sha, findings').in('fix_attempt_id', ids),
+    db.from('fix_events').select('fix_attempt_id, dedupe_key').in('fix_attempt_id', ids).eq('kind', 'followup').like('dedupe_key', 'local-followup:%'),
+    db.from('fix_review_followups').select('fix_attempt_id, head_sha_before').in('fix_attempt_id', ids).not('cursor_agent_id', 'is', null),
+    db.from('fix_events').select('fix_attempt_id, dedupe_key').in('fix_attempt_id', ids).like('dedupe_key', 'local-followup-skip:%'),
+    db.from('fix_events').select('fix_attempt_id, dedupe_key').in('fix_attempt_id', ids).like('dedupe_key', 'local-ci-repair-request:%'),
+  ]);
+  for (const r of [reviews, local, cloud, skips, requests]) if (r.error) return { error: r.error };
+  return {
+    reviews: (reviews.data ?? []) as ReviewRow[],
+    localRounds: (local.data ?? []) as EventRow[],
+    cloudRounds: (cloud.data ?? []) as CloudRoundRow[],
+    skips: (skips.data ?? []) as EventRow[],
+    requests: (requests.data ?? []) as EventRow[],
+  };
 }
 
 /** Heads a person handed a CI repair to the local lanes at, per fix (localCiRepairRequestDedupe). */
@@ -179,38 +256,43 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404);
 
     const since = new Date(Date.now() - LIST_WINDOW_DAYS * 86_400_000).toISOString();
-    const { data: attempts, error } = await db
-      .from('fix_attempts')
-      .select(ATTEMPT_COLUMNS)
-      .eq('project_id', projectId)
-      .in('agent', [LOCAL_FIX_AGENT, ...CLOUD_FIX_AGENTS])
-      .not('pr_url', 'is', null)
-      .is('merged_at', null)
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) return dbError(c, error);
-    const cloudOn = await cloudFollowupsOn(db, projectId);
+    // One call for every row this list reads (local_followup_inputs); the
+    // table-by-table reads are the fallback while it is missing.
+    const inOneCall = await listInputsInOneCall(db, projectId, since);
+    let attempts: AttemptRow[];
+    if (inOneCall) {
+      attempts = inOneCall.attempts;
+    } else {
+      const { data, error } = await db
+        .from('fix_attempts')
+        .select(ATTEMPT_COLUMNS)
+        .eq('project_id', projectId)
+        .in('agent', [LOCAL_FIX_AGENT, ...CLOUD_FIX_AGENTS])
+        .not('pr_url', 'is', null)
+        .is('merged_at', null)
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .limit(LIST_ATTEMPTS_MAX);
+      if (error) return dbError(c, error);
+      attempts = (data ?? []) as AttemptRow[];
+    }
+    const live = attempts.filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed');
+    // The org's cloud follow-up switch only decides cloud-agent PRs, so it is
+    // read only when one is open. `mushi work --daemon` lists this every
+    // 15 min per lane (~1.1k a day); on 2026-11-30 no lane's app had an open
+    // cloud-agent PR, so every list paid a projects read for nothing.
+    const cloudOn = live.some((a) => a.agent !== LOCAL_FIX_AGENT) ? await cloudFollowupsOn(db, projectId) : false;
     if (typeof cloudOn !== 'boolean') return c.json({ ok: false, error: { code: 'DB_ERROR', message: cloudOn.error } }, 500);
-    const open = ((attempts ?? []) as AttemptRow[]).filter(
-      (a) => a.pr_state !== 'merged' && a.pr_state !== 'closed' && localFollowupAllowedFor(a.agent, cloudOn),
-    );
+    const open = live.filter((a) => localFollowupAllowedFor(a.agent, cloudOn));
     if (open.length === 0) return c.json({ ok: true, data: { fixes: [] } });
 
-    const ids = open.map((a) => a.id);
-    const [{ data: reviews, error: reviewErr }, heads, { data: skips, error: skipErr }, requests] = await Promise.all([
-      db.from('fix_reviews').select('fix_attempt_id, status, verdict, head_sha, findings').in('fix_attempt_id', ids),
-      roundHeadsFor(db, ids),
-      db.from('fix_events').select('fix_attempt_id, dedupe_key').in('fix_attempt_id', ids).like('dedupe_key', 'local-followup-skip:%'),
-      ciRepairRequests(db, ids),
-    ]);
-    if ('error' in requests) return c.json({ ok: false, error: { code: 'DB_ERROR', message: requests.error } }, 500);
-    if (reviewErr) return dbError(c, reviewErr);
-    if (skipErr) return dbError(c, skipErr);
+    const rows = inOneCall ?? (await listRowsByTable(db, open.map((a) => a.id)));
+    if ('error' in rows) return dbError(c, rows.error);
+    const heads = headsFrom(rows.localRounds, rows.cloudRounds);
     // Heads whose findings the safety screen dropped entirely: no round can run there.
-    const skipped = new Set(((skips ?? []) as Array<{ fix_attempt_id: string; dedupe_key: string }>).map((e) => `${e.fix_attempt_id}:${e.dedupe_key.split(':')[2] ?? ''}`));
-    if ('error' in heads) return c.json({ ok: false, error: { code: 'DB_ERROR', message: heads.error } }, 500);
-    const byFix = new Map(((reviews ?? []) as Array<{ fix_attempt_id: string; status: string; verdict: string | null; head_sha: string | null; findings: unknown }>).map((r) => [r.fix_attempt_id, r]));
+    const skipped = fixHeadKeys(rows.skips);
+    const requests = fixHeadKeys(rows.requests);
+    const byFix = new Map(rows.reviews.map((r) => [r.fix_attempt_id, r]));
 
     // CI repairs a person handed to the local lanes: only while CI still fails on the code at that head.
     const repairHeads = open

@@ -14,7 +14,7 @@ const CONFIG: WorkerConfig = { version: 1, lanes: [{ name: 'glot', projectId: P1
 type Reply = ApiResult<unknown>
 const ok = (data: unknown): Reply => ({ ok: true, data })
 
-function harness(opts: { heartbeat?: Reply | ((n: number) => Reply | undefined); claim?: Reply[]; readings?: Partial<Awaited<ReturnType<DaemonDeps['readings']>>>; lane?: Record<string, unknown>; workOne?: DaemonDeps['workOne']; resolveConflict?: DaemonDeps['resolveConflict']; auditPass?: DaemonDeps['auditPass']; freshEyes?: DaemonDeps['freshEyes']; extra?: Partial<DaemonDeps> } = {}) {
+function harness(opts: { heartbeat?: Reply | ((n: number) => Reply | undefined); claim?: Reply[]; readings?: Partial<Awaited<ReturnType<DaemonDeps['readings']>>>; lane?: Record<string, unknown>; workOne?: DaemonDeps['workOne']; resolveConflict?: DaemonDeps['resolveConflict']; auditPass?: DaemonDeps['auditPass']; freshEyes?: DaemonDeps['freshEyes']; extra?: Partial<DaemonDeps>; config?: WorkerConfig } = {}) {
   const calls: Array<{ path: string; body: unknown }> = []
   const logs: string[] = []
   const claims = [...(opts.claim ?? [ok({ claim: null, reason: 'Nothing to work on.' })])]
@@ -48,7 +48,7 @@ function harness(opts: { heartbeat?: Reply | ((n: number) => Reply | undefined);
     ...(opts.freshEyes ? { freshEyes: opts.freshEyes } : {}),
     ...opts.extra,
   }
-  return { daemon: createDaemon(CONFIG, deps), calls, runs, logs }
+  return { daemon: createDaemon(opts.config ?? CONFIG, deps), calls, runs, logs }
 }
 
 const claimReply = ok({
@@ -215,6 +215,35 @@ describe('lane modes (P3)', () => {
     await daemon.tick()
     await daemon.settle()
     expect(runs).toHaveLength(1)
+  })
+})
+
+describe('follow-up lists of one app (2026-11-30)', () => {
+  const LANE_B = '7000000b-0000-4000-8000-000000000000'
+  const twoLanes: WorkerConfig = { version: 1, lanes: [{ name: 'glot', projectId: P1, repoDir: '/home/u/glot' }, { name: 'glot-followups', projectId: P1, repoDir: '/home/u/glot-2' }] }
+  const beat = ok({
+    hostId: 'h',
+    guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 },
+    lanes: [
+      { id: LANE, name: 'glot', projectId: P1, config: { ...CFG, mode: 'followups' } },
+      { id: LANE_B, name: 'glot-followups', projectId: P1, config: { ...CFG, mode: 'followups' } },
+    ],
+    refused: [],
+    renewed: [],
+    lost: [],
+  })
+  it('lists once per idle wait for all lanes of the app when the list is empty', async () => {
+    let now = Date.parse('2026-10-27T12:00:00Z')
+    const { daemon, calls } = harness({ config: twoLanes, heartbeat: beat, extra: { now: () => now } })
+    const lists = () => calls.filter((c) => c.path === `/v1/admin/projects/${P1}/local-followups`).length
+    await daemon.tick()
+    expect(lists()).toBe(1)
+    now += 5 * 60_000
+    await daemon.tick()
+    expect(lists()).toBe(1)
+    now += 10 * 60_000
+    await daemon.tick()
+    expect(lists()).toBe(2)
   })
 })
 
