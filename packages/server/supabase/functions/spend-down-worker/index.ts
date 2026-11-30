@@ -186,6 +186,9 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, stage2_confidence:stage2_analysis->confidence`)
     .eq('project_id', projectId)
     .in('status', ['classified', 'reopened', 'fixing'])
+    // Signals (machine guesses not promoted by a person) are never fixed:
+    // dispatch refuses them with SIGNAL_NOT_PROMOTED, so do not spend a slot.
+    .eq('lane', 'bug')
     .order('created_at', { ascending: false })
     .limit(60)
   if (error) throw new Error(`spend-down: reports read failed: ${error.message}`)
