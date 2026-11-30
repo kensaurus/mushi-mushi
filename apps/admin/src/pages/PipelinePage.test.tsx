@@ -529,7 +529,7 @@ describe('PipelinePage', () => {
     await render()
     expect(q('pipeline-status')!.textContent).toContain('Start here: 2 PRs: their own CI is red')
     // The count is the "Need you" number, not restated in the sentence (round-2 review, 2026-11-18).
-    expect(statusMetric('Need you')).toBe('5')
+    expect(statusMetric('Stuck')).toBe('5')
     // "Waiting for a fix" is the Triaged stage's own count and "Merged, 7 days" the pace row's: never repeated here.
     expect(q('pipeline-status')!.textContent).not.toContain('Waiting for a fix')
     expect(q('pipeline-status')!.textContent).not.toContain('Merged, 7 days')
@@ -555,8 +555,9 @@ describe('PipelinePage', () => {
     await render()
     const status = q('pipeline-status')!
     expect(status.textContent).not.toContain('Nothing needs you')
+    expect(status.textContent).not.toContain('Nothing is stuck')
     expect(status.textContent).toContain('Start here: 2 reports: triaged over 3 days ago, no fix started')
-    expect(statusMetric('Need you')).toBe('2')
+    expect(statusMetric('Stuck')).toBe('2')
     // A backlog is a warning, not a failure: amber, never red.
     expect(status.querySelector('.bg-danger')).toBeNull()
     expect(status.querySelector('.bg-warn')).not.toBeNull()
@@ -610,16 +611,16 @@ describe('PipelinePage signals (2026-11-18)', () => {
     // never a second row with an impossible "0–3 d" bucket (round-2 review, 2026-11-18).
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('905')
     expect(q('pipeline-age-waiting')).toBeNull()
-    expect(statusMetric('Need you')).toBe('905')
+    expect(statusMetric('Stuck')).toBe('905')
     // The failed PRs still lead the sentence; the backlog never takes the red bottleneck.
     expect(q('pipeline-status')!.textContent).toContain('Start here: 2 PRs: their own CI is red')
   })
 
   it('shows how long stuck work has waited, adding up to "Need you", from the server buckets when present', async () => {
     await render()
-    expect(statusMetric('Need you')).toBe('5')
+    expect(statusMetric('Stuck')).toBe('5')
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('5')
-    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Need you, 5 by time in stage: 0–3 d 5, 3–7 d 0, 7–30 d 0, 30 d+ 0')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Stuck, 5 by time in stage: 0–3 d 5, 3–7 d 0, 7–30 d 0, 30 d+ 0')
     expect(q('pipeline-age-waiting')).toBeNull()
 
     act(() => root.unmount())
@@ -627,7 +628,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     const ci = (state.data as PipelineData).stages.find((s) => s.id === 'ci')!.groups[0]
     ci.ages = [0, 0, 1, 1]
     await render()
-    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Need you, 5 by time in stage: 0–3 d 3, 3–7 d 0, 7–30 d 1, 30 d+ 1')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Stuck, 5 by time in stage: 0–3 d 3, 3–7 d 0, 7–30 d 1, 30 d+ 1')
   })
 
   it('counts intake rejections beside the age bar, so it still adds up to "Need you"', async () => {
@@ -639,7 +640,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     reported.count = 37
     reported.stuck = 37
     await render()
-    expect(statusMetric('Need you')).toBe('42')
+    expect(statusMetric('Stuck')).toBe('42')
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('42')
     expect(q('pipeline-age-need-you-unaged')!.textContent).toContain('37')
     expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('0–3 d 5')
