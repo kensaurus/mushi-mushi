@@ -16,7 +16,7 @@ import {
   type TruthAttempt,
   type TruthReport,
 } from './fix-report-truth.ts'
-import { universalKeysByOrg } from './byok-scope.ts'
+import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
@@ -118,20 +118,10 @@ export async function loadReportFixTruths(
     const { data: projRows } = await db.from('projects').select('id, organization_id').in('id', projectIds)
     const orgOf = new Map(((projRows ?? []) as Array<{ id: string; organization_id: string | null }>).map((p) => [p.id, p.organization_id]))
     const orgIds = [...new Set([...orgOf.values()].filter((v): v is string => Boolean(v)))]
-    const [{ data: keyRows }, { data: orgKeyRows }, universalByOrg] = await Promise.all([
-      db.from('byok_keys').select('project_id, provider_slug, status, test_status').in('project_id', projectIds),
-      orgIds.length
-        ? db.from('byok_keys').select('organization_id, provider_slug, status, test_status').in('organization_id', orgIds)
-        : Promise.resolve({ data: [] }),
-      // Universal keys of each organization's owners (ADR 0031).
-      universalKeysByOrg<{ owner_user_id: string; provider_slug: string; status: string | null; test_status: string | null }>(
-        db as never,
-        orgIds,
-        'provider_slug, status, test_status',
-      ),
-    ])
-    type KeyRow = { project_id?: string | null; organization_id?: string | null; provider_slug: string; status?: string | null; test_status?: string | null }
-    const note = (pid: string, k: KeyRow) => {
+    // Own, organization (ADR 0023) and owners' universal keys (ADR 0031): the
+    // same reads loadIntegrationSignals makes, so a nav-meta fan-out shares them.
+    const keys = await keyStatusRows(db as never, projectIds, orgIds)
+    const note = (pid: string, k: KeyStatusRow) => {
       const checked = checkedByProject.get(pid) ?? new Set<string>()
       checked.add(k.provider_slug)
       checkedByProject.set(pid, checked)
@@ -141,13 +131,11 @@ export async function loadReportFixTruths(
         healthyByProject.set(pid, healthy)
       }
     }
-    for (const k of (keyRows ?? []) as KeyRow[]) if (k.project_id) note(k.project_id, k)
-    for (const k of (orgKeyRows ?? []) as KeyRow[]) {
-      for (const pid of projectIds) if (k.organization_id && orgOf.get(pid) === k.organization_id) note(pid, k)
-    }
     for (const pid of projectIds) {
+      for (const k of keys.byProject.get(pid) ?? []) note(pid, k)
       const org = orgOf.get(pid)
-      for (const k of org ? (universalByOrg.get(org) ?? []) : []) note(pid, k)
+      for (const k of org ? (keys.byOrg.get(org) ?? []) : []) note(pid, k)
+      for (const k of org ? (keys.universalByOrg.get(org) ?? []) : []) note(pid, k)
     }
   }
 
