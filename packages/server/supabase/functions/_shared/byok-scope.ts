@@ -126,10 +126,18 @@ export async function organizationOwnerIds(
   }
 }
 
+/**
+ * Distinct, sorted ids, so two readers asking for the same set build the same
+ * PostgREST URL and `fanoutCoalescingFetch` can share the read.
+ */
+function sortedIds(ids: Iterable<string | null | undefined>): string[] {
+  return [...new Set([...ids].filter((v): v is string => !!v))].sort();
+}
+
 /** Owners of each organization, in one read. */
 export async function organizationOwnersByOrg(db: SupabaseClient, organizationIds: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
-  const ids = [...new Set(organizationIds.filter(Boolean))];
+  const ids = sortedIds(organizationIds);
   if (ids.length === 0) return out;
   const { data, error } = await db
     .from('organization_members')
@@ -145,34 +153,102 @@ export async function organizationOwnersByOrg(db: SupabaseClient, organizationId
   return out;
 }
 
+/** A byok_keys row as the batch key-status readers see it: whose key it is, which provider, and whether it works. */
+export interface KeyStatusRow {
+  project_id: string | null;
+  organization_id: string | null;
+  /** Set on the universal rows only (the column is read only there). */
+  owner_user_id?: string | null;
+  provider_slug: string;
+  status: string | null;
+  test_status: string | null;
+}
+
+/** Every provider's key-status rows for a set of projects and their organizations. */
+export interface KeyStatusRows {
+  /** Each project's own keys. */
+  byProject: Map<string, KeyStatusRow[]>;
+  /** Each organization's shared keys, which count for every app in it (ADR 0023). */
+  byOrg: Map<string, KeyStatusRow[]>;
+  /** The universal keys of each organization's owners (ADR 0031). */
+  universalByOrg: Map<string, KeyStatusRow[]>;
+}
+
+const KEY_STATUS_COLUMNS = 'project_id, organization_id, provider_slug, status, test_status';
+
 /**
- * Universal byok_keys rows serving each organization: its owners' keys
- * (ADR 0031). For batch readers that load many projects at once. A failed
- * read (or a database without the column yet) degrades to none.
+ * The key-status rows the batch readers need (setup signals, fix truths): a
+ * project's own keys, its organization's shared keys and its organization
+ * owners' universal keys, every provider, each scope read once. Callers
+ * filter by provider in memory.
+ *
+ * Why one reader: nav-meta's fan-out ran `loadIntegrationSignals` and
+ * `loadReportFixTruths` side by side, each reading the same three scopes with
+ * different columns (one Anthropic-only), so the coalescer could not share
+ * them: 6 byok_keys and 2 organization-owner reads per sidebar recompute
+ * (2026-11-30). Sorted, distinct ids and fixed column lists make both
+ * readers' URLs identical, so `fanoutCoalescingFetch` answers the second
+ * from the first.
+ *
+ * Every read degrades to "absent" on failure; it never fakes a key. Only the
+ * universal read selects owner_user_id, so a database without the column yet
+ * (migration 20261021051628) loses universal keys only, as before.
  */
-export async function universalKeysByOrg<T extends { owner_user_id: string }>(
+export async function keyStatusRows(
   db: SupabaseClient,
-  organizationIds: string[],
-  columns: string,
-  provider?: string,
-): Promise<Map<string, T[]>> {
-  const out = new Map<string, T[]>();
-  try {
-    const owners = await organizationOwnersByOrg(db, organizationIds);
-    const ownerIds = [...new Set([...owners.values()].flat())];
-    if (ownerIds.length === 0) return out;
-    let query = db.from('byok_keys').select(`owner_user_id, ${columns}`).in('owner_user_id', ownerIds);
-    if (provider) query = query.eq('provider_slug', provider);
-    const { data, error } = await query;
-    if (error || !data) return out;
-    const rows = data as unknown as T[];
-    for (const [orgId, ids] of owners) {
-      out.set(orgId, rows.filter((r) => ids.includes(r.owner_user_id)));
+  projectIds: Iterable<string | null | undefined>,
+  organizationIds: Iterable<string | null | undefined>,
+): Promise<KeyStatusRows> {
+  const pids = sortedIds(projectIds);
+  const oids = sortedIds(organizationIds);
+  // A failed read is "no rows", never a fake key.
+  const rows = async (query: () => PromiseLike<{ data: unknown; error: unknown }>, ids: string[]): Promise<KeyStatusRow[]> => {
+    if (ids.length === 0) return [];
+    try {
+      const { data, error } = await query();
+      return error || !Array.isArray(data) ? [] : (data as KeyStatusRow[]);
+    } catch {
+      return [];
     }
-  } catch {
-    // A batch reader's input degrades to "absent"; it never fakes a key.
-  }
-  return out;
+  };
+  const universal = async (): Promise<Map<string, KeyStatusRow[]>> => {
+    const out = new Map<string, KeyStatusRow[]>();
+    if (oids.length === 0) return out;
+    try {
+      const owners = await organizationOwnersByOrg(db, oids);
+      const ownerIds = sortedIds([...owners.values()].flat());
+      if (ownerIds.length === 0) return out;
+      const { data, error } = await db
+        .from('byok_keys')
+        .select(`owner_user_id, ${KEY_STATUS_COLUMNS}`)
+        .in('owner_user_id', ownerIds);
+      if (error || !Array.isArray(data)) return out;
+      const rows = data as unknown as KeyStatusRow[];
+      for (const [orgId, ids] of owners) {
+        out.set(orgId, rows.filter((r) => !!r.owner_user_id && ids.includes(r.owner_user_id)));
+      }
+    } catch {
+      // A batch reader's input degrades to "absent"; it never fakes a key.
+    }
+    return out;
+  };
+  const group = (rows: KeyStatusRow[], by: 'project_id' | 'organization_id') => {
+    const out = new Map<string, KeyStatusRow[]>();
+    for (const r of rows) {
+      const id = r[by];
+      if (!id) continue;
+      const list = out.get(id) ?? [];
+      list.push(r);
+      out.set(id, list);
+    }
+    return out;
+  };
+  const [own, shared, universalByOrg] = await Promise.all([
+    rows(() => db.from('byok_keys').select(KEY_STATUS_COLUMNS).in('project_id', pids), pids),
+    rows(() => db.from('byok_keys').select(KEY_STATUS_COLUMNS).in('organization_id', oids), oids),
+    universal(),
+  ]);
+  return { byProject: group(own, 'project_id'), byOrg: group(shared, 'organization_id'), universalByOrg };
 }
 
 /**
