@@ -6,6 +6,9 @@
  *          left out of every count, the activation steps and the funnel.
  */
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { isActivationCandidate } from '../../supabase/functions/_shared/activation.ts'
 import { computeActivationSteps, type StepReportRow } from '../../supabase/functions/_shared/activation-steps.ts'
 import { isNonRealReport, isNotFirstReportSource } from '../../supabase/functions/_shared/first-report.ts'
@@ -121,5 +124,50 @@ describe('seedSampleReport', () => {
     expect(await seedSampleReport(failing as never, P, NOW)).toBe('boom')
     const throwing = { from: () => { throw new Error('down') } }
     expect(await seedSampleReport(throwing as never, P, NOW)).toBe('down')
+  })
+})
+
+// The Bugs counts and the portfolio's open count leave the sample out, but the
+// Bugs list must keep it: it is what makes a new project's bug page not empty,
+// and the list is where it is dismissed. Read from the route source because the
+// routes need Deno to run.
+describe('Bugs counts leave the sample out; the Bugs list keeps it', () => {
+  const ROUTES = resolve(dirname(fileURLToPath(import.meta.url)), '../../supabase/functions/api/routes')
+  const reportsSrc = readFileSync(resolve(ROUTES, 'reports.ts'), 'utf8')
+  const portfolioSrc = readFileSync(resolve(ROUTES, 'portfolio.ts'), 'utf8')
+  const between = (src: string, start: string, end: string) => {
+    const from = src.indexOf(start)
+    expect(from, start).toBeGreaterThan(-1)
+    const to = src.indexOf(end, from + start.length)
+    expect(to, end).toBeGreaterThan(from)
+    return src.slice(from, to)
+  }
+  const filterCalls = (body: string) => body.split('.or(SAMPLE_REPORT_OR_FILTER)').length - 1
+
+  it('/reports/stats (all apps): every count and the latest report', () => {
+    const body = between(reportsSrc, 'async function unpinnedReportStats(', 'const hasIngest')
+    expect(body).toMatch(/const inProjects = \(\) =>\s+db\.from\('reports'\)[^;]*\.or\(SAMPLE_REPORT_OR_FILTER\);/)
+    expect(filterCalls(body)).toBe(2)
+  })
+
+  it('/reports/stats (one app): the 14-day rows and the all-time count', () => {
+    const body = between(reportsSrc, "app.get('/v1/admin/reports/stats'", "app.get('/v1/admin/reports/severity-stats'")
+    // inProjects() lives in unpinnedReportStats; here the two pinned reads.
+    expect(filterCalls(body)).toBe(2)
+  })
+
+  it('/reports/severity-stats: the row scan and the exact all-apps counts', () => {
+    const body = between(reportsSrc, "app.get('/v1/admin/reports/severity-stats'", "app.get('/v1/admin/reports'")
+    expect(filterCalls(body)).toBe(2)
+  })
+
+  it('the Bugs list itself does not filter the sample', () => {
+    const body = between(reportsSrc, "app.get('/v1/admin/reports', ", "app.get('/v1/admin/reports/:id'")
+    expect(body).not.toContain('SAMPLE_REPORT_OR_FILTER')
+  })
+
+  it("the portfolio's open-report count", () => {
+    const body = between(portfolioSrc, 'async function loadOpenReports(', 'return out\n}')
+    expect(filterCalls(body)).toBe(1)
   })
 })
