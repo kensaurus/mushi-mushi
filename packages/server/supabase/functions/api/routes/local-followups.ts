@@ -190,11 +190,14 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
       .order('created_at', { ascending: false })
       .limit(100);
     if (error) return dbError(c, error);
-    const cloudOn = await cloudFollowupsOn(db, projectId);
+    const live = ((attempts ?? []) as AttemptRow[]).filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed');
+    // The org's cloud follow-up switch only decides cloud-agent PRs, so it is
+    // read only when one is open. `mushi work --daemon` lists this every
+    // 15 min per lane (~1.1k a day); on 2026-11-30 no lane's app had an open
+    // cloud-agent PR, so every list paid a projects read for nothing.
+    const cloudOn = live.some((a) => a.agent !== LOCAL_FIX_AGENT) ? await cloudFollowupsOn(db, projectId) : false;
     if (typeof cloudOn !== 'boolean') return c.json({ ok: false, error: { code: 'DB_ERROR', message: cloudOn.error } }, 500);
-    const open = ((attempts ?? []) as AttemptRow[]).filter(
-      (a) => a.pr_state !== 'merged' && a.pr_state !== 'closed' && localFollowupAllowedFor(a.agent, cloudOn),
-    );
+    const open = live.filter((a) => localFollowupAllowedFor(a.agent, cloudOn));
     if (open.length === 0) return c.json({ ok: true, data: { fixes: [] } });
 
     const ids = open.map((a) => a.id);

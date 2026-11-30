@@ -167,3 +167,28 @@ describe('local CI repair, handed over from the console', () => {
     expect(res.body.error?.code).toBe('NOT_FIX_FIRST')
   })
 })
+
+// 2026-11-30: every daemon lane lists this every 15 min; the org's cloud
+// follow-up switch only matters for an open cloud-agent PR.
+describe('the follow-up list reads the cloud switch only when it can matter', () => {
+  const projectReads = () => {
+    const from = vi.spyOn(db, 'from')
+    return () => from.mock.calls.filter(([t]) => t === 'projects').length
+  }
+
+  it('skips the projects read when every open PR is a local agent\'s, with the same answer', async () => {
+    request()
+    const cloudAnswer = await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
+    db.table('fix_attempts')[0]!.agent = 'mcp'
+    const reads = projectReads()
+    const localAnswer = await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
+    expect(reads()).toBe(0)
+    expect(localAnswer.body.data).toEqual(cloudAnswer.body.data)
+  })
+
+  it('still reads it for an open cloud-agent PR', async () => {
+    const reads = projectReads()
+    await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
+    expect(reads()).toBe(1)
+  })
+})

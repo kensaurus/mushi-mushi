@@ -508,6 +508,21 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * which already has both `userId` (from the JWT) and `X-Mushi-Org-Id`
  * (set by the admin SPA's `apiFetch` for every org-scoped call).
  */
+/**
+ * (org, user) pairs this worker already sent a touch for in the last
+ * ORG_ACTIVITY_WINDOW_MS. The RPC itself writes at most once per 5 min, but
+ * it was still called on every console request: 2,307 calls in 12 h on
+ * 2026-11-29/30, 1,216 of them from nav-meta alone, while only ~460
+ * distinct (worker, user) pairs served those requests.
+ *
+ * Staleness bound: a skipped call can delay `last_active_at` by at most one
+ * window (5 min) beyond the database's own 5-min coalescing, so at most
+ * ~10 min in all. Every reader works in days (seat audits, "active this
+ * week"). A failed call forgets its key, so the next request retries.
+ */
+const ORG_ACTIVITY_WINDOW_MS = 5 * 60_000
+const orgActivitySent = createTtlCache<true>(ORG_ACTIVITY_WINDOW_MS, 5_000)
+
 function recordOrgMemberActivity(opts: {
   db: ReturnType<typeof getServiceClient>
   orgId: string
@@ -515,15 +530,21 @@ function recordOrgMemberActivity(opts: {
 }): void {
   const { db, orgId, userId } = opts
   if (!UUID_RE.test(orgId) || !UUID_RE.test(userId)) return
+  const key = `${orgId}:${userId}`
+  if (orgActivitySent.get(key)) return
+  orgActivitySent.set(key, true)
 
   void db
     .rpc('touch_org_member_activity', { p_org_id: orgId, p_user_id: userId }, { count: 'exact' })
-    .then(() => {
-      // Coalesced UPDATE — no return value needed.
+    .then((res) => {
+      // Coalesced UPDATE — no return value needed. An error comes back as
+      // a value from supabase-js, not a rejection: forget the key either way.
+      if (res?.error) orgActivitySent.delete(key)
     }, () => {
       // Best-effort: never fail an authenticated request because a
       // metadata heartbeat couldn't write. Sentry already breadcrumbs
       // the underlying RPC failure separately.
+      orgActivitySent.delete(key)
     })
 }
 

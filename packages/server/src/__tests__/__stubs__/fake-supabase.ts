@@ -408,7 +408,42 @@ export class FakeDb {
     const error = this.options.rpcError?.(fn) ?? null
     if (error) return { data: null, error }
     if (fn === 'project_access_role') return this.projectAccessRole(args)
+    if (fn === 'project_access_roles') {
+      // migration 20261130120000: project_access_role per id, one row each.
+      const rows = []
+      for (const id of (args.p_project_ids as string[]) ?? []) {
+        const one = this.projectAccessRole({ p_user_id: args.p_user_id, p_project_id: id })
+        if (one.error) return one
+        rows.push({ project_id: id, role: one.data ?? null })
+      }
+      return { data: rows, error: null }
+    }
+    if (fn === 'project_latest_reports' && !this.options.rpc) return this.projectLatestReports(args)
     return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
+  }
+
+  /**
+   * `public.project_latest_reports` (migration 20261130120000) over the seeded
+   * reports: per id, the newest created_at, and the newest report stamped with
+   * an SDK package and version other than the seed version.
+   */
+  private projectLatestReports(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
+    const failure = this.options.failRead?.('reports') ?? null
+    if (failure) return { data: null, error: typeof failure === 'string' ? { code: 'XX000', message: failure } : failure }
+    const newest = (rows: Row[]) => [...rows].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]
+    const data = ((args.p_project_ids as string[]) ?? []).map((id) => {
+      const mine = this.table('reports').filter((r) => r.project_id === id)
+      const latest = newest(mine)
+      const stamped = newest(mine.filter((r) => r.sdk_package != null && r.sdk_version != null && r.sdk_version !== args.p_seed_version))
+      return {
+        project_id: id,
+        last_report_at: latest?.created_at ?? null,
+        stamped_at: stamped?.created_at ?? null,
+        sdk_package: stamped?.sdk_package ?? null,
+        sdk_version: stamped?.sdk_version ?? null,
+      }
+    })
+    return { data, error: null }
   }
 
   /**
