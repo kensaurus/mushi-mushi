@@ -1,6 +1,6 @@
 # @mushi-mushi/server
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 Supabase edge functions and admin API — self-host the comprehension layer.
 

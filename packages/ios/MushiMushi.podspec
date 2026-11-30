@@ -1,10 +1,10 @@
 Pod::Spec.new do |s|
   s.name             = 'MushiMushi'
   s.version          = '0.4.0'
-  s.summary          = 'Native iOS SDK for Mushi Mushi: one place to improve AI-built apps.'
+  s.summary          = 'The bug button for apps built with AI. Native iOS SDK for Mushi Mushi.'
   s.description      = <<-DESC
-    Mushi Mushi is one place to improve AI-built apps: fix bugs, smooth
-    user journeys and clean up the code. This pod provides the native iOS
+    The bug button for apps built with AI. A user taps it; you get the
+    cause in plain English and a fix prompt in your editor. This pod provides the native iOS
     SDK: shake-to-report, screenshot capture, offline queue, device
     context, native bottom-sheet widget, breadcrumb ring buffer, rage-tap /
     slow-screen proactive detection, PII scrubbing, and exception

@@ -2,7 +2,7 @@
   "name": "@mushi-mushi/angular",
   "version": "1.0.6",
   "license": "MIT",
-  "description": "Angular SDK for Mushi Mushi — standalone provideMushi(), injectable service, global ErrorHandler",
+  "description": "The bug button for apps built with AI. Angular SDK for Mushi Mushi — standalone provideMushi(), injectable service, global ErrorHandler",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

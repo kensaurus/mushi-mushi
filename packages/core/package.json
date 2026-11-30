@@ -1,7 +1,7 @@
 {
   "name": "@mushi-mushi/core",
   "version": "1.40.1",
-  "description": "Mushi Mushi SDK types, API client, pre-filter. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.",
+  "description": "The bug button for apps built with AI. Mushi Mushi SDK types, API client and pre-filter. Open source.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",

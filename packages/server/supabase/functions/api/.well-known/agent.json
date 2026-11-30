@@ -1,6 +1,6 @@
 {
   "name": "MushiMushi",
-  "description": "User-friction intelligence layer for software teams. Captures, classifies, and auto-fixes bugs reported by users.",
+  "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.",
   "url": "https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/.well-known/agent.json",
   "version": "0.3.0",
   "capabilities": {

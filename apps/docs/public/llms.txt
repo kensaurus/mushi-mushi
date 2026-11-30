@@ -1,6 +1,6 @@
 # Mushi Mushi
 
-> One place to improve your AI-built app. Fix bugs, smooth user journeys and clean up the code, from your editor. Open source.
+> The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
 Product home: https://kensaur.us/mushi-mushi
@@ -38,7 +38,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 
 ## All pages
 
-- [Mushi Mushi — one place to improve your AI-built app](https://kensaur.us/mushi-mushi/docs): Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands you the fix.
+- [Mushi Mushi: the bug button for apps built with AI](https://kensaur.us/mushi-mushi/docs): The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 - [Mushi Mushi admin console](https://kensaur.us/mushi-mushi/docs/admin): Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.
 - [User activity](https://kensaur.us/mushi-mushi/docs/admin/activity): The User activity view on Home in the Mushi Mushi console shows an app's end-user sessions, top pages, and signed-in vs anonymous users over the last 30 days.
 - [Unusual spikes](https://kensaur.us/mushi-mushi/docs/admin/anomalies): The Unusual spikes view in the Mushi Mushi console runs statistical detectors on your metrics and files a bug report when a spike starts right after a release.

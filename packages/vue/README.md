@@ -1,6 +1,6 @@
 # @mushi-mushi/vue
 
-> **Your AI built it. Mushi Mushi makes it better.**
+> **The bug button for apps built with AI.**
 
 Adds a bug-report widget to your Vue 3 app. When a user reports a problem,
 [Mushi Mushi](https://github.com/kensaurus/mushi-mushi) gets a screenshot, the

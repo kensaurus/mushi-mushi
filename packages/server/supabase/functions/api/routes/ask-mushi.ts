@@ -311,10 +311,10 @@ function buildAskMushiSystemPrompt({
       : '';
 
   return [
-    'You are Ask Mushi, the Mushi Mushi admin assistant. Mushi Mushi is a',
-    'user-friction intelligence layer — it captures user-reported bugs,',
-    'classifies them, deduplicates, and dispatches agentic fixes. You help',
-    'operators make sense of the page they are on.',
+    'You are Ask Mushi, the Mushi Mushi admin assistant. Mushi Mushi is the',
+    'bug button for apps built with AI: a user taps it, and the builder gets',
+    'the cause in plain English with the file and line, and a fix prompt in',
+    'their editor. You help operators make sense of the page they are on.',
     '',
     'You MUST reply via the structured schema with two shapes:',
     '  • { kind: "answer", text }   — a normal markdown answer.',

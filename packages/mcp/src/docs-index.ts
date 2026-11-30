@@ -34,13 +34,13 @@ function docUrl(route: string): string {
 /** 251 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
-    title: "Mushi Mushi — one place to improve your AI-built app",
+    title: "Mushi Mushi: the bug button for apps built with AI",
     url: docUrl("/"),
     route: "/",
     markdown: "index.md",
-    keywords: ["one", "place", "improve", "ai-built", "app"],
+    keywords: ["bug", "button", "apps", "built", "ai"],
     headings: ["Will my customers actually report bugs?", "See it work, on a real bug", "What it takes", "Why I built it", "What this is (and is not)"],
-    excerpt: "Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands you the fix.",
+    excerpt: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.",
   },
   {
     title: "Mushi Mushi admin console",
