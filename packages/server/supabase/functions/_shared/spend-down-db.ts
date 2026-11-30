@@ -7,6 +7,7 @@
  *          key's scoreboard. Rules live in spend-down.ts; this file only reads.
  */
 
+import { allowsAutomaticFixes, effectiveAutofixMode } from './autofix-mode.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   classifySpendDownRun,
@@ -380,11 +381,19 @@ export async function keyProjects(db: SupabaseClient, key: SpendDownKey): Promis
   const filters = [`project_id.in.(${allIds.join(',')})`]
   if (orgIds.length > 0) filters.push(`organization_id.in.(${orgIds.join(',')})`)
   if (ownerIds.length > 0) filters.push(`owner_user_id.in.(${ownerIds.join(',')})`)
+  // autofix_mode (the dial, migration 20261130181500) is read when it exists;
+  // before that the dial falls back to autofix_enabled.
+  const SETTINGS_COLUMNS = 'project_id, autofix_enabled, autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, autofix_max_concurrent, cursor_api_key_ref'
+  const readSettings = async () => {
+    const withMode = await db.from('project_settings').select(`${SETTINGS_COLUMNS}, autofix_mode`).in('project_id', allIds)
+    const err = withMode.error as { code?: string; message: string } | null
+    if (err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_mode/.test(err.message))) {
+      return db.from('project_settings').select(SETTINGS_COLUMNS).in('project_id', allIds)
+    }
+    return withMode
+  }
   const [settingsRes, reposRes, keysRes] = await Promise.all([
-    db
-      .from('project_settings')
-      .select('project_id, autofix_enabled, autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, autofix_max_concurrent, cursor_api_key_ref')
-      .in('project_id', allIds),
+    readSettings(),
     db.from('project_repos').select('project_id').in('project_id', allIds),
     db
       .from('byok_keys')
@@ -408,7 +417,9 @@ export async function keyProjects(db: SupabaseClient, key: SpendDownKey): Promis
   const candidates = projects.map((p) => ({
     id: p.id,
     organization_id: p.organization_id,
-    autofix_enabled: settings.get(p.id)?.autofix_enabled === true,
+    // Spend-down starts fixes on its own, so only the dial's "confident"
+    // position lets it in (ADR 0075 §5); "when I ask" projects are left out.
+    autofix_enabled: allowsAutomaticFixes(effectiveAutofixMode(settings.get(p.id))),
     has_repo: withRepo.has(p.id),
     has_legacy_key: legacy(p.id),
     org_owner_ids: p.organization_id ? (ownersByOrg.get(p.organization_id) ?? []) : [],

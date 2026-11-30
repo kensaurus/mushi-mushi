@@ -38,6 +38,7 @@ import {
   sentryDsn,
   supabaseProjectRef,
   token,
+  SHORT_FIX_BRANCH_TEMPLATE,
 } from '../../lib/validators'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { usePersistentState } from '../../lib/usePersistentState'
@@ -108,7 +109,8 @@ interface ProjectSettings {
 
 /** Where a scoped Supabase access token is created. */
 const SUPABASE_TOKENS_URL = 'https://supabase.com/dashboard/account/tokens'
-const DEFAULT_BRANCH_TEMPLATE = 'bugfix/MUSHI-{reportId}-{category}'
+/** Short branch names by default (ADR 0075): one branch per bug, `mushi/fix-<6>`. */
+const DEFAULT_BRANCH_TEMPLATE = SHORT_FIX_BRANCH_TEMPLATE
 /** The model each job really runs: column defaults and retired ids resolve like the server does. */
 const eff = effectiveModelId
 
@@ -595,10 +597,9 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           title="Fix branch names"
           purpose={
             <>
-              The name of each branch Mushi Mushi opens for a fix. It must start with a type and{' '}
-              <code className="font-mono">{'MUSHI-{reportId}-'}</code>; after that you can use{' '}
-              <code className="font-mono">{'{category}'}</code>, <code className="font-mono">{'{date}'}</code>,{' '}
-              <code className="font-mono">{'{shortId}'}</code> and lowercase words.
+              The name of each branch Mushi Mushi opens for a fix, one per bug. The default is{' '}
+              <code className="font-mono">{'mushi/fix-{id6}'}</code>. A custom name starts with a type and{' '}
+              <code className="font-mono">{'MUSHI-{reportId}-'}</code>.
             </>
           }
         >

@@ -71,11 +71,14 @@ import {
   type RagSkipReason,
 } from '../_shared/rag.ts';
 import {
-  createPrFromFiles,
+  commitFixToBranch,
   fetchBaseFileState,
+  formatFixCommitMessage,
   generateFixBranchName,
+  openPullRequestForBranch,
   resolveBaseBranch,
   searchRepoCode,
+  refreshOpenPullRequest,
 } from '../_shared/github-pr.ts';
 import {
   assessFixFiles,
@@ -172,7 +175,11 @@ import type { FollowupFinding } from '../_shared/review-followup.ts';
 import { sanitizeForLLM } from '../_shared/sanitize.ts';
 import { reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
-import { countOpenFixPrs, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type OpenFixPrRow } from '../_shared/autofix-brakes.ts';
+import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
+import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
+import { decideFixSize } from '../_shared/fix-size-guard.ts';
+import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
+import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
 
@@ -343,7 +350,16 @@ Deno.serve(
       // red so no fix PR can go green: an automatic dispatch waits. Before
       // the fix_attempts insert and the cloud-agent hand-off, so neither path
       // opens a PR. A person's dispatch never reaches this block.
-      const brake = await autofixBrakeVerdict(db, dispatch.project_id, log);
+      // The dial and the low-confidence rules come first (ADR 0075 §5, §6):
+      // only "Draft fixes for confident diagnoses" starts fixes on its own,
+      // only for confident diagnoses, and a machine guess whose first fix
+      // failed is never retried on its own (the report says "Needs you").
+      // A sibling repo's job continues a fix that already passed the gate
+      // (cross-repo fan-out), so only the brakes below apply to it.
+      const dial: BrakeVerdict = isSiblingDispatch(dispatch)
+        ? { allowed: true }
+        : await automaticFixGateVerdict(db, dispatch.project_id, dispatch.report_id, log);
+      const brake = dial.allowed ? await autofixBrakeVerdict(db, dispatch.project_id, log) : dial;
       if (!brake.allowed) {
         const reason = brake.reason.slice(0, 500);
         await db
@@ -1377,44 +1393,116 @@ ${
         });
       }
 
+      // ---- 7c. Size guard (ADR 0075 §6) ------------------------------------
+      // A draft over the bar (_shared/fix-size-guard.ts) opens no PR: the
+      // attempt fails with a plan to split it, kept in its error.
+      const sizeVerdict = decideFixSize(
+        prFiles.map((f) => {
+          const before = baseStates.get(f.path);
+          return { path: f.path, lines: diffLineCount(before?.kind === 'exists' ? before.contents : null, f.contents) };
+        }),
+      );
+      if (!sizeVerdict.ok) {
+        return await blockFixAttempt(db, trace, dispatch, fixAttemptId, sizeVerdict.error.slice(0, 2000), {
+          files_changed: prFiles.map((f) => f.path),
+          lines_changed: prLines,
+          summary: fix.summary,
+          rationale: fix.rationale,
+          llm_model: usedModel,
+          llm_input_tokens: inputTokens,
+          llm_output_tokens: outputTokens,
+          review_passed: fixReviewPassed(fix),
+        });
+      }
+
+      // ---- 7d. One PR per bug (ADR 0075 §6, _shared/fix-pr-reuse.ts) --------
+      // A retry for a report whose PR is still open pushes a new commit to
+      // that PR's branch (old long names included) instead of opening
+      // another. Otherwise the branch is the short `mushi/fix-<6>`.
       const prSpan = trace.span('github.pr');
-      const prBranch = generateFixBranchName(
-        dispatch.report_id,
-        (settings as Record<string, unknown> | null)?.fix_branch_template as string | null,
-        (report as Record<string, unknown> | null)?.category as string | null,
-      );
-      const prResult = await createPrFromFiles(
-        {
-          token: ghToken,
-          owner: repo.owner,
-          repo: repo.repo,
-          defaultBranch: base.branch,
-          // Branch from the exact commit the edits were applied to.
-          baseSha: base.sha,
-          branch: prBranch,
-          title: fix.summary,
-          body: buildPrBody({ ...fix, files: prFiles }, dispatch.report_id),
-          files: prFiles,
-          labels: fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'],
-          // Always a draft: host CI runs only once the AI review says
-          // "merge" (agent-pr-review readies it; ADR 0047). A fix the model
-          // flagged stays a draft even then: CI and merge wait for a person.
-          markReady: false,
+      const reportPrs = (await loadReportFixPrs(db, dispatch.project_id, dispatch.report_id)) ?? [];
+      const reuse = pickReusableFixPr(reportPrs, { owner: repo.owner, repo: repo.repo, excludeAttemptId: fixAttemptId });
+      const prBranch =
+        reuse?.branch ??
+        generateFixBranchName(
+          dispatch.report_id,
+          (settings as Record<string, unknown> | null)?.fix_branch_template as string | null,
+          (report as Record<string, unknown> | null)?.category as string | null,
+          null,
+          await fixBranchesOfOtherReports(db, dispatch.project_id, dispatch.report_id),
+        );
+      const prTitle = fix.summary;
+      const prBody = buildPrBody({ ...fix, files: prFiles }, dispatch.report_id);
+      // One commit with every file, on top of the branch when it exists, its
+      // tree built from the base commit the edits were applied to.
+      const commit = await commitFixToBranch({
+        token: ghToken,
+        owner: repo.owner,
+        repo: repo.repo,
+        branch: prBranch,
+        baseSha: base.sha,
+        message: formatFixCommitMessage(
+          fix.summary,
+          dispatch.report_id,
+          (report as Record<string, unknown> | null)?.category as string | null,
           // `Fixes <SHORT-ID>` for Sentry-linked reports (sentry-resolve-back.ts).
-          commitTrailers: sentryFixesTrailers(
-            await sentryShortIdsForReport(db, dispatch.project_id, dispatch.report_id),
-          ),
-        },
-        {
-          info: (msg, ctx) => log.info(msg, ctx as Record<string, unknown>),
-          warn: (msg, ctx) => log.warn(msg, ctx as Record<string, unknown>),
-        },
-      );
-      prSpan.end({ prUrl: prResult.url });
+          sentryFixesTrailers(await sentryShortIdsForReport(db, dispatch.project_id, dispatch.report_id)),
+        ),
+        files: prFiles,
+      });
+      const labels = fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'];
+      // A retry updates the bug's PR by number (no POST /pulls, so a PR a
+      // person's token opened is reused too). When that PR closed meanwhile,
+      // or for a first try, the branch gets a PR the usual way.
+      const refreshed = reuse
+        ? await refreshOpenPullRequest(ghToken, { owner: repo.owner, repo: repo.repo }, reuse.prNumber, { title: prTitle, body: prBody, labels })
+        : ({ open: false } as const);
+      const opened = refreshed.open
+        ? { url: refreshed.url, number: refreshed.number }
+        : await openPullRequestForBranch(
+            {
+              token: ghToken,
+              owner: repo.owner,
+              repo: repo.repo,
+              base: base.branch,
+              branch: prBranch,
+              title: prTitle,
+              body: prBody,
+              labels,
+              // Always a draft: host CI runs only once the AI review says
+              // "merge" (agent-pr-review readies it; ADR 0047). A fix the model
+              // flagged stays a draft even then: CI and merge wait for a person.
+              markReady: false,
+              // An already-open PR for this branch is reused when its head is
+              // the commit just pushed.
+              headSha: commit.commitSha,
+            },
+            {
+              info: (msg, ctx) => log.info(msg, ctx as Record<string, unknown>),
+              warn: (msg, ctx) => log.warn(msg, ctx as Record<string, unknown>),
+            },
+          );
+      const prResult = { url: opened.url, number: opened.number, branch: prBranch, commitSha: commit.commitSha };
+      prSpan.end({ prUrl: prResult.url, reused: refreshed.open });
       // ADR 0030: one spelling per PR. GitHub's html_url keeps the owner and
       // repo's case; stored as is it would dodge uq_fix_attempts_pr_url and
       // the review gate's lookups.
       const prUrl = canonicalPrUrl(prResult.url) ?? prResult.url;
+      const reusedPr =
+        reuse && (canonicalPrUrl(reuse.prUrl) ?? reuse.prUrl).toLowerCase() === prUrl.toLowerCase() ? reuse : null;
+      if (reusedPr) {
+        // This attempt owns the PR now: the older row lets go of pr_url
+        // first (it is unique).
+        const moved = await transferFixPr(db as unknown as FixPrTransferDb, {
+          fromAttemptId: reusedPr.attemptId,
+          toAttemptId: fixAttemptId,
+          now: new Date(),
+        });
+        if (!moved.ok) {
+          throw new Error(`The new commit is on PR #${prResult.number}, but the PR could not be moved to this attempt: ${moved.error}`);
+        }
+        log.info('fix retry pushed to the open PR of the same bug', { fixAttemptId, prUrl, from: reusedPr.attemptId });
+      }
 
       // ---- 8. Persist + cleanup --------------------------------------------
       await completeAttempt(db, fixAttemptId, {
@@ -1434,6 +1522,14 @@ ${
         ...(specValidationWarnings.length > 0
           ? { spec_validation_warnings: specValidationWarnings }
           : {}),
+      });
+      // Any other open PR of this bug in the same repo is closed with a link
+      // to this one (one PR per bug). Never throws.
+      await supersedeOlderFixPrs(db, {
+        token: ghToken,
+        projectId: dispatch.project_id,
+        reportId: dispatch.report_id,
+        keep: { attemptId: fixAttemptId, prUrl, prNumber: prResult.number },
       });
       // The draft waits for this review before its CI runs (ADR 0047).
       // Never throws; a failed enqueue leaves a draft a person can ready.
@@ -2094,11 +2190,21 @@ async function dispatchToCloudAgent(
     });
   }
 
-  const branchName = cloudAgentBranchName(
-    requestedAgent,
-    dispatch.report_id,
-    (report.category as string | null | undefined) ?? null,
-  );
+  // One PR per bug (ADR 0075 §6): a retry whose bug still has an open PR in
+  // this repo asks the agent to push to that PR's branch. If it opens a new
+  // PR anyway, applyCloudAgentOutcome closes the older one with a link.
+  const reusable = pickReusableFixPr((await loadReportFixPrs(db, dispatch.project_id, dispatch.report_id)) ?? [], {
+    owner: repo.owner,
+    repo: repo.repo,
+    excludeAttemptId: fixAttemptId,
+  });
+  const branchName =
+    reusable?.branch ??
+    cloudAgentBranchName(
+      requestedAgent,
+      dispatch.report_id,
+      (report.category as string | null | undefined) ?? null,
+    );
   const basePrompt = buildUserPrompt(report, settings, codeContext, { ...repo, defaultBranch: baseRef }, [], inventoryAnchor, '');
   const earlier = await loadPriorAttemptsBlock(db, log, dispatch.report_id, fixAttemptId);
   const prompt = buildCloudAgentPrompt(earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt, {
@@ -2108,6 +2214,7 @@ async function dispatchToCloudAgent(
     baseRef,
     branchName,
     kind: requestedAgent,
+    existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
   });
   const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
@@ -2360,6 +2467,89 @@ async function stampReportAutofixBlocked(
       error: error.message,
     });
   }
+}
+
+/**
+ * Short fix branches (`mushi/fix-…`) other reports in the project already
+ * recorded, so a new report never takes one (fix-pr-reuse.ts
+ * pickShortFixBranchName). When the read fails the shorter names count as
+ * taken, so the branch carries the whole report id and cannot be another
+ * report's.
+ */
+async function fixBranchesOfOtherReports(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  reportId: string,
+): Promise<Set<string>> {
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('branch')
+    .eq('project_id', projectId)
+    .neq('report_id', reportId)
+    .like('branch', 'mushi/fix-%')
+    .limit(2000);
+  if (error) return new Set([6, 8, 12].map((n) => shortFixBranchName(reportId, n)));
+  return new Set(((data ?? []) as Array<{ branch: string | null }>).map((r) => r.branch ?? '').filter(Boolean));
+}
+
+/**
+ * The dial and the low-confidence rules for an automatic dispatch
+ * (decideAutomaticFixGate in _shared/autofix-brakes.ts). Any read that fails
+ * skips this dispatch: a failed read is never "allowed"; the next one tries
+ * again. Before migration 20261130181500 the mode comes from autofix_enabled.
+ */
+async function automaticFixGateVerdict(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  reportId: string,
+  log: Logger,
+): Promise<BrakeVerdict> {
+  const unread = (what: string, err: string): BrakeVerdict => {
+    log.warn('autofix gate: read failed, skipping', { projectId, reportId, what, err });
+    return { allowed: false, brake: 'autonomy', reason: `Skipped: could not read ${what}; the next dispatch tries again.` };
+  };
+  let settings: Record<string, unknown> | null;
+  {
+    const first = await db.from('project_settings').select('autofix_mode, autofix_enabled').eq('project_id', projectId).maybeSingle();
+    const err = first.error as { code?: string; message: string } | null;
+    if (err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_mode/.test(err.message))) {
+      const legacy = await db.from('project_settings').select('autofix_enabled').eq('project_id', projectId).maybeSingle();
+      if (legacy.error) return unread('the autofix setting', legacy.error.message);
+      settings = (legacy.data as Record<string, unknown> | null) ?? null;
+    } else if (err) {
+      return unread('the autofix setting', err.message);
+    } else {
+      settings = (first.data as Record<string, unknown> | null) ?? null;
+    }
+  }
+  const mode = effectiveAutofixMode(settings);
+
+  const { data: reportRow, error: reportErr } = await db
+    .from('reports')
+    .select('source, proactive_trigger, confidence, custom_metadata, stage2_confidence:stage2_analysis->confidence')
+    .eq('id', reportId)
+    .eq('project_id', projectId)
+    .maybeSingle();
+  if (reportErr) return unread('the report', reportErr.message);
+  const r = (reportRow ?? {}) as Record<string, unknown>;
+  const report: DiagnosisReportRow = {
+    source: (r.source as string | null) ?? null,
+    proactive_trigger: (r.proactive_trigger as string | null) ?? null,
+    confidence: typeof r.confidence === 'number' ? r.confidence : null,
+    custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
+    stage2_analysis: { confidence: r.stage2_confidence },
+  };
+
+  const { data: attempts, error: attemptsErr } = await db
+    .from('fix_attempts')
+    .select('status, failure_category, error, pr_url, pr_state, merged_at')
+    .eq('project_id', projectId)
+    .eq('report_id', reportId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (attemptsErr) return unread("the report's earlier fixes", attemptsErr.message);
+
+  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[] });
 }
 
 /** Newest default-branch CI runs read for the red-branch brake (all workflows). */

@@ -385,8 +385,8 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
     summary:
       'Branch name pattern when Mushi Mushi opens a draft fix PR on GitHub.',
     howItWorks:
-      'When auto-fix opens a PR, it names the branch from this pattern. Every name must look like `<type>/MUSHI-<reportId>-<words>`: a type (`bugfix/`, `feature/`, `hotfix/`, `refactor/`, `chore/`, `docs/`, `test/` or `ci/`), then `MUSHI-{reportId}-`, then lowercase words. After that you can use `{category}` (the report category), `{date}` (`YYYY-MM-DD`, UTC) and `{shortId}` (the first 8 characters of the report id). Leave it empty to use `bugfix/MUSHI-<reportId>-<summary words>`.',
-    default: { value: 'bugfix/MUSHI-{reportId}-{category}' },
+      'When Mushi Mushi opens a PR, it names the branch from this pattern. The default is `mushi/fix-{id6}`: `mushi/fix-` and the first 6 characters of the report id, longer only when another bug already uses that name. One branch per bug: a retry pushes a new commit to the same branch and pull request. A custom name must look like `<type>/MUSHI-<reportId>-<words>`: a type (`bugfix/`, `feature/`, `hotfix/`, `refactor/`, `chore/`, `docs/`, `test/` or `ci/`), then `MUSHI-{reportId}-`, then lowercase words, `{category}`, `{date}` (`YYYY-MM-DD`, UTC) or `{shortId}` (the first 8 characters of the report id).',
+    default: { value: 'mushi/fix-{id6}' },
     backend: {
       table: 'project_settings',
       column: 'fix_branch_template',
@@ -394,7 +394,7 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
       readBy: ['fix-worker edge function'],
     },
     whenToChange:
-      'Change the type or the words after `MUSHI-{reportId}-` to match your team\u2019s convention (e.g. `hotfix/MUSHI-{reportId}-{date}`). The `MUSHI-{reportId}-` part is required: it keeps each branch unique and links the PR back to its report.',
+      'Keep the default unless your team has a branch convention. A custom name (e.g. `hotfix/MUSHI-{reportId}-{date}`) needs the `MUSHI-{reportId}-` part: it keeps each branch unique and links the PR back to its report.',
   },
   {
     id: 'settings.general.supabase_project_ref',

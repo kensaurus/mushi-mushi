@@ -14,12 +14,20 @@
  * owner (callerCanAccessProject), so a member's key is a member here too.
  * GET /autofix returns canToggleAutofix(role) as `can_toggle` so the console
  * can disable the switch for members instead of answering them with a 403.
+ *
+ * The body is either the dial position, `{ mode: 'diagnose_only' |
+ * 'on_request' | 'confident' }` (ADR 0075 §5, autofix-mode.ts), or the old
+ * switch, `{ enabled: true | false }`, which the route maps onto the dial with
+ * modeForLegacyToggle.
  */
+
+import { AUTOFIX_MODES, isAutofixMode, type AutofixMode } from './autofix-mode.ts'
 
 export type ProjectRole = 'owner' | 'admin' | 'member' | 'viewer'
 
 export type AutofixToggleBody =
   | { ok: true; enabled: boolean }
+  | { ok: true; mode: AutofixMode }
   | { ok: false; status: 400; code: 'BAD_BODY'; message: string }
 
 export type AutofixToggleDecision =
@@ -31,9 +39,14 @@ export function canToggleAutofix(role: ProjectRole | null | undefined): boolean 
 }
 
 export function parseAutofixToggleBody(body: unknown): AutofixToggleBody {
-  const enabled = typeof body === 'object' && body !== null ? (body as { enabled?: unknown }).enabled : undefined
+  const obj = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as { enabled?: unknown; mode?: unknown }) : null
+  if (obj && obj.mode !== undefined) {
+    if (isAutofixMode(obj.mode)) return { ok: true, mode: obj.mode }
+    return { ok: false, status: 400, code: 'BAD_BODY', message: `mode must be one of ${AUTOFIX_MODES.join(', ')}.` }
+  }
+  const enabled = obj?.enabled
   if (typeof enabled !== 'boolean') {
-    return { ok: false, status: 400, code: 'BAD_BODY', message: 'Send { "enabled": true } or { "enabled": false }.' }
+    return { ok: false, status: 400, code: 'BAD_BODY', message: 'Send { "mode": "diagnose_only" | "on_request" | "confident" }, or { "enabled": true } or { "enabled": false }.' }
   }
   return { ok: true, enabled }
 }
