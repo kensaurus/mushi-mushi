@@ -21,7 +21,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { isOperatorUser } from './operator-gate.ts'
-import { universalKeysByOrg } from './byok-scope.ts'
+import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 import { SAMPLE_REPORT_OR_FILTER } from './sample-report.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -143,7 +143,7 @@ export async function loadIntegrationSignals(
   const out = new Map<string, IntegrationSignals>()
   if (projectIds.length === 0) return out
 
-  const [projectsRes, settingsRes, reposRes, byokRes] = await Promise.all([
+  const [projectsRes, settingsRes, reposRes] = await Promise.all([
     db.from('projects').select('id, organization_id, owner_id').in('id', projectIds),
     db
       .from('project_settings')
@@ -152,36 +152,23 @@ export async function loadIntegrationSignals(
       )
       .in('project_id', projectIds),
     db.from('project_repos').select('project_id, github_app_installation_id').in('project_id', projectIds),
-    db
-      .from('byok_keys')
-      .select('project_id, status, test_status')
-      .in('project_id', projectIds)
-      .eq('provider_slug', 'anthropic'),
   ])
 
   const projects = (projectsRes.data ?? []) as Array<{ id: string; organization_id: string | null; owner_id: string | null }>
   const orgIds = [...new Set(projects.map((p) => p.organization_id).filter((v): v is string => Boolean(v)))]
-  const [orgRes, orgByokRes, universalByOrg] = orgIds.length
-    ? await Promise.all([
-        db
+  const [orgRes, keys] = await Promise.all([
+    orgIds.length
+      ? db
           .from('organization_integration_settings')
           .select('organization_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref')
-          .in('organization_id', orgIds),
-        // An organization's shared Anthropic key counts for each of its apps (ADR 0023).
-        db
-          .from('byok_keys')
-          .select('organization_id, status, test_status')
           .in('organization_id', orgIds)
-          .eq('provider_slug', 'anthropic'),
-        // So does a universal key of one of its owners (ADR 0031).
-        universalKeysByOrg<{ owner_user_id: string; status: string | null; test_status: string | null }>(
-          db as never,
-          orgIds,
-          'status, test_status',
-          'anthropic',
-        ),
-      ])
-    : [{ data: [] }, { data: [] }, new Map<string, Array<{ status: string | null; test_status: string | null }>>()]
+      : Promise.resolve({ data: [] }),
+    // The app's own keys, its organization's shared keys (ADR 0023) and its
+    // organization owners' universal keys (ADR 0031), every provider: the same
+    // reads loadReportFixTruths makes, so a nav-meta fan-out shares them.
+    keyStatusRows(db as never, projectIds, orgIds),
+  ])
+  const anthropic = (rows: readonly KeyStatusRow[] | undefined) => (rows ?? []).filter((k) => k.provider_slug === 'anthropic')
 
   const settingsBy = new Map<string, ProjectIntegrationRow>()
   for (const r of (settingsRes.data ?? []) as Array<ProjectIntegrationRow & { project_id: string }>) {
@@ -197,18 +184,6 @@ export async function loadIntegrationSignals(
     list.push(r)
     reposBy.set(r.project_id, list)
   }
-  const byokBy = new Map<string, Array<{ status: string | null; test_status: string | null }>>()
-  for (const r of (byokRes.data ?? []) as Array<{ project_id: string; status: string | null; test_status: string | null }>) {
-    const list = byokBy.get(r.project_id) ?? []
-    list.push(r)
-    byokBy.set(r.project_id, list)
-  }
-  const orgByokBy = new Map<string, Array<{ status: string | null; test_status: string | null }>>()
-  for (const r of (orgByokRes.data ?? []) as Array<{ organization_id: string; status: string | null; test_status: string | null }>) {
-    const list = orgByokBy.get(r.organization_id) ?? []
-    list.push(r)
-    orgByokBy.set(r.organization_id, list)
-  }
   const projectBy = new Map(projects.map((p) => [p.id, p]))
   const env = envFlags()
 
@@ -221,9 +196,9 @@ export async function loadIntegrationSignals(
         org: p?.organization_id ? orgBy.get(p.organization_id) ?? null : null,
         repos: reposBy.get(pid) ?? [],
         anthropicPoolKeys: [
-          ...(byokBy.get(pid) ?? []),
-          ...(p?.organization_id ? orgByokBy.get(p.organization_id) ?? [] : []),
-          ...(p?.organization_id ? universalByOrg.get(p.organization_id) ?? [] : []),
+          ...anthropic(keys.byProject.get(pid)),
+          ...(p?.organization_id ? anthropic(keys.byOrg.get(p.organization_id)) : []),
+          ...(p?.organization_id ? anthropic(keys.universalByOrg.get(p.organization_id)) : []),
         ],
         env,
         operatorProject: isOperatorUser(p?.owner_id ?? null),
