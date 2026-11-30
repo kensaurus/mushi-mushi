@@ -419,7 +419,44 @@ export class FakeDb {
       return { data: rows, error: null }
     }
     if (fn === 'project_latest_reports' && !this.options.rpc) return this.projectLatestReports(args)
+    if (fn === 'local_followup_inputs' && !this.options.rpc) return this.localFollowupInputs(args)
     return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
+  }
+
+  /**
+   * `public.local_followup_inputs` (migration 20261130120000) over the seeded
+   * tables: the project's newest open-PR attempts, then the reviews, local
+   * round / skip / CI-repair-request events and started cloud rounds of the
+   * ones not merged or closed.
+   */
+  private localFollowupInputs(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
+    for (const t of ['fix_attempts', 'fix_reviews', 'fix_events', 'fix_review_followups']) {
+      const failure = this.options.failRead?.(t) ?? null
+      if (failure) return { data: null, error: typeof failure === 'string' ? { code: 'XX000', message: failure } : failure }
+    }
+    const cols = ['id', 'project_id', 'report_id', 'agent', 'pr_url', 'pr_number', 'pr_state', 'merged_at', 'repo_id', 'commit_sha', 'ci_infra']
+    const agents = (args.p_agents as string[]) ?? []
+    const attempts = this.table('fix_attempts')
+      .filter((a) => a.project_id === args.p_project_id && agents.includes(String(a.agent)) && a.pr_url != null && a.merged_at == null && String(a.created_at) >= String(args.p_since))
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      .slice(0, Number(args.p_limit))
+    const live = new Set(attempts.filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed').map((a) => a.id))
+    const prefixes = ['local-followup:', 'local-followup-skip:', 'local-ci-repair-request:']
+    return {
+      data: {
+        attempts: attempts.map((a) => Object.fromEntries(cols.map((k) => [k, a[k] ?? null]))),
+        reviews: this.table('fix_reviews')
+          .filter((r) => live.has(r.fix_attempt_id))
+          .map((r) => ({ fix_attempt_id: r.fix_attempt_id, status: r.status ?? null, verdict: r.verdict ?? null, head_sha: r.head_sha ?? null, findings: r.findings ?? null })),
+        events: this.table('fix_events')
+          .filter((e) => live.has(e.fix_attempt_id) && prefixes.some((p) => String(e.dedupe_key ?? '').startsWith(p)))
+          .map((e) => ({ fix_attempt_id: e.fix_attempt_id, kind: e.kind ?? null, dedupe_key: e.dedupe_key })),
+        cloud_rounds: this.table('fix_review_followups')
+          .filter((f) => live.has(f.fix_attempt_id) && f.cursor_agent_id != null)
+          .map((f) => ({ fix_attempt_id: f.fix_attempt_id, head_sha_before: f.head_sha_before ?? null })),
+      },
+      error: null,
+    }
   }
 
   /**

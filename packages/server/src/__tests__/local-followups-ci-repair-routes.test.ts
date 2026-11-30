@@ -192,3 +192,36 @@ describe('the follow-up list reads the cloud switch only when it can matter', ()
     expect(reads()).toBe(1)
   })
 })
+
+// 2026-11-30: ~6 PostgREST calls a list (3,408 for 561 lists in 12 h); now
+// one local_followup_inputs call, the table reads only as the fallback.
+describe('the follow-up list reads its rows in one call', () => {
+  const fixFirst = () => {
+    db.table('fix_attempts')[0]!.agent = 'mcp'
+    Object.assign(db.table('fix_reviews')[0]!, { verdict: 'fix_first', findings: [{ severity: 'major', file: 'src/hud.tsx', line: 3, issue: 'Badge clips', suggested_fix: 'wrap it' }] })
+  }
+
+  it('answers a findings round with one RPC and no table reads', async () => {
+    fixFirst()
+    const from = vi.spyOn(db, 'from')
+    const res = await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
+    expect(res.body.data).toEqual({
+      fixes: [{ fixId: F, reportId: 'r1', prUrl: 'https://github.com/kensaurus/glot.it/pull/12', prNumber: 12, headSha: HEAD, kind: 'findings', findings: 1, round: 1 }],
+    })
+    expect(from).not.toHaveBeenCalled()
+    expect(db.rpcCalls.map((r) => r.fn)).toEqual(['local_followup_inputs'])
+  })
+
+  it('gives the same answer table by table while the function is missing', async () => {
+    fixFirst()
+    db.table('fix_events').push({ fix_attempt_id: F, project_id: P, kind: 'followup', status: 'pending', dedupe_key: `local-followup:${F}:${'b'.repeat(40)}` })
+    request()
+    const viaRpc = await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
+    Object.assign(db.options, { rpcError: (fn: string) => (fn === 'local_followup_inputs' ? { code: 'PGRST202', message: 'not found' } : null) })
+    const from = vi.spyOn(db, 'from')
+    const viaTables = await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
+    expect(viaTables.body.data).toEqual(viaRpc.body.data)
+    expect((viaRpc.body.data as { fixes: Array<{ round: number }> }).fixes[0]!.round).toBe(2)
+    expect(from.mock.calls.map(([t]) => t).sort()).toEqual(['fix_attempts', 'fix_events', 'fix_events', 'fix_events', 'fix_review_followups', 'fix_reviews'])
+  })
+})
