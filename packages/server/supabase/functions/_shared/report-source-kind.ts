@@ -14,7 +14,7 @@
  */
 
 export const REPORT_SOURCE_KINDS = ['user', 'sentry', 'alarm', 'task', 'test', 'check'] as const
-type ReportSourceKind = (typeof REPORT_SOURCE_KINDS)[number]
+export type ReportSourceKind = (typeof REPORT_SOURCE_KINDS)[number]
 
 /** `reports.source` values for each kind except `user` and `test`. */
 export const SOURCE_VALUES_BY_KIND: Readonly<Record<'sentry' | 'alarm' | 'task' | 'check', readonly string[]>> = {
@@ -47,6 +47,22 @@ export function reportSourceKindFilter(
     }
   }
   return { kind: 'in', values: SOURCE_VALUES_BY_KIND[kind] }
+}
+
+const KIND_OF_SOURCE: ReadonlyMap<string, ReportSourceKind> = new Map(
+  (Object.entries(SOURCE_VALUES_BY_KIND) as Array<[ReportSourceKind, readonly string[]]>).flatMap(([kind, values]) =>
+    values.map((v) => [v, kind] as const),
+  ),
+)
+
+/**
+ * One row's kind, the same answer as the console's `reportSourceKind`. A
+ * missing or unknown source is a user's report; a test sample wins over its
+ * source.
+ */
+export function reportSourceKindOf(row: { source?: string | null; metadata_source?: string | null }): ReportSourceKind {
+  if (row.metadata_source === TEST_REPORT_METADATA_SOURCE) return 'test'
+  return (row.source && KIND_OF_SOURCE.get(row.source)) || 'user'
 }
 
 export function isReportSourceKind(v: string): v is ReportSourceKind {

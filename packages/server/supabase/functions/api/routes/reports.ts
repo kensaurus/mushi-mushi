@@ -25,6 +25,8 @@ import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
 import { getStorageAdapter } from '../../_shared/storage.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
+import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
+import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { CLOSED_REASONS, bulkClosedReason, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { isSdkKey } from '../../_shared/setup-signals.ts';
@@ -556,7 +558,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // quota) and autofix_blocked stamps were invisible in every list
         // view — you had to open each report to learn the pipeline choked
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, metadata_source:custom_metadata->>source, category_confirmed_at, source, proactive_trigger',
+        // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
+        // checks); stage2_confidence feeds bug_state's confidence fallback.
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, category_confirmed_at, source, proactive_trigger',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -701,6 +705,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
+    // bug_state (ADR 0075 §4): one batched read for the page, no query per row; no deploy check, so never Live.
+    const fixTruths = await loadReportFixTruths(db as never, (reports ?? []).map((r) => (r as { id: string }).id))
+      .catch((err) => {
+        log.warn('reports list: fix truths failed', { err: String(err) });
+        return null;
+      });
+
     const enriched = (reports ?? []).map((r) => {
       const gid = (r as { report_group_id: string | null }).report_group_id;
       const stats = gid ? groupStatsMap.get(gid) : undefined;
@@ -715,10 +726,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         stage1_classification: cats.stage1_category ? { category: cats.stage1_category } : null,
         stage2_analysis: cats.stage2_category ? { category: cats.stage2_category } : null,
       });
+      const rid = (r as { id: string }).id;
+      const bug_state = deriveBugState({
+        report: bugStateReportInput(r as Record<string, unknown>),
+        truth: fixTruths?.truths.get(rid) ?? null,
+        attempts: fixTruths?.attemptsByReport.get(rid) ?? [],
+      });
       return {
         ...r,
         project_name: projectNames.get((r as { project_id: string }).project_id) ?? null,
         dispatch_block,
+        bug_state,
         dedup_count: stats?.reports ?? 1,
         unique_users: stats?.users ?? 0,
         unique_sessions: stats?.sessions ?? 0,
@@ -887,7 +905,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       db
         .from('fix_attempts')
         .select(
-          'id, status, agent, pr_url, pr_number, branch, commit_sha, files_changed, lines_changed, review_passed, review_reasoning, check_run_status, check_run_conclusion, ci_infra, pr_state, merged_at, llm_model, error, started_at, completed_at, created_at, langfuse_trace_id, inventory_action_node_id, spec_validation_warnings',
+          // summary / rationale / failure_category: the bug page's "Proposed fix" (ADR 0075 §4).
+          'id, status, agent, pr_url, pr_number, branch, commit_sha, files_changed, lines_changed, summary, rationale, failure_category, review_passed, review_reasoning, check_run_status, check_run_conclusion, ci_infra, pr_state, merged_at, llm_model, error, started_at, completed_at, created_at, langfuse_trace_id, inventory_action_node_id, spec_validation_warnings',
         )
         .eq('report_id', reportId)
         .order('created_at', { ascending: false })
@@ -996,7 +1015,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // merged and a declared production deploy target reported a commit;
     // `unknown` (never `live`) on a failed read or when a merged attempt's PR
     // is in a repo other than the one the deploy heads come from.
-    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes] = await Promise.all([
+    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths] = await Promise.all([
       buildReportFixPacket(
         db,
         data as Record<string, unknown>,
@@ -1041,7 +1060,20 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         const res = await read('external_id, external_url, resolved_at, archived_at, last_seen_at');
         return res.error?.code === '42703' ? await read('external_id, external_url, resolved_at, archived_at') : res;
       })(),
+      // Every attempt and the key health, the same truth the list and every
+      // fix count read. Not `fixesRes`: that stops at 5 rows.
+      loadReportFixTruths(db as never, [reportId]).catch((err) => {
+        log.warn('report detail: fix truths failed', { reportId, err: String(err) });
+        return null;
+      }),
     ]);
+    // One status for the bug page header (ADR 0075 §4).
+    const bug_state = deriveBugState({
+      report: bugStateReportInput(data as Record<string, unknown>),
+      truth: fixTruths?.truths.get(reportId) ?? null,
+      attempts: fixTruths?.attemptsByReport.get(reportId) ?? [],
+      deployLive: deploy_live,
+    });
     // true / false from project_settings; null when unknown (no row, the
     // column not migrated yet, or a failed read), so the page never claims
     // "off" on a guess.
@@ -1075,6 +1107,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         llm_invocations: invocationsRes.data ?? [],
         fix_attempts: fixesRes.data ?? [],
         deploy_live,
+        bug_state,
         project_name: (projectRes.data as { name?: string | null } | null)?.name ?? null,
         judge_eval: judgeRes.data ?? null,
         inventory_action: inventoryAnchorRes.data ?? null,
