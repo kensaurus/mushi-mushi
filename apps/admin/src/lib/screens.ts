@@ -15,10 +15,10 @@ import { apiFetchMutate } from './supabase'
 
 /** One upload's cap (POST /v1/ux/captures) and the bucket's own file cap. */
 export const SCREENS_MAX_PER_UPLOAD = 60
-export const SCREEN_MAX_BYTES = 5 * 1024 * 1024
+const SCREEN_MAX_BYTES = 5 * 1024 * 1024
 
 /** The page facts a screen carries (the scorecard's UxPageFacts). */
-export interface ScreenFacts {
+interface ScreenFacts {
   key: string
   path: string
   label: string
@@ -49,6 +49,7 @@ export interface PreparedScreens {
 }
 
 /** Width and height from a PNG's IHDR, or null when the bytes are not a PNG. */
+/** @internal Exported for tests only. */
 export function pngSize(head: Uint8Array): { width: number; height: number } | null {
   const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
   if (head.length < 24 || sig.some((b, i) => head[i] !== b)) return null
@@ -60,6 +61,7 @@ export function pngSize(head: Uint8Array): { width: number; height: number } | n
  * The screen a dropped file is: `…/pages/<screen>/settled.png` (the capture
  * layout), `…/pages/<screen>/facts.json`, or a loose `<screen>.png`.
  */
+/** @internal Exported for tests only. */
 export function screenNameOf(relPath: string): { screen: string; part: 'settled' | 'early' | 'facts' | 'loose' } | null {
   const parts = relPath.replace(/\\/g, '/').split('/').filter(Boolean)
   const file = parts[parts.length - 1] ?? ''
@@ -74,12 +76,13 @@ export function screenNameOf(relPath: string): { screen: string; part: 'settled'
 const clampDim = (n: number) => Math.min(4000, Math.max(200, Math.round(n)))
 
 /** A route-like path for a screen with no facts: "learn-path" → "/learn-path". */
-export function screenPath(screen: string): string {
+function screenPath(screen: string): string {
   const s = screen.trim().replace(/\s+/g, '-')
   return s.startsWith('/') ? s : `/${s}`
 }
 
 /** The facts a screen gets: what facts.json says, filled from its name and picture. */
+/** @internal Exported for tests only. */
 export function screenFacts(screen: string, given: Partial<ScreenFacts> | null, png: { width: number; height: number }, scale: number): ScreenFacts {
   const g = given ?? {}
   const path = typeof g.path === 'string' && g.path.startsWith('/') ? g.path : screenPath(screen)
@@ -168,6 +171,7 @@ export async function prepareScreens(files: readonly File[], opts: { scale?: num
 }
 
 /** The map's section of a screen key: its first path segment ("/practice?tab=path" → "practice"). */
+/** @internal Exported for tests only. */
 export function screenSection(key: string): string {
   const path = key.split(/[?#]/)[0] ?? ''
   const first = path.split('/').filter(Boolean)[0]
@@ -182,7 +186,7 @@ export function sectionLabel(section: string): string {
 }
 
 /** The group single-screen sections share, so the map stays a grid, not a column. */
-export const PAGES_SECTION = 'pages'
+const PAGES_SECTION = 'pages'
 
 /**
  * Screens grouped by section for the map. A section with two or more screens
@@ -204,6 +208,7 @@ export function groupScreens<T extends { key: string }>(items: readonly T[]): Ar
 }
 
 /** A file name a screen key can have inside a zip: "/practice?tab=path" → "practice-tab-path". */
+/** @internal Exported for tests only. */
 export function zipName(key: string, ext = 'png'): string {
   const base = key.replace(/^\/+/, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'home'
   return `${base.slice(0, 100)}.${ext}`
@@ -221,6 +226,7 @@ const CRC_TABLE = (() => {
   return t
 })()
 
+/** @internal Exported for tests only. */
 export function crc32(data: Uint8Array): number {
   let c = 0xffffffff
   for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]!) & 0xff]! ^ (c >>> 8)
@@ -228,6 +234,7 @@ export function crc32(data: Uint8Array): number {
 }
 
 /** Pure: a zip file (method 0, stored) holding the given files. */
+/** @internal Exported for tests only. */
 export function zipStore(files: ReadonlyArray<{ name: string; data: Uint8Array }>): Uint8Array {
   const enc = new TextEncoder()
   const chunks: Uint8Array[] = []
@@ -314,7 +321,7 @@ export async function downloadScreensZip(
 
 // ── Upload: the ADR 0073 routes, with the console session ──────────────────
 
-export type UploadStep = 'sending' | 'uploading' | 'reviewing' | 'grouping' | 'done'
+type UploadStep = 'sending' | 'uploading' | 'reviewing' | 'grouping' | 'done'
 
 export interface UploadProgress {
   step: UploadStep
