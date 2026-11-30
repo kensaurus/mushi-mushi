@@ -66,6 +66,18 @@ export function DiagnosisFixHero({
   // The page heading is the summary when there is no title: say it once (sweep 2026-11-18).
   const summaryInHeading = summaryPlace(report) === 'hero'
 
+  // Only where an agent has somewhere to start (see "Likely in" below).
+  const likelyIn = !stage2 && isConfident && Boolean(report.component) && reportHasCodeLocation(report)
+  // The Bugs list preview shows the component and confidence for the same
+  // report; after the quick check alone this card showed neither (review D2,
+  // 2026-11-30). The hedge list below already names the component.
+  const quickMeta = view.kind !== 'stage1_only'
+    ? []
+    : [
+        report.component && isConfident && !likelyIn ? `Component: ${report.component}` : null,
+        conf != null ? `${Math.round(conf * 100)}% confidence` : null,
+      ].filter((x): x is string => Boolean(x))
+
   // What to check first, when we hedge — the most concrete signals we have.
   const checkFirst = [
     report.component ? `the \`${report.component}\` component` : null,
@@ -88,7 +100,8 @@ export function DiagnosisFixHero({
           </div>
           {/* No category or "97% sure" chips here: the LLM classification
               card shows them, and they were on the page 5x and 4x (round-3
-              sweep 2026-11-19). */}
+              sweep 2026-11-19). The confidence sits once in the plain meta
+              line under the body (review D2, 2026-11-30). */}
         </div>
 
         {stage2 ? (
@@ -115,10 +128,12 @@ export function DiagnosisFixHero({
           </div>
         )}
 
+        {quickMeta.length > 0 && <p className="mt-1.5 text-2xs text-fg-faint" data-testid="quick-diagnosis-meta">{quickMeta.join(' · ')}</p>}
+
         {!stage2 && view.kind === 'stage1_only' ? (
           <p className="mt-1.5 text-xs text-fg-muted" data-testid="stage2-absent-hero">
-            No full diagnosis for this bug yet. Copy the fix prompt below: your editor&rsquo;s AI reads the evidence and
-            works out the cause.
+            Quick summary only: the deeper diagnosis (root cause and fix steps) did not run for this bug. Copy the
+            fix prompt below: your editor&rsquo;s AI reads the evidence and works out the cause.
           </p>
         ) : null}
         {!stage2 && view.kind === 'failed' ? <Stage2FailedNote message={view.message} /> : null}
@@ -128,7 +143,7 @@ export function DiagnosisFixHero({
         {/* Only where an agent has somewhere to start: with no code location
             the page also says "no stack trace or file to change", and the
             two read as a contradiction (journey walk, 2026-11-28). */}
-        {!stage2 && isConfident && report.component && reportHasCodeLocation(report) && (
+        {likelyIn && (
           <p className="mt-1.5 text-2xs text-fg-faint">
             Likely in{' '}
             <code className="rounded-sm border border-edge-subtle bg-surface-overlay/50 px-1 py-0.5 font-mono text-fg-secondary">

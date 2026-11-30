@@ -126,6 +126,7 @@ import { shortReporterKey } from '../lib/reporterKey'
 import { PageLoadError } from '../components/PageLoadError'
 import { humanizeApiError } from '../lib/humanizeApiError'
 import { reportHasCodeLocation } from '../lib/reportCodeLocation'
+import { offersFix, reportPageFixOffer } from '../lib/fixOffer'
 import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDispatch'
 import { DispatchSetupLine } from '../components/report-detail/DispatchSetupLine'
 import { isReporterKeyHash, reportHasReporter } from '../components/report-detail/reporterPresence'
@@ -535,13 +536,15 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   // One answer for every dispatch control: with no stack, file or failed
   // request, "Not a code bug" leads and Dispatch is "Dispatch anyway" (BL-061).
   const hasCodeLocation = useMemo(() => reportHasCodeLocation(report), [report])
+  // The Bugs list's rule: a machine guess (no person, under 80% sure) does not lead with Fix (review B1).
+  const offerFix = useMemo(() => offersFix(reportPageFixOffer(report)), [report])
 
   // Autofix opens a PR, so its Dispatch shows once GitHub is connected (ADR 0069). Hidden only
   // when the preflight says so: a slow or failed preflight never hides it for good.
   const githubConnected = preflight.checks.find((c) => c.key === 'github')?.ready !== false
 
   const recommendation = useMemo(() => {
-    const rec = deriveRecommendation(report, dispatchState, commentCount, requestDispatch, nowMs, dispatchBlockState, hasCodeLocation, (patch) => void onTriage(patch))
+    const rec = deriveRecommendation(report, dispatchState, commentCount, requestDispatch, nowMs, dispatchBlockState, hasCodeLocation, (patch) => void onTriage(patch), offerFix)
     if (githubConnected) return rec
     // Before GitHub: drop the dispatch CTA and actions; the preflight card says how to get Autofix.
     const ctaIsDispatch = rec.cta?.onClick === requestDispatch
@@ -551,7 +554,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       setupSteps: ctaIsDispatch ? undefined : rec.setupSteps,
       actions: rec.actions?.filter((a) => a.onClick !== requestDispatch),
     }
-  }, [report, dispatchState, commentCount, requestDispatch, nowMs, dispatchBlockState, hasCodeLocation, onTriage, githubConnected])
+  }, [report, dispatchState, commentCount, requestDispatch, nowMs, dispatchBlockState, hasCodeLocation, onTriage, githubConnected, offerFix])
 
   // "Why Mushi Mushi thinks this": the fold's summary carries the verdict; the graph mounts when opened.
   const diagnosisGraph = useMemo(() => buildDiagnosisGraph(report), [report])
@@ -728,6 +731,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         isDispatchBusy={isDispatchBusy}
         repoChoice={repoChoice}
         hasCodeLocation={hasCodeLocation}
+        offerFix={offerFix}
         showDispatch={githubConnected}
       />
       {confirmed.dialog}

@@ -26,6 +26,7 @@ import { closeReasonSentryNotice, closeReasonsFor } from '../../lib/closeReasons
 import { humanizeFixError } from '../../lib/humanizeFixError'
 import { trackAdHoc } from '../../lib/track'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
+import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
 import type { DispatchGate } from './useConfirmedDispatch'
 import { DispatchSetupLine } from './DispatchSetupLine'
 
@@ -67,6 +68,10 @@ interface ReportTriageBarProps {
   /** reportHasCodeLocation(report). When false, "Not a code bug" leads and
    *  Dispatch becomes the secondary "Dispatch anyway" (BL-061). */
   hasCodeLocation?: boolean
+  /** offersFix(reportPageFixOffer(report)). When false (no person behind it
+   *  and under 80% sure), Dispatch is "Dispatch anyway" and the bar says why
+   *  (review B1, lib/fixOffer.ts). */
+  offerFix?: boolean
   /** False until GitHub is connected: Autofix cannot open a PR, so Dispatch
    *  is left out (ADR 0069). A dispatch already under way still shows. */
   showDispatch?: boolean
@@ -90,6 +95,7 @@ export function ReportTriageBar({
   isDispatchBusy,
   repoChoice,
   hasCodeLocation = true,
+  offerFix = true,
   showDispatch = true,
 }: ReportTriageBarProps) {
   const inRouter = useInRouterContext()
@@ -125,7 +131,7 @@ export function ReportTriageBar({
   const failure = dispatchState.status === 'failed' ? humanizeFixError(dispatchState.error) : null
   const retryHelps = !failure || failure.action?.target.kind === 'retry' || failure.known === false
   const dispatchLabel =
-    dispatchState.status === 'idle' ? (hasCodeLocation ? 'Dispatch fix' : 'Dispatch anyway') :
+    dispatchState.status === 'idle' ? (hasCodeLocation && offerFix ? 'Dispatch fix' : 'Dispatch anyway') :
     dispatchState.status === 'queueing' ? 'Dispatching…' :
     dispatchState.status === 'queued' ? 'Queued…' :
     dispatchState.status === 'running' ? 'Agent running…' :
@@ -402,9 +408,13 @@ export function ReportTriageBar({
         </div>
         )}
       </div>
-      {!hasCodeLocation && (
+      {!hasCodeLocation ? (
         <p className="basis-full text-right text-xs text-fg-muted">{NO_CODE_LOCATION_REASON}</p>
-      )}
+      ) : !offerFix ? (
+        <p className="basis-full text-right text-xs text-fg-muted" data-testid="triage-machine-guess">
+          {machineGuessReason(reportPageFixOffer(report).confidence)}
+        </p>
+      ) : null}
     </div>
   )
 }

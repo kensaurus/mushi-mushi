@@ -31,9 +31,9 @@ import { ReportSourceTag } from './ReportSourceTag'
 import { reportSourceKind, showsSeverity } from '../../lib/reportSourceKind'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import {
-  DISPATCH_ELIGIBLE_STATUSES,
   formatRelative,
   hasUnseenReporterReply,
+  rowOffersFix,
   severityStripeClass,
   type ReportRow,
 } from './types'
@@ -119,7 +119,8 @@ function ReportRowViewInner({
   // is never blank.
   const uniqueUsers = row.unique_users ?? 0
   const blastRadius = uniqueUsers > 0 ? uniqueUsers : dedupCount
-  const canDispatch = DISPATCH_ELIGIBLE_STATUSES.has(row.status)
+  // A machine guess opens with Triage →, not a red Fix (review B1).
+  const canDispatch = rowOffersFix(row)
   const closedAction = closedRowAction(row.status)
   const reporterReplied = hasUnseenReporterReply(row)
 

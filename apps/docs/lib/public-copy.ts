@@ -255,6 +255,6 @@ export const PRICING_TIERS: readonly PricingTierRow[] = [
     // here. SCIM is omitted: no provisioning endpoint exists yet.
     highlights: 'SAML SSO, SOC 2 evidence collection (not a certification), priority support',
     cloudNotes:
-      'SAML SSO, SOC 2 evidence collection, 365-day retention, help running it on your own servers',
+      'SAML SSO, SOC 2 evidence collection, 365-day retention, managed in your own cloud account',
   },
 ] as const

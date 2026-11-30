@@ -137,7 +137,8 @@ try {
   const gi = readFileSync(join(tmp, '.gitignore'), 'utf8')
   if (existsSync(mcpPath)) {
     const mcp = readFileSync(mcpPath, 'utf8')
-    record('CLI connect mcp package name', /@mushi-mushi\/mcp@\d+\.\d+\.\d+/.test(mcp))
+    // A caret minor range since 2026-11-30 (scripts/sync-mcp-pin.mjs); an older CLI writes an exact version.
+    record('CLI connect mcp package name', /@mushi-mushi\/mcp@(?:\^\d+\.\d+|\d+\.\d+\.\d+)/.test(mcp))
     record('CLI connect mcp pin (no @latest)', !mcp.includes('@mushi-mushi/mcp@latest'))
     // connect writes a ${env:MUSHI_API_KEY} placeholder, never the key, so the
     // file is safe to commit and connect no longer gitignores it.

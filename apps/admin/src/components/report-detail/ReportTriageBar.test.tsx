@@ -74,6 +74,7 @@ function Harness(props: {
   report?: ReportDetail
   preflight?: PreflightState
   hasCodeLocation?: boolean
+  offerFix?: boolean
   showDispatch?: boolean
   dispatchState?: DispatchState
 }) {
@@ -99,6 +100,7 @@ function Harness(props: {
       isDispatchBusy: false,
       repoChoice: props.repoChoice,
       hasCodeLocation: props.hasCodeLocation,
+      offerFix: props.offerFix,
       showDispatch: props.showDispatch,
     }),
     confirmed.dialog,
@@ -108,7 +110,7 @@ function Harness(props: {
 async function render(
   repoChoice: DispatchTargetRepo,
   onDispatch = vi.fn(),
-  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; showDispatch?: boolean; dispatchState?: DispatchState } = {},
+  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; offerFix?: boolean; showDispatch?: boolean; dispatchState?: DispatchState } = {},
 ): Promise<void> {
   await act(async () => {
     root.render(createElement(Harness, { repoChoice, onDispatch, ...extra }))
@@ -402,6 +404,19 @@ describe('ReportTriageBar with no code location', () => {
     expect(isPrimary(buttonByText('Not a code bug'))).toBe(false)
     expect(buttonByText('Dispatch anyway')).toBeUndefined()
     expect(container.textContent).not.toContain('no stack trace or file to change')
+  })
+})
+
+// Review B1 (2026-11-30): a machine guess under 80% does not offer "Dispatch fix".
+describe('ReportTriageBar on a machine guess', () => {
+  it('offers "Dispatch anyway" and says how sure Mushi Mushi is', async () => {
+    const report = { ...REPORT, source: 'sentry', confidence: 0.6 } as ReportDetail
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { report, hasCodeLocation: true, offerFix: false })
+    expect(buttonByText('Dispatch fix')).toBeUndefined()
+    expect(buttonByText('Dispatch anyway')).toBeDefined()
+    expect(container.querySelector('[data-testid="triage-machine-guess"]')?.textContent).toBe(
+      'No person reported this, and Mushi Mushi is only 60% sure. Read the evidence before you send a fix.',
+    )
   })
 })
 

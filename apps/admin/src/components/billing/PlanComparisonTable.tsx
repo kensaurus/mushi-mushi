@@ -114,8 +114,10 @@ const GROUPS: FeatureGroup[] = [
       },
       {
         key: 'self_hosted',
-        label: 'Self-hosted option',
-        hint: 'Run Mushi Mushi in your own Supabase + AWS account.',
+        // Self-hosting is free on every plan (README, ADR 0063); what Enterprise
+        // sells is Mushi Mushi running it for you in your cloud.
+        label: 'Managed in your cloud account',
+        hint: 'We run and support Mushi Mushi inside your own cloud account. Self-hosting it yourself is free on any plan.',
         render: p => Boolean(p.feature_flags?.self_hosted),
       },
     ],

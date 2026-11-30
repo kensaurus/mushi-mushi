@@ -8,6 +8,7 @@
 export type SpendLimitField =
   | 'autofix_max_spend_usd'
   | 'autofix_max_dispatches_per_day'
+  | 'autofix_max_open_prs'
   | 'autofix_approval_cost_threshold_usd'
   | 'monthly_llm_budget_usd'
 
@@ -42,6 +43,13 @@ export const SPEND_LIMITS: readonly SpendLimitMeta[] = [
     label: 'Automatic fixes per day',
     help:
       'How many fixes Mushi Mushi may start on its own each day (UTC). Fixes you start yourself do not count. Leave empty for no limit.',
+    unit: 'count',
+    placeholder: 'No limit',
+  },
+  {
+    field: 'autofix_max_open_prs',
+    label: 'Fixes waiting for review',
+    help: 'Automatic fixes pause while this many Mushi PRs are open. Empty: no limit.',
     unit: 'count',
     placeholder: 'No limit',
   },
