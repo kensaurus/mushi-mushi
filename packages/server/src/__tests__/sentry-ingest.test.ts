@@ -181,6 +181,32 @@ describe('ingestSentryError', () => {
     expect(state.inserted).toHaveLength(0)
   })
 
+  it('a rage-click guess a person dismissed stays dismissed when Sentry sees it again (ADR 0075 §7)', async () => {
+    state.links = [{ report_id: 'r-1' }]
+    state.reports = [{ id: 'r-1', status: 'dismissed', regression_count: 0, source: 'sentry', description: 'Rage click: 3x on button[Play] at /practice' }]
+    const result = await mod.ingestSentryError(makeDbStub(state), {
+      projectId: 'proj-1',
+      event: EVENT,
+      issue: null,
+      triggerClassification: (rid) => classified.push(rid),
+    })
+    expect(result).toEqual({ outcome: 'deduped', reportId: 'r-1' })
+    expect(state.updated.find((u) => u.table === 'reports')).toBeUndefined()
+    expect(state.inserted).toHaveLength(0)
+  })
+
+  it('a dismissed thrown error still reopens when Sentry sees it again', async () => {
+    state.links = [{ report_id: 'r-1' }]
+    state.reports = [{ id: 'r-1', status: 'dismissed', regression_count: 0, source: 'sentry', description: 'TypeError: x is undefined' }]
+    const result = await mod.ingestSentryError(makeDbStub(state), {
+      projectId: 'proj-1',
+      event: EVENT,
+      issue: null,
+      triggerClassification: (rid) => classified.push(rid),
+    })
+    expect(result.outcome).toBe('reopened')
+  })
+
   it('drops its own report when a concurrent delivery linked the issue first', async () => {
     state.raceWinner = { report_id: 'r-win' }
     state.reports = [{ id: 'r-win', status: 'new', regression_count: 0 }]

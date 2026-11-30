@@ -108,7 +108,7 @@ class FakeApp {
 }
 
 function seed(): Record<string, Array<Record<string, unknown>>> {
-  const report = (i: number, over: Record<string, unknown>) => ({ id: `r${i}`, project_id: P, status: 'classified', severity: 'medium', created_at: ago(30), environment: { url: 'https://glot.it/lessons/1' }, ...over })
+  const report = (i: number, over: Record<string, unknown>) => ({ id: `r${i}`, project_id: P, status: 'classified', severity: 'medium', created_at: ago(30), environment: { url: 'https://glot.it/lessons/1' }, lane: 'bug', ...over })
   return {
     projects: [{ id: P, name: 'glot.it', slug: 'glot-it', created_at: '2026-01-01T00:00:00Z', organization_id: null, owner_id: 'u1', icon_url: null, icon_source: 'app_store' }],
     project_api_keys: [
@@ -132,6 +132,8 @@ function seed(): Record<string, Array<Record<string, unknown>>> {
       report(5, { severity: 'low', status: 'fixed', created_at: '2026-10-26T23:00:00Z' }),
       // The "Send a test report" sample: not a bug of this app, never counted or mapped.
       report(6, { severity: 'high', created_at: ago(1), environment: { url: '/login' }, custom_metadata: { source: 'admin_test_report' } }),
+      // A code-audit guess (ADR 0075 §7): it is on the Signals tab, never in Home's bug counts.
+      report(7, { severity: 'critical', created_at: ago(1), source: 'code_audit', lane: 'signal' }),
     ],
     fix_attempts: [{ id: 'f1', project_id: P, merged_at: ago(1), created_at: ago(20), pr_url: 'https://github.com/kensaurus/glot.it/pull/1' }],
     deploy_observations: [{ id: 'd1', project_id: P, observed_at: ago(3), observed_version: 'v1.103.0', ok: true }],

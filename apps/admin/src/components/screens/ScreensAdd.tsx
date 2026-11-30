@@ -8,7 +8,7 @@
 
 import { useRef, useState, type DragEvent } from 'react'
 import { Btn } from '../ui'
-import { prepareScreens, SCREENS_MAX_PER_UPLOAD, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
+import { forgetAttempt, prepareScreens, rememberAttempt, SCREENS_MAX_PER_UPLOAD, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
 
 /** The most one review may cost: each screen reserves at most this, plus one grouping call. */
 const PER_SCREEN_USD = 0.05
@@ -29,13 +29,40 @@ const STEP_LABEL: Record<UploadProgress['step'], string> = {
   done: 'Done',
 }
 
-export function ScreensAdd({ projectId, appName, onDone }: { projectId: string; appName: string; onDone: (runId: string) => void }) {
-  const [prepared, setPrepared] = useState<PreparedScreens | null>(null)
+/** What the last check said about its build, to prefill the fields. */
+export interface LastBuild {
+  appVersion?: string | null
+  platform?: string | null
+  device?: string | null
+}
+
+export function ScreensAdd({
+  projectId,
+  appName,
+  onDone,
+  onFailed,
+  initial,
+  last,
+}: {
+  projectId: string
+  appName: string
+  onDone: (runId: string) => void
+  /** The upload was refused or broke: the page reloads its checks so the failed one shows with its reason. */
+  onFailed?: () => void
+  /** "Try again": the same files, still in this tab's memory. */
+  initial?: PreparedScreens | null
+  last?: LastBuild | null
+}) {
+  const [prepared, setPrepared] = useState<PreparedScreens | null>(initial ?? null)
   const [reading, setReading] = useState(false)
   const [progress, setProgress] = useState<UploadProgress | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [device, setDevice] = useState('')
-  const [platform, setPlatform] = useState<(typeof PLATFORMS)[number]['id']>('android')
+  const [device, setDevice] = useState(last?.device ?? '')
+  const [platform, setPlatform] = useState<(typeof PLATFORMS)[number]['id']>(PLATFORMS.find((o) => o.id === last?.platform)?.id ?? 'android')
+  // The version: what the capture says (build.json), else the last check's, for the person to confirm.
+  const [appVersion, setAppVersion] = useState(initial?.build.appVersion ?? last?.appVersion ?? '')
+  const [buildNumber, setBuildNumber] = useState(initial?.build.buildNumber ?? '')
+  const [otaId, setOtaId] = useState(initial?.build.otaId ?? '')
   const [over, setOver] = useState(false)
   const folderInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -46,6 +73,10 @@ export function ScreensAdd({ projectId, appName, onDone }: { projectId: string; 
     try {
       const p = await prepareScreens(files)
       setPrepared(p)
+      if (p.build.appVersion) setAppVersion(p.build.appVersion)
+      if (p.build.buildNumber) setBuildNumber(p.build.buildNumber)
+      if (p.build.otaId) setOtaId(p.build.otaId)
+      if (p.build.deviceModel && !device.trim()) setDevice(p.build.deviceModel)
       if (!p.screens.length) setError('No PNG screenshots in what you added. Add a folder of .png files (or a capture folder with pages/<screen>/settled.png).')
     } finally {
       setReading(false)
@@ -80,18 +111,27 @@ export function ScreensAdd({ projectId, appName, onDone }: { projectId: string; 
     if (!prepared?.screens.length) return
     setError(null)
     const screens = prepared.screens.slice(0, SCREENS_MAX_PER_UPLOAD)
+    rememberAttempt(projectId, prepared)
+    const build = {
+      ...prepared.build,
+      appVersion: appVersion.trim() || undefined,
+      buildNumber: buildNumber.trim() || undefined,
+      otaId: otaId.trim() || undefined,
+    }
     try {
       const r = await uploadScreens(
         projectId,
         screens,
-        { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)) },
+        { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)), build },
         setProgress,
       )
       if (r.errors.length) setError(`${r.reviewed} of ${screens.length} reviewed. ${r.errors.slice(0, 2).join(' · ')}`)
+      else forgetAttempt()
       onDone(r.runId)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setProgress(null)
+      onFailed?.()
     }
   }
 
@@ -144,10 +184,27 @@ export function ScreensAdd({ projectId, appName, onDone }: { projectId: string; 
               </select>
             </label>
             <label className="flex flex-col gap-1 text-xs text-fg-secondary">
-              Device (optional)
-              <input value={device} onChange={(e) => setDevice(e.target.value)} placeholder="Pixel 8, Android emulator…" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
+              App version
+              <input value={appVersion} onChange={(e) => setAppVersion(e.target.value)} maxLength={40} placeholder="1.4.0" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
             </label>
           </div>
+          <details className="text-xs text-fg-secondary">
+            <summary className="cursor-pointer">More details (build, update, device)</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              <label className="flex flex-col gap-1">
+                Build number
+                <input value={buildNumber} onChange={(e) => setBuildNumber(e.target.value)} maxLength={40} placeholder="140" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
+              </label>
+              <label className="flex flex-col gap-1">
+                Over-the-air update
+                <input value={otaId} onChange={(e) => setOtaId(e.target.value)} maxLength={80} placeholder="ota.12" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
+              </label>
+              <label className="flex flex-col gap-1">
+                Device
+                <input value={device} onChange={(e) => setDevice(e.target.value)} maxLength={120} placeholder="Pixel 8, Android emulator" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
+              </label>
+            </div>
+          </details>
           {progress ? (
             <div role="status" className="flex flex-col gap-1">
               <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
@@ -160,7 +217,7 @@ export function ScreensAdd({ projectId, appName, onDone }: { projectId: string; 
             <Btn onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
               Review {count} {count === 1 ? 'screen' : 'screens'} with Claude
             </Btn>
-            <Btn variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setError(null) }} disabled={busy}>Start over</Btn>
+            <Btn variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setError(null); forgetAttempt() }} disabled={busy}>Start over</Btn>
             <span className="text-2xs text-fg-muted">Costs at most ${(count * PER_SCREEN_USD + GROUP_USD).toFixed(2)} from your AI budget.</span>
           </div>
         </div>

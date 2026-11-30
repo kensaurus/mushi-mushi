@@ -17,9 +17,19 @@ import { removePlatformKeys, type PlatformKeyStore } from '../../_shared/platfor
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
 import { vaultRoutingSecrets } from '../../_shared/routing-secrets.ts';
-import { orgFieldsOf, resolveEffectivePlatformSettings } from '../../_shared/integration-settings.ts';
+import {
+  orgFieldsOf,
+  resolveAndDereferencePlatformSettings,
+  resolveEffectivePlatformSettings,
+} from '../../_shared/integration-settings.ts';
 import { classifyPlatformConnection } from '../../_shared/setup-signals.ts';
-import { integrationSecretHint, isIntegrationSecretPlaceholder } from '../../_shared/settings-secrets.ts';
+import {
+  integrationSecretHint,
+  isIntegrationSecretPlaceholder,
+  storeSettingsSecret,
+} from '../../_shared/settings-secrets.ts';
+import { listOrgSentryApps, rotateSentryAppSecret, SentryApiError } from '../../_shared/sentry-api.ts';
+import { pickSentryAppForProject } from '../../_shared/sentry-webhook-app-match.ts';
 import { getMushiClaudeFixWorkflowYaml, MUSHI_CLAUDE_GITHUB_SECRETS } from '../../_shared/mushi-claude-workflow.ts';
 import { resolveCursorApiKey } from '../../_shared/agent-adapters.ts';
 import { CursorApiError, listCursorModelsV1 } from '../../_shared/cursor-cloud.ts';
@@ -761,6 +771,97 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
       vaultSecretsKept: removal.keptSecrets.length,
     });
     return c.json({ ok: true, data: { cleared: removal.cleared } });
+  });
+
+  // POST /v1/admin/integrations/platform/sentry/webhook-secret/setup — the
+  // Sentry card's "Fix it for me". Sentry is sending alerts, Mushi drops them
+  // for want of a secret, and the saved Sentry token can make one: find the
+  // org's internal integration whose webhook URL points at this project
+  // (sentry-webhook-app-match.ts), rotate its Client Secret, and store it the
+  // way PUT /platform/sentry does (Vault name + `vault://` ref). Owner/admin
+  // only, like every credential write. The secret never leaves the server:
+  // the answer is `{ ok: true }` or an error code.
+  app.post('/v1/admin/integrations/platform/sentry/webhook-secret/setup', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string;
+    const db = getServiceClient();
+    const resolvedProject = await resolveOwnedProject(c, db, userId);
+    if ('response' in resolvedProject) return resolvedProject.response;
+    const project = resolvedProject.project;
+    const forbidden = requireProjectAdmin(c, project);
+    if (forbidden) return forbidden;
+    const projectId = project.id as string;
+    const fail = (status: 400 | 404 | 409 | 500 | 502, code: string, message: string) =>
+      c.json({ ok: false, error: { code, message } }, status);
+
+    // The receiver (public.ts) reads this project's column only, never an org
+    // default, so "missing" means exactly this. A saved secret is never
+    // rotated: that would break a working integration.
+    const { data: row, error: rowErr } = await db
+      .from('project_settings')
+      .select('sentry_webhook_secret')
+      .eq('project_id', projectId)
+      .maybeSingle();
+    if (rowErr) return fail(500, 'DB_ERROR', "Could not read this project's Sentry settings. Try again.");
+    if ((row as { sentry_webhook_secret?: string | null } | null)?.sentry_webhook_secret) {
+      return fail(409, 'SECRET_ALREADY_SET', 'This project already has a webhook secret.');
+    }
+
+    const { settings } = await resolveAndDereferencePlatformSettings(db, projectId, ['sentry_auth_token_ref']);
+    const orgSlug = settings.sentry_org_slug ?? null;
+    const token = settings.sentry_auth_token_ref ?? null;
+    if (!orgSlug || !token) {
+      return fail(400, 'SENTRY_NOT_CONFIGURED', 'Save the Sentry organization and token first.');
+    }
+
+    const sentryFailure = (err: unknown, step: 'list' | 'rotate') => {
+      const status = err instanceof SentryApiError ? err.status : 0;
+      log.warn('Sentry webhook secret setup failed', { scope: 'integrations', projectId, step, status });
+      return status === 401 || status === 403
+        ? fail(502, 'SENTRY_TOKEN_REFUSED', 'Sentry did not let the saved token make a new secret.')
+        : fail(502, 'SENTRY_UPSTREAM', 'Could not reach Sentry. Try again in a moment.');
+    };
+
+    let apps: Awaited<ReturnType<typeof listOrgSentryApps>>;
+    try {
+      apps = await listOrgSentryApps(token, orgSlug);
+    } catch (err) {
+      return sentryFailure(err, 'list');
+    }
+    const match = pickSentryAppForProject(apps, projectId);
+    if (!match.ok) {
+      return match.code === 'NO_MATCH'
+        ? fail(404, 'SENTRY_INTEGRATION_NOT_FOUND', 'No Sentry internal integration sends alerts to this project.')
+        : fail(409, 'SENTRY_INTEGRATION_AMBIGUOUS', 'More than one Sentry integration sends alerts to this project.');
+    }
+
+    let secret: string;
+    try {
+      secret = await rotateSentryAppSecret(token, match.slug);
+    } catch (err) {
+      return sentryFailure(err, 'rotate');
+    }
+
+    // Past this point Sentry signs with the new secret. If storing it fails
+    // the alerts stay dropped, as they already were, and a retry rotates again.
+    let ref: string;
+    try {
+      ref = await storeSettingsSecret(db, projectId, 'sentry', 'sentry_webhook_secret', secret);
+    } catch {
+      log.error('vault_store_secret failed for the rotated Sentry webhook secret', { scope: 'integrations', projectId });
+      return fail(500, 'VAULT_WRITE_FAILED', 'Could not store the new secret securely. Try again in a moment.');
+    }
+    const { error: upsertErr } = await db
+      .from('project_settings')
+      .upsert({ project_id: projectId, sentry_webhook_secret: ref }, { onConflict: 'project_id' });
+    if (upsertErr) return fail(500, 'DB_ERROR', 'Could not save the new secret. Try again in a moment.');
+
+    await logAudit(db, projectId, userId, 'settings.updated', 'integration_platform', undefined, {
+      kind: 'sentry',
+      field: 'sentry_webhook_secret',
+      via: 'rotate_secret',
+      sentryApp: match.slug,
+    });
+    return c.json({ ok: true });
   });
 
   // ----- Org-level integration defaults (org owner / admin only) -----------

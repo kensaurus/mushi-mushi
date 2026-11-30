@@ -16,6 +16,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { createHealthGate } from '../../supabase/functions/_shared/health-gate.ts'
 import { fromSetupGap } from '../../supabase/functions/_shared/health-checks.ts'
+import { reportLane } from '../../supabase/functions/_shared/report-signal.ts'
 import { autofixKeyGap, followupKeyGap } from '../../supabase/functions/_shared/setup-gaps.ts'
 import {
   cachedYieldSamples,
@@ -318,9 +319,20 @@ describe('projectCapacity', () => {
   })
 })
 
+/**
+ * `reports.lane` is a stored generated column (migration 20261130200000), so
+ * every real row has it; the fake db does not compute it. Fill it the way the
+ * column does (reportLane mirrors the expression), keeping an explicit value.
+ */
+function withLane(tables: Record<string, unknown[]>): Record<string, unknown[]> {
+  const reports = tables.reports as Array<Record<string, unknown>> | undefined
+  if (!reports) return tables
+  return { ...tables, reports: reports.map((r) => ({ lane: reportLane(r as never), ...r })) }
+}
+
 function seed(extra: Record<string, unknown[]> = {}, opts: NonNullable<Parameters<typeof makeFakeDb>[1]> = {}) {
   return makeFakeDb(
-    {
+    withLane({
       projects: [
         { id: P1, organization_id: ORG },
         { id: P2, organization_id: ORG },
@@ -344,7 +356,7 @@ function seed(extra: Record<string, unknown[]> = {}, opts: NonNullable<Parameter
       fix_dispatch_jobs: [{ id: 'old', project_id: P1, report_id: 'r4', status: 'failed', created_at: '2026-10-17T00:00:00Z', dispatch_metadata: {} }],
       fix_attempts: [],
       ...extra,
-    },
+    }) as never,
     { autoId: true, ...opts },
   )
 }
@@ -414,6 +426,29 @@ describe('runSpendDownForKey', () => {
       },
     })
     expect(summary).toMatchObject({ state: 'active', dispatched: 2, remainingToday: 8 })
+  })
+
+  // ADR 0075 §7: dispatch refuses an unpromoted Signal (SIGNAL_NOT_PROMOTED),
+  // so spend-down must not spend a slot on one.
+  it('never dispatches a Signal, only a Signal a person promoted to a bug', async () => {
+    const row = { project_id: P1, status: 'classified', severity: 'critical', judge_score: 0.9, report_group_id: null, source: 'code_audit', confidence: 0.95 }
+    const db = seed({
+      reports: [
+        { ...row, id: 'signal', component: 's.ts', created_at: '2026-10-19T00:00:00Z' },
+        { ...row, id: 'promoted', component: 'p.ts', created_at: '2026-10-18T00:00:00Z', signal_promoted_at: '2026-10-18T01:00:00Z' },
+      ],
+      fix_dispatch_jobs: [],
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (input) => {
+        calls.push(input as never)
+        return { ok: true }
+      },
+    })
+    expect(calls.map((c) => c.reportId)).toEqual(['promoted'])
   })
 
   it('dispatches a stacked or Sentry report ahead of an otherwise equal newer one', async () => {

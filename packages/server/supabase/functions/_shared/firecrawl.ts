@@ -48,6 +48,8 @@ export interface FirecrawlScrapeResult {
   metadata?: Record<string, unknown>;
   /** Every link on the page (absolute URLs), only when asked for with `links: true`. */
   links?: string[];
+  /** A screenshot's address (expires in 24 hours: copy it at once), only when asked for with `screenshot`. */
+  screenshot?: string;
 }
 
 export interface ResolvedFirecrawl {
@@ -356,11 +358,28 @@ export function firecrawlScrapeOwnSite(
   return scrapeAllowed(db, projectId, url, { bypassCache: true, fresh: true, monitorKind: 'qa', links: opts.links }, [siteHost(siteUrl)]);
 }
 
+/**
+ * Screens' "Check my site": one page of the project's own app with a
+ * screenshot at the given viewport (`mobile` for the phone size), live, with
+ * Mushi's monitor marker like every scrape of the customer's app. Only the
+ * site's own host passes past the allow-list. The screenshot address expires
+ * in 24 hours: the caller copies the picture at once.
+ */
+export function firecrawlScreenshotOwnSite(
+  db: SupabaseClient,
+  projectId: string,
+  url: string,
+  siteUrl: string,
+  shot: { width: number; height: number; mobile?: boolean },
+): Promise<FirecrawlScrapeResult> {
+  return scrapeAllowed(db, projectId, url, { bypassCache: true, fresh: true, monitorKind: 'qa', screenshot: { width: shot.width, height: shot.height }, mobile: shot.mobile }, [siteHost(siteUrl)]);
+}
+
 async function scrapeAllowed(
   db: SupabaseClient,
   projectId: string,
   url: string,
-  opts: FirecrawlScrapeOptions & { fresh?: boolean; monitorKind?: MonitorJobKind },
+  opts: FirecrawlScrapeOptions & { fresh?: boolean; monitorKind?: MonitorJobKind; screenshot?: { width: number; height: number }; mobile?: boolean },
   trustedHosts: readonly string[],
 ): Promise<FirecrawlScrapeResult> {
   const resolved = await resolveFirecrawl(db, projectId);
@@ -387,9 +406,15 @@ async function scrapeAllowed(
     // footer included), so the markdown is the whole page too.
     const body: Record<string, unknown> = {
       url,
-      formats: opts.links ? ['markdown', 'links'] : ['markdown'],
-      onlyMainContent: !opts.links,
-      ...(opts.fresh ? { maxAge: 0, timeout: 15_000 } : {}),
+      formats: [
+        'markdown',
+        ...(opts.links ? ['links'] : []),
+        // v2: one screenshot a request, of the viewport (not the full page: a screen as a visitor first sees it).
+        ...(opts.screenshot ? [{ type: 'screenshot', fullPage: false, viewport: { width: opts.screenshot.width, height: opts.screenshot.height } }] : []),
+      ],
+      onlyMainContent: !opts.links && !opts.screenshot,
+      ...(opts.mobile ? { mobile: true } : {}),
+      ...(opts.fresh ? { maxAge: 0, timeout: opts.screenshot ? 30_000 : 15_000 } : {}),
     };
     const res = await fetch(`${FIRECRAWL_BASE}/v2/scrape`, {
       method: 'POST',
@@ -400,7 +425,7 @@ async function scrapeAllowed(
       // A third-party page (changelog, research) goes out as it is; a page of
       // the customer's app is marked as Mushi's traffic.
       body: JSON.stringify(opts.monitorKind ? monitorScrapeBody(opts.monitorKind, body) : body),
-      signal: AbortSignal.timeout(opts.fresh ? 20_000 : 30_000),
+      signal: AbortSignal.timeout(opts.screenshot ? 40_000 : opts.fresh ? 20_000 : 30_000),
     });
 
     if (!res.ok) {
@@ -413,7 +438,7 @@ async function scrapeAllowed(
     }
 
     const json = (await res.json()) as {
-      data?: { markdown?: string; html?: string; metadata?: Record<string, unknown>; links?: unknown };
+      data?: { markdown?: string; html?: string; metadata?: Record<string, unknown>; links?: unknown; screenshot?: unknown };
     };
     const result: FirecrawlScrapeResult = {
       url,
@@ -424,6 +449,7 @@ async function scrapeAllowed(
       ...(opts.links
         ? { links: Array.isArray(json.data?.links) ? json.data.links.filter((l): l is string => typeof l === 'string') : [] }
         : {}),
+      ...(opts.screenshot && typeof json.data?.screenshot === 'string' ? { screenshot: json.data.screenshot } : {}),
     };
 
     span.end({ statusCode: res.status });
@@ -437,9 +463,12 @@ async function scrapeAllowed(
       });
     }
 
-    void writeCache(db, projectId, 'scrape', url, result).catch(() => {
-      /* best-effort */
-    });
+    // A screenshot address expires within a day: never cached.
+    if (!opts.screenshot) {
+      void writeCache(db, projectId, 'scrape', url, result).catch(() => {
+        /* best-effort */
+      });
+    }
     return result;
   } catch (err) {
     if (!(err instanceof Error) || !err.message.startsWith('FIRECRAWL_')) {

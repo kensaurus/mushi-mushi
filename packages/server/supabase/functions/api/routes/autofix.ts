@@ -6,9 +6,11 @@
  *
  * Autofix and codebase indexing are the two flags that gate
  * /v1/admin/fixes/dispatch; CodebaseIndexCard (IntegrationsPage) shows both.
- * GET returns the flag and `can_toggle`, so members see the switch disabled
- * with a reason. POST takes `{ enabled: boolean }` (decideAutofixToggle) and
- * is audited. A project-bound key reaches only its own project; any key acts
+ * GET returns the flag, the autonomy dial (`autofix_mode`, ADR 0075 §5) and
+ * `can_toggle`, so members see the control disabled with a reason. POST takes
+ * `{ mode }` or the old `{ enabled: boolean }` (decideAutofixToggle, mapped
+ * with modeForLegacyToggle), writes autofix_mode and autofix_enabled together,
+ * and is audited. A project-bound key reaches only its own project; any key acts
  * with its owner's real role.
  *
  * Deps are injected so autofix-toggle-contract.test.ts drives these handlers.
@@ -18,12 +20,32 @@ import type { Hono, MiddlewareHandler } from 'npm:hono@4'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { canToggleAutofix, decideAutofixToggle } from '../../_shared/autofix-toggle.ts'
+import { autofixModeColumns, effectiveAutofixMode, modeForLegacyToggle, type AutofixMode } from '../../_shared/autofix-mode.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type DbError = { code?: string; message: string } | null
+/** Before migration 20261130181500 there is no autofix_mode column. */
+function missingModeColumn(err: DbError): boolean {
+  return !!err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_mode/.test(err.message))
+}
+
+/** The project's settings row for the dial, falling back to autofix_enabled alone. */
+async function readAutofixRow(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+): Promise<{ row: { autofix_mode?: unknown; autofix_enabled?: unknown } | null; hasModeColumn: boolean; error: DbError }> {
+  const first = await db.from('project_settings').select('autofix_mode, autofix_enabled').eq('project_id', projectId).maybeSingle()
+  if (!missingModeColumn(first.error as DbError)) {
+    return { row: (first.data as { autofix_mode?: unknown; autofix_enabled?: unknown } | null) ?? null, hasModeColumn: true, error: first.error as DbError }
+  }
+  const legacy = await db.from('project_settings').select('autofix_enabled').eq('project_id', projectId).maybeSingle()
+  return { row: (legacy.data as { autofix_enabled?: unknown } | null) ?? null, hasModeColumn: false, error: legacy.error as DbError }
+}
 
 export interface AutofixRouteDeps {
   getServiceClient: typeof getServiceClient
@@ -57,17 +79,14 @@ export function registerAutofixRoutes(
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404)
     }
 
-    const { data, error } = await db
-      .from('project_settings')
-      .select('autofix_enabled')
-      .eq('project_id', projectId)
-      .maybeSingle()
+    const { row, error } = await readAutofixRow(db, projectId)
     if (error) return dbError(c, error)
 
     return c.json({
       ok: true,
       data: {
-        autofix_enabled: Boolean((data as { autofix_enabled?: boolean } | null)?.autofix_enabled),
+        autofix_enabled: Boolean(row?.autofix_enabled),
+        autofix_mode: effectiveAutofixMode(row),
         can_toggle: canToggleAutofix(access.role),
       },
     })
@@ -92,11 +111,17 @@ export function registerAutofixRoutes(
     if (!decision.ok) {
       return c.json({ ok: false, error: { code: decision.code, message: decision.message } }, decision.status)
     }
-    const enabled = decision.enabled
+    const current = await readAutofixRow(db, projectId)
+    if (current.error) return dbError(c, current.error)
+    const mode: AutofixMode = 'mode' in decision ? decision.mode : modeForLegacyToggle(decision.enabled, effectiveAutofixMode(current.row))
+    const columns = autofixModeColumns(mode)
+    const enabled = columns.autofix_enabled
 
+    // Both columns in one statement, so autofix_enabled never disagrees with
+    // the dial. Before the migration only autofix_enabled exists.
     const { error } = await db
       .from('project_settings')
-      .upsert({ project_id: projectId, autofix_enabled: enabled }, { onConflict: 'project_id' })
+      .upsert(current.hasModeColumn ? { project_id: projectId, ...columns } : { project_id: projectId, autofix_enabled: enabled }, { onConflict: 'project_id' })
     if (error) return dbError(c, error)
 
     const via = c.get('authMethod') === 'apiKey' ? 'api_key' : 'console'
@@ -106,6 +131,7 @@ export function registerAutofixRoutes(
       .logAudit(db, projectId, userId, 'settings.updated', 'autofix', projectId, {
         action: 'autofix.toggle',
         enabled,
+        mode,
         via,
       })
       .catch((err: unknown) => {
@@ -119,6 +145,6 @@ export function registerAutofixRoutes(
         })
       })
 
-    return c.json({ ok: true, data: { autofix_enabled: enabled } })
+    return c.json({ ok: true, data: { autofix_enabled: enabled, autofix_mode: mode } })
   })
 }

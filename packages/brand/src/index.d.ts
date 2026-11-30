@@ -29,22 +29,32 @@ export declare const MUSHI_TAGLINE_LEGACY: {
 }
 
 export declare const MUSHI_TAGLINE_V2: {
-  /** Full north-star sentence (docs/VISION.md §1.3). */
+  /** The one sentence (ADR 0075 §1). */
+  readonly sentence: string
+  /** The short form, no period: npm descriptions, titles, server.json. */
+  readonly short: string
+  /** North star: the one sentence (docs/VISION.md §1.3). */
   readonly northStar: string
-  /** Compressed north-star for fixed-width fields (GitHub/npm description, og). */
+  /** Fixed-width fields (GitHub/root package.json description, og): the one sentence. */
   readonly oneLiner: string
-  /** Three-pillar promise (ADR 0058) shared by `oneLiner` and the npm package descriptions. */
+  /** What happens when someone taps it, no trailing period. */
   readonly promise: string
   readonly hero: string
   /** The offer line that continues the hero. Never a price. */
   readonly heroOffer: string
   readonly subHero: string
   readonly category: string
-  /** `category: promise.` — npm descriptions, docs JSON-LD, default meta description. */
+  /** Docs JSON-LD, default meta description, llms-full summary: the one sentence. */
   readonly pitch: string
   readonly micro: string
   readonly mark: string
 }
+
+/** The one sentence (ADR 0075 §1). Same as MUSHI_TAGLINE_V2.sentence. */
+export declare const MUSHI_SENTENCE: string
+
+/** The short form, no period. Same as MUSHI_TAGLINE_V2.short. */
+export declare const MUSHI_TAGLINE_SHORT: string
 
 export declare const MUSHI_TAGLINE: {
   readonly northStar: string

@@ -17,7 +17,7 @@ Add under the relevant category (Developer Tools / Monitoring). Ready-to-paste
 entry (alphabetical insertion — match surrounding format):
 
 ```md
-- [Mushi Mushi](https://github.com/kensaurus/mushi-mushi) 🏎️ ☁️ - One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code. Plain-English diagnosis and a fix prompt in Cursor or Claude Code.
+- [Mushi Mushi](https://github.com/kensaurus/mushi-mushi) 🏎️ ☁️ - The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 ```
 
 (Legend: 🏎️ = TypeScript/Node, ☁️ = cloud/remote available. Confirm the repo's

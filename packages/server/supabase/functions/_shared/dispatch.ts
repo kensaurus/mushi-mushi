@@ -21,6 +21,7 @@ import { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
 import { notifyTeamFixEvent } from './team-notify.ts'
 import { featureRequestDispatchBlock } from './report-category.ts'
+import { signalDispatchBlock } from './report-signal.ts'
 import { fixDispatchResolvedBlock } from './fix-report-truth.ts'
 import type { DispatchTrigger } from './autofix-budget.ts'
 import { reportHasActiveWorkClaim } from './work-claims.ts'
@@ -39,6 +40,7 @@ export interface DispatchResult {
     | 'FEATURE_REQUEST'
     | 'ALREADY_FIXED'
     | 'REPORT_DISMISSED'
+    | 'SIGNAL_NOT_PROMOTED'
   message?: string
 }
 
@@ -114,7 +116,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
     return {
       ok: false,
       code: 'AUTOFIX_DISABLED',
-      message: 'Enable Autofix in project settings first',
+      message: 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.',
     }
   }
 
@@ -122,10 +124,15 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   // re-categorizes it (Slack card, Linear agent, modernizer all land here).
   const { data: report } = await db
     .from('reports')
-    .select('status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis')
+    .select('status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
     .eq('id', input.reportId)
     .eq('project_id', input.projectId)
     .maybeSingle()
+  // A machine guess is never sent to a coding agent until a person promotes it (ADR 0075 §7).
+  const signalBlock = report ? signalDispatchBlock(report as { lane?: string | null }) : null
+  if (signalBlock) {
+    return { ok: false, code: 'SIGNAL_NOT_PROMOTED', message: signalBlock }
+  }
   const featureBlock = report ? featureRequestDispatchBlock(report) : null
   if (featureBlock) {
     return { ok: false, code: 'FEATURE_REQUEST', message: featureBlock }

@@ -2,7 +2,7 @@
   "name": "@mushi-mushi/vue",
   "version": "1.0.5",
   "license": "MIT",
-  "description": "Vue 3 SDK for Mushi Mushi — plugin, composables, error handler integration",
+  "description": "The bug button for apps built with AI. Vue 3 SDK for Mushi Mushi — plugin, composables, error handler integration",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

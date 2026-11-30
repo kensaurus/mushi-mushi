@@ -10,8 +10,10 @@
  */
 
 import { z } from 'npm:zod@3'
-import { causeReportBody, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
+import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
+import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
+import { findDuplicates, summarizeRun } from './ux-scorecard-stats.ts'
 
 export const UX_SCORECARD_RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 export const UX_SCORECARD_REPORTER = 'ux-scorecard'
@@ -85,6 +87,8 @@ const Score = z.object({
   issues: z.array(Issue).max(5),
   claims: z.array(z.object({ subject: z.string().max(200), value: z.string().max(300) })).max(12),
   promptVersion: z.string().max(80),
+  /** The model that scored the page (kept through the run's final sync). */
+  model: z.string().max(120).optional(),
 })
 
 const CausePage = z.object({ key: z.string().max(500), label: z.string().max(300), issueTitle: z.string().max(200), evidence: z.string().max(500) })
@@ -129,9 +133,16 @@ export const UxScorecardSnapshot = z.object({
   finished_at: z.string().datetime({ offset: true }).nullable().optional(),
   error: z.string().max(1000).nullable().optional(),
   pages: z.array(UxScorecardPage).max(UX_SCORECARD_MAX_PAGES),
+  /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
+  ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */
-  causes: z.array(z.unknown()).max(5000).optional().transform((c) => (c === undefined ? undefined : parseCauses(c))),
-})
+  causes: z.array(z.unknown()).max(5000).optional(),
+}).transform(({ causes, ...rest }) => ({
+  ...rest,
+  causes: causes === undefined ? undefined : parseCauses(causes),
+  /** How many causes were sent, before the stored list was cut to its top ones. */
+  causesSent: causes?.length ?? 0,
+}))
 export type UxScorecardSnapshot = z.infer<typeof UxScorecardSnapshot>
 
 export const UxScorecardFacts = Facts
@@ -162,10 +173,19 @@ export function keepThumbs(rows: ReadonlyArray<Record<string, unknown>>, have: R
   return rows.map((r) => (r.thumbs == null && by.has(String(r.surface_key)) ? { ...r, thumbs: by.get(String(r.surface_key)) } : r))
 }
 
-/** Pure: the ux_runs row of a scorecard run. */
-export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string; localRunId: string; userId: string; now: Date }): Record<string, unknown> {
+/**
+ * Pure: the ux_runs row of a scorecard run. `counts.causes` is the true number
+ * of causes the run found: the most of what this sync sent and what the
+ * group route counted (`causesFound`, kept in `counts.causes_found`), while
+ * the stored list keeps only the top ones. `counts.typical` is the median
+ * page score with duplicate screens set aside.
+ */
+export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string; localRunId: string; userId: string; now: Date; causesFound?: number | null }): Record<string, unknown> {
   const scored = s.pages.filter((p) => p.score)
   const mean = scored.length ? scored.reduce((n, p) => n + (p.score?.overall ?? 0), 0) / scored.length : null
+  const sameAs = findDuplicates(scored.map((p) => ({ key: scorecardPageKey(p.facts.key), facts: p.facts })))
+  const summary = summarizeRun(scored.map((p) => ({ key: scorecardPageKey(p.facts.key), overall: p.score!.overall, issues: p.score!.issues })), [], sameAs)
+  const found = Math.max(s.causesSent, s.causes?.length ?? 0, ctx.causesFound ?? 0)
   return {
     project_id: ctx.projectId,
     local_run_id: ctx.localRunId,
@@ -177,13 +197,35 @@ export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string
     status: s.status,
     ...(s.start_url !== undefined ? { start_url: s.start_url, detail: `viewport ${s.viewport}` } : {}),
     cli_version: s.cli_version ?? null,
-    counts: { pages: s.pages.length, scored: scored.length, failed: s.pages.filter((p) => p.error).length, mean: mean == null ? null : Math.round(mean * 10) / 10, causes: s.causes?.length ?? 0, prompt: UX_SCORECARD_PROMPT_VERSION },
+    counts: {
+      pages: s.pages.length,
+      scored: scored.length,
+      failed: s.pages.filter((p) => p.error).length,
+      mean: mean == null ? null : Math.round(mean * 10) / 10,
+      typical: summary.typical,
+      duplicates: summary.duplicates,
+      causes: found,
+      ...(ctx.causesFound != null ? { causes_found: ctx.causesFound } : {}),
+      prompt: UX_SCORECARD_PROMPT_VERSION,
+    },
     ...(s.causes ? { findings: s.causes } : {}),
     error: s.error ?? null,
+    ...provenanceColumns(s),
     started_at: s.started_at,
     finished_at: s.finished_at ?? null,
     updated_at: ctx.now.toISOString(),
   }
+}
+
+/**
+ * Pure: the check Screens opens by default: the newest run that saved
+ * screens. A refused or empty upload is never "the latest check" (live
+ * 2026-11-30: a failed run with 0 screens hid every earlier one). With no run
+ * that saved any, the newest run, so its error can be shown.
+ */
+export function defaultScorecardRun<T extends { id: string; status: string }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): T | null {
+  const withScreens = runs.find((r) => r.status !== 'failed' && (saved.get(r.id) ?? 0) > 0) ?? runs.find((r) => (saved.get(r.id) ?? 0) > 0)
+  return withScreens ?? runs[0] ?? null
 }
 
 /** Pure: the ux_surfaces row of one page. */
@@ -237,6 +279,44 @@ export function scorecardReportRow(
 /** Pure: reports.affected_screens for a cause (ADR 0065's shape, with the page score). */
 export function affectedScreens(c: UxCause, pageScores: Readonly<Record<string, number>>, at: string): Array<Record<string, unknown>> {
   return c.pages.slice(0, 50).map((p) => ({ screen: p.label, file: p.key, title: p.issueTitle, evidence: p.evidence.slice(0, 300), score: pageScores[p.key] ?? null, at }))
+}
+
+/** The web CLI's settle wait: before 2026-11-30 a page still changing at it was stored as null. */
+export const LEGACY_SETTLE_WAIT_MS = 15_000
+
+/**
+ * Pure: the settle time to read a stored page with. A web page scored under
+ * an older rubric stored null for "still changing at the 15 s wait"; read
+ * under today's rule, null would mean "not measured" and drop its speed cap,
+ * so it reads as the 15 s wait. A phone screen's null stays "not measured".
+ */
+export function settleForRescore(settleMs: number | null | undefined, ctx: { platform?: string | null; promptVersion?: string | null }): number | null {
+  if (typeof settleMs === 'number') return settleMs
+  const web = !ctx.platform || ctx.platform === 'web'
+  return web && ctx.promptVersion !== UX_SCORECARD_PROMPT_VERSION ? LEGACY_SETTLE_WAIT_MS : null
+}
+
+/**
+ * Pure: an earlier page's overall score under today's rules, from the slim
+ * history read (its per-dimension scores and the facts the caps and the
+ * counted dimensions need). Null when the row lacks them: the caller keeps
+ * the stored score.
+ */
+export function storedOverall(
+  h: { scores?: unknown; capped?: unknown; settleMs?: unknown; axe?: unknown; overflowX?: unknown; controls?: unknown; headings?: unknown; version?: unknown },
+  ctx: { platform?: string | null } = {},
+): number | null {
+  if (!h.scores || typeof h.scores !== 'object') return null
+  const facts = {
+    settleMs: settleForRescore(typeof h.settleMs === 'number' ? h.settleMs : null, { platform: ctx.platform, promptVersion: typeof h.version === 'string' ? h.version : null }),
+    axe: h.axe && typeof h.axe === 'object' ? (h.axe as UxPageFacts['axe']) : null,
+    overflowX: h.overflowX === true,
+    controls: Array.isArray(h.controls) ? (h.controls as string[]) : [],
+    headings: Array.isArray(h.headings) ? (h.headings as string[]) : [],
+  } as UxPageFacts
+  const raw = rawScores({ scores: h.scores as UxPageScore['scores'], capped: (h.capped ?? {}) as UxPageScore['capped'] })
+  if (UX_DIMENSIONS.some((d) => !Number.isFinite(raw[d]))) return null
+  return applyFacts(raw, facts).overall
 }
 
 /** Pure: a row read back from ux_surfaces as the rubric's ScoredPage, or null when unscored. */

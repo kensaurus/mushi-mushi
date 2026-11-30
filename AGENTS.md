@@ -16,14 +16,13 @@ can execute without additional context.
 > here, don't fork it. Drift is enforced against by
 > [`scripts/check-positioning-consistency.mjs`](./scripts/check-positioning-consistency.mjs).
 
-**North star.** Your AI built it. Mushi Mushi makes it better: it finds what breaks, where people get stuck and what the code needs, then hands your editor the fix in plain English.
+**North star (the one sentence).** The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
-**Category we own.** One place to improve AI-built apps ([ADR 0058](./docs/adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md), the owner, 2026-11-13; it superseded "Bug fixing for AI-built apps", ADR 0056). Bug fixing is one pillar, not the category. Three pillars, inside the editor or agent the user already has (MCP, CLI, skills):
-1. **Fix what breaks** — bug reports, the free Production Check, the live-site watch, Sentry; each bug gets a plain-English diagnosis and a ready fix.
-2. **Improve the journeys people take** — the Journey optimizer (`/journeys`), the first-time user test (`/first-user-test`).
-3. **Improve the code** — known holes, code audits, design system, repo clean-up, CI cost; changes land as reviewed draft PRs.
+**Category we own.** The bug button for apps built with AI ([ADR 0075](./docs/adr/0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md), the owner, 2026-11-30; it superseded "One place to improve AI-built apps", ADR 0058). The product is the diagnosis, delivered inside the editor or agent the user already has (MCP, CLI, skills). The free site check is a way in, labelled as one. Code map, checks and audits, journeys, tester rewards and voice are Labs, off by default per project; they never lead a public surface.
 
-"Bug mediator" is the inside view (one queue between your users, your monitoring, your tracker, your chat and your coding agents), never a hero word. (Not "error monitoring", not "observability", not "growth analytics" — those are someone else's words.)
+**Buyer.** The solo builder with an AI editor first (often called a vibe coder), the no-code builder on Lovable or Bolt second. Teams come later.
+
+"Bug mediator" is the inside view (one queue between your users, your monitoring, your tracker, your chat and your coding agents), never a hero word. (Not "error monitoring", not "observability", not "QA platform" — those are someone else's words.)
 
 **The app recipe** (ADR 0016) is diagnosis context, not a new category: every
 recipe element is optional, renders "not connected" when empty, and changes
@@ -143,7 +142,7 @@ Cron, billing, retention, and platform hygiene workers live alongside the 19 pip
 | `webhooks-linear-agent` | Linear AgentSessionEvent webhooks (acknowledge within 10s; may dispatch fix-worker) |
 | `reporter-notify-fanout` | Email / push for a developer reply to a reporter; enqueued by the `report_comments` trigger, which stays the in-app writer (Plan 018) |
 
-Also: **`api`** (Hono REST router), **`api-ext`** (the overflow half of the admin API: `api` forwards the CI runner, verified-fix, inventory, Ask Mushi, Codebase Atlas, modernization / super-admin, agent-skills, QA coverage, full-stack audit, pipeline, tester-marketplace, per-app Home, setup-gaps, Health check (`health-checks.ts`: `/v1/admin/health-checks`), release-batch, local-worker (`work.ts`: `/v1/worker/*`, `/v1/admin/work/*`), server doctor (`/v1/admin/doctor`), review follow-up settings (`/v1/admin/byok/review-followups`, `/v1/admin/byok/cursor/models`; moved 2026-10-29 to keep `api` under its upload budget), spend-down (`/v1/admin/byok/spend-down`, `…/projects/:projectId/resume`, `/v1/admin/byok/keys/:keyId/spend-down`; moved 2026-10-30, same reason) and repo clean-up (`repo-housekeeping.ts`, ADR 0051) paths there with the caller's headers, because `api` hit Supabase's 5 MB deployment size limit on 2026-10-21 and again on 2026-10-22 (tester marketplace moved 2026-10-26); public URLs are unchanged, `_shared/edge-proxy.ts`; `scripts/deploy-edge-function.test.mjs` holds `api`, `api-ext` and `api-loop` under the last upload size known to deploy), **`api-loop`** (the second overflow half, since 2026-11-27 when `api-ext` hit HTTP 413: UX runs, fresh-eyes runs, the UX scorecard, the timeline, UX captures, personas and test accounts, security proof, release kits and fine-tuning; `api` forwards them) and **`mcp`** (Streamable HTTP MCP transport) — infrastructure, not agents.
+Also: **`api`** (Hono REST router), **`api-ext`** (the overflow half of the admin API: `api` forwards the CI runner, verified-fix, inventory, Ask Mushi, Codebase Atlas, modernization / super-admin, agent-skills, QA coverage, full-stack audit, pipeline, tester-marketplace, per-app Home, setup-gaps, Health check (`health-checks.ts`: `/v1/admin/health-checks`), release-batch, local-worker (`work.ts`: `/v1/worker/*`, `/v1/admin/work/*`), server doctor (`/v1/admin/doctor`), review follow-up settings (`/v1/admin/byok/review-followups`, `/v1/admin/byok/cursor/models`; moved 2026-10-29 to keep `api` under its upload budget), spend-down (`/v1/admin/byok/spend-down`, `…/projects/:projectId/resume`, `/v1/admin/byok/keys/:keyId/spend-down`; moved 2026-10-30, same reason) paths there with the caller's headers, because `api` hit Supabase's 5 MB deployment size limit on 2026-10-21 and again on 2026-10-22 (tester marketplace moved 2026-10-26); public URLs are unchanged, `_shared/edge-proxy.ts`; `scripts/deploy-edge-function.test.mjs` holds `api`, `api-ext` and `api-loop` under the last upload size known to deploy), **`api-loop`** (the second overflow half, since 2026-11-27 when `api-ext` hit HTTP 413: UX runs, fresh-eyes runs, the UX scorecard, the timeline, UX captures, personas and test accounts, security proof, release kits and fine-tuning; since 2026-11-30, when `api` and `api-ext` went over their upload budgets again, also the live-site watch, store review, store reviews as reports, recipe connectors, the Sentry issue import, known holes in dependencies and repo clean-up (`repo-housekeeping.ts`, ADR 0051); `api` forwards them) and **`mcp`** (Streamable HTTP MCP transport) — infrastructure, not agents.
 
 ---
 
@@ -395,7 +394,7 @@ mushi billing cap 0                    # clear spend cap
 
 ### MCP Tools
 
-Full catalog: **145 tools** in [`packages/mcp/src/catalog.ts`](packages/mcp/src/catalog.ts) — generated docs at [`apps/docs/content/sdks/mcp-tools.mdx`](apps/docs/content/sdks/mcp-tools.mdx). Vibe-coder incident loop: [`apps/docs/content/quickstart/incident-loop.mdx`](apps/docs/content/quickstart/incident-loop.mdx) (`get_fix_context` → prompt `summarize_report_for_fix`).
+Full catalog: **147 tools** in [`packages/mcp/src/catalog.ts`](packages/mcp/src/catalog.ts) — generated docs at [`apps/docs/content/sdks/mcp-tools.mdx`](apps/docs/content/sdks/mcp-tools.mdx). Vibe-coder incident loop: [`apps/docs/content/quickstart/incident-loop.mdx`](apps/docs/content/quickstart/incident-loop.mdx) (`get_fix_context` → prompt `summarize_report_for_fix`).
 
 Core MCP tools (`mcp:read` scope): `get_recent_reports`, `get_report_detail`, `get_fix_context`, `query_lessons`, `list_lessons`, `list_qa_story_runs`, `get_qa_story_run`
 
@@ -1009,7 +1008,7 @@ owner did by hand on 2026-10-27: delete merged or closed PR branches, close
 superseded agent PRs, turn on GitHub's automatic branch deletion. Only what
 Mushi recorded (fix attempts, release trains, UX runs, SDK upgrades, CI cost
 fixes), never a branch picked by name. Routes in `api/routes/repo-housekeeping.ts`
-(served by `api-ext`); rules in `_shared/repo-housekeeping.ts`; reads in
+(served by `api-loop`); rules in `_shared/repo-housekeeping.ts`; reads in
 `_shared/repo-housekeeping-load.ts`; the executor in
 `_shared/repo-housekeeping-run.ts` (injected into `executeConnectorAction` only
 by api-ext; the org connector-action routes in `api` answer `USE_REPO_CLEANUP`

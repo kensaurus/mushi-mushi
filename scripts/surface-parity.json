@@ -198,6 +198,7 @@
     "GET /v1/admin/fixes/dispatch/:id": {"cli": ["fix"]},
     "GET /v1/admin/fixes/dispatch/:id/stream": {"allow": "editor-equivalent", "note": "The console's live view of one dispatch. The editor follows a fix with get_fix_timeline after dispatch_fix; the terminal with `mushi fix --wait` or `mushi fixes tail`."},
     "GET /v1/admin/fixes/dispatches": {"allow": "jwt-only"},
+    "GET /v1/admin/fixes/queue": {"allow": "jwt-only", "note": "The Fixes queue view (ADR 0075 batch 2): each bug's server status in Needs you / Working on it / Done. Editors read the same bug_state per report through the report tools."},
     "GET /v1/admin/fixes/stats": {"allow": "jwt-only"},
     "GET /v1/admin/fixes/summary": {"allow": "jwt-only"},
     "GET /v1/admin/fullstack-audit/stats": {"allow": "console-ui"},
@@ -216,7 +217,6 @@
     "GET /v1/admin/health/history": {"allow": "jwt-only"},
     "GET /v1/admin/health/llm": {"allow": "jwt-only"},
     "GET /v1/admin/health/stats": {"allow": "jwt-only"},
-    "GET /v1/admin/inbox/stats": {"allow": "jwt-only"},
     "GET /v1/admin/integrations": {"allow": "jwt-only"},
     "GET /v1/admin/integrations/claude-code-agent/setup": {"allow": "jwt-only"},
     "GET /v1/admin/integrations/cursor/models": {"allow": "jwt-only", "note": "Model picker of the console's Run in the cloud card. The terminal reads the same list straight from Cursor with `mushi ux models --agent cursor-cloud`."},
@@ -543,6 +543,7 @@
     "POST /v1/admin/health/integration/:kind": {"allow": "jwt-only"},
     "POST /v1/admin/integrations": {"allow": "jwt-only"},
     "POST /v1/admin/integrations/platform/:kind/apply": {"allow": "jwt-only"},
+    "POST /v1/admin/integrations/platform/sentry/webhook-secret/setup": {"allow": "jwt-only", "note": "The Sentry card's Fix it for me (owner/admin): rotates the Sentry integration's Client Secret with the saved token and stores it. A credential change stays a deliberate console action."},
     "POST /v1/admin/integrations/sync/:reportId": {"allow": "jwt-only"},
     "POST /v1/admin/intelligence": {"allow": "jwt-only"},
     "POST /v1/admin/intelligence/jobs/:id/cancel": {"allow": "jwt-only"},
@@ -626,7 +627,13 @@
     "POST /v1/admin/projects/:pid/ux-runs/:runId/surfaces/:key/report": {"cli": ["ux-runs file"]},
     "POST /v1/admin/projects/:pid/ux-runs/:runId/merge": {"allow": "jwt-only", "note": "Merging is a person's click in a console session (ADR 0017); jwtAuth refuses API keys. The terminal merges with `gh pr merge`."},
     "POST /v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge": {"allow": "jwt-only", "note": "Merging is a person's click in a console session (ADR 0017); jwtAuth refuses API keys. The terminal merges with `gh pr merge`."},
-    "POST /v1/admin/projects/:pid/ux-runs/cloud": {"allow": "jwt-only", "note": "Starts a run that spends the host's Actions minutes and Cursor credits, so only a console session may (ADR 0017, ADR 0020 addendum). The terminal runs the same pass locally with `mushi ux run`, or on CI with `gh workflow run mushi-ux.yml`."},
+    "GET /v1/admin/projects/:pid/ux-site-check": {"allow": "jwt-only", "note": "Screens' Check my website: what the console's form needs (the project's address, a Firecrawl key, the cost cap). The terminal checks a site with `mushi-ux scorecard --url`."},
+    "POST /v1/admin/projects/:pid/ux-site-check": {"allow": "jwt-only", "note": "Starts a check that spends the project's Firecrawl credits and AI budget, so only a console session may. The terminal runs the same check locally with `mushi-ux scorecard --url <app> --score-via server --sync`."},
+    "POST /v1/admin/projects/:pid/ux-site-check/:runId/advance": {"allow": "jwt-only", "note": "The open Screens page drives the check one step at a time; the terminal path (`mushi-ux scorecard`) captures and scores in one process."},
+    "GET /v1/admin/projects/:pid/ux-captures/automation": {"allow": "jwt-only", "note": "Screens' Set up automatic captures: whether the capture workflow is in the app's repo. The terminal sees the same with `gh workflow list`."},
+    "POST /v1/admin/projects/:pid/ux-captures/automation/pr": {"allow": "jwt-only", "note": "Writes a workflow into the app's repo with Mushi's GitHub access, so only a person's console session may. The terminal copies docs/templates/ux-native/ and commits it."},
+    "POST /v1/admin/projects/:pid/ux-captures/automation/run": {"allow": "jwt-only", "note": "Spends the app repo's Actions minutes, so only a console session may (ADR 0017). The terminal runs `gh workflow run mushi-screens.yml`."},
+    "POST /v1/admin/projects/:pid/ux-runs/cloud": {"allow": "jwt-only","note": "Starts a run that spends the host's Actions minutes and Cursor credits, so only a console session may (ADR 0017, ADR 0020 addendum). The terminal runs the same pass locally with `mushi ux run`, or on CI with `gh workflow run mushi-ux.yml`."},
     "POST /v1/admin/prompt-lab/prompts": {"allow": "jwt-only"},
     "POST /v1/admin/published-apps/:projectId/pause": {"allow": "jwt-only"},
     "POST /v1/admin/published-apps/:projectId/publish": {"allow": "jwt-only"},
@@ -641,6 +648,7 @@
     "POST /v1/admin/reporter-outbox/:id/discard": {"mcp": ["release_reporter_update"], "cli": ["outbox discard"]},
     "POST /v1/admin/reporter-outbox/:id/release": {"mcp": ["release_reporter_update"], "cli": ["outbox release"]},
     "POST /v1/admin/reports/:id/pipeline/retry": {"allow": "jwt-only", "note": "Retry a stuck triage from the report page (report-pipeline.ts)."},
+    "POST /v1/admin/reports/:id/promote": {"allow": "jwt-only", "note": "Promote a machine guess from the Signals tab to a bug (report-pipeline.ts, ADR 0075 §7)."},
     "POST /v1/admin/reports/:id/known-issues": {"allow": "jwt-only"},
     "POST /v1/admin/reports/:id/sentry/close": {"allow": "jwt-only"},
     "POST /v1/admin/reports/:id/request-info": {"mcp": ["request_reporter_info"]},
@@ -744,9 +752,6 @@
   "dynamicCalls": {
     "apps/admin/src/components/releases/ReleaseKitBuilder.tsx": {
       "path": "mutate(key, path, …) is called with base (GET/PUT /v1/admin/projects/:id/releases/:rid/kit) and base + /assets/:id (DELETE …/kit/assets/:aid), both mapped in routes."
-    },
-    "apps/admin/src/pages/InboxPage.tsx": {
-      "activeProjectId ? `${LANES_PATH}?projectId=${encodeURIComponent(activeProjectId)}` : LANES_PATH": "LANES_PATH is '/v1/admin/work/lanes' (lib/workers.ts; mapped as GET /v1/admin/work/lanes); the projectId query narrows it to the active app, as Pipeline > This app does."
     },
     "apps/admin/src/pages/PipelinePage.tsx": {
       "lanesPath": "LANES_PATH ('/v1/admin/work/lanes', mapped as GET /v1/admin/work/lanes), with ?projectId= on the This app view."

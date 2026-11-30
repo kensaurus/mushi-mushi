@@ -96,7 +96,7 @@ export const ROLE_RECOMMENDED: Record<ModelRole, ModelRecommendation> = {
   },
   judge: {
     id: 'claude-sonnet-5-5',
-    why: 'A judge should not be the model it grades: judges score text they find more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 grades it from outside at half the price.',
+    why: 'Review should not run on the model it checks: a model scores text it finds more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 checks it from outside at half the price.',
     sources: [
       { label: 'Adaline: LLM-as-a-judge reliability and bias (2026-04-08)', href: 'https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias', checked: '2026-10-22' },
       { label: 'Future AGI: Evaluating LLM judge bias mitigation (2026)', href: 'https://futureagi.com/blog/evaluating-llm-judge-bias-mitigation-2026/', checked: '2026-10-22' },

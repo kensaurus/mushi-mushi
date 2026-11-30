@@ -31,15 +31,12 @@ export interface LabFeature {
 }
 
 export const LAB_FEATURES: readonly LabFeature[] = [
-  { id: 'to-do', label: 'To-do', description: 'One card per decision waiting on you, across bugs, fixes and setup.', paths: ['/inbox'], group: 'bugs' },
   { id: 'bug-clusters', label: 'Bug clusters', description: 'Bugs grouped by shared cause, so one fix can close several reports.', paths: ['/graph'], group: 'bugs' },
   { id: 'voice-reports', label: 'Voice reports', description: 'File a bug or a fix request by talking, from your phone or the console.', paths: ['/voice'], group: 'bugs' },
   { id: 'spam-abuse', label: 'Spam & abuse', description: 'Devices and tokens that flood the queue or game tester rewards.', paths: ['/anti-gaming'], group: 'bugs' },
-  { id: 'pull-requests', label: 'Pull requests', description: 'Every fix branch and pull request in your repo with its CI status.', paths: ['/repo'], group: 'fixing' },
   { id: 'ci-runners', label: 'CI runners', description: 'Where your tests run, how long they wait for a machine, and what slows your fixes down.', paths: ['/ci'], group: 'fixing' },
   { id: 'code-map', label: 'Code map', description: 'A map of your indexed repository you can ask questions about.', paths: ['/explore'], group: 'fixing' },
   { id: 'ux-runs', label: 'UX runs', description: 'A coding agent works through your screens; you see what improved.', paths: ['/ux-runs'], group: 'fixing' },
-  { id: 'timeline', label: 'Timeline', description: 'Your app release by release: bugs fixed, screens improved, and a before/after of every screen.', paths: ['/timeline'], group: 'fixing' },
   { id: 'improvement-runs', label: 'Improvement runs', description: 'One AI drafts a change and a second AI critiques it until it passes.', paths: ['/iterate'], group: 'fixing' },
   { id: 'editor-agents', label: 'Editor agents', description: 'Status and catalog of the MCP connection your editor uses.', paths: ['/mcp'], group: 'automation' },
   { id: 'agent-skills', label: 'Agent skills', description: 'Browse agent skills and run skill pipelines on a report.', paths: ['/skills'], group: 'automation' },
@@ -54,7 +51,7 @@ export const LAB_FEATURES: readonly LabFeature[] = [
   { id: 'tester-rewards', label: 'Tester rewards', description: 'Points, tiers and payouts for people who report bugs.', paths: ['/rewards'], group: 'team' },
   { id: 'sql-query', label: 'SQL query', description: 'Ask your Mushi Mushi data a question in plain words or SQL.', paths: ['/query'], group: 'team' },
   // ADR 0069: these left the sidebar's five pages. Each one still opens by URL, ⌘K and in-page links.
-  { id: 'pipeline', label: 'Pipeline', description: 'Every bug on its way to a merged fix, stage by stage, and what is moving it right now.', paths: ['/pipeline'], group: 'automation' },
+  // ADR 0075 batch 2: To-do, Pull requests, Pipeline and Timeline are views of Fixes now, not Labs.
   { id: 'journey-optimizer', label: 'Journey optimizer', description: 'Scans your live site for slow, broken or confusing pages. The scan needs your own Firecrawl key.', paths: ['/journeys'], group: 'checks' },
   { id: 'apps', label: 'Apps', description: 'Every app in this team side by side, with what each one still needs set up.', paths: ['/portfolio'], group: 'operator' },
   { id: 'integrations', label: 'Integrations', description: 'Sentry, Slack, GitHub, Linear and the other tools Mushi Mushi talks to.', paths: ['/integrations/config'], group: 'operator' },

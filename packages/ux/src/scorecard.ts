@@ -50,6 +50,7 @@ import {
   type UxPageScore,
 } from './scorecard-rubric.js'
 import type { SyncConfig } from './sync.js'
+import { webBuild, type UploadBuild } from './build-info.js'
 
 export type ScoreVia = 'server' | 'claude-code' | 'cursor' | 'anthropic-api'
 
@@ -60,7 +61,7 @@ export const DEFAULT_SCORECARD_MODEL = 'claude-sonnet-5-5'
 const EARLY_MS = 1000
 /** The page counts as settled once its text and busy markers hold this long. */
 const QUIET_MS = 1200
-/** A page that has not settled by now is scored as it is, with "did not settle". */
+/** A page that has not settled by now is scored as it is, its settle time this wait (a measured lower bound, never "not measured"). */
 const MAX_SETTLE_MS = 15_000
 
 // ── What a page says ────────────────────────────────────────────────────────
@@ -116,10 +117,11 @@ async function readFacts(page: Page): Promise<RawFacts> {
 
 /**
  * Wait until the page's text and busy markers stop changing. Returns the
- * milliseconds from navigation to the last change, or null when the page was
- * still changing at the cap.
+ * milliseconds from navigation to the last change, or the whole wait when the
+ * page was still changing at the cap: a page that never settled is slow, not
+ * unmeasured (null means not measured, and is left out of the score).
  */
-async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): Promise<number | null> {
+async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): Promise<number> {
   let last = ''
   let lastChange = Date.now()
   while (Date.now() - t0 < maxMs) {
@@ -132,7 +134,7 @@ async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): 
     if (f && !f.busy && Date.now() - lastChange >= QUIET_MS) return Math.max(0, lastChange - t0)
     await page.waitForTimeout(250)
   }
-  return null
+  return Math.max(maxMs, Date.now() - t0)
 }
 
 export interface PageCapture {
@@ -368,6 +370,8 @@ export interface ScorecardResult {
   causes: UxCause[]
   groupError?: string
   markdown: string
+  /** Which build the pages show, when the app publishes it (build-info.ts webBuild). */
+  build?: UploadBuild
 }
 
 const SIGN_IN_PATH_RE = /\/(log-?in|sign-?in|auth)\b/i
@@ -391,7 +395,29 @@ async function pagesToScore(session: BrowserSession, opts: ScorecardOptions): Pr
   return found.filter((s) => s.kind === 'page').map((s) => s.path)
 }
 
-async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: string) => void): Promise<Array<{ folder: string; facts: UxPageFacts; error?: string }>> {
+/** The version a web app publishes about itself; nothing when it publishes none. */
+async function readWebBuild(page: Page, url: string): Promise<UploadBuild> {
+  const meta = await page
+    .evaluate(() => {
+      for (const name of ['version', 'app-version', 'release']) {
+        const v = document.querySelector(`meta[name="${name}"]`)?.getAttribute('content')
+        if (v) return v
+      }
+      return null
+    })
+    .catch(() => null)
+  if (meta) return webBuild({ meta, url })
+  for (const path of ['/version.json', '/__version']) {
+    const res = await page.request.get(new URL(path, url).toString(), { timeout: 5000, maxRedirects: 0 }).catch(() => null)
+    if (!res?.ok() || !/json/i.test(res.headers()['content-type'] ?? '')) continue
+    const json = await res.json().catch(() => null)
+    const b = webBuild({ json, url })
+    if (b.appVersion || b.buildNumber || b.commitSha) return b
+  }
+  return webBuild({ url })
+}
+
+async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: string) => void, found?: { build?: UploadBuild }): Promise<Array<{ folder: string; facts: UxPageFacts; error?: string }>> {
   const viewport = opts.viewport ?? DEFAULT_SCORECARD_VIEWPORT
   const session = await openSession({ profileDir: opts.profileDir, channel: opts.channel, allow: [...AUDIT_DEFAULT_ALLOW, ...(opts.allow ?? [])], ignore: opts.ignore, headless: true })
   const out: Array<{ folder: string; facts: UxPageFacts; error?: string }> = []
@@ -404,6 +430,8 @@ async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: str
       if (SIGN_IN_PATH_RE.test(new URL(probe.url()).pathname) || (await probe.locator('input[type="password"]').count()) > 0) {
         throw new Error('The browser profile is signed out of this app. Ask the owner to sign the cached profile in once; never type credentials.')
       }
+      // Which build these pages show, when the app publishes it (a version meta tag, /version.json, /__version).
+      if (found) found.build = await readWebBuild(probe, opts.url).catch(() => webBuild({ url: opts.url }))
     } finally {
       await probe.close()
     }
@@ -415,7 +443,7 @@ async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: str
       try {
         const cap = await capturePage(page, { baseUrl: opts.url, path, viewport, ignore: session.ignore })
         out.push({ folder: writeCapture(dir, cap), facts: cap.facts })
-        progress(`captured ${path} (${cap.facts.settleMs == null ? 'did not settle' : `${(cap.facts.settleMs / 1000).toFixed(1)} s`})`)
+        progress(`captured ${path} (${cap.facts.settleMs == null ? 'settle time not measured' : cap.facts.settleMs >= MAX_SETTLE_MS ? `still changing after ${MAX_SETTLE_MS / 1000} s` : `${(cap.facts.settleMs / 1000).toFixed(1)} s`})`)
       } catch (err) {
         const key = scorecardPageKey(path)
         const msg = (err as Error).message.split('\n')[0].slice(0, 300)
@@ -448,7 +476,8 @@ export async function runScorecard(opts: ScorecardOptions): Promise<ScorecardRes
   const progress = opts.onProgress ?? (() => {})
   const dir = opts.outDir ?? opts.fromCaptures ?? join(auditHome(), `scorecard-${opts.runId}`)
   mkdirSync(dir, { recursive: true })
-  const captured = opts.fromCaptures ? readCaptures(opts.fromCaptures) : await captureAll(opts, dir, progress)
+  const found: { build?: UploadBuild } = {}
+  const captured = opts.fromCaptures ? readCaptures(opts.fromCaptures) : await captureAll(opts, dir, progress, found)
   if (!captured.length) throw new Error(opts.fromCaptures ? `No captures in ${opts.fromCaptures}/pages.` : 'No pages to score.')
   const labels = captured.map((c) => c.facts.label)
   const results: ScorecardPageResult[] = captured.map((c) => ({ ...c }))
@@ -482,7 +511,7 @@ export async function runScorecard(opts: ScorecardOptions): Promise<ScorecardRes
   })
   writeFileSync(join(dir, 'scorecard.md'), markdown)
   writeFileSync(join(dir, 'scorecard.json'), JSON.stringify({ runId: opts.runId, app: opts.app, url: opts.url, scoredBy: opts.scorer.name, pages: results, causes: grouped.causes, groupError: grouped.error ?? null }, null, 2))
-  return { runId: opts.runId, dir, pages: results, causes: grouped.causes, ...(grouped.error ? { groupError: grouped.error } : {}), markdown }
+  return { runId: opts.runId, dir, pages: results, causes: grouped.causes, ...(grouped.error ? { groupError: grouped.error } : {}), markdown, ...(found.build ? { build: found.build } : {}) }
 }
 
 // ── Console sync and filing ─────────────────────────────────────────────────
@@ -490,7 +519,7 @@ export async function runScorecard(opts: ScorecardOptions): Promise<ScorecardRes
 /** Put the run on the console. Pages scored on the server are left as the server scored them. */
 export async function syncScorecard(
   cfg: SyncConfig,
-  input: { runId: string; url: string; viewport: { width: number; height: number }; scoredBy: string; startedAt: string; finished: boolean; error?: string; pages: readonly ScorecardPageResult[]; causes?: readonly UxCause[]; cliVersion?: string; uploaded?: ReadonlyMap<string, string[]> },
+  input: { runId: string; url: string; viewport: { width: number; height: number }; scoredBy: string; startedAt: string; finished: boolean; error?: string; pages: readonly ScorecardPageResult[]; causes?: readonly UxCause[]; cliVersion?: string; uploaded?: ReadonlyMap<string, string[]>; build?: UploadBuild },
 ): Promise<string | null> {
   const body = {
     status: input.error ? 'failed' : input.finished ? 'done' : 'running',
@@ -503,6 +532,9 @@ export async function syncScorecard(
     error: input.error ?? null,
     pages: input.pages.map((p) => ({ facts: p.facts, score: p.score ?? null, shots: input.uploaded?.get(p.facts.key) ?? [], ...(p.error && !p.score ? { error: p.error } : {}) })),
     ...(input.causes ? { causes: input.causes } : {}),
+    // Which build the pages show; capturedAt is when this run began capturing.
+    ...(input.build ?? {}),
+    ...(input.finished ? { capturedAt: input.startedAt } : {}),
   }
   const r = await api(cfg, `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${input.runId}`, { method: 'PUT', body: JSON.stringify(body) })
   return r.ok ? null : apiError(r)

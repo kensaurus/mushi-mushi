@@ -18,6 +18,7 @@ import {
   userCanAccessProject,
 } from '../shared.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
+import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
@@ -25,12 +26,22 @@ import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
 import { getStorageAdapter } from '../../_shared/storage.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
+import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
+import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { CLOSED_REASONS, bulkClosedReason, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { isSdkKey } from '../../_shared/setup-signals.ts';
 import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
 import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter } from '../../_shared/report-source-kind.ts';
+import {
+  REPORT_KINDS,
+  isReportKind,
+  laneForKind,
+  signalDispatchBlock,
+  signalExpiresAt,
+  signalWindowStartIso,
+} from '../../_shared/report-signal.ts';
 import {
   NEW_BUCKET_STATUSES,
   REPORT_LIST_PLATFORMS,
@@ -70,8 +81,11 @@ async function unpinnedReportStats(
 ) {
   // Reached only from GET /reports/stats?apps=all.
   const hourAgoIso = new Date(now - 60 * 60 * 1000).toISOString();
+  // The labelled sample bug a new project starts with is never counted.
   const inProjects = () =>
-    db.from('reports').select('id', { count: 'exact', head: true }).in('project_id', projectIds);
+    db.from('reports').select('id', { count: 'exact', head: true }).in('project_id', projectIds).or(SAMPLE_REPORT_OR_FILTER);
+  // Bug counts leave machine guesses out (ADR 0075 §7); they have the Signals tab.
+  const bugsIn = () => inProjects().eq('lane', 'bug');
 
   const [
     totalAllTime,
@@ -82,32 +96,36 @@ async function unpinnedReportStats(
     criticalUntriaged14d,
     newUntriaged,
     openBacklog,
+    openSignals,
     latest,
     keysRes,
     heartbeatRes,
   ] = await Promise.all([
     mustCount(inProjects()),
-    mustCount(inProjects().gte('created_at', sinceIso)),
-    mustCount(inProjects().gte('created_at', sinceIso).eq('severity', 'critical')),
-    mustCount(inProjects().gte('created_at', sinceIso).eq('severity', 'high')),
-    mustCount(inProjects().gte('created_at', sinceIso).eq('status', 'dismissed')),
+    mustCount(bugsIn().gte('created_at', sinceIso)),
+    mustCount(bugsIn().gte('created_at', sinceIso).eq('severity', 'critical')),
+    mustCount(bugsIn().gte('created_at', sinceIso).eq('severity', 'high')),
+    mustCount(bugsIn().gte('created_at', sinceIso).eq('status', 'dismissed')),
     mustCount(
-      inProjects()
+      bugsIn()
         .gte('created_at', sinceIso)
         .eq('severity', 'critical')
         .in('status', [...NEW_BUCKET_STATUSES]),
     ),
-    mustCount(inProjects().gte('created_at', sinceIso).in('status', ['new', 'queued'])),
+    mustCount(bugsIn().gte('created_at', sinceIso).in('status', ['new', 'queued'])),
     mustCount(
-      inProjects()
+      bugsIn()
         .gte('created_at', sinceIso)
         .in('status', ['new', 'queued'])
         .lt('created_at', hourAgoIso),
     ),
+    mustCount(openSignalsQuery(inProjects(), new Date(now))),
     db
       .from('reports')
       .select('created_at')
       .in('project_id', projectIds)
+      .eq('lane', 'bug')
+      .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', sinceIso)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -172,11 +190,26 @@ async function unpinnedReportStats(
     newUntriaged,
     openBacklog,
     dismissed14d,
+    openSignals,
     lastReportAt,
     topPriority,
     topPriorityLabel,
     topPriorityTo,
   };
+}
+
+/**
+ * The Signals tab's count: open machine guesses still in their 14 days, the
+ * same rows `GET /v1/admin/reports?kind=signals&status=open` lists.
+ */
+// deno-lint-ignore no-explicit-any
+function openSignalsQuery<Q>(q: Q, now: Date): Q {
+  // deno-lint-ignore no-explicit-any
+  return (q as any)
+    .eq('lane', 'signal')
+    .in('status', [...OPEN_REPORT_STATUSES])
+    .is('signal_expired_at', null)
+    .gte('created_at', signalWindowStartIso(now));
 }
 
 /** Statuses that mean "not fixed (any more)": moving a report to one clears fixed_at. */
@@ -210,6 +243,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       newUntriaged: 0,
       openBacklog: 0,
       dismissed14d: 0,
+      openSignals: 0,
       lastReportAt: null as string | null,
       topPriority: 'waiting_ingest' as 'critical' | 'backlog' | 'untriaged' | 'clear' | 'waiting_ingest',
       topPriorityLabel: null as string | null,
@@ -244,18 +278,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Every count is for the active project, like the list under the tiles.
     // `projectIds` (every project the caller can reach) once mixed other
     // apps' reports into total14d / critical14d / openBacklog (glot.it, 2026-10-07).
-    const [reportsRes, reportCountRes, keysRes, heartbeatRes] = await Promise.all([
+    const [reportsRes, reportCountRes, keysRes, heartbeatRes, openSignalsRes] = await Promise.all([
       db
         .from('reports')
         .select('id, status, severity, created_at')
         .eq('project_id', activeProject.id)
+        // Bugs only: machine guesses have the Signals tab (ADR 0075 §7).
+        .eq('lane', 'bug')
+        .or(SAMPLE_REPORT_OR_FILTER)
         .gte('created_at', sinceIso)
         .order('created_at', { ascending: false })
         .limit(1000),
       db
         .from('reports')
         .select('id', { count: 'exact', head: true })
-        .eq('project_id', activeProject.id),
+        .eq('project_id', activeProject.id)
+        .or(SAMPLE_REPORT_OR_FILTER),
       db
         .from('project_api_keys')
         .select('id')
@@ -270,9 +308,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         .not('last_seen_at', 'is', null)
         .order('last_seen_at', { ascending: false })
         .limit(50),
+      openSignalsQuery(
+        db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', activeProject.id),
+        new Date(now),
+      ),
     ]);
 
     const recentReports = reportsRes.data ?? [];
+    // A failed count shows no number on the tab, never a wrong one.
+    const openSignals = openSignalsRes.error ? 0 : openSignalsRes.count ?? 0;
     let total14d = 0;
     let critical14d = 0;
     // Critical AND still in the New bucket: exactly what the banner's
@@ -356,6 +400,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         newUntriaged,
         openBacklog,
         dismissed14d,
+        openSignals,
         lastReportAt,
         topPriority,
         topPriorityLabel,
@@ -389,6 +434,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .from('reports')
       .select('severity, status, created_at')
       .in('project_id', projectIds)
+      .eq('lane', 'bug')
+      .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', sinceIso)
       .neq('status', 'dismissed');
 
@@ -435,6 +482,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           .from('reports')
           .select('id', { count: 'exact', head: true })
           .in('project_id', projectIds)
+          .eq('lane', 'bug')
+          .or(SAMPLE_REPORT_OR_FILTER)
           .gte('created_at', sinceIso)
           .neq('status', 'dismissed');
       const [exactTotal, ...parts] = await Promise.all([
@@ -540,6 +589,16 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (daysRaw && windowDays == null) {
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'days must be a whole number from 1 to 90' } }, 400);
     }
+    // `kind=bugs|signals` (ADR 0075 §7), default bugs: people's reports,
+    // thrown errors and promoted guesses. `signals` lists machine guesses
+    // still in their 14 days.
+    const kindParam = c.req.query('kind')?.trim() || 'bugs';
+    if (!isReportKind(kindParam)) {
+      return c.json(
+        { ok: false, error: { code: 'VALIDATION_ERROR', message: `kind must be one of: ${REPORT_KINDS.join(', ')}` } },
+        400,
+      );
+    }
 
     let query = db
       .from('reports')
@@ -556,12 +615,20 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // quota) and autofix_blocked stamps were invisible in every list
         // view — you had to open each report to learn the pipeline choked
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, metadata_source:custom_metadata->>source, category_confirmed_at, source, proactive_trigger',
+        // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
+        // checks); stage2_confidence feeds bug_state's confidence fallback.
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
+      .eq('lane', laneForKind(kindParam))
       .order(orderColumn, { ascending: sortDir === 'asc', nullsFirst: false })
       .range(offset, offset + limit - 1);
+    if (kindParam === 'signals') {
+      // Filter on read: a guess leaves the tab 14 days after it arrived, even
+      // before the daily job stamps signal_expired_at.
+      query = query.is('signal_expired_at', null).gte('created_at', signalWindowStartIso());
+    }
 
     if (status) {
       // Canonical UI status "classified" must include legacy `triaged` rows
@@ -701,6 +768,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
+    // bug_state (ADR 0075 §4): one batched read for the page, no query per row; no deploy check, so never Live.
+    const fixTruths = await loadReportFixTruths(db as never, (reports ?? []).map((r) => (r as { id: string }).id))
+      .catch((err) => {
+        log.warn('reports list: fix truths failed', { err: String(err) });
+        return null;
+      });
+
     const enriched = (reports ?? []).map((r) => {
       const gid = (r as { report_group_id: string | null }).report_group_id;
       const stats = gid ? groupStatsMap.get(gid) : undefined;
@@ -710,15 +784,29 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // not yet re-categorized), from the same rule the dispatch route
       // enforces, so the row disables Queue instead of meeting a 409.
       const cats = r as { stage1_category?: string | null; stage2_category?: string | null };
-      const dispatch_block = featureRequestDispatchBlock({
-        ...(r as Record<string, unknown>),
-        stage1_classification: cats.stage1_category ? { category: cats.stage1_category } : null,
-        stage2_analysis: cats.stage2_category ? { category: cats.stage2_category } : null,
+      const dispatch_block =
+        signalDispatchBlock(r as { lane?: string | null }) ??
+        featureRequestDispatchBlock({
+          ...(r as Record<string, unknown>),
+          stage1_classification: cats.stage1_category ? { category: cats.stage1_category } : null,
+          stage2_analysis: cats.stage2_category ? { category: cats.stage2_category } : null,
+        });
+      const rid = (r as { id: string }).id;
+      const bug_state = deriveBugState({
+        report: bugStateReportInput(r as Record<string, unknown>),
+        truth: fixTruths?.truths.get(rid) ?? null,
+        attempts: fixTruths?.attemptsByReport.get(rid) ?? [],
       });
       return {
         ...r,
         project_name: projectNames.get((r as { project_id: string }).project_id) ?? null,
         dispatch_block,
+        bug_state,
+        // When a guess leaves the Signals tab; null on a bug.
+        signal_expires_at:
+          (r as { lane?: string | null }).lane === 'signal'
+            ? signalExpiresAt((r as { created_at?: string | null }).created_at)
+            : null,
         dedup_count: stats?.reports ?? 1,
         unique_users: stats?.users ?? 0,
         unique_sessions: stats?.sessions ?? 0,
@@ -887,7 +975,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       db
         .from('fix_attempts')
         .select(
-          'id, status, agent, pr_url, pr_number, branch, commit_sha, files_changed, lines_changed, review_passed, review_reasoning, check_run_status, check_run_conclusion, ci_infra, pr_state, merged_at, llm_model, error, started_at, completed_at, created_at, langfuse_trace_id, inventory_action_node_id, spec_validation_warnings',
+          // summary / rationale / failure_category: the bug page's "Proposed fix" (ADR 0075 §4).
+          'id, status, agent, pr_url, pr_number, branch, commit_sha, files_changed, lines_changed, summary, rationale, failure_category, review_passed, review_reasoning, check_run_status, check_run_conclusion, ci_infra, pr_state, merged_at, llm_model, error, started_at, completed_at, created_at, langfuse_trace_id, inventory_action_node_id, spec_validation_warnings',
         )
         .eq('report_id', reportId)
         .order('created_at', { ascending: false })
@@ -996,7 +1085,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // merged and a declared production deploy target reported a commit;
     // `unknown` (never `live`) on a failed read or when a merged attempt's PR
     // is in a repo other than the one the deploy heads come from.
-    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes] = await Promise.all([
+    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths] = await Promise.all([
       buildReportFixPacket(
         db,
         data as Record<string, unknown>,
@@ -1041,7 +1130,20 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         const res = await read('external_id, external_url, resolved_at, archived_at, last_seen_at');
         return res.error?.code === '42703' ? await read('external_id, external_url, resolved_at, archived_at') : res;
       })(),
+      // Every attempt and the key health, the same truth the list and every
+      // fix count read. Not `fixesRes`: that stops at 5 rows.
+      loadReportFixTruths(db as never, [reportId]).catch((err) => {
+        log.warn('report detail: fix truths failed', { reportId, err: String(err) });
+        return null;
+      }),
     ]);
+    // One status for the bug page header (ADR 0075 §4).
+    const bug_state = deriveBugState({
+      report: bugStateReportInput(data as Record<string, unknown>),
+      truth: fixTruths?.truths.get(reportId) ?? null,
+      attempts: fixTruths?.attemptsByReport.get(reportId) ?? [],
+      deployLive: deploy_live,
+    });
     // true / false from project_settings; null when unknown (no row, the
     // column not migrated yet, or a failed read), so the page never claims
     // "off" on a guess.
@@ -1075,6 +1177,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         llm_invocations: invocationsRes.data ?? [],
         fix_attempts: fixesRes.data ?? [],
         deploy_live,
+        bug_state,
         project_name: (projectRes.data as { name?: string | null } | null)?.name ?? null,
         judge_eval: judgeRes.data ?? null,
         inventory_action: inventoryAnchorRes.data ?? null,

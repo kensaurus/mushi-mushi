@@ -77,6 +77,19 @@ export function judgeLead(stats: JudgeStats): JudgeLead {
   return { ...base, tone: agreementPct != null && agreementPct < 60 ? 'danger' : 'warn', sentence: `${head}${tail}` }
 }
 
+/**
+ * The one agreement number, as the tab title says it: "10% agreed · last 14
+ * days (5 of 51)". The title used to show the latest week's average score
+ * ("57% this week") above the 14-day agreement headline (outside review
+ * §4.11, ADR 0075 batch 2): two different measures, both as a bare percent.
+ */
+export function agreementSummary(stats: JudgeStats): string {
+  const lead = judgeLead(stats)
+  if (lead.agreementPct == null) return stats.totalEvaluations === 0 ? 'Nothing graded yet' : `Nothing graded ${lead.windowWords}`
+  const window = lead.windowWords.replace(/^in the /, '')
+  return `${lead.agreementPct}% agreed · ${window} (${lead.graded - lead.disagreed} of ${lead.graded})`
+}
+
 const FIELD_WORD: Record<keyof GraderPatch, string> = { category: 'Category', severity: 'Severity', component: 'Area' }
 
 /** "Severity → high · Area → Cart": what accepting changes. Empty when there is nothing. */

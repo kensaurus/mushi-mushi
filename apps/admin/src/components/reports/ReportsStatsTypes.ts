@@ -25,6 +25,8 @@ export interface ReportsStats {
   newUntriaged: number
   openBacklog: number
   dismissed14d: number
+  /** Open machine guesses on the Signals tab (ADR 0075 §7). Absent on an older API. */
+  openSignals?: number
   lastReportAt: string | null
   topPriority: ReportsTopPriority
   topPriorityLabel: string | null
@@ -46,6 +48,7 @@ export const EMPTY_REPORTS_STATS: ReportsStats = {
   newUntriaged: 0,
   openBacklog: 0,
   dismissed14d: 0,
+  openSignals: 0,
   lastReportAt: null,
   topPriority: 'waiting_ingest',
   topPriorityLabel: null,

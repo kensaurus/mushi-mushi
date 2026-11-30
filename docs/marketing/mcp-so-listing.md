@@ -7,7 +7,7 @@ Canonical URLs: [`canonical-urls.md`](./canonical-urls.md)
 | Field | Public surface | Value |
 | --- | --- | --- |
 | **Title** | Page heading | `Mushi Mushi` |
-| **Description** | Subtitle under `@kensaurus` | MCP server for Cursor, Claude Code and Copilot. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code. |
+| **Description** | Subtitle under `@kensaurus` | The bug button for apps built with AI. MCP server for Cursor, Claude Code and Copilot. Open source. |
 | **Content** | Overview tab | Unnamed `<textarea>` (4th on form, index 3) — not TipTap; paste markdown below |
 | **Server Config** | Right rail | JSON below |
 
@@ -44,9 +44,9 @@ kensaur.us host (see `canonical-urls.md`).
 3. Paste overview markdown below, submit, hard-refresh [mcp.so/server/mushi-mushi](https://mcp.so/server/mushi-mushi).
 
 ```markdown
-## One place to improve AI-built apps
+## The bug button for apps built with AI
 
-Mushi Mushi fixes what breaks, shows where people get stuck, and cleans up the code. Each bug a user reports gets a plain-English diagnosis and a fix prompt your agent can apply. Works from Cursor, Claude Code or VS Code over MCP.
+A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Works from Cursor, Claude Code or VS Code over MCP. Open source.
 
 **Install:** [kensaur.us/mushi-mushi/docs/connect](https://kensaur.us/mushi-mushi/docs/connect) · `npx mushi-mushi setup --ide cursor`
 

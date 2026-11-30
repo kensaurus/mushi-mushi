@@ -20,10 +20,15 @@
  * the retention sweep never deletes the first real report (firstRealReportId).
  */
 
-/** Report sources that never count as a real report (console test, demo seed). */
+/**
+ * Report sources that never count as a real report: the console test, the
+ * demo seed, and the labelled sample bug every new project starts with
+ * (sample-report.ts). retention-sweep's firstRealReportId skips them too.
+ */
 export const NON_REAL_REPORT_SOURCES: ReadonlySet<string> = new Set([
   'admin_test_report',
   'mushi-marketing-seed',
+  'mushi_sample',
 ]);
 
 /**

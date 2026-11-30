@@ -72,7 +72,7 @@ describe('ReportPdcaStory rendering', () => {
     const out = html()
     expect(out).toContain('data-testid="story-diagnosis-grade"')
     expect(out).toContain('Diagnosis grade:')
-    expect(out).toContain('42%, the judge disagreed with the triage')
+    expect(out).toContain('42%, Review disagreed with the triage')
     expect(out).not.toContain('Loop blocked')
   })
 })

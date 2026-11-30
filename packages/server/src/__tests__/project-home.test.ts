@@ -256,6 +256,24 @@ describe('buildNeedsYou', () => {
     const ranked = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: [stage('review', 4, 4, [group('hold', '4 PRs: The AI review says hold; a person decides', 4)])], sdk: null, workers: workers.slice(0, 1) })
     expect(ranked.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'pipeline_hold'])
   })
+
+  // ADR 0075 batch 2: "things that need you" read 52 / 76 / 4 / 39 on Home, Fixes and To-do.
+  it('with the Fixes queue, shows its one count instead of the per-bug pipeline groups', () => {
+    const pipeline = [
+      stage('review', 47, 47, [
+        group('hold', '45 PRs: the review says do not merge; you decide', 45),
+        // Not one bug's status: a missing key blocks every review, so it stays.
+        group('review_no_key', '2 PRs: not reviewed: no working Claude key in Settings, AI keys', 2),
+      ]),
+    ]
+    const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline, sdk: null, fixQueue: { needs_you: 4 } })
+    expect(items.map((i) => i.id)).toEqual(['pipeline_review_no_key', 'fixes_need_you'])
+    expect(items[1]).toMatchObject({
+      text: '4 bugs need you: a fix to review, a fix that failed, or a decision.',
+      action: { label: 'Open Fixes', to: '/fixes?project=p1' },
+    })
+    expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: pipeline.map((s) => ({ ...s, groups: s.groups.slice(0, 1) })), sdk: null, fixQueue: { needs_you: 0 } })).toEqual([])
+  })
 })
 
 describe('sitemap', () => {

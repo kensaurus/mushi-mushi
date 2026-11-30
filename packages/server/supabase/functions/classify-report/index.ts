@@ -36,6 +36,7 @@ import { otlpSpan, setGenAiAttributes } from '../_shared/otlp-exporter.ts';
 import { priceLlmCall } from '../_shared/llm-cost.ts';
 import { byokLiftsFreeCap, checkDiagnosisQuota, invalidateDiagnosisCache } from '../_shared/quota.ts';
 import { emitProductEvent } from '../_shared/product-events.ts';
+import { deferDiagnosisForSignal } from '../_shared/report-signal.ts';
 import { keepAlive } from '../_shared/background.ts';
 import { isNonRealReport, isNotFirstReportSource, type OldestReportRow } from '../_shared/first-report.ts';
 import { reportOriginFilter } from '../_shared/report-origin.ts';
@@ -229,6 +230,19 @@ Deno.serve(
       if (fetchError || !report) {
         return new Response(JSON.stringify({ error: 'Report not found' }), {
           status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      // ── Machine guesses wait for a person (ADR 0075 §7) ───────────────────
+      // fast-filter already stops a guess at Stage 1; this guards every other
+      // caller. No Sonnet call, no `diagnoses` usage row, no processing_error
+      // (that would read as a failed diagnosis). Promoting the guess
+      // (POST /v1/admin/reports/:id/promote) runs the diagnosis.
+      if (deferDiagnosisForSignal(report as Record<string, string | null>)) {
+        log.info('Stage 2 deferred: machine guess not promoted', { reportId });
+        return new Response(JSON.stringify({ ok: true, deferred: 'signal' }), {
+          status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
       }

@@ -1,4 +1,4 @@
-# North star — one place to improve AI-built apps
+# North star: the bug button for apps built with AI
 
 > **Canonical source of truth:** [`docs/VISION.md`](../VISION.md) (the constitution).
 > This file is the internal working notes layer: it carries the *shipped vs.
@@ -12,18 +12,18 @@ north-star sentence below.
 
 ## One line
 
-> **Your AI built it. Mushi Mushi makes it better: it finds what breaks, where
-> people get stuck and what the code needs, then hands your editor the fix in
-> plain English.**
+> **The bug button for apps built with AI. A user taps it; you get the cause
+> in plain English with the file and line, and a fix prompt in your editor.
+> Open source.**
 
 ## Category
 
-**One place to improve AI-built apps** ([ADR 0058](../adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md),
-owner, 2026-11-13; it was "the bug mediator for AI-built apps", then "Bug
-fixing for AI-built apps"). Three pillars: fix what breaks, improve the
-journeys people take, improve the code. Underneath, still the layer that makes
-a problem *understandable*: between *something is wrong* and *here's the fix
-ready to paste*.
+**The bug button for apps built with AI** ([ADR 0075](../adr/0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md),
+owner, 2026-11-30; it was "One place to improve AI-built apps" (ADR 0058),
+before that "the bug mediator for AI-built apps", then "Bug fixing for AI-built
+apps"). The product is the diagnosis; everything else is a Lab. Underneath,
+still the layer that makes a problem *understandable*: between *something is
+wrong* and *here's the fix ready to paste*.
 
 Not error monitoring. Not observability. Not a "synthesis layer / integration
 hub." Those signal ops burden to the vibe-coder buyer, or assume they already

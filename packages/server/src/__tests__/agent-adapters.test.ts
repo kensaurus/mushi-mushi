@@ -72,8 +72,10 @@ import {
   cursorKeyRestUntil,
   resolveCursorApiKey,
   stopCursorAgentLatestRun,
+  takeOverPrFromSameReport,
   validateAgentOverride,
 } from '../../supabase/functions/_shared/agent-adapters.ts'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { isSpendDownPinnedKeyUnavailable, spendDownDispatchMetadata } from '../../supabase/functions/_shared/spend-down.ts'
 import { deterministicCursorAgentId } from '../../supabase/functions/_shared/cursor-cloud.ts'
 
@@ -1232,5 +1234,62 @@ describe('cursorKeyRestUntil: a spent plan rests until it renews (2026-10-31)', 
     expect(cursorKeyRestUntil(now, '2026-10-31T02:37:40Z', null).toISOString()).toBe(sixHours)
     expect(cursorKeyRestUntil(now, '2026-10-31T02:37:40Z', '2026-10-31T05:00:00Z').toISOString()).toBe(sixHours)
     expect(cursorKeyRestUntil(now, '2026-10-31T02:37:40Z', 'not a date').toISOString()).toBe(sixHours)
+  })
+})
+
+describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
+  const PR = 'https://github.com/o/r/pull/7'
+
+  it('a retry is told to push to the open PR of its bug, not to open another', () => {
+    const prompt = buildCloudAgentPrompt('## Bug Report', {
+      reportId: REPORT,
+      repoOwner: 'o',
+      repoName: 'r',
+      baseRef: 'main',
+      branchName: 'mushi/fix-0f7f2b',
+      kind: 'cursor_cloud',
+      existingPr: { number: 7, url: PR, branch: 'mushi/fix-0f7f2b' },
+    })
+    expect(prompt).toContain('already has an open draft pull request: #7')
+    expect(prompt).toContain('Do not open a second pull request for this bug')
+    expect(prompt).toContain('Keep #7 a DRAFT')
+    expect(prompt).toContain(`MUSHI-${REPORT}`)
+    expect(prompt).not.toContain('Open the pull request as a DRAFT')
+  })
+
+  it('moves the PR from an older attempt of the same report to the retry', async () => {
+    const db = makeFakeDb({
+      fix_attempts: [
+        { id: 'old', project_id: 'p1', report_id: REPORT, pr_url: PR },
+        { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null },
+      ],
+      fix_merge_queue: [{ fix_attempt_id: 'old', state: 'queued' }],
+    })
+    await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
+    const old = db.table('fix_attempts').find((r) => r.id === 'old')
+    expect(old).toMatchObject({ pr_url: null, superseded_by: 'new' })
+    expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
+  })
+
+  it('never moves the PR back to an older attempt', async () => {
+    const db = makeFakeDb({
+      fix_attempts: [
+        { id: 'newer', project_id: 'p1', report_id: REPORT, pr_url: PR, created_at: '2026-11-30T10:00:00Z' },
+        { id: 'older', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-29T10:00:00Z' },
+      ],
+    })
+    await takeOverPrFromSameReport(db as never, { attemptId: 'older', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
+    expect(db.table('fix_attempts').find((r) => r.id === 'newer')).toMatchObject({ pr_url: PR })
+  })
+
+  it("never takes another report's PR", async () => {
+    const db = makeFakeDb({
+      fix_attempts: [
+        { id: 'other', project_id: 'p1', report_id: 'another-report', pr_url: PR },
+        { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null },
+      ],
+    })
+    await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
+    expect(db.table('fix_attempts').find((r) => r.id === 'other')).toMatchObject({ pr_url: PR })
   })
 })

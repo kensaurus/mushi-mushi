@@ -390,7 +390,22 @@ export interface NeedsYouInput {
    * out here, so one cause shows once. Absent: every group shows as before.
    */
   fixFirst?: ReadonlyArray<Pick<FixFirstItem, 'id'>> | null
+  /**
+   * The Fixes queue's counts (fix-queue.ts). When present, fixes take ONE row,
+   * "N bugs need you", with the queue's number, and the pipeline's stuck
+   * groups are left to Fixes › Pipeline: they read 52 / 76 / 4 / 39 on
+   * Home, Fixes and To-do (outside review §4.11, ADR 0075 batch 2).
+   */
+  fixQueue?: { needs_you: number } | null
 }
+
+/**
+ * Stuck pipeline groups that are not one bug's status (a missing key, no
+ * agent, rejected intake, a red base branch, a local worker, no deploy seen).
+ * With the Fixes queue's count they still show on Home: the queue counts
+ * bugs, and these block every bug at once.
+ */
+const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed'])
 
 /** Worker problems take at most this many Needs you rows; the rest are counted in the last one. */
 const WORKER_ITEMS_MAX = 2
@@ -414,11 +429,24 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     const neverSent = sdk.status === 'not_connected'
     items.push({ id: 'sdk_silent', impact: 65, text: neverSent ? 'Your app is not sending to Mushi yet, so users cannot report bugs.' : 'Your app stopped checking in over a week ago.', action: { label: neverSent ? 'Set up the SDK' : 'Fix it', to: sdk.href } })
   }
-  // Same groups, labels and counts the /pipeline page shows.
+  if (input.fixQueue) {
+    const n = input.fixQueue.needs_you
+    if (n > 0) {
+      items.push({
+        id: 'fixes_need_you',
+        impact: 75,
+        text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} you: a fix to review, a fix that failed, or a decision.`,
+        action: { label: 'Open Fixes', to: `/fixes?project=${encodeURIComponent(input.projectId)}` },
+      })
+    }
+  }
+  // Same groups, labels and counts the /pipeline page shows. With the queue's
+  // count, only the groups that are not one bug's status (SYSTEM_GROUPS).
   const shown = new Set((input.fixFirst ?? []).map((f) => f.id))
   for (const stage of input.pipeline ?? []) {
     for (const g of stage.groups) {
       if (g.tone !== 'stuck' || g.count === 0) continue
+      if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
       if (g.rootCause && shown.has(g.rootCause.checkId)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
       items.push({ id: `pipeline_${g.id}`, impact: meta.impact, text: `${g.label}.`, action: { label: meta.action, to: `${pipelineHref}&group=${encodeURIComponent(g.id)}` } })

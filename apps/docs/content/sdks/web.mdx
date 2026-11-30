@@ -39,7 +39,10 @@ API key come from a Mushi Mushi project:
   friction detectors that open the reporter contextually (rage clicks, error
   boundaries, long tasks, API cascades, page dwell, first session). Subscribe
   with `mushi.on('proactive:triggered', ({ data }) => …)` (`proactive:dismissed`
-  fires on close) and cap frequency with `cooldown`.
+  fires on close) and cap frequency with `cooldown`. A rage click is three quick
+  clicks on one element; clicks a person repeats on purpose do not count: selecting
+  text, tapping while a list scrolls, number steppers and their +/− buttons, and
+  play or pause buttons.
 - **`beforeSend((report) => report | null)`**: last-mile transform after
   built-in PII scrub. Return `null` to drop the report client-side. Prefer
   this over the deprecated `beforeSendFeedback` (feedback-only).

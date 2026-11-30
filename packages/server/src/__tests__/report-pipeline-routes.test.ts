@@ -208,6 +208,73 @@ describe('POST /v1/admin/reports/:id/pipeline/retry', () => {
   })
 })
 
+describe('POST /v1/admin/reports/:id/promote (ADR 0075 §7)', () => {
+  const signal = (over: Record<string, unknown> = {}) => ({
+    id: R,
+    project_id: P,
+    status: 'classified',
+    source: 'sentry',
+    description: 'Rage click: 3x on button[Play].inline-flex at /practice',
+    lane: 'signal',
+    signal_promoted_at: null,
+    created_at: minsAgo(60),
+    stage1_classification: { category: 'bug' },
+    stage2_analysis: null,
+    ...over,
+  })
+  const completedJob = { id: 'q1', report_id: R, project_id: P, stage: 'stage1', status: 'completed', attempts: 1, created_at: minsAgo(60), completed_at: minsAgo(59) }
+
+  it('a member promotes a guess once: stamped, back to New, triage re-run; a second click spends nothing', async () => {
+    seed({ reports: [signal()], queue: [completedJob] })
+    const first = await call('POST', `/v1/admin/reports/${R}/promote`)
+    expect(first.status).toBe(200)
+    expect(first.json.data).toMatchObject({ outcome: 'promoted', diagnosis: 'started' })
+    expect(db.tables.reports![0]).toMatchObject({ status: 'new', signal_promoted_by: ME, signal_promoted_at: NOW.toISOString() })
+    expect(db.tables.processing_queue![0]).toMatchObject({ status: 'pending', attempts: 0 })
+    expect(trigger).toHaveBeenCalledTimes(1)
+    expect(trigger).toHaveBeenCalledWith(R, P)
+    expect(db.rpcCalls.map((c) => c.args.p_scope)).toEqual(['report_promote'])
+
+    const second = await call('POST', `/v1/admin/reports/${R}/promote`)
+    expect(second.json.data!.outcome).toBe('already')
+    expect(trigger).toHaveBeenCalledTimes(1)
+    expect(db.rpcCalls).toHaveLength(1)
+  })
+
+  it('refuses a viewer, a bug and a dismissed signal, firing nothing', async () => {
+    seed({ reports: [signal()], queue: [] })
+    role = 'viewer'
+    expect((await call('POST', `/v1/admin/reports/${R}/promote`)).status).toBe(403)
+    role = 'member'
+
+    seed({ reports: [signal({ lane: 'bug', source: 'widget', description: 'The Play button does nothing' })], queue: [] })
+    const bug = await call('POST', `/v1/admin/reports/${R}/promote`)
+    expect(bug.status).toBe(409)
+    expect(bug.json.error!.code).toBe('NOT_A_SIGNAL')
+
+    seed({ reports: [signal({ status: 'dismissed' })], queue: [] })
+    const dismissed = await call('POST', `/v1/admin/reports/${R}/promote`)
+    expect(dismissed.status).toBe(409)
+    expect(dismissed.json.error!.code).toBe('DISMISSED')
+    expect(trigger).not.toHaveBeenCalled()
+    expect(db.tables.reports![0]!.signal_promoted_at).toBeNull()
+  })
+
+  it('answers 404 for a report in another app', async () => {
+    seed({ reports: [signal({ project_id: OTHER })], queue: [] })
+    expect((await call('POST', `/v1/admin/reports/${R}/promote`)).status).toBe(404)
+    expect(trigger).not.toHaveBeenCalled()
+  })
+
+  it('a broken rate limit refuses; it never promotes', async () => {
+    seed({ reports: [signal()], queue: [] })
+    rateMode = 'broken'
+    expect((await call('POST', `/v1/admin/reports/${R}/promote`)).status).toBe(503)
+    expect(db.tables.reports![0]!.signal_promoted_at).toBeNull()
+    expect(trigger).not.toHaveBeenCalled()
+  })
+})
+
 describe('queue actions', () => {
   it('applyTriageRetry loses the race quietly: the job moved since it was read', async () => {
     const { applyTriageRetry } = await import('../../supabase/functions/api/queue-actions.ts')

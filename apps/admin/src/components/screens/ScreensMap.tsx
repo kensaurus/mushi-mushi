@@ -4,12 +4,15 @@
  *          (Home, Practice, Chat…), each a picture with its score. Clicking
  *          one opens it beside Claude's review of it: the picture and what
  *          is wrong with it are read together, never on two tabs (NN/g).
+ *          A screen that is the same as another is shown greyed and not
+ *          counted. Problems read "N serious, M other" on the tile, the
+ *          card and the panel alike (serious = high impact seen on screen).
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Badge } from '../ui'
 import { groupScreens, sectionLabel } from '../../lib/screens'
-import { scoreTone, type UxScorecardRow } from '../../lib/uxScorecard'
+import { problemsLabel, scoreTone, screenProblems, UX_DIMENSION_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
 
 export interface MapScreen {
   key: string
@@ -17,8 +20,6 @@ export interface MapScreen {
   url: string | null
   row: UxScorecardRow | null
 }
-
-const SEVERITY_TONE = { high: 'danger', medium: 'warn', low: 'neutral' } as const
 
 export function ScreensMap({ screens, focusKey, onFocus }: { screens: MapScreen[]; focusKey: string | null; onFocus: (key: string | null) => void }) {
   const groups = useMemo(() => groupScreens(screens), [screens])
@@ -35,28 +36,34 @@ export function ScreensMap({ screens, focusKey, onFocus }: { screens: MapScreen[
             <ul className={`grid gap-2 grid-cols-3 sm:grid-cols-4 ${focused ? 'md:grid-cols-4 xl:grid-cols-5' : 'md:grid-cols-6 xl:grid-cols-8'}`}>
               {g.items.map((s) => (
                 <li key={s.key}>
-                  <ScreenTile screen={s} active={s.key === focusKey} onClick={() => onFocus(s.key === focusKey ? null : s.key)} />
+                  <ScreenTile screen={s} sameAsLabel={labelOf(screens, s.row?.sameAs)} active={s.key === focusKey} onClick={() => onFocus(s.key === focusKey ? null : s.key)} />
                 </li>
               ))}
             </ul>
           </section>
         ))}
       </div>
-      {focused ? <ScreenReview screen={focused} onClose={() => onFocus(null)} /> : null}
+      {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} /> : null}
     </div>
   )
 }
 
-function ScreenTile({ screen, active, onClick }: { screen: MapScreen; active: boolean; onClick: () => void }) {
-  const score = screen.row?.overall ?? null
-  const problems = screen.row?.issues.filter((i) => i.severity !== 'low').length ?? 0
+/** The label of the screen a duplicate is the same as. */
+function labelOf(screens: readonly MapScreen[], key: string | null | undefined): string | null {
+  if (!key) return null
+  return screens.find((s) => s.key === key)?.label ?? key
+}
+
+function ScreenTile({ screen, sameAsLabel, active, onClick }: { screen: MapScreen; sameAsLabel: string | null; active: boolean; onClick: () => void }) {
+  const score = sameAsLabel ? null : (screen.row?.overall ?? null)
+  const problems = screen.row && !sameAsLabel ? screenProblems(screen.row) : { serious: 0, other: 0 }
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       title={screen.key}
-      className={`group flex w-full flex-col overflow-hidden rounded-md border bg-surface text-left transition-colors ${active ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle hover:border-edge'}`}
+      className={`group flex w-full flex-col overflow-hidden rounded-md border bg-surface text-left transition-colors ${active ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle hover:border-edge'} ${sameAsLabel ? 'opacity-50' : ''}`}
     >
       <span className="relative block aspect-[9/16] w-full overflow-hidden bg-surface-overlay">
         {screen.url ? (
@@ -72,13 +79,19 @@ function ScreenTile({ screen, active, onClick }: { screen: MapScreen; active: bo
       </span>
       <span className="flex min-w-0 items-center justify-between gap-1 px-1.5 py-1">
         <span className="truncate text-2xs font-medium text-fg">{screen.label}</span>
-        {problems > 0 ? <span className="shrink-0 text-2xs font-semibold text-danger">{problems} to fix</span> : null}
+        {sameAsLabel ? (
+          <span className="shrink-0 text-2xs text-fg-muted">Same as {sameAsLabel}</span>
+        ) : problems.serious > 0 ? (
+          <span className="shrink-0 text-2xs font-semibold text-danger">{problems.serious} serious</span>
+        ) : problems.other > 0 ? (
+          <span className="shrink-0 text-2xs text-fg-muted">{problems.other} other</span>
+        ) : null}
       </span>
     </button>
   )
 }
 
-function ScreenReview({ screen, onClose }: { screen: MapScreen; onClose: () => void }) {
+function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sameAsLabel: string | null; onClose: () => void }) {
   const [full, setFull] = useState(false)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -86,7 +99,10 @@ function ScreenReview({ screen, onClose }: { screen: MapScreen; onClose: () => v
     // Opened from "Fix these first" above the map: bring the review into view.
     ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [screen.key])
-  const issues = [...(screen.row?.issues ?? [])].sort((a, b) => rank(a.severity) - rank(b.severity))
+  // Serious first (high impact seen on the screen), then by impact.
+  const issues = [...(screen.row?.issues ?? [])].sort((a, b) => Number(isSerious(b)) - Number(isSerious(a)) || rank(a.severity) - rank(b.severity))
+  const counts = screen.row ? screenProblems(screen.row) : { serious: 0, other: 0 }
+  const leftOut = (screen.row?.notCounted ?? []).map((d) => UX_DIMENSION_LABEL[d])
   return (
     <aside ref={ref} className="flex min-w-0 flex-col gap-3 rounded-md border border-edge-subtle bg-surface p-3 lg:sticky lg:top-3 lg:w-96 lg:shrink-0 lg:max-h-screen lg:overflow-y-auto" aria-label={`${screen.label}: review`} data-testid="screen-review">
       <div className="flex items-start justify-between gap-2">
@@ -107,15 +123,17 @@ function ScreenReview({ screen, onClose }: { screen: MapScreen; onClose: () => v
         <div className="min-w-0 flex-1">
           {screen.row ? (
             <>
+              {sameAsLabel ? <p className="mb-2 text-xs text-fg-muted">Same as {sameAsLabel}, so it is not counted in the numbers above.</p> : null}
               <p className="mb-2 flex items-center gap-2 text-xs text-fg-muted">
                 <Badge tone={scoreTone(screen.row.overall)}>{screen.row.overall}/10</Badge>
-                {issues.length === 0 ? 'Claude found nothing to fix here.' : `${issues.length} ${issues.length === 1 ? 'thing' : 'things'} to look at`}
+                {problemsLabel(counts) ?? 'Claude found nothing to fix here.'}
               </p>
+              {leftOut.length ? <p className="mb-2 text-2xs text-fg-muted">Not measured on this screen, so left out of its score: {leftOut.join(', ').toLowerCase()}.</p> : null}
               <ol className="flex flex-col gap-2">
                 {issues.map((i, n) => (
                   <li key={n} className="rounded-sm border border-edge-subtle p-2">
                     <p className="flex items-start gap-1.5 text-xs font-semibold text-fg">
-                      <Badge tone={SEVERITY_TONE[i.severity]}>{i.severity}</Badge>
+                      <Badge tone={isSerious(i) ? 'danger' : 'neutral'}>{isSerious(i) ? 'Serious' : 'Other'}</Badge>
                       <span className="min-w-0">{i.title}</span>
                     </p>
                     <p className="mt-1 text-xs text-fg-secondary">{i.problem}</p>
@@ -136,6 +154,10 @@ function ScreenReview({ screen, onClose }: { screen: MapScreen; onClose: () => v
       ) : null}
     </aside>
   )
+}
+
+function isSerious(i: { severity: 'high' | 'medium' | 'low'; evidenceSeen: boolean }): boolean {
+  return i.severity === 'high' && i.evidenceSeen
 }
 
 function rank(s: 'high' | 'medium' | 'low'): number {

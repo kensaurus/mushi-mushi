@@ -1,7 +1,7 @@
 {
   "name": "@mushi-mushi/web",
   "version": "1.40.0",
-  "description": "Bug report and user feedback widget for the web. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code.",
+  "description": "The bug button for apps built with AI. Bug report widget for any website. Open source.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -134,7 +134,7 @@
     {
       "name": "Core SDK bundle (minified + gzipped)",
       "path": "dist/index.js",
-      "limit": "94 KB",
+      "limit": "95 KB",
       "gzip": true
     },
     {

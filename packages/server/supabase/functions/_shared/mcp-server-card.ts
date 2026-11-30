@@ -93,7 +93,7 @@ export function buildMcpServerCard(oauth?: ServerCardOAuth): Record<string, unkn
       name: 'Mushi Mushi',
       version: mcpPackageVersion(),
       description:
-        'Your AI built it. Mushi Mushi makes it better: plain-English bug diagnosis, user-journey fixes and code clean-ups, as paste-ready prompts in your editor. No second LLM key.',
+        'The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. No second LLM key.',
       homepage: PRODUCT_HOMEPAGE,
       repository: REPOSITORY,
       license: 'MIT',

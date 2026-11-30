@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { QA_PROVIDER_DEFINITIONS } from './qaProviderGuide'
 import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from './reportsExplainer'
-import { INBOX_PDCA_STAGES } from './inboxExplainer'
 import { EXPLORE_ATLAS_TABS } from './exploreExplainer'
 import { isMcpGuideExpanded } from './mcpExplainer'
 import { SKILL_MODE_DEFINITIONS } from './skillsExplainer'
@@ -28,13 +27,6 @@ describe('reportsExplainer', () => {
       false,
     )
     expect(TRIAGE_SEVERITY_DEFINITIONS.find((d) => d.id === 'critical')?.plain).toMatch(/workflow/i)
-  })
-})
-
-describe('inboxExplainer', () => {
-  it('defines all five PDCA stages', () => {
-    expect(INBOX_PDCA_STAGES.find((d) => d.id === 'plan')?.shortLabel).toBe('Plan')
-    expect(INBOX_PDCA_STAGES.find((d) => d.id === 'ops')?.examples.length).toBeGreaterThan(0)
   })
 })
 

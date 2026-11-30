@@ -1,6 +1,7 @@
 /**
  * vulnerabilities.ts — known holes in dependencies and the runtime (ADR 0038).
- * Served by `api-ext`; `api` forwards these paths (_shared/edge-proxy.ts).
+ * Served by `api-loop` (from `api-ext` on 2026-11-30, size budget); `api` forwards
+ * these paths (_shared/edge-proxy.ts).
  *
  *   GET  /v1/admin/projects/:id/vulnerabilities           adminOrApiKey(mcp:read)
  *        { available, lastRun, dailyLimit, filedToday, counts, groups[] }:

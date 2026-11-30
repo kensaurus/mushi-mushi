@@ -18,11 +18,18 @@ export function ReportDetailHeader({
   report,
   reporterShort,
   showInternals = false,
+  stateInHeader = false,
 }: {
   report: ReportDetail
   reporterShort: string
   /** Operator accounts: keep the reporter's short id beside the label. */
   showInternals?: boolean
+  /**
+   * The bug's one status sits in the bar above (BugStateBar, ADR 0075 §4), so
+   * this card drops its status pill and deploy chip: "Fixing" here beside
+   * "Fix failed" there would be the contradiction the bar removed.
+   */
+  stateInHeader?: boolean
 }) {
   // Friendly display title: prefer the Stage-2 generated `title` (non-engineer
   // headline), fall back to technical summary, then raw description. Never
@@ -53,11 +60,11 @@ export function ReportDetailHeader({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
           <ReportSourceTag report={sourceRow} />
-          <StatusPill status={reportRunStatus(report.status)} label={statusLabel(report.status)} />
+          {stateInHeader ? null : <StatusPill status={reportRunStatus(report.status)} label={statusLabel(report.status)} />}
           {/* Source and status only: severity and category are set in the
               triage bar and read in the classification card. "Medium" and
               "Bug" were on the page five times each (round-3 sweep 2026-11-19). */}
-          {report.deploy_live && <DeployLiveBadge deployLive={report.deploy_live} />}
+          {report.deploy_live && !stateInHeader && <DeployLiveBadge deployLive={report.deploy_live} />}
           {/* "◆ Sentry" already leads the row; "via Sentry" said it again. */}
           {(report.custom_metadata as { source?: string } | null)?.source === 'sentry_webhook' && sourceKind !== 'sentry' && (
             <Badge className="bg-surface-overlay text-fg-secondary border border-edge-subtle" title="Ingested from a Sentry webhook — errors and user feedback routed into Mushi Mushi">

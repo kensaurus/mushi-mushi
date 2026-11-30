@@ -6,6 +6,7 @@
 #   ./android-capture.sh welcome          # one screen, after you opened it
 #   ./android-capture.sh sign-up 2        # wait 2 s first (default 1.5)
 #   OUT=./captures ANDROID_SERIAL=emulator-5554 ./android-capture.sh home
+#   APP_ID=com.example.app ./android-capture.sh home   # also records the app's version (build.json)
 #
 # Then: npx @mushi-mushi/ux upload ./captures --platform android --source adb --device "<model>"
 #
@@ -38,5 +39,28 @@ fi
 if [ "$(head -c 8 "$dir/settled.png" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
   echo "$dir/settled.png is not a PNG (is the device unlocked and connected?)" >&2
   exit 1
+fi
+
+# Which build the screens show: with APP_ID set, the installed app's versionName and
+# versionCode, the Android version and the device model go in <out>/build.json, which
+# the Screens page and `mushi-ux upload` read. OTA_ID and GITHUB_SHA are added when set.
+if [ -n "${APP_ID:-}" ]; then
+  pkg="$(adb shell dumpsys package "$APP_ID" 2>/dev/null | tr -d '\r')"
+  vname="$(printf '%s\n' "$pkg" | sed -n 's/.*versionName=\([^ ]*\).*/\1/p' | head -1)"
+  vcode="$(printf '%s\n' "$pkg" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
+  osver="$(adb shell getprop ro.build.version.release 2>/dev/null | tr -d '\r')"
+  model="$(adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
+  json_str() { printf '%s' "$1" | tr -d '"\\' | head -c 120; }
+  {
+    printf '{'
+    printf '"capturedAt":"%s"' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    [ -n "$vname" ] && printf ',"appVersion":"%s"' "$(json_str "$vname")"
+    [ -n "$vcode" ] && printf ',"buildNumber":"%s"' "$vcode"
+    [ -n "$osver" ] && printf ',"osVersion":"Android %s"' "$(json_str "$osver")"
+    [ -n "$model" ] && printf ',"deviceModel":"%s"' "$(json_str "$model")"
+    [ -n "${OTA_ID:-}" ] && printf ',"otaId":"%s"' "$(json_str "$OTA_ID")"
+    [ -n "${GITHUB_SHA:-}" ] && printf ',"commitSha":"%s"' "$(json_str "$GITHUB_SHA")"
+    printf '}\n'
+  } > "$out/build.json"
 fi
 echo "captured $dir"

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { pngDimensions, readCapturePages } from '../ux-captures.js'
+import { pageKeyOf, pngDimensions, readCaptureBuild, readCapturePages, scoreSummary } from '../ux-captures.js'
 
 function png(width: number, height: number): Buffer {
   const b = Buffer.alloc(32)
@@ -36,6 +36,31 @@ describe('upload_ux_captures on stdio: reading a captures folder', () => {
     const pages = readCapturePages(dir)
     expect(pages.map((p) => p.facts.key)).toEqual(['/home', '/sign-up'])
     expect(pages[0]).toMatchObject({ shots: ['early', 'settled'], facts: { label: 'Home', text: 'Welcome back', axe: null, settleMs: null, viewport: { width: 390, height: 844 } } })
+  })
+
+  it('keys screens as the server stores them: by path, by name when they share one (live 2026-11-30)', () => {
+    const dir = folder({
+      '01-home': { 'settled.png': png(390, 844), 'facts.json': JSON.stringify({ key: '01-home', path: '/' }) },
+      '02-learn': { 'settled.png': png(390, 844), 'facts.json': JSON.stringify({ key: '02-learn', path: '/' }) },
+      about: { 'settled.png': png(390, 844), 'facts.json': JSON.stringify({ key: 'x', path: '/about/' }) },
+    })
+    expect(readCapturePages(dir).map((p) => p.facts.key)).toEqual(['/01-home', '/02-learn', '/about'])
+    expect(pageKeyOf('/team?utm=1&view=sso#x')).toBe('/team?view=sso')
+  })
+
+  it("reads the build a capture wrote in build.json, leaving out what the server would refuse", () => {
+    const dir = folder({ home: { 'settled.png': png(390, 844) } })
+    writeFileSync(join(dir, 'build.json'), JSON.stringify({ appVersion: '1.117.0', buildNumber: 1117, commitSha: 'main', otaId: 'ota.429' }))
+    expect(readCaptureBuild(dir)).toEqual({ appVersion: '1.117.0', buildNumber: '1117', otaId: 'ota.429' })
+    expect(readCaptureBuild(folder({}))).toEqual({})
+  })
+
+  it('hashes each settled picture for shot_hash, and sums a run up by its typical score, not the mean', () => {
+    const pages = readCapturePages(folder({ a: { 'settled.png': png(390, 844) }, b: { 'settled.png': png(390, 844) } }))
+    expect(pages[0]!.shotHash).toMatch(/^[0-9a-f]{16}$/)
+    expect(pages[0]!.shotHash).toBe(pages[1]!.shotHash)
+    expect(scoreSummary([2, 8, 8, 7, 5])).toEqual({ typical: 7, bands: { needsWork: 1, ok: 1, good: 3 } })
+    expect(scoreSummary([])).toEqual({ typical: null, bands: { needsWork: 0, ok: 0, good: 0 } })
   })
 
   it('refuses what cannot be uploaded', () => {

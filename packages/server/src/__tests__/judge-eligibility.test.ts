@@ -89,7 +89,7 @@ describe('onlyJudgeable', () => {
     expect(calls).toEqual([
       'not reporter_token_hash like cron:%',
       'or stage1_classification.not.is.null,stage2_analysis.not.is.null',
-      'or custom_metadata->>source.is.null,custom_metadata->>source.not.in.(admin_test_report,mushi-marketing-seed)',
+      'or custom_metadata->>source.is.null,custom_metadata->>source.not.in.(admin_test_report,mushi-marketing-seed,mushi_sample)',
     ])
   })
 

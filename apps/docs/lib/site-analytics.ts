@@ -133,14 +133,26 @@ export function parseUtm(search: string): UtmParams {
 const LANDING_SRC_RE = /^[a-z0-9][a-z0-9_.:-]{0,63}$/
 
 /**
+ * The widget mark's `ref=`: a hex prefix of the SHA-256 of the project id
+ * (buildBrandFooterHref in packages/web/src/widget-helpers.ts).
+ */
+const WIDGET_REF_RE = /^[0-9a-f]{6,64}$/
+
+/**
  * The visit's inbound campaign tag: `?src=` (what launch posts and outreach
- * links carry), else `utm_source`, lowercased. Null when absent or not a
+ * links carry), else `utm_source`, else `ref=` (2026-11-30): the widget
+ * mark's project hash counts as `widget`, and a slug such as Product Hunt's
+ * `?ref=producthunt` counts as itself. Lowercased. Null when absent or not a
  * short slug.
  */
 export function readLandingSrc(search: string): string | null {
   const params = new URLSearchParams(search)
-  const raw = (params.get('src') ?? params.get('utm_source'))?.trim().toLowerCase()
-  return raw && LANDING_SRC_RE.test(raw) ? raw : null
+  const tag = (params.get('src') ?? params.get('utm_source'))?.trim().toLowerCase()
+  if (tag) return LANDING_SRC_RE.test(tag) ? tag : null
+  const ref = params.get('ref')?.trim().toLowerCase()
+  if (!ref) return null
+  if (WIDGET_REF_RE.test(ref)) return 'widget'
+  return LANDING_SRC_RE.test(ref) ? ref : null
 }
 
 /** Origin + path only — a referrer's query string can carry someone else's tokens. @internal */
@@ -473,18 +485,32 @@ export function pageViewBeaconUrl(apiEndpoint: string | null | undefined): strin
 }
 
 /**
+ * A file, not a page: the docs 404 page renders for any missing object under
+ * /mushi-mushi/ (CloudFront's error document), so a browser that loaded
+ * /mushi-mushi/admin/version.txt sent that path as a page view (19 of them
+ * on 2026-11-28). Keep in step with ASSET_PATH_RE in
+ * packages/server/supabase/functions/_shared/landing-visits.ts. Diagram pages
+ * such as /mushi-mushi/r/kensaurus/glot.it are pages, so only file types are
+ * listed, never "any dot".
+ */
+const ASSET_PATH_RE =
+  /\.(?:txt|json|xml|m?js|cjs|css|map|png|jpe?g|webp|avif|gif|svg|ico|webmanifest|md|pdf|zip|ya?ml|woff2?|ttf|wasm)$/i
+
+/**
  * The beacon body: the site path, this visit's `?src=` tag and the referrer's
  * host name only. Nothing else leaves the browser and nothing is stored on
  * the device, so it needs no consent; the server keeps a daily count per
  * (path, src, referrer host) and no IP or id (landing_page_views_daily).
  * A referrer on this site is dropped: a click between pages is not a source.
+ * Null for a file path (ASSET_PATH_RE): nothing is sent.
  */
 export function pageViewBeaconBody(input: {
   pathname: string
   src: string | null
   referrer: string
   siteHost: string
-}): string {
+}): string | null {
+  if (ASSET_PATH_RE.test(input.pathname.split(/[?#]/, 1)[0].replace(/\/+$/, ''))) return null
   const body: { path: string; src?: string; ref?: string } = { path: normalizePathname(input.pathname) }
   if (input.src) body.src = input.src
   try {

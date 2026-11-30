@@ -16,9 +16,10 @@ function read(url: string): string | null {
 }
 
 describe('fix deep links', () => {
-  it('round-trips the canonical link and opens the Attempts tab', () => {
+  it('round-trips the canonical link and opens the All attempts view', () => {
     const path = fixDeepLinkPath(ID)
-    expect(path).toContain('tab=attempts')
+    // All attempts is a view of the Fixes hub since the Queue (ADR 0075 batch 2).
+    expect(path).toContain('view=attempts')
     expect(read(path)).toBe(ID)
   })
 

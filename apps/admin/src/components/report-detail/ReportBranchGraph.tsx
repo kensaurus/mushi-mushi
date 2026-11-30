@@ -66,7 +66,12 @@ function ciLabel(fix: ReportFixAttempt): string {
   if (c) return c.replace(/_/g, ' ')
   const s = fix.check_run_status?.toLowerCase()
   if (s) return s.replace(/_/g, ' ')
-  return 'not started'
+  return 'waiting for checks'
+}
+
+/** Checks have reported something for this attempt. */
+function hasCiSignal(fix: ReportFixAttempt): boolean {
+  return Boolean(fix.check_run_conclusion || fix.check_run_status)
 }
 
 function badgeToneClass(
@@ -181,10 +186,14 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
           wrap: true,
         }
       : null,
-    {
-      label: 'CI status',
-      value: <Badge className={badgeToneClass(tone)}>{ciLabel(fix)}</Badge>,
-    },
+    // No PR, no checks: a fix that failed before its PR has no CI row at all
+    // (it read "CI not started" beside "Fix failed", the live page, 2026-11-30).
+    fix.pr_url
+      ? {
+          label: 'CI status',
+          value: <Badge className={badgeToneClass(tone)}>{ciLabel(fix)}</Badge>,
+        }
+      : null,
     fix.pr_state
       ? {
           label: 'PR state',
@@ -255,9 +264,11 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
               PR #{fix.pr_number}
             </SignalChip>
           )}
-          <SignalChip tone={ciSignalTone as 'info' | 'danger' | 'warn' | 'neutral'} className="uppercase tracking-wide">
-            CI · {ciLabel(fix)}
-          </SignalChip>
+          {hasCiSignal(fix) ? (
+            <SignalChip tone={ciSignalTone as 'info' | 'danger' | 'warn' | 'neutral'} className="uppercase tracking-wide">
+              CI · {ciLabel(fix)}
+            </SignalChip>
+          ) : null}
           {shouldPoll && (
             <SignalChip tone="info" className="gap-1">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-info motion-safe:animate-pulse" aria-hidden />

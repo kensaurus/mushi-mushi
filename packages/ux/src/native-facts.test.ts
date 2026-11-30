@@ -71,3 +71,11 @@ describe('nativeFacts', () => {
     expect(screenPath('***')).toBe('/screen')
   })
 })
+
+describe('a screen key', () => {
+  it('is the path facts.json gives, not a bare screen name (ux_surfaces.path must start with /)', () => {
+    expect(nativeFacts({ folder: '01-home', given: { key: '01-home', path: '/' } }).key).toBe('/')
+    expect(nativeFacts({ folder: '01-home', given: { key: '01-home' } }).key).toBe('01-home')
+  })
+})
+

@@ -22,8 +22,8 @@ import {
   deltaLabel,
   reportForCause,
   runDetailWithoutPlatform,
-  runMean,
   runPlatformLabel,
+  runTypical,
   scoreTone,
   UX_DIMENSION_LABEL,
   UX_DIMENSIONS,
@@ -97,11 +97,11 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       />
     )
   }
-  const mean = runMean(d)
+  const typical = runTypical(d)
   const platformLabel = runPlatformLabel(d.run)
   const detail = runDetailWithoutPlatform(d.run)
   const cross = crossCuttingCauses(d.causes)
-  const worst = d.rows.filter((r) => r.overall <= 4).length
+  const worst = d.summary?.bands.needsWork ?? d.rows.filter((r) => !r.sameAs && r.overall <= 4).length
 
   return (
     <div className="flex flex-col gap-4">
@@ -115,7 +115,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
           >
             {d.runs.map((r) => (
               <option key={r.local_run_id} value={r.local_run_id}>
-                {formatRelative(r.started_at)} · {r.counts?.scored ?? 0} pages{r.counts?.mean != null ? ` · ${r.counts.mean}/10` : ''}
+                {formatRelative(r.started_at)} · {r.counts?.scored ?? 0} pages{r.counts?.typical != null ? ` · ${r.counts.typical}/10` : ''}
                 {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
               </option>
             ))}
@@ -131,7 +131,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       {d.run.error && <p className="text-xs text-danger">{d.run.error}</p>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Average score" value={mean == null ? '–' : `${mean}/10`} detail={`${d.rows.length} page${d.rows.length === 1 ? '' : 's'} scored`} />
+        <StatCard label="Typical score" value={typical == null ? '–' : `${typical}/10`} detail={`${d.summary?.screens ?? d.rows.length} page${(d.summary?.screens ?? d.rows.length) === 1 ? '' : 's'} scored${d.summary?.duplicates ? `, ${d.summary.duplicates} duplicates set aside` : ''}`} />
         <StatCard label="Pages at 4 or below" value={worst} detail="misleading or blocked" />
         <StatCard label="Root causes" value={cross.length} detail="each spans pages; fix once" />
         <StatCard label="Filed as bugs" value={d.reports.filter((r) => cross.some((c) => c.patternKey === r.pattern_key)).length} detail="one report per cause" />

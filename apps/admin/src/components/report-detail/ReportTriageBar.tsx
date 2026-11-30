@@ -75,6 +75,8 @@ interface ReportTriageBarProps {
   /** False until GitHub is connected: Autofix cannot open a PR, so Dispatch
    *  is left out (ADR 0069). A dispatch already under way still shows. */
   showDispatch?: boolean
+  /** The page header (BugStateBar) gives the reason and holds the main button: no second reason or primary here. */
+  reasonInHeader?: boolean
 }
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -97,6 +99,7 @@ export function ReportTriageBar({
   hasCodeLocation = true,
   offerFix = true,
   showDispatch = true,
+  reasonInHeader = false,
 }: ReportTriageBarProps) {
   const inRouter = useInRouterContext()
   const [showSaved, setShowSaved] = useState(false)
@@ -336,8 +339,9 @@ export function ReportTriageBar({
             archives the linked Sentry issue (sentry-resolve-back.ts). */}
         {!closing && report.status !== 'dismissed' && report.status !== 'fixed' && report.status !== 'verified' && (
           <Btn
-            variant={hasCodeLocation ? 'ghost' : 'primary'}
-            size={hasCodeLocation ? 'sm' : 'md'}
+            // With the state bar on top, its button is the page's one main action.
+            variant={hasCodeLocation || reasonInHeader ? 'ghost' : 'primary'}
+            size={hasCodeLocation || reasonInHeader ? 'sm' : 'md'}
             onClick={() => {
               setCloseReason('working_as_intended')
               setClosing(true)
@@ -410,7 +414,7 @@ export function ReportTriageBar({
       </div>
       {!hasCodeLocation ? (
         <p className="basis-full text-right text-xs text-fg-muted">{NO_CODE_LOCATION_REASON}</p>
-      ) : !offerFix ? (
+      ) : !offerFix && !reasonInHeader ? (
         <p className="basis-full text-right text-xs text-fg-muted" data-testid="triage-machine-guess">
           {machineGuessReason(reportPageFixOffer(report).confidence)}
         </p>

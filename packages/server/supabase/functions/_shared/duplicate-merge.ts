@@ -77,8 +77,10 @@ export async function mergeDuplicate(
   threshold: number,
 ): Promise<string | null> {
   if (similar.length === 0) return null
-  const { data: me } = await db.from('reports').select('id, source, status, parent_report_id').eq('id', reportId).eq('project_id', projectId).maybeSingle()
-  const incoming = me as { id: string; source: string | null; status: string; parent_report_id: string | null } | null
+  const { data: me } = await db.from('reports').select('id, source, status, parent_report_id, signal_promoted_at').eq('id', reportId).eq('project_id', projectId).maybeSingle()
+  const incoming = me as { id: string; source: string | null; status: string; parent_report_id: string | null; signal_promoted_at?: string | null } | null
+  // A guess a person promoted (ADR 0075 §7) is theirs now: never closed behind another report.
+  if (incoming?.signal_promoted_at) return null
   if (!incoming) return null
   const { data: rows } = await db.from('reports').select('id, status, parent_report_id').eq('project_id', projectId).in('id', similar.map((s) => s.reportId))
   const byId = new Map(((rows ?? []) as Array<{ id: string; status: string; parent_report_id: string | null }>).map((r) => [r.id, r]))

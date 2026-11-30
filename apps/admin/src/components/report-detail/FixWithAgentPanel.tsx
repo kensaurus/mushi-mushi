@@ -40,7 +40,8 @@ import { RESOLVED_EXTERNAL_API_URL, RESOLVED_MCP_HTTP_URL } from '../../lib/env'
 import { ClientConnectButton } from '../ClientConnectButton'
 import { ContainedBlock } from './ReportSurface'
 import { CopyRepoDigestButton } from '../explore/CopyRepoDigestButton'
-import { buildFixPrompt, buildMcpFixPrompt, buildUrlFixPrompt } from './fixPrompt'
+import { buildUrlFixPrompt } from './fixPrompt'
+import { useCopyFixPrompt } from './useCopyFixPrompt'
 import type { ReportDetail } from './types'
 
 interface FixWithAgentPanelProps {
@@ -50,6 +51,12 @@ interface FixWithAgentPanelProps {
    * targets that workspace; otherwise it opens the generic launcher.
    */
   cursorWorkspace?: string
+  /**
+   * The bug page's header holds the one main button (BugStateBar, ADR 0075
+   * §4; it copies this prompt when that is the next step), so this card's
+   * Copy is secondary.
+   */
+  mainActionInHeader?: boolean
 }
 
 type Lane = 'claude' | 'cursor' | 'mcp'
@@ -94,42 +101,18 @@ function rememberLane(lane: Lane): void {
   }
 }
 
-export function FixWithAgentPanel({ report, cursorWorkspace }: FixWithAgentPanelProps) {
+export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader = false }: FixWithAgentPanelProps) {
   const toast = useToast()
-  const [copied, setCopied] = useState<'fix' | 'mcp' | null>(null)
+  const { copy, copied, fixPrompt } = useCopyFixPrompt(report)
   const [open, setOpen] = useState<Lane | null>(() => readLastLane())
   const [sentTo, setSentTo] = useState<string | null>(null)
 
-  // The page re-renders every second while a fix runs; build the prompts once per report.
-  const { fixPrompt, urlPrompt, mcpPrompt } = useMemo(
-    () => ({
-      fixPrompt: buildFixPrompt(report),
-      urlPrompt: buildUrlFixPrompt(report),
-      mcpPrompt: buildMcpFixPrompt(report),
-    }),
-    [report],
-  )
+  // The page re-renders every second while a fix runs; build the prompt once per report.
+  const urlPrompt = useMemo(() => buildUrlFixPrompt(report), [report])
   const projectName = report.project_name?.trim() || 'My Project'
 
   // Funnel: every hand-off path pulls the fix context into an editor/agent.
   const trackPulled = (via: PulledVia) => trackSelf('fix_context_pulled', { report_id: report.id, via })
-
-  const copy = async (which: 'fix' | 'mcp') => {
-    try {
-      await navigator.clipboard.writeText(which === 'fix' ? fixPrompt : mcpPrompt)
-      trackPulled(which === 'fix' ? 'copy_fix_prompt' : 'copy_mcp_prompt')
-      setCopied(which)
-      toast.success(
-        which === 'fix' ? 'Fix prompt copied' : 'MCP prompt copied',
-        which === 'fix'
-          ? 'Paste it into your coding agent (Claude Code, Cursor, Codex, Windsurf). No setup needed.'
-          : 'Paste it into an agent that has the Mushi Mushi MCP server connected.',
-      )
-      setTimeout(() => setCopied(null), 1500)
-    } catch {
-      toast.error('Copy failed', 'Your browser blocked clipboard access. Open "View the prompt" and select the text.')
-    }
-  }
 
   const openUrl = (url: string, via: PulledVia, target: '_self' | '_blank') => {
     trackPulled(via)
@@ -150,7 +133,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace }: FixWithAgentPanel
       <div role="group" aria-label="Ways to fix it" className="mt-2 flex flex-wrap items-center gap-2">
         {/* With no stack trace or file the triage bar leads with "Not a code
             bug"; a red Copy fix prompt here argued with it (sweep 2026-11-18). */}
-        <Btn variant={reportHasCodeLocation(report) ? 'primary' : 'ghost'} size="sm" leadingIcon={<IconCopy />} onClick={() => void copy('fix')} data-testid="copy-fix-prompt">
+        <Btn variant={reportHasCodeLocation(report) && !mainActionInHeader ? 'primary' : 'ghost'} size="sm" leadingIcon={<IconCopy />} onClick={() => void copy('fix')} data-testid="copy-fix-prompt">
           {copied === 'fix' ? 'Copied' : 'Copy fix prompt'}
         </Btn>
         {(Object.keys(LANE_LABEL) as Lane[]).map((lane) => (

@@ -35,12 +35,17 @@ export type DiagnosisSurface = 'onboarding' | 'overview' | 'reports' | 'report_d
  * `custom_metadata.source` values that mark a synthetic report. Mirrors
  * NON_REAL_REPORT_SOURCES in packages/server/supabase/functions/_shared/first-report.ts.
  */
-const SAMPLE_REPORT_SOURCES: ReadonlySet<string> = new Set(['admin_test_report', 'mushi-marketing-seed'])
+const SAMPLE_REPORT_SOURCES: ReadonlySet<string> = new Set(['admin_test_report', 'mushi-marketing-seed', 'mushi_sample'])
 
-/** True for the console test report and the marketing demo seed. */
+/** True for the console test report, the marketing demo seed and the new-project sample bug. */
 export function isSampleReport(customMetadata: Record<string, unknown> | null | undefined): boolean {
   const source = customMetadata?.source
   return typeof source === 'string' && SAMPLE_REPORT_SOURCES.has(source)
+}
+
+/** True for the labelled sample bug every new project starts with (server: _shared/sample-report.ts). */
+export function isNewProjectSample(customMetadata: Record<string, unknown> | null | undefined): boolean {
+  return customMetadata?.source === 'mushi_sample'
 }
 
 const SESSION_KEY = 'mushi:diagnosis-viewed'

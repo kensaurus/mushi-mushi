@@ -22,7 +22,7 @@ function routeBody(signature: string, length = 4000): string {
 
 describe('admin_seen_at contract', () => {
   it('the reports list selects admin_seen_at next to last_reporter_reply_at', () => {
-    const list = routeBody("app.get('/v1/admin/reports',", 6000)
+    const list = routeBody("app.get('/v1/admin/reports',", 7500)
     const select = /\.select\(\s*(?:\/\/[^\n]*\n\s*)*'([^']+)'/.exec(list)?.[1] ?? ''
     expect(select).toContain('last_reporter_reply_at')
     expect(select).toContain('admin_seen_at')

@@ -35,13 +35,21 @@ import { MUSHI_SERVER_METADATA } from './branding.js';
 import {
   toolMatchesFeatures,
   DEPRECATED_TOOL_ALIASES,
+  ENABLEABLE_TOOLSETS,
   TOOL_FEATURE_MAP,
   type FeatureFilter,
 } from './feature-groups.js';
+import { FIND_TOOLS_DEFAULT_LIMIT, FIND_TOOLS_MAX_LIMIT, searchTools } from './tool-search.js';
+import {
+  findProjectByRef,
+  looksLikeProjectId,
+  matchProjectByRemote,
+  type ResolvableProject,
+} from './project-resolution.js';
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
 import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
 import { installStdoutGuard } from './stdout-guard.js';
-import { readCapturePages } from './ux-captures.js';
+import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
 import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
 import { changedWidgetKeys, WIDGET_LAUNCHERS, WIDGET_POSITIONS, WIDGET_THEMES, widgetSettingsBody, widgetSettingsView } from './widget-settings.js';
 import { normalizeArgAliases, snakeAliasOf } from './arg-aliases.js';
@@ -443,6 +451,12 @@ export interface MushiServerConfig {
   timeoutMs?: number;
   /** Server instructions override — createSetupModeServer uses it. Defaults to MUSHI_SERVER_INSTRUCTIONS. */
   instructions?: string;
+  /**
+   * The `origin` remote of the folder the server runs in (src/index.ts reads
+   * it with git). With no MUSHI_PROJECT_ID, a tool call that names no project
+   * uses the project connected to this repo. Null or absent: no remote step.
+   */
+  gitRemoteUrl?: () => Promise<string | null>;
 }
 
 /**
@@ -627,25 +641,62 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   }
 
   /**
-   * Resolve the effective project ID for a tool call.
+   * Resolve the effective project ID for a tool call (one server for all
+   * projects, ADR 0075 §8).
    *
    * Resolution order:
-   *   1. Caller-supplied explicitId (e.g. from tool argument `projectId`)
+   *   1. Caller-supplied explicitId (tool argument `projectId`, or `project`):
+   *      a project id, or a project name looked up among the key's projects.
    *   2. Server-config projectId (MUSHI_PROJECT_ID env var — single-project mode)
-   *   3. Account mode: call list_projects and auto-select the single result.
-   *      If the key can reach >1 project, throw with a clear hint listing IDs.
+   *   3. Account mode, from the key's projects (account-overview):
+   *      a. the key reaches exactly one project: that one;
+   *      b. the project connected to this folder's git remote;
+   *      c. the key's own project (a project key), if any;
+   *      otherwise throw with the list of projects to choose from.
    *
-   * This lets agents using an org-scoped (multi-project) key work transparently
-   * when they have a single project — and fail with a helpful message when they
-   * need to specify which of several projects to target.
-   *
-   * Step 3 is memoised in `resolvedAccountProjectId` (per server instance).
+   * Step 3 is memoised in `resolvedAccountProjectId` (per server instance):
+   * the key's projects and the working folder do not change mid-session.
+   * Scoped to this server instance — NOT module-level — so a host that builds
+   * several servers never serves one tenant's project to another.
    */
   let resolvedAccountProjectId: string | null = null;
 
+  interface AccountOverview {
+    projects: Array<ResolvableProject & { name?: string | null }>;
+    total: number;
+    /** The key's own project (a project key); null for an account key. */
+    defaultProjectId?: string | null;
+  }
+  let accountOverviewPromise: Promise<AccountOverview> | null = null;
+
+  /** The key's projects, fetched once per server instance (a failed fetch is retried next time). */
+  function accountOverview(): Promise<AccountOverview> {
+    if (!accountOverviewPromise) {
+      accountOverviewPromise = apiCall<AccountOverview>('/v1/admin/mcp/account-overview').catch((err) => {
+        accountOverviewPromise = null;
+        throw err;
+      });
+    }
+    return accountOverviewPromise;
+  }
+
+  const projectListOf = (projects: AccountOverview['projects'], ids?: readonly string[]) =>
+    projects
+      .filter((p) => !ids || ids.includes(p.id))
+      .map((p) => `${p.name ?? 'unnamed'} (${p.id})`)
+      .join(', ');
+
+  async function remoteUrlOrNull(): Promise<string | null> {
+    try {
+      return (await config.gitRemoteUrl?.()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function resolveProjectId(explicitId?: string | null): Promise<string> {
-    if (explicitId) {
-      if (projectId && explicitId !== projectId) {
+    if (explicitId && projectId) {
+      if (explicitId !== projectId) {
         throw new MushiApiError(
           400,
           'PROJECT_SCOPE_MISMATCH',
@@ -657,39 +708,68 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }
       return explicitId;
     }
+    if (explicitId) {
+      if (looksLikeProjectId(explicitId)) return explicitId.trim();
+      // Not an id: read it as a project name among the key's projects.
+      const overview = await withProjectLookupErrors(accountOverview());
+      const match = findProjectByRef(overview.projects, explicitId);
+      if (match.kind === 'one') return match.id;
+      throw new MushiApiError(
+        400,
+        match.kind === 'ambiguous' ? 'PROJECT_NAME_AMBIGUOUS' : 'PROJECT_NOT_FOUND',
+        match.kind === 'ambiguous'
+          ? `More than one project is called "${explicitId}": ${projectListOf(overview.projects, match.ids)}. Pass the project id.`
+          : `No project called "${explicitId}" is reachable with this key. Projects: ${projectListOf(overview.projects) || 'none'}.`,
+      );
+    }
     if (projectId) return projectId;
-    // Memoised account-mode resolution: the probe is a network round-trip that
-    // returns the same answer for the lifetime of the process (the key's
-    // project set does not change mid-session), yet every project-scoped tool
-    // call paid for it. Scoped to this server instance — NOT module-level —
-    // so a host that builds several servers (different keys/endpoints, or the
-    // test suite) never serves one tenant's project to another.
     if (resolvedAccountProjectId) return resolvedAccountProjectId;
-    // Account mode: probe the API to find accessible projects.
-    try {
-      const data = await apiCall<{
-        projects: Array<{ id: string; name?: string | null }>;
-        total: number;
-      }>('/v1/admin/mcp/account-overview');
-      if (data.total === 1 && data.projects[0]) {
-        resolvedAccountProjectId = data.projects[0].id;
-        return resolvedAccountProjectId;
-      }
-      if (data.total === 0) {
-        throw new MushiApiError(
-          400,
-          'NO_ACCESSIBLE_PROJECTS',
-          'This API key has no accessible projects. Mint an API key on a project in the admin console.',
-        );
-      }
-      // Multiple projects — caller must specify.
-      const projectList = data.projects.map((p) => `${p.name ?? 'unnamed'} (${p.id})`).join(', ');
+    const data = await withProjectLookupErrors(accountOverview());
+    if (data.total === 0 || data.projects.length === 0) {
+      throw new MushiApiError(
+        400,
+        'NO_ACCESSIBLE_PROJECTS',
+        'This API key has no accessible projects. Mint an API key on a project in the admin console.',
+      );
+    }
+    if (data.total === 1 && data.projects[0]) {
+      resolvedAccountProjectId = data.projects[0].id;
+      return resolvedAccountProjectId;
+    }
+    const remote = await remoteUrlOrNull();
+    const byRemote = matchProjectByRemote(data.projects, remote);
+    if (byRemote.kind === 'one') {
+      resolvedAccountProjectId = byRemote.id;
+      return resolvedAccountProjectId;
+    }
+    if (byRemote.kind === 'ambiguous') {
       throw new MushiApiError(
         400,
         'PROJECT_ID_REQUIRED',
-        `Multiple projects are accessible with this key: ${projectList}. ` +
-          'Pass projectId explicitly to target a specific project, or set MUSHI_PROJECT_ID in your MCP env config.',
+        `This folder's git remote is connected to more than one project: ${projectListOf(data.projects, byRemote.ids)}. ` +
+          'Pass projectId (an id or a project name) to pick one.',
       );
+    }
+    const fallback = data.defaultProjectId;
+    if (fallback && data.projects.some((p) => p.id === fallback)) {
+      resolvedAccountProjectId = fallback;
+      return resolvedAccountProjectId;
+    }
+    throw new MushiApiError(
+      400,
+      'PROJECT_ID_REQUIRED',
+      `Multiple projects are accessible with this key: ${projectListOf(data.projects)}. ` +
+        (remote
+          ? "None of them is connected to this folder's git remote. "
+          : 'This folder has no git remote to match. ') +
+        'Pass projectId (an id or a project name) to target one, or set MUSHI_PROJECT_ID in your MCP env config.',
+    );
+  }
+
+  /** Turn a failed project lookup into the operator problem it really is. */
+  async function withProjectLookupErrors<T>(work: Promise<T>): Promise<T> {
+    try {
+      return await work;
     } catch (err) {
       // Everything used to collapse into MISSING_PROJECT_ID — so an offline
       // laptop, an expired key, and a genuinely absent project id all told the
@@ -713,8 +793,6 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
               'or re-run `mushi login`. This is an authentication problem, not a missing project id.',
           );
         }
-        // NO_ACCESSIBLE_PROJECTS / PROJECT_ID_REQUIRED / PROJECT_SCOPE_MISMATCH
-        // already carry their own actionable text.
         throw err;
       }
       throw new MushiApiError(
@@ -842,6 +920,11 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           handler(...args),
         )) as never,
     )) as typeof server.registerTool;
+
+  /** The SDK's tool registry (a known-private field; the SDK has no public lookup by name). */
+  type RegistryTool = { enabled: boolean; disable(): void; remove(): void };
+  const toolRegistryOf = () =>
+    (server as unknown as { _registeredTools: Record<string, RegistryTool> })._registeredTools;
 
   /**
    * Pull the catalog entry for a tool and project its hints into the
@@ -3052,8 +3135,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
               'open the Mushi console → switch to each project → MCP → Setup → "⚡ Add to Cursor". ' +
               'Each click adds a uniquely-named entry (mushi-{name}-{id}) to your global ~/.cursor/mcp.json ' +
               'so you can triage reports across all your apps from a single Cursor session.'
-            : `You have access to ${projects.length} projects. To connect any unconnected project, ` +
-              'open the Mushi console → switch to that project → MCP → Setup → "⚡ Add to Cursor".',
+            : `You have access to ${projects.length} projects, and this one server works for all of them. ` +
+              'Pass projectId (a project id or name) to a tool, or leave it out to use the project connected to ' +
+              "this folder's git remote.",
       });
     },
   );
@@ -4554,6 +4638,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         app: z.string().max(120).optional().describe('What to call the app'),
         viewport: z.string().optional().describe('WIDTHxHEIGHT, e.g. 390x844 (default: the first screen)'),
         maxCostUsd: z.number().min(0.05).max(20).optional().describe('The most the run may spend on server scoring'),
+        appVersion: z.string().max(40).optional().describe('The app version the screens show, e.g. "1.4.0" (with dir: default <dir>/build.json)'),
+        buildNumber: z.string().max(40).optional().describe('Its build number or Android versionCode'),
+        otaId: z.string().max(80).optional().describe('The over-the-air update the app ran, if any'),
+        commitSha: z.string().max(40).optional().describe('The commit the build came from (hex)'),
+        osVersion: z.string().max(60).optional().describe('e.g. "Android 15"'),
+        deviceModel: z.string().max(120).optional().describe('e.g. "Pixel 8"'),
         pages: z
           .array(z.object({ facts: z.record(z.string(), z.unknown()), shots: z.array(z.enum(['early', 'settled'])).min(1).max(2) }))
           .max(60)
@@ -4578,6 +4668,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           ...(args.app ? { app: args.app } : {}),
           ...(args.viewport ? { viewport: args.viewport } : {}),
           ...(args.maxCostUsd !== undefined ? { maxCostUsd: args.maxCostUsd } : {}),
+          // Which build the screens show: <dir>/build.json, then the arguments.
+          ...(args.dir ? readCaptureBuild(args.dir) : {}),
+          ...Object.fromEntries((['appVersion', 'buildNumber', 'otaId', 'commitSha', 'osVersion', 'deviceModel'] as const).flatMap((k) => (args[k] ? [[k, args[k]]] : []))),
           pages,
         }),
       });
@@ -4587,7 +4680,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const names = new Map<string, string[]>();
       for (const u of created.uploads ?? []) {
         const p = byKey.get(u.page);
-        if (!p) continue;
+        // Never skip a screenshot quietly: that screen would be scored blind.
+        if (!p) throw new MushiApiError(502, 'UPLOAD_FAILED', `The API named a screen this folder does not have (${u.page.slice(0, 80)}). The run is ${created.runId}.`);
         const shot = u.name.endsWith('/early.png') ? 'early' : 'settled';
         const put = await doFetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(readFileSync(join(p.folder, `${shot}.png`))) });
         if (!put.ok) throw new MushiApiError(502, 'UPLOAD_FAILED', `Screenshot ${u.name} not uploaded (storage answered ${put.status}). The run is ${created.runId}.`);
@@ -4599,7 +4693,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const errors: string[] = [];
       for (const p of local) {
         try {
-          const r = await apiCall<{ score?: { overall?: number } }>(`${base}/score`, { method: 'POST', body: JSON.stringify({ facts: p.facts, shots: names.get(p.facts.key) ?? [], app: args.app ?? 'this app' }) });
+          const r = await apiCall<{ score?: { overall?: number } }>(`${base}/score`, { method: 'POST', body: JSON.stringify({ facts: p.facts, shots: names.get(p.facts.key) ?? [], app: args.app ?? 'this app', ...(p.shotHash ? { shot_hash: p.shotHash } : {}) }) });
           if (r.score) scores.set(p.facts.key, r.score);
         } catch (err) {
           errors.push(`${p.facts.key}: ${err instanceof Error ? err.message : String(err)}`);
@@ -4624,8 +4718,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           causes,
         }),
       });
-      const overall = [...scores.values()].map((s) => (s as { overall?: number }).overall ?? 0);
-      return jsonText({ runId: created.runId, reservedUsd: created.reservedUsd, scored: scores.size, pages: local.length, mean: overall.length ? Math.round((overall.reduce((a, b) => a + b, 0) / overall.length) * 10) / 10 : null, causes: causes.length, errors, next: created.next });
+      const overall = [...scores.values()].map((s) => (s as { overall?: number }).overall).filter((n): n is number => typeof n === 'number');
+      // The typical score and the bands, as the Screens page shows them; never the mean.
+      return jsonText({ runId: created.runId, reservedUsd: created.reservedUsd, scored: scores.size, pages: local.length, ...scoreSummary(overall), causes: causes.length, errors, next: created.next });
     },
   );
 
@@ -5935,9 +6030,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       // Read the registry at call time: it reflects the scope and feature
       // filtering applied below, so nothing is recommended that this
       // connection cannot call, and the count is never a stale literal.
-      const registered = (server as unknown as { _registeredTools: Record<string, unknown> })
-        ._registeredTools;
-      const isAvailable = (tool: string) => Object.prototype.hasOwnProperty.call(registered, tool);
+      const registered = toolRegistryOf();
+      const isAvailable = (tool: string) =>
+        Object.prototype.hasOwnProperty.call(registered, tool) && registered[tool]!.enabled;
+      const enabledCount = Object.values(registered).filter((t) => t.enabled).length;
       const route = routeUseMushiIntent(args.intent ?? '', isAvailable);
 
       // Build project-aware orientation line.
@@ -5962,16 +6058,106 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
               '### Also relevant, not enabled on this connection',
               route.hidden.map((t) => `- \`${t}\``).join('\n'),
               hiddenGroups.length > 0
-                ? `Enable them by adding ${hiddenGroups.map((g) => `\`${g}\``).join(', ')} to MUSHI_FEATURES (or set it to \`all\`).`
+                ? `Turn them on with enable_toolset (${hiddenGroups.map((g) => `\`${g}\``).join(', ')}), or add those groups to MUSHI_FEATURES (or set it to \`all\`).`
                 : 'They need a key with more scope.',
             ]
           : []),
         '',
         '> Tip: `use_mushi` is a read-only helper that never calls other tools itself. ' +
-          `This connection exposes ${Object.keys(registered).length} tools.`,
+          `This connection exposes ${enabledCount} tools; find_tools searches the rest.`,
       ].join('\n');
 
       return { content: [{ type: 'text', text: orientation }] };
+    },
+  );
+
+  // ── Tool discovery: find_tools + enable_toolset (ADR 0075 §8) ──────────────
+  // The default surface is the core preset. Tools outside the active feature
+  // groups stay registered but disabled (see the filter block below), so
+  // enable_toolset can turn a group on mid-session and tell the client its
+  // tool list changed. Tools the key's scope does not grant are removed and
+  // can never be turned on.
+  server.registerTool(
+    'find_tools',
+    {
+      title: titleOf('find_tools'),
+      description: descOf('find_tools'),
+      annotations: annotationsFor('find_tools'),
+      inputSchema: z.object({
+        query: z
+          .string()
+          .min(1)
+          .describe('Keywords for the task, e.g. "qa story", "ci cost", "store reviews"'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(FIND_TOOLS_MAX_LIMIT)
+          .optional()
+          .describe(`How many tools to return (default ${FIND_TOOLS_DEFAULT_LIMIT})`),
+      }),
+    },
+    async (args) => {
+      const registry = toolRegistryOf();
+      const callable = ALL_TOOL_CATALOG.filter((t) => Object.prototype.hasOwnProperty.call(registry, t.name));
+      const hits = searchTools(callable, args.query, args.limit ?? FIND_TOOLS_DEFAULT_LIMIT);
+      const tools = hits.map((hit) => ({
+        name: hit.name,
+        description: hit.description,
+        toolset: TOOL_FEATURE_MAP[hit.name] ?? null,
+        enabled: registry[hit.name]?.enabled === true,
+      }));
+      const off = [...new Set(tools.filter((t) => !t.enabled && t.toolset).map((t) => t.toolset as string))];
+      return jsonText({
+        tools,
+        next:
+          tools.length === 0
+            ? 'No tool matched. Try other words, or call use_mushi with your intent.'
+            : off.length > 0
+              ? `Call enable_toolset with ${off.map((g) => `"${g}"`).join(' or ')} to turn the tools marked enabled:false on.`
+              : 'Every tool listed is already on.',
+      });
+    },
+  );
+
+  server.registerTool(
+    'enable_toolset',
+    {
+      title: titleOf('enable_toolset'),
+      description: descOf('enable_toolset'),
+      annotations: annotationsFor('enable_toolset'),
+      inputSchema: z.object({
+        toolset: z
+          .enum(ENABLEABLE_TOOLSETS as [string, ...string[]])
+          .describe('The toolset to turn on; find_tools names the toolset of each tool'),
+      }),
+    },
+    async (args) => {
+      const registry = toolRegistryOf();
+      const enabled: string[] = [];
+      let alreadyOn = 0;
+      for (const [name, tool] of Object.entries(registry)) {
+        if (args.toolset !== 'all' && TOOL_FEATURE_MAP[name] !== args.toolset) continue;
+        if (tool.enabled) {
+          alreadyOn++;
+          continue;
+        }
+        // Set the flag directly and notify once: tool.enable() would send one
+        // notifications/tools/list_changed per tool (up to ~130 for `all`).
+        tool.enabled = true;
+        enabled.push(name);
+      }
+      if (enabled.length > 0) server.sendToolListChanged();
+      return jsonText({
+        toolset: args.toolset,
+        enabled,
+        alreadyOn,
+        next:
+          enabled.length > 0
+            ? 'Your MCP client was told its tool list changed. If the new tools do not appear, ' +
+              `restart the server with MUSHI_FEATURES=core,${args.toolset} in its env block.`
+            : 'Every tool in this toolset is already on (or this key cannot use it).',
+      });
     },
   );
 
@@ -5988,8 +6174,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     // intentional: the SDK exposes no public "remove by name" method and
     // we need post-registration filtering to keep the registration code
     // readable. Cast once, filter, done.
-    type ToolRegistry = Record<string, { remove(): void }>;
-    const toolRegistry = (server as unknown as { _registeredTools: ToolRegistry })._registeredTools;
+    const toolRegistry = toolRegistryOf();
     const allSpecs = [...TOOL_CATALOG, ...TDD_TOOL_CATALOG, ...CODEBASE_TOOL_CATALOG];
     for (const spec of allSpecs) {
       if (
@@ -5997,9 +6182,18 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         !(grantedScopes as readonly string[]).includes(spec.scope)
       ) {
         toolRegistry[spec.name]?.remove();
+        continue;
       }
-      if (featureFilter !== 'all' && !toolMatchesFeatures(spec.name, featureFilter)) {
-        toolRegistry[spec.name]?.remove();
+      // Outside the feature groups: off, not gone, so enable_toolset can turn
+      // it on. Disabling before connect() sends no notification. With no
+      // MUSHI_PROJECT_ID the key may reach several projects, so the project
+      // pickers stay on (the hosted server's ACCOUNT_TOOLS rule).
+      if (
+        featureFilter !== 'all' &&
+        !toolMatchesFeatures(spec.name, featureFilter) &&
+        !(!projectId && ACCOUNT_MODE_TOOLS.has(spec.name))
+      ) {
+        toolRegistry[spec.name]?.disable();
       }
     }
   }
@@ -6179,6 +6373,9 @@ function fixFirstAction(c: HealthCheckSummary['fixFirst'][number]): string {
 }
 
 export const SETUP_MODE_TOOLS = ['search_mushi_docs', 'get_mushi_doc', 'diagnose_setup'] as const;
+
+/** Listed on an account-mode connection (no MUSHI_PROJECT_ID) whatever the feature filter: they name the projects. */
+const ACCOUNT_MODE_TOOLS: ReadonlySet<string> = new Set(['list_projects', 'get_account_overview']);
 
 export const MUSHI_CONSOLE_URL = 'https://kensaur.us/mushi-mushi/admin';
 const MUSHI_MCP_QUICKSTART_URL = 'https://kensaur.us/mushi-mushi/docs/quickstart/mcp';

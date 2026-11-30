@@ -44,6 +44,8 @@ import { WeekCard, WeekSkeleton } from '../components/home/WeekCard'
 import { ActivityCard, ActivitySkeleton } from '../components/home/ActivityCard'
 import { AccessCard, AccessSkeleton } from '../components/home/AccessCard'
 import { HowThisWorks } from '../components/home/HowThisWorks'
+import { ActivationChecklist } from '../components/home/ActivationChecklist'
+import { activationChecklist } from '../lib/activationChecklist'
 import type { ProjectHome } from '../lib/projectHome'
 import { ctaTarget, dedupeHomeSections, healthWithoutRepeatedConnects, homeCardsWithContent } from '../lib/homeView'
 import { homeViewRedirect } from '../lib/pageHubs'
@@ -105,7 +107,9 @@ function HomeToday() {
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
-    return [needs.length ? `${needs.length} need${needs.length === 1 ? 's' : ''} you` : 'Nothing needs you', bad.length ? `problem: ${bad.join(', ')}` : null].filter(Boolean).join(' · ')
+    // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
+    // for one thing (ADR 0075 batch 2). The fixes row carries the one count.
+    return [needs.length ? 'Needs you' : 'Nothing needs you', bad.length ? `problem: ${bad.join(', ')}` : null].filter(Boolean).join(' · ')
   }, [data, loading, needs.length])
   usePublishPageContext({
     route: '/dashboard',
@@ -153,6 +157,10 @@ function HomeToday() {
   const hasFixes = (project?.fix_count ?? 0) > 0
   const hasVisits = (data?.week.data ?? []).some((w) => w.id === 'sessions' && w.thisWeek + w.lastWeek > 0)
   const sparse = !!openStep || !project || (project.report_count === 0 && !hasFixes)
+  // The account's three first steps (ADR 0075 §10), only while one is open and no other
+  // "do this next" (the setup checklist, the first-report card) holds the page.
+  const firstSteps = activationChecklist(data?.activation, { otherNextStepShown: !!openStep || showFirstReportHero })
+  const needsYouHasItems = needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-dashboard">
@@ -226,6 +234,7 @@ function HomeToday() {
         <HomeSkeleton />
       ) : (
         <>
+          {firstSteps && <ActivationChecklist view={firstSteps} quiet={needsYouHasItems || hasRootCauses} />}
           {/* Needs you leads (ADR 0069), one button per item; nothing to do is one calm line. */}
           {needsYou && !needsRowEmpty && (
             <div data-testid="home-needs-row">
@@ -271,7 +280,8 @@ function HomeToday() {
             </div>
           </div>
 
-          <HowThisWorks defaultOpen={!!project && project.report_count === 0} />
+          {/* The first steps say the same journey with a button, so the explainer waits until they are done. */}
+          {!firstSteps && <HowThisWorks defaultOpen={!!project && project.report_count === 0} />}
         </>
       )}
     </div>
