@@ -9,7 +9,10 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { capturesPlan, capturesRunRow, capturesViewport, captureShotName, UxCapturesBody } from '../../supabase/functions/_shared/ux-captures.ts'
+import { capturesBodyError, capturesPlan, capturesRunRow, capturesViewport, captureShotName, UxCapturesBody } from '../../supabase/functions/_shared/ux-captures.ts'
+import { defaultScorecardRun, scorecardRunRow, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardSnapshot } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
+import { provenanceColumns } from '../../supabase/functions/_shared/ux-provenance.ts'
+import { scorecardPageKey } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const P = '1a000000-0000-4000-8000-000000000000'
 const OTHER = '1b000000-0000-4000-8000-000000000000'
@@ -63,9 +66,76 @@ describe('the wire shape and rows', () => {
     expect(captureShotName('/Sign up', 'settled')).toBe('sign-up/settled.png')
   })
 
+  it('stores a screen named "01-home" under a path that starts with / (ux_surfaces_path_check, live 2026-11-30)', () => {
+    expect(scorecardPageKey('01-home')).toBe('/01-home')
+    expect(scorecardPageKey('')).toBe('/')
+    // Stored names do not move: both forms slug to the same surface key.
+    expect(scorecardSurfaceKey(scorecardPageKey('01-home'))).toBe(scorecardSurfaceKey('01-home'))
+    const row = scorecardSurfaceRow({ facts: facts('x', { key: '01-home', path: '/' }), shots: [] } as never, { projectId: P, runRowId: 'r', now: NOW })
+    expect(String(row.path)).toMatch(/^\//)
+    expect(row.surface_key).toBe('01-home')
+    const plan = capturesPlan(UxCapturesBody.parse(body({ pages: [{ facts: facts('x', { key: '01-home', path: '/' }), shots: ['settled'] }] })), { projectId: P, runRowId: 'r', now: NOW })
+    expect(plan.ok && plan.surfaces[0]!.path).toBe('/01-home')
+    expect(plan.ok && plan.uploads[0]).toMatchObject({ page: '/01-home', name: '01-home/settled.png' })
+  })
+
+  it('refuses facts too big to store (Thai text is 3 bytes a letter), naming the screen, before any run exists', () => {
+    const plan = capturesPlan(UxCapturesBody.parse(body({ pages: [{ facts: facts('/big', { label: 'Big page', text: 'ก'.repeat(12_000), controls: Array.from({ length: 120 }, () => 'ข'.repeat(120)), headings: Array.from({ length: 40 }, () => 'ค'.repeat(200)) }), shots: ['settled'] }] })), { projectId: P, runRowId: 'r', now: NOW })
+    expect(plan).toMatchObject({ ok: false, message: expect.stringContaining('"Big page"') })
+  })
+
+  it('names the screen a refused body is about', () => {
+    const raw = body({ pages: [{ facts: facts('/a'), shots: ['settled'] }, { facts: { ...facts('/b', { label: 'Sign up' }), path: 'sign-up' }, shots: ['settled'] }] })
+    const r = UxCapturesBody.safeParse(raw)
+    expect(r.success).toBe(false)
+    if (r.success) return
+    expect(capturesBodyError(r.error.issues, raw)).toMatch(/^Screen "Sign up" \(number 2\) facts\.path: /)
+  })
+
   it('refuses two screens with one key', () => {
     const plan = capturesPlan(UxCapturesBody.parse(body({ pages: [{ facts: facts('/a'), shots: ['settled'] }, { facts: facts('/a'), shots: ['settled'] }] })), { projectId: P, runRowId: 'r', now: NOW })
     expect(plan).toMatchObject({ ok: false, message: expect.stringContaining('Two pages') })
+  })
+})
+
+describe('which build a check shows', () => {
+  const build = { appVersion: '1.117.0', buildNumber: '1117', otaId: 'ota.429', commitSha: 'ABCDEF1', envUrl: 'https://kensaur.us/glot-it', capturedAt: '2026-11-30T09:00:00Z', osVersion: 'Android 15', deviceModel: 'Pixel 8' }
+
+  it('records the version, build, OTA, commit, address, time, OS and model on the run', () => {
+    const b = UxCapturesBody.parse(body(build))
+    const row = capturesRunRow(b, { projectId: P, localRunId: '20261130-100000-abcd', userId: 'u1', viewport: '390x844', now: NOW })
+    expect(row).toMatchObject({ app_version: '1.117.0', build_number: '1117', ota_id: 'ota.429', commit_sha: 'abcdef1', env_url: 'https://kensaur.us/glot-it', captured_at: '2026-11-30T09:00:00Z', os_version: 'Android 15', device_model: 'Pixel 8' })
+  })
+
+  it('refuses a commit that is not hex, an address that is not http, and text with a line break', () => {
+    expect(UxCapturesBody.safeParse(body({ commitSha: 'main' })).success).toBe(false)
+    expect(UxCapturesBody.safeParse(body({ envUrl: 'javascript:alert(1)' })).success).toBe(false)
+    expect(UxCapturesBody.safeParse(body({ appVersion: '1.0\nx' })).success).toBe(false)
+    expect(UxCapturesBody.safeParse(body({ appVersion: 'x'.repeat(41) })).success).toBe(false)
+  })
+
+  it('leaves out what a capture did not say, so a later sync never blanks it', () => {
+    expect(provenanceColumns({})).toEqual({})
+    const snap = UxScorecardSnapshot.parse({ status: 'done', viewport: '1440x900', scored_by: 'server', started_at: '2026-11-30T09:00:00Z', pages: [], appVersion: '2.0.1' })
+    const row = scorecardRunRow(snap, { projectId: P, localRunId: '20261130-100000-abcd', userId: 'u1', now: NOW })
+    expect(row.app_version).toBe('2.0.1')
+    expect('build_number' in row).toBe(false)
+  })
+})
+
+describe('the check Screens opens', () => {
+  const runs = [
+    { id: 'new', status: 'failed' },
+    { id: 'empty', status: 'done' },
+    { id: 'good', status: 'done' },
+    { id: 'old', status: 'done' },
+  ]
+  it('is the newest run that saved screens, never a refused or empty one (live 2026-11-30)', () => {
+    expect(defaultScorecardRun(runs, new Map([['new', 0], ['empty', 0], ['good', 12], ['old', 30]]))?.id).toBe('good')
+  })
+  it('is the newest run when none saved any, so its error can be shown', () => {
+    expect(defaultScorecardRun(runs, new Map())?.id).toBe('new')
+    expect(defaultScorecardRun([], new Map())).toBeNull()
   })
 })
 

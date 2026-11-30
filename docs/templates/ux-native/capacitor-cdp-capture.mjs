@@ -125,13 +125,41 @@ for (const [name, route] of routes) {
     const label = facts.headings[0] || name.replace(/[-_]+/g, ' ')
     writeFileSync(
       join(dir, 'facts.json'),
-      JSON.stringify({ key: route, path: route.startsWith('/') ? route : `/${route}`, label, title: facts.title || label, headings: facts.headings, text: facts.text, controls: facts.controls, viewport: facts.viewport, overflowX: facts.overflowX }, null, 1),
+      JSON.stringify({ key: route.startsWith('/') ? route : `/${route}`, path: route.startsWith('/') ? route : `/${route}`, label, title: facts.title || label, headings: facts.headings, text: facts.text, controls: facts.controls, viewport: facts.viewport, overflowX: facts.overflowX }, null, 1),
     )
   }
   manifest.push({ name, route, landing: facts?.landing ?? null, bytes: png.length })
   console.log(`ok    ${name} ${route}${facts && facts.landing !== route ? ` -> ${facts.landing}` : ''}`)
 }
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1))
+
+// Which build the screens show, in build.json (the Screens page and `mushi-ux upload` read it):
+// the installed app's versionName and versionCode, Android's version, the device model, and the
+// OTA bundle the WebView runs when the app says (a <meta name="ota"> or window.__OTA_ID__, or OTA_ID).
+const sh = (args) => {
+  try {
+    return execFileSync('adb', adbArgs(args), { encoding: 'utf8' }).replace(/\r/g, '').trim()
+  } catch {
+    return ''
+  }
+}
+const pkg = sh(['shell', 'dumpsys', 'package', APP_ID])
+const ota =
+  process.env.OTA_ID ??
+  (await page
+    .evaluate(() => document.querySelector('meta[name="ota"]')?.getAttribute('content') ?? (typeof window.__OTA_ID__ === 'string' ? window.__OTA_ID__ : null))
+    .catch(() => null))
+const build = {
+  capturedAt: new Date().toISOString(),
+  appVersion: /versionName=(\S+)/.exec(pkg)?.[1],
+  buildNumber: /versionCode=(\d+)/.exec(pkg)?.[1],
+  otaId: ota || undefined,
+  osVersion: sh(['shell', 'getprop', 'ro.build.version.release']) ? `Android ${sh(['shell', 'getprop', 'ro.build.version.release'])}` : undefined,
+  deviceModel: sh(['shell', 'getprop', 'ro.product.model']) || undefined,
+  commitSha: process.env.GITHUB_SHA || undefined,
+}
+writeFileSync(join(OUT, 'build.json'), JSON.stringify(build, null, 1))
+console.log(`build: ${build.appVersion ?? 'version unknown'}${build.buildNumber ? ` (${build.buildNumber})` : ''}${build.otaId ? `, OTA ${build.otaId}` : ''}`)
 const kept = manifest.filter((m) => !m.duplicateOf).length
 console.log(`done: ${kept} screens in ${join(OUT, 'pages')}, ${manifest.length - kept} duplicates left out`)
 process.exit(0)

@@ -49,7 +49,7 @@ import {
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
 import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
 import { installStdoutGuard } from './stdout-guard.js';
-import { readCapturePages } from './ux-captures.js';
+import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
 import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
 import { changedWidgetKeys, WIDGET_LAUNCHERS, WIDGET_POSITIONS, WIDGET_THEMES, widgetSettingsBody, widgetSettingsView } from './widget-settings.js';
 import { normalizeArgAliases, snakeAliasOf } from './arg-aliases.js';
@@ -4638,6 +4638,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         app: z.string().max(120).optional().describe('What to call the app'),
         viewport: z.string().optional().describe('WIDTHxHEIGHT, e.g. 390x844 (default: the first screen)'),
         maxCostUsd: z.number().min(0.05).max(20).optional().describe('The most the run may spend on server scoring'),
+        appVersion: z.string().max(40).optional().describe('The app version the screens show, e.g. "1.4.0" (with dir: default <dir>/build.json)'),
+        buildNumber: z.string().max(40).optional().describe('Its build number or Android versionCode'),
+        otaId: z.string().max(80).optional().describe('The over-the-air update the app ran, if any'),
+        commitSha: z.string().max(40).optional().describe('The commit the build came from (hex)'),
+        osVersion: z.string().max(60).optional().describe('e.g. "Android 15"'),
+        deviceModel: z.string().max(120).optional().describe('e.g. "Pixel 8"'),
         pages: z
           .array(z.object({ facts: z.record(z.string(), z.unknown()), shots: z.array(z.enum(['early', 'settled'])).min(1).max(2) }))
           .max(60)
@@ -4662,6 +4668,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           ...(args.app ? { app: args.app } : {}),
           ...(args.viewport ? { viewport: args.viewport } : {}),
           ...(args.maxCostUsd !== undefined ? { maxCostUsd: args.maxCostUsd } : {}),
+          // Which build the screens show: <dir>/build.json, then the arguments.
+          ...(args.dir ? readCaptureBuild(args.dir) : {}),
+          ...Object.fromEntries((['appVersion', 'buildNumber', 'otaId', 'commitSha', 'osVersion', 'deviceModel'] as const).flatMap((k) => (args[k] ? [[k, args[k]]] : []))),
           pages,
         }),
       });
@@ -4671,7 +4680,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const names = new Map<string, string[]>();
       for (const u of created.uploads ?? []) {
         const p = byKey.get(u.page);
-        if (!p) continue;
+        // Never skip a screenshot quietly: that screen would be scored blind.
+        if (!p) throw new MushiApiError(502, 'UPLOAD_FAILED', `The API named a screen this folder does not have (${u.page.slice(0, 80)}). The run is ${created.runId}.`);
         const shot = u.name.endsWith('/early.png') ? 'early' : 'settled';
         const put = await doFetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(readFileSync(join(p.folder, `${shot}.png`))) });
         if (!put.ok) throw new MushiApiError(502, 'UPLOAD_FAILED', `Screenshot ${u.name} not uploaded (storage answered ${put.status}). The run is ${created.runId}.`);
@@ -4683,7 +4693,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const errors: string[] = [];
       for (const p of local) {
         try {
-          const r = await apiCall<{ score?: { overall?: number } }>(`${base}/score`, { method: 'POST', body: JSON.stringify({ facts: p.facts, shots: names.get(p.facts.key) ?? [], app: args.app ?? 'this app' }) });
+          const r = await apiCall<{ score?: { overall?: number } }>(`${base}/score`, { method: 'POST', body: JSON.stringify({ facts: p.facts, shots: names.get(p.facts.key) ?? [], app: args.app ?? 'this app', ...(p.shotHash ? { shot_hash: p.shotHash } : {}) }) });
           if (r.score) scores.set(p.facts.key, r.score);
         } catch (err) {
           errors.push(`${p.facts.key}: ${err instanceof Error ? err.message : String(err)}`);
@@ -4708,8 +4718,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           causes,
         }),
       });
-      const overall = [...scores.values()].map((s) => (s as { overall?: number }).overall ?? 0);
-      return jsonText({ runId: created.runId, reservedUsd: created.reservedUsd, scored: scores.size, pages: local.length, mean: overall.length ? Math.round((overall.reduce((a, b) => a + b, 0) / overall.length) * 10) / 10 : null, causes: causes.length, errors, next: created.next });
+      const overall = [...scores.values()].map((s) => (s as { overall?: number }).overall).filter((n): n is number => typeof n === 'number');
+      // The typical score and the bands, as the Screens page shows them; never the mean.
+      return jsonText({ runId: created.runId, reservedUsd: created.reservedUsd, scored: scores.size, pages: local.length, ...scoreSummary(overall), causes: causes.length, errors, next: created.next });
     },
   );
 

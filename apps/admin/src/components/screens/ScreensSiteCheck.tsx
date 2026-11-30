@@ -1,0 +1,165 @@
+/**
+ * FILE: apps/admin/src/components/screens/ScreensSiteCheck.tsx
+ * PURPOSE: "Check my website" on Screens: one button captures a public web
+ *          app from its address (no script, no terminal), then Claude reviews
+ *          each page like an upload. The address comes from the project's
+ *          settings. The page drives the job one step at a time
+ *          (POST …/ux-site-check/:runId/advance), so it shows real progress
+ *          and picks a running check up again when the page is reopened.
+ *          Signed-out pages only.
+ */
+
+import { useEffect, useRef, useState } from 'react'
+import { Btn } from '../ui'
+import { apiFetchMutate } from '../../lib/supabase'
+import { usePageData } from '../../lib/usePageData'
+
+interface SiteCheckInfo {
+  url: string | null
+  firecrawl: boolean
+  maxPages: number
+  perPageUsd: number
+  groupUsd: number
+  active: { runId: string; status: string } | null
+}
+
+interface Advance {
+  status: 'running' | 'done' | 'failed' | 'stopped'
+  total: number
+  captured: number
+  scored: number
+  failed: Array<{ page: string; why: string }>
+  step: 'capture' | 'score' | 'group' | 'done'
+}
+
+const VIEWPORTS = [
+  { id: 'phone', label: 'Phone size' },
+  { id: 'desktop', label: 'Computer size' },
+] as const
+
+/** Pure: the progress line ("Taking pictures · 6 of 25"). @internal Exported for tests. */
+export function siteCheckLine(a: Advance | null): string {
+  if (!a) return 'Finding your pages'
+  if (a.step === 'capture') return `Taking pictures · ${a.captured} of ${a.total}`
+  if (a.step === 'score') return `Claude is reviewing each page · ${a.scored} of ${a.total - a.failed.length}`
+  if (a.step === 'group') return 'Finding the problems that repeat'
+  return 'Done'
+}
+
+/** Pure: the most a check may cost, before its pages are known. @internal Exported for tests. */
+export function siteCheckCap(info: Pick<SiteCheckInfo, 'maxPages' | 'perPageUsd' | 'groupUsd'>): string {
+  return `$${(info.maxPages * info.perPageUsd + info.groupUsd).toFixed(2)}`
+}
+
+export function ScreensSiteCheck({ projectId, onDone, onFailed }: { projectId: string; onDone: (runId: string) => void; onFailed: () => void }) {
+  const info = usePageData<SiteCheckInfo>(`/v1/admin/projects/${projectId}/ux-site-check`)
+  const [url, setUrl] = useState('')
+  const [viewport, setViewport] = useState<(typeof VIEWPORTS)[number]['id']>('phone')
+  const [runId, setRunId] = useState<string | null>(null)
+  const [progress, setProgress] = useState<Advance | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const stop = useRef(false)
+
+  useEffect(() => {
+    if (info.data?.url && !url) setUrl(info.data.url)
+  }, [info.data?.url, url])
+  useEffect(() => () => {
+    stop.current = true
+  }, [])
+
+  const drive = async (id: string) => {
+    setBusy(true)
+    setRunId(id)
+    stop.current = false
+    let quiet = 0
+    while (!stop.current) {
+      const r = await apiFetchMutate<Advance>(`/v1/admin/projects/${projectId}/ux-site-check/${id}/advance`, { method: 'POST', body: '{}' })
+      if (!r.ok || !r.data) {
+        // A dropped call is retried a few times before the page says so.
+        if (++quiet >= 3) {
+          setError(r.error?.message ?? 'The check stopped answering. Open Screens again to pick it up.')
+          setBusy(false)
+          return
+        }
+        await new Promise((res) => setTimeout(res, 3000))
+        continue
+      }
+      quiet = 0
+      setProgress(r.data)
+      if (r.data.status === 'done') {
+        setBusy(false)
+        onDone(id)
+        return
+      }
+      if (r.data.status !== 'running') {
+        setError('The check did not finish. Its reason is shown above.')
+        setBusy(false)
+        onFailed()
+        return
+      }
+      await new Promise((res) => setTimeout(res, 1500))
+    }
+  }
+
+  // A check left running (the page was closed) picks up where it stopped: once, when it is first seen.
+  const active = info.data?.active ?? null
+  useEffect(() => {
+    if (active && !runId) void drive(active.runId)
+  }, [active?.runId])
+
+  const start = async () => {
+    setError(null)
+    setProgress(null)
+    setBusy(true)
+    const r = await apiFetchMutate<{ runId: string; pages: number }>(`/v1/admin/projects/${projectId}/ux-site-check`, { method: 'POST', body: JSON.stringify({ url: url.trim(), viewport }) })
+    if (!r.ok || !r.data?.runId) {
+      setError(r.error?.message ?? 'The check could not start.')
+      setBusy(false)
+      return
+    }
+    await drive(r.data.runId)
+  }
+
+  const d = info.data
+  const pct = progress && progress.total ? Math.round(((progress.captured + progress.scored) / (2 * progress.total)) * 90 + (progress.step === 'group' ? 5 : 0)) : 0
+
+  return (
+    <section className="flex flex-col gap-3 rounded-md border border-edge-subtle bg-surface p-3" data-testid="screens-site-check">
+      <div>
+        <h3 className="text-sm font-semibold text-fg">Check my website</h3>
+        <p className="text-xs text-fg-muted">Mushi opens each page of your site, takes its picture and has Claude review it. Pages you see signed out only.</p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-xs text-fg-secondary sm:col-span-2">
+          Your site's address
+          <input value={url} onChange={(e) => setUrl(e.target.value)} disabled={busy} type="url" placeholder="https://your.app" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-fg-secondary">
+          Screen size
+          <select value={viewport} onChange={(e) => setViewport(e.target.value as typeof viewport)} disabled={busy} className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg">
+            {VIEWPORTS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+          </select>
+        </label>
+      </div>
+      {busy || progress ? (
+        <div role="status" className="flex flex-col gap-1">
+          <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
+            <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="text-xs text-fg-secondary">{siteCheckLine(progress)}{progress?.failed.length ? ` · ${progress.failed.length} not taken (${progress.failed[0]!.why})` : ''}</p>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn onClick={() => void start()} loading={busy} disabled={busy || !url.trim() || d?.firecrawl === false}>Check my site</Btn>
+        {d ? (
+          <span className="text-2xs text-fg-muted">
+            {d.firecrawl ? `Costs at most ${siteCheckCap(d)} from your AI budget (up to ${d.maxPages} pages).` : 'Needs a Firecrawl key: add one in Settings, Keys.'}
+          </span>
+        ) : null}
+      </div>
+      {!d?.url && !info.loading ? <p className="text-2xs text-fg-muted">Use your app's own address, the one set in Settings.</p> : null}
+      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : null}
+    </section>
+  )
+}

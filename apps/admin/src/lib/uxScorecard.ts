@@ -88,7 +88,7 @@ const UX_PLATFORM_LABEL: Readonly<Record<UxPlatform, string>> = {
   other: 'App',
 }
 
-interface UxScorecardRun {
+export interface UxScorecardRun {
   local_run_id: string
   status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'
   model: string | null
@@ -103,6 +103,17 @@ interface UxScorecardRun {
   platform?: UxPlatform | null
   device?: string | null
   capture_source?: UxCaptureSource | null
+  /** Screens the run actually saved (the GET counts them; counts.pages is the number sent). */
+  saved?: number | null
+  /** Which build the screens show (absent before 2026-11-30). */
+  app_version?: string | null
+  build_number?: string | null
+  ota_id?: string | null
+  commit_sha?: string | null
+  env_url?: string | null
+  captured_at?: string | null
+  os_version?: string | null
+  device_model?: string | null
 }
 
 /** A run's platform; a missing or unknown one is a browser run. */
@@ -110,10 +121,14 @@ function runPlatform(run: Pick<UxScorecardRun, 'platform'>): UxPlatform {
   return run.platform && (UX_PLATFORMS as readonly string[]).includes(run.platform) ? run.platform : 'web'
 }
 
-/** "Android · Pixel 8", "iOS · iPhone 16 simulator", or null for a web run (it shows nothing extra). */
+/** "Android", "iOS", "Web": the run's platform in words. */
+export function runPlatformName(run: Pick<UxScorecardRun, 'platform'>): string {
+  return UX_PLATFORM_LABEL[runPlatform(run)]
+}
+
+/** "Android · Pixel 8", "iOS · iPhone 16 simulator", "Web". */
 export function runPlatformLabel(run: Pick<UxScorecardRun, 'platform' | 'device'>): string | null {
   const platform = runPlatform(run)
-  if (platform === 'web') return null
   const device = run.device?.trim()
   return device ? `${UX_PLATFORM_LABEL[platform]} · ${device}` : UX_PLATFORM_LABEL[platform]
 }

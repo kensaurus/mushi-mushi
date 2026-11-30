@@ -71,6 +71,7 @@ import {
   UX_SCORECARD_OPEN_CAP,
   UX_SCORECARD_OPEN_STATUSES,
   UX_SCORECARD_RUN_ID_RE,
+  defaultScorecardRun,
   keepThumbs,
   parseCauses,
   settleForRescore,
@@ -80,6 +81,7 @@ import {
 } from '../../_shared/ux-scorecard-io.ts'
 import { comparableRuns, compareChecks, findDuplicates, issueCounts, orderCauses, runModel, summarizeRun, type CheckComparison } from '../../_shared/ux-scorecard-stats.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
+import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -521,7 +523,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const { data: runs, error } = await db
       .from('ux_runs')
-      .select('id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source')
+      .select(`id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source, ${UX_RUN_PROVENANCE_COLUMNS}`)
       .eq('project_id', projectId)
       .eq('kind', 'scorecard')
       .order('started_at', { ascending: false })
@@ -530,11 +532,15 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     const list = (runs ?? []) as Array<{ id: string; local_run_id: string; started_at: string; findings: unknown; [k: string]: unknown }>
     const { data: settings } = await db.from('project_settings').select('ux_scorecard_viewport').eq('project_id', projectId).maybeSingle()
     const viewport = (settings as { ux_scorecard_viewport?: string } | null)?.ux_scorecard_viewport ?? UX_SCORECARD_DEFAULT_VIEWPORT
+    // Screens each run actually saved (counts.pages is the number sent: a refused upload said "24 screens").
+    // One head count a run: a single select over 12 runs can pass PostgREST's 1,000-row cap.
+    const savedCounts = await Promise.all(list.map((r) => db.from('ux_surfaces').select('id', { count: 'exact', head: true }).eq('run_id', r.id)))
+    const saved = new Map(list.map((r, i) => [r.id, savedCounts[i]?.error ? null : (savedCounts[i]?.count ?? null)]))
     const chosenId = c.req.query('run')
-    const run = (chosenId ? list.find((r) => r.local_run_id === chosenId) : list[0]) ?? null
+    const run = (chosenId ? list.find((r) => r.local_run_id === chosenId) : defaultScorecardRun(list, saved)) ?? null
     const strip = (r: (typeof list)[number]) => {
       const { id: _id, findings: _f, ...rest } = r
-      return rest
+      return { ...rest, saved: saved.get(r.id) ?? null }
     }
     if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport } })
     const older = list.filter((r) => r.started_at < run.started_at).map((r) => r.id)

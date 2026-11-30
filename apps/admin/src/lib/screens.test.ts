@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crc32, groupScreens, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, zipName, zipStore } from './screens'
+import { crc32, groupScreens, pageKeyOf, readBuild, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, zipName, zipStore } from './screens'
 
 /** A minimal PNG header (signature + IHDR) of the given size, padded with `fill`. */
 function png(width: number, height: number, fill = 0): Uint8Array {
@@ -51,6 +51,66 @@ describe('reading dropped screenshots', () => {
   it("reads a screen's facts.json", async () => {
     const out = await prepareScreens([file('c/pages/home/settled.png', png(1080, 2400)), file('c/pages/home/facts.json', JSON.stringify({ key: '/', path: '/', label: 'Home' }))])
     expect(out.screens[0]!.facts).toMatchObject({ key: '/', path: '/', label: 'Home' })
+  })
+
+  it('keys a screen by its path, never a bare name the server cannot store (live 2026-11-30)', () => {
+    // yen-yen's facts.json: key "01-home", path "/". The key went into ux_surfaces.path and broke its check.
+    expect(screenFacts('01-home', { key: '01-home', path: '/' }, { width: 1080, height: 2400 }, 1).key).toBe('/')
+    expect(screenFacts('01-home', { key: '01-home' }, { width: 1080, height: 2400 }, 1)).toMatchObject({ key: '/01-home', path: '/01-home' })
+    expect(screenFacts('Sign up', null, { width: 1080, height: 2400 }, 1).key).toBe('/Sign-up')
+  })
+
+  it("keeps the settle time and console errors facts.json measured", () => {
+    const f = screenFacts('home', { path: '/', settleMs: 812, consoleErrors: 3 }, { width: 390, height: 844 }, 1)
+    expect(f.settleMs).toBe(812)
+    expect(f.consoleErrors).toBe(3)
+    expect(screenFacts('home', { settleMs: -1 as number }, { width: 390, height: 844 }, 1).settleMs).toBeNull()
+  })
+
+  it('keys a screen the way the server does, so its upload URL matches', () => {
+    expect(pageKeyOf('01-home')).toBe('/01-home')
+    expect(pageKeyOf('/team/?utm=x&view=sso#top')).toBe('/team?view=sso')
+    expect(pageKeyOf('/')).toBe('/')
+  })
+
+  it('gives screens that share a path their own names, then -2, never #2', async () => {
+    const out = await prepareScreens([
+      file('c/pages/01-home/settled.png', png(390, 844, 1)),
+      file('c/pages/01-home/facts.json', JSON.stringify({ key: '01-home', path: '/' })),
+      file('c/pages/02-learn/settled.png', png(390, 844, 2)),
+      file('c/pages/02-learn/facts.json', JSON.stringify({ key: '02-learn', path: '/' })),
+      file('c/pages/03-team/settled.png', png(390, 844, 3)),
+      file('c/pages/03-team/facts.json', JSON.stringify({ path: '/team?id=1' })),
+      file('c/pages/04-team/settled.png', png(390, 844, 4)),
+      file('c/pages/04-team/facts.json', JSON.stringify({ path: '/team?id=2' })),
+    ])
+    const keys = out.screens.map((x) => x.key)
+    expect(keys).toEqual(['/01-home', '/02-learn', '/03-team', '/04-team'])
+    expect(keys.some((k) => k.includes('#'))).toBe(false)
+    expect(out.screens.every((x) => x.facts.key === x.key)).toBe(true)
+  })
+
+  it('adds -2 on the path when two screens still share a key', async () => {
+    // "x" and "x " both read as /x, by path and by name.
+    const out = await prepareScreens([
+      file('c/pages/x/settled.png', png(390, 844, 1)),
+      file('c/pages/x/facts.json', JSON.stringify({ path: '/x' })),
+      file('c/pages/x /settled.png', png(390, 844, 2)),
+      file('c/pages/x /facts.json', JSON.stringify({ path: '/x' })),
+    ])
+    expect(out.screens.map((x) => x.key)).toEqual(['/x', '/x-2'])
+  })
+
+  it("reads the build a capture wrote (build.json), and drops what does not look right", async () => {
+    const out = await prepareScreens([
+      file('c/build.json', JSON.stringify({ appVersion: '1.117.0', buildNumber: 1117, otaId: 'ota.429', commitSha: 'nothex', envUrl: 'ftp://x' })),
+      file('c/pages/home/settled.png', png(390, 844)),
+    ])
+    expect(out.build).toMatchObject({ appVersion: '1.117.0', buildNumber: '1117', otaId: 'ota.429' })
+    expect(out.build.commitSha).toBeUndefined()
+    expect(out.build.envUrl).toBeUndefined()
+    expect(out.build.capturedAt).toMatch(/^\d{4}-/)
+    expect(readBuild({ appVersion: 'a\nb',osVersion: 'Android 15' })).toEqual({ osVersion: 'Android 15' })
   })
 
   it('fills facts from the picture, in points, within the server limits', () => {

@@ -861,6 +861,13 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-scorecard/:runId/score',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/group',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/file',
+  // Screens' "Check my site" (ux-site-check.ts): it calls the scorecard routes in api-loop.
+  '/v1/admin/projects/:pid/ux-site-check',
+  '/v1/admin/projects/:pid/ux-site-check/:runId/advance',
+  // Screens' "Set up automatic captures" (ux-capture-setup.ts).
+  '/v1/admin/projects/:pid/ux-captures/automation',
+  '/v1/admin/projects/:pid/ux-captures/automation/pr',
+  '/v1/admin/projects/:pid/ux-captures/automation/run',
 ]);
 // The iteration timeline (ux-timeline.ts, ADR 0072).
 forwardToApiLoop([

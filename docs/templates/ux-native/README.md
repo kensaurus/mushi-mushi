@@ -5,6 +5,19 @@ browser run captures web pages itself; for a phone app, any driver captures
 the screens and `mushi-ux upload` sends them (ADR 0073). Mushi never drives
 your device: these scripts run on your own machine or CI.
 
+## The easy way: from the console
+
+You may not need these scripts at all. On the Screens page:
+
+- **Check my site** captures a public web app from its address (signed-out pages).
+- **Set up automatic captures** opens a pull request that adds a capture
+  workflow to your repo (`.github/workflows/mushi-screens.yml` and
+  `.github/mushi/capture-android.sh`, plus an iOS job only when you ask).
+  After you merge it, **Capture now** runs it. It uses your Maestro flow at
+  `.maestro/mushi-screens.yaml` when there is one, else the launch screen.
+
+The scripts below are the same steps, by hand.
+
 ## The layout
 
 ```
@@ -19,10 +32,13 @@ captures/
     sign-up/
       settled.png
       window.xml
+  build.json             optional: which build the screens show (see below)
 ```
 
-One folder per screen; the folder name is the screen's name unless
-`facts.json` gives a `key`. With `window.xml` or `hierarchy.json` the scorer
+One folder per screen. A screen is keyed by the `path` in its `facts.json`
+(it must start with `/`); without one, by its folder name (`01-home` becomes
+`/01-home`). Screens that share one path (a phone app that says `/` on every
+screen) are keyed by their folder names. With `window.xml` or `hierarchy.json` the scorer
 reads the screen's words and buttons; with a bare PNG it scores pixels only.
 Settle time and accessibility checks are not measured on a device and show as
 "not measured".
@@ -39,6 +55,23 @@ Settle time and accessibility checks are not measured on a device and show as
 Run the shell scripts in bash or Git Bash. **Not in Windows PowerShell 5.1:**
 `adb exec-out screencap -p > x.png` there re-encodes the bytes and corrupts the
 PNG (`mushi-ux upload` refuses it and says why).
+
+## Which build the screens show
+
+`build.json` beside `pages/` records it, so every check says which version it
+is: `appVersion`, `buildNumber`, `otaId`, `commitSha`, `envUrl`, `capturedAt`,
+`osVersion`, `deviceModel` (all optional). The scripts write it for you:
+
+- `APP_ID=com.example.app ./android-capture.sh home` reads `versionName` and
+  `versionCode` with `dumpsys package`, the Android version and the model.
+- `capacitor-cdp-capture.mjs` does the same, plus the over-the-air bundle when
+  the app sets `<meta name="ota">` or `window.__OTA_ID__` (or `OTA_ID=`).
+- `BUNDLE_ID=com.example.app ./ios-simulator-capture.sh home` reads the app's
+  `Info.plist`.
+
+The Screens page reads `build.json` from a dropped folder; `mushi-ux upload`
+reads it too, and `--app-version`, `--build`, `--ota` and `--commit` override
+it (in CI, `GITHUB_SHA` fills the commit).
 
 ## Upload and score
 
@@ -61,7 +94,7 @@ It needs `MUSHI_API_KEY` (an `mcp:write` key: `mushi login`) and
 `MUSHI_PROJECT_ID`. The public SDK key cannot upload. From an editor, the MCP
 tool `upload_ux_captures` does the same (with `dir` on the stdio server).
 
-The run shows under Check → UX runs → Scorecard with a platform badge.
+The check shows on the Screens page with its platform and build.
 
 ## The SDKs' debug screenshot
 

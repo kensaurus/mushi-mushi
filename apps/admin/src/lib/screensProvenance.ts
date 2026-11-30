@@ -1,0 +1,75 @@
+/**
+ * FILE: apps/admin/src/lib/screensProvenance.ts
+ * PURPOSE: Which build a Screens check shows, in one line (owner 2026-11-30:
+ *          "how do we know if the screen is based on what version? what apk
+ *          or what build?"): "glot 1.117.0 (build 1117, OTA 429) · Android 15
+ *          · Pixel 8 · captured 30 Nov". The check line, Past checks and the
+ *          compare header all use it, so they say the same thing.
+ */
+
+import { runPlatformName, type UxScorecardRun } from './uxScorecard'
+
+type ProvenanceRun = Pick<
+  UxScorecardRun,
+  'platform' | 'device' | 'started_at' | 'app_version' | 'build_number' | 'ota_id' | 'commit_sha' | 'env_url' | 'captured_at' | 'os_version' | 'device_model'
+>
+
+/** "1.117.0 (build 1117, OTA 429)", or null when the run did not say. */
+export function runBuildLabel(run: ProvenanceRun): string | null {
+  const extra = [
+    run.build_number ? `build ${run.build_number}` : null,
+    run.ota_id ? `OTA ${run.ota_id.replace(/^ota[.\-_ ]?/i, '')}` : null,
+    !run.app_version && !run.build_number && run.commit_sha ? `commit ${run.commit_sha.slice(0, 7)}` : null,
+  ].filter(Boolean)
+  if (!run.app_version && !extra.length) return null
+  const v = run.app_version ?? ''
+  return extra.length ? `${v}${v ? ' ' : ''}(${extra.join(', ')})` : v
+}
+
+/** "30 Nov" in the viewer's own time zone. */
+function day(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+/** The host of a web address, or null. */
+function host(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    return new URL(url).host
+  } catch {
+    return null
+  }
+}
+
+/**
+ * One line: app and build, platform and OS, device, where, when captured.
+ * Parts the run did not record are left out; "version not recorded" says so
+ * plainly when there is no build at all, so nobody mistakes an old check for
+ * the current release.
+ */
+export function runProvenance(run: ProvenanceRun, appName?: string | null): string {
+  const platform = runPlatformName(run)
+  const build = runBuildLabel(run)
+  const os = run.os_version?.trim()
+  const osPart = os ? (os.toLowerCase().startsWith(platform.toLowerCase()) ? os : `${platform} ${os}`) : platform
+  const device = run.device_model?.trim() || run.device?.trim() || null
+  const when = day(run.captured_at ?? run.started_at)
+  return [
+    build ? [appName, build].filter(Boolean).join(' ') : 'version not recorded',
+    osPart,
+    device,
+    platform === 'Web' ? host(run.env_url) : null,
+    when ? `captured ${when}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** " (1.116.0 → 1.117.0 (build 1117))" for the compare header, or "" when neither check recorded its build. */
+export function compareBuilds(before: ProvenanceRun | null, after: ProvenanceRun): string {
+  const a = before ? runBuildLabel(before) : null
+  const b = runBuildLabel(after)
+  if (!a && !b) return ''
+  return ` (${a ?? 'version not recorded'} → ${b ?? 'version not recorded'})`
+}

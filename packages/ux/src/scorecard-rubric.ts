@@ -168,7 +168,8 @@ const VIEW_PARAMS = ['view', 'tab', 'section', 'panel', 'mode'] as const
  * A page's identity across runs: the path, plus only the query params that
  * pick a view (`/team?view=sso` and `/team?view=billing` are two pages; a
  * `?project=` or a record id in the query is not a page). Trailing slashes and
- * the hash are dropped.
+ * the hash are dropped. It always starts with `/` (`01-home` → `/01-home`):
+ * ux_surfaces.path must, and a screen name is not a path (live 2026-11-30).
  */
 export function scorecardPageKey(path: string): string {
   const hashAt = path.indexOf('#')
@@ -176,7 +177,7 @@ export function scorecardPageKey(path: string): string {
   const q = noHash.indexOf('?')
   let pathname = q < 0 ? noHash : noHash.slice(0, q)
   while (pathname.endsWith('/')) pathname = pathname.slice(0, -1)
-  pathname ||= '/'
+  if (!pathname.startsWith('/')) pathname = `/${pathname}`
   if (q < 0) return pathname
   const kept: string[] = []
   for (const part of noHash.slice(q + 1).split('&')) {
