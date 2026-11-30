@@ -81,9 +81,18 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** True when Stage 2 produced at least one field a person reads as a diagnosis. */
-function hasContent(d: Stage2Diagnosis): boolean {
-  return Boolean(d.rootCause || d.suggestedFix || d.reproductionSteps.length > 0)
+/**
+ * True when Stage 2 produced at least one field a person reads as a diagnosis.
+ *
+ * REGRESSION (review D2, 2026-11-30): `rootCause`, `suggestedFix` and
+ * `reproductionSteps` are optional in the Stage-2 schema, so a run that wrote
+ * only its summary, component and a 95% confidence read as "No full diagnosis
+ * for this bug yet" here, while the Bugs list preview showed that same
+ * diagnosis. The summary and component Stage 2 wrote count too. An object with
+ * only `code_context` still does not.
+ */
+function hasContent(d: Stage2Diagnosis, stage2: Record<string, unknown>): boolean {
+  return Boolean(d.rootCause || d.suggestedFix || d.reproductionSteps.length > 0 || text(stage2.summary) || text(stage2.component))
 }
 
 /** Statuses a report only reaches after the pipeline (or a person) classified it. */
@@ -92,7 +101,7 @@ const CLASSIFIED_STATUSES = new Set(['classified', 'triaged', 'grouped', 'fixing
 export function reportDiagnosisView(report: DiagnosisSource): ReportDiagnosisView {
   if (isObject(report.stage2_analysis)) {
     const diagnosis = readStage2(report.stage2_analysis, report)
-    if (hasContent(diagnosis)) return { kind: 'full', diagnosis }
+    if (hasContent(diagnosis, report.stage2_analysis)) return { kind: 'full', diagnosis }
   }
   if (isObject(report.stage2_partial)) {
     return { kind: 'streaming', diagnosis: readStage2(report.stage2_partial, report) }

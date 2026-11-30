@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({ apiFetch: vi.fn(), invalidateApiCache: vi.fn() }
 vi.mock('../../lib/supabase', () => api)
 
 import { SdkInstallKeyPanel } from './SdkInstallKeyPanel'
-import { rotateKeyConfirmCopy, canRotateKey } from '../../lib/projectKeys'
+import { rotateKeyConfirmCopy, canRotateKey, clientSnippetKey } from '../../lib/projectKeys'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -158,6 +158,44 @@ describe('SdkInstallKeyPanel rotation', () => {
     const call = api.apiFetch.mock.calls.find(([p]) => String(p).endsWith('/keys/rotate'))!
     expect(JSON.parse(call[1].body)).toEqual({ keyId: SDK_KEY.id })
   })
+
+  it('fills a rotated SDK key into the snippet', async () => {
+    const onRotatedKeyChange = vi.fn()
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === '/v1/admin/projects') return { ok: true, data: { projects: [{ id: PROJECT, api_keys: [SDK_KEY, MCP_KEY] }] } }
+      return { ok: true, data: { id: '44444444-4444-4444-8444-444444444444', key: 'mushi_newkey0000', prefix: 'mushi_newkey', scopes: ['report:write'], label: 'sdk-ingest · rotated' } }
+    })
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(SdkInstallKeyPanel, { projectId: PROJECT, onRotatedKeyChange, onError: () => {} })))
+    })
+    await flush()
+    act(() => document.body.querySelector<HTMLButtonElement>('[aria-label="Rotate key mushi_sdk001"]')!.click())
+    act(() => buttons().find((b) => b.textContent === 'Rotate this key')!.click())
+    await flush()
+    expect(onRotatedKeyChange).toHaveBeenLastCalledWith('mushi_newkey0000')
+  })
+
+  // Trust review 2026-11-30: the snippet ships to every browser, so a rotated
+  // mcp:write key must never be filled in, even when the reply omits scopes
+  // (rotateProjectKey reads a missing list as report:write).
+  it('never fills a rotated MCP key into the snippet', async () => {
+    const onRotatedKeyChange = vi.fn()
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === '/v1/admin/projects') return { ok: true, data: { projects: [{ id: PROJECT, api_keys: [SDK_KEY, MCP_KEY] }] } }
+      return { ok: true, data: { id: '77777777-7777-4777-8777-777777777777', key: 'mushi_mcpnew0000', prefix: 'mushi_mcpnew', label: 'MCP · rotated' } }
+    })
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(SdkInstallKeyPanel, { projectId: PROJECT, onRotatedKeyChange, onError: () => {} })))
+    })
+    await flush()
+    act(() => document.body.querySelector<HTMLButtonElement>('[aria-label="Rotate key mushi_mcp001"]')!.click())
+    act(() => buttons().find((b) => b.textContent === 'Rotate this key')!.click())
+    await flush()
+    const call = api.apiFetch.mock.calls.find(([p]) => String(p).endsWith('/keys/rotate'))!
+    expect(JSON.parse(call[1].body)).toEqual({ keyId: MCP_KEY.id })
+    expect(onRotatedKeyChange).not.toHaveBeenCalledWith('mushi_mcpnew0000')
+    expect(onRotatedKeyChange).toHaveBeenLastCalledWith(null)
+  })
 })
 
 // Owner 2026-11-18: long-lived apps pile up old e2e/test keys. One action
@@ -218,6 +256,16 @@ describe('projectKeys helpers', () => {
   it('only rows with a real key id can be rotated', () => {
     expect(canRotateKey({ id: SDK_KEY.id })).toBe(true)
     expect(canRotateKey({ id: 'mushi_sdk001' })).toBe(false)
+  })
+
+  it('lets only a report:write key into a client snippet', () => {
+    expect(clientSnippetKey('mushi_sdk', ['report:write'])).toBe('mushi_sdk')
+    expect(clientSnippetKey('mushi_mcp', ['mcp:read', 'mcp:write'])).toBeNull()
+    expect(clientSnippetKey('mushi_mix', ['report:write', 'mcp:write'])).toBeNull()
+    expect(clientSnippetKey('mushi_ci', ['runner:write'])).toBeNull()
+    expect(clientSnippetKey('mushi_unknown', [])).toBeNull()
+    expect(clientSnippetKey('mushi_unknown', undefined)).toBeNull()
+    expect(clientSnippetKey(null, ['report:write'])).toBeNull()
   })
 
   it('confirm copy names the key, its access and warns that live apps stop reporting', () => {

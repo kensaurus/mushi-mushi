@@ -8,8 +8,8 @@
  *   - 'hero'           with no Stage-2 title, the page heading is the summary;
  *   - 'diagnosis'      with a title but no Stage-2 diagnosis, the diagnosis
  *                      card at the top says it;
- *   - 'classification' with a title and a Stage-2 diagnosis (whose root cause
- *                      leads the top card), the LLM classification card keeps it.
+ *   - 'classification' with a title and a Stage-2 root cause (which leads the
+ *                      top card), the LLM classification card keeps it.
  * The story's first step never repeats it.
  */
 
@@ -21,5 +21,7 @@ export type SummaryPlace = 'hero' | 'diagnosis' | 'classification'
 export function summaryPlace(report: ReportDetail): SummaryPlace {
   if (!report.title?.trim()) return 'hero'
   const view = reportDiagnosisView(report)
-  return view.kind === 'full' || view.kind === 'streaming' ? 'classification' : 'diagnosis'
+  // A Stage-2 run without a root cause leads the top card with the summary
+  // ("Why it broke"), so the classification card must not say it again.
+  return (view.kind === 'full' || view.kind === 'streaming') && view.diagnosis.rootCause ? 'classification' : 'diagnosis'
 }

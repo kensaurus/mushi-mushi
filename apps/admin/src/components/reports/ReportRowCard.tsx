@@ -26,7 +26,7 @@ import { LowConfidenceChip, TableSeverityCell } from './ReportMetricCells'
 import { closedRowAction } from './reportRowAction'
 import { reportRowIntent } from '../../lib/actionIntent'
 import { variantChip } from './reportDisplayRows'
-import { DISPATCH_ELIGIBLE_STATUSES, formatRelative, severityStripeClass, type ReportRow } from './types'
+import { formatRelative, rowOffersFix, severityStripeClass, type ReportRow } from './types'
 import { reportSourceKind, showsSeverity } from '../../lib/reportSourceKind'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { reportHeadline } from '../../lib/format'
@@ -54,7 +54,8 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
   const rawTitle = row.title ?? row.summary ?? row.description
   const title = typeof rawTitle === 'string' ? reportHeadline(rawTitle) : 'Untitled report'
   const blastRadius = Math.max(row.unique_users ?? 0, row.dedup_count ?? 1)
-  const canDispatch = DISPATCH_ELIGIBLE_STATUSES.has(row.status)
+  // A machine guess opens with Triage →, not a red Fix (review B1).
+  const canDispatch = rowOffersFix(row)
   const closedAction = closedRowAction(row.status)
 
   return (

@@ -22,7 +22,7 @@ import { hubViewLabel } from './pageHubs'
 import { usePageContext } from './pageContext'
 
 const APP_SUFFIX = 'Mushi Mushi'
-const DEFAULT_TITLE = 'Mushi Mushi — Bug Intelligence for Software Teams'
+const DEFAULT_TITLE = 'Mushi Mushi — the bug button for apps built with AI'
 
 /** The route's sidebar name, plus the hub view when it is not the first ("Team · Billing"). */
 function fallbackTitle(pathname: string, search: string): string | null {

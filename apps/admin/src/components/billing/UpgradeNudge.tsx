@@ -78,7 +78,7 @@ const NUDGE_COPY: Record<FeatureFlag, { tagline: string; pillLabel: string }> = 
     pillLabel: 'ENT',
   },
   self_hosted: {
-    tagline: 'Helm chart + Terraform module ship with Enterprise.',
+    tagline: 'Enterprise: we run and support Mushi Mushi in your own cloud account. Self-hosting it yourself is free.',
     pillLabel: 'ENT',
   },
   teams: {

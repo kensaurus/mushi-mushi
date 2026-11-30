@@ -103,11 +103,34 @@ describe('DiagnosisFixHero', () => {
     const text = render(report({ stage2_analysis: null, title: 'Lesson time is wrong' }))
     expect(text).toContain('Lesson card shows the wrong duration')
     // ADR 0069: one plain line pointing at the fix prompt; no settings link in the diagnosis card.
-    expect(container.querySelector('[data-testid="stage2-absent-hero"]')?.textContent).toContain('No full diagnosis for this bug yet.')
+    expect(container.querySelector('[data-testid="stage2-absent-hero"]')?.textContent).toContain('Quick summary only')
     expect(container.querySelector('[data-testid="stage2-absent"]')).toBeNull()
     expect(text).not.toContain('Change threshold')
     expect(text).not.toContain('classifier confident')
     expect(text).not.toContain('Why it broke')
+  })
+
+  // Review D2 (2026-11-30): the Bugs list preview showed a 95% diagnosis with
+  // its component while this card said "No full diagnosis for this bug yet".
+  it('shows a stage-2 diagnosis that has a summary and component but no root cause', () => {
+    const text = render(
+      report({
+        title: 'Save button does nothing',
+        confidence: 0.95,
+        stage2_analysis: { summary: 'onClick handler never bound in SaveBar', component: 'src/settings/SaveBar.tsx', confidence: 0.95 },
+      }),
+    )
+    expect(text).not.toContain('No full diagnosis')
+    expect(text).not.toContain('Quick summary only')
+    expect(text).toContain('Why it broke')
+    expect(text).toContain('Lesson card shows the wrong duration')
+    expect(text).toContain('Component: src/settings/SaveBar.tsx')
+    expect(text).toContain('95% confidence')
+  })
+
+  it('without stage 2 still shows the component and confidence the list preview shows', () => {
+    render(report({ stage2_analysis: null, component: 'app/words page', confidence: 0.95 }))
+    expect(container.querySelector('[data-testid="quick-diagnosis-meta"]')?.textContent).toBe('Component: app/words page · 95% confidence')
   })
 
   // Journey walk 2026-11-28: "Likely in <x>" sat beside "no stack trace or file to change".
