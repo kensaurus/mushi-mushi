@@ -28295,7 +28295,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/screens
 
 ---
 title: Screens
-description: Every screen of your app on one map, with Claude's review beside each. Drop a folder of screenshots, download them all, and compare with the last check.
+description: Every screen of your app on one map, with Claude's review beside each. Check a website or a phone app in one click, see which build each check shows.
 ---
 
 # Screens
@@ -28306,20 +28306,23 @@ description: Every screen of your app on one map, with Claude's review beside ea
 > in one place, know what looks wrong or confusing, and check that last week's
 > fixes made things better.
 
-- Press **Choose a folder** (or drop one) with your app's screenshots. The same picture twice is kept once.
-- Press **Review with Claude**. Each screen gets a score and a list of problems with fixes. The cost cap is shown before you press it.
+- **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it.
+- **A phone app:** press **Open the pull request** once to add a capture workflow to your repo, merge it, then press **Capture now** whenever you want a new check.
+- **By hand:** drop a folder of screenshots and press **Review with Claude**. The same picture twice is kept once.
 - Click any screen on the map to read its review next to the picture. **Download all (.zip)** saves every screen.
 
 ## What you see
 
 | Part | What it tells you |
 | --- | --- |
+| The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). "Version not recorded" when the capture did not say |
+| A check that did not finish | One line with its reason and **Try again** (with the same files while the tab still has them). It never replaces your last good check |
 | Numbers at the top | How many screens, the typical score with how many need work, are OK with problems or are good, the serious problems, and the problems seen on 2 or more screens |
 | Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
 | Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens |
 | The map | Every screen, grouped by section (Home, Practice, Chat…), with its score. A screen that is the same as another is greyed out |
 | A screen, opened | The picture beside Claude's review: what is wrong, whether it is serious, and the fix |
-| Past checks | Every earlier check, to open and compare |
+| Past checks | Every earlier check with its build and the number of screens it saved, to open and compare |
 
 ## How the numbers work
 
@@ -28330,13 +28333,32 @@ description: Every screen of your app on one map, with Claude's review beside ea
 - **Better or worse** only counts a screen whose score moved by 2 or more. Smaller changes are the same score read twice.
 - **Same picture, same score.** A screen you add again unchanged keeps its review from the last 30 days instead of being reviewed again.
 
-## Taking the screenshots
+## Adding screens
+
+| Way | What you do | What Mushi does |
+| --- | --- | --- |
+| **Check my site** | Confirm your site's address (from Settings) and a screen size, press the button | Lists up to 25 pages of the site, takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
+| **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
+| **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen |
+
+Without GitHub connected, the page says how to connect it; dropping screenshots always works.
+
+## Which build a check shows
+
+A check records the app version, build number, over-the-air update, commit, web address, when the screens were taken, the OS and the device model when the capture knows them:
+
+- **Check my site** records the address and the time.
+- The capture workflow and the scripts in `docs/templates/ux-native/` write a `build.json` (from `dumpsys package` on Android, the app's `Info.plist` on iOS) that the page and `mushi-ux upload` read.
+- `mushi-ux upload` also takes `--app-version`, `--build`, `--ota` and `--commit`; in CI the commit is filled in for you.
+- A web scorecard (`mushi-ux scorecard`) reads the site's ``, `/version.json` or `/__version`.
+
+## Doing it by hand
 
 - **Android phone or emulator:** open each screen and run `adb exec-out screencap -p > home.png` in Git Bash. Name each file after the screen.
 - **A capture script or Maestro:** the templates in `docs/templates/ux-native/` write a folder you can drop on the page, or upload from a terminal with `mushi-ux upload ./captures --platform android --score`.
-- **A web app:** `mushi-ux scorecard --url https://your.app --sync` captures and reviews every page for you.
+- **A web app from your machine:** `mushi-ux scorecard --url https://your.app --sync` captures and reviews every page, signed-in pages included.
 
-Each screen can carry a `facts.json` next to its `settled.png` (its route, title, visible text and buttons). With it, the review reads the screen's text as well as its picture.
+Each screen can carry a `facts.json` next to its `settled.png` (its route, title, visible text and buttons). With it, the review reads the screen's text as well as its picture. A screen is keyed by the `path` in its `facts.json`; screens that share one path are keyed by their folder names.
 
 ---
 
