@@ -6,7 +6,7 @@ import { isReportClassified } from '../../lib/reportDiagnosis'
 import { KNOWN_ISSUES_SEARCH_HREF } from '../../lib/settingsTabs'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
-import { verdictFromError } from '../../lib/pdcaAct'
+import { actBlocker, verdictFromError } from '../../lib/pdcaAct'
 import { isAgentOutOfUsageError } from '../../lib/agentOutOfUsage'
 import type { DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 
@@ -128,12 +128,8 @@ function mergeReadyRecommendation(
       tone: ci === 'success' ? 'ok' : ci === 'failure' ? 'danger' : 'warn',
     })
   }
-  const ciNote =
-    ci === 'failure'
-      ? ' CI is failing — resolve checks on GitHub or merge anyway if you accept the risk.'
-      : ci === 'success'
-        ? ' CI passed.'
-        : ''
+  // Red CI never reaches here (prReadyToMerge): the card no longer says "ready" beside "CI is failing".
+  const ciNote = ci === 'success' ? ' CI passed.' : ''
   return {
     title: 'Draft PR is ready — merge when satisfied',
     description: `Review the diff on GitHub, then use Merge PR in console below (or merge on GitHub).${ciNote} Merging marks this report Fixed and notifies the reporter.`,
@@ -242,6 +238,23 @@ function verdictRecommendation(
   return null
 }
 
+/** Server states that say the PR is not one to merge now (bug-state.ts). */
+const NOT_READY_STATES: ReadonlySet<string> = new Set(['fix_failed', 'needs_you', 'closed', 'merged', 'live'])
+
+/**
+ * Whether the page may say "Draft PR is ready — merge when satisfied". The
+ * server's one status (bug_state) decides; a closed PR, red CI or a review
+ * that said not to merge never reads "ready" (live bug page 2026-12-01: "a
+ * fix agent can't act on it" above "Draft PR is ready" on a closed PR with
+ * failing CI and a hold review).
+ * @internal Exported for unit tests only.
+ */
+export function prReadyToMerge(report: Pick<ReportDetail, 'bug_state'>, latest: ReportFixAttempt | null | undefined): boolean {
+  const state = report.bug_state?.state
+  if (state && NOT_READY_STATES.has(state)) return false
+  return actBlocker(latest as Parameters<typeof actBlocker>[0]) == null
+}
+
 function recommendationFor(
   report: ReportDetail,
   dispatchState: DispatchState,
@@ -278,14 +291,18 @@ function recommendationFor(
     return rec
   }
 
-  if (dispatchState.status === 'completed' && dispatchState.prUrl) {
-    return mergeReadyRecommendation(report, dispatchState.prUrl, pickPrimaryFixAttempt(report.fix_attempts))
+  const latestForMerge = pickPrimaryFixAttempt(report.fix_attempts)
+  const prReady = prReadyToMerge(report, latestForMerge)
+  // A PR this page's own dispatch just opened, before the report reloads with it, has no status yet to contradict.
+  const freshPr = Boolean(dispatchState.prUrl) && !(report.fix_attempts ?? []).some((a) => a.pr_url === dispatchState.prUrl)
+  if (dispatchState.status === 'completed' && dispatchState.prUrl && (prReady || freshPr)) {
+    return mergeReadyRecommendation(report, dispatchState.prUrl, latestForMerge)
   }
 
-  const latestForMerge = pickPrimaryFixAttempt(report.fix_attempts)
   const openPrUrl = latestForMerge?.pr_url ?? dispatchState.prUrl ?? null
   if (
     openPrUrl &&
+    prReady &&
     latestForMerge?.pr_state !== 'merged' &&
     report.status !== 'fixed' &&
     report.status !== 'dismissed' &&

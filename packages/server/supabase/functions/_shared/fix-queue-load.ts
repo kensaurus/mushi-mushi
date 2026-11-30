@@ -36,7 +36,8 @@ export async function loadFixQueue(
   const now = opts.now ?? new Date()
   const since = fixTruthWindowStart(now)
   const [loaded, diagRes] = await Promise.all([
-    loadRecentFixTruths(db as never, [projectId], now),
+    // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
+    loadRecentFixTruths(db as never, [projectId], now, { reviews: !opts.countsOnly }),
     // A diagnosis that stopped is "Needs you" too (Diagnose again), with no fix attempt.
     db
       .from('reports')
@@ -84,6 +85,7 @@ export async function loadFixQueue(
       report: bugStateReportInput(r),
       truth: loaded.truths.get(rid) ?? null,
       attempts: loaded.attemptsByReport.get(rid) ?? [],
+      reviewVerdicts: loaded.reviewVerdicts ?? null,
     })
     return {
       report_id: rid,

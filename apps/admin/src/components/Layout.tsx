@@ -170,7 +170,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const activeProjectSnapshot = activeProjectId
     ? projectSnapshots.byId.get(activeProjectId)
     : undefined
-  const criticalReports30d = activeProjectSnapshot?.severity_breakdown_30d?.critical ?? 0
+  // Open critical bugs, any age (snapshot `open_critical`, server _shared/open-bugs.ts): the count Home's Needs you uses.
+  const openCriticalBugs = activeProjectSnapshot?.open_critical ?? 0
   const { isSuperAdmin, isOperator, has } = useEntitlements()
   const pageShellWidth = pageLayoutWidthForPath(pathname)
   const [focusModePreference, setFocusMode] = useFocusMode()
@@ -428,14 +429,14 @@ export function Layout({ children }: { children: ReactNode }) {
   // is a mark, not a sentence).
   const moreAttention = useMemo(() => {
     const hits = [...moreGroups.flatMap((g) => g.items), ...moreChildItems]
-      .map((item) => ({ item, status: navBadgeStatus(resolveNavBadge(item.path, navCounts, { criticalReports30d })) }))
+      .map((item) => ({ item, status: navBadgeStatus(resolveNavBadge(item.path, navCounts, { openCriticalBugs })) }))
       .filter((h) => h.status && (h.status.tone === 'danger' || h.status.tone === 'warn'))
     if (hits.length === 0) return null
     return {
       tone: hits.some((h) => h.status!.tone === 'danger') ? ('danger' as const) : ('warn' as const),
       label: `Needs you under More pages: ${hits.map((h) => h.item.label).join(', ')}`,
     }
-  }, [moreGroups, moreChildItems, navCounts, criticalReports30d])
+  }, [moreGroups, moreChildItems, navCounts, openCriticalBugs])
   /** Sub-pages under a More-pages entry are open while you are in that family, or when opened by hand. */
   const moreParentOpen = (path: string) => path === openParent || openMoreParents.has(path)
   function toggleMoreParent(path: string) {
@@ -491,7 +492,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Icon className="nav-link-icon" />
         <span>{label}</span>
         {gated && requiresFeature && <UpgradePill flag={requiresFeature} className="ml-auto" />}
-        {renderNavBadge(path, navCounts, { criticalReports30d })}
+        {renderNavBadge(path, navCounts, { openCriticalBugs })}
       </Link>
     )
   }
@@ -507,7 +508,7 @@ export function Layout({ children }: { children: ReactNode }) {
         icon={icon}
         active={isCurrentNav(path)}
         gated={!!requiresFeature && !has(requiresFeature) && !isSuperAdmin}
-        badge={resolveNavBadge(path, navCounts, { criticalReports30d })}
+        badge={resolveNavBadge(path, navCounts, { openCriticalBugs })}
         onNavigate={() => setMobileOpen(false)}
       />
     )

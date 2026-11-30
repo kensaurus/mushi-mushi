@@ -94,6 +94,7 @@ import {
   type TrainRow,
 } from '../../_shared/pipeline-view.ts';
 import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
+import { OPEN_REPORT_STATUSES } from '../../_shared/open-bugs.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts';
 import { hostOnline } from '../../_shared/work-lanes.ts';
@@ -212,7 +213,11 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       .from('reports')
       .select('id, project_id, status, title, summary, description, created_at, processing_error')
       .in('project_id', projectIds)
-      .in('status', ['new', 'queued', 'pending', 'classified'])
+      // Every open bug (the Bugs page's Open chip): `classified` alone left
+      // glot.it's 73 `triaged` bugs out, so Pipeline said 35 waiting while
+      // Home said 105 (live walk 2026-12-01). Machine guesses have the Signals tab.
+      .in('status', [...OPEN_REPORT_STATUSES])
+      .eq('lane', 'bug')
       // The labelled sample bug never waits for a fix (sample-report.ts).
       .or(SAMPLE_REPORT_OR_FILTER)
       .order('created_at', { ascending: true })

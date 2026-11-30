@@ -58,10 +58,10 @@ describe('Settings badge stays put (owner walkthrough, 2026-11-17)', () => {
   const failing = { byokKeysFailing: 1, byokKeysUntested: 0, byokKeysExpiring: 0 } as unknown as NavCounts['slices']['settings']
 
   it('holds the badge place with a skeleton before the first load', () => {
-    const el = renderNavBadge('/settings', { ...base, ready: false }, { criticalReports30d: 0 }) as ReactElement<{ 'data-testid'?: string }>
+    const el = renderNavBadge('/settings', { ...base, ready: false }, { openCriticalBugs: 0 }) as ReactElement<{ 'data-testid'?: string }>
     expect(el?.props['data-testid']).toBe('nav-badge-skeleton')
     // A path with no slice-backed badge shows nothing while loading.
-    expect(renderNavBadge('/inbox', { ...base, ready: false }, { criticalReports30d: 0 })).toBeNull()
+    expect(renderNavBadge('/inbox', { ...base, ready: false }, { openCriticalBugs: 0 })).toBeNull()
   })
 
   it('a load for the same app that lacks the settings slice keeps its last value', () => {

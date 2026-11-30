@@ -70,12 +70,13 @@ The lights sit under Needs you: they are the app's live status.
 ## Needs you
 
 At most five things, most costly first, each one sentence and one button: a broken
-live site, critical bugs waiting for a fix, CI failing on main, an app that stopped
+live site, open critical bugs, CI failing on main, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
 for reviews, no coding agent, a red base branch), and an SDK update. Bugs take one
 row, "N bugs need you", with the same number as the **Needs you** section of
 [Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, or
-a decision. Needs you is the first thing on Home. When nothing needs you, it is
+a decision. A machine guess, a PR someone already closed and a bug that only waits
+for a fix are not in it. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 While a setup step is still open, the setup card at the top of Home names the step and
@@ -87,11 +88,14 @@ Shown once something is on its way to a release, a deploy was seen, or bugs wait
 a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
 
 - **Stations:** fix ready → CI → in train → merged → deployed, with the number of
-  fixes at each and how many are stuck. Same stages as [Pipeline](/admin/pipeline).
-- **Train and deploy:** the release train on the tracks (or the last one) and the
-  version last seen live ([Releases](/admin/releases)).
-- **Bugs waiting:** one bar split by severity (critical, high, medium, low, not
-  rated yet). Each colour opens the open bugs of that severity.
+  fixes at each and how many are stuck. Same stages and "Stuck" count as
+  [Pipeline](/admin/pipeline).
+- **Train and version:** the release train on the tracks (or the last one) and the
+  newest version Mushi Mushi saw, from a deploy check or a bug report's release tag
+  ([Releases](/admin/releases)).
+- **Open bugs:** one bar split by severity (critical, high, medium, low, not rated
+  yet), the same bugs as the **Open** filter on [Bugs](/admin/reports). Each colour
+  opens the open bugs of that severity.
 
 ## Pages
 

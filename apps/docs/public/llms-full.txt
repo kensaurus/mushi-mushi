@@ -22701,12 +22701,13 @@ The lights sit under Needs you: they are the app's live status.
 ## Needs you
 
 At most five things, most costly first, each one sentence and one button: a broken
-live site, critical bugs waiting for a fix, CI failing on main, an app that stopped
+live site, open critical bugs, CI failing on main, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
 for reviews, no coding agent, a red base branch), and an SDK update. Bugs take one
 row, "N bugs need you", with the same number as the **Needs you** section of
 [Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, or
-a decision. Needs you is the first thing on Home. When nothing needs you, it is
+a decision. A machine guess, a PR someone already closed and a bug that only waits
+for a fix are not in it. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 While a setup step is still open, the setup card at the top of Home names the step and
@@ -22718,11 +22719,14 @@ Shown once something is on its way to a release, a deploy was seen, or bugs wait
 a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
 
 - **Stations:** fix ready → CI → in train → merged → deployed, with the number of
-  fixes at each and how many are stuck. Same stages as [Pipeline](/admin/pipeline).
-- **Train and deploy:** the release train on the tracks (or the last one) and the
-  version last seen live ([Releases](/admin/releases)).
-- **Bugs waiting:** one bar split by severity (critical, high, medium, low, not
-  rated yet). Each colour opens the open bugs of that severity.
+  fixes at each and how many are stuck. Same stages and "Stuck" count as
+  [Pipeline](/admin/pipeline).
+- **Train and version:** the release train on the tracks (or the last one) and the
+  newest version Mushi Mushi saw, from a deploy check or a bug report's release tag
+  ([Releases](/admin/releases)).
+- **Open bugs:** one bar split by severity (critical, high, medium, low, not rated
+  yet), the same bugs as the **Open** filter on [Bugs](/admin/reports). Each colour
+  opens the open bugs of that severity.
 
 ## Pages
 
@@ -23646,15 +23650,17 @@ Fixes is one queue for every fix. You read it top to bottom:
 
 | Section | What is in it |
 | ------- | ------------- |
-| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision |
+| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
 | **Working on it** | A coding agent is writing the fix |
 | **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
-button, and the proposed fix in up to three sentences. The agent's raw notes sit
-behind **Show agent log**.
+button, and the proposed fix in up to three plain sentences, with **Show more** when
+the summary is longer. The agent's raw notes sit behind **Show agent log**.
 
-The **Needs you** count is the same number Home and the sidebar badge show.
+The **Needs you** count is the same number Home and the sidebar badge show. Machine
+guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
+merging goes back to waiting for a fix; neither is in Needs you.
 
 ### The other tabs
 
@@ -26096,7 +26102,7 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | Stage | What is in it |
 | --- | --- |
 | **Reported** | Reports not triaged yet (stuck after an hour, or when triage failed), and reports the API refused at intake. |
-| **Triaged** | Triaged reports with no fix started. Stuck after 3 days. |
+| **Triaged** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on the Signals tab. |
 | **Fix PR** | Apps whose auto-fix cannot dispatch, agents writing a fix, agents that failed without a PR, and drafts whose CI never ran. |
 | **Reviewed** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
 | **CI** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
@@ -26112,7 +26118,7 @@ A PR whose own CI is red counts under **CI**, even when it is in the merge queue
 
 One row per app: who opened fixes in the last 7 days (the server, your local `mushi work` lanes, both, or nobody), the server's agent keys, dispatches in 24 hours and last dispatch, and the local lanes' runs, how many are running and the last run. The **Fix PR** stage counts apps by who opened a fix in the last 24 hours.
 
-The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or its key dispatched nothing in 48 hours, the app is red here and in a stuck group in **Fix PR** that links to the switch on the Spend credits page.
+The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or nobody (the server or a local worker) started a fix in 48 hours, the app is red here and in a stuck group in **Fix PR** that links to the switch on the Spend credits page.
 
 Local lanes are read from the workers you registered (see [Workers](#workers) below), not guessed from past runs. An app with auto-fix on and no agent key is not red while one of its lanes is online and taking new reports.
 
@@ -27763,6 +27769,17 @@ plan's diagnoses. Each row has two buttons:
 
 A signal leaves the tab 14 days after it arrived. The row is kept, and its page still opens.
 A guess that already had a fix sent before Signals existed stays on Bugs with its pull request.
+
+## The counts on this page
+
+| Count | What it counts |
+| --- | --- |
+| Severity tiles | Bugs filed in the last 14 days that are not fixed yet; the line under each says how many came in and how many closed. |
+| Status chips | Bugs in that status, any age. **Open** is every bug still waiting on a decision. |
+| Severity chips | Under **Open**: open bugs of that severity, the rows a click lists ("Open:"). Under any other status: every status ("Any status:"). |
+| Sidebar badge | Open critical bugs, any age. The app switcher's "critical" chip counts the same. |
+
+Home's open-bug bar counts the same bugs as **Open**.
 
 The list API takes `kind=bugs` (the default) or `kind=signals`:
 `GET /v1/admin/reports?kind=signals&status=open`.

@@ -16,7 +16,7 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | Stage | What is in it |
 | --- | --- |
 | **Reported** | Reports not triaged yet (stuck after an hour, or when triage failed), and reports the API refused at intake. |
-| **Triaged** | Triaged reports with no fix started. Stuck after 3 days. |
+| **Triaged** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on the Signals tab. |
 | **Fix PR** | Apps whose auto-fix cannot dispatch, agents writing a fix, agents that failed without a PR, and drafts whose CI never ran. |
 | **Reviewed** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
 | **CI** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
@@ -32,7 +32,7 @@ A PR whose own CI is red counts under **CI**, even when it is in the merge queue
 
 One row per app: who opened fixes in the last 7 days (the server, your local `mushi work` lanes, both, or nobody), the server's agent keys, dispatches in 24 hours and last dispatch, and the local lanes' runs, how many are running and the last run. The **Fix PR** stage counts apps by who opened a fix in the last 24 hours.
 
-The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or its key dispatched nothing in 48 hours, the app is red here and in a stuck group in **Fix PR** that links to the switch on the Spend credits page.
+The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or nobody (the server or a local worker) started a fix in 48 hours, the app is red here and in a stuck group in **Fix PR** that links to the switch on the Spend credits page.
 
 Local lanes are read from the workers you registered (see [Workers](#workers) below), not guessed from past runs. An app with auto-fix on and no agent key is not red while one of its lanes is online and taking new reports.
 

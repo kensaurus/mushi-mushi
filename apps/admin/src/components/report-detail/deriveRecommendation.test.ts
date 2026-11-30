@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { deriveRecommendation, formatElapsed } from './deriveRecommendation'
+import { deriveRecommendation, formatElapsed, prReadyToMerge } from './deriveRecommendation'
 import type { ReportDetail, FixAttemptFailureCategory } from './types'
 import type { DispatchState } from '../../lib/dispatchFix'
 import { KNOWN_ISSUES_SEARCH_HREF } from '../../lib/settingsTabs'
@@ -113,6 +113,36 @@ describe('deriveRecommendation', () => {
       expect(rec.tone).toBe('success')
       expect(rec.cta?.href).toBe('https://github.com/test/pr/1')
       expect(rec.cta?.label).toBe('View PR')
+    })
+  })
+
+  describe('never "ready" against the server status (live bug page 2026-12-01)', () => {
+    const pr = (over: Record<string, unknown>) =>
+      ({ ...makeFixAttempt({ status: 'completed' }), pr_url: 'https://github.com/o/r/pull/1613', pr_number: 1613, pr_state: 'open', check_run_conclusion: 'success', ...over }) as never
+
+    it('a closed PR with red CI is not "Draft PR is ready"', () => {
+      const rec = deriveRecommendation(makeReport({ fix_attempts: [pr({ pr_state: 'closed', check_run_conclusion: 'failure' })] }), makeDispatchState(), 0, noOp)
+      expect(rec.title).not.toMatch(/ready/i)
+      expect(rec.description).not.toMatch(/merge anyway/i)
+    })
+
+    it('an open PR with red CI is not ready either', () => {
+      const rec = deriveRecommendation(makeReport({ fix_attempts: [pr({ check_run_conclusion: 'failure' })] }), makeDispatchState(), 0, noOp)
+      expect(rec.title).not.toMatch(/ready/i)
+    })
+
+    it('the server saying Needs you (a held review) wins over a green open PR', () => {
+      const report = makeReport({
+        fix_attempts: [pr({})],
+        bug_state: { state: 'needs_you', label: 'Needs you', line: 'The review says not to merge PR #1613.', action: { kind: 'review_pr', label: 'Open PR #1613' }, fix_offered: true },
+      } as never)
+      expect(deriveRecommendation(report, makeDispatchState(), 0, noOp).title).not.toMatch(/ready/i)
+      expect(prReadyToMerge(report, pr({}))).toBe(false)
+    })
+
+    it('a green open PR the server calls Ready to review is ready', () => {
+      const report = makeReport({ fix_attempts: [pr({})], bug_state: { state: 'ready_to_review', label: 'Ready to review', line: '', action: { kind: 'review_pr', label: 'Review PR #1613' }, fix_offered: true } } as never)
+      expect(deriveRecommendation(report, makeDispatchState(), 0, noOp).title).toBe('Draft PR is ready — merge when satisfied')
     })
   })
 

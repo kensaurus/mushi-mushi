@@ -147,7 +147,9 @@ function setup() {
     ],
     reports: [
       { id: `r-${F1}`, project_id: P1, status: 'fixing', title: 'Badge clipped', summary: null, description: null, created_at: '2026-10-22T00:00:00Z', processing_error: null },
-      { id: 'r-new', project_id: P1, status: 'new', title: 'Crash on start', summary: null, description: null, created_at: '2026-10-26T09:00:00Z', processing_error: null },
+      { id: 'r-new', project_id: P1, status: 'new', lane: 'bug', title: 'Crash on start', summary: null, description: null, created_at: '2026-10-26T09:00:00Z', processing_error: null },
+      // A machine guess (ADR 0075 §7) is on the Signals tab, never in the pipeline's report stages.
+      { id: 'r-guess', project_id: P1, status: 'new', lane: 'signal', title: 'Guess', summary: null, description: null, created_at: '2026-10-26T09:00:00Z', processing_error: null },
     ],
     fix_attempts: [attempt(F1), attempt(F2, { pr_state: 'draft', check_run_conclusion: null, commit_sha: null }), attempt(F3, { project_id: P2 })],
     fix_reviews: [

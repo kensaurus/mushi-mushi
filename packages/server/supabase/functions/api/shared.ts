@@ -238,20 +238,10 @@ export const ownedProjectIds = _ownedProjectIds;
 /**
  * Report statuses that still wait on a decision (dispatch, dismiss, fix). The
  * dashboard's triage queue and `GET /v1/admin/reports?status=open` share it so
- * the "View backlog" link opens the list the panel previewed. Includes the
- * legacy `pending` / `submitted` spellings that `status=new` already folds in;
- * excludes `dispatched`, which has a fix in flight rather than a decision owed.
+ * the "View backlog" link opens the list the panel previewed. One copy, with
+ * the open-bugs query every count of open bugs uses (_shared/open-bugs.ts).
  */
-export const OPEN_REPORT_STATUSES = [
-  'new',
-  'queued',
-  'pending',
-  'submitted',
-  'classified',
-  'triaged',
-  'grouped',
-  'reopened',
-] as const;
+export { OPEN_REPORT_STATUSES } from '../_shared/open-bugs.ts';
 
 /**
  * Report statuses that still wait for triage — the `new` bucket. The reports
