@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { failedNewestRun, failedReason } from './ScreensFailedCheck'
+import { failedNewestRun, failedReason, failedRetryKind, siteRetryViewport } from './ScreensFailedCheck'
 import type { UxScorecardRun } from '../../lib/uxScorecard'
 
 const run = (over: Partial<UxScorecardRun>): UxScorecardRun => ({
@@ -31,5 +31,15 @@ describe('a failed newest check', () => {
   it("says the run's own reason, without the server's next-step tail", () => {
     expect(failedReason({ status: 'failed', error: 'The pages could not be saved. Start a new upload.' })).toBe('The pages could not be saved.')
     expect(failedReason({ status: 'failed', error: null })).toBe('It stopped before any screen was saved.')
+  })
+
+  // Live walk 2026-12-01: "Try again" only switched tabs.
+  it('retries the way the run was made: the site again, the same files, or the folder picker', () => {
+    const site = run({ status: 'failed', start_url: 'https://glot.example/', detail: 'Check my site · viewport 1440x900', device: 'Computer size' })
+    expect(failedRetryKind(site, false)).toBe('site')
+    expect(siteRetryViewport(site)).toBe('desktop')
+    expect(siteRetryViewport(run({ device: 'Phone size', detail: 'Check my site · viewport 412x915' }))).toBe('phone')
+    expect(failedRetryKind(run({ status: 'failed' }), true)).toBe('files')
+    expect(failedRetryKind(run({ status: 'failed' }), false)).toBe('pick')
   })
 })

@@ -37,6 +37,8 @@ export const SiteCheckStart = z
   .object({
     url: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'The address must start with http:// or https://'),
     viewport: z.enum(['phone', 'desktop']).default('phone'),
+    /** Save this address as the app's own first (owners and admins; the address must be on the app's own host). */
+    save: z.boolean().optional(),
   })
   .strict()
 export type SiteCheckStart = z.infer<typeof SiteCheckStart>
@@ -49,12 +51,17 @@ const FILE_RE = /\.(png|jpe?g|gif|svg|webp|ico|pdf|zip|gz|mp4|webm|mp3|css|js|js
 /**
  * Pure: the pages a check takes, in order: the address itself first, then the
  * site's own pages (same origin), one per page key, at most 25. Sign-out,
- * auth callbacks, delete links, APIs and files are left out.
+ * auth callbacks, delete links, APIs and files are left out. An address with
+ * a path keeps to it: several apps can live on one host (kensaur.us/yen-yen
+ * must not take kensaur.us/glot-it's pages).
  */
 export function sitePages(base: string, links: readonly string[], max = SITE_CHECK_MAX_PAGES): string[] {
   let origin: string
+  let prefix: string
   try {
-    origin = new URL(base).origin
+    const b = new URL(base)
+    origin = b.origin
+    prefix = b.pathname.replace(/\/+$/, '')
   } catch {
     return []
   }
@@ -68,6 +75,7 @@ export function sitePages(base: string, links: readonly string[], max = SITE_CHE
       continue
     }
     if (u.origin !== origin) continue
+    if (prefix && u.pathname !== prefix && !u.pathname.startsWith(`${prefix}/`)) continue
     const pathAndQuery = `${u.pathname}${u.search}`
     if (SKIP_PATH_RE.test(pathAndQuery) || FILE_RE.test(u.pathname)) continue
     const key = scorecardPageKey(pathAndQuery)

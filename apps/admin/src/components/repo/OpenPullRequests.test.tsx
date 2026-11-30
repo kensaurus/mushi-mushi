@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn() 
 vi.mock('../../lib/usePageData', () => ({ usePageData: mocks.usePageData }))
 vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate }))
 
-import { OpenPullRequests, countMergeable, openPrMergeBlocker } from './OpenPullRequests'
+import { OpenPullRequests, countMergeable, openPrMergeBlocker, prCiChip } from './OpenPullRequests'
 import { repoSentence } from './RepoSnapshotStrip'
 import type { RepoStats } from './RepoStatsTypes'
 
@@ -69,6 +69,26 @@ describe('openPrMergeBlocker', () => {
     expect(openPrMergeBlocker(pr(1, [check('gate', 'failure')]))).toBe('Required check failing: gate.')
     expect(openPrMergeBlocker(pr(1, [check('gate', null)]))).toBe('Waiting for gate.')
     expect(openPrMergeBlocker(pr(1, [check('gate', 'success')]))).toBeNull()
+  })
+})
+
+// Live walk 2026-12-01: 10 of tsumagoi's 28 open fix PRs showed, and a PR with no required checks hid its red CI.
+describe('PR list: every PR and its CI', () => {
+  it('prCiChip reads every check, required or not', () => {
+    const optional = (c: ReturnType<typeof check>) => ({ ...c, required: false })
+    expect(prCiChip(pr(1, []).checks).label).toBe('No CI')
+    expect(prCiChip({ ...pr(1, []).checks, required: [], items: [optional(check('lint', 'failure'))] }).label).toBe('CI failing')
+    expect(prCiChip(pr(1, [check('gate', null)]).checks).label).toBe('CI running')
+    expect(prCiChip(pr(1, [check('gate', 'success'), check('e2e', 'skipped')]).checks).label).toBe('CI passing')
+  })
+
+  it('asks for 30 per repo, shows each row’s CI, and reads more on "Show more"', () => {
+    mocks.usePageData.mockReturnValue({ data: { pullRequests: [pr(7, [check('gate', 'failure')])], repos: ['o/web'], hasMore: true }, loading: false, error: null, reload: vi.fn() })
+    act(() => root.render(createElement(OpenPullRequests, { projectId: P })))
+    expect(mocks.usePageData).toHaveBeenLastCalledWith(`/v1/admin/projects/${P}/pull-requests?limit=30`)
+    expect(host.textContent).toContain('CI failing')
+    act(() => button('Show more pull requests')!.click())
+    expect(mocks.usePageData).toHaveBeenLastCalledWith(`/v1/admin/projects/${P}/pull-requests?limit=60`)
   })
 })
 

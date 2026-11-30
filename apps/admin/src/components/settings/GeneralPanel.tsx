@@ -1,9 +1,10 @@
 /**
  * FILE: apps/admin/src/components/settings/GeneralPanel.tsx
- * PURPOSE: Settings → General. Bug alerts (the Slack channel) lead; the rest
+ * PURPOSE: Settings → General. Your app's web address and bug alerts (the Slack channel) lead; the rest
  *          sits in one "Advanced" group that is closed until asked, opens by
  *          itself when a link points into it or the saved branch pattern is
  *          refused (ADR 0069). Lists, one card each:
+ *            Your app         its web address (Screens checks it; live walk 2026-12-01)
  *            Bug alerts       Slack bot channel
  *          Advanced:
  *            Older webhook    the older Slack webhook
@@ -34,6 +35,7 @@ import { ConfigHelp } from '../ConfigHelp'
 import {
   fixBranchExample,
   fixBranchTemplate,
+  httpsUrl,
   slackWebhookUrl,
   sentryDsn,
   supabaseProjectRef,
@@ -105,6 +107,8 @@ interface ProjectSettings {
   widget_brand_footer?: boolean | null
   /** Linked Supabase project (20-char ref). The token is a key under AI keys. */
   supabase_project_ref?: string | null
+  /** The app's web address: Screens' "Check my site" and Mushi's crawls read it. */
+  crawler_base_url?: string | null
 }
 
 /** Where a scoped Supabase access token is created. */
@@ -199,6 +203,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         { current: settings.tdd_max_gens_per_day ?? 20, saved: saved.tdd_max_gens_per_day ?? 20 },
         { current: settings.fix_branch_template ?? DEFAULT_BRANCH_TEMPLATE, saved: saved.fix_branch_template ?? DEFAULT_BRANCH_TEMPLATE },
         { current: settings.supabase_project_ref ?? '', saved: saved.supabase_project_ref ?? '' },
+        { current: settings.crawler_base_url ?? '', saved: saved.crawler_base_url ?? '' },
         { current: brandFooterToChoice(settings.widget_brand_footer), saved: brandFooterToChoice(saved.widget_brand_footer) },
       ])
     : 0
@@ -275,6 +280,27 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
 
   return (
     <>
+      {/* Every app needs one for Screens; no tab had the field (live walk 2026-12-01: 6 of 8 apps refused). */}
+      <SettingsList id="web-address" title="Your app">
+        <SettingsRow
+          title="Your app's web address"
+          purpose="Screens checks the pages at this address."
+        >
+          <Input
+            label="Web address"
+            containerClassName="max-w-lg"
+            type="url"
+            value={settings.crawler_base_url ?? ''}
+            onChange={(e) => update({ crawler_base_url: e.target.value.trim() })}
+            placeholder="e.g. https://your.app"
+            autoComplete="url"
+            spellCheck={false}
+            validate={httpsUrl()}
+          />
+          <SettingsChangeHint current={settings.crawler_base_url ?? ''} saved={saved.crawler_base_url ?? ''} kind="url" />
+        </SettingsRow>
+      </SettingsList>
+
       <SettingsList
         id="slack"
         title="Bug alerts"

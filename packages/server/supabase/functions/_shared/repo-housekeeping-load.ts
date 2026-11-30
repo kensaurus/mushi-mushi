@@ -260,32 +260,39 @@ export async function previewRepo(
   const token = await deps.token(db, input.projectId)
   if (!token) return { ...empty, error: NO_TOKEN }
   const gh = ghClient(deps.fetch, token)
-  const info = await readRepo(gh, repo)
+  const recordedHere = input.recorded.branches.filter((b) => b.repo === repo)
+  // The repo, its branches and its open and closed PRs are read at once: one
+  // after another, a big repo's list took longer than the console waits
+  // (TIMEOUT at 15 s on glot.it and Solo Boss, live walk 2026-12-01).
+  const [info, branchList, openList, closedList] = await Promise.all([
+    readRepo(gh, repo),
+    listBranches(gh, repo),
+    listPulls(gh, repo, 'open', OPEN_PAGES),
+    recordedHere.some((b) => b.prNumber) ? listPulls(gh, repo, 'closed', CLOSED_PAGES) : Promise.resolve(null),
+  ])
   if (!info.info) return { ...empty, error: info.status === 404 ? 'GitHub did not find this repository with the stored token.' : `GitHub answered ${info.status || 'nothing'} when Mushi read the repository.` }
-  const [branchList, openList] = await Promise.all([listBranches(gh, repo), listPulls(gh, repo, 'open', OPEN_PAGES)])
   if (!branchList.ok || !openList.ok) return { ...empty, defaultBranch: info.info.defaultBranch, deleteBranchOnMerge: info.info.deleteBranchOnMerge, error: 'GitHub did not list the branches or open pull requests. Try again in a minute.' }
   const existing = new Set(branchList.branches.map((b) => b.name))
-  const recordedHere = input.recorded.branches.filter((b) => b.repo === repo)
   const wanted = new Set(recordedHere.filter((b) => existing.has(b.branch) && b.prNumber).map((b) => b.prNumber as number))
   const closedPulls = new Map<number, GhPull>()
   let closedTruncated = false
-  if (wanted.size > 0) {
-    const closed = await listPulls(gh, repo, 'closed', CLOSED_PAGES)
+  const openFixNumbers = input.recorded.attempts.filter((a) => a.repo === repo && openList.pulls.some((p) => p.number === a.prNumber)).map((a) => a.prNumber)
+  const headCommitAtP = headCommitDates(gh, repo, openFixNumbers)
+  if (wanted.size > 0 && closedList) {
+    const closed = closedList
     closedTruncated = closed.truncated
     for (const p of closed.pulls) if (wanted.has(p.number)) closedPulls.set(p.number, p)
-    let reads = 0
-    for (const n of wanted) {
-      if (closedPulls.has(n) || reads >= CLOSED_SINGLE_READS) continue
-      if (openList.pulls.some((p) => p.number === n)) continue
-      reads++
-      const one = await readPull(gh, repo, n)
-      if (one.pull && one.pull.state === 'closed') closedPulls.set(n, one.pull)
-    }
+    // The ones the list missed, read at once (they were read one by one: live walk 2026-12-01).
+    const openNumbers = new Set(openList.pulls.map((p) => p.number))
+    const missing = [...wanted].filter((n) => !closedPulls.has(n) && !openNumbers.has(n)).slice(0, CLOSED_SINGLE_READS)
+    const singles = await Promise.all(missing.map((n) => readPull(gh, repo, n)))
+    singles.forEach((one, i) => {
+      if (one.pull && one.pull.state === 'closed') closedPulls.set(missing[i]!, one.pull)
+    })
   }
   if (gh.remaining < PREVIEW_GITHUB_FLOOR) return { ...empty, defaultBranch: info.info.defaultBranch, deleteBranchOnMerge: info.info.deleteBranchOnMerge, error: `Fewer than ${PREVIEW_GITHUB_FLOOR} GitHub API calls are left this hour for this token. Try again later.` }
-  const openFixNumbers = input.recorded.attempts.filter((a) => a.repo === repo && openList.pulls.some((p) => p.number === a.prNumber)).map((a) => a.prNumber)
-  const headCommitAt = await headCommitDates(gh, repo, openFixNumbers)
-  const facts: RepoFacts = { repo, defaultBranch: info.info.defaultBranch, branches: branchList.branches, openPulls: openList.pulls, closedPulls, headCommitAt, truncated: branchList.truncated || openList.truncated || closedTruncated || openFixNumbers.length > 50 }
+  const headCommitAt = await headCommitAtP
+  const facts: RepoFacts = { repo, defaultBranch: info.info.defaultBranch, branches: branchList.branches, openPulls: openList.pulls, closedPulls, headCommitAt, ciState: headCommitAt.ci, truncated: branchList.truncated || openList.truncated || closedTruncated || openFixNumbers.length > 50 }
   const pending = new Set([...input.pending].filter((k) => k.startsWith(`${repo}|`)).map((k) => k.slice(repo.length + 1)))
   const b = branchCandidates(facts, recordedHere, pending)
   const p = prCandidates(facts, input.recorded.attempts, input.reviews, { staleDays: input.staleDays, now: deps.now(), riding: input.riding, pending, activeBranches: input.recorded.activeBranches })

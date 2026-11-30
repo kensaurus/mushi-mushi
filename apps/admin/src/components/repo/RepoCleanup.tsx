@@ -10,13 +10,17 @@
  * an hour) and runs it once; Mushi checks every item again when it runs and
  * says, per item, what it did or why it refused.
  *
- * Data: GET  /v1/admin/projects/:id/repo-cleanup
+ * Nothing is ticked for the person except a PR the server picked (a quiet,
+ * failing Mushi fix); branches never are. What the person ticks or unticks is
+ * kept across every refresh, keyed by repo and item (live walk 2026-12-01).
+ *
+ * Data: GET  /v1/admin/projects/:id/repo-cleanup?shell=1, then ?repo=<name> per repo
  *       POST /v1/admin/projects/:id/repo-cleanup/requests         (ask)
  *       POST /v1/admin/projects/:id/repo-cleanup/restore          (ask to restore)
  *       POST /v1/admin/projects/:id/repo-cleanup/requests/:actionId/approve|reject|execute
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Badge, Btn, Callout, Card, Checkbox, DisclosurePanel, InfoHint, Loading } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
@@ -25,8 +29,10 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import {
   actionTitle,
+  CI_LABEL,
   cleanupBlockers,
   CLEANUP_STATUS,
+  defaultTicked,
   GITHUB_TOKEN_SETTINGS_PATH,
   OUTCOME,
   shortSha,
@@ -37,15 +43,34 @@ import {
 } from '../../lib/repoCleanup'
 
 type Notice = { tone: 'info' | 'danger'; text: string } | null
+type Ask = (repo: string, action: 'delete_branches' | 'close_prs' | 'set_delete_branch_on_merge', keys?: string[]) => Promise<boolean>
+/** One repository's list may take this long: GitHub pages through hundreds of branches. */
+const REPO_READ_TIMEOUT_MS = 90_000
+
+/** The person's own ticks, by `repo|key`; an item with none uses defaultTicked. */
+type Choices = ReadonlyMap<string, boolean>
 
 export function RepoCleanup({ projectId }: { projectId: string }) {
   const base = `/v1/admin/projects/${projectId}/repo-cleanup`
-  const { data, loading, error, reload } = usePageData<CleanupView>(base)
+  // The shell (decisions, restore, who may act) at once; each repo's list after it, on its own.
+  const { data, loading, error, reload } = usePageData<CleanupView>(`${base}?shell=1`)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
   const [confirm, setConfirm] = useState<{ action: CleanupAction; kind: 'execute' | 'reject' } | null>(null)
+  // Read the repos again after something that changes them (an ask, a run, a restore).
+  const [repoEpoch, setRepoEpoch] = useState(0)
+  const [choices, setChoices] = useState<Choices>(() => new Map())
+  const [loaded, setLoaded] = useState<Record<string, CleanupRepo>>({})
+  const onLoaded = useCallback((r: CleanupRepo) => setLoaded((m) => (m[r.repo] === r ? m : { ...m, [r.repo]: r })), [])
+  const choose = useCallback((repo: string, keys: string[], on: boolean) => {
+    setChoices((prev) => {
+      const next = new Map(prev)
+      for (const k of keys) next.set(`${repo}|${k}`, on)
+      return next
+    })
+  }, [])
 
-  const post = async (url: string, body: unknown, okText: (data: unknown) => string) => {
+  const post = async (url: string, body: unknown, okText: (data: unknown) => string, rereadRepos = false) => {
     setBusy(true)
     setNotice(null)
     try {
@@ -55,11 +80,12 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
     } finally {
       setBusy(false)
       reload()
+      if (rereadRepos) setRepoEpoch((e) => e + 1)
     }
   }
 
-  const ask = (repo: string, action: 'delete_branches' | 'close_prs' | 'set_delete_branch_on_merge', keys?: string[]) =>
-    post(`${base}/requests`, { action, repo, ...(keys ? { keys } : {}) }, () => 'Asked. An owner or admin approves it under "Waiting for a decision" before anything changes on GitHub.')
+  const ask: Ask = (repo, action, keys) =>
+    post(`${base}/requests`, { action, repo, ...(keys ? { keys } : {}) }, () => 'Asked. An owner or admin approves it under "Waiting for a decision" before anything changes on GitHub.', true)
 
   const waiting = useMemo(() => (data?.actions ?? []).filter((a) => a.status === 'pending_approval' || a.status === 'approved' || a.status === 'executing'), [data])
   // A long run answers 202 and goes on: read again every 5 s while one started in the last 10 minutes is running.
@@ -69,12 +95,23 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
     const t = setInterval(reload, 5000)
     return () => clearInterval(t)
   }, [running, reload])
+  // A run that just finished changed the repos: read their lists again.
+  const wasRunning = useRef(running)
+  useEffect(() => {
+    if (wasRunning.current && !running) setRepoEpoch((e) => e + 1)
+    wasRunning.current = running
+  }, [running])
   const finished = useMemo(() => (data?.actions ?? []).filter((a) => !waiting.includes(a)).slice(0, 10), [data, waiting])
-  const blockers = useMemo(() => cleanupBlockers(data?.repos ?? []), [data])
+  // An older server ignores ?shell=1 and sends every repo's list: use them as they are.
+  const inline = (data?.repos.length ?? 0) > 0
+  const repoNames = inline ? (data?.repos ?? []).map((r) => r.repo) : (data?.repoNames ?? [])
+  const blockers = useMemo(() => cleanupBlockers(inline ? (data?.repos ?? []) : Object.values(loaded)), [data, inline, loaded])
 
-  if (error) return <PageLoadError error={error} resource="clean-up list" endpoint={base} onRetry={reload} />
+  // A refresh that fails keeps the list and the person's ticks on screen.
+  if (error && !data) return <PageLoadError error={error} resource="clean-up list" endpoint={base} onRetry={reload} />
   if (loading && !data) return <Loading text="Reading your repositories…" />
   if (!data) return null
+  const cardProps = { canRequest: data.canRequest, busy, staleDays: data.staleDays, maxItems: data.limits.maxItems, onAsk: ask, choices, onChoose: choose }
 
   return (
     <div className="flex flex-col gap-3">
@@ -83,7 +120,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
         <Callout
           key={b.message}
           tone="warn"
-          label={b.repos.length === data.repos.length ? 'Clean-up cannot read your repositories' : `Clean-up cannot read ${b.repos.join(', ')}`}
+          label={b.repos.length === repoNames.length ? 'Clean-up cannot read your repositories' : `Clean-up cannot read ${b.repos.join(', ')}`}
           action={b.needsToken ? <Btn size="sm" to={GITHUB_TOKEN_SETTINGS_PATH}>Add token</Btn> : undefined}
         >
           <span className="text-xs" data-testid="repo-cleanup-blocker">{b.message}</span>
@@ -104,6 +141,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           <span role="status" className="text-xs">{notice.text}</span>
         </Callout>
       )}
+      {error && <p className="text-2xs text-fg-muted" role="status">Could not refresh just now; this is the list from before. {error}</p>}
 
       {waiting.length > 0 && (
         <Card className="p-3">
@@ -137,13 +175,13 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
         </Card>
       )}
 
-      {data.repos.map((r) => (
-        <RepoCard key={r.repo} repo={r} canRequest={data.canRequest} busy={busy} staleDays={data.staleDays} maxItems={data.limits.maxItems} onAsk={ask} />
-      ))}
-      {data.repos.length === 0 && <p className="text-xs text-fg-muted">No GitHub repository is connected to this app.</p>}
+      {inline
+        ? data.repos.map((r) => <RepoCard key={r.repo} repo={r} {...cardProps} />)
+        : repoNames.map((name) => <RepoSection key={name} projectId={projectId} repo={name} epoch={repoEpoch} onLoaded={onLoaded} {...cardProps} />)}
+      {repoNames.length === 0 && <p className="text-xs text-fg-muted">No GitHub repository is connected to this app.</p>}
 
       {data.restorable.length > 0 && (
-        <RestoreCard items={data.restorable} canRequest={data.canRequest} busy={busy} onRestore={(itemIds) => post(`${base}/restore`, { itemIds }, () => 'Asked to restore. An owner or admin approves it before Mushi Mushi recreates the branches.')} />
+        <RestoreCard items={data.restorable} canRequest={data.canRequest} busy={busy} onRestore={(itemIds) => post(`${base}/restore`, { itemIds }, () => 'Asked to restore. An owner or admin approves it before Mushi Mushi recreates the branches.', true)} />
       )}
 
       {finished.length > 0 && (
@@ -169,7 +207,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           onCancel={() => setConfirm(null)}
           onConfirm={async () => {
             const { action, kind } = confirm
-            if (kind === 'execute') await post(`${base}/requests/${action.id}/execute`, {}, (d) => (d as { detail?: string; status?: string } | null)?.detail ?? 'Still running. Each item’s result appears below as it finishes.')
+            if (kind === 'execute') await post(`${base}/requests/${action.id}/execute`, {}, (d) => (d as { detail?: string; status?: string } | null)?.detail ?? 'Still running. Each item’s result appears below as it finishes.', true)
             else await post(`${base}/requests/${action.id}/reject`, {}, () => 'Rejected.')
             setConfirm(null)
           }}
@@ -225,24 +263,57 @@ function ActionRow({ action, children }: { action: CleanupAction; children?: Rea
   )
 }
 
-function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk }: {
-  repo: CleanupRepo
+interface CardProps {
   maxItems: number
   canRequest: boolean
   busy: boolean
   staleDays: number
-  onAsk: (repo: string, action: 'delete_branches' | 'close_prs' | 'set_delete_branch_on_merge', keys?: string[]) => Promise<boolean>
-}) {
-  const [branches, setBranches] = useState<Set<string>>(() => new Set(repo.branches.slice(0, maxItems).map((b) => b.key)))
-  const [prs, setPrs] = useState<Set<string>>(() => new Set(repo.prs.slice(0, maxItems).map((p) => p.key)))
-  const toggle = (set: Set<string>, key: string, on: boolean) => {
-    const next = new Set(set)
-    if (on) next.add(key)
-    else next.delete(key)
-    return next
-  }
-  const chosenBranches = repo.branches.filter((b) => branches.has(b.key)).map((b) => b.key)
-  const chosenPrs = repo.prs.filter((p) => prs.has(p.key)).map((p) => p.key)
+  onAsk: Ask
+  choices: Choices
+  onChoose: (repo: string, keys: string[], on: boolean) => void
+}
+
+/** One repository's list, read on its own with its own progress line (a big repo took longer than 15 s). */
+function RepoSection({ projectId, repo, epoch, onLoaded, ...card }: CardProps & { projectId: string; repo: string; epoch: number; onLoaded: (r: CleanupRepo) => void }) {
+  const q = usePageData<CleanupView>(`/v1/admin/projects/${projectId}/repo-cleanup?repo=${encodeURIComponent(repo)}`, { timeoutMs: REPO_READ_TIMEOUT_MS, deps: [epoch] })
+  const preview = q.data?.repos.find((r) => r.repo.toLowerCase() === repo.toLowerCase()) ?? null
+  useEffect(() => {
+    if (preview) onLoaded(preview)
+  }, [preview, onLoaded])
+  if (preview) return <RepoCard repo={preview} {...card} />
+  return (
+    <Card className="flex flex-col gap-2 p-3" data-testid="repo-cleanup-reading">
+      <h3 className="text-sm font-semibold text-fg">{repo}</h3>
+      {q.error ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-danger">Could not read this repository: {q.errorMessage ?? q.error}</span>
+          <Btn size="sm" variant="ghost" onClick={q.reload}>Try again</Btn>
+        </div>
+      ) : (
+        <ReadingLine />
+      )}
+    </Card>
+  )
+}
+
+/** "Reading the branches and pull requests from GitHub · 12 s", so a long read never looks stuck. */
+function ReadingLine() {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setSeconds((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <p role="status" className="text-xs text-fg-muted">
+      Reading the branches and pull requests from GitHub · {seconds} s{seconds >= 15 ? '. A big repository can take up to a minute.' : ''}
+    </p>
+  )
+}
+
+function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk, choices, onChoose }: CardProps & { repo: CleanupRepo }) {
+  const ticked = (kind: 'branch' | 'pr', item: { key: string; preselect?: boolean }) => choices.get(`${repo.repo}|${item.key}`) ?? defaultTicked(kind, item)
+  const chosenBranches = repo.branches.filter((b) => ticked('branch', b)).map((b) => b.key)
+  const chosenPrs = repo.prs.filter((p) => ticked('pr', p)).map((p) => p.key)
 
   return (
     <Card className="flex flex-col gap-3 p-3">
@@ -256,25 +327,32 @@ function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk }: {
 
       {!repo.error && (
         <section className="flex flex-col gap-1.5">
-          <h4 className="text-xs font-medium text-fg">Branches to delete ({repo.branches.length})</h4>
+          <h4 className="text-xs font-medium text-fg">Branches you can delete ({repo.branches.length})</h4>
           {repo.branches.length === 0 ? (
             <p className="text-2xs text-fg-muted">Nothing to delete: every branch Mushi Mushi made is gone or still in use.{repo.gone > 0 ? ` ${repo.gone} are already gone from GitHub.` : ''}</p>
           ) : (
             <>
+              <p className="text-2xs text-fg-muted" data-testid="repo-cleanup-branch-note">Nothing is ticked for you: GitHub cannot undo a deleted branch. Tick the ones you want gone.</p>
               <ul className="flex flex-col gap-1">
                 {repo.branches.map((b) => (
                   <li key={b.key} className="flex flex-col gap-0.5">
-                    <Checkbox label={`${b.branch} at ${shortSha(b.headSha)}`} checked={branches.has(b.key)} disabled={!canRequest} onChange={(on) => setBranches((s) => toggle(s, b.key, on))} />
+                    <Checkbox label={`${b.branch} at ${shortSha(b.headSha)}`} checked={ticked('branch', b)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [b.key], on)} />
                     <span className="pl-5 text-2xs text-fg-muted">{b.reason}</span>
                   </li>
                 ))}
               </ul>
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Btn size="sm" disabled={busy || !canRequest || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onAsk(repo.repo, 'delete_branches', chosenBranches)}>
                   Ask to delete {chosenBranches.length} branch{chosenBranches.length === 1 ? '' : 'es'}
                 </Btn>
+                {canRequest && chosenBranches.length === 0 && (
+                  <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.branches.slice(0, maxItems).map((b) => b.key), true)}>
+                    Tick {repo.branches.length > maxItems ? `the first ${maxItems}` : 'all'}
+                  </Btn>
+                )}
               </div>
-              {repo.branches.length > maxItems && <p className="text-2xs text-fg-muted">At most {maxItems} go in one clean-up; the first {maxItems} are ticked. Ask again for the rest after this one runs.</p>}
+              {chosenBranches.length > maxItems && <p className="text-2xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenBranches.length - maxItems}.</p>}
+              {repo.branches.length > maxItems && <p className="text-2xs text-fg-muted">At most {maxItems} go in one clean-up. Ask again for the rest after this one runs.</p>}
             </>
           )}
         </section>
@@ -287,14 +365,16 @@ function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk }: {
             <p className="text-2xs text-fg-muted">None: no open Mushi Mushi fix is replaced by a newer one, held by the AI review, or without new commits for {staleDays} days.</p>
           ) : (
             <>
+              <p className="text-2xs text-fg-muted">A fix whose CI passes is never listed. Only a fix with failing or no CI and no activity for 14 days starts ticked.</p>
               <ul className="flex flex-col gap-1">
                 {repo.prs.map((p) => (
                   <li key={p.key} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Checkbox label={`#${p.prNumber} (${p.branch})`} checked={prs.has(p.key)} disabled={!canRequest} onChange={(on) => setPrs((s) => toggle(s, p.key, on))} />
+                      <Checkbox label={`#${p.prNumber} (${p.branch})`} checked={ticked('pr', p)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [p.key], on)} />
+                      {p.ci ? <Badge tone={CI_LABEL[p.ci].tone}>{CI_LABEL[p.ci].label}</Badge> : null}
                       {p.why.map((w) => <Badge key={w} tone="neutral">{WHY_LABEL[w]}</Badge>)}
                     </div>
-                    <span className="pl-5 text-2xs text-fg-muted">{p.reason} The reason is kept as a note on the report.</span>
+                    <span className="pl-5 text-2xs text-fg-muted">{p.reason}{p.updatedAt ? ` Last activity ${formatRelative(p.updatedAt)}.` : ''} The reason is kept as a note on the report.</span>
                   </li>
                 ))}
               </ul>
@@ -303,7 +383,7 @@ function RepoCard({ repo, canRequest, busy, staleDays, maxItems, onAsk }: {
                   Ask to close {chosenPrs.length} pull request{chosenPrs.length === 1 ? '' : 's'}
                 </Btn>
               </div>
-              {repo.prs.length > maxItems && <p className="text-2xs text-fg-muted">At most {maxItems} go in one clean-up; the first {maxItems} are ticked.</p>}
+              {chosenPrs.length > maxItems && <p className="text-2xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenPrs.length - maxItems}.</p>}
             </>
           )}
         </section>

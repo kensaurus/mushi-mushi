@@ -28,8 +28,24 @@ describe('page hubs', () => {
     expect(hubRedirectTarget(HEALTH_HUB, 'code', '')).toBe('/health?view=code')
     expect(hubRedirectTarget(TEAM_HUB, 'members', '?tab=roles')).toBe('/team?tab=roles')
     expect(legacyHubRoutes().map((r) => r.path).sort()).toEqual(
-      ['/activity', '/analytics', '/anomalies', '/audit', '/billing', '/code-health', '/compliance', '/cost', '/drift', '/growth', '/intelligence', '/organization/members', '/overview', '/pipeline', '/repo', '/sso', '/storage', '/timeline'].sort(),
+      ['/activity', '/analytics', '/anomalies', '/audit', '/billing', '/code-health', '/compliance', '/cost', '/drift', '/growth', '/inbox', '/intelligence', '/organization/members', '/overview', '/pipeline', '/prs', '/pull-requests', '/repo', '/sso', '/storage', '/timeline', '/to-do', '/todo'].sort(),
     )
+  })
+
+  // Live walk 2026-12-01: /todo and /prs were 404s while /inbox, /pipeline and /timeline redirected.
+  it('sends every old Fixes address to the view its tab names, query kept', () => {
+    const to = (path: string, search = '?project=p1') => {
+      const r = legacyHubRoutes().find((x) => x.path === path)!
+      return hubRedirectTarget(r.hub, r.viewId, search)
+    }
+    expect(to('/todo')).toBe('/fixes?project=p1')
+    expect(to('/inbox')).toBe('/fixes?project=p1')
+    expect(to('/prs')).toBe('/fixes?project=p1&view=prs')
+    expect(to('/repo', '')).toBe('/fixes?view=prs')
+    expect(to('/pipeline', '')).toBe('/fixes?view=pipeline')
+    expect(to('/timeline', '')).toBe('/fixes?view=timeline')
+    // Each redirect lands on a tab the page shows.
+    for (const r of legacyHubRoutes().filter((x) => x.hub === FIXES_HUB)) expect(FIXES_HUB.views.map((v) => v.id)).toContain(r.viewId)
   })
 
   // ?view=sso and ?view=compliance silently rendered Members (console

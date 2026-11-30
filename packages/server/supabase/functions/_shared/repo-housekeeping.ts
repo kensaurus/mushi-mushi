@@ -78,7 +78,14 @@ export interface GhPull {
   baseRef: string
   closedAt: string | null
   mergedAt: string | null
+  /** Last activity on the PR (GitHub's updated_at); absent on older reads. */
+  updatedAt?: string | null
+  /** GitHub login that opened it. */
+  author?: string | null
 }
+
+/** CI on a PR's head commit (GitHub's status check rollup): every check, required or not. */
+export type PrCiState = 'success' | 'failure' | 'pending' | 'none'
 
 export interface FixAttemptPr {
   id: string
@@ -110,6 +117,8 @@ export interface RepoFacts {
   closedPulls: Map<number, GhPull>
   /** Head commit date of each open PR, by number (null when not read). */
   headCommitAt: Map<number, string | null>
+  /** CI of each open PR's head commit, by number (absent when not read). */
+  ciState?: Map<number, PrCiState>
   /** The listing stopped at its page cap: some branches may be missing. */
   truncated: boolean
 }
@@ -135,6 +144,14 @@ export interface PrCandidate {
   why: Array<'superseded' | 'hold' | 'stale'>
   reason: string
   draft: boolean
+  /** CI on its head commit; null when GitHub did not say. */
+  ci: PrCiState | null
+  updatedAt: string | null
+  /**
+   * Ticked for the person when the list opens. Only a quiet, failing Mushi
+   * fix (prPreselected); everything else starts unticked.
+   */
+  preselect: boolean
 }
 
 export interface KeptItem {
@@ -232,6 +249,28 @@ export function branchCandidates(
   return { candidates, kept, gone }
 }
 
+/** A PR touched in the last this-many days is never ticked for the person. */
+const PRESELECT_QUIET_DAYS = 14
+
+/** Pure: the branch looks like one Mushi opens (`mushi/fix-…`, `…/MUSHI-<id>-…`). @internal Exported for tests. */
+export function isMushiBranch(branch: string): boolean {
+  return /^mushi\//i.test(branch) || /(^|\/)MUSHI-/.test(branch)
+}
+
+/**
+ * Pure: whether a close candidate starts ticked (live walk 2026-12-01: the
+ * clean-up pre-ticked green PRs). Never when its CI passes or is unknown or
+ * still running, when it was updated in the last PRESELECT_QUIET_DAYS days,
+ * or when it is not on a Mushi branch. @internal Exported for tests.
+ */
+export function prPreselected(input: { ci: PrCiState | null; updatedAt: string | null; branch: string; now: Date }): boolean {
+  if (input.ci !== 'failure' && input.ci !== 'none') return false
+  if (!input.updatedAt) return false
+  const at = Date.parse(input.updatedAt)
+  if (!Number.isFinite(at) || input.now.getTime() - at < PRESELECT_QUIET_DAYS * 24 * 3600_000) return false
+  return isMushiBranch(input.branch)
+}
+
 export function prCandidates(
   facts: RepoFacts,
   attempts: FixAttemptPr[],
@@ -268,6 +307,12 @@ export function prCandidates(
       kept.push({ key, reason: 'Already in a clean-up waiting for a decision.' })
       continue
     }
+    const ci = facts.ciState?.get(a.prNumber) ?? null
+    // A fix whose CI passes may still be merged: never offer to close it.
+    if (ci === 'success') {
+      kept.push({ key, reason: 'Its CI passes, so it may still be merged.' })
+      continue
+    }
     const why: PrCandidate['why'] = []
     const words: string[] = []
     const newer = mine
@@ -298,6 +343,9 @@ export function prCandidates(
       why,
       draft: pull.draft,
       reason: `Close #${a.prNumber}: ${words.join('; ')}.`,
+      ci,
+      updatedAt: pull.updatedAt ?? null,
+      preselect: prPreselected({ ci, updatedAt: pull.updatedAt ?? null, branch: pull.headRef, now: opts.now }),
     })
   }
   return { candidates, kept }

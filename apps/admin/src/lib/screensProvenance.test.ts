@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareBuilds, runBuildLabel, runProvenance } from './screensProvenance'
+import { compareBuilds, runBuildLabel, runProvenance, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -13,6 +13,14 @@ describe('which build a check shows', () => {
   it('says plainly when the version was not recorded', () => {
     expect(runProvenance({ ...base, device: 'Pixel 8' }, 'glot')).toBe('version not recorded · Android · Pixel 8 · captured 30 Nov')
     expect(runBuildLabel({ ...base, commit_sha: 'abcdef1234' })).toBe('(commit abcdef1)')
+  })
+
+  // Live walk 2026-12-01: "version not recorded · … · glot 1.117.0" on one line.
+  it('shows an older check’s version from its device label, never "not recorded" beside it', () => {
+    expect(runProvenance({ ...base, device: 'glot 1.117.0' }, 'glot')).toBe('glot 1.117.0 · Android · captured 30 Nov')
+    expect(runProvenance({ ...base, device: 'glot 1.117.0', device_model: 'Pixel 8' }, 'glot')).toBe('glot 1.117.0 · Android · Pixel 8 · captured 30 Nov')
+    expect(versionedLabel('iPhone 16 (iOS 17.4.1)')).toBeNull()
+    expect(versionedLabel('Pixel 8')).toBeNull()
   })
 
   it('names a web run "Web", with its address', () => {

@@ -12,12 +12,15 @@ import {
   clampStaleDays,
   housekeepingPayloadProblem,
   isHeadOf,
+  isMushiBranch,
   MAX_HOUSEKEEPING_ITEMS,
   prCandidates,
+  prPreselected,
   type GhPull,
   type RecordedBranch,
   type RepoFacts,
 } from '../../supabase/functions/_shared/repo-housekeeping.ts'
+import { ciStateOf, lastPageOf } from '../../supabase/functions/_shared/repo-housekeeping-github.ts'
 
 const REPO = 'kensaurus/app'
 const A = 'a'.repeat(40)
@@ -165,6 +168,28 @@ describe('prCandidates', () => {
     expect(prCandidates(f, [attempt('f5', 5)], [], { ...base, pending: new Set(['pr:5']) }).kept[0].reason).toMatch(/waiting/)
   })
 
+  // Live walk 2026-12-01: the clean-up proposed closing PRs whose CI was green, and pre-ticked them.
+  it('never offers to close a fix whose CI passes', () => {
+    const f = facts({ openPulls: [open(5)], headCommitAt: new Map([[5, '2026-09-01T00:00:00Z']]), ciState: new Map([[5, 'success']]) })
+    const r = prCandidates(f, [attempt('f5', 5)], [], base)
+    expect(r.candidates).toEqual([])
+    expect(r.kept[0].reason).toMatch(/CI passes/)
+  })
+
+  it('ticks a candidate only when its CI fails or is absent, it is quiet for 14 days and it is a Mushi branch', () => {
+    const old = '2026-09-01T00:00:00Z'
+    const f = (ci: 'failure' | 'pending' | 'none', updatedAt: string, headRef = 'mushi/fix-5') =>
+      facts({ openPulls: [open(5, { updatedAt, headRef })], headCommitAt: new Map([[5, old]]), ciState: new Map([[5, ci]]) })
+    const pick = (ff: RepoFacts) => prCandidates(ff, [attempt('f5', 5)], [], base).candidates[0]
+    expect(pick(f('failure', old))).toMatchObject({ ci: 'failure', preselect: true })
+    expect(pick(f('none', old)).preselect).toBe(true)
+    expect(pick(f('pending', old)).preselect).toBe(false)
+    expect(pick(f('failure', '2026-10-20T00:00:00Z')).preselect).toBe(false)
+    expect(pick(f('failure', old, 'someone/feature')).preselect).toBe(false)
+    // No CI read at all: listed (stale), never ticked.
+    expect(pick(facts({ openPulls: [open(5, { updatedAt: old })], headCommitAt: new Map([[5, old]]) }))).toMatchObject({ ci: null, preselect: false })
+  })
+
   it('only looks at open PRs of Mushi fixes in this repo', () => {
     const f = facts({ openPulls: [open(5), open(7)], headCommitAt: new Map([[5, '2026-09-01T00:00:00Z'], [7, '2026-09-01T00:00:00Z']]) })
     expect(prCandidates(f, [attempt('f5', 5, { repo: 'kensaurus/other' })], [], base).candidates).toEqual([])
@@ -191,6 +216,34 @@ describe('housekeepingPayloadProblem', () => {
   it('refuses an unknown action and a missing repo', () => {
     expect(housekeepingPayloadProblem('delete_repo', { repo: REPO, items: [item] })).toMatch(/Unknown/)
     expect(housekeepingPayloadProblem('delete_branches', { items: [item] })).toMatch(/no repository/)
+  })
+})
+
+describe('pre-tick and GitHub helpers', () => {
+  it('prPreselected needs every condition', () => {
+    const base = { ci: 'failure' as const, updatedAt: '2026-09-01T00:00:00Z', branch: 'bugfix/MUSHI-0a1b-local-claude', now: NOW }
+    expect(prPreselected(base)).toBe(true)
+    expect(prPreselected({ ...base, ci: 'success' })).toBe(false)
+    expect(prPreselected({ ...base, ci: null })).toBe(false)
+    expect(prPreselected({ ...base, updatedAt: null })).toBe(false)
+    expect(prPreselected({ ...base, updatedAt: '2026-10-14T12:00:01Z' })).toBe(false)
+  })
+  it('isMushiBranch knows Mushi branch names', () => {
+    expect(isMushiBranch('mushi/fix-abc123')).toBe(true)
+    expect(isMushiBranch('chore/MUSHI-599b84d7-e498-local-claude')).toBe(true)
+    expect(isMushiBranch('feature/login')).toBe(false)
+  })
+  it('ciStateOf reads the status check rollup', () => {
+    expect(ciStateOf({ state: 'SUCCESS' })).toBe('success')
+    expect(ciStateOf({ state: 'FAILURE' })).toBe('failure')
+    expect(ciStateOf({ state: 'ERROR' })).toBe('failure')
+    expect(ciStateOf({ state: 'PENDING' })).toBe('pending')
+    expect(ciStateOf(null)).toBe('none')
+  })
+  it('lastPageOf reads the Link header', () => {
+    expect(lastPageOf('<https://api.github.com/repositories/1/branches?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/1/branches?per_page=100&page=4>; rel="last"')).toBe(4)
+    expect(lastPageOf('<https://api.github.com/x?page=2>; rel="next"')).toBeNull()
+    expect(lastPageOf(null)).toBeNull()
   })
 })
 

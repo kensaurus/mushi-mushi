@@ -74,9 +74,11 @@ const ESTABLISHED: Fixture = {
  * replaces nothing on this page: before it, whether Mushi fixed bugs on its own
  * was a hidden side effect of the Integrations autofix switch.
  */
+// +1 control and +15 words (2026-12-01): "Your app's web address" on General, the owner's direct
+// ask (Screens refused 6 of 8 apps because no tab could store an address).
 const BUDGET = {
-  fresh: { controls: 33, words: 355 },
-  established: { controls: 34 },
+  fresh: { controls: 34, words: 370 },
+  established: { controls: 35 },
 }
 
 const state = vi.hoisted(() => ({ fx: null as unknown as Fixture }))

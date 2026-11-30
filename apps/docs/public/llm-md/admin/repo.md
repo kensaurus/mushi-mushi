@@ -9,7 +9,7 @@ description: The Pull requests page in the Mushi Mushi console lists open pull r
 
 # Pull requests
 
-**Route:** `/fixes?view=prs` (the **Pull requests** tab of **Fixes**; the old `/repo` address opens it)
+**Route:** `/fixes?view=prs` (the **Pull requests** tab of **Fixes**; the old `/repo` and `/prs` addresses open it)
 
 This page shows every open pull request in the GitHub repositories connected to
 your Mushi Mushi app, the branch of every fix attempt with its CI status, and a log
@@ -32,7 +32,10 @@ The page has three tabs: **Pull requests**, **Activity** and **Clean up**.
 
 ### Open pull requests
 
-Every open pull request in the connected repos, fix or not, grouped by what you can do:
+Every open pull request in the connected repos, fix or not, grouped by what you can do.
+It lists the 30 most recently updated per repo; **Show more pull requests** reads 30 more,
+up to 100. Each row shows its CI: **CI passing**, **CI failing**, **CI running** or **No CI**,
+over every check on its latest commit, required or not.
 
 | Group | Shows |
 |-------|-------|
@@ -88,6 +91,16 @@ anyone who can edit the app asks for a list, an owner or admin approves exactly
 that list (it expires after an hour) and runs it once, and Mushi Mushi checks every item
 again when it runs.
 
+| Rule | Why |
+|---|---|
+| No branch is ticked for you | GitHub cannot undo a deleted branch. Tick the ones you want gone, or press **Tick all** (up to 50) |
+| A fix PR whose CI passes is never listed | It may still be merged |
+| A fix PR starts ticked only when its CI fails or it has none, nobody touched it for 14 days, and it is on a Mushi Mushi branch | Anything else waits for you |
+| Your ticks stay put | A refresh, or a list that is read again, never re-ticks what you unticked |
+| Each repo loads on its own | A big repo shows "Reading the branches and pull requests from GitHub" with the seconds, instead of timing the tab out |
+
+**Run now** asks in a dialog that a refresh does not close.
+
 ---
 
 ## Managing the GitHub connection
@@ -104,9 +117,10 @@ update the GitHub token, repository URL and default branch.
 ```bash
 GET  /v1/admin/repo/overview?project_id=<pid>
 GET  /v1/admin/repo/activity?project_id=<pid>&limit=100
-GET  /v1/admin/projects/<pid>/pull-requests
+GET  /v1/admin/projects/<pid>/pull-requests?limit=30          (1..100; hasMore says a repo had more)
 POST /v1/admin/projects/<pid>/pull-requests/<owner>/<repo>/<number>/merge   { method }
-GET  /v1/admin/projects/<pid>/repo-cleanup
+GET  /v1/admin/projects/<pid>/repo-cleanup?shell=1             (decisions and restores, no repo lists)
+GET  /v1/admin/projects/<pid>/repo-cleanup?repo=<owner/name>   (one repo's list)
 ```
 
 ---
