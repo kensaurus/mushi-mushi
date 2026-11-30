@@ -172,7 +172,7 @@ export function FixDetailPanel({
         )}
         {fix.failure_category && (
           <Link to="/judge" className="text-fg-muted hover:text-fg underline">
-            Judge scores →
+            Review scores →
           </Link>
         )}
       </div>

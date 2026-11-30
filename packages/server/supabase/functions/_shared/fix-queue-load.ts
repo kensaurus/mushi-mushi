@@ -30,7 +30,8 @@ function ts(v: string | null | undefined): number {
 export async function loadFixQueue(
   db: SupabaseClient,
   projectId: string,
-  opts: { limit?: number; now?: Date } = {},
+  /** `countsOnly`: the sidebar badge and Home need the numbers, not the rows' proposed fixes. */
+  opts: { limit?: number; now?: Date; countsOnly?: boolean } = {},
 ): Promise<FixQueue> {
   const now = opts.now ?? new Date()
   const since = fixTruthWindowStart(now)
@@ -62,13 +63,13 @@ export async function loadFixQueue(
 
   const reportRows: Record<string, unknown>[] = []
   const attemptRows = new Map<string, FixQueueAttempt>()
-  const reportCols = ['id', 'summary', 'description', 'severity', 'created_at', ...BUG_STATE_LIST_COLUMNS].join(', ')
+  const reportCols = (opts.countsOnly ? ['id', 'created_at', ...BUG_STATE_LIST_COLUMNS] : ['id', 'summary', 'description', 'severity', 'created_at', ...BUG_STATE_LIST_COLUMNS]).join(', ')
   await Promise.all([
     ...chunk(ids, ID_CHUNK).map(async (part) => {
       const { data } = await db.from('reports').select(reportCols).in('id', part)
       for (const r of (data ?? []) as unknown as Record<string, unknown>[]) reportRows.push(r)
     }),
-    ...chunk([...pick.values()], ID_CHUNK).map(async (part) => {
+    ...chunk(opts.countsOnly ? [] : [...pick.values()], ID_CHUNK).map(async (part) => {
       const { data } = await db.from('fix_attempts').select(PROPOSED_FIX_COLUMNS).in('id', part)
       for (const a of (data ?? []) as unknown as FixQueueAttempt[]) attemptRows.set(a.id, a)
     }),
@@ -76,7 +77,9 @@ export async function loadFixQueue(
 
   const rows: FixQueueRow[] = reportRows.map((r) => {
     const rid = r.id as string
-    const attempt = attemptRows.get(pick.get(rid) ?? '') ?? null
+    // Counts only: Done still needs the merge time, which the truth rows carry.
+    const truthPick = loaded.attemptsByReport.get(rid)?.find((a) => a.id === pick.get(rid)) ?? null
+    const attempt = attemptRows.get(pick.get(rid) ?? '') ?? (truthPick ? { id: truthPick.id, merged_at: truthPick.merged_at ?? null, created_at: truthPick.created_at ?? null } : null)
     const bug_state = deriveBugState({
       report: bugStateReportInput(r),
       truth: loaded.truths.get(rid) ?? null,

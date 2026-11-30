@@ -404,7 +404,7 @@ export function registerWorkspaceNavMetaRoutes(
     const countPaths = {
       fixesSummary: '/v1/admin/fixes/summary',
       // The one "needs you" number (ADR 0075 batch 2, _shared/fix-queue.ts): the Fixes badge.
-      fixesQueue: '/v1/admin/fixes/queue?limit=1',
+      fixesQueue: '/v1/admin/fixes/queue?counts=1',
       untriagedReports: '/v1/admin/reports?status=new&limit=1',
       // ADR 0063: Mushi's own checks counted apart, so the badge is what people reported.
       untriagedChecks: '/v1/admin/reports?status=new&source=check&limit=1',

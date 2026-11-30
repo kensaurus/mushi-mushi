@@ -128,7 +128,7 @@ export interface ProjectHomeDeps {
   healthChecks?: (db: Db, project: DispatcherProject) => Promise<HealthCheck[]>
   /**
    * The Fixes queue's counts (ADR 0075 batch 2, _shared/fix-queue.ts). When
-   * given, Needs you shows one "N fixes need you" row from it instead of the
+   * given, Needs you shows one "N bugs need you" row from it instead of the
    * pipeline's stuck groups, so Home, Fixes and the sidebar give one number.
    */
   fixQueueCounts?: (db: Db, projectId: string, now: Date) => Promise<FixQueue['counts']>
@@ -160,7 +160,7 @@ export const defaultProjectHomeDeps: ProjectHomeDeps = {
   lookupUser,
   workerFlags,
   healthChecks: (db, project) => homeHealthChecks(db, project),
-  fixQueueCounts: async (db, projectId, now) => (await loadFixQueue(db, projectId, { limit: 1, now })).counts,
+  fixQueueCounts: async (db, projectId, now) => (await loadFixQueue(db, projectId, { limit: 1, now, countsOnly: true })).counts,
 }
 
 function within<T>(p: PromiseLike<T>, what: string, ms = SECTION_MS): Promise<T> {

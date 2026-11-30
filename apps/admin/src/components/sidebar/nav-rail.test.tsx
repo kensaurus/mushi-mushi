@@ -327,7 +327,7 @@ describe('resolveNavBadge', () => {
       kind: 'health',
       tone: 'warn',
       count: 4,
-      label: '4 fixes need you',
+      label: '4 bugs need you',
     })
     expect(resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesFailed: 9, prsOpen: 2, fixesInFlight: 5 }, NO_EXTRAS)).toBeNull()
   })
@@ -338,8 +338,8 @@ describe('resolveNavBadge', () => {
 
   it('turns a count over 99 into a dot that keeps the exact number in its label', () => {
     const spec = resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesNeedsYou: 250 }, NO_EXTRAS)
-    expect(spec).toMatchObject({ kind: 'health', count: 0, hideWhenZero: false, label: '250 fixes need you' })
-    expect(navBadgeStatus(spec)).toMatchObject({ count: null, label: '250 fixes need you' })
+    expect(spec).toMatchObject({ kind: 'health', count: 0, hideWhenZero: false, label: '250 bugs need you' })
+    expect(navBadgeStatus(spec)).toMatchObject({ count: null, label: '250 bugs need you' })
     expect(resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesNeedsYou: 99 }, NO_EXTRAS)).toMatchObject({ count: 99 })
   })
 

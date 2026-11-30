@@ -39,13 +39,13 @@ const TRANSITION_COPY: Record<string, { label: string; hint: string; href: strin
     href: '/reports?status=classified',
   },
   'do->check': {
-    label: 'Drafts → judge',
-    hint: 'Fix drafts the orchestrator produced, queued for the Judge to score.',
+    label: 'Drafts → review',
+    hint: 'Fix drafts the orchestrator produced, queued for Review to score.',
     href: '/fixes?status=drafted',
   },
   'check->act': {
     label: 'Scored → ship or iterate',
-    hint: 'Judged fixes ready for human ship / iterate / dismiss decisions.',
+    hint: 'Reviewed fixes ready for you to ship, try again or dismiss.',
     href: '/judge',
   },
   'act->plan': {

@@ -5,7 +5,7 @@
  *          counts them; this file types the answer and says it in words.
  *
  * One number, one name (ADR 0075 batch 2, review §4.11):
- *   - "need you"  counts.needs_you: bugs whose status is Needs you, Ready to
+ *   - "N bugs need you"  counts.needs_you: bugs whose status is Needs you, Ready to
  *                 review or Fix failed. Home, the Fixes queue and the sidebar
  *                 badge all show this number.
  *   - "merged in the last 30 days"  counts.done: bugs whose Mushi fix PR
@@ -42,10 +42,10 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "2 fixes need you. 1 is being written. 6 merged in the last 30 days." Zero parts are left out. */
+/** "2 bugs need you. 1 fix is being written. 6 fixes merged in the last 30 days." Zero parts are left out. */
 export function fixQueueHeadline(counts: FixQueueCounts): string {
   const parts: string[] = []
-  parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'fix needs', 'fixes need')} you.` : 'Nothing needs you.')
+  parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'bug needs', 'bugs need')} you.` : 'Nothing needs you.')
   if (counts.working > 0) parts.push(`${plural(counts.working, 'fix is', 'fixes are')} being written.`)
   if (counts.done > 0) parts.push(`${plural(counts.done, 'fix', 'fixes')} merged in the last 30 days.`)
   return parts.join(' ')

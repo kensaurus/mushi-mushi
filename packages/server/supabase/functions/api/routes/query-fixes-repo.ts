@@ -809,7 +809,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     if ('response' in resolvedProject) return resolvedProject.response
     const pid = resolvedProject.project.id as string
     const limit = Math.min(Math.max(Number(c.req.query('limit')) || 50, 1), 200)
-    const queue = await loadFixQueue(db, pid, { limit })
+    // `counts=1`: the sidebar badge reads only the numbers (no proposed-fix columns).
+    const countsOnly = c.req.query('counts') === '1'
+    const queue = await loadFixQueue(db, pid, { limit: countsOnly ? 1 : limit, countsOnly })
     return c.json({ ok: true, data: { projectId: pid, ...queue } })
   })
 

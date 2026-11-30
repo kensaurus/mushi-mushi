@@ -105,7 +105,7 @@ function HomeToday() {
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
-    // No count of rows here: "3 need you" beside the row "4 fixes need you" was two numbers
+    // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
     // for one thing (ADR 0075 batch 2). The fixes row carries the one count.
     return [needs.length ? 'Needs you' : 'Nothing needs you', bad.length ? `problem: ${bad.join(', ')}` : null].filter(Boolean).join(' · ')
   }, [data, loading, needs.length])

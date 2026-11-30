@@ -315,7 +315,7 @@ function resolveUncapped(
         kind: 'health',
         tone: 'warn',
         count: n,
-        label: `${n} ${n === 1 ? 'fix needs' : 'fixes need'} you`,
+        label: `${n} ${n === 1 ? 'bug needs' : 'bugs need'} you`,
         hideWhenZero: true,
       }
     }

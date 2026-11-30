@@ -30,6 +30,7 @@ type Input =
 /**
  * Pure function — returns the action for a page scope given live input.
  * Extracted so pages can unit-test the rule order without mounting React.
+ * @internal Exported for tests; pages call useNextBestAction.
  */
 export function computeNextBestAction(input: Input): PageAction | null {
   switch (input.scope) {
