@@ -208,6 +208,6 @@ describe('GeneralPanel with a legacy branch pattern', () => {
       buttonByText('Change models').click()
       await flush()
     })
-    expect(headings()).toEqual(expect.arrayContaining(['Triage model', 'Quick check model', 'Judge model', 'Fix model']))
+    expect(headings()).toEqual(expect.arrayContaining(['Triage model', 'Quick check model', 'Review model', 'Fix model']))
   })
 })

@@ -31,7 +31,7 @@ export function fixesFailedAction(count: number): string {
 }
 
 export function judgeDisagreementHint(ratePct: number): string {
-  return `The judge disagreed with the classifier on ${ratePct}% of recent grades. Review mismatches before merging fixes.`
+  return `Review disagreed with the diagnosis on ${ratePct}% of recent checks. Look at the mismatches before you merge fixes.`
 }
 
 export function llmErrorsHint(ratePct: number): string {

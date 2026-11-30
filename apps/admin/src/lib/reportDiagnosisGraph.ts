@@ -34,7 +34,7 @@ function verdictFor(report: ReportDetail, byId: Map<string, DiagnosisNode>): Dia
   if (status === 'fixed' || byId.get('attempt')?.state === 'done') return { tone: 'ok', label: 'Fixed' }
   if (cause?.state === 'failed') return { tone: 'danger', label: 'Diagnosis failed' }
   if (cause?.state === 'pending') return { tone: 'info', label: 'Diagnosis in progress' }
-  if (judge?.title.startsWith('A second AI disagrees')) return { tone: 'warn', label: 'A second AI disagrees: check the triage' }
+  if (judge?.title.startsWith('Review disagrees')) return { tone: 'warn', label: 'Review disagrees: check the triage' }
   // Only the first check ran: it is sure of the kind of bug, not of a cause.
   // "Confident diagnosis" over "no full diagnosis" contradicted itself.
   const view = reportDiagnosisView(report).kind
@@ -45,8 +45,8 @@ function verdictFor(report: ReportDetail, byId: Map<string, DiagnosisNode>): Dia
   // Stage 2 ran but wrote only its summary: no "Confident diagnosis" over "Root cause not stated".
   if (cause?.title === 'Root cause not stated') return { tone: 'info', label: 'Diagnosed; root cause not stated' }
   const confident = cause?.confidence != null && cause.confidence >= NEEDS_LOOK_BELOW
-  if (confident && judge?.state === 'ok') return { tone: 'ok', label: 'Diagnosis confirmed by the judge' }
-  if (confident) return { tone: 'info', label: 'Confident diagnosis, not graded yet' }
+  if (confident && judge?.state === 'ok') return { tone: 'ok', label: 'Diagnosis confirmed by Review' }
+  if (confident) return { tone: 'info', label: 'Confident diagnosis, not reviewed yet' }
   return { tone: 'warn', label: 'Likely cause, not confirmed' }
 }
 

@@ -60,7 +60,7 @@ describe('a report sorted without a model', () => {
 
   it('the judge has nothing to grade instead of "Not graded yet"', () => {
     const judge = checkNodes(advisory()).find((n) => n.id === 'judge')
-    expect(judge?.title).toBe('Nothing for the judge to grade')
+    expect(judge?.title).toBe('Nothing for Review to check')
     expect(judge?.detail).not.toMatch(/sample/)
   })
 

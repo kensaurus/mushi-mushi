@@ -250,7 +250,7 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
       endpoint: 'PATCH /v1/admin/settings',
       readBy: ['fast-filter edge function'],
     },
-    whenToChange: 'Pick Haiku 5.5 to cut the cost of every report. Check the Judge page after a week to see whether triage quality held.',
+    whenToChange: 'Pick Haiku 5.5 to cut the cost of every report. Check the Review scores after a week to see whether triage quality held.',
     learnMore: {
       label: 'Architecture overview',
       href: 'https://kensaur.us/mushi-mushi/docs/concepts/architecture',
@@ -258,14 +258,14 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
   },
   {
     id: 'settings.general.judge_model',
-    label: 'Judge model',
-    summary: 'Which Claude model grades a sample of triage results on the Judge page.',
+    label: 'Review model',
+    summary: 'Which Claude model Review uses to check a sample of triage results.',
     howItWorks:
-      'The judge re-reads classified reports and scores the triage for accuracy, severity, component and reproduction steps. Sonnet 5.5 is the default. Haiku 5.5 is much cheaper, but a judge on the same model as the triage tends to agree with it, so scores read more generously.',
+      'Review re-reads classified reports and scores the triage for accuracy, severity, component and reproduction steps. Sonnet 5.5 is the default. Haiku 5.5 is much cheaper, but Review on the same model as the triage tends to agree with it, so scores read more generously.',
     default: { value: 'claude-sonnet-5-5' },
     recommended: {
       value: "claude-sonnet-5-5",
-      why: "Never the model it grades: judges score text they find more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 grades it from outside at half the price.",
+      why: "Never the model it checks: a model scores text it finds more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 checks it from outside at half the price.",
       sources: [
         { label: "Adaline: LLM-as-a-judge reliability and bias (2026-04-08)", href: 'https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias', checked: '2026-10-22' },
         { label: "Future AGI: Evaluating LLM judge bias mitigation (2026)", href: 'https://futureagi.com/blog/evaluating-llm-judge-bias-mitigation-2026/', checked: '2026-10-22' },
@@ -441,9 +441,9 @@ const SETTINGS_BYOK: ConfigDoc[] = [
     id: 'settings.byok.openai_key',
     label: 'OpenAI API key',
     summary:
-      'Your OpenAI key: backup when Anthropic is down, search embeddings, judge scoring, and speech-to-text for voice reports.',
+      'Your OpenAI key: backup when Anthropic is down, search embeddings, Review scoring, and speech-to-text for voice reports.',
     howItWorks:
-      'Used as automatic failover when Anthropic fails, for the embeddings behind search and similar bugs, as the judge fallback, and for voice transcription. OpenRouter keys have their own row; a Base URL here is for other OpenAI-compatible hosts (Azure, Together, Fireworks).',
+      'Used as automatic failover when Anthropic fails, for the embeddings behind search and similar bugs, as the Review fallback, and for voice transcription. OpenRouter keys have their own row; a Base URL here is for other OpenAI-compatible hosts (Azure, Together, Fireworks).',
     default: { value: 'unset (failover disabled)' },
     backend: {
       table: 'project_settings',
@@ -554,7 +554,7 @@ const SETTINGS_FIRECRAWL: ConfigDoc[] = [
       readBy: ['_shared/firecrawl.ts firecrawlSearch (api Research search, fix-worker)', 'fix-worker edge function'],
     },
     whenToChange:
-      "Raise to 10–15 when fix-augmentation is consistently hitting the cap and the judge isn't getting enough context. Lower to 2–3 once your Firecrawl bill becomes the noisy line item.",
+      "Raise to 10–15 when fix-augmentation is consistently hitting the cap and Review isn't getting enough context. Lower to 2–3 once your Firecrawl bill becomes the noisy line item.",
   },
   {
     id: 'settings.firecrawl.known_issues_search',
