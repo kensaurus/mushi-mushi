@@ -1271,6 +1271,17 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
   })
 
+  it('never moves the PR back to an older attempt', async () => {
+    const db = makeFakeDb({
+      fix_attempts: [
+        { id: 'newer', project_id: 'p1', report_id: REPORT, pr_url: PR, created_at: '2026-11-30T10:00:00Z' },
+        { id: 'older', project_id: 'p1', report_id: REPORT, pr_url: null, created_at: '2026-11-29T10:00:00Z' },
+      ],
+    })
+    await takeOverPrFromSameReport(db as never, { attemptId: 'older', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
+    expect(db.table('fix_attempts').find((r) => r.id === 'newer')).toMatchObject({ pr_url: PR })
+  })
+
   it("never takes another report's PR", async () => {
     const db = makeFakeDb({
       fix_attempts: [

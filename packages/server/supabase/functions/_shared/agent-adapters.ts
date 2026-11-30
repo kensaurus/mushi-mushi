@@ -815,13 +815,18 @@ export interface CloudAgentOutcomeDeps {
 export async function takeOverPrFromSameReport(db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string): Promise<void> {
   const { data } = await db
     .from('fix_attempts')
-    .select('id, project_id, report_id')
+    .select('id, project_id, report_id, created_at')
     .eq('pr_url', prUrl)
     .neq('id', target.attemptId)
     .limit(1)
     .maybeSingle()
-  const holder = data as { id: string; project_id: string; report_id: string | null } | null
+  const holder = data as { id: string; project_id: string; report_id: string | null; created_at?: string | null } | null
   if (!holder || holder.project_id !== target.projectId || holder.report_id !== target.reportId) return
+  // A late outcome from an older attempt never pulls the PR back from a newer one.
+  const { data: mine } = await db.from('fix_attempts').select('created_at').eq('id', target.attemptId).maybeSingle()
+  const mineAt = Date.parse((mine as { created_at?: string | null } | null)?.created_at ?? '')
+  const holderAt = Date.parse(holder.created_at ?? '')
+  if (Number.isFinite(mineAt) && Number.isFinite(holderAt) && mineAt < holderAt) return
   const moved = await transferFixPr(db as unknown as FixPrTransferDb, { fromAttemptId: holder.id, toAttemptId: target.attemptId, now: new Date() })
   if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: moved.error })
 }

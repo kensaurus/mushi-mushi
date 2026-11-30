@@ -644,19 +644,37 @@ export async function commitFixToBranch(opts: {
   return { commitSha: commit.sha, created: false }
 }
 
-/** Replace an open pull request's title and body (best effort; true when GitHub took it). */
-export async function updatePullRequestText(
+/**
+ * A retry's commit is on the branch of a PR Mushi already knows by number:
+ * when that PR is still open, its title and body now describe this attempt
+ * and the labels are added. No `POST /pulls`, so a PR a person's token
+ * opened is reused too. `{ open: false }` when GitHub says it is closed (or
+ * cannot be read): the caller opens a new PR for the branch instead.
+ */
+export async function refreshOpenPullRequest(
   token: string,
   ref: { owner: string; repo: string },
   number: number,
-  text: { title: string; body: string },
-): Promise<boolean> {
-  const res = await ghFetchOptional(`https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${number}`, {
+  update: { title: string; body: string; labels?: string[] },
+): Promise<{ open: true; url: string; number: number } | { open: false }> {
+  const api = `https://api.github.com/repos/${ref.owner}/${ref.repo}`
+  const pr = (await ghFetchOptional(`${api}/pulls/${number}`, { headers: ghHeaders(token) })) as
+    | { state?: string; html_url?: string; number?: number }
+    | null
+  if (!pr || pr.state !== 'open' || typeof pr.html_url !== 'string') return { open: false }
+  await ghFetchOptional(`${api}/pulls/${number}`, {
     method: 'PATCH',
     headers: ghHeaders(token),
-    body: JSON.stringify(text),
+    body: JSON.stringify({ title: update.title, body: update.body }),
   })
-  return res != null
+  if (update.labels && update.labels.length > 0) {
+    await ghFetchOptional(`${api}/issues/${number}/labels`, {
+      method: 'POST',
+      headers: ghHeaders(token),
+      body: JSON.stringify({ labels: update.labels }),
+    })
+  }
+  return { open: true, url: pr.html_url, number: pr.number ?? number }
 }
 
 /** Comment on a pull request (best effort; true when GitHub took it). */

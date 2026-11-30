@@ -196,7 +196,7 @@ describe('fix-worker wiring', () => {
     expect(src).toContain('markReady: false,')
     expect(src).not.toContain('markReady: fixReviewPassed(fix)')
     expect(src).toContain('review_passed: fixReviewPassed(fix),')
-    expect(src).toContain("labels: fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'],")
+    expect(src).toContain("const labels = fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'];")
     // A second failure to apply the edits still ends the attempt without a PR.
     expect(src).toMatch(/the fix's edits could not be applied/)
   })

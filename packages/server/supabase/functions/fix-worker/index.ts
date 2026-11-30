@@ -78,7 +78,7 @@ import {
   openPullRequestForBranch,
   resolveBaseBranch,
   searchRepoCode,
-  updatePullRequestText,
+  refreshOpenPullRequest,
 } from '../_shared/github-pr.ts';
 import {
   assessFixFiles,
@@ -1450,31 +1450,40 @@ ${
         ),
         files: prFiles,
       });
-      const opened = await openPullRequestForBranch(
-        {
-          token: ghToken,
-          owner: repo.owner,
-          repo: repo.repo,
-          base: base.branch,
-          branch: prBranch,
-          title: prTitle,
-          body: prBody,
-          labels: fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'],
-          // Always a draft: host CI runs only once the AI review says
-          // "merge" (agent-pr-review readies it; ADR 0047). A fix the model
-          // flagged stays a draft even then: CI and merge wait for a person.
-          markReady: false,
-          // The PR already open for this branch is reused: its head is the
-          // commit just pushed.
-          headSha: commit.commitSha,
-        },
-        {
-          info: (msg, ctx) => log.info(msg, ctx as Record<string, unknown>),
-          warn: (msg, ctx) => log.warn(msg, ctx as Record<string, unknown>),
-        },
-      );
+      const labels = fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'];
+      // A retry updates the bug's PR by number (no POST /pulls, so a PR a
+      // person's token opened is reused too). When that PR closed meanwhile,
+      // or for a first try, the branch gets a PR the usual way.
+      const refreshed = reuse
+        ? await refreshOpenPullRequest(ghToken, { owner: repo.owner, repo: repo.repo }, reuse.prNumber, { title: prTitle, body: prBody, labels })
+        : ({ open: false } as const);
+      const opened = refreshed.open
+        ? { url: refreshed.url, number: refreshed.number }
+        : await openPullRequestForBranch(
+            {
+              token: ghToken,
+              owner: repo.owner,
+              repo: repo.repo,
+              base: base.branch,
+              branch: prBranch,
+              title: prTitle,
+              body: prBody,
+              labels,
+              // Always a draft: host CI runs only once the AI review says
+              // "merge" (agent-pr-review readies it; ADR 0047). A fix the model
+              // flagged stays a draft even then: CI and merge wait for a person.
+              markReady: false,
+              // An already-open PR for this branch is reused when its head is
+              // the commit just pushed.
+              headSha: commit.commitSha,
+            },
+            {
+              info: (msg, ctx) => log.info(msg, ctx as Record<string, unknown>),
+              warn: (msg, ctx) => log.warn(msg, ctx as Record<string, unknown>),
+            },
+          );
       const prResult = { url: opened.url, number: opened.number, branch: prBranch, commitSha: commit.commitSha };
-      prSpan.end({ prUrl: prResult.url, reused: Boolean(reuse) });
+      prSpan.end({ prUrl: prResult.url, reused: refreshed.open });
       // ADR 0030: one spelling per PR. GitHub's html_url keeps the owner and
       // repo's case; stored as is it would dodge uq_fix_attempts_pr_url and
       // the review gate's lookups.
@@ -1482,9 +1491,8 @@ ${
       const reusedPr =
         reuse && (canonicalPrUrl(reuse.prUrl) ?? reuse.prUrl).toLowerCase() === prUrl.toLowerCase() ? reuse : null;
       if (reusedPr) {
-        // The PR now describes this attempt, and this attempt owns it: the
-        // older row lets go of pr_url first (it is unique).
-        await updatePullRequestText(ghToken, { owner: repo.owner, repo: repo.repo }, prResult.number, { title: prTitle, body: prBody });
+        // This attempt owns the PR now: the older row lets go of pr_url
+        // first (it is unique).
         const moved = await transferFixPr(db as unknown as FixPrTransferDb, {
           fromAttemptId: reusedPr.attemptId,
           toAttemptId: fixAttemptId,
