@@ -37,6 +37,7 @@ export default {
   iterate: 'Improvement runs',
 
   '-- Verify': { type: 'separator', title: '4 · Verify' },
+  screens: 'Screens',
   checks: 'Checks',
   'qa-coverage': 'Scheduled tests',
   inventory: 'User stories',

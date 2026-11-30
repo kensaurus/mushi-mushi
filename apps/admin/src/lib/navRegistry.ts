@@ -416,6 +416,21 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Check',
   },
   {
+    // Owner 2026-11-30: every screen of an app and Claude's review of it, in the
+    // sidebar for every builder (ADR 0069 amended): the check a founder runs
+    // most, made from the user's side (set up → run → see it → fix → check).
+    id: 'nav:screens',
+    path: '/screens',
+    label: 'Screens',
+    sectionId: 'check',
+    pdcaStage: 'check',
+    checkSubGroup: 'quality-gates',
+    iconKey: 'camera',
+    paletteDescription: "Every screen of your app on one map, each with Claude's review beside it; download them all; compare with the last check.",
+    paletteKeywords: ['screens', 'screenshots', 'ui review', 'design review', 'emulator', 'zip', 'site map', 'claude review', 'ux'],
+    paletteGroup: 'Check',
+  },
+  {
     // Journey optimizer (ADR 0058): how people move through the app and what in the site map gets in their way.
     id: 'nav:journeys',
     path: '/journeys',
@@ -1260,7 +1275,7 @@ export const CORE_NAV_PATHS: readonly string[] = [
  * and Team became Labs, off by default; like every other page they are under
  * "More pages" and in ⌘K.
  */
-export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/fixes', '/connect', '/settings']
+export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/connect', '/settings']
 
 /**
  * Operator pages that are also route-guarded (App.tsx OperatorRoute): Mushi
