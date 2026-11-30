@@ -266,16 +266,34 @@ export function affectedScreens(c: UxCause, pageScores: Readonly<Record<string, 
   return c.pages.slice(0, 50).map((p) => ({ screen: p.label, file: p.key, title: p.issueTitle, evidence: p.evidence.slice(0, 300), score: pageScores[p.key] ?? null, at }))
 }
 
+/** The web CLI's settle wait: before 2026-11-30 a page still changing at it was stored as null. */
+export const LEGACY_SETTLE_WAIT_MS = 15_000
+
+/**
+ * Pure: the settle time to read a stored page with. A web page scored under
+ * an older rubric stored null for "still changing at the 15 s wait"; read
+ * under today's rule, null would mean "not measured" and drop its speed cap,
+ * so it reads as the 15 s wait. A phone screen's null stays "not measured".
+ */
+export function settleForRescore(settleMs: number | null | undefined, ctx: { platform?: string | null; promptVersion?: string | null }): number | null {
+  if (typeof settleMs === 'number') return settleMs
+  const web = !ctx.platform || ctx.platform === 'web'
+  return web && ctx.promptVersion !== UX_SCORECARD_PROMPT_VERSION ? LEGACY_SETTLE_WAIT_MS : null
+}
+
 /**
  * Pure: an earlier page's overall score under today's rules, from the slim
  * history read (its per-dimension scores and the facts the caps and the
  * counted dimensions need). Null when the row lacks them: the caller keeps
  * the stored score.
  */
-export function storedOverall(h: { scores?: unknown; capped?: unknown; settleMs?: unknown; axe?: unknown; overflowX?: unknown; controls?: unknown; headings?: unknown }): number | null {
+export function storedOverall(
+  h: { scores?: unknown; capped?: unknown; settleMs?: unknown; axe?: unknown; overflowX?: unknown; controls?: unknown; headings?: unknown; version?: unknown },
+  ctx: { platform?: string | null } = {},
+): number | null {
   if (!h.scores || typeof h.scores !== 'object') return null
   const facts = {
-    settleMs: typeof h.settleMs === 'number' ? h.settleMs : null,
+    settleMs: settleForRescore(typeof h.settleMs === 'number' ? h.settleMs : null, { platform: ctx.platform, promptVersion: typeof h.version === 'string' ? h.version : null }),
     axe: h.axe && typeof h.axe === 'object' ? (h.axe as UxPageFacts['axe']) : null,
     overflowX: h.overflowX === true,
     controls: Array.isArray(h.controls) ? (h.controls as string[]) : [],

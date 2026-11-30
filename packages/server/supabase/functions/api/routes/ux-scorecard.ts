@@ -73,6 +73,7 @@ import {
   UX_SCORECARD_RUN_ID_RE,
   keepThumbs,
   parseCauses,
+  settleForRescore,
   storedOverall,
   UxScorecardFacts,
   UxScorecardSnapshot,
@@ -121,10 +122,15 @@ async function scorecardRun(c: Ctx, db: Db, projectId: string, localRunId: strin
   return data as { id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null }
 }
 
-/** Scored pages read under today's rules (rescorePage): stored rows are never rewritten. */
-function rescored(pages: readonly ScoredPage[]): Array<ScoredPage & { rescored: boolean }> {
+/**
+ * Scored pages read under today's rules (rescorePage): stored rows are never
+ * rewritten. An old web page's null settle time reads as the 15 s wait it
+ * meant then (settleForRescore), never as "not measured".
+ */
+function rescored(pages: readonly ScoredPage[], platform: string | null | undefined): Array<ScoredPage & { rescored: boolean }> {
   return pages.map((p) => {
-    const r = rescorePage(p.score, p.facts)
+    const facts = p.facts ? { ...p.facts, settleMs: settleForRescore(p.facts.settleMs, { platform, promptVersion: p.score.promptVersion }) } : undefined
+    const r = rescorePage(p.score, facts)
     return { ...p, score: r.score, rescored: r.rescored }
   })
 }
@@ -549,13 +555,14 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     if (reportsRes.error) return dbError(c, reportsRes.error)
     const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null }>
     // Every number is derived again from the stored per-dimension scores under today's rules (ADR 0067 corrections).
-    const scored = rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p))
+    const scored = rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), run.platform as string | null | undefined)
     const startedAt = new Map(list.map((r) => [r.id, r.started_at]))
+    const platformOf = new Map(list.map((r) => [r.id, (r.platform as string | null | undefined) ?? null]))
     // A trend compares scores of one rubric version only (docs/ux-scorecard-rubric.md); older versions are left out.
     const version = scored[0]?.score.promptVersion ?? null
     const history = ((histRes.data ?? []) as Array<{ run_id: string; path: string; score: number; version: string | null } & Record<string, unknown>>)
       .filter((h) => !version || h.version === version)
-      .map((h) => ({ key: h.path, overall: storedOverall(h) ?? h.score, at: startedAt.get(h.run_id) ?? '' }))
+      .map((h) => ({ key: h.path, overall: storedOverall(h, { platform: platformOf.get(h.run_id) }) ?? h.score, at: startedAt.get(h.run_id) ?? '' }))
     // Duplicate screens (same picture, or same text and controls) are set aside before any number.
     const sameAs = findDuplicates(scored.map((p) => ({ key: p.key, facts: p.facts })))
     const rows = scorecardRows(scored, history).map((r) => {
@@ -578,7 +585,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
         slog.warn('earlier check unreadable; not compared', { projectId, run: cand.local_run_id, err: prevErr.message })
         break
       }
-      const prevPages = rescored(((prev ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p))
+      const prevPages = rescored(((prev ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), cand.platform as string | null | undefined)
       const prevModel = runModel(prevPages.map((p) => p.score))
       if (model && prevModel && model !== prevModel) continue
       compare = compareChecks(

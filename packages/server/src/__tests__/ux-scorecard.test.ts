@@ -264,8 +264,21 @@ describe('not measured is left out', () => {
   it('reads a slim history row under the current rules, or says it cannot', async () => {
     const io = await import('../../supabase/functions/_shared/ux-scorecard-io.ts')
     const scores = { clarity: 8, hierarchy: 8, consistency: 8, states: 8, truthfulness: 8, copy: 8, accessibility: 8, performance: 4 }
-    expect(io.storedOverall({ scores, capped: { performance: 8 }, settleMs: null, axe: null, controls: ['Go'], headings: [] })).toBe(8)
+    expect(io.storedOverall({ scores, capped: { performance: 8 }, settleMs: null, axe: null, controls: ['Go'], headings: [] }, { platform: 'android' })).toBe(8)
     expect(io.storedOverall({ scores: null })).toBeNull()
+  })
+
+  it('an old web page with a null settle time meant "still changing at 15 s": it keeps its speed cap', async () => {
+    const io = await import('../../supabase/functions/_shared/ux-scorecard-io.ts')
+    // Web, older rubric: null was the timeout, so it reads as 15 s (cap 3) and speed still counts.
+    expect(io.settleForRescore(null, { platform: 'web', promptVersion: 'ux-scorecard-2026-11-21.2' })).toBe(io.LEGACY_SETTLE_WAIT_MS)
+    expect(io.settleForRescore(null, { platform: null, promptVersion: 'ux-scorecard-2026-11-21.2' })).toBe(io.LEGACY_SETTLE_WAIT_MS)
+    // A phone screen, or a page scored under today's rubric: null is "not measured".
+    expect(io.settleForRescore(null, { platform: 'android', promptVersion: 'ux-scorecard-2026-11-21.2' })).toBeNull()
+    expect(io.settleForRescore(null, { platform: 'web', promptVersion: UX_SCORECARD_PROMPT_VERSION })).toBeNull()
+    expect(io.settleForRescore(900, { platform: 'web', promptVersion: 'old' })).toBe(900)
+    const scores = { clarity: 8, hierarchy: 8, consistency: 8, states: 8, truthfulness: 8, copy: 8, accessibility: 8, performance: 3 }
+    expect(io.storedOverall({ scores, capped: { performance: 8 }, settleMs: null, axe: null, controls: ['Go'], headings: [], version: 'ux-scorecard-2026-11-21.2' }, { platform: 'web' })).toBe(Math.round(0.5 * ((8 * 7 + 3) / 8) + 0.5 * 3))
   })
 })
 
