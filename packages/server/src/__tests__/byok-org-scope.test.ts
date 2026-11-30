@@ -206,11 +206,11 @@ describe('key routes', () => {
     // (they used `pid` / `projectId`, not `project.id`) and showed Research as
     // "not set up" for apps using a shared key (2026-10-10).
     const root = resolve(__dirname, '../../supabase/functions')
-    // Reviewed: these pair the project query with a separate organization
-    // query and universalKeysByOrg (ADR 0031) for the owners' universal keys.
+    // Reviewed: keyStatusRows pairs the project query with a separate
+    // organization query (ADR 0023) and the owners' universal keys (ADR 0031);
+    // setup signals and fix truths read keys only through it (2026-11-30).
     const pairedWithOrgQuery = new Set([
-      '_shared/fix-report-truth-load.ts',
-      '_shared/setup-signals.ts',
+      '_shared/byok-scope.ts',
     ])
     const offenders: string[] = []
     const walk = (dir: string) => {
