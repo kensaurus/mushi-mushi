@@ -49,7 +49,8 @@ Deno.test('no rows means no first report (e.g. read-after-write lag)', () => {
 })
 
 Deno.test('the skip list matches the company funnel RPC exclusions', () => {
-  assertEquals([...NON_REAL_REPORT_SOURCES].sort(), ['admin_test_report', 'mushi-marketing-seed'])
+  // is_activation_candidate_report() skips the same three (migration 20261130182000 added the sample bug).
+  assertEquals([...NON_REAL_REPORT_SOURCES].sort(), ['admin_test_report', 'mushi-marketing-seed', 'mushi_sample'])
 })
 
 // ── fast-filter: the first real report always gets the Stage-2 diagnosis ──
