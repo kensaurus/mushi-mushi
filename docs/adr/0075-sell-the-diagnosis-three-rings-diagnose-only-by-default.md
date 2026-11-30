@@ -34,7 +34,7 @@ Checked before deciding (2026-11-30, in code):
    - one line and one main button for each;
    - "Proposed fix" is three sentences written from the diff, with the raw agent log behind a link;
    - the checker has one name: **Review**.
-5. **Autonomy is a dial, and new projects start at "Diagnose only".** The settings are: Diagnose only, Draft a fix when I ask, and Draft fixes for confident diagnoses. Existing projects keep their setting. Nothing merges without a person.
+5. **Autonomy is a dial, and new projects start at "Diagnose only".** The settings are: Diagnose only, Draft a fix when I ask, and Draft fixes for confident diagnoses. Existing projects keep their setting. Nothing merges without a person, unless that person turned on "Decide for me" for the project: then Mushi may queue the merges it would otherwise ask about. It is off by default, and the dial shows it.
 6. **Brakes on automatic fixes:**
    - at most 5 open Mushi PRs per project;
    - a pause while the default branch's required check is mostly red;
@@ -61,6 +61,11 @@ Checked before deciding (2026-11-30, in code):
     - `docs/templates/ux-native/capacitor-cdp-capture.mjs` captures every route of a Capacitor (WebView) app on an emulator, with real text from the page. It dedupes by picture and by landing path, and writes the folder the Screens page takes.
     - A Windows-side capture runner is rejected for now. The overseas CI distro has no `/dev/kvm`, and a new runner is standing infrastructure for one owner.
     - The route to a true one-click button is the local-worker lane ([0048](0048-local-workers.md)) picking up a "capture" job, recorded in the execplan.
+
+### 2026-11-30 amendments
+
+- **§11, screens come from the console.** The owner asked that everything on Screens works from the console, with no script. A website is checked from its address with one button ("Check my website"): Mushi finds the pages, takes the pictures and reviews them. A phone app gets "Set up automatic captures", which opens a pull request adding a capture job to the app's repo, and "Capture now", which runs it. Dropping a folder stays as the fallback. Each check records the app version, build, OTA, commit, device and capture time.
+- **The Screens score was corrected** (see [0067](0067-ux-scorecard-scores-pages-on-a-written-rubric.md), 2026-11-30 corrections): a measurement that was not taken no longer counts as a failure, duplicate screens are set aside, and two checks are compared screen by screen only when they come from the same platform and screen size.
 
 ## Rejected
 
