@@ -18,7 +18,9 @@
  *     useConfirmedDispatch: confirm, preflight, repo choice, open-PR check);
  *   - while this page's own dispatch is running, the bar says Drafting;
  *   - in-page targets scroll to their section, or to the evidence when that
- *     section is not on the page.
+ *     section is not on the page;
+ *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
+ *     (`onPromote`, POST /v1/admin/reports/:id/promote).
  */
 
 import { Btn } from '../ui'
@@ -44,6 +46,10 @@ interface Props {
   hasFixActions?: boolean
   /** The report has a stack trace, file or failed request an agent can act on. */
   hasCodeLocation?: boolean
+  /** Promote this machine guess to a bug (usePromoteSignal). */
+  onPromote?: () => void
+  /** A promote from this page is running. */
+  promoteBusy?: boolean
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -97,6 +103,8 @@ function MainAction({
   githubConnected,
   hasFixActions = false,
   noCode,
+  onPromote,
+  promoteBusy = false,
 }: Props & { noCode: boolean }) {
   const { action } = bugState
   const common = { size: 'sm' as const, className: 'shrink-0', 'data-testid': 'bug-state-action' }
@@ -152,6 +160,12 @@ function MainAction({
           {action.label}
         </Btn>
       )
+    case 'promote':
+      return onPromote ? (
+        <Btn {...common} intent="triage" loading={promoteBusy} onClick={onPromote}>
+          {action.label}
+        </Btn>
+      ) : null
     case 'retry_diagnosis':
       return (
         <Btn {...common} variant="primary" onClick={() => jumpTo('report-pipeline')}>

@@ -552,8 +552,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
-    excerpt: "The Bugs page is the Mushi Mushi bug list. Filter by status, severity, category and component, and start with the recommended action at the top.",
+    headings: ["Bugs and Signals", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
+    excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {
     title: "Research",

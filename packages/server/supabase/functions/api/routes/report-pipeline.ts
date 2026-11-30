@@ -7,6 +7,8 @@
  *
  *   GET  /v1/admin/reports/:id/pipeline        the trail (_shared/report-pipeline-trail.ts)
  *   POST /v1/admin/reports/:id/pipeline/retry  { stage: 'triage' } re-runs fast-filter → classify-report
+ *   POST /v1/admin/reports/:id/promote         a person confirms a machine guess is a bug (ADR 0075 §7):
+ *                                              it leaves Signals, joins Bugs and gets its full diagnosis
  *
  *   The retry is for members (viewers are refused), rate-limited per person,
  *   and idempotent: a job the worker already has answers "already running"
@@ -29,6 +31,7 @@ import { canAccessReportProject, dbError, parseUuidParam, userCanAccessProject }
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { triggerClassification } from '../helpers.ts'
 import { applyTriageRetry, type TriggerClassification } from '../queue-actions.ts'
+import { reportLane } from '../../_shared/report-signal.ts'
 import {
   buildReportTrail,
   triageRetryDecision,
@@ -47,6 +50,10 @@ type Ctx = Context<{ Variables: Variables }>
 /** Retries one person may start per hour, across reports. */
 export const TRIAGE_RETRY_PER_HOUR = 30
 export const TRIAGE_RETRY_RATE_SCOPE = 'report_pipeline_retry'
+/** Promotions one person may start per hour (each one spends a diagnosis). */
+const PROMOTE_PER_HOUR = 60
+const PROMOTE_RATE_SCOPE = 'report_promote'
+
 /** Stages whose retry this route runs; `diagnosis` re-runs the same chain. */
 const TRIAGE_STAGES = new Set(['triage', 'diagnosis'])
 
@@ -191,5 +198,103 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
       await logAudit(db, report.project_id, userId, 'settings.updated', 'queue', report.id, { kind: 'retry_triage', stage }).catch(() => {})
     }
     return c.json({ ok: true, data: { outcome: result.outcome, message: result.message } })
+  })
+
+  // ── Promote a machine guess to a bug (ADR 0075 §7) ──
+  // Signals are not diagnosed or counted until a person says they are real.
+  // Promoting stamps who and when (the `lane` column then reads 'bug'), puts
+  // the report back to New and re-runs triage; fast-filter sends a promoted
+  // report on to the full diagnosis, which the plan counts.
+  // Order: auth → load → member check → decide → rate limit → compare-and-set → trigger.
+  app.post('/v1/admin/reports/:id/promote', jwtAuth, async (c: Ctx) => {
+    const idParsed = parseUuidParam(c)
+    if (!idParsed.ok) return idParsed.error
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const notFound = () => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404)
+
+    const { data, error } = await db
+      .from('reports')
+      .select('id, project_id, status, source, description, lane, signal_promoted_at')
+      .eq('id', idParsed.value)
+      .maybeSingle()
+    if (error) return dbError(c, error)
+    if (!data) return notFound()
+    const row = data as {
+      id: string
+      project_id: string
+      status: string | null
+      source: string | null
+      description: string | null
+      lane: string | null
+      signal_promoted_at: string | null
+    }
+    if (!(await canAccessReportProject(c, db, userId, row.project_id))) return notFound()
+    const access = await userCanAccessProject(db, userId, row.project_id)
+    if (!access.allowed) return notFound()
+    const viewerDenied = denyViewerWrite(c, access.role, 'promote a signal')
+    if (viewerDenied) return viewerDenied
+
+    if (row.signal_promoted_at) {
+      return c.json({ ok: true, data: { outcome: 'already', message: 'This is already a bug.' } })
+    }
+    if (reportLane(row) !== 'signal') {
+      return c.json({ ok: false, error: { code: 'NOT_A_SIGNAL', message: 'This is already a bug, not a signal.' } }, 409)
+    }
+    if (row.status === 'dismissed') {
+      return c.json(
+        { ok: false, error: { code: 'DISMISSED', message: 'This signal was dismissed. Reopen it before you promote it.' } },
+        409,
+      )
+    }
+
+    const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
+      p_user_id: userId,
+      p_scope: PROMOTE_RATE_SCOPE,
+      p_max_per_window: PROMOTE_PER_HOUR,
+      p_window: '1 hour',
+    })
+    if (rateErr) {
+      const limited = (rateErr.message ?? '').includes('rate_limit_exceeded')
+      return c.json(
+        {
+          ok: false,
+          error: limited
+            ? { code: 'RATE_LIMITED', message: `At most ${PROMOTE_PER_HOUR} promotions an hour. Try again later.` }
+            : { code: 'RATE_LIMIT_UNAVAILABLE', message: 'The promotion did not start. Try again in a moment.' },
+        },
+        limited ? 429 : 503,
+      )
+    }
+
+    const now = deps.now()
+    // Compare-and-set: a double click promotes (and spends a diagnosis) once.
+    const { data: claimed, error: claimErr } = await db
+      .from('reports')
+      .update({
+        signal_promoted_at: now.toISOString(),
+        signal_promoted_by: userId,
+        status: 'new',
+        processing_error: null,
+      })
+      .eq('id', row.id)
+      .is('signal_promoted_at', null)
+      .neq('status', 'dismissed')
+      .select('id')
+    if (claimErr) return dbError(c, claimErr)
+    if (!claimed || claimed.length === 0) {
+      return c.json({ ok: true, data: { outcome: 'already', message: 'Someone promoted this a moment ago.' } })
+    }
+
+    const queue = await loadQueue(db, row.id)
+    const job = 'rows' in queue ? queue.rows.find((j) => j.stage === 'stage1') ?? null : null
+    const result = await applyTriageRetry(db, { report: { id: row.id, status: 'new' }, projectId: row.project_id, job }, deps.trigger, now)
+    await logAudit(db, row.project_id, userId, 'report.triaged', 'report', row.id, { kind: 'signal_promoted', source: row.source }).catch(() => {})
+    if (result.outcome === 'error') {
+      // The report is a bug now; only its diagnosis did not start. The page's
+      // Diagnose again button (pipeline retry) can start it.
+      return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'not_started', message: 'Promoted to a bug. The diagnosis did not start; run it again from the bug page.' } })
+    }
+    return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'started', message: 'Promoted to a bug. Mushi Mushi is diagnosing it now.' } })
   })
 }

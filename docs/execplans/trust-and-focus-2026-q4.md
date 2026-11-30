@@ -46,7 +46,9 @@ Started 2026-11-30 from an outside review of the console (181 screens), the repo
 - [ ] One PR per bug: retries reuse the branch, branch names are short (`mushi/fix-<6>`), and superseded PRs close themselves. Drain the 189 old fix branches.
 - [ ] Stop after one failed attempt on a low-confidence bug. Add a size guard (files or lines over a bar become "too large, here is a plan").
 - [ ] Signals tab for behaviour guesses. SDK tap filters: text selection, triple-clicks, scroll regions, steppers and audio play buttons.
+  - Built on branch `b2/b2-signals` (2026-11-30, not yet merged). A guess is a code-audit finding or a Sentry rage/dead click (`reports.lane`, migration `20261130200000_report_signals.sql`). Other checks stay bugs for now: site watch, site audit, known vulnerabilities, library updates, skill runs, fresh eyes and the UX scorecard. A vulnerability must not expire out of sight. Decide the rest on data.
 - [ ] Count diagnoses only for person-reported or confirmed bugs.
+  - Same branch: a guess stops at the quick check and is never metered; promoting it runs the full diagnosis, which counts. In the 30 days to 2026-11-30, 14 of 59 metered diagnoses were rage-click guesses.
 - [ ] Fixes absorbs Pipeline, Pull requests, To-do and Timeline into one merge queue.
 - [ ] One query per number for the fourteen disagreeing numbers, starting with "needs you".
 - [ ] The checker is called "Review" everywhere a user reads it.

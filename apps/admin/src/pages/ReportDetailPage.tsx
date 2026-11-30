@@ -25,6 +25,7 @@ import { useNow } from '../lib/useNow'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useParams, useNavigate, useSearchParams as useReactSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { usePromoteSignal } from '../lib/promoteSignal'
 import { isValidProjectId, setActiveProjectIdSnapshot } from '../lib/activeProject'
 import { reportDetailPath, skillTriagePermalink } from '../lib/reportUrl'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -491,6 +492,8 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
 
 function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
   const toast = useToast()
+  // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
+  const promoteSignal = usePromoteSignal(onReload)
   const { state: dispatchState, dispatch: dispatchFix } = useDispatchFix(report.id, report.project_id)
   // Every dispatch from this page (the triage bar and the recommendation's
   // retry) goes to the repo chosen in the triage bar's Repo select.
@@ -652,6 +655,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           dispatchBlockedReason={dispatchBlockState.blocked ? dispatchBlockState.reason : null}
           githubConnected={githubConnected}
           hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
+          onPromote={() => void promoteSignal.promote(report.id)}
+          promoteBusy={promoteSignal.busyId === report.id}
         />
       ) : (
         <PagePosture
@@ -717,7 +722,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the
           detailed classification + evidence sections stay below. */}
-      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} />
+      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal'} />
 
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
       {agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (

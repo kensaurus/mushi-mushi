@@ -112,6 +112,7 @@ import { matchFramePathsToTree } from '../_shared/sentry-frames.ts';
 import { canonicalPrUrl } from '../_shared/pr-substance.ts';
 import { enqueueFixReview } from '../_shared/fix-review-db.ts';
 import { featureRequestDispatchBlock } from '../_shared/report-category.ts';
+import { signalDispatchBlock } from '../_shared/report-signal.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
 
 function ragSkipReasonMessage(reason: RagSkipReason | 'ok', detail: string | undefined): string {
@@ -492,7 +493,7 @@ Deno.serve(
           .select(
             'id, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
               'stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, network_logs, ' +
-              'judge_score, custom_metadata',
+              'judge_score, custom_metadata, lane',
           )
           .eq('id', dispatch.report_id)
           // Defence in depth: the dispatch route checks this too.
@@ -522,6 +523,11 @@ Deno.serve(
       const featureBlock = featureRequestDispatchBlock(report);
       if (featureBlock) {
         return await blockFixAttempt(db, trace, dispatch, fixAttemptId, featureBlock, { files_changed: [] });
+      }
+      // Nor does a machine guess no person promoted (ADR 0075 §7).
+      const signalBlock = signalDispatchBlock(report as { lane?: string | null });
+      if (signalBlock) {
+        return await blockFixAttempt(db, trace, dispatch, fixAttemptId, signalBlock, { files_changed: [] });
       }
 
       // The caps bound what Mushi spends on its own. A manual dispatch (console,

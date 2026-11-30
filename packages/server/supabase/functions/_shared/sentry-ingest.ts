@@ -31,6 +31,7 @@ import { extractFramePaths } from './sentry-frames.ts';
 import { reopenSentryLinks } from './sentry-resolve-back.ts';
 // Ops hub: forwarded to api-ext, so `api` (deploy size limit) never bundles the emitter.
 import { forwardSentryOps } from './ops-forward.ts';
+import { isMachineGuess } from './report-signal.ts';
 
 const log = rootLog.child('sentry-ingest');
 
@@ -250,7 +251,7 @@ async function findLinkedReport(
   db: SupabaseClient,
   projectId: string,
   sentryIssueId: string,
-): Promise<{ reportId: string; status: string; regressionCount: number; firstSeenAt: string | null } | null> {
+): Promise<{ reportId: string; status: string; regressionCount: number; firstSeenAt: string | null; guess: boolean } | null> {
   const { data: link } = await db
     .from('report_external_issues')
     .select('report_id')
@@ -261,7 +262,7 @@ async function findLinkedReport(
   if (!link?.report_id) return null;
   const { data: report } = await db
     .from('reports')
-    .select('id, status, regression_count, created_at')
+    .select('id, status, regression_count, created_at, source, description')
     .eq('id', link.report_id)
     .maybeSingle();
   if (!report) return null;
@@ -270,6 +271,7 @@ async function findLinkedReport(
     status: (report.status as string) ?? 'new',
     regressionCount: (report.regression_count as number) ?? 0,
     firstSeenAt: (report.created_at as string | null) ?? null,
+    guess: isMachineGuess({ source: report.source as string | null, description: report.description as string | null }),
   };
 }
 
@@ -315,6 +317,11 @@ export async function ingestSentryError(
       // Every repeat (alert, poll, import) tells when Sentry last saw it.
       await recordSentryLastSeen(db, projectId, sentryIssueId, sentryLastSeenAt(event, issue));
       if (intake === 'import') return { outcome: 'linked', reportId: linked.reportId };
+      // A rage-click guess a person dismissed stays dismissed (ADR 0075 §7):
+      // reopening it would move it to Bugs as "came back after a fix".
+      if (linked.status === 'dismissed' && linked.guess) {
+        return { outcome: 'deduped', reportId: linked.reportId };
+      }
       if (DONE_STATUSES.has(linked.status)) {
         // The fix didn't hold — reopen instead of filing a duplicate.
         await db

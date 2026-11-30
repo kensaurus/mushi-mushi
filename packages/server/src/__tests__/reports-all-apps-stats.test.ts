@@ -50,11 +50,13 @@ beforeAll(async () => {
 function seed(maxRows?: number) {
   const now = new Date().toISOString()
   const reports = [
-    { id: 'r1', project_id: PA, severity: 'critical', status: 'new', created_at: now },
-    { id: 'r2', project_id: PA, severity: 'critical', status: 'new', created_at: now },
-    { id: 'r3', project_id: PB, severity: 'high', status: 'new', created_at: now },
-    { id: 'r4', project_id: PB, severity: 'medium', status: 'queued', created_at: now },
-    { id: 'r5', project_id: PB, severity: 'low', status: 'classified', created_at: now },
+    { id: 'r1', project_id: PA, severity: 'critical', status: 'new', created_at: now, lane: 'bug' },
+    { id: 'r2', project_id: PA, severity: 'critical', status: 'new', created_at: now, lane: 'bug' },
+    { id: 'r3', project_id: PB, severity: 'high', status: 'new', created_at: now, lane: 'bug' },
+    { id: 'r4', project_id: PB, severity: 'medium', status: 'queued', created_at: now, lane: 'bug' },
+    { id: 'r5', project_id: PB, severity: 'low', status: 'classified', created_at: now, lane: 'bug' },
+    // A code-audit guess (ADR 0075 §7): counted on the Signals tab only, never in a bug tile.
+    { id: 's1', project_id: PA, severity: 'critical', status: 'classified', created_at: now, lane: 'signal', source: 'code_audit', signal_expired_at: null },
   ]
   state.db = makeFakeDb(
     {
@@ -105,16 +107,22 @@ describe('report stats across apps', () => {
     expect(all.data.total14d).toBe(alpha.data.total14d + beta.data.total14d)
     expect(all.data.critical14d).toBe(alpha.data.critical14d + beta.data.critical14d)
     expect(all.data.high14d).toBe(alpha.data.high14d + beta.data.high14d)
-    expect(all.data.totalAllTime).toBe(5)
-    expect(alpha.data.totalAllTime).toBe(2)
+    // Setup's "a report arrived" counts every report; the bug tiles count bugs only.
+    expect(all.data.totalAllTime).toBe(6)
+    expect(alpha.data.totalAllTime).toBe(3)
     expect(beta.data.totalAllTime).toBe(3)
+    expect(all.data.total14d).toBe(5)
+    expect(alpha.data.critical14d).toBe(2)
+    expect(all.data.openSignals).toBe(1)
+    expect(alpha.data.openSignals).toBe(1)
+    expect(beta.data.openSignals).toBe(0)
 
     expect(unpinned.data.projectId).toBe(PA)
     expect(unpinned.data.totalAllTime).toBe(alpha.data.totalAllTime)
     expect(unpinned.data.totalAllTime).not.toBe(all.data.totalAllTime)
 
     expect(pinnedAndAsked.data.projectId).toBe(PA)
-    expect(pinnedAndAsked.data.totalAllTime).toBe(2)
+    expect(pinnedAndAsked.data.totalAllTime).toBe(3)
   })
 
   it('severity-stats without a pin equals the per-app sums', async () => {
@@ -134,6 +142,7 @@ describe('report stats across apps', () => {
   it('hides the sparkline flag when All apps outgrows the row scan', async () => {
     seed(2)
     const all = await get('/v1/admin/reports/severity-stats?days=14')
+    // 5 bugs; the code-audit signal is not one of them.
     expect(all.data.total).toBe(5)
     expect(severitySum(all.data)).toBe(5)
     expect(byDaySum(all.data)).toBeLessThan(all.data.total)

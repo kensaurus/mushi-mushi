@@ -235,7 +235,8 @@ export async function readProjectHome(
   // The sample from "Send a test report" (and the demo seed) is not one of the
   // app's bugs: it never counts as waiting, new today or a page of the app.
   const NOT_SAMPLE = 'custom_metadata->>source.is.null,custom_metadata->>source.not.in.(admin_test_report,mushi-marketing-seed)'
-  const reportCount = () => db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).or(NOT_SAMPLE)
+  // Bugs only (ADR 0075 §7): machine guesses (code audit, rage clicks) have the Bugs page's Signals tab.
+  const reportCount = () => db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE)
   const mergedCount = () => db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', id)
   const started = performance.now()
   // When each section settled, in ms since the call began (it never throws: every section settles).
@@ -314,7 +315,7 @@ export async function readProjectHome(
       // From a person, not Sentry, an alarm, a setup task or a check.
       const userOnly = reportSourceKindFilter('user')
       const userReportsToday = () =>
-        db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id)
+        db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('lane', 'bug')
           .or(combineOrGroups([NOT_SAMPLE, ...(userOnly.kind === 'or' ? userOnly.groups : [])]) ?? NOT_SAMPLE)
           .gte('created_at', todayStart)
       const [todayCount, yesterdayCount, criticalToday, ever, latest, fromUsersToday, keys] = await Promise.all([
@@ -398,7 +399,7 @@ export async function readProjectHome(
       const seriesP = Promise.all([
         rows<{ created_at: string; severity: string | null }>(
           'reports series',
-          db.from('reports').select('created_at, severity').eq('project_id', id).or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
+          db.from('reports').select('created_at, severity').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
         ).catch(() => null),
         rows<{ merged_at: string | null }>(
           'merged series',
