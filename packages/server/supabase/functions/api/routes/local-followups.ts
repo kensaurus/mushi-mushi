@@ -149,7 +149,7 @@ interface ListRows {
 
 /**
  * Every row the follow-up list reads, in one `local_followup_inputs` call
- * (migration 20261130120000) instead of ~6 PostgREST calls (3,408 for 561
+ * (migration 20261130150000) instead of ~6 PostgREST calls (3,408 for 561
  * lists in 12 h, 2026-11-29/30). Null when the function is missing or
  * failed: the caller then reads table by table, so the answer never changes.
  */

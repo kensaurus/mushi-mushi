@@ -424,7 +424,7 @@ export class FakeDb {
   }
 
   /**
-   * `public.local_followup_inputs` (migration 20261130120000) over the seeded
+   * `public.local_followup_inputs` (migration 20261130150000) over the seeded
    * tables: the project's newest open-PR attempts, then the reviews, local
    * round / skip / CI-repair-request events and started cloud rounds of the
    * ones not merged or closed.
