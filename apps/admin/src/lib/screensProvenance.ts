@@ -65,3 +65,11 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
     .filter(Boolean)
     .join(' · ')
 }
+
+/** " (1.116.0 → 1.117.0 (build 1117))" for the compare header, or "" when neither check recorded its build. */
+export function compareBuilds(before: ProvenanceRun | null, after: ProvenanceRun): string {
+  const a = before ? runBuildLabel(before) : null
+  const b = runBuildLabel(after)
+  if (!a && !b) return ''
+  return ` (${a ?? 'version not recorded'} → ${b ?? 'version not recorded'})`
+}

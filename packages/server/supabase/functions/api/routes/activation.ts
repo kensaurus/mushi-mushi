@@ -24,6 +24,8 @@ import { buildSetupResponse } from './activation-setup-builder.ts';
 import { buildOnboardingStatsPayload } from './activation-onboarding-builder.ts';
 import { isNonRealReport } from '../../_shared/first-report.ts';
 import { loadIntegrationSignals, loadProjectSetupSignals } from '../../_shared/setup-signals.ts';
+import { loadActivationSteps } from '../../_shared/activation-steps-load.ts';
+import { log } from '../../_shared/logger.ts';
 
 export function registerActivationRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/activation', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
@@ -82,10 +84,19 @@ export function registerActivationRoutes(app: Hono<{ Variables: Variables }>): v
     const project = resolvedProject.project;
     const pid = project.id;
 
-    const [setupData, statsPayload, preflight] = await Promise.all([
+    const orgId = (project as { organization_id?: string | null }).organization_id ?? null;
+    const [setupData, statsPayload, preflight, activationSteps] = await Promise.all([
       buildSetupResponse(db, userId, adminHost, allAccessibleIds),
       buildOnboardingStatsForProject(db, userId, pid, adminHost),
       buildPreflightSummary(c, db, userId, pid),
+      // A1-A3 for the project's account (ADR 0075 §10). Additive: null when it
+      // cannot be read, and every other field is unchanged.
+      orgId
+        ? loadActivationSteps(db, orgId).catch((err) => {
+            log.warn('activation: A1-A3 read failed', { projectId: pid, err: err instanceof Error ? err.message : String(err) });
+            return null;
+          })
+        : Promise.resolve(null),
     ]);
 
     const stats = {
@@ -113,6 +124,7 @@ export function registerActivationRoutes(app: Hono<{ Variables: Variables }>): v
           nextStepLabel: stats.nextStepLabel,
           reportCount: stats.reportCount,
         }),
+        activation_steps: activationSteps,
         feature_flags: { activation_cockpit_v2: true },
       },
     });

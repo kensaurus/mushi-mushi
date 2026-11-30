@@ -12,8 +12,8 @@ import { dirname } from 'node:path'
 import { CONFIG_PATH } from './config.js'
 import { MUSHI_MCP_PIN_SPEC } from './version.js'
 
-/** Lean default — mirrors DEFAULT_FEATURE_GROUPS in @mushi-mushi/mcp/feature-groups */
-const DEFAULT_MUSHI_FEATURES = 'triage,fixes,inventory,setup,docs'
+/** The core preset (ADR 0075 §8) — mirrors DEFAULT_FEATURE_GROUPS in @mushi-mushi/mcp/feature-groups */
+const DEFAULT_MUSHI_FEATURES = 'core'
 
 /** MCP clients the CLI writes config for. Each expands env references differently. */
 export const MCP_CLIENTS = ['cursor', 'claude', 'continue', 'zed'] as const

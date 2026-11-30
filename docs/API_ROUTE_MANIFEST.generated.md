@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-11-27 · **868** routes.
+> Generated: 2026-11-30 · **872** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,9 +10,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 249 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 424 |
+| `jwtAuth` | 427 |
 | `jwtOrApiKey` | 1 |
-| `public` | 69 |
+| `public` | 70 |
 | `unknown` | 65 |
 
 ## Routes by path
@@ -177,6 +177,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/fixes/dispatch/:id/stream` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
 | GET | `/v1/admin/fixes/dispatches` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
 | POST | `/v1/admin/fixes/dispatches/:id/cancel` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
+| GET | `/v1/admin/fixes/queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| GET | `/v1/admin/fixes/queue` | `public` | `packages/server/supabase/functions/api/routes/workspace-nav-meta.test.ts` |
 | GET | `/v1/admin/fixes/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/stats` | `public` | `packages/server/supabase/functions/api/routes/workspace-nav-meta.test.ts` |
 | GET | `/v1/admin/fixes/summary` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
@@ -215,6 +217,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/integrations/platform/:kind` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | POST | `/v1/admin/integrations/platform/:kind/apply` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | DELETE | `/v1/admin/integrations/platform/:kind/key` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
+| POST | `/v1/admin/integrations/platform/sentry/webhook-secret/setup` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | GET | `/v1/admin/integrations/slack/channels` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | GET | `/v1/admin/integrations/slack/install` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | GET | `/v1/admin/integrations/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
@@ -609,6 +612,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/reports/:id/known-issues` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/pipeline` | `jwtAuth` | `packages/server/supabase/functions/api/routes/report-pipeline.ts` |
 | POST | `/v1/admin/reports/:id/pipeline/retry` | `jwtAuth` | `packages/server/supabase/functions/api/routes/report-pipeline.ts` |
+| POST | `/v1/admin/reports/:id/promote` | `jwtAuth` | `packages/server/supabase/functions/api/routes/report-pipeline.ts` |
 | GET | `/v1/admin/reports/:id/replay-url` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | POST | `/v1/admin/reports/:id/reply` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/reporter-view` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |

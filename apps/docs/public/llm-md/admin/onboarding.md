@@ -52,7 +52,7 @@ Below the rail, the page has five tabs:
 | --- | --- |
 | **Overview** | Setup status, a diagram of what happens after a report, and what to do next |
 | **More to connect** | Optional tools to connect once the app is set up (and the create form in CLI setup mode) |
-| **Test it** | **Generate API key**, **Submit test report** / **Send another**, and the **First report in your queue** timer |
+| **Test it** | **Generate API key**, **Submit test report** / **Send another**, and the **Time from your key to the first diagnosis** timer |
 | **Install** | The SDK install snippet and a **Go to Dashboard** button |
 | **Fix a problem** | SDK heartbeat, version and fix-dispatch checks for one project, with copy-paste commands |
 
@@ -77,7 +77,7 @@ Click **Submit test report** to send a synthetic report through the ingest pipel
 A status chip shows `idle` → `running` → `pass` / `fail`. Click **Send another** to send
 more. Test reports are limited to 10 per user per hour.
 
-The **Test it** tab also shows a **First report in your queue** timer: how long from
+The **Test it** tab also shows a **Time from your key to the first diagnosis** timer: how long from
 making your first API key to seeing a plain-English diagnosis on a report. The target
 is **under 2 minutes**; the card reads "Under the 2-minute target ✓" once you beat it,
 or "Target: under 2 minutes" while pending.

@@ -96,6 +96,7 @@ export function stuckAges(stages: readonly PipelineStage[], now: number): StuckA
  * and /inbox count the same items. It includes the triaged backlog's stuck group ("triaged over
  * 3 days ago, no fix started"): Home listed it under Needs you while /pipeline said "Nothing
  * needs you now" (round-2 review, 2026-11-18).
+ * @internal Exported for tests; needsYouCount is the caller.
  */
 export function needsYouGroups(stages: readonly PipelineStage[]): PipelineGroup[] {
   return stages.flatMap((s) => s.groups.filter((g) => g.tone === 'stuck' && g.count > 0)).sort((a, b) => b.count - a.count)

@@ -14,6 +14,7 @@ import { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG } from '../catalo
 import {
   DEFAULT_FEATURE_GROUPS,
   DEPRECATED_TOOL_ALIASES,
+  ENABLEABLE_TOOLSETS,
   FEATURE_GROUPS,
   PRESET_TOOLS,
   TOOL_FEATURE_MAP,
@@ -130,5 +131,40 @@ describe('the vibe preset', () => {
       const tool = byName.get(name)!
       if (tool.scope === 'mcp:read') expect(tool.hints?.readOnly, name).toBe(true)
     }
+  })
+})
+
+/** ADR 0075 §8: about twelve tools by default; the rest load on request. */
+describe('the core preset', () => {
+  const core = PRESET_TOOLS.core ?? []
+
+  it('is the default on both transports and stays about twelve tools', () => {
+    expect(DEFAULT_FEATURE_GROUPS).toEqual(['core'])
+    expect(core.length).toBe(12)
+    expect(new Set(core).size).toBe(core.length)
+    for (const name of core) expect(TOOL_FEATURE_MAP[name], name).toBeDefined()
+  })
+
+  it('covers the solo-builder loop and the way to the other tools', () => {
+    for (const name of [
+      'triage_next_steps',
+      'get_report_detail',
+      'get_fix_context',
+      'submit_fix_result',
+      'transition_status',
+      'file_report',
+      'find_tools',
+      'enable_toolset',
+    ]) {
+      expect(core, name).toContain(name)
+    }
+  })
+
+  it('is not a group enable_toolset can name, and `all` lists every real group', () => {
+    expect(ENABLEABLE_TOOLSETS).not.toContain('core')
+    expect(ENABLEABLE_TOOLSETS).not.toContain('vibe')
+    expect(ENABLEABLE_TOOLSETS).not.toContain('legacy')
+    expect(ENABLEABLE_TOOLSETS).toContain('all')
+    expect(Object.values(TOOL_FEATURE_MAP)).not.toContain('core')
   })
 })

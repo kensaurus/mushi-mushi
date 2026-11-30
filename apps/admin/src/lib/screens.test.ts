@@ -43,6 +43,9 @@ describe('reading dropped screenshots', () => {
     expect(out.screens.map((x) => x.key)).toEqual(['/again', '/words'])
     expect(out.duplicates).toEqual([{ name: 'home', sameAs: 'again' }])
     expect(out.rejected).toEqual([{ name: 'bad', why: 'not a PNG' }])
+    // Each kept screen carries its picture hash in the form the score cache takes (16 hex), so an identical picture keeps its score.
+    for (const s of out.screens) expect(s.shotHash).toMatch(/^[0-9a-f]{16}$/)
+    expect(out.screens[0]!.shotHash).not.toBe(out.screens[1]!.shotHash)
   })
 
   it("reads a screen's facts.json", async () => {

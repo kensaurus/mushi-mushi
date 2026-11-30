@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crossCuttingCauses, deltaLabel, reportForCause, runMean, scoreTone, type UxScorecardCause } from './uxScorecard'
+import { comparisonLine, crossCuttingCauses, deltaLabel, problemsLabel, reportForCause, runTypical, scoreTone, screenProblems, type UxScorecardCause } from './uxScorecard'
 
 const cause = (patternKey: string, kind: UxScorecardCause['kind']): UxScorecardCause => ({
   patternKey,
@@ -37,9 +37,25 @@ describe('uxScorecard', () => {
     expect(reportForCause(causes[1], reports)).toBeNull()
   })
 
-  it('reads the average from the run counts, else from the rows', () => {
-    expect(runMean({ run: { counts: { mean: 5.4 } } as never, rows: [] })).toBe(5.4)
-    expect(runMean({ run: { counts: {} } as never, rows: [{ overall: 4 }, { overall: 7 }] as never })).toBe(5.5)
-    expect(runMean({ run: null, rows: [] })).toBeNull()
+  it('reads the typical score from the server, else the lower median of the rows that are not duplicates, never a mean', () => {
+    expect(runTypical({ summary: { typical: 6 } as never, rows: [] })).toBe(6)
+    expect(runTypical({ rows: [{ overall: 4 }, { overall: 7 }] as never })).toBe(4)
+    expect(runTypical({ rows: [{ overall: 5 }, { overall: 9, sameAs: '/a' }, { overall: 6 }, { overall: 7 }] as never })).toBe(6)
+    expect(runTypical({ rows: [] })).toBeNull()
+  })
+
+  it('counts serious as high impact seen on the screen, and words every count the same way', () => {
+    const issue = (severity: 'high' | 'medium' | 'low', evidenceSeen: boolean) => ({ severity, evidenceSeen }) as never
+    // A high issue whose evidence was not seen is "other", not serious (it was counted as serious before).
+    expect(screenProblems({ issues: [issue('high', true), issue('high', false), issue('low', true)] })).toEqual({ serious: 1, other: 2 })
+    expect(screenProblems({ issues: [], serious: 2, other: 1 })).toEqual({ serious: 2, other: 1 })
+    expect(problemsLabel({ serious: 1, other: 2 })).toBe('1 serious, 2 other')
+    expect(problemsLabel({ serious: 0, other: 2 })).toBe('2 other')
+    expect(problemsLabel({ serious: 0, other: 0 })).toBeNull()
+  })
+
+  it('says a comparison in one line, with no mean delta', () => {
+    expect(comparisonLine({ better: [{ key: '/a', from: 4, to: 7 }], worse: [], same: 9 })).toBe('1 better, the rest the same')
+    expect(comparisonLine({ better: [], worse: [], same: 9 })).toBe('all about the same')
   })
 })

@@ -19,21 +19,21 @@ Started 2026-11-30 from an outside review of the console (181 screens), the repo
 
 ## Week 1: tell the truth and tidy (batch 1)
 
-- [ ] **D2.** The bug page shows the diagnosis wherever one exists (the same source as the preview drawer).
-- [ ] **B1.** No Fix button on machine guesses: only person-reported or high-confidence bugs get one.
-- [ ] One free-tier number everywhere, the one the server enforces.
-- [ ] Enterprise says "Managed in your cloud account". Self-hosting is free.
-- [ ] The install snippet has the key filled in (or mints and fills one).
-- [ ] The MCP snippet is not pinned to a patch version.
-- [ ] Automatic fixes stop at 5 open Mushi PRs per project, and pause while the default branch is mostly red.
-- [ ] `docs/templates/ux-native/capacitor-cdp-capture.mjs`: capture every screen of a Capacitor app with one command.
-- [ ] ADR 0075 and this plan.
-- [ ] The console title drops "for Software Teams" and uses the one sentence.
-- [ ] **Own batch (needs a package release):** the one sentence becomes `MUSHI_TAGLINE_V2` in `packages/brand`, so the README hero, VOICE.md, VISION.md, npm descriptions, docs JSON-LD and directories follow; update `check-tagline-consistency.mjs` and `check-positioning-consistency.mjs` in the same PR, with changesets. Done on branch `b2/b2-brand` (2026-11-30, not yet merged); the OG card (`node scripts/gen-og-card.mjs --html`) still needs a render in a stored-profile browser.
+- [x] **D2.** The bug page shows the diagnosis wherever one exists (the same source as the preview drawer). Shipped in #1273 (merged 2026-11-30).
+- [x] **B1.** No Fix button on machine guesses: only person-reported or high-confidence bugs get one. Shipped in #1273 (merged 2026-11-30).
+- [x] One free-tier number everywhere, the one the server enforces. Shipped in #1273 (merged 2026-11-30).
+- [x] Enterprise says "Managed in your cloud account". Self-hosting is free. Shipped in #1273 (merged 2026-11-30).
+- [x] The install snippet has the key filled in (or mints and fills one). Shipped in #1273 (merged 2026-11-30).
+- [x] The MCP snippet is not pinned to a patch version. Shipped in #1273 (merged 2026-11-30).
+- [x] Automatic fixes stop at 5 open Mushi PRs per project, and pause while the default branch is mostly red. Shipped in #1273 (merged 2026-11-30).
+- [x] `docs/templates/ux-native/capacitor-cdp-capture.mjs`: capture every screen of a Capacitor app with one command. Shipped in #1273 (merged 2026-11-30).
+- [x] ADR 0075 and this plan. Shipped in #1273 (merged 2026-11-30).
+- [x] The console title drops "for Software Teams" and uses the one sentence. Shipped in #1273 (merged 2026-11-30).
+- [ ] **Own batch (needs a package release):** the one sentence becomes `MUSHI_TAGLINE_V2` in `packages/brand`, so the README hero, VOICE.md, VISION.md, npm descriptions, docs JSON-LD and directories follow; update `check-tagline-consistency.mjs` and `check-positioning-consistency.mjs` in the same PR, with changesets. Done in batch 2 (`b2/release`, ships with its PR); the OG card (`node scripts/gen-og-card.mjs --html`) still needs a render in a stored-profile browser.
 - [x] Unpublish the test bounty listing in the live tester marketplace (reversible flag, not a delete). Done 2026-11-30 in prod: `published_apps` slug `demo-app` set to `visibility='paused'`, `paused_at` stamped (the product's own pause; "publish" restores it). Its 5 bounties are untouched.
 - [x] The live "Mushi Mushi" marketplace listing uses the one sentence. Done 2026-11-30 in prod. It was: tagline "AI-powered bug hunting for dev teams", description "Test your app with real testers and get AI-analyzed bug reports directly to your Sentry inbox."
 - [x] Sentry: **keep the import** (decided 2026-11-30 on data). In glot.it's last 30 days Sentry sent 78 reports with 8 dismissed (10%). The noise the review blamed on Sentry is the code audit: 393 reports, 136 dismissed (35%), against 1 report from a person. Sentry's rage-click guesses (9) lose their Fix button in batch 1. The webhook-secret banner stays until the owner pastes the secret from Sentry's internal integration (Settings → Integrations → Sentry): an owner credential.
-- [ ] **Code-audit findings are machine guesses**: they go to Signals (weeks 2–4), not Bugs, and are never counted as diagnoses.
+- [ ] **Code-audit findings are machine guesses**: they go to Signals (weeks 2–4), not Bugs, and are never counted as diagnoses. Built in batch 2 (`b2/release`, ships with its PR).
 - [x] Inbound links are tagged, checked 2026-11-30: the widget's "Powered by" link carries `utm_source=widget&utm_medium=powered-by&ref=<app>` (`packages/web/src/widget-helpers.ts`), and the README links carry `?src=github-readme`.
 - [ ] Find why 78 of 94 views read "source unknown" on Growth even though the widget link is tagged: the landing and docs visit recorder probably drops `utm_*` (or `ref`) on the redirect, or reads only `src`. Weeks 2–4.
   - Found 2026-11-30 (branch `b2/b2-brand`, not yet merged): nothing was dropped. `landing_page_views_daily` had 13 views with `src=widget`. The unknown rows had no tag and no referrer: 19 were `/mushi-mushi/admin/version.txt` (a file the docs 404 page rendered for), and the rest cannot be told apart from direct visits (no visit id; about 14 were `/`). The beacon also sent the referrer on the first page only, so later pages of a referred visit lost it.
@@ -41,28 +41,28 @@ Started 2026-11-30 from an outside review of the console (181 screens), the repo
 
 ## Weeks 2–4: the core loop
 
-- [ ] One state per bug, computed on the server; a one-line header and one main button on the bug page (ADR 0075 §4).
-- [ ] "Proposed fix" is written from the diff; the agent log goes behind "Show agent log" (bug page and Fixes rows).
-- [ ] One PR per bug: retries reuse the branch, branch names are short (`mushi/fix-<6>`), and superseded PRs close themselves. Drain the 189 old fix branches.
-- [ ] Stop after one failed attempt on a low-confidence bug. Add a size guard (files or lines over a bar become "too large, here is a plan").
-- [ ] Signals tab for behaviour guesses. SDK tap filters: text selection, triple-clicks, scroll regions, steppers and audio play buttons.
+- [ ] One state per bug, computed on the server; a one-line header and one main button on the bug page (ADR 0075 §4). Built in batch 2 (`b2/release`); tick after the deploy is checked live.
+- [ ] "Proposed fix" is written from the diff; the agent log goes behind "Show agent log" (bug page and Fixes rows). Built in batch 2 (`b2/release`); tick after the deploy is checked live.
+- [ ] One PR per bug: retries reuse the branch, branch names are short (`mushi/fix-<6>`), and superseded PRs close themselves. Drain the 189 old fix branches. Built in batch 2 (`b2/release`); tick after the deploy is checked live. Old fix PRs: 61 open, 29 of them over 14 days old with CI failing or missing; they are closed through the console clean-up (ADR 0051), branches kept.
+- [ ] Stop after one failed attempt on a low-confidence bug. Add a size guard (files or lines over a bar become "too large, here is a plan"). Built in batch 2 (`b2/release`); tick after the deploy is checked live.
+- [ ] Signals tab for behaviour guesses. SDK tap filters: text selection, triple-clicks, scroll regions, steppers and audio play buttons. Built in batch 2 (`b2/release`); tick after the deploy is checked live.
   - Built on branch `b2/b2-signals` (2026-11-30, not yet merged). A guess is a code-audit finding or a Sentry rage/dead click (`reports.lane`, migration `20261130200000_report_signals.sql`). Other checks stay bugs for now: site watch, site audit, known vulnerabilities, library updates, skill runs, fresh eyes and the UX scorecard. A vulnerability must not expire out of sight. Decide the rest on data.
-- [ ] Count diagnoses only for person-reported or confirmed bugs.
+- [ ] Count diagnoses only for person-reported or confirmed bugs. Built in batch 2 (`b2/release`); tick after the deploy is checked live.
   - Same branch: a guess stops at the quick check and is never metered; promoting it runs the full diagnosis, which counts. In the 30 days to 2026-11-30, 14 of 59 metered diagnoses were rage-click guesses.
-- [ ] Fixes absorbs Pipeline, Pull requests, To-do and Timeline into one merge queue.
-- [ ] One query per number for the fourteen disagreeing numbers, starting with "needs you".
-- [ ] The checker is called "Review" everywhere a user reads it.
+- [ ] Fixes absorbs Pipeline, Pull requests, To-do and Timeline into one merge queue. Built in batch 2 (`b2/release`); tick after the deploy is checked live.
+- [ ] One query per number for the fourteen disagreeing numbers, starting with "needs you". Built in batch 2 (`b2/release`); tick after the deploy is checked live.
+- [ ] The checker is called "Review" everywhere a user reads it. Built in batch 2 (`b2/release`); tick after the deploy is checked live.
 
 ## Weeks 5–8: the first ten minutes, and MCP
 
 - [ ] A browser demo on a read-only public project (core ring only); the README badge and landing page point at it.
 - [ ] The new-account flow: one screen, one command with the key filled in, a "Lovable or Bolt" tab, and a wizard that ends in the user's own app with "report something now".
-- [ ] Activation A1 to A3 on new accounts. Median minutes from sign-up to A1 on Home.
-- [ ] One labelled sample bug in every new project.
+- [ ] Activation A1 to A3 on new accounts. Median minutes from sign-up to A1 on Home. Built in batch 2 (`b2/release`); tick after the deploy is checked live.
+- [ ] One labelled sample bug in every new project. Built in batch 2 (`b2/release`); tick after the deploy is checked live.
 - [ ] Capture the empty-account console (every core page, no data) on desktop and mobile, and review it.
-- [ ] MCP core toolset (about 12) as the `MUSHI_FEATURES` default; `find_tools` / `enable_toolset` for the rest. One server for all projects (project from the git remote). Per-tool call logs.
+- [ ] MCP core toolset (about 12) as the `MUSHI_FEATURES` default; `find_tools` / `enable_toolset` for the rest. One server for all projects (project from the git remote). Per-tool call logs. Built in batch 2 (`b2/release`); tick after the deploy is checked live.
 - [ ] Ground truth for diagnosis accuracy: did the merged human-approved diff change the file the diagnosis named?
-- [ ] Watch five builders install it, live, saying nothing; fix where each one stops.
+- [ ] **Owner-gated:** Watch five builders install it, live, saying nothing; fix where each one stops.
 
 ## After that: split and grow
 
@@ -72,8 +72,8 @@ Started 2026-11-30 from an outside review of the console (181 screens), the repo
 - [ ] Widget privacy defaults (mask inputs, strip auth headers) and a "What the widget collects" page.
 - [ ] Stale-key cleanup: CLI keys expire after 30 idle days, plus a "Revoke stale keys" action.
 - [ ] Two install stories: a script tag, or `npx mushi-mushi`. Split the wizard from the library name.
-- [ ] Reach, only after A1 under ten minutes for five watched strangers: weekly proof posts from the owner's apps, comparison pages, a 20-second README clip, Zenn/Qiita, then the launches.
-- [ ] **One-click capture:** the local worker (ADR 0048) takes a "capture" job, boots the device pool, runs the capture template and uploads to Screens.
+- [ ] **Owner-gated:** Reach, only after A1 under ten minutes for five watched strangers: weekly proof posts from the owner's apps, comparison pages, a 20-second README clip, Zenn/Qiita, then the launches.
+- [ ] **One-click capture:** the local worker (ADR 0048) takes a "capture" job, boots the device pool, runs the capture template and uploads to Screens. Superseded 2026-11-30 by the console buttons (ADR 0075 amendments): "Check my website" and "Set up automatic captures".
 
 ## Measures
 

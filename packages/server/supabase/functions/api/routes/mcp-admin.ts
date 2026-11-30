@@ -23,12 +23,13 @@ import {
   resolveOwnedProject,
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
+import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Keep in sync with packages/mcp/src/catalog.ts counts.
 // Update when tools/resources/prompts are added.
-const TOOL_COUNT = 145
+const TOOL_COUNT = 147
 const RESOURCE_COUNT = 8
 const PROMPT_COUNT = 4
 
@@ -300,6 +301,8 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       .from('reports')
       .select('project_id')
       .in('project_id', accessibleIds)
+      // The labelled sample bug a new project starts with is not a report.
+      .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', thirtyDaysAgo)
     const recentCountByProject: Record<string, number> = {}
     for (const r of reportRows ?? []) {
@@ -327,6 +330,25 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       }
     }
 
+    // Connected repos per project, so the stdio MCP can pick the project for
+    // the folder it runs in (ADR 0075 §8: one server for all projects).
+    // Best-effort: a failed read leaves repoUrls empty.
+    const repoUrlsByProject: Record<string, string[]> = {}
+    const addRepo = (pid: string, url: unknown) => {
+      if (typeof url !== 'string' || !url.trim()) return
+      const list = (repoUrlsByProject[pid] ??= [])
+      if (!list.includes(url)) list.push(url)
+    }
+    const [{ data: settingsRows }, { data: repoRows }] = await Promise.all([
+      db.from('project_settings').select('project_id, github_repo_url, codebase_repo_url').in('project_id', accessibleIds),
+      db.from('project_repos').select('project_id, repo_url').in('project_id', accessibleIds),
+    ])
+    for (const r of settingsRows ?? []) {
+      addRepo(r.project_id as string, r.github_repo_url)
+      addRepo(r.project_id as string, r.codebase_repo_url)
+    }
+    for (const r of repoRows ?? []) addRepo(r.project_id as string, r.repo_url)
+
     const projects = (projectRows ?? []).map((p) => {
       const pid = p.id as string
       const stats = mcpStatsByProject[pid] ?? { connectedKeyCount: 0, lastSeenAt: null }
@@ -337,6 +359,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         recentReportCount: recentCountByProject[pid] ?? 0,
         mcpConnectedKeyCount: stats.connectedKeyCount,
         lastSeenAt: stats.lastSeenAt,
+        repoUrls: repoUrlsByProject[pid] ?? [],
       }
     })
 
@@ -345,6 +368,8 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       data: {
         projects,
         total: projects.length,
+        // The key's own project; null for an account key or a console session.
+        defaultProjectId: authMethod === 'apiKey' ? apiKeyProjectId ?? null : null,
         toolCount: TOOL_COUNT,
         resourceCount: RESOURCE_COUNT,
         promptCount: PROMPT_COUNT,

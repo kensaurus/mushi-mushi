@@ -23,10 +23,8 @@
  */
 
 import {
-  accessibilityCap,
+  applyFacts,
   evidenceSeenIn,
-  overallScore,
-  performanceCap,
   UX_DIMENSIONS,
   UX_SCORECARD_PROMPT_VERSION,
   type UxDimension,
@@ -82,15 +80,7 @@ export function reuseScore(cached: unknown, facts: UxPageFacts, promptVersion = 
     if (!Number.isFinite(n)) return null
     raw[d] = Math.max(1, Math.min(10, Math.round(n)))
   }
-  const scores = { ...raw }
-  const capped: Partial<Record<UxDimension, number>> = {}
-  const caps: Partial<Record<UxDimension, number>> = { performance: performanceCap(facts.settleMs), accessibility: accessibilityCap(facts) }
-  for (const [d, cap] of Object.entries(caps) as Array<[UxDimension, number]>) {
-    if (scores[d] > cap) {
-      capped[d] = scores[d]
-      scores[d] = cap
-    }
-  }
+  const { scores, capped, overall } = applyFacts(raw, facts)
   const issues = (Array.isArray(c.issues) ? c.issues : []).map((i) => ({ ...i, evidenceSeen: evidenceSeenIn(String(i.evidence ?? ''), facts) }))
   return {
     key: facts.key,
@@ -98,10 +88,11 @@ export function reuseScore(cached: unknown, facts: UxPageFacts, promptVersion = 
     scores,
     why: c.why ?? {},
     capped,
-    overall: overallScore(scores),
+    overall,
     issues,
     claims: Array.isArray(c.claims) ? c.claims : [],
     promptVersion,
+    ...(typeof c.model === 'string' ? { model: c.model } : {}),
   }
 }
 

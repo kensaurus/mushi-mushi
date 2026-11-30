@@ -25,6 +25,11 @@ vi.mock('../../lib/usePageData', () => ({
   usePageData: () => pageData.current,
 }))
 vi.mock('../ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
+const api = vi.hoisted(() => ({ apiFetchMutate: vi.fn() }))
+vi.mock('../../lib/supabase', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/supabase')>()),
+  apiFetchMutate: api.apiFetchMutate,
+}))
 
 const { PlatformIntegrationCard } = await import('./PlatformIntegrationCard')
 const { PLATFORM_DEFS } = await import('./types')
@@ -181,5 +186,70 @@ describe('PlatformIntegrationCard — Sentry summary width', () => {
     const actions = container.querySelector('[aria-label="Test connection"]')?.parentElement?.parentElement
     expect(actions?.contains(openSentry!)).toBe(false)
     expect(actions?.contains(summary)).toBe(false)
+  })
+})
+
+describe('PlatformIntegrationCard — Sentry "Fix it for me"', () => {
+  let container: HTMLDivElement
+  let root: Root
+  const sentry = PLATFORM_DEFS.find((d) => d.kind === 'sentry')!
+
+  beforeEach(() => {
+    api.apiFetchMutate.mockReset()
+    pageData.current = {
+      data: {
+        deliveries: [
+          {
+            outcome: 'error',
+            created_at: new Date().toISOString(),
+            error_message: 'Sentry webhook secret not configured for this project',
+          },
+        ],
+      },
+      error: null,
+      loading: false,
+      reload: () => {},
+    }
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    pageData.current = { data: null, error: null, loading: false, reload: () => {} }
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('hides the dropped-alerts panel and the "rejected" line once the secret is saved', async () => {
+    api.apiFetchMutate.mockResolvedValueOnce({ ok: true })
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(PlatformIntegrationCard, {
+        ...baseProps(),
+        def: sentry,
+        config: { sentry_org_slug: 'acme', sentry_auth_token_ref: 'Saved' },
+        sourceByField: { sentry_org_slug: 'project', sentry_auth_token_ref: 'project' },
+        latestProbe: {
+          id: 'probe-1',
+          kind: 'sentry',
+          status: 'ok',
+          latency_ms: 40,
+          message: null,
+          source: 'test',
+          checked_at: new Date().toISOString(),
+        },
+      } as never)))
+    })
+    expect(container.querySelector('[data-testid="mushi-sentry-secret-missing"]')).not.toBeNull()
+    expect(container.textContent).toContain('was rejected')
+
+    const fix = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Fix it for me'))
+    await act(async () => {
+      fix!.click()
+      for (let i = 0; i < 5; i += 1) await Promise.resolve()
+    })
+    expect(api.apiFetchMutate.mock.calls[0][0]).toBe('/v1/admin/integrations/platform/sentry/webhook-secret/setup')
+    expect(container.querySelector('[data-testid="mushi-sentry-secret-missing"]')).toBeNull()
+    expect(container.textContent).not.toContain('was rejected')
   })
 })

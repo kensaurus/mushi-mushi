@@ -22,6 +22,7 @@ import { createMushiServer } from '../server.js'
 import {
   designExcerptFilesOf,
   designExcerptQueryOf,
+  fixContextOf,
   projectReportDetail,
   recipeFromExcerpt,
   reportEvidenceOf,
@@ -357,5 +358,15 @@ describe('design plane in get_fix_context (Plan 019)', () => {
     expect(res.isError).toBeFalsy()
     expect(fetchLog.urls.at(-1)).toBe(`${API_ENDPOINT}/v1/admin/projects/${PROJECT_ID}/design/tokens?group=color&type=color`)
     expect((res.content as Array<{ text: string }>)[0]!.text.startsWith('<mushi-data role="get_design_tokens"')).toBe(true)
+  })
+})
+
+describe('fixContextOf and the sample bug', () => {
+  it('never hands an agent a fix prompt for the labelled sample bug', () => {
+    const sample = fixContextOf({ fix_packet: 'Edit src/components/ProfileForm.tsx', custom_metadata: { source: 'mushi_sample' } })
+    expect(sample.fixPrompt).toMatch(/sample bug, not a report from your app/)
+    expect(sample.fixPrompt).not.toContain('ProfileForm')
+    const real = fixContextOf({ fix_packet: 'Edit src/a.ts', custom_metadata: { source: 'widget' } })
+    expect(real.fixPrompt).toBe('Edit src/a.ts')
   })
 })

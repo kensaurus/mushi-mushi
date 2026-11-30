@@ -582,6 +582,7 @@ export function IntelligencePage() {
                   {!activeJob && (
                     <LastFailureNote
                       jobs={recentJobs}
+                      sentence={stats.topPriority === 'job_failed' ? stats.topPriorityLabel : null}
                       onRetry={() => void generateNow()}
                       retrying={generating}
                     />

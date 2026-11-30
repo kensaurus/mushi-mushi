@@ -63,9 +63,13 @@ describe('hosted MCP tool surface', () => {
   it('lists no deprecated alias on the default surface', () => {
     const listed = names.filter((n) => !isAlias(n) && toolMatchesFeatures(n, DEFAULT_FEATURE_GROUPS))
     expect(listed.filter(isAlias)).toEqual([])
-    expect(listed).toContain('triage_issue')
+    // The default is the core preset (ADR 0075 §8): the triage-to-fix loop
+    // plus the way to the rest (find_tools, enable_toolset).
+    expect([...listed].sort()).toEqual([...(PRESET_TOOLS.core ?? [])].sort())
     expect(listed).toContain('use_mushi')
-    // The lean default is a strict subset of the full surface.
+    expect(listed).toContain('find_tools')
+    expect(listed).toContain('enable_toolset')
+    // The core default is a strict subset of the full surface.
     expect(listed.length).toBeLessThan(names.filter((n) => !isAlias(n)).length)
   })
 

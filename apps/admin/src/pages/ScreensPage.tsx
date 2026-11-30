@@ -8,6 +8,11 @@
  *
  *          Overview (default): the latest check's numbers, the screens laid
  *          out by section, a screen opened beside its review, download all.
+ *          Every number comes from the server (ADR 0067 corrections,
+ *          2026-11-30): duplicate screens set aside, a typical score (the
+ *          median) and three bands, "serious" = high impact seen on the
+ *          screen, causes in the order to fix them, and a comparison only
+ *          with a like-for-like earlier check.
  *          Checks: every past check, to open one or compare.
  *          Add screens: drop a folder; the capture commands for a phone app.
  *
@@ -28,8 +33,8 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { runProvenance } from '../lib/screensProvenance'
-import { runMean, runPlatformLabel, scoreTone, type UxScorecardData } from '../lib/uxScorecard'
+import { compareBuilds, runProvenance } from '../lib/screensProvenance'
+import { comparisonLine, runPlatformLabel, runTypical, scoreTone, screenProblems, type UxScorecardData } from '../lib/uxScorecard'
 
 type View = 'overview' | 'checks' | 'add'
 const VIEWS: Array<{ id: View; label: string }> = [
@@ -154,17 +159,21 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     )
   }
 
-  const mean = runMean({ run, rows: data!.rows })
-  const older = data!.runs.filter((r) => r.started_at < run.started_at && typeof r.counts?.mean === 'number')
-  const previousMean = older[0]?.counts?.mean ?? null
-  const delta = mean != null && previousMean != null ? Math.round((mean - previousMean) * 10) / 10 : null
-  const problems = data!.rows.reduce((n, r) => n + r.issues.filter((i) => i.severity === 'high').length, 0)
-  // A cause on many screens first: one fix lifts them all (the 24-screen header
-  // issue sat under four one-screen ones in the live test, 2026-11-30).
-  const repeating = data!.causes.filter((c) => c.kind !== 'page')
-  const topCauses = [...data!.causes]
-    .sort((a, b) => Number(a.kind === 'page') - Number(b.kind === 'page') || b.pages.length - a.pages.length || sevRank(a.severity) - sevRank(b.severity))
-    .slice(0, 5)
+  const typical = runTypical(data!)
+  const counted = data!.rows.filter((r) => !r.sameAs)
+  const summary = data!.summary ?? {
+    screens: counted.length,
+    duplicates: data!.rows.length - counted.length,
+    typical,
+    bands: { needsWork: counted.filter((r) => r.overall <= 4).length, ok: counted.filter((r) => r.overall >= 5 && r.overall <= 6).length, good: counted.filter((r) => r.overall >= 7).length },
+    serious: counted.reduce((n, r) => n + screenProblems(r).serious, 0),
+    other: counted.reduce((n, r) => n + screenProblems(r).other, 0),
+    manyScreens: data!.causes.filter((c) => c.kind === 'shared' && c.pages.length > 1).length,
+    contradictions: data!.causes.filter((c) => c.kind === 'contradiction').length,
+  }
+  const compare = data!.compare ?? null
+  // The server's order: serious first, then what one fix is worth on distinct screens.
+  const topCauses = data!.causes.slice(0, 5)
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
 
   const zip = async () => {
@@ -197,29 +206,40 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="screens-summary">
-            <StatCard label="Screens" value={screens.length} detail={`${data!.rows.length} reviewed`} />
+            <StatCard label="Screens" value={summary.screens} detail={summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates'} />
             <StatCard
-              label="Average score"
-              value={mean != null ? `${mean}/10` : '—'}
-              delta={delta ? { value: `${delta > 0 ? '+' : '−'}${Math.abs(delta)} vs last check`, positive: delta > 0 } : undefined}
-              detail={delta == null ? (older.length ? 'Same as last check' : 'First check') : undefined}
+              label="Typical score"
+              value={summary.typical != null ? `${summary.typical}/10` : '—'}
+              detail={`${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`}
             />
-            <StatCard label="Serious problems" value={problems} detail="Marked high by Claude" />
-            <StatCard label="Problems on many screens" value={repeating.length} detail="One fix lifts each of them" />
+            <StatCard label="Serious problems" value={summary.serious} detail="High impact, seen on the screen" />
+            <StatCard
+              label="On many screens"
+              value={summary.manyScreens}
+              detail={summary.contradictions ? `${summary.contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
+            />
           </div>
+          {compare && compare.compared > 0 ? (
+            <p className="text-xs text-fg-secondary" data-testid="screens-compare">
+              Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {new Date(compare.at).toLocaleDateString()}
+              {/* Which builds are compared: "1.116.0 (build 1116) → 1.117.0 (build 1117)". */}
+              {compareBuilds(data!.runs.find((r) => r.local_run_id === compare.runId) ?? null, run)}: {comparisonLine(compare)}.
+            </p>
+          ) : null}
+          {data!.oldRule ? <p className="text-2xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
           {topCauses.length ? (
             <section aria-label="Fix these first" className="rounded-md border border-edge-subtle bg-surface p-3">
               <h2 className="mb-2 text-sm font-semibold text-fg">Fix these first</h2>
               <ol className="flex flex-col gap-1.5">
                 {topCauses.map((c) => (
                   <li key={c.patternKey} className="flex flex-wrap items-start gap-2 text-xs">
-                    <Badge tone={c.severity === 'high' ? 'danger' : c.severity === 'medium' ? 'warn' : 'neutral'}>{c.severity}</Badge>
+                    <Badge tone={c.serious ? 'danger' : 'neutral'}>{c.serious ? 'Serious' : 'Other'}</Badge>
                     <span className="min-w-0 flex-1 text-fg">
                       <span className="font-semibold">{c.title}</span>
                       <span className="text-fg-secondary"> · {c.fix}</span>
                     </span>
                     <Btn variant="ghost" size="sm" onClick={() => setFocus(c.pages[0]?.key ?? null)}>
-                      {c.pages.length} {c.pages.length === 1 ? 'screen' : 'screens'}
+                      Seen on {c.screens ?? c.pages.length} {(c.screens ?? c.pages.length) === 1 ? 'screen' : 'screens'}
                     </Btn>
                   </li>
                 ))}
@@ -237,7 +257,7 @@ function PastChecks({ data, current, appName, onOpen }: { data: ScreensData; cur
   return (
     <ol className="flex flex-col gap-1.5" data-testid="screens-checks">
       {data.runs.map((r) => {
-        const mean = typeof r.counts?.mean === 'number' ? r.counts.mean : null
+        const typical = typeof r.counts?.typical === 'number' ? r.counts.typical : null
         return (
           <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 ${r.local_run_id === current ? 'border-brand' : 'border-edge-subtle'} bg-surface`}>
             <span className="min-w-0 flex-1">
@@ -246,7 +266,7 @@ function PastChecks({ data, current, appName, onOpen }: { data: ScreensData; cur
             </span>
             {/* What was saved, not what was sent: a refused upload of 24 saved 0. */}
             <span className="text-xs text-fg-secondary">{r.saved ?? r.counts?.pages ?? 0} {(r.saved ?? r.counts?.pages ?? 0) === 1 ? 'screen' : 'screens'}</span>
-            {mean != null ? <Badge tone={scoreTone(mean)}>{mean}/10</Badge> : <Badge tone="neutral">{r.status}</Badge>}
+            {typical != null ? <Badge tone={scoreTone(typical)}>{typical}/10</Badge> : r.status !== 'done' ? <Badge tone="neutral">{r.status}</Badge> : null}
             <Btn variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)} disabled={r.local_run_id === current}>
               {r.local_run_id === current ? 'Open now' : 'Open'}
             </Btn>
@@ -277,8 +297,4 @@ function CaptureHelp() {
       </ol>
     </details>
   )
-}
-
-function sevRank(s: 'high' | 'medium' | 'low'): number {
-  return s === 'high' ? 0 : s === 'medium' ? 1 : 2
 }

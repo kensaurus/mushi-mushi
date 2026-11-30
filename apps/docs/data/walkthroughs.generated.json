@@ -275,38 +275,6 @@
       }
     ]
   },
-  "todo-list": {
-    "id": "todo-list",
-    "title": "Start your day in To-do",
-    "summary": "Everything in Mushi Mushi that needs a person, in the order to do it, with the button that does it.",
-    "video": "/walkthroughs/todo-list.mp4?v=e0d8535d39",
-    "poster": "/walkthroughs/todo-list.jpg?v=902e8285ca",
-    "width": 1600,
-    "height": 1000,
-    "duration": 27.15,
-    "chapters": [
-      {
-        "t": 3.12,
-        "title": "One line says how much is waiting",
-        "detail": "And what kind, so you know whether it is bugs to fix or a connection to repair."
-      },
-      {
-        "t": 7.91,
-        "title": "Work from the top down",
-        "detail": "Each card says what is wrong and what to do, with a button to the page where you do it."
-      },
-      {
-        "t": 15.51,
-        "title": "Broken connections show up here too",
-        "detail": "An expired key stops bugs and fixes moving. Reconnect it from its card."
-      },
-      {
-        "t": 20.08,
-        "title": "Filter by stage",
-        "detail": "Plan, Do, Check, Act and Ops: see which part of the loop is stuck."
-      }
-    ]
-  },
   "install-wizard": {
     "id": "install-wizard",
     "title": "Add the report button with one command",

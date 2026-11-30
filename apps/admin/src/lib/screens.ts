@@ -38,6 +38,8 @@ export interface PreparedScreen {
   key: string
   file: File
   facts: ScreenFacts
+  /** The picture's hash (first 16 hex of its sha256), sent as shot_hash: an identical picture keeps its score. */
+  shotHash?: string
 }
 
 /** Which build the screens show (the server's ux-provenance fields). */
@@ -67,7 +69,7 @@ export function readBuild(raw: unknown): ScreensBuild {
   for (const k of BUILD_FIELDS) {
     const v = r[k]
     const t = typeof v === 'number' && Number.isFinite(v) ? String(v) : typeof v === 'string' ? v.trim() : ''
-    if (!t || /[\u0000-\u001f]/.test(t)) continue
+    if (!t || [...t].some((ch) => ch.charCodeAt(0) < 32)) continue
     if (k === 'commitSha' && !/^[0-9a-f]{7,40}$/i.test(t)) continue
     if (k === 'envUrl' && !/^https?:\/\//i.test(t)) continue
     if (k === 'capturedAt' && Number.isNaN(Date.parse(t))) continue
@@ -260,7 +262,7 @@ export async function prepareScreens(files: readonly File[], opts: { scale?: num
     // A facts.json may carry the build too; build.json wins.
     if (given) build = { ...readBuild(given), ...build }
     const f = screenFacts(screen, given, size, scale)
-    named.push({ name: screen, screen: { key: f.key, file, facts: f } })
+    named.push({ name: screen, screen: { key: f.key, file, facts: f, shotHash: hash.slice(0, 16) } })
   }
   // When the screens were taken: the newest file's own time, unless the capture said.
   const newest = Math.max(0, ...named.map((n) => n.screen.file.lastModified || 0))
@@ -516,7 +518,7 @@ export async function uploadScreens(
       const ask = () =>
         apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
           method: 'POST',
-          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.key) ?? [], app: opts.app ?? 'this app', other_pages: labels.filter((l) => l !== s.facts.label) }),
+          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.key) ?? [], app: opts.app ?? 'this app', other_pages: labels.filter((l) => l !== s.facts.label), ...(s.shotHash ? { shot_hash: s.shotHash } : {}) }),
         })
       let r = await ask()
       if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()

@@ -219,6 +219,13 @@ describe('fix offer (moved from the console, review B1)', () => {
     expect(offersFix({ source: 'code_audit', confidence: null })).toBe(false)
   })
 
+  it('the labelled sample bug never offers a fix, even diagnosed and sure', () => {
+    expect(offersFix({ source: 'api', metadata_source: 'mushi_sample', confidence: 0.99 })).toBe(false)
+    const s = stateOf({ ...PERSON, status: 'classified', metadata_source: 'mushi_sample', confidence: 0.99, diagnosed: true })
+    expect(s).toMatchObject({ state: 'diagnosed', fix_offered: false, action: { kind: 'none' } })
+    expect(s.line).toMatch(/sample bug/)
+  })
+
   it('source kinds match the console list', () => {
     expect(reportSourceKindOf({ source: 'cloudwatch' })).toBe('alarm')
     expect(reportSourceKindOf({ source: 'sdk_health' })).toBe('task')

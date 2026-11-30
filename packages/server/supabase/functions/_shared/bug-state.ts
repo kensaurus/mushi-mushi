@@ -34,6 +34,7 @@ import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
+import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 
 type BugStateName =
   | 'new'
@@ -145,6 +146,8 @@ export function reportFromPerson(r: FixOfferInput): boolean {
 export function offersFix(r: FixOfferInput): boolean {
   // ADR 0075 §7: a guess has no Fix button, however sure the diagnosis.
   if (r.signal) return false
+  // The labelled sample bug: its files are not in the user's repo.
+  if (r.metadata_source === SAMPLE_REPORT_METADATA_SOURCE) return false
   if (reportFromPerson(r)) return true
   const c = r.confidence
   return typeof c === 'number' && !Number.isNaN(c) && c >= FIX_OFFER_MIN_CONFIDENCE
@@ -365,6 +368,9 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       )
     }
     return make('new', 'Mushi Mushi is reading this report. The diagnosis usually takes under a minute.', NONE, false)
+  }
+  if (report.metadata_source === SAMPLE_REPORT_METADATA_SOURCE) {
+    return make('diagnosed', 'This is a sample bug, so you can see what a diagnosis looks like. Dismiss it when you are done.', NONE, false)
   }
   if (!fixOffered) {
     // A machine guess stays out of "Needs you": that count is for bugs a person must act on.

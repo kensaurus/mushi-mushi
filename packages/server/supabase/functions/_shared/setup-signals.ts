@@ -22,6 +22,7 @@
 import type { getServiceClient } from './db.ts'
 import { isOperatorUser } from './operator-gate.ts'
 import { universalKeysByOrg } from './byok-scope.ts'
+import { SAMPLE_REPORT_OR_FILTER } from './sample-report.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -249,13 +250,14 @@ export async function countRowsPerProject(
   db: Db,
   table: 'reports' | 'fix_attempts' | 'project_codebase_files',
   projectIds: string[],
-  opts: { notNullColumn?: string; nullColumns?: string[]; strict?: boolean } = {},
+  opts: { notNullColumn?: string; nullColumns?: string[]; orFilter?: string; strict?: boolean } = {},
 ): Promise<Map<string, number>> {
   const counts = await Promise.all(
     projectIds.map(async (pid) => {
       let q = db.from(table).select('id', { count: 'exact', head: true }).eq('project_id', pid)
       if (opts.notNullColumn) q = q.not(opts.notNullColumn, 'is', null)
       for (const col of opts.nullColumns ?? []) q = q.is(col, null)
+      if (opts.orFilter) q = q.or(opts.orFilter)
       const { count, error } = await q
       // strict: a failed count is an error, never a 0 that reads as "none".
       if (error && opts.strict) throw error
@@ -324,7 +326,8 @@ export async function loadProjectCounts(
   )
   const strict = opts.strict ?? false
   const [reports, fixes, mergedFixes, indexedFiles] = await Promise.all([
-    countRowsPerProject(db, 'reports', projectIds, { strict }),
+    // The labelled sample bug is not a report (sample-report.ts), as in console_project_counts.
+    countRowsPerProject(db, 'reports', projectIds, { strict, orFilter: SAMPLE_REPORT_OR_FILTER }),
     countRowsPerProject(db, 'fix_attempts', projectIds, { strict }),
     countRowsPerProject(db, 'fix_attempts', projectIds, { notNullColumn: 'merged_at', strict }),
     // Head counts: a plain select is capped at the API's 1000-row limit.

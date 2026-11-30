@@ -198,6 +198,7 @@
     "GET /v1/admin/fixes/dispatch/:id": {"cli": ["fix"]},
     "GET /v1/admin/fixes/dispatch/:id/stream": {"allow": "editor-equivalent", "note": "The console's live view of one dispatch. The editor follows a fix with get_fix_timeline after dispatch_fix; the terminal with `mushi fix --wait` or `mushi fixes tail`."},
     "GET /v1/admin/fixes/dispatches": {"allow": "jwt-only"},
+    "GET /v1/admin/fixes/queue": {"allow": "jwt-only", "note": "The Fixes queue view (ADR 0075 batch 2): each bug's server status in Needs you / Working on it / Done. Editors read the same bug_state per report through the report tools."},
     "GET /v1/admin/fixes/stats": {"allow": "jwt-only"},
     "GET /v1/admin/fixes/summary": {"allow": "jwt-only"},
     "GET /v1/admin/fullstack-audit/stats": {"allow": "console-ui"},
@@ -216,7 +217,6 @@
     "GET /v1/admin/health/history": {"allow": "jwt-only"},
     "GET /v1/admin/health/llm": {"allow": "jwt-only"},
     "GET /v1/admin/health/stats": {"allow": "jwt-only"},
-    "GET /v1/admin/inbox/stats": {"allow": "jwt-only"},
     "GET /v1/admin/integrations": {"allow": "jwt-only"},
     "GET /v1/admin/integrations/claude-code-agent/setup": {"allow": "jwt-only"},
     "GET /v1/admin/integrations/cursor/models": {"allow": "jwt-only", "note": "Model picker of the console's Run in the cloud card. The terminal reads the same list straight from Cursor with `mushi ux models --agent cursor-cloud`."},
@@ -543,6 +543,7 @@
     "POST /v1/admin/health/integration/:kind": {"allow": "jwt-only"},
     "POST /v1/admin/integrations": {"allow": "jwt-only"},
     "POST /v1/admin/integrations/platform/:kind/apply": {"allow": "jwt-only"},
+    "POST /v1/admin/integrations/platform/sentry/webhook-secret/setup": {"allow": "jwt-only", "note": "The Sentry card's Fix it for me (owner/admin): rotates the Sentry integration's Client Secret with the saved token and stores it. A credential change stays a deliberate console action."},
     "POST /v1/admin/integrations/sync/:reportId": {"allow": "jwt-only"},
     "POST /v1/admin/intelligence": {"allow": "jwt-only"},
     "POST /v1/admin/intelligence/jobs/:id/cancel": {"allow": "jwt-only"},
@@ -745,9 +746,6 @@
   "dynamicCalls": {
     "apps/admin/src/components/releases/ReleaseKitBuilder.tsx": {
       "path": "mutate(key, path, …) is called with base (GET/PUT /v1/admin/projects/:id/releases/:rid/kit) and base + /assets/:id (DELETE …/kit/assets/:aid), both mapped in routes."
-    },
-    "apps/admin/src/pages/InboxPage.tsx": {
-      "activeProjectId ? `${LANES_PATH}?projectId=${encodeURIComponent(activeProjectId)}` : LANES_PATH": "LANES_PATH is '/v1/admin/work/lanes' (lib/workers.ts; mapped as GET /v1/admin/work/lanes); the projectId query narrows it to the active app, as Pipeline > This app does."
     },
     "apps/admin/src/pages/PipelinePage.tsx": {
       "lanesPath": "LANES_PATH ('/v1/admin/work/lanes', mapped as GET /v1/admin/work/lanes), with ?projectId= on the This app view."

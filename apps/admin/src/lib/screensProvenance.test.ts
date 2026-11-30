@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runBuildLabel, runProvenance } from './screensProvenance'
+import { compareBuilds, runBuildLabel, runProvenance } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -19,5 +19,10 @@ describe('which build a check shows', () => {
     expect(runPlatformLabel({ platform: 'web' })).toBe('Web')
     expect(runPlatformLabel({ platform: null })).toBe('Web')
     expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', env_url: 'https://app.example.com/home' }, 'Shop')).toBe('Shop 3.2.0 · Web · app.example.com · captured 30 Nov')
+  })
+
+  it('names both builds in the compare header', () => {
+    expect(compareBuilds({ ...base, app_version: '1.116.0' }, { ...base, app_version: '1.117.0', build_number: '1117' })).toBe(' (1.116.0 → 1.117.0 (build 1117))')
+    expect(compareBuilds(null, { ...base })).toBe('')
   })
 })

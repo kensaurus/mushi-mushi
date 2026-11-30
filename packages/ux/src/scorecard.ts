@@ -61,7 +61,7 @@ export const DEFAULT_SCORECARD_MODEL = 'claude-sonnet-5-5'
 const EARLY_MS = 1000
 /** The page counts as settled once its text and busy markers hold this long. */
 const QUIET_MS = 1200
-/** A page that has not settled by now is scored as it is, with "did not settle". */
+/** A page that has not settled by now is scored as it is, its settle time this wait (a measured lower bound, never "not measured"). */
 const MAX_SETTLE_MS = 15_000
 
 // ── What a page says ────────────────────────────────────────────────────────
@@ -117,10 +117,11 @@ async function readFacts(page: Page): Promise<RawFacts> {
 
 /**
  * Wait until the page's text and busy markers stop changing. Returns the
- * milliseconds from navigation to the last change, or null when the page was
- * still changing at the cap.
+ * milliseconds from navigation to the last change, or the whole wait when the
+ * page was still changing at the cap: a page that never settled is slow, not
+ * unmeasured (null means not measured, and is left out of the score).
  */
-async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): Promise<number | null> {
+async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): Promise<number> {
   let last = ''
   let lastChange = Date.now()
   while (Date.now() - t0 < maxMs) {
@@ -133,7 +134,7 @@ async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): 
     if (f && !f.busy && Date.now() - lastChange >= QUIET_MS) return Math.max(0, lastChange - t0)
     await page.waitForTimeout(250)
   }
-  return null
+  return Math.max(maxMs, Date.now() - t0)
 }
 
 export interface PageCapture {
@@ -442,7 +443,7 @@ async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: str
       try {
         const cap = await capturePage(page, { baseUrl: opts.url, path, viewport, ignore: session.ignore })
         out.push({ folder: writeCapture(dir, cap), facts: cap.facts })
-        progress(`captured ${path} (${cap.facts.settleMs == null ? 'did not settle' : `${(cap.facts.settleMs / 1000).toFixed(1)} s`})`)
+        progress(`captured ${path} (${cap.facts.settleMs == null ? 'settle time not measured' : cap.facts.settleMs >= MAX_SETTLE_MS ? `still changing after ${MAX_SETTLE_MS / 1000} s` : `${(cap.facts.settleMs / 1000).toFixed(1)} s`})`)
       } catch (err) {
         const key = scorecardPageKey(path)
         const msg = (err as Error).message.split('\n')[0].slice(0, 300)
