@@ -34,11 +34,11 @@ afterEach(() => {
 })
 
 let n = 0
-async function renderWith(attempt: Record<string, unknown>) {
+async function renderWith(attempt: Record<string, unknown>, status = 'completed') {
   // A new report id each time, so the card fetches the new attempt.
   n += 1
   api.fetch.mockResolvedValue({ ok: true, data: { fixes: [{ id: 'f1', agent: 'cursor_cloud', started_at: '2026-11-28T00:00:00Z', ...attempt }] } })
-  const state = { status: 'completed' } as unknown as DispatchState
+  const state = { status } as unknown as DispatchState
   await act(async () => {
     root.render(createElement(MemoryRouter, null, createElement(FixProgressStream, { reportId: `r${n}`, dispatchState: state })))
   })
@@ -58,6 +58,33 @@ describe('FixProgressStream', () => {
     expect(api.fetch).toHaveBeenLastCalledWith(expect.stringContaining('report_id=r'))
     expect(container.textContent).not.toContain('Attempt error')
     expect(container.textContent).not.toContain('No code to tie this to.')
+  })
+
+  it('an idle page with a failed attempt shows no "Not started" chip (live page, 2026-11-30)', async () => {
+    await renderWith({ status: 'failed', error: 'Agent exited 1' }, 'idle')
+    await act(async () => {})
+    expect(container.textContent).toContain('Fix progress')
+    expect(container.textContent).not.toContain('Not started')
+    expect(container.textContent).not.toMatch(/Completed|Failed/)
+  })
+
+  it('shows the proposed fix in plain sentences, the agent log folded', async () => {
+    await renderWith({
+      status: 'completed',
+      summary: 'fix(checkout): stop the double submit',
+      files_changed: ['src/checkout/Pay.tsx', 'src/checkout/pay.test.ts'],
+      lines_changed: 18,
+      rationale: 'The button fired twice because the handler was bound on every render. Long details follow.',
+    })
+    await act(async () => {})
+    const fix = container.querySelector('[data-testid="proposed-fix-sentences"]')
+    expect(fix?.textContent).toBe(
+      'Stop the double submit. Changes 2 files (Pay.tsx and pay.test.ts), 18 lines. The button fired twice because the handler was bound on every render.',
+    )
+    const log = container.querySelector('[data-testid="proposed-fix-log"]') as HTMLDetailsElement
+    expect(log.open).toBe(false)
+    expect(log.textContent).toContain('Show agent log')
+    expect(log.textContent).toContain('Long details follow.')
   })
 
   it('still shows a real error', async () => {

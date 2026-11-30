@@ -1,0 +1,123 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The bug page's one-line header (ADR 0075 §4): the server's state chip, its
+ * line and ONE main button. Regression for the live page of 2026-11-30 that
+ * read "Failed at Fix", "Not started" and "CI NOT STARTED" at once.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { BugStateBar } from './BugStateBar'
+import type { BugState } from '../../lib/bugState'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let container: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+const FAILED: BugState = {
+  state: 'fix_failed',
+  label: 'Fix failed',
+  line: 'The last fix attempt failed before it opened a pull request. The details are below.',
+  action: { kind: 'retry', label: 'Try again' },
+  fix_offered: true,
+}
+
+function render(bugState: BugState, extra: Partial<Parameters<typeof BugStateBar>[0]> = {}) {
+  const onDispatch = vi.fn()
+  act(() => {
+    root.render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(BugStateBar, { bugState, onDispatch, dispatchBusy: false, githubConnected: true, ...extra }),
+      ),
+    )
+  })
+  return onDispatch
+}
+
+const q = (id: string) => container.querySelector(`[data-testid="${id}"]`)
+const buttons = () => container.querySelectorAll('a, button')
+
+describe('BugStateBar', () => {
+  it('a failed fix with no CI shows one state, one line and one Try again', () => {
+    const onDispatch = render(FAILED)
+    expect(q('bug-state-chip')?.textContent).toBe('Fix failed')
+    expect(q('bug-state-line')?.textContent).toBe(FAILED.line)
+    expect(container.textContent).not.toMatch(/not started|CI/i)
+    expect(buttons()).toHaveLength(1)
+    const btn = q('bug-state-action') as HTMLButtonElement
+    expect(btn.textContent).toBe('Try again')
+    act(() => btn.click())
+    expect(onDispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('Try again is disabled, with the reason, while the dispatch gate refuses', () => {
+    render(FAILED, { dispatchBlockedReason: 'A fix PR is still open.' })
+    const btn = q('bug-state-action') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+    expect(btn.title).toBe('A fix PR is still open.')
+  })
+
+  it('Draft a fix copies the prompt before GitHub is connected', () => {
+    const onDispatch = render(
+      { state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'fix', label: 'Draft a fix' }, fix_offered: true },
+      { githubConnected: false },
+    )
+    const btn = q('bug-state-action') as HTMLButtonElement
+    expect(btn.textContent).toBe('Copy the fix prompt')
+    act(() => btn.click())
+    expect(onDispatch).not.toHaveBeenCalled()
+  })
+
+  it('Ready to review links to the PR, or jumps to the review bar when the page has one', () => {
+    const ready: BugState = {
+      state: 'ready_to_review',
+      label: 'Ready to review',
+      line: 'A fix is ready in PR #12.',
+      action: { kind: 'review_pr', label: 'Review PR #12', url: 'https://github.com/o/r/pull/12' },
+      fix_offered: true,
+    }
+    render(ready)
+    expect((q('bug-state-action') as HTMLAnchorElement).getAttribute('href')).toBe('https://github.com/o/r/pull/12')
+    render(ready, { hasFixActions: true })
+    expect(q('bug-state-action')?.tagName).toBe('BUTTON')
+  })
+
+  it('a refused key links to the key settings', () => {
+    render({
+      state: 'needs_you',
+      label: 'Needs you',
+      line: 'The Anthropic key was refused.',
+      action: { kind: 'connect_key', label: 'Fix the Anthropic key', provider: 'anthropic' },
+      fix_offered: true,
+    })
+    expect((q('bug-state-action') as HTMLAnchorElement).getAttribute('href')).toBe('/settings?tab=byok')
+  })
+
+  it('a done bug has no button', () => {
+    render({ state: 'live', label: 'Live', line: 'The fix in PR #7 is merged and running in production.', action: { kind: 'none', label: '' }, fix_offered: false })
+    expect(q('bug-state-chip')?.textContent).toBe('Live')
+    expect(buttons()).toHaveLength(0)
+  })
+
+  it("this page's own running dispatch reads Drafting, with no button", () => {
+    render(FAILED, { dispatchBusy: true })
+    expect(q('bug-state-chip')?.textContent).toBe('Drafting')
+    expect(buttons()).toHaveLength(0)
+  })
+})

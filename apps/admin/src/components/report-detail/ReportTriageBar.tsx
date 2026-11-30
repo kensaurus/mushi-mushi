@@ -75,6 +75,8 @@ interface ReportTriageBarProps {
   /** False until GitHub is connected: Autofix cannot open a PR, so Dispatch
    *  is left out (ADR 0069). A dispatch already under way still shows. */
   showDispatch?: boolean
+  /** The page header already gives the machine-guess reason (BugStateBar); do not say it twice. */
+  reasonInHeader?: boolean
 }
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -97,6 +99,7 @@ export function ReportTriageBar({
   hasCodeLocation = true,
   offerFix = true,
   showDispatch = true,
+  reasonInHeader = false,
 }: ReportTriageBarProps) {
   const inRouter = useInRouterContext()
   const [showSaved, setShowSaved] = useState(false)
@@ -410,7 +413,7 @@ export function ReportTriageBar({
       </div>
       {!hasCodeLocation ? (
         <p className="basis-full text-right text-xs text-fg-muted">{NO_CODE_LOCATION_REASON}</p>
-      ) : !offerFix ? (
+      ) : !offerFix && !reasonInHeader ? (
         <p className="basis-full text-right text-xs text-fg-muted" data-testid="triage-machine-guess">
           {machineGuessReason(reportPageFixOffer(report).confidence)}
         </p>
