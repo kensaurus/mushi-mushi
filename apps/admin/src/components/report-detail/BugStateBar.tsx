@@ -13,7 +13,8 @@
  *   - `fix` copies the fix prompt (ADR 0069: the prompt is the main path;
  *     ADR 0075 §5: diagnose only by default). Sending it to an agent stays
  *     the triage bar's secondary Dispatch. With no stack trace or file to
- *     change, the bar points at the evidence instead, as the triage bar does;
+ *     change, the button points at the evidence instead and the line keeps
+ *     the server's first sentence, then says why;
  *   - `retry` goes through the page's dispatch gate (`onDispatch`,
  *     useConfirmedDispatch: confirm, preflight, repo choice, open-PR check);
  *   - while this page's own dispatch is running, the bar says Drafting;
@@ -54,6 +55,14 @@ interface Props {
 
 const EVIDENCE_ID = 'report-why-fold'
 
+const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`
+
+/** "PR #9 was closed without merging." from the server's line. */
+function firstSentence(line: string): string {
+  const m = /^.*?[.!?](?=\s|$)/.exec(line.trim())
+  return m ? m[0] : line.trim()
+}
+
 /** Scroll to a section of the page (a closed <details> opens first); the evidence when it is missing. */
 function jumpTo(id: string) {
   if (typeof document === 'undefined') return
@@ -63,15 +72,18 @@ function jumpTo(id: string) {
   el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`
-
 export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
   const label = live ? 'Drafting' : bugState.label
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
-  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? NO_CODE_LINE : bugState.line
+  // The server's line always leads (2026-12-01): swapping the whole line for
+  // the no-code reason hid "PR #1613 was closed without merging" behind "a
+  // fix agent can't act on it", under a card that called the same PR ready.
+  // With nothing to change, its first sentence stays and the reason follows
+  // instead of the server's "Copy the fix prompt" advice.
+  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : bugState.line
 
   return (
     <section

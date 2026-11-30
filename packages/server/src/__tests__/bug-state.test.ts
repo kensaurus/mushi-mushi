@@ -19,6 +19,7 @@ import {
   type BugStateReport,
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
+import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
 
 const PERSON: BugStateReport = { status: 'classified', source: 'widget', confidence: 0.9, diagnosed: true }
@@ -55,6 +56,43 @@ describe('the live contradiction (2026-11-30)', () => {
     const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human' })])
     expect(s.state).toBe('needs_you')
     expect(s.action.kind).toBe('triage')
+  })
+})
+
+describe('live numbers walk (2026-12-01): "230 bugs need you"', () => {
+  const SIGNAL: BugStateReport = { ...GUESS, signal: true }
+  const closedPr = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/5', pr_number: 5, pr_state: 'closed' })
+
+  it('an unpromoted machine guess whose fix PR closed waits for Promote, never Needs you (143 of 230)', () => {
+    const s = stateOf(SIGNAL, [closedPr])
+    expect(s).toMatchObject({ state: 'new', action: { kind: 'promote' }, fix_offered: false })
+  })
+
+  it('an unpromoted guess with an agent verdict or a failed run is not Needs you or Fix failed either', () => {
+    expect(stateOf(SIGNAL, [attempt({ failure_category: 'needs_human' })]).state).toBe('new')
+    expect(stateOf(SIGNAL, [attempt({ error: 'Agent exited 1' })]).state).toBe('new')
+  })
+
+  it('a guess that was dismissed or fixed is still Closed or Merged', () => {
+    expect(stateOf({ ...SIGNAL, status: 'dismissed' }, [closedPr]).state).toBe('closed')
+    expect(stateOf({ ...SIGNAL, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 2, merged_at: '2026-11-30T03:00:00Z' })]).state).toBe('merged')
+  })
+
+  it('an open PR the review held is a decision, not "Ready to review" (live bug page)', () => {
+    const pr = attempt({ id: 'a7', status: 'completed', pr_url: 'https://github.com/o/r/pull/7', pr_number: 7, pr_state: 'open' })
+    const held = deriveBugState({
+      report: PERSON,
+      truth: deriveReportFixTruth({ reportId: 'r1', report: { id: 'r1', status: 'classified' }, attempts: [pr] }),
+      attempts: [pr],
+      reviewVerdicts: new Map([['a7', 'hold']]),
+    })
+    expect(held).toMatchObject({ state: 'needs_you', action: { kind: 'review_pr', label: 'Open PR #7' } })
+    expect(held.line).toMatch(/review says not to merge PR #7/)
+    expect(held.line).not.toMatch(/ready/i)
+    const asked = deriveBugState({ report: PERSON, truth: deriveReportFixTruth({ reportId: 'r1', report: { id: 'r1', status: 'classified' }, attempts: [pr] }), attempts: [pr], reviewVerdicts: new Map([['a7', 'fix_first']]) })
+    expect(asked.state).toBe('needs_you')
+    const ok = deriveBugState({ report: PERSON, truth: deriveReportFixTruth({ reportId: 'r1', report: { id: 'r1', status: 'classified' }, attempts: [pr] }), attempts: [pr], reviewVerdicts: new Map([['a7', 'merge']]) })
+    expect(ok.state).toBe('ready_to_review')
   })
 })
 
@@ -150,9 +188,10 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'fix_failed', action: { kind: 'retry' } })
   })
 
-  it('Needs you: a PR closed without merging', () => {
+  it('Diagnosed, not Needs you: a PR closed without merging is a decision already made (2026-12-01)', () => {
+    // 48 of glot.it's 230 "bugs need you" were PRs someone had already closed.
     const s = stateOf(PERSON, [attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/9', pr_number: 9, pr_state: 'closed' })])
-    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'fix', label: 'Copy the fix prompt' } })
+    expect(s).toMatchObject({ state: 'diagnosed', action: { kind: 'fix', label: 'Copy the fix prompt' } })
     expect(s.line).toMatch(/^PR #9 was closed without merging/)
   })
 
@@ -270,5 +309,18 @@ describe('one adapter for the list and the detail row', () => {
     const columns = new Set(select.slice(select.lastIndexOf("'id, ")).split(',').map((c) => c.replace(/'/g, '').trim()))
     // A column the adapter reads but the list never selects would make the list and the page disagree.
     for (const col of BUG_STATE_LIST_COLUMNS) expect(columns, col).toContain(col)
+  })
+})
+
+describe('latestReviewVerdicts (the review read behind a held PR)', () => {
+  it('keeps the newest verdict per attempt, in any row order', () => {
+    const m = latestReviewVerdicts([
+      { fix_attempt_id: 'a', verdict: 'merge', created_at: '2026-11-30T02:00:00Z' },
+      { fix_attempt_id: 'a', verdict: 'hold', created_at: '2026-11-30T03:00:00Z' },
+      { fix_attempt_id: 'b', verdict: 'fix_first', created_at: '2026-11-30T05:00:00Z' },
+      { fix_attempt_id: 'b', verdict: 'merge', created_at: '2026-11-30T04:00:00Z' },
+    ])
+    expect(m.get('a')).toBe('hold')
+    expect(m.get('b')).toBe('fix_first')
   })
 })
