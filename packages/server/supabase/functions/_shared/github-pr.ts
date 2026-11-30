@@ -817,7 +817,7 @@ function slugifyDescription(text: string, maxLen = 40): string {
  * id>` (ADR 0075 §6), or the older `<type>/MUSHI-<reportId>-<slug>`, which
  * existing branches and saved templates still use.
  */
-export function isValidFixBranchName(name: string): boolean {
+function isValidFixBranchName(name: string): boolean {
   return SHORT_FIX_BRANCH_RE.test(name) || FIX_BRANCH_MUSHI_ID_REGEX.test(name)
 }
 
@@ -830,7 +830,7 @@ export function validateFixBranchName(name: string): void {
 }
 
 /** The short default as a template: `{id6}` is the first 6 hex characters of the report id. */
-export const SHORT_FIX_BRANCH_TEMPLATE = 'mushi/fix-{id6}'
+const SHORT_FIX_BRANCH_TEMPLATE = 'mushi/fix-{id6}'
 
 export function validateFixBranchTemplate(template: string): void {
   // replaceAll: a template may repeat a token (`{shortId}-{shortId}`).

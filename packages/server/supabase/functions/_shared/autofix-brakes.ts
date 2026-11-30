@@ -83,7 +83,7 @@ export function countOpenFixPrs(rows: readonly OpenFixPrRow[]): number {
   return keys.size
 }
 
-export type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you'
+type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you'
 export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string }
 
 /**
@@ -222,6 +222,7 @@ export function decideBaseBranchRed(runs: readonly CiRunRow[], defaultBranch: st
  * At or above this, a report no person sent counts as a confident diagnosis.
  * The console's Fix button uses the same number
  * (apps/admin/src/lib/fixOffer.ts FIX_OFFER_MIN_CONFIDENCE); keep them in step.
+ * @internal
  */
 export const CONFIDENT_DIAGNOSIS_MIN = 0.8
 
@@ -249,6 +250,7 @@ export interface DiagnosisReportRow {
  * owner's own test sample. A prompt (rage-click, shake) that opens the widget
  * still counts; an error the SDK captured on its own does not.
  * Mirrors fixOffer.ts reportFromPerson.
+ * @internal
  */
 export function reportFromPerson(r: DiagnosisReportRow): boolean {
   if (r.custom_metadata?.source === 'admin_test_report') return true
@@ -258,7 +260,7 @@ export function reportFromPerson(r: DiagnosisReportRow): boolean {
 }
 
 /** The diagnosis confidence: the column, else Stage 2's (fixOffer.ts reportPageFixOffer). */
-export function diagnosisConfidence(r: DiagnosisReportRow): number | null {
+function diagnosisConfidence(r: DiagnosisReportRow): number | null {
   const c = typeof r.confidence === 'number' ? r.confidence : r.stage2_analysis?.confidence
   return typeof c === 'number' && Number.isFinite(c) ? c : null
 }

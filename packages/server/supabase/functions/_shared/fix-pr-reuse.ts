@@ -64,7 +64,7 @@ export interface ReportFixPrRow {
   created_at?: string | null
 }
 
-export interface ReusableFixPr {
+interface ReusableFixPr {
   attemptId: string
   prUrl: string
   prNumber: number
@@ -104,20 +104,24 @@ export function pickReusableFixPr(
 }
 
 /**
- * The report's other open PRs once `keep` is the one that stays: one row
- * per PR, oldest first. A row whose PR is `keep` (by URL) is never closed.
+ * The report's other open PRs in the same repository once `keep` is the one
+ * that stays: one row per PR, oldest first. A row whose PR is `keep` (by
+ * URL) is never closed, and neither is a PR in another repository: a fix
+ * that spans repos (cross-repo fan-out) has one PR in each.
  */
-export function supersededFixPrs(
-  rows: readonly ReportFixPrRow[],
+export function supersededFixPrs<T extends ReportFixPrRow>(
+  rows: readonly T[],
   keep: { attemptId: string; prUrl: string },
-): Array<ReportFixPrRow & { pr_url: string; pr_number: number }> {
+): Array<T & { pr_url: string; pr_number: number }> {
+  const keepParts = prParts(keep.prUrl)
+  if (!keepParts) return []
   const keepKey = keep.prUrl.trim().toLowerCase().replace(/\/+$/, '')
   const seen = new Set<string>([keepKey])
-  const out: Array<ReportFixPrRow & { pr_url: string; pr_number: number }> = []
+  const out: Array<T & { pr_url: string; pr_number: number }> = []
   for (const r of [...rows].sort(newestFirst).reverse()) {
     if (r.id === keep.attemptId || !isOpenFixPr(r)) continue
     const parts = prParts(r.pr_url)
-    if (!parts) continue
+    if (!parts || parts.owner !== keepParts.owner || parts.repo !== keepParts.repo) continue
     const key = r.pr_url!.trim().toLowerCase().replace(/\/+$/, '')
     if (seen.has(key)) continue
     seen.add(key)

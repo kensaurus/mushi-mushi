@@ -112,6 +112,8 @@ describe('supersededFixPrs', () => {
       row({ id: 'merged', pr_url: 'https://github.com/o/r/pull/1', merged_at: '2026-10-02T00:00:00Z' }),
       row({ id: 'keep', pr_url: 'https://github.com/o/r/pull/9', pr_number: 9 }),
       row({ id: 'dup-of-keep', pr_url: 'https://github.com/o/r/pull/9/' }),
+      // A cross-repo fix has one PR per repo: the other repo's PR stays open.
+      row({ id: 'sibling-repo', pr_url: 'https://github.com/o/other/pull/4', pr_number: 4, created_at: '2026-09-01T00:00:00Z' }),
     ]
     const out = supersededFixPrs(rows, { attemptId: 'keep', prUrl: 'https://github.com/o/r/pull/9' })
     expect(out.map((r) => r.pr_number)).toEqual([2, 3])

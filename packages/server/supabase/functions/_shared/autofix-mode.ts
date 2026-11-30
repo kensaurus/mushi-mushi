@@ -28,7 +28,7 @@
 export const AUTOFIX_MODES = ['diagnose_only', 'on_request', 'confident'] as const
 export type AutofixMode = (typeof AUTOFIX_MODES)[number]
 
-/** Where a new project starts (the column default says the same). */
+/** Where a new project starts (the column default says the same). @internal */
 export const NEW_PROJECT_AUTOFIX_MODE: AutofixMode = 'diagnose_only'
 
 export function isAutofixMode(v: unknown): v is AutofixMode {
@@ -43,7 +43,7 @@ export function effectiveAutofixMode(
   return row?.autofix_enabled === true ? 'confident' : 'diagnose_only'
 }
 
-/** May a person start a fix? (the value `autofix_enabled` carries). */
+/** May a person start a fix? (the value `autofix_enabled` carries). @internal */
 export function autofixEnabledFor(mode: AutofixMode): boolean {
   return mode !== 'diagnose_only'
 }

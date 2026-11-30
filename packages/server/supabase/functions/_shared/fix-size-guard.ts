@@ -13,33 +13,33 @@
  *          Pure: no imports, so vitest loads it directly.
  */
 
-/** A draft that changes more files than this is split. */
+/** A draft that changes more files than this is split. @internal */
 export const MAX_FIX_FILES = 8
-/** A draft that changes more lines than this (added + removed, all files) is split. */
+/** A draft that changes more lines than this (added + removed, all files) is split. @internal */
 export const MAX_FIX_LINES = 400
 
-/** The `fix_attempts.error` prefix for a draft stopped by this guard. */
+/** The `fix_attempts.error` prefix for a draft stopped by this guard. @internal */
 export const TOO_LARGE_PREFIX = 'too_large: '
 
-export interface FixFileSize {
+interface FixFileSize {
   path: string
   /** Changed lines in this file (added + removed). */
   lines: number
 }
 
-export interface FixSizeLimits {
+interface FixSizeLimits {
   maxFiles: number
   maxLines: number
 }
 
-export interface SplitPart {
+interface SplitPart {
   /** The folder the part's files share ('' for the repo root). */
   area: string
   files: FixFileSize[]
   lines: number
 }
 
-export type FixSizeVerdict =
+type FixSizeVerdict =
   | { ok: true }
   | { ok: false; files: number; lines: number; parts: SplitPart[]; plan: string; error: string }
 
@@ -105,7 +105,7 @@ function plural(n: number, word: string): string {
 }
 
 /** The plan a person reads on the fix: what is too big, and the parts to start one by one. */
-export function splitPlanText(
+function splitPlanText(
   parts: readonly SplitPart[],
   total: { files: number; lines: number },
   limits: FixSizeLimits = DEFAULT_LIMITS,
@@ -131,7 +131,7 @@ export function decideFixSize(files: readonly FixFileSize[], limits: FixSizeLimi
   return { ok: false, files: total.files, lines: total.lines, parts, plan, error: `${TOO_LARGE_PREFIX}${plan}` }
 }
 
-/** True for an attempt the size guard stopped (its error carries the plan). */
+/** True for an attempt the size guard stopped (its error carries the plan). @internal */
 export function isTooLargeFixError(error: string | null | undefined): boolean {
   return (error ?? '').startsWith(TOO_LARGE_PREFIX)
 }

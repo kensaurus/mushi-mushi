@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_121 configuration knobs across 19 sections · last regenerated 2026-11-28._
+_121 configuration knobs across 19 sections · last regenerated 2026-11-30._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -255,13 +255,13 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Branch name pattern when Mushi Mushi opens a draft fix PR on GitHub.
 
-**How it works** — When auto-fix opens a PR, it names the branch from this pattern. Every name must look like `<type>/MUSHI-<reportId>-<words>`: a type (`bugfix/`, `feature/`, `hotfix/`, `refactor/`, `chore/`, `docs/`, `test/` or `ci/`), then `MUSHI-{reportId}-`, then lowercase words. After that you can use `{category}` (the report category), `{date}` (`YYYY-MM-DD`, UTC) and `{shortId}` (the first 8 characters of the report id). Leave it empty to use `bugfix/MUSHI-<reportId>-<summary words>`.
+**How it works** — When Mushi Mushi opens a PR, it names the branch from this pattern. The default is `mushi/fix-{id6}`: `mushi/fix-` and the first 6 characters of the report id, longer only when another bug already uses that name. One branch per bug: a retry pushes a new commit to the same branch and pull request. A custom name must look like `<type>/MUSHI-<reportId>-<words>`: a type (`bugfix/`, `feature/`, `hotfix/`, `refactor/`, `chore/`, `docs/`, `test/` or `ci/`), then `MUSHI-{reportId}-`, then lowercase words, `{category}`, `{date}` (`YYYY-MM-DD`, UTC) or `{shortId}` (the first 8 characters of the report id).
 
-**Default** — `bugfix/MUSHI-{reportId}-{category}`
+**Default** — `mushi/fix-{id6}`
 
 **Where it lives** — table `project_settings.fix_branch_template` · endpoint `PATCH /v1/admin/settings` · read by `fix-worker edge function`
 
-**When to change** — Change the type or the words after `MUSHI-{reportId}-` to match your team’s convention (e.g. `hotfix/MUSHI-{reportId}-{date}`). The `MUSHI-{reportId}-` part is required: it keeps each branch unique and links the PR back to its report.
+**When to change** — Keep the default unless your team has a branch convention. A custom name (e.g. `hotfix/MUSHI-{reportId}-{date}`) needs the `MUSHI-{reportId}-` part: it keeps each branch unique and links the PR back to its report.
 
 ### Supabase project ref
 

@@ -319,6 +319,12 @@ describe('fixBranchTemplate', () => {
     expect(v('bugfix/MUSHI-{reportId}-Upper')).toEqual({ message: expect.stringContaining('then MUSHI-{reportId}-') })
   })
 
+  it('accepts the short default, mushi/fix-{id6} (ADR 0075), and previews it', () => {
+    expect(v('mushi/fix-{id6}')).toBeNull()
+    expect(fixBranchExample('mushi/fix-{id6}')).toBe('mushi/fix-3f2a9c')
+    expect(v('mushi/fix-{shortId}-x')).toEqual({ message: expect.stringContaining('mushi/fix-{id6}') })
+  })
+
   it('previews {reportId} too', () => {
     const example = fixBranchExample('bugfix/MUSHI-{reportId}-{category}', new Date('2026-10-04T00:00:00Z'))
     expect(example).toBe('bugfix/MUSHI-3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c-bug')

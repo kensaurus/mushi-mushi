@@ -26,10 +26,10 @@ type Db = ReturnType<typeof getServiceClient>
 const slog = log.child('fix-supersede')
 
 /** The fix_attempts columns the reuse and supersede rules read. */
-export const REPORT_FIX_PR_COLUMNS =
+const REPORT_FIX_PR_COLUMNS =
   'id, project_id, report_id, agent, branch, branch_name, commit_sha, pr_url, pr_number, pr_state, merged_at, status, created_at'
 
-export type ReportFixPrFullRow = ReportFixPrRow & {
+type ReportFixPrFullRow = ReportFixPrRow & {
   project_id: string
   report_id: string | null
   agent: string | null
@@ -66,7 +66,7 @@ export async function supersedeOlderFixPrs(
     const rows = await loadReportFixPrs(db, input.projectId, input.reportId)
     if (!rows) return 0
     let closed = 0
-    for (const old of supersededFixPrs(rows, { attemptId: input.keep.attemptId, prUrl: input.keep.prUrl })) {
+    for (const old of supersededFixPrs<ReportFixPrFullRow>(rows, { attemptId: input.keep.attemptId, prUrl: input.keep.prUrl })) {
       const pr = parsePullRequestUrl(old.pr_url)
       if (!pr) continue
       const ref = { owner: pr.owner, repo: pr.repo }
