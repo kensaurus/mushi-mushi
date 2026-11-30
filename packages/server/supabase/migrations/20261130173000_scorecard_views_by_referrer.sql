@@ -6,9 +6,12 @@
 -- so no tag was being dropped. The unknown rows had no ?src= and no
 -- referrer host: 19 were /mushi-mushi/admin/version.txt (a file the docs 404
 -- page rendered for, now refused by the beacon and by
--- _shared/landing-visits.ts), and most of the rest were the second and later
--- pages of a visit, because the beacon sent the referrer on the first page
--- only (fixed in apps/docs/components/MushiSiteAnalytics.tsx).
+-- _shared/landing-visits.ts). The rest cannot be told apart: the table has
+-- no visit id, so a direct visit (about 14 were '/') looks the same as a later
+-- page of a visit whose referrer the beacon dropped, since it sent the
+-- referrer on the first page only. It now sends it on every page
+-- (apps/docs/components/MushiSiteAnalytics.tsx), so later pages are
+-- attributable from now on.
 --
 -- This re-declares gtm_daily_scorecard() so a page view without a ?src= tag
 -- is labelled by the outside site it came from ('ref:github.com') instead of
