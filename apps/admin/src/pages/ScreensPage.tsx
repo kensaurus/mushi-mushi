@@ -29,6 +29,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
 import { ScreensSiteCheck } from '../components/screens/ScreensSiteCheck'
+import { ScreensAutoCapture } from '../components/screens/ScreensAutoCapture'
 import { failedNewestRun, ScreensFailedCheck } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
@@ -154,6 +155,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             </div>
           ) : null}
           <ScreensSiteCheck projectId={projectId} onDone={(id) => { set({ run: id, view: null, retry: null }); q.reload() }} onFailed={() => q.reload()} />
+          <ScreensAutoCapture projectId={projectId} />
           <h3 className="text-sm font-semibold text-fg">Or add your own screenshots</h3>
           {add}
           <CaptureHelp />
@@ -280,22 +282,18 @@ function PastChecks({ data, current, appName, onOpen }: { data: ScreensData; cur
   )
 }
 
-/** For a phone app: how to take the screenshots that go in, in two commands. */
+/** By hand, folded away: the buttons above do this for you. */
 function CaptureHelp() {
   return (
     <details className="rounded-md border border-edge-subtle bg-surface p-3 text-xs text-fg-secondary">
-      <summary className="cursor-pointer text-sm font-semibold text-fg">How do I take the screenshots?</summary>
+      <summary className="cursor-pointer text-sm font-semibold text-fg">Do it by hand</summary>
       <ol className="mt-2 flex list-decimal flex-col gap-2 pl-4">
         <li>
-          <span className="font-medium text-fg">Phone or emulator (Android):</span> open each screen and run{' '}
-          <code className="rounded-xs bg-surface-overlay px-1 font-mono">adb exec-out screencap -p &gt; home.png</code> in Git Bash. Name each file after the screen.
+          <span className="font-medium text-fg">Android phone or emulator:</span> open each screen and run{' '}
+          <code className="rounded-xs bg-surface-overlay px-1 font-mono">adb exec-out screencap -p &gt; home.png</code> in Git Bash. Name each file after the screen, then drop the folder above.
         </li>
         <li>
-          <span className="font-medium text-fg">Every screen at once:</span> the templates in <code className="rounded-xs bg-surface-overlay px-1 font-mono">docs/templates/ux-native/</code> (Maestro, adb, iOS simulator) write a folder you can drop here, or upload it from a terminal with{' '}
-          <code className="rounded-xs bg-surface-overlay px-1 font-mono">mushi-ux upload ./captures --platform android --score</code>.
-        </li>
-        <li>
-          <span className="font-medium text-fg">A web app:</span> <code className="rounded-xs bg-surface-overlay px-1 font-mono">mushi-ux scorecard --url https://your.app --sync</code> captures and reviews every page for you.
+          <span className="font-medium text-fg">Every screen at once, with its version:</span> the capture scripts in Mushi's <code className="rounded-xs bg-surface-overlay px-1 font-mono">docs/templates/ux-native/</code> write a folder (with a build.json) you can drop above.
         </li>
       </ol>
     </details>
