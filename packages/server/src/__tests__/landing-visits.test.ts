@@ -43,6 +43,23 @@ describe('normalizeVisitPath', () => {
     expect(normalizeVisitPath(42)).toBeNull()
     expect(normalizeVisitPath('/users/jane@example.com')).toBeNull()
   })
+
+  it('refuses a file the docs 404 page rendered for, but keeps pages with a dot', () => {
+    // 19 "source unknown" views on 2026-11-28 were this one file.
+    expect(normalizeVisitPath('/mushi-mushi/admin/version.txt')).toBeNull()
+    expect(normalizeVisitPath('/manifest.webmanifest')).toBeNull()
+    expect(normalizeVisitPath('/favicon.ico')).toBeNull()
+    expect(parsePageViewBody(JSON.stringify({ path: '/mushi-mushi/admin/version.txt' }))).toBeNull()
+    expect(normalizeVisitPath('/mushi-mushi/r/kensaurus/glot.it')).toBe('/mushi-mushi/r/kensaurus/glot.it')
+  })
+
+  it('refuses the same file types as the docs beacon', () => {
+    const docs = readFileSync(resolve(__dirname, '../../../../apps/docs/lib/site-analytics.ts'), 'utf8')
+    const server = read('_shared/landing-visits.ts')
+    const pattern = (src: string) => /const ASSET_PATH_RE =\s*(\/.+\/i)/.exec(src)?.[1]
+    expect(pattern(docs)).toBeDefined()
+    expect(pattern(docs)).toBe(pattern(server))
+  })
 })
 
 describe('cleanVisitSrc', () => {
@@ -247,6 +264,23 @@ describe('landing_page_views_daily (migration)', () => {
     const answer = fn.indexOf("raw_user_meta_data ->> 'signup_source'")
     expect(touch).toBeGreaterThan(-1)
     expect(answer).toBeGreaterThan(touch)
+  })
+})
+
+describe('gtm_daily_scorecard, latest definition', () => {
+  const sql = migrationWith('create or replace function public.gtm_daily_scorecard')
+  const fn = sql.slice(sql.indexOf('create or replace function public.gtm_daily_scorecard'))
+
+  it('labels an untagged page view by the site it came from, not "unknown" (2026-11-30)', () => {
+    const views = fn.slice(fn.indexOf('views as ('), fn.indexOf('spam as ('))
+    expect(views).toContain("coalesce(nullif(v.src, ''), 'ref:' || nullif(v.referrer_host, ''), 'unknown') as source")
+    expect(views).toContain('not public.is_spam_referrer_host(v.referrer_host)')
+  })
+
+  it('stays service-role only and keeps operators out', () => {
+    expect(sql).toContain('revoke all on function public.gtm_daily_scorecard(integer) from public, anon, authenticated')
+    expect(sql).toContain('grant execute on function public.gtm_daily_scorecard(integer) to service_role')
+    expect(fn).toContain('public.operator_users')
   })
 })
 

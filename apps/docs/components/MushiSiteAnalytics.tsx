@@ -50,7 +50,8 @@
  * ----------------------------------------------------------------
  * Separately from the SDK, every route change sends one beacon to
  * POST /v1/public/page-view with only `{ path, src, ref }` (ref = the
- * external referrer's host name, on the first view of a page load). No
+ * external referrer's host name of the page load, on every view of it;
+ * src = `?src=`, else `utm_source`, else `ref=`). File paths send none. No
  * cookie, storage, id or fingerprint: the server keeps a daily count per
  * (path, src, referrer host) and no IP (landing_page_views_daily). Skipped
  * under Do-Not-Track / GPC. It needs only NEXT_PUBLIC_MUSHI_SELF_API_ENDPOINT.
@@ -222,6 +223,8 @@ export function MushiSiteAnalytics() {
   const landingSrcRef = useRef<string | null | undefined>(undefined)
   /** Route of the last page-view beacon; null before the first one. */
   const lastBeaconRef = useRef<string | null>(null)
+  /** document.referrer at the first page view of this page load. In memory only. */
+  const landingReferrerRef = useRef<string>('')
 
   const landingSrc = useCallback((): string | null => {
     if (landingSrcRef.current === undefined) landingSrcRef.current = readLandingSrc(window.location.search)
@@ -322,16 +325,18 @@ export function MushiSiteAnalytics() {
     if (!BEACON_URL) return
     if (dntActive(navigator, window as Window & { doNotTrack?: string | null })) return
     if (lastBeaconRef.current === pathname) return
-    const firstView = lastBeaconRef.current === null
+    if (lastBeaconRef.current === null) landingReferrerRef.current = document.referrer
     lastBeaconRef.current = pathname
     const body = pageViewBeaconBody({
       pathname,
       src: landingSrc(),
-      // Only the first view of a page load has an outside referrer; after a
-      // client navigation document.referrer still names the original site.
-      referrer: firstView ? document.referrer : '',
+      // The outside site this page load came from, on every view of the
+      // visit, like `src` (2026-11-30). It was sent on the first view only,
+      // so every later page of an untagged visit counted as "source unknown".
+      referrer: landingReferrerRef.current,
       siteHost: window.location.hostname,
     })
+    if (body === null) return
     try {
       navigator.sendBeacon?.(BEACON_URL, body)
     } catch {

@@ -11,7 +11,7 @@
  */
 
 import { usePageData } from '../../lib/usePageData'
-import { rate, scorecardTotals, sortedSources, type DailyScorecard as Scorecard } from '../../lib/dailyScorecard'
+import { rate, scorecardTotals, sortedSources, sourceLabel, type DailyScorecard as Scorecard } from '../../lib/dailyScorecard'
 import { Btn, Section } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { BarSparkline } from '../charts'
@@ -102,7 +102,7 @@ export function DailyScorecard() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left text-2xs text-fg-secondary font-semibold">
-                  <th className="py-1.5 pr-3 font-medium">Source (?src=)</th>
+                  <th className="py-1.5 pr-3 font-medium">Source</th>
                   <th className="py-1.5 px-2 text-right font-medium">Page views</th>
                   <th className="py-1.5 px-2 text-right font-medium">Signups</th>
                   {showActivated && <th className="py-1.5 px-2 text-right font-medium">Activated</th>}
@@ -111,7 +111,7 @@ export function DailyScorecard() {
               <tbody>
                 {sources.map((s) => (
                   <tr key={s.src} className="border-t border-edge-subtle">
-                    <td className="py-1.5 pr-3 text-fg">{s.src}</td>
+                    <td className="py-1.5 pr-3 text-fg">{sourceLabel(s.src)}</td>
                     <td className="py-1.5 px-2 text-right tabular-nums text-fg">{s.page_views}</td>
                     <td className="py-1.5 px-2 text-right tabular-nums text-fg">{s.signups}</td>
                     {showActivated && <td className="py-1.5 px-2 text-right tabular-nums text-fg">{s.activated}</td>}
