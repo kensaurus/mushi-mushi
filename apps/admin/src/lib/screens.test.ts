@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { crc32, groupScreens, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, zipName, zipStore } from './screens'
+
+/** A minimal PNG header (signature + IHDR) of the given size, padded with `fill`. */
+function png(width: number, height: number, fill = 0): Uint8Array {
+  const b = new Uint8Array(64).fill(fill)
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+  const dv = new DataView(b.buffer)
+  dv.setUint32(8, 13)
+  b.set([0x49, 0x48, 0x44, 0x52], 12)
+  dv.setUint32(16, width)
+  dv.setUint32(20, height)
+  return b
+}
+
+function file(path: string, bytes: Uint8Array | string): File {
+  const f = new File([bytes as BlobPart], path.split('/').pop()!, { type: typeof bytes === 'string' ? 'application/json' : 'image/png' })
+  return Object.defineProperty(f, 'webkitRelativePath', { value: path })
+}
+
+describe('reading dropped screenshots', () => {
+  it('reads a PNG size and refuses other bytes', () => {
+    expect(pngSize(png(1080, 2400))).toEqual({ width: 1080, height: 2400 })
+    expect(pngSize(new TextEncoder().encode('not a png at all, really not'))).toBeNull()
+  })
+
+  it('names a screen from the capture layout or a loose file', () => {
+    expect(screenNameOf('caps/pages/learn-path/settled.png')).toEqual({ screen: 'learn-path', part: 'settled' })
+    expect(screenNameOf('caps/pages/learn-path/facts.json')).toEqual({ screen: 'learn-path', part: 'facts' })
+    expect(screenNameOf('shots/home.png')).toEqual({ screen: 'home', part: 'loose' })
+    expect(screenNameOf('notes.txt')).toBeNull()
+  })
+
+  it('keeps the same picture once and reports the second', async () => {
+    const a = png(1080, 2400, 1)
+    const out = await prepareScreens([
+      file('c/pages/home/settled.png', a),
+      file('c/pages/again/settled.png', a),
+      file('c/pages/words/settled.png', png(1080, 2400, 2)),
+      file('c/pages/bad/settled.png', new TextEncoder().encode('x'.repeat(40))),
+    ])
+    // Name order: "again" is met first and kept; "home" is the same picture.
+    expect(out.screens.map((x) => x.key)).toEqual(['/again', '/words'])
+    expect(out.duplicates).toEqual([{ name: 'home', sameAs: 'again' }])
+    expect(out.rejected).toEqual([{ name: 'bad', why: 'not a PNG' }])
+  })
+
+  it("reads a screen's facts.json", async () => {
+    const out = await prepareScreens([file('c/pages/home/settled.png', png(1080, 2400)), file('c/pages/home/facts.json', JSON.stringify({ key: '/', path: '/', label: 'Home' }))])
+    expect(out.screens[0]!.facts).toMatchObject({ key: '/', path: '/', label: 'Home' })
+  })
+
+  it('fills facts from the picture, in points, within the server limits', () => {
+    const f = screenFacts('learn-path', { headings: ['x'.repeat(300)], controls: ['y'.repeat(200)] }, { width: 1080, height: 2400 }, 2.625)
+    expect(f.path).toBe('/learn-path')
+    expect(f.viewport).toEqual({ width: 411, height: 914 })
+    expect(f.headings[0]).toHaveLength(200)
+    expect(f.controls[0]).toHaveLength(120)
+  })
+})
+
+describe('the screens map', () => {
+  it('keeps a section of several screens as its own row and puts one-screen sections in Pages, home first', () => {
+    const g = groupScreens([{ key: '/practice?tab=path' }, { key: '/chat' }, { key: '/' }, { key: '/practice/tone-training' }])
+    expect(g.map((x) => x.section)).toEqual(['pages', 'practice'])
+    expect(g[0]!.items.map((i) => i.key)).toEqual(['/', '/chat'])
+    expect(g[1]!.items).toHaveLength(2)
+    expect(screenSection('/culture/wai-greeting')).toBe('culture')
+  })
+
+  it('gives each screen a file name a zip can hold', () => {
+    expect(zipName('/practice?tab=path')).toBe('practice-tab-path.png')
+    expect(zipName('/')).toBe('home.png')
+  })
+})
+
+describe('the zip writer', () => {
+  it('computes the standard CRC-32', () => {
+    expect(crc32(new TextEncoder().encode('123456789')).toString(16)).toBe('cbf43926')
+  })
+
+  it('writes a stored zip whose entries, directory and end record agree', () => {
+    const data = new TextEncoder().encode('hello screens')
+    const z = zipStore([{ name: 'home.png', data }, { name: 'chat.png', data }])
+    const dv = new DataView(z.buffer)
+    expect(dv.getUint32(0, true)).toBe(0x04034b50)
+    const end = z.length - 22
+    expect(dv.getUint32(end, true)).toBe(0x06054b50)
+    expect(dv.getUint16(end + 10, true)).toBe(2)
+    const cenOffset = dv.getUint32(end + 16, true)
+    expect(dv.getUint32(cenOffset, true)).toBe(0x02014b50)
+    expect(dv.getUint32(cenOffset + 16, true)).toBe(crc32(data))
+  })
+})

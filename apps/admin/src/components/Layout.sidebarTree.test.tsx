@@ -298,14 +298,14 @@ describe('a builder gets the short sidebar', () => {
  * ADR 0069 (owner, 2026-11-24): "Builder view by default: you see what
  * customers see; operator pages one click away."
  */
-describe('the owner gets the same five pages as a builder', () => {
-  it('lists only the five as pages, with Apps, Integrations, Checks, Team, Pipeline and Journeys under More pages', () => {
+describe('the owner gets the same six pages as a builder', () => {
+  it('lists only the six as pages (Screens joined 2026-11-30, ADR 0069), with Apps, Integrations, Checks, Team, Pipeline and Journeys under More pages', () => {
     renderAt('/credits')
     // More pages also sits in the core section; only the pages above it count.
     const core = [...nav().querySelectorAll('#nav-section-core a[href]')]
       .filter((a) => !a.closest('#nav-more-pages'))
       .map((a) => a.getAttribute('href'))
-    expect(core).toEqual(['/dashboard', '/reports', '/fixes', '/connect', '/settings'])
+    expect(core).toEqual(['/dashboard', '/reports', '/screens', '/fixes', '/connect', '/settings'])
     expect(nav().querySelector('#nav-section-labs')).toBeNull()
     const more = nav().querySelector('[data-testid="nav-more-pages"]')!
     for (const p of ['/portfolio', '/integrations/config', '/checks', '/team', '/pipeline', '/journeys']) {

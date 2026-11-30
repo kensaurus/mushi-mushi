@@ -532,6 +532,27 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     const unscored = pageRows.filter((p) => !scored.some((s) => s.key === p.path)).map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note }))
     // Read whatever the run stored: a blob over the limit reads as its top causes.
     const causes = parseCauses(run.findings)
+    // ?shots=1 (the Screens page): one signed URL per page, its settled shot
+    // when it has one, so the console can show and zip every screen.
+    let shots: Record<string, string> | undefined
+    if (c.req.query('shots') === '1') {
+      const wanted = (pagesRes.data ?? []).flatMap((p) => {
+        const names = ((p as { thumbs?: { scorecard?: unknown } }).thumbs?.scorecard ?? []) as unknown[]
+        const list = names.filter((n): n is string => typeof n === 'string')
+        const name = list.find((n) => n.endsWith('/settled.png')) ?? list[0]
+        const path = name ? scorecardShotPath(projectId, run.id, name) : null
+        return path ? [{ key: (p as { path: string }).path, path }] : []
+      })
+      shots = {}
+      if (wanted.length) {
+        const { data: signed } = await db.storage.from(UX_CAPTURES_BUCKET).createSignedUrls(wanted.map((w) => w.path), READ_URL_TTL_SEC)
+        const byPath = new Map((signed ?? []).filter((x) => x.path && x.signedUrl).map((x) => [x.path as string, toPublicSupabaseUrl(x.signedUrl as string)]))
+        for (const w of wanted) {
+          const url = byPath.get(w.path)
+          if (url) shots[w.key] = url
+        }
+      }
+    }
     return c.json({
       ok: true,
       data: {
@@ -543,6 +564,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
         reports: reportsRes.data ?? [],
         viewport,
         rubricVersion: version,
+        ...(shots ? { shots } : {}),
       },
     })
   })

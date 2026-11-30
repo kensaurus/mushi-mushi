@@ -1,0 +1,406 @@
+/**
+ * FILE: apps/admin/src/lib/screens.ts
+ * PURPOSE: The Screens page (/screens): put an app's screenshots in, see every
+ *          screen on one map with Claude's review beside it, download them
+ *          all. One job a page (owner 2026-11-30: "set up → run → see it →
+ *          act → check it worked", not a list of features).
+ *
+ *          Reading dropped files, dedupe, the map's sections and a zip writer
+ *          are pure; uploadScreens drives the ADR 0073 routes the CLI uses
+ *          (`POST /v1/ux/captures`, a PUT per shot, score, group, close) with
+ *          the console session, so no key has to be minted to add screens.
+ */
+
+import { apiFetchMutate } from './supabase'
+
+/** One upload's cap (POST /v1/ux/captures) and the bucket's own file cap. */
+export const SCREENS_MAX_PER_UPLOAD = 60
+export const SCREEN_MAX_BYTES = 5 * 1024 * 1024
+
+/** The page facts a screen carries (the scorecard's UxPageFacts). */
+export interface ScreenFacts {
+  key: string
+  path: string
+  label: string
+  title: string
+  headings: string[]
+  text: string
+  controls: string[]
+  settleMs: number | null
+  axe: null
+  overflowX: boolean
+  consoleErrors: number
+  cls: number
+  viewport: { width: number; height: number }
+}
+
+export interface PreparedScreen {
+  key: string
+  file: File
+  facts: ScreenFacts
+}
+
+export interface PreparedScreens {
+  screens: PreparedScreen[]
+  /** Same picture as another screen: kept once, never uploaded twice. */
+  duplicates: Array<{ name: string; sameAs: string }>
+  /** Not a PNG, or over the size cap. */
+  rejected: Array<{ name: string; why: string }>
+}
+
+/** Width and height from a PNG's IHDR, or null when the bytes are not a PNG. */
+export function pngSize(head: Uint8Array): { width: number; height: number } | null {
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  if (head.length < 24 || sig.some((b, i) => head[i] !== b)) return null
+  const dv = new DataView(head.buffer, head.byteOffset, head.byteLength)
+  return { width: dv.getUint32(16), height: dv.getUint32(20) }
+}
+
+/**
+ * The screen a dropped file is: `…/pages/<screen>/settled.png` (the capture
+ * layout), `…/pages/<screen>/facts.json`, or a loose `<screen>.png`.
+ */
+export function screenNameOf(relPath: string): { screen: string; part: 'settled' | 'early' | 'facts' | 'loose' } | null {
+  const parts = relPath.replace(/\\/g, '/').split('/').filter(Boolean)
+  const file = parts[parts.length - 1] ?? ''
+  const dir = parts[parts.length - 2]
+  if (dir && /^(settled|early)\.png$/i.test(file)) return { screen: dir, part: file.toLowerCase().startsWith('early') ? 'early' : 'settled' }
+  if (dir && /^facts\.json$/i.test(file)) return { screen: dir, part: 'facts' }
+  if (/\.png$/i.test(file)) return { screen: file.replace(/\.png$/i, ''), part: 'loose' }
+  return null
+}
+
+/** The server takes 200–4000 points a side. */
+const clampDim = (n: number) => Math.min(4000, Math.max(200, Math.round(n)))
+
+/** A route-like path for a screen with no facts: "learn-path" → "/learn-path". */
+export function screenPath(screen: string): string {
+  const s = screen.trim().replace(/\s+/g, '-')
+  return s.startsWith('/') ? s : `/${s}`
+}
+
+/** The facts a screen gets: what facts.json says, filled from its name and picture. */
+export function screenFacts(screen: string, given: Partial<ScreenFacts> | null, png: { width: number; height: number }, scale: number): ScreenFacts {
+  const g = given ?? {}
+  const path = typeof g.path === 'string' && g.path.startsWith('/') ? g.path : screenPath(screen)
+  const label = typeof g.label === 'string' && g.label ? g.label : screen.replace(/[-_]+/g, ' ')
+  const vp = g.viewport && Number.isFinite(g.viewport.width) && Number.isFinite(g.viewport.height)
+    ? g.viewport
+    : { width: clampDim(png.width / scale), height: clampDim(png.height / scale) }
+  return {
+    key: typeof g.key === 'string' && g.key ? g.key : path,
+    path,
+    label: label.slice(0, 300),
+    title: (typeof g.title === 'string' ? g.title : label).slice(0, 300),
+    headings: Array.isArray(g.headings) ? g.headings.map((h) => String(h).slice(0, 200)).slice(0, 40) : [],
+    text: typeof g.text === 'string' ? g.text.slice(0, 4000) : '',
+    controls: Array.isArray(g.controls) ? g.controls.map((c) => String(c).slice(0, 120)).slice(0, 120) : [],
+    settleMs: null,
+    axe: null,
+    overflowX: g.overflowX === true,
+    consoleErrors: 0,
+    cls: 0,
+    viewport: vp,
+  }
+}
+
+async function sha256(buf: ArrayBuffer): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', buf)
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Dropped or picked files → screens to upload. One picture is kept once (an
+ * exact sha256 match; the second name is reported, not uploaded), and a
+ * screen's key is its own: two screens never share one.
+ */
+export async function prepareScreens(files: readonly File[], opts: { scale?: number } = {}): Promise<PreparedScreens> {
+  const scale = opts.scale && opts.scale > 0 ? opts.scale : 1
+  const pngs = new Map<string, File>()
+  const facts = new Map<string, File>()
+  const rejected: PreparedScreens['rejected'] = []
+  for (const f of files) {
+    const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name
+    const named = screenNameOf(rel)
+    if (!named) continue
+    if (named.part === 'facts') facts.set(named.screen, f)
+    else if (named.part === 'early') continue
+    else pngs.set(named.screen, f)
+  }
+  const seen = new Map<string, string>()
+  const keys = new Set<string>()
+  const screens: PreparedScreen[] = []
+  const duplicates: PreparedScreens['duplicates'] = []
+  for (const [screen, file] of [...pngs.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (file.size > SCREEN_MAX_BYTES) {
+      rejected.push({ name: screen, why: `${(file.size / 1024 / 1024).toFixed(1)} MB; a screen may be at most 5 MB` })
+      continue
+    }
+    const buf = await file.arrayBuffer()
+    const size = pngSize(new Uint8Array(buf, 0, Math.min(32, buf.byteLength)))
+    if (!size) {
+      rejected.push({ name: screen, why: 'not a PNG' })
+      continue
+    }
+    const hash = await sha256(buf)
+    const same = seen.get(hash)
+    if (same) {
+      duplicates.push({ name: screen, sameAs: same })
+      continue
+    }
+    seen.set(hash, screen)
+    let given: Partial<ScreenFacts> | null = null
+    const ff = facts.get(screen)
+    if (ff) {
+      try {
+        given = JSON.parse(await ff.text()) as Partial<ScreenFacts>
+      } catch {
+        given = null
+      }
+    }
+    const f = screenFacts(screen, given, size, scale)
+    let key = f.key
+    for (let n = 2; keys.has(key); n++) key = `${f.key}#${n}`
+    keys.add(key)
+    screens.push({ key, file, facts: { ...f, key } })
+  }
+  return { screens, duplicates, rejected }
+}
+
+/** The map's section of a screen key: its first path segment ("/practice?tab=path" → "practice"). */
+export function screenSection(key: string): string {
+  const path = key.split(/[?#]/)[0] ?? ''
+  const first = path.split('/').filter(Boolean)[0]
+  return first ?? 'home'
+}
+
+/** "practice" → "Practice", "home" → "Home". */
+export function sectionLabel(section: string): string {
+  if (section === PAGES_SECTION) return 'Pages'
+  const s = section.replace(/[-_]+/g, ' ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** The group single-screen sections share, so the map stays a grid, not a column. */
+export const PAGES_SECTION = 'pages'
+
+/**
+ * Screens grouped by section for the map. A section with two or more screens
+ * (Practice: path, library, tone training…) keeps its own row; sections of one
+ * screen share one "Pages" row, Home first. A glot walk had 37 routes in 35
+ * sections and the map became one endless column (live test 2026-11-30).
+ */
+export function groupScreens<T extends { key: string }>(items: readonly T[]): Array<{ section: string; items: T[] }> {
+  const groups = new Map<string, T[]>()
+  for (const it of items) {
+    const s = screenSection(it.key)
+    groups.set(s, [...(groups.get(s) ?? []), it])
+  }
+  const multi = [...groups.entries()].filter(([, list]) => list.length > 1).map(([section, list]) => ({ section, items: list }))
+  const singles = [...groups.entries()].filter(([, list]) => list.length === 1).map(([section, list]) => ({ section, item: list[0]! }))
+  singles.sort((x, y) => (x.section === 'home' ? -1 : y.section === 'home' ? 1 : 0))
+  const out = singles.length ? [{ section: PAGES_SECTION, items: singles.map((x) => x.item) }, ...multi] : multi
+  return out
+}
+
+/** A file name a screen key can have inside a zip: "/practice?tab=path" → "practice-tab-path". */
+export function zipName(key: string, ext = 'png'): string {
+  const base = key.replace(/^\/+/, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'home'
+  return `${base.slice(0, 100)}.${ext}`
+}
+
+// ── A stored zip (no compression: PNGs are already compressed) ─────────────
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256)
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    t[n] = c >>> 0
+  }
+  return t
+})()
+
+export function crc32(data: Uint8Array): number {
+  let c = 0xffffffff
+  for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]!) & 0xff]! ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+
+/** Pure: a zip file (method 0, stored) holding the given files. */
+export function zipStore(files: ReadonlyArray<{ name: string; data: Uint8Array }>): Uint8Array {
+  const enc = new TextEncoder()
+  const chunks: Uint8Array[] = []
+  const central: Uint8Array[] = []
+  let offset = 0
+  for (const f of files) {
+    const name = enc.encode(f.name)
+    const crc = crc32(f.data)
+    const local = new Uint8Array(30 + name.length)
+    const lv = new DataView(local.buffer)
+    lv.setUint32(0, 0x04034b50, true)
+    lv.setUint16(4, 20, true)
+    lv.setUint16(6, 0x0800, true) // UTF-8 names
+    lv.setUint16(8, 0, true)
+    lv.setUint32(14, crc, true)
+    lv.setUint32(18, f.data.length, true)
+    lv.setUint32(22, f.data.length, true)
+    lv.setUint16(26, name.length, true)
+    local.set(name, 30)
+    const cen = new Uint8Array(46 + name.length)
+    const cv = new DataView(cen.buffer)
+    cv.setUint32(0, 0x02014b50, true)
+    cv.setUint16(4, 20, true)
+    cv.setUint16(6, 20, true)
+    cv.setUint16(8, 0x0800, true)
+    cv.setUint32(16, crc, true)
+    cv.setUint32(20, f.data.length, true)
+    cv.setUint32(24, f.data.length, true)
+    cv.setUint16(28, name.length, true)
+    cv.setUint32(42, offset, true)
+    cen.set(name, 46)
+    chunks.push(local, f.data)
+    central.push(cen)
+    offset += local.length + f.data.length
+  }
+  const cenSize = central.reduce((n, c) => n + c.length, 0)
+  const end = new Uint8Array(22)
+  const ev = new DataView(end.buffer)
+  ev.setUint32(0, 0x06054b50, true)
+  ev.setUint16(8, files.length, true)
+  ev.setUint16(10, files.length, true)
+  ev.setUint32(12, cenSize, true)
+  ev.setUint32(16, offset, true)
+  const all = [...chunks, ...central, end]
+  const out = new Uint8Array(all.reduce((n, c) => n + c.length, 0))
+  let at = 0
+  for (const c of all) {
+    out.set(c, at)
+    at += c.length
+  }
+  return out
+}
+
+/** Fetch every screen and save one zip ("glot-it-screens-2026-11-30.zip"). */
+export async function downloadScreensZip(
+  shots: ReadonlyArray<{ key: string; url: string }>,
+  fileName: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ saved: number; failed: number }> {
+  const files: Array<{ name: string; data: Uint8Array }> = []
+  let failed = 0
+  const names = new Set<string>()
+  for (const [i, s] of shots.entries()) {
+    try {
+      const res = await fetch(s.url)
+      if (!res.ok) throw new Error(String(res.status))
+      let name = zipName(s.key)
+      for (let n = 2; names.has(name); n++) name = zipName(`${s.key}-${n}`)
+      names.add(name)
+      files.push({ name, data: new Uint8Array(await res.arrayBuffer()) })
+    } catch {
+      failed++
+    }
+    onProgress?.(i + 1, shots.length)
+  }
+  const blob = new Blob([zipStore(files) as BlobPart], { type: 'application/zip' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = fileName
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
+  return { saved: files.length, failed }
+}
+
+// ── Upload: the ADR 0073 routes, with the console session ──────────────────
+
+export type UploadStep = 'sending' | 'uploading' | 'reviewing' | 'grouping' | 'done'
+
+export interface UploadProgress {
+  step: UploadStep
+  done: number
+  total: number
+}
+
+/**
+ * Put screens into a new run and have Claude review them: one run per
+ * upload, a capped budget, each screen scored, the causes grouped, the run
+ * closed. Returns the run id the page then opens.
+ */
+export async function uploadScreens(
+  projectId: string,
+  screens: readonly PreparedScreen[],
+  opts: { platform: string; device?: string; app?: string; maxCostUsd?: number },
+  onProgress: (p: UploadProgress) => void,
+): Promise<{ runId: string; reviewed: number; errors: string[] }> {
+  const total = screens.length
+  onProgress({ step: 'sending', done: 0, total })
+  const startedAt = new Date().toISOString()
+  const created = await apiFetchMutate<{ runId: string; uploads: Array<{ page: string; name: string; signedUrl: string }> }>('/v1/ux/captures', {
+    method: 'POST',
+    body: JSON.stringify({
+      projectId,
+      platform: opts.platform,
+      ...(opts.device ? { device: opts.device } : {}),
+      source: 'other',
+      ...(opts.app ? { app: opts.app } : {}),
+      ...(opts.maxCostUsd ? { maxCostUsd: opts.maxCostUsd } : {}),
+      pages: screens.map((s) => ({ facts: s.facts, shots: ['settled'] })),
+    }),
+  })
+  if (!created.ok || !created.data?.runId) throw new Error(created.error?.message ?? 'The screens were not accepted.')
+  const { runId, uploads } = created.data
+  const byKey = new Map(screens.map((s) => [s.key, s]))
+  const shotNames = new Map<string, string[]>()
+  let up = 0
+  for (const u of uploads ?? []) {
+    const s = byKey.get(u.page)
+    if (!s) continue
+    const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: s.file })
+    if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
+    shotNames.set(u.page, [u.name])
+    onProgress({ step: 'uploading', done: ++up, total })
+  }
+  const errors: string[] = []
+  const scores = new Map<string, unknown>()
+  let reviewed = 0
+  const labels = screens.map((s) => s.facts.label)
+  let next = 0
+  const worker = async () => {
+    while (next < screens.length) {
+      const s = screens[next++]!
+      const ask = () =>
+        apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
+          method: 'POST',
+          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.key) ?? [], app: opts.app ?? 'this app', other_pages: labels.filter((l) => l !== s.facts.label) }),
+        })
+      let r = await ask()
+      if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()
+      if (r.ok && r.data?.score) scores.set(s.key, r.data.score)
+      else errors.push(`${s.facts.label}: ${r.error?.message ?? 'not reviewed'}`)
+      onProgress({ step: 'reviewing', done: ++reviewed, total })
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+  onProgress({ step: 'grouping', done: total, total })
+  const grouped = await apiFetchMutate<{ causes?: unknown[] }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/group`, { method: 'POST', body: '{}' })
+  const causes = grouped.ok ? (grouped.data?.causes ?? []) : []
+  if (!grouped.ok) errors.push(`grouping: ${grouped.error?.message ?? 'failed'}`)
+  const first = screens[0]!.facts.viewport
+  const closed = await apiFetchMutate(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      status: 'done',
+      viewport: `${first.width}x${first.height}`,
+      scored_by: 'server',
+      started_at: startedAt,
+      finished_at: new Date().toISOString(),
+      error: null,
+      pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.key) ?? null, shots: shotNames.get(s.key) ?? [], ...(scores.has(s.key) ? {} : { error: 'Not reviewed.' }) })),
+      causes,
+    }),
+  })
+  if (!closed.ok) errors.push(`closing: ${closed.error?.message ?? 'failed'}`)
+  onProgress({ step: 'done', done: total, total })
+  return { runId, reviewed: scores.size, errors }
+}
