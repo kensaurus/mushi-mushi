@@ -495,7 +495,7 @@ function PeopleTab() {
       {people.data && (
         <Section title={peopleListTitle(rows.length, Boolean(people.data.next_before))} freshness={{ at: people.lastFetchedAt, isValidating: people.isValidating }}>
           {rows.length === 0 ? (
-            <p className="text-xs text-fg-faint">No people in this window.</p>
+            <p className="text-xs text-fg-faint">Nobody seen yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
