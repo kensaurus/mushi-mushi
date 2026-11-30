@@ -132,7 +132,10 @@ export function proposedFixText(a: ProposedFixSource | null | undefined): Propos
   return { sentences, more }
 }
 
-/** The short form: what a row shows before "Show more". */
+/**
+ * The short form: what a row shows before "Show more".
+ * @internal Exported for unit tests only (ProposedFix reads proposedFixText).
+ */
 export function proposedFixSentences(a: ProposedFixSource | null | undefined): string[] {
   return proposedFixText(a).sentences
 }

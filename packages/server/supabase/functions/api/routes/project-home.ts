@@ -300,11 +300,11 @@ export async function readProjectHome(
       db.from('deploy_observations').select('observed_at, observed_version, ok').eq('project_id', id).order('observed_at', { ascending: false }).limit(1).maybeSingle(),
     ),
   )
-  // The newest report that carried the app's version (latestSeenVersion): a deploy check can be months old.
+  // The newest reports that carried the app's version (latestSeenVersion takes the highest): a deploy check can be months old.
   const versionReportP = settle(
-    one<{ created_at: string; app_version: string | null; sentry_release: string | null }>(
-      'latest versioned report',
-      db.from('reports').select('created_at, app_version, sentry_release').eq('project_id', id).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    rows<{ created_at: string; app_version: string | null; sentry_release: string | null }>(
+      'versioned reports',
+      db.from('reports').select('created_at, app_version, sentry_release').eq('project_id', id).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
     ),
   )
   const thumbP = settle(
@@ -631,7 +631,7 @@ export async function readProjectHome(
   }
   const lastDeploy = deploy.ok && deploy.value ? { at: deploy.value.observed_at, version: deploy.value.observed_version, ok: deploy.value.ok } : null
   // One answer for the app card and the Release line: the newest version seen, by a deploy check or a report.
-  const lastSeen = latestSeenVersion(lastDeploy, versionReport.ok ? versionReport.value : null)
+  const lastSeen = latestSeenVersion(lastDeploy, versionReport.ok ? versionReport.value : [])
   const app = okSection({
     name: project.name,
     slug: project.slug,
