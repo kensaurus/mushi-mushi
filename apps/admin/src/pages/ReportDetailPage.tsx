@@ -53,7 +53,7 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { FixProgressStream } from '../components/FixProgressStream'
 import { useReportComments } from '../lib/reportComments'
 import { trackSelf } from '../lib/track'
-import { isSampleReport, recordDiagnosisViewed } from '../lib/diagnosisViewed'
+import { isNewProjectSample, isSampleReport, recordDiagnosisViewed } from '../lib/diagnosisViewed'
 import { hasDiagnosis } from '../lib/firstDiagnosis'
 import { isReportClassified } from '../lib/reportDiagnosis'
 import {
@@ -634,10 +634,11 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       />
 
       {isSampleReport(report.custom_metadata) && (
-        <Callout tone="neutral" label="Test report" className="mb-3">
+        <Callout tone="neutral" label={isNewProjectSample(report.custom_metadata) ? 'Sample' : 'Test report'} className="mb-3">
           <p className="text-xs text-fg-secondary">
-            This sample came from "Send a test report", not from a user of your app. It shows what a
-            diagnosis looks like; dismiss it when you're done.
+            {isNewProjectSample(report.custom_metadata)
+              ? "Every new project starts with this sample bug. It is not from a user of your app. It shows what a diagnosis looks like; dismiss it when you're done."
+              : `This sample came from "Send a test report", not from a user of your app. It shows what a diagnosis looks like; dismiss it when you're done.`}
           </p>
         </Callout>
       )}

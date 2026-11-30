@@ -16,7 +16,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG, RESOURCE_CATALOG } from '../catalog.js'
-import { DEPRECATED_TOOL_ALIASES, DEFAULT_FEATURE_GROUPS, TOOL_FEATURE_MAP, parseFeaturesParam } from '../feature-groups.js'
+import { DEPRECATED_TOOL_ALIASES, DEFAULT_FEATURE_GROUPS, ENABLEABLE_TOOLSETS, TOOL_FEATURE_MAP, parseFeaturesParam } from '../feature-groups.js'
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const API_KEY = 'mushi_test_key_0123456789' // gitleaks:allow
@@ -303,8 +303,9 @@ describe('tool → REST contract', () => {
     expect(content[0].text).toMatch(/^<mushi-data role="get_repo_digest">/)
   })
 
-  it('get_repo_digest is on the default feature set (no features=all needed)', () => {
-    expect(DEFAULT_FEATURE_GROUPS).toContain(TOOL_FEATURE_MAP.get_repo_digest)
+  it('get_repo_digest is one enable_toolset away from the core default (no features=all needed)', () => {
+    expect(ENABLEABLE_TOOLSETS).toContain(TOOL_FEATURE_MAP.get_repo_digest)
+    expect(TOOL_FEATURE_MAP.get_repo_digest).not.toBe('codebase')
   })
 
   it('clamps limit at 100 even if caller asks for more', async () => {
@@ -845,8 +846,13 @@ describe('diagnose_setup connection probes (mode=full)', () => {
 })
 
 describe('DEFAULT_FEATURE_GROUPS and parseFeaturesParam', () => {
-  it('DEFAULT_FEATURE_GROUPS is the lean set (5 groups)', () => {
-    expect(DEFAULT_FEATURE_GROUPS).toEqual(['triage', 'fixes', 'inventory', 'setup', 'docs'])
+  it('DEFAULT_FEATURE_GROUPS is the core preset (ADR 0075 §8)', () => {
+    expect(DEFAULT_FEATURE_GROUPS).toEqual(['core'])
+  })
+
+  it('the old default groups still parse, so existing MUSHI_FEATURES values keep working', () => {
+    expect(parseFeaturesParam('triage,fixes,inventory,setup,docs')).toEqual(['triage', 'fixes', 'inventory', 'setup', 'docs'])
+    expect(parseFeaturesParam('vibe')).toEqual(['vibe'])
   })
 
   it('parseFeaturesParam(undefined) returns "all" (backward compat)', () => {

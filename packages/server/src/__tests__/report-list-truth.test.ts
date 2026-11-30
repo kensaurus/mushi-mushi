@@ -198,7 +198,7 @@ describe('critical counts only count open work (#77)', () => {
   })
 
   it('the inbox critical tile counts open criticals; the Plan flag links to exactly what it counts', () => {
-    const inbox = routeBody(DASHBOARD, "app.get('/v1/admin/inbox/stats'", 9000)
+    const inbox = routeBody(DASHBOARD, "app.get('/v1/admin/inbox/stats'", 10000)
     // The tile (link status=open&severity=critical&days=14): open work only.
     const tile = inbox.slice(inbox.indexOf("'critical reports 14d'"), inbox.indexOf("'critical reports 14d'") + 400)
     expect(tile).toContain(".in('status', [...OPEN_REPORT_STATUSES])")
