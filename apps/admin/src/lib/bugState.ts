@@ -9,7 +9,7 @@
 
 import { CHIP_TONE } from './chipTone'
 
-export type BugStateName =
+type BugStateName =
   | 'new'
   | 'diagnosed'
   | 'needs_you'
@@ -20,9 +20,9 @@ export type BugStateName =
   | 'live'
   | 'closed'
 
-export type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'none'
+type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'none'
 
-export interface BugAction {
+interface BugAction {
   kind: BugActionKind
   label: string
   url?: string | null

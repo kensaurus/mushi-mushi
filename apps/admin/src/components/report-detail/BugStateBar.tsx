@@ -10,20 +10,30 @@
  *
  * The server says what the action is; this bar only adapts it to what the
  * page knows right now:
- *   - `fix` / `retry` go through the page's dispatch gate (`onDispatch`,
- *     useConfirmedDispatch: confirm, preflight, repo choice). Before GitHub is
- *     connected, `fix` copies the prompt instead, the page's main path then;
+ *   - `fix` copies the fix prompt (ADR 0069: the prompt is the main path;
+ *     ADR 0075 §5: diagnose only by default). Sending it to an agent stays
+ *     the triage bar's secondary Dispatch. With no stack trace or file to
+ *     change, the bar points at the evidence instead, as the triage bar does;
+ *   - `retry` goes through the page's dispatch gate (`onDispatch`,
+ *     useConfirmedDispatch: confirm, preflight, repo choice, open-PR check);
  *   - while this page's own dispatch is running, the bar says Drafting;
- *   - in-page targets (`triage`, `retry_diagnosis`) scroll to their section.
+ *   - in-page targets scroll to their section, or to the evidence when that
+ *     section is not on the page.
  */
 
 import { Btn } from '../ui'
+import { IconCopy } from '../icons'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
+import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 
 interface Props {
   bugState: BugState
   /** The page's gated dispatch (useConfirmedDispatch.request). */
   onDispatch: () => void
+  /** Copy the fix prompt (useCopyFixPrompt). */
+  onCopyPrompt: () => void
+  /** The prompt was just copied. */
+  copied?: boolean
   /** A dispatch from this page is queueing or running. */
   dispatchBusy: boolean
   /** Why Dispatch cannot run right now (the gate's reason), if it cannot. */
@@ -32,21 +42,30 @@ interface Props {
   githubConnected: boolean
   /** The page shows the open PR's review bar (#report-fix-actions: checks, Merge). */
   hasFixActions?: boolean
+  /** The report has a stack trace, file or failed request an agent can act on. */
+  hasCodeLocation?: boolean
 }
 
-/** Scroll to a section of the page; a closed <details> opens first. */
+const EVIDENCE_ID = 'report-why-fold'
+
+/** Scroll to a section of the page (a closed <details> opens first); the evidence when it is missing. */
 function jumpTo(id: string) {
-  const el = typeof document !== 'undefined' ? document.getElementById(id) : null
+  if (typeof document === 'undefined') return
+  const el = document.getElementById(id) ?? document.getElementById(EVIDENCE_ID)
   if (!el) return
   if (el instanceof HTMLDetailsElement) el.open = true
   el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-export function BugStateBar({ bugState, onDispatch, dispatchBusy, dispatchBlockedReason, githubConnected, hasFixActions = false }: Props) {
+const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`
+
+export function BugStateBar(props: Props) {
+  const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
+  const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
   const label = live ? 'Drafting' : bugState.label
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
-  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : bugState.line
+  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? NO_CODE_LINE : bugState.line
 
   return (
     <section
@@ -64,39 +83,46 @@ export function BugStateBar({ bugState, onDispatch, dispatchBusy, dispatchBlocke
       <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty" data-testid="bug-state-line">
         {line}
       </p>
-      {live ? null : (
-        <MainAction
-          bugState={bugState}
-          onDispatch={onDispatch}
-          dispatchBlockedReason={dispatchBlockedReason}
-          githubConnected={githubConnected}
-          hasFixActions={hasFixActions}
-        />
-      )}
+      {live ? null : <MainAction {...props} noCode={noCode} />}
     </section>
   )
 }
 
-function MainAction({ bugState, onDispatch, dispatchBlockedReason, githubConnected, hasFixActions }: Omit<Props, 'dispatchBusy'>) {
+function MainAction({
+  bugState,
+  onDispatch,
+  onCopyPrompt,
+  copied = false,
+  dispatchBlockedReason,
+  githubConnected,
+  hasFixActions = false,
+  noCode,
+}: Props & { noCode: boolean }) {
   const { action } = bugState
   const common = { size: 'sm' as const, className: 'shrink-0', 'data-testid': 'bug-state-action' }
   switch (action.kind) {
     case 'fix':
-      if (!githubConnected) {
+      if (noCode) {
         return (
-          <Btn {...common} intent="fix" onClick={() => jumpTo('fix-prompt')}>
-            Copy the fix prompt
+          <Btn {...common} intent="triage" onClick={() => jumpTo(EVIDENCE_ID)}>
+            Check the evidence
           </Btn>
         )
       }
       return (
-        <Btn {...common} intent="fix" onClick={onDispatch} disabled={Boolean(dispatchBlockedReason)} title={dispatchBlockedReason ?? undefined}>
-          {action.label}
+        <Btn {...common} variant="primary" leadingIcon={<IconCopy />} onClick={onCopyPrompt}>
+          {copied ? 'Copied' : action.label}
         </Btn>
       )
     case 'retry':
       return (
-        <Btn {...common} intent="fix" onClick={onDispatch} disabled={!githubConnected || Boolean(dispatchBlockedReason)} title={dispatchBlockedReason ?? undefined}>
+        <Btn
+          {...common}
+          intent="fix"
+          onClick={onDispatch}
+          disabled={!githubConnected || Boolean(dispatchBlockedReason)}
+          title={dispatchBlockedReason ?? (githubConnected ? undefined : 'Connect GitHub so Mushi Mushi can open a pull request.')}
+        >
           {action.label}
         </Btn>
       )
@@ -122,7 +148,7 @@ function MainAction({ bugState, onDispatch, dispatchBlockedReason, githubConnect
       )
     case 'triage':
       return (
-        <Btn {...common} intent="triage" onClick={() => jumpTo(bugState.state === 'diagnosed' ? 'report-why-fold' : 'report-next-step')}>
+        <Btn {...common} intent="triage" onClick={() => jumpTo(bugState.state === 'diagnosed' ? EVIDENCE_ID : 'report-next-step')}>
           {action.label}
         </Btn>
       )

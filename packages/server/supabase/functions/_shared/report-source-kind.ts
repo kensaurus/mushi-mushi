@@ -14,7 +14,7 @@
  */
 
 export const REPORT_SOURCE_KINDS = ['user', 'sentry', 'alarm', 'task', 'test', 'check'] as const
-export type ReportSourceKind = (typeof REPORT_SOURCE_KINDS)[number]
+type ReportSourceKind = (typeof REPORT_SOURCE_KINDS)[number]
 
 /** `reports.source` values for each kind except `user` and `test`. */
 export const SOURCE_VALUES_BY_KIND: Readonly<Record<'sentry' | 'alarm' | 'task' | 'check', readonly string[]>> = {

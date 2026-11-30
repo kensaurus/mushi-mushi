@@ -76,7 +76,8 @@ describe('every state', () => {
 
   it("Diagnosed: a person's report leads with Fix", () => {
     const s = stateOf(PERSON)
-    expect(s).toMatchObject({ state: 'diagnosed', label: 'Diagnosed', action: { kind: 'fix', label: 'Draft a fix' }, fix_offered: true })
+    // ADR 0069 / 0075 §5: the prompt is the main path; dispatch stays secondary.
+    expect(s).toMatchObject({ state: 'diagnosed', label: 'Diagnosed', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true })
   })
 
   it('Diagnosed: a machine guess leads with the evidence, not Fix, and stays out of Needs you', () => {
@@ -151,7 +152,7 @@ describe('every state', () => {
 
   it('Needs you: a PR closed without merging', () => {
     const s = stateOf(PERSON, [attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/9', pr_number: 9, pr_state: 'closed' })])
-    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'fix', label: 'Draft a new fix' } })
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'fix', label: 'Copy the fix prompt' } })
     expect(s.line).toMatch(/^PR #9 was closed without merging/)
   })
 

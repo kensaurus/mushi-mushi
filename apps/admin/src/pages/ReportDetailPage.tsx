@@ -19,7 +19,7 @@
  */
 import { roundLongDecimals } from '../lib/format'
 import { reportSourceKind } from '../lib/reportSourceKind'
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { buildDiagnosisGraph } from '../lib/reportDiagnosisGraph'
 import { useNow } from '../lib/useNow'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -69,6 +69,7 @@ import {
 } from '../components/icons'
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
+import { useCopyFixPrompt } from '../components/report-detail/useCopyFixPrompt'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
@@ -542,6 +543,19 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const offerFix = useMemo(() => report.bug_state?.fix_offered ?? offersFix(reportPageFixOffer(report)), [report])
   // One status per bug (ADR 0075 §4): the bar at the top owns the state and the one main button.
   const bugState = report.bug_state ?? null
+  const promptCopy = useCopyFixPrompt(report)
+
+  // When this page's own dispatch ends, read the report again: the bar, the
+  // open-PR gate and the attempts all come from that read. Without it the bar
+  // fell back to "Diagnosed" beside a new PR, and the gate let a second
+  // dispatch through (ADR 0075 §6: one PR per bug).
+  const lastDispatchStatus = useRef(dispatchState.status)
+  useEffect(() => {
+    const was = lastDispatchStatus.current
+    lastDispatchStatus.current = dispatchState.status
+    const busy = (s: string) => s === 'queueing' || s === 'queued' || s === 'running'
+    if (busy(was) && !busy(dispatchState.status)) onReload()
+  }, [dispatchState.status, onReload])
 
   // Autofix opens a PR, so its Dispatch shows once GitHub is connected (ADR 0069). Hidden only
   // when the preflight says so: a slow or failed preflight never hides it for good.
@@ -631,6 +645,9 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         <BugStateBar
           bugState={bugState}
           onDispatch={requestDispatch}
+          onCopyPrompt={() => void promptCopy.copy('fix')}
+          copied={promptCopy.copied === 'fix'}
+          hasCodeLocation={hasCodeLocation}
           dispatchBusy={isDispatchBusy}
           dispatchBlockedReason={dispatchBlockState.blocked ? dispatchBlockState.reason : null}
           githubConnected={githubConnected}
@@ -700,7 +717,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the
           detailed classification + evidence sections stay below. */}
-      <DiagnosisFixHero report={report} showInternals={showInternals} />
+      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} />
 
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
       {agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (

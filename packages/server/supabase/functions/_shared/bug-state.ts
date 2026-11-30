@@ -34,7 +34,7 @@ import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 
-export type BugStateName =
+type BugStateName =
   | 'new'
   | 'diagnosed'
   | 'needs_you'
@@ -45,7 +45,7 @@ export type BugStateName =
   | 'live'
   | 'closed'
 
-export const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
+const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
   new: 'New',
   diagnosed: 'Diagnosed',
   needs_you: 'Needs you',
@@ -60,7 +60,8 @@ export const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
 /**
  * What the one main button does. The console maps each kind to its own
  * control (the page's dispatch gate for `fix` / `retry`, a link for the rest).
- *   fix             — send the bug to a coding agent (or copy the prompt)
+ *   fix             — copy the fix prompt into an editor (ADR 0069; sending
+ *                     it to an agent stays a secondary control, ADR 0075 §5)
  *   retry           — send it again after a failed attempt
  *   review_pr       — open the fix PR (`url`)
  *   triage          — read the evidence and decide
@@ -68,9 +69,9 @@ export const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
  *   connect_key     — replace a refused key (`provider`)
  *   none            — nothing to do
  */
-export type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'none'
+type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'none'
 
-export interface BugAction {
+interface BugAction {
   kind: BugActionKind
   /** Button text; empty for `none`. */
   label: string
@@ -80,7 +81,7 @@ export interface BugAction {
   provider?: CredentialProvider
 }
 
-export interface BugState {
+interface BugState {
   state: BugStateName
   /** "Needs you", "Fix failed", … */
   label: string
@@ -97,7 +98,7 @@ export interface BugState {
  * At or above this, a report no person sent may still lead with Fix. The Bugs
  * list's "Low confidence" chip shows below the same number.
  */
-export const FIX_OFFER_MIN_CONFIDENCE = 0.8
+const FIX_OFFER_MIN_CONFIDENCE = 0.8
 
 /** SDK triggers that file a report on their own, with nobody writing it. */
 const AUTO_CAPTURE_TRIGGERS: ReadonlySet<string> = new Set([
@@ -112,7 +113,7 @@ function isAutoCapture(trigger: string | null | undefined): boolean {
   return AUTO_CAPTURE_TRIGGERS.has(trigger) || trigger.startsWith('node-')
 }
 
-export interface FixOfferInput {
+interface FixOfferInput {
   source?: string | null
   /** custom_metadata.source ('admin_test_report' marks a test sample). */
   metadata_source?: string | null
@@ -124,6 +125,7 @@ export interface FixOfferInput {
  * A person wrote this report. A prompt such as a rage-click or shake opens the
  * widget, and the person still sends it, so it counts; an error the SDK
  * captured by itself does not.
+ * @internal Exported for unit tests only.
  */
 export function reportFromPerson(r: FixOfferInput): boolean {
   const kind = reportSourceKindOf(r)
@@ -131,7 +133,10 @@ export function reportFromPerson(r: FixOfferInput): boolean {
   return !isAutoCapture(r.proactive_trigger)
 }
 
-/** True when the report may lead with Fix; false means "look at it first". */
+/**
+ * True when the report may lead with Fix; false means "look at it first".
+ * @internal Exported for unit tests only.
+ */
 export function offersFix(r: FixOfferInput): boolean {
   if (reportFromPerson(r)) return true
   const c = r.confidence
@@ -142,7 +147,10 @@ function pct(confidence: number | null | undefined): number | null {
   return typeof confidence === 'number' && !Number.isNaN(confidence) ? Math.round(confidence * 100) : null
 }
 
-/** The sentence a machine guess shows instead of a Fix button. */
+/**
+ * The sentence a machine guess shows instead of a Fix button.
+ * @internal Exported for unit tests only.
+ */
 export function machineGuessReason(confidence: number | null | undefined): string {
   const p = pct(confidence)
   return p == null
@@ -152,6 +160,7 @@ export function machineGuessReason(confidence: number | null | undefined): strin
 
 // ── Report input: one adapter for the list row and the detail row ────────────
 
+/** @internal Exported for unit tests only. */
 export interface BugStateReport extends FixOfferInput {
   status?: string | null
   processing_error?: string | null
@@ -165,6 +174,7 @@ const CLASSIFIED_STATUSES: ReadonlySet<string> = new Set(['classified', 'triaged
 /**
  * Report columns the list selects for `bugStateReportInput`. The detail route
  * selects `*`, which carries the full jsonb instead of these aliases.
+ * @internal Exported for unit tests only.
  */
 export const BUG_STATE_LIST_COLUMNS = [
   'status',
@@ -233,6 +243,7 @@ const PROVIDER_NAME: Readonly<Record<CredentialProvider, string>> = {
 const CI_HARD_FAIL: ReadonlySet<string> = new Set(['failure', 'timed_out', 'cancelled', 'action_required'])
 
 const NONE: BugAction = { kind: 'none', label: '' }
+const COPY_PROMPT: BugAction = { kind: 'fix', label: 'Copy the fix prompt' }
 
 function ts(a: TruthAttempt): number {
   const t = Date.parse(a.created_at ?? a.started_at ?? '')
@@ -265,7 +276,7 @@ function verdictLine(category: string): string {
   }
 }
 
-export interface DeriveBugStateInput {
+interface DeriveBugStateInput {
   report: BugStateReport
   /** From deriveReportFixTruth; null when the report has no fix attempt. */
   truth: ReportFixTruth | null | undefined
@@ -335,9 +346,9 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   }
   const line =
     status === 'reopened'
-      ? 'This bug came back after a fix. Draft a new fix, or copy the prompt into your editor.'
-      : 'Mushi Mushi found the likely cause. Draft a fix, or copy the prompt into your editor.'
-  return make('diagnosed', line, { kind: 'fix', label: 'Draft a fix' }, true)
+      ? 'This bug came back after a fix. Copy the fix prompt into your editor, or send it to a coding agent below.'
+      : 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor, or send it to a coding agent below.'
+  return make('diagnosed', line, COPY_PROMPT, true)
 }
 
 function failedState(report: BugStateReport, truth: ReportFixTruth, latest: TruthAttempt, fixOffered: boolean): BugState {
@@ -359,7 +370,7 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
     return make(
       'needs_you',
       `${prName(latest).replace(/^the/, 'The')} was closed without merging. Decide whether to try again.`,
-      fixOffered ? { kind: 'fix', label: 'Draft a new fix' } : { kind: 'triage', label: 'Check the evidence' },
+      fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' },
       fixOffered,
     )
   }

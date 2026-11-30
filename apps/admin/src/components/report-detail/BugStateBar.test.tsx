@@ -36,14 +36,17 @@ const FAILED: BugState = {
   fix_offered: true,
 }
 
+const onCopyPrompt = vi.fn()
+
 function render(bugState: BugState, extra: Partial<Parameters<typeof BugStateBar>[0]> = {}) {
   const onDispatch = vi.fn()
+  onCopyPrompt.mockReset()
   act(() => {
     root.render(
       createElement(
         MemoryRouter,
         null,
-        createElement(BugStateBar, { bugState, onDispatch, dispatchBusy: false, githubConnected: true, ...extra }),
+        createElement(BugStateBar, { bugState, onDispatch, onCopyPrompt, dispatchBusy: false, githubConnected: true, ...extra }),
       ),
     )
   })
@@ -73,15 +76,41 @@ describe('BugStateBar', () => {
     expect(btn.title).toBe('A fix PR is still open.')
   })
 
-  it('Draft a fix copies the prompt before GitHub is connected', () => {
-    const onDispatch = render(
-      { state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'fix', label: 'Draft a fix' }, fix_offered: true },
-      { githubConnected: false },
-    )
+  const DIAGNOSED: BugState = {
+    state: 'diagnosed',
+    label: 'Diagnosed',
+    line: 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor, or send it to a coding agent below.',
+    action: { kind: 'fix', label: 'Copy the fix prompt' },
+    fix_offered: true,
+  }
+
+  it('Diagnosed copies the fix prompt; dispatch is never the main button (ADR 0069, 0075 §5)', () => {
+    const onDispatch = render(DIAGNOSED)
     const btn = q('bug-state-action') as HTMLButtonElement
     expect(btn.textContent).toBe('Copy the fix prompt')
     act(() => btn.click())
+    expect(onCopyPrompt).toHaveBeenCalledTimes(1)
     expect(onDispatch).not.toHaveBeenCalled()
+  })
+
+  it('with no stack trace or file, Diagnosed points at the evidence instead of the prompt', () => {
+    render(DIAGNOSED, { hasCodeLocation: false })
+    expect(q('bug-state-action')?.textContent).toBe('Check the evidence')
+    expect(q('bug-state-line')?.textContent).toMatch(/no stack trace or file/)
+    act(() => (q('bug-state-action') as HTMLButtonElement).click())
+    expect(onCopyPrompt).not.toHaveBeenCalled()
+  })
+
+  it('a jump whose section is missing lands on the evidence fold', () => {
+    const fold = document.createElement('details')
+    fold.id = 'report-why-fold'
+    fold.scrollIntoView = vi.fn()
+    document.body.appendChild(fold)
+    render({ state: 'needs_you', label: 'Needs you', line: 'x', action: { kind: 'triage', label: 'Read the notes' }, fix_offered: true })
+    act(() => (q('bug-state-action') as HTMLButtonElement).click())
+    expect(fold.open).toBe(true)
+    expect(fold.scrollIntoView).toHaveBeenCalled()
+    fold.remove()
   })
 
   it('Ready to review links to the PR, or jumps to the review bar when the page has one', () => {
