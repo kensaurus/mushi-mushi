@@ -23,7 +23,7 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, 
 import { join } from 'node:path'
 import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, type NativeNode } from './native-facts.js'
 import { fileScorecard, type ScorecardFileOutcome } from './scorecard.js'
-import { scorecardPageKey, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
+import { scorecardPageKey, typicalScore, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 import { consoleBaseUrl, type SyncConfig } from './sync.js'
 
 /** A file's size and first 32 bytes, read through one descriptor so both describe the same file. */
@@ -149,6 +149,8 @@ export interface UploadResult {
   reservedUsd: number | null
   scored: number
   mean: number | null
+  /** The median page score, a whole number (what the CLI prints). */
+  typical: number | null
   causes: UxCause[]
   errors: string[]
   filed?: ScorecardFileOutcome
@@ -208,7 +210,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   }
   progress(`uploaded ${uploaded} screenshot(s) to run ${runId}`)
   const consoleUrl = `${consoleBaseUrl()}/ux-runs?view=scorecard&run=${runId}`
-  const result: UploadResult = { runId, pages: screens.length, uploaded, reservedUsd: d.reservedUsd ?? null, scored: 0, mean: null, causes: [], errors: [], consoleUrl }
+  const result: UploadResult = { runId, pages: screens.length, uploaded, reservedUsd: d.reservedUsd ?? null, scored: 0, mean: null, typical: null, causes: [], errors: [], consoleUrl }
   if (!opts.score) return result
 
   // Score on the server: one model call a screen, on the run's reservation.
@@ -236,6 +238,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   })
   result.scored = scores.size
   result.mean = scores.size ? Math.round(([...scores.values()].reduce((n, x) => n + x.overall, 0) / scores.size) * 10) / 10 : null
+  result.typical = typicalScore([...scores.values()].map((x) => x.overall))
   const grouped = await api(cfg, `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/group`, { method: 'POST', body: '{}' }, doFetch)
   if (grouped.ok) result.causes = ((grouped.body as { data?: { causes?: UxCause[] } } | null)?.data?.causes ?? []) as UxCause[]
   else result.errors.push(`grouping: ${apiError(grouped)}`)

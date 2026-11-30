@@ -58,7 +58,7 @@ import {
   uploadAllShots,
   type ScoreVia,
 } from './scorecard.js'
-import { topCauses } from './scorecard-rubric.js'
+import { topCauses, typicalScore } from './scorecard-rubric.js'
 import { UPLOAD_PLATFORMS, UPLOAD_SOURCES, uploadCaptures, type UploadPlatform, type UploadSource } from './upload.js'
 import { cachedProfile, parseChannel } from './profile.js'
 import { agentAccount, studioOptions } from './launcher.js'
@@ -506,9 +506,9 @@ program
         onProgress: (msg) => process.stderr.write(`  ${msg}\n`),
       })
       const scored = result.pages.filter((p) => p.score)
-      const mean = scored.length ? scored.reduce((n, p) => n + (p.score?.overall ?? 0), 0) / scored.length : 0
+      const typical = typicalScore(scored.map((p) => p.score!.overall))
       const cross = result.causes.filter((c) => c.kind !== 'page').length
-      console.log(`\n${scored.length} of ${result.pages.length} page(s) scored, average ${mean.toFixed(1)}/10; ${cross} cross-page cause(s). Scorecard: ${join(result.dir, 'scorecard.md')}`)
+      console.log(`\n${scored.length} of ${result.pages.length} page(s) scored, typical score ${typical ?? '-'}/10; ${cross} cross-page cause(s). Scorecard: ${join(result.dir, 'scorecard.md')}`)
       if (result.groupError) console.warn(`Cross-page pass: ${result.groupError} (the code's grouping stands).`)
       if (!cfg) return
       // The server scorer uploaded each page's shots while it scored; its names go with the final sync, so it never wipes them.
@@ -640,7 +640,7 @@ program
       console.log(
         `\nRun ${r.runId}: ${r.uploaded} screenshot(s) of ${r.pages} screen(s)` +
           (r.reservedUsd != null ? `, up to $${r.reservedUsd.toFixed(2)} of AI budget held for scoring` : '') +
-          (o.score ? `; ${r.scored} scored${r.mean != null ? `, average ${r.mean}/10` : ''}, ${r.causes.length} root cause(s).` : '. Not scored (--no-score).'),
+          (o.score ? `; ${r.scored} scored${r.typical != null ? `, typical score ${r.typical}/10` : ''}, ${r.causes.length} root cause(s).` : '. Not scored (--no-score).'),
       )
       for (const e of r.errors) console.warn(`  ${e}`)
       for (const f of r.filed?.filed ?? []) console.log(`Filed ${f.reportId}: ${f.title}`)

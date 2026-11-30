@@ -45,6 +45,14 @@ export interface UxScorecardRow {
   issues: UxScorecardIssue[]
   history: number[]
   delta: number | null
+  /** High impact with evidence seen on the screen (the server's isSerious); absent on an older server. */
+  serious?: number
+  /** Every other problem on the screen. */
+  other?: number
+  /** The screen this one is the same as (same picture, or same text and controls): shown, not counted. */
+  sameAs?: string | null
+  /** Parts of the score not measured on this screen, left out of its score (speed with no settle time). */
+  notCounted?: UxDimension[]
 }
 
 export interface UxScorecardCause {
@@ -58,6 +66,10 @@ export interface UxScorecardCause {
   pages: Array<{ key: string; label: string; issueTitle: string; evidence: string }>
   confidence: number
   evidenceSeen: boolean
+  /** Distinct screens it covers once duplicates are set aside (server orderCauses). */
+  screens?: number
+  /** High impact with evidence seen. */
+  serious?: boolean
 }
 
 /** Where a run's screens came from (ADR 0073): a browser, or a phone app's own screenshots. */
@@ -83,7 +95,7 @@ interface UxScorecardRun {
   /** Null for a native capture run: it has screens, not a start page. */
   start_url: string | null
   detail: string | null
-  counts: { pages?: number; scored?: number; failed?: number; mean?: number | null; causes?: number; prompt?: string } | null
+  counts: { pages?: number; scored?: number; failed?: number; mean?: number | null; typical?: number | null; duplicates?: number; causes?: number; prompt?: string } | null
   started_at: string
   finished_at: string | null
   error: string | null
@@ -132,6 +144,32 @@ export interface UxScorecardData {
   viewport: string
   /** The rubric version of this run's scores; the trend only compares runs of the same version. */
   rubricVersion?: string | null
+  /** The run's headline, duplicates set aside (server summarizeRun). */
+  summary?: UxScorecardSummary
+  /** This check against the latest earlier one of the same platform, viewport and rubric; null when there is none. */
+  compare?: UxScorecardComparison | null
+  /** Some screens could not be read under today's scoring rule and show their stored score. */
+  oldRule?: boolean
+}
+
+interface UxScorecardSummary {
+  screens: number
+  duplicates: number
+  typical: number | null
+  bands: { needsWork: number; ok: number; good: number }
+  serious: number
+  other: number
+  manyScreens: number
+  contradictions: number
+}
+
+interface UxScorecardComparison {
+  runId: string
+  at: string
+  compared: number
+  better: Array<{ key: string; from: number; to: number }>
+  worse: Array<{ key: string; from: number; to: number }>
+  same: number
 }
 
 /** A score's tone: red when the page misleads or blocks (1–4), amber for a real problem (5–6), green otherwise. */
@@ -157,10 +195,33 @@ export function reportForCause(cause: Pick<UxScorecardCause, 'patternKey'>, repo
   return reports.find((r) => r.pattern_key === cause.patternKey) ?? null
 }
 
-/** The run's average, from its counts or its rows. */
-export function runMean(data: Pick<UxScorecardData, 'run' | 'rows'>): number | null {
-  const m = data.run?.counts?.mean
-  if (typeof m === 'number') return m
-  if (!data.rows.length) return null
-  return Math.round((data.rows.reduce((n, r) => n + r.overall, 0) / data.rows.length) * 10) / 10
+/**
+ * The run's typical score: the server's median with duplicates set aside,
+ * else the median of the rows that are not duplicates (the lower middle one
+ * for an even count). A whole number, never a one-decimal mean.
+ */
+export function runTypical(data: Pick<UxScorecardData, 'rows' | 'summary'>): number | null {
+  if (data.summary) return data.summary.typical
+  const scores = data.rows.filter((r) => !r.sameAs).map((r) => r.overall).sort((a, b) => a - b)
+  return scores.length ? scores[Math.floor((scores.length - 1) / 2)]! : null
+}
+
+/** A screen's problems as "N serious, M other": the server's counts, else high is not assumed serious. */
+export function screenProblems(row: Pick<UxScorecardRow, 'issues' | 'serious' | 'other'>): { serious: number; other: number } {
+  if (typeof row.serious === 'number' && typeof row.other === 'number') return { serious: row.serious, other: row.other }
+  const serious = row.issues.filter((i) => i.severity === 'high' && i.evidenceSeen).length
+  return { serious, other: row.issues.length - serious }
+}
+
+/** "1 serious, 2 other", "2 other", or null for none: the one wording a screen's problems get everywhere. */
+export function problemsLabel(n: { serious: number; other: number }): string | null {
+  const parts = [n.serious ? `${n.serious} serious` : '', n.other ? `${n.other} other` : ''].filter(Boolean)
+  return parts.length ? parts.join(', ') : null
+}
+
+/** One line for a check comparison: "3 better, 1 worse, the rest the same". */
+export function comparisonLine(c: Pick<UxScorecardComparison, 'better' | 'worse' | 'same'>): string {
+  const parts = [c.better.length ? `${c.better.length} better` : '', c.worse.length ? `${c.worse.length} worse` : ''].filter(Boolean)
+  if (!parts.length) return 'all about the same'
+  return c.same ? `${parts.join(', ')}, the rest the same` : parts.join(', ')
 }
