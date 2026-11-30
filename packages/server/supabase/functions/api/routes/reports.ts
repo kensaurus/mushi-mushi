@@ -18,6 +18,7 @@ import {
   userCanAccessProject,
 } from '../shared.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
+import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
@@ -70,8 +71,9 @@ async function unpinnedReportStats(
 ) {
   // Reached only from GET /reports/stats?apps=all.
   const hourAgoIso = new Date(now - 60 * 60 * 1000).toISOString();
+  // The labelled sample bug a new project starts with is never counted.
   const inProjects = () =>
-    db.from('reports').select('id', { count: 'exact', head: true }).in('project_id', projectIds);
+    db.from('reports').select('id', { count: 'exact', head: true }).in('project_id', projectIds).or(SAMPLE_REPORT_OR_FILTER);
 
   const [
     totalAllTime,
@@ -108,6 +110,7 @@ async function unpinnedReportStats(
       .from('reports')
       .select('created_at')
       .in('project_id', projectIds)
+      .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', sinceIso)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -249,13 +252,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         .from('reports')
         .select('id, status, severity, created_at')
         .eq('project_id', activeProject.id)
+        .or(SAMPLE_REPORT_OR_FILTER)
         .gte('created_at', sinceIso)
         .order('created_at', { ascending: false })
         .limit(1000),
       db
         .from('reports')
         .select('id', { count: 'exact', head: true })
-        .eq('project_id', activeProject.id),
+        .eq('project_id', activeProject.id)
+        .or(SAMPLE_REPORT_OR_FILTER),
       db
         .from('project_api_keys')
         .select('id')
@@ -389,6 +394,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .from('reports')
       .select('severity, status, created_at')
       .in('project_id', projectIds)
+      .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', sinceIso)
       .neq('status', 'dismissed');
 
@@ -435,6 +441,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           .from('reports')
           .select('id', { count: 'exact', head: true })
           .in('project_id', projectIds)
+          .or(SAMPLE_REPORT_OR_FILTER)
           .gte('created_at', sinceIso)
           .neq('status', 'dismissed');
       const [exactTotal, ...parts] = await Promise.all([

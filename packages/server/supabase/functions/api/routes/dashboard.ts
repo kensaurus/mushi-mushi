@@ -1,5 +1,7 @@
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
+// The labelled sample bug a new project starts with is not a report (sample-report.ts).
+import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth, adminOrApiKey, getOrgIdFromContext } from '../../_shared/auth.ts';
 import {
@@ -111,6 +113,7 @@ function triageBacklogCount(db: DashDb, projectIds: string[]): Promise<number> {
     db
       .from('reports')
       .select('id', { count: 'exact', head: true })
+      .or(SAMPLE_REPORT_OR_FILTER)
       .in('project_id', projectIds)
       .in('status', [...TRIAGE_BACKLOG_STATUSES]),
   );
@@ -124,6 +127,7 @@ function ungradedReportCount(db: DashDb, projectIds: string[]): Promise<number> 
       db
         .from('reports')
         .select('id', { count: 'exact', head: true })
+        .or(SAMPLE_REPORT_OR_FILTER)
         .in('project_id', projectIds)
         .in('status', [...JUDGE_ELIGIBLE_STATUSES])
         .is('judge_evaluated_at', null),
@@ -184,6 +188,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
     const { count: total } = await db
       .from('reports')
       .select('id', { count: 'exact', head: true })
+      .or(SAMPLE_REPORT_OR_FILTER)
       .in('project_id', projectIds);
 
     const { data: statusRows } = await db
@@ -335,6 +340,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id', { count: 'exact', head: true })
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .eq('severity', 'critical')
             .in('status', [...OPEN_REPORT_STATUSES])
@@ -347,6 +353,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id', { count: 'exact', head: true })
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .eq('severity', 'critical')
             .in('status', [...TRIAGE_BACKLOG_STATUSES]),
@@ -359,6 +366,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id', { count: 'exact', head: true })
+            .or(SAMPLE_REPORT_OR_FILTER)
             .eq('project_id', activeProject.id)
             .in('severity', ['critical', 'high'])
             .in('status', [...OPEN_REPORT_STATUSES]),
@@ -390,13 +398,14 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         ),
         exactCount(
           'report count',
-          db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', activeProject.id),
+          db.from('reports').select('id', { count: 'exact', head: true }).or(SAMPLE_REPORT_OR_FILTER).eq('project_id', activeProject.id),
         ),
         newestCreatedAt(
           'latest report',
           db
             .from('reports')
             .select('created_at')
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .gte('created_at', sinceIso)
             .order('created_at', { ascending: false })
@@ -682,6 +691,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id', { count: 'exact', head: true })
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .gte('created_at', sinceIso),
         ),
@@ -719,13 +729,14 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         ),
         exactCount(
           'report count',
-          db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', activeProject.id),
+          db.from('reports').select('id', { count: 'exact', head: true }).or(SAMPLE_REPORT_OR_FILTER).eq('project_id', activeProject.id),
         ),
         newestCreatedAt(
           'latest report',
           db
             .from('reports')
             .select('created_at')
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .gte('created_at', sinceIso)
             .order('created_at', { ascending: false })
@@ -961,6 +972,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id', { count: 'exact', head: true })
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .gte('created_at', sinceIso),
         ),
@@ -972,6 +984,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id', { count: 'exact', head: true })
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .eq('severity', 'critical')
             .in('status', [...OPEN_REPORT_STATUSES])
@@ -983,6 +996,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('created_at')
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .in('status', [...TRIAGE_BACKLOG_STATUSES])
             .order('created_at', { ascending: true })
@@ -1025,6 +1039,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id, summary, description, severity, category, status, created_at')
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .gte('created_at', sinceIso)
             .order('created_at', { ascending: false })
@@ -1060,6 +1075,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           db
             .from('reports')
             .select('id, summary, description, status, severity, category, created_at, processing_error')
+            .or(SAMPLE_REPORT_OR_FILTER)
             .in('project_id', projectIds)
             .in('status', [...OPEN_REPORT_STATUSES])
             .order('created_at', { ascending: false })

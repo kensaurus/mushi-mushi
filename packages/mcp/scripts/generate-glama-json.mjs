@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * FILE: packages/mcp/scripts/generate-glama-json.mjs
- * PURPOSE: Regenerate the repo-root glama.json `tools[]` array (the `vibe`
+ * PURPOSE: Regenerate the repo-root glama.json `tools[]` array (the `core`
  *          preset, PRESET_TOOLS in feature-groups.ts) and the two tool counts
  *          in its `description` from the canonical catalog
  *          (packages/mcp/src/catalog.ts, compiled to dist/catalog.js).
@@ -30,17 +30,17 @@ const { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG } = await import(c
 const featureGroupsUrl = pathToFileURL(resolve(PKG_ROOT, 'dist/feature-groups.js')).href
 const { PRESET_TOOLS } = await import(featureGroupsUrl)
 
-// Directory listings show the `vibe` preset, the tool set new installs get
-// (decided 2026-11-14): Glama scores tool count, and the full list scored 1/5. The Dockerfile Glama builds runs with MUSHI_FEATURES=vibe, so
+// Directory listings show the `core` preset, the tool set new installs get
+// (ADR 0075 §8, 2026-11-30; the `vibe` preset before): Glama scores tool count, and the full list scored 1/5. The Dockerfile Glama builds runs with MUSHI_FEATURES=core, so
 // the declared list matches what its inspection sees. `features=all` still
 // lists every tool; the description names both counts.
 const allTools = [...TOOL_CATALOG, ...TDD_TOOL_CATALOG, ...CODEBASE_TOOL_CATALOG]
-const vibe = new Set(PRESET_TOOLS.vibe)
+const core = new Set(PRESET_TOOLS.core)
 const tools = allTools
-  .filter((t) => vibe.has(t.name))
+  .filter((t) => core.has(t.name))
   .map((t) => ({ name: t.name, description: t.description }))
-if (tools.length !== vibe.size) {
-  console.error(`✗ PRESET_TOOLS.vibe names ${vibe.size} tools but only ${tools.length} are in the catalog.`)
+if (tools.length !== core.size) {
+  console.error(`✗ PRESET_TOOLS.core names ${core.size} tools but only ${tools.length} are in the catalog.`)
   process.exit(1)
 }
 

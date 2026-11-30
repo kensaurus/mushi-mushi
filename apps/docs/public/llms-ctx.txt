@@ -185,7 +185,10 @@ connection reaches, and click **Approve**:
 | **One project** | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
 
 - An account key does in each project only what your role there allows. The
-  agent calls `list_projects` and passes `projectId` to project tools.
+  agent calls `list_projects` and passes `projectId` (an id or the project's
+  name) to project tools. The local server (`npx @mushi-mushi/mcp`) can skip
+  that: with no `MUSHI_PROJECT_ID`, it uses the project connected to the git
+  repo you opened. One server entry works for all your projects.
 - To keep one connection on a single project, add `?project=<project-id>` to the
   server URL, for example `https://kensaur.us/mushi-mushi/hosted-mcp/?project=<project-id>`.
 - A pinned connection, or one limited to picked projects, leaves out the
@@ -333,16 +336,29 @@ one place a static API key header is the right tool:
 
 ## Available tools
 
-| Tool                    | Purpose                                      |
-|-------------------------|----------------------------------------------|
-| `get_recent_reports`    | Filter by status, severity, component        |
-| `get_report_detail`     | Full detail incl. screenshot + classification |
-| `get_fix_context`       | One-shot fix brief: root cause, blast radius, repro and a paste-ready `fixPrompt` |
-| `search_reports`        | Semantic + keyword search across reports     |
-| `dispatch_fix`          | Start the Mushi Mushi fix agent for a report (needs GitHub connected and Automatic fixes on) |
-| `triage_next_steps`     | "What should I fix next?": a prioritised list of next actions |
-| `get_similar_bugs`      | Ask "have we seen this before?" (similar reports) |
-| `run_nl_query`          | Natural-language → SQL questions about your data |
+A new connection starts with 12 tools, the ones you need to go from "a user
+reported a bug" to "fixed in my editor":
+
+| Tool | What it does |
+| --- | --- |
+| `triage_next_steps` | What to fix first |
+| `get_recent_reports` | The latest reports from your users |
+| `search_reports` | Find reports by words ("checkout") |
+| `get_report_detail` | One report: what the user saw, logs, screenshot, diagnosis |
+| `get_fix_context` | The cause, the files to change and a ready fix prompt |
+| `submit_fix_result` | Link the PR you opened for the fix |
+| `transition_status` | Mark a report fixed, or dismiss a duplicate |
+| `file_report` | File a report yourself (or a test one) |
+| `diagnose_setup` | Why reports aren't arriving, and the next step |
+| `use_mushi` | Which tools to use for a task |
+| `find_tools` | Search every other tool by keyword |
+| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`) |
+
+The other tools stay off until you need them. Ask the agent to *"find the
+Mushi tool for QA stories"*: it calls `find_tools`, then `enable_toolset`, and
+your editor picks up the new tools without a restart. To start with more, set
+`MUSHI_FEATURES` in the server's env block (for example `core,qa`, or `all`
+for every tool). The full list is in [MCP tools](/sdks/mcp-tools).
 
   The MCP server speaks JSON-RPC 2.0 with `tools/call` semantics, and the
   agent surface is also discoverable via the

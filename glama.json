@@ -4,7 +4,7 @@
     "kensaurus"
   ],
   "name": "mushi-mushi",
-  "description": "MCP server for Cursor, Claude Code and Copilot. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code. 12 tools by default (features=vibe): triage user-reported bugs, read the plain-English diagnosis and pull a fix prompt for your editor. features=all lists 145 tools, including dispatching fixes to cloud agents. Run it with npx @mushi-mushi/mcp. SDKs MIT · server AGPLv3 · enterprise edition commercial.",
+  "description": "MCP server for Cursor, Claude Code and Copilot. One place to improve AI-built apps: fix bugs, smooth user journeys and clean up the code. 12 tools by default (features=core): triage user-reported bugs, read the plain-English diagnosis and pull a fix prompt for your editor. features=all lists 147 tools, including dispatching fixes to cloud agents. Run it with npx @mushi-mushi/mcp. SDKs MIT · server AGPLv3 · enterprise edition commercial.",
   "license": "MIT",
   "tools": [
     {
@@ -28,12 +28,8 @@
       "description": "Diagnose Mushi setup health and return the single best next action. mode=full (default) runs both SDK-ingest and fix-dispatch preflight checks; mode=ingest runs ingest checks only (project exists, active API key, SDK heartbeat, at least one report); mode=dispatch runs dispatch readiness only (GitHub connected, codebase indexed, LLM key present, autofix enabled). Returns { ready, steps: [{ label, complete, required, hint }], nextAction }. Read-only. The one setup-diagnosis entry point — use this instead of separate connection/ingest checks."
     },
     {
-      "name": "search_mushi_docs",
-      "description": "Search the official Mushi documentation (guides, MCP setup, inventory, QA, skills) by keyword — titles, section headings and summaries are indexed. Returns ranked { results: [{ title, url, excerpt, score }] }. Read-only; works without an API key. Use before guessing API shapes, tool names, or RPC names, then get_mushi_doc to read a page; use run_nl_query for questions about your own project data, not the docs."
-    },
-    {
-      "name": "get_mushi_doc",
-      "description": "Fetch one official Mushi docs page as Markdown, by a url from search_mushi_docs or a route such as \"/quickstart/mcp\". Returns { title, url, markdown, truncated }; markdown is capped at 8,000 characters and says where to read the rest. Only indexed docs pages resolve. Read-only; works without an API key. Use after search_mushi_docs when an excerpt is not enough."
+      "name": "submit_fix_result",
+      "description": "Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns { fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi; use dispatch_fix to have Mushi open the PR instead, or merge_fix once CI is green."
     },
     {
       "name": "transition_status",
@@ -48,12 +44,16 @@
       "description": "Prioritised \"do this next\" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then user-felt classified reports by severity, with robot/cron chores (dependency bumps) last. Returns { steps: [{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks \"what needs my attention / what should I triage or fix\"."
     },
     {
-      "name": "reply_to_reporter",
-      "description": "Send a visible message to the end-user who filed a bug report. The reply appears in the in-app Mushi widget as an admin comment and creates an unread notification badge so the reporter sees it immediately. Use this to answer questions, request reproduction steps, or confirm a fix — without leaving the Cursor IDE."
-    },
-    {
       "name": "use_mushi",
       "description": "CALL THIS FIRST if you are new to this Mushi project or unsure which tool to use. Pass your intent as a short natural-language phrase (\"fix the top bug\", \"check what I should work on\", \"run QA tests\", \"set up Mushi\", …). Returns: (1) a curated list of the 5–12 tool names most relevant to that intent, (2) a one-paragraph orientation to the Mushi project and dashboard state, and (3) the single recommended first tool to call. Only tools this connection exposes are recommended; relevant tools hidden by the active feature groups are named with how to enable them. Avoids loading the full tool catalog into context when only a small subset is needed. Read-only; does not call any downstream tools itself."
+    },
+    {
+      "name": "find_tools",
+      "description": "Search every Mushi tool by keyword, including the ones not turned on for this connection. Returns { tools: [{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task, then enable_toolset to turn on the toolset a result names."
+    },
+    {
+      "name": "enable_toolset",
+      "description": "Turn on a named group of Mushi tools for this session (triage, fixes, inventory, setup, qa, skills, rewards, admin, audit, docs, usage, codebase, or all). Returns { toolset, enabled: [names] }. The local server tells your client its tool list changed; the hosted server cannot change a session, so it returns the ?features= server URL to use instead. Find the toolset for a task with find_tools first."
     }
   ]
 }

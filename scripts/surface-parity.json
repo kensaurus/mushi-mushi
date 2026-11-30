@@ -543,6 +543,7 @@
     "POST /v1/admin/health/integration/:kind": {"allow": "jwt-only"},
     "POST /v1/admin/integrations": {"allow": "jwt-only"},
     "POST /v1/admin/integrations/platform/:kind/apply": {"allow": "jwt-only"},
+    "POST /v1/admin/integrations/platform/sentry/webhook-secret/setup": {"allow": "jwt-only", "note": "The Sentry card's Fix it for me (owner/admin): rotates the Sentry integration's Client Secret with the saved token and stores it. A credential change stays a deliberate console action."},
     "POST /v1/admin/integrations/sync/:reportId": {"allow": "jwt-only"},
     "POST /v1/admin/intelligence": {"allow": "jwt-only"},
     "POST /v1/admin/intelligence/jobs/:id/cancel": {"allow": "jwt-only"},

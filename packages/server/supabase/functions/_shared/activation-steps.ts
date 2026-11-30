@@ -1,0 +1,149 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/activation-steps.ts
+ * PURPOSE: The three activation steps of ADR 0075 §10, per account
+ *          (organization), computed at read time from existing rows:
+ *            A1  your own report is diagnosed;
+ *            A2  the first report from someone else;
+ *            A3  the first merged fix.
+ *          Home shows them as a checklist while one is open; the operator
+ *          Growth page shows the median minutes from sign-up to A1.
+ *
+ * Own report: one the account's people send themselves.
+ *   - custom_metadata.source names a person in the console or CLI: the
+ *     console test report, the `mushi init` test, a report filed by hand;
+ *   - or reporter_user_id is one of the account's members;
+ *   - or it came through the widget/SDK from a local dev URL (the developer
+ *     testing their own app, report-origin.ts).
+ * Someone else's report: a real end-user report from a deployed app
+ *   (isActivationCandidate, activation.ts) whose reporter is not a member.
+ * The sample bug every new project starts with (sample-report.ts) and the
+ * marketing seed are neither.
+ *
+ * Times: A1 and A2 use the report's created_at (there is no classified_at
+ * column; a diagnosis lands seconds after); A3 uses fix_attempts.merged_at.
+ *
+ * Pure: no Deno globals, so vitest imports it.
+ */
+
+import { END_USER_REPORT_SOURCES, isActivationCandidate } from './activation.ts'
+import { isNonRealReport } from './first-report.ts'
+import { isLocalDevUrl } from './report-origin.ts'
+
+/** custom_metadata.source values a person in the console or CLI produces. */
+export const OWN_REPORT_SOURCES: ReadonlySet<string> = new Set(['admin_test_report', 'cli_wizard', 'admin_file'])
+
+export const ACTIVATION_STEP_IDS = ['a1', 'a2', 'a3'] as const
+export type ActivationStepId = (typeof ACTIVATION_STEP_IDS)[number]
+
+export interface StepReportRow {
+  id: string
+  created_at: string
+  source: string | null
+  custom_metadata: Record<string, unknown> | null
+  /** environment->>url */
+  url: string | null
+  reporter_user_id: string | null
+  /** stage2_analysis is not null */
+  has_diagnosis: boolean
+}
+
+export interface ActivationStep {
+  done: boolean
+  /** When the step was reached (ISO), or null while open. */
+  at: string | null
+}
+
+export interface ActivationSteps {
+  a1: ActivationStep
+  a2: ActivationStep
+  a3: ActivationStep
+  /** All three reached. */
+  complete: boolean
+  /** The first open step, in order, or null when complete. */
+  next: ActivationStepId | null
+}
+
+function metaSource(row: Pick<StepReportRow, 'custom_metadata'>): string | null {
+  const s = row.custom_metadata?.source
+  return typeof s === 'string' ? s : null
+}
+
+/** A report the account's own people sent (see the file header). */
+export function isOwnReport(row: StepReportRow, memberIds: ReadonlySet<string>): boolean {
+  const meta = metaSource(row)
+  if (meta && OWN_REPORT_SOURCES.has(meta)) return true
+  // The sample and the marketing seed are nobody's report.
+  if (isNonRealReport(row.custom_metadata)) return false
+  if (row.reporter_user_id && memberIds.has(row.reporter_user_id)) return true
+  return END_USER_REPORT_SOURCES.has(row.source ?? 'widget') && isLocalDevUrl(row.url)
+}
+
+/** A real end-user report from a deployed app, sent by someone outside the account. */
+export function isOutsideReport(row: StepReportRow, memberIds: ReadonlySet<string>): boolean {
+  if (!isActivationCandidate(row)) return false
+  return !(row.reporter_user_id && memberIds.has(row.reporter_user_id))
+}
+
+function earliest(rows: readonly StepReportRow[], keep: (r: StepReportRow) => boolean): string | null {
+  let best: string | null = null
+  for (const r of rows) {
+    if (!keep(r)) continue
+    if (best === null || Date.parse(r.created_at) < Date.parse(best)) best = r.created_at
+  }
+  return best
+}
+
+const step = (at: string | null): ActivationStep => ({ done: at !== null, at })
+
+/**
+ * The three steps from candidate rows. The caller may pass a superset (each
+ * row is checked again here), so its queries can filter loosely.
+ */
+export function computeActivationSteps(input: {
+  /** Candidate own reports; only diagnosed own ones count. */
+  ownReports: readonly StepReportRow[]
+  /** Candidate reports from outside the account. */
+  outsideReports: readonly StepReportRow[]
+  /** The account's earliest fix_attempts.merged_at, or null. */
+  firstMergedAt: string | null
+  memberIds: ReadonlySet<string>
+}): ActivationSteps {
+  const a1 = step(earliest(input.ownReports, (r) => r.has_diagnosis && isOwnReport(r, input.memberIds)))
+  const a2 = step(earliest(input.outsideReports, (r) => isOutsideReport(r, input.memberIds)))
+  const a3 = step(input.firstMergedAt)
+  const steps = { a1, a2, a3 }
+  const next = ACTIVATION_STEP_IDS.find((id) => !steps[id].done) ?? null
+  return { ...steps, complete: next === null, next }
+}
+
+export interface SignupToA1 {
+  /** The account owner's sign-up time (ISO). */
+  signedUpAt: string
+  /** When A1 was reached (ISO), or null. */
+  a1At: string | null
+}
+
+export interface A1MedianSummary {
+  /** Accounts in the window. */
+  accounts: number
+  /** Of those, how many reached A1. */
+  reachedA1: number
+  /** Median minutes from sign-up to A1 over the accounts that reached it (1 decimal), or null. */
+  medianMinutes: number | null
+}
+
+/** Median minutes sign-up -> A1 (ADR 0075 §10 headline measure; target under 10). */
+export function summarizeSignupToA1(rows: readonly SignupToA1[]): A1MedianSummary {
+  const minutes = rows
+    .filter((r) => r.a1At !== null)
+    .map((r) => Math.max(0, (Date.parse(r.a1At as string) - Date.parse(r.signedUpAt)) / 60_000))
+    .filter((m) => Number.isFinite(m))
+    .sort((a, b) => a - b)
+  let median: number | null = null
+  if (minutes.length > 0) {
+    const mid = Math.floor(minutes.length / 2)
+    median = minutes.length % 2 === 1 ? minutes[mid] : (minutes[mid - 1] + minutes[mid]) / 2
+    median = Math.round(median * 10) / 10
+  }
+  return { accounts: rows.length, reachedA1: minutes.length, medianMinutes: median }
+}

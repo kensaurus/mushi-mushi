@@ -3,7 +3,9 @@
  * PURPOSE: GET /v1/admin/growth/funnel — Mushi's own company funnel
  *          (visits → signups → projects → keys → sdk_installed → activated →
  *          fix_pulled → habit → paid) per ISO week, plus signups/activated
- *          by signup_source. Operator-only.
+ *          by signup_source, and the median minutes from sign-up to A1
+ *          (ADR 0075 §10) for accounts created in the last 30 days.
+ *          Operator-only.
  *
  * Backed by public.company_funnel_weekly(p_weeks, p_source), which excludes
  * public.operator_users from every count and reads the self project id from
@@ -23,6 +25,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { requireOperator } from '../../_shared/operator-gate.ts';
+import { loadSignupToA1Summary } from '../../_shared/activation-steps-load.ts';
 
 const DEFAULT_WEEKS = 8;
 const MAX_WEEKS = 52;
@@ -97,6 +100,11 @@ export function registerGrowthRoutes(app: Hono<{ Variables: Variables }>): void 
     const source = sourceRaw === 'all' ? null : sourceRaw;
 
     const db = getServiceClient();
+    // Sign-up -> A1 is read beside the funnel; a failed read only drops it (null).
+    const a1P = loadSignupToA1Summary(db, new Date()).catch((err) => {
+      log.warn('growth: sign-up to A1 read failed', { err: err instanceof Error ? err.message : String(err) });
+      return null;
+    });
     const { data, error } = await db.rpc('company_funnel_weekly', { p_weeks: weeks, p_source: source });
     if (error) {
       log.warn('growth: company_funnel_weekly failed', { err: error.message, weeks, source });
@@ -107,6 +115,7 @@ export function registerGrowthRoutes(app: Hono<{ Variables: Variables }>): void 
     }
 
     const payload = (data ?? {}) as FunnelPayload;
+    const a1 = await a1P;
     return c.json({
       ok: true,
       data: {
@@ -116,6 +125,10 @@ export function registerGrowthRoutes(app: Hono<{ Variables: Variables }>): void 
         window_end: typeof payload.window_end === 'string' ? payload.window_end : null,
         source: source ?? 'all',
         self_project_configured: payload.self_project_configured === true,
+        // All signup sources: the measure is per account, not per funnel source.
+        activation: a1
+          ? { window_days: a1.windowDays, accounts: a1.accounts, reached_a1: a1.reachedA1, median_minutes_to_a1: a1.medianMinutes }
+          : null,
         generated_at: new Date().toISOString(),
       },
     });

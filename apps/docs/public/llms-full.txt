@@ -253,7 +253,10 @@ connection reaches, and click **Approve**:
 | **One project** | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
 
 - An account key does in each project only what your role there allows. The
-  agent calls `list_projects` and passes `projectId` to project tools.
+  agent calls `list_projects` and passes `projectId` (an id or the project's
+  name) to project tools. The local server (`npx @mushi-mushi/mcp`) can skip
+  that: with no `MUSHI_PROJECT_ID`, it uses the project connected to the git
+  repo you opened. One server entry works for all your projects.
 - To keep one connection on a single project, add `?project=<project-id>` to the
   server URL, for example `https://kensaur.us/mushi-mushi/hosted-mcp/?project=<project-id>`.
 - A pinned connection, or one limited to picked projects, leaves out the
@@ -401,16 +404,29 @@ one place a static API key header is the right tool:
 
 ## Available tools
 
-| Tool                    | Purpose                                      |
-|-------------------------|----------------------------------------------|
-| `get_recent_reports`    | Filter by status, severity, component        |
-| `get_report_detail`     | Full detail incl. screenshot + classification |
-| `get_fix_context`       | One-shot fix brief: root cause, blast radius, repro and a paste-ready `fixPrompt` |
-| `search_reports`        | Semantic + keyword search across reports     |
-| `dispatch_fix`          | Start the Mushi Mushi fix agent for a report (needs GitHub connected and Automatic fixes on) |
-| `triage_next_steps`     | "What should I fix next?": a prioritised list of next actions |
-| `get_similar_bugs`      | Ask "have we seen this before?" (similar reports) |
-| `run_nl_query`          | Natural-language → SQL questions about your data |
+A new connection starts with 12 tools, the ones you need to go from "a user
+reported a bug" to "fixed in my editor":
+
+| Tool | What it does |
+| --- | --- |
+| `triage_next_steps` | What to fix first |
+| `get_recent_reports` | The latest reports from your users |
+| `search_reports` | Find reports by words ("checkout") |
+| `get_report_detail` | One report: what the user saw, logs, screenshot, diagnosis |
+| `get_fix_context` | The cause, the files to change and a ready fix prompt |
+| `submit_fix_result` | Link the PR you opened for the fix |
+| `transition_status` | Mark a report fixed, or dismiss a duplicate |
+| `file_report` | File a report yourself (or a test one) |
+| `diagnose_setup` | Why reports aren't arriving, and the next step |
+| `use_mushi` | Which tools to use for a task |
+| `find_tools` | Search every other tool by keyword |
+| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`) |
+
+The other tools stay off until you need them. Ask the agent to *"find the
+Mushi tool for QA stories"*: it calls `find_tools`, then `enable_toolset`, and
+your editor picks up the new tools without a restart. To start with more, set
+`MUSHI_FEATURES` in the server's env block (for example `core,qa`, or `all`
+for every tool). The full list is in [MCP tools](/sdks/mcp-tools).
 
   The MCP server speaks JSON-RPC 2.0 with `tools/call` semantics, and the
   agent surface is also discoverable via the
@@ -1911,10 +1927,11 @@ console.
 
 ## What `?features=vibe` gives you
 
-`?features=vibe` keeps the connection to the 12 tools this loop needs. Without
-it the connection lists about 80. A chat assistant picks the right tool more
-often from a short list, and some clients, Cursor among them, warn once all
-their servers together pass about 40 tools.
+`?features=vibe` keeps the connection to the 12 tools this loop needs, with
+the reply and docs tools a chat assistant uses. With `?features=all` it lists
+about 150. A chat assistant picks the right tool more often from a short list,
+and some clients, Cursor among them, warn once all their servers together pass
+about 40 tools.
 
 | Tool | What it does | Changes anything? |
 | --- | --- | --- |
@@ -1933,9 +1950,9 @@ their servers together pass about 40 tools.
 If you approved more than one app, the connection also lists `list_projects`
 and `get_account_overview`, so Lovable can find the app you mean.
 
-Want more? Drop `?features=vibe` for the default set (reports, fixes, app
-inventory, setup, docs), or use `?features=all` for every tool. You can also
-combine them, for example `?features=vibe,qa`.
+Want more? Use `?features=all` for every tool, or add a group, for example
+`?features=vibe,qa`. Dropping `?features=vibe` gives the editor default
+(`core`), which swaps the reply and docs tools for PR linking and tool search.
 
 ## Troubleshooting
 
@@ -5304,7 +5321,7 @@ The same tool catalog ships on two transports:
 | Transport | Entry | Notes |
 |---|---|---|
 | **stdio** | `npx @mushi-mushi/mcp` | Local editor subprocess; env from `.env.local` or `mcp.json` |
-| **Streamable HTTP** | `/functions/v1/mcp` | Remote orchestrators; `?features=triage,fixes,inventory,setup,docs` for lean default |
+| **Streamable HTTP** | `/functions/v1/mcp` | Remote orchestrators; no `?features=` means the 12-tool `core` set, `?features=all` for every tool |
 
 Catalog source of truth: `packages/mcp/src/catalog.ts`, mirrored in
 `apps/admin/src/lib/mcpCatalog.ts`, guarded by `pnpm check:catalog-sync`.
@@ -6815,7 +6832,7 @@ at `/v1/agent-card` for proxies that strip dotfiles.
 ```mermaid
 flowchart TB
   subgraph Inbound["Inbound to Mushi Mushi"]
-    MCP["MCP — both stdio AND Streamable HTTP<br/>145 tools / 8 resources / 4 prompts"]
+    MCP["MCP — both stdio AND Streamable HTTP<br/>147 tools / 8 resources / 4 prompts"]
     REST["REST /v1/admin/*<br/>OpenAPI 3.1 at /openapi.json<br/>adminOrApiKey({ scope: 'mcp:read|write' })"]
     A2A["A2A v1.0.0 /v1/a2a/tasks<br/>create / get / cancel / SSE subscribe"]
     AGUI["AG-UI v0.4 SSE<br/>fix dispatch stream<br/>API key OR JWT"]
@@ -6863,7 +6880,7 @@ your client:
 }
 ```
 
-The full tool catalog (145 tools, 8 resources, 4 prompts) lives in
+The full tool catalog (147 tools, 8 resources, 4 prompts) lives in
 [`@mushi-mushi/mcp`](/sdks/mcp) — see also the generated catalog at
 [`MCP tools reference`](/sdks/mcp-tools). Tools that move money
 (`dispatch_fix`, `transition_status`, `submit_fix_result`, `trigger_judge`,
@@ -7039,7 +7056,7 @@ helpful message for unregistered ids.
 
 | Orchestrator                                        | Recommended path                 | Why                                                                                                                                                                                                              |
 | --------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cursor / Cursor Agents**                          | stdio MCP                        | Already supported, 145 tools instantly. Add `@mushi-mushi/mcp` to `mcpServers` in agent config                                                                                                                   |
+| **Cursor / Cursor Agents**                          | stdio MCP                        | Already supported, 147 tools instantly. Add `@mushi-mushi/mcp` to `mcpServers` in agent config                                                                                                                   |
 | **Claude Agent SDK / Claude Desktop / Claude Code** | stdio MCP                        | Same path, same surface                                                                                                                                                                                          |
 | **OpenAI Agents SDK** (TS / Python)                 | Streamable HTTP MCP              | Per OpenAI's MCP guide, Streamable HTTP and stdio are preferred over deprecated SSE. Mushi Mushi's hosted MCP at `/functions/v1/mcp` fits                                                                              |
 | **ChatGPT Agent**                                   | Streamable HTTP MCP              | Same — no subprocess in the hosted runtime                                                                                                                                                                       |
@@ -10566,7 +10583,7 @@ read the contract before drafting a fix.
 ```
 
 See [`@mushi-mushi/mcp`](https://www.npmjs.com/package/@mushi-mushi/mcp)
-on npm for the full **145-tool** catalog and
+on npm for the full **147-tool** catalog and
 [Connecting your orchestrator](/concepts/orchestrator-interop) for the
 non-MCP surfaces (REST, A2A, AG-UI SSE).
 
@@ -10719,7 +10736,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 
   Auto-generated from `packages/mcp/src/catalog.ts`. Do not edit by hand — run `pnpm gen:mcp-tools-doc`.
 
-**145 tools** · **8 resources** · **4 prompts**
+**147 tools** · **8 resources** · **4 prompts**
 
 ## Read tools (`mcp:read`)
 
@@ -10807,6 +10824,8 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 | `get_pipeline_run` | Get pipeline run detail | Fetch a skill pipeline run by id: \{ status, context_packet, steps: [\{ index, slug, status }] }. Read-only. Use to retrieve the context_packet when a pipeline was started from the console or another agent; then checkin_pipeline_step as you complete each step. Use start_skill_pipeline to begin a new run. |
 | `get_backend_health` | Get backend health for a project | Return the current backend health state for a linked Supabase project: table list (with RLS enabled status), recent API and Postgres error logs, and DB advisor findings. Uses the read-only Supabase MCP client via the stored PAT. Returns \{ tables, logs, advisors, projectRef } when the backend is linked, or \{ reason: "no_supabase_pat" \| "no_project_ref" } when it is not configured. This is the read-only fast path — use run_fullstack_audit for the full scorecard including gate results. |
 | `use_mushi` | Mushi — where to start | CALL THIS FIRST if you are new to this Mushi project or unsure which tool to use. Pass your intent as a short natural-language phrase ("fix the top bug", "check what I should work on", "run QA tests", "set up Mushi", …). Returns: (1) a curated list of the 5–12 tool names most relevant to that intent, (2) a one-paragraph orientation to the Mushi project and dashboard state, and (3) the single recommended first tool to call. Only tools this connection exposes are recommended; relevant tools hidden by the active feature groups are named with how to enable them. Avoids loading the full tool catalog into context when only a small subset is needed. Read-only; does not call any downstream tools itself. |
+| `find_tools` | Find a Mushi tool | Search every Mushi tool by keyword, including the ones not turned on for this connection. Returns \{ tools: [\{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task, then enable_toolset to turn on the toolset a result names. |
+| `enable_toolset` | Turn on a Mushi toolset | Turn on a named group of Mushi tools for this session (triage, fixes, inventory, setup, qa, skills, rewards, admin, audit, docs, usage, codebase, or all). Returns \{ toolset, enabled: [names] }. The local server tells your client its tool list changed; the hosted server cannot change a session, so it returns the ?features= server URL to use instead. Find the toolset for a task with find_tools first. |
 | `get_file_summary` | Plain-English file summary | Return a plain-English summary of one indexed file or symbol (lazily generated on first call, then cached until content_hash changes on re-index). Returns \{ path, summary, symbols }. Requires codebase indexing. Read-only. Use to understand a single file fast; use ask_codebase for cross-file questions, or get_codebase_tour for an onboarding walkthrough. |
 | `get_codebase_tour` | Guided codebase tour | Return a dependency-ordered onboarding tour of the repo (~6-10 stops); each stop lists node ids, file paths, architectural layer, and why it matters. Returns \{ stops: [\{ title, paths, layer, rationale }] }. Cached per index fingerprint. Requires codebase indexing. Read-only. Use to get oriented in an unfamiliar repo; use get_codebase_domains for a business-domain map, or get_file_summary for one file. |
 | `search_codebase` | Semantic codebase search | Search the indexed repo by plain-English meaning via embeddings. Returns \{ results: [\{ file_path, line_start, line_end, content_preview, similarity, … }], query, mode } ordered by similarity. Requires codebase indexing enabled. Read-only. Use to locate where something lives ("where do we verify webhooks?"); use ask_codebase for a synthesized answer with citations, or analyze_codebase_impact to find dependents of a file. |
@@ -24542,6 +24561,8 @@ write.
 3. Click **Save**, then **Test connection**.
 4. For live delivery, create a Sentry internal integration whose webhook URL is the card's
    **Receive URL**, and paste its Client Secret as the **Webhook secret**.
+   If the card says alerts are being dropped, click **Fix it for me** instead:
+   Mushi Mushi uses your token to make that integration a new Client Secret and saves it.
 
 ### Routing critical reports to PagerDuty
 1. In **Issue trackers**, find PagerDuty and click **Connect**.
@@ -25526,7 +25547,7 @@ your agent can read reports, pull fix context, and optionally dispatch fixes —
 without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
-**Catalog** tab mirrors the server registry (**145 tools**, 8 resources, 4 prompts).
+**Catalog** tab mirrors the server registry (**147 tools**, 8 resources, 4 prompts).
 
 ---
 
@@ -25539,7 +25560,7 @@ shows complete when you already have an `mcp:read` key.
 Mint a key with **MCP read** (to browse) or **MCP read + write** (to dispatch fixes), or use **Add to Cursor**, which creates a key for you. This is separate from your app's SDK ingest key (`report:write`).
 
 ### 2. Paste the snippet
-Copy the **Stdio (.cursor/mcp.json)** or **Hosted HTTP** block, or click **Add to Cursor** (or the button for your editor on [Connect](/admin/connect)) for a one-click deeplink. The deeplink includes `MUSHI_FEATURES=triage,fixes,inventory,setup,docs` (lean catalog).
+Copy the **Stdio (.cursor/mcp.json)** or **Hosted HTTP** block, or click **Add to Cursor** (or the button for your editor on [Connect](/admin/connect)) for a one-click deeplink. The deeplink includes `MUSHI_FEATURES=core`: twelve tools to start, and `find_tools` / `enable_toolset` turn on the rest.
 
 ### 3. Ask the agent
 Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See [MCP quickstart](/quickstart/mcp) and [Incident loop](/quickstart/incident-loop).
@@ -25560,7 +25581,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",
         "MUSHI_API_KEY": "mushi_...",
-        "MUSHI_FEATURES": "triage,fixes,inventory,setup,docs"
+        "MUSHI_FEATURES": "core"
       }
     }
   }
@@ -25576,7 +25597,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-http": {
       "type": "http",
-      "url": "https://<your-ref>.supabase.co/functions/v1/mcp?features=triage,fixes,inventory,setup,docs",
+      "url": "https://<your-ref>.supabase.co/functions/v1/mcp?features=core",
       "headers": {
         "X-Mushi-Api-Key": "mushi_...",
         "X-Mushi-Project-Id": "<your-project-id>"
@@ -25586,10 +25607,13 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
 }
 ```
 
+`core` is the default: twelve tools for the reported-bug loop, plus `find_tools` and
+`enable_toolset` to turn on another group mid-session. The hosted server cannot change
+a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
-Smallest set: `?features=vibe` lists a dozen tools for the reported-bug loop (reports,
-diagnosis, fix context, mark fixed, reply, setup, docs); chat connectors such as
-Lovable use it ([guide](/quickstart/lovable-mcp)).
+Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
+and docs tools ([guide](/quickstart/lovable-mcp)). Before 2026-11-30 the default was
+`triage,fixes,inventory,setup,docs`; that value still works.
 
 ---
 

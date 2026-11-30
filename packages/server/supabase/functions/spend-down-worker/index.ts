@@ -40,6 +40,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
+import { SAMPLE_REPORT_OR_FILTER } from '../_shared/sample-report.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -185,6 +186,8 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status`)
     .eq('project_id', projectId)
     .in('status', ['classified', 'reopened', 'fixing'])
+    // Never spend a fix on the labelled sample bug a new project starts with.
+    .or(SAMPLE_REPORT_OR_FILTER)
     .order('created_at', { ascending: false })
     .limit(60)
   if (error) throw new Error(`spend-down: reports read failed: ${error.message}`)
