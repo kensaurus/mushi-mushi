@@ -28,6 +28,7 @@ import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
+import { ScreensSiteCheck } from '../components/screens/ScreensSiteCheck'
 import { failedNewestRun, ScreensFailedCheck } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
@@ -152,6 +153,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <p className="text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
             </div>
           ) : null}
+          <ScreensSiteCheck projectId={projectId} onDone={(id) => { set({ run: id, view: null, retry: null }); q.reload() }} onFailed={() => q.reload()} />
+          <h3 className="text-sm font-semibold text-fg">Or add your own screenshots</h3>
           {add}
           <CaptureHelp />
         </section>

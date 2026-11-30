@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-11-30 · **872** routes.
+> Generated: 2026-11-30 · **875** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 249 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 427 |
+| `jwtAuth` | 430 |
 | `jwtOrApiKey` | 1 |
 | `public` | 70 |
 | `unknown` | 65 |
@@ -548,6 +548,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
+| POST | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
+| POST | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | GET | `/v1/admin/projects/:projectId/support-tickets/linkable` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/projects/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/prompt-lab` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |

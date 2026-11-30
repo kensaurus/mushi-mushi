@@ -31,6 +31,7 @@ import { registerFreshEyesRoutes } from '../api/routes/fresh-eyes.ts'
 import { registerUxScorecardRoutes } from '../api/routes/ux-scorecard.ts'
 import { registerUxTimelineRoutes } from '../api/routes/ux-timeline.ts'
 import { registerUxCaptureRoutes } from '../api/routes/ux-captures.ts'
+import { registerUxSiteCheckRoutes } from '../api/routes/ux-site-check.ts'
 import { registerPersonaRoutes } from '../api/routes/personas.ts'
 import { registerSecurityProofRoutes } from '../api/routes/security-proof.ts'
 import { registerReleaseKitRoutes } from '../api/routes/release-kits.ts'
@@ -52,6 +53,8 @@ registerUxScorecardRoutes(app)
 registerUxTimelineRoutes(app)
 // UX captures from any driver and project personas with test accounts (ADR 0073).
 registerUxCaptureRoutes(app)
+// Screens' "Check my site": a public web app captured from its address (ux-site-check.ts).
+registerUxSiteCheckRoutes(app)
 registerPersonaRoutes(app)
 // Security proof and release kits (Plan 025 P4-P6, ADR 0074): CI scan results, a release's proof,
 // its kit for a product video, and store media uploads as approval requests.
