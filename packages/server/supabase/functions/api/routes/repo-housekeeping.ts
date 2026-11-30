@@ -8,6 +8,10 @@
  *        a clean-up may touch, each with its reason and commit; what was kept
  *        and why; the "Automatically delete head branches" setting; recent
  *        clean-ups with their per-item results; branches Mushi can restore.
+ *        ?shell=1 answers everything but the repos' lists (repos: [], plus
+ *        repoNames) at once; ?repo=owner/name answers that one repo's list.
+ *        The console reads the shell, then each repo on its own, so one big
+ *        repo no longer times the whole tab out (live walk 2026-12-01).
  *   POST /v1/admin/projects/:id/repo-cleanup/requests        adminOrApiKey(mcp:write), non-viewers
  *        { action: delete_branches | close_prs | set_delete_branch_on_merge,
  *          repo, keys?, staleDays?, reason? } — rebuilds the preview
@@ -226,12 +230,12 @@ async function buildPreview(db: Db, deps: RepoHousekeepingRouteDeps, projectId: 
   const [repos, recorded, riding] = await Promise.all([boundRepos(db, projectId), loadRecorded(db, projectId), loadRiding(db, projectId)])
   const reviews = await loadReviews(db, projectId, [...new Set(recorded.attempts.filter((a) => !a.merged).map((a) => a.id))])
   const pending = pendingKeys(actions)
-  const out: RepoPreview[] = []
-  for (const repo of repos) {
-    if (onlyRepo && repo !== onlyRepo) continue
-    out.push(await previewRepo(db, { fetch: deps.fetch, now: deps.now, token: deps.token }, { projectId, repo, recorded, reviews, riding: riding.get(repo) ?? new Set(), pending, staleDays }))
-  }
-  return out
+  // Every repo at once (they were read one after another).
+  return await Promise.all(
+    repos
+      .filter((repo) => !onlyRepo || repo === onlyRepo)
+      .map((repo) => previewRepo(db, { fetch: deps.fetch, now: deps.now, token: deps.token }, { projectId, repo, recorded, reviews, riding: riding.get(repo) ?? new Set(), pending, staleDays })),
+  )
 }
 
 async function previewRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promise<Response> {
@@ -239,9 +243,15 @@ async function previewRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
   const a = await access(c, deps, db)
   if ('refused' in a) return a.refused
   const staleDays = clampStaleDays(c.req.query('staleDays'))
+  const shell = c.req.query('shell') === '1'
+  const onlyRepo = (c.req.query('repo') ?? '').toLowerCase() || undefined
   try {
     const actions = await loadActions(db, a.projectId)
-    const [repos, items] = await Promise.all([buildPreview(db, deps, a.projectId, staleDays, actions), loadItems(db, a.projectId)])
+    const [repos, items, repoNames] = await Promise.all([
+      shell ? Promise.resolve([] as RepoPreview[]) : buildPreview(db, deps, a.projectId, staleDays, actions, onlyRepo),
+      loadItems(db, a.projectId),
+      boundRepos(db, a.projectId),
+    ])
     const role = c.get('authMethod') === 'apiKey' ? null : await orgRole(db, a.orgId, c.get('userId') as string)
     const pendingRestore = new Set(
       actions.filter((x) => x.action === 'restore_branches' && ['pending_approval', 'approved', 'executing'].includes(x.status))
@@ -254,6 +264,7 @@ async function previewRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
         organizationId: a.orgId,
         staleDays,
         repos,
+        repoNames,
         actions: actions.map(wireAction),
         items: items ?? [],
         restorable: (items ?? []).filter((r) => restorable(r) && !pendingRestore.has(r.id)),

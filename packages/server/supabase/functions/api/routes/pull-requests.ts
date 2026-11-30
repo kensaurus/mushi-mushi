@@ -31,9 +31,36 @@ import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import type { ReviewState, ReviewVerdict } from '../../_shared/fix-review.ts'
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/
-/** Open PRs read per repo; the console lists the most recently updated. */
-const PRS_PER_REPO = 10
+/**
+ * Open PRs read per repo, newest update first (`?limit=`, default 30, at most
+ * 100). It was a fixed 10: tsumagoi's list showed 10 of its 28 open fix PRs
+ * (live walk 2026-12-01). `hasMore` says a repo had more.
+ */
+const PRS_DEFAULT = 30
+const PRS_MAX = 100
+/** Check-run reads in flight at once, so 100 PRs do not open 100 requests together. */
+const CHECKS_AT_ONCE = 10
 const REPOS_READ = 3
+
+/** Pure: the page size the console asked for, within 1..100. @internal Exported for tests. */
+export function prListLimit(raw: string | undefined): number {
+  const n = Number(raw)
+  return Number.isInteger(n) && n > 0 ? Math.min(n, PRS_MAX) : PRS_DEFAULT
+}
+
+/** Run `fn` over `items`, at most `limit` at a time, keeping their order. */
+async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await fn(items[i]!)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return out
+}
 
 export interface OpenPullRequest {
   repo: string
@@ -75,40 +102,38 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
     const db = getServiceClient()
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
+    const limit = prListLimit(c.req.query('limit'))
     const repos = (await connectedRepoRefs(db, projectId)).slice(0, REPOS_READ)
-    if (repos.length === 0) return c.json({ ok: true, data: { pullRequests: [], repos: [] } })
+    if (repos.length === 0) return c.json({ ok: true, data: { pullRequests: [], repos: [], hasMore: false } })
     // Each repo is read with its own App installation; a repo nothing can read is left out.
     const tokenFor = await repoTokenResolver(db, projectId)
     const readable = (await Promise.all(repos.map(async (ref) => ({ ref, token: await tokenFor(ref) }))))
       .filter((r): r is { ref: GithubRepoRef; token: string } => r.token !== null)
     if (readable.length === 0) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this project (App or token) to see its pull requests.', 409)
     try {
-      const lists = await Promise.all(readable.map(({ ref, token }) => openPulls(token, ref)))
+      const lists = await Promise.all(readable.map(({ ref, token }) => openPulls(token, ref, limit)))
       const required = new Map<string, Promise<string[]>>()
       const requiredFor = (token: string, ref: GithubRepoRef, base: string) => {
         const key = `${ref.owner}/${ref.repo}#${base}`
         if (!required.has(key)) required.set(key, requiredChecks(token, ref, base))
         return required.get(key)!
       }
-      const pullRequests: OpenPullRequest[] = await Promise.all(
-        lists.flatMap(({ ref, token, pulls }) =>
-          pulls.map(async (p) => {
-            const [req, runs] = await Promise.all([requiredFor(token, ref, p.base.ref), checkRuns(token, ref, p.head.sha)])
-            return {
-              repo: `${ref.owner}/${ref.repo}`,
-              number: p.number,
-              title: p.title,
-              url: p.html_url,
-              draft: p.draft === true,
-              author: p.user?.login ?? null,
-              headRef: p.head.ref,
-              baseRef: p.base.ref,
-              updatedAt: p.updated_at,
-              checks: summarizeChecks(req, runs),
-            }
-          }),
-        ),
-      )
+      const work = lists.flatMap(({ ref, token, pulls }) => pulls.map((p) => ({ ref, token, p })))
+      const pullRequests: OpenPullRequest[] = await mapLimited(work, CHECKS_AT_ONCE, async ({ ref, token, p }) => {
+        const [req, runs] = await Promise.all([requiredFor(token, ref, p.base.ref), checkRuns(token, ref, p.head.sha)])
+        return {
+          repo: `${ref.owner}/${ref.repo}`,
+          number: p.number,
+          title: p.title,
+          url: p.html_url,
+          draft: p.draft === true,
+          author: p.user?.login ?? null,
+          headRef: p.head.ref,
+          baseRef: p.base.ref,
+          updatedAt: p.updated_at,
+          checks: summarizeChecks(req, runs),
+        }
+      })
       const heads = new Map<string, string>(
         lists.flatMap(({ ref, pulls }) => pulls.map((p): [string, string] => [`${ref.owner}/${ref.repo}#${p.number}`, p.head.sha])),
       )
@@ -125,7 +150,8 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         }
       }
       pullRequests.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      return c.json({ ok: true, data: { pullRequests, repos: readable.map(({ ref }) => `${ref.owner}/${ref.repo}`) } })
+      const hasMore = lists.some((l) => l.pulls.length >= limit)
+      return c.json({ ok: true, data: { pullRequests, repos: readable.map(({ ref }) => `${ref.owner}/${ref.repo}`), hasMore, limit } })
     } catch (err) {
       return jsonError(c, 'UPSTREAM_ERROR', `GitHub did not answer: ${(err as Error).message.slice(0, 200)}`, 502)
     }
@@ -209,9 +235,9 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
   })
 }
 
-async function openPulls(token: string, ref: GithubRepoRef): Promise<{ ref: GithubRepoRef; token: string; pulls: GithubPull[] }> {
+async function openPulls(token: string, ref: GithubRepoRef, limit: number): Promise<{ ref: GithubRepoRef; token: string; pulls: GithubPull[] }> {
   const res = await fetch(
-    `https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls?state=open&sort=updated&direction=desc&per_page=${PRS_PER_REPO}`,
+    `https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls?state=open&sort=updated&direction=desc&per_page=${limit}`,
     { headers: githubJsonHeaders(token), signal: AbortSignal.timeout(10_000) },
   )
   if (!res.ok) throw new Error(`${ref.owner}/${ref.repo} pulls ${res.status}`)

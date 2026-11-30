@@ -6,7 +6,7 @@
  *          Uses the console session (ADR 0073 allows it): no key to mint.
  */
 
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Btn } from '../ui'
 import { forgetAttempt, prepareScreens, rememberAttempt, SCREENS_MAX_PER_UPLOAD, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
 
@@ -43,6 +43,9 @@ export function ScreensAdd({
   onFailed,
   initial,
   last,
+  primary = true,
+  pickNonce,
+  onReadyChange,
 }: {
   projectId: string
   appName: string
@@ -52,6 +55,12 @@ export function ScreensAdd({
   /** "Try again": the same files, still in this tab's memory. */
   initial?: PreparedScreens | null
   last?: LastBuild | null
+  /** The view's one dark button is here; false when another one leads (a failed check's retry). */
+  primary?: boolean
+  /** A new value brings the folder button into view and focuses it ("Choose the screenshots again"). */
+  pickNonce?: number
+  /** Screens are ready to review: the page makes Review the one dark button. */
+  onReadyChange?: (ready: boolean) => void
 }) {
   const [prepared, setPrepared] = useState<PreparedScreens | null>(initial ?? null)
   const [reading, setReading] = useState(false)
@@ -66,6 +75,17 @@ export function ScreensAdd({
   const [over, setOver] = useState(false)
   const folderInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const dropZone = useRef<HTMLDivElement>(null)
+  const ready = (prepared?.screens.length ?? 0) > 0
+  useEffect(() => {
+    onReadyChange?.(ready)
+  }, [ready, onReadyChange])
+  useEffect(() => {
+    if (!pickNonce) return
+    const pick = dropZone.current?.querySelector<HTMLButtonElement>('[data-pick-folder]')
+    pick?.scrollIntoView?.({ block: 'center' })
+    pick?.focus()
+  }, [pickNonce])
 
   const take = async (files: File[]) => {
     setError(null)
@@ -143,6 +163,7 @@ export function ScreensAdd({
     <div className="flex flex-col gap-3" data-testid="screens-add">
       {!prepared?.screens.length ? (
         <div
+          ref={dropZone}
           onDragOver={(e) => { e.preventDefault(); setOver(true) }}
           onDragLeave={() => setOver(false)}
           onDrop={onDrop}
@@ -151,7 +172,7 @@ export function ScreensAdd({
           <p className="text-sm font-semibold text-fg">Drop your app's screenshots here</p>
           <p className="max-w-md text-xs text-fg-muted">A folder of PNGs from your phone, an emulator or a capture script. The same picture twice is kept once.</p>
           <div className="mt-1 flex flex-wrap justify-center gap-2">
-            <Btn onClick={() => folderInput.current?.click()} loading={reading}>Choose a folder</Btn>
+            <Btn data-pick-folder variant="ghost" onClick={() => folderInput.current?.click()} loading={reading}>Choose a folder</Btn>
             <Btn variant="ghost" onClick={() => fileInput.current?.click()}>Choose files</Btn>
           </div>
           <input ref={folderInput} type="file" className="hidden" multiple {...{ webkitdirectory: '' }} onChange={(e) => void take([...(e.target.files ?? [])])} />
@@ -214,7 +235,7 @@ export function ScreensAdd({
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <Btn onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
+            <Btn variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
               Review {count} {count === 1 ? 'screen' : 'screens'} with Claude
             </Btn>
             <Btn variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setError(null); forgetAttempt() }} disabled={busy}>Start over</Btn>

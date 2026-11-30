@@ -41,6 +41,8 @@ import {
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { validateFixBranchTemplate } from '../../_shared/github-pr.ts';
 import { parseSupabaseProjectRefSetting } from '../../_shared/supabase-project-ref.ts';
+import { parseSiteAddressSetting } from '../../_shared/site-address.ts';
+import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts';
 import { parseSentryDsnSetting, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts';
 import { prepareByokSecret } from '../../_shared/byok-key-rules.ts';
 import { parseByokExpiry } from '../../_shared/byok-expiry.ts';
@@ -771,6 +773,9 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       // platform default, so a newer Claude model is a setting, not a deploy.
       // It spends the project's Anthropic key: project admins only.
       'agent_pr_review_model',
+      // Settings → General, "Your app's web address" (live walk 2026-12-01):
+      // the address Screens' "Check my site" reads. Validated below.
+      'crawler_base_url',
     ];
     // Secrets submitted raw are written to Supabase Vault and persisted as
     // `vault://<name>` — same auto-vault contract (and the same Vault names)
@@ -905,6 +910,17 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         const forbidden = requireProjectAdmin(c, project);
         if (forbidden) return forbidden;
         const verdict = parseSupabaseProjectRefSetting(value);
+        if (!verdict.ok) {
+          return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: verdict.message } }, 400);
+        }
+        updates[key] = verdict.value;
+        continue;
+      }
+      if (key === 'crawler_base_url') {
+        // Where Mushi's crawls and site checks go: admins only.
+        const forbidden = requireProjectAdmin(c, project, "Only organization owners and admins can change the app's web address.");
+        if (forbidden) return forbidden;
+        const verdict = parseSiteAddressSetting(value, (u) => assertSafeOutboundUrl(u, {}).ok);
         if (!verdict.ok) {
           return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: verdict.message } }, 400);
         }

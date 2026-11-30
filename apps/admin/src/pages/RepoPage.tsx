@@ -12,7 +12,7 @@
  *            GET /v1/admin/repo/activity?project_id=... — cross-fix events
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
@@ -291,10 +291,15 @@ export function RepoPage() {
   // path always refetches BOTH resources — if the activity request fails
   // on first load, a reload used to fetch only `/overview`, leaving the
   // right panel stuck on "Loading activity…" forever.
+  // Only the first load shows the skeleton. A realtime reload used to set
+  // loading again, which unmounted the whole tab: Clean up lost the boxes the
+  // person unticked and its open "Run now" confirm closed by itself (live walk
+  // 2026-12-01). Later loads refresh in place, like usePageData.
+  const loadedOnce = useRef(false)
   const load = useCallback(
     async (signal?: { cancelled: boolean }) => {
       if (!activeProjectId) return
-      setLoading(true)
+      if (!loadedOnce.current) setLoading(true)
       setError(null)
       setActivityError(null)
       try {
@@ -305,8 +310,10 @@ export function RepoPage() {
           ),
         ])
         if (signal?.cancelled) return
-        if (overviewRes.ok && overviewRes.data) setOverview(overviewRes.data)
-        else setError(overviewRes.error?.message ?? 'Failed to load repo overview')
+        if (overviewRes.ok && overviewRes.data) {
+          setOverview(overviewRes.data)
+          loadedOnce.current = true
+        } else setError(overviewRes.error?.message ?? 'Failed to load repo overview')
         // Activity is a secondary panel: we don't want a 503 on /activity to
         // block rendering the whole page. Surface the failure inline, but
         // unwedge the UI by forcing `activity` to an empty list so the panel
@@ -328,6 +335,9 @@ export function RepoPage() {
   )
 
   useEffect(() => {
+    // Another app: its first load shows the skeleton again.
+    loadedOnce.current = false
+    setOverview(null)
     const signal = { cancelled: false }
     void load(signal)
     return () => {
@@ -387,8 +397,9 @@ export function RepoPage() {
     [copy?.tabLabels, repoStats.totalBranches, activity],
   )
 
-  if (loading) return <TableSkeleton rows={6} columns={4} showFilters label="Loading repo view" />
-  if (error) return <ErrorAlert message={error} onRetry={reload} />
+  if (loading && !overview) return <TableSkeleton rows={6} columns={4} showFilters label="Loading repo view" />
+  // A refresh that fails keeps the page (and Clean up's choices) on screen; the error shows above it.
+  if (error && !overview) return <ErrorAlert message={error} onRetry={reload} />
   if (!overview) return <TableSkeleton rows={6} columns={4} label="Loading repo view" />
 
   const { repo, counts, branches } = overview
@@ -561,6 +572,8 @@ export function RepoPage() {
           Refresh
         </Btn>
       </PageHeaderBar>
+
+      {error && <ErrorAlert message={error} onRetry={reload} />}
 
       <PagePosture
         slots={[

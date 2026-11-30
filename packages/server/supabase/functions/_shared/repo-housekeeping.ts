@@ -78,7 +78,14 @@ export interface GhPull {
   baseRef: string
   closedAt: string | null
   mergedAt: string | null
+  /** Last activity on the PR (GitHub's updated_at); absent on older reads. */
+  updatedAt?: string | null
+  /** GitHub login that opened it. */
+  author?: string | null
 }
+
+/** CI on a PR's head commit (GitHub's status check rollup): every check, required or not. */
+export type PrCiState = 'success' | 'failure' | 'pending' | 'none'
 
 export interface FixAttemptPr {
   id: string
@@ -110,6 +117,8 @@ export interface RepoFacts {
   closedPulls: Map<number, GhPull>
   /** Head commit date of each open PR, by number (null when not read). */
   headCommitAt: Map<number, string | null>
+  /** CI of each open PR's head commit, by number (absent when not read). */
+  ciState?: Map<number, PrCiState>
   /** The listing stopped at its page cap: some branches may be missing. */
   truncated: boolean
 }
@@ -135,6 +144,9 @@ export interface PrCandidate {
   why: Array<'superseded' | 'hold' | 'stale'>
   reason: string
   draft: boolean
+  /** CI on its head commit; null when GitHub did not say. Nothing is ticked for the person: they choose. */
+  ci: PrCiState | null
+  updatedAt: string | null
 }
 
 export interface KeptItem {
@@ -268,6 +280,12 @@ export function prCandidates(
       kept.push({ key, reason: 'Already in a clean-up waiting for a decision.' })
       continue
     }
+    const ci = facts.ciState?.get(a.prNumber) ?? null
+    // A fix whose CI passes may still be merged: never offer to close it.
+    if (ci === 'success') {
+      kept.push({ key, reason: 'Its CI passes, so it may still be merged.' })
+      continue
+    }
     const why: PrCandidate['why'] = []
     const words: string[] = []
     const newer = mine
@@ -298,6 +316,8 @@ export function prCandidates(
       why,
       draft: pull.draft,
       reason: `Close #${a.prNumber}: ${words.join('; ')}.`,
+      ci,
+      updatedAt: pull.updatedAt ?? null,
     })
   }
   return { candidates, kept }

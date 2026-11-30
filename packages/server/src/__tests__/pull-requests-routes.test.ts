@@ -255,3 +255,14 @@ describe('a Mushi fix PR on the Pull requests page (ADR 0030)', () => {
     expect(state.merge.mock.calls[0][3]).not.toHaveProperty('sha')
   })
 })
+
+// Live walk 2026-12-01: the list was a fixed 10 per repo; tsumagoi has 28 open fix PRs.
+describe('open PR page size', () => {
+  it('reads 30 by default and at most 100', () => {
+    expect(routes.prListLimit(undefined)).toBe(30)
+    expect(routes.prListLimit('60')).toBe(60)
+    expect(routes.prListLimit('500')).toBe(100)
+    expect(routes.prListLimit('-1')).toBe(30)
+    expect(routes.prListLimit('abc')).toBe(30)
+  })
+})

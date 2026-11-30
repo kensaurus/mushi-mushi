@@ -6,11 +6,16 @@
  *          it calls.
  *
  *   GET  /v1/admin/projects/:pid/ux-site-check
- *        { url (the project's crawler or monitor address, or null), firecrawl
- *          (configured?), maxPages, perPageUsd, groupUsd, active (a check that
- *          is still running: { runId, status }) }
- *   POST /v1/admin/projects/:pid/ux-site-check { url, viewport: phone|desktop }
- *        Lists the site's pages (Firecrawl map, same origin, at most 25),
+ *        { url (the app's stored address: Settings → General, else the
+ *          monitor address, or null), suggested (the best known address when
+ *          none is stored: what the project set up, its reports, its SDK),
+ *          canSave (owner or admin), firecrawl (configured?), maxPages,
+ *          perPageUsd, groupUsd, active (a check that is still running:
+ *          { runId, status }) }
+ *   POST /v1/admin/projects/:pid/ux-site-check { url, viewport: phone|desktop, save? }
+ *        The address must be on one of the app's own hosts (_shared/site-address.ts).
+ *        save: true (owners and admins) stores it as the app's address first.
+ *        Lists the site's pages (Firecrawl map, same origin and path, at most 25),
  *        reserves the scoring budget, opens a scorecard run and answers
  *        { runId, pages, reservedUsd }. The console then calls advance until
  *        the run is done.
@@ -25,9 +30,10 @@
  *        Answers { status, total, captured, scored, failed, step }.
  *
  * Console session only (jwtAuth): it spends the project's Firecrawl credits
- * and AI budget. Viewers cannot start one. The address must be on a host the
- * project already set up (its crawler or monitor address), so this is never
- * a way to scrape someone else's site. Signed-out pages only.
+ * and AI budget. Viewers cannot start one. The address must be on a host that
+ * is provably the app's own (an address it set up, where its SDK or its bug
+ * reports came from), so this is never a way to scrape someone else's site.
+ * Signed-out pages only.
  */
 
 import type { Context, Hono } from 'npm:hono@4'
@@ -61,6 +67,8 @@ import {
   type SiteCheckProgress,
 } from '../../_shared/ux-site-check.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
+import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, suggestSiteUrl } from '../../_shared/site-address.ts'
+import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 
 const slog = log.child('ux-site-check')
 const CHECKS_PER_HOUR = 6
@@ -69,14 +77,12 @@ const SHOT_MAX_BYTES = 8 * 1024 * 1024
 
 type Db = ReturnType<typeof getServiceClient>
 
-async function projectUrls(db: Db, projectId: string): Promise<{ crawler: string | null; monitor: string | null; name: string | null }> {
-  const [{ data: s }, { data: p }] = await Promise.all([
-    db.from('project_settings').select('crawler_base_url, synthetic_monitor_target_url').eq('project_id', projectId).maybeSingle(),
-    db.from('projects').select('name').eq('id', projectId).maybeSingle(),
-  ])
-  const row = (s ?? {}) as { crawler_base_url?: string | null; synthetic_monitor_target_url?: string | null }
-  return { crawler: row.crawler_base_url ?? null, monitor: row.synthetic_monitor_target_url ?? null, name: ((p ?? {}) as { name?: string | null }).name ?? null }
+async function projectName(db: Db, projectId: string): Promise<string | null> {
+  const { data } = await db.from('projects').select('name').eq('id', projectId).maybeSingle()
+  return ((data ?? {}) as { name?: string | null }).name ?? null
 }
+
+const canSave = (role: unknown) => role === 'owner' || role === 'admin'
 
 export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/projects/:pid/ux-site-check', jwtAuth, async (c) => {
@@ -85,8 +91,8 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
     const db = getServiceClient()
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
-    const [urls, firecrawl, active] = await Promise.all([
-      projectUrls(db, projectId),
+    const [sources, firecrawl, active] = await Promise.all([
+      loadSiteAddresses(db, projectId),
       resolveFirecrawl(db, projectId).catch(() => null),
       db.from('ux_runs').select('local_run_id, status, current_progress').eq('project_id', projectId).eq('kind', 'scorecard').eq('status', 'running').order('started_at', { ascending: false }).limit(5),
     ])
@@ -94,7 +100,9 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
     return c.json({
       ok: true,
       data: {
-        url: urls.crawler ?? urls.monitor ?? null,
+        url: sources.stored,
+        suggested: sources.stored ? null : suggestSiteUrl(sources),
+        canSave: canSave(access.role),
         firecrawl: !!firecrawl,
         maxPages: SITE_CHECK_MAX_PAGES,
         perPageUsd: UX_SCORE_CALL_RESERVE_USD,
@@ -113,11 +121,19 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
     if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot start a check.', 403)
     const parsed = SiteCheckStart.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Give the address of your app.')
-    const { url, viewport } = parsed.data
+    const { url, viewport, save } = parsed.data
 
-    const urls = await projectUrls(db, projectId)
-    if (!allowedSiteUrl(url, [urls.crawler, urls.monitor])) {
-      return jsonError(c, 'SITE_NOT_SET_UP', "Mushi checks only your own app's address. Set it in Settings (your app's web address), then try again.", 400)
+    const sources = await loadSiteAddresses(db, projectId)
+    // Only the app's own hosts: an address it set up, where its SDK or its reports came from. Never another site.
+    if (!isOwnSiteUrl(url, knownSiteHosts(sources)) && !allowedSiteUrl(url, [sources.stored])) {
+      return jsonError(c, 'SITE_NOT_SET_UP', "Mushi checks only your own app. That address is not one this app uses. Add your app's web address in Settings, General, then try again.", 400)
+    }
+    if (save) {
+      if (!canSave(access.role)) return jsonError(c, 'FORBIDDEN', "Only an owner or admin can set the app's address.", 403)
+      if (!/^https:\/\//i.test(url) || !assertSafeOutboundUrl(url, {}).ok) return jsonError(c, 'VALIDATION_ERROR', 'The address must start with https:// and be a public site.')
+      const { error: saveErr } = await db.from('project_settings').upsert({ project_id: projectId, crawler_base_url: url }, { onConflict: 'project_id' })
+      if (saveErr) return dbError(c, saveErr)
+      await logAudit(db, projectId, userId, 'settings.updated', 'project_settings', projectId, { fields: ['crawler_base_url'], source: 'screens_site_check' }, { actorType: 'user' })
     }
     if (!(await resolveFirecrawl(db, projectId).catch(() => null))) {
       return jsonError(c, 'FIRECRAWL_NOT_CONFIGURED', 'Checking a site needs a Firecrawl key. Add one in Settings → Keys.', 409)
@@ -127,7 +143,8 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
 
     let links: string[] = []
     try {
-      links = await firecrawlMapOwnSite(db, projectId, url, { limit: 100 })
+      // An address with a path shares its host with other apps: read more links, then keep its own (sitePages).
+      links = await firecrawlMapOwnSite(db, projectId, url, { limit: new URL(url).pathname.length > 1 ? 500 : 100 })
     } catch (err) {
       // The address alone is still worth a check.
       slog.warn('site map failed; checking the address alone', { projectId, err: String(err).slice(0, 200) })
@@ -229,7 +246,7 @@ async function advance(app: Hono<{ Variables: Variables }>, c: Context<{ Variabl
       const waiting = next.pages.filter((u) => !failed.has(u) && !next.scored.includes(pageKeyOfUrl(u))).slice(0, SITE_CHECK_BATCH)
       const rows = await surfacesFor(db, run.id)
       const labels = rows.map((r) => r.label)
-      const appName = (await projectUrls(db, projectId)).name ?? 'this app'
+      const appName = (await projectName(db, projectId)) ?? 'this app'
       await Promise.all(
         waiting.map(async (u) => {
           const key = pageKeyOfUrl(u)

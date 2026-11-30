@@ -1,0 +1,88 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * FILE: apps/admin/src/components/screens/ScreensSiteCheck.flow.test.tsx
+ * PURPOSE: "Check my website" for an app with no address saved (live walk
+ *          2026-12-01: 6 of 8 apps were refused, and no Settings tab could
+ *          store one): the field is filled with the best known address, an
+ *          owner saves it and checks in one click, a viewer is told who can,
+ *          and "Try again" on a failed site check really runs it again.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const P = '1000000f-0000-4000-8000-000000000000'
+const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn() }))
+vi.mock('../../lib/usePageData', () => ({ usePageData: mocks.usePageData }))
+vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate }))
+
+import { ScreensSiteCheck } from './ScreensSiteCheck'
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  mocks.apiFetchMutate.mockReset()
+  // The start is refused, so the test never drives a run.
+  mocks.apiFetchMutate.mockResolvedValue({ ok: false, error: { message: 'stop here' } })
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+const info = (over: Record<string, unknown> = {}) => ({ url: null, suggested: 'https://kensaur.us/yen-yen', canSave: true, firecrawl: true, maxPages: 25, perPageUsd: 0.05, groupUsd: 0.08, active: null, ...over })
+
+function mount(data: unknown, props: Record<string, unknown> = {}) {
+  mocks.usePageData.mockReturnValue({ data, loading: false, error: null, reload: vi.fn() })
+  act(() => root.render(createElement(ScreensSiteCheck, { projectId: P, onDone: vi.fn(), onFailed: vi.fn(), ...props })))
+}
+
+const startButton = () => host.querySelector<HTMLButtonElement>('[data-testid="screens-site-check-start"]')!
+
+describe('Check my website with no address saved', () => {
+  it('fills in the best known address and lets an owner save it and check in one click', async () => {
+    mount(info())
+    expect(host.querySelector<HTMLInputElement>('input[type="url"]')!.value).toBe('https://kensaur.us/yen-yen')
+    expect(startButton().textContent).toBe("Use https://kensaur.us/yen-yen as this app's address")
+    await act(async () => startButton().click())
+    const [url, init] = mocks.apiFetchMutate.mock.calls[0]
+    expect(url).toBe(`/v1/admin/projects/${P}/ux-site-check`)
+    expect(JSON.parse(init.body)).toEqual({ url: 'https://kensaur.us/yen-yen', viewport: 'phone', save: true })
+    expect(host.textContent).toContain('stop here')
+  })
+
+  it('tells someone who cannot save it who can, and only checks', async () => {
+    mount(info({ canSave: false }))
+    expect(startButton().textContent).toBe('Check my site')
+    expect(host.querySelector('[data-testid="screens-site-check-address"]')?.textContent).toMatch(/An owner or admin can save it in Settings, General/)
+    await act(async () => startButton().click())
+    expect(JSON.parse(mocks.apiFetchMutate.mock.calls[0][1].body)).toEqual({ url: 'https://kensaur.us/yen-yen', viewport: 'phone' })
+  })
+
+  it('with an address saved, it is a plain check', () => {
+    mount(info({ url: 'https://glot.example', suggested: null }))
+    expect(startButton().textContent).toBe('Check my site')
+    expect(host.querySelector('[data-testid="screens-site-check-address"]')).toBeNull()
+  })
+
+  // Live walk 2026-12-01: "Try again" on a failed check only switched tabs.
+  it('"Try again" on a failed site check starts it again with its address and size', async () => {
+    mount(info({ url: 'https://glot.example', suggested: null }), { retry: { url: 'https://glot.example/app', viewport: 'desktop', at: 1 } })
+    await act(async () => { await Promise.resolve() })
+    expect(mocks.apiFetchMutate).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(mocks.apiFetchMutate.mock.calls[0][1].body)).toEqual({ url: 'https://glot.example/app', viewport: 'desktop' })
+  })
+
+  it('is the dark button only when nothing else on the view leads', () => {
+    mount(info(), { primary: false })
+    expect(startButton().className).toMatch(/border-edge/)
+  })
+})
