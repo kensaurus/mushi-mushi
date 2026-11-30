@@ -93,7 +93,8 @@ import {
   type ReviewRow,
   type TrainRow,
 } from '../../_shared/pipeline-view.ts';
-import { OPEN_REPORT_STATUSES, dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
+import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
+import { OPEN_REPORT_STATUSES } from '../../_shared/open-bugs.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts';
 import { hostOnline } from '../../_shared/work-lanes.ts';

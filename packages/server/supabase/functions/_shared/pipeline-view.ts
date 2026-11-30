@@ -1031,13 +1031,18 @@ export function buildDispatchers(input: DispatcherInput): DispatcherStatus[] {
     const byServer = serverAttempts.length > 0 || jobs.length > 0
     const byLocal = localAttempts.length > 0 || taking.length > 0
     const autofixOn = input.autofixOn.has(p.id)
+    // "Started a fix" is one fact for Home and Pipeline: a server dispatch OR a
+    // local run, the same two the openers line and the pace row count. Home
+    // said "auto-fix starts no fixes" while Pipeline said "1 of 1 apps started
+    // a fix in 24 h" (server 0, local 1; live walk 2026-12-01).
+    const startedLocal48h = localAttempts.filter((a) => within(a.created_at, 48 * HOUR)).length
     let problem: string | null = null
-    if (autofixOn && agentKeys === 0 && taking.length > 0) {
-      // A local worker lane takes this app's reports: nothing is left unopened.
+    if (!autofixOn || taking.length > 0 || dispatches48h + startedLocal48h > 0) {
+      // Off, a local worker lane takes this app's reports, or someone started a fix: nothing is left unopened.
       problem = null
-    } else if (autofixOn && agentKeys === 0) {
+    } else if (agentKeys === 0) {
       problem = `Auto-fix is on but has no Cursor key to start fixes${keys.length ? ` (${keys.length} Cursor key${keys.length === 1 ? '' : 's'} off or spend-down off)` : ''}; ${startedIn2Days(dispatches48h)}`
-    } else if (autofixOn && dispatches48h === 0) {
+    } else {
       problem = 'Auto-fix has a Cursor key but started no fix in the last 2 days'
     }
     return {
