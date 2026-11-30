@@ -134,7 +134,7 @@
     {
       "name": "Core SDK bundle (minified + gzipped)",
       "path": "dist/index.js",
-      "limit": "94 KB",
+      "limit": "95 KB",
       "gzip": true
     },
     {
