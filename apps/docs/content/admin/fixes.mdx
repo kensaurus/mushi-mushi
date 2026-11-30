@@ -17,7 +17,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision |
 | **Working on it** | A coding agent is writing the fix |
-| **Done** | Fixes merged in the last 30 days |
+| **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three sentences. The agent's raw notes sit

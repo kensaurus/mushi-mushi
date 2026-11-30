@@ -482,7 +482,6 @@ function judgeScoreLabel(score: number | null | undefined): string {
 }
 
 function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: () => void }) {
-  const navigate = useNavigate()
   const toast = useToast()
   const [evals, setEvals] = useState<JudgeEval[]>([])
   const [loading, setLoading] = useState(true)
@@ -587,7 +586,7 @@ function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: ()
         )}
       </section>
 
-      <FooterCta label="Open Judge" onClick={() => { onClose(); navigate('/judge') }} />
+      {/* No link to the grading page: it is for the Mushi Mushi team (OPERATOR_ROUTES), and this drawer is not. */}
     </>
   )
 }

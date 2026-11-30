@@ -170,11 +170,6 @@ export function FixDetailPanel({
             Sentry issue ↗
           </a>
         )}
-        {fix.failure_category && (
-          <Link to="/judge" className="text-fg-muted hover:text-fg underline">
-            Review scores →
-          </Link>
-        )}
       </div>
 
       {fix.pr_url && CLOUD_FIX_AGENTS.has(fix.agent) && <FixGateChecklist fixId={fix.id} />}

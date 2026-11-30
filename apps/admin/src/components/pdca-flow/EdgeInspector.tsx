@@ -46,7 +46,7 @@ const TRANSITION_COPY: Record<string, { label: string; hint: string; href: strin
   'check->act': {
     label: 'Scored → ship or iterate',
     hint: 'Reviewed fixes ready for you to ship, try again or dismiss.',
-    href: '/judge',
+    href: '/fixes',
   },
   'act->plan': {
     label: 'Shipped → reporter feedback',

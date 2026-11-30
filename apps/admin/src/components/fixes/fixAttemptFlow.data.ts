@@ -181,7 +181,8 @@ function hrefFor(key: string, fix: FixAttempt): string | null {
     case 'pr':
       return fix.pr_url ?? null
     case 'judge':
-      return '/judge'
+      // The fix's review lives on the bug page (Proposed fix); /judge grades diagnoses and is staff-only.
+      return `/reports/${fix.report_id}`
     case 'act':
       return '/integrations/config'
   }

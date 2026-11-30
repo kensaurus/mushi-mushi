@@ -86,14 +86,15 @@ const POSITIONS: Record<PdcaStageId, { x: number; y: number }> = {
 const STAGE_HREF: Record<PdcaStageId, string> = {
   plan: '/reports',
   do: '/fixes',
-  check: '/judge',
+  // Not /judge: the grading page is staff-only (OPERATOR_ROUTES); a fix's review is on Fixes.
+  check: '/fixes',
   act: '/integrations/config',
 }
 
 const LIVE_CTA_LABEL: Record<PdcaStageId, string> = {
   plan: 'Open triage',
   do: 'Review drafts',
-  check: 'Open scores',
+  check: 'Open Fixes',
   act: 'See integrations',
 }
 

@@ -464,8 +464,8 @@ export function JudgePage() {
   // judge batch on page load. It now only points at the Run button.
   const runPrefilled = useJudgeRunPrefill(JUDGE_RUN_BUTTON_ID)
 
-  // Publish page context so the browser tab reflects the latest judge
-  // week score (e.g. "Judge · 65% this week — Mushi Mushi") and the
+  // Publish page context so the browser tab says the headline agreement
+  // ("10% agreed · last 14 days (5 of 51)", agreementSummary) and the
   // Ask Mushi / palette pick up the same summary. Called before the
   // loading / error early-returns so hook order stays stable.
   const latestWeek = weeksQuery.data?.weeks?.[0]
