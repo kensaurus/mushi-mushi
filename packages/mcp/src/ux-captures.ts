@@ -51,6 +51,29 @@ export function pngDimensions(bytes: Uint8Array): { width: number; height: numbe
 
 const clampDim = (n: number) => Math.max(200, Math.min(4000, Math.round(n)));
 
+/**
+ * A screen's key as the server stores it (the server's scorecardPageKey): a
+ * leading `/`, no trailing slash or hash, only view-like query params. Sending
+ * keys in this form keeps the upload URLs the server answers with matched to
+ * their screens. @internal Exported for tests.
+ */
+export function pageKeyOf(raw: string): string {
+  const noHash = raw.split('#')[0] ?? '';
+  const q = noHash.indexOf('?');
+  let pathname = q < 0 ? noHash : noHash.slice(0, q);
+  while (pathname.endsWith('/')) pathname = pathname.slice(0, -1);
+  if (!pathname.startsWith('/')) pathname = `/${pathname}`;
+  if (q < 0) return pathname;
+  const kept = noHash
+    .slice(q + 1)
+    .split('&')
+    .map((part) => part.split('='))
+    .filter(([name, value]) => ['view', 'tab', 'section', 'panel', 'mode'].includes(name ?? '') && value)
+    .map(([name, value]) => `${name}=${value}`)
+    .sort();
+  return kept.length ? `${pathname}?${kept.join('&')}` : pathname;
+}
+
 function pathFor(name: string): string {
   const slug = name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-');
   return `/${slug || 'screen'}`.slice(0, 500);
@@ -61,6 +84,7 @@ export function readCapturePages(dir: string): CapturePage[] {
   const root = join(dir, 'pages');
   if (!existsSync(root)) throw new Error(`No ${root} folder: put each screen in <dir>/pages/<screen>/settled.png.`);
   const out: CapturePage[] = [];
+  const nameKeys: string[] = [];
   for (const name of readdirSync(root).sort()) {
     const folder = join(root, name);
     if (!statSync(folder).isDirectory()) continue;
@@ -85,7 +109,9 @@ export function readCapturePages(dir: string): CapturePage[] {
       }
     }
     const path = typeof given.path === 'string' && given.path.startsWith('/') ? given.path : pathFor(typeof given.key === 'string' ? given.key : name);
-    const key = typeof given.key === 'string' && given.key ? given.key : path;
+    // The path is the screen's identity when facts.json gives one; "01-home" is a name, not a path.
+    const key = pageKeyOf(typeof given.path === 'string' && given.path.startsWith('/') ? path : typeof given.key === 'string' && given.key ? given.key : path);
+    nameKeys.push(pageKeyOf(typeof given.key === 'string' && given.key ? given.key : pathFor(name)));
     const gv = given.viewport as { width?: unknown; height?: unknown } | undefined;
     const viewport =
       gv && typeof gv.width === 'number' && typeof gv.height === 'number'
@@ -115,6 +141,12 @@ export function readCapturePages(dir: string): CapturePage[] {
       },
     });
   }
+  // Screens that share a path (facts.json says "/" on every screen) are keyed by their own names.
+  const byKey = new Map<string, number>();
+  for (const p of out) byKey.set(p.facts.key, (byKey.get(p.facts.key) ?? 0) + 1);
+  out.forEach((p, i) => {
+    if ((byKey.get(p.facts.key) ?? 0) > 1) p.facts = { ...p.facts, key: nameKeys[i]! };
+  });
   if (!out.length) throw new Error(`No screenshots in ${root}.`);
   if (out.length > UX_CAPTURE_MAX_PAGES) throw new Error(`${out.length} screens; one upload takes at most ${UX_CAPTURE_MAX_PAGES}.`);
   return out;

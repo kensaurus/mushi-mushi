@@ -26,6 +26,8 @@ export type UxCaptureSource = (typeof UX_CAPTURE_SOURCES)[number]
 export const UX_CAPTURES_MAX_PAGES = 60
 /** Bytes one screenshot may be; the client checks before it asks, the bucket enforces its own limit too. */
 export const UX_CAPTURE_MAX_PNG_BYTES = 8 * 1024 * 1024
+/** ux_surfaces.facts is capped at 64 KB stored (ux_surfaces_facts_check); refuse well before it. */
+const UX_CAPTURE_MAX_FACTS_BYTES = 60_000
 
 const Shot = z.enum(['early', 'settled'])
 
@@ -51,6 +53,27 @@ export const UxCapturesBody = z
   })
   .strict()
 export type UxCapturesBody = z.infer<typeof UxCapturesBody>
+
+/**
+ * Pure: a refused body as one plain line that names the screen when the
+ * problem is in one ("Screen \"Home\" (3rd): facts.path: …"), so the person
+ * knows which file to fix.
+ */
+export function capturesBodyError(issues: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>, raw: unknown): string {
+  const pages = (raw as { pages?: unknown } | null)?.pages
+  return issues
+    .slice(0, 3)
+    .map((i) => {
+      if (i.path[0] === 'pages' && typeof i.path[1] === 'number') {
+        const f = Array.isArray(pages) ? (pages[i.path[1]] as { facts?: { label?: unknown; key?: unknown } } | undefined)?.facts : undefined
+        const name = typeof f?.label === 'string' && f.label ? f.label : typeof f?.key === 'string' ? f.key : null
+        const where = i.path.slice(2).join('.')
+        return `Screen ${name ? `"${name.slice(0, 80)}" ` : ''}(number ${i.path[1] + 1})${where ? ` ${where}` : ''}: ${i.message}`
+      }
+      return `${i.path.join('.') || 'body'}: ${i.message}`
+    })
+    .join('; ')
+}
 
 /** Pure: the run's one-line description (ux_runs.detail). */
 export function capturesDetail(b: Pick<UxCapturesBody, 'platform' | 'device' | 'app'>, viewport: string): string {
@@ -108,7 +131,11 @@ export function capturesPlan(
   for (const p of b.pages) {
     const key = scorecardPageKey(p.facts.key)
     const surfaceKey = scorecardSurfaceKey(key)
+    const name = `"${(p.facts.label || key).slice(0, 80)}"`
     if (seen.has(surfaceKey)) return { ok: false, message: `Two pages have the key "${key.slice(0, 80)}". Give each screen its own key.` }
+    // What the ux_surfaces checks enforce, refused here with the page's name (a DB refusal was a bare 500, live 2026-11-30).
+    if (key.length > 500) return { ok: false, message: `The screen ${name} has a key over 500 characters. Shorten it.` }
+    if (new TextEncoder().encode(JSON.stringify(p.facts)).length > UX_CAPTURE_MAX_FACTS_BYTES) return { ok: false, message: `The screen ${name} carries too much text in facts.json (over 60 KB). Trim its text.` }
     seen.add(surfaceKey)
     const names = [...new Set(p.shots)].map((s) => captureShotName(p.facts.key, s))
     for (const name of names) {

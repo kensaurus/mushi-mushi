@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { pngDimensions, readCapturePages } from '../ux-captures.js'
+import { pageKeyOf, pngDimensions, readCapturePages } from '../ux-captures.js'
 
 function png(width: number, height: number): Buffer {
   const b = Buffer.alloc(32)
@@ -36,6 +36,16 @@ describe('upload_ux_captures on stdio: reading a captures folder', () => {
     const pages = readCapturePages(dir)
     expect(pages.map((p) => p.facts.key)).toEqual(['/home', '/sign-up'])
     expect(pages[0]).toMatchObject({ shots: ['early', 'settled'], facts: { label: 'Home', text: 'Welcome back', axe: null, settleMs: null, viewport: { width: 390, height: 844 } } })
+  })
+
+  it('keys screens as the server stores them: by path, by name when they share one (live 2026-11-30)', () => {
+    const dir = folder({
+      '01-home': { 'settled.png': png(390, 844), 'facts.json': JSON.stringify({ key: '01-home', path: '/' }) },
+      '02-learn': { 'settled.png': png(390, 844), 'facts.json': JSON.stringify({ key: '02-learn', path: '/' }) },
+      about: { 'settled.png': png(390, 844), 'facts.json': JSON.stringify({ key: 'x', path: '/about/' }) },
+    })
+    expect(readCapturePages(dir).map((p) => p.facts.key)).toEqual(['/01-home', '/02-learn', '/about'])
+    expect(pageKeyOf('/team?utm=1&view=sso#x')).toBe('/team?view=sso')
   })
 
   it('refuses what cannot be uploaded', () => {

@@ -9,7 +9,9 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { capturesPlan, capturesRunRow, capturesViewport, captureShotName, UxCapturesBody } from '../../supabase/functions/_shared/ux-captures.ts'
+import { capturesBodyError, capturesPlan, capturesRunRow, capturesViewport, captureShotName, UxCapturesBody } from '../../supabase/functions/_shared/ux-captures.ts'
+import { scorecardSurfaceKey, scorecardSurfaceRow } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
+import { scorecardPageKey } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const P = '1a000000-0000-4000-8000-000000000000'
 const OTHER = '1b000000-0000-4000-8000-000000000000'
@@ -61,6 +63,32 @@ describe('the wire shape and rows', () => {
     expect(plan.surfaces).toHaveLength(2)
     expect(plan.surfaces[0]).toMatchObject({ run_id: 'run1', kind: 'page', status: 'pending', thumbs: { scorecard: ['welcome/early.png', 'welcome/settled.png'] } })
     expect(captureShotName('/Sign up', 'settled')).toBe('sign-up/settled.png')
+  })
+
+  it('stores a screen named "01-home" under a path that starts with / (ux_surfaces_path_check, live 2026-11-30)', () => {
+    expect(scorecardPageKey('01-home')).toBe('/01-home')
+    expect(scorecardPageKey('')).toBe('/')
+    // Stored names do not move: both forms slug to the same surface key.
+    expect(scorecardSurfaceKey(scorecardPageKey('01-home'))).toBe(scorecardSurfaceKey('01-home'))
+    const row = scorecardSurfaceRow({ facts: facts('x', { key: '01-home', path: '/' }), shots: [] } as never, { projectId: P, runRowId: 'r', now: NOW })
+    expect(String(row.path)).toMatch(/^\//)
+    expect(row.surface_key).toBe('01-home')
+    const plan = capturesPlan(UxCapturesBody.parse(body({ pages: [{ facts: facts('x', { key: '01-home', path: '/' }), shots: ['settled'] }] })), { projectId: P, runRowId: 'r', now: NOW })
+    expect(plan.ok && plan.surfaces[0]!.path).toBe('/01-home')
+    expect(plan.ok && plan.uploads[0]).toMatchObject({ page: '/01-home', name: '01-home/settled.png' })
+  })
+
+  it('refuses facts too big to store (Thai text is 3 bytes a letter), naming the screen, before any run exists', () => {
+    const plan = capturesPlan(UxCapturesBody.parse(body({ pages: [{ facts: facts('/big', { label: 'Big page', text: 'ก'.repeat(12_000), controls: Array.from({ length: 120 }, () => 'ข'.repeat(120)), headings: Array.from({ length: 40 }, () => 'ค'.repeat(200)) }), shots: ['settled'] }] })), { projectId: P, runRowId: 'r', now: NOW })
+    expect(plan).toMatchObject({ ok: false, message: expect.stringContaining('"Big page"') })
+  })
+
+  it('names the screen a refused body is about', () => {
+    const raw = body({ pages: [{ facts: facts('/a'), shots: ['settled'] }, { facts: { ...facts('/b', { label: 'Sign up' }), path: 'sign-up' }, shots: ['settled'] }] })
+    const r = UxCapturesBody.safeParse(raw)
+    expect(r.success).toBe(false)
+    if (r.success) return
+    expect(capturesBodyError(r.error.issues, raw)).toMatch(/^Screen "Sign up" \(number 2\) facts\.path: /)
   })
 
   it('refuses two screens with one key', () => {

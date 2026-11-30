@@ -125,7 +125,7 @@ for (const [name, route] of routes) {
     const label = facts.headings[0] || name.replace(/[-_]+/g, ' ')
     writeFileSync(
       join(dir, 'facts.json'),
-      JSON.stringify({ key: route, path: route.startsWith('/') ? route : `/${route}`, label, title: facts.title || label, headings: facts.headings, text: facts.text, controls: facts.controls, viewport: facts.viewport, overflowX: facts.overflowX }, null, 1),
+      JSON.stringify({ key: route.startsWith('/') ? route : `/${route}`, path: route.startsWith('/') ? route : `/${route}`, label, title: facts.title || label, headings: facts.headings, text: facts.text, controls: facts.controls, viewport: facts.viewport, overflowX: facts.overflowX }, null, 1),
     )
   }
   manifest.push({ name, route, landing: facts?.landing ?? null, bytes: png.length })

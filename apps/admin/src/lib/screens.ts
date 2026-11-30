@@ -81,27 +81,75 @@ function screenPath(screen: string): string {
   return s.startsWith('/') ? s : `/${s}`
 }
 
-/** The facts a screen gets: what facts.json says, filled from its name and picture. */
+/** Query params that pick a different screen (the server's VIEW_PARAMS). */
+const VIEW_PARAMS = ['view', 'tab', 'section', 'panel', 'mode']
+
+/**
+ * A screen's key as the server stores it (the server's scorecardPageKey): a
+ * leading `/`, no trailing slash or hash, only view-like query params, sorted.
+ * The console sends keys in this form, so the upload URLs the server answers
+ * with match its screens one to one.
+ */
+/** @internal Exported for tests only. */
+export function pageKeyOf(raw: string): string {
+  const noHash = raw.split('#')[0] ?? ''
+  const q = noHash.indexOf('?')
+  let pathname = q < 0 ? noHash : noHash.slice(0, q)
+  while (pathname.endsWith('/')) pathname = pathname.slice(0, -1)
+  if (!pathname.startsWith('/')) pathname = `/${pathname}`
+  if (q < 0) return pathname
+  const decode = (x: string) => {
+    try {
+      return decodeURIComponent(x.replace(/\+/g, ' '))
+    } catch {
+      return x
+    }
+  }
+  const kept: string[] = []
+  for (const part of noHash.slice(q + 1).split('&')) {
+    const eq = part.indexOf('=')
+    const name = decode(eq < 0 ? part : part.slice(0, eq))
+    const value = eq < 0 ? '' : decode(part.slice(eq + 1))
+    if (VIEW_PARAMS.includes(name) && value) kept.push(`${name}=${value}`)
+  }
+  kept.sort()
+  return kept.length ? `${pathname}?${kept.join('&')}` : pathname
+}
+
+/** A key made unique: `-2` goes on the path, before any view query (`/p?tab=a` → `/p-2?tab=a`). */
+function withSuffix(key: string, n: number): string {
+  const q = key.indexOf('?')
+  if (q >= 0) return `${key.slice(0, q)}-${n}${key.slice(q)}`
+  return key === '/' ? `/-${n}` : `${key}-${n}`
+}
+
+const num = (v: unknown, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(max, Math.round(v)) : null)
+
+/**
+ * The facts a screen gets: what facts.json says, filled from its name and
+ * picture. Its key is its path when facts.json gives one (a screen name such
+ * as "01-home" is not a path; the server refused those, live 2026-11-30).
+ */
 /** @internal Exported for tests only. */
 export function screenFacts(screen: string, given: Partial<ScreenFacts> | null, png: { width: number; height: number }, scale: number): ScreenFacts {
   const g = given ?? {}
-  const path = typeof g.path === 'string' && g.path.startsWith('/') ? g.path : screenPath(screen)
+  const path = typeof g.path === 'string' && g.path.startsWith('/') ? g.path.slice(0, 500) : screenPath(typeof g.key === 'string' && g.key ? g.key : screen)
   const label = typeof g.label === 'string' && g.label ? g.label : screen.replace(/[-_]+/g, ' ')
   const vp = g.viewport && Number.isFinite(g.viewport.width) && Number.isFinite(g.viewport.height)
     ? g.viewport
     : { width: clampDim(png.width / scale), height: clampDim(png.height / scale) }
   return {
-    key: typeof g.key === 'string' && g.key ? g.key : path,
+    key: pageKeyOf(path),
     path,
     label: label.slice(0, 300),
     title: (typeof g.title === 'string' ? g.title : label).slice(0, 300),
     headings: Array.isArray(g.headings) ? g.headings.map((h) => String(h).slice(0, 200)).slice(0, 40) : [],
     text: typeof g.text === 'string' ? g.text.slice(0, 4000) : '',
     controls: Array.isArray(g.controls) ? g.controls.map((c) => String(c).slice(0, 120)).slice(0, 120) : [],
-    settleMs: null,
+    settleMs: num(g.settleMs, 600_000),
     axe: null,
     overflowX: g.overflowX === true,
-    consoleErrors: 0,
+    consoleErrors: num(g.consoleErrors, 10_000) ?? 0,
     cls: 0,
     viewport: vp,
   }
@@ -131,8 +179,7 @@ export async function prepareScreens(files: readonly File[], opts: { scale?: num
     else pngs.set(named.screen, f)
   }
   const seen = new Map<string, string>()
-  const keys = new Set<string>()
-  const screens: PreparedScreen[] = []
+  const named: Array<{ name: string; screen: PreparedScreen }> = []
   const duplicates: PreparedScreens['duplicates'] = []
   for (const [screen, file] of [...pngs.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (file.size > SCREEN_MAX_BYTES) {
@@ -162,12 +209,28 @@ export async function prepareScreens(files: readonly File[], opts: { scale?: num
       }
     }
     const f = screenFacts(screen, given, size, scale)
-    let key = f.key
-    for (let n = 2; keys.has(key); n++) key = `${f.key}#${n}`
-    keys.add(key)
-    screens.push({ key, file, facts: { ...f, key } })
+    named.push({ name: screen, screen: { key: f.key, file, facts: f } })
   }
-  return { screens, duplicates, rejected }
+  return { screens: uniqueKeys(named), duplicates, rejected }
+}
+
+/**
+ * Every screen its own key. Screens that share a path (a phone app whose
+ * facts.json says "/" for each screen) are keyed by their own names instead;
+ * anything still shared gets `-2`, `-3` (never `#2`: the server drops what
+ * follows a `#`, and then two screens had one key).
+ */
+function uniqueKeys(list: ReadonlyArray<{ name: string; screen: PreparedScreen }>): PreparedScreen[] {
+  const count = new Map<string, number>()
+  for (const { screen } of list) count.set(screen.key, (count.get(screen.key) ?? 0) + 1)
+  const keys = new Set<string>()
+  return list.map(({ name, screen: s }) => {
+    const base = (count.get(s.key) ?? 0) > 1 ? pageKeyOf(screenPath(name)) : s.key
+    let key = base
+    for (let n = 2; keys.has(key); n++) key = withSuffix(base, n)
+    keys.add(key)
+    return { ...s, key, facts: { ...s.facts, key } }
+  })
 }
 
 /** The map's section of a screen key: its first path segment ("/practice?tab=path" → "practice"). */
@@ -361,8 +424,9 @@ export async function uploadScreens(
   const shotNames = new Map<string, string[]>()
   let up = 0
   for (const u of uploads ?? []) {
-    const s = byKey.get(u.page)
-    if (!s) continue
+    const s = byKey.get(u.page) ?? byKey.get(pageKeyOf(u.page))
+    // Never skip a picture quietly: a screen with no upload would be reviewed blind.
+    if (!s) throw new Error(`The server named a screen this upload does not have (${u.page.slice(0, 80)}). Start over and try again.`)
     const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: s.file })
     if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
     shotNames.set(u.page, [u.name])
