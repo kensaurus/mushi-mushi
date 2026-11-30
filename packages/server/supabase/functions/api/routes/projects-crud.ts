@@ -21,6 +21,7 @@ import { moveBillingAnchors } from '../../_shared/org-billing.ts';
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts';
 import { SAMPLE_REPORT_OR_FILTER, seedSampleReport } from '../../_shared/sample-report.ts';
 import { failedFixPreviews, loadRecentFixTruths } from '../../_shared/fix-report-truth-load.ts';
+import { openBugsQuery, openCriticalByProject } from '../../_shared/open-bugs.ts';
 import { projectCapabilities } from '../../_shared/project-capabilities.ts';
 import { freshestHeartbeat, isSdkKey, loadProjectCounts } from '../../_shared/setup-signals.ts';
 
@@ -158,6 +159,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       projectSettingsRows,
       { data: sdkCatalogRows },
       projectFixTruths,
+      openCriticalRows,
     ] = await Promise.all([
         // Exact report and live indexed-file counts per project in one RPC
         // (console_project_counts). Reading the rows and counting them in JS
@@ -242,7 +244,14 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // merged PR fixed never counts as failed, however many earlier attempts
         // failed. Same 30-day report window as the dashboard and /fixes.
         loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds),
+        // Open critical bugs, any age (_shared/open-bugs.ts): the sidebar badge and the
+        // app switcher's "N critical" chip. They read severity_breakdown_30d.critical,
+        // which counted fixed bugs too ("2 critical" with none open, 2026-12-01).
+        openBugsQuery<{ eq: (c: string, v: string) => PromiseLike<{ data: unknown[] | null; error: unknown }> }>(db, projectIds, { columns: 'project_id, severity' }).eq('severity', 'critical'),
       ]);
+    const openCritical = openCriticalByProject(
+      openCriticalRows.error ? [] : ((openCriticalRows.data ?? []) as Array<{ project_id: string; severity: string | null }>),
+    );
 
     const { latest: latestReportTimestamps, stamped: stampedSdkReports } = latestReports;
 
@@ -629,6 +638,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         repos,
         indexed_file_count: indexedFileCount,
         severity_breakdown_30d,
+        // Null when the read failed: the console then shows no critical chip rather than a wrong 0.
+        open_critical: openCriticalRows.error ? null : (openCritical.get(p.id) ?? 0),
         // 2026-05-07 SDK observability boost — surfaced on the projects
         // list so the user can see "Sentry is wired up" + "trend is
         // accelerating" without opening a single project.

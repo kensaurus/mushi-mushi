@@ -276,7 +276,8 @@ describe('ReleaseCard', () => {
   it('shows bugs waiting as one bar by severity, each linking to its open list', async () => {
     await render(createElement(ReleaseCard, { section: ok(release()), projectId: P }))
     const waiting = byTestId('home-release-waiting')!
-    expect(waiting.textContent).toContain('10 bugs waiting for a fix')
+    expect(waiting.textContent).toContain('10 open bugs')
+    expect(waiting.textContent).not.toContain('waiting for a fix')
     expect(waiting.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Critical 1, High 2, Low 3, Not rated yet 4')
     // The legend names only severities with bugs: no "Medium 0" chip (round-2 sweep 2026-11-18).
     expect(waiting.querySelector('ul')!.textContent).not.toContain('Medium')

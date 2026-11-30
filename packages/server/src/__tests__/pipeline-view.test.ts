@@ -257,6 +257,15 @@ describe('buildPipeline', () => {
     expect(group(stages, 'no_fix_old')).toBeNull()
   })
 
+  it('every open status past diagnosis waits for a fix, not only classified (live walk 2026-12-01: 35 vs 105)', () => {
+    const r = (id: string, status: string) => ({ id, project_id: P, status, title: id, summary: null, description: null, created_at: '2026-10-26T11:00:00Z', processing_error: null })
+    const stages = run({ reports: [r('c', 'classified'), r('t', 'triaged'), r('g', 'grouped'), r('o', 'reopened'), r('s', 'submitted')] })
+    expect(group(stages, 'no_fix')?.group.items.map((i) => i.id).sort()).toEqual(['c', 'g', 'o', 't'])
+    expect(stages.find((s) => s.id === 'triaged')?.count).toBe(4)
+    // A legacy `submitted` row is still being diagnosed: the Reported stage.
+    expect(stages.find((s) => s.id === 'reported')?.count).toBe(1)
+  })
+
   it('merged fixes count as deployed only when a deploy was seen after the merge', () => {
     const merged = attempt({ pr_state: 'merged', merged_at: '2026-10-25T00:00:00Z' })
     const none = run({ attempts: [merged] })

@@ -29,7 +29,9 @@ const snapshot: ProjectSnapshot = {
   sdk_version: '1.27.0',
   sdk_latest_version: '1.33.1',
   sdk_status: 'outdated',
-  severity_breakdown_30d: { critical: 12, major: 0, minor: 0, trivial: 0, other: 0, total: 12 },
+  // 30 critical filed in 30 days, 12 still open: the chip counts the open ones (2026-12-01).
+  severity_breakdown_30d: { critical: 30, major: 0, minor: 0, trivial: 0, other: 0, total: 30 },
+  open_critical: 12,
   trend_7d: { last7d: 100, prev7d: 14, delta: 86, direction: 'up' },
 }
 
@@ -67,7 +69,7 @@ describe('ProjectSnapshotMeta chips', () => {
 
   it('names the critical and trend chips, and keeps the trend distinct from the SDK chip', () => {
     render({ snapshot, compact: true, linkless: true })
-    const critical = container.querySelector('[aria-label="12 critical reports in the last 30 days"]')
+    const critical = container.querySelector('[aria-label="12 open critical bugs"]')
     expect(critical?.textContent).toBe('12 critical')
 
     const trend = container.querySelector('[aria-label="Reports up 86 versus the previous 7 days"]')

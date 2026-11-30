@@ -4,7 +4,10 @@
  *            - the release stations and the train on the tracks
  *              (components/release/ReleaseStations, shared with Fixes) and
  *              the version last seen live;
- *            - open bugs waiting for a fix as one bar by severity.
+ *            - open bugs as one bar by severity: the rows the Bugs page's
+ *              Open chip lists (server _shared/open-bugs.ts). "waiting for
+ *              a fix" is Pipeline's Triaged stage, past diagnosis and with
+ *              no fix running: a different measure, so a different name.
  */
 
 import { Link } from 'react-router-dom'
@@ -72,14 +75,14 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
 
 function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error: string | null }) {
   if (!waiting) {
-    return <p className="text-xs text-danger-foreground">Could not count the bugs waiting{error ? `: ${error}` : ''}.</p>
+    return <p className="text-xs text-danger-foreground">Could not count the open bugs{error ? `: ${error}` : ''}.</p>
   }
   const parts = SEVERITIES.filter((s) => waiting.counts[s] > 0)
   return (
     <div data-testid="home-release-waiting">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <Link to="/reports?status=open" className="text-xs font-medium text-fg hover:underline">
-          {waiting.total} {waiting.total === 1 ? 'bug' : 'bugs'} waiting for a fix
+          {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
       </div>
       <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-overlay" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>

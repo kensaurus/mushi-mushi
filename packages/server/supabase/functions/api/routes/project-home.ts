@@ -93,7 +93,8 @@ import { reportSourceKindFilter } from '../../_shared/report-source-kind.ts'
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts'
 import { loadActivationSteps } from '../../_shared/activation-steps-load.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
-import { dbError, OPEN_REPORT_STATUSES, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { openBugsQuery } from '../../_shared/open-bugs.ts'
 
 const hlog = log.child('project-home')
 
@@ -394,14 +395,15 @@ export async function readProjectHome(
   // ── Release ──
   const waitingP = timed('waiting', settle(
     (async () => {
-      const open = [...OPEN_REPORT_STATUSES]
-      const sev = (s: string) => count(`waiting ${s}`, reportCount().in('status', open).eq('severity', s))
+      // THE open bugs (_shared/open-bugs.ts): the Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
+      const open = () => openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
+      const sev = (s: string) => count(`open ${s}`, open().eq('severity', s))
       const [critical, high, medium, low, unrated] = await Promise.all([
         sev('critical'),
         sev('high'),
         sev('medium'),
         sev('low'),
-        count('waiting unrated', reportCount().in('status', open).is('severity', null)),
+        count('open unrated', open().is('severity', null)),
       ])
       return waitingBySeverity({ critical, high, medium, low, unrated } satisfies Record<SeverityKey, number>)
     })(),

@@ -245,6 +245,15 @@ export interface PipelineInput {
 // ── Thresholds ──────────────────────────────────────────────────────────────
 
 const HOUR = 3600_000
+/** Open statuses still being diagnosed: the Reported stage. */
+const TRIAGING_STATUSES: ReadonlySet<string> = new Set(['new', 'queued', 'pending', 'submitted'])
+/**
+ * Open statuses past diagnosis with no fix yet: the Triaged stage, "bugs wait
+ * for a fix". With TRIAGING_STATUSES this is api/shared.ts OPEN_REPORT_STATUSES,
+ * the set the Bugs page's Open chip and Home's open-bug bar count.
+ */
+const WAITING_FOR_FIX_STATUSES: ReadonlySet<string> = new Set(['classified', 'triaged', 'grouped', 'reopened'])
+
 /** A report not triaged after this is stuck (triage normally takes minutes). */
 export const TRIAGE_STUCK_MS = HOUR
 /** A triaged report with no fix after this is stuck. */
@@ -819,7 +828,9 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     }
   }
 
-  // Reports that have not reached a fix.
+  // Reports that have not reached a fix. Every open status, not only
+  // `classified`: glot.it's Triaged stage read 35 while 73 open bugs sat in
+  // `triaged` and 4 in `reopened` (live walk 2026-12-01; Home said 105).
   for (const r of input.reports) {
     const item: PipelineItem = {
       id: r.id,
@@ -839,7 +850,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       queueDetail: null,
       blocked: {},
     }
-    if (r.status === 'new' || r.status === 'queued' || r.status === 'pending') {
+    if (TRIAGING_STATUSES.has(r.status ?? '')) {
       const failed = !!r.processing_error
       const stuck = failed || age(now, r.created_at) > TRIAGE_STUCK_MS
       groups.add(failed ? 'triage_failed' : stuck ? 'triage_slow' : 'triage_running', {
@@ -849,7 +860,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         text: failed ? 'triage failed' : stuck ? 'not triaged after an hour' : 'being triaged',
         actions: [],
       }, item)
-    } else if (r.status === 'classified' && !liveReports.has(r.id)) {
+    } else if (WAITING_FOR_FIX_STATUSES.has(r.status ?? '') && !liveReports.has(r.id)) {
       const stuck = age(now, r.created_at) > FIX_START_STUCK_MS
       groups.add(stuck ? 'no_fix_old' : 'no_fix', {
         stage: 'triaged',

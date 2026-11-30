@@ -129,7 +129,8 @@ export function navSlicesForPaths(paths: readonly string[]): string[] {
 }
 
 export interface NavBadgeExtras {
-  criticalReports30d: number
+  /** Open critical bugs, any age (server _shared/open-bugs.ts, snapshot `open_critical`). */
+  openCriticalBugs: number
 }
 
 /**
@@ -405,16 +406,18 @@ function resolveUncapped(
       return {
         kind: 'health',
         tone:
-          extras.criticalReports30d > 0
+          extras.openCriticalBugs > 0
             ? 'danger'
             : toneForBacklog(navCounts.untriagedBacklog),
         count:
-          extras.criticalReports30d > 0
-            ? extras.criticalReports30d
+          extras.openCriticalBugs > 0
+            ? extras.openCriticalBugs
             : navCounts.untriagedBacklog,
         label:
-          extras.criticalReports30d > 0
-            ? `${extras.criticalReports30d} critical ${extras.criticalReports30d === 1 ? 'report' : 'reports'} (30d)`
+          // Open critical bugs, not "critical reports (30d)": the badge said 2 in red for two
+          // critical bugs both already fixed, while Home said none was waiting (2026-12-01).
+          extras.openCriticalBugs > 0
+            ? `${extras.openCriticalBugs} open critical ${extras.openCriticalBugs === 1 ? 'bug' : 'bugs'}`
             : `${navCounts.untriagedBacklog} untriaged ${navCounts.untriagedBacklog === 1 ? 'report' : 'reports'}${(navCounts.untriagedAutomated ?? 0) > 0 ? ` (+${navCounts.untriagedAutomated} from Mushi's checks)` : ''}`,
         hideWhenZero: true,
       }
