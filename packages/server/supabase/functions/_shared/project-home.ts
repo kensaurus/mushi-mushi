@@ -289,6 +289,43 @@ export function setupSignal(input: SetupInput): HealthSignal | null {
 
 // ── Release ─────────────────────────────────────────────────────────────────
 
+/** The app version Mushi saw last, and where: a deploy check or a bug report's release tag. */
+export interface SeenVersion {
+  version: string
+  at: string
+  seenIn: 'deploy' | 'report'
+}
+
+/**
+ * "glot-it@1.117.0" → "1.117.0"; a bare "1.117.0" stays; blank is null.
+ * @internal Exported for unit tests only.
+ */
+export function releaseVersion(release: string | null | undefined): string | null {
+  const t = (release ?? '').trim()
+  if (!t) return null
+  const v = t.includes('@') ? t.slice(t.lastIndexOf('@') + 1) : t
+  return v.trim() || null
+}
+
+/**
+ * The newest version Mushi saw, from the last passing deploy check or the
+ * newest bug report that carried a release (its app_version, else its Sentry
+ * release). Home's app card and Release line both read it. glot.it read
+ * "1.105.0 seen live 2 months ago" (its last deploy check) while reports
+ * from 1.117.0 came in that week (live walk 2026-12-01).
+ */
+export function latestSeenVersion(
+  deploy: { at: string; version: string | null; ok: boolean } | null,
+  report: { created_at: string; app_version?: string | null; sentry_release?: string | null } | null,
+): SeenVersion | null {
+  const fromDeploy: SeenVersion | null = deploy?.ok && deploy.version ? { version: deploy.version, at: deploy.at, seenIn: 'deploy' } : null
+  const reportVersion = releaseVersion(report?.app_version) ?? releaseVersion(report?.sentry_release)
+  const fromReport: SeenVersion | null = report && reportVersion ? { version: reportVersion, at: report.created_at, seenIn: 'report' } : null
+  if (!fromDeploy) return fromReport
+  if (!fromReport) return fromDeploy
+  return Date.parse(fromReport.at) > Date.parse(fromDeploy.at) ? fromReport : fromDeploy
+}
+
 export type StationId = 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
 
 export interface Station {

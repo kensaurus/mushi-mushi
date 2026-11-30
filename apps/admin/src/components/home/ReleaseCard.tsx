@@ -3,7 +3,7 @@
  * PURPOSE: What is shipping and what is waiting, as pictures:
  *            - the release stations and the train on the tracks
  *              (components/release/ReleaseStations, shared with Fixes) and
- *              the version last seen live;
+ *              the newest version seen, by a deploy check or a bug report;
  *            - open bugs as one bar by severity: the rows the Bugs page's
  *              Open chip lists (server _shared/open-bugs.ts). "waiting for
  *              a fix" is Pipeline's Triaged stage, past diagnosis and with
@@ -56,7 +56,13 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                 )}
               </p>
               <p className="sm:text-right">
-                {r.lastDeploy ? (
+                {r.lastSeen?.seenIn === 'report' ? (
+                  // A bug report carried a newer version than the last deploy check (live walk 2026-12-01:
+                  // "1.105.0 seen live 2 months ago" while 1.117.0 reports came in that week).
+                  <Link to="/releases" className="hover:underline" data-testid="home-release-last-seen">
+                    {r.lastSeen.version} seen in a bug report <RelativeTime value={r.lastSeen.at} />
+                  </Link>
+                ) : r.lastDeploy ? (
                   <Link to="/releases" className="hover:underline">
                     {r.lastDeploy.ok ? (r.lastDeploy.version ?? 'A deploy') : 'A deploy check failed'} seen live <RelativeTime value={r.lastDeploy.at} />
                   </Link>

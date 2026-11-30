@@ -16,6 +16,8 @@ import {
   belongsToApp,
   buildSitemap,
   buildStations,
+  latestSeenVersion,
+  releaseVersion,
   buildWeek,
   dailyCounts,
   ciSignal,
@@ -452,5 +454,34 @@ describe('setupSignal (fresh-eyes, ADR 0053)', () => {
   it('names the screen when nobody reached the goal', () => {
     const s = setupSignal({ run: { ...run, reached: 0, ttfv_seconds: null, stalled_at: { screen: '/admin/login', reason: 'signup_wall' } } })!
     expect(s).toMatchObject({ light: 'bad', headline: 'Stalls at /admin/login' })
+  })
+})
+
+describe('latestSeenVersion (live walk 2026-12-01: "1.105.0 seen live 2 months ago")', () => {
+  const deploy = { at: '2026-10-13T11:12:27Z', version: '1.105.0', ok: true }
+
+  it('a bug report that carried a newer release wins over an old deploy check', () => {
+    expect(latestSeenVersion(deploy, { created_at: '2026-11-29T19:23:06Z', app_version: null, sentry_release: 'glot-it@1.117.0' })).toEqual({
+      version: '1.117.0',
+      at: '2026-11-29T19:23:06Z',
+      seenIn: 'report',
+    })
+  })
+
+  it('a newer deploy check wins, and app_version beats the Sentry release', () => {
+    expect(latestSeenVersion({ ...deploy, at: '2026-12-01T00:00:00Z' }, { created_at: '2026-11-29T00:00:00Z', sentry_release: 'x@1' })?.seenIn).toBe('deploy')
+    expect(latestSeenVersion(null, { created_at: '2026-11-29T00:00:00Z', app_version: '2.0.0', sentry_release: 'x@1' })?.version).toBe('2.0.0')
+  })
+
+  it('a failed deploy check or a report without a version is not a version seen', () => {
+    expect(latestSeenVersion({ ...deploy, ok: false }, null)).toBeNull()
+    expect(latestSeenVersion(null, { created_at: '2026-11-29T00:00:00Z', app_version: ' ', sentry_release: null })).toBeNull()
+  })
+
+  it('reads the version out of a release tag', () => {
+    expect(releaseVersion('glot-it@1.117.0')).toBe('1.117.0')
+    expect(releaseVersion('@scope/app@3.1.0')).toBe('3.1.0')
+    expect(releaseVersion('1.2.3')).toBe('1.2.3')
+    expect(releaseVersion('')).toBeNull()
   })
 })

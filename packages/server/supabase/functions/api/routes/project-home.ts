@@ -42,6 +42,7 @@ import {
   appAddresses,
   buildSitemap,
   buildStations,
+  latestSeenVersion,
   buildWeek,
   dailyCounts,
   ciSignal,
@@ -297,6 +298,13 @@ export async function readProjectHome(
     one<{ observed_at: string; observed_version: string | null; ok: boolean }>(
       'deploy_observations',
       db.from('deploy_observations').select('observed_at, observed_version, ok').eq('project_id', id).order('observed_at', { ascending: false }).limit(1).maybeSingle(),
+    ),
+  )
+  // The newest report that carried the app's version (latestSeenVersion): a deploy check can be months old.
+  const versionReportP = settle(
+    one<{ created_at: string; app_version: string | null; sentry_release: string | null }>(
+      'latest versioned report',
+      db.from('reports').select('created_at, app_version, sentry_release').eq('project_id', id).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(1).maybeSingle(),
     ),
   )
   const thumbP = settle(
@@ -567,10 +575,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -622,6 +630,8 @@ export async function readProjectHome(
     )
   }
   const lastDeploy = deploy.ok && deploy.value ? { at: deploy.value.observed_at, version: deploy.value.observed_version, ok: deploy.value.ok } : null
+  // One answer for the app card and the Release line: the newest version seen, by a deploy check or a report.
+  const lastSeen = latestSeenVersion(lastDeploy, versionReport.ok ? versionReport.value : null)
   const app = okSection({
     name: project.name,
     slug: project.slug,
@@ -633,7 +643,7 @@ export async function readProjectHome(
       agents: keys.ok ? keys.value.map((k) => k.last_seen_user_agent) : [],
       origins,
     }) as Platform[],
-    version: lastDeploy?.version ? { value: lastDeploy.version, at: lastDeploy.at } : null,
+    version: lastSeen ? { value: lastSeen.version, at: lastSeen.at } : null,
     sdkOrigin: origins.find((o) => !!o) ?? null,
     repoUrl: repo.ok ? repo.value?.repo_url ?? null : null,
     thumbnail,
@@ -650,6 +660,7 @@ export async function readProjectHome(
       stations: buildStations(p.stages),
       train: currentTrain(trains),
       lastDeploy,
+      lastSeen,
       waiting: waiting.ok ? waiting.value : null,
       waitingError: waiting.ok ? null : String(waiting.error instanceof Error ? waiting.error.message : waiting.error),
     }

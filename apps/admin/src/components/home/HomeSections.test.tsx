@@ -262,6 +262,17 @@ const release = (over: Partial<HomeRelease> = {}): HomeRelease => ({
 })
 
 describe('ReleaseCard', () => {
+  it('says the newest version a bug report carried when it is newer than the last deploy check (2026-12-01)', async () => {
+    await render(
+      createElement(ReleaseCard, {
+        section: ok(release({ lastDeploy: { at: '2026-10-13T11:00:00Z', version: '1.105.0', ok: true }, lastSeen: { version: '1.117.0', at: '2026-11-29T19:00:00Z', seenIn: 'report' } })),
+        projectId: P,
+      }),
+    )
+    expect(text()).toContain('1.117.0 seen in a bug report')
+    expect(text()).not.toContain('1.105.0')
+  })
+
   it('draws the stations with counts and stuck badges, the train and the last deploy', async () => {
     await render(createElement(ReleaseCard, { section: ok(release()), projectId: P }))
     const stations = byTestId('home-release-stations')!
