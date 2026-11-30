@@ -16,6 +16,7 @@
 
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const UX_CAPTURE_MAX_PAGES = 60;
 const UX_CAPTURE_MAX_PNG_BYTES = 8 * 1024 * 1024;
@@ -24,6 +25,8 @@ interface CapturePage {
   folder: string;
   facts: Record<string, unknown> & { key: string; path: string; viewport: { width: number; height: number } };
   shots: Array<'early' | 'settled'>;
+  /** First 16 hex of the settled picture's sha256, sent as shot_hash: an identical picture keeps its score. */
+  shotHash: string | null;
 }
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -120,9 +123,11 @@ export function readCapturePages(dir: string): CapturePage[] {
           ? { width: clampDim(dims.width), height: clampDim(dims.height) }
           : { width: 390, height: 844 };
     const label = typeof given.label === 'string' && given.label ? given.label : name.replace(/[-_]+/g, ' ');
+    const settled = join(folder, shots.includes('settled') ? 'settled.png' : 'early.png');
     out.push({
       folder,
       shots: [...shots],
+      shotHash: createHash('sha256').update(readFileSync(settled)).digest('hex').slice(0, 16),
       facts: {
         title: label,
         headings: [],
@@ -179,4 +184,18 @@ export function readCaptureBuild(dir: string): Record<string, string> {
     out[k] = k === 'commitSha' ? t.toLowerCase() : t;
   }
   return out;
+}
+
+/**
+ * The run's headline as the Screens page shows it (the server's
+ * ux-scorecard-stats): the typical score (the median, a whole number, never
+ * the mean, which one broken screen drags down) and how many screens fall in
+ * each band. @internal Exported for tests.
+ */
+export function scoreSummary(overalls: readonly number[]): { typical: number | null; bands: { needsWork: number; ok: number; good: number } } {
+  const sorted = [...overalls].sort((a, b) => a - b);
+  return {
+    typical: sorted.length ? (sorted[Math.floor((sorted.length - 1) / 2)] ?? null) : null,
+    bands: { needsWork: sorted.filter((n) => n <= 4).length, ok: sorted.filter((n) => n >= 5 && n <= 6).length, good: sorted.filter((n) => n >= 7).length },
+  };
 }

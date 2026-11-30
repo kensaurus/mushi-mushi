@@ -49,7 +49,7 @@ import {
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
 import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
 import { installStdoutGuard } from './stdout-guard.js';
-import { readCaptureBuild, readCapturePages } from './ux-captures.js';
+import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
 import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
 import { changedWidgetKeys, WIDGET_LAUNCHERS, WIDGET_POSITIONS, WIDGET_THEMES, widgetSettingsBody, widgetSettingsView } from './widget-settings.js';
 import { normalizeArgAliases, snakeAliasOf } from './arg-aliases.js';
@@ -4693,7 +4693,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const errors: string[] = [];
       for (const p of local) {
         try {
-          const r = await apiCall<{ score?: { overall?: number } }>(`${base}/score`, { method: 'POST', body: JSON.stringify({ facts: p.facts, shots: names.get(p.facts.key) ?? [], app: args.app ?? 'this app' }) });
+          const r = await apiCall<{ score?: { overall?: number } }>(`${base}/score`, { method: 'POST', body: JSON.stringify({ facts: p.facts, shots: names.get(p.facts.key) ?? [], app: args.app ?? 'this app', ...(p.shotHash ? { shot_hash: p.shotHash } : {}) }) });
           if (r.score) scores.set(p.facts.key, r.score);
         } catch (err) {
           errors.push(`${p.facts.key}: ${err instanceof Error ? err.message : String(err)}`);
@@ -4718,8 +4718,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           causes,
         }),
       });
-      const overall = [...scores.values()].map((s) => (s as { overall?: number }).overall ?? 0);
-      return jsonText({ runId: created.runId, reservedUsd: created.reservedUsd, scored: scores.size, pages: local.length, mean: overall.length ? Math.round((overall.reduce((a, b) => a + b, 0) / overall.length) * 10) / 10 : null, causes: causes.length, errors, next: created.next });
+      const overall = [...scores.values()].map((s) => (s as { overall?: number }).overall).filter((n): n is number => typeof n === 'number');
+      // The typical score and the bands, as the Screens page shows them; never the mean.
+      return jsonText({ runId: created.runId, reservedUsd: created.reservedUsd, scored: scores.size, pages: local.length, ...scoreSummary(overall), causes: causes.length, errors, next: created.next });
     },
   );
 

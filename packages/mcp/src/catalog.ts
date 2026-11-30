@@ -1138,10 +1138,10 @@ export const TOOL_CATALOG: ToolSpec[] = [
     title: 'Upload app screenshots to the UX scorecard',
     description:
       'Open a UX scorecard run for screens another driver captured (a Maestro flow, adb screencap, the iOS simulator, an SDK debug build or a browser), so each screen is scored on the same written rubric as a web page (ADR 0073). ' +
-      'platform is ios | android | flutter | react_native | capacitor | web | other; optional device ("Pixel 8 (API 35)"), source (maestro | adb | simctl | sdk | playwright | other), app (a name), viewport ("390x844"), maxCostUsd (0.05–20, caps the scoring budget the run reserves) and projectId. ' +
+      'platform is ios | android | flutter | react_native | capacitor | web | other; optional device ("Pixel 8 (API 35)"), source (maestro | adb | simctl | sdk | playwright | other), app (a name), viewport ("390x844"), maxCostUsd (0.05–20, caps the scoring budget the run reserves) and projectId. Which build the screens show: appVersion, buildNumber, otaId, commitSha, osVersion, deviceModel (with dir, <dir>/build.json fills them). ' +
       'pages is 1 to 60 of { facts, shots }: facts are the scorecard page facts { key, path (starts with /), label, title, headings, text, controls, settleMs (null), axe (null), overflowX, consoleErrors, cls, viewport { width, height } } and shots is ["settled"] or ["early", "settled"]. ' +
       'Returns { runId, reservedUsd, uploads: [{ page, name, signedUrl }], next }: PUT each PNG (Content-Type image/png, at most 8 MB) to its signedUrl, then score each page with POST next.score { facts, shots: [name] }, group with POST next.group, and close the run with PUT next.finish. ' +
-      'On the stdio server, dir instead reads <dir>/pages/<screen>/settled.png (plus early.png, facts.json, an Android window.xml or a Maestro hierarchy.json) and does the uploads itself; score=true also scores, groups and closes the run. ' +
+      'On the stdio server, dir instead reads <dir>/pages/<screen>/settled.png (plus early.png, facts.json, an Android window.xml or a Maestro hierarchy.json) and does the uploads itself; score=true also scores (sending each picture's shot_hash), groups and closes the run, and returns the typical score and how many screens fall in each band. ' +
       'Refused with 402 when the AI budget cannot cover the run. Viewers cannot upload. Write: it stores screenshots and a run; nothing in the app or repo changes.',
     scope: 'mcp:write',
     hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
