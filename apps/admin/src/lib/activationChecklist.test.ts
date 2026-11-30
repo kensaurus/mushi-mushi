@@ -7,9 +7,10 @@
 import { describe, expect, it } from 'vitest'
 import { activationChecklist, type ActivationStepsPayload } from './activationChecklist'
 
-const open = { done: false, at: null }
-const done = { done: true, at: '2026-11-30T12:00:00Z' }
-const steps = (a1: typeof open, a2: typeof open, a3: typeof open): ActivationStepsPayload => {
+type Step = ActivationStepsPayload['a1']
+const open: Step = { done: false, at: null }
+const done: Step = { done: true, at: '2026-11-30T12:00:00Z' }
+const steps = (a1: Step, a2: Step, a3: Step): ActivationStepsPayload => {
   const ids = ['a1', 'a2', 'a3'] as const
   const all = { a1, a2, a3 }
   const next = ids.find((id) => !all[id].done) ?? null
