@@ -138,6 +138,27 @@ describe('BugStateBar', () => {
     expect((q('bug-state-action') as HTMLAnchorElement).getAttribute('href')).toBe('/settings?tab=byok')
   })
 
+  it('a machine guess offers Promote to bug, never Fix or a dispatch (ADR 0075 §7)', () => {
+    const onPromote = vi.fn()
+    const onDispatch = render(
+      {
+        state: 'new',
+        label: 'New',
+        line: 'No person reported this. Mushi Mushi guessed it on its own. Promote it to a bug if it is real, or dismiss it.',
+        action: { kind: 'promote', label: 'Promote to bug' },
+        fix_offered: false,
+      },
+      { onPromote },
+    )
+    expect(buttons()).toHaveLength(1)
+    const btn = q('bug-state-action') as HTMLButtonElement
+    expect(btn.textContent).toBe('Promote to bug')
+    act(() => btn.click())
+    expect(onPromote).toHaveBeenCalledTimes(1)
+    expect(onDispatch).not.toHaveBeenCalled()
+    expect(onCopyPrompt).not.toHaveBeenCalled()
+  })
+
   it('a done bug has no button', () => {
     render({ state: 'live', label: 'Live', line: 'The fix in PR #7 is merged and running in production.', action: { kind: 'none', label: '' }, fix_offered: false })
     expect(q('bug-state-chip')?.textContent).toBe('Live')

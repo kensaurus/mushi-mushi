@@ -35,6 +35,10 @@ export interface ReportRow {
   dispatch_block?: string | null
   /** The bug's one status (server `_shared/bug-state.ts`). The list never says Live: only the bug page checks the deploy. */
   bug_state?: BugState | null
+  /** 'bug' or 'signal' (a machine guess on the Signals tab, ADR 0075 §7). */
+  lane?: 'bug' | 'signal' | null
+  /** When a signal leaves the Signals tab (14 days after it arrived); null on a bug. */
+  signal_expires_at?: string | null
   confidence: number | null
   component: string | null
   /** Total reports filed against the same fingerprint (>=1). Lets the table

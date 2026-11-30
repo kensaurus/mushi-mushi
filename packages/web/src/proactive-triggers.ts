@@ -68,6 +68,70 @@ export function scriptUrlFromStack(stack: unknown): string | undefined {
   return undefined
 }
 
+// --- Rage-click filters ---
+// Repeated clicks a person makes on purpose are not rage (ADR 0075 §7: on
+// glot.it, rage-click guesses each carried a Fix button). Each filter below
+// has its own unit test.
+
+/** Pointer travel (px) between press and release that makes a click a drag. */
+const DRAG_PX = 5
+
+/** Inputs and roles a person steps through on purpose. */
+const STEPPER_SELECTOR = 'input[type="number"],[role="spinbutton"],[data-stepper],[data-step],[data-increment],[data-decrement]'
+
+/** Button names of a stepper: "+", "−", "Increase", "Decrement quantity", … */
+const STEPPER_NAME = /^(?:[+\-\u2212\u2013\uFF0B\uFF0D]|(?:increase|decrease|increment|decrement)\b.*)$/i
+
+/** Button names of a media control: "Play", "Pause audio", "▶", … */
+const MEDIA_NAME = /^(?:[\u25B6\u23F5\u23F8\u23EF]|.*\b(?:play|pause|replay|listen|mute|unmute)\b.*)$/i
+
+function controlName(el: Element): string {
+  const named = el.getAttribute('aria-label') || el.getAttribute('title')
+  return (named || el.textContent || '').trim().slice(0, 60)
+}
+
+/** A stepper control, or a button next to one. */
+function isStepper(el: Element): boolean {
+  if (el.closest(STEPPER_SELECTOR)) return true
+  const control = el.closest('button,[role="button"]')
+  if (!control) return false
+  if (STEPPER_NAME.test(controlName(control))) return true
+  const action = control.getAttribute('data-action')
+  if (action === 'increment' || action === 'decrement') return true
+  // "−  [ 3 ]  +": the buttons beside a number input.
+  return Boolean(control.parentElement?.querySelector(STEPPER_SELECTOR))
+}
+
+/** An audio or video element, or a play / pause button. */
+function isMediaControl(el: Element): boolean {
+  if (el.closest('audio,video,[data-media-control]')) return true
+  const control = el.closest('button,[role="button"]')
+  return Boolean(control && MEDIA_NAME.test(controlName(control)))
+}
+
+/** Text the person is selecting (a drag, or a double or triple click) inside `el`. */
+function selectingTextIn(el: Element): boolean {
+  const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false
+  try {
+    return sel.getRangeAt(0).intersectsNode(el)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * @internal Exported for unit tests. True when a burst of clicks on `el` is something a person
+ * does on purpose, so it is not reported as a rage click: selecting text
+ * (drag, double or triple click), scrolling, stepping a number, or playing
+ * and pausing media. `movedPx` is how far the pointer travelled between
+ * press and release; `scrolled` is whether the page scrolled during the burst.
+ */
+export function isIntentionalRepeatClick(el: Element, ctx: { movedPx: number; scrolled: boolean }): boolean {
+  if (ctx.scrolled || ctx.movedPx > DRAG_PX) return true
+  return selectingTextIn(el) || isStepper(el) || isMediaControl(el)
+}
+
 export interface ProactiveTriggerCallbacks {
   onTrigger: (type: string, context: Record<string, unknown>) => void
 }
@@ -86,9 +150,33 @@ export function setupProactiveTriggers(
   if (config.rageClick !== false) {
     let clickTimes: number[] = []
     let lastClickTarget: EventTarget | null = null
+    let downX = 0
+    let downY = 0
+    let downSeen = false
+    let lastScrollAt = 0
+
+    function handleDown(e: MouseEvent) {
+      downX = e.clientX
+      downY = e.clientY
+      downSeen = true
+    }
+    function handleScroll() {
+      lastScrollAt = Date.now()
+    }
 
     function handleClick(e: MouseEvent) {
       const now = Date.now()
+      const el = e.target instanceof Element ? e.target : null
+      // A keyboard click (no press before it) never moved.
+      const movedPx = downSeen ? Math.hypot(e.clientX - downX, e.clientY - downY) : 0
+      downSeen = false
+      // A scroll during the burst (or just before it) is a gesture, not rage.
+      const scrolled = lastScrollAt > 0 && lastScrollAt >= (clickTimes[0] ?? now) - 500
+      if (el && isIntentionalRepeatClick(el, { movedPx, scrolled })) {
+        clickTimes = []
+        lastClickTarget = null
+        return
+      }
       if (e.target === lastClickTarget) {
         clickTimes.push(now)
         clickTimes = clickTimes.filter(t => now - t < 500)
@@ -106,8 +194,17 @@ export function setupProactiveTriggers(
         clickTimes = [now]
       }
     }
+    document.addEventListener('mousedown', handleDown, true)
     document.addEventListener('click', handleClick, true)
-    cleanups.push(() => document.removeEventListener('click', handleClick, true))
+    // Scroll does not bubble; capture sees every scroll region's scroll.
+    document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
+    document.addEventListener('touchmove', handleScroll, { capture: true, passive: true })
+    cleanups.push(() => {
+      document.removeEventListener('mousedown', handleDown, true)
+      document.removeEventListener('click', handleClick, true)
+      document.removeEventListener('scroll', handleScroll, true)
+      document.removeEventListener('touchmove', handleScroll, true)
+    })
   }
 
   // --- Long Task Detection ---

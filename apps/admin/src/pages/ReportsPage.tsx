@@ -20,6 +20,7 @@ import {
   RecommendedAction,
   Btn,
   FreshnessPill,
+  SegmentedControl,
 } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -39,6 +40,7 @@ import { FixFirstQueue } from '../components/reports/FixFirstQueue'
 import { ReportsStatusBanner, reportsBannerCoversQueue } from '../components/reports/ReportsStatusBanner'
 import { ReportsSentryImport } from '../components/reports/ReportsSentryImport'
 import { ReportsFileIssue } from '../components/reports/ReportsFileIssue'
+import { SignalsList } from '../components/reports/SignalsList'
 import {
   EMPTY_REPORTS_STATS,
   type ReportsStats,
@@ -77,6 +79,9 @@ export function ReportsPage() {
   const preflight = useDispatchPreflight(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/reports')
+  // Bugs (people's reports, thrown errors, promoted guesses) or Signals
+  // (machine guesses, ADR 0075 §7). `?view=signals` opens the Signals tab.
+  const view: 'bugs' | 'signals' = searchParams.get('view') === 'signals' ? 'signals' : 'bugs'
 
   // Opens on Open (waiting on a decision); `?status=all` lists every bug.
   // '' means every status below (lib/reportsListFilters resolveStatusParam).
@@ -156,7 +161,7 @@ export function ReportsPage() {
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
     // every app. All apps is the opposite — fetch with no pin.
-    allApps || activeProjectId ? `/v1/admin/reports?${queryString}` : null,
+    view === 'bugs' && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
     // fetchScope: All apps keeps the last concrete id, so activeProjectId
     // does not change when the switcher toggles. The list must refetch.
     { deps: [queryString, activeProjectId, fetchScope], scope: fetchScope },
@@ -795,6 +800,45 @@ export function ReportsPage() {
     [toast, reload, navigate, allApps, activeProjectId],
   )
 
+  const setView = (next: 'bugs' | 'signals') => {
+    const params = new URLSearchParams(searchParams)
+    if (next === 'signals') params.set('view', 'signals')
+    else params.delete('view')
+    params.delete('page')
+    setSearchParams(params)
+  }
+  // One tab strip: the Signals count is the server's (open guesses still in their 14 days).
+  const viewTabs = (
+    <SegmentedControl
+      value={view}
+      onChange={setView}
+      ariaLabel="Bugs or signals"
+      options={[
+        { id: 'bugs', label: 'Bugs' },
+        { id: 'signals', label: 'Signals', count: reportsStats.openSignals || undefined },
+      ]}
+    />
+  )
+
+  if (view === 'signals') {
+    return (
+      <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-reports">
+        <PageHeaderBar
+          title={copy?.title ?? 'Bugs'}
+          icon={<IconReports />}
+          projectScope={allApps ? 'All apps' : projectName}
+          description="Guesses Mushi Mushi made on its own. Promote the real ones to bugs; the rest leave after 14 days."
+          helpTitle="About signals"
+          helpWhatIsIt="A signal is a guess nobody reported: a code-audit finding, or rage or dead clicks seen by Sentry. It has no Fix button and is not diagnosed or counted against your plan."
+          helpUseCases={['Promote a real one: it moves to Bugs and is diagnosed.', 'Dismiss a wrong one.', 'Ignore the rest: each leaves after 14 days.']}
+          helpHowToUse="Open a signal to read its evidence, then promote or dismiss it."
+        />
+        {viewTabs}
+        <SignalsList scope={fetchScope} enabled onChanged={reloadReportsStats} />
+      </div>
+    )
+  }
+
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-reports">
       <PageHeaderBar
@@ -843,6 +887,8 @@ export function ReportsPage() {
             ? key still opens the cheat sheet; a second "?" button beside it
             read as two helps (R2 sweep 2026-11-18). */}
       </PageHeaderBar>
+
+      {viewTabs}
 
       {fileIssueOpen && !allApps && activeProjectId && (
         <ReportsFileIssue projectId={activeProjectId} projectName={projectName ?? null} onClose={() => setFileIssueOpen(false)} onFiled={reloadAll} />

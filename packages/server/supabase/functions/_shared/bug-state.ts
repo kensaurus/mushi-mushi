@@ -33,6 +33,7 @@ import {
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
+import { reportLane } from './report-signal.ts'
 
 type BugStateName =
   | 'new'
@@ -67,9 +68,11 @@ const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
  *   triage          — read the evidence and decide
  *   retry_diagnosis — run the diagnosis again
  *   connect_key     — replace a refused key (`provider`)
+ *   promote         — a machine guess: a person confirms it is a bug
+ *                     (POST /v1/admin/reports/:id/promote, ADR 0075 §7)
  *   none            — nothing to do
  */
-type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'none'
+type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'promote' | 'none'
 
 interface BugAction {
   kind: BugActionKind
@@ -119,6 +122,8 @@ interface FixOfferInput {
   metadata_source?: string | null
   proactive_trigger?: string | null
   confidence?: number | null
+  /** An unpromoted machine guess (report-signal.ts): never offered a fix. */
+  signal?: boolean
 }
 
 /**
@@ -138,6 +143,8 @@ export function reportFromPerson(r: FixOfferInput): boolean {
  * @internal Exported for unit tests only.
  */
 export function offersFix(r: FixOfferInput): boolean {
+  // ADR 0075 §7: a guess has no Fix button, however sure the diagnosis.
+  if (r.signal) return false
   if (reportFromPerson(r)) return true
   const c = r.confidence
   return typeof c === 'number' && !Number.isNaN(c) && c >= FIX_OFFER_MIN_CONFIDENCE
@@ -186,6 +193,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
   'stage2_confidence:stage2_analysis->>confidence',
+  'lane',
 ] as const
 
 function obj(v: unknown): Record<string, unknown> | null {
@@ -228,6 +236,14 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     confidence: num(row.confidence) ?? num(stage2?.confidence) ?? num(row.stage2_confidence),
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
+    signal:
+      reportLane({
+        lane: typeof row.lane === 'string' ? row.lane : null,
+        source: typeof row.source === 'string' ? row.source : null,
+        description: typeof row.description === 'string' ? row.description : null,
+        status,
+        signal_promoted_at: typeof row.signal_promoted_at === 'string' ? row.signal_promoted_at : null,
+      }) === 'signal',
   }
 }
 
@@ -327,6 +343,16 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
 
   // ── No fix yet ──
+  // A machine guess waits for a person (ADR 0075 §7): it is not diagnosed or
+  // counted until someone promotes it, and it offers no fix.
+  if (report.signal) {
+    return make(
+      'new',
+      'No person reported this. Mushi Mushi guessed it on its own. Promote it to a bug if it is real, or dismiss it.',
+      { kind: 'promote', label: 'Promote to bug' },
+      false,
+    )
+  }
   if (!report.diagnosed) {
     const err = report.processing_error?.trim()
     // fix-worker stamps 'autofix_blocked: …' on the same column; that is about the fix.

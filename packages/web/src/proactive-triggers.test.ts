@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MUSHI_INTERNAL_INIT_MARKER } from '@mushi-mushi/core';
-import { scriptUrlFromStack, setupProactiveTriggers } from './proactive-triggers';
+import { isIntentionalRepeatClick, scriptUrlFromStack, setupProactiveTriggers } from './proactive-triggers';
 
 // ── pageDwell ─────────────────────────────────────────────────────────────────
 
@@ -404,5 +404,106 @@ describe('scriptUrlFromStack', () => {
     expect(scriptUrlFromStack('Error: boom\n    at <anonymous>\n    at Array.map (native)')).toBeUndefined();
     expect(scriptUrlFromStack(undefined)).toBeUndefined();
     expect(scriptUrlFromStack('')).toBeUndefined();
+  });
+});
+
+// ── rageClick filters (ADR 0075 §7) ──────────────────────────────────────────
+// Repeated clicks a person makes on purpose are not rage. Regression: on
+// glot.it rage-click guesses on Play buttons and practice text each carried a
+// Fix button.
+
+describe('rageClick filters', () => {
+  let onTrigger: ReturnType<typeof vi.fn>;
+  let cleanup: { destroy: () => void };
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    window.getSelection()?.removeAllRanges();
+    onTrigger = vi.fn();
+    cleanup = setupProactiveTriggers(
+      { onTrigger },
+      { longTask: false, apiCascade: false, errorBoundary: false },
+    );
+  });
+
+  afterEach(() => {
+    cleanup.destroy();
+    window.getSelection()?.removeAllRanges();
+    document.body.innerHTML = '';
+  });
+
+  function mount(html: string): HTMLElement {
+    document.body.innerHTML = html;
+    return document.body.querySelector('[data-target]') as HTMLElement;
+  }
+
+  function press(el: Element, opts: { from?: [number, number]; to?: [number, number] } = {}) {
+    const [x0, y0] = opts.from ?? [10, 10];
+    const [x1, y1] = opts.to ?? [x0, y0];
+    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: x0, clientY: y0 }));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x1, clientY: y1, detail: 1 }));
+  }
+
+  function burst(el: Element, opts?: { from?: [number, number]; to?: [number, number] }) {
+    for (let i = 0; i < 3; i++) press(el, opts);
+  }
+
+  it('still reports three quick clicks on a dead button', () => {
+    burst(mount('<button data-target>Save</button>'));
+    expect(onTrigger).toHaveBeenCalledWith('rage_click', expect.objectContaining({ element: 'BUTTON' }));
+  });
+
+  it('ignores a text selection drag', () => {
+    burst(mount('<p data-target>Some lesson text</p>'), { from: [10, 10], to: [80, 12] });
+    expect(onTrigger).not.toHaveBeenCalled();
+  });
+
+  it('ignores a triple-click that selects a paragraph', () => {
+    const p = mount('<p data-target>Because she had coincidentally not eaten</p>');
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    window.getSelection()!.addRange(range);
+    burst(p);
+    expect(onTrigger).not.toHaveBeenCalled();
+  });
+
+  it('still reports a burst beside a selection elsewhere on the page', () => {
+    document.body.innerHTML = '<p id="other">Other text</p><button data-target>Save</button>';
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById('other')!);
+    window.getSelection()!.addRange(range);
+    burst(document.querySelector('[data-target]')!);
+    expect(onTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores taps while a scroll region scrolls', () => {
+    const el = mount('<div id="list" style="overflow:auto"><button data-target>Item</button></div>');
+    for (let i = 0; i < 3; i++) {
+      document.getElementById('list')!.dispatchEvent(new Event('scroll'));
+      press(el);
+    }
+    expect(onTrigger).not.toHaveBeenCalled();
+  });
+
+  it('ignores a stepper: a number input, its +/− buttons and increment controls', () => {
+    burst(mount('<input type="number" data-target />'));
+    burst(mount('<div role="spinbutton" data-target>3</div>'));
+    burst(mount('<div><button data-target>Add</button><input type="number" value="1" /></div>'));
+    burst(mount('<button data-target>+</button>'));
+    burst(mount('<button data-target aria-label="Decrease quantity">−</button>'));
+    burst(mount('<button data-target data-action="increment">More</button>'));
+    expect(onTrigger).not.toHaveBeenCalled();
+  });
+
+  it('ignores audio and video play buttons', () => {
+    burst(mount('<video><button data-target>x</button></video>'));
+    burst(mount('<button data-target aria-label="Play audio"><svg></svg></button>'));
+    burst(mount('<button data-target><span>Pause</span></button>'));
+    burst(mount('<button data-target>▶</button>'));
+    expect(onTrigger).not.toHaveBeenCalled();
+  });
+
+  it('does not take "Display" for "play"', () => {
+    expect(isIntentionalRepeatClick(mount('<button data-target>Display settings</button>'), { movedPx: 0, scrolled: false })).toBe(false);
   });
 });

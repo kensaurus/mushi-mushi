@@ -95,7 +95,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Release kits](https://kensaur.us/mushi-mushi/docs/admin/release-kits): A release kit gathers a release's screenshots, flow clips, changelog and brand colours for a product video, and store media you approve.
 - [Releases](https://kensaur.us/mushi-mushi/docs/admin/releases): The Releases page in the Mushi Mushi console drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.
 - [Pull requests](https://kensaur.us/mushi-mushi/docs/admin/repo): The Pull requests page in the Mushi Mushi console lists open pull requests in connected GitHub repos, with fix branches, CI status and what each fix agent did.
-- [Bugs](https://kensaur.us/mushi-mushi/docs/admin/reports): The Bugs page is the Mushi Mushi bug list. Filter by status, severity, category and component, and start with the recommended action at the top.
+- [Bugs](https://kensaur.us/mushi-mushi/docs/admin/reports): Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.
 - [Research](https://kensaur.us/mushi-mushi/docs/admin/research): The Research page in the Mushi Mushi console runs a web search through your Firecrawl key and lets you attach useful results to a bug.
 - [Tester rewards](https://kensaur.us/mushi-mushi/docs/admin/rewards): Set up Mushi Mushi tester rewards from the console, with points for reporter activity, a tier ladder, and the perks your app grants at each tier.
 - [Screens](https://kensaur.us/mushi-mushi/docs/admin/screens): Every screen of your app on one map, with Claude's review beside each. Drop a folder of screenshots, download them all, and compare with the last check.

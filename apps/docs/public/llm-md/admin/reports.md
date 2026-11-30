@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/reports
 
 ---
 title: Bugs
-description: The Bugs page is the Mushi Mushi bug list. Filter by status, severity, category and component, and start with the recommended action at the top.
+description: Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.
 ---
 
 # Bugs
@@ -14,6 +14,31 @@ description: The Bugs page is the Mushi Mushi bug list. Filter by status, severi
 The **Bugs** page is your Mushi Mushi inbox: every report, filterable by status,
 severity, category, component and free text. A recommended-action card at the top tells
 you what needs attention first (for example, critical items waiting for a human look).
+
+## Bugs and Signals
+
+The page has two tabs.
+
+- **Bugs** lists what a person reported, errors your app threw (from Sentry or the SDK),
+  and guesses someone promoted. Errors with the same cause are grouped into one row.
+  Every count on this page and on Home counts bugs only.
+- **Signals** lists guesses Mushi Mushi made on its own, with how many are open: code-audit
+  findings, and rage or dead clicks that Sentry saw. Nobody reported them.
+
+A signal has no Fix button, and a fix cannot be sent for it from the console, the CLI or
+MCP. It gets a quick check, but not the full diagnosis, so it does not count against your
+plan's diagnoses. Each row has two buttons:
+
+| Button | What it does |
+| --- | --- |
+| **Promote to bug** | Moves it to Bugs and runs the full diagnosis, which counts as one diagnosis. Members only. |
+| **Dismiss** | Closes it. Nobody is told, because nobody reported it. |
+
+A signal leaves the tab 14 days after it arrived. The row is kept, and its page still opens.
+A guess that already had a fix sent before Signals existed stays on Bugs with its pull request.
+
+The list API takes `kind=bugs` (the default) or `kind=signals`:
+`GET /v1/admin/reports?kind=signals&status=open`.
 
 ## Diagnosis + Fix hero
 
