@@ -26,7 +26,9 @@ type SdkDisplayKind = ReturnType<typeof resolveSdkDisplay>['kind']
 
 const VERDICT: Record<ProjectVerdictTone, { tone: SignalTone; label: string }> = {
   ok: { tone: 'ok', label: 'Healthy' },
-  attention: { tone: 'warn', label: 'Needs you' },
+  // "Look at it", not "Needs you": that name is the Fixes queue's bug count, and this
+  // table's number is stuck reports (live walk 2026-12-01: "217 stuck" under "What needs you").
+  attention: { tone: 'warn', label: 'Look at it' },
   inactive: { tone: 'off', label: 'Not connected' },
   sample: { tone: 'off', label: 'Sample data' },
 }
@@ -107,10 +109,10 @@ export function ProjectNextStepsPanel({ projects }: { projects: Project[] }) {
   return (
     <Card className="overflow-hidden p-0" data-testid="project-needs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2">
-        <h3 className="text-sm font-semibold text-fg">What needs you, per app</h3>
+        <h3 className="text-sm font-semibold text-fg">Each app: SDK and stuck reports</h3>
         <BulkUpgradeToolbar bulk={bulk} />
       </div>
-      <div role="table" aria-label="What needs you, per app" className="text-xs">
+      <div role="table" aria-label="Each app: SDK and stuck reports" className="text-xs">
         <div role="row" className={`${ROW} hidden border-b border-edge-subtle text-3xs font-semibold tracking-wide text-fg-secondary uppercase sm:grid`}>
           <span role="columnheader">App</span>
           <span role="columnheader">SDK</span>

@@ -86,11 +86,52 @@ export interface LoadedFixTruths {
   truths: Map<string, ReportFixTruth>
   reports: Map<string, ReportTitleRow>
   attemptsByReport: Map<string, Array<TruthAttempt & { project_id?: string }>>
+  /**
+   * The latest AI review verdict per attempt with an open PR (`reviews: true`
+   * only): deriveBugState reads it so a PR the review held is never
+   * "Ready to review" (live bug page, 2026-12-01).
+   */
+  reviewVerdicts?: Map<string, string | null>
+}
+
+/** Attempts whose PR is still open: the only ones a review verdict changes the status of. */
+function openPrAttemptIds(attempts: TruthAttempt[]): string[] {
+  return attempts.filter((a) => a.pr_url && !a.merged_at && a.pr_state !== 'merged' && a.pr_state !== 'closed').map((a) => a.id)
+}
+
+/**
+ * Latest verdict per attempt, from fix_reviews rows in any order.
+ * @internal Exported for unit tests only.
+ */
+export function latestReviewVerdicts(rows: ReadonlyArray<{ fix_attempt_id: string; verdict: string | null; created_at: string | null }>): Map<string, string | null> {
+  const at = new Map<string, number>()
+  const out = new Map<string, string | null>()
+  for (const r of rows) {
+    const t = Date.parse(r.created_at ?? '') || 0
+    if (!out.has(r.fix_attempt_id) || t > (at.get(r.fix_attempt_id) ?? 0)) {
+      out.set(r.fix_attempt_id, r.verdict)
+      at.set(r.fix_attempt_id, t)
+    }
+  }
+  return out
+}
+
+async function loadReviewVerdicts(db: TruthDb, attemptIds: string[]): Promise<Map<string, string | null>> {
+  const rows: Array<{ fix_attempt_id: string; verdict: string | null; created_at: string | null }> = []
+  await Promise.all(
+    chunk(attemptIds, ID_CHUNK).map(async (part) => {
+      const { data } = await db.from('fix_reviews').select('fix_attempt_id, verdict, created_at').in('fix_attempt_id', part)
+      for (const r of (data ?? []) as typeof rows) rows.push(r)
+    }),
+  )
+  return latestReviewVerdicts(rows)
 }
 
 export async function loadReportFixTruths(
   db: TruthDb,
   reportIds: Iterable<string>,
+  /** `reviews`: also read the review verdicts of open PRs (callers that derive bug_state). */
+  opts: { reviews?: boolean } = {},
 ): Promise<LoadedFixTruths> {
   const ids = [...new Set(reportIds)].filter(Boolean)
   const reports = new Map<string, ReportTitleRow>()
@@ -164,7 +205,11 @@ export async function loadReportFixTruths(
     })
     for (const [rid, t] of derived) truths.set(rid, t)
   }
-  return { truths, reports, attemptsByReport }
+  if (!opts.reviews) return { truths, reports, attemptsByReport }
+  const openIds = openPrAttemptIds(attempts)
+  // A failed review read leaves the verdicts out: the PR then reads as before, never as an error.
+  const reviewVerdicts = openIds.length ? await loadReviewVerdicts(db, openIds).catch(() => new Map<string, string | null>()) : new Map<string, string | null>()
+  return { truths, reports, attemptsByReport, reviewVerdicts }
 }
 
 /**
@@ -175,6 +220,7 @@ export async function loadRecentFixTruths(
   db: TruthDb,
   projectIds: string[],
   now: Date = new Date(),
+  opts: { reviews?: boolean } = {},
 ): Promise<LoadedFixTruths> {
   if (projectIds.length === 0) {
     return { truths: new Map(), reports: new Map(), attemptsByReport: new Map() }
@@ -187,7 +233,7 @@ export async function loadRecentFixTruths(
     .order('created_at', { ascending: false })
     .limit(2000)
   const ids = ((data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id)
-  return loadReportFixTruths(db, ids)
+  return loadReportFixTruths(db, ids, opts)
 }
 
 export interface FailedFixPreview {

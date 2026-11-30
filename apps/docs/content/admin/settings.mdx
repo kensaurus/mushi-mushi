@@ -27,7 +27,8 @@ tools**, `?tab=health` and `?tab=dev` open **SDK & connection**, `?tab=keys` ope
 
 ### General
 
-Bug alerts (the Slack channel) come first. **Advanced → Show** holds the rest; it
+**Your app's web address** comes first: the address Screens' **Check my site** checks
+(owners and admins, `https://` only). Bug alerts (the Slack channel) come next. **Advanced → Show** holds the rest; it
 opens by itself when a link points into it or the saved fix branch pattern is refused:
 the older Slack webhook, error tracking (Sentry), an optional read-only link to your
 Supabase database, and **Bug sorting**: the AI models for triage, the quick check, the

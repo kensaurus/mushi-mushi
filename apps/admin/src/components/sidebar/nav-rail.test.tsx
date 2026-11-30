@@ -75,7 +75,7 @@ const NAV_COUNTS_ZERO: NavCounts = {
   ready: true,
 }
 
-const NO_EXTRAS = { criticalReports30d: 0 }
+const NO_EXTRAS = { openCriticalBugs: 0 }
 
 describe('rail a11y contract', () => {
   it('puts the name on aria-label and the explanation in a resolvable describedby target', () => {
@@ -109,11 +109,11 @@ describe('rail a11y contract', () => {
         kind: 'health',
         tone: 'danger',
         count: 3,
-        label: '3 critical reports (30d)',
+        label: '3 open critical bugs',
         hideWhenZero: true,
       },
     })
-    expect(html).toContain('3 critical reports (30d)')
+    expect(html).toContain('3 open critical bugs')
     // The visual pill itself is decorative — the prose above carries it.
     expect(html).toContain('aria-hidden="true"')
   })
@@ -208,14 +208,14 @@ describe('NavRailFlyout', () => {
       <NavRailFlyout
         title="Reports"
         description="Triage inbound bug reports."
-        status={{ tone: 'danger', label: '3 critical reports (30d)' }}
+        status={{ tone: 'danger', label: '3 open critical bugs' }}
         kicker={{ label: 'P', className: 'chip' }}
         hint="Press [ to expand"
       />,
     )
     expect(html).toContain('Reports')
     expect(html).toContain('Triage inbound bug reports.')
-    expect(html).toContain('3 critical reports (30d)')
+    expect(html).toContain('3 open critical bugs')
     expect(html).toContain('Press [ to expand')
     expect(html).toContain('>P<')
   })
@@ -292,11 +292,11 @@ describe('resolveNavBadge', () => {
 
   it('prefers critical reports over raw backlog on /reports', () => {
     const counts = { ...NAV_COUNTS_ZERO, untriagedBacklog: 8 }
-    expect(resolveNavBadge('/reports', counts, { criticalReports30d: 2 })).toMatchObject({
+    expect(resolveNavBadge('/reports', counts, { openCriticalBugs: 2 })).toMatchObject({
       kind: 'health',
       tone: 'danger',
       count: 2,
-      label: '2 critical reports (30d)',
+      label: '2 open critical bugs',
     })
     expect(resolveNavBadge('/reports', counts, NO_EXTRAS)).toMatchObject({
       count: 8,

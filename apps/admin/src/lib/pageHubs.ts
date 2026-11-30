@@ -25,6 +25,8 @@ export interface HubView {
   label: string
   /** The route this view replaced; it redirects to `<hub>?view=<id>`. */
   legacyPath: string | null
+  /** Other old addresses of this view that redirect the same way (`/todo`, `/prs`). */
+  aliases?: readonly string[]
   operatorOnly?: boolean
   requiresFeature?: FeatureFlag
 }
@@ -87,9 +89,10 @@ export const FIXES_HUB: PageHub = {
   path: '/fixes',
   title: 'Fixes view',
   views: [
-    { id: 'queue', label: 'Queue', legacyPath: null },
+    // To-do retired into the Queue; `/todo` was never a route but people type it (live walk 2026-12-01: a 404).
+    { id: 'queue', label: 'Queue', legacyPath: null, aliases: ['/inbox', '/todo', '/to-do'] },
     { id: 'attempts', label: 'All attempts', legacyPath: null },
-    { id: 'prs', label: 'Pull requests', legacyPath: '/repo' },
+    { id: 'prs', label: 'Pull requests', legacyPath: '/repo', aliases: ['/prs', '/pull-requests'] },
     { id: 'pipeline', label: 'Pipeline', legacyPath: '/pipeline' },
     { id: 'timeline', label: 'Timeline', legacyPath: '/timeline' },
   ],
@@ -170,10 +173,10 @@ export function hubViewLabel(pathname: string, search: string): string | null {
   return view && view.id !== hub.views[0].id ? view.label : null
 }
 
-/** Every retired route with its hub and view, for the router and the tests. */
+/** Every retired route (and alias) with its hub and view, for the router and the tests. */
 export function legacyHubRoutes(): Array<{ path: string; hub: PageHub; viewId: string }> {
   return PAGE_HUBS.flatMap((hub) =>
-    hub.views.filter((v) => v.legacyPath).map((v) => ({ path: v.legacyPath as string, hub, viewId: v.id })),
+    hub.views.flatMap((v) => [...(v.legacyPath ? [v.legacyPath] : []), ...(v.aliases ?? [])].map((path) => ({ path, hub, viewId: v.id }))),
   )
 }
 

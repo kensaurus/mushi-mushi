@@ -245,6 +245,15 @@ export interface PipelineInput {
 // ── Thresholds ──────────────────────────────────────────────────────────────
 
 const HOUR = 3600_000
+/** Open statuses still being diagnosed: the Reported stage. */
+const TRIAGING_STATUSES: ReadonlySet<string> = new Set(['new', 'queued', 'pending', 'submitted'])
+/**
+ * Open statuses past diagnosis with no fix yet: the Triaged stage, "bugs wait
+ * for a fix". With TRIAGING_STATUSES this is api/shared.ts OPEN_REPORT_STATUSES,
+ * the set the Bugs page's Open chip and Home's open-bug bar count.
+ */
+const WAITING_FOR_FIX_STATUSES: ReadonlySet<string> = new Set(['classified', 'triaged', 'grouped', 'reopened'])
+
 /** A report not triaged after this is stuck (triage normally takes minutes). */
 export const TRIAGE_STUCK_MS = HOUR
 /** A triaged report with no fix after this is stuck. */
@@ -819,7 +828,9 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     }
   }
 
-  // Reports that have not reached a fix.
+  // Reports that have not reached a fix. Every open status, not only
+  // `classified`: glot.it's Triaged stage read 35 while 73 open bugs sat in
+  // `triaged` and 4 in `reopened` (live walk 2026-12-01; Home said 105).
   for (const r of input.reports) {
     const item: PipelineItem = {
       id: r.id,
@@ -839,7 +850,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       queueDetail: null,
       blocked: {},
     }
-    if (r.status === 'new' || r.status === 'queued' || r.status === 'pending') {
+    if (TRIAGING_STATUSES.has(r.status ?? '')) {
       const failed = !!r.processing_error
       const stuck = failed || age(now, r.created_at) > TRIAGE_STUCK_MS
       groups.add(failed ? 'triage_failed' : stuck ? 'triage_slow' : 'triage_running', {
@@ -849,7 +860,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         text: failed ? 'triage failed' : stuck ? 'not triaged after an hour' : 'being triaged',
         actions: [],
       }, item)
-    } else if (r.status === 'classified' && !liveReports.has(r.id)) {
+    } else if (WAITING_FOR_FIX_STATUSES.has(r.status ?? '') && !liveReports.has(r.id)) {
       const stuck = age(now, r.created_at) > FIX_START_STUCK_MS
       groups.add(stuck ? 'no_fix_old' : 'no_fix', {
         stage: 'triaged',
@@ -1020,13 +1031,18 @@ export function buildDispatchers(input: DispatcherInput): DispatcherStatus[] {
     const byServer = serverAttempts.length > 0 || jobs.length > 0
     const byLocal = localAttempts.length > 0 || taking.length > 0
     const autofixOn = input.autofixOn.has(p.id)
+    // "Started a fix" is one fact for Home and Pipeline: a server dispatch OR a
+    // local run, the same two the openers line and the pace row count. Home
+    // said "auto-fix starts no fixes" while Pipeline said "1 of 1 apps started
+    // a fix in 24 h" (server 0, local 1; live walk 2026-12-01).
+    const startedLocal48h = localAttempts.filter((a) => within(a.created_at, 48 * HOUR)).length
     let problem: string | null = null
-    if (autofixOn && agentKeys === 0 && taking.length > 0) {
-      // A local worker lane takes this app's reports: nothing is left unopened.
+    if (!autofixOn || taking.length > 0 || dispatches48h + startedLocal48h > 0) {
+      // Off, a local worker lane takes this app's reports, or someone started a fix: nothing is left unopened.
       problem = null
-    } else if (autofixOn && agentKeys === 0) {
+    } else if (agentKeys === 0) {
       problem = `Auto-fix is on but has no Cursor key to start fixes${keys.length ? ` (${keys.length} Cursor key${keys.length === 1 ? '' : 's'} off or spend-down off)` : ''}; ${startedIn2Days(dispatches48h)}`
-    } else if (autofixOn && dispatches48h === 0) {
+    } else {
       problem = 'Auto-fix has a Cursor key but started no fix in the last 2 days'
     }
     return {

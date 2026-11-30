@@ -769,7 +769,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     // bug_state (ADR 0075 §4): one batched read for the page, no query per row; no deploy check, so never Live.
-    const fixTruths = await loadReportFixTruths(db as never, (reports ?? []).map((r) => (r as { id: string }).id))
+    const fixTruths = await loadReportFixTruths(db as never, (reports ?? []).map((r) => (r as { id: string }).id), { reviews: true })
       .catch((err) => {
         log.warn('reports list: fix truths failed', { err: String(err) });
         return null;
@@ -796,6 +796,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         report: bugStateReportInput(r as Record<string, unknown>),
         truth: fixTruths?.truths.get(rid) ?? null,
         attempts: fixTruths?.attemptsByReport.get(rid) ?? [],
+        reviewVerdicts: fixTruths?.reviewVerdicts ?? null,
       });
       return {
         ...r,
@@ -1132,7 +1133,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       })(),
       // Every attempt and the key health, the same truth the list and every
       // fix count read. Not `fixesRes`: that stops at 5 rows.
-      loadReportFixTruths(db as never, [reportId]).catch((err) => {
+      loadReportFixTruths(db as never, [reportId], { reviews: true }).catch((err) => {
         log.warn('report detail: fix truths failed', { reportId, err: String(err) });
         return null;
       }),
@@ -1142,6 +1143,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       report: bugStateReportInput(data as Record<string, unknown>),
       truth: fixTruths?.truths.get(reportId) ?? null,
       attempts: fixTruths?.attemptsByReport.get(reportId) ?? [],
+      reviewVerdicts: fixTruths?.reviewVerdicts ?? null,
       deployLive: deploy_live,
     });
     // true / false from project_settings; null when unknown (no row, the

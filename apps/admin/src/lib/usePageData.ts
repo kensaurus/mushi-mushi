@@ -81,13 +81,19 @@ export interface UsePageDataOptions<T> {
   schema?: ZodType<T>
   /** Tenant header scope forwarded to apiFetch. Defaults to `project`. */
   scope?: 'enumeration' | 'project' | 'none'
+  /**
+   * How long this read may take, in ms (apiFetch's default is 15 s). Only for
+   * a read known to be slow that the page shows progress for, such as one
+   * repository's clean-up list.
+   */
+  timeoutMs?: number
 }
 
 export function usePageData<T>(
   path: string | null,
   opts: UsePageDataOptions<T> = {},
 ): PageDataState<T> {
-  const { autoLoad = true, deps = [], schema, scope = 'project' } = opts
+  const { autoLoad = true, deps = [], schema, scope = 'project', timeoutMs } = opts
   const activeProjectSignal = useActiveProjectSignal()
   const projectDataEpoch = useProjectDataEpoch()
   // OrgSwitcher updates the active org id in localStorage and apiFetch picks
@@ -199,6 +205,7 @@ export function usePageData<T>(
         const res = await apiFetch<T>(path, {
           ...(tick > 0 ? { cache: 'no-store' } : {}),
           ...(schema ? { schema } : {}),
+          ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
           scope,
         })
         if (aborted.current) return

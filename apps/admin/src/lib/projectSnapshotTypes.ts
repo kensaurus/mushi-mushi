@@ -38,6 +38,8 @@ export interface ProjectSnapshot {
   sdk_deprecation_message?: string | null
   sdk_status?: SdkStatus
   severity_breakdown_30d?: SeverityBreakdown30d
+  /** Open critical bugs, any age (server _shared/open-bugs.ts): the sidebar badge and the critical chip. */
+  open_critical?: number | null
   trend_7d?: Trend7d
   primary_repo?: { repo_url: string | null; default_branch?: string | null } | null
   api_keys?: Array<{

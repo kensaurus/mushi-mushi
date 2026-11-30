@@ -44,7 +44,8 @@ export function ProjectSnapshotMeta({
 }: ProjectSnapshotMetaProps) {
   if (!snapshot) return null
 
-  const critical = snapshot.severity_breakdown_30d?.critical ?? 0
+  // Open critical bugs, any age (2026-12-01): "2 critical" counted two fixed ones from 30 days.
+  const critical = snapshot.open_critical ?? 0
   const trend = snapshot.trend_7d
   const showTrend =
     trend && (trend.last7d > 0 || trend.prev7d > 0) && trend.direction !== 'flat'
@@ -65,7 +66,7 @@ export function ProjectSnapshotMeta({
   const bottleneckAria = stage
     ? `Stuck at ${stepTitle}: ${snapshot.pdca_bottleneck_label}`
     : ''
-  const criticalAria = `${critical} critical report${critical === 1 ? '' : 's'} in the last 30 days`
+  const criticalAria = `${critical} open critical bug${critical === 1 ? '' : 's'}`
   const trendAria = trend
     ? `Reports ${trend.direction === 'up' ? 'up' : 'down'} ${Math.abs(trend.delta)} versus the previous 7 days`
     : ''

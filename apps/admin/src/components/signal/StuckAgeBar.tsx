@@ -1,13 +1,13 @@
 /**
  * FILE: apps/admin/src/components/signal/StuckAgeBar.tsx
  * PURPOSE: How long the stuck work has waited, as a picture (2026-11-18): one stacked bar per
- *          kind of stuck work ("Need you", and the backlog "Waiting for a fix"), split into
- *          0–3 d, 3–7 d, 7–30 d and 30 d+, darker = older. "Need you" is on the red ramp; the
+ *          kind of stuck work ("Stuck", and the backlog "Waiting for a fix"), split into
+ *          0–3 d, 3–7 d, 7–30 d and 30 d+, darker = older. "Stuck" is on the red ramp; the
  *          backlog is on the neutral teal ramp, because it is not a person's to-do (2026-11-16).
  *          Each segment prints its count when it has room, the legend always does, and the bar
  *          has an aria-label, so the split never depends on colour. Stuck items with no time in
  *          a stage (intake rejections), and the newer rest of a cut list from a server that sent
- *          no buckets, are counted beside the bar, so the total still matches "Need you".
+ *          no buckets, are counted beside the bar, so the total still matches "Stuck".
  *          Buckets: lib/pipelineSignals.ts `stuckAges`.
  */
 
@@ -84,7 +84,7 @@ export function StuckAgeBar({ ages }: { ages: StuckAges }) {
     <figure className="@container min-w-0" data-testid="pipeline-age-bar">
       <figcaption className="mb-1 text-3xs font-bold tracking-wider text-fg-secondary uppercase">How long stuck work has waited in its stage</figcaption>
       <ul className="space-y-1.5">
-        {anyNeed && <Row label="Need you" buckets={needYou} unaged={unaged.needYou} unlisted={unlisted.needYou} ramp={RED} testId="pipeline-age-need-you" />}
+        {anyNeed && <Row label="Stuck" buckets={needYou} unaged={unaged.needYou} unlisted={unlisted.needYou} ramp={RED} testId="pipeline-age-need-you" />}
         {anyWait && <Row label="Waiting over 3 d" buckets={waiting} unaged={unaged.waiting} unlisted={unlisted.waiting} ramp={TEAL} testId="pipeline-age-waiting" />}
       </ul>
     </figure>

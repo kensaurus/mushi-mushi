@@ -28,9 +28,9 @@ import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
-import { ScreensSiteCheck } from '../components/screens/ScreensSiteCheck'
+import { ScreensSiteCheck, type SiteRetry } from '../components/screens/ScreensSiteCheck'
 import { ScreensAutoCapture } from '../components/screens/ScreensAutoCapture'
-import { failedNewestRun, ScreensFailedCheck } from '../components/screens/ScreensFailedCheck'
+import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -74,6 +74,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const q = usePageData<ScreensData>(`/v1/admin/projects/${projectId}/ux-scorecard?shots=1${runId ? `&run=${encodeURIComponent(runId)}` : ''}`)
   const [focus, setFocus] = useState<string | null>(null)
   const [zipping, setZipping] = useState<string | null>(null)
+  // "Try again" really retries (live walk 2026-12-01: it only switched tabs).
+  const [siteRetry, setSiteRetry] = useState<SiteRetry | null>(null)
+  const [pickNonce, setPickNonce] = useState(0)
+  const [filesReady, setFilesReady] = useState(false)
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -123,7 +127,16 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // A failed or empty newest check: one line with its reason, one "Try again" (never the default check).
   const failed = data ? failedNewestRun(data.runs) : null
   const retryFiles = lastAttemptFor(projectId)
-  const failedLine = failed ? <ScreensFailedCheck run={failed} canRetryFiles={!!retryFiles} onRetry={() => set({ view: 'add', run: null, retry: retryFiles ? '1' : null })} /> : null
+  const retryKind = failed ? failedRetryKind(failed, !!retryFiles) : null
+  const retry = () => {
+    if (!failed) return
+    set({ view: 'add', run: null, retry: retryKind === 'files' ? '1' : null })
+    if (retryKind === 'site' && failed.start_url) setSiteRetry({ url: failed.start_url, viewport: siteRetryViewport(failed), at: Date.now() })
+    if (retryKind === 'pick') setPickNonce((n) => n + 1)
+  }
+  // Retrying, the line has done its job: the check's own progress (or the files) take over.
+  const showFailed = !siteRetry && !(view === 'add' && params.get('retry'))
+  const failedLine = failed && retryKind && showFailed ? <ScreensFailedCheck run={failed} kind={retryKind} onRetry={retry} /> : null
   const newest = data?.runs[0] ?? null
   const add = (
     <ScreensAdd
@@ -134,6 +147,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       last={newest ? { appVersion: data?.runs.find((r) => r.app_version)?.app_version ?? null, platform: newest.platform ?? null, device: newest.device ?? null } : null}
       onDone={(id) => { set({ run: id, view: null, retry: null }); q.reload() }}
       onFailed={() => q.reload()}
+      // One dark button per view: a failed check's retry leads, then Review once screens are in.
+      primary={!failedLine}
+      pickNonce={pickNonce}
+      onReadyChange={setFilesReady}
     />
   )
 
@@ -146,7 +163,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       <div className={PAGE_CONTENT_STACK}>
         {header}
         {run ? tabs : null}
-        {view === 'add' && params.get('retry') ? null : failedLine}
+        {failedLine}
         <section className="flex flex-col gap-3">
           {!run || run.saved === 0 ? (
             <div>
@@ -154,7 +171,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <p className="text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
             </div>
           ) : null}
-          <ScreensSiteCheck projectId={projectId} onDone={(id) => { set({ run: id, view: null, retry: null }); q.reload() }} onFailed={() => q.reload()} />
+          <ScreensSiteCheck
+            projectId={projectId}
+            primary={!failedLine && !filesReady}
+            retry={siteRetry}
+            onDone={(id) => { setSiteRetry(null); set({ run: id, view: null, retry: null }); q.reload() }}
+            onFailed={() => { setSiteRetry(null); q.reload() }}
+          />
           <ScreensAutoCapture projectId={projectId} />
           <h3 className="text-sm font-semibold text-fg">Or add your own screenshots</h3>
           {add}
@@ -207,7 +230,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
                 {zipping ? `Zipping ${zipping}` : shotsWithUrl.length ? `Download all ${shotsWithUrl.length} (.zip)` : 'Download all (.zip)'}
               </Btn>
-              <Btn size="sm" onClick={() => set({ view: 'add' })}>Check new screens</Btn>
+              <Btn size="sm" variant={failedLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="screens-summary">

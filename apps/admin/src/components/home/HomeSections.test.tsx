@@ -262,12 +262,23 @@ const release = (over: Partial<HomeRelease> = {}): HomeRelease => ({
 })
 
 describe('ReleaseCard', () => {
+  it('says the newest version a bug report carried when it is newer than the last deploy check (2026-12-01)', async () => {
+    await render(
+      createElement(ReleaseCard, {
+        section: ok(release({ lastDeploy: { at: '2026-10-13T11:00:00Z', version: '1.105.0', ok: true }, lastSeen: { version: '1.117.0', at: '2026-11-29T19:00:00Z', seenIn: 'report' } })),
+        projectId: P,
+      }),
+    )
+    expect(text()).toContain('1.117.0 seen in a bug report')
+    expect(text()).not.toContain('1.105.0')
+  })
+
   it('draws the stations with counts and stuck badges, the train and the last deploy', async () => {
     await render(createElement(ReleaseCard, { section: ok(release()), projectId: P }))
     const stations = byTestId('home-release-stations')!
     const labels = Array.from(stations.querySelectorAll('a')).map((a) => a.getAttribute('aria-label'))
-    expect(labels).toEqual(['Fixes: 5, 3 need you', 'CI: 1', 'Waiting to merge: 2', 'Merged: 4', 'Deployed: 0'])
-    expect(stations.textContent).toContain('3 need you')
+    expect(labels).toEqual(['Fixes: 5, 3 stuck', 'CI: 1', 'Waiting to merge: 2', 'Merged: 4', 'Deployed: 0'])
+    expect(stations.textContent).toContain('3 stuck')
     expect(text()).toContain('Release batch #57 with 2 fixes is running CI')
     expect(text()).toContain('v1.103.0 seen live')
     expect(hrefs()).toContain(`/pipeline?project=${P}`)
@@ -276,7 +287,8 @@ describe('ReleaseCard', () => {
   it('shows bugs waiting as one bar by severity, each linking to its open list', async () => {
     await render(createElement(ReleaseCard, { section: ok(release()), projectId: P }))
     const waiting = byTestId('home-release-waiting')!
-    expect(waiting.textContent).toContain('10 bugs waiting for a fix')
+    expect(waiting.textContent).toContain('10 open bugs')
+    expect(waiting.textContent).not.toContain('waiting for a fix')
     expect(waiting.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Critical 1, High 2, Low 3, Not rated yet 4')
     // The legend names only severities with bugs: no "Medium 0" chip (round-2 sweep 2026-11-18).
     expect(waiting.querySelector('ul')!.textContent).not.toContain('Medium')

@@ -5,7 +5,7 @@
  *          so a release ships from the console (owner, 2026-10-08). Fixes and
  *          UX runs keep their own PR cards; this lists the rest too.
  *
- * Data: GET  /v1/admin/projects/:pid/pull-requests
+ * Data: GET  /v1/admin/projects/:pid/pull-requests?limit=30 (more on "Show more"; it was a fixed 10)
  *       POST /v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge { method }
  * Nothing merges on its own (ADR 0017): a person reads the confirmation and clicks Confirm.
  * A Mushi fix PR shows its AI review (ADR 0030); a hold disables Merge here and
@@ -53,6 +53,22 @@ export interface OpenPullRequest {
 }
 
 const POLL_MS = 30_000
+/** PRs per repo per read; "Show more" adds this many (the server reads at most 100). */
+const PAGE = 30
+const MAX_LIMIT = 100
+
+/**
+ * Pure: the PR's CI on its head commit, every check (required or not), in
+ * one chip. With no required checks the row said only "main requires no
+ * checks" and hid a red CI (live walk 2026-12-01). @internal Exported for tests.
+ */
+export function prCiChip(checks: OpenPullRequest['checks']): { label: string; tone: 'ok' | 'danger' | 'info' | 'neutral' } {
+  const items = checks.items
+  if (items.length === 0) return { label: 'No CI', tone: 'neutral' }
+  if (items.some((i) => i.status === 'completed' && i.conclusion != null && !['success', 'neutral', 'skipped'].includes(i.conclusion))) return { label: 'CI failing', tone: 'danger' }
+  if (items.some((i) => i.status !== 'completed')) return { label: 'CI running', tone: 'info' }
+  return { label: 'CI passing', tone: 'ok' }
+}
 
 /**
  * Why Merge is off for this PR, in words for the person; null when it can merge.
@@ -114,12 +130,21 @@ export function OpenPullRequests({
   /** One last row inside the card (the page's "No fix branches yet", round 3). */
   footer?: ReactNode
 }) {
-  const list = usePageData<{ pullRequests: OpenPullRequest[]; repos: string[] }>(`/v1/admin/projects/${projectId}/pull-requests`)
-  const prs = list.data?.pullRequests ?? []
-  const multiRepo = (list.data?.repos.length ?? 0) > 1
+  const [limit, setLimit] = useState(PAGE)
+  // A longer list reads CI for more PRs: give it longer than the 15 s default.
+  const list = usePageData<{ pullRequests: OpenPullRequest[]; repos: string[]; hasMore?: boolean }>(
+    `/v1/admin/projects/${projectId}/pull-requests?limit=${limit}`,
+    limit > PAGE ? { timeoutMs: 60_000 } : undefined,
+  )
+  // "Show more" reads a longer list: keep the rows on screen while it loads.
+  const last = useRef(list.data)
+  if (list.data) last.current = list.data
+  const shown = list.data ?? last.current
+  const prs = shown?.pullRequests ?? []
+  const multiRepo = (shown?.repos.length ?? 0) > 1
   const anyPending = prs.some((p) => uxRequiredChecks(p.checks).some((c) => c.result === 'pending'))
   const { reload } = list
-  const loaded = list.data != null
+  const loaded = shown != null
   const openCount = prs.length
   const mergeableCount = countMergeable(prs)
 
@@ -144,8 +169,8 @@ export function OpenPullRequests({
       {list.error && (
         <Callout tone={list.errorCode === 'GITHUB_NOT_CONNECTED' ? 'info' : 'danger'}>{list.errorMessage ?? list.error}</Callout>
       )}
-      {list.loading && !list.data && <p className="text-xs text-fg-muted">Reading pull requests from GitHub…</p>}
-      {list.data && prs.length === 0 && <p className="text-xs text-fg-muted">No open pull requests.</p>}
+      {list.loading && !shown && <p className="text-xs text-fg-muted">Reading pull requests from GitHub…</p>}
+      {shown && prs.length === 0 && <p className="text-xs text-fg-muted">No open pull requests.</p>}
       {prs.length > 0 &&
         GROUPS.map((g) => {
           const mine = prs.filter((pr) => openPrGroup(pr) === g.id)
@@ -167,6 +192,14 @@ export function OpenPullRequests({
             </section>
           )
         })}
+      {shown?.hasMore && limit < MAX_LIMIT && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="open-prs-more">
+          <span className="text-2xs text-fg-muted">Showing the {prs.length} most recently updated.</span>
+          <Btn size="sm" variant="ghost" loading={list.isValidating && !list.data} onClick={() => setLimit((l) => Math.min(MAX_LIMIT, l + PAGE))}>
+            Show more pull requests
+          </Btn>
+        </div>
+      )}
       {footer}
     </Card>
   )
@@ -197,6 +230,7 @@ function OpenPullRequestRow({
   const passed = checks.filter((c) => c.result === 'pass').length
   // Any linked review still running (the server says which); older servers only send the shown state.
   const reviewPending = pr.review?.pending === true || pr.review?.state === 'queued'
+  const ci = prCiChip(pr.checks)
 
   async function merge() {
     if (inFlight.current) return
@@ -234,6 +268,7 @@ function OpenPullRequestRow({
         </a>
         <span className="flex flex-wrap items-center gap-1.5">
           {pr.draft && <Badge tone="neutral">Draft</Badge>}
+          <Badge tone={ci.tone}>{ci.label}</Badge>
           {pr.review && (
             <span className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs font-medium ${CHIP_TONE[reviewTone({ state: pr.review.state, verdict: pr.review.verdict ?? null })]}`}>
               {pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="hover:underline">{pr.review.label}</Link> : pr.review.label}

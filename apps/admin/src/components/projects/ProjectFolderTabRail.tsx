@@ -48,7 +48,8 @@ interface ProjectFolderTabItem {
   pdca_bottleneck?: PdcaStageId | null
   pdca_bottleneck_label?: string | null
   pdca_bottleneck_count?: number | null
-  severity_breakdown_30d?: { critical: number }
+  /** Open critical bugs, any age (server _shared/open-bugs.ts). */
+  open_critical?: number | null
 }
 
 interface ProjectFolderTabRailProps {
@@ -86,7 +87,7 @@ function relativeShort(iso: string | null | undefined): string | null {
 }
 
 function projectStatusDot(project: ProjectFolderTabItem): string {
-  const critical = project.severity_breakdown_30d?.critical ?? 0
+  const critical = project.open_critical ?? 0
   if (critical > 0) return 'bg-danger'
   if (project.sdk_status === 'deprecated' || project.sdk_status === 'outdated') return 'bg-warn'
 
@@ -121,7 +122,7 @@ function faviconSource(project: ProjectFolderTabItem) {
 }
 
 function ProjectMetaRow({ project }: { project: ProjectFolderTabItem }) {
-  const critical = project.severity_breakdown_30d?.critical ?? 0
+  const critical = project.open_critical ?? 0
   const heartbeat = projectHeartbeat(project)
   const repoLabel = shortRepoLabel(project.primary_repo?.repo_url ?? null)
   const trend = project.trend_7d

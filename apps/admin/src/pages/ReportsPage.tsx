@@ -863,6 +863,8 @@ export function ReportsPage() {
         {!allApps && activeProjectId && (
           <Btn
             type="button"
+            // "Open the worst" (Fix first) is the page's one dark button (live walk 2026-12-01: two).
+            variant="ghost"
             size="sm"
             onClick={() => setFileIssueOpen((v) => !v)}
             aria-expanded={fileIssueOpen}

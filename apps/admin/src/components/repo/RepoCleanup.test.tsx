@@ -114,7 +114,7 @@ describe('RepoCleanup', () => {
 
   it('asks for exactly the chosen branches; nothing runs from that click', async () => {
     render(view())
-    const box = [...host.querySelectorAll('input[type="checkbox"]')][1] as HTMLInputElement
+    const box = [...host.querySelectorAll('input[type="checkbox"]')][0] as HTMLInputElement
     await act(async () => box.click())
     await act(async () => button(/Ask to delete 1 branch/)!.click())
     expect(mocks.apiFetchMutate).toHaveBeenCalledTimes(1)
@@ -152,16 +152,92 @@ describe('RepoCleanup', () => {
     expect(host.textContent).toContain('It moved to eeeeeee after the list was approved.')
   })
 
-  it('with more candidates than one clean-up takes, ticks the first 50 and says so', async () => {
+  it('with more candidates than one clean-up takes, ticks nothing until asked, then the first 50', async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({ key: `branch:b${i}`, branch: `b${i}`, headSha: A, prNumber: i + 1, prState: 'merged', closedAt: null, reason: 'merged' }))
     const v = view()
     v.repos[0].branches = many as never
     render(v)
+    expect(button(/Ask to delete 0 branches/)?.disabled).toBe(true)
+    expect(host.textContent).toContain('At most 50 go in one clean-up.')
+    await act(async () => button(/Tick the first 50/)!.click())
     const ask = button(/Ask to delete 50 branches/)
     expect(ask?.disabled).toBe(false)
-    expect(host.textContent).toContain('At most 50 go in one clean-up; the first 50 are ticked.')
     await act(async () => ask!.click())
     expect(JSON.parse(mocks.apiFetchMutate.mock.calls[0][1].body).keys).toHaveLength(50)
+  })
+
+  // Live walk 2026-12-01: 50 of 188 branches were ticked, including branches of PRs closed minutes before.
+  it('never ticks a branch for the person, and says why in one line', () => {
+    render(view())
+    const boxes = [...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[]
+    expect(boxes.slice(0, 2).map((b) => b.checked)).toEqual([false, false])
+    expect(host.querySelector('[data-testid="repo-cleanup-branch-note"]')?.textContent).toMatch(/Nothing is ticked for you/)
+  })
+
+  // Live walk 2026-12-01: green PRs were pre-ticked for closing.
+  it('never ticks a PR for the person, and shows each PR’s CI', async () => {
+    const v = view()
+    v.repos[0].prs = [
+      { key: 'pr:5', prNumber: 5, headSha: A, branch: 'mushi/fix-5', fixAttemptId: 'f5', reportId: 'r5', why: ['stale'], reason: 'Close #5.', draft: false, ci: 'failure', updatedAt: '2026-09-01T00:00:00Z' },
+      { key: 'pr:6', prNumber: 6, headSha: B, branch: 'mushi/fix-6', fixAttemptId: 'f6', reportId: 'r6', why: ['superseded'], reason: 'Close #6.', draft: false, ci: 'pending', updatedAt: '2026-10-26T00:00:00Z' },
+      // A server that still sends a pick is ignored.
+      { key: 'pr:7', prNumber: 7, headSha: B, branch: 'mushi/fix-7', fixAttemptId: 'f7', reportId: 'r7', why: ['hold'], reason: 'Close #7.', draft: false, preselect: true },
+    ] as never
+    render(v)
+    const boxes = [...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[]
+    expect(boxes.slice(2, 5).map((b) => b.checked)).toEqual([false, false, false])
+    expect(host.textContent).toContain('CI failing')
+    expect(host.textContent).toContain('CI running')
+    expect(button(/Ask to close 0 pull requests/)?.disabled).toBe(true)
+    await act(async () => boxes[2]!.click())
+    expect(button(/Ask to close 1 pull request$/)?.disabled).toBe(false)
+  })
+
+  // Live walk 2026-12-01: an auto-refresh re-ticked everything the person had unticked.
+  it('keeps the person’s ticks across a refresh', async () => {
+    const v = view()
+    render(v)
+    const pr = () => ([...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[])[2]!
+    expect(pr().checked).toBe(false)
+    await act(async () => pr().click())
+    const branch = () => ([...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[])[1]!
+    await act(async () => branch().click())
+    // A refresh that times out, then one that answers: a new object with the same items.
+    mocks.usePageData.mockReturnValue({ data: v, loading: false, error: 'Request timed out (TIMEOUT)', reload: vi.fn() })
+    act(() => root.render(createElement(RepoCleanup, { projectId: P })))
+    render(JSON.parse(JSON.stringify(v)))
+    expect(pr().checked).toBe(true)
+    expect(branch().checked).toBe(true)
+  })
+
+  it('a refresh that fails keeps the list on screen', () => {
+    mocks.usePageData.mockReturnValue({ data: view(), loading: false, error: 'Request timed out (TIMEOUT)', reload: vi.fn() })
+    act(() => root.render(createElement(RepoCleanup, { projectId: P })))
+    expect(host.textContent).toContain('mushi/fix-1 at aaaaaaa')
+    expect(host.textContent).toContain('Could not refresh just now')
+  })
+
+  // Live walk 2026-12-01: the "Run now" confirm closed itself when the list refreshed.
+  it('the Run now confirm is a labelled dialog that a refresh does not close', async () => {
+    render(view({ actions: [pending('approved')] }))
+    await act(async () => button(/^Run now$/)!.click())
+    const dialog = () => host.ownerDocument.querySelector('[role="dialog"]')
+    expect(dialog()?.getAttribute('aria-modal')).toBe('true')
+    expect(dialog()?.getAttribute('aria-label')).toMatch(/now\?$/)
+    render(view({ actions: [pending('approved', { requestedAt: '2026-10-27T11:00:01Z' })] }))
+    expect(dialog()).not.toBeNull()
+  })
+
+  it('reads each repository on its own after the shell, with a progress line', () => {
+    const shell = { ...view(), repos: [], repoNames: ['o/web'] }
+    mocks.usePageData.mockImplementation((path: string) =>
+      path.includes('?shell=1')
+        ? { data: shell, loading: false, error: null, reload: vi.fn() }
+        : { data: null, loading: true, error: null, reload: vi.fn() },
+    )
+    act(() => root.render(createElement(RepoCleanup, { projectId: P })))
+    expect(mocks.usePageData).toHaveBeenCalledWith(`/v1/admin/projects/${P}/repo-cleanup?repo=o%2Fweb`, expect.objectContaining({ timeoutMs: 90_000 }))
+    expect(host.querySelector('[data-testid="repo-cleanup-reading"]')?.textContent).toMatch(/Reading the branches and pull requests from GitHub/)
   })
 
   it('reads again while a clean-up is running', () => {

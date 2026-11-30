@@ -11,7 +11,7 @@
  *          Closing a pull request goes through _shared/fix-close.ts.
  */
 
-import type { GhBranch, GhPull } from './repo-housekeeping.ts'
+import type { GhBranch, GhPull, PrCiState } from './repo-housekeeping.ts'
 
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 15_000
@@ -35,7 +35,14 @@ export function refPath(branch: string): string {
   return branch.split('/').map(encodeURIComponent).join('/')
 }
 
-async function call(gh: Gh, path: string, init: RequestInit = {}): Promise<{ status: number; body: any }> {
+/** Pure: the last page GitHub's Link header names (`rel="last"`), or null. @internal Exported for tests. */
+export function lastPageOf(link: string | null): number | null {
+  if (!link) return null
+  const m = /<[^>]*[?&]page=(\d+)[^>]*>;\s*rel="last"/.exec(link)
+  return m ? Number(m[1]) : null
+}
+
+async function call(gh: Gh, path: string, init: RequestInit = {}): Promise<{ status: number; body: any; lastPage?: number | null }> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
@@ -60,7 +67,7 @@ async function call(gh: Gh, path: string, init: RequestInit = {}): Promise<{ sta
     } catch {
       body = null
     }
-    return { status: res.status, body }
+    return { status: res.status, body, lastPage: lastPageOf(res.headers.get('link')) }
   } catch {
     return { status: 0, body: null }
   } finally {
@@ -94,18 +101,46 @@ export async function readRepo(gh: Gh, repo: string): Promise<{ status: number; 
   }
 }
 
+/**
+ * Every page of a list of 100s, up to `maxPages`: the first page, then the
+ * rest at once from its Link header. They were read one after another, and a
+ * big repo's clean-up list timed out at 15 s (live walk 2026-12-01).
+ */
+async function readPages(gh: Gh, path: string, maxPages: number): Promise<{ ok: boolean; rows: any[]; truncated: boolean }> {
+  const sep = path.includes('?') ? '&' : '?'
+  const first = await call(gh, `${path}${sep}per_page=100&page=1`)
+  if (first.status !== 200 || !Array.isArray(first.body)) return { ok: false, rows: [], truncated: true }
+  if (first.body.length < 100) return { ok: true, rows: first.body, truncated: false }
+  const last = first.lastPage ?? null
+  if (last == null) {
+    // No Link header (a test double, an odd proxy): read on, one page at a time.
+    const rows = [...first.body]
+    for (let page = 2; page <= maxPages; page++) {
+      const r = await call(gh, `${path}${sep}per_page=100&page=${page}`)
+      if (r.status !== 200 || !Array.isArray(r.body)) return { ok: false, rows, truncated: true }
+      rows.push(...r.body)
+      if (r.body.length < 100) return { ok: true, rows, truncated: false }
+    }
+    return { ok: true, rows, truncated: true }
+  }
+  const upTo = Math.min(last, maxPages)
+  const rest = await Promise.all(Array.from({ length: Math.max(0, upTo - 1) }, (_, i) => call(gh, `${path}${sep}per_page=100&page=${i + 2}`)))
+  const rows = [...first.body]
+  for (const r of rest) {
+    if (r.status !== 200 || !Array.isArray(r.body)) return { ok: false, rows, truncated: true }
+    rows.push(...r.body)
+  }
+  return { ok: true, rows, truncated: last > maxPages }
+}
+
 /** Every branch with its tip and protection, up to `maxPages` pages of 100. */
 export async function listBranches(gh: Gh, repo: string, maxPages = 10): Promise<{ ok: boolean; branches: GhBranch[]; truncated: boolean }> {
-  const out: GhBranch[] = []
-  for (let page = 1; page <= maxPages; page++) {
-    const r = await call(gh, `/repos/${repo}/branches?per_page=100&page=${page}`)
-    if (r.status !== 200 || !Array.isArray(r.body)) return { ok: false, branches: out, truncated: true }
-    for (const b of r.body) {
-      if (typeof b?.name === 'string' && typeof b?.commit?.sha === 'string') out.push({ name: b.name, sha: b.commit.sha, protected: b.protected === true })
-    }
-    if (r.body.length < 100) return { ok: true, branches: out, truncated: false }
+  const r = await readPages(gh, `/repos/${repo}/branches`, maxPages)
+  const branches: GhBranch[] = []
+  for (const b of r.rows) {
+    if (typeof b?.name === 'string' && typeof b?.commit?.sha === 'string') branches.push({ name: b.name, sha: b.commit.sha, protected: b.protected === true })
   }
-  return { ok: true, branches: out, truncated: true }
+  return { ok: r.ok, branches, truncated: r.truncated }
 }
 
 export function toPull(p: any): GhPull | null {
@@ -121,22 +156,16 @@ export function toPull(p: any): GhPull | null {
     baseRef: typeof p?.base?.ref === 'string' ? p.base.ref : '',
     closedAt: typeof p.closed_at === 'string' ? p.closed_at : null,
     mergedAt: typeof p.merged_at === 'string' ? p.merged_at : null,
+    updatedAt: typeof p.updated_at === 'string' ? p.updated_at : null,
+    author: typeof p.user?.login === 'string' ? p.user.login : null,
   }
 }
 
 /** Pull requests in one state, newest update first, up to `maxPages` pages of 100. */
 export async function listPulls(gh: Gh, repo: string, state: 'open' | 'closed', maxPages: number): Promise<{ ok: boolean; pulls: GhPull[]; truncated: boolean }> {
-  const out: GhPull[] = []
-  for (let page = 1; page <= maxPages; page++) {
-    const r = await call(gh, `/repos/${repo}/pulls?state=${state}&sort=updated&direction=desc&per_page=100&page=${page}`)
-    if (r.status !== 200 || !Array.isArray(r.body)) return { ok: false, pulls: out, truncated: true }
-    for (const p of r.body) {
-      const pull = toPull(p)
-      if (pull) out.push(pull)
-    }
-    if (r.body.length < 100) return { ok: true, pulls: out, truncated: false }
-  }
-  return { ok: true, pulls: out, truncated: true }
+  const r = await readPages(gh, `/repos/${repo}/pulls?state=${state}&sort=updated&direction=desc`, maxPages)
+  const pulls = r.rows.map(toPull).filter((p): p is GhPull => p !== null)
+  return { ok: r.ok, pulls, truncated: r.truncated }
 }
 
 export async function readPull(gh: Gh, repo: string, n: number): Promise<{ status: number; pull: GhPull | null }> {
@@ -157,24 +186,39 @@ export async function readRefSha(gh: Gh, repo: string, branch: string): Promise<
   return { status: r.status, sha: r.status === 200 && typeof r.body?.object?.sha === 'string' ? r.body.object.sha : null }
 }
 
+/** Pure: GitHub's status check rollup in the clean-up's words; no rollup is no CI. @internal Exported for tests. */
+export function ciStateOf(rollup: unknown): PrCiState {
+  const state = (rollup as { state?: unknown } | null)?.state
+  if (typeof state !== 'string') return 'none'
+  if (state === 'SUCCESS') return 'success'
+  if (state === 'FAILURE' || state === 'ERROR') return 'failure'
+  return 'pending'
+}
+
 /**
- * The head commit date of each open pull request, in one GraphQL query
- * (aliased, ≤ 50 numbers). A number GitHub does not answer maps to null.
+ * The head commit date and CI state of each open pull request, in one
+ * GraphQL query (aliased, ≤ 50 numbers). A number GitHub does not answer has
+ * a null date and no CI state (`.ci`).
  */
-export async function headCommitDates(gh: Gh, repo: string, numbers: number[]): Promise<Map<number, string | null>> {
-  const out = new Map<number, string | null>()
+export async function headCommitDates(gh: Gh, repo: string, numbers: number[]): Promise<Map<number, string | null> & { ci: Map<number, PrCiState> }> {
+  const out = Object.assign(new Map<number, string | null>(), { ci: new Map<number, PrCiState>() })
   const list = [...new Set(numbers)].filter((n) => Number.isInteger(n) && n > 0).slice(0, 50)
   if (list.length === 0) return out
   const [owner, name] = repo.split('/')
-  const fields = list.map((n) => `p${n}: pullRequest(number: ${n}) { commits(last: 1) { nodes { commit { committedDate } } } }`).join(' ')
+  const fields = list.map((n) => `p${n}: pullRequest(number: ${n}) { commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } } }`).join(' ')
   const r = await call(gh, '/graphql', {
     method: 'POST',
     body: JSON.stringify({ query: `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, variables: { owner, name } }),
   })
   const repoNode = r.status === 200 ? r.body?.data?.repository : null
+  // A token without Checks or Commit statuses read gets the rollup as null plus an error:
+  // that is "not known", never "no CI".
+  const rollupUnreadable = Array.isArray(r.body?.errors) && r.body.errors.length > 0
   for (const n of list) {
-    const at = repoNode?.[`p${n}`]?.commits?.nodes?.[0]?.commit?.committedDate
+    const commit = repoNode?.[`p${n}`]?.commits?.nodes?.[0]?.commit
+    const at = commit?.committedDate
     out.set(n, typeof at === 'string' ? at : null)
+    if (commit && (commit.statusCheckRollup || !rollupUnreadable)) out.ci.set(n, ciStateOf(commit.statusCheckRollup))
   }
   return out
 }

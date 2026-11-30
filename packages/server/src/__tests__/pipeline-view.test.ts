@@ -257,6 +257,15 @@ describe('buildPipeline', () => {
     expect(group(stages, 'no_fix_old')).toBeNull()
   })
 
+  it('every open status past diagnosis waits for a fix, not only classified (live walk 2026-12-01: 35 vs 105)', () => {
+    const r = (id: string, status: string) => ({ id, project_id: P, status, title: id, summary: null, description: null, created_at: '2026-10-26T11:00:00Z', processing_error: null })
+    const stages = run({ reports: [r('c', 'classified'), r('t', 'triaged'), r('g', 'grouped'), r('o', 'reopened'), r('s', 'submitted')] })
+    expect(group(stages, 'no_fix')?.group.items.map((i) => i.id).sort()).toEqual(['c', 'g', 'o', 't'])
+    expect(stages.find((s) => s.id === 'triaged')?.count).toBe(4)
+    // A legacy `submitted` row is still being diagnosed: the Reported stage.
+    expect(stages.find((s) => s.id === 'reported')?.count).toBe(1)
+  })
+
   it('merged fixes count as deployed only when a deploy was seen after the merge', () => {
     const merged = attempt({ pr_state: 'merged', merged_at: '2026-10-25T00:00:00Z' })
     const none = run({ attempts: [merged] })
@@ -429,13 +438,16 @@ describe('who opens fixes', () => {
 
   it('auto-fix on with only a disabled universal key: no agent key, 0 dispatches, local lane still runs', () => {
     const [lets, glot, quiet] = buildDispatchers(base)
+    // A local run started a fix in the last 2 days: fixes are being opened, so no
+    // problem, as the openers line and the pace row say (live walk 2026-12-01).
     expect(lets).toMatchObject({
       opener: 'both',
       server: { agentKeys: 0, offKeys: 1, dispatches48h: 0, lastAt: '2026-10-24T01:00:00Z' },
       local: { runs24h: 1, running: 1, lastAt: '2026-10-26T09:00:00Z' },
-      problem: 'Auto-fix is on but has no Cursor key to start fixes (1 Cursor key off or spend-down off); no fix started in the last 2 days',
+      problem: null,
     })
     expect(glot.opener).toBe('nobody')
+    expect(glot.problem).toBe('Auto-fix is on but has no Cursor key to start fixes (1 Cursor key off or spend-down off); no fix started in the last 2 days')
     // Auto-fix off and a key that does not serve it: no problem to report.
     expect(quiet).toMatchObject({ autofixOn: false, opener: 'nobody', problem: null, server: { agentKeys: 0, offKeys: 0 } })
   })
@@ -443,20 +455,26 @@ describe('who opens fixes', () => {
   it('an active spend-down key that dispatched recently is healthy; one that did not is flagged', () => {
     const live = { ...base, cursorKeys: [{ ...base.cursorKeys[0], status: 'active', spend_down_enabled: true }] }
     expect(buildDispatchers({ ...live, jobs: [{ project_id: P, created_at: '2026-10-26T10:00:00Z' }] })[0]).toMatchObject({ problem: null, server: { agentKeys: 1, dispatches24h: 1 } })
-    expect(buildDispatchers(live)[0].problem).toBe('Auto-fix has a Cursor key but started no fix in the last 2 days')
+    // Live walk 2026-12-01: a key, no server dispatch, one local run. Home said "auto-fix
+    // starts no fixes" while Pipeline said "1 of 1 apps started a fix in 24 h".
+    expect(buildDispatchers(live)[0].problem).toBeNull()
+    expect(buildDispatchers(live)[1].problem).toBe('Auto-fix has a Cursor key but started no fix in the last 2 days')
+    expect(buildDispatchers({ ...live, attempts: [] })[0].problem).toBe('Auto-fix has a Cursor key but started no fix in the last 2 days')
     // A key Cursor refused for usage is not usable until it is back.
     const tired = { ...live, cursorKeys: [{ ...live.cursorKeys[0], exhausted_until: '2026-10-26T18:00:00Z' }] }
     expect(buildDispatchers(tired)[0].server.agentKeys).toBe(0)
   })
 
   it('becomes a red group first in the Fix PR stage, linking the spend-down switch', () => {
-    const group = dispatcherGroup(buildDispatchers(base), NOW)!
+    const quietBase = { ...base, attempts: base.attempts.map((a) => ({ ...a, created_at: '2026-10-20T00:00:00Z' })) }
+    const group = dispatcherGroup(buildDispatchers(quietBase), NOW)!
     expect(group).toMatchObject({ id: 'autofix_no_agent', tone: 'stuck', count: 2, settings: { to: '/credits#cursor-fix-bugs' } })
     expect(group.label).toBe('2 apps: auto-fix is on but has no Cursor key to start fixes; no fix started in the last 2 days')
-    const started = (n: number) => dispatcherGroup([{ ...buildDispatchers(base)[0], server: { ...buildDispatchers(base)[0].server, dispatches48h: n } }], NOW)!.label
+    const started = (n: number) => dispatcherGroup([{ ...buildDispatchers(quietBase)[0], server: { ...buildDispatchers(quietBase)[0].server, dispatches48h: n } }], NOW)!.label
     expect(started(1)).toBe('1 app: auto-fix is on but has no Cursor key to start fixes; 1 fix started in the last 2 days')
     expect(started(3)).toMatch(/; 3 fixes started in the last 2 days$/)
-    expect(group.items.find((i) => i.id === P)?.queueDetail).toBe('Local mushi work lanes opened 1 in 24h (1 running).')
+    expect(dispatcherGroup(buildDispatchers(base), NOW)!.items.map((i) => i.id)).toEqual(['p2'])
+    expect(group.items.find((i) => i.id === P)?.queueDetail).toBe('Local mushi work lanes opened 0 in 24h (1 running).')
     const stages = withDispatcherGroup(run(), group)
     const pr = stages.find((s) => s.id === 'pr')!
     expect(pr.groups[0].id).toBe('autofix_no_agent')

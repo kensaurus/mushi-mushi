@@ -41,6 +41,9 @@ describe('ChromeBreadcrumb', () => {
     expect(await trailAt('/dashboard')).toBe('Home')
     expect(await trailAt('/reports')).toBe('Bugs')
     expect(await trailAt('/settings')).toBe('Settings')
+    // Live walk 2026-12-01: Screens read "Verify › Screens".
+    expect(await trailAt('/screens')).toBe('Screens')
+    expect(await trailAt('/connect')).toBe('Connect')
   })
 
   it('puts a sub-page under the page the sidebar lists it under', async () => {

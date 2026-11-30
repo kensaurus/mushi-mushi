@@ -73,7 +73,7 @@ export function buildCriticalTooltip(count: number): MetricTooltipData {
       {
         kind: 'shows',
         label: 'Critical severity',
-        body: `${count} report${count === 1 ? '' : 's'} tagged critical in the last 30 days for this project.`,
+        body: `${count} critical bug${count === 1 ? ' is' : 's are'} still open in this app, of any age.`,
       },
       {
         kind: 'takeaway',

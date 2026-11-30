@@ -468,8 +468,7 @@ export function App() {
                   <Route path="/experiments" element={<ExperimentsPage />} />
                   <Route path="/notifications" element={<NotificationsPage />} />
                   <Route path="/org/:slug/settings/*" element={<OrganizationSettingsPage />} />
-                  {/* To-do retired into the Fixes queue (ADR 0075 batch 2): its "Needs you" is the one list of what needs you. */}
-                  <Route path="/inbox" element={<Navigate to="/fixes" replace />} />
+                  {/* To-do (/inbox, /todo) retired into the Fixes queue (ADR 0075 batch 2): legacyHubRoutes redirects them with the query kept. */}
                   <Route path="/explore" element={<ExplorePage />} />
                   <Route path="/users" element={<UsersPage />} />
                   <Route path="/docs-bridge" element={<DocsBridgePage />} />

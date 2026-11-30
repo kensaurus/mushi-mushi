@@ -24,8 +24,65 @@ function sentence(text: string): string {
   const t = text.trim().replace(/\s+/g, ' ')
   if (!t) return ''
   const capped = t.charAt(0).toUpperCase() + t.slice(1)
-  return /[.!?]$/.test(capped) ? capped : `${capped}.`
+  return /[.!?…]$/.test(capped) ? capped : `${capped}.`
 }
+
+/**
+ * Markdown to plain text: no code fences, `**`, backticks, headings, quote
+ * marks, link syntax or list markers. The Fixes queue showed "1. **script"
+ * and "- `npm run …` passes. - `npx eslint`" raw (live walk 2026-12-01).
+ * @internal Exported for unit tests only.
+ */
+export function plainText(md: string): string {
+  return md
+    .replace(/```[\s\S]*?```/g, ' ')
+    // A fence the stored text cut open runs to the end.
+    .replace(/```[\s\S]*$/, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`/g, '')
+    .replace(/\*+/g, '')
+    .replace(/(^|\n)\s*#{1,6}\s+/g, '$1')
+    .replace(/(^|\n)\s*>\s?/g, '$1')
+    // A list marker at a line start or after a sentence or colon ("passes. - npx …", "missing: 1. …").
+    .replace(/(^|\n|[.!?:]\s)\s*(?:[-+•]|\d{1,2}[.)])\s+/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Indexes just past each sentence end ("x. ", "y!"), never a list number such as "1.". */
+function sentenceEnds(text: string): number[] {
+  const out: number[] = []
+  const re = /[^\s\d][.!?](?=\s|$)/g
+  for (let m = re.exec(text); m; m = re.exec(text)) out.push(m.index + 2)
+  return out
+}
+
+/** Cut at the last sentence end at or before `max`, else the last word, with "…". Never mid-word. */
+function clipAt(text: string, max: number): string {
+  if (text.length <= max) return text
+  const end = sentenceEnds(text).filter((i) => i <= max).at(-1)
+  if (end) return text.slice(0, end)
+  const space = text.lastIndexOf(' ', max - 1)
+  return `${(space > 0 ? text.slice(0, space) : text.slice(0, max - 1)).replace(/[\s,;:–-]+$/, '')}…`
+}
+
+/** The fix writers keep this many characters of the summary; a text this long may stop mid-word. */
+const STORED_SUMMARY_MAX = 500
+
+/**
+ * Text the writer stored cut short (the summary column keeps 500 characters,
+ * so it can stop at "1. **`script"): back to its last full sentence, else
+ * its last whole word. A short title with no full stop stays whole.
+ */
+function wholeText(text: string, storedLength: number): string {
+  if (/[.!?]$/.test(text)) return text
+  const end = sentenceEnds(text).at(-1)
+  if (end && end >= text.length * 0.4) return text.slice(0, end)
+  return storedLength >= STORED_SUMMARY_MAX - 20 ? clipAt(text, Math.max(1, text.length - 1)) : text
+}
+
+/** The summary's length before "Show more". */
+const SUMMARY_SHORT_MAX = 240
 
 function baseName(path: string): string {
   const parts = path.split('/')
@@ -40,33 +97,45 @@ function listFiles(files: string[]): string {
   return `${names[0]}, ${names[1]} and ${names.length - 2} more`
 }
 
-/** The first sentence of the agent's explanation, without markdown marks, at most 200 characters. */
+/** The first sentence of the agent's explanation, as plain text, at most 200 characters, cut at a word. */
 function firstSentence(text: string): string {
-  const plain = text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#*_`>]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const plain = plainText(text)
   if (!plain) return ''
-  const m = plain.match(/^(.{20,}?[.!?])(?:\s|$)/)
-  const first = m ? m[1]! : plain
-  return first.length > 200 ? `${first.slice(0, 197).trimEnd()}…` : first
+  const end = sentenceEnds(plain).find((i) => i >= 20)
+  return clipAt(end ? plain.slice(0, end) : plain, 200)
 }
 
-export function proposedFixSentences(a: ProposedFixSource | null | undefined): string[] {
-  if (!a) return []
-  const out: string[] = []
-  const title = a.summary?.trim() ? sentence(stripConventionalPrefix(a.summary)) : ''
-  if (title) out.push(title)
+interface ProposedFixText {
+  /** At most three plain sentences: the summary (cut at a sentence), the files, the agent's first reason. */
+  sentences: string[]
+  /** The same with the whole summary, when the short one was cut; null when nothing more. */
+  more: string[] | null
+}
 
+export function proposedFixText(a: ProposedFixSource | null | undefined): ProposedFixText {
+  if (!a) return { sentences: [], more: null }
+  const full = a.summary?.trim() ? sentence(wholeText(plainText(stripConventionalPrefix(a.summary)), a.summary.length)) : ''
+  const short = full ? sentence(clipAt(full, SUMMARY_SHORT_MAX)) : ''
+
+  const rest: string[] = []
   const files = (a.files_changed ?? []).filter((f) => typeof f === 'string' && f.trim())
   const lines = typeof a.lines_changed === 'number' && a.lines_changed > 0 ? a.lines_changed : null
   if (files.length > 0) {
     const n = `${files.length} file${files.length === 1 ? '' : 's'}`
-    out.push(`Changes ${n} (${listFiles(files)})${lines ? `, ${lines} line${lines === 1 ? '' : 's'}` : ''}.`)
+    rest.push(`Changes ${n} (${listFiles(files)})${lines ? `, ${lines} line${lines === 1 ? '' : 's'}` : ''}.`)
   }
-
   const why = a.rationale ? firstSentence(a.rationale) : ''
-  if (why && out.length < 3) out.push(sentence(why))
-  return out.slice(0, 3)
+  if (why && (short ? 1 : 0) + rest.length < 3) rest.push(sentence(why))
+
+  const sentences = [...(short ? [short] : []), ...rest].slice(0, 3)
+  const more = full && full !== short ? [full, ...rest].slice(0, 3) : null
+  return { sentences, more }
+}
+
+/**
+ * The short form: what a row shows before "Show more".
+ * @internal Exported for unit tests only (ProposedFix reads proposedFixText).
+ */
+export function proposedFixSentences(a: ProposedFixSource | null | undefined): string[] {
+  return proposedFixText(a).sentences
 }

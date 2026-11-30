@@ -104,7 +104,8 @@ function NoFixesLine({ openBugs }: { openBugs: number | null }) {
       <span>No fixes in the last 30 days.</span>
       {openBugs != null && openBugs > 0 && (
         <Link to="/reports?status=open&sort=severity&dir=desc" className="whitespace-nowrap font-medium text-link hover:underline">
-          {pluralizeWithCount(openBugs, 'bug')} waiting for a fix
+          {/* The Open chip's rows: "open bugs" everywhere, "waiting for a fix" is Pipeline's Triaged stage (2026-12-01). */}
+          {openBugs} open {openBugs === 1 ? 'bug' : 'bugs'}
         </Link>
       )}
     </div>

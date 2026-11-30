@@ -552,7 +552,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Bugs and Signals", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
+    headings: ["Bugs and Signals", "The counts on this page", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail", "Merging a fix from report detail"],
     excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {
@@ -579,7 +579,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/screens",
     markdown: "admin/screens.md",
     keywords: ["admin", "screens"],
-    headings: ["What you see", "How the numbers work", "Adding screens", "Which build a check shows", "Doing it by hand"],
+    headings: ["What you see", "How the numbers work", "Adding screens", "Your app's address", "Which build a check shows", "Doing it by hand"],
     excerpt: "Every screen of your app on one map, with Claude's review beside each. Check a website or a phone app in one click, see which build each check shows.",
   },
   {

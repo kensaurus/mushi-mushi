@@ -99,6 +99,11 @@ export interface HomeRelease {
   stations: Station[]
   train: { state: string; prNumber: number | null; members: number; createdAt: string; repo: string; active: boolean } | null
   lastDeploy: { at: string; version: string | null; ok: boolean } | null
+  /**
+   * The newest version seen, by a deploy check or a bug report's release tag
+   * (server latestSeenVersion); the app card's chip reads the same. Absent from an older API.
+   */
+  lastSeen?: { version: string; at: string; seenIn: 'deploy' | 'report' } | null
   waiting: { counts: Record<SeverityKey, number>; total: number } | null
   waitingError: string | null
 }

@@ -17,13 +17,15 @@ const TRAIN_STATE: Record<string, string> = {
 }
 
 /**
- * A station's `stuck` counts items waiting on a person (a review hold, a
- * failed agent, red CI), the same items Home's Needs you lists, so it says
- * "need you": "82 stuck" read as broken machinery (console sweep 2026-10-29).
+ * A station's `stuck` counts pipeline items (PRs) held up at that step: a
+ * review hold, a failed agent, red CI. It is the Pipeline's "Stuck" measure,
+ * so it says "stuck", never "need you": "Needs you" is one number, the bugs
+ * in the Fixes queue's Needs you (live walk 2026-12-01: "51 all need you"
+ * here beside "230 bugs need you" in Needs you on the same Home).
  * "all" when every one is: "39" over "39" said the number twice.
  */
 function stuckLabel(s: Pick<ReleaseStation, 'count' | 'stuck'>): string {
-  return s.stuck >= s.count ? 'all need you' : `${s.stuck} need you`
+  return s.stuck >= s.count ? 'all stuck' : `${s.stuck} stuck`
 }
 
 export function ReleaseStations({ stations, href, testId = 'home-release-stations' }: { stations: ReleaseStation[]; href: string; testId?: string }) {
@@ -31,7 +33,7 @@ export function ReleaseStations({ stations, href, testId = 'home-release-station
     <ol className="flex flex-wrap gap-x-5 gap-y-1.5" aria-label="Fixes on their way to a release" data-testid={testId}>
       {stations.map((s) => (
         // One line per station (2026-11-16, owner: keep it dense): the count,
-        // then the name and how many need you. The tall circles-on-a-track
+        // then the name and how many are stuck. The tall circles-on-a-track
         // took 80px for five numbers. Stations wrap on narrow screens.
         <li key={s.id} className="flex items-center gap-1.5">
           <Link

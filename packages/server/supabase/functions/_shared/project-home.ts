@@ -15,6 +15,7 @@
  */
 
 import type { PipelineStage } from './pipeline-view.ts'
+import { compareSemver } from './sdk-version-compare.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
@@ -289,6 +290,53 @@ export function setupSignal(input: SetupInput): HealthSignal | null {
 
 // ── Release ─────────────────────────────────────────────────────────────────
 
+/** The app version Mushi saw last, and where: a deploy check or a bug report's release tag. */
+interface SeenVersion {
+  version: string
+  at: string
+  seenIn: 'deploy' | 'report'
+}
+
+/**
+ * "glot-it@1.117.0" → "1.117.0"; a bare "1.117.0" stays; blank is null.
+ * @internal Exported for unit tests only.
+ */
+export function releaseVersion(release: string | null | undefined): string | null {
+  const t = (release ?? '').trim()
+  if (!t) return null
+  const v = t.includes('@') ? t.slice(t.lastIndexOf('@') + 1) : t
+  return v.trim() || null
+}
+
+/**
+ * The highest version Mushi saw: the last passing deploy check, or a recent
+ * bug report that carried a release (its app_version, else its Sentry
+ * release). Highest by version, not newest by time: a user still on an old
+ * native shell must not pull the answer back. A tie goes to the newer
+ * sighting. Home's app card and Release line both read it. glot.it read
+ * "1.105.0 seen live 2 months ago" (its last deploy check) while reports
+ * from 1.117.0 came in that week (live walk 2026-12-01).
+ */
+export function latestSeenVersion(
+  deploy: { at: string; version: string | null; ok: boolean } | null,
+  reports: ReadonlyArray<{ created_at: string; app_version?: string | null; sentry_release?: string | null }>,
+): SeenVersion | null {
+  const seen: SeenVersion[] = []
+  if (deploy?.ok && deploy.version) seen.push({ version: deploy.version, at: deploy.at, seenIn: 'deploy' })
+  for (const r of reports) {
+    const version = releaseVersion(r.app_version) ?? releaseVersion(r.sentry_release)
+    if (version) seen.push({ version, at: r.created_at, seenIn: 'report' })
+  }
+  let best: SeenVersion | null = null
+  for (const s of seen) {
+    const cmp = best ? compareSemver(s.version, best.version) : 1
+    if (!best || cmp > 0 || (cmp === 0 && Date.parse(s.at) > Date.parse(best.at))) best = s
+  }
+  return best
+}
+
+// ── Stations ────────────────────────────────────────────────────────────────
+
 export type StationId = 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
 
 export interface Station {
@@ -419,7 +467,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const site = sig('site')
   if (site?.light === 'bad') items.push({ id: 'site_broken', impact: 100, text: `Your live site has ${site.headline}.`, action: { label: 'See pages', to: site.href } })
   if (input.criticalWaiting && input.criticalWaiting > 0) {
-    items.push({ id: 'critical_waiting', impact: 90, text: `${plural(input.criticalWaiting, 'critical bug')} ${input.criticalWaiting === 1 ? 'is' : 'are'} waiting for a fix.`, action: { label: 'Open', to: '/reports?status=open&severity=critical' } })
+    items.push({ id: 'critical_waiting', impact: 90, text: `${plural(input.criticalWaiting, 'critical bug')} ${input.criticalWaiting === 1 ? 'is' : 'are'} open.`, action: { label: 'Open', to: '/reports?status=open&severity=critical' } })
   }
   const ci = sig('ci')
   if (ci?.light === 'bad') items.push({ id: 'ci_red', impact: 72, text: `CI on your main branch is failing. ${ci.detail ?? ''}`.trim(), action: { label: 'Open CI', to: '/ci' } })

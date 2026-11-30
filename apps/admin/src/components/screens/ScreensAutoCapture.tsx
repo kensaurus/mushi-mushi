@@ -57,6 +57,7 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
     setDone({ text: 'Capture started. The new check shows here when it finishes, usually in 15 to 30 minutes.', href: r.data.actionsUrl })
   }
 
+  // Its buttons are quiet: Add screens has one dark button, the site check's (live walk 2026-12-01: four).
   return (
     <section className="flex flex-col gap-2 rounded-md border border-edge-subtle bg-surface p-3" data-testid="screens-auto-capture">
       <div>
@@ -65,7 +66,7 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
       </div>
       {a?.connected && a.installed ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Btn size="sm" onClick={() => void capture('android')} loading={busy === 'android'} disabled={!!busy}>Capture now</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => void capture('android')} loading={busy === 'android'} disabled={!!busy}>Capture now</Btn>
           <Btn size="sm" variant="ghost" onClick={() => void capture('ios')} loading={busy === 'ios'} disabled={!!busy}>Capture iPhone screens</Btn>
           <span className="text-2xs text-fg-muted">iPhone runs on a macOS runner, about 10 times the cost of an Android minute.</span>
         </div>
@@ -80,7 +81,7 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
             Also iPhone (a macOS runner, about 10 times the cost of an Android minute; runs only when you ask)
           </label>
           <div>
-            <Btn size="sm" onClick={() => void openPr()} loading={busy === 'pr'} disabled={!!busy || !appId.trim()}>Open the pull request</Btn>
+            <Btn size="sm" variant="ghost" onClick={() => void openPr()} loading={busy === 'pr'} disabled={!!busy || !appId.trim()}>Open the pull request</Btn>
           </div>
         </div>
       ) : null}

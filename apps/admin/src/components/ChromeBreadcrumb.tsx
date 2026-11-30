@@ -18,7 +18,7 @@
  */
 
 import { Link, useLocation } from 'react-router-dom'
-import { CORE_NAV_PATHS, NAV_REGISTRY, routeFallbackTitle, routeSection } from '../lib/navRegistry'
+import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, NAV_REGISTRY, routeFallbackTitle, routeSection } from '../lib/navRegistry'
 import { NAV_CHILDREN, activeParent, isNavPathActive } from '../lib/sidebarTree'
 
 function registryLabel(path: string): string | null {
@@ -49,7 +49,8 @@ function breadcrumbTrail(pathname: string, search: string): Trail {
   const title = routeFallbackTitle(pathname)
   // A page the console does not know (the 404 page) read "Console › Console".
   if (!title) return { parent: null, current: 'Console' }
-  if (CORE_NAV_PATHS.includes(pathname)) {
+  // A sidebar page (Screens is one since 2026-11-30) names itself: it read "Verify › Screens" (live walk 2026-12-01).
+  if (CORE_NAV_PATHS.includes(pathname) || BUILDER_CORE_NAV_PATHS.includes(pathname)) {
     const view = hubViewEntry(pathname, search)
     return view ? { parent: { label: registryLabel(pathname) ?? title, to: pathname }, current: view.label } : { parent: null, current: title }
   }

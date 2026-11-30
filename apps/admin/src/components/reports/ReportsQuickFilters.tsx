@@ -25,7 +25,7 @@ import { useActiveProjectSignal } from '../../lib/activeProject'
 import { useRealtimeReload } from '../../lib/realtime'
 import { FilterChip } from '../ui'
 import { FilterChipCell, FilterChipRail } from '../FilterChipRail'
-import { SEVERITY_CHIPS, STATUS_CHIPS, statusChipCount, statusChipShown, type ReportStatusStats } from '../../lib/reportsListFilters'
+import { SEVERITY_CHIPS, STATUS_CHIPS, severityChipScope, statusChipCount, statusChipShown, type ReportStatusStats } from '../../lib/reportsListFilters'
 
 type StatsResponse = ReportStatusStats
 
@@ -62,7 +62,7 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
 
   useRealtimeReload(['reports'], load, { debounceMs: 1000 })
 
-  const bySeverity = stats?.bySeverity ?? {}
+  const sevScope = severityChipScope(status, stats)
 
   return (
     <div
@@ -101,18 +101,18 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
       </FilterChipRail>
       <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0" role="group" aria-label="Severity filters">
         <span aria-hidden className="mx-1 hidden h-4 w-px shrink-0 bg-edge/60 sm:inline-block" />
-        {/* These count every status, fixed ones too: "Critical 39" beside the tiles'
-            "Critical · not fixed 2" read as a contradiction without the word. */}
-        <span className="text-2xs font-medium text-fg-muted">Any status:</span>
+        {/* Under Open they count open bugs, the rows a click lists; otherwise every
+            status, fixed ones too, and the word says so (severityChipScope). */}
+        <span className="text-2xs font-medium text-fg-muted">{sevScope.label}</span>
         {SEVERITY_CHIPS.map((b) => (
           <FilterChip
             key={b.value}
             label={b.label}
-            count={stats ? (bySeverity[b.value] ?? 0) : null}
+            count={stats ? (sevScope.counts[b.value] ?? 0) : null}
             active={severity === b.value}
             onClick={() => onSetFilter('severity', severity === b.value ? '' : b.value)}
             tone={b.tone}
-            hint={`Filter to ${b.value}-severity reports, open or closed`}
+            hint={sevScope.label === 'Open:' ? `Filter to open ${b.value}-severity bugs` : `Filter to ${b.value}-severity reports, open or closed`}
           />
         ))}
       </div>

@@ -51,7 +51,7 @@ describe('FixesSnapshotStrip with no fixes yet', () => {
     expect(line.querySelector('svg[data-tone="off"]')).toBeTruthy()
     expect(line.querySelector('.bg-ok')).toBeNull()
     const link = line.querySelector('a')!
-    expect(link.textContent).toBe('4 bugs waiting for a fix')
+    expect(link.textContent).toBe('4 open bugs')
     expect(link.getAttribute('href')).toContain('/reports?status=open')
   })
 

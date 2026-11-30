@@ -43,6 +43,15 @@ function host(url: string | null | undefined): string | null {
 }
 
 /**
+ * The device label when it names an app version ("glot 1.117.0"), else null.
+ * Three parts, and not an OS version ("iOS 17.4.1"). @internal Exported for tests.
+ */
+export function versionedLabel(label: string | null | undefined): string | null {
+  const t = label?.trim()
+  return t && /(?<!(?:ios|android|os|macos|windows)\s?v?)\b\d+\.\d+\.\d+\b/i.test(t) ? t : null
+}
+
+/**
  * One line: app and build, platform and OS, device, where, when captured.
  * Parts the run did not record are left out; "version not recorded" says so
  * plainly when there is no build at all, so nobody mistakes an old check for
@@ -53,10 +62,13 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
   const build = runBuildLabel(run)
   const os = run.os_version?.trim()
   const osPart = os ? (os.toLowerCase().startsWith(platform.toLowerCase()) ? os : `${platform} ${os}`) : platform
-  const device = run.device_model?.trim() || run.device?.trim() || null
+  // An older check kept its build only in the free-text device label ("glot 1.117.0"): show that
+  // label, never "version not recorded" beside it (live walk 2026-12-01).
+  const labelled = !build ? versionedLabel(run.device) : null
+  const device = run.device_model?.trim() || (labelled ? null : run.device?.trim()) || null
   const when = day(run.captured_at ?? run.started_at)
   return [
-    build ? [appName, build].filter(Boolean).join(' ') : 'version not recorded',
+    build ? [appName, build].filter(Boolean).join(' ') : (labelled ?? 'version not recorded'),
     osPart,
     device,
     platform === 'Web' ? host(run.env_url) : null,

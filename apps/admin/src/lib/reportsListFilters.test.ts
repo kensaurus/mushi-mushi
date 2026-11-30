@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_REPORT_STATUS,
+  severityChipScope,
   resolveStatusParam,
   statusChipShown,
   statusParamValue,
@@ -168,5 +169,22 @@ describe('statusChipShown', () => {
     expect(statusChipShown('open', false, { openCount: 0 })).toBe(true)
     expect(statusChipShown('verified', true, stats)).toBe(true)
     expect(statusChipShown('verified', false, null)).toBe(true)
+  })
+})
+
+describe('severityChipScope (live walk 2026-12-01: "High 145" over an Open list of 34)', () => {
+  const stats = { bySeverity: { critical: 16, high: 145 }, bySeverityOpen: { critical: 0, high: 34 } }
+
+  it('under Open, counts the open bugs a click lists', () => {
+    expect(severityChipScope('open', stats)).toEqual({ label: 'Open:', counts: { critical: 0, high: 34 } })
+  })
+
+  it('under any other status (or All), counts every status and says so', () => {
+    expect(severityChipScope('', stats)).toEqual({ label: 'Any status:', counts: { critical: 16, high: 145 } })
+    expect(severityChipScope('fixed', stats).label).toBe('Any status:')
+  })
+
+  it('an older API without open counts keeps the every-status label', () => {
+    expect(severityChipScope('open', { bySeverity: { high: 145 } })).toEqual({ label: 'Any status:', counts: { high: 145 } })
   })
 })
