@@ -17,6 +17,7 @@
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
@@ -256,9 +257,9 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
       {a && !a.connected ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-fg-secondary">{automationLine(a)}</p>
-          <a href={`/integrations?project=${encodeURIComponent(projectId)}#platform-card-github`} className="text-xs font-medium text-brand underline">
+          <Link to={`/integrations?project=${encodeURIComponent(projectId)}#platform-card-github`} className="text-xs font-medium text-brand underline">
             Connect GitHub
-          </a>
+          </Link>
         </div>
       ) : null}
       {view && a ? (

@@ -8,8 +8,9 @@
  *
  *   GET  /v1/admin/projects/:pid/github/share-candidates
  *        { repo ("owner/repo" | null), candidate: { projectId, name, via:
- *          app | token } | null }. The candidate is checked on the server:
- *        its access answers GET /repos/<this app's repo> before it is offered.
+ *          app | token } | null }. The candidate is checked on the server
+ *        before it is offered: an App installation must list this repo, a
+ *        token must have push on it (every token reads a public repo).
  *   POST /v1/admin/projects/:pid/github/share-from { sourceProjectId }
  *        { via, probe: { status, detail } }. Owner or admin of BOTH apps.
  *        - via `app`: the other app's GitHub App installation reaches this
@@ -94,14 +95,31 @@ async function sourceToken(db: Db, source: ShareSource): Promise<string | null> 
   return await dereferenceMaybeVault(db, source.tokenRef ?? null).catch(() => null)
 }
 
-/** GitHub answers GET /repos/<repo> with this token. */
-async function reaches(token: string, ref: GithubRepoRef): Promise<boolean> {
-  const res = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
-    signal: AbortSignal.timeout(8_000),
-  }).catch(() => null)
-  await res?.body?.cancel().catch(() => {})
-  return res?.ok === true
+const ghHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' })
+
+/**
+ * This access can WRITE to the repo, not merely read it: every token reads a
+ * public repo, so a plain GET /repos would pass for access that 404s on every
+ * push. An App installation must list the repo among its repositories; a
+ * stored token must have push permission on it.
+ */
+async function reaches(token: string, ref: GithubRepoRef, via: 'app' | 'token'): Promise<boolean> {
+  const full = `${ref.owner}/${ref.repo}`.toLowerCase()
+  if (via === 'app') {
+    for (let page = 1; page <= 3; page++) {
+      const res = await fetch(`https://api.github.com/installation/repositories?per_page=100&page=${page}`, { headers: ghHeaders(token), signal: AbortSignal.timeout(8_000) }).catch(() => null)
+      if (!res?.ok) return false
+      const j = (await res.json().catch(() => null)) as { repositories?: Array<{ full_name?: string }> } | null
+      const list = j?.repositories ?? []
+      if (list.some((r) => r.full_name?.toLowerCase() === full)) return true
+      if (list.length < 100) return false
+    }
+    return false
+  }
+  const res = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}`, { headers: ghHeaders(token), signal: AbortSignal.timeout(8_000) }).catch(() => null)
+  if (!res?.ok) return false
+  const j = (await res.json().catch(() => null)) as { permissions?: { push?: boolean } } | null
+  return j?.permissions?.push === true
 }
 
 /** The first source (same GitHub owner first) whose access reaches the repo. */
@@ -110,7 +128,7 @@ async function firstWorking(db: Db, sources: ShareSource[], ref: GithubRepoRef):
   const ordered = [...sources].sort((a, b) => Number(b.repoOwners.includes(owner)) - Number(a.repoOwners.includes(owner)))
   for (const source of ordered.slice(0, MAX_PROBES)) {
     const token = await sourceToken(db, source)
-    if (token && (await reaches(token, ref))) return { source, token }
+    if (token && (await reaches(token, ref, source.via))) return { source, token }
   }
   return null
 }
@@ -183,7 +201,7 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
     // The GitHub check runs again now (GET the repo with the access this app now has), so every card
     // shows the new answer. Not probeIntegration: it would pull every probe into this function's upload.
     const started = Date.now()
-    const ok = await reaches(found.token, target.ref)
+    const ok = await reaches(found.token, target.ref, found.source.via)
     const probe = { status: ok ? ('ok' as const) : ('down' as const), detail: ok ? '' : 'GitHub refused the shared access.', httpStatus: 0, latencyMs: Date.now() - started }
     {
       const { error } = await db.from('integration_health_history').insert({

@@ -10,6 +10,7 @@
  *          repo's fixes, never used for a fix that would fail.
  */
 
+import { Link } from 'react-router-dom'
 import type { CursorRepoReach } from './byokPool'
 
 export const CURSOR_GITHUB_URL = 'https://cursor.com/dashboard?tab=integrations'
@@ -60,9 +61,9 @@ export function CursorReachLine({ reach, onCheckAgain, checking }: { reach: Curs
       {line.worker ? (
         <p className="text-fg-muted">
           Can't reach your repos through Cursor Cloud.{' '}
-          <a href={WORKERS_PATH} className="text-brand underline">
+          <Link to={WORKERS_PATH} className="text-brand underline">
             Use these credits on your worker instead →
-          </a>
+          </Link>
         </p>
       ) : null}
       {line.connect ? (
