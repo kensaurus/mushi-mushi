@@ -160,6 +160,17 @@ describe('NeedsYouCard', () => {
     window.localStorage.removeItem('mushi:active_project_id')
   })
 
+  it('a failed Fixes read is an unknown count, never "36 fewer since you last looked"', async () => {
+    window.localStorage.setItem('mushi:active_project_id', P)
+    window.localStorage.setItem(`mushi:needs-you-seen:${P}`, '36')
+    await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), partial: ['fixes'] }))
+    expect(byTestId('home-needs-you-since')).toBeNull()
+    // The stored count is left alone for the next visit.
+    expect(window.localStorage.getItem(`mushi:needs-you-seen:${P}`)).toBe('36')
+    window.localStorage.removeItem(`mushi:needs-you-seen:${P}`)
+    window.localStorage.removeItem('mushi:active_project_id')
+  })
+
   it('opens its items for the app Home shows, leaving a stored All apps (journey walk 2026-11-28)', async () => {
     window.localStorage.setItem('mushi:active_project_id', P)
     window.localStorage.setItem('mushi:project_scope', 'all')

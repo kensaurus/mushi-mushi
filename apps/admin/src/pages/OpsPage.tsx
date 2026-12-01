@@ -22,7 +22,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Callout, EmptyState, FilterSelect, Loading, Section, Toggle } from '../components/ui'
+import { Badge, Btn, Callout, EmptyState, FilterSelect, Loading, Section, Toggle } from '../components/ui'
 import { IconAlertTriangle, IconBell, IconClock, IconGauge, IconRefresh } from '../components/icons'
 import { OpsCoverageMatrix, OpsTodayStrip } from '../components/ops/OpsCoverage'
 import { OpsFeed, OpsNeedsLook } from '../components/ops/OpsFeed'
@@ -158,14 +158,14 @@ export function OpsPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-ops">
       <PageHeaderBar
         title="Ops"
-        // Account-wide: it lists every app even while one is selected (live walk 2026-12-01, U16).
-        projectScope="All apps"
         icon={<IconBell />}
         description="Payments, releases and alerts from every app, whichever app is selected, in one place and in your team's Slack."
         helpTitle="About Ops"
         helpWhatIsIt="Each app sends its payments, releases and alerts to Mushi Mushi with its own ops key; Mushi Mushi also adds production deploys, Sentry errors and site checks it already sees. Everything is kept here and posted to your team's Slack with your own bot, which replies in threads and answers a slash command."
         helpHowToUse="Start at the top: failures, then warnings, then the apps that never reported (hatched). Acknowledge an event here or in Slack; both show it as seen."
       >
+        {/* Account-wide: every app, whichever one is selected; the breadcrumb names the selected app (live walk 2026-12-01, U16). */}
+        <Badge tone="neutral" title="This page shows every app, whichever app is selected.">All apps</Badge>
         <Btn size="sm" variant="ghost" onClick={reloadAll} aria-label="Refresh" title="Read the latest events now" aria-busy={(feed.isValidating && !feed.loading) || undefined}>
           <IconRefresh size={14} className={feed.isValidating && !feed.loading ? 'motion-safe:animate-spin' : ''} />
         </Btn>

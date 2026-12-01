@@ -59,5 +59,7 @@ describe('Apps while loading', () => {
     expect(list?.textContent).toContain('yen-yen')
     expect(list?.textContent).not.toContain('other-team-app')
     expect(container.textContent).not.toContain("recipe")
+    // Account-wide, said beside the heading: the breadcrumb names the selected app (live walk 2026-12-01).
+    expect(container.querySelector('[data-testid="mushi-page-portfolio"]')?.textContent).toContain('All apps')
   })
 })

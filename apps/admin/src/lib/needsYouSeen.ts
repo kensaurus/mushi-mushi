@@ -5,17 +5,22 @@
  *          the owner walked the console: 18 bugs were dismissed in that hour,
  *          a real change, but nothing on the page said so.
  *
- *          The last count this browser saw is kept per app in localStorage.
+ *          The last count this browser saw is kept per person and app in
+ *          localStorage (two people on one browser each get their own).
  *          Storage can throw (private windows, blocked site data), so every
  *          read and write is guarded and an unknown last count says nothing.
  */
 
 const KEY_PREFIX = 'mushi:needs-you-seen:'
 
+function seenKey(projectId: string, userId?: string | null): string {
+  return `${KEY_PREFIX}${userId ? `${userId}:` : ''}${projectId}`
+}
+
 /** The count this browser last saw for the app, or null when unknown. */
-export function readNeedsYouSeen(projectId: string): number | null {
+export function readNeedsYouSeen(projectId: string, userId?: string | null): number | null {
   try {
-    const raw = globalThis.localStorage?.getItem(KEY_PREFIX + projectId)
+    const raw = globalThis.localStorage?.getItem(seenKey(projectId, userId))
     if (raw == null) return null
     const n = Number(raw)
     return Number.isInteger(n) && n >= 0 ? n : null
@@ -24,9 +29,9 @@ export function readNeedsYouSeen(projectId: string): number | null {
   }
 }
 
-export function writeNeedsYouSeen(projectId: string, count: number): void {
+export function writeNeedsYouSeen(projectId: string, count: number, userId?: string | null): void {
   try {
-    globalThis.localStorage?.setItem(KEY_PREFIX + projectId, String(count))
+    globalThis.localStorage?.setItem(seenKey(projectId, userId), String(count))
   } catch {
     // Storage blocked: the line just stays away next time.
   }

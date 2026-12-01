@@ -19,10 +19,13 @@ describe('the last count this browser saw', () => {
     localStorage.clear()
   })
 
-  it('round-trips per app', () => {
+  it('round-trips per app and per person', () => {
     writeNeedsYouSeen('app-a', 23)
     expect(readNeedsYouSeen('app-a')).toBe(23)
     expect(readNeedsYouSeen('app-b')).toBeNull()
+    writeNeedsYouSeen('app-a', 5, 'user-1')
+    expect(readNeedsYouSeen('app-a', 'user-1')).toBe(5)
+    expect(readNeedsYouSeen('app-a', 'user-2')).toBeNull()
   })
 
   it('reads junk as unknown', () => {

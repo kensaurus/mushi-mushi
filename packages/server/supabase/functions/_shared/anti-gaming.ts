@@ -127,7 +127,10 @@ async function runCrossAccountCheck(
 ): Promise<DeviceCheckResult> {
   const { data: existing } = await db
     .from('reporter_devices')
-    .select('id, reporter_tokens, ip_addresses, report_count, distinct_user_count, cross_account_flagged, flag_reason, reviewed_token_count, trusted_at')
+    // `*`, not a column list naming trusted_at: deployed before migration
+    // 20261201140000 a missing column would fail the read, and every report
+    // from this device would insert a new device row.
+    .select('*')
     .eq('project_id', projectId)
     .eq('fingerprint_hash', device.fingerprintHash!)
     .maybeSingle()

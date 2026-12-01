@@ -34,7 +34,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
-import { Btn, Card, EmptyState, FreshnessPill, Loading, PageStatus, SegmentedControl } from '../components/ui'
+import { Badge, Btn, Card, EmptyState, FreshnessPill, Loading, PageStatus, SegmentedControl } from '../components/ui'
 import { TabbedSubNav } from '../components/TabbedSubNav'
 import { useActiveOrgId } from '../components/OrgSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -277,14 +277,14 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-portfolio">
         <PageHeaderBar
           title="Apps"
-          // Account-wide: every app, whichever one is selected (live walk 2026-12-01, U16).
-          projectScope="All apps"
           description="All your apps in one place, whichever app is selected: what is broken, out of date or behind, and what to fix once for all of them."
           helpTitle="About apps"
           helpWhatIsIt="The worst apps lead as red and amber cards, each with one thing to do. Below, one row per app: open bugs, risks, SDK, release age, CI failures today and the SDK's last check-in, darker where it is worse. Cards shows the same apps as cards. Under them, Fix once is a problems × apps grid: a dot where a problem is open, one button that copies the fix for all of them. Releases, Payments, Spend and Digest are tabs. Accounts and resilience (on Spend) lists every account your apps depend on, who owns it, and who else can get in if that person cannot. It holds only what you declare: Mushi Mushi cannot see a provider's own settings."
           helpHowToUse="Start with the first alert card. Point at a row, card or alert to light the same app everywhere; click a row to pin it (Esc clears). A hatched cell means no data, never a pass. Copy a fix-once prompt into your editor to fix the same problem in every repo."
           helpFlowPath="/portfolio"
         >
+          {/* Account-wide: every app, whichever one is selected; the breadcrumb names the selected app (live walk 2026-12-01, U16). */}
+          <Badge tone="neutral" title="This page shows every app, whichever app is selected.">All apps</Badge>
           <FreshnessPill at={fetchedAt} isValidating={page.isValidating} />
           <Btn size="sm" variant="ghost" onClick={refresh} loading={page.isValidating || refreshingIcons} title="Read every app again, and look up their store icons again">
             Refresh

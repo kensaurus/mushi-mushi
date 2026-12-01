@@ -224,7 +224,7 @@ function MonthCards({ data }: { data: TimelineData }) {
         label="Typical score"
         value={scoreTrend.length ? `${scoreTrend[scoreTrend.length - 1]}/10` : '–'}
         detail={scoreTrend.length > 1 ? `from ${scoreTrend[0]}/10` : scoreTrend.length === 1 ? 'only one check has a score so far' : 'no check has a score yet'}
-        hint="The middle score of the screens in the newest check, out of 10: the same number as Screens."
+        hint="The middle score of the screens in the newest check, out of 10, worked out the way Screens does it."
         trend={scoreTrend.length > 1 ? scoreTrend : undefined}
       />
       <StatCard

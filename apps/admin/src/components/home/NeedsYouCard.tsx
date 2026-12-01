@@ -42,19 +42,24 @@ const NEEDS_YOU_LIMIT = 5
  * browser saw on the last visit (lib/needsYouSeen.ts). The last count is read
  * once per app, so a realtime reload keeps comparing with the last visit.
  */
-function useSinceLastLooked(count: number | null): string | null {
+function useSinceLastLooked(count: number | null, userId: string | null): string | null {
   const projectId = useActiveProjectId()
-  const [seen, setSeen] = useState(() => ({ projectId, n: projectId ? readNeedsYouSeen(projectId) : null }))
-  if (seen.projectId !== projectId) setSeen({ projectId, n: projectId ? readNeedsYouSeen(projectId) : null })
+  const scope = projectId ? `${userId ?? ''}:${projectId}` : null
+  const [seen, setSeen] = useState(() => ({ scope, n: projectId ? readNeedsYouSeen(projectId, userId) : null }))
+  if (seen.scope !== scope) setSeen({ scope, n: projectId ? readNeedsYouSeen(projectId, userId) : null })
   useEffect(() => {
-    if (projectId && count != null) writeNeedsYouSeen(projectId, count)
-  }, [projectId, count])
-  return count == null || seen.projectId !== projectId ? null : needsYouChangeLine(seen.n, count)
+    if (projectId && count != null) writeNeedsYouSeen(projectId, count, userId)
+  }, [projectId, userId, count])
+  return count == null || seen.scope !== scope ? null : needsYouChangeLine(seen.n, count)
 }
 
-/** The bugs-need-you count in the list (0 when the list is read and has no such row; null when unknown). */
-function fixesCountOf(section: HomeSection<NeedsYouItem[]>): number | null {
-  if (section.status !== 'ok') return null
+/**
+ * The bugs-need-you count in the list: 0 when the list is read and has no
+ * such row, null when unknown. A failed Fixes queue read also leaves the row
+ * out, so it is unknown then, never 0 ("36 fewer since you last looked").
+ */
+function fixesCountOf(section: HomeSection<NeedsYouItem[]>, partial: readonly string[]): number | null {
+  if (section.status !== 'ok' || partial.includes('fixes')) return null
   const row = (section.data ?? []).find((i) => i.id === 'fixes_need_you')
   if (!row) return 0
   return typeof row.count === 'number' ? row.count : null
@@ -89,6 +94,8 @@ interface Props {
    * (owner's walkthrough, 2026-11-17).
    */
   primaryElsewhere?: boolean
+  /** The signed-in person: "since you last looked" is kept per person and app. */
+  userId?: string | null
 }
 
 function waitingLine(n: number | null): string | null {
@@ -147,9 +154,9 @@ function FixFirst({ section, quiet }: { section: HomeSection<FixFirstItem[]> | u
   )
 }
 
-export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], hasReports = false, primaryElsewhere = false }: Props) {
+export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], hasReports = false, primaryElsewhere = false, userId = null }: Props) {
   const stayOnThisApp = useStayOnThisApp()
-  const since = useSinceLastLooked(fixesCountOf(section))
+  const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
   const hasRootCauses = fixFirst?.status === 'ok' && (fixFirst.data ?? []).length > 0
   // Every read answered, nothing waits, and the app has real reports.
   const trulyClear = !hasRootCauses && partial.length === 0 && hasReports
