@@ -2,9 +2,10 @@
  * FILE: packages/server/supabase/functions/api/routes/work-fresh-eyes-wake.ts
  * PURPOSE: Which of a heartbeat's lanes should ask for work now because their
  *          app has a first-time user test waiting (ADR 0053 amendment
- *          2026-10-28). Split from work-fresh-eyes.ts so the heartbeat route,
- *          which `api` serves, imports only this read and not the claim's
- *          account, persona and budget code (api's upload budget,
+ *          2026-10-28), or a Screens capture whose build is ready (ADR 0079).
+ *          Split from work-fresh-eyes.ts so the heartbeat route, which `api`
+ *          serves, imports only this read and not the claim's account,
+ *          persona and budget code (api's upload budget,
  *          scripts/deploy-edge-function.test.mjs).
  */
 
@@ -18,15 +19,25 @@ const flog = log.child('work-fresh-eyes')
 /** A queued run nobody took in this long stops (fresh-eyes-queue.ts FRESH_EYES_QUEUED_TTL_MS). */
 const QUEUED_TTL_MS = 24 * 3_600_000
 
-/** Lane ids among `lanes` whose app has a first-time user test waiting; only for a daemon that runs them. */
-export async function lanesToWake(db: Db, lanes: ReadonlyArray<{ id: string; projectId: string }>, takesFreshEyes: boolean, now: Date): Promise<string[]> {
-  if (!takesFreshEyes || lanes.length === 0) return []
+/** A queued capture is ready once its build's artifact is recorded (screens-capture-queue.ts captureBuildReady). */
+const captureReady = (p: unknown) => {
+  const x = p as { kind?: unknown; artifactId?: unknown } | null
+  return !!x && x.kind === 'worker_capture' && typeof x.artifactId === 'number'
+}
+
+/**
+ * Lane ids among `lanes` whose app has work waiting that this daemon runs:
+ * a first-time user test (`fresh_eyes`) or a ready capture (`screens_capture`).
+ */
+export async function lanesToWake(db: Db, lanes: ReadonlyArray<{ id: string; projectId: string }>, takes: readonly string[], now: Date): Promise<string[]> {
+  const kinds = [...(takes.includes('fresh_eyes') ? ['fresh_eyes'] : []), ...(takes.includes('screens_capture') ? ['scorecard'] : [])]
+  if (kinds.length === 0 || lanes.length === 0) return []
   const projectIds = [...new Set(lanes.map((l) => l.projectId))]
   const { data, error } = await db
     .from('ux_runs')
-    .select('project_id')
+    .select('project_id, kind, current_progress')
     .in('project_id', projectIds)
-    .eq('kind', 'fresh_eyes')
+    .in('kind', kinds)
     .eq('status', 'queued')
     .gt('started_at', new Date(now.getTime() - QUEUED_TTL_MS).toISOString())
     .limit(50)
@@ -34,6 +45,10 @@ export async function lanesToWake(db: Db, lanes: ReadonlyArray<{ id: string; pro
     flog.warn('queued tests unreadable; no lane woken', { err: error.message })
     return []
   }
-  const waiting = new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))
+  const waiting = new Set(
+    ((data ?? []) as Array<{ project_id: string; kind: string; current_progress?: unknown }>)
+      .filter((r) => r.kind === 'fresh_eyes' || captureReady(r.current_progress))
+      .map((r) => r.project_id),
+  )
   return lanes.filter((l) => waiting.has(l.projectId)).map((l) => l.id)
 }

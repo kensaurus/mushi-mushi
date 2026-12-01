@@ -559,3 +559,68 @@ describe('the machine readings behind the gate', () => {
     expect(got.checks?.cursor?.result).toBe('expected')
   })
 })
+
+describe('the agent a lane asks for (ADR 0080)', () => {
+  const hbWith = (agent: unknown) =>
+    ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: CFG, agent }], refused: [], renewed: [], lost: [] })
+  const watch = (state: Record<string, 'signed_in' | 'signed_out' | 'missing' | 'unknown'>) => ({
+    poll: () => undefined,
+    ready: (a: string) => state[a] ?? 'unknown',
+    recheck: () => undefined,
+    report: () => ({ agentChecks: {}, models: { cursor: ['grok-4.7-xhigh-fast'] } }),
+  })
+
+  it('runs Cursor with the lane model on a Claude Code machine when Cursor is signed in', async () => {
+    const { daemon, runs, calls } = harness({ heartbeat: hbWith('cursor'), claim: [ok({ claim: { id: CLAIM, laneId: LANE, agent: 'cursor', model: 'grok-4.7-xhigh-fast', report: { id: R1, summary: 'x', fix_attempts: [] }, earlier: [] } })], extra: { agent: 'claude', agentWatch: watch({ cursor: 'signed_in' }) } })
+    await daemon.tick()
+    await daemon.settle()
+    expect(runs[0]![2]).toMatchObject({ agent: 'cursor', model: 'grok-4.7-xhigh-fast' })
+    const hb = calls.filter((c) => c.path === '/v1/worker/heartbeat')[0]!.body as { host: { can: string[] }; status: { models?: unknown } }
+    expect(hb.host.can).toContain('lane_agent')
+    expect(hb.status.models).toEqual({ cursor: ['grok-4.7-xhigh-fast'] })
+  })
+
+  it('falls back to the machine default, with Claude Code\'s default model, when Cursor is not installed, and says so', async () => {
+    const { daemon, runs, calls, logs } = harness({ heartbeat: hbWith('cursor'), claim: [ok({ claim: { id: CLAIM, laneId: LANE, agent: 'cursor', model: 'grok-4.7-xhigh-fast', report: { id: R1, summary: 'x', fix_attempts: [] }, earlier: [] } })], extra: { agent: 'claude', agentWatch: watch({ cursor: 'missing' }) } })
+    await daemon.tick()
+    await daemon.settle()
+    expect(runs[0]![2]).toMatchObject({ agent: 'claude', model: undefined })
+    expect(logs.join('\n')).toMatch(/asked for Cursor, but Cursor is not installed on this machine: running Claude Code instead/)
+    await daemon.tick()
+    const lane = (calls.filter((c) => c.path === '/v1/worker/heartbeat')[1]!.body as { lanes: Array<{ status: Record<string, unknown> }> }).lanes[0]!
+    expect(lane.status).toMatchObject({ agent: 'claude', agentFallback: 'missing' })
+  })
+
+  it('a spent Cursor account sends only its lanes back to the default, never idles the Claude Code lanes', async () => {
+    const spent = { reportId: R1, result: 'failed' as const, failureKind: 'infra' as const, agentUnavailable: true, outcome: 'failed (infra): the Cursor agent could not run (usage or sign-in): Increase limits', fixId: 'f1' }
+    const claim = ok({ claim: { id: CLAIM, laneId: LANE, agent: 'cursor', model: null, report: { id: R1, summary: 'x', fix_attempts: [] }, earlier: [] } })
+    const used: string[] = []
+    const { daemon, calls } = harness({
+      heartbeat: hbWith('cursor'),
+      claim: [claim, claim],
+      workOne: async (_api, _d, o) => {
+        used.push(o.agent!)
+        return o.agent === 'cursor' ? spent : { reportId: R1, result: 'no_change', outcome: 'no change' }
+      },
+      extra: { agent: 'claude', agentWatch: watch({ cursor: 'signed_in' }) },
+    })
+    await daemon.tick()
+    await daemon.settle()
+    await daemon.tick()
+    await daemon.settle()
+    expect(calls.filter((c) => c.path === '/v1/worker/claim')).toHaveLength(2)
+    expect(used).toEqual(['cursor', 'claude'])
+  })
+
+  it('a lane with no agent of its own runs the machine default, and an unknown agent word counts as none', async () => {
+    const { daemon, runs } = harness({ heartbeat: hbWith('gemini'), claim: [claimReply], extra: { agent: 'claude', agentWatch: watch({ cursor: 'signed_in' }) } })
+    await daemon.tick()
+    await daemon.settle()
+    expect(runs[0]![2]).toMatchObject({ agent: 'claude' })
+  })
+
+  it('modelFor drops Claude Code aliases for Cursor', () => {
+    expect(modelFor('cursor', 'opus')).toBeUndefined()
+    expect(modelFor('cursor', 'claude-4.5-sonnet')).toBe('claude-4.5-sonnet')
+  })
+})

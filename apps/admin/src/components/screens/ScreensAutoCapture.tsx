@@ -14,6 +14,13 @@
  *          workflow merged, last capture. When all is well it reads "Working".
  *          A permission GitHub refused opens the exact GitHub page that
  *          grants it, and the card checks again when the person comes back.
+ *
+ *          ADR 0079 (2026-12-01): the workflow only builds the app; a computer
+ *          of the person's with Android Studio's emulator takes the screens.
+ *          The card says in one line whether one can ("Captures run on your
+ *          computer k", or what is missing), follows a capture from build to
+ *          screens, and offers to update an old workflow that still starts an
+ *          emulator on GitHub.
  */
 
 import { useEffect, useState } from 'react'
@@ -48,6 +55,12 @@ interface Automation {
   projectId?: string
   appIds?: FoundAppId[]
   canManage?: boolean
+  /** 2: the build-only workflow (ADR 0079); 1: the older one that starts an emulator on GitHub. */
+  workflowVersion?: 1 | 2 | null
+  /** The computer that takes captures, in one plain line. */
+  worker?: { state: 'ready' | 'busy' | 'none' | 'offline' | 'paused' | 'outdated'; hostname: string | null; line: string } | null
+  /** The newest capture a computer took or is taking. */
+  workerRun?: { runId: string; status: string; step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped'; startedAt: string; pages: number; why: string | null } | null
 }
 
 interface SetupStep {
@@ -121,7 +134,8 @@ interface Tick {
 }
 
 export interface CardView {
-  state: 'working' | 'problem'
+  /** `running`: a capture is on its way (built on GitHub, then taken on the person's computer). */
+  state: 'working' | 'problem' | 'running'
   /** The one problem, in one line ("Working…" when there is none). */
   line: string
   /** The one primary button. */
@@ -129,6 +143,24 @@ export interface CardView {
   ticks: Tick[]
   /** The workflow's newest run on GitHub when it failed after the last capture: its page, to see why. */
   failedRun?: { url: string; startedAt: string } | null
+  /** Whether a computer of the person's takes the screens, and the line that says so (or what is missing). */
+  computer?: { on: boolean; line: string } | null
+}
+
+/** Pure: a computer of the person's takes captures (ADR 0079). @internal Exported for tests. */
+export function capturesOnComputer(a: Pick<Automation, 'worker'>): boolean {
+  return a.worker?.state === 'ready' || a.worker?.state === 'busy'
+}
+
+/** Pure: where a capture on the person's computer is, in one line; null when none is on its way. @internal Exported for tests. */
+export function workerRunLine(a: Pick<Automation, 'worker' | 'workerRun'>): string | null {
+  const r = a.workerRun
+  const on = a.worker?.hostname ?? null
+  if (!r) return null
+  if (r.step === 'building') return 'Building your app on GitHub. Your computer takes the screens next.'
+  if (r.step === 'waiting') return `The build is ready. Waiting for ${on ?? 'your computer'} to take the screens.`
+  if (r.step === 'capturing') return `Taking ${r.pages} screen${r.pages === 1 ? '' : 's'} on ${on ?? 'your computer'}.`
+  return null
 }
 
 /** Pure: the card for a connected repo: the one problem, its button, and the three ticks. @internal Exported for tests. */
@@ -161,13 +193,28 @@ export function screensCard(a: Automation): CardView {
   if (!merged && canMerge) return { state: 'problem', line: `Merge pull request #${pr!.number} to add the workflow.`, primary: { action: 'merge', label: 'Merge it' }, ticks }
   if (!merged && pr) return { state: 'problem', line: `Pull request #${pr.number} adds the workflow. ${prWhere}`, primary: { action: 'open_pr', label: 'Open the pull request' }, ticks }
   if (!merged) return { state: 'problem', line: 'The workflow is not in the repo yet.', primary: { action: 'setup', label: 'Set it up for me' }, ticks }
+  // ADR 0079: a computer of the person's takes the screens; GitHub only builds the app.
+  const onComputer = capturesOnComputer(a)
+  const computer = a.worker ? { on: onComputer, line: a.worker.line } : null
+  const host = a.worker?.hostname ?? 'your computer'
+  if (onComputer && a.installed === true && a.workflowVersion === 1) {
+    return { state: 'problem', line: `Your capture workflow still starts an emulator on GitHub, which cannot run there. One press updates it so ${host} takes the screens.`, primary: { action: 'setup', label: 'Update the workflow' }, ticks, computer }
+  }
   // A Capture now run that failed on GitHub (the-wanting-mind, 2026-12-01: three runs failed on a
   // runner with no emulator support) is the problem, not "Ready. No capture yet."
   const run = a.lastRun ?? null
   const failedRun = run && run.status === 'failed' && (!last || Date.parse(run.startedAt) > Date.parse(last.at)) ? { url: run.url, startedAt: run.startedAt } : null
-  if (failedRun) return { state: 'problem', line: `The last capture run failed on GitHub (${day(failedRun.startedAt)}). Open it to see why, then capture again.`, primary: { action: 'capture', label: 'Capture again' }, ticks, failedRun }
-  if (!last) return { state: 'problem', line: 'Ready. No capture yet.', primary: { action: 'capture', label: 'Capture now' }, ticks }
-  return { state: 'working', line: `Working. Last capture ${day(last.at)}.`, primary: null, ticks }
+  const wr = a.workerRun ?? null
+  // A build that failed on GitHub ends the wait for it: the failed run is the problem, not "Building".
+  const buildFailed = !!failedRun && wr?.step === 'building' && Date.parse(failedRun.startedAt) >= Date.parse(wr.startedAt) - 120_000
+  const going = buildFailed ? null : workerRunLine(a)
+  if (going) return { state: 'running', line: going, primary: null, ticks, computer }
+  if (wr && (wr.step === 'failed' || wr.step === 'stopped') && !failedRun && (!last || Date.parse(wr.startedAt) > Date.parse(last.at))) {
+    return { state: 'problem', line: `The last capture on ${host} did not finish${wr.why ? `: ${wr.why}` : '.'}`, primary: { action: 'capture', label: 'Capture again' }, ticks, computer }
+  }
+  if (failedRun) return { state: 'problem', line: `The last capture run failed on GitHub (${day(failedRun.startedAt)}). Open it to see why, then capture again.`, primary: { action: 'capture', label: 'Capture again' }, ticks, failedRun, computer }
+  if (!last) return { state: 'problem', line: 'Ready. No capture yet.', primary: { action: 'capture', label: 'Capture now' }, ticks, computer }
+  return { state: 'working', line: `Working. Last capture ${day(last.at)}.`, primary: null, ticks, computer }
 }
 
 const RUN_WORDS: Record<NonNullable<Automation['lastRun']>['status'], string> = {
@@ -240,14 +287,24 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
   const capture = async (platform: 'android' | 'ios') => {
     setBusy(platform)
     setError(null)
-    const r = await apiFetchMutate<{ actionsUrl: string }>(`/v1/admin/projects/${projectId}/ux-captures/automation/run`, { method: 'POST', body: JSON.stringify({ platform }) })
+    const r = await apiFetchMutate<{ actionsUrl: string; runId?: string; capturedOn?: string | null; reason?: string }>(`/v1/admin/projects/${projectId}/ux-captures/automation/run`, { method: 'POST', body: JSON.stringify({ platform }) })
     setBusy(null)
     if (!r.ok || !r.data) return setError(r.error?.message ?? 'The capture did not start.')
-    setNote({ text: 'Capture started. The new screens show here when it finishes, usually in 15 to 30 minutes.', href: r.data.actionsUrl })
+    const text = r.data.runId
+      ? `Capture started. GitHub builds your app, then ${r.data.capturedOn ?? 'your computer'} takes the screens. This usually takes 15 to 30 minutes.`
+      : `Capture started on GitHub. The new screens show here when it finishes, usually in 15 to 30 minutes.${r.data.reason ? ` ${r.data.reason}` : ''}`
+    setNote({ text, href: r.data.actionsUrl })
     q.reload()
   }
 
   const view = a?.connected ? screensCard(a) : null
+  // A capture on its way: check where it is every 20 seconds until it lands.
+  const running = view?.state === 'running'
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(() => q.reload(), 20_000)
+    return () => clearInterval(t)
+  }, [running, q.reload])
   const canManage = a?.canManage !== false
   const pr = livePr(a)
   // The app-id picker below says the workflow step's problem itself.
@@ -292,7 +349,13 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
               </span>
             ) : null}
           </h3>
-          <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">A small workflow in your app's repo opens it on an emulator, takes each screen and sends it here.</p>
+          <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">A small workflow in your app's repo builds it. A computer of yours with Android Studio's emulator takes each screen and sends it here.</p>
+          {view?.computer ? (
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-fg" data-testid="screens-auto-capture-computer">
+              <span aria-hidden="true" className={`size-2 rounded-full ${view.computer.on ? 'bg-ok' : 'bg-warn'}`} />
+              {view.computer.line}
+            </p>
+          ) : null}
         </div>
       </div>
       {stateNow === 'checking' || stateNow === 'slow' ? (
@@ -323,7 +386,10 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
       {view && a ? (
         <>
           <div className="flex flex-wrap items-center gap-3" data-testid="screens-auto-capture-status">
-            <p className="min-w-0 flex-1 text-sm text-fg">{view.state === 'working' ? view.line.replace(/^Working\. /, '') : view.line}</p>
+            <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-fg" role={view.state === 'running' ? 'status' : undefined}>
+              {view.state === 'running' ? <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-info motion-safe:animate-pulse" /> : null}
+              {view.state === 'working' ? view.line.replace(/^Working\. /, '') : view.line}
+            </p>
             {view.failedRun ? (
               <Btn size="sm" variant="ghost" href={view.failedRun.url} data-testid="screens-auto-capture-failed-run">
                 Open on GitHub

@@ -2,18 +2,18 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-01 · **889** routes.
+> Generated: 2026-12-01 · **891** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 251 |
+| `adminOrApiKey` | 248 |
 | `apiKeyAuth` | 60 |
 | `jwtAuth` | 441 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
-| `unknown` | 65 |
+| `unknown` | 70 |
 
 ## Routes by path
 
@@ -553,11 +553,11 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/ux-runs/cloud` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-cloud.ts` |
 | GET | `/v1/admin/projects/:pid/ux-scorecard` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | PATCH | `/v1/admin/projects/:pid/ux-scorecard` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
-| PUT | `/v1/admin/projects/:pid/ux-scorecard/:runId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| PUT | `/v1/admin/projects/:pid/ux-scorecard/:runId` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/file` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
-| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
-| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
-| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
@@ -890,6 +890,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/tester/wallet/history` | `jwtAuth` | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/tester/wallet/redeem` | `jwtAuth` | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/ux/captures` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-captures.ts` |
+| POST | `/v1/ux/captures/build-ready` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-capture-build.ts` |
 | POST | `/v1/webhooks/fine-tuning/openai` | `public` | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
 | POST | `/v1/webhooks/github` | `public` | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/webhooks/github/app-authorize` | `public` | `packages/server/supabase/functions/api/routes/github-connect.ts` |
@@ -901,6 +902,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/webhooks/slack/oauth-callback` | `public` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | POST | `/v1/webhooks/tremendous` | `public` | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/worker/claim` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |
+| POST | `/v1/worker/claims/:id/apk` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/worker/claims/:id/done` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/worker/claims/:id/findings` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |
 | GET | `/v1/worker/claims/:id/recheck` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |

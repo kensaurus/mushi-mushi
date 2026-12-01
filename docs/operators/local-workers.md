@@ -33,6 +33,15 @@ the Cursor account settings and Switch account do not apply. When the agent's
 plan is out of usage or signed out, every lane on the machine waits 30
 minutes before it claims again, and the run counts against no report.
 
+Each app on a machine can run another agent than the machine's default
+(ADR 0080): open the app's settings on the Workers tab and set **Coding
+agent**. Picking Cursor also picks Grok 4.7 when the machine's Cursor account
+lists it. The machine needs the agent installed and signed in; until then that
+app runs on the default, and the console says what is left (update the CLI,
+install the agent, sign Cursor in from the console). When one agent's plan is
+out of usage, only the apps on that agent wait; an app that asked for another
+agent than the default runs on the default meanwhile.
+
 ```bash
 # Review first: prints the lanes, where the key goes and the service file
 mushi worker install --lane my-app --project <projectId> --repo-dir ~/code/my-app --dry-run
@@ -175,6 +184,65 @@ report in a local lane's queue alone while that lane will take it and its
 machine is alive (not revoked, a heartbeat in the last 24 hours); after that
 the report is free for a cloud agent again. A `skill` lane takes nothing else;
 a `fix` lane takes the rounds too. Conflicts and audit lanes have no queue.
+
+## Screens captures of a phone app
+
+[ADR 0079](../adr/0079-screens-captures-run-on-your-own-computer.md): when
+someone presses **Capture now** on Screens for a phone app, the app's GitHub
+workflow only builds the debug APK. A worker on a machine with Android
+Studio's emulator takes the screens: any lane of that app claims the capture
+(claim kind `capture`) before its own work, downloads the APK through a
+short-lived address the server hands over, and then:
+
+1. reuses a booted emulator, or starts the configured AVD (or the Windows task
+   that starts it) and stops it again afterwards;
+2. waits while another capture, or the lock file in `capture.busyFile`, holds
+   the emulator (10 minutes at most, then the capture is skipped with a reason);
+3. runs `pm clear`, installs and opens the app;
+4. opens each planned route inside the app's WebView over devtools (the
+   launch screen first). With no WebView it runs the lane clone's
+   `.maestro/mushi-screens.yaml` when Maestro is installed, else it takes the
+   launch screen only;
+5. lets each page settle, takes two screencaps and keeps the second;
+6. sends them with `mushi-ux upload --score`. The worker key reaches only that
+   capture's run.
+
+The daemon offers captures (`takes: screens_capture`) only when it finds adb
+and an emulator it can start. It says which at start:
+`worker: Screens captures on this machine (adb, AVD glot_qa_os36).` or
+`worker: no Screens captures on this machine: <why>.` On Windows it looks in
+`%LOCALAPPDATA%\Android\Sdk` (or `ANDROID_HOME`) and `~\.android\avd` by
+itself. Set any of it in `worker.json` under `capture`:
+
+```json
+{
+  "version": 1,
+  "agent": "claude",
+  "capture": {
+    "adb": "C:\Users\you\AppData\Local\Android\Sdk\platform-tools\adb.exe",
+    "avd": "glot_qa_os36",
+    "startTask": "\glot\glot-emu-os36",
+    "busyFile": "C:\Users\you\.android-emulator-host.lock"
+  },
+  "lanes": []
+}
+```
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| `adb` | the SDK's `platform-tools/adb` | adb to use (absolute path) |
+| `emulator` | the SDK's `emulator/emulator` | emulator binary, to start `avd` |
+| `avd` | the first AVD in `~/.android/avd` | the AVD to start when none is running |
+| `startTask` | none | Windows only: a scheduled task that starts the emulator in the signed-in session (the host GPU needs it); used instead of the binary |
+| `serial` | the first `emulator-*` | the adb serial to use when several devices are attached |
+| `busyFile` | none | another tool's lock file: while it exists and its `expiresAt` has not passed, captures wait |
+| `enabled` | true | `false` keeps captures off this machine |
+
+Restart the worker after changing it. The worker never prints the build
+address, a key or a process command line. The run on Screens says why a
+capture failed or stopped (no build within 90 minutes, a ready build not taken
+within 3 hours, the computer going quiet, or the worker's own reason), and the
+AI budget it held is given back.
 
 ## Guards
 

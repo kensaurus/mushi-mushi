@@ -42,6 +42,7 @@ import {
   type WriteResult,
 } from '../../lib/workers'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { LaneAgentPicker, laneAgentView } from './LaneAgentPicker'
 
 /** Settings every lane shares, said once above the lanes; undefined where they differ. */
 export interface CommonLaneSettings {
@@ -237,7 +238,6 @@ function RunTitle({ reportId, title, className }: { reportId: string | null; tit
 
 export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatch, onQueue, onMove, onChanged }: Props) {
   const c = lane.config
-  const [model, setModel] = useState(c.model ?? '')
   const [reviewModel, setReviewModel] = useState(lane.reviewModel ?? '')
   const reviewModelError = reviewModel && !MODEL_RE.test(reviewModel) ? 'Letters, digits, ".", "_", ":" and "-" only.' : undefined
   const modeHint = LANE_MODES.find((m) => m.value === c.mode)?.hint
@@ -246,7 +246,6 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const [note, setNote] = useState<WriteResult | null>(null)
   const [pasted, setPasted] = useState('')
   const pastedIds = reportIdsIn(pasted)
-  const modelError = model && !MODEL_RE.test(model) ? 'Letters, digits, ".", "_", ":" and "-" only.' : undefined
   // The machine being offline wins: its last word ("idle") is stale and the lane takes nothing
   // (lanes read "idle" and "Taking reports" on an offline machine, round-2 review 2026-11-18).
   // A stop date in the past stops the lane too; it was not flagged.
@@ -260,6 +259,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const queueShown = showAllQueue ? lane.queue : lane.queue.slice(0, QUEUE_SHOWN)
   // What this lane sets differently from the lanes' shared settings, for its settings summary.
   const differs = [
+    lane.agent ? (lane.agent === 'cursor' ? 'Cursor' : 'Claude Code') : null,
     common?.model === undefined || (c.model ?? null) !== common.model ? (c.model ?? "agent's default model") : null,
     LANE_MODES.find((m) => m.value === c.mode)?.label ?? c.mode,
     common?.concurrency === undefined || c.concurrency !== common.concurrency ? `${c.concurrency} at once` : null,
@@ -331,6 +331,18 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         </p>
       )}
 
+      {(() => {
+        // The agent picked for this app cannot run on the machine yet: said outside the folded settings too (ADR 0080).
+        const v = laneAgentView(lane, host)
+        if (!v.chosen || v.steps.length === 0 || offline) return null
+        const name = (a: string) => (a === 'cursor' ? 'Cursor' : 'Claude Code')
+        return (
+          <p className="text-2xs font-medium text-warn-foreground" data-testid={`${testId}-agent-fallback`}>
+            Set to {name(v.chosen)}, running on {name(v.runsOn)} for now. Open Settings below to see what is left to do.
+          </p>
+        )
+      })()}
+
       {/* Settings fold under one summary line: four inputs per lane, 20 lanes, mostly the same values. */}
       <details className="group" data-testid={`${testId}-settings`}>
         <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 text-2xs text-fg-secondary hover:text-fg">
@@ -340,21 +352,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         </summary>
       <div className="mt-2 space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex items-end gap-1.5">
-          <div className="min-w-0 flex-1">
-            <Input id={`${testId}-model-input`} label="Model" placeholder="the agent's default" value={model} error={modelError} onChange={(e) => setModel(e.target.value.trim())} data-testid={`${testId}-model`} />
-          </div>
-          <Btn
-            size="sm"
-            variant="ghost"
-            disabled={!!modelError || model === (c.model ?? '')}
-            loading={busy === 'model'}
-            onClick={() => void save('model', { model: model || null })}
-            data-testid={`${testId}-model-save`}
-          >
-            Save
-          </Btn>
-        </div>
+        <LaneAgentPicker key={`${lane.agent ?? ''}:${c.model ?? ''}`} lane={lane} host={host} testId={testId} busy={busy} save={save} onChanged={onChanged} />
         <SelectField
           id={`${testId}-mode-input`}
           label="Mode"

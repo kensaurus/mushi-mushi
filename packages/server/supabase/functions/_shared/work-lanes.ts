@@ -133,7 +133,16 @@ export function laneConfigFromRow(row: {
  * never sees an unknown key. `min_severity` (the drain floor) is server-only
  * the same way: the claim route applies it.
  */
-export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: MinSeverity | null }
+export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: MinSeverity | null; agent?: LaneAgent | null }
+
+/**
+ * The coding agent a lane runs (work_lanes.agent, ADR 0080); null = the
+ * machine's own default. Not a heartbeat verb: the heartbeat sends it beside a
+ * lane's settings and the claim carries it, so a daemon that predates it never
+ * sees an unknown setting.
+ */
+export const LANE_AGENTS = ['claude', 'cursor'] as const
+export type LaneAgent = (typeof LANE_AGENTS)[number]
 
 /**
  * A lane's drain floor (work_lanes.min_severity): the lowest severity it
@@ -144,12 +153,18 @@ export const MIN_SEVERITIES = ['critical', 'high', 'medium'] as const
 export type MinSeverity = (typeof MIN_SEVERITIES)[number]
 
 /** Server-only lane settings: the console may set them, the heartbeat never carries them. */
-const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity'] as const
+const SERVER_ONLY_SETTINGS = ['review_model', 'min_severity', 'agent'] as const
 
 export function parseLaneSettings(raw: unknown): Parsed<LaneSettings> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Lane settings must be an object.' }
-  const { review_model: reviewModel, min_severity: minSeverity, ...rest } = raw as Record<string, unknown>
+  const { review_model: reviewModel, min_severity: minSeverity, agent, ...rest } = raw as Record<string, unknown>
   const out: LaneSettings = {}
+  if (agent !== undefined) {
+    if (agent !== null && (typeof agent !== 'string' || !(LANE_AGENTS as readonly string[]).includes(agent))) {
+      return { ok: false, message: `agent must be one of ${LANE_AGENTS.join(', ')}, or null for the machine's default.` }
+    }
+    out.agent = agent as LaneAgent | null
+  }
   if (reviewModel !== undefined) {
     if (reviewModel !== null && (typeof reviewModel !== 'string' || !MODEL_RE.test(reviewModel))) {
       return { ok: false, message: 'review_model must be a model id (letters, digits, ".", "_", ":", "-") or null for no veto pass.' }
@@ -236,12 +251,14 @@ export interface HeartbeatLane {
  * Claim kinds beyond its lanes' modes a daemon says it can run (ADR 0053
  * amendment 2026-10-28): `fresh_eyes`, a first-time user test the console
  * queued; `fresh_eyes_persona`, it forwards the persona such a test plays
- * (ADR 0073). A daemon that predates the list sends none and is offered none.
+ * (ADR 0073); `screens_capture`, it found adb and an Android emulator and
+ * takes Screens captures of phone apps (ADR 0079). A daemon that predates the
+ * list sends none and is offered none.
  */
-export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona'] as const
+export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture'] as const
 export type HostTake = (typeof HOST_TAKES)[number]
 /** What the daemon can do when the console asks (ADR 0048 amendment 2026-10-28): a closed list, stored in the host's status as `can`. */
-export const HOST_CAN = ['cursor_login'] as const
+export const HOST_CAN = ['cursor_login', 'lane_agent'] as const
 export type HostCan = (typeof HOST_CAN)[number]
 
 export interface Heartbeat {
@@ -259,8 +276,10 @@ const STATUS_NUMBERS = ['runs', 'prs', 'pushes', 'timeouts', 'errors', 'idle', '
 const STATUS_WORDS: Record<string, readonly string[]> = {
   state: HOST_STATES,
   cursor: ['signed_in', 'signed_out', 'unknown', 'missing'],
-  // The coding agent the lanes run (mushi work --agent): the console names its account.
+  // The coding agent the lanes run (mushi work --agent): the console names its account. On a lane: the agent its runs use (ADR 0080).
   agent: ['cursor', 'claude'],
+  // Why a lane runs the machine's default instead of the agent it asked for (ADR 0080).
+  agentFallback: ['missing', 'signed_out', 'unavailable'],
 }
 
 /**

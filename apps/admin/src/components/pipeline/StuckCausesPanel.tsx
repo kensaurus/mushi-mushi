@@ -166,7 +166,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                       {c.oldestAt && <>oldest {ageLabel(c.oldestAt, now)}</>}
                       {showApps && apps && <> · {apps}</>}
                       {' · '}
-                      <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline" data-testid={`whats-stuck-${c.groupId}-see`}>
+                      <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
                         See them
                       </Link>
                     </p>

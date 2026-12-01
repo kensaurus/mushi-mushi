@@ -12,6 +12,11 @@
  *                          routes (…/ux-scorecard/:runId/score, /group), so
  *                          the rubric and judge apply unchanged.
  *
+ * A local worker's key (worker:run, ADR 0079) uploads only into the capture
+ * its own machine holds an active claim on: the run is that claim's (it may
+ * be named, and must then match), its budget was reserved when "Capture now"
+ * queued it, and the upload fills in the device and the build it shows.
+ *
  * Auth: an mcp:write key or a console session, like the CLI's other UX
  * routes. Never the public SDK key (report:write): it ships inside app
  * bundles, and anyone holding it could fill the app's storage and spend its
@@ -29,13 +34,16 @@ import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { newLocalRunId } from '../../_shared/fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from '../../_shared/llm-reservations.ts'
 import { capturesBodyError, capturesPlan, capturesRunRow, capturesViewport, UX_CAPTURE_MAX_PNG_BYTES, UxCapturesBody } from '../../_shared/ux-captures.ts'
+import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** The build columns a capture's upload fills in (ux-provenance.ts provenanceColumns). */
+const PROVENANCE_KEYS = new Set(['app_version', 'build_number', 'ota_id', 'commit_sha', 'env_url', 'captured_at', 'os_version', 'device_model'])
 
 export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.post('/v1/ux/captures', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/ux/captures', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
     const userId = c.get('userId') as string
     const raw = await c.req.json().catch(() => null)
     const parsed = UxCapturesBody.safeParse(raw)
@@ -58,11 +66,26 @@ export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): vo
     if (!viewport) return jsonError(c, 'VALIDATION_ERROR', 'viewport must look like 390x844 (320–3840 wide, 320–2400 high).')
     const now = new Date()
 
+    // A worker key: only the capture its own machine claimed (ADR 0079).
+    const worker = await workerCaptureRun(c, db, projectId, body.runId ?? null)
+    if (worker.worker && 'denied' in worker) return jsonError(c, 'NO_WORK_CLAIM', worker.denied.message, worker.denied.status)
+
     // A retry names its run; it must be a captures run of this app.
     let runRowId: string
     let localRunId: string
     let created = false
-    if (body.runId) {
+    if (worker.worker && 'run' in worker) {
+      if (worker.run.status !== 'running') return jsonError(c, 'RUN_ENDED', 'That capture has ended.', 409)
+      runRowId = worker.run.id
+      localRunId = worker.run.local_run_id
+      // The device, the build and the line the upload names; the row, its status and its budget stay as queued.
+      const fill = capturesRunRow(body, { projectId, localRunId, userId, viewport, now })
+      const { error } = await db
+        .from('ux_runs')
+        .update({ device: fill.device, capture_source: fill.capture_source, detail: fill.detail, counts: fill.counts, ...Object.fromEntries(Object.entries(fill).filter(([k]) => PROVENANCE_KEYS.has(k))), updated_at: now.toISOString() })
+        .eq('id', runRowId)
+      if (error) return dbError(c, error)
+    } else if (body.runId) {
       const { data: prior, error } = await db.from('ux_runs').select('id, kind, status').eq('project_id', projectId).eq('local_run_id', body.runId).maybeSingle()
       if (error) return dbError(c, error)
       if (!prior || (prior as { kind: string }).kind !== 'scorecard') return jsonError(c, 'NOT_FOUND', 'No scorecard run with that id in this app.', 404)

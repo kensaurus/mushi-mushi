@@ -524,7 +524,7 @@ export function PipelinePage() {
 
           {data.dispatchers && data.dispatchers.length > 0 && (
             <details className="group rounded-md border border-edge-subtle bg-surface-raised" id="pipeline-openers" data-testid="pipeline-openers">
-              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 text-xs font-medium text-fg">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 max-sm:min-h-10 text-xs font-medium text-fg">
                 <IconBolt size={14} />
                 Who opens fixes
                 {openers && (
@@ -550,7 +550,7 @@ export function PipelinePage() {
                 )}
                 <p className="mb-2 text-xs text-fg-muted">
                   The server opens fixes on its own only with an active Cursor key that has spend-down on. Local lanes are your own <code>mushi work</code> runs; set them up on the{' '}
-                  <Link to="/pipeline?tab=workers" className="text-brand hover:underline">
+                  <Link to="/pipeline?tab=workers" className="text-brand hover:underline max-sm:py-3">
                     Workers
                   </Link>{' '}
                   tab.
@@ -567,7 +567,7 @@ export function PipelinePage() {
                 {!data.intake && (
                   <span className="text-fg-muted" data-testid="pipeline-intake-not-recorded">not recorded yet</span>
                 )}
-                <Link to="/connect#connect-sdk-health" className="text-2xs font-medium text-brand hover:underline">
+                <Link to="/connect#connect-sdk-health" className="text-2xs font-medium text-brand hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                   SDK health →
                 </Link>
               </li>
