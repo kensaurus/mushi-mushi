@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T03:16:51.895Z",
+  "generatedAt": "2026-12-01T04:45:06.797Z",
   "docs": [
     {
       "doc_path": "recipes/connect-github-and-sdk.md",
@@ -523,6 +523,15 @@
       "route_path": "/portfolio",
       "kind": "page",
       "content_hash": "7202a0d6fc412986ce93c5b308d592191fcdc3097042fb50984a4610fec38654"
+    },
+    {
+      "doc_path": "pages/portfolio--view-connections.md",
+      "section": "main",
+      "title": "Connections",
+      "body": "# Connections\n\nEvery app's GitHub, Sentry, fix agent and Screens captures, with one button to fix each problem.\n\nRoute: /portfolio?view=connections\nSection: Act\n\nKeywords: connections, health, github access, reconnect, integrations, all apps, needs attention, set it up, screens capture\n\nUse this page when the user asks about: connections, health, github access, reconnect, integrations, all apps",
+      "route_path": "/portfolio",
+      "kind": "page",
+      "content_hash": "9e0fda46cfda95153f180e398c0fd87bfa78bd8419dfe122b32ac252e2a54972"
     },
     {
       "doc_path": "pages/health--view-code.md",

@@ -118,7 +118,9 @@ export function keyStatusView(
     return {
       state: 'not_connected',
       label: 'Turned off',
-      detail: "You turned this key off, so Mushi Mushi won't use it.",
+      // Neutral on purpose: the viewer may not be the one who turned it off, and may not own it
+      // (owner, 2026-12-01: "You turned this key off" sat beside "Another owner's key").
+      detail: "This key is turned off, so Mushi Mushi won't use it.",
       action: key.test_status === 'ok' ? 'enable' : 'test',
     }
   }
