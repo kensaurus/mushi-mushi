@@ -58,6 +58,7 @@ import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
 import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
 import { registerConnectionsRoutes } from '../api/routes/connections.ts'
+import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 
 ensureSentry('api-loop')
 
@@ -98,6 +99,8 @@ registerRepoHousekeepingRoutes(app)
 // Moved for the api upload budget again when the Sentry intake guard landed (2026-12-01).
 registerRepoDiagramRoutes(app)
 registerReporterAdminRoutes(app)
+// The Journey optimizer (ADR 0058), moved from api-ext near its upload budget (2026-12-01).
+registerJourneyRoutes(app)
 // "Use the same GitHub access as <app>" and Connections for every app (owner, 2026-12-01).
 registerGithubShareRoutes(app)
 registerConnectionsRoutes(app)
