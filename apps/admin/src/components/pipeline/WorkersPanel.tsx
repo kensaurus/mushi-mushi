@@ -57,6 +57,7 @@ import { WorkerFlags, flagTone, flagsSentence } from './WorkerFlags'
 import { WorkerKeyForm } from './WorkerKeyForm'
 import { WorkerLaneCard, commonLaneSettings, commonSettingsLine } from './WorkerLaneCard'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
+import { CURSOR_CLI_URL } from './LaneAgentPicker'
 
 interface Props {
   /** One app, or null for every app the caller can open. */
@@ -88,6 +89,16 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
           <span className="text-fg">the Claude account Claude Code is signed in to on this machine</span>
         </div>
         {/* Owner, 2026-12-01: spend a Cursor account's leftover credits here. The machine signs in to Cursor once. */}
+        {cursor.needs && (
+          <p className="text-fg-secondary" data-testid={`${testId}-cursor-needs`}>
+            {cursor.needs === 'update_cli'
+              ? `To spend Cursor credits here, update the Mushi Mushi CLI on ${host.hostname} (npm i -g @mushi-mushi/cli), install the Cursor CLI there, and restart the worker. `
+              : `To spend Cursor credits here, install the Cursor CLI on ${host.hostname}, then restart the worker. `}
+            <a href={CURSOR_CLI_URL} target="_blank" rel="noreferrer" className="font-medium underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+              Install the Cursor CLI
+            </a>
+          </p>
+        )}
         {cursor.offer && (
           <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-cursor-credits`}>
             {cursor.signedInAs ? (
@@ -120,19 +131,29 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
 }
 
 /** One line under "Use Cursor credits on this worker". @internal Exported for tests. */
-export const CURSOR_ON_WORKER_NOTE = "The worker pushes with its own gh, so the Cursor account's GitHub access does not matter here."
+export const CURSOR_ON_WORKER_NOTE = "Then set Coding agent to Cursor in the settings of each app that should spend them. The worker pushes with its own gh, so the Cursor account's GitHub access does not matter here."
 
 /**
  * Pure: whether a Claude Code worker is offered "Use Cursor credits on this worker" (its owner, on
  * a live machine whose CLI can sign in to Cursor from the console), and the Cursor account its
  * check reports once signed in. @internal Exported for tests.
  */
-export function cursorCreditsOnWorker(host: Pick<WorkerHost, 'mine' | 'revoked' | 'online' | 'status' | 'canSwitchAccount' | 'cursorLogin'>): { offer: boolean; signedInAs: string | null } {
-  const checks = (host.status as { checks?: { cursor?: { result?: string; account?: string | null } } }).checks
-  const cursor = checks?.cursor
-  const signedInAs = cursor && cursor.result !== 'signed_out' && cursor.result !== 'missing' && cursor.account ? cursor.account : null
+export function cursorCreditsOnWorker(
+  host: Pick<WorkerHost, 'mine' | 'revoked' | 'online' | 'status' | 'canSwitchAccount' | 'cursorLogin'> & Partial<Pick<WorkerHost, 'canLaneAgent' | 'cursorAccount'>>,
+): { offer: boolean; signedInAs: string | null; needs: 'update_cli' | 'install' | null } {
+  const status = host.status as { checks?: { cursor?: { result?: string; account?: string | null } }; agentChecks?: { cursor?: { result?: string } } }
+  const cursor = status.checks?.cursor
+  // ADR 0080: a Claude Code machine reports Cursor's own check beside its default's (agentChecks).
+  const other = status.agentChecks?.cursor?.result
+  const signedInAs =
+    (cursor && cursor.result !== 'signed_out' && cursor.result !== 'missing' && cursor.account ? cursor.account : null) ??
+    (other === 'signed_in' ? (host.cursorAccount ?? 'the account it was signed in to') : null)
   const can = Array.isArray((host.status as { can?: unknown }).can) && ((host.status as { can: unknown[] }).can).includes('cursor_login')
-  return { offer: host.mine && !host.revoked && host.online && (host.canSwitchAccount !== false || can), signedInAs }
+  const live = host.mine && !host.revoked && host.online
+  const offer = live && (host.canSwitchAccount !== false || can)
+  // What the owner does first when the console cannot sign Cursor in yet: an older CLI, or no Cursor CLI on the machine.
+  const needs = !live || offer ? null : host.canLaneAgent ? (other === 'missing' ? 'install' : null) : 'update_cli'
+  return { offer, signedInAs, needs }
 }
 
 const INSTALL_ONE = 'mushi worker install --lane my-app --project <app id> --repo-dir ~/src/my-app'
@@ -440,7 +461,7 @@ export function WorkersPanel({ projectId, now }: Props) {
             {/* One card, lanes as divider rows (lane cards with bordered queues sat inside this card, round-3 review 2026-11-19). */}
             <ul className="divide-y divide-edge-subtle" data-testid="workers-lanes-list">
               {data.lanes.map((l) => (
-                <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} />
+                <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}:${l.agent ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} />
               ))}
             </ul>
           </>

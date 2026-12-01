@@ -185,7 +185,7 @@ export function ReportRowMeta({ row }: Props) {
               <Link
                 to={`/activity?route=${encodeURIComponent(path)}`}
                 onClick={(e) => e.stopPropagation()}
-                className="min-w-0 max-w-56 hover:underline"
+                className="min-w-0 max-w-56 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center"
               >
                 <ReportCodeText title={fullTitle ?? path} className="max-w-full">
                   {path}

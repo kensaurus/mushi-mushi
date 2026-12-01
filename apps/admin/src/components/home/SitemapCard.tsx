@@ -21,7 +21,7 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
       title="Pages"
       id="home-sitemap"
       action={
-        <Link to="/journeys" className="text-2xs text-brand hover:underline">
+        <Link to="/journeys" className="text-2xs text-brand hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
           Open the journey map →
         </Link>
       }
