@@ -57,6 +57,8 @@ function world(opts: {
   links?: Array<{ id: string; external_id: string; archived_at?: string | null; sentry_project_slug?: string | null }>
   settings?: Record<string, unknown>
   noteTaken?: boolean
+  /** Only these claims (sentry_verdict_notes.verdict) are already held. */
+  noteTakenFor?: string[]
   owners?: string[]
 }) {
   return createFakeDb((q: FakeQuery) => {
@@ -64,7 +66,10 @@ function world(opts: {
     if (q.table === 'project_settings' && q.op === 'select') {
       return { data: { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [], ...(opts.settings ?? {}) } }
     }
-    if (q.table === 'sentry_verdict_notes' && q.op === 'insert' && opts.noteTaken) return { error: { code: '23505', message: 'duplicate' } }
+    if (q.table === 'sentry_verdict_notes' && q.op === 'insert') {
+      const verdict = (q.payload as { verdict?: string }).verdict ?? ''
+      if (opts.noteTaken || opts.noteTakenFor?.includes(verdict)) return { error: { code: '23505', message: 'duplicate' } }
+    }
     if (q.op === 'rpc' && q.table === 'sentry_project_owners') return { data: (opts.owners ?? []).map((project_id) => ({ project_id })) }
     return { data: null }
   })
@@ -244,13 +249,26 @@ describe('fail closed and failures recorded (ADR 0076)', () => {
     expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ status: 'fail', dedupe_key: 'sentry_verdict_unconfirmed:needs_human:9001' })
   })
 
-  it('a refused assignment keeps the comment and records a failed event', async () => {
+  it('a refused assignment keeps the comment, records a failed event and releases only its own claim', async () => {
     const { db, queries } = world({ links: [LINK], settings: { sentry_assignee: 'team:7' } })
     const s = sentry({ fail: /^PUT / })
     const r = await v.applyVerdictToSentry(db, TARGET, { category: 'needs_human', reason: 'x' }, { credentials: creds, fetchImpl: s.fetchImpl, reportUrl })
     expect(r.done[0].actions).toEqual(['commented'])
     const ev = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as { status: string; dedupe_key: string })
     expect(ev).toContainEqual(expect.objectContaining({ status: 'fail', dedupe_key: 'sentry_verdict_assign_fail:4501' }))
+    expect(findQueries(queries, 'sentry_verdict_notes', 'insert').map((q) => (q.payload as { verdict: string }).verdict)).toEqual(['needs_human', 'assign'])
+    const released = findQueries(queries, 'sentry_verdict_notes', 'delete').map((q) => eqValue(q, 'verdict'))
+    expect(released).toEqual(['assign'])
+  })
+
+  it('the next verdict retries only the assignment: the comment is not repeated', async () => {
+    // The comment's claim is held from the first verdict; the assignment's was released.
+    const { db } = world({ links: [LINK], settings: { sentry_assignee: 'team:7' }, noteTakenFor: ['needs_human'] })
+    const s = sentry()
+    const r = await v.applyVerdictToSentry(db, { ...TARGET, attemptId: 'fa-2' }, { category: 'needs_human', reason: 'x' }, { credentials: creds, fetchImpl: s.fetchImpl, reportUrl })
+    expect(r.done).toEqual([{ issueId: '4501', actions: ['assigned'] }])
+    expect(s.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+    expect(s.calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ assignedTo: 'team:7' }])
   })
 
   it('the reason posted to Sentry is scrubbed of personal data', () => {

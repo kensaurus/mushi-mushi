@@ -92,7 +92,7 @@ There is one Signals mechanism, not a second one for Sentry:
 | Titles containing the project's text (up to 20, case-insensitive text, never a regular expression) | none | `sentry_signal_title_patterns` |
 | Under a minimum of events or users | off | `sentry_min_events`, `sentry_min_users` |
 
-- **Under the minimum, an issue waits in Signals.** It becomes a bug, through the same promotion as a person's (`_shared/signal-promote.ts`), when a later alert or poll shows Sentry's counts reached the minimum. A delivery without counts (an issue alert) is filed as before.
+- **Under the minimum, an issue waits in Signals.** It becomes a bug, through the same promotion as a person's (`_shared/signal-promote.ts`), when the auto-import poll shows Sentry's counts reached the minimum. Only the poll re-checks: alerts carry no counts, and issue webhooks fire once, on creation. With the auto-import off, an issue under the minimum stays in Signals and leaves after 14 days unless a person promotes it. A delivery without counts (an issue alert) is filed as before.
 - **Two optional filters leave issues out entirely:** a lowest level (`sentry_min_level`) and an environment allowlist (`sentry_environments`). Both are off by default, so no existing customer silently loses errors.
 - **A hand import is always filed as asked.**
 - **Nothing disappears silently.** Every issue not filed as a bug is counted per day and reason in `sentry_intake_counts`. The Sentry card shows the last 30 days. The reasons are: dropped and routed issues, each signal kind, promotions, level, environment and platform outages.

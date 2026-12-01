@@ -154,6 +154,13 @@ interface LinkRow {
 }
 
 /** Claim the one comment for (project, issue, verdict). False when it was already made. */
+/**
+ * The `sentry_verdict_notes.verdict` of the needs_human assignment, claimed
+ * apart from the comment so a refused assignment is retried on the next
+ * verdict without a second comment.
+ */
+const ASSIGN_CLAIM = 'assign';
+
 async function claimNote(db: SupabaseClient, target: VerdictTarget, issueId: string, verdict: string): Promise<'claimed' | 'taken' | 'error'> {
   const { error } = await db.from('sentry_verdict_notes').insert({
     project_id: target.projectId,
@@ -349,23 +356,32 @@ export async function applyVerdictToSentry(
       }
 
       const archiveThis = archive && !link.archived_at;
-      if (!settings.comments && !archiveThis && !assign) continue;
-      const claim = await claimNote(db, target, link.external_id, verdict.category);
-      if (claim === 'taken') continue;
-      if (claim === 'error') {
+      const wantNote = settings.comments || archiveThis;
+      if (!wantNote && !assign) continue;
+      // Two claims: the comment/archive once per (issue, verdict), and the
+      // assignment on its own, so a refused assignment is tried again on the
+      // next verdict without repeating the comment.
+      const noteClaim = wantNote ? await claimNote(db, target, link.external_id, verdict.category) : 'taken';
+      const assignClaim = assign ? await claimNote(db, target, link.external_id, ASSIGN_CLAIM) : 'taken';
+      if (noteClaim === 'error' || assignClaim === 'error') {
+        if (noteClaim === 'claimed') await releaseNote(db, target, link.external_id, verdict.category);
+        if (assignClaim === 'claimed') await releaseNote(db, target, link.external_id, ASSIGN_CLAIM);
         result.failed.push({ issueId: link.external_id, error: 'claim_failed' });
         continue;
       }
+      const doNote = noteClaim === 'claimed';
+      const doAssign = assignClaim === 'claimed';
+      if (!doNote && !doAssign) continue;
 
       const actions: string[] = [];
       try {
-        if (archiveThis) {
+        if (doNote && archiveThis) {
           await archiveSentryIssue(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl);
           actions.push('archived');
           const { error: stampErr } = await db.from('report_external_issues').update({ archived_at: (deps.now?.() ?? new Date()).toISOString() }).eq('id', link.id);
           if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
         }
-        if (settings.comments) {
+        if (doNote && settings.comments) {
           await commentOnSentryIssue(
             creds.token,
             creds.orgSlug,
@@ -378,8 +394,9 @@ export async function applyVerdictToSentry(
       } catch (err) {
         const message = String(err instanceof Error ? err.message : err).slice(0, 300);
         log.error('Agent verdict not sent to Sentry', { projectId: target.projectId, issueId: link.external_id, verdict: verdict.category, err: message });
-        // Not said: the next verdict on this issue tries again.
+        // Not said: the next verdict on this issue tries again (the assignment too).
         await releaseNote(db, target, link.external_id, verdict.category);
+        if (doAssign) await releaseNote(db, target, link.external_id, ASSIGN_CLAIM);
         await fixEvent(db, {
           attemptId: target.attemptId,
           projectId: target.projectId,
@@ -392,13 +409,15 @@ export async function applyVerdictToSentry(
         result.failed.push({ issueId: link.external_id, error: message });
         continue;
       }
-      if (assign) {
+      if (doAssign && assign) {
         try {
           await assignSentryIssue(creds.token, creds.orgSlug, link.external_id, assign, deps.fetchImpl);
           actions.push('assigned');
         } catch (err) {
           const message = String(err instanceof Error ? err.message : err).slice(0, 300);
           log.error('Assigning the Sentry issue failed', { projectId: target.projectId, issueId: link.external_id, err: message });
+          // Not assigned: the next verdict on this issue tries the assignment again.
+          await releaseNote(db, target, link.external_id, ASSIGN_CLAIM);
           await fixEvent(db, {
             attemptId: target.attemptId,
             projectId: target.projectId,
@@ -411,14 +430,16 @@ export async function applyVerdictToSentry(
           result.failed.push({ issueId: link.external_id, error: `assign: ${message}` });
         }
       }
+      // Only a retried assignment, refused again: nothing new is on the issue.
+      if (actions.length === 0) continue;
       await fixEvent(db, {
         attemptId: target.attemptId,
         projectId: target.projectId,
         kind: 'pr_state_changed',
         status: 'ok',
-        label: `Sentry issue ${link.external_id}: ${actions.join(', ') || 'noted'}`,
+        label: `Sentry issue ${link.external_id}: ${actions.join(', ')}`,
         detail: `The agent's verdict (${verdict.category.replace('_', ' ')}) is on the Sentry issue.`,
-        dedupeKey: `sentry_verdict:${verdict.category}:${link.external_id}`,
+        dedupeKey: doNote ? `sentry_verdict:${verdict.category}:${link.external_id}` : `sentry_verdict_assigned:${link.external_id}`,
         payload: { verdict: verdict.category, actions },
       });
       result.done.push({ issueId: link.external_id, actions });

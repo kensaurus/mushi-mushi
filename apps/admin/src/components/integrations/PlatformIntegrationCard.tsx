@@ -639,7 +639,7 @@ export function PlatformIntegrationCard({
             enabled={config.sentry_auto_import === true || autoImportTurnedOn}
             lastRunAt={typeof config.sentry_auto_import_last_at === 'string' ? config.sentry_auto_import_last_at : null}
           />
-          <SentryIntakePanel canManage={canManage} />
+          <SentryIntakePanel canManage={canManage} autoImportOn={config.sentry_auto_import === true || autoImportTurnedOn} />
           <SentryImportPanel sentryProjects={sentryProjectsFromConfig(config)} />
         </>
       )}

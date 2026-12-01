@@ -94,6 +94,13 @@ export function registerSentryPolicyRoutes(app: Hono<{ Variables: Variables }>):
       return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'after must be the `next` report id of a previous run' } }, 400);
     }
     const dryRun = body.dryRun !== false;
+    // A run that writes to Sentry is scoped to one project, so it has a project to audit under.
+    if (!dryRun && typeof body.projectId !== 'string') {
+      return c.json(
+        { ok: false, error: { code: 'BAD_REQUEST', message: 'A run with dryRun: false needs projectId. Look at a dry run first, then run one project at a time.' } },
+        400,
+      );
+    }
     const db = getServiceClient();
     const { backfillSentryVerdicts } = await import('../../_shared/sentry-verdict-backfill.ts');
     const result = await backfillSentryVerdicts(db, {
@@ -108,10 +115,15 @@ export function registerSentryPolicyRoutes(app: Hono<{ Variables: Variables }>):
         applied: result.items.filter((i) => i.outcome === 'applied').length,
         unlinked: result.foreign.filter((f) => f.outcome === 'unlinked').length,
       };
-      log.info('Sentry verdict backfill ran', { userId, projectId: body.projectId ?? null, ...counts });
-      if (typeof body.projectId === 'string') {
-        await logAudit(db, body.projectId, userId, 'settings.updated', 'sentry_verdict_backfill', body.projectId, counts).catch(() => {});
-      }
+      const projectId = body.projectId as string;
+      log.info('Sentry verdict backfill ran', { userId, projectId, ...counts });
+      // The project's audit trail records the operator run, as other settings changes are.
+      await logAudit(db, projectId, userId, 'settings.updated', 'sentry_verdict_backfill', projectId, {
+        ...counts,
+        super_admin: true,
+        unlink_foreign: body.unlinkForeign === true,
+        next: result.next ?? null,
+      }).catch((err) => log.warn('Sentry verdict backfill audit row failed', { projectId, err: String(err) }));
     }
     return c.json({ ok: true, data: result });
   });

@@ -25,9 +25,22 @@ import {
 
 interface Props {
   canManage?: boolean
+  /** Whether the automatic import is on: the only path that re-checks the event/user minimum. */
+  autoImportOn?: boolean
 }
 
-export function SentryIntakePanel({ canManage = true }: Props) {
+/**
+ * What the event/user minimum depends on, in one sentence. Sentry's alerts
+ * carry no counts and its issue webhooks fire once, on creation, so only the
+ * automatic import sees an issue's counts grow. @internal Exported for tests.
+ */
+export function minimumHint(autoImportOn: boolean): string {
+  return autoImportOn
+    ? 'The automatic import checks the counts every 15 minutes; an issue that reaches the minimum becomes a bug.'
+    : 'Only the automatic import checks the counts again. With it off, an issue under the minimum stays in Signals and leaves after 14 days.'
+}
+
+export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Props) {
   const projectId = useActiveProjectId()
   const page = usePageData<SentryPolicyResponse>(projectId ? `/v1/admin/projects/${projectId}/sentry/policy` : null)
   const [form, setForm] = useState<SentryPolicyForm | null>(null)
@@ -147,6 +160,11 @@ export function SentryIntakePanel({ canManage = true }: Props) {
             helpId="integrations.sentry.min_events"
           />
         </div>
+        {form.minEvents.trim() || form.minUsers.trim() ? (
+          <p className="text-xs text-fg-muted" data-testid="sentry-minimum-hint">
+            {minimumHint(autoImportOn)}
+          </p>
+        ) : null}
         <Input
           label="Only these environments"
           placeholder="Every environment"

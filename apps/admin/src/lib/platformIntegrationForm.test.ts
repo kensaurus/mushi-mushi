@@ -18,7 +18,9 @@ describe('Sentry card list field', () => {
     const validate = resolveValidator('sentrySlugList')!
     expect(validate('api, worker')).toBeNull()
     expect(validate('')).toBeNull()
-    expect(validate('Api')).not.toBeNull()
+    // The server stores slugs lowercase (ADR 0076), so a capital letter is not an error.
+    expect(validate('Api')).toBeNull()
+    expect(validate('has.dot')).not.toBeNull()
     expect(validate(Array.from({ length: 11 }, (_, i) => `p${i}`).join(','))).not.toBeNull()
   })
 })

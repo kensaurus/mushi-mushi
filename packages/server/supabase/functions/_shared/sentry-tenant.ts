@@ -34,14 +34,24 @@ import { SentryApiError } from './sentry-api.ts';
 
 const log = rootLog.child('sentry-tenant');
 
+/** A Sentry project slug, lowercase. Same rule as SENTRY_PROJECT_SLUG_RE in integration-validation.ts (settings saves). */
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,49}$/;
 
-/** Primary slug first, then the extras; trimmed, valid, deduped. */
+/**
+ * One slug as stored and compared: trimmed and lowercased (Sentry slugs are
+ * lowercase; payload slugs are lowercased too). Null when it is not a slug.
+ */
+export function normalizeSentryProjectSlug(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toLowerCase();
+  return SLUG_RE.test(s) ? s : null;
+}
+
+/** Primary slug first, then the extras; trimmed, lowercased, valid, deduped. */
 export function allowedSentryProjectSlugs(primary: string | null | undefined, extra: unknown): string[] {
   const all = [primary, ...(Array.isArray(extra) ? extra : [])]
-    .filter((s): s is string => typeof s === 'string')
-    .map((s) => s.trim())
-    .filter((s) => SLUG_RE.test(s));
+    .map(normalizeSentryProjectSlug)
+    .filter((s): s is string => s !== null);
   return [...new Set(all)];
 }
 
@@ -112,7 +122,12 @@ export function decideSentryTenant(input: {
   return { action: 'drop', fromProjectId: projectId, slug, reason: others.length > 1 ? 'ambiguous_owner' : 'not_owned' };
 }
 
-/** A project's configured Sentry project slugs (primary first). Empty when none or unreadable. */
+/**
+ * A project's configured Sentry project slugs (primary first, lowercase).
+ * Empty when none are configured. Throws when the settings cannot be read:
+ * callers must never read a failure as "none configured", which makes every
+ * link the app's own.
+ */
 export async function loadAllowedSentrySlugs(db: SupabaseClient, projectId: string): Promise<string[]> {
   const { data, error } = await db
     .from('project_settings')

@@ -268,7 +268,8 @@ export async function pullSentryResolves(
   const picked = [...pending.slice(start), ...pending.slice(0, start)].slice(0, batch);
 
   const credCache = new Map<string, Promise<SentryCredentials | null>>();
-  const allowedCache = new Map<string, Promise<string[]>>();
+  // null: the project's Sentry settings could not be read this run.
+  const allowedCache = new Map<string, Promise<string[] | null>>();
   for (const item of picked) {
     if (!credCache.has(item.projectId)) credCache.set(item.projectId, (deps.credentials ?? loadSentryCredentials)(db, item.projectId));
     const creds = await credCache.get(item.projectId)!;
@@ -277,11 +278,26 @@ export async function pullSentryResolves(
     try {
       const issue = await getIssue(creds.token, creds.orgSlug, item.issueId);
       // Another app's issue misfiled here (ADR 0076) never closes this project's report.
-      if (!allowedCache.has(item.projectId)) allowedCache.set(item.projectId, loadAllowedSentrySlugs(db, item.projectId).catch(() => []));
+      if (!allowedCache.has(item.projectId)) {
+        allowedCache.set(
+          item.projectId,
+          loadAllowedSentrySlugs(db, item.projectId).catch((err) => {
+            log.warn('Sentry pull skipped a project: its Sentry settings could not be read', { projectId: item.projectId, err: String(err).slice(0, 200) });
+            return null;
+          }),
+        );
+      }
+      const allowed = await allowedCache.get(item.projectId)!;
+      // Unreadable settings are not "no Sentry projects configured" (that would make every link
+      // the app's own): skip the issue, and the next run checks it again.
+      if (allowed === null) {
+        summary.failed++;
+        continue;
+      }
       const own = await sentryLinkIsOwn(db, {
         projectId: item.projectId,
         link: { id: item.linkId, external_id: item.issueId, sentry_project_slug: item.slug },
-        allowed: await allowedCache.get(item.projectId)!,
+        allowed,
         lookupSlug: async () => issue.project?.slug ?? null,
       });
       if (!own) continue;

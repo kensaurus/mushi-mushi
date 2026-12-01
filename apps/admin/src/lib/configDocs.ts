@@ -831,7 +831,7 @@ const INTEGRATIONS: ConfigDoc[] = [
     summary:
       'A Sentry issue seen fewer times (or by fewer users) than this waits in Signals; it becomes a bug, and is diagnosed, once it reaches it.',
     howItWorks:
-      'Checked each time Mushi sees the issue again: a Sentry alert carrying the counts, or the auto-import every 15 minutes. With only an alert webhook that sends no counts, an issue is filed as a bug as before. Either minimum can be empty.',
+      'Only the automatic import (every 15 minutes) checks the counts again: Sentry alerts carry no counts, and issue webhooks fire once, when the issue is created. With the automatic import off, an issue under the minimum stays in Signals and leaves after 14 days unless you promote it. A delivery with no counts at all (an issue alert) is filed as a bug as before. Either minimum can be empty.',
     default: { value: 'no minimum', range: '1–100000' },
     backend: {
       table: 'project_settings',

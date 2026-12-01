@@ -138,7 +138,9 @@ alter table public.reports
 create table if not exists public.sentry_verdict_notes (
   project_id uuid not null references public.projects(id) on delete cascade,
   external_id text not null,
-  verdict text not null check (verdict in ('needs_human', 'not_actionable', 'wrong_repo')),
+  -- 'assign': the needs_human assignment, claimed apart from the comment so a
+  -- refused assignment is retried without a second comment.
+  verdict text not null check (verdict in ('needs_human', 'not_actionable', 'wrong_repo', 'assign')),
   report_id uuid references public.reports(id) on delete set null,
   fix_attempt_id uuid,
   created_at timestamptz not null default now(),
@@ -146,7 +148,7 @@ create table if not exists public.sentry_verdict_notes (
 );
 
 comment on table public.sentry_verdict_notes is
-  'One row per (project, Sentry issue, verdict) Mushi commented on. Inserted before the Sentry call (the claim) and deleted when the call fails, so a verdict is said once. ADR 0076.';
+  'One row per (project, Sentry issue, verdict) Mushi commented on, plus verdict = assign for the needs_human assignment. Inserted before the Sentry call (the claim) and deleted when the call fails, so a verdict is said once and a failed one is tried again. ADR 0076.';
 
 alter table public.sentry_verdict_notes enable row level security;
 revoke all on table public.sentry_verdict_notes from anon, authenticated;
@@ -202,7 +204,9 @@ grant execute on function public.bump_sentry_intake_count(uuid, text) to service
 -- Sentry organization (the project's own slug, else the organization default;
 -- both unset counts as the same, the operator's environment). Never
 -- p_project_id itself. More than one row means the slug is ambiguous: callers
--- drop the issue instead of picking one.
+-- drop the issue instead of picking one. Slugs and org slugs compare trimmed
+-- and lowercase on both sides: Sentry's are lowercase, settings saved before
+-- 2026-12-01 may not be, and the edge code compares lowercase too.
 create or replace function public.sentry_project_owners(p_project_id uuid, p_sentry_project text)
 returns table (project_id uuid)
 language sql
@@ -212,21 +216,28 @@ set search_path = ''
 as $$
   with me as (
     select p.organization_id,
-           coalesce(nullif(ps.sentry_org_slug, ''), nullif(ois.sentry_org_slug, '')) as sentry_org
+           lower(coalesce(nullif(btrim(ps.sentry_org_slug), ''), nullif(btrim(ois.sentry_org_slug), ''))) as sentry_org
       from public.projects p
       left join public.project_settings ps on ps.project_id = p.id
       left join public.organization_integration_settings ois on ois.organization_id = p.organization_id
      where p.id = p_project_id
+  ),
+  wanted as (
+    select lower(btrim(p_sentry_project)) as slug
   )
   select p.id
     from me
+    cross join wanted
     join public.projects p on p.organization_id = me.organization_id
     join public.project_settings ps on ps.project_id = p.id
     left join public.organization_integration_settings ois on ois.organization_id = p.organization_id
    where p.id <> p_project_id
-     and p_sentry_project is not null
-     and (ps.sentry_project_slug = p_sentry_project or p_sentry_project = any (ps.sentry_extra_project_slugs))
-     and coalesce(nullif(ps.sentry_org_slug, ''), nullif(ois.sentry_org_slug, '')) is not distinct from me.sentry_org
+     and nullif(wanted.slug, '') is not null
+     and (
+       lower(btrim(ps.sentry_project_slug)) = wanted.slug
+       or exists (select 1 from unnest(ps.sentry_extra_project_slugs) as extra(s) where lower(btrim(extra.s)) = wanted.slug)
+     )
+     and lower(coalesce(nullif(btrim(ps.sentry_org_slug), ''), nullif(btrim(ois.sentry_org_slug), ''))) is not distinct from me.sentry_org
 $$;
 
 revoke all on function public.sentry_project_owners(uuid, text) from public;

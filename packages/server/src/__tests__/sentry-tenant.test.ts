@@ -102,6 +102,27 @@ describe('decideSentryTenant', () => {
     expect(t.decideSentryTenant({ projectId: GLOT, slug: 'the-wanting-mind', allowed: [], owners: [TWM] })).toMatchObject({ action: 'route', projectId: TWM })
   })
 
+  it('a slug saved with capitals is the same Sentry project, not dropped as invalid', async () => {
+    expect(t.allowedSentryProjectSlugs(' Glot-It ', ['GLOT-IT-BE', 'glot-it', 'not a slug'])).toEqual(['glot-it', 'glot-it-be'])
+    expect(t.normalizeSentryProjectSlug('Help-Her-Take-Photo')).toBe('help-her-take-photo')
+    expect(t.normalizeSentryProjectSlug('has space')).toBeNull()
+    // The payload slug is lowercased too, so the app's own issue is accepted with no owner lookup.
+    const { db, queries } = dbFor({ slugs: { primary: 'The-Wanting-Mind' } })
+    expect(await t.guardSentryDelivery(db, { projectId: TWM, payload: ISSUE_CREATED })).toMatchObject({ proceed: true, targetProjectId: TWM, routed: false })
+    expect(findQueries(queries, 'sentry_project_owners', 'rpc')).toHaveLength(0)
+  })
+
+  it('sentry_project_owners compares slugs and org slugs lowercase on both sides', () => {
+    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261201160000_sentry_tenant_guard_verdicts_noise.sql'), 'utf8')
+    const fn = sql.slice(sql.indexOf('create or replace function public.sentry_project_owners'), sql.indexOf('revoke all on function public.sentry_project_owners'))
+    expect(fn).toContain('lower(btrim(p_sentry_project))')
+    expect(fn).toContain('lower(btrim(ps.sentry_project_slug)) = wanted.slug')
+    expect(fn).toContain('where lower(btrim(extra.s)) = wanted.slug')
+    expect(fn).not.toMatch(/ps\.sentry_project_slug = p_sentry_project|p_sentry_project = any/)
+    const helm = readFileSync(resolve(__dirname, '../../../../deploy/helm/migrations/20261201160000_sentry_tenant_guard_verdicts_noise.sql'), 'utf8')
+    expect(helm).toBe(sql)
+  })
+
   it('never routes to the receiving project itself', () => {
     expect(t.decideSentryTenant({ projectId: GLOT, slug: 'x', allowed: ['glot-it'], owners: [GLOT] })).toMatchObject({ action: 'drop' })
   })

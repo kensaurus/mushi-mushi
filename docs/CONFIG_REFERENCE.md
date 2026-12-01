@@ -677,7 +677,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — A Sentry issue seen fewer times (or by fewer users) than this waits in Signals; it becomes a bug, and is diagnosed, once it reaches it.
 
-**How it works** — Checked each time Mushi sees the issue again: a Sentry alert carrying the counts, or the auto-import every 15 minutes. With only an alert webhook that sends no counts, an issue is filed as a bug as before. Either minimum can be empty.
+**How it works** — Only the automatic import (every 15 minutes) checks the counts again: Sentry alerts carry no counts, and issue webhooks fire once, when the issue is created. With the automatic import off, an issue under the minimum stays in Signals and leaves after 14 days unless you promote it. A delivery with no counts at all (an issue alert) is filed as a bug as before. Either minimum can be empty.
 
 **Default** — `no minimum` · range `1–100000`
 
