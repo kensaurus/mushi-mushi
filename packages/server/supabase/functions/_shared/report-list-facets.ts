@@ -1,0 +1,109 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/report-list-facets.ts
+ * PURPOSE: The Bugs page's chip counts from the rows the list itself selects
+ *          (GET /v1/admin/reports?facets=1), so a chip counts what a click on
+ *          it lists (live walk 2026-12-01).
+ *
+ * Before: the status chips came from /v1/admin/stats (every report of the
+ * lane, test reports included, no other filter), the severity chips under
+ * Open from open-bugs.ts (test reports excluded), and the list from neither:
+ * test and sample bugs showed as rows and in "Fix first" while the chips left
+ * them out ("Critical 0 · High 0" beside four High test rows), and no chip
+ * followed the "From" filter.
+ *
+ * Now the list leaves out the console test report, the marketing seed and the
+ * new-project sample (NON_REAL_REPORT_SOURCES) unless the person filters to
+ * test reports, and these facets are counted from the same filters with the
+ * status and severity filters lifted, so each chip shows what its click lists.
+ *
+ * Pure: vitest imports it directly.
+ */
+
+import { NON_REAL_REPORT_SOURCES } from './first-report.ts'
+import { OPEN_REPORT_STATUSES } from './open-bugs.ts'
+import { NEW_BUCKET_STATUSES } from './report-list-filters.ts'
+
+/** Legacy stored statuses folded into the canonical chips, as /v1/admin/stats folds them. */
+const STATUS_ALIAS: Readonly<Record<string, string>> = {
+  triaged: 'classified',
+  grouped: 'classified',
+  dispatched: 'classified',
+  resolved: 'fixed',
+  completed: 'fixed',
+  pending: 'new',
+  submitted: 'new',
+}
+
+const LEGACY_CLASSIFIED = new Set(['classified', 'triaged', 'grouped', 'dispatched'])
+const LEGACY_FIXED = new Set(['fixed', 'resolved', 'completed'])
+const CLOSED = new Set(['fixed', 'resolved', 'verified', 'dismissed'])
+const OPEN = new Set<string>(OPEN_REPORT_STATUSES)
+const NEW_BUCKET = new Set<string>(NEW_BUCKET_STATUSES)
+
+/** True for the console test report, the marketing seed and the new-project sample. */
+export function isNonRealSource(metadataSource: string | null | undefined): boolean {
+  return typeof metadataSource === 'string' && NON_REAL_REPORT_SOURCES.has(metadataSource)
+}
+
+/**
+ * Does a stored status pass the list's `status` filter? The JS twin of the
+ * list route's status branch (api/routes/reports.ts).
+ */
+export function statusFilterMatches(filter: string, stored: string | null | undefined): boolean {
+  const s = stored ?? ''
+  if (!filter) return true
+  if (filter === 'open') return OPEN.has(s)
+  if (filter === 'classified') return LEGACY_CLASSIFIED.has(s)
+  if (filter === 'fixed') return LEGACY_FIXED.has(s)
+  if (filter === 'new') return NEW_BUCKET.has(s)
+  if (filter === 'active') return s !== 'dismissed'
+  if (filter === 'unresolved') return !CLOSED.has(s)
+  return s === filter
+}
+
+export interface ListFacetRow {
+  status: string | null
+  severity: string | null
+  metadata_source?: string | null
+}
+
+export interface ListFacets {
+  /** Rows the list shows with every status ("All"). */
+  total: number
+  /** Rows under the Open chip. */
+  openCount: number
+  /** Canonical status buckets (legacy spellings folded). */
+  byStatus: Record<string, number>
+  /** Every status, by severity. */
+  bySeverity: Record<string, number>
+  /** Open rows by severity: the severity chips under Open. */
+  bySeverityOpen: Record<string, number>
+  /** Rows under the active status filter that are test, seed or sample reports the list leaves out. */
+  hiddenTest: number
+}
+
+/**
+ * Count the facets from the filtered rows (status and severity filters not
+ * applied). `includeNonReal` is the test-reports filter: then nothing is
+ * hidden and the test rows count.
+ */
+export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: string, includeNonReal: boolean): ListFacets {
+  const out: ListFacets = { total: 0, openCount: 0, byStatus: {}, bySeverity: {}, bySeverityOpen: {}, hiddenTest: 0 }
+  for (const r of rows) {
+    const status = r.status ?? ''
+    if (!includeNonReal && isNonRealSource(r.metadata_source)) {
+      if (statusFilterMatches(statusFilter, status)) out.hiddenTest++
+      continue
+    }
+    out.total++
+    const canon = STATUS_ALIAS[status] ?? status
+    if (canon) out.byStatus[canon] = (out.byStatus[canon] ?? 0) + 1
+    const sev = (r.severity ?? '').toLowerCase()
+    if (sev) out.bySeverity[sev] = (out.bySeverity[sev] ?? 0) + 1
+    if (OPEN.has(status)) {
+      out.openCount++
+      if (sev) out.bySeverityOpen[sev] = (out.bySeverityOpen[sev] ?? 0) + 1
+    }
+  }
+  return out
+}

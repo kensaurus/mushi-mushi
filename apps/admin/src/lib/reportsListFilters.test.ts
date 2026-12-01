@@ -23,6 +23,9 @@ import {
   sanitizeListFilters,
   statusChipCount,
   statusFilterLabel,
+  chipStats,
+  hiddenTestNote,
+  shownNote,
 } from './reportsListFilters'
 
 const STORED_SEVERITIES = ['critical', 'high', 'medium', 'low']
@@ -186,5 +189,29 @@ describe('severityChipScope (live walk 2026-12-01: "High 145" over an Open list 
 
   it('an older API without open counts keeps the every-status label', () => {
     expect(severityChipScope('open', { bySeverity: { high: 145 } })).toEqual({ label: 'Any status:', counts: { high: 145 } })
+  })
+})
+
+// Live walk 2026-12-01: test rows were listed but not counted, and no chip followed "From".
+describe('chip counts from the list (facets)', () => {
+  it('the list’s facets win over /v1/admin/stats; without them the stats stay', () => {
+    const stats = { total: 9, openCount: 7 }
+    const facets = { total: 2, openCount: 1, hiddenTest: 4 }
+    expect(chipStats(facets, stats)).toBe(facets)
+    expect(chipStats(null, stats)).toBe(stats)
+    expect(chipStats(undefined, null)).toBeNull()
+  })
+
+  it('says how many rows a filter leaves, only while one the chips do not set is on', () => {
+    expect(shownNote(12, true)).toBe('12 shown')
+    expect(shownNote(12, false)).toBeNull()
+  })
+
+  it('names the test reports the list leaves out, except under "From: Test"', () => {
+    expect(hiddenTestNote({ hiddenTest: 3 }, '')).toBe('3 test reports hidden')
+    expect(hiddenTestNote({ hiddenTest: 1 }, 'user')).toBe('1 test report hidden')
+    expect(hiddenTestNote({ hiddenTest: 3 }, 'test')).toBeNull()
+    expect(hiddenTestNote({ hiddenTest: 0 }, '')).toBeNull()
+    expect(hiddenTestNote(null, '')).toBeNull()
   })
 })

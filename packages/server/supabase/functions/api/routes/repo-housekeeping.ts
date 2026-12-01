@@ -15,8 +15,11 @@
  *   POST /v1/admin/projects/:id/repo-cleanup/requests        adminOrApiKey(mcp:write), non-viewers
  *        { action: delete_branches | close_prs | set_delete_branch_on_merge,
  *          repo, keys?, staleDays?, reason? } — rebuilds the preview
- *        server-side and stores exactly the chosen candidates (≤ 50) as a
+ *        server-side and stores exactly the chosen candidates (≤ 200) as a
  *        pending connector action. 5 an hour per app. Nothing changes on GitHub.
+ *        An owner or admin in the console then approves (with the payload hash
+ *        the request returned) and runs it in one confirm; the steps stay
+ *        separate on the server, so an API key can still only ask.
  *   POST /v1/admin/projects/:id/repo-cleanup/restore         adminOrApiKey(mcp:write), non-viewers
  *        { itemIds } — asks to recreate branches Mushi deleted, at the commit
  *        it recorded (its own approval; not counted against the 5).

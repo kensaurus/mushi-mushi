@@ -19,6 +19,9 @@ import {
 } from '../shared.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
+import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts';
+import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
+import { listFacets, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
@@ -210,6 +213,40 @@ function openSignalsQuery<Q>(q: Q, now: Date): Q {
     .in('status', [...OPEN_REPORT_STATUSES])
     .is('signal_expired_at', null)
     .gte('created_at', signalWindowStartIso(now));
+}
+
+/** Rows read for the list's chip counts; past this the console keeps its own counts. */
+const FACET_ROW_CAP = 5000;
+const FACET_PAGE = 1000;
+
+/**
+ * The list's chip counts (report-list-facets.ts) from up to FACET_ROW_CAP
+ * filtered rows, read 1,000 at a time (PostgREST's row cap). Null when the
+ * read failed or there are more rows: never a partial count.
+ */
+async function loadListFacets(
+  page: (range: [number, number]) => PromiseLike<{ data: unknown[] | null; count: number | null; error: unknown }>,
+  statusFilter: string,
+  includeNonReal: boolean,
+): Promise<ListFacets | null> {
+  try {
+    const first = await page([0, FACET_PAGE - 1]);
+    if (first.error) return null;
+    const total = first.count ?? (first.data ?? []).length;
+    if (total > FACET_ROW_CAP) return null;
+    const rows = [...((first.data ?? []) as ListFacetRow[])];
+    const more = Math.ceil(total / FACET_PAGE) - 1;
+    const rest = await Promise.all(Array.from({ length: Math.max(0, more) }, (_, i) => page([(i + 1) * FACET_PAGE, (i + 2) * FACET_PAGE - 1])));
+    for (const r of rest) {
+      if (r.error) return null;
+      rows.push(...((r.data ?? []) as ListFacetRow[]));
+    }
+    if (rows.length < total) return null;
+    return listFacets(rows, statusFilter, includeNonReal);
+  } catch (err) {
+    log.warn('reports list: facets failed', { err: String(err) });
+    return null;
+  }
 }
 
 /** Statuses that mean "not fixed (any more)": moving a report to one clears fixed_at. */
@@ -600,7 +637,99 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       );
     }
 
-    let query = db
+    // Test, seed and sample reports stay out of the list, as they stay out of
+    // the chips (open-bugs.ts), unless the person asks for test reports.
+    const includeNonReal = sourceKindParam === 'test';
+    const area = c.req.query('area')?.trim().slice(0, 60);
+
+    // Every filter but the page, in one place: the list and its chip counts
+    // (`facets=1`) read the same rows. `skip` lifts the filters a chip sets.
+    // deno-lint-ignore no-explicit-any
+    const applyFilters = (q: any, skip: { status?: boolean; severity?: boolean; nonReal?: boolean } = {}) => {
+      let query = q;
+      if (kindParam === 'signals') {
+        // Filter on read: a guess leaves the tab 14 days after it arrived, even
+        // before the daily job stamps signal_expired_at.
+        query = query.is('signal_expired_at', null).gte('created_at', signalWindowStartIso());
+      }
+      if (status && !skip.status) {
+        // Canonical UI status "classified" must include legacy `triaged` rows
+        // until the backfill migration has run on every environment.
+        const legacyClassified = new Set(['classified', 'triaged', 'grouped', 'dispatched']);
+        const legacyFixed = new Set(['fixed', 'resolved', 'completed']);
+        // `open`: everything still waiting on a decision — the same set as the
+        // dashboard's triage queue (dashboard.ts openReports).
+        if (status === 'open') query = query.in('status', [...OPEN_REPORT_STATUSES]);
+        else if (status === 'classified') query = query.in('status', [...legacyClassified]);
+        else if (status === 'fixed') query = query.in('status', [...legacyFixed]);
+        else if (status === 'new') query = query.in('status', [...NEW_BUCKET_STATUSES]);
+        // `active`: everything but dismissed — what the severity KPI tiles count.
+        else if (status === 'active') query = query.neq('status', 'dismissed');
+        // `unresolved`: not fixed, resolved, verified or dismissed — the severity tiles' open count.
+        else if (status === 'unresolved') query = query.not('status', 'in', '(fixed,resolved,verified,dismissed)');
+        else query = query.eq('status', status);
+      }
+      if (category) query = query.eq('category', category);
+      if (userCategory) query = query.eq('user_category', userCategory);
+      if (severity && !skip.severity) query = query.eq('severity', severity);
+      if (component) query = query.eq('component', component);
+      if (reporter) query = query.eq('reporter_token_hash', reporter);
+      if (area) query = query.eq('area_tag', area);
+      if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
+      if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
+      const orGroups: string[] = [];
+      if (search) {
+        // Bilateral OR — summary or description matches the search prefix.
+        const escaped = search.replace(/[%,()"]/g, '');
+        orGroups.push(`summary.ilike.%${escaped}%,description.ilike.%${escaped}%`);
+      }
+      if (platformParam) orGroups.push(platformOrClause(platformParam) ?? '');
+      const originFilter = originParam ? reportOriginFilter(originParam) : null;
+      if (originFilter?.kind === 'or') orGroups.push(originFilter.clause);
+      else if (originFilter) query = query.filter(originFilter.column, originFilter.operator, originFilter.value);
+      if (includeNonReal) {
+        // "Test reports": the console test report, the marketing seed and the new-project sample.
+        query = query.in('custom_metadata->>source', [...NON_REAL_REPORT_SOURCES]);
+      } else if (sourceKindParam && isReportSourceKind(sourceKindParam)) {
+        const sourceFilter = reportSourceKindFilter(sourceKindParam);
+        if (sourceFilter.kind === 'in') query = query.in('source', [...sourceFilter.values]);
+        else if (sourceFilter.kind === 'eq_meta') query = query.eq('custom_metadata->>source', sourceFilter.value);
+        else orGroups.push(...sourceFilter.groups);
+      }
+      if (!includeNonReal && !skip.nonReal) orGroups.push(REAL_REPORT_OR_FILTER);
+      const orFilter = combineOrGroups(orGroups);
+      if (orFilter) query = query.or(orFilter);
+      if (tagParam) {
+        // `tag=key:value` → reports where tags @> {"key": "value"}. We
+        // split only on the *first* `:` so values that themselves contain
+        // a colon (e.g. `release:checkout@1.4.0`) round-trip correctly.
+        //
+        // Bare-key ("key exists") form is intentionally not supported on
+        // this endpoint: the previous fallback used
+        // `tags 'cs' '{"key":""}'`, which only matched empty-string values
+        // (not key existence) AND interpolated user input into a JSON
+        // string without escaping — quotes/backslashes in `key` could
+        // break the filter. The dashboard always sends `key:value`; any
+        // other shape is treated as no-op rather than silently doing the
+        // wrong thing.
+        const sepAt = tagParam.indexOf(':');
+        if (sepAt > 0 && sepAt < tagParam.length - 1) {
+          const k = tagParam.slice(0, sepAt).slice(0, 120);
+          const v = tagParam.slice(sepAt + 1).slice(0, 120);
+          // PostgREST `cs` (contains) operator on jsonb — uses the GIN
+          // index on `reports.tags` for an indexed lookup.
+          query = query.contains('tags', { [k]: v });
+        }
+      }
+      if (traceParam) query = query.eq('sentry_trace_id', traceParam);
+      if (releaseParam) query = query.eq('sentry_release', releaseParam);
+      if (sentryEnvParam) query = query.eq('sentry_environment', sentryEnvParam);
+      if (sessionParam) query = query.eq('session_id', sessionParam);
+      if (endUserParam) query = query.eq('end_user_id', endUserParam);
+      return query;
+    };
+
+    const query = applyFilters(db
       .from('reports')
       .select(
         // breadcrumbs / tags / sentry_* are pulled here so the list row
@@ -623,86 +752,25 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .in('project_id', projectIds)
       .eq('lane', laneForKind(kindParam))
       .order(orderColumn, { ascending: sortDir === 'asc', nullsFirst: false })
-      .range(offset, offset + limit - 1);
-    if (kindParam === 'signals') {
-      // Filter on read: a guess leaves the tab 14 days after it arrived, even
-      // before the daily job stamps signal_expired_at.
-      query = query.is('signal_expired_at', null).gte('created_at', signalWindowStartIso());
-    }
+      .range(offset, offset + limit - 1));
 
-    if (status) {
-      // Canonical UI status "classified" must include legacy `triaged` rows
-      // until the backfill migration has run on every environment.
-      const legacyClassified = new Set(['classified', 'triaged', 'grouped', 'dispatched']);
-      const legacyFixed = new Set(['fixed', 'resolved', 'completed']);
-      // `open`: everything still waiting on a decision — the same set as the
-      // dashboard's triage queue (dashboard.ts openReports).
-      if (status === 'open') query = query.in('status', [...OPEN_REPORT_STATUSES]);
-      else if (status === 'classified') query = query.in('status', [...legacyClassified]);
-      else if (status === 'fixed') query = query.in('status', [...legacyFixed]);
-      else if (status === 'new') query = query.in('status', [...NEW_BUCKET_STATUSES]);
-      // `active`: everything but dismissed — what the severity KPI tiles count.
-      else if (status === 'active') query = query.neq('status', 'dismissed');
-      // `unresolved`: not fixed, resolved, verified or dismissed — the severity tiles' open count.
-      else if (status === 'unresolved') query = query.not('status', 'in', '(fixed,resolved,verified,dismissed)');
-      else query = query.eq('status', status);
-    }
-    if (category) query = query.eq('category', category);
-    if (userCategory) query = query.eq('user_category', userCategory);
-    if (severity) query = query.eq('severity', severity);
-    if (component) query = query.eq('component', component);
-    if (reporter) query = query.eq('reporter_token_hash', reporter);
-    const area = c.req.query('area')?.trim().slice(0, 60);
-    if (area) query = query.eq('area_tag', area);
-    if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
-    if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
-    const orGroups: string[] = [];
-    if (search) {
-      // Bilateral OR — summary or description matches the search prefix.
-      const escaped = search.replace(/[%,()"]/g, '');
-      orGroups.push(`summary.ilike.%${escaped}%,description.ilike.%${escaped}%`);
-    }
-    if (platformParam) orGroups.push(platformOrClause(platformParam) ?? '');
-    const originFilter = originParam ? reportOriginFilter(originParam) : null;
-    if (originFilter?.kind === 'or') orGroups.push(originFilter.clause);
-    else if (originFilter) query = query.filter(originFilter.column, originFilter.operator, originFilter.value);
-    if (sourceKindParam && isReportSourceKind(sourceKindParam)) {
-      const sourceFilter = reportSourceKindFilter(sourceKindParam);
-      if (sourceFilter.kind === 'in') query = query.in('source', [...sourceFilter.values]);
-      else if (sourceFilter.kind === 'eq_meta') query = query.eq('custom_metadata->>source', sourceFilter.value);
-      else orGroups.push(...sourceFilter.groups);
-    }
-    const orFilter = combineOrGroups(orGroups);
-    if (orFilter) query = query.or(orFilter);
-    if (tagParam) {
-      // `tag=key:value` → reports where tags @> {"key": "value"}. We
-      // split only on the *first* `:` so values that themselves contain
-      // a colon (e.g. `release:checkout@1.4.0`) round-trip correctly.
-      //
-      // Bare-key ("key exists") form is intentionally not supported on
-      // this endpoint: the previous fallback used
-      // `tags 'cs' '{"key":""}'`, which only matched empty-string values
-      // (not key existence) AND interpolated user input into a JSON
-      // string without escaping — quotes/backslashes in `key` could
-      // break the filter. The dashboard always sends `key:value`; any
-      // other shape is treated as no-op rather than silently doing the
-      // wrong thing.
-      const sepAt = tagParam.indexOf(':');
-      if (sepAt > 0 && sepAt < tagParam.length - 1) {
-        const k = tagParam.slice(0, sepAt).slice(0, 120);
-        const v = tagParam.slice(sepAt + 1).slice(0, 120);
-        // PostgREST `cs` (contains) operator on jsonb — uses the GIN
-        // index on `reports.tags` for an indexed lookup.
-        query = query.contains('tags', { [k]: v });
-      }
-    }
-    if (traceParam) query = query.eq('sentry_trace_id', traceParam);
-    if (releaseParam) query = query.eq('sentry_release', releaseParam);
-    if (sentryEnvParam) query = query.eq('sentry_environment', sentryEnvParam);
-    if (sessionParam) query = query.eq('session_id', sessionParam);
-    if (endUserParam) query = query.eq('end_user_id', endUserParam);
-
-    const { data: reports, count, error } = await query;
+    // `facets=1` (the Bugs page): chip counts from these same filters, the
+    // status and severity filters lifted (_shared/report-list-facets.ts).
+    const wantFacets = c.req.query('facets') === '1';
+    const [listRes, facets] = await Promise.all([
+      query,
+      wantFacets
+        ? loadListFacets((range) =>
+          applyFilters(
+            db.from('reports').select('status, severity, metadata_source:custom_metadata->>source', { count: 'exact' })
+              .in('project_id', projectIds)
+              .eq('lane', laneForKind(kindParam))
+              .order('id', { ascending: true }),
+            { status: true, severity: true, nonReal: true },
+          ).range(range[0], range[1]), status ?? '', includeNonReal)
+        : Promise.resolve(null),
+    ]);
+    const { data: reports, count, error } = listRes as { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
     if (error) return dbError(c, error);
 
     // All apps: name each row's app. One app already has its name in the header.
@@ -816,7 +884,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       };
     });
 
-    return c.json({ ok: true, data: { reports: enriched, total: count ?? 0 } });
+    return c.json({ ok: true, data: { reports: enriched, total: count ?? 0, ...(wantFacets ? { facets } : {}) } });
   });
 
   // Wave S3 (PERF / MCP): server-side semantic similarity for reports.
