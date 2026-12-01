@@ -75,8 +75,7 @@ have run anything there.
   words, parsed closed on both sides.
 - Windows: the Cursor CLI installs as a `cursor-agent.cmd` shim
   (%LOCALAPPDATA%\cursor-agent), which spawn() cannot start without a shell.
-  `runProc` runs the newest `versions\<v>
-ode.exe index.js` itself instead
+  `runProc` runs the newest `versions\<v>\node.exe index.js` itself instead
   (`windowsCursorAgent`), never through cmd.exe or PowerShell. The prompt
   still goes on the command line for Cursor, so a prompt longer than Windows'
   32K-character limit fails there (Claude Code reads it on stdin).
