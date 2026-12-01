@@ -78,6 +78,19 @@ export async function verifiedClientIp(header: (name: string) => string | null |
 }
 
 /**
+ * The visitor's IP in a function `api` forwards to: the IP `api` signed,
+ * else this function's own view (clientIpOf). Per-IP limits and visitor
+ * hashes in a forwarded route must use this: its own `cf-connecting-ip` can
+ * be `api`'s address, which would put every visitor in one bucket.
+ */
+export async function forwardedClientIp(
+  header: (name: string) => string | null | undefined,
+  secret: string | undefined,
+): Promise<string | null> {
+  return (await verifiedClientIp(header, secret)) ?? clientIpOf(header)
+}
+
+/**
  * The URL in `fn` for a request `api` received. `apiPath` is the path after
  * the function's `/api` base (for example `/v1/admin/ci/overview`).
  */

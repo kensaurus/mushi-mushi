@@ -67,6 +67,14 @@ Checked before deciding (2026-11-30, in code):
 - **§11, screens come from the console.** The owner asked that everything on Screens works from the console, with no script. A website is checked from its address with one button ("Check my website"): Mushi finds the pages, takes the pictures and reviews them. A phone app gets "Set up automatic captures", which opens a pull request adding a capture job to the app's repo, and "Capture now", which runs it. Dropping a folder stays as the fallback. Each check records the app version, build, OTA, commit, device and capture time.
 - **The Screens score was corrected** (see [0067](0067-ux-scorecard-scores-pages-on-a-written-rubric.md), 2026-11-30 corrections): a measurement that was not taken no longer counts as a failure, duplicate screens are set aside, and two checks are compared screen by screen only when they come from the same platform and screen size.
 
+### 2026-12-01 amendment (§7, by [0076](0076-sentry-intake-tenant-guard-verdicts-and-noise.md))
+
+- Signals now also include Sentry issues that intake files with a `signal_kind`. Not all of them are guesses; they are what the project's Sentry settings keep out of Bugs:
+  - web vitals ("Poor INP", "Poor LCP", "Poor CLS" and so on), on by default per project;
+  - titles the project names as noise;
+  - issues under the project's event or user minimum. These become bugs, and are diagnosed, once Sentry shows they reached it.
+- They behave like every signal: no Fix button, no diagnosis or plan count until promoted, gone after 14 days. They use the same lane, the same Signals tab (the row names the setting that filed it) and the same promotion (`_shared/signal-promote.ts`).
+
 ## Rejected
 
 - **Keeping "one place to improve AI-built apps" (0058).** True of the owner's use, but it explains nothing to a stranger and competes with everyone.

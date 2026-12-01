@@ -261,6 +261,22 @@ Deno.test('submit_fix_result creates the attempt, completes it, and returns { ok
   assertEquals(calls[2].init.headers['Idempotency-Key'], key);
 });
 
+Deno.test('submit_fix_result with a verdict records a no-PR outcome (ADR 0076)', async () => {
+  const { tools, calls } = recordingTools((path) => (path === '/v1/admin/fixes' ? { fixId: 'fix-10' } : {}));
+  const result = await tools.submit_fix_result.handler({ reportId: 'r1', verdict: 'not_actionable', summary: 'The event has no stack.' }, CTX);
+  assertEquals(result, { ok: true, fixId: 'fix-10' });
+  const patch = bodyOf(calls[1].init);
+  assertEquals([patch.status, patch.verdict, patch.verdict_reason, 'pr_url' in patch], ['failed', 'not_actionable', 'The event has no stack.', false]);
+  // A fix without a verdict still needs its branch.
+  let refused = false;
+  try {
+    await tools.submit_fix_result.handler({ reportId: 'r1', summary: 'x', filesChanged: [], linesChanged: 0 }, CTX);
+  } catch {
+    refused = true;
+  }
+  assertEquals(refused, true);
+});
+
 Deno.test('reopen_report, list_skills and get_account_overview return their catalog shapes', async () => {
   const { tools } = recordingTools((path) =>
     path.startsWith('/v1/admin/skills')

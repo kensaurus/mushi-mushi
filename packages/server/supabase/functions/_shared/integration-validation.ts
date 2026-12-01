@@ -69,6 +69,14 @@ export function validatePlatformBody(body: Record<string, unknown>): BodyError |
     }
     // The server forwards events to this DSN, so it gets the same check as
     // PATCH /v1/admin/settings: a Sentry host or an allowlisted self-hosted one.
+    if (k === 'sentry_project_slug' && v !== null && v !== '') {
+      if (typeof v !== 'string' || !SENTRY_PROJECT_SLUG_RE.test(v.trim().toLowerCase())) {
+        return {
+          code: 'VALIDATION_ERROR',
+          message: `"${String(v).slice(0, 60)}" is not a Sentry project slug (letters, digits, "-" or "_").`,
+        }
+      }
+    }
     if (k === 'sentry_auto_import' && v !== null && typeof v !== 'boolean') {
       return { code: 'VALIDATION_ERROR', message: 'sentry_auto_import must be true or false.' }
     }
@@ -86,9 +94,19 @@ export const SENTRY_PROJECT_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,49}$/
 export const MAX_SENTRY_EXTRA_PROJECT_SLUGS = 10
 
 /**
+ * The Sentry project slug as stored: trimmed and lowercased. Sentry slugs are
+ * lowercase and the tenant guard (sentry-tenant.ts) compares lowercase, so a
+ * "My-App" typed in the card must not make every issue foreign (ADR 0076).
+ * Mutates `body.sentry_project_slug` in place; call before validatePlatformBody.
+ */
+export function normalizeSentryProjectSlugField(body: Record<string, unknown>): void {
+  if (typeof body.sentry_project_slug === 'string') body.sentry_project_slug = body.sentry_project_slug.trim().toLowerCase()
+}
+
+/**
  * `sentry_extra_project_slugs` on PUT /v1/admin/integrations/platform/sentry:
- * a string array of Sentry project slugs, trimmed and deduped, at most 10.
- * `null`, `''` and `[]` clear it to `{}` (the column is NOT NULL).
+ * a string array of Sentry project slugs, trimmed, lowercased and deduped,
+ * at most 10. `null`, `''` and `[]` clear it to `{}` (the column is NOT NULL).
  */
 export function parseSentryExtraProjectSlugs(
   raw: unknown,
@@ -100,8 +118,10 @@ export function parseSentryExtraProjectSlugs(
       error: { code: 'VALIDATION_ERROR', message: 'sentry_extra_project_slugs must be an array of Sentry project slugs.' },
     }
   }
-  const slugs = [...new Set((raw as string[]).map((s) => s.trim()).filter((s) => s.length > 0))]
-  const bad = slugs.find((s) => !SENTRY_PROJECT_SLUG_RE.test(s))
+  const typed = (raw as string[]).map((s) => s.trim()).filter((s) => s.length > 0)
+  // The error names what the person typed, not its lowercase form.
+  const bad = typed.find((s) => !SENTRY_PROJECT_SLUG_RE.test(s.toLowerCase()))
+  const slugs = [...new Set(typed.map((s) => s.toLowerCase()))]
   if (bad !== undefined) {
     return {
       ok: false,

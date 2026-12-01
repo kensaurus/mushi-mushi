@@ -9,21 +9,31 @@
  * reports and 136 were dismissed (35%), against 1 report from a person.
  * Sentry's "Rage click: 3x on …" guesses each carried a Fix button.
  *
- * What is a guess:
+ * What is a signal:
  *   - a code-audit finding (`source = 'code_audit'`);
  *   - a behaviour guess: a Sentry event titled "Rage click" or "Dead click"
  *     (or tap). The app's own tap detector sends these; nobody wrote them.
+ *   - a Sentry issue intake filed with a `signal_kind` (ADR 0076, amending
+ *     0075 §7). Not all are guesses: a web vital ("Poor INP …", on by
+ *     default per project) is measured slowness, and a title the project
+ *     named as noise or an issue under its event/user threshold is a thrown
+ *     error the project chose not to treat as a bug yet (a below-threshold
+ *     one becomes a bug, diagnosed, when it reaches the threshold). See
+ *     sentry-noise.ts. Same rules as a guess: listed, not diagnosed, no Fix.
  * What is not, and stays a bug:
  *   - a person's report, even one a prompt opened (Track A's reportFromPerson);
- *   - a thrown error (Sentry, SDK), grouped by cause through report_group_id;
- *   - Sentry's measured slowness (Poor INP, LCP, …), an alarm, a setup task;
+ *   - a thrown error (Sentry, SDK) with no signal_kind, grouped by cause
+ *     through report_group_id;
+ *   - a Sentry web vital filed before 2026-12-01 or with the project setting
+ *     off (no signal_kind), an alarm, a setup task;
  *   - the other checks (site watch, site audit, known vulnerabilities, …).
  *     A vulnerability must never expire out of sight.
  *   - a guess a fix was already taken on (fixing … reopened): it has a PR to
  *     follow, so it stays where the PR is.
  *
  * Postgres computes the same answer as the generated column `reports.lane`
- * (migration 20261130200000_report_signals.sql). reportLane mirrors it for
+ * (migrations 20261130200000_report_signals.sql and
+ * 20261201160000_sentry_tenant_guard_verdicts_noise.sql). reportLane mirrors it for
  * rows read without the column; report-signal.test.ts keeps them in step.
  *
  * Pure: no Deno or database imports.
@@ -32,8 +42,8 @@
 /** `reports.source` values that are machine guesses. @internal Exported for unit tests. */
 export const SIGNAL_SOURCES: readonly string[] = ['code_audit']
 
-/** The Sentry title of a behaviour guess ("Rage click: 3x on button[Play]"). Same as the migration's regex. */
-const BEHAVIOUR_GUESS_TITLE = /^(rage|dead) (click|tap)([^a-z]|$)/i
+/** The Sentry title of a behaviour guess ("Rage click: 3x on button[Play]"). Same as the migration's regex; sentry-noise.ts files by it. */
+export const BEHAVIOUR_GUESS_TITLE = /^(rage|dead) (click|tap)([^a-z]|$)/i
 
 /** Statuses that mean a fix was taken on the report. @internal Exported for unit tests. */
 export const FIX_TAKEN_STATUSES: readonly string[] = ['fixing', 'fixed', 'resolved', 'verified', 'reopened']
@@ -60,14 +70,17 @@ interface SignalInput {
   description?: string | null
   status?: string | null
   signal_promoted_at?: string | null
+  /** Why Sentry intake filed it as a signal (ADR 0076), when it did. */
+  signal_kind?: string | null
   /** The stored generated column, when the row was read with it. */
   lane?: string | null
 }
 
-/** A finding no person made: a code-audit finding or a Sentry rage/dead click. @internal Exported for unit tests. */
-export function isMachineGuess(row: Pick<SignalInput, 'source' | 'description'>): boolean {
+/** A finding that goes to Signals: a code-audit finding, a Sentry rage/dead click, or a Sentry issue filed with a signal kind. @internal Exported for unit tests. */
+export function isMachineGuess(row: Pick<SignalInput, 'source' | 'description' | 'signal_kind'>): boolean {
   const source = row.source ?? null
   if (source && SIGNAL_SOURCES.includes(source)) return true
+  if (row.signal_kind) return true
   return source === 'sentry' && BEHAVIOUR_GUESS_TITLE.test(row.description ?? '')
 }
 

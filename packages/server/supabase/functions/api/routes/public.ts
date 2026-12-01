@@ -662,13 +662,54 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
     const action = payload?.action;
     const pd = payload?.data as { feedback?: Record<string, unknown>; issue?: Record<string, unknown>; event?: Record<string, unknown>; seer_analysis?: unknown } | undefined;
+
+    // ── Tenant guard (ADR 0076) ───────────────────────────────────────────
+    // A Sentry internal integration posts every Sentry project's issues to
+    // this URL, whatever projectId it names. File an issue only under the
+    // Mushi project whose Sentry project it is: this one, or the one sibling
+    // (same Mushi and Sentry organization) that lists it. Anything else is
+    // answered 200 (so Sentry does not retry) and counted, never filed.
+    const filing =
+      (action === 'created' && (pd?.feedback || pd?.issue)) ||
+      (action === 'triggered' && pd?.event) ||
+      (action === 'resolved' && pd?.issue?.id != null);
+    let targetProjectId: string = projectId;
+    let sentryProjectSlug: string | null = null;
+    if (filing) {
+      const { guardSentryDelivery } = await import('../../_shared/sentry-tenant.ts');
+      let guard: Awaited<ReturnType<typeof guardSentryDelivery>>;
+      try {
+        guard = await guardSentryDelivery(db, { projectId, payload, countable: action !== 'resolved' });
+      } catch (err) {
+        // Unsure where it belongs: let Sentry retry rather than misfile it.
+        await auditRow.resolve('error', 503, Date.now() - t0, `Tenant check failed: ${String(err).slice(0, 200)}`);
+        return c.json({ ok: false, error: { code: 'TENANT_CHECK_FAILED', message: 'Could not check which project this issue belongs to' } }, 503);
+      }
+      if (!guard.proceed) {
+        await auditRow.resolve('accepted', 200, Date.now() - t0, `Not filed: Sentry project "${guard.sentryProjectSlug}" is not this project's (${guard.reason})`);
+        return c.json({ ok: true, data: { action: 'ignored_other_project', sentryProject: guard.sentryProjectSlug } });
+      }
+      targetProjectId = guard.targetProjectId;
+      sentryProjectSlug = guard.sentryProjectSlug;
+    }
+
     if (action === 'created' && pd?.feedback) {
+      // The filing project's own setting decides (the target, when routed).
+      // Default on; it was read and never applied before ADR 0076.
+      const consume = targetProjectId === projectId
+        ? settings?.sentry_consume_user_feedback
+        : (await db.from('project_settings').select('sentry_consume_user_feedback').eq('project_id', targetProjectId).maybeSingle())
+            .data?.sentry_consume_user_feedback;
+      if (consume === false) {
+        await auditRow.resolve('accepted', 200, Date.now() - t0, 'User feedback intake is off for this project');
+        return c.json({ ok: true, data: { action: 'ignored_feedback_off' } });
+      }
       const feedback = pd.feedback;
       const reportId = crypto.randomUUID();
 
       await db.from('reports').insert({
         id: reportId,
-        project_id: projectId,
+        project_id: targetProjectId,
         source: 'sentry',
         // Sentry's payload is not type-checked: only a string goes into a
         // text column.
@@ -699,9 +740,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         created_at: new Date().toISOString(),
       });
 
-      triggerClassification(reportId, projectId);
+      triggerClassification(reportId, targetProjectId);
       await auditRow.resolve('accepted', 200, Date.now() - t0);
-      return c.json({ ok: true, data: { reportId } });
+      return c.json({ ok: true, data: { reportId, ...(targetProjectId !== projectId ? { routedTo: targetProjectId } : {}) } });
     }
 
     // ── Sentry error ingest (one-stop mediator) ───────────────────────────
@@ -715,13 +756,23 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       const { ingestSentryError } = await import('../../_shared/sentry-ingest.ts');
       try {
         const result = await ingestSentryError(db, {
-          projectId,
+          projectId: targetProjectId,
           event: (pd?.event ?? null) as never,
           issue: (pd?.issue ?? null) as never,
           triggerClassification,
+          sentryProjectSlug,
         });
         await auditRow.resolve('accepted', 200, Date.now() - t0);
-        return c.json({ ok: true, data: { action: result.outcome, reportId: result.reportId ?? null } });
+        return c.json({
+          ok: true,
+          data: {
+            action: result.outcome,
+            reportId: result.reportId ?? null,
+            ...(result.signalKind ? { signal: result.signalKind } : {}),
+            ...(result.reason ? { reason: result.reason } : {}),
+            ...(targetProjectId !== projectId ? { routedTo: targetProjectId } : {}),
+          },
+        });
       } catch (err) {
         await auditRow.resolve('error', 500, Date.now() - t0, String(err).slice(0, 300));
         return c.json({ ok: false, error: { code: 'INGEST_FAILED', message: 'Sentry ingest failed' } }, 500);
@@ -732,12 +783,12 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       // Only a person's, commit's, PR's or release's resolve closes the report;
       // Sentry's auto-resolve by age means the bug went quiet, not that it was fixed.
       const { webhookResolveCounts } = await import('../../_shared/sentry-reconcile.ts');
-      if (!(await webhookResolveCounts(db, projectId, String(pd.issue.id)))) {
+      if (!(await webhookResolveCounts(db, targetProjectId, String(pd.issue.id)))) {
         await auditRow.resolve('accepted', 200, Date.now() - t0);
         return c.json({ ok: true, data: { action: 'ignored_not_a_fix' } });
       }
       const { resolveReportFromSentry } = await import('../../_shared/sentry-ingest.ts');
-      const result = await resolveReportFromSentry(db, projectId, String(pd.issue.id));
+      const result = await resolveReportFromSentry(db, targetProjectId, String(pd.issue.id));
       await auditRow.resolve('accepted', 200, Date.now() - t0);
       return c.json({ ok: true, data: { action: result.outcome, reportId: result.reportId ?? null } });
     }
@@ -850,6 +901,28 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       return done(c.json({ ok: true, data: { ignored: 'no_issue_in_payload' } }, 202));
     }
 
+    // Tenant guard (ADR 0076): Seer analysis only lands on the reports of the
+    // Mushi project whose Sentry project the issue is in.
+    const { guardSentryDelivery } = await import('../../_shared/sentry-tenant.ts');
+    let seerGuard: Awaited<ReturnType<typeof guardSentryDelivery>>;
+    try {
+      seerGuard = await guardSentryDelivery(db, { projectId, payload: body, countable: false });
+    } catch (err) {
+      return done(
+        c.json({ ok: false, error: { code: 'TENANT_CHECK_FAILED', message: 'Could not check which project this issue belongs to' } }, 503),
+        `Tenant check failed: ${String(err).slice(0, 200)}`,
+      );
+    }
+    if (!seerGuard.proceed) {
+      return done(c.json({ ok: true, data: { ignored: 'other_project', sentryProject: seerGuard.sentryProjectSlug } }, 202));
+    }
+    const seerProjectId = seerGuard.targetProjectId;
+    if (seerGuard.routed) {
+      // Routed: the owning project's own Seer switch decides, not the receiver's.
+      const { data: target } = await db.from('project_settings').select('sentry_seer_enabled').eq('project_id', seerProjectId).maybeSingle();
+      if (!target?.sentry_seer_enabled) return done(c.json({ ok: true, data: { ignored: 'seer_disabled' } }, 202));
+    }
+
     // Sentry sends two flavours of seer payload: (a) issue-event with the
     // analysis embedded under data.seer_analysis or data.autofix, (b) thin
     // notification with just the issue id, expecting us to pull. We try
@@ -885,7 +958,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       return done(c.json({ ok: true, data: { issueId: issue.id, deferred: true } }, 202));
     }
 
-    const result = await applySeerAnalysis(db, projectId, {
+    const result = await applySeerAnalysis(db, seerProjectId, {
       issueId: issue.id,
       shortId: issue.shortId,
       permalink: issue.permalink,

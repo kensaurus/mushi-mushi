@@ -197,6 +197,24 @@ describe('followsSentryResolve', () => {
 
 describe('pullSentryResolves (Sentry → Mushi for orgs that poll)', () => {
   const creds = async () => ({ token: 't', orgSlug: 'o' })
+  /** The project configured no Sentry project slugs: every link is its own. */
+  const noSlugs = async () => [] as string[]
+
+  // A failed settings read is not "no slugs configured", which would make every link the app's own (ADR 0076).
+  it('skips an issue when the project’s Sentry settings cannot be read, and counts it as failed', async () => {
+    const closed: string[] = []
+    const summary = await rc.pullSentryResolves(makeDb([linkRow('r1', 'classified', null, '11')]), {
+      credentials: creds,
+      allowedSlugs: async () => {
+        throw new Error('project_settings read failed: timeout')
+      },
+      getIssue: async () => byPerson(),
+      resolveReport: async (_db, _p, id) => (closed.push(id), { outcome: 'resolved' }),
+      now: () => 0,
+    })
+    expect(closed).toEqual([])
+    expect(summary).toMatchObject({ checked: 1, resolved: 0, failed: 1 })
+  })
 
   it('closes an open report only when a person resolved its Sentry issue, never a reopened one', async () => {
     const calls: Array<[string, unknown]> = []
@@ -216,13 +234,15 @@ describe('pullSentryResolves (Sentry → Mushi for orgs that poll)', () => {
     }
     const summary = await rc.pullSentryResolves(makeDb(rows, calls), {
       credentials: creds,
+      allowedSlugs: noSlugs,
       getIssue: async (_t, _o, id) => issues[id] as never,
       resolveReport: async (_db, _p, id) => (closed.push(id), { outcome: 'resolved' }),
       now: () => 0,
     })
     expect(closed).toEqual(['11'])
     expect(summary).toMatchObject({ pending: 4, checked: 4, resolved: 1, failed: 0 })
-    expect(calls).toContainEqual(['select', 'report_id, project_id, external_id, reports!inner(status, reopened_at, regressed_at)'])
+    // sentry_project_slug: another app's issue never closes this report (ADR 0076).
+    expect(calls).toContainEqual(['select', 'id, report_id, project_id, external_id, sentry_project_slug, reports!inner(status, reopened_at, regressed_at)'])
     const statuses = calls.find(([k]) => k === 'in:reports.status')?.[1] as string[]
     expect(statuses).toContain('fixing')
     // A report someone reopened in Mushi stays open; closed ones are the other job's.
@@ -235,6 +255,7 @@ describe('pullSentryResolves (Sentry → Mushi for orgs that poll)', () => {
     const summary = await rc.pullSentryResolves(makeDb(rows), {
       batch: 5,
       credentials: creds,
+      allowedSlugs: noSlugs,
       getIssue: async (_t, _o, id) => {
         read.push(id)
         if (id === '101') throw new Error('Sentry GET → 503')
@@ -251,6 +272,7 @@ describe('pullSentryResolves (Sentry → Mushi for orgs that poll)', () => {
     await rc.pullSentryResolves(makeDb(rows), {
       batch: 5,
       credentials: creds,
+      allowedSlugs: noSlugs,
       getIssue: async (_t, _o, id) => (next.push(id), { status: 'unresolved' }),
       resolveReport: async () => ({ outcome: 'resolved' }),
       now: () => rc.RECONCILE_INTERVAL_MS,
@@ -273,6 +295,7 @@ describe('pullSentryResolves (Sentry → Mushi for orgs that poll)', () => {
     const closed: string[] = []
     await rc.pullSentryResolves(makeDb([row]), {
       credentials: creds,
+      allowedSlugs: noSlugs,
       getIssue: async () => byPerson('2026-11-01T00:00:00Z'),
       resolveReport: async (_db, _p, id) => (closed.push(id), { outcome: 'resolved' }),
     })
@@ -284,7 +307,8 @@ describe('reopenSentryLinks', () => {
   function db(closed: Row[]) {
     const cleared: Row[] = []
     const chain = (result: unknown) => {
-      const q = { eq: () => q, or: () => Promise.resolve(result) }
+      // maybeSingle: the project's Sentry project slugs (none here), read before any write to Sentry (ADR 0076).
+      const q = { eq: () => q, or: () => Promise.resolve(result), maybeSingle: () => Promise.resolve({ data: null, error: null }) }
       return q
     }
     const from = () => ({
@@ -303,6 +327,31 @@ describe('reopenSentryLinks', () => {
     })
     expect(cleared).toEqual([{ resolved_at: null, archived_at: null }])
     expect(puts).toEqual(['PUT 4501/ {"status":"unresolved"}'])
+  })
+
+  it('refuses to reopen an issue whose Sentry project cannot be confirmed (fail closed, ADR 0076)', async () => {
+    const cleared: Row[] = []
+    const settings = { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [] }
+    const chain = (result: unknown) => {
+      const q = { eq: () => q, or: () => Promise.resolve(result), maybeSingle: () => Promise.resolve({ data: settings, error: null }) }
+      return q
+    }
+    const d = {
+      from: () => ({
+        select: () => chain({ data: [{ id: 'l1', external_id: '4501', sentry_project_slug: null }], error: null }),
+        update: (row: Row) => (cleared.push(row), chain({ error: null })),
+      }),
+    } as never
+    const writes: string[] = []
+    await rb.reopenSentryLinks(d, 'p1', 'r1', {
+      credentials: async () => ({ token: 't', orgSlug: 'o' }),
+      fetchImpl: async (url, init) => {
+        if ((init?.method ?? 'GET') === 'GET') return new Response('{"detail":"upstream"}', { status: 500 })
+        writes.push(String(url))
+        return new Response('{}', { status: 200 })
+      },
+    })
+    expect(writes).toEqual([])
   })
 
   it('leaves Sentry alone when Sentry itself reported the regression', async () => {
@@ -364,6 +413,7 @@ describe('webhookResolveCounts (the resolved issue webhook follows the same rule
   it('is what the webhook route checks before closing a report', () => {
     const src = readFileSync(resolve(fnDir, 'api/routes/public.ts'), 'utf8')
     expect(src.indexOf('webhookResolveCounts')).toBeGreaterThan(-1)
-    expect(src.indexOf('webhookResolveCounts')).toBeLessThan(src.indexOf("resolveReportFromSentry(db, projectId, String(pd.issue.id))"))
+    // Under the Mushi project the tenant guard chose (ADR 0076).
+    expect(src.indexOf('webhookResolveCounts')).toBeLessThan(src.indexOf("resolveReportFromSentry(db, targetProjectId, String(pd.issue.id))"))
   })
 })

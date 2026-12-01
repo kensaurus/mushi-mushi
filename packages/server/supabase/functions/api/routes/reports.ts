@@ -788,6 +788,21 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       count = fb.count;
     }
 
+    // The Signals tab names why Sentry intake filed a row there (ADR 0076).
+    // Its own read, so the list never fails on it: before that migration the
+    // column is missing and the rows simply carry no kind.
+    const signalKinds = new Map<string, string>();
+    if (kindParam === 'signals' && (reports ?? []).length > 0) {
+      const { data: kinds } = await db
+        .from('reports')
+        .select('id, signal_kind')
+        .in('id', (reports ?? []).map((r) => (r as { id: string }).id))
+        .not('signal_kind', 'is', null);
+      for (const k of (kinds ?? []) as Array<{ id: string; signal_kind: string | null }>) {
+        if (k.signal_kind) signalKinds.set(k.id, k.signal_kind);
+      }
+    }
+
     // All apps: name each row's app. One app already has its name in the header.
     const projectNames = new Map<string, string>();
     if (projectIds.length > 1) {
@@ -891,6 +906,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           (r as { lane?: string | null }).lane === 'signal'
             ? signalExpiresAt((r as { created_at?: string | null }).created_at)
             : null,
+        signal_kind: signalKinds.get(rid) ?? null,
         dedup_count: stats?.reports ?? 1,
         unique_users: stats?.users ?? 0,
         unique_sessions: stats?.sessions ?? 0,

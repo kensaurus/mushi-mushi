@@ -107,7 +107,9 @@ way to go:
   make the smallest change that resolves the root cause, run the repo's tests
   for the touched area, then record it with `submit_fix_result` (`reportId`,
   `branch`, `prUrl`, `filesChanged`, `linesChanged`) so the report links to
-  the fix.
+  the fix. If you stop without a PR (already fixed, the code is in another
+  repo, nothing in the code explains it, or a person must decide), call
+  `submit_fix_result` with `verdict` and the reason in `summary` instead.
 - **Dispatch a fix agent**, after the user says yes:
 
   ```
