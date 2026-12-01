@@ -20,6 +20,9 @@
  *             `apply: true`. The sweep runs the same check on 10 closed
  *             fixes of the last 30 days each tick (every 6 h per fix).
  *
+ *          4. Each sweep also reads up to 15 revert PRs Mushi opened
+ *             (_shared/revert-prs.ts) and records merged / closed ones.
+ *
  *          Both paths also read the PR itself: merged → finalizeFixMerge,
  *          closed unmerged → finalizeFixClosedUnmerged (attempt pr_state
  *          'closed', report back out of 'fixing', timeline event). Attempts
@@ -58,6 +61,8 @@ import {
 import { finalizeFixClosedUnmerged, finalizeFixMerge, reconcileStuckFixingReports } from '../_shared/fix-merge.ts'
 import { BACKFILL_WINDOW_DAYS, reconcileReleaseShips, shipCheckClosedFix, type ShipAttemptRow } from '../_shared/fix-release-ship.ts'
 import { ShipGithub } from '../_shared/release-ship-github.ts'
+import { syncRevertPrs } from '../_shared/revert-prs.ts'
+import { liveRevertGithub } from '../_shared/revert-prs-github.ts'
 import { prLifecycleFrom, type PrLifecycle } from '../_shared/fix-loop-status.ts'
 import { ciGithub, refreshFixCiInfra } from '../_shared/ci-jobs.ts'
 import type { FixCiInfra } from '../_shared/ci-infra.ts'
@@ -344,13 +349,22 @@ app.post('/ci-sync', async (c) => {
   } catch (err) {
     log.warn('release-ship phase failed', { error: err instanceof Error ? err.message : String(err) })
   }
+  // Phase 4: revert PRs Mushi opened read "opened" forever (152 rows, 2026-12-01). Up to 15 PRs a
+  // tick, each read once, every 6 h: merged or closed on GitHub is recorded here.
+  let reverts: Awaited<ReturnType<typeof syncRevertPrs>> | null = null
+  try {
+    reverts = await syncRevertPrs(db, liveRevertGithub(db), { now: new Date() })
+  } catch (err) {
+    log.warn('revert-pr phase failed', { error: err instanceof Error ? err.message : String(err) })
+  }
   log.info('ci-sync sweep complete', {
     processed: results.length,
     succeeded: results.filter((r) => r.ok).length,
     fixing,
     releaseShips: releaseShips ? { scanned: releaseShips.scanned, shipped: releaseShips.shipped.length } : null,
+    reverts,
   })
-  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips } })
+  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips, reverts } })
 })
 
 /** The token a release check reads GitHub with: the App installation of the PR's repo, else the stored token. */

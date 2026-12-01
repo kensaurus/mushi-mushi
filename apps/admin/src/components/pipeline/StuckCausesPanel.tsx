@@ -112,7 +112,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
         record(cause.groupId, {
           ...summary(out),
           verb: doneVerb(a),
-          undo: a.action === 'expire' && okIds.length ? () => runPipelineAction('unexpire', okIds) : null,
+          undo: !okIds.length ? null : a.action === 'expire' ? () => runPipelineAction('unexpire', okIds) : a.action === 'close_revert' ? () => runPipelineAction('reopen_revert', okIds) : null,
         })
       }
     } catch {

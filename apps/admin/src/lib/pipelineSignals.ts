@@ -143,7 +143,7 @@ export function stageTones(stages: readonly PipelineStage[]): Partial<Record<Pip
  * Actions that close or remove something: never the one-click default, and never gathered
  * under one bulk button. The one copy: PipelineGroups imports it.
  */
-export const CLOSING_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close', 'dismiss', 'remove', 'expire'])
+export const CLOSING_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close', 'dismiss', 'remove', 'expire', 'close_revert'])
 
 /**
  * The one action to show as a button, from the actions a group or item offers (already

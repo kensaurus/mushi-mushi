@@ -141,6 +141,18 @@ describe('stuckCauses', () => {
   })
 })
 
+describe('revert PRs', () => {
+  it('"Close them" says the fix stays on main, the branches are kept, and Undo reopens', () => {
+    const rv = group({ id: 'revert_open', stage: 'merged', count: 7, actions: ['close_revert'], items: Array.from({ length: 7 }, (_, i) => item(`v${i}`, { prUrl: `https://github.com/o/r/pull/${900 + i}` })) })
+    const [c] = stuckCauses([stage('merged', [rv])], names, new Set())
+    expect(c!.title).toBe('Mushi opened a revert and nobody acted')
+    expect(c!.label).toBe('Close them (7)')
+    expect(c!.confirm).toBe('Close 7 revert pull requests on GitHub without merging. The fixes they would undo stay on your main branch. The revert branches are kept. Undo reopens them.')
+    expect(c!.undoable).toBe(true)
+    expect(doneVerb(c!.action)).toBe('closed')
+  })
+})
+
 describe('stuckViewHref', () => {
   it('opens "What\'s stuck" for one app or every app', () => {
     expect(stuckViewHref('p 1')).toBe('/pipeline?project=p%201&view=stuck#whats-stuck')

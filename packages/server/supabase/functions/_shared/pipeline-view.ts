@@ -68,6 +68,10 @@ export type PipelineAction =
   | 'expire'
   /** Undo an expiry: the report gets its old status back. Item ids are report ids. */
   | 'unexpire'
+  /** Close a stale revert PR Mushi opened (the fix stays on main; the branch is kept). Item ids are fix_regressions ids. */
+  | 'close_revert'
+  /** Undo of close_revert: reopen the revert PR. Item ids are fix_regressions ids. */
+  | 'reopen_revert'
 
 export type GroupTone = 'stuck' | 'moving' | 'done'
 
@@ -145,6 +149,21 @@ export interface ReportRow {
   description: string | null
   created_at: string
   processing_error: string | null
+}
+
+/** One open revert PR Mushi opened after a regression (revert-prs.ts), with the fix it would undo. */
+export interface OpenRevertRow {
+  /** The oldest fix_regressions row behind the PR (the action's item id). */
+  id: string
+  project_id: string
+  fix_attempt_id: string
+  revert_pr_url: string
+  /** When the oldest regression behind it was recorded (the revert PR opened then). */
+  created_at: string
+  /** The fix it reverts: its report and title. */
+  report_id: string | null
+  fix_title: string | null
+  fix_pr_number: number | null
 }
 
 /** A report an expiry set aside (stuck-causes.ts): dismissed, closed_reason expired_no_progress. */
@@ -266,6 +285,8 @@ export interface PipelineInput {
   history?: Map<string, ReportHistory>
   /** Reports set aside by an expiry in the last 30 days, for the "set aside" group and its Undo. */
   expired?: ExpiredReportRow[]
+  /** Revert PRs Mushi opened that are still open on GitHub (as far as ci-sync last read). */
+  reverts?: OpenRevertRow[]
   attempts: AttemptRow[]
   reviews: ReviewRow[]
   queue: QueueRow[]
@@ -974,6 +995,31 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         actions: stuck ? ['expire', 'dismiss'] : [],
       }, item)
     }
+  }
+
+  // Revert PRs Mushi opened after a regression that nobody merged or closed (7 on glot.it open
+  // since 7-8 Nov, 2026-12-01). Closing a weeks-old one keeps the fix on main.
+  for (const rv of input.reverts ?? []) {
+    const n = Number(/\/pull\/(\d+)/.exec(rv.revert_pr_url)?.[1]) || null
+    const fix = clip(rv.fix_title, 120) ?? (rv.fix_pr_number ? `fix #${rv.fix_pr_number}` : 'a Mushi fix')
+    groups.add('revert_open', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi opened a revert and nobody acted', actions: ['close_revert'] }, {
+      id: rv.id,
+      projectId: rv.project_id,
+      reportId: rv.report_id,
+      title: `Revert: ${fix}`,
+      repo: repoOfPrUrl(rv.revert_pr_url),
+      prNumber: n,
+      prUrl: rv.revert_pr_url,
+      queueId: null,
+      since: rv.created_at,
+      lastError: null,
+      lastEventAt: null,
+      lastEventLabel: null,
+      failingChecks: [],
+      review: null,
+      queueDetail: null,
+      blocked: {},
+    })
   }
 
   // Set aside by an expiry (last 30 days): done, with Undo, so an automatic expiry is never silent here.

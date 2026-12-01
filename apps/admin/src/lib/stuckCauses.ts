@@ -47,7 +47,7 @@ export interface StuckCause {
   setAside?: boolean
 }
 
-type Prefer = 'expire' | 'unexpire' | 'worker' | 'mark_fixed' | 'dismiss' | 'open'
+type Prefer = 'expire' | 'unexpire' | 'close_revert' | 'worker' | 'mark_fixed' | 'dismiss' | 'open'
 
 interface CauseCopy {
   title: string
@@ -104,6 +104,11 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
     hint: () => 'Each one needs you: It is fixed, Not a code bug, or Send to my worker. The choices are on each row.',
   },
   agent_failed_nothing: { title: 'The agent found nothing to change in the code', prefer: 'dismiss' },
+  revert_open: {
+    title: 'Mushi opened a revert and nobody acted',
+    prefer: 'close_revert',
+    hint: () => 'After weeks, keeping the fix is almost always right: closing the reverts keeps it on main. Merge one yourself on GitHub if its fix really broke something.',
+  },
   expired: {
     title: 'Set aside after 30 days with no progress',
     prefer: 'unexpire',
@@ -146,6 +151,8 @@ function confirmFor(action: PipelineAction, n: number, total: number): string {
       return `Close ${reportsWord(n)} as not a code bug and tell each reporter.${rest}`
     case 'unexpire':
       return `Put ${reportsWord(n)} back in the list, waiting for a fix, with the status each had.${rest}`
+    case 'close_revert':
+      return `Close ${n === 1 ? '1 revert pull request' : `${n} revert pull requests`} on GitHub without merging. The fixes they would undo stay on your main branch. The revert branches are kept. Undo reopens them.${rest}`
     default:
       return `${ACTION_META[action].confirm} This runs on ${itemsWord(n)}.${rest}`
   }
@@ -187,7 +194,7 @@ function causeOf(g: PipelineGroup, projectNames: ReadonlyMap<string, string>, wo
   const run = (action: PipelineAction): StuckCause | null => {
     const a = pipelineAction(g, action)
     if (!a || a.kind !== 'pipeline') return null
-    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count)}`, confirm: confirmFor(action, a.ids.length, g.count), undoable: action === 'expire' }
+    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count)}`, confirm: confirmFor(action, a.ids.length, g.count), undoable: action === 'expire' || action === 'close_revert' }
   }
 
   const prefer = copy?.prefer
@@ -235,6 +242,8 @@ export function doneVerb(action: CauseAction): string {
       return 'set aside'
     case 'unexpire':
       return 'put back'
+    case 'close_revert':
+      return 'closed'
     case 'mark_fixed':
       return 'closed as fixed'
     case 'dismiss':

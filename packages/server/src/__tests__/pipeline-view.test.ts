@@ -710,6 +710,17 @@ describe('waiting reports by cause', () => {
     expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(1)
   })
 
+  it('open revert PRs Mushi opened are their own stuck group, one item per PR, with Close them', () => {
+    const rv = (id: string, url: string, created: string) => ({ id, project_id: P, fix_attempt_id: `f-${id}`, revert_pr_url: url, created_at: created, report_id: `r-${id}`, fix_title: 'Streak banner shows too much', fix_pr_number: 7 })
+    const stages = run({ attempts: [], reviews: [], reverts: [rv('a', 'https://github.com/acme/app/pull/910', '2026-11-07T00:00:00Z'), rv('b', 'https://github.com/acme/app/pull/918', '2026-11-08T00:00:00Z')] })
+    const g = group(stages, 'revert_open')!
+    expect(g.stage.id).toBe('merged')
+    expect(g.group.label).toBe('2 PRs: Mushi opened a revert and nobody acted')
+    expect(g.group.actions).toEqual(['close_revert'])
+    expect(g.group.oldestAt).toBe('2026-11-07T00:00:00Z')
+    expect(g.group.items[0]).toMatchObject({ id: 'a', title: 'Revert: Streak banner shows too much', prNumber: 910, repo: 'acme/app', reportId: 'r-a' })
+  })
+
   it('reports set aside by an expiry are listed as done with Undo, never as stuck', () => {
     const stages = run({ attempts: [], reviews: [], expired: [{ id: 'x1', project_id: P, title: 'Old bug', summary: null, expired: { at: '2026-10-26T01:00:00Z', from_status: 'triaged', cause: 'parked', by: 'auto' } }] })
     const g = group(stages, 'expired')!.group

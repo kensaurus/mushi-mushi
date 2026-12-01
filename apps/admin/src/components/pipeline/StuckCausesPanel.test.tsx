@@ -16,7 +16,8 @@ import type { WorkerLane } from '../../lib/workers'
 
 const state = vi.hoisted(() => {
   const echo = (_path: string, body: unknown): unknown => {
-    const ids = ((body as { reportIds?: string[] } | null)?.reportIds ?? []) as string[]
+    const b = body as { reportIds?: string[]; revertIds?: string[] } | null
+    const ids = (b?.reportIds ?? b?.revertIds ?? []) as string[]
     return { ok: true, data: { results: ids.map((id) => ({ id, ok: true, message: 'ok' })) } }
   }
   return { calls: [] as Array<{ path: string; method?: string; body: unknown }>, echo, respond: echo }
@@ -149,6 +150,17 @@ describe('StuckCausesPanel', () => {
     })
     expect(q('whats-stuck-parked_after_tries-action')).toBeNull()
     expect(q('whats-stuck-parked_after_tries-hero')!.textContent).toBe('Start here, above, runs this.')
+  })
+
+  it('closes stale reverts by their ids, and Undo reopens them', async () => {
+    const revert: StuckCause = { ...expireCause, groupId: 'revert_open', title: 'Mushi opened a revert and nobody acted', action: { kind: 'pipeline', action: 'close_revert', ids: ['v1', 'v2'], reportIds: [null, null] }, label: 'Close them (2)', confirm: 'Close 2 revert pull requests.' }
+    await render([revert])
+    await click(q('whats-stuck-revert_open-action'))
+    await click(confirmButton())
+    expect(state.calls[0]).toEqual({ path: '/v1/admin/pipeline/actions', method: 'POST', body: { action: 'close_revert', revertIds: ['v1', 'v2'] } })
+    expect(q('whats-stuck-revert_open-done')!.textContent).toBe('Done · 2 closed · Undo')
+    await click(q('whats-stuck-revert_open-undo'))
+    expect(state.calls[1]!.body).toEqual({ action: 'reopen_revert', revertIds: ['v1', 'v2'] })
   })
 
   it('says when nothing is stuck', async () => {

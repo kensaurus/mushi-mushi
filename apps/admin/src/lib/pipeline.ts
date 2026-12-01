@@ -33,6 +33,10 @@ export type PipelineAction =
   | 'expire'
   /** Undo an expiry. Item ids are report ids. */
   | 'unexpire'
+  /** Close stale revert PRs Mushi opened; the fix stays on main. Item ids are fix_regressions ids. */
+  | 'close_revert'
+  /** Undo of close_revert: reopen the revert PRs. */
+  | 'reopen_revert'
 
 export interface PipelineItem {
   id: string
@@ -407,6 +411,20 @@ export const ACTION_META: Record<PipelineAction, ActionMeta> = {
     needsReason: false,
     variant: 'ghost',
   },
+  close_revert: {
+    label: 'Close them',
+    confirm: 'Closes each revert pull request on GitHub without merging. The fix stays on your main branch, and the revert branch is kept. Undo reopens them.',
+    needsConfirm: true,
+    needsReason: false,
+    variant: 'ghost',
+  },
+  reopen_revert: {
+    label: 'Reopen them',
+    confirm: 'Reopens each revert pull request on GitHub.',
+    needsConfirm: true,
+    needsReason: false,
+    variant: 'ghost',
+  },
   close: {
     label: 'Close PR',
     confirm: 'Closes each pull request on GitHub without merging and takes it out of the queue.',
@@ -427,6 +445,8 @@ const CHUNK = 10
 
 /** Actions whose item ids are report ids (the stuck backlog's reports), sent as `reportIds`. */
 const REPORT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['expire', 'unexpire'])
+/** Actions whose item ids are revert rows (fix_regressions), sent as `revertIds`. */
+const REVERT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close_revert', 'reopen_revert'])
 
 async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string): Promise<ActionOutcome[]> {
   const out: ActionOutcome[] = []
@@ -438,7 +458,7 @@ async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: 
       method: 'POST',
       scope: 'enumeration',
       // Requeue items are local worker runs, not fixes.
-      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : { action, fixIds: chunk, reason }),
+      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : REVERT_ID_ACTIONS.has(action) ? { action, revertIds: chunk } : { action, fixIds: chunk, reason }),
     })
     if (!res.ok || !res.data) {
       const message = res.error?.message ?? 'The request failed.'

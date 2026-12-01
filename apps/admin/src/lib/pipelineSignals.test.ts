@@ -172,7 +172,7 @@ describe('needsYouCount (one source with Home "Needs you")', () => {
 describe('CLOSING_ACTIONS', () => {
   it('is close, dismiss and remove, and the groups list reads the same set', () => {
     // Expire sets reports aside (with Undo): never the one-click default either.
-    expect([...CLOSING_ACTIONS].sort()).toEqual(['close', 'dismiss', 'expire', 'remove'])
+    expect([...CLOSING_ACTIONS].sort()).toEqual(['close', 'close_revert', 'dismiss', 'expire', 'remove'])
     for (const a of ['close', 'dismiss', 'remove', 'dispatch', 'retry', 'merge'] as const) {
       expect(isClosingAction(a as never), a).toBe(CLOSING_ACTIONS.has(a as never))
     }

@@ -17,6 +17,11 @@
 --    report "in flight" (no new fix could start, Pipeline said "agent still
 --    running after 6 hours"). Everything else is the body live on production
 --    (20261026010000, checked with pg_get_functiondef on 2026-12-01).
+--
+-- 3. fix_regressions: revert PRs follow GitHub (_shared/revert-prs.ts).
+--    revert_state gains 'pr_merged' and 'pr_closed'; revert_checked_at is
+--    the ci-sync round-robin stamp, revert_closed_at when it was closed.
+--    152 rows (42 revert PRs) read 'pr_opened' forever before this.
 -- =============================================================================
 
 -- ── 1. reports.closed_reason: append 'expired_no_progress' ──────────────────
@@ -169,3 +174,23 @@ COMMENT ON FUNCTION public.fix_attempts_stuck_reaper() IS
 -- CREATE OR REPLACE keeps the existing ACL (postgres + service_role only);
 -- restated so a fresh database matches production.
 REVOKE ALL ON FUNCTION public.fix_attempts_stuck_reaper() FROM PUBLIC, anon, authenticated;
+
+-- ── 3. fix_regressions: revert PRs follow GitHub ────────────────────────────
+ALTER TABLE public.fix_regressions
+  ADD COLUMN IF NOT EXISTS revert_checked_at timestamptz,
+  ADD COLUMN IF NOT EXISTS revert_closed_at  timestamptz;
+
+ALTER TABLE public.fix_regressions DROP CONSTRAINT IF EXISTS fix_regressions_revert_state_check;
+ALTER TABLE public.fix_regressions
+  ADD CONSTRAINT fix_regressions_revert_state_check
+  CHECK (revert_state = ANY (ARRAY['none'::text, 'pr_opened'::text, 'pr_merged'::text, 'pr_closed'::text, 'not_safe'::text, 'off'::text, 'failed'::text]));
+
+-- The ci-sync phase reads open reverts, least recently checked first.
+CREATE INDEX IF NOT EXISTS fix_regressions_open_revert_idx
+  ON public.fix_regressions (revert_checked_at NULLS FIRST)
+  WHERE revert_state = 'pr_opened';
+
+COMMENT ON COLUMN public.fix_regressions.revert_checked_at IS
+  'When ci-sync last read the revert PR from GitHub (_shared/revert-prs.ts); NULL = never.';
+COMMENT ON COLUMN public.fix_regressions.revert_closed_at IS
+  'When the revert PR was seen closed without merging, or closed from the console (Undo clears it).';
