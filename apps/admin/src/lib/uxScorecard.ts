@@ -35,6 +35,10 @@ interface UxScorecardIssue {
   cause: string
   confidence: number
   evidenceSeen: boolean
+  /** The cause this issue belongs to; its severity is the cause's (batch 4). */
+  causeKey?: string | null
+  /** High impact with evidence seen, as the server decided for the cause. */
+  serious?: boolean
 }
 
 export interface UxScorecardRow {
@@ -53,6 +57,10 @@ export interface UxScorecardRow {
   sameAs?: string | null
   /** Parts of the score not measured on this screen, left out of its score (speed with no settle time). */
   notCounted?: UxDimension[]
+  /** One line per part of the score: why it got that score. */
+  why?: Partial<Record<UxDimension, string>> | null
+  /** A screen moves "better" or "worse" only by this much (the server's SCORE_MARGIN). */
+  margin?: number
 }
 
 export interface UxScorecardCause {
@@ -66,8 +74,10 @@ export interface UxScorecardCause {
   pages: Array<{ key: string; label: string; issueTitle: string; evidence: string }>
   confidence: number
   evidenceSeen: boolean
-  /** Distinct screens it covers once duplicates are set aside (server orderCauses). */
+  /** Distinct screens that carry it, duplicates set aside (server consolidateCauses). */
   screens?: number
+  /** Those screens, every one. Read through causeScreenList. */
+  screenList?: Array<{ key: string; label: string }>
   /** High impact with evidence seen. */
   serious?: boolean
 }
@@ -114,6 +124,45 @@ export interface UxScorecardRun {
   captured_at?: string | null
   os_version?: string | null
   device_model?: string | null
+  /** A website check's own line (batch 4): null for uploads and phone captures. */
+  siteCheck?: UxSiteCheckLine | null
+}
+
+/** The version a website check read: from the site itself, or from the app's bug reports. */
+export interface UxSiteCheckVersion {
+  appVersion: string | null
+  buildNumber: string | null
+  from: 'site' | 'reports'
+}
+
+/** GET …/ux-scorecard runs[].siteCheck. */
+export interface UxSiteCheckLine {
+  /** The full address checked. */
+  address: string | null
+  /** Pages the check took, of `known` pages Mushi found on the site. */
+  checked: number
+  known: number | null
+  /** Pages that did not finish loading (shown, never scored). */
+  notLoaded: number
+  version: UxSiteCheckVersion | null
+  /** "1.4.0 (812)", with "(from reports)" when read from bug reports. */
+  versionLabel: string | null
+}
+
+/** A website check still running: GET …/ux-scorecard `checking`, GET …/ux-site-check `active`. */
+export interface UxCheckingNow {
+  runId: string
+  status?: string
+  startedAt: string
+  total: number
+  captured: number
+  scored: number
+  failed?: Array<{ page: string; why: string; code?: 'not_loaded' }>
+  notLoaded?: number
+  step: 'capture' | 'score' | 'group' | 'done' | string
+  address?: string | null
+  known?: number | null
+  version?: UxSiteCheckVersion | null
 }
 
 /** A run's platform; a missing or unknown one is a browser run. */
@@ -153,7 +202,8 @@ export interface UxScorecardData {
   run: UxScorecardRun | null
   runs: UxScorecardRun[]
   rows: UxScorecardRow[]
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null }>
+  /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean }>
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string
@@ -165,6 +215,8 @@ export interface UxScorecardData {
   compare?: UxScorecardComparison | null
   /** Some screens could not be read under today's scoring rule and show their stored score. */
   oldRule?: boolean
+  /** A website check still running (batch 4): one line on Overview, never the overview itself. */
+  checking?: UxCheckingNow | null
 }
 
 interface UxScorecardSummary {
@@ -172,6 +224,7 @@ interface UxScorecardSummary {
   duplicates: number
   typical: number | null
   bands: { needsWork: number; ok: number; good: number }
+  /** Serious causes (batch 4: causes, not problems per screen). */
   serious: number
   other: number
   manyScreens: number
@@ -185,6 +238,13 @@ interface UxScorecardComparison {
   better: Array<{ key: string; from: number; to: number }>
   worse: Array<{ key: string; from: number; to: number }>
   same: number
+  // Batch 4: a same build (or a build missing on either side) is the review's noise, never better or worse.
+  margin?: number
+  currentBuild?: string | null
+  previousBuild?: string | null
+  verdict?: 'changes' | 'noise'
+  /** One plain line for the compare header. */
+  summary?: string
 }
 
 /** A score's tone: red when the page misleads or blocks (1–4), amber for a real problem (5–6), green otherwise. */
@@ -239,4 +299,192 @@ export function comparisonLine(c: Pick<UxScorecardComparison, 'better' | 'worse'
   const parts = [c.better.length ? `${c.better.length} better` : '', c.worse.length ? `${c.worse.length} worse` : ''].filter(Boolean)
   if (!parts.length) return 'all about the same'
   return c.same ? `${parts.join(', ')}, the rest the same` : parts.join(', ')
+}
+
+// ── Batch 4 adapter ─────────────────────────────────────────────────────────
+// The fields the batch 4 server added (a running check, website-check lines,
+// pages that did not finish loading, the screen list per cause, the compare
+// verdict) are read here and nowhere else.
+
+/** A screen moves "better" or "worse" only by this much (the server's SCORE_MARGIN / COMPARE_MIN_CHANGE). */
+export const COMPARE_MIN_CHANGE = 2
+
+/** A check that has not finished yet. */
+export function runInProgress(run: Pick<UxScorecardRun, 'status'> | null | undefined): boolean {
+  return run?.status === 'running' || run?.status === 'queued'
+}
+
+/** Stop a running website check: POST, answers the check's status with `status: 'stopped'`. */
+export function cancelSiteCheckPath(projectId: string, runId: string): string {
+  return `/v1/admin/projects/${projectId}/ux-site-check/${encodeURIComponent(runId)}/cancel`
+}
+
+/**
+ * "Checking now: 6 of 25": pictures taken while it takes them, then pages
+ * reviewed; "Checking now" before the pages are known.
+ */
+export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step'>): string {
+  if (!c.total) return 'Checking now'
+  const done = c.step === 'capture' ? c.captured : c.step === 'score' ? c.scored : c.total
+  return `Checking now: ${Math.min(done ?? 0, c.total)} of ${c.total}`
+}
+
+/** "example.com/shop": a web address without its scheme, query or trailing slash. */
+export function shortAddress(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    return `${u.host}${u.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return null
+  }
+}
+
+/** The address a check opened: the website check's full address, else its start page, else its environment. */
+export function runAddress(run: Pick<UxScorecardRun, 'siteCheck' | 'start_url' | 'env_url'>): string | null {
+  return shortAddress(run.siteCheck?.address) ?? shortAddress(run.start_url) ?? shortAddress(run.env_url)
+}
+
+/** A website check's version line ("1.4.0 (812) (from reports)"), or null. */
+export function siteCheckVersionLabel(run: Pick<UxScorecardRun, 'siteCheck'>): string | null {
+  return run.siteCheck?.versionLabel ?? null
+}
+
+/** The website check read its version from the app's bug reports, not the site. */
+export function versionFromReports(run: Pick<UxScorecardRun, 'siteCheck'>): boolean {
+  return run.siteCheck?.version?.from === 'reports'
+}
+
+/** "25 of 44 pages" when the site check knows how many pages the site has; null otherwise. */
+export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'>): string | null {
+  const s = run.siteCheck
+  if (!s || typeof s.known !== 'number' || s.known <= 0) return null
+  return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}`
+}
+
+type VersionedRun = Pick<UxScorecardRun, 'app_version' | 'build_number' | 'ota_id' | 'commit_sha'>
+
+/** The run's build as one comparable value, or null when it recorded none (the server's runBuild). */
+function versionKey(run: VersionedRun): string | null {
+  const parts = [run.app_version, run.build_number, run.ota_id, run.commit_sha?.slice(0, 7)].map((p) => p?.trim() ?? '')
+  return parts.some(Boolean) ? parts.join('|') : null
+}
+
+/** Both checks recorded their version and it is the same. Two checks with no version are not "the same". */
+export function sameAppVersion(a: VersionedRun | null | undefined, b: VersionedRun | null | undefined): boolean {
+  if (!a || !b) return false
+  const ka = versionKey(a)
+  return ka != null && ka === versionKey(b)
+}
+
+/**
+ * The compare header after "Compared N screens with the check on …". The
+ * server's verdict decides: 'noise' (the same build, or a build missing on
+ * either side) never says better or worse, only its plain line; 'changes'
+ * says what moved.
+ */
+export function compareSummary(c: Pick<UxScorecardComparison, 'better' | 'worse' | 'same' | 'verdict' | 'summary'>): { noise: boolean; text: string } {
+  const text = (s: string) => s.replace(/\.\s*$/, '')
+  if (c.verdict === 'noise') return { noise: true, text: text(c.summary || 'Same version: differences come from the review, not your app') }
+  return { noise: false, text: c.summary ? text(c.summary) : comparisonLine(c) }
+}
+
+/** The page did not finish loading: shown, never scored or counted. */
+export function isNotLoaded(page: { notLoaded?: boolean } | null | undefined): boolean {
+  return page?.notLoaded === true
+}
+
+type ScreenDimension = { dimension: UxDimension; label: string; score: number | null; why: string | null }
+
+/**
+ * A screen's score per part of the rubric, in rubric order, with the
+ * reviewer's one line on why. A part not measured on the screen says so
+ * (score null) instead of showing a number.
+ */
+export function screenDimensions(row: Pick<UxScorecardRow, 'scores' | 'why' | 'notCounted'>): ScreenDimension[] {
+  const source = (row.scores ?? {}) as Partial<Record<string, number>>
+  const skipped = new Set<string>(row.notCounted ?? [])
+  return UX_DIMENSIONS.flatMap((d): ScreenDimension[] => {
+    const why = row.why?.[d]?.trim() || null
+    if (skipped.has(d)) return [{ dimension: d, label: UX_DIMENSION_LABEL[d], score: null, why: null }]
+    const v = source[d]
+    return typeof v === 'number' && Number.isFinite(v) ? [{ dimension: d, label: UX_DIMENSION_LABEL[d], score: v, why }] : []
+  })
+}
+
+/** High impact with evidence seen: the server's flag (a cause's, or an issue's own), else the same rule. */
+export function causeIsSerious(c: { serious?: boolean; severity: 'high' | 'medium' | 'low'; evidenceSeen: boolean }): boolean {
+  return typeof c.serious === 'boolean' ? c.serious : c.severity === 'high' && c.evidenceSeen
+}
+
+/**
+ * Every distinct screen a cause was seen on: the server's screenList, else
+ * the cause's pages with duplicates folded into the screen they copy.
+ */
+export function causeScreenList(c: Pick<UxScorecardCause, 'screenList' | 'pages'>, rows: ReadonlyArray<Pick<UxScorecardRow, 'key' | 'label' | 'sameAs'>> = []): Array<{ key: string; label: string }> {
+  if (Array.isArray(c.screenList)) return c.screenList.map((s) => ({ key: s.key, label: s.label || s.key }))
+  const labelOf = new Map(rows.map((r) => [r.key, r.label]))
+  const sameAs = new Map(rows.filter((r) => r.sameAs).map((r) => [r.key, r.sameAs!]))
+  const out = new Map<string, string>()
+  for (const p of c.pages) {
+    const key = sameAs.get(p.key) ?? p.key
+    if (!out.has(key)) out.set(key, labelOf.get(key) ?? p.label ?? key)
+  }
+  return [...out].map(([key, label]) => ({ key, label }))
+}
+
+/** Causes seen on two or more distinct screens (contradictions are counted on their own): the server's manyScreens rule. */
+export function manyScreenCauses<T extends UxScorecardCause>(causes: readonly T[], rows: ReadonlyArray<Pick<UxScorecardRow, 'key' | 'label' | 'sameAs'>> = []): T[] {
+  return causes.filter((c) => c.kind !== 'contradiction' && causeScreenList(c, rows).length >= 2)
+}
+
+/** One screen in a side-by-side comparison of two checks. */
+export interface CheckPairRow {
+  key: string
+  label: string
+  first: number | null
+  second: number | null
+  move: 'better' | 'worse' | 'no change' | 'new' | 'gone'
+}
+
+/**
+ * Two checks screen by screen, the older one first. Duplicates are left out
+ * on either side (pages that did not finish loading have no score, so they
+ * are not rows); a move smaller than the margin is "no change".
+ */
+export function compareTwoChecks(first: ReadonlyArray<UxScorecardRow>, second: ReadonlyArray<UxScorecardRow>): CheckPairRow[] {
+  const usable = (rows: ReadonlyArray<UxScorecardRow>) => new Map(rows.filter((r) => !r.sameAs).map((r) => [r.key, r]))
+  const a = usable(first)
+  const b = usable(second)
+  const margin = second.find((r) => typeof r.margin === 'number')?.margin ?? COMPARE_MIN_CHANGE
+  const order: Record<CheckPairRow['move'], number> = { worse: 0, better: 1, 'no change': 2, new: 3, gone: 4 }
+  return [...new Set([...a.keys(), ...b.keys()])]
+    .map((key): CheckPairRow => {
+      const x = a.get(key)
+      const y = b.get(key)
+      const label = y?.label ?? x?.label ?? key
+      if (!x) return { key, label, first: null, second: y!.overall, move: 'new' }
+      if (!y) return { key, label, first: x.overall, second: null, move: 'gone' }
+      const d = y.overall - x.overall
+      return { key, label, first: x.overall, second: y.overall, move: d >= margin ? 'better' : d <= -margin ? 'worse' : 'no change' }
+    })
+    .sort((p, q) => order[p.move] - order[q.move] || p.label.localeCompare(q.label))
+}
+
+/** The move column's words: "+3", "−2", "no change", "new screen", "not in the second check". */
+export function moveLabel(r: Pick<CheckPairRow, 'move' | 'first' | 'second'>): string {
+  if (r.move === 'new') return 'new screen'
+  if (r.move === 'gone') return 'not in the second check'
+  if (r.move === 'no change') return 'no change'
+  return deltaLabel((r.second ?? 0) - (r.first ?? 0)) ?? 'no change'
+}
+
+/** One date format across Screens: "1 Dec", or "1 Dec 09:53" with the time. */
+export function screensDate(iso: string | null | undefined, opts: { time?: boolean; timeZone?: string } = {}): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: opts.timeZone })
+  if (!opts.time) return day
+  return `${day} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: opts.timeZone })}`
 }

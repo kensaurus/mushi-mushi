@@ -219,6 +219,133 @@ export function captureIosScript(): string {
   ].join('\n')
 }
 
+// ── The app's id, read from its own repo ────────────────────────────────────
+// Live walk 2026-12-01: the form asked the person to type the app id
+// (placeholder com.example.app). The id is in the repo already.
+
+/** Where an app id was found and which build it is for. */
+export interface FoundAppId {
+  id: string
+  /** 'both' for a Capacitor appId: the Android package and the iOS bundle id alike. */
+  platform: 'android' | 'ios' | 'both'
+  /** The file it came from, for the person to recognise. */
+  from: string
+}
+
+/** Fixed places to look when the repo's file list is not available. */
+export const APP_ID_FALLBACK_PATHS = [
+  'capacitor.config.ts',
+  'capacitor.config.json',
+  'app.json',
+  'android/app/build.gradle',
+  'android/app/build.gradle.kts',
+  'app/build.gradle',
+  'app/build.gradle.kts',
+  'android/app/src/main/AndroidManifest.xml',
+  'ios/App/App.xcodeproj/project.pbxproj',
+] as const
+
+const APP_ID_FILE = [
+  /(^|\/)capacitor\.config\.(ts|json)$/,
+  /(^|\/)app\.json$/,
+  /(^|\/)app\.config\.(js|ts)$/,
+  /(^|\/)build\.gradle(\.kts)?$/,
+  /(^|\/)src\/main\/AndroidManifest\.xml$/,
+  /\.xcodeproj\/project\.pbxproj$/,
+]
+
+/**
+ * Pure: the files worth reading from the repo's file list, shallowest first,
+ * at most `max`. Dependencies, builds and the root Gradle file are skipped.
+ */
+export function appIdCandidatePaths(paths: readonly string[], max = 8): string[] {
+  return paths
+    .filter((p) => !/(^|\/)(node_modules|Pods|build|dist|\.git|vendor)\//.test(p))
+    .filter((p) => p.split('/').length <= 7)
+    .filter((p) => APP_ID_FILE.some((re) => re.test(p)))
+    // The project-level build.gradle has no applicationId; the module's does.
+    .filter((p) => !/^(android\/)?build\.gradle(\.kts)?$/.test(p))
+    .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
+    .slice(0, max)
+}
+
+const validId = (s: string | null | undefined): s is string => !!s && APP_ID_RE.test(s) && s.length <= 150
+
+/**
+ * Pure: the app ids one file names. Gradle: applicationId, plus the debug
+ * build's applicationIdSuffix (the capture workflow installs the debug build,
+ * so its package is the id with the suffix); never `namespace`. iOS: each
+ * PRODUCT_BUNDLE_IDENTIFIER that is a real id (no $(…) and no test target).
+ */
+export function appIdsFromFile(path: string, text: string): FoundAppId[] {
+  const out: FoundAppId[] = []
+  const add = (id: string | null | undefined, platform: FoundAppId['platform']) => {
+    if (validId(id)) out.push({ id, platform, from: path })
+  }
+  if (/capacitor\.config\.json$/.test(path)) {
+    try {
+      add((JSON.parse(text) as { appId?: string }).appId, 'both')
+    } catch {
+      /* not JSON */
+    }
+  } else if (/capacitor\.config\.ts$/.test(path)) {
+    add(/\bappId\s*:\s*['"`]([^'"`]+)['"`]/.exec(text)?.[1], 'both')
+  } else if (/app\.json$/.test(path)) {
+    try {
+      const j = JSON.parse(text) as { expo?: { android?: { package?: string }; ios?: { bundleIdentifier?: string } } }
+      add(j.expo?.android?.package, 'android')
+      add(j.expo?.ios?.bundleIdentifier, 'ios')
+    } catch {
+      /* not JSON */
+    }
+  } else if (/app\.config\.(js|ts)$/.test(path)) {
+    add(/\bpackage\s*:\s*['"`]([^'"`]+)['"`]/.exec(text)?.[1], 'android')
+    add(/\bbundleIdentifier\s*:\s*['"`]([^'"`]+)['"`]/.exec(text)?.[1], 'ios')
+  } else if (/build\.gradle(\.kts)?$/.test(path)) {
+    const id = /\bapplicationId\s*=?\s*["']([^"']+)["']/.exec(text)?.[1]
+    const suffix = /(?:\bdebug|getByName\(\s*["']debug["']\s*\))\s*\{[^}]*?\bapplicationIdSuffix\s*=?\s*["']([^"']+)["']/.exec(text)?.[1]
+    add(id && suffix ? `${id}${suffix}` : id, 'android')
+  } else if (/AndroidManifest\.xml$/.test(path)) {
+    add(/<manifest\b[^>]*\bpackage\s*=\s*"([^"]+)"/.exec(text)?.[1], 'android')
+  } else if (/project\.pbxproj$/.test(path)) {
+    for (const m of text.matchAll(/PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";\s]+)"?\s*;/g)) {
+      const id = m[1]!
+      if (id.includes('$(') || /tests$/i.test(id)) continue
+      add(id, 'ios')
+    }
+  }
+  return out
+}
+
+/**
+ * How sure an id is the one the capture installs: the build files first
+ * (Gradle with its debug suffix, Xcode), then Expo's config, then an
+ * app-wide Capacitor appId (it misses a debug suffix), the manifest last
+ * (newer Gradle builds ignore its package).
+ */
+function idRank(f: FoundAppId): number {
+  if (/build\.gradle(\.kts)?$|project\.pbxproj$/.test(f.from)) return 0
+  if (f.platform === 'both') return 2
+  if (/AndroidManifest\.xml$/.test(f.from)) return 3
+  return 1
+}
+
+/** Pure: every id found, each once per platform, the surest first. */
+export function mergeAppIds(found: readonly FoundAppId[]): FoundAppId[] {
+  const seen = new Map<string, FoundAppId>()
+  for (const f of found) {
+    const k = `${f.platform}:${f.id}`
+    if (!seen.has(k)) seen.set(k, f)
+  }
+  return [...seen.values()].sort((a, b) => idRank(a) - idRank(b))
+}
+
+/** Pure: the pull request number in a GitHub pull request address. */
+export function prNumberFromUrl(url: string | null | undefined): number | null {
+  const n = url ? /\/pull\/(\d+)/.exec(url)?.[1] : null
+  return n ? Number(n) : null
+}
+
 /** Pure: every file the setup pull request adds. */
 export function captureSetupFiles(input: CaptureSetupInput): Array<{ path: string; contents: string; reason: string }> {
   return [

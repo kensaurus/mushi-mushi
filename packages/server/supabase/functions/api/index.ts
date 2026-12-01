@@ -876,6 +876,7 @@ forwardToApiLoop([
   // Screens' "Check my site" (ux-site-check.ts): it calls the scorecard routes in api-loop.
   '/v1/admin/projects/:pid/ux-site-check',
   '/v1/admin/projects/:pid/ux-site-check/:runId/advance',
+  '/v1/admin/projects/:pid/ux-site-check/:runId/cancel',
   // Screens' "Set up automatic captures" (ux-capture-setup.ts).
   '/v1/admin/projects/:pid/ux-captures/automation',
   '/v1/admin/projects/:pid/ux-captures/automation/pr',

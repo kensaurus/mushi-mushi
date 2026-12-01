@@ -39,6 +39,7 @@ import {
   type TimelineReportRow,
   type TimelineRunRow,
 } from '../../_shared/ux-timeline.ts'
+import { runBuild } from '../../_shared/ux-scorecard-stats.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const tlog = log.child('ux-timeline')
@@ -88,7 +89,7 @@ async function readTimeline(db: Db, projectId: string) {
     db.from('releases').select('id, version, title, status, published_at, created_at, fixed_report_ids').eq('project_id', projectId).order('created_at', { ascending: false }).limit(60),
     db
       .from('ux_runs')
-      .select('id, local_run_id, kind, status, started_at, cost_usd, cost')
+      .select('id, local_run_id, kind, status, started_at, cost_usd, cost, app_version, build_number, ota_id, commit_sha')
       .eq('project_id', projectId)
       .in('kind', ['loop', 'scorecard'])
       .order('started_at', { ascending: false })
@@ -103,7 +104,7 @@ async function readTimeline(db: Db, projectId: string) {
   if (rel.error) return { error: rel.error }
   if (runsRes.error) return { error: runsRes.error }
   if (base.error) return { error: base.error }
-  const runs = (runsRes.data ?? []) as Array<Omit<TimelineRunRow, 'mean_score' | 'improved'>>
+  const runs = (runsRes.data ?? []) as Array<Omit<TimelineRunRow, 'mean_score' | 'improved'> & Parameters<typeof runBuild>[0]>
   const scorecardIds = runs.filter((r) => r.kind === 'scorecard').slice(0, SCORECARD_RUNS_READ).map((r) => r.id)
   const loopIds = runs.filter((r) => r.kind === 'loop').map((r) => r.id)
   const releases = (rel.data ?? []) as TimelineReleaseRow[]
@@ -121,11 +122,13 @@ async function readTimeline(db: Db, projectId: string) {
   if (kept.error) return { error: kept.error }
   if (fixed.error) return { error: fixed.error }
   const startedById = new Map(runs.map((r) => [r.id, r.started_at]))
+  // The build each run shows: a page's move counts for users only across two builds.
+  const buildById = new Map(runs.map((r) => [r.id, runBuild(r)]))
   const scoresByRun = new Map<string, number[]>()
   const pageScores: PageScoreRow[] = []
   for (const p of (pages.data ?? []) as Array<{ run_id: string; surface_key: string; kind: string; path: string; label: string; score: number }>) {
     ;(scoresByRun.get(p.run_id) ?? scoresByRun.set(p.run_id, []).get(p.run_id)!).push(p.score)
-    pageScores.push({ run_id: p.run_id, started_at: startedById.get(p.run_id) ?? '', surface_key: timelineSurfaceKey(p), label: p.label, score: p.score })
+    pageScores.push({ run_id: p.run_id, started_at: startedById.get(p.run_id) ?? '', surface_key: timelineSurfaceKey(p), label: p.label, score: p.score, build: buildById.get(p.run_id) ?? null })
   }
   const improvedByRun = new Map<string, Set<string>>()
   for (const k of (kept.data ?? []) as Array<{ run_id: string; surface_id: string }>) {

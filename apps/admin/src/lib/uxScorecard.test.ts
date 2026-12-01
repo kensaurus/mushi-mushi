@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { comparisonLine, crossCuttingCauses, deltaLabel, problemsLabel, reportForCause, runTypical, scoreTone, screenProblems, type UxScorecardCause } from './uxScorecard'
+import {
+  causeIsSerious,
+  causeScreenList,
+  cancelSiteCheckPath,
+  COMPARE_MIN_CHANGE,
+  compareSummary,
+  compareTwoChecks,
+  comparisonLine,
+  crossCuttingCauses,
+  deltaLabel,
+  isNotLoaded,
+  manyScreenCauses,
+  moveLabel,
+  pagesKnownLine,
+  problemsLabel,
+  reportForCause,
+  runAddress,
+  runInProgress,
+  runningCheckLine,
+  runTypical,
+  sameAppVersion,
+  scoreTone,
+  screenDimensions,
+  screenProblems,
+  screensDate,
+  siteCheckVersionLabel,
+  versionFromReports,
+  type UxScorecardCause,
+  type UxScorecardRow,
+  type UxScorecardRun,
+} from './uxScorecard'
 
 const cause = (patternKey: string, kind: UxScorecardCause['kind']): UxScorecardCause => ({
   patternKey,
@@ -57,5 +87,151 @@ describe('uxScorecard', () => {
   it('says a comparison in one line, with no mean delta', () => {
     expect(comparisonLine({ better: [{ key: '/a', from: 4, to: 7 }], worse: [], same: 9 })).toBe('1 better, the rest the same')
     expect(comparisonLine({ better: [], worse: [], same: 9 })).toBe('all about the same')
+  })
+})
+
+// ── Batch 4 adapter: the server's new fields are read through lib/uxScorecard.ts only ──
+
+const run = (over: Partial<UxScorecardRun>): UxScorecardRun => ({
+  local_run_id: 'r',
+  status: 'done',
+  model: null,
+  start_url: null,
+  detail: null,
+  counts: null,
+  started_at: '2026-12-01T09:53:00Z',
+  finished_at: null,
+  error: null,
+  ...over,
+})
+
+const row = (key: string, overall: number, over: Partial<UxScorecardRow> = {}): UxScorecardRow => ({
+  key,
+  label: key.replace('/', '') || 'Home',
+  overall,
+  scores: { clarity: 4, hierarchy: 5, consistency: 6, states: 7, truthfulness: 8, copy: 3, accessibility: 9, performance: 2 },
+  issues: [],
+  history: [],
+  delta: null,
+  ...over,
+})
+
+const siteCheck = (over: Partial<NonNullable<UxScorecardRun['siteCheck']>> = {}): NonNullable<UxScorecardRun['siteCheck']> => ({
+  address: 'https://example.com/shop/',
+  checked: 25,
+  known: 44,
+  notLoaded: 0,
+  version: { appVersion: '1.2.0', buildNumber: null, from: 'reports' },
+  versionLabel: '1.2.0 (from reports)',
+  ...over,
+})
+
+describe('a running check (live walk 2026-12-01: it replaced the finished one on Overview)', () => {
+  it('says how far it got: pictures while it takes them, then pages reviewed', () => {
+    const now = { runId: 'new', startedAt: '2026-12-01T09:53:00Z', total: 25, captured: 6, scored: 0, step: 'capture' }
+    expect(runningCheckLine(now)).toBe('Checking now: 6 of 25')
+    expect(runningCheckLine({ ...now, captured: 25, scored: 9, step: 'score' })).toBe('Checking now: 9 of 25')
+    expect(runningCheckLine({ ...now, total: 0 })).toBe('Checking now')
+    expect(runInProgress(run({ status: 'running' }))).toBe(true)
+    expect(runInProgress(run({}))).toBe(false)
+    expect(cancelSiteCheckPath('p1', 'run 1')).toBe('/v1/admin/projects/p1/ux-site-check/run%201/cancel')
+  })
+})
+
+describe('the check line (W15)', () => {
+  it('shows the full address, the pages it took of those known, and a version read from reports', () => {
+    expect(runAddress(run({ siteCheck: siteCheck(), start_url: 'https://example.com/' }))).toBe('example.com/shop')
+    expect(runAddress(run({ start_url: 'https://example.com/shop/?x=1' }))).toBe('example.com/shop')
+    expect(runAddress(run({}))).toBeNull()
+    expect(pagesKnownLine(run({ siteCheck: siteCheck() }))).toBe('25 of 44 pages')
+    expect(pagesKnownLine(run({ siteCheck: siteCheck({ known: null }) }))).toBeNull()
+    expect(pagesKnownLine(run({}))).toBeNull()
+    expect(versionFromReports(run({ siteCheck: siteCheck() }))).toBe(true)
+    expect(versionFromReports(run({ siteCheck: siteCheck({ version: { appVersion: '1.2.0', buildNumber: null, from: 'site' } }) }))).toBe(false)
+    expect(siteCheckVersionLabel(run({ siteCheck: siteCheck() }))).toBe('1.2.0 (from reports)')
+  })
+
+  it('writes dates one way across Screens', () => {
+    expect(screensDate('2026-12-01T09:53:00Z', { timeZone: 'UTC' })).toBe('1 Dec')
+    expect(screensDate('2026-12-01T09:53:00Z', { time: true, timeZone: 'UTC' })).toBe('1 Dec 09:53')
+    expect(screensDate(null)).toBe('')
+    expect(screensDate('nope')).toBe('')
+  })
+})
+
+describe('comparing checks (W4, B5)', () => {
+  const c = { better: [{ key: '/a', from: 3, to: 7 }], worse: [{ key: '/b', from: 7, to: 4 }], same: 2 }
+
+  it("follows the server's verdict: noise never says better or worse", () => {
+    expect(compareSummary({ ...c, verdict: 'noise', summary: 'Same version: differences come from the review, not your app.' })).toEqual({
+      noise: true,
+      text: 'Same version: differences come from the review, not your app',
+    })
+    expect(compareSummary({ ...c, verdict: 'changes', summary: '1.1.0 → 1.2.0: 1 better, 1 worse, 2 within ±2.' })).toEqual({ noise: false, text: '1.1.0 → 1.2.0: 1 better, 1 worse, 2 within ±2' })
+    expect(compareSummary(c)).toEqual({ noise: false, text: '1 better, 1 worse, the rest the same' })
+  })
+
+  it('calls two checks the same version only when both recorded one', () => {
+    expect(sameAppVersion(run({ app_version: '1.2.0', build_number: '12' }), run({ app_version: '1.2.0', build_number: '12' }))).toBe(true)
+    expect(sameAppVersion(run({ app_version: '1.2.0' }), run({ app_version: '1.3.0' }))).toBe(false)
+    expect(sameAppVersion(run({}), run({}))).toBe(false)
+  })
+
+  it('puts two checks side by side, a move inside the margin is no change, duplicates left out', () => {
+    const first = [row('/a', 4), row('/b', 7), row('/c', 6), row('/d', 5), row('/e', 5, { sameAs: '/d' })]
+    const second = [row('/a', 7, { margin: 2 }), row('/b', 6), row('/c', 3), row('/f', 8)]
+    const pairs = compareTwoChecks(first, second)
+    expect(pairs.map((p) => [p.key, p.move])).toEqual([
+      ['/c', 'worse'],
+      ['/a', 'better'],
+      ['/b', 'no change'],
+      ['/f', 'new'],
+      ['/d', 'gone'],
+    ])
+    expect(pairs.map(moveLabel)).toEqual(['−3', '+3', 'no change', 'new screen', 'not in the second check'])
+    expect(COMPARE_MIN_CHANGE).toBe(2)
+  })
+})
+
+describe('causes and screens (B4, B9)', () => {
+  const rows = [row('/a', 5), row('/b', 5), row('/b2', 5, { sameAs: '/b' }), row('/c', 5)]
+  const withPages = (keys: string[], over: Partial<UxScorecardCause> = {}): UxScorecardCause => ({
+    ...cause(`ux:copy:${keys.join('')}`, 'shared'),
+    pages: keys.map((key) => ({ key, label: key, issueTitle: 't', evidence: 'e' })),
+    ...over,
+  })
+
+  it("lists every screen a cause was seen on: the server's screenList, else each page once with duplicates folded in", () => {
+    const list = [
+      { key: '/a', label: 'Home' },
+      { key: '/c', label: 'Cart' },
+      { key: '/d', label: 'Done' },
+    ]
+    expect(causeScreenList(withPages(['/a'], { screens: 3, screenList: list }), rows)).toEqual(list)
+    expect(causeScreenList(withPages(['/a', '/b', '/b2', '/a']), rows)).toEqual([
+      { key: '/a', label: 'a' },
+      { key: '/b', label: 'b' },
+    ])
+  })
+
+  it('counts "on many screens" exactly as the list shows it, and serious as the server says', () => {
+    const causes = [withPages(['/b', '/b2']), withPages(['/a', '/c']), { ...withPages(['/a', '/b']), kind: 'contradiction' as const }]
+    expect(manyScreenCauses(causes, rows).map((c) => c.patternKey)).toEqual(['ux:copy:/a/c'])
+    expect(causeIsSerious({ serious: true, severity: 'low', evidenceSeen: false })).toBe(true)
+    expect(causeIsSerious({ serious: false, severity: 'high', evidenceSeen: true })).toBe(false)
+    expect(causeIsSerious({ severity: 'high', evidenceSeen: true })).toBe(true)
+  })
+
+  it("shows a screen's score per part with the reviewer's reason, and a part not measured says so", () => {
+    const dims = screenDimensions(row('/a', 4, { notCounted: ['performance'], why: { copy: 'Two names for one button.' } }))
+    expect(dims.find((d) => d.dimension === 'copy')).toEqual({ dimension: 'copy', label: 'Copy', score: 3, why: 'Two names for one button.' })
+    expect(dims.find((d) => d.dimension === 'performance')?.score).toBeNull()
+    expect(dims).toHaveLength(8)
+  })
+
+  it('reads "did not finish loading" from the unscored page', () => {
+    expect(isNotLoaded({ notLoaded: true })).toBe(true)
+    expect(isNotLoaded({})).toBe(false)
+    expect(isNotLoaded(undefined)).toBe(false)
   })
 })
