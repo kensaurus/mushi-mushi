@@ -430,11 +430,11 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Overview view on Apps in the Mushi Mushi console shows seven-day activity and open bugs for every connected app in a team at a glance.",
   },
   {
-    title: "Pipeline",
+    title: "Fix progress",
     url: docUrl("/admin/pipeline"),
     route: "/admin/pipeline",
     markdown: "admin/pipeline.md",
-    keywords: ["admin", "pipeline"],
+    keywords: ["admin", "pipeline", "fix", "progress"],
     headings: ["Stages", "Who opens fixes", "Stuck groups", "Release trains", "Intake and deploys", "Workers", "When a worker stops doing useful work", "Send to my local worker"],
     excerpt: "The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.",
   },

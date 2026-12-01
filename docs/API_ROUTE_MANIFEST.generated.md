@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-01 · **881** routes.
+> Generated: 2026-12-01 · **882** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 249 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 435 |
+| `jwtAuth` | 436 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
 | `unknown` | 65 |
@@ -33,6 +33,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/activity` | `jwtAuth` | `packages/server/supabase/functions/api/routes/dashboard.ts` |
 | GET | `/v1/admin/anti-gaming/devices` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/anti-gaming/devices/:id/flag` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
+| POST | `/v1/admin/anti-gaming/devices/:id/trust` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/anti-gaming/devices/:id/unflag` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/anti-gaming/events` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/anti-gaming/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
