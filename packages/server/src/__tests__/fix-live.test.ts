@@ -181,16 +181,28 @@ describe('deploy workflow runs (glot.it: GitHub Actions to S3 and CloudFront)', 
     expect(isAppDeployWorkflow('CI')).toBe(false)
   })
 
-  it('a run counts when every job that ran passed, on main from a push', () => {
+  it('a run counts when its deploy job passed and nothing failed, on main from a push', () => {
     const runs = deployRunsFromJobs([
-      job({ run_id: 1 }),
-      job({ run_id: 1, conclusion: 'skipped' }),
+      job({ run_id: 1, job_name: 'Build & Deploy' }),
+      job({ run_id: 1, job_name: 'Notify', conclusion: 'skipped' }),
       job({ run_id: 2, conclusion: 'failure' }),
       job({ run_id: 3, head_branch: 'feature/x' }),
       job({ run_id: 4, event: 'pull_request' }),
       job({ run_id: 5, status: 'in_progress', conclusion: null }),
     ])
     expect(runs.map((r) => r.run_id)).toEqual(['1'])
+  })
+
+  it('a run whose deploy job was skipped is no deploy, and the deploy is when that job finished', () => {
+    const build = (over: Partial<CiJobRow>) => job({ run_id: 9, job_name: 'Build', completed_at: '2026-12-01T03:30:00Z', ...over })
+    const ship = (over: Partial<CiJobRow>) => job({ run_id: 9, job_name: 'Deploy to S3', completed_at: '2026-12-01T03:40:00Z', ...over })
+    expect(deployRunsFromJobs([build({}), ship({ conclusion: 'skipped' })])).toEqual([])
+    // No shipping-named job stored yet: the deploy job may still be on its way, so wait 20 minutes.
+    expect(deployRunsFromJobs([build({})], new Date('2026-12-01T03:35:00Z'))).toEqual([])
+    expect(deployRunsFromJobs([build({})], new Date('2026-12-01T04:00:00Z'))).toHaveLength(1)
+    expect(deployRunsFromJobs([build({ completed_at: '2026-12-01T03:45:00Z' }), ship({})])[0]?.completed_at).toBe('2026-12-01T03:40:00Z')
+    // glot.it's one job, "Build & Deploy".
+    expect(deployRunsFromJobs([job({ job_name: 'Build & Deploy' })])).toHaveLength(1)
   })
 
   it('mirrors each new deployed commit once, with no version (Home compares versions, never a sha)', () => {
@@ -209,5 +221,15 @@ describe('deploy workflow runs (glot.it: GitHub Actions to S3 and CloudFront)', 
       { observed_at: '2026-12-01T00:03:00Z', observed_commit: 'abc1236', source: 'sdk_heartbeat', environment: null, ok: true },
     ])
     expect(ev.map((e) => e.commit)).toEqual(['abc1234'])
+  })
+})
+
+describe('fix-verifier wiring', () => {
+  it('checks the least recently checked merged fixes first, so none starves below the newest batch', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-verifier/index.ts'), 'utf8')
+    expect(src).toContain(".order('live_checked_at', { ascending: true, nullsFirst: true })")
+    expect(src).toContain('const live = body.fixAttemptId ? null : await runFixLive(db)')
   })
 })

@@ -1028,7 +1028,7 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
     readDeployJobs: async (since) => {
       const { data, error } = await db
         .from('ci_jobs')
-        .select('project_id, run_id, run_attempt, workflow_name, event, head_branch, head_sha, status, conclusion, completed_at')
+        .select('project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at')
         .ilike('workflow_name', '%deploy%')
         .gte('completed_at', since)
         .limit(2000)
@@ -1058,6 +1058,9 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
         .is('live_at', null)
         .gte('merged_at', since)
         .or(`live_checked_at.is.null,live_checked_at.lt.${recheckBefore}`)
+        // Least recently checked first, so every merged fix of the 30 days gets its turn:
+        // newest-first starved everything below the first two batches.
+        .order('live_checked_at', { ascending: true, nullsFirst: true })
         .order('merged_at', { ascending: false })
         .limit(limit)
       if (error) throw new Error(error.message)

@@ -209,6 +209,15 @@ describe('timeline routes', () => {
     expect(points[0]).toMatchObject({ runs: ['20261120-091500-zz11'], cost_usd: 0.3 })
   })
 
+  // Re-check 2026-12-01 night (#17): glot.it's May releases each listed one deleted demo report.
+  it('a release whose listed reports no longer exist is an old placeholder, and the rail shows the runs', async () => {
+    db.table('releases').push({ id: 'rel-demo', project_id: P, version: '1.0.1', title: null, status: 'published', published_at: '2026-05-19T08:28:39Z', created_at: '2026-05-19T04:06:36Z', fixed_report_ids: ['00000000-0000-4000-8000-00000000dead'] })
+    const res = await app.call('GET', '/v1/admin/projects/:pid/timeline', { pid: P }, undefined, { compact: '1' })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ rail: 'runs' })
+    db.table('releases').length = 0
+  })
+
   it('refuses a viewer’s pin and a malformed version', async () => {
     state.role = 'viewer'
     expect((await app.call('POST', '/v1/admin/projects/:pid/timeline/baselines', { pid: P }, { version: '1.0.0' })).status).toBe(403)

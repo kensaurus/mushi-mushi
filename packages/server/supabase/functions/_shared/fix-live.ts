@@ -79,6 +79,10 @@ const DEPLOY_NAME = /deploy/i
 const NOT_APP_DEPLOY = /\b(docs?|documentation|preview|staging|storybook|edge[- ]functions?|functions?)\b/i
 const DEFAULT_BRANCHES: ReadonlySet<string> = new Set(['main', 'master'])
 const DEPLOY_EVENTS: ReadonlySet<string> = new Set(['push', 'workflow_run', 'workflow_dispatch', 'schedule', 'release'])
+/** A job that ships: its success is the deploy, whatever else the run did. */
+const DEPLOY_JOB = /deploy|publish|release|upload|sync|ship/i
+/** How long a run with no shipping-named job waits before it counts (ci_jobs is collected every 10 minutes). */
+const UNNAMED_RUN_SETTLE_MS = 20 * MINUTE
 
 /** One ci_jobs row, as the sweep reads it. @internal Exported for unit tests. */
 export interface CiJobRow {
@@ -86,6 +90,8 @@ export interface CiJobRow {
   run_id: number | string
   run_attempt?: number | null
   workflow_name: string | null
+  /** The job's own name ("Build & Deploy"): a run counts on its deploy job, not a build that ran beside it. */
+  job_name?: string | null
   event: string | null
   head_branch: string | null
   head_sha: string | null
@@ -110,11 +116,15 @@ export function isAppDeployWorkflow(name: string | null | undefined): boolean {
 
 /**
  * Successful app deploy runs from their jobs: a run on main or master from a
- * push (or a dispatch, a schedule, a workflow_run), where every job that ran
- * passed and at least one did. A rerun is its own attempt.
+ * push (or a dispatch, a schedule, a workflow_run) with no failed job. When a
+ * job is named for shipping ("Build & Deploy", "Publish"), one of those must
+ * have succeeded and the deploy is when it finished: a run whose deploy job
+ * was skipped, or not stored yet, is no deploy. Otherwise every job must have
+ * run and passed, and the run counts 20 minutes after its last job finished
+ * (a later job may not be collected yet). A rerun is its own attempt.
  * @internal Exported for unit tests.
  */
-export function deployRunsFromJobs(jobs: readonly CiJobRow[]): DeployRun[] {
+export function deployRunsFromJobs(jobs: readonly CiJobRow[], now: Date = new Date()): DeployRun[] {
   const runs = new Map<string, CiJobRow[]>()
   for (const j of jobs) {
     if (!isAppDeployWorkflow(j.workflow_name)) continue
@@ -128,11 +138,16 @@ export function deployRunsFromJobs(jobs: readonly CiJobRow[]): DeployRun[] {
   const out: DeployRun[] = []
   for (const list of runs.values()) {
     if (list.some((j) => j.status !== 'completed')) continue
-    const ran = list.filter((j) => j.conclusion !== 'skipped')
-    if (ran.length === 0 || ran.some((j) => j.conclusion !== 'success')) continue
+    if (list.some((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped')) continue
+    const shipJobs = list.filter((j) => DEPLOY_JOB.test(j.job_name ?? ''))
+    const proof = shipJobs.length > 0 ? shipJobs.filter((j) => j.conclusion === 'success') : list.every((j) => j.conclusion === 'success') ? list : []
+    if (proof.length === 0) continue
     const sha = list.find((j) => j.head_sha)?.head_sha
-    const done = list.map((j) => j.completed_at).filter((t): t is string => !!t).sort().pop()
+    const done = proof.map((j) => j.completed_at).filter((t): t is string => !!t).sort().pop()
     if (!sha || !done) continue
+    // No job named for shipping: a later job (the deploy) may not be stored yet. The collector
+    // stores finished jobs every 10 minutes, so wait until it has had its chance.
+    if (shipJobs.length === 0 && now.getTime() - Date.parse(done) < UNNAMED_RUN_SETTLE_MS) continue
     out.push({ project_id: list[0].project_id, run_id: String(list[0].run_id), workflow_name: list[0].workflow_name ?? 'Deploy', head_sha: sha, completed_at: done })
   }
   return out.sort((a, b) => a.completed_at.localeCompare(b.completed_at))
@@ -268,7 +283,7 @@ export async function sweepFixLive(deps: FixLiveDeps): Promise<FixLiveSummary> {
 
   // 1. Deploy workflow runs of the last two days (ci_jobs is collected every 10 minutes).
   const runSince = new Date(deps.now.getTime() - 2 * DAY).toISOString()
-  const runs = deployRunsFromJobs(await deps.readDeployJobs(runSince))
+  const runs = deployRunsFromJobs(await deps.readDeployJobs(runSince), deps.now)
   if (runs.length > 0) {
     const projects = [...new Set(runs.map((r) => r.project_id))]
     const fresh = newDeployObservations(runs, await deps.readMirroredCommits(projects, new Date(deps.now.getTime() - 3 * DAY).toISOString()))
