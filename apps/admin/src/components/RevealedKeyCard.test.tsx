@@ -32,7 +32,7 @@ describe('RevealedKeyCard paste targets', () => {
     container.remove()
   })
 
-  function mount(scopes: string[]) {
+  function mount(scopes: string[], extra: { repoConnected?: boolean } = {}) {
     act(() => {
       root.render(
         createElement(
@@ -44,6 +44,7 @@ describe('RevealedKeyCard paste targets', () => {
             projectSlug: 'acme',
             apiKey: 'mushi_secret',
             scopes,
+            ...extra,
             onDismiss: () => {},
           }),
         ),
@@ -68,6 +69,27 @@ describe('RevealedKeyCard paste targets', () => {
     mount(['mcp:read', 'mcp:write'])
     expect(tabIds()).toEqual(expect.arrayContaining(['env', 'cursor', 'raw']))
     expect(tabIds()).not.toContain('sdk')
+  })
+
+  function payloadOf(mode: string): string {
+    act(() => {
+      ;(container.querySelector(`[data-testid="revealed-key-mode-${mode}"]`) as HTMLButtonElement).click()
+    })
+    return container.querySelector(`[data-testid="revealed-key-payload-${mode}"]`)!.textContent ?? ''
+  }
+
+  it('MCP snippets pin the app id when no repo is connected', () => {
+    mount(['mcp:read'])
+    expect(payloadOf('cursor')).toContain('"MUSHI_PROJECT_ID": "p1"')
+    expect(payloadOf('env')).toMatch(/^MUSHI_PROJECT_ID=p1$/m)
+  })
+
+  it('with a connected repo the MCP snippets leave the id out, the .env keeps it as an optional line', () => {
+    mount(['mcp:read'], { repoConnected: true })
+    expect(payloadOf('cursor')).not.toContain('MUSHI_PROJECT_ID')
+    const env = payloadOf('env')
+    expect(env).not.toMatch(/^MUSHI_PROJECT_ID=/m)
+    expect(env).toContain('# MUSHI_PROJECT_ID=p1')
   })
 
   it('helpers', () => {

@@ -4,6 +4,8 @@
  * the server clip the same way.
  */
 
+import { trackerIdLast } from './format'
+
 /** Server-side cap fast-filter applied to `reports.summary` before 2026-10-02 (a hard `.slice(0, 200)`). */
 const LEGACY_SUMMARY_CAP = 200
 
@@ -31,6 +33,16 @@ export interface ReportHeading {
  * so it is re-clipped on a word and the description supplies the full text.
  */
 export function reportHeading(report: {
+  title?: string | null
+  summary?: string | null
+  description?: string | null
+}): ReportHeading {
+  // The plain sentence first: a leading tracker id ("BL-014: …") goes to the end (live walk 2026-12-01).
+  const h = headingOf(report)
+  return { ...h, text: trackerIdLast(h.text), full: trackerIdLast(h.full) }
+}
+
+function headingOf(report: {
   title?: string | null
   summary?: string | null
   description?: string | null

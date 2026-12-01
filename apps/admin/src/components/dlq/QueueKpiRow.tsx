@@ -47,7 +47,7 @@ export function QueueKpiRow({ stats, throughput = [] }: Props) {
     return (
       <p className="mb-3 flex flex-wrap items-center gap-x-1.5 text-sm text-fg" data-testid="queue-quiet-line">
         <StatusGlyph tone="ok" />
-        <span className="tabular-nums whitespace-nowrap">0 pending · 0 failed · 0 dead letter</span>
+        <span className="tabular-nums whitespace-nowrap">0 pending · 0 failed · 0 gave up</span>
         <span className="tabular-nums whitespace-nowrap text-fg-muted">· {stats.completed.toLocaleString()} completed</span>
       </p>
     )
@@ -78,7 +78,7 @@ export function QueueKpiRow({ stats, throughput = [] }: Props) {
         series={completedSeries}
         delta={pctDelta(completedSeries)}
         seriesAriaLabel="Daily completed jobs, last window"
-        meaning="Jobs that finished successfully. The cumulative count tells you intake throughput; pair with the trend above for momentum."
+        meaning="Jobs that finished successfully. The running total shows how many incoming reports went through; pair with the trend above for momentum."
       />
       <KpiTile
         label="Failed"
@@ -91,7 +91,7 @@ export function QueueKpiRow({ stats, throughput = [] }: Props) {
         meaning="Jobs that errored but will be retried automatically. If the count keeps climbing, root-cause is upstream (model 5xx, rate limit, schema bug)."
       />
       <KpiTile
-        label="Dead letter"
+        label="Gave up"
         value={dlqCount}
         accent={dlqCount > 0 ? 'danger' : 'muted'}
         sublabel="exhausted retries"

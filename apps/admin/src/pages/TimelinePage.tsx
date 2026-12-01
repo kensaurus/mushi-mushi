@@ -33,6 +33,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { apiFetchMutate } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { FIXED_NAMES } from '../lib/numberNames'
 import { scoreTone } from '../lib/uxScorecard'
 import { formatCost, judgeLine, reuseShare, scoreDelta, seriesOf, suggestVersion, type TimelineData, type TimelinePoint } from '../lib/timeline'
 
@@ -122,9 +123,9 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
           <section aria-labelledby="tl-rail" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="tl-rail" className="text-sm font-semibold text-fg">
-                {d.rail === 'releases' ? 'Releases' : 'UX runs'}
+                {d.rail === 'releases' ? 'Releases' : 'Checks'}
               </h2>
-              {d.rail === 'runs' && <p className="text-2xs text-fg-muted">No releases yet, so each UX run is a stop. Publish a release to group them.</p>}
+              {d.rail === 'runs' && <p className="text-2xs text-fg-muted">No releases yet, so each check is a stop. Publish a release to group them.</p>}
             </div>
             <TimelineRail points={points} selected={selected} onSelect={setPicked} />
             {point && <PointDetail projectId={projectId} point={point} points={points} onPinned={q.reload} canEdit={canEdit} isOperator={isOperator} onShowScreens={showScreens} />}
@@ -207,12 +208,23 @@ function MonthCards({ data }: { data: TimelineData }) {
   const share = reuseShare(m.judged, m.cached)
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <StatCard label="Bugs fixed, 30 days" value={m.reports_closed} detail={`${m.releases} release${m.releases === 1 ? '' : 's'}`} />
-      <StatCard label="Screens improved" value={m.screens_improved} detail={`${m.runs} run${m.runs === 1 ? '' : 's'} this month`} />
+      {/* Each tile names its window and unit (live walk 2026-12-01: "1 run this month" beside a list of 13, "Bugs fixed 214" beside Fixes' 7). */}
       <StatCard
-        label="Scorecard average"
+        label={FIXED_NAMES.marked30d}
+        value={m.reports_closed}
+        detail={`${m.releases} release${m.releases === 1 ? '' : 's'} in 30 days`}
+        hint="Bugs marked fixed in the last 30 days, however they were fixed. Fixes counts only bugs a Mushi fix closed."
+      />
+      <StatCard
+        label="Screens improved, 30 days"
+        value={m.screens_improved}
+        detail={`${m.runs} check${m.runs === 1 ? '' : 's'} in 30 days${data.points.length > 0 ? ` · ${data.points.length} on the rail, all time` : ''}`}
+      />
+      <StatCard
+        label="Typical score"
         value={scoreTrend.length ? `${scoreTrend[scoreTrend.length - 1]}/10` : '–'}
-        detail={scoreTrend.length > 1 ? `from ${scoreTrend[0]}/10` : 'one run so far'}
+        detail={scoreTrend.length > 1 ? `from ${scoreTrend[0]}/10` : scoreTrend.length === 1 ? 'only one check has a score so far' : 'no check has a score yet'}
+        hint="The middle score of the screens in the newest check, out of 10, worked out the way Screens does it."
         trend={scoreTrend.length > 1 ? scoreTrend : undefined}
       />
       <StatCard
@@ -229,7 +241,10 @@ function MonthCards({ data }: { data: TimelineData }) {
 /** "What changed for users this month": the bugs fixed and the screens whose score moved most. */
 function MonthChanges({ data }: { data: TimelineData }) {
   const m = data.month
-  if (!m.top_reports.length && !m.movers.length) return null
+  // The server lists only moves of 2 points or more across a version change (a same-version
+  // move is the review's margin, live walk 2026-12-01).
+  const movers = m.movers
+  if (!m.top_reports.length && !movers.length) return null
   return (
     <section aria-labelledby="tl-month" className="flex flex-col gap-2">
       <h2 id="tl-month" className="text-sm font-semibold text-fg">
@@ -251,13 +266,21 @@ function MonthChanges({ data }: { data: TimelineData }) {
             {m.reports_closed > m.top_reports.length && <p className="text-2xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
           </Card>
         )}
-        {m.movers.length > 0 && (
+        {movers.length > 0 && (
           <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Screens that moved</h3>
+            <h3 className="text-xs font-semibold text-fg">Screens that moved after a new version</h3>
             <ul className="flex flex-col gap-1">
-              {m.movers.map((mv) => (
+              {movers.map((mv) => (
                 <li key={mv.key} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate text-fg">{mv.label}</span>
+                  <span className="min-w-0 truncate text-fg">
+                    {mv.label}
+                    {mv.from_version && mv.to_version ? (
+                      <span className="text-2xs text-fg-muted">
+                        {' '}
+                        · {mv.from_version} → {mv.to_version}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="flex shrink-0 items-center gap-1">
                     <Badge tone={scoreTone(mv.from)}>{mv.from}</Badge>
                     <span aria-hidden className="text-fg-muted">→</span>
@@ -339,7 +362,7 @@ function PointDetail({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">Bugs fixed</span>
+          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">{isRelease ? 'Bugs fixed in this release' : 'Bugs fixed since the last check'}</span>
           {point.reports.length ? (
             <ul className="flex flex-col gap-0.5">
               {point.reports.map((r) => (
@@ -356,7 +379,7 @@ function PointDetail({
           )}
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">Runs</span>
+          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">Checks</span>
           <RunLinks runs={point.runs} isOperator={isOperator} onShowScreens={onShowScreens} />
         </div>
         <div className="flex flex-col gap-1">

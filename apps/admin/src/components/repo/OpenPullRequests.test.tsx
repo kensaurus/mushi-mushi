@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn() 
 vi.mock('../../lib/usePageData', () => ({ usePageData: mocks.usePageData }))
 vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate }))
 
-import { OpenPullRequests, countMergeable, openPrMergeBlocker, prCiChip } from './OpenPullRequests'
-import { repoSentence } from './RepoSnapshotStrip'
+import { OpenPullRequests, countCiFailing, countMergeable, openPrMergeBlocker, prCiChip } from './OpenPullRequests'
+import { failingTile, repoSentence } from './RepoSnapshotStrip'
 import type { RepoStats } from './RepoStatsTypes'
 
 const check = (name: string, conclusion: string | null) => ({
@@ -80,6 +80,32 @@ describe('PR list: every PR and its CI', () => {
     expect(prCiChip({ ...pr(1, []).checks, required: [], items: [optional(check('lint', 'failure'))] }).label).toBe('CI failing')
     expect(prCiChip(pr(1, [check('gate', null)]).checks).label).toBe('CI running')
     expect(prCiChip(pr(1, [check('gate', 'success'), check('e2e', 'skipped')]).checks).label).toBe('CI passing')
+  })
+
+  // Live walk 2026-12-01: six "CI failing" chips under a "CI failing 0" tile, one under "Ready to merge".
+  it('prCiChip follows the required checks when there are any; a red optional check gets its own quiet chip', () => {
+    const optional = (c: ReturnType<typeof check>) => ({ ...c, required: false })
+    const mixed = { ...pr(1, [check('gate', 'success')]).checks, items: [check('gate', 'success'), optional(check('lighthouse', 'failure'))] }
+    expect(prCiChip(mixed)).toEqual({ label: 'CI passing', tone: 'ok', optionalFailing: true })
+    expect(prCiChip(pr(1, [check('gate', 'failure')]).checks)).toMatchObject({ label: 'CI failing', optionalFailing: false })
+    expect(countCiFailing([{ checks: mixed }, pr(2, [check('gate', 'failure')]), pr(3, [check('gate', null)])])).toBe(1)
+  })
+
+  it('shows "Optional check failing" beside a passing required check, and reports what the tile counts', () => {
+    const optional = (c: ReturnType<typeof check>) => ({ ...c, required: false })
+    const onCounts = vi.fn()
+    const p = { ...pr(14, [check('gate', 'success')]), checks: { ...pr(14, [check('gate', 'success')]).checks, items: [check('gate', 'success'), optional(check('lint', 'failure'))] } }
+    mocks.usePageData.mockReturnValue({ data: { pullRequests: [p, pr(15, [check('gate', 'failure')])], repos: ['o/web'] }, loading: false, error: null, reload: vi.fn() })
+    act(() => root.render(createElement(OpenPullRequests, { projectId: P, onCounts })))
+    expect(host.textContent).toContain('Optional check failing')
+    expect(onCounts).toHaveBeenLastCalledWith({ open: 2, mergeable: 1, ciFailing: 1 })
+  })
+
+  it('the failing tile counts the listed PRs when known, else the fix PRs', () => {
+    expect(failingTile({ ciFailed: 0 }, 6)).toMatchObject({ label: 'PRs failing CI', value: 6 })
+    expect(failingTile({ ciFailed: 2 }, null)).toMatchObject({ label: 'Failing CI', value: 2, to: '/repo?tab=branches&status=ci_failed' })
+    // Counting the list below, it links nowhere else (the fix-attempt filter is another list).
+    expect(failingTile({ ciFailed: 0 }, 6).to).toBeUndefined()
   })
 
   it('asks for 30 per repo, shows each row’s CI, and reads more on "Show more"', () => {

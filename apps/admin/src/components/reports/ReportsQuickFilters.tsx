@@ -19,13 +19,13 @@
  *              cannot leave it alone at the start of the next line.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useActiveProjectSignal } from '../../lib/activeProject'
 import { useRealtimeReload } from '../../lib/realtime'
 import { FilterChip } from '../ui'
 import { FilterChipCell, FilterChipRail } from '../FilterChipRail'
-import { SEVERITY_CHIPS, STATUS_CHIPS, severityChipScope, statusChipCount, statusChipShown, type ReportStatusStats } from '../../lib/reportsListFilters'
+import { SEVERITY_CHIPS, STATUS_CHIPS, chipStats, severityChipScope, statusChipCount, statusChipShown, type ReportStatusStats } from '../../lib/reportsListFilters'
 
 type StatsResponse = ReportStatusStats
 
@@ -40,11 +40,16 @@ interface Props {
    * one): no sticky box of its own, and the chip groups flow inline.
    */
   inline?: boolean
+  /** Counts from the list itself (`facets=1`): they follow every filter. Absent or null: /v1/admin/stats. */
+  facets?: ReportStatusStats | null
+  /** A short line after the chips ("12 shown", "2 test reports hidden"). */
+  note?: ReactNode
 }
 
 
-export function ReportsQuickFilters({ status, severity, scope = 'project', onSetFilter, inline = false }: Props) {
-  const [stats, setStats] = useState<StatsResponse | null>(null)
+export function ReportsQuickFilters({ status, severity, scope = 'project', onSetFilter, inline = false, facets, note }: Props) {
+  const [fetched, setStats] = useState<StatsResponse | null>(null)
+  const stats = chipStats(facets, fetched)
   const activeProjectSignal = useActiveProjectSignal()
 
   const load = useCallback(async () => {
@@ -116,6 +121,7 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
           />
         ))}
       </div>
+      {note}
     </div>
   )
 }

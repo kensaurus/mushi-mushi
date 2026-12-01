@@ -76,7 +76,9 @@ describe('ReportsKpiStrip capped trend', () => {
   // open" read as the same word for a different count (2026-10-28).
   it("names what the tile counts without reusing the Open chip's word", async () => {
     await render()
-    expect(host.textContent).toContain('Critical · 14 d, not fixed')
+    // Live walk 2026-12-01 (U2): the scope is said once above the row, not crammed into each tile.
+    expect(host.querySelector('[data-testid="reports-kpi-scope"]')?.textContent).toContain('Last 14 days')
+    expect(host.textContent).not.toContain('14 d, not fixed')
     expect(host.textContent).not.toMatch(/· open/i)
   })
 

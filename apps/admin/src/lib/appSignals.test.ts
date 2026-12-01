@@ -117,7 +117,7 @@ describe('rankingSentence', () => {
     expect(out.first).toBeNull()
     expect(out.top).toEqual([])
     expect(out.tone).toBe('ok')
-    expect(out.sentence).toBe('No app needs you right now. 1 app has small chores, like an SDK update.')
+    expect(out.sentence).toBe('No app has work waiting right now. 1 app has small chores, like an SDK update.')
   })
 })
 

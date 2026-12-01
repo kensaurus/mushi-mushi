@@ -77,9 +77,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render(child?: ReturnType<typeof createElement>) {
+async function render(child?: ReturnType<typeof createElement>, statusInHeader = false) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(ReportFixActions, { fixId: 'f1' }, child)))
+    root.render(createElement(MemoryRouter, null, createElement(ReportFixActions, { fixId: 'f1', statusInHeader }, child)))
   })
   await act(async () => {
     for (let i = 0; i < 5; i++) await Promise.resolve()
@@ -94,6 +94,16 @@ describe('ReportFixActions', () => {
     const checks = q('report-fix-failing-checks')!
     expect(checks.textContent).toContain('Lint, typecheck, build, doctor')
     expect(checks.querySelectorAll('span[class]').length).toBeGreaterThanOrEqual(1)
+  })
+
+  // Live walk 2026-12-01 (W6): "Stuck: the review asked for changes" sat under the header's
+  // "Fix failed". With the status in the header, no second status line; the checks stay.
+  it('with the bug status in the header, drops its own Stuck/Now line and keeps the failing checks', async () => {
+    state.view = view()
+    await render(undefined, true)
+    expect(q('report-fix-status-line')).toBeNull()
+    expect(q('report-fix-actions')!.textContent).not.toContain('Stuck:')
+    expect(q('report-fix-failing-checks')!.textContent).toContain('Failing checks:')
   })
 
   it('disables Re-run CI with the server reason and keeps the actions that can work', async () => {

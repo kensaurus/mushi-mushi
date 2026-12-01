@@ -1,0 +1,147 @@
+/**
+ * FILE: packages/server/src/__tests__/release-ship.test.ts
+ * PURPOSE: Release-train detection (console batch 4, W1). Live walk
+ *          2026-12-01: fix PR #1214 was closed without merging on 21 Nov; the
+ *          release PR #1217 ("release(console): … (#1210, …, #1216)") merged
+ *          its change on 22 Nov. Mushi said "closed without merging", kept the
+ *          bug open and offered the branch for clean-up.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  addedLinesByFile,
+  addedLinesFromPatch,
+  contentOverlap,
+  findShippingRelease,
+  isSignificantLine,
+  looksLikeRelease,
+  prReference,
+  type MergedPrFacts,
+} from '../../supabase/functions/_shared/release-ship.ts'
+
+const FIX_SHA = 'f'.repeat(40)
+const patch = (lines: string[]) => ['@@ -1,3 +1,9 @@', ' unchanged()', ...lines.map((l) => `+${l}`), '-removed()'].join('\n')
+
+const FIX_LINES = [
+  "export function cleanupLabel(n: number): string {",
+  "  if (n === 0) return 'Nothing to clean'",
+  "  const s = n === 1 ? '' : 'es'",
+  "  return `Delete ${n} branch${s}`",
+  "  // plain words for the owner",
+  '}',
+  '',
+]
+
+const fixFiles = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(FIX_LINES) }])
+
+function release(over: Partial<MergedPrFacts> = {}): MergedPrFacts {
+  return {
+    number: 1217,
+    title: 'release(console): trust and focus batch (#1210, #1211, #1212, #1213, #1214, #1215, #1216) (#1217)',
+    body: 'One release for the batch.',
+    url: 'https://github.com/kensaurus/mushi-mushi/pull/1217',
+    mergedAt: '2026-11-22T10:00:00Z',
+    baseRef: 'master',
+    headRef: 'release/console-batch',
+    ...over,
+  }
+}
+
+const FIX = { number: 1214, headSha: FIX_SHA, createdAt: '2026-11-20T09:00:00Z' }
+
+describe('line normalising', () => {
+  it('drops blank, brace-only and diff header lines, collapses spaces', () => {
+    expect(isSignificantLine('   ')).toBe(false)
+    expect(isSignificantLine('  });')).toBe(false)
+    expect(isSignificantLine('return x')).toBe(true)
+    expect(addedLinesFromPatch('+++ b/file.ts\n+  const   a = 1\n+}\n-gone\n context')).toEqual(['const a = 1'])
+    expect(addedLinesFromPatch(null)).toEqual([])
+  })
+
+  it('compares lines file by file', () => {
+    const rel = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(FIX_LINES.slice(0, 3)) }, { filename: 'other.ts', patch: patch(FIX_LINES) }])
+    const ov = contentOverlap(fixFiles, rel)
+    expect(ov.total).toBe(5)
+    expect(ov.matched).toBe(3)
+  })
+})
+
+describe('prReference', () => {
+  it('reads the release title convention "(#a, #b, …)"', () => {
+    expect(prReference(release().title, null, 1214)).toBe('listed')
+    expect(prReference(release().title, null, 1219)).toBeNull()
+    // #121 is not #1214.
+    expect(prReference('release (#1214)', null, 121)).toBeNull()
+  })
+
+  it('reads "folds / includes / ships #N" and a bullet that starts with #N in the body', () => {
+    expect(prReference('Release', 'This folds #1214 and #1215 into one PR.', 1214)).toBe('listed')
+    expect(prReference('Release', '- #1214 fix(repo): clean-up copy', 1214)).toBe('listed')
+    expect(prReference('Release', 'See #1214 for context.', 1214)).toBeNull()
+  })
+
+  it('"Supersedes / Replaces / Reverts / Closes #N" means replaced, never listed', () => {
+    expect(prReference('fix: new approach (#1220)', 'Supersedes #1214.', 1214)).toBe('replaced')
+    expect(prReference('Release (#1214)', 'Replaces #1214 with a smaller change.', 1214)).toBe('replaced')
+    expect(prReference('Release', 'Closes #1214', 1214)).toBe('replaced')
+  })
+
+  it('knows a release by its title or branch', () => {
+    expect(looksLikeRelease({ title: 'release(console): batch', headRef: 'feat/x' })).toBe(true)
+    expect(looksLikeRelease({ title: 'fix: one thing', headRef: 'release/2026-11-22' })).toBe(true)
+    expect(looksLikeRelease({ title: 'fix: one thing', headRef: 'fix/one' })).toBe(false)
+  })
+})
+
+describe('findShippingRelease', () => {
+  it('#1214 / #1217: the release PR carries the fix head commit', () => {
+    const m = findShippingRelease(FIX, [release({ commitShas: ['a'.repeat(40), FIX_SHA] })], { defaultBranch: 'master' })
+    expect(m).toMatchObject({ evidence: 'commit', release: { number: 1217 } })
+  })
+
+  it('#1214 / #1217 squashed: listed in the title and most of its lines landed', () => {
+    const rel = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(FIX_LINES.slice(0, 4)) }])
+    const m = findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ commitShas: [], addedLines: rel })], { defaultBranch: 'master' })
+    expect(m).toMatchObject({ evidence: 'listed_content', release: { number: 1217 } })
+    expect(m?.overlap).toBeCloseTo(0.8)
+  })
+
+  it('a title that lists it is not enough on its own', () => {
+    const unrelated = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(['something else entirely', 'and more']) }])
+    expect(findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ commitShas: [], addedLines: unrelated })])).toBeNull()
+    expect(findShippingRelease(FIX, [release({ commitShas: [] })])).toBeNull()
+  })
+
+  it('a cherry-pick: not listed, but 90%+ of its lines landed', () => {
+    const rel = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch([...FIX_LINES, 'extra line in the release']) }])
+    const m = findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ title: 'chore: weekly batch (#1230)', body: null, commitShas: [], addedLines: rel })])
+    expect(m).toMatchObject({ evidence: 'content', overlap: 1 })
+  })
+
+  it('a tiny fix needs more than matching lines: 2 lines of content alone are noise', () => {
+    const tiny = addedLinesByFile([{ filename: 'a.ts', patch: patch(['const x = 1', 'return x']) }])
+    const rel = addedLinesByFile([{ filename: 'a.ts', patch: patch(['const x = 1', 'return x']) }])
+    expect(findShippingRelease({ ...FIX, addedLines: tiny }, [release({ title: 'chore: tidy (#1230)', body: null, commitShas: [], addedLines: rel })])).toBeNull()
+    // Listed as well: that is enough.
+    expect(findShippingRelease({ ...FIX, addedLines: tiny }, [release({ commitShas: [], addedLines: rel })])).toMatchObject({ evidence: 'listed_content' })
+  })
+
+  it('"Supersedes #1214" with the same lines is a replacement, not a ship', () => {
+    const rel = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(FIX_LINES) }])
+    const m = findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ title: 'fix(repo): smaller clean-up copy (#1220)', body: 'Supersedes #1214.', commitShas: [], addedLines: rel })])
+    expect(m).toBeNull()
+  })
+
+  it('a revert never counts, nor a PR merged before the fix existed, nor another base branch', () => {
+    const rel = { commitShas: [FIX_SHA] }
+    expect(findShippingRelease(FIX, [release({ ...rel, title: 'Revert "release(console): batch (#1214)"' })])).toBeNull()
+    expect(findShippingRelease(FIX, [release({ ...rel, mergedAt: '2026-11-19T00:00:00Z' })])).toBeNull()
+    expect(findShippingRelease(FIX, [release({ ...rel, baseRef: 'develop' })], { defaultBranch: 'master' })).toBeNull()
+    expect(findShippingRelease(FIX, [release({ ...rel, number: 1214 })])).toBeNull()
+  })
+
+  it('picks the earliest release that shipped it', () => {
+    const later = release({ number: 1230, mergedAt: '2026-11-25T00:00:00Z', commitShas: [FIX_SHA] })
+    const first = release({ commitShas: [FIX_SHA] })
+    expect(findShippingRelease(FIX, [later, first])?.release.number).toBe(1217)
+  })
+})

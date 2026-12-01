@@ -59,3 +59,11 @@ describe('reportHeading', () => {
     expect(reportHeading({}).text).toBe('Untitled report')
   })
 })
+
+describe('reportHeading: the plain sentence first', () => {
+  it('moves a leading tracker id to the end of the heading and its hover text', () => {
+    const h = reportHeading({ title: 'BL-014: e2e specs time out on the slow runner' })
+    expect(h.text).toBe('e2e specs time out on the slow runner (BL-014)')
+    expect(h.full).toBe('e2e specs time out on the slow runner (BL-014)')
+  })
+})

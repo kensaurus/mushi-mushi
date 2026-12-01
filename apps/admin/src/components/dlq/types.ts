@@ -44,7 +44,7 @@ export const STATUS_OPTIONS = [
 export type StatusFilter = (typeof STATUS_OPTIONS)[number]
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
-  dead_letter: 'Dead letter',
+  dead_letter: 'Gave up',
   failed: 'Failed',
   pending: 'Pending',
   running: 'Running',

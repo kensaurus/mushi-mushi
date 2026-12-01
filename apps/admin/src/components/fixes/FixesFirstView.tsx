@@ -191,7 +191,7 @@ export function FixesReleaseTrain({ pipeline, projectId }: { pipeline: PipelineD
   if (!pipeline) return null
   const pipelineHref = pipelinePath(projectId)
   return (
-    <Section title="Release train" id="fixes-release" icon={<IconReleases />} action={<Link to={pipelineHref} className="text-xs text-link">Pipeline →</Link>}>
+    <Section title="On the way to a release" id="fixes-release" icon={<IconReleases />} action={<Link to={pipelineHref} className="text-xs text-link">Progress →</Link>}>
       <div className="space-y-2">
         <ReleaseStations stations={stationsFromStages(pipeline.stages)} href={pipelineHref} testId="fixes-release-stations" />
         <p className="text-xs text-fg-secondary">

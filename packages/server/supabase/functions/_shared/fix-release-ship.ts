@@ -1,0 +1,293 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/fix-release-ship.ts
+ * PURPOSE: A fix PR closed without merging whose change shipped inside a
+ *          merged release PR is a merged fix (live walk 2026-12-01: #1214 was
+ *          closed, its change shipped in #1217, and Mushi said "closed without
+ *          merging", kept the bug open and offered the branch for clean-up).
+ *
+ * Three ways in, one decision (release-ship.ts findShippingRelease):
+ *   - a fix PR just closed unmerged (ci-sync, the pull_request.closed webhook):
+ *     shipCheckClosedFix reads the PRs merged into the default branch in the
+ *     last 30 days that list it or look like a release;
+ *   - a PR merged into the default branch (webhook): shipScanMergedPr checks
+ *     the closed fixes it lists or whose commit it carries;
+ *   - ci-sync's sweep, every tick: reconcileReleaseShips revisits closed
+ *     fixes of the last 30 days, oldest visit first, every 6 hours, because
+ *     the release usually merges after the fix PRs close and PR webhooks do
+ *     not reach Mushi today. Its 60-day backfill is a dry run unless asked.
+ *
+ * A match runs finalizeFixMerge with source 'release_train': the attempt is
+ * merged (merged_at = the release's merge time, merged_via_pr_*), the bug
+ * goes to Fixed, fixes_succeeded is metered once. Content-only evidence never
+ * promotes a second attempt of a report that already has a merged one.
+ */
+
+import type { getServiceClient } from './db.ts'
+import { finalizeFixMerge, type FixAttemptMergeRow } from './fix-merge.ts'
+import { parseGithubRepoUrl } from './github.ts'
+import { log as rootLog } from './logger.ts'
+import { findShippingRelease, isRevertTitle, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
+import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
+
+type Db = ReturnType<typeof getServiceClient>
+const log = rootLog.child('fix-release-ship')
+
+const DAY_MS = 24 * 3600_000
+/** How far back a release may have merged, for the live checks and the sweep. */
+export const SHIP_WINDOW_DAYS = 30
+/** The one-off backfill's window. */
+export const BACKFILL_WINDOW_DAYS = 60
+/** The sweep revisits one closed fix at most this often. */
+export const SHIP_REVISIT_MS = 6 * 3600_000
+/** Merged PRs read closely (commits, then files) per fix. */
+const MAX_RELEASES_READ = 6
+/** Closed fixes the merged-PR scan reads from GitHub. */
+const MAX_FIX_READS = 20
+
+export const SHIP_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state, repo_id, created_at, updated_at'
+
+export interface ShipAttemptRow extends FixAttemptMergeRow {
+  pr_state?: string | null
+  repo_id?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+/** owner/name, lower case, of a PR URL. */
+export function repoOfPrUrl(prUrl: string | null | undefined): string | null {
+  const ref = prUrl ? parseGithubRepoUrl(prUrl.split('/pull/')[0]) : null
+  return ref ? `${ref.owner}/${ref.repo}`.toLowerCase() : null
+}
+
+export function prNumberOfAttempt(a: { pr_url: string | null; pr_number: number | null }): number | null {
+  if (typeof a.pr_number === 'number' && a.pr_number > 0) return a.pr_number
+  const n = Number(/\/pull\/(\d+)/.exec(a.pr_url ?? '')?.[1])
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+/** The merged PR that shipped one closed fix PR, from the PRs merged into the default branch since `windowDays`. */
+export async function findReleaseForClosedFix(
+  gh: ShipGithub,
+  repo: string,
+  fix: Pick<PullFacts, 'number' | 'headSha' | 'createdAt'>,
+  now: Date,
+  windowDays = SHIP_WINDOW_DAYS,
+): Promise<ShipMatch | null> {
+  const base = await gh.defaultBranch(repo)
+  if (!base) return null
+  const windowStart = now.getTime() - windowDays * DAY_MS
+  const created = fix.createdAt ? Date.parse(fix.createdAt) : NaN
+  const since = Math.max(windowStart, Number.isFinite(created) ? created : 0)
+  const merged = await gh.mergedInto(repo, base, new Date(windowStart).toISOString())
+  if (!merged) return null
+  const pool = merged.filter((r) => r.number !== fix.number && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
+  const listed = pool.filter((r) => prReference(r.title, r.body, fix.number) === 'listed')
+  const releaseLike = pool.filter((r) => !listed.includes(r) && looksLikeRelease(r) && prReference(r.title, r.body, fix.number) !== 'replaced')
+  const pick = [...listed, ...releaseLike].slice(0, MAX_RELEASES_READ)
+  let fixLines: AddedLines | null | undefined
+  for (const r of pick) {
+    const facts: MergedPrFacts = { ...r, commitShas: await gh.commitShas(repo, r.number) }
+    const byCommit = findShippingRelease(fix, [facts], { defaultBranch: base })
+    if (byCommit) return byCommit
+    if (fixLines === undefined) fixLines = await gh.addedLines(repo, fix.number)
+    if (!fixLines) continue
+    const m = findShippingRelease({ ...fix, addedLines: fixLines }, [{ ...facts, addedLines: await gh.addedLines(repo, r.number) }], { defaultBranch: base })
+    if (m) return m
+  }
+  return null
+}
+
+/**
+ * Record a closed fix as shipped in `match.release`. Returns whether this
+ * call promoted it (false when it was merged already, or the guard held).
+ */
+export async function promoteShippedFix(
+  db: Db,
+  attempt: FixAttemptMergeRow,
+  match: ShipMatch,
+  repository: string,
+): Promise<{ promoted: boolean; reason?: string }> {
+  if (!attempt.pr_url) return { promoted: false, reason: 'no_pr_url' }
+  if (match.evidence !== 'commit') {
+    // Content is weaker evidence: never a second merged fix (and a second
+    // fixes_succeeded) for a report that already has one.
+    const { count, error } = await db
+      .from('fix_attempts')
+      .select('id', { count: 'exact', head: true })
+      .eq('report_id', attempt.report_id)
+      .neq('id', attempt.id)
+      .not('merged_at', 'is', null)
+    if (error || (count ?? 0) > 0) return { promoted: false, reason: error ? 'sibling_read_failed' : 'sibling_merged' }
+  }
+  const res = await finalizeFixMerge(db, attempt, {
+    prUrl: attempt.pr_url,
+    prNumber: attempt.pr_number,
+    repository,
+    mergedAt: match.release.mergedAt,
+    source: 'release_train',
+    shippedVia: { number: match.release.number, url: match.release.url, evidence: match.evidence },
+  })
+  if (res.justMerged) {
+    // ADR 0063 marked the report "fix rejected" when the PR closed; it was not.
+    const { data: rep } = await db.from('reports').select('custom_metadata').eq('id', attempt.report_id).eq('project_id', attempt.project_id).maybeSingle()
+    const meta = (rep?.custom_metadata ?? null) as Record<string, unknown> | null
+    if (meta && 'fix_rejected' in meta) {
+      const { fix_rejected: _dropped, ...rest } = meta
+      await db.from('reports').update({ custom_metadata: rest }).eq('id', attempt.report_id).eq('project_id', attempt.project_id)
+    }
+    log.info('fix shipped in a release PR', { fixAttemptId: attempt.id, prNumber: attempt.pr_number, release: match.release.number, evidence: match.evidence })
+  }
+  return { promoted: res.justMerged }
+}
+
+/**
+ * After a fix PR closed without merging: did it ship in a release? Promotes
+ * when it did (unless `dryRun`). Never throws: the close is already recorded.
+ */
+export async function shipCheckClosedFix(
+  db: Db,
+  gh: ShipGithub,
+  attempt: ShipAttemptRow,
+  opts: { now: Date; pull?: PullFacts | null; windowDays?: number; dryRun?: boolean },
+): Promise<{ match: ShipMatch | null; promoted: boolean }> {
+  try {
+    const repo = repoOfPrUrl(attempt.pr_url)
+    const n = prNumberOfAttempt(attempt)
+    if (!repo || !n || attempt.merged_at) return { match: null, promoted: false }
+    const pull = opts.pull ?? (await gh.pull(repo, n))
+    if (!pull || pull.merged || pull.state !== 'closed') return { match: null, promoted: false }
+    const match = await findReleaseForClosedFix(gh, repo, pull, opts.now, opts.windowDays)
+    if (!match || opts.dryRun) return { match, promoted: false }
+    const { promoted } = await promoteShippedFix(db, attempt, match, repo)
+    return { match, promoted }
+  } catch (err) {
+    log.warn('release check of a closed fix failed (non-fatal)', { fixAttemptId: attempt.id, err: err instanceof Error ? err.message : String(err) })
+    return { match: null, promoted: false }
+  }
+}
+
+export interface ReleaseShipSummary {
+  scanned: number
+  shipped: Array<{ fixAttemptId: string; prNumber: number | null; releaseNumber: number; releaseUrl: string; evidence: string; promoted: boolean }>
+  /** No token, unreadable PR, or the GitHub budget ran out first. */
+  skipped: number
+  dryRun: boolean
+}
+
+/**
+ * The sweep phase and the backfill: closed, unmerged fixes created in the
+ * last `days`, not visited for `revisitMs`, oldest visit first. A visit
+ * stamps updated_at so the next tick moves on. Stops when a token's GitHub
+ * budget runs out (those rows are not stamped and come first next time).
+ */
+export async function reconcileReleaseShips(
+  db: Db,
+  deps: {
+    now: Date
+    /** The GitHub token for one attempt (ci-sync: the App installation, else the stored token). */
+    token: (attempt: ShipAttemptRow) => Promise<string | null>
+    fetch?: FetchLike
+    days?: number
+    limit?: number
+    dryRun?: boolean
+    revisitMs?: number
+    /** GitHub calls per token per run. */
+    budget?: number
+  },
+): Promise<ReleaseShipSummary> {
+  const days = deps.days ?? SHIP_WINDOW_DAYS
+  const dryRun = deps.dryRun === true
+  const summary: ReleaseShipSummary = { scanned: 0, shipped: [], skipped: 0, dryRun }
+  const nowMs = deps.now.getTime()
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select(SHIP_ATTEMPT_COLUMNS)
+    .eq('pr_state', 'closed')
+    .is('merged_at', null)
+    .not('pr_url', 'is', null)
+    .gte('created_at', new Date(nowMs - days * DAY_MS).toISOString())
+    .lt('updated_at', new Date(nowMs - (deps.revisitMs ?? SHIP_REVISIT_MS)).toISOString())
+    .order('updated_at', { ascending: true })
+    .limit(deps.limit ?? 10)
+  if (error) {
+    log.warn('closed-fix scan failed', { err: error.message })
+    return summary
+  }
+  const clients = new Map<string, ShipGithub | null>()
+  for (const attempt of (data ?? []) as ShipAttemptRow[]) {
+    const key = `${attempt.project_id}|${repoOfPrUrl(attempt.pr_url) ?? ''}`
+    if (!clients.has(key)) {
+      const token = await deps.token(attempt).catch(() => null)
+      clients.set(key, token ? new ShipGithub(deps.fetch ?? ((u, i) => fetch(u, i)), token, deps.budget ?? 60) : null)
+    }
+    const gh = clients.get(key) ?? null
+    if (gh?.exhausted) {
+      summary.skipped++
+      continue
+    }
+    summary.scanned++
+    if (!gh) summary.skipped++
+    const r = gh ? await shipCheckClosedFix(db, gh, attempt, { now: deps.now, windowDays: Math.max(days, SHIP_WINDOW_DAYS), dryRun }) : { match: null, promoted: false }
+    if (r.match) {
+      summary.shipped.push({ fixAttemptId: attempt.id, prNumber: prNumberOfAttempt(attempt), releaseNumber: r.match.release.number, releaseUrl: r.match.release.url, evidence: r.match.evidence, promoted: r.promoted })
+    }
+    // A dry run writes nothing. A promoted row was written; any other visit is stamped.
+    if (!dryRun && !r.promoted) await db.from('fix_attempts').update({ updated_at: deps.now.toISOString() }).eq('id', attempt.id)
+  }
+  return summary
+}
+
+/**
+ * A PR merged into the default branch (webhook): promote the closed fixes it
+ * shipped. Only fixes it lists, or whose recorded commit it carries, are read
+ * from GitHub. Returns how many were promoted. Never throws.
+ */
+export async function shipScanMergedPr(
+  db: Db,
+  gh: ShipGithub,
+  input: { repo: string; release: PullFacts; projectIds: string[]; now: Date; defaultBranch?: string | null },
+): Promise<number> {
+  try {
+    const { repo, release } = input
+    if (!release.merged || !release.mergedAt || isRevertTitle(release.title) || input.projectIds.length === 0) return 0
+    const base = input.defaultBranch ?? (await gh.defaultBranch(repo))
+    if (!base || release.baseRef !== base) return 0
+    const { data, error } = await db
+      .from('fix_attempts')
+      .select(SHIP_ATTEMPT_COLUMNS)
+      .in('project_id', input.projectIds)
+      .eq('pr_state', 'closed')
+      .is('merged_at', null)
+      .not('pr_url', 'is', null)
+      .gte('created_at', new Date(input.now.getTime() - BACKFILL_WINDOW_DAYS * DAY_MS).toISOString())
+      .order('created_at', { ascending: false })
+      .limit(200)
+    if (error) return 0
+    const attempts = ((data ?? []) as ShipAttemptRow[]).filter((a) => repoOfPrUrl(a.pr_url) === repo && prNumberOfAttempt(a) !== release.number)
+    if (attempts.length === 0) return 0
+    const facts: MergedPrFacts = { ...toMerged(release), commitShas: await gh.commitShas(repo, release.number) }
+    let reads = 0
+    let promoted = 0
+    for (const a of attempts) {
+      const n = prNumberOfAttempt(a) as number
+      const ref = prReference(release.title, release.body, n)
+      const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
+      if (!carried && ref !== 'listed') continue
+      if (reads++ >= MAX_FIX_READS || gh.exhausted) break
+      const pull = await gh.pull(repo, n)
+      if (!pull || pull.merged || pull.state !== 'closed') continue
+      const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt }
+      let match = findShippingRelease(fix, [facts], { defaultBranch: base })
+      if (!match && ref === 'listed') {
+        const fixLines = await gh.addedLines(repo, n)
+        if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
+        match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
+      }
+      if (match && (await promoteShippedFix(db, a, match, repo)).promoted) promoted++
+    }
+    return promoted
+  } catch (err) {
+    log.warn('merged-PR release scan failed (non-fatal)', { repo: input.repo, pr: input.release.number, err: err instanceof Error ? err.message : String(err) })
+    return 0
+  }
+}

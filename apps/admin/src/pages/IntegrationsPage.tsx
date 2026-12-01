@@ -17,6 +17,8 @@ import { DisclosurePanel, Panel, PanelSectionLabel } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { usePageData } from '../lib/usePageData'
+import { cursorCreditsEndedNote } from '../lib/creditPlan'
+import type { SpendDownResponse } from '../components/settings/spendDown'
 import { useMergedErrors } from '../lib/useMergedErrors'
 import { useToast } from '../lib/toast'
 import { NextStep } from '../components/NextStep'
@@ -106,6 +108,10 @@ export function IntegrationsPage() {
   }>('/v1/admin/settings/stats')
   const statsQuery = usePageData<IntegrationStats>('/v1/admin/integrations/stats')
   const stats = statsQuery.data ?? EMPTY_INTEGRATION_STATS
+  // The Cursor keys Spend credits lists, so the Cursor card says the same thing about
+  // keys whose credits ended (2026-12-01: "Expired" there, "Working" here). Optional: no error gate.
+  const cursorKeysQuery = usePageData<SpendDownResponse>('/v1/admin/byok/spend-down')
+  const cursorCreditsNote = cursorKeysQuery.data ? cursorCreditsEndedNote(cursorKeysQuery.data.keys ?? [], new Date()) : null
 
   const platform = platformQuery.data?.platform ?? null
   /** Flat map: field name → where the effective value came from ('project'|'org'|'env'|null) */
@@ -623,6 +629,14 @@ export function IntegrationsPage() {
             {PLATFORM_DEFS.filter((d) => d.group === 'fix-agent' && d.kind === id).map((def) => (
               <div key={def.kind}>{platformCard(def, { dependency: true })}</div>
             ))}
+            {id === 'cursor_cloud' && cursorCreditsNote ? (
+              <p className="text-2xs leading-snug text-fg-secondary" data-testid="cursor-credits-ended-note">
+                {cursorCreditsNote}{' '}
+                <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
+                  Spend credits
+                </Link>
+              </p>
+            ) : null}
           </div>
         )
       case 'linear':
@@ -773,7 +787,7 @@ export function IntegrationsPage() {
                     {
                       id: 'integrations-routing',
                       heading: <PanelSectionLabel>Issue trackers</PanelSectionLabel>,
-                      lede: 'Send triaged reports to the tracker or pager your team already uses. Linear also syncs status back.',
+                      lede: 'Send diagnosed reports to the tracker or pager your team already uses. Linear also syncs status back.',
                       tools: ['linear', 'jira', 'github_issues', 'pagerduty'],
                     },
                     {
@@ -871,7 +885,7 @@ export function IntegrationsPage() {
       {pendingDeleteRouting && (
         <ConfirmDialog
           title={`Disconnect ${pendingDeleteRouting.label}?`}
-          body={`Stored credentials for ${pendingDeleteRouting.label} will be wiped. New triages will stop forwarding here until you reconnect; reports already routed remain in the destination tool.`}
+          body={`Stored credentials for ${pendingDeleteRouting.label} will be wiped. New bugs will stop going here until you reconnect; reports already routed remain in the destination tool.`}
           confirmLabel="Disconnect"
           cancelLabel="Keep connected"
           tone="danger"

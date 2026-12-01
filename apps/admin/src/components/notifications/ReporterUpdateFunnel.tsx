@@ -38,20 +38,37 @@ export function funnelSentence(f: ReporterFunnel): string {
 /**
  * @internal Exported for tests. What the funnel counts over: the latest 500, or nothing to add
  * when it counts every update (2026-11-19: "over all 2 updates" was the 2 said a seventh time).
+ * `sampled` is the server's own answer; the total is the fallback for an older server.
  */
-export function funnelScope(totalUpdates?: number | null): string | null {
-  if (totalUpdates != null && totalUpdates >= 0 && totalUpdates < 500) return null
-  return 'over your latest 500 updates'
+export function funnelScope(totalUpdates?: number | null, sampled?: boolean, sampleSize = 500): string | null {
+  if (sampled === false) return null
+  if (sampled == null && totalUpdates != null && totalUpdates >= 0 && totalUpdates < sampleSize) return null
+  return `over your latest ${sampleSize} updates`
+}
+
+/**
+ * @internal Exported for tests. Why some reports are not in the funnel: nobody wrote them
+ * (live walk 2026-12-01: "Told 500 · Opened 0 (0%)" were errors the SDK caught on its own).
+ */
+export function leftOutSentence(leftOut?: number | null): string | null {
+  if (!leftOut || leftOut <= 0) return null
+  const n = leftOut === 1 ? '1 other report' : `${leftOut} other reports`
+  return `${n} also got updates, but Mushi Mushi caught ${leftOut === 1 ? 'it' : 'them'} on its own (an error or a check). Nobody wrote ${leftOut === 1 ? 'it' : 'them'}, so ${leftOut === 1 ? 'it is' : 'they are'} not counted here.`
 }
 
 export function ReporterUpdateFunnel({
   funnel,
   totalUpdates,
+  sampled,
+  sampleSize,
   unopenedShownAbove = false,
 }: {
   funnel: ReporterFunnel
   /** Updates sent in all (the stats total), so "latest 500" never reads over 2. */
   totalUpdates?: number | null
+  /** The server says the funnel read only the latest `sampleSize` updates. */
+  sampled?: boolean
+  sampleSize?: number
   /** The banner already says how many are not opened: the bars carry it, no sentence. */
   unopenedShownAbove?: boolean
 }) {
@@ -63,7 +80,9 @@ export function ReporterUpdateFunnel({
   return (
     <Card className="p-4" data-testid="reporter-update-funnel">
       <h2 className="text-sm font-semibold text-fg">Did reporters hear back?</h2>
-      <p className="mb-3 text-2xs text-fg-muted">Counted in bug reports{funnelScope(totalUpdates) ? `, ${funnelScope(totalUpdates)}` : ''}.</p>
+      <p className="mb-3 text-2xs text-fg-muted">
+        Counted in bug reports a person sent you{funnelScope(totalUpdates, sampled, sampleSize) ? `, ${funnelScope(totalUpdates, sampled, sampleSize)}` : ''}.
+      </p>
       <dl className="space-y-2">
         {stages.map((s) => {
           const pct = funnelPct(s.value, funnel.told)
@@ -88,6 +107,11 @@ export function ReporterUpdateFunnel({
       {unopenedShownAbove && funnel.opened < funnel.told ? null : (
         <p className="mt-3 text-xs text-fg-secondary">{funnelSentence(funnel)}</p>
       )}
+      {leftOutSentence(funnel.leftOut) ? (
+        <p className="mt-2 text-2xs text-fg-muted" data-testid="reporter-update-funnel-left-out">
+          {leftOutSentence(funnel.leftOut)}
+        </p>
+      ) : null}
     </Card>
   )
 }

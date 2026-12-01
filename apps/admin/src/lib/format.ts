@@ -72,13 +72,29 @@ export function utcInputToIso(value: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 
+/** A tracker id at the start of a title: "BL-014:", "[ABC-12]", "GH-7 —". */
+// A separator is required ("UTF-8 encoding breaks" keeps its first word): a colon, a bar, a spaced dash, or brackets.
+const LEADING_TRACKER_ID = /^\s*(?:\[([A-Z][A-Z0-9]{0,9}-\d{1,6})\]\s*[:|]?|([A-Z][A-Z0-9]{0,9}-\d{1,6})(?:\s*[:|]|\s+[-–—]))\s*(\S[\s\S]*)$/
+
+/**
+ * The plain sentence first, a leading tracker id moved to the end, for display
+ * only: "BL-014: e2e specs time out" reads "e2e specs time out (BL-014)"
+ * (live walk 2026-12-01: internal ids led the bug titles).
+ */
+export function trackerIdLast(text: string): string {
+  const m = LEADING_TRACKER_ID.exec(text)
+  if (!m) return text
+  return `${m[3]!.trim()} (${m[1] ?? m[2]})`
+}
+
 /**
  * A report's headline: the part before " — " when the classifier wrote "what — more detail"
  * ("The GET /api/calendar request failed… — The request produced a PrismaClientKnownRequestError…"
  * said one fact twice in every row, 2026-11-16). The whole text stays the tooltip. A short
  * first part (under 20 characters) is not a headline, so the text is kept whole.
  */
-export function reportHeadline(text: string): string {
+export function reportHeadline(raw: string): string {
+  const text = trackerIdLast(raw)
   const at = text.indexOf(' — ')
   if (at < 20) return text
   return text.slice(0, at).replace(/[.;:,]\s*$/, '')

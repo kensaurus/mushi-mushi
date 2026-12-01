@@ -54,13 +54,14 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
     { to: '/projects', label: 'Manage apps', blurb: 'The apps this team owns' },
     { to: '/settings', label: 'Settings', blurb: 'AI keys and alerts' },
   ],
+  // "To-do" retired into the Fixes queue (ADR 0075 batch 2); Home still linked it (live walk 2026-12-01, N10).
   dashboard: [
-    { to: '/inbox', label: 'To-do', blurb: 'What needs a decision now' },
+    { to: '/fixes', label: 'Fixes', blurb: 'What needs you: fixes to review and decisions' },
     { to: '/reports', label: 'Bugs', blurb: 'Every report, newest first' },
-    { to: '/fixes', label: 'Fixes', blurb: 'Fix attempts and their PRs' },
+    { to: '/releases', label: 'Releases', blurb: 'What shipped' },
   ],
   inbox: [
-    { to: '/dashboard', label: 'Home', blurb: 'Where the loop is stuck' },
+    { to: '/dashboard', label: 'Home', blurb: 'How your app is doing' },
     { to: '/reports', label: 'Bugs', blurb: 'Every report' },
     { to: '/fixes', label: 'Fixes', blurb: 'Fix attempts and their PRs' },
   ],

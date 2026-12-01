@@ -140,9 +140,16 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
   }
 
   const criticalCount = counts.critical
+  const scoped = data?.openBySeverity != null
 
   return (
     <>
+    {/* The scope, said once above the row (live walk 2026-12-01, U2): "High · 14 d, not fixed: 0"
+        sat above the all-time "High 35" chips and read as two answers to one question. */}
+    <p className="mb-1 text-2xs font-medium text-fg-muted" data-testid="reports-kpi-scope">
+      {scoped ? `Last ${windowDays} days · bugs filed then and still not fixed` : `Last ${windowDays} days · bugs filed then`}
+      <span className="font-normal"> · the filter chips below count every day</span>
+    </p>
     <MetricStrip cols={4} panel ariaLabel="Reports severity breakdown" className="mb-3" stagger>
       {tiles.map((tile) => {
         const isActive = activeSeverity === tile.key
@@ -175,7 +182,8 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
               // beside tiles adding up to 511 (2026-10-28). The window goes in
               // the label too: "Critical · not fixed 3" beside "Critical 40"
               // and Home's all-open count read as a contradiction (2026-11-19).
-              label={openCount == null ? `${tile.label} · ${windowDays} d` : `${tile.label} · ${windowDays} d, not fixed`}
+              // The window and "not fixed" are said once, above the row (U2).
+              label={tile.label}
               value={loading ? '…' : (openCount ?? count)}
               sublabel={
                 loading

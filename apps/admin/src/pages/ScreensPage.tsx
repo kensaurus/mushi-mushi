@@ -24,19 +24,35 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatCard } from '../components/ui'
-import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
 import { ScreensSiteCheck, type SiteRetry } from '../components/screens/ScreensSiteCheck'
 import { ScreensAutoCapture } from '../components/screens/ScreensAutoCapture'
+import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
+import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
+import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { compareBuilds, runProvenance } from '../lib/screensProvenance'
-import { comparisonLine, runPlatformLabel, runTypical, scoreTone, screenProblems, type UxScorecardData } from '../lib/uxScorecard'
+import { runProvenance } from '../lib/screensProvenance'
+import {
+  causeIsSerious,
+  compareSummary,
+  isNotLoaded,
+  manyScreenCauses,
+  pagesKnownLine,
+  runInProgress,
+  runPlatformLabel,
+  runTypical,
+  scoreTone,
+  screenProblems,
+  screensDate,
+  type UxScorecardData,
+  type UxScorecardRun,
+} from '../lib/uxScorecard'
 
 type View = 'overview' | 'checks' | 'add'
 const VIEWS: Array<{ id: View; label: string }> = [
@@ -71,7 +87,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams()
   const runId = params.get('run')
   const view = (VIEWS.find((v) => v.id === params.get('view'))?.id ?? 'overview') as View
+  // While a new check runs, the server's default is still the last finished check (live walk
+  // 2026-12-01: the half-done check replaced it, "Screens 0"); the running one is `checking`.
   const q = usePageData<ScreensData>(`/v1/admin/projects/${projectId}/ux-scorecard?shots=1${runId ? `&run=${encodeURIComponent(runId)}` : ''}`)
+  const causeFilter = (['serious', 'many'] as const).find((f) => f === params.get('causes')) ?? 'all'
   const [focus, setFocus] = useState<string | null>(null)
   const [zipping, setZipping] = useState<string | null>(null)
   // "Try again" really retries (live walk 2026-12-01: it only switched tabs).
@@ -96,8 +115,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(data.shots ?? {})])]
     return keys.map((key) => {
       const row = rows.get(key) ?? null
-      const label = row?.label ?? data.unscored?.find((u) => u.key === key)?.label ?? key
-      return { key, label, url: data.shots?.[key] ?? null, row }
+      const unscored = data.unscored?.find((u) => u.key === key)
+      const label = row?.label ?? unscored?.label ?? key
+      // A page that did not finish loading is shown, never scored or counted (batch 4).
+      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored) }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
@@ -188,21 +209,37 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }
 
   const typical = runTypical(data!)
+  const duplicates = data!.rows.filter((r) => r.sameAs).length
   const counted = data!.rows.filter((r) => !r.sameAs)
   const summary = data!.summary ?? {
     screens: counted.length,
-    duplicates: data!.rows.length - counted.length,
+    duplicates,
     typical,
     bands: { needsWork: counted.filter((r) => r.overall <= 4).length, ok: counted.filter((r) => r.overall >= 5 && r.overall <= 6).length, good: counted.filter((r) => r.overall >= 7).length },
     serious: counted.reduce((n, r) => n + screenProblems(r).serious, 0),
     other: counted.reduce((n, r) => n + screenProblems(r).other, 0),
-    manyScreens: data!.causes.filter((c) => c.kind === 'shared' && c.pages.length > 1).length,
+    manyScreens: manyScreenCauses(data!.causes, data!.rows).length,
     contradictions: data!.causes.filter((c) => c.kind === 'contradiction').length,
   }
   const compare = data!.compare ?? null
-  // The server's order: serious first, then what one fix is worth on distinct screens.
-  const topCauses = data!.causes.slice(0, 5)
+  const compared = compare ? compareSummary(compare) : null
+  // A tile counts exactly what its list shows: both are read from the same causes, in the
+  // server's order (serious first, then what one fix is worth on distinct screens). The
+  // server's summary.serious counts the same causes.
+  const seriousCauses = data!.causes.filter(causeIsSerious)
+  const manyCauses = manyScreenCauses(data!.causes, data!.rows)
+  const listedCauses = causeFilter === 'serious' ? seriousCauses : causeFilter === 'many' ? manyCauses : data!.causes
+  const filterLink = (f: CauseFilter) => {
+    const next = new URLSearchParams(params)
+    if (f === 'all') next.delete('causes')
+    else next.set('causes', f)
+    const s = next.toString()
+    return `/screens${s ? `?${s}` : ''}`
+  }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
+  const pagesLine = pagesKnownLine(run)
+  // The new check is done: reload, and the server's default is now that check.
+  const runningLine = <ScreensRunningCheck projectId={projectId} checking={data!.checking ?? null} onFinished={q.reload} />
 
   const zip = async () => {
     setZipping('0')
@@ -217,13 +254,15 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {header}
       {tabs}
       {failedLine}
+      {runningLine}
       {view === 'checks' ? (
-        <PastChecks data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => set({ run: id, view: null })} />
+        <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => set({ run: id, view: null })} />
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-fg-muted" data-testid="screens-check-line">
-              Check from {formatRelative(run.started_at)} · {runProvenance(run, appName)}
+              Check from {screensDate(run.started_at, { time: true })} · {runProvenance(run, appName)}
+              {pagesLine ? ` · ${pagesLine}` : ''}
               {run.status !== 'done' ? ` · ${run.status}` : ''}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -240,40 +279,30 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               value={summary.typical != null ? `${summary.typical}/10` : '—'}
               detail={`${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`}
             />
-            <StatCard label="Serious problems" value={summary.serious} detail="High impact, seen on the screen" />
+            {/* Problems to fix, counted once each (not once per screen): the list below, filtered. */}
+            <StatCard label="Serious problems" value={seriousCauses.length} detail="High impact, seen on the screen" to={filterLink('serious')} />
             <StatCard
               label="On many screens"
-              value={summary.manyScreens}
+              value={manyCauses.length}
               detail={summary.contradictions ? `${summary.contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
+              to={filterLink('many')}
             />
           </div>
-          {compare && compare.compared > 0 ? (
+          {compare && compared && compare.compared > 0 ? (
             <p className="text-xs text-fg-secondary" data-testid="screens-compare">
-              Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {new Date(compare.at).toLocaleDateString()}
-              {/* Which builds are compared: "1.116.0 (build 1116) → 1.117.0 (build 1117)". */}
-              {compareBuilds(data!.runs.find((r) => r.local_run_id === compare.runId) ?? null, run)}: {comparisonLine(compare)}.
+              {/* The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's. */}
+              Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
             </p>
           ) : null}
           {data!.oldRule ? <p className="text-2xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
-          {topCauses.length ? (
-            <section aria-label="Fix these first" className="rounded-md border border-edge-subtle bg-surface p-3">
-              <h2 className="mb-2 text-sm font-semibold text-fg">Fix these first</h2>
-              <ol className="flex flex-col gap-1.5">
-                {topCauses.map((c) => (
-                  <li key={c.patternKey} className="flex flex-wrap items-start gap-2 text-xs">
-                    <Badge tone={c.serious ? 'danger' : 'neutral'}>{c.serious ? 'Serious' : 'Other'}</Badge>
-                    <span className="min-w-0 flex-1 text-fg">
-                      <span className="font-semibold">{c.title}</span>
-                      <span className="text-fg-secondary"> · {c.fix}</span>
-                    </span>
-                    <Btn variant="ghost" size="sm" onClick={() => setFocus(c.pages[0]?.key ?? null)}>
-                      Seen on {c.screens ?? c.pages.length} {(c.screens ?? c.pages.length) === 1 ? 'screen' : 'screens'}
-                    </Btn>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
+          <ScreensCauses
+            key={causeFilter}
+            causes={listedCauses}
+            rows={data!.rows}
+            filter={causeFilter}
+            onFilter={(f) => set({ causes: f === 'all' ? null : f })}
+            onOpenScreen={setFocus}
+          />
           <ScreensMap screens={screens} focusKey={focus} onFocus={setFocus} />
         </>
       )}
@@ -281,27 +310,74 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   )
 }
 
-function PastChecks({ data, current, appName, onOpen }: { data: ScreensData; current: string; appName: string; onOpen: (id: string) => void }) {
+/** A check that can be compared: finished, with screens. */
+function comparable(r: UxScorecardRun): boolean {
+  return r.status === 'done' && (r.saved ?? r.counts?.pages ?? 0) > 0
+}
+
+/**
+ * Every past check, each told apart by its date and time, version, address
+ * and score (live walk 2026-12-01: rows read the same except their age).
+ * Tick two to compare them side by side.
+ */
+function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: string; data: ScreensData; current: string; appName: string; onOpen: (id: string) => void }) {
+  const [ticked, setTicked] = useState<string[]>([])
+  const [comparing, setComparing] = useState<[UxScorecardRun, UxScorecardRun] | null>(null)
+  // A third tick replaces the oldest of the two.
+  const tick = (id: string) => setTicked((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id].slice(-2)))
+  const pair = ticked.map((id) => data.runs.find((r) => r.local_run_id === id)).filter((r): r is UxScorecardRun => !!r)
   return (
-    <ol className="flex flex-col gap-1.5" data-testid="screens-checks">
-      {data.runs.map((r) => {
-        const typical = typeof r.counts?.typical === 'number' ? r.counts.typical : null
-        return (
-          <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 ${r.local_run_id === current ? 'border-brand' : 'border-edge-subtle'} bg-surface`}>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium text-fg">{formatRelative(r.started_at)}{runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}</span>
-              <span className="block truncate text-2xs text-fg-muted">{runProvenance(r, appName)}</span>
-            </span>
-            {/* What was saved, not what was sent: a refused upload of 24 saved 0. */}
-            <span className="text-xs text-fg-secondary">{r.saved ?? r.counts?.pages ?? 0} {(r.saved ?? r.counts?.pages ?? 0) === 1 ? 'screen' : 'screens'}</span>
-            {typical != null ? <Badge tone={scoreTone(typical)}>{typical}/10</Badge> : r.status !== 'done' ? <Badge tone="neutral">{r.status}</Badge> : null}
-            <Btn variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)} disabled={r.local_run_id === current}>
-              {r.local_run_id === current ? 'Open now' : 'Open'}
-            </Btn>
-          </li>
-        )
-      })}
-    </ol>
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
+          Compare
+        </Btn>
+        <span className="text-2xs text-fg-muted">{pair.length === 2 ? 'Compare the two ticked checks, screen by screen.' : `Tick two checks to compare (${pair.length} of 2 ticked).`}</span>
+      </div>
+      {comparing ? <ScreensCompareChecks key={comparing.map((r) => r.local_run_id).join('|')} projectId={projectId} runs={comparing} onClose={() => setComparing(null)} /> : null}
+      <ol className="flex flex-col gap-1.5" data-testid="screens-checks">
+        {data.runs.map((r) => {
+          const typical = typeof r.counts?.typical === 'number' ? r.counts.typical : null
+          const shown = r.local_run_id === current
+          const canTick = comparable(r)
+          const screensSaved = r.saved ?? r.counts?.pages ?? 0
+          return (
+            <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 ${shown ? 'border-brand' : 'border-edge-subtle'} bg-surface`}>
+              <input
+                type="checkbox"
+                checked={ticked.includes(r.local_run_id)}
+                disabled={!canTick}
+                onChange={() => tick(r.local_run_id)}
+                aria-label={`Compare the check from ${screensDate(r.started_at, { time: true })}`}
+                title={canTick ? undefined : 'Only a finished check with screens can be compared'}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-fg">
+                  {screensDate(r.started_at, { time: true })}
+                  {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
+                </span>
+                <span className="block truncate text-2xs text-fg-muted">
+                  {runProvenance(r, appName)}
+                  {pagesKnownLine(r) ? ` · ${pagesKnownLine(r)}` : ''}
+                </span>
+              </span>
+              {/* What was saved, not what was sent: a refused upload of 24 saved 0. */}
+              <span className="text-xs text-fg-secondary">
+                {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
+              </span>
+              {typical != null ? <Badge tone={scoreTone(typical)}>{typical}/10</Badge> : r.status !== 'done' ? <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge> : null}
+              {shown ? (
+                <Badge tone="brand">Showing</Badge>
+              ) : (
+                <Btn variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)}>
+                  Open
+                </Btn>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 

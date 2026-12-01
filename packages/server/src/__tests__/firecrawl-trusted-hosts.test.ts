@@ -98,3 +98,32 @@ describe('trusted changelog hosts', () => {
     ).rejects.toThrow('FIRECRAWL_DOMAIN_NOT_ALLOWED')
   })
 })
+
+describe("Check my site's screenshot waits for the page to load (live walk 2026-12-01)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it('asks Firecrawl to wait, then wait again, returns the HTML, and stretches both timeouts by the waits', async () => {
+    const { firecrawlScreenshotOwnSite, SCREENSHOT_WAITS } = await import('../../supabase/functions/_shared/firecrawl.ts')
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: { body: string }) => {
+        bodies.push(JSON.parse(init.body))
+        return new Response(JSON.stringify({ data: { markdown: '# Home', html: '<p>Home</p>', screenshot: 'https://x.test/s.png' } }), { status: 200 })
+      }),
+    )
+    const site = 'https://app.example.com/'
+    const r = await firecrawlScreenshotOwnSite(makeDb(), 'p1', 'https://app.example.com/a', site, { width: 412, height: 915, mobile: true })
+    expect(r.html).toBe('<p>Home</p>')
+    await firecrawlScreenshotOwnSite(makeDb(), 'p1', 'https://app.example.com/a', site, { width: 412, height: 915, wait: 'long' })
+    const [normal, long] = bodies
+    expect(normal).toMatchObject({ waitFor: SCREENSHOT_WAITS.normal.waitFor, actions: [{ type: 'wait', milliseconds: SCREENSHOT_WAITS.normal.then }], timeout: 30_000 + 4_000, mobile: true })
+    expect(normal!.formats).toContain('html')
+    expect(long).toMatchObject({ waitFor: SCREENSHOT_WAITS.long.waitFor, actions: [{ type: 'wait', milliseconds: SCREENSHOT_WAITS.long.then }], timeout: 30_000 + 10_000 })
+    // Firecrawl allows 60 s of waits per request.
+    expect(SCREENSHOT_WAITS.long.waitFor + SCREENSHOT_WAITS.long.then).toBeLessThanOrEqual(60_000)
+  })
+})

@@ -136,7 +136,7 @@ export const CHECK_SUB_GROUPS: Record<
   },
   'quality-gates': {
     title: 'Mushi Mushi itself',
-    hint: 'Mushi Mushi’s own health, AI providers, and how good its triage is: grading, lessons and prompts.',
+    hint: 'Mushi Mushi’s own health, AI providers, and how good its diagnoses are: grading, lessons and prompts.',
   },
 }
 
@@ -183,7 +183,7 @@ export const NAV_SECTION_META: Record<
     title: 'Verify',
     step: 4,
     stage: 'C',
-    hint: 'Prove the app works before you ship: scheduled tests, audits, Mushi Mushi’s own health, and how good the AI’s triage is.',
+    hint: 'Prove the app works before you ship: scheduled tests, audits, Mushi Mushi’s own health, and how good the AI’s diagnoses are.',
   },
   act: {
     title: 'Ship & watch',
@@ -207,7 +207,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Set up',
     sectionId: 'start',
     iconKey: 'bolt',
-    paletteDescription: 'Four steps: name your app, get its key, add the report button, get your first bug report.',
+    paletteDescription: 'Four steps: name your app, make an app key, add the report button, send a test report.',
     paletteKeywords: ['get started', 'setup', 'install', 'quickstart', 'first run', 'widget', 'snippet', 'project'],
     paletteGroup: 'Start',
   },
@@ -325,14 +325,14 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:pipeline',
     path: '/fixes?view=pipeline',
-    label: 'Pipeline',
+    label: 'Fix progress',
     // A view of Fixes now (ADR 0075 batch 2; lib/pageHubs.ts FIXES_HUB): searchable, not a sidebar entry.
     inSidebar: false,
     sectionId: 'do',
     pdcaStage: 'do',
     iconKey: 'pipeline',
     paletteDescription: 'Every bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.',
-    paletteKeywords: ['pipeline', 'stuck', 'funnel', 'release train', 'merge queue', 'ci red', 'conflict', 'triage', 'retry', 'blocked', 'workers', 'local worker', 'lanes', 'mushi work'],
+    paletteKeywords: ['pipeline', 'progress', 'stuck', 'funnel', 'release train', 'merge queue', 'ci red', 'conflict', 'triage', 'retry', 'blocked', 'workers', 'local worker', 'lanes', 'mushi work'],
     paletteGroup: 'Do',
   },
   {
@@ -486,7 +486,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     pdcaStage: 'check',
     checkSubGroup: 'system-health',
     iconKey: 'shield-check',
-    paletteDescription: 'Every automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI triage quality and Mushi Mushi’s own health.',
+    paletteDescription: 'Every automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.',
     paletteKeywords: ['checks', 'verify', 'quality', 'health', 'audit', 'tests', 'qa'],
     paletteGroup: 'Check',
   },
@@ -593,7 +593,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     pdcaStage: 'check',
     checkSubGroup: 'quality-gates',
     iconKey: 'judge',
-    paletteDescription: 'A second AI grades how well each bug was triaged (severity, category, diagnosis) and flags where it disagrees with the first.',
+    paletteDescription: 'A second AI grades how well each bug was diagnosed (severity, category, cause) and flags where it disagrees with the first.',
     paletteKeywords: ['fix grading', 'judge', 'score', 'eval', 'quality', 'grade', 'grading', 'verification', 'llm-as-judge'],
     paletteGroup: 'Check',
   },
@@ -1017,7 +1017,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'terminal',
     // The Diagnose tab of /onboarding now (Plan 021): opens /onboarding?tab=diagnose.
     inSidebar: false,
-    paletteDescription: 'Diagnose setup: SDK heartbeat, version and fix dispatch for one project, with copy-paste commands.',
+    paletteDescription: 'Check your setup: whether your app checks in, its SDK version and whether fixes start, with commands to copy.',
     paletteKeywords: ['setup', 'copilot', 'verify', 'dispatch', 'guided', 'diagnose'],
     paletteGroup: 'Start',
   },

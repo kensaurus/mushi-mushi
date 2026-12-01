@@ -124,6 +124,26 @@ describe('branchCandidates', () => {
     expect(r.candidates[0].prState).toBe('closed')
     expect(r.candidates[0].reason).toMatch(/closed without merging/)
   })
+
+  it('a closed PR whose change shipped in a release is done like a merged one: "shipped in #1217"', () => {
+    // Live walk 2026-12-01: #1214 closed, its change shipped in #1217.
+    const f = facts({ branches: [{ name: 'mushi/fix-1214', sha: A, protected: false }], closedPulls: new Map([[1214, pull(1214, { merged: false, mergedAt: null, closedAt: '2026-11-21T08:00:00Z' })]]) })
+    const r = branchCandidates(f, [rec('mushi/fix-1214', 1214, { shippedIn: 1217, shippedAt: '2026-11-22T10:00:00Z' })], new Set())
+    expect(r.candidates[0]).toMatchObject({ prState: 'merged', shippedIn: 1217, closedAt: '2026-11-22T10:00:00Z' })
+    expect(r.candidates[0].reason).toBe('Pull request #1214 shipped in #1217 on 2026-11-22; the branch still points at its last commit.')
+    expect(r.candidates[0].reason).not.toMatch(/without merging/)
+  })
+
+  it('says per row why a branch has no closed PR to go by (one sentence covered two cases on 307 rows)', () => {
+    const f = facts({ closedPulls: new Map(), unreadPulls: new Set([1]) })
+    expect(branchCandidates(f, [rec('mushi/fix-1', 1)], new Set()).kept[0].reason).toMatch(/Not checked this time: pull request #1 is older/)
+    const gone = facts({ closedPulls: new Map(), missingPulls: new Set([1]) })
+    expect(branchCandidates(gone, [rec('mushi/fix-1', 1)], new Set()).kept[0].reason).toBe('GitHub did not find pull request #1, or did not answer.')
+    const other = facts({ closedPulls: new Map([[1, pull(1, { headRef: 'feature/x' })]]) })
+    expect(branchCandidates(other, [rec('mushi/fix-1', 1)], new Set()).kept[0].reason).toMatch(/opened from another branch \(feature\/x\)/)
+    const open = facts({ closedPulls: new Map(), openPulls: [pull(1, { state: 'open', merged: false, headRef: 'feature/y' })] })
+    expect(branchCandidates(open, [rec('mushi/fix-1', 1)], new Set()).kept[0].reason).toBe('Its pull request #1 is still open on GitHub.')
+  })
 })
 
 describe('prCandidates', () => {
@@ -195,7 +215,7 @@ describe('housekeepingPayloadProblem', () => {
   it('accepts a well-formed list', () => expect(housekeepingPayloadProblem('delete_branches', { repo: REPO, defaultBranch: 'main', items: [item] })).toBeNull())
   it(`refuses more than ${MAX_HOUSEKEEPING_ITEMS} items`, () => {
     const items = Array.from({ length: MAX_HOUSEKEEPING_ITEMS + 1 }, (_, i) => ({ ...item, key: `branch:x${i}`, branch: `x${i}` }))
-    expect(housekeepingPayloadProblem('delete_branches', { repo: REPO, defaultBranch: 'main', items })).toMatch(/At most 50/)
+    expect(housekeepingPayloadProblem('delete_branches', { repo: REPO, defaultBranch: 'main', items })).toMatch(/At most 200/)
   })
   it('refuses the default branch, a bad commit, a bad name and repeated items', () => {
     expect(housekeepingPayloadProblem('delete_branches', { repo: REPO, defaultBranch: 'x', items: [item] })).toMatch(/default branch/)

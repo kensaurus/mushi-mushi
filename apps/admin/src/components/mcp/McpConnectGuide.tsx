@@ -1,5 +1,6 @@
 /**
- * Visible MCP setup guide — scopes, setup steps, tool catalog context.
+ * Visible MCP setup guide — what the two key kinds allow, the setup steps,
+ * and how many tools an editor gets. Scope names stay under Developer details.
  */
 
 import { Link } from 'react-router-dom'
@@ -10,17 +11,20 @@ import {
   MCP_SETUP_STEPS,
   isMcpGuideExpanded,
 } from '../../lib/mcpExplainer'
+import { mcpToolCountLine } from '../../lib/mcpPageHelpers'
 import type { McpStats } from './types'
 
 interface Props {
   topPriority?: McpStats['topPriority']
   toolCount?: number
+  coreToolCount?: number
 }
 
-export function McpConnectGuide({ topPriority, toolCount }: Props) {
+export function McpConnectGuide({ topPriority, toolCount = 0, coreToolCount = 0 }: Props) {
+  const tools = mcpToolCountLine({ toolCount, coreToolCount })
   return (
     <FeatureExplainPanel
-      title="What MCP does and how to connect your IDE"
+      title="What your editor's agent can do, and how to connect it"
       summary={MCP_EXPLAINER_SUMMARY}
       category="workflow"
       defaultOpen={isMcpGuideExpanded(topPriority)}
@@ -28,7 +32,7 @@ export function McpConnectGuide({ topPriority, toolCount }: Props) {
       <div className="space-y-2">
         {MCP_SCOPE_DEFINITIONS.map((scope) => (
           <div key={scope.id} className="rounded-md border border-edge-subtle px-2.5 py-2 space-y-1">
-            <p className="text-xs font-semibold text-fg font-mono">{scope.label}</p>
+            <p className="text-xs font-semibold text-fg">{scope.label}</p>
             <p className="text-2xs text-fg-muted">{scope.plain}</p>
             <p className="text-2xs text-fg-secondary">
               <span className="font-medium text-fg-muted">Can:</span>{' '}
@@ -48,17 +52,24 @@ export function McpConnectGuide({ topPriority, toolCount }: Props) {
           <li key={step}>{step}</li>
         ))}
       </ol>
-      {toolCount != null && toolCount > 0 && (
-        <p className="text-2xs text-fg-faint">
-          This project advertises {toolCount} MCP tools to connected agents. Browse them on the Catalog tab.
+      {tools && (
+        <p className="text-2xs text-fg-faint" data-testid="mcp-guide-tool-count">
+          Tools: {tools}. The Catalog tab lists them all.
         </p>
       )}
       <p className="text-2xs text-fg-faint">
         <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Connect
         </Link>{' '}
-        mints a key and installs it in your editor in one click. report:write (SDK) keys cannot expose MCP tools.
+        makes a key and adds it to your editor in one click. The key your app uses to send bug reports cannot talk to your editor.
       </p>
+      <details className="text-2xs text-fg-faint" data-testid="mcp-guide-developer-details">
+        <summary className="cursor-pointer select-none">Developer details</summary>
+        <p className="mt-1">
+          Key scopes: {MCP_SCOPE_DEFINITIONS.map((s) => `${s.label} = ${s.scopeName}`).join(', ')}. An app key for bug
+          reports has report:write only.
+        </p>
+      </details>
     </FeatureExplainPanel>
   )
 }

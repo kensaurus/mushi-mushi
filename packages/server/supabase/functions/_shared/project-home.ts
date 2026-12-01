@@ -15,7 +15,6 @@
  */
 
 import type { PipelineStage } from './pipeline-view.ts'
-import { compareSemver } from './sdk-version-compare.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
@@ -290,50 +289,8 @@ export function setupSignal(input: SetupInput): HealthSignal | null {
 
 // ── Release ─────────────────────────────────────────────────────────────────
 
-/** The app version Mushi saw last, and where: a deploy check or a bug report's release tag. */
-interface SeenVersion {
-  version: string
-  at: string
-  seenIn: 'deploy' | 'report'
-}
-
-/**
- * "glot-it@1.117.0" → "1.117.0"; a bare "1.117.0" stays; blank is null.
- * @internal Exported for unit tests only.
- */
-export function releaseVersion(release: string | null | undefined): string | null {
-  const t = (release ?? '').trim()
-  if (!t) return null
-  const v = t.includes('@') ? t.slice(t.lastIndexOf('@') + 1) : t
-  return v.trim() || null
-}
-
-/**
- * The highest version Mushi saw: the last passing deploy check, or a recent
- * bug report that carried a release (its app_version, else its Sentry
- * release). Highest by version, not newest by time: a user still on an old
- * native shell must not pull the answer back. A tie goes to the newer
- * sighting. Home's app card and Release line both read it. glot.it read
- * "1.105.0 seen live 2 months ago" (its last deploy check) while reports
- * from 1.117.0 came in that week (live walk 2026-12-01).
- */
-export function latestSeenVersion(
-  deploy: { at: string; version: string | null; ok: boolean } | null,
-  reports: ReadonlyArray<{ created_at: string; app_version?: string | null; sentry_release?: string | null }>,
-): SeenVersion | null {
-  const seen: SeenVersion[] = []
-  if (deploy?.ok && deploy.version) seen.push({ version: deploy.version, at: deploy.at, seenIn: 'deploy' })
-  for (const r of reports) {
-    const version = releaseVersion(r.app_version) ?? releaseVersion(r.sentry_release)
-    if (version) seen.push({ version, at: r.created_at, seenIn: 'report' })
-  }
-  let best: SeenVersion | null = null
-  for (const s of seen) {
-    const cmp = best ? compareSemver(s.version, best.version) : 1
-    if (!best || cmp > 0 || (cmp === 0 && Date.parse(s.at) > Date.parse(best.at))) best = s
-  }
-  return best
-}
+// The version helpers live in seen-version.ts (Releases reads them too); re-exported for callers and tests.
+export { latestSeenVersion, releaseVersion } from './seen-version.ts'
 
 // ── Stations ────────────────────────────────────────────────────────────────
 
@@ -349,7 +306,8 @@ export interface Station {
 
 /** The pipeline stages each station adds up, in the pipeline's own order. */
 const STATION_STAGES: Array<{ id: StationId; label: string; stages: string[] }> = [
-  { id: 'fix', label: 'Fixes', stages: ['pr', 'review'] },
+  // Fix attempts before tests, not open PRs: "47 Fixes" sat beside "3 fix PRs open" (live walk 2026-12-01).
+  { id: 'fix', label: 'Being written or reviewed', stages: ['pr', 'review'] },
   { id: 'ci', label: 'CI', stages: ['ci'] },
   { id: 'train', label: 'Waiting to merge', stages: ['train'] },
   { id: 'merged', label: 'Merged', stages: ['merged'] },
@@ -403,6 +361,8 @@ export interface NeedsYouItem {
   impact: number
   text: string
   action: ConnectHint
+  /** The number in `text`, for "+3 since you last looked" (only the Fixes queue row has one). */
+  count?: number
 }
 
 export const NEEDS_YOU_MAX = 5
@@ -483,6 +443,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       items.push({
         id: 'fixes_need_you',
         impact: 75,
+        count: n,
         text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} you: a fix to review, a fix that failed, or a decision.`,
         action: { label: 'Open Fixes', to: `/fixes?project=${encodeURIComponent(input.projectId)}` },
       })
@@ -505,7 +466,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const workersHref = `/pipeline?tab=workers&project=${encodeURIComponent(input.projectId)}`
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
-    items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+    items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Worker on your computer: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
   }
   if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {
     const range = input.sdk.version && input.sdk.latest ? ` from ${input.sdk.version} to ${input.sdk.latest}` : ''
@@ -772,7 +733,8 @@ export function buildWeek(c: {
     { id: 'critical', label: 'Critical bugs', thisWeek: c.critical[0], lastWeek: c.critical[1], moreIsBetter: false, href: '/reports?days=7&severity=critical', ...series('critical') },
     { id: 'merged', label: 'Fixes merged', thisWeek: c.merged[0], lastWeek: c.merged[1], moreIsBetter: true, href: FIXES_MERGED_HREF, ...series('merged') },
   ]
-  if (c.sessions) rows.push({ id: 'sessions', label: 'User visits', thisWeek: c.sessions[0], lastWeek: c.sessions[1], moreIsBetter: true, href: '/portfolio?view=users', ...series('sessions') })
+  // Sessions the SDK started, not page views (Home's page list) or visits that sent page views (Journey optimizer).
+  if (c.sessions) rows.push({ id: 'sessions', label: 'App sessions', thisWeek: c.sessions[0], lastWeek: c.sessions[1], moreIsBetter: true, href: '/portfolio?view=users', ...series('sessions') })
   return rows
 }
 

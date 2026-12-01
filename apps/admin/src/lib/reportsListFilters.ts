@@ -23,6 +23,48 @@ export interface ReportStatusStats {
 }
 
 /**
+ * Chip counts from the list itself (GET /v1/admin/reports?facets=1): the same
+ * filters as the rows, status and severity lifted, so a chip counts what its
+ * click lists. `hiddenTest`: test, seed and sample reports the list left out
+ * under the current status (it shows them only under "From: Test").
+ */
+export interface ReportListFacets extends ReportStatusStats {
+  hiddenTest?: number
+}
+
+/**
+ * The counts the chips show: the list's own facets when the server sent them,
+ * else /v1/admin/stats (every report, no filter but the app). Before
+ * 2026-12-01 they were always the latter, so no chip followed "From".
+ */
+export function chipStats(facets: ReportListFacets | null | undefined, stats: ReportStatusStats | null): ReportStatusStats | null {
+  return facets ?? stats
+}
+
+/** "12 shown" beside the chips while a filter the chips do not set is on; null otherwise. */
+export function shownNote(total: number, otherFilters: boolean): string | null {
+  return otherFilters ? `${total} shown` : null
+}
+
+/** "3 test reports hidden", when the list left some out and "From: Test" is not on. */
+export function hiddenTestNote(facets: ReportListFacets | null | undefined, source: string): string | null {
+  const n = facets?.hiddenTest ?? 0
+  if (n <= 0 || source === 'test') return null
+  return `${n} test report${n === 1 ? '' : 's'} hidden`
+}
+
+/**
+ * ADR 0075 §10: an app with no real report yet lists its test and sample
+ * reports (the server sets `testFallback`), with this one line above them.
+ * They count nowhere: every chip still reads the real-only facets.
+ */
+const SAMPLE_LIST_NOTE = 'This is a sample bug, so you can see what a diagnosis looks like.'
+
+export function sampleListNote(testFallback: boolean | null | undefined): string | null {
+  return testFallback ? SAMPLE_LIST_NOTE : null
+}
+
+/**
  * Which rows the severity chips count, and the word that says so. Under the
  * Open chip (the list's default) they count open bugs, the rows a click
  * then lists and Home's open-bug bar counts; otherwise every status, said

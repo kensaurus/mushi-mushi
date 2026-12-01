@@ -4,7 +4,7 @@
  *          attempt (ADR 0075 §4), never the raw agent log.
  */
 import { describe, expect, it } from 'vitest'
-import { plainText, proposedFixSentences, proposedFixText } from './proposedFix'
+import { plainText, proposedFixSentences, proposedFixText, startsWithCode } from './proposedFix'
 
 describe('proposedFixSentences', () => {
   it('nothing stored, nothing said', () => {
@@ -42,6 +42,23 @@ describe('proposedFixSentences', () => {
     expect(
       proposedFixSentences({ summary: 'Fix it', files_changed: ['a.ts'], lines_changed: 3, rationale: 'Because it broke. And more.' }),
     ).toHaveLength(3)
+  })
+})
+
+// Live walk 2026-12-01 (N2): "Npm run check:backlog passes", "Npx vitest run".
+describe('a sentence that starts with a command keeps it as written', () => {
+  it('commands, paths and identifiers stay as typed; plain words are capitalised', () => {
+    expect(proposedFixSentences({ summary: 'npm run check:backlog passes' })).toEqual(['npm run check:backlog passes.'])
+    expect(proposedFixSentences({ rationale: '`npx vitest run` passes on the changed files.' })).toEqual(['npx vitest run passes on the changed files.'])
+    expect(proposedFixSentences({ summary: 'src/lib/pay.ts now guards the double submit' })).toEqual(['src/lib/pay.ts now guards the double submit.'])
+    expect(proposedFixSentences({ summary: 'useEffect no longer runs twice' })).toEqual(['useEffect no longer runs twice.'])
+    expect(proposedFixSentences({ summary: 'guard the empty cart' })).toEqual(['Guard the empty cart.'])
+  })
+
+  it('startsWithCode reads only the first word', () => {
+    expect(startsWithCode('pnpm test')).toBe(true)
+    expect(startsWithCode('check:backlog fails')).toBe(true)
+    expect(startsWithCode('the npm script')).toBe(false)
   })
 })
 

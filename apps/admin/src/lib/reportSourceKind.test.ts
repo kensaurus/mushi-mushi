@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { REPORT_SOURCE_FILTER_OPTIONS, REPORT_SOURCE_META, reportSourceKind, showsSeverity } from './reportSourceKind'
+import { REPORT_SOURCE_FILTER_OPTIONS, REPORT_SOURCE_META, reportSectionTitle, reportSourceKind, reportSourceLabel, showsSeverity } from './reportSourceKind'
+
+// Live walk 2026-12-01 (W5): 49 code-audit findings an older audit loop filed
+// through the widget read "User report" and topped "Fix first".
+describe('a check filed under another source', () => {
+  it('reads the metadata source and the platform, from the list row or the whole row', () => {
+    expect(reportSourceKind({ source: 'widget', metadata_source: 'audit-loop-2026-10-26' })).toBe('check')
+    expect(reportSourceKind({ source: 'widget', environment: { platform: 'audit' } })).toBe('check')
+    expect(reportSourceKind({ source: 'widget', custom_metadata: { source: 'code_audit' } })).toBe('check')
+    expect(reportSourceKind({ source: null, custom_metadata: { source: 'admin_test_report' } })).toBe('test')
+    // A known source still wins, and a person's widget report stays a user report.
+    expect(reportSourceKind({ source: 'sentry', environment: { platform: 'audit' } })).toBe('sentry')
+    expect(reportSourceKind({ source: 'widget', environment: { platform: 'web' } })).toBe('user')
+  })
+
+  it('labels a code-audit finding "Code audit" and the bug page section follows the source', () => {
+    expect(reportSourceLabel({ source: 'widget', environment: { platform: 'audit' } })).toBe('Code audit')
+    expect(reportSourceLabel({ source: 'code_audit' })).toBe('Code audit')
+    expect(reportSourceLabel({ source: 'site_watch' })).toBe('Mushi Mushi check')
+    expect(reportSourceLabel({ source: 'widget' })).toBe('User report')
+    expect(reportSectionTitle('user')).toBe('User report')
+    expect(reportSectionTitle('check')).toBe('What the check found')
+    expect(reportSectionTitle('sentry')).toBe('Sentry error')
+  })
+})
 
 describe('reportSourceKind', () => {
   // Owner's walkthrough, 2026-11-17: alarms and a setup task read as user bugs.
@@ -9,6 +33,9 @@ describe('reportSourceKind', () => {
     expect(reportSourceKind({ source: 'sdk_health' })).toBe('task')
     expect(reportSourceKind({ source: 'site_watch' })).toBe('check')
     expect(reportSourceKind({ source: null, metadata_source: 'admin_test_report' })).toBe('test')
+    // The new-project sample and the demo seed are tagged Test too (ADR 0075 §10).
+    expect(reportSourceKind({ source: 'api', metadata_source: 'mushi_sample' })).toBe('test')
+    expect(reportSourceKind({ source: 'api', metadata_source: 'mushi-marketing-seed' })).toBe('test')
     expect(reportSourceKind({ source: 'widget' })).toBe('user')
     expect(reportSourceKind({})).toBe('user')
   })

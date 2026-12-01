@@ -213,7 +213,7 @@ describe('GET /v1/admin/pipeline', () => {
     const data = res.body.data as { stages: Stage[]; trains: Array<{ repo: string; failed: number }>; intake: unknown; projects: Array<{ name: string }> }
     const byId = Object.fromEntries(data.stages.map((s) => [s.id, s]))
     const ci = byId.ci.groups.find((g) => g.id === 'ci_red_queued')!
-    expect(ci.label).toBe('1 PR: their own CI is red, yet they wait for a release train')
+    expect(ci.label).toBe('1 PR: their own tests fail, yet they wait to merge with others')
     expect(ci.items[0]).toMatchObject({ id: F1, failingChecks: ['Build & Test'], title: 'Badge clipped', lastEventAt: '2026-10-26T09:00:00Z', lastEventLabel: 'CI finished: failed' })
     // Auto-fix on, the only Cursor key off: a red group first in Fix PR.
     expect(byId.pr.groups.map((g) => g.id)).toEqual(['autofix_no_agent', 'draft_no_ci'])
@@ -221,7 +221,7 @@ describe('GET /v1/admin/pipeline', () => {
     const d = (res.body.data as { dispatchers: Array<{ name: string; opener: string; server: { agentKeys: number; offKeys: number } }> }).dispatchers
     expect(d).toEqual([expect.objectContaining({ name: 'glot.it', opener: 'server', server: expect.objectContaining({ agentKeys: 0, offKeys: 1 }) })])
     expect(byId.reported.groups.map((g) => g.id)).toEqual(['intake_rejected', 'triage_slow'])
-    expect(byId.reported.groups[0].label).toBe('4 reports: rejected at intake (400) in 7 days')
+    expect(byId.reported.groups[0].label).toBe('4 reports: refused by the server (400) in 7 days')
     // P2's PR is not in this app's picture.
     expect(byId.train.count).toBe(0)
     expect(data.trains).toMatchObject([{ repo: 'kensaurus/glot.it', failed: 1 }])

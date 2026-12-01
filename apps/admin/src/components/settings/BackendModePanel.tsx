@@ -101,7 +101,7 @@ export function BackendModePanel() {
           onClick={() => setDraftMode('cloud')}
           title="Mushi Mushi Cloud"
           badge="Paid"
-          description="Reports, triage and fixes run on Mushi Mushi's servers. Nothing to set up."
+          description="Reports, diagnoses and fixes run on Mushi Mushi's servers. Nothing to set up."
         />
         <ModeCard
           active={draftMode === 'self-hosted'}

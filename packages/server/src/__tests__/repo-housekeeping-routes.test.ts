@@ -5,7 +5,7 @@
  *          database and a fake GitHub:
  *            - preview: only branches Mushi recorded, PR candidates, the
  *              race note, no token;
- *            - request: viewers, candidates only, ≤ 50, 5 an hour;
+ *            - request: viewers, candidates only, ≤ 200, 5 an hour;
  *            - approve: console owner/admin only, hash-matched, expiring,
  *              single-use;
  *            - execute: every refusal re-checked on fresh reads (default,
@@ -114,6 +114,8 @@ interface Gh {
   calls: string[]
   /** Runs once just before the checked delete of this branch (a push in that moment). */
   beforeDelete?: Record<string, () => void>
+  /** Refs per checked-delete call, in order. */
+  casBatches: number[]
 }
 
 const pullOf = (n: number, ref: string, head: string, over: Partial<RawPull> = {}): RawPull => ({
@@ -149,6 +151,7 @@ function freshGh(): Gh {
     deleteBranchOnMerge: false,
     remaining: 4000,
     calls: [],
+    casBatches: [],
   }
 }
 
@@ -164,17 +167,18 @@ function githubFetch(gh: Gh) {
     const base = `/repos/${REPO}`
     if (path === '/graphql') {
       if (String(body.query).includes('updateRefs')) {
-        const upd = body.variables.input.refUpdates[0] as { name: string; beforeOid: string }
-        const name = upd.name.replace('refs/heads/', '')
-        gh.beforeDelete?.[name]?.()
+        // GitHub applies the whole list or none of it.
+        const ups = (body.variables.input.refUpdates as Array<{ name: string; beforeOid: string }>).map((u) => ({ name: u.name.replace('refs/heads/', ''), beforeOid: u.beforeOid }))
+        gh.casBatches.push(ups.length)
+        for (const u of ups) gh.beforeDelete?.[u.name]?.()
         if (gh.cas === 'unknown-deleted') {
-          delete gh.branches[name]
+          for (const u of ups) delete gh.branches[u.name]
           return json(502, null)
         }
         if (gh.cas === 'unknown-kept') return json(502, null)
         if (gh.cas === 'unavailable') return json(200, { errors: [{ message: "Field 'updateRefs' doesn't exist on type 'Mutation'" }] })
-        if (gh.cas === 'refused' || gh.branches[name]?.sha !== upd.beforeOid) return json(200, { errors: [{ message: 'Expected ref to point at the old oid' }] })
-        delete gh.branches[name]
+        if (gh.cas === 'refused' || ups.some((u) => gh.branches[u.name]?.sha !== u.beforeOid)) return json(200, { errors: [{ message: 'Expected ref to point at the old oid' }] })
+        for (const u of ups) delete gh.branches[u.name]
         return json(200, { data: { updateRefs: { clientMutationId: null } } })
       }
       const repo: Record<string, unknown> = {}
@@ -303,9 +307,18 @@ describe('GET /v1/admin/projects/:id/repo-cleanup', () => {
     expect(repo.branches.find((b: { branch: string }) => b.branch === 'someone-else')).toBeUndefined()
     expect(repo.prs.map((p: { prNumber: number; why: string[] }) => [p.prNumber, p.why])).toEqual([[5, ['superseded']], [7, ['hold']]])
     expect(repo.kept.map((k: { key: string }) => k.key)).toEqual(expect.arrayContaining(['branch:mushi/fix-5', 'branch:mushi/fix-6', 'branch:mushi/fix-7']))
-    expect(res.body.data).toMatchObject({ canDecide: true, canRequest: true, migrationPending: false, limits: { maxItems: 50, perHour: 5, approvalMinutes: 60 } })
+    expect(res.body.data).toMatchObject({ canDecide: true, canRequest: true, migrationPending: false, limits: { maxItems: 200, perHour: 5, approvalMinutes: 60 } })
     expect(res.body.data.raceNote).toMatch(/a push in that second could be lost/)
     expect(s.gh.calls.some((c) => !c.startsWith('GET') && c !== 'POST /graphql')).toBe(false)
+  })
+
+  it('a fix PR closed because its change shipped in a release: "shipped in #12", not "closed without merging"', async () => {
+    const s = setup()
+    Object.assign(s.db.table('fix_attempts').find((f) => f.id === F.f2)!, { merged_at: '2026-10-21T00:00:00Z', pr_state: 'merged', merged_via_pr_number: 12 })
+    const repo = (await s.app.call('GET', URL_BASE)).body.data.repos[0]
+    const b = repo.branches.find((x: { branch: string }) => x.branch === 'mushi/fix-2')
+    expect(b).toMatchObject({ prState: 'merged', shippedIn: 12, closedAt: '2026-10-21T00:00:00Z' })
+    expect(b.reason).toMatch(/^Pull request #2 shipped in #12 on 2026-10-21/)
   })
 
   it('says plainly when no GitHub token is stored, and stops under the GitHub quota floor', async () => {
@@ -338,14 +351,14 @@ describe('POST /v1/admin/projects/:id/repo-cleanup/requests', () => {
     expect(again.branches.map((b: { branch: string }) => b.branch)).toEqual(['mushi/fix-2'])
   })
 
-  it('refuses viewers, a branch that is not a candidate, more than 50 items, and a sixth request in the hour', async () => {
+  it('refuses viewers, a branch that is not a candidate, more than 200 items, and a sixth request in the hour', async () => {
     expect((await setup({ projectRole: 'viewer' }).app.call('POST', `${URL_BASE}/requests`, { body: { action: 'delete_branches', repo: REPO } })).status).toBe(403)
     const s = setup()
     const not = await s.app.call('POST', `${URL_BASE}/requests`, { body: { action: 'delete_branches', repo: REPO, keys: ['branch:someone-else', 'branch:mushi/fix-5'] } })
     expect(not.status).toBe(409)
     expect(not.body.error?.code).toBe('NOT_A_CANDIDATE')
     expect(JSON.stringify(not.body.error?.items)).toMatch(/head of open pull request #5/)
-    const many = Array.from({ length: 51 }, (_, i) => `branch:b${i}`)
+    const many = Array.from({ length: 201 }, (_, i) => `branch:b${i}`)
     expect((await s.app.call('POST', `${URL_BASE}/requests`, { body: { action: 'delete_branches', repo: REPO, keys: many } })).status).toBe(400)
     const limited = setup({ rate: false })
     expect((await limited.app.call('POST', `${URL_BASE}/requests`, { body: { action: 'delete_branches', repo: REPO } })).status).toBe(429)
@@ -379,6 +392,10 @@ describe('execute: delete_branches', () => {
       ['branch:mushi/train/20261020', 'done', 'cas'],
     ])
     expect(Object.keys(s.gh.branches)).not.toContain('mushi/fix-1')
+    // One checked delete for the three (200 a run fit its time only in batches).
+    expect(s.gh.casBatches).toEqual([3])
+    // One fresh branch list for the checks, not one read per branch.
+    expect(s.gh.calls.filter((c) => c.startsWith(`GET /repos/${REPO}/branches/`))).toEqual([])
     expect(s.db.table('repo_housekeeping_items').map((r) => [r.branch, r.outcome, r.deleted_sha])).toEqual([
       ['mushi/fix-1', 'done', sha('a')],
       ['mushi/fix-2', 'done', sha('b')],
@@ -422,6 +439,31 @@ describe('execute: delete_branches', () => {
     const res = await s.app.call('POST', `${URL_BASE}/requests/${actionId}/execute`)
     expect(items(res)[0]).toMatchObject({ outcome: 'refused', detail: expect.stringMatching(/moved to 9999999 just before the delete/) })
     expect(s.gh.branches['mushi/fix-1'].sha).toBe(sha('9'))
+  })
+
+  it('a branch that moved inside a batch: GitHub refuses the whole call, then each is tried alone', async () => {
+    const s = setup()
+    const { actionId } = await requestAndApprove(s, { action: 'delete_branches' })
+    s.gh.beforeDelete = { 'mushi/fix-2': () => { s.gh.branches['mushi/fix-2'].sha = sha('9') } }
+    const res = await s.app.call('POST', `${URL_BASE}/requests/${actionId}/execute`)
+    expect(items(res).map((i) => [i.key, i.outcome])).toEqual([
+      ['branch:mushi/fix-1', 'done'],
+      ['branch:mushi/fix-2', 'refused'],
+      ['branch:mushi/train/20261020', 'done'],
+    ])
+    expect(s.gh.casBatches).toEqual([3, 1, 1, 1])
+    expect(s.gh.branches['mushi/fix-2'].sha).toBe(sha('9'))
+    expect(s.db.table('repo_housekeeping_items').find((r) => r.branch === 'mushi/fix-2')?.deleted_sha).toBeNull()
+  })
+
+  it('no answer to a batch: each branch is read before anything else; gone counts as deleted', async () => {
+    const s = setup()
+    s.gh.cas = 'unknown-deleted'
+    const { actionId } = await requestAndApprove(s, { action: 'delete_branches' })
+    const res = await s.app.call('POST', `${URL_BASE}/requests/${actionId}/execute`)
+    expect(items(res).map((i) => i.outcome)).toEqual(['done', 'done', 'done'])
+    expect(s.gh.casBatches).toEqual([3])
+    expect(s.gh.calls.filter((c) => c.startsWith('DELETE'))).toEqual([])
   })
 
   it('falls back to read-then-delete where GitHub has no checked delete, and records it', async () => {
@@ -475,6 +517,8 @@ describe('execute: delete_branches', () => {
   it('answers 202 while a long run goes on, then records the result', async () => {
     const s = setup()
     const { actionId } = await requestAndApprove(s, { action: 'delete_branches' })
+    // One branch at a time (no checked delete), a second apart: the run outlives the answer.
+    s.gh.cas = 'unavailable'
     // The same app with a zero wait, so the run outlives the answer.
     s.app.routes = []
     routes.registerRepoHousekeepingRoutes(s.app as never, {
@@ -625,6 +669,43 @@ describe('fixes another Mushi agent is still pushing to', () => {
     const res = await t.app.call('POST', `${URL_BASE}/requests/${actionId}/execute`)
     expect(items(res)[0]).toMatchObject({ key: 'pr:5', outcome: 'refused', detail: expect.stringMatching(/still going/) })
     expect(t.gh.pulls.find((p) => p.number === 5)?.state).toBe('open')
+  })
+})
+
+describe('loadRecorded before migration 20261201100000', () => {
+  // A stub that answers like PostgREST: 42703 for a column the table lacks.
+  function stubDb(hasColumn: boolean) {
+    const selects: string[] = []
+    const from = (table: string) => {
+      let cols = ''
+      const chain: Record<string, unknown> = {}
+      for (const m of ['eq', 'in', 'not', 'order', 'range']) chain[m] = () => chain
+      chain.select = (c: string) => {
+        cols = c
+        selects.push(`${table}:${c}`)
+        return chain
+      }
+      chain.then = (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => {
+        const row = { id: F.f2, report_id: 'r2', status: 'completed', branch: 'mushi/fix-2', branch_name: null, pr_url: `https://github.com/${REPO}/pull/2`, pr_number: 2, pr_state: 'merged', merged_at: '2026-10-21T00:00:00Z', created_at: '2026-10-19T00:00:00Z', ...(cols.includes('merged_via_pr_number') ? { merged_via_pr_number: 12 } : {}) }
+        const res = table === 'fix_attempts' && !hasColumn && cols.includes('merged_via_pr_number')
+          ? { data: null, error: { code: '42703', message: 'column fix_attempts.merged_via_pr_number does not exist' } }
+          : { data: table === 'fix_attempts' ? [row] : [], error: null }
+        return Promise.resolve(res).then(ok, bad)
+      }
+      return chain
+    }
+    return { db: { from } as never, selects }
+  }
+
+  it('reads merged_via_pr_number when the column is there, and still loads without it', async () => {
+    const { loadRecorded } = await import('../../supabase/functions/_shared/repo-housekeeping-load.ts')
+    const withCol = stubDb(true)
+    expect((await loadRecorded(withCol.db, P1)).branches[0]).toMatchObject({ branch: 'mushi/fix-2', shippedIn: 12, shippedAt: '2026-10-21T00:00:00Z' })
+    const without = stubDb(false)
+    const rec = await loadRecorded(without.db, P1)
+    expect(rec.branches[0]).toMatchObject({ branch: 'mushi/fix-2', prNumber: 2 })
+    expect(rec.branches[0].shippedIn).toBeUndefined()
+    expect(without.selects.filter((x) => x.startsWith('fix_attempts:'))).toHaveLength(2)
   })
 })
 

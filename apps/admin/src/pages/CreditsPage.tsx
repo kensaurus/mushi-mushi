@@ -155,7 +155,7 @@ export function CreditsPage() {
         ) : null}
       </Section>
 
-      <Section title="Local workers: models" id="local-worker-models">
+      <Section title="Workers on your computer: models" id="local-worker-models">
         <LocalWorkerModels idleShownAbove={blocker != null} />
       </Section>
 

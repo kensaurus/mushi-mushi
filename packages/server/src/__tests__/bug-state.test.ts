@@ -13,9 +13,11 @@ import {
   BUG_STATE_LIST_COLUMNS,
   bugStateReportInput,
   deriveBugState,
+  agentReasonHead,
   machineGuessReason,
   offersFix,
   reportFromPerson,
+  verdictLine,
   type BugStateReport,
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
@@ -272,6 +274,15 @@ describe('fix offer (moved from the console, review B1)', () => {
     expect(reportSourceKindOf({ source: 'sentry', metadata_source: 'admin_test_report' })).toBe('test')
     expect(reportSourceKindOf({ source: 'whatever' })).toBe('user')
   })
+
+  // Live walk 2026-12-01: an older audit loop filed its findings through the widget.
+  it('an audit-loop finding filed through the widget is a check, not a person: it needs 80%', () => {
+    const row = { source: 'widget', metadata_source: 'audit-loop-2026-10-26', platform: 'audit', confidence: 0.5 }
+    expect(reportFromPerson(row)).toBe(false)
+    expect(offersFix(row)).toBe(false)
+    expect(bugStateReportInput({ status: 'classified', source: 'widget', environment: { platform: 'audit' } }).platform).toBe('audit')
+    expect(bugStateReportInput({ status: 'classified', source: 'widget', env_platform: 'audit' }).platform).toBe('audit')
+  })
 })
 
 describe('one adapter for the list and the detail row', () => {
@@ -322,5 +333,44 @@ describe('latestReviewVerdicts (the review read behind a held PR)', () => {
     ])
     expect(m.get('a')).toBe('hold')
     expect(m.get('b')).toBe('fix_first')
+  })
+})
+
+describe('"a person must decide this" says which decision (live walk 2026-12-01: 21 of 30 Needs you rows)', () => {
+  const NEEDS = 'Agent says this needs a person: Mushi verdict: needs_human '
+
+  it('the row chip is "Your decision", so the Needs you section never holds a chip named after itself', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}The copy is a product decision.` })])
+    expect(s.state).toBe('needs_you')
+    expect(s.label).toBe('Your decision')
+  })
+
+  it('too little evidence: add detail or close it', () => {
+    for (const note of [
+      "I didn't change any files. The report has no concrete defect to fix.",
+      "I couldn't find a code path that would cause this, so I changed nothing.",
+      "I didn't change anything. The report gives an error string and nothing else: no route, stack trace, release, role or query.",
+      'I made no changes. Nothing in the evidence points to a root cause, and the earlier attempt was held for guessing at one.',
+    ]) {
+      expect(verdictLine('needs_human', NEEDS + note)).toBe('The report has too little detail to tie to code. Add what you know, or close the bug.')
+    }
+  })
+
+  it('a backlog item, not a bug: plan it or close it', () => {
+    expect(verdictLine('needs_human', `${NEEDS}I made no changes. The report is accurate, but BL-164 is a large cleanup job, not a bug that a small patch can fix.`)).toMatch(/larger task/)
+    expect(verdictLine('needs_human', `${NEEDS}I didn't change anything. BL-047 is a backlog feature that was put off, not a bug.`)).toMatch(/larger task/)
+  })
+
+  it('a real decision quotes the agent, past its "I changed nothing"', () => {
+    expect(verdictLine('needs_human', `${NEEDS}I changed nothing. **Which tier** should get the new limit is a pricing call for you.`)).toBe(
+      'The coding agent needs your decision: "Which tier should get the new limit is a pricing call for you."',
+    )
+    expect(agentReasonHead(`${NEEDS}I made no changes.`)).toBeNull()
+    expect(verdictLine('needs_human', null)).toBe('The coding agent says a person must decide this. Read its notes, then decide.')
+  })
+
+  it('the other verdicts keep their lines', () => {
+    expect(verdictLine('already_fixed', 'whatever')).toMatch(/already fixed/)
+    expect(verdictLine('wrong_repo', null)).toMatch(/another repository/)
   })
 })

@@ -170,6 +170,8 @@ describe('ReportPipelineStrip', () => {
     await render(onRetryDispatch, undefined, { stateInHeader: true })
     expect(container.textContent).not.toContain('Failed at')
     expect(q('report-pipeline-callout')?.textContent).toContain('stopped before it opened a pull request')
+    // Live walk 2026-12-01: the fix stage's line was a second status under the header's. It stays, folded under the steps.
+    expect((q('report-pipeline-steps') as HTMLDetailsElement).contains(q('report-pipeline-callout'))).toBe(true)
     expect(q('report-pipeline-retry')).toBeNull()
   })
 
@@ -178,6 +180,7 @@ describe('ReportPipelineStrip', () => {
     await render(vi.fn(), undefined, { stateInHeader: true })
     expect(container.textContent).not.toContain('Failed at Quick check')
     expect(q('report-pipeline-retry')?.textContent).toBe('Retry triage')
+    expect((q('report-pipeline-steps') as HTMLDetailsElement).contains(q('report-pipeline-callout'))).toBe(false)
   })
 
   it('a moving report has no callout', async () => {

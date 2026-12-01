@@ -63,7 +63,8 @@ interface TimelineMonth {
   cost_usd: number | null
   judged: number
   cached: number
-  movers: Array<{ key: string; label: string; from: number; to: number }>
+  /** Moves of 2 points or more between two different app versions only (a same-version move is the review's margin). */
+  movers: Array<{ key: string; label: string; from: number; to: number; from_version?: string; to_version?: string }>
 }
 
 export interface TimelineData {

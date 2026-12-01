@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { creditCountdowns, expiryLabel, firecrawlPace, paceLine, shortKeyHint, type CountdownCursorKey } from './creditPlan'
+import { creditCountdowns, cursorCreditsEndedNote, expiryLabel, firecrawlPace, paceLine, shortKeyHint, type CountdownCursorKey } from './creditPlan'
 
 const NOW = new Date('2026-10-23T02:00:00Z')
 
@@ -96,7 +96,7 @@ describe('creditCountdowns', () => {
   it('skips keys with no expiry date and an expired key is not idle', () => {
     expect(creditCountdowns({ cursorKeys: [key({ creditsExpireAt: null })], firecrawl: null, now: NOW })).toEqual([])
     const expired = creditCountdowns({ cursorKeys: [key({ enabled: false, creditsExpireAt: '2026-10-01T00:00:00Z' })], firecrawl: null, now: NOW })[0]
-    expect(expired).toMatchObject({ daysLeft: 0, idle: false, tone: 'neutral', leftLine: 'These credits have expired.' })
+    expect(expired).toMatchObject({ daysLeft: 0, idle: false, tone: 'neutral', leftLine: 'These credits have ended. The key itself may still work.' })
   })
 })
 
@@ -117,5 +117,27 @@ describe('one value source on /credits (2026-11-19)', () => {
     })
     expect(card.hoursLeft).toBe(32)
     expect(card.daysLeft).toBe(2)
+  })
+})
+
+// Live walk 2026-12-01: Spend credits listed two Cursor keys "Expired" while
+// Integrations said Cursor "Working". Both pages now say the same sentence.
+describe('cursorCreditsEndedNote', () => {
+  const k = (over: Partial<CountdownCursorKey & { status: string }>) => ({ creditsExpireAt: '2026-11-30T00:00:00Z', state: 'active', status: 'active', ...over })
+  it('is null when no key has ended credits', () => {
+    expect(cursorCreditsEndedNote([k({})], NOW)).toBeNull()
+    expect(cursorCreditsEndedNote([k({ creditsExpireAt: null })], NOW)).toBeNull()
+  })
+  it('says the current key works when another key still has credits', () => {
+    const old = { creditsExpireAt: '2026-10-01T00:00:00Z' }
+    expect(cursorCreditsEndedNote([k(old), k({ ...old, state: 'expired' }), k({})], NOW)).toBe(
+      'The free credits on 2 old Cursor keys ended. The current key works, so fixes still run.',
+    )
+  })
+  it('never calls a refused or revoked key "current"', () => {
+    const old = k({ creditsExpireAt: '2026-10-01T00:00:00Z' })
+    expect(cursorCreditsEndedNote([old, k({ state: 'key_unusable' }), k({ status: 'revoked' })], NOW)).toBe(
+      'The free credits on 1 old Cursor key ended. A key can keep working after its credits end; Integrations shows whether it does.',
+    )
   })
 })

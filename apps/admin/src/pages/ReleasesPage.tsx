@@ -114,7 +114,7 @@ const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [
   { id: 'drafts', label: 'Drafts', description: 'Edit changelog Markdown, link feedback tickets, then publish to notify credited reporters.' },
   { id: 'published', label: 'Published', description: 'Shipped changelogs with fix counts, contributor credits, and notification stamps.' },
   { id: 'draft', label: 'Draft', description: 'Generate a new AI changelog from fixed reports in a time window.' },
-  { id: 'batch', label: 'Batch', description: 'The release train running now or leaving next: its fixes, their review and CI, database migrations, and the deploy after it.' },
+  { id: 'batch', label: 'Batch', description: 'The merge batch running now or leaving next: its fixes, their review and CI, database migrations, and the deploy after it.' },
   { id: 'store', label: 'App stores', description: 'Store listing checks, the pre-submission checklist, and store reviews filed as reports.' },
 ]
 

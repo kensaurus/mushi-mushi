@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
  * FILE: scripts/sync-mcp-tool-count.mjs
- * PURPOSE: Derives TOOL_COUNT, RESOURCE_COUNT, and PROMPT_COUNT from the
- *          canonical catalog (packages/mcp/src/catalog.ts) and writes the
- *          constants to the server admin route (mcp-admin.ts) that uses them
- *          for the /test-connection health check.
+ * PURPOSE: Derives the tool, resource and prompt totals from the canonical
+ *          catalog (packages/mcp/src/catalog.ts) and writes them to
+ *          _shared/mcp-tool-counts.ts, which the admin MCP routes read
+ *          (mcp-admin.ts: the Editor agents page and /test-connection).
+ *          The `core` counts there are checked by
+ *          packages/mcp/src/__tests__/mcp-tool-counts-parity.test.ts.
  *
  *          Run locally:  node scripts/sync-mcp-tool-count.mjs
  *          --check mode: exits 1 if the file is out of sync (used in CI)
@@ -43,7 +45,7 @@ function countCatalogEntries(catalogSource) {
 }
 
 const catalogPath = resolve(ROOT, 'packages/mcp/src/catalog.ts')
-const adminPath = resolve(ROOT, 'packages/server/supabase/functions/api/routes/mcp-admin.ts')
+const adminPath = resolve(ROOT, 'packages/server/supabase/functions/_shared/mcp-tool-counts.ts')
 
 const catalogSource = readFileSync(catalogPath, 'utf8')
 const { tool, resource, prompt } = countCatalogEntries(catalogSource)
@@ -51,14 +53,14 @@ const { tool, resource, prompt } = countCatalogEntries(catalogSource)
 let adminSource = readFileSync(adminPath, 'utf8')
 
 const expected = [
-  `const TOOL_COUNT = ${tool}`,
-  `const RESOURCE_COUNT = ${resource}`,
-  `const PROMPT_COUNT = ${prompt}`,
+  `total: ${tool},`,
+  `resources: ${resource},`,
+  `prompts: ${prompt},`,
 ]
 const patterns = [
-  /const TOOL_COUNT = \d+/,
-  /const RESOURCE_COUNT = \d+/,
-  /const PROMPT_COUNT = \d+/,
+  /\btotal: \d+,/,
+  /\bresources: \d+,/,
+  /\bprompts: \d+,/,
 ]
 
 let outOfSync = false
@@ -74,14 +76,14 @@ for (let i = 0; i < patterns.length; i++) {
 
 if (CHECK_MODE) {
   if (outOfSync) {
-    console.error(`\n✗ mcp-admin.ts TOOL_COUNT constants are out of sync with catalog.ts.`)
+    console.error(`\n✗ mcp-tool-counts.ts counts are out of sync with catalog.ts.`)
     console.error(`  Expected: TOOL=${tool}, RESOURCE=${resource}, PROMPT=${prompt}`)
     console.error(`  Run: node scripts/sync-mcp-tool-count.mjs\n`)
     process.exit(1)
   }
-  console.log(`✓ mcp-admin.ts counts in sync: TOOL=${tool}, RESOURCE=${resource}, PROMPT=${prompt}`)
+  console.log(`✓ mcp-tool-counts.ts counts in sync: TOOL=${tool}, RESOURCE=${resource}, PROMPT=${prompt}`)
   process.exit(0)
 }
 
 writeFileSync(adminPath, adminSource, 'utf8')
-console.log(`✓ Updated mcp-admin.ts: TOOL_COUNT=${tool} RESOURCE_COUNT=${resource} PROMPT_COUNT=${prompt}`)
+console.log(`✓ Updated mcp-tool-counts.ts: total=${tool} resources=${resource} prompts=${prompt}`)

@@ -63,4 +63,13 @@ export interface SdkInstallCardProps {
   embedded?: boolean
   /** Show live connection / ingest status chip above the snippet. */
   showConnectionStatus?: boolean
+  /**
+   * Set up: hold the code back until a key is in hand, so the page never leads
+   * with a YOUR_SDK_KEY placeholder; the key panel's one press makes the key and
+   * shows the filled code in place (owner's walk, 2026-12-01). "I have my key"
+   * still opens it.
+   */
+  codeAfterKey?: boolean
+  /** Called after the key panel makes a key (Set up reloads its steps). */
+  onKeyMade?: () => void
 }

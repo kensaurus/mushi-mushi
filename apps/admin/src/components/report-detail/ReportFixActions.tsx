@@ -25,6 +25,13 @@ interface Props {
   onChanged?: () => void
   /** The page's own decision, e.g. Merge: shown with the actions, or alone while the pipeline view is missing. */
   children?: ReactNode
+  /**
+   * The bug's one status sits in the header (BugStateBar). This block then
+   * drops its own "Stuck: / Now:" line: "Stuck: the review asked for changes"
+   * under "Fix failed · The checks failed" was a second status (live walk
+   * 2026-12-01). The failing checks and the actions stay.
+   */
+  statusInHeader?: boolean
 }
 
 /** "1 PR: their own CI is red" → "their own CI is red": one PR needs no count. */
@@ -32,7 +39,7 @@ function reasonOf(label: string): string {
   return label.replace(/^\d+\s+[A-Za-z]+:\s*/, '')
 }
 
-export function ReportFixActions({ fixId, onChanged, children }: Props) {
+export function ReportFixActions({ fixId, onChanged, children, statusInHeader = false }: Props) {
   const toast = useToast()
   const [view, setView] = useState<PipelineFixView | null>(null)
   const [pending, setPending] = useState<{ action: PendingAction; key: string } | null>(null)
@@ -68,7 +75,7 @@ export function ReportFixActions({ fixId, onChanged, children }: Props) {
 
   const item = view?.item
   if (!view || !item || !view.groupLabel) return children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null
-  const stuck = view.tone === 'stuck'
+  const stuck = view.tone === 'stuck' && !statusInHeader
 
   return (
     <section
@@ -76,16 +83,18 @@ export function ReportFixActions({ fixId, onChanged, children }: Props) {
       className={`rounded-md border px-3 py-2 ${stuck ? 'border-danger/30 bg-danger-muted/30' : 'border-edge-subtle bg-surface-raised'}`}
       data-testid="report-fix-actions"
     >
-      <p className="text-xs text-fg">
-        <span className="font-medium">{stuck ? 'Stuck: ' : 'Now: '}</span>
-        {reasonOf(view.groupLabel)}
-        <Link to="/pipeline" className="ml-2 text-2xs font-medium text-brand hover:underline">
-          Pipeline →
-        </Link>
-      </p>
+      {statusInHeader ? null : (
+        <p className="text-xs text-fg" data-testid="report-fix-status-line">
+          <span className="font-medium">{stuck ? 'Stuck: ' : 'Now: '}</span>
+          {reasonOf(view.groupLabel)}
+          <Link to="/pipeline" className="ml-2 text-2xs font-medium text-brand hover:underline">
+            Pipeline →
+          </Link>
+        </p>
+      )}
       {item.failingChecks.length > 0 && (
-        <p className="mt-1 flex flex-wrap items-center gap-1 text-2xs text-fg-muted" data-testid="report-fix-failing-checks">
-          <span>Failing:</span>
+        <p className={`${statusInHeader ? '' : 'mt-1 '}flex flex-wrap items-center gap-1 text-2xs text-fg-muted`} data-testid="report-fix-failing-checks">
+          <span>{statusInHeader ? 'Failing checks:' : 'Failing:'}</span>
           {item.failingChecks.slice(0, 8).map((c) => (
             <Badge key={c} tone="danger">{c}</Badge>
           ))}

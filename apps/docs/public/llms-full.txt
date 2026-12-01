@@ -21465,6 +21465,10 @@ the flag only marks the device for review.
 |--------|-------------|
 | **Flag as suspicious** | Flag the device by hand, with a short reason |
 | **Unflag device** | Clear the flag. Tokens already seen count as reviewed, so the device is not re-flagged by its very next report. |
+| **This is me** | Mark a flagged client as your own (a script or test rig you run). Its reports still count, but it is never flagged again, so it stops lighting the red dot. **Not mine** undoes it. |
+
+Reports sent with your project's private CLI key (one with an `mcp:` scope, never the
+public SDK key) come from your own tools, so they are never flagged.
 
 Flagging a device does NOT delete its reports. When a flagged device belongs to a reporter,
 the reporter is marked with an anti-fraud flag: they drop off the rewards leaderboard and
@@ -21480,6 +21484,7 @@ GET  /v1/admin/anti-gaming/devices
 GET  /v1/admin/anti-gaming/events
 POST /v1/admin/anti-gaming/devices/:id/flag     { "reason": "..." }
 POST /v1/admin/anti-gaming/devices/:id/unflag
+POST /v1/admin/anti-gaming/devices/:id/trust    { "trusted": true | false }
 ```
 
 ---
@@ -22579,7 +22584,11 @@ Cursor and Firecrawl credits that lapse at the end of a period are worth more sp
 
 ## Cursor: fix bugs
 
-Each Cursor key shows its hint, label and expiry ("expires Oct 28 (6 days)").
+Each Cursor key shows its hint, label and expiry ("expires Oct 28 (6 days)"). Once the
+date passes the card says **Credits ended**: the free credits are gone, but the key
+itself may still work. When another key still has credits, the page says "The free
+credits on 2 old Cursor keys ended. The current key works, so fixes still run.", and
+the Cursor card on Integrations says the same.
 
 - **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
 - When every app has nothing left to send, the row says so. Watching more of your live sites (below) is the way to find more.
@@ -22709,6 +22718,17 @@ row, "N bugs need you", with the same number as the **Needs you** section of
 a decision. A machine guess, a PR someone already closed and a bug that only waits
 for a fix are not in it. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
+
+Under the title, a short line says what changed since you last looked on this
+browser, such as "+3 since you last looked" or "12 fewer since you last looked".
+It compares the bugs count with the one this browser saw on your last visit, and
+says nothing the first time. "Needs you" always means this bugs count. Other
+pages use their own names: **Apps with work waiting** on Apps, and **Something to
+look at** on the dot beside More pages.
+
+The page list counts page views in the last 7 days. The week table's **App
+sessions** row counts sessions your app started. The Journey optimizer counts
+**Visits with page views**, so the three numbers differ by design.
 
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.
@@ -23652,7 +23672,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
 | **Working on it** | A coding agent is writing the fix |
-| **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
+| **Fixed by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs marked fixed however they were fixed ("Marked fixed") |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
@@ -23669,7 +23689,7 @@ merging goes back to waiting for a fix; neither is in Needs you.
 | **Queue** | The list above | |
 | **All attempts** | Every fix run, with filters | |
 | **Pull requests** | Every fix branch and pull request, with CI | `/repo` |
-| **Pipeline** | Every bug on its way to a merged fix, stage by stage | `/pipeline` |
+| **Progress** | Every bug on its way to a merged fix, step by step | `/pipeline` |
 | **Timeline** | Your app release by release | `/timeline` |
 
 To-do (`/inbox`) is retired. Its link opens this queue.
@@ -24851,6 +24871,8 @@ the target score is reached or the iteration limit is hit.
 
 ## Understanding the score
 
+The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way Screens and the Timeline say it (not an average in percent).
+
 Each run produces a **final score** from 0 to 1. This is the judge model's assessment
 of the target URL against the goal you described. A score of 0.85 means the judge
 considers the URL 85% of the way to fully satisfying the goal.
@@ -25499,7 +25521,10 @@ your agent can read reports, pull fix context, and optionally dispatch fixes —
 without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
-**Catalog** tab mirrors the server registry (**147 tools**, 8 resources, 4 prompts).
+**Catalog** tab lists every tool the server has (**147 tools**, 8 resources, 4 prompts).
+An editor gets twelve of them by default (the `core` set) and turns on the rest when it
+asks, so the page says "12 on by default, 135 more if you ask". The numbers come from the
+catalog itself (`_shared/mcp-tool-counts.ts`, checked by a test against `catalog.ts`).
 
 ---
 
@@ -25541,6 +25566,11 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
 ```
 
   There is no `--project-id` CLI flag on `@mushi-mushi/mcp`. Pass the project via **`MUSHI_PROJECT_ID`** in `env`. Server names use `mushi-` (admin deeplink) or bare `mushi` for legacy single-project configs.
+
+When the app has a connected repo, the console's stdio and `.env.local` snippets leave
+`MUSHI_PROJECT_ID` out: the server picks the app connected to the folder's git remote (or the
+key's own app). A line under the snippet gives the id to add if it picks the wrong app. The
+hosted HTTP block keeps `X-Mushi-Project-Id`, because the hosted server cannot read a git remote.
 
 ### Hosted HTTP (no local subprocess)
 
@@ -25724,6 +25754,11 @@ other channels set up in [Integrations](/admin/integrations).
 
 The tabs are **Summary**, **Sent**, **How they hear back** and **Setup**.
 
+**Sent** and **Not opened** count every update. **Did reporters hear back?** counts
+bug reports a person sent you: an error the SDK caught on its own also gets updates,
+but nobody wrote it, so it is counted apart ("N other reports also got updates…").
+With more than 500 updates the funnel says it reads your latest 500.
+
 ---
 
 ## Message types
@@ -25812,9 +25847,13 @@ instead.
 ## Full checklist
 
 Once your project has a report (or with `?view=all`), a progress rail tracks four
-steps: **App created**, **Key made**, **App connected** and **First bug received**. It
-reads "*n* of 4 done. Next: …" with a button for the next step, and "Your app is wired
-up" when all four are done.
+steps, named the same as the checklist on [Home](/admin/dashboard): **Name your app**,
+**Make an app key**, **Add the report button** and **Send a test report**. It reads
+"*n* of 4 done. Next: …" with a button for the next step, and "Your app is wired up"
+when all four are done. A step can be done before an earlier one (a test report before
+the button is in your app): it shows its tick, and the earlier step stays the next one.
+Without a key in hand, one press makes the key and shows the code with it filled in.
+The last step is **Report something now from your app**.
 
 Below the rail, the page has five tabs:
 
@@ -25822,8 +25861,8 @@ Below the rail, the page has five tabs:
 | --- | --- |
 | **Overview** | Setup status, a diagram of what happens after a report, and what to do next |
 | **More to connect** | Optional tools to connect once the app is set up (and the create form in CLI setup mode) |
-| **Test it** | **Generate API key**, **Submit test report** / **Send another**, and the **Time from your key to the first diagnosis** timer |
-| **Install** | The SDK install snippet and a **Go to Dashboard** button |
+| **Test it** | **Make the key**, **Send a test report** / **Send another**, and the **Time from your key to the first diagnosis** timer |
+| **Install** | **Make a key and fill it in**, which makes a key and shows the install code with it filled in (the code waits for a key; **I have my key: show the code** opens it anyway) |
 | **Fix a problem** | SDK heartbeat, version and fix-dispatch checks for one project, with copy-paste commands |
 
 ### After you create a project
@@ -25835,8 +25874,8 @@ A **success panel** shows:
   **`mushi init --project-id … --api-key …`** command
 - A **Generate API key** button instead, if the key could not be made automatically
 
-### Generate an API key
-**Generate API key** on the **Test it** tab makes an SDK key (`report:write`). The key
+### Make an app key
+**Make the key** on the **Test it** tab makes an SDK key (`report:write`). The key
 is shown in plaintext exactly once, so copy it immediately.
 
   **Not Settings → AI keys.** That tab holds your own Anthropic, OpenAI, Cursor and
@@ -25926,7 +25965,7 @@ If the test report shows `fail`:
 Once the SDK sends its first real report from your app:
 1. The "waiting for your first report" card on [Home](/admin/dashboard) goes away.
 2. The report gets a plain-English read and appears on [Bugs](/admin/reports).
-3. The setup rail marks **First bug received** as done.
+3. The setup rail marks **Send a test report** as done.
 
 ---
 
@@ -25991,6 +26030,8 @@ description: The Ops page in Mushi Mushi shows every app's payments, releases an
 ---
 
 # Ops
+
+Ops covers every app in your team, whichever app is selected, so its title carries an **All apps** label.
 
 **Route:** `/ops` (sidebar: **Ops**, under Ship & watch; add it to the sidebar from Settings → Display & sidebar)
 
@@ -26082,18 +26123,18 @@ opens [Set up](/admin/onboarding).
 
 ---
 
-## Pipeline
+## Fix progress
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/pipeline
 
 ---
-title: Pipeline
+title: Fix progress
 description: The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
 ---
 
-# Pipeline
+# Fix progress
 
-**Route:** `/fixes?view=pipeline` (the **Pipeline** tab of **Fixes**; the old `/pipeline` address opens it)
+**Route:** `/fixes?view=pipeline` (the **Progress** tab of **Fixes**; the old `/pipeline` address opens it)
 
 In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a release train, a merge and a deploy. This page shows how many items are in each step now, which are stuck, and why. **This app** follows the app you have open. **All apps** reads every project you can see.
 
@@ -26102,11 +26143,11 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | Stage | What is in it |
 | --- | --- |
 | **Reported** | Reports not triaged yet (stuck after an hour, or when triage failed), and reports the API refused at intake. |
-| **Triaged** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on the Signals tab. |
-| **Fix PR** | Apps whose auto-fix cannot dispatch, agents writing a fix, agents that failed without a PR, and drafts whose CI never ran. |
-| **Reviewed** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
-| **CI** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
-| **Release train** | Approved, green PRs in the merge queue, on a train, held, or waiting on a conflict agent. |
+| **Diagnosed** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on the Signals tab. |
+| **Fix being written** | Apps whose auto-fix cannot start, agents writing a fix, agents that failed without a PR, and drafts whose tests never ran. These are fix attempts, not open PRs. |
+| **In review** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
+| **Tests** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
+| **Waiting to merge** | Approved, green PRs in the merge queue, merging in a batch, held, or waiting on a conflict agent. |
 | **Merged** | Fixes merged in the last 7 days. |
 | **Deployed** | Merged fixes that a deploy recorded after the merge. |
 
@@ -26116,9 +26157,9 @@ A PR whose own CI is red counts under **CI**, even when it is in the merge queue
 
 ## Who opens fixes
 
-One row per app: who opened fixes in the last 7 days (the server, your local `mushi work` lanes, both, or nobody), the server's agent keys, dispatches in 24 hours and last dispatch, and the local lanes' runs, how many are running and the last run. The **Fix PR** stage counts apps by who opened a fix in the last 24 hours.
+One row per app: who opened fixes in the last 7 days (the server, your local `mushi work` lanes, both, or nobody), the server's agent keys, dispatches in 24 hours and last dispatch, and the local lanes' runs, how many are running and the last run. The **Fix being written** stage counts apps by who opened a fix in the last 24 hours.
 
-The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or nobody (the server or a local worker) started a fix in 48 hours, the app is red here and in a stuck group in **Fix PR** that links to the switch on the Spend credits page.
+The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or nobody (the server or a local worker) started a fix in 48 hours, the app is red here and in a stuck group in **Fix being written** that links to the switch on the Spend credits page.
 
 Local lanes are read from the workers you registered (see [Workers](#workers) below), not guessed from past runs. An app with auto-fix on and no agent key is not red while one of its lanes is online and taking new reports.
 
@@ -26194,7 +26235,7 @@ Anything that stops a worker from fixing bugs is listed at the top of the tab, w
 | Run outside the worker | A `mushi work` run that no worker claims has run for over 45 minutes: a script started it, so its stage cannot be seen or stopped here | Move that machine to `mushi worker install` |
 | Credits idle | No agent has worked for 2 hours while Cursor credits expire within 7 days, with what blocks the work | Open Workers, or Spend credits |
 
-The same problems show above the Pipeline tabs, as a count on the **Pipeline** item in the sidebar when you keep it there, in **Needs you** on Home (for that app), as "credits idle" on [Spend credits](/admin/credits), in `mushi worker status` and in the MCP tool `get_worker_status`.
+The same problems show above the Pipeline tabs, as a count on the **Fix progress** item in the sidebar when you keep it there, in **Needs you** on Home (for that app), as "credits idle" on [Spend credits](/admin/credits), in `mushi worker status` and in the MCP tool `get_worker_status`.
 
 **Stop this run** (the app's owner or an admin, or the machine's owner; asks first, and is recorded in the audit log) ends the run's claim at once, so the report is free again: the next lane or a cloud agent can take it (it is not put back in a queue). The machine stops the agent at its next heartbeat, within a minute, and commits or pushes nothing more. A git hook that is already running keeps its agent space until git's own time limit (25 minutes); the flag stays up as "a run that was stopped still holds an agent space" until it ends, with the command to end it on the machine. A review follow-up is not a claim: pause its lane and end it on the machine.
 
@@ -26248,6 +26289,9 @@ The page has five tabs. Each has its own address (`/portfolio?tab=spend`), so yo
 | **Spend & accounts** | Spend per app, accounts and resilience, shared resources and connected sources |
 | **Digest** | The daily digest |
 
+The page covers every app, whichever one is selected, so its title carries an **All apps** label.
+Its **Apps with work waiting** tile counts apps, not bugs: "Needs you" on Home counts bugs.
+
 **Apps that need you** stays above the tabs: one short card per problem, worst first, each
 with one number and one action. Point at a card to light the same app everywhere on the
 page. Click to pin it; Escape clears it.
@@ -26257,7 +26301,7 @@ On the **Apps** tab, switch between **Table** and **Cards**, and sort **Worst fi
 
 | Column | What it shows |
 |--------|---------------|
-| **Open bugs** | Open bug reports. A count cut short ends in `+`. |
+| **Open bugs** | Open bugs, by the same rule as Home and Bugs: no machine guesses, test reports or the sample bug. A count cut short ends in `+`. |
 | **Risks** | Open risks from the daily checks. |
 | **SDK** | The Mushi Mushi SDK against its latest release. |
 | **Release age** | Days since the latest release shipped. Darkest at 60 days. |
@@ -27063,7 +27107,7 @@ robots:
 
 **Route:** `/queue` (sidebar: **Account → Processing jobs**)
 
-> **Scenario:** You open Mushi Mushi on a Monday morning and 14 jobs sit in dead letter.
+> **Scenario:** You open Mushi Mushi on a Monday morning and 14 jobs sit in **Gave up**.
 > Your LLM key hit a rate limit overnight and reports piled up without being
 > diagnosed. This page is where you find what broke and replay the affected jobs.
 
@@ -27091,7 +27135,7 @@ When you see dead-letter items:
 
 | Tile | Healthy baseline | Warning sign |
 |------|-----------------|-------------|
-| **Dead letter** | 0 | Any non-zero number |
+| **Gave up** | 0 | Any non-zero number |
 | **Failed** | Low — occasional transient failures are normal | Rising trend day-over-day |
 | **Pending** | Small queue that clears within minutes | Growing pile-up = processing is slow or stuck |
 | **Running** | 1–5 at any time | > 20 may indicate a processing loop |
@@ -27155,7 +27199,7 @@ Use **Recover stranded** only when reports have genuinely been stuck for more th
 ## Common tasks
 
 ### Monday morning: 14 dead-letter jobs
-1. Set **Status** to dead letter. Read **Last error** on the first card.
+1. Set **Status** to **Gave up**. Read **Last error** on the first card.
 2. Example error: a rate limit or a rejected LLM key → fix the key in [Settings](/admin/settings) → **AI keys**.
 3. Come back, filter to `dead_letter` → **Retry page** → watch the status column — items should transition to `running` then `completed`.
 4. If they fail again: the root cause isn't fixed. Repeat the diagnosis.
@@ -27463,6 +27507,10 @@ description: The Releases page in the Mushi Mushi console drafts a changelog for
 The Releases page in Mushi Mushi drafts changelogs for each version of your app,
 crediting the reporters whose bug reports were fixed. Publishing tells each credited
 reporter that their fix shipped.
+
+The status line starts with your app's version as Home shows it ("Your app is at 1.117.0"):
+the release list below holds notes you published, which can be older. **Marked fixed, all
+time** counts the same bugs as the Fixed tab on Bugs.
 
 The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Batch** and
 **App stores**.
@@ -28730,6 +28778,11 @@ names. It also holds daily limits for Firecrawl and test writing, and the feedba
 "Bug reports by Mushi Mushi" line. Behind **Fixes and CI → Show** are the pull request
 review, verified merge, CI cost and CI policy settings.
 
+**For every app**, at the foot of General, holds the settings for your whole account,
+not only the open app: onboarding emails and the team Slack bot (and, for Mushi
+staff, the console help index). The Slack bot's two addresses to paste into Slack
+sit behind **Developer details**.
+
 **Fixes** (project owners and admins) sets what Mushi Mushi does with a bug. New
 projects start at **Diagnose only**.
 
@@ -29348,8 +29401,9 @@ scorecard run is a stop. Pick a stop by clicking it, dragging the slider under t
 rail, or the arrow keys. Each stop lists:
 
 - the bugs it fixed (the release's own list, else the bugs fixed since the release before);
+  the tile above the rail counts bugs **marked fixed in the last 30 days**, however they were fixed;
 - the screens the UX loop improved;
-- the scorecard's average for its newest scorecard run;
+- the typical score (the middle screen score, out of 10, as Screens shows it) of its newest check;
 - what its runs spent on AI calls.
 
 ## Pin each release's screens

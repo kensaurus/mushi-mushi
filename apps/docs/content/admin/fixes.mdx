@@ -17,7 +17,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
 | **Working on it** | A coding agent is writing the fix |
-| **Done** | Bugs whose fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead |
+| **Fixed by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs marked fixed however they were fixed ("Marked fixed") |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
@@ -34,7 +34,7 @@ merging goes back to waiting for a fix; neither is in Needs you.
 | **Queue** | The list above | |
 | **All attempts** | Every fix run, with filters | |
 | **Pull requests** | Every fix branch and pull request, with CI | `/repo` |
-| **Pipeline** | Every bug on its way to a merged fix, stage by stage | `/pipeline` |
+| **Progress** | Every bug on its way to a merged fix, step by step | `/pipeline` |
 | **Timeline** | Your app release by release | `/timeline` |
 
 To-do (`/inbox`) is retired. Its link opens this queue.
