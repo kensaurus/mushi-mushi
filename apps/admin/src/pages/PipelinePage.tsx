@@ -29,7 +29,7 @@
  */
 
 import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
@@ -55,6 +55,8 @@ import { WorkerFlagsStrip } from '../components/pipeline/WorkerFlags'
 import { LANES_PATH, type WorkLanesData } from '../lib/workers'
 import { groupPrimary, needYouAges, needsYouCount, stuckAges } from '../lib/pipelineSignals'
 import { StuckAgeBar } from '../components/signal/StuckAgeBar'
+import { StuckCausesPanel } from '../components/pipeline/StuckCausesPanel'
+import { panelButtonGroupIds, stuckCauses } from '../lib/stuckCauses'
 import {
   ACTION_META,
   ageLabel,
@@ -170,9 +172,10 @@ export function PipelinePage() {
     const sec = sectionOf(stuckGroups, top.group.id)
     if (sec && sec.action === top.action) {
       const run = sectionRun(sec.groups)
-      return { action: top.action, ids: run.ids, reportIds: run.reportIds, target: `${sec.groups.length} groups: ${ACTION_META[top.action].label}`, key: `${top.action}:section`, section: true }
+      return { action: top.action, ids: run.ids, reportIds: run.reportIds, target: `${sec.groups.length} groups: ${ACTION_META[top.action].label}`, key: `${top.action}:section`, section: true, groupIds: sec.groups.map((g) => g.id) }
     }
     return {
+      groupIds: [top.group.id],
       action: top.action,
       ids: top.ids,
       reportIds: top.ids.map((id) => top.group.items.find((i) => i.id === id)?.reportId ?? null),
@@ -187,6 +190,25 @@ export function PipelinePage() {
     const names = [...new Set(top.group.items.map((i) => projectNames.get(i.projectId) ?? 'an app'))]
     return names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ')
   }, [top, showApp, projectNames])
+  // "What's stuck": each stuck group as one cause with its one action (lib/stuckCauses.ts).
+  const causes = useMemo(() => stuckCauses(stages, projectNames, new Set(workerLanes.map((l) => l.projectId))), [stages, projectNames, workerLanes])
+  // One button and one count per group on the page: Start here's groups point up; the panel's own drop theirs from the list.
+  const heroGroupIds = useMemo(() => new Set(heroRun?.groupIds ?? []), [heroRun])
+  const panelButtons = useMemo(() => panelButtonGroupIds(causes, heroGroupIds), [causes, heroGroupIds])
+  const groupHref = useCallback(
+    (groupId: string) => {
+      const next = new URLSearchParams(searchParams)
+      next.delete('view')
+      next.set('group', groupId)
+      return `/pipeline?${next.toString()}#pipeline-stuck`
+    },
+    [searchParams],
+  )
+  // Home's and All apps' "Stuck N" link here with ?view=stuck: bring the causes into view once the data is in.
+  const viewStuck = searchParams.get('view') === 'stuck'
+  useEffect(() => {
+    if (viewStuck && data) document.getElementById('whats-stuck')?.scrollIntoView?.({ block: 'start' })
+  }, [viewStuck, data])
   const openers = useMemo(() => (data?.dispatchers ? openerSummary(data.dispatchers) : null), [data])
   const openerParts = useMemo(() => (data?.dispatchers ? openerSplit(data.dispatchers) : null), [data])
   // How fast fixes land and how long the waiting bugs take at that pace (2026-11-16).
@@ -415,6 +437,9 @@ export function PipelinePage() {
               the Fix PR box and the card below don't repeat it (round-3 review, 2026-11-19). */}
           {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
 
+          {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
+          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} />
+
           <section className="space-y-2" aria-label="Stages">
             <PipelineFunnel stages={stages} openers={nobodyApps > 0 ? null : openers} selected={stage} onSelect={setStage} now={now} />
             <FunnelLegend stages={stages} selected={stage} />
@@ -458,6 +483,7 @@ export function PipelinePage() {
                 focusGroupId={stage ? null : searchParams.get('group')}
                 topGroupId={stage ? null : (top?.group.id ?? null)}
                 heroRunsSection={!stage && heroRun?.section === true}
+                panelButtons={stage ? undefined : panelButtons}
               />
             )}
           </Section>

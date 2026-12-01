@@ -116,6 +116,16 @@ describe('runAutoDecide', () => {
     expect(eqValue(back, 'status')).toBe('fixing')
   })
 
+  it('never records a PR closed, or hands its report back, when GitHub refused to close it', async () => {
+    const s = scenario([{ id: 'f2', report: 'r2', n: 12, verdict: 'hold', fixesReport: false }])
+    s.deps.closePr = async () => false
+    const out = await runAutoDecide(s.db, s.deps)
+    expect(out.decisions.at(-1)?.reason).toContain('GitHub did not close the pull request')
+    expect(findQueries(s.queries, 'fix_attempts', 'update').some((q) => (q.payload as { pr_state?: string }).pr_state === 'closed')).toBe(false)
+    expect(findQueries(s.queries, 'reports', 'update')).toEqual([])
+    expect(findQueries(s.queries, 'fix_events', 'insert')).toEqual([])
+  })
+
   it('parks the report on its third failed PR instead of trying again', async () => {
     const s = scenario([{ id: 'f3', report: 'r3', n: 13, verdict: 'hold' }], { earlierPrs: { r3: 2 } })
     const out = await runAutoDecide(s.db, s.deps)

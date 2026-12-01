@@ -1,0 +1,161 @@
+/**
+ * FILE: apps/admin/src/lib/stuckCauses.test.ts
+ * PURPOSE: "What's stuck" (live walk 2026-12-01): each stuck group is one cause
+ *          in plain words with ONE action that clears it; the action runs only
+ *          what the server offers that group, says how many of the count it
+ *          covers, and falls back when you have no worker for the app; every
+ *          Stuck N links to it; the pace never counts reports Mushi gave up on.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { pipelinePaceFigures, type PipelineGroup, type PipelineItem, type PipelineStage } from './pipeline'
+import { doneVerb, panelButtonGroupIds, stuckCauses } from './stuckCauses'
+import { stuckViewHref } from './stuckView'
+
+const item = (id: string, over: Partial<PipelineItem> = {}): PipelineItem => ({
+  id,
+  projectId: 'p1',
+  reportId: id,
+  title: id,
+  repo: null,
+  prNumber: null,
+  prUrl: null,
+  queueId: null,
+  since: '2026-10-20T00:00:00Z',
+  lastError: null,
+  lastEventAt: null,
+  lastEventLabel: null,
+  failingChecks: [],
+  review: null,
+  queueDetail: null,
+  blocked: {},
+  ...over,
+})
+
+const group = (over: Partial<PipelineGroup>): PipelineGroup => ({
+  id: 'g',
+  stage: 'triaged',
+  tone: 'stuck',
+  label: 'g',
+  count: 1,
+  oldestAt: '2026-10-20T00:00:00Z',
+  actions: [],
+  settings: null,
+  items: [],
+  ...over,
+})
+
+const stage = (id: PipelineStage['id'], groups: PipelineGroup[]): PipelineStage => ({ id, label: id, count: groups.reduce((n, g) => n + g.count, 0), stuck: groups.filter((g) => g.tone === 'stuck').reduce((n, g) => n + g.count, 0), oldestAt: null, groups })
+
+const names = new Map([
+  ['p1', 'glot.it'],
+  ['p2', 'yen-yen'],
+])
+
+describe('stuckCauses', () => {
+  it('says each cause in plain words, biggest first, with one action and its exact count', () => {
+    const parked = group({ id: 'parked_after_tries', count: 180, actions: ['expire', 'dismiss'], items: Array.from({ length: 100 }, (_, i) => item(`r${i}`)) })
+    const fixed = group({ id: 'agent_said_fixed', stage: 'pr', count: 31, actions: ['mark_fixed', 'dismiss'], items: Array.from({ length: 31 }, (_, i) => item(`f${i}`)) })
+    const causes = stuckCauses([stage('triaged', [parked]), stage('pr', [fixed])], names, new Set())
+    expect(causes.map((c) => c.groupId)).toEqual(['parked_after_tries', 'agent_said_fixed'])
+    const [p, f] = causes
+    expect(p!.title).toBe('Mushi tried 3 fixes on each, closed them and stopped')
+    expect(p!.label).toBe('Expire them (100 of 180, oldest first)')
+    expect(p!.confirm).toContain('Set 100 reports aside as stale')
+    expect(p!.confirm).toContain('Undo puts them back')
+    expect(p!.confirm).toContain('The other 80 stay listed')
+    expect(p!.undoable).toBe(true)
+    expect(f!.label).toBe('It is fixed: close (31)')
+    expect(f!.confirm).toContain('tell each reporter')
+    expect(f!.undoable).toBe(false)
+    expect(doneVerb(p!.action)).toBe('set aside')
+  })
+
+  it('a run stopped for a reason outside the code is sent to your worker, per app, and names the failed check', () => {
+    const hook = group({
+      id: 'stopped_repo_check',
+      count: 3,
+      actions: ['expire', 'dismiss'],
+      items: [
+        item('a', { failingChecks: ['readme-counts'] }),
+        item('b', { failingChecks: ['readme-counts', 'lint'] }),
+        item('c', { projectId: 'p2', failingChecks: ['readme-counts'] }),
+      ],
+    })
+    const [c] = stuckCauses([stage('triaged', [hook])], names, new Set(['p1']))
+    expect(c!.title).toBe("A check in your repo stopped the fix's commit")
+    expect(c!.hint).toBe('The check that failed: readme-counts, lint. Once that check passes on your main branch, send them again.')
+    expect(c!.action).toEqual({ kind: 'worker', items: [{ reportId: 'a', projectId: 'p1' }, { reportId: 'b', projectId: 'p1' }], noWorkerApps: ['yen-yen'] })
+    expect(c!.label).toBe('Send to my worker (2 of 3, oldest first)')
+    expect(c!.confirm).toContain('yen-yen has no worker')
+    expect(c!.apps.map((a) => [a.name, a.count])).toEqual([
+      ['glot.it', 2],
+      ['yen-yen', 1],
+    ])
+  })
+
+  it('with no worker for the app it offers Expire, and a decision per item opens the list', () => {
+    const usage = group({ id: 'stopped_agent_usage', count: 1, actions: ['expire', 'dismiss'], items: [item('u')] })
+    const person = group({ id: 'agent_failed_person', stage: 'pr', count: 2, actions: ['dismiss'], items: [item('x'), item('y')] })
+    const causes = stuckCauses([stage('triaged', [usage]), stage('pr', [person])], names, new Set())
+    // Biggest first: the decision group (2) leads.
+    expect(causes.map((c) => c.groupId)).toEqual(['agent_failed_person', 'stopped_agent_usage'])
+    const [p, u] = causes
+    expect(u!.action).toMatchObject({ kind: 'pipeline', action: 'expire', ids: ['u'] })
+    expect(p!.action).toEqual({ kind: 'open' })
+    expect(p!.label).toBe('Decide each one')
+  })
+
+  it('never offers an action the server does not offer the group', () => {
+    // An agent error with no worker: the group offers only "Not a code bug", which closes reports; it stays a decision.
+    const failed = group({ id: 'agent_failed', stage: 'pr', count: 1, actions: ['dismiss'], items: [item('z')] })
+    const [c] = stuckCauses([stage('pr', [failed])], names, new Set())
+    expect(c!.action).toEqual({ kind: 'open' })
+  })
+
+  it('a PR group with no words of its own keeps its label and points to its button below (one button, one count)', () => {
+    const red = group({ id: 'ci_red', stage: 'ci', label: '4 PRs: their own tests fail', count: 4, actions: ['ci_repair', 'rerun_ci', 'close'], items: [item('p', { prUrl: 'https://github.com/o/r/pull/1' })] })
+    const causes = stuckCauses([stage('ci', [red])], names, new Set())
+    expect(causes[0]!.title).toBe('Their own tests fail')
+    expect(causes[0]!.action).toEqual({ kind: 'below' })
+    expect(causes[0]!.label).toBe('Send to CI repair: see below')
+    // The list keeps that button; it drops only the buttons the panel shows itself.
+    expect([...panelButtonGroupIds(causes, new Set())]).toEqual([])
+  })
+
+  it('the panel owns its button unless Start here already runs that group', () => {
+    const fixed = group({ id: 'agent_said_fixed', stage: 'pr', count: 1, actions: ['mark_fixed', 'dismiss'], items: [item('f')] })
+    const causes = stuckCauses([stage('pr', [fixed])], names, new Set())
+    expect([...panelButtonGroupIds(causes, new Set())]).toEqual(['agent_said_fixed'])
+    expect([...panelButtonGroupIds(causes, new Set(['agent_said_fixed']))]).toEqual([])
+  })
+
+  it('moving groups are not stuck; what an expiry set aside is listed last, apart, with "Put them back"', () => {
+    const expired = group({ id: 'expired', tone: 'done', count: 2, actions: ['unexpire'], items: [item('x1'), item('x2')] })
+    const moving = group({ id: 'no_fix', tone: 'moving', count: 2 })
+    const causes = stuckCauses([stage('triaged', [expired, moving])], names, new Set())
+    expect(causes.map((c) => [c.groupId, c.setAside])).toEqual([['expired', true]])
+    expect(causes[0]!.action).toMatchObject({ kind: 'pipeline', action: 'unexpire', ids: ['x1', 'x2'] })
+    expect(causes[0]!.label).toBe('Put them back (2)')
+    expect(stuckCauses([stage('triaged', [moving])], names, new Set())).toEqual([])
+  })
+})
+
+describe('stuckViewHref', () => {
+  it('opens "What\'s stuck" for one app or every app', () => {
+    expect(stuckViewHref('p 1')).toBe('/pipeline?project=p%201&view=stuck#whats-stuck')
+    expect(stuckViewHref(null)).toBe('/pipeline?view=stuck#whats-stuck')
+  })
+})
+
+describe('pace', () => {
+  it('"Backlog clears in" never counts reports Mushi stopped trying on', () => {
+    const merged = group({ id: 'merged', stage: 'merged', tone: 'done', count: 7 })
+    const parked = group({ id: 'parked_after_tries', count: 180 })
+    const waiting = group({ id: 'no_fix_old', count: 14 })
+    const figures = pipelinePaceFigures([stage('triaged', [parked, waiting]), stage('merged', [merged])], null)!
+    expect(figures.waiting).toBe(194)
+    // 14 fixable at one a day.
+    expect(figures.clears).toBe('2 weeks')
+  })
+})

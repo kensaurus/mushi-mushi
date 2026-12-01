@@ -29,6 +29,10 @@ export type PipelineAction =
   | 'dismiss'
   | 'mark_fixed'
   | 'requeue'
+  /** Set stale waiting reports aside (Undo puts them back). Item ids are report ids. */
+  | 'expire'
+  /** Undo an expiry. Item ids are report ids. */
+  | 'unexpire'
 
 export interface PipelineItem {
   id: string
@@ -123,6 +127,13 @@ export const STAGE_PLAIN: Record<PipelineStageId, string> = {
   deployed: 'Live for your users',
 }
 
+/** Groups of waiting reports Mushi stopped trying on (server pipeline-view WAITING_GROUP_IDS). */
+export const STOPPED_GROUP_IDS: ReadonlySet<string> = new Set(['parked_after_tries', 'pr_closed_no_retry'])
+
+function stoppedCount(stages: readonly PipelineStage[]): number {
+  return (stages.find((s) => s.id === 'triaged')?.groups ?? []).filter((g) => STOPPED_GROUP_IDS.has(g.id)).reduce((n, g) => n + g.count, 0)
+}
+
 function countOf(stages: readonly PipelineStage[], id: PipelineStageId): number {
   return stages.find((s) => s.id === id)?.count ?? 0
 }
@@ -211,9 +222,12 @@ export function pipelinePaceFigures(stages: readonly PipelineStage[], dispatcher
   const waiting = countOf(stages, 'triaged')
   const perDay = merged7 / 7
   const rate = merged7 === 0 ? null : paceRate(perDay)
+  // Reports Mushi stopped trying on (3 closed PRs, or a closed PR and no new fix) never clear at
+  // any pace: "Backlog clears in ~8 months" counted 180 of them (live walk 2026-12-01).
+  const fixable = waiting - stoppedCount(stages)
   let clears: string | null = null
-  if (waiting > 0 && perDay > 0) {
-    const days = waiting / perDay
+  if (fixable > 0 && perDay > 0) {
+    const days = fixable / perDay
     clears = clearSpan(days)
   }
   let started24h: number | null = null
@@ -379,6 +393,20 @@ export const ACTION_META: Record<PipelineAction, ActionMeta> = {
     needsReason: false,
     variant: 'ghost',
   },
+  expire: {
+    label: 'Expire them',
+    confirm: 'Sets each report aside as stale: it leaves the stuck count and nothing runs on it. Its reporter is not told. Undo puts it back.',
+    needsConfirm: true,
+    needsReason: false,
+    variant: 'ghost',
+  },
+  unexpire: {
+    label: 'Put them back',
+    confirm: 'Puts each report back in the list, waiting for a fix, with the status it had.',
+    needsConfirm: true,
+    needsReason: false,
+    variant: 'ghost',
+  },
   close: {
     label: 'Close PR',
     confirm: 'Closes each pull request on GitHub without merging and takes it out of the queue.',
@@ -397,15 +425,20 @@ export interface ActionOutcome {
 
 const CHUNK = 10
 
+/** Actions whose item ids are report ids (the stuck backlog's reports), sent as `reportIds`. */
+const REPORT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['expire', 'unexpire'])
+
 async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string): Promise<ActionOutcome[]> {
   const out: ActionOutcome[] = []
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const chunk = ids.slice(i, i + CHUNK)
+  // Expire and Undo are database writes only: the server takes 100 a request.
+  const size = REPORT_ID_ACTIONS.has(action) ? 100 : CHUNK
+  for (let i = 0; i < ids.length; i += size) {
+    const chunk = ids.slice(i, i + size)
     const res = await apiFetch<{ results: ActionOutcome[] }>(ACTIONS_PATH, {
       method: 'POST',
       scope: 'enumeration',
       // Requeue items are local worker runs, not fixes.
-      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : { action, fixIds: chunk, reason }),
+      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : { action, fixIds: chunk, reason }),
     })
     if (!res.ok || !res.data) {
       const message = res.error?.message ?? 'The request failed.'
@@ -448,12 +481,15 @@ async function dismissReports(fixIds: string[], reportIds: Array<string | null>,
   return out
 }
 
+/** Actions that act on an item's report, not its PR: an item without a report cannot take them. */
+export const REPORT_ACTIONS: ReadonlySet<PipelineAction> = new Set(['dismiss', 'mark_fixed', 'requeue', 'expire', 'unexpire'])
+
 /**
  * The ids an action may run on: items whose action the server does not
  * already refuse. A bulk button runs on these only and says how many.
  */
 export function actionableIds(items: readonly Pick<PipelineItem, 'id' | 'prUrl' | 'reportId' | 'blocked'>[], action: PipelineAction): string[] {
-  return items.filter((i) => (action === 'dismiss' || action === 'mark_fixed' || action === 'requeue' ? !!i.reportId : !!i.prUrl) && !i.blocked?.[action]).map((i) => i.id)
+  return items.filter((i) => (REPORT_ACTIONS.has(action) ? !!i.reportId : !!i.prUrl) && !i.blocked?.[action]).map((i) => i.id)
 }
 
 /** The one reason every item gives for an action, or null when they differ or some can run. */

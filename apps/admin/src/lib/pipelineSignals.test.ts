@@ -171,7 +171,8 @@ describe('needsYouCount (one source with Home "Needs you")', () => {
 // Console polish 2026-11-22: PipelineGroups kept its own copy of the closing-action set.
 describe('CLOSING_ACTIONS', () => {
   it('is close, dismiss and remove, and the groups list reads the same set', () => {
-    expect([...CLOSING_ACTIONS].sort()).toEqual(['close', 'dismiss', 'remove'])
+    // Expire sets reports aside (with Undo): never the one-click default either.
+    expect([...CLOSING_ACTIONS].sort()).toEqual(['close', 'dismiss', 'expire', 'remove'])
     for (const a of ['close', 'dismiss', 'remove', 'dispatch', 'retry', 'merge'] as const) {
       expect(isClosingAction(a as never), a).toBe(CLOSING_ACTIONS.has(a as never))
     }

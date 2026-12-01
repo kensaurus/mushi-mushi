@@ -22,7 +22,7 @@
  */
 
 import type { SignalTone } from '../components/signal/StatusGlyph'
-import { actionableIds, type PipelineAction, type PipelineGroup, type PipelineItem, type PipelineStage } from './pipeline'
+import { actionableIds, REPORT_ACTIONS, type PipelineAction, type PipelineGroup, type PipelineItem, type PipelineStage } from './pipeline'
 
 export type AgeBuckets = [number, number, number, number]
 
@@ -143,7 +143,7 @@ export function stageTones(stages: readonly PipelineStage[]): Partial<Record<Pip
  * Actions that close or remove something: never the one-click default, and never gathered
  * under one bulk button. The one copy: PipelineGroups imports it.
  */
-export const CLOSING_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close', 'dismiss', 'remove'])
+export const CLOSING_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close', 'dismiss', 'remove', 'expire'])
 
 /**
  * The one action to show as a button, from the actions a group or item offers (already
@@ -159,7 +159,7 @@ export function primaryAction(actions: readonly PipelineAction[], items: readonl
 
 /** The actions a group's items can be asked for at all: report actions need a report, the rest a PR. */
 export function offeredActions(actions: readonly PipelineAction[], items: readonly PipelineItem[]): PipelineAction[] {
-  return actions.filter((a) => items.some((i) => (a === 'dismiss' || a === 'mark_fixed' || a === 'requeue' ? i.reportId : i.prUrl)))
+  return actions.filter((a) => items.some((i) => (REPORT_ACTIONS.has(a) ? i.reportId : i.prUrl)))
 }
 
 /** The status line's action for a group: its primary, only when the server would take it. */
