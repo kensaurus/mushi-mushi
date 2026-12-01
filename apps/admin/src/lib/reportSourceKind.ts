@@ -29,8 +29,11 @@ const SOURCE_TO_KIND: Readonly<Record<string, Exclude<ReportSourceKind, 'user' |
   ux_scorecard: 'check',
 }
 
+const TEST_SOURCES: ReadonlySet<string> = new Set(['admin_test_report', 'mushi_sample', 'mushi-marketing-seed'])
+
 export function reportSourceKind(r: { source?: string | null; metadata_source?: string | null }): ReportSourceKind {
-  if (r.metadata_source === 'admin_test_report') return 'test'
+  // The console test report, the new-project sample and the demo seed (server NON_REAL_REPORT_SOURCES).
+  if (r.metadata_source && TEST_SOURCES.has(r.metadata_source)) return 'test'
   return (r.source && SOURCE_TO_KIND[r.source]) || 'user'
 }
 
@@ -44,7 +47,7 @@ export const REPORT_SOURCE_META: Readonly<Record<ReportSourceKind, { label: stri
   sentry: { label: 'Sentry', glyph: '◆', hint: 'Imported from Sentry: a production error, not a person.', tone: 'text-fg-secondary' },
   alarm: { label: 'Alarm', glyph: '▲', hint: 'An infrastructure alarm (AWS CloudWatch) filed this. No user reported it.', tone: 'text-warn-foreground' },
   task: { label: 'Setup task', glyph: '☐', hint: 'A setup step Mushi Mushi filed for you, not a bug in the app.', tone: 'text-info-foreground' },
-  test: { label: 'Test', glyph: '◇', hint: 'A sample from "Send a test report". Nothing is broken.', tone: 'text-fg-muted' },
+  test: { label: 'Test', glyph: '◇', hint: 'A test or sample report, not from someone using the app. Nothing is broken.', tone: 'text-fg-muted' },
   check: { label: 'Mushi Mushi check', glyph: '◎', hint: "One of Mushi Mushi's own checks found this (site watch, audit, first-user test). No user reported it.", tone: 'text-fg-secondary' },
 }
 

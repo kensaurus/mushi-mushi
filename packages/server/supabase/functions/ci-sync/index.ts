@@ -14,6 +14,12 @@
  *             (20 rows per tick) to keep the function well under the 150 s
  *             runtime limit and avoid GitHub rate-limit spikes.
  *
+ *          3. `{ release_ships: { days?, limit?, apply? } }` — the 60-day
+ *             backfill of fixes closed without merging whose change shipped
+ *             in a release PR (_shared/fix-release-ship.ts). A dry run unless
+ *             `apply: true`. The sweep runs the same check on 10 closed
+ *             fixes of the last 30 days each tick (every 6 h per fix).
+ *
  *          Both paths also read the PR itself: merged → finalizeFixMerge,
  *          closed unmerged → finalizeFixClosedUnmerged (attempt pr_state
  *          'closed', report back out of 'fixing', timeline event). Attempts
@@ -50,6 +56,8 @@ import {
   type GithubRepoRef,
 } from '../_shared/github.ts'
 import { finalizeFixClosedUnmerged, finalizeFixMerge, reconcileStuckFixingReports } from '../_shared/fix-merge.ts'
+import { BACKFILL_WINDOW_DAYS, reconcileReleaseShips, shipCheckClosedFix, type ShipAttemptRow } from '../_shared/fix-release-ship.ts'
+import { ShipGithub } from '../_shared/release-ship-github.ts'
 import { prLifecycleFrom, type PrLifecycle } from '../_shared/fix-loop-status.ts'
 import { ciGithub, refreshFixCiInfra } from '../_shared/ci-jobs.ts'
 import type { FixCiInfra } from '../_shared/ci-infra.ts'
@@ -140,6 +148,9 @@ async function syncPrLifecycle(
     }
   } else if (state === 'closed') {
     await finalizeFixClosedUnmerged(db, attempt, { prNumber, closedAt: pr.closedAt ?? null, source: 'ci_sync' })
+    // Closed because its change shipped inside a release PR? Then it is merged
+    // (owner's release flow; #1214 shipped in #1217, live walk 2026-12-01).
+    await shipCheckClosedFix(db, new ShipGithub((u, i) => fetch(u, i), token, 30), attempt, { now: new Date() })
   } else if (attempt.pr_state !== state) {
     await db.from('fix_attempts').update({ pr_state: state }).eq('id', attempt.id)
   }
@@ -246,11 +257,30 @@ app.post('/ci-sync', async (c) => {
   if (unauthorized) return unauthorized
 
   const db = getServiceClient()
-  let body: { fix_attempt_id?: string } = {}
+  let body: { fix_attempt_id?: string; release_ships?: { days?: number; limit?: number; apply?: boolean } } = {}
   try {
     body = await c.req.json()
   } catch {
     // Empty body is valid — sweep mode.
+  }
+
+  // Backfill: closed fixes of the last 60 days that shipped in a release PR.
+  // A dry run (the default) lists the matches with their evidence and writes
+  // nothing; `apply: true` records them. Idempotent: a promoted fix is merged
+  // and leaves the scan.
+  if (body.release_ships) {
+    const days = Math.min(BACKFILL_WINDOW_DAYS, Math.max(1, Number(body.release_ships.days) || BACKFILL_WINDOW_DAYS))
+    const limit = Math.min(200, Math.max(1, Number(body.release_ships.limit) || 50))
+    const ships = await reconcileReleaseShips(db, {
+      now: new Date(),
+      token: shipToken(db),
+      days,
+      limit,
+      dryRun: body.release_ships.apply !== true,
+      revisitMs: 0,
+      budget: 200,
+    })
+    return c.json({ ok: true, data: ships })
   }
 
   if (body.fix_attempt_id) {
@@ -306,12 +336,29 @@ app.post('/ci-sync', async (c) => {
 
   // Phase 2: no report stays in 'fixing' once nothing behind it is alive.
   const fixing = await reconcileStuckFixingReports(db)
+  // Phase 3: a fix PR closed before its release PR merged is merged once the
+  // release lands. Webhooks do not reach Mushi, so only this revisit sees it.
+  let releaseShips: Awaited<ReturnType<typeof reconcileReleaseShips>> | null = null
+  try {
+    releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })
+  } catch (err) {
+    log.warn('release-ship phase failed', { error: err instanceof Error ? err.message : String(err) })
+  }
   log.info('ci-sync sweep complete', {
     processed: results.length,
     succeeded: results.filter((r) => r.ok).length,
     fixing,
+    releaseShips: releaseShips ? { scanned: releaseShips.scanned, shipped: releaseShips.shipped.length } : null,
   })
-  return c.json({ ok: true, data: { processed: results.length, results, fixing } })
+  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips } })
 })
+
+/** The token a release check reads GitHub with: the App installation of the PR's repo, else the stored token. */
+function shipToken(db: ReturnType<typeof getServiceClient>) {
+  return async (attempt: ShipAttemptRow): Promise<string | null> => {
+    const installationId = await installationIdForAttempt(db, attempt)
+    return await resolveProjectGithubToken(db, attempt.project_id, installationId)
+  }
+}
 
 Deno.serve(withSentry('ci-sync', app.fetch))

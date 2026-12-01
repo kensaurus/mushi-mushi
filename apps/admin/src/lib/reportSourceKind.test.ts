@@ -9,6 +9,9 @@ describe('reportSourceKind', () => {
     expect(reportSourceKind({ source: 'sdk_health' })).toBe('task')
     expect(reportSourceKind({ source: 'site_watch' })).toBe('check')
     expect(reportSourceKind({ source: null, metadata_source: 'admin_test_report' })).toBe('test')
+    // The new-project sample and the demo seed are tagged Test too (ADR 0075 §10).
+    expect(reportSourceKind({ source: 'api', metadata_source: 'mushi_sample' })).toBe('test')
+    expect(reportSourceKind({ source: 'api', metadata_source: 'mushi-marketing-seed' })).toBe('test')
     expect(reportSourceKind({ source: 'widget' })).toBe('user')
     expect(reportSourceKind({})).toBe('user')
   })
