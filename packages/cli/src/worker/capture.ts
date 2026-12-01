@@ -23,9 +23,9 @@
  */
 
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { uxCommandLine } from '../commands/ux.js'
 import { failureTail, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
@@ -105,16 +105,42 @@ interface RunOpts {
 }
 
 /** This machine's lock on the emulator: one capture at a time, and none while another tool says it is busy. */
-function takeLock(file: string): boolean {
+// The lock lives in the worker's own folder (never the shared temp dir), and a
+// stale one is taken over through its open handle, not checked by path and then
+// removed (CodeQL js/insecure-temporary-file, js/file-system-race).
+/** @internal Exported for tests only. */
+export function takeLock(file: string): boolean {
+  const mark = JSON.stringify({ pid: process.pid, at: new Date().toISOString() })
   try {
-    if (existsSync(file) && Date.now() - statSync(file).mtimeMs > LOCK_STALE_MS) unlinkSync(file)
-    const fd = openSync(file, 'wx')
-    writeFileSync(fd, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }))
-    closeSync(fd)
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+    const fd = openSync(file, 'wx', 0o600)
+    try {
+      writeFileSync(fd, mark)
+    } finally {
+      closeSync(fd)
+    }
     return true
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') return false
+  }
+  try {
+    const fd = openSync(file, 'r+')
+    try {
+      if (Date.now() - fstatSync(fd).mtimeMs <= LOCK_STALE_MS) return false
+      ftruncateSync(fd, 0)
+      writeSync(fd, mark, 0)
+      return true
+    } finally {
+      closeSync(fd)
+    }
   } catch {
     return false
   }
+}
+
+/** @internal Exported for tests only. Where this machine's capture lock lives. */
+export function captureLockPath(home = homedir()): string {
+  return join(home, '.cache', 'mushi-work', 'screens-capture.lock')
 }
 
 /** Another tool's lock file (e.g. the device-pool's): busy while it is there and not past its expiresAt. */
@@ -135,7 +161,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
   const s = o.setup
   const adb = (args: string[], timeoutMs = 60_000) => run(s.adb, args, { timeoutMs, signal: o.signal })
   const deadline = Date.now() + CAPTURE_TIMEOUT_MS
-  const lockFile = join(tmpdir(), 'mushi-screens-capture.lock')
+  const lockFile = captureLockPath()
   const work = mkdtempSync(join(tmpdir(), 'mushi-capture-'))
   let stage: CaptureStage = 'busy'
   let locked = false
