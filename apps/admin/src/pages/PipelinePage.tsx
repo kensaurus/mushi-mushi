@@ -29,7 +29,7 @@
  */
 
 import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
@@ -205,9 +205,13 @@ export function PipelinePage() {
     [searchParams],
   )
   // Home's and All apps' "Stuck N" link here with ?view=stuck: bring the causes into view once the data is in.
+  // Once per visit: a reload after an action must not jump the page back up.
   const viewStuck = searchParams.get('view') === 'stuck'
+  const scrolledToStuck = useRef(false)
   useEffect(() => {
-    if (viewStuck && data) document.getElementById('whats-stuck')?.scrollIntoView?.({ block: 'start' })
+    if (!viewStuck || !data || scrolledToStuck.current) return
+    scrolledToStuck.current = true
+    document.getElementById('whats-stuck')?.scrollIntoView?.({ block: 'start' })
   }, [viewStuck, data])
   const openers = useMemo(() => (data?.dispatchers ? openerSummary(data.dispatchers) : null), [data])
   const openerParts = useMemo(() => (data?.dispatchers ? openerSplit(data.dispatchers) : null), [data])

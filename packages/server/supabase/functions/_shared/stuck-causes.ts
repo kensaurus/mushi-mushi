@@ -91,7 +91,7 @@ export function hookCheckNames(error: string | null | undefined): string[] {
 }
 
 /** When the report last moved: its newest attempt's end (or start). */
-export function lastProgressAt(h: ReportHistory): string {
+function lastProgressAt(h: ReportHistory): string {
   return h.newest.completed_at ?? h.newest.created_at
 }
 
@@ -102,9 +102,9 @@ export const STALE_EXPIRE_DAYS = 30
 /** The close reason an expiry stores (reports_closed_reason_check); silent, and undone by "Undo". */
 export const EXPIRED_CLOSED_REASON = 'expired_no_progress'
 /** Causes Mushi itself gave up on: these expire on their own after STALE_EXPIRE_DAYS (merge-queue tick). */
-export const AUTO_EXPIRE_CAUSES: ReadonlySet<WaitingCause> = new Set(['parked', 'pr_closed'])
+const AUTO_EXPIRE_CAUSES: ReadonlySet<WaitingCause> = new Set(['parked', 'pr_closed'])
 /** Causes a person may expire by hand ("Expire them"). A verdict waits for a decision; it is closed, not expired. */
-export const EXPIRABLE_CAUSES: ReadonlySet<WaitingCause> = new Set(['parked', 'pr_closed', 'repo_check', 'agent_usage', 'run_stopped', 'run_failed', 'never_tried'])
+const EXPIRABLE_CAUSES: ReadonlySet<WaitingCause> = new Set(['parked', 'pr_closed', 'repo_check', 'agent_usage', 'run_stopped', 'run_failed', 'never_tried'])
 /** Open statuses an expiry may move from (WAITING_FOR_FIX in pipeline-view). */
 export const EXPIRABLE_STATUSES: readonly string[] = ['classified', 'triaged', 'grouped', 'reopened']
 
@@ -117,7 +117,10 @@ export interface ExpiredMeta {
   by: string
 }
 
-/** True when the report saw no fix activity for STALE_EXPIRE_DAYS. */
+/**
+ * True when the report saw no fix activity for STALE_EXPIRE_DAYS.
+ * @internal Exported for unit tests only.
+ */
 export function isStale(h: ReportHistory | null | undefined, reportCreatedAt: string, now: Date): boolean {
   const at = Date.parse(h ? lastProgressAt(h) : reportCreatedAt)
   return Number.isFinite(at) && now.getTime() - at >= STALE_EXPIRE_DAYS * 86_400_000

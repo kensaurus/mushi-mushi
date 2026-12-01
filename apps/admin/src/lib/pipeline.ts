@@ -128,7 +128,7 @@ export const STAGE_PLAIN: Record<PipelineStageId, string> = {
 }
 
 /** Groups of waiting reports Mushi stopped trying on (server pipeline-view WAITING_GROUP_IDS). */
-export const STOPPED_GROUP_IDS: ReadonlySet<string> = new Set(['parked_after_tries', 'pr_closed_no_retry'])
+const STOPPED_GROUP_IDS: ReadonlySet<string> = new Set(['parked_after_tries', 'pr_closed_no_retry'])
 
 function stoppedCount(stages: readonly PipelineStage[]): number {
   return (stages.find((s) => s.id === 'triaged')?.groups ?? []).filter((g) => STOPPED_GROUP_IDS.has(g.id)).reduce((n, g) => n + g.count, 0)

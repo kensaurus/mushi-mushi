@@ -474,7 +474,7 @@ const AGENT_FAILED_GROUPS: Record<AgentFailureKind, { id: string; text: string }
  * a reason outside the code is meant to run again (the console's "Send to my
  * worker", lib/stuckCauses.ts).
  */
-export const WAITING_GROUP_IDS = {
+const WAITING_GROUP_IDS = {
   parked: 'parked_after_tries',
   pr_closed: 'pr_closed_no_retry',
   repo_check: 'stopped_repo_check',

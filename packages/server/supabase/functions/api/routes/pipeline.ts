@@ -119,7 +119,7 @@ const TRAIN_RETRY_WAIT_MS = 20_000;
 
 export const PIPELINE_ACTIONS = ['ci_repair', 'followup', 'update_branch', 'conflict_agent', 'mark_ready', 'remove', 'close', 'train_retry', 'requeue', 'expire', 'unexpire'] as const;
 /** Reports per expire / Undo request: database writes only, no GitHub call. */
-export const MAX_EXPIRE_ITEMS = 100;
+const MAX_EXPIRE_ITEMS = 100;
 export type PipelineActionId = (typeof PIPELINE_ACTIONS)[number];
 
 const ATTEMPT_COLUMNS =

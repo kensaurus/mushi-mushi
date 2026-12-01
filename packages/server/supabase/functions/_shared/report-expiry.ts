@@ -22,12 +22,16 @@ import {
   type ReportHistory,
 } from './stuck-causes.ts'
 import { mapWithConcurrency } from './concurrency.ts'
+import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 
 const CHUNK = 50
 /** Reports per attempt read: ~20 attempts each at most stays under the 1000-row limit. */
 const HISTORY_CHUNK = 40
 const DAY = 86_400_000
-/** Reports the automatic expiry sets aside per run, so one run never moves a whole backlog at once. */
+/**
+ * Reports the automatic expiry sets aside per run, so one run never moves a whole backlog at once.
+ * @internal Exported for unit tests only.
+ */
 export const AUTO_EXPIRE_PER_RUN = 50
 
 export interface ExpiryResult {
@@ -164,8 +168,11 @@ export async function runAutoExpire(db: SupabaseClient, opts: { now: Date; proje
     .eq('lane', 'bug')
     .in('status', [...EXPIRABLE_STATUSES])
     .lt('created_at', cutoff)
+    // THE open bugs (open-bugs.ts): never the sample bug, a test report or a seed.
+    .or(REAL_REPORT_OR_FILTER)
     .order('created_at', { ascending: true })
-    .limit(300)
+    // Wide enough that agent answers (never expired) cannot fill the window and hide candidates.
+    .limit(1000)
   if (error) throw new Error(error.message)
   const rows = (data ?? []) as ExpiryReportRow[]
   if (rows.length === 0) return { expired: 0, looked: 0 }
