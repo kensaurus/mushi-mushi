@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { bugQuestions, fixFirstGroups, fixFirstOrder, peopleHit } from './fixFirst'
+import { bugQuestions, fixFirstGroups, fixFirstOrder, machineFindingLabel, peopleHit } from './fixFirst'
+
+// Live walk 2026-12-01 (W5): code-audit findings read "High · 4 people" and topped "Fix first".
+describe('machine findings in Fix first', () => {
+  const base = { status: 'classified', created_at: '2026-10-20T00:00:00Z' }
+  const audit = { ...base, id: 'audit', severity: 'critical', unique_users: 4, source: 'widget', environment: { platform: 'audit' } }
+  const check = { ...base, id: 'check', severity: 'high', dedup_count: 3, source: 'site_watch' }
+  const guess = { ...base, id: 'guess', severity: 'high', unique_users: 2, source: 'sentry', lane: 'signal' }
+  const person = { ...base, id: 'person', severity: 'low', unique_users: 1, source: 'widget' }
+  const sentry = { ...base, id: 'sentry', severity: 'medium', unique_users: 9, source: 'sentry' }
+
+  it('a check, an audit finding or a guess reached nobody', () => {
+    expect(peopleHit(audit)).toBe(0)
+    expect(peopleHit(check)).toBe(0)
+    expect(peopleHit(guess)).toBe(0)
+    expect(peopleHit(person)).toBe(1)
+    expect(peopleHit(sentry)).toBe(9)
+  })
+
+  it('bugs people ran into come first, however severe the machine findings are', () => {
+    expect(fixFirstOrder([audit, check, guess, person, sentry], 10).map((r) => r.id)).toEqual(['sentry', 'person', 'audit', 'check', 'guess'])
+  })
+
+  it('says "Found by a check" instead of a head count', () => {
+    expect(machineFindingLabel(audit)).toBe('Found by a check')
+    expect(machineFindingLabel({ source: 'cloudwatch' })).toBe('Found by an alarm')
+    expect(machineFindingLabel(person)).toBeNull()
+  })
+})
 
 const r = (id: string, severity: string | null, users = 1, created_at = '2026-10-20T00:00:00Z', status = 'classified') => ({
   id,

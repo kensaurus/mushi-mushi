@@ -12,7 +12,7 @@ import { Link } from 'react-router-dom'
 import { Btn, RelativeTime, Section } from '../ui'
 import { IconAlertTriangle } from '../icons'
 import { usePageData } from '../../lib/usePageData'
-import { fixFirstGroups, peopleHit } from '../../lib/fixFirst'
+import { fixFirstGroups, machineFindingLabel, peopleHit } from '../../lib/fixFirst'
 import { severityTrafficBg, severityTrafficLabel } from '../../lib/severityTraffic'
 import { pluralize, reportHeadline } from '../../lib/format'
 import type { ReportRow } from './types'
@@ -42,12 +42,14 @@ export function FixFirstQueue({ scope }: { scope: 'project' | 'enumeration' }) {
       }
     >
       <p className="mb-2 text-2xs text-fg-muted">
-        Open bugs ranked by severity and how many people they reached.
+        Bugs people ran into come first, by severity and how many people they reached. What a check found comes after them.
         {onTheWay > 0 ? ` ${onTheWay} more already ${pluralize(onTheWay, 'has', 'have')} a fix on the way.` : ''}
       </p>
       <ol className="divide-y divide-edge-subtle" data-testid="reports-fix-first">
         {top.map(({ lead: r, members, apps }, i) => {
           const people = members.reduce((n, m) => n + peopleHit(m), 0)
+          // A check or a guess reached nobody: "4 people" on a code-audit finding was false (live walk 2026-12-01).
+          const reach = machineFindingLabel(r) ?? `${people} ${pluralize(people, 'person', 'people')}`
           // The same bug in several apps (or filed several times) is one row.
           const spread = apps > 1 ? `${apps} apps` : members.length > 1 ? `${members.length} reports` : null
           return (
@@ -68,7 +70,7 @@ export function FixFirstQueue({ scope }: { scope: 'project' | 'enumeration' }) {
                 )}
               </Link>
               <span className="shrink-0 whitespace-nowrap text-2xs tabular-nums text-fg-muted">
-                {people} {pluralize(people, 'person', 'people')} · <RelativeTime value={r.created_at} />
+                {reach} · <RelativeTime value={r.created_at} />
               </span>
             </li>
           )

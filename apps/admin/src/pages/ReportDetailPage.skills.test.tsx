@@ -42,6 +42,7 @@ vi.mock('../components/report-detail/ReporterViewPanel', () => ({ ReporterViewPa
 vi.mock('../components/report-detail/DiagnosisFixHero', () => ({ DiagnosisFixHero: () => null }))
 
 import { RecommendedSkillsSection } from './ReportDetailPage'
+import { mergeHoldReason } from '../components/report-detail/deriveRecommendation'
 
 const PROJECT = '11111111-1111-4111-8111-111111111111'
 const REPORT = 'c0e99783-a48f-43bf-9fd9-84708dec1a3c'
@@ -146,5 +147,15 @@ describe('RecommendedSkillsSection triage links', () => {
         if (other.slug !== skill.slug) expect(params.get('skill')).not.toBe(other.slug)
       }
     }
+  })
+})
+
+// Live walk 2026-12-01 (U3): a green "Merge PR in console" sat inside a red "Stuck · Failing" block.
+describe('mergeHoldReason', () => {
+  it('lets Merge through only when the server says the PR is ready', () => {
+    expect(mergeHoldReason('ready_to_review')).toBeNull()
+    expect(mergeHoldReason('fix_failed')).toMatch(/checks on this PR failed/)
+    expect(mergeHoldReason('needs_you')).toMatch(/review asked for changes/)
+    expect(mergeHoldReason('drafting')).toMatch(/still being written/)
   })
 })

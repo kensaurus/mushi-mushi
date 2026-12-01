@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-11-30 · **878** routes.
+> Generated: 2026-12-01 · **879** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 249 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 433 |
+| `jwtAuth` | 434 |
 | `jwtOrApiKey` | 1 |
 | `public` | 70 |
 | `unknown` | 65 |
@@ -603,6 +603,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/repo/repos/:repoId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | PUT | `/v1/admin/repo/repos/:repoId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/repo/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| GET | `/v1/admin/report-id/:prefix` | `jwtAuth` | `packages/server/supabase/functions/api/routes/report-pipeline.ts` |
 | GET | `/v1/admin/reporter-outbox` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | PATCH | `/v1/admin/reporter-outbox/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | POST | `/v1/admin/reporter-outbox/:id/discard` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |

@@ -121,6 +121,8 @@ interface FixOfferInput {
   source?: string | null
   /** custom_metadata.source ('admin_test_report' marks a test sample). */
   metadata_source?: string | null
+  /** environment.platform ('audit' marks an older code-audit finding). */
+  platform?: string | null
   proactive_trigger?: string | null
   confidence?: number | null
   /** An unpromoted machine guess (report-signal.ts): never offered a fix. */
@@ -193,6 +195,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'confidence',
   'processing_error',
   'metadata_source:custom_metadata->>source',
+  'env_platform:environment->>platform',
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
   'stage2_confidence:stage2_analysis->>confidence',
@@ -223,6 +226,9 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
   const status = typeof row.status === 'string' ? row.status : null
   const metadataSource =
     typeof row.metadata_source === 'string' ? row.metadata_source : typeof meta?.source === 'string' ? meta.source : null
+  const env = obj(row.environment)
+  const platform =
+    typeof row.env_platform === 'string' ? row.env_platform : typeof env?.platform === 'string' ? env.platform : null
   const diagnosed =
     (status != null && CLASSIFIED_STATUSES.has(status.toLowerCase())) ||
     stage1 != null ||
@@ -235,6 +241,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     status,
     source: typeof row.source === 'string' ? row.source : null,
     metadata_source: metadataSource,
+    platform,
     proactive_trigger: typeof row.proactive_trigger === 'string' ? row.proactive_trigger : null,
     confidence: num(row.confidence) ?? num(stage2?.confidence) ?? num(row.stage2_confidence),
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,

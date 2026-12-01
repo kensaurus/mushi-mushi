@@ -272,6 +272,15 @@ describe('fix offer (moved from the console, review B1)', () => {
     expect(reportSourceKindOf({ source: 'sentry', metadata_source: 'admin_test_report' })).toBe('test')
     expect(reportSourceKindOf({ source: 'whatever' })).toBe('user')
   })
+
+  // Live walk 2026-12-01: an older audit loop filed its findings through the widget.
+  it('an audit-loop finding filed through the widget is a check, not a person: it needs 80%', () => {
+    const row = { source: 'widget', metadata_source: 'audit-loop-2026-10-26', platform: 'audit', confidence: 0.5 }
+    expect(reportFromPerson(row)).toBe(false)
+    expect(offersFix(row)).toBe(false)
+    expect(bugStateReportInput({ status: 'classified', source: 'widget', environment: { platform: 'audit' } }).platform).toBe('audit')
+    expect(bugStateReportInput({ status: 'classified', source: 'widget', env_platform: 'audit' }).platform).toBe('audit')
+  })
 })
 
 describe('one adapter for the list and the detail row', () => {

@@ -46,6 +46,8 @@ interface FixOfferSource {
   source?: string | null
   /** custom_metadata.source ('admin_test_report' marks a test sample). */
   metadata_source?: string | null
+  /** The row's environment: platform 'audit' marks an older code-audit finding. */
+  environment?: unknown
   proactive_trigger?: string | null
   confidence?: number | null
 }
@@ -76,6 +78,7 @@ interface ReportPageFixOfferSource {
   confidence: number | null
   custom_metadata?: { [k: string]: unknown } | null
   stage2_analysis?: { [k: string]: unknown } | null
+  environment?: unknown
 }
 
 /** The bug page's input to offersFix: the list's fields, with Stage 2's confidence when the column is empty. */
@@ -85,6 +88,7 @@ export function reportPageFixOffer(report: ReportPageFixOfferSource): FixOfferSo
   return {
     source: report.source ?? null,
     metadata_source: typeof metaSource === 'string' ? metaSource : null,
+    environment: report.environment,
     proactive_trigger: report.proactive_trigger ?? null,
     confidence: report.confidence ?? (typeof stage2Confidence === 'number' ? stage2Confidence : null),
   }

@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { deriveRecommendation, formatElapsed, prReadyToMerge } from './deriveRecommendation'
+import { attemptEnded, deriveRecommendation, formatElapsed, prReadyToMerge } from './deriveRecommendation'
 import type { ReportDetail, FixAttemptFailureCategory } from './types'
 import type { DispatchState } from '../../lib/dispatchFix'
 import { KNOWN_ISSUES_SEARCH_HREF } from '../../lib/settingsTabs'
@@ -54,6 +54,11 @@ function makeFixAttempt(
     llm_model?: string | null
     agent?: string | null
     files_changed?: string[]
+    completed_at?: string | null
+    pr_url?: string | null
+    pr_number?: number | null
+    pr_state?: 'open' | 'closed' | 'merged' | 'draft' | null
+    check_run_conclusion?: string | null
   } = {},
 ) {
   return {
@@ -75,7 +80,7 @@ function makeFixAttempt(
     review_passed: null,
     check_run_status: null,
     check_run_conclusion: null,
-    pr_state: null as null,
+    pr_state: null as 'open' | 'closed' | 'merged' | 'draft' | null,
     ...overrides,
   }
 }
@@ -285,7 +290,7 @@ describe('deriveRecommendation', () => {
       })
       const rec = deriveRecommendation(report, makeDispatchState(), 0, noOp)
       expect(rec.title).toContain('context')
-      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('retry'))
+      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('try again'))
       expect(retryAction).toBeDefined()
     })
   })
@@ -326,7 +331,7 @@ describe('deriveRecommendation', () => {
       })
       const rec = deriveRecommendation(report, makeDispatchState(), 0, noOp)
       expect(rec.tone).toBe('urgent')
-      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('retry'))
+      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('try again'))
       expect(retryAction).toBeDefined()
     })
 
@@ -386,7 +391,7 @@ describe('deriveRecommendation', () => {
       })
       const rec = deriveRecommendation(report, makeDispatchState(), 0, noOp)
       expect(rec.tone).toBe('urgent')
-      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('retry'))
+      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('try again'))
       expect(retryAction).toBeDefined()
     })
 
@@ -429,6 +434,44 @@ describe('deriveRecommendation', () => {
 // REPORT A2 (2026-10-04): the "Send test report" row has status 'classified'
 // and a Stage-2 diagnosis but no Stage-1 object. The card said
 // "Classification pending… Refresh" next to the 72% diagnosis.
+// Live walk 2026-12-01 (W6): a report left in `fixing` after its attempt failed
+// read "A fix is in progress · 2326m 38s elapsed · Typical ETA 2-6 min".
+describe('never "in progress" after the attempt ended', () => {
+  const noop = vi.fn()
+  const longAgo = new Date(Date.now() - 2326 * 60_000).toISOString()
+
+  it('attemptEnded: failed, completed, skipped, cancelled or an end time', () => {
+    expect(attemptEnded(makeFixAttempt({ status: 'failed' }))).toBe(true)
+    expect(attemptEnded(makeFixAttempt({ status: 'completed' }))).toBe(true)
+    expect(attemptEnded(makeFixAttempt({ status: 'skipped_no_context' }))).toBe(true)
+    expect(attemptEnded(makeFixAttempt({ status: 'running', completed_at: longAgo }))).toBe(true)
+    expect(attemptEnded(makeFixAttempt({ status: 'running' }))).toBe(false)
+    expect(attemptEnded(null)).toBe(true)
+  })
+
+  it('a fixing report whose attempt failed long ago shows the failure, no elapsed or ETA', () => {
+    const report = makeReport({
+      status: 'fixing',
+      fix_attempts: [makeFixAttempt({ status: 'failed', started_at: longAgo, error: 'git commit failed', failure_category: null })],
+    })
+    const rec = deriveRecommendation(report, makeDispatchState(), 0, noop, Date.now())
+    expect(rec.title).not.toContain('in progress')
+    expect(rec.title).toBe('Fix attempt failed')
+    expect(rec.meta?.some((m) => m.label === 'Started' || m.label === 'Typical ETA')).toBe(false)
+  })
+
+  it('a fixing report whose PR checks failed says the PR needs a look, not "in progress"', () => {
+    const report = makeReport({
+      status: 'fixing',
+      bug_state: { state: 'fix_failed', label: 'Fix failed', line: 'The checks failed on PR #7.', action: { kind: 'review_pr', label: 'Open PR #7', url: 'https://example.test/pr/7' }, fix_offered: true },
+      fix_attempts: [makeFixAttempt({ status: 'completed', started_at: longAgo, pr_url: 'https://example.test/pr/7', pr_number: 7, pr_state: 'open', check_run_conclusion: 'failure' })],
+    })
+    const rec = deriveRecommendation(report, makeDispatchState(), 0, noop, Date.now())
+    expect(rec.title).toBe('The fix PR needs a look')
+    expect(rec.meta).toBeUndefined()
+  })
+})
+
 describe('classification state agrees with the rest of the page', () => {
   const noop = vi.fn()
   it('a classified report with a stage-2 diagnosis and no stage-1 object is not pending', () => {
@@ -520,7 +563,7 @@ describe('dispatch controls go through the page request and gate', () => {
       Date.now(),
       { blocked: true, reason: 'Set up first: Autofix enabled.', setup },
     )
-    expect(retryCard.actions?.find((a) => a.label === 'Retry dispatch')?.disabled).toBe(true)
+    expect(retryCard.actions?.find((a) => a.label === 'Try again')?.disabled).toBe(true)
     expect(retryCard.cta?.onClick).toBeUndefined()
     expect(retryCard.setupSteps).toBeUndefined()
     expect(retryCard.meta).toContainEqual({ label: 'Cannot dispatch', value: 'Set up first: Autofix enabled.', tone: 'warn' })
@@ -532,7 +575,7 @@ describe('dispatch controls go through the page request and gate', () => {
       fix_attempts: [makeFixAttempt({ status: 'failed', failure_category: 'llm_rate_limit' })],
     } as Partial<ReportDetail>)
     const rec = deriveRecommendation(report, makeDispatchState(), 0, request, Date.now(), { blocked: true, reason: 'x' })
-    const retry = rec.actions?.find((a) => a.label === 'Retry dispatch')
+    const retry = rec.actions?.find((a) => a.label === 'Try again')
     expect(retry?.disabled).toBe(true)
     expect(rec.actions?.find((a) => a.href)?.disabled).toBeUndefined()
   })
@@ -608,7 +651,7 @@ describe('a report with no code location', () => {
       undefined,
       false,
     )
-    expect(rec.actions?.find((a) => a.label === 'Retry dispatch')?.tone).toBe('ghost')
+    expect(rec.actions?.find((a) => a.label === 'Try again')?.tone).toBe('ghost')
   })
 
   it('with a code location the CTA is unchanged', () => {
