@@ -71,6 +71,8 @@ verify_jwt = false
 
 # The loop's route groups (api-loop/index.ts): api forwards them; CI security
 # results and the OpenAI fine-tuning webhook arrive without a Supabase JWT.
+# Cron-invoked every minute (mushi-ux-site-check-tick) at
+# /v1/internal/ux-site-check/tick, service role only: running website checks.
 [functions.api-loop]
 verify_jwt = false
 

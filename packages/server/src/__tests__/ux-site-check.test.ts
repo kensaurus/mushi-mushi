@@ -90,17 +90,17 @@ describe('the facts a scrape gives', () => {
   })
 
   it('reads the HTML with a separator at every element boundary: per-word spans keep their spaces', () => {
-    const html = '<html><head><title>T</title><style>.a{}</style></head><body><nav><a href="/">Home</a><a href="/about">About</a></nav><p><span>The</span><span>wanting</span><span>mind</span>&nbsp;&amp;&#32;more.</p><script>var x = "hidden"</script></body></html>'
-    expect(htmlVisibleText(html)).toBe('Home About The wanting mind & more.')
-    const f = siteCheckFacts({ url: 'https://app.example.com/read', markdown: '[Home](/)[About](/about)\n\nThewantingmind', html }, { width: 412, height: 915 })
-    expect(f.text).toBe('Home About The wanting mind & more.')
+    const html = '<html><head><title>T</title><style>.a{}</style></head><body><nav><a href="/">Home</a><a href="/about">About</a></nav><p><span>The</span><span>quick</span><span>fox</span>&nbsp;&amp;&#32;more.</p><script>var x = "hidden"</script></body></html>'
+    expect(htmlVisibleText(html)).toBe('Home About The quick fox & more.')
+    const f = siteCheckFacts({ url: 'https://app.example.com/read', markdown: '[Home](/)[About](/about)\n\nThequickfox', html }, { width: 412, height: 915 })
+    expect(f.text).toBe('Home About The quick fox & more.')
     // Too little HTML text (a bare shell): the markdown's text is used.
     expect(siteCheckFacts({ url: 'https://app.example.com/', markdown: 'Plenty of words read from the markdown here', html: '<body><div id="root"></div></body>' }, { width: 1, height: 1 }).text).toBe('Plenty of words read from the markdown here')
   })
 })
 
 describe('did the page finish loading', () => {
-  const words = 'Chapter twelve. The mind wants what it cannot have, and so it keeps reaching for the next thing.'
+  const words = 'Article twelve. A short story about a quick brown fox that jumps over the lazy dog, twice.'
   it('a loaded page is ready', () => {
     expect(captureReadiness({ text: words, html: `<body><main><p>${words}</p></main></body>` })).toEqual({ ready: true, reasons: [] })
   })
@@ -108,7 +108,7 @@ describe('did the page finish loading', () => {
     const skel = '<body><div class="skeleton h-4"></div><div class="animate-pulse"></div><div class="x skeleton"></div><p>Menu</p></body>'
     expect(captureReadiness({ text: `Menu ${words}`, html: skel }).reasons).toEqual(['Placeholder blocks were still showing.'])
     expect(captureReadiness({ text: words, html: '<body><main aria-busy="true"></main></body>' }).ready).toBe(false)
-    expect(captureReadiness({ text: 'The Wanting Mind Loading…' }).reasons).toEqual(['Only a loading message was showing.'])
+    expect(captureReadiness({ text: 'Example Reader app Loading…' }).reasons).toEqual(['Only a loading message was showing.'])
     expect(captureReadiness({ text: '読み込み中 メニュー ホーム 設定 その他の項目' }).ready).toBe(false)
     expect(captureReadiness({ text: 'Home' }).reasons).toEqual(['Almost no text had appeared.'])
     // A long page that mentions loading somewhere is still a loaded page.
@@ -122,17 +122,17 @@ describe('the most visited pages first', () => {
       'https://example.com/app',
       {
         visits: [
-          { route: '/ja/ch-12', visits: 40 },
-          { route: '/app/en/journey', visits: 25 },
-          { route: '/app/ja/ch-12', visits: 5 },
+          { route: '/ja/page-12', visits: 40 },
+          { route: '/app/en/start', visits: 25 },
+          { route: '/app/ja/page-12', visits: 5 },
           { route: '/users/:id', visits: 99 },
           { route: '/logout', visits: 50 },
         ],
-        links: ['https://example.com/app/about', 'https://example.com/app/en/journey', 'https://example.com/other-app/x'],
+        links: ['https://example.com/app/about', 'https://example.com/app/en/start', 'https://example.com/other-app/x'],
       },
       3,
     )
-    expect(r.pages).toEqual(['https://example.com/app', 'https://example.com/app/ja/ch-12', 'https://example.com/app/en/journey'])
+    expect(r.pages).toEqual(['https://example.com/app', 'https://example.com/app/ja/page-12', 'https://example.com/app/en/start'])
     expect(r.known).toBe(4)
     expect(sitePages('https://example.com/app', ['https://example.com/app/about'])).toEqual(['https://example.com/app', 'https://example.com/app/about'])
   })
@@ -387,16 +387,16 @@ describe('POST …/ux-site-check/:runId/advance', () => {
       globalThis.fetch = realFetch
     }
   }
-  const LOADED = '<body><main><h1>Chapter 12</h1><p>The mind wants what it cannot have, and keeps reaching for the next thing.</p></main></body>'
+  const LOADED = '<body><main><h1>Article 12</h1><p>A short story about a quick brown fox that jumps over the lazy dog.</p></main></body>'
   const SKELETON = '<body><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><p>Menu</p></body>'
 
   it('retries a page that had not loaded with a longer wait, and uses the loaded capture', async () => {
     state.scrapeByWait = {
       normal: { markdown: 'Menu', screenshot: 'https://firecrawl.test/a.png', html: SKELETON },
-      long: { markdown: '# Chapter 12', screenshot: 'https://firecrawl.test/b.png', html: LOADED, metadata: { version: '2.4.0' } },
+      long: { markdown: '# Article 12', screenshot: 'https://firecrawl.test/b.png', html: LOADED, metadata: { version: '2.4.0' } },
     }
     await withShot(async () => {
-      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/ch-12'], 'phone', { version: { appVersion: '2.3.0', buildNumber: null, from: 'reports' } }))] })
+      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone', { version: { appVersion: '2.3.0', buildNumber: null, from: 'reports' } }))] })
       const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
       expect(state.waits).toEqual(['normal', 'long'])
       expect(r.body.data).toMatchObject({ captured: 1, failed: [], notLoaded: 0, step: 'score', version: { appVersion: '2.4.0', from: 'site' } })
@@ -409,11 +409,11 @@ describe('POST …/ux-site-check/:runId/advance', () => {
   it('a page still loading after the retry is shown as "did not finish loading" and never scored', async () => {
     state.scrape = { markdown: 'Menu', screenshot: 'https://firecrawl.test/a.png', html: SKELETON }
     await withShot(async () => {
-      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/ch-12'], 'phone'))] })
+      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone'))] })
       const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
       expect(r.body.data).toMatchObject({ captured: 1, notLoaded: 1, step: 'group' })
       expect((r.body.data!.failed as Array<{ code?: string; why: string }>)[0]).toMatchObject({ code: 'not_loaded', why: expect.stringContaining(SITE_CHECK_NOT_LOADED_NOTE) })
-      expect(db.tables.ux_surfaces![0]).toMatchObject({ status: 'blocked', note: expect.stringMatching(/^Did not finish loading/), thumbs: { scorecard: ['ch-12/settled.png'] } })
+      expect(db.tables.ux_surfaces![0]).toMatchObject({ status: 'blocked', note: expect.stringMatching(/^Did not finish loading/), thumbs: { scorecard: ['page-12/settled.png'] } })
     })
   })
 

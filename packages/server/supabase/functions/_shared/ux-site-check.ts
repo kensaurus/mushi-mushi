@@ -41,10 +41,11 @@ export const SITE_CHECK_BATCH = 3
 export const SITE_CHECK_LEASE_MS = 180_000
 /**
  * The server's own loop (EdgeRuntime.waitUntil) starts no new step after this
- * long: the edge worker's wall clock is 400 s, and a step can take about 150 s.
- * The minute tick picks the job up again.
+ * long: a step can take about 150 s, so a loop ends by about 300 s, well
+ * inside the edge worker's 400 s wall clock. The minute tick picks the job up
+ * again.
  */
-export const SITE_CHECK_DRIVE_MS = 230_000
+export const SITE_CHECK_DRIVE_MS = 150_000
 /** A check still running after this long is stopped by the tick, with its reason. */
 export const SITE_CHECK_MAX_AGE_MS = 3 * 60 * 60 * 1000
 /** Running checks one tick picks up. */
@@ -95,7 +96,7 @@ export interface PageVisits {
  * check took 25 pages but not the two people open most). Order: the address
  * itself, then the pages real visitors opened in the last 7 days by visits,
  * then the rest of the site map. A visit's route may carry the app's base
- * path or not (`/ja/ch-12` and `/the-app/ja/ch-12` are one page). Routes with
+ * path or not (`/ja/page-12` and `/my-app/ja/page-12` are one page). Routes with
  * a `:param` (a pattern, not a page) are left out. `known` is every page the
  * check could have taken (the "M" of "checked N of M").
  */
@@ -195,8 +196,12 @@ function decodeEntities(s: string): string {
   })
 }
 
-/** HTML read per page, at most (a longer page is read from its first part). */
-const HTML_READ_MAX = 1_500_000
+/**
+ * HTML read per page, at most (a longer page is read from its first part):
+ * several regex passes run on it for up to six captures a step, inside the
+ * edge function's 2 s CPU limit.
+ */
+const HTML_READ_MAX = 600_000
 
 /** Pure: a page's body HTML, at most HTML_READ_MAX characters. */
 function bodyHtml(html: string): string {
@@ -277,7 +282,7 @@ const ARIA_BUSY_RE = /\baria-busy\s*=\s*["']?true\b/i
 /**
  * Pure: whether a capture shows the loaded page, and if not, why (live walk
  * 2026-12-01: five screens of one check were photographed before they
- * loaded, "Chapter content is replaced by placeholders", and read as worse
+ * loaded, showing placeholders where the content goes, and read as worse
  * than the same screens six hours later). Not ready when the page:
  *   - says it is busy (aria-busy="true");
  *   - still shows placeholder blocks (skeleton, shimmer, animate-pulse classes);

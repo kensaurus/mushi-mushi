@@ -286,6 +286,7 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     if (error) return dbError(c, error)
     let picked = 0
     let stopped = 0
+    const inline: string[] = []
     for (const run of (data ?? []) as RunRow[]) {
       const p = readSiteCheckProgress(run.current_progress)
       if (!p) continue
@@ -296,8 +297,10 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
       }
       if (siteCheckLeased(p, now) || picked >= SITE_CHECK_TICK_RUNS) continue
       picked += 1
-      startLoop(db, run.id, deps)
+      if (!startLoop(db, run.id, deps)) inline.push(run.id)
     }
+    // No background runtime (a self-hosted server): the tick drives the checks itself before it answers.
+    if (inline.length) await Promise.all(inline.map((id) => driveSiteCheck(db, id, deps).catch((err) => slog.error('site check loop failed', { run: id, err: String(err).slice(0, 300) }))))
     return c.json({ ok: true, data: { picked, stopped } }, 202)
   })
 }
