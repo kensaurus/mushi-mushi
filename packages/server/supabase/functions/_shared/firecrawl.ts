@@ -27,6 +27,7 @@ import { log as rootLog } from './logger.ts';
 import { createTrace } from './observability.ts';
 import { markKeyUsed, resolveLlmKey } from './byok.ts';
 import { monitorScrapeBody, untagMonitorUrl, type MonitorJobKind } from './monitor-url.ts';
+import { MUSHI_CAPTURE_CHECK_SCRIPT, MUSHI_CAPTURE_PREP_SCRIPT, readCaptureGuard, type CaptureGuard } from './mushi-capture-guard.ts';
 
 const log = rootLog.child('firecrawl');
 
@@ -50,6 +51,8 @@ export interface FirecrawlScrapeResult {
   links?: string[];
   /** A screenshot's address (expires in 24 hours: copy it at once), only when asked for with `screenshot`. */
   screenshot?: string;
+  /** Whether Mushi's own report sheet was open, and would have been in the picture (Screens captures only). */
+  captureGuard?: CaptureGuard | null;
 }
 
 export interface ResolvedFirecrawl {
@@ -392,9 +395,21 @@ export function firecrawlScreenshotOwnSite(
     db,
     projectId,
     url,
-    { bypassCache: true, fresh: true, monitorKind: 'qa', screenshot: { width: shot.width, height: shot.height }, mobile: shot.mobile, html: true, waitFor: wait.waitFor, waitAfter: wait.then },
+    // guard: Mushi's own report sheet is hidden before the picture, and checked right before it (mushi-capture-guard.ts).
+    { bypassCache: true, fresh: true, monitorKind: 'qa', screenshot: { width: shot.width, height: shot.height }, mobile: shot.mobile, html: true, waitFor: wait.waitFor, waitAfter: wait.then, guard: true },
     [siteHost(siteUrl)],
   );
+}
+
+/**
+ * Pure: the scrape's actions, run in order before the screenshot format is
+ * taken. A guarded capture hides Mushi's own report sheet first, then waits,
+ * then checks the sheet right before the picture. @internal Exported for tests.
+ */
+export function scrapeActions(opts: { waitAfter?: number; guard?: boolean }): Array<Record<string, unknown>> {
+  const wait = opts.waitAfter ? [{ type: 'wait', milliseconds: opts.waitAfter }] : [];
+  if (!opts.guard) return wait;
+  return [{ type: 'executeJavascript', script: MUSHI_CAPTURE_PREP_SCRIPT }, ...wait, { type: 'executeJavascript', script: MUSHI_CAPTURE_CHECK_SCRIPT }];
 }
 
 async function scrapeAllowed(
@@ -412,6 +427,8 @@ async function scrapeAllowed(
     waitFor?: number;
     /** A `wait` action (ms) after that, before the screenshot. */
     waitAfter?: number;
+    /** Hide Mushi's own report sheet before the screenshot and say whether it was open (actions run before the screenshot format is taken, checked live 2026-12-02). */
+    guard?: boolean;
   },
   trustedHosts: readonly string[],
 ): Promise<FirecrawlScrapeResult> {
@@ -452,7 +469,7 @@ async function scrapeAllowed(
       onlyMainContent: !opts.links && !opts.screenshot,
       ...(opts.mobile ? { mobile: true } : {}),
       ...(opts.waitFor ? { waitFor: opts.waitFor } : {}),
-      ...(opts.waitAfter ? { actions: [{ type: 'wait', milliseconds: opts.waitAfter }] } : {}),
+      ...(scrapeActions(opts).length ? { actions: scrapeActions(opts) } : {}),
       ...(opts.fresh ? { maxAge: 0, timeout: firecrawlTimeout } : {}),
     };
     const res = await fetch(`${FIRECRAWL_BASE}/v2/scrape`, {
@@ -477,7 +494,7 @@ async function scrapeAllowed(
     }
 
     const json = (await res.json()) as {
-      data?: { markdown?: string; html?: string; metadata?: Record<string, unknown>; links?: unknown; screenshot?: unknown };
+      data?: { markdown?: string; html?: string; metadata?: Record<string, unknown>; links?: unknown; screenshot?: unknown; actions?: { javascriptReturns?: unknown } };
     };
     const result: FirecrawlScrapeResult = {
       url,
@@ -489,6 +506,7 @@ async function scrapeAllowed(
         ? { links: Array.isArray(json.data?.links) ? json.data.links.filter((l): l is string => typeof l === 'string') : [] }
         : {}),
       ...(opts.screenshot && typeof json.data?.screenshot === 'string' ? { screenshot: json.data.screenshot } : {}),
+      ...(opts.guard ? { captureGuard: readCaptureGuard(json.data?.actions?.javascriptReturns) } : {}),
     };
 
     span.end({ statusCode: res.status });

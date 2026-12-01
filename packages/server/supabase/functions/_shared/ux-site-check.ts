@@ -52,6 +52,8 @@ export const SITE_CHECK_MAX_AGE_MS = 3 * 60 * 60 * 1000
 export const SITE_CHECK_TICK_RUNS = 5
 /** The note a page that never finished loading keeps (ux_surfaces.note): it is shown, never scored. */
 export const SITE_CHECK_NOT_LOADED_NOTE = 'Did not finish loading, so it was not scored.'
+/** Why a page has no picture when Mushi's own report sheet stayed over it on both tries (R1). */
+export const SITE_CHECK_SHEET_NOTE = "Mushi's own report sheet stayed open over this page on both tries, so its picture was not kept."
 
 export const SITE_CHECK_VIEWPORTS = {
   phone: { width: 412, height: 915 },
@@ -278,6 +280,37 @@ const SKELETON_MIN = 3
 const LOADING_RE = /(^|[\s.:·|-])(loading|loading\s*(?:\.\.\.|…)|please wait|one moment|読み込み中|ロード中|กำลังโหลด|加载中|載入中|cargando|chargement|wird geladen|carregando|caricamento)(?=$|[\s.…!·|-])/i
 const SKELETON_CLASS_RE = /\bclass\s*=\s*["'][^"']*\b(skeleton|shimmer|animate-pulse|placeholder-glow|placeholder-wave|loading-placeholder|content-placeholder)\b[^"']*["']/gi
 const ARIA_BUSY_RE = /\baria-busy\s*=\s*["']?true\b/i
+/** A camelCase message key ("lessonStepStory"): lower-case start, then a capital, 8+ letters. */
+const CAMEL_KEY_RE = /\b[a-z]+[A-Z][a-zA-Z]{3,}\b/g
+/** A dotted message key ("categories.economics"); a web address is not one. */
+const DOTTED_KEY_RE = /\b[a-z][a-zA-Z]{2,}\.[a-z][a-zA-Z]{2,}(?:\.[a-z][a-zA-Z]{2,})*\b/g
+const ADDRESS_END_RE = /\.(?:com|org|net|io|us|dev|app|co|jp|uk|de|fr|ai|me|info|html?|js|css|png|jpe?g|svg)$/
+/** Distinct message keys on screen that mean the words have not arrived yet. */
+const MESSAGE_KEYS_MIN = 3
+
+/**
+ * Pure: the translation keys a page shows in place of its words
+ * ("lessonStepStory", "categories.economics"), distinct. A page whose
+ * translations have not loaded shows several; one product name such as
+ * "iPhone" is not a key (W3, owner's re-check 2026-12-01: Wealth Divergence
+ * scored 4 with its keys showing, 7 once its words had loaded).
+ */
+export function messageKeysShown(text: string): string[] {
+  const camel = (text.match(CAMEL_KEY_RE) ?? []).filter((w) => w.length >= 8)
+  const dotted = (text.match(DOTTED_KEY_RE) ?? []).filter((w) => !ADDRESS_END_RE.test(w))
+  return [...new Set([...camel, ...dotted])]
+}
+
+/** Keys make up at least this share of the words (a developer docs page names a few functions in a long text). */
+const MESSAGE_KEYS_SHARE = 0.02
+
+/** Pure: the page shows translation keys where its words should be: three or more, and at least 2% of its words. */
+export function keysInsteadOfWords(text: string): boolean {
+  const keys = messageKeysShown(text)
+  if (keys.length < MESSAGE_KEYS_MIN) return false
+  const words = text.split(/\s+/).filter(Boolean).length
+  return keys.length >= words * MESSAGE_KEYS_SHARE
+}
 
 /**
  * Pure: whether a capture shows the loaded page, and if not, why (live walk
@@ -299,6 +332,7 @@ export function captureReadiness(input: { text: string; html?: string | null }):
   if (skeletons >= SKELETON_MIN) reasons.push('Placeholder blocks were still showing.')
   if (text.length < MIN_READY_TEXT) reasons.push('Almost no text had appeared.')
   else if (text.length <= LOADING_PAGE_MAX_TEXT && LOADING_RE.test(text)) reasons.push('Only a loading message was showing.')
+  if (keysInsteadOfWords(text)) reasons.push('Text keys were showing instead of words: the translations had not loaded.')
   return { ready: reasons.length === 0, reasons }
 }
 

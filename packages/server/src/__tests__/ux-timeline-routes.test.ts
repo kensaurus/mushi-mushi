@@ -8,6 +8,10 @@
  *            - the timeline reads for members only, pins only for non-viewers,
  *              and falls back to UX runs when the app has no releases;
  *            - start_ux_run's route starts nothing.
+ *          And Screens' verdicts (owner's re-check 2026-12-01, R5/R6): a
+ *          member marks a cause, a viewer cannot, a "not a problem" cause is
+ *          shown with its verdict and not counted, and the accuracy counts
+ *          every mark.
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +29,7 @@ const state = vi.hoisted(() => ({
   members: new Set<string>(),
   role: null as string | null,
   modelCalls: 0,
+  authMethod: 'apiKey' as string,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -77,12 +82,13 @@ class FakeApp {
   post = this.add('POST')
   put = this.add('PUT')
   patch = this.add('PATCH')
+  delete = this.add('DELETE')
   async call(method: string, path: string, params: Record<string, string>, body?: unknown, query: Record<string, string> = {}): Promise<Res> {
     const route = this.routes.find((r) => r.method === method && r.path === path)
     if (!route) throw new Error(`no route ${method} ${path}`)
     const c = {
       req: { json: async () => body, param: (k: string) => params[k], query: (k: string) => query[k] },
-      get: (k: string) => ({ userId: 'u1', authMethod: 'apiKey' })[k as 'userId'],
+      get: (k: string) => ({ userId: 'u1', authMethod: state.authMethod })[k as 'userId'],
       json: (b: unknown, status = 200) => new JsonRes(b, status),
     }
     const r = (await route.handler(c)) as JsonRes
@@ -132,6 +138,7 @@ beforeEach(() => {
   state.members = new Set([P])
   state.role = null
   state.modelCalls = 0
+  state.authMethod = 'apiKey'
 })
 
 const scorePath = '/v1/admin/projects/:pid/ux-scorecard/:runId/score'
@@ -286,5 +293,85 @@ describe('timeline settings and the opt-in pin on publish (ADR 0072)', () => {
     expect(copies[0][0]).toBe(`${P}/run-old/scorecard/settings/settled.png`)
     expect(copies[0][1]).toMatch(new RegExp(`^${P}/baselines/settings/desktop/1\.4\.0-`))
     expect(db.table('ux_baselines')[0]).toMatchObject({ project_id: P, surface_key: 'settings', viewport: 'desktop', version: '1.4.0', release_id: 'rel-1', score: 8, created_by: null })
+  })
+})
+
+describe('your verdict on a finding (R5, R6)', () => {
+  const marks = '/v1/admin/projects/:pid/ux-scorecard-marks'
+  const body = { patternKey: 'ux:hierarchy:shared-feedback-widget', dimension: 'hierarchy', title: 'Feedback panel covers reading content', verdict: 'not_a_problem', reason: 'capture_fault', note: 'Our own sheet', run: RUN }
+
+  it('saves a verdict for a member, refuses a viewer and a "not a problem" with no reason, and takes it back', async () => {
+    db.table('ux_cause_marks')
+    state.role = 'viewer'
+    expect((await app.call('PUT', marks, { pid: P }, body)).status).toBe(403)
+    state.role = 'member'
+    expect((await app.call('PUT', marks, { pid: P }, { ...body, reason: undefined })).status).toBe(400)
+    const res = await app.call('PUT', marks, { pid: P }, body)
+    expect(res.status).toBe(200)
+    expect(db.table('ux_cause_marks')).toEqual([expect.objectContaining({ project_id: P, pattern_key: body.patternKey, verdict: 'not_a_problem', reason: 'capture_fault', note: 'Our own sheet', local_run_id: RUN, marked_by: 'u1' })])
+    // The latest verdict wins: one row per cause.
+    await app.call('PUT', marks, { pid: P }, { ...body, verdict: 'confirmed', reason: undefined, note: undefined })
+    expect(db.table('ux_cause_marks')).toHaveLength(1)
+    expect(db.table('ux_cause_marks')[0]).toMatchObject({ verdict: 'confirmed', reason: null })
+    expect((await app.call('DELETE', marks, { pid: P }, { patternKey: body.patternKey })).status).toBe(200)
+    expect(db.table('ux_cause_marks')).toHaveLength(0)
+  })
+
+  it('a cause marked not a problem on an earlier check stays marked, greyed and not counted; accuracy counts every mark', async () => {
+    const scores = Object.fromEntries(UX_DIMENSIONS.map((d) => [d, 6]))
+    const issue = (title: string, cause: string) => ({ dimension: 'hierarchy', severity: 'high', title, problem: 'p', evidence: 'e', fix: 'f', cause, confidence: 0.9, evidenceSeen: true })
+    const sheet = { patternKey: 'ux:hierarchy:shared-feedback-widget-reading', dimension: 'hierarchy', severity: 'high', kind: 'page', title: 'Panel covers the chapter', problem: 'p', fix: 'f', pages: [{ key: '/a', label: 'A', issueTitle: 'Panel covers the chapter', evidence: 'e' }], confidence: 0.9, evidenceSeen: true }
+    const real = { ...sheet, patternKey: 'ux:hierarchy:chapter-opening-layout', title: 'Openings delay the text', pages: [{ key: '/a', label: 'A', issueTitle: 'Openings delay the text', evidence: 'e' }] }
+    Object.assign(db.table('ux_runs')[0], { status: 'done', findings: [sheet, real] })
+    db.table('ux_surfaces').push({
+      run_id: 'run-new',
+      project_id: P,
+      surface_key: 'a',
+      kind: 'page',
+      path: '/a',
+      label: 'A',
+      status: 'baseline',
+      score: 6,
+      facts: { ...facts, key: '/a', path: '/a', label: 'A' },
+      scorecard: { key: '/a', page: 'A', scores, why: {}, capped: {}, overall: 6, issues: [issue('Panel covers the chapter', 'Chapter panel'), issue('Openings delay the text', 'Chapter opening layout')], claims: [], promptVersion: UX_SCORECARD_PROMPT_VERSION },
+    })
+    // Marked on an earlier check, under the key that check gave the cause.
+    db.table('ux_cause_marks').push(
+      { project_id: P, pattern_key: 'ux:hierarchy:shared-feedback-widget', dimension: 'hierarchy', title: 't', verdict: 'not_a_problem', reason: 'capture_fault', note: null, report_id: null, marked_at: '2026-12-01T14:30:00Z' },
+      { project_id: P, pattern_key: 'ux:copy:other', dimension: 'copy', title: 't', verdict: 'confirmed', reason: null, note: null, report_id: null, marked_at: '2026-12-01T14:31:00Z' },
+    )
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    expect(res.status).toBe(200)
+    const data = res.body.data as { causes: Array<{ patternKey: string; mark: { verdict: string; reason: string | null } | null }>; summary: { serious: number }; rows: Array<{ serious: number; issues: Array<{ title: string; dismissed?: boolean }> }>; accuracy: unknown }
+    expect(data.causes.find((c) => c.patternKey === sheet.patternKey)?.mark).toMatchObject({ verdict: 'not_a_problem', reason: 'capture_fault' })
+    expect(data.causes.find((c) => c.patternKey === real.patternKey)?.mark).toBeNull()
+    // Only the real cause is counted, as a serious problem; its screen counts one.
+    expect(data.summary.serious).toBe(1)
+    expect(data.rows[0]!.serious).toBe(1)
+    expect(data.rows[0]!.issues.find((i) => i.title === 'Panel covers the chapter')?.dismissed).toBe(true)
+    expect(data.accuracy).toEqual({ confirmed: 1, notAProblem: 1 })
+  })
+})
+
+describe('"Make it a bug" (R5)', () => {
+  const filePath = '/v1/admin/projects/:pid/ux-scorecard/:runId/file'
+  // Low confidence, evidence not seen, one page: the automatic filing skips it.
+  const weak = { patternKey: 'ux:copy:faint-label', dimension: 'copy', severity: 'low', kind: 'page', title: 'Faint label', problem: 'p', fix: 'Darken the label', pages: [{ key: '/settings', label: 'Settings', issueTitle: 'Faint label', evidence: 'e' }], confidence: 0.4, evidenceSeen: false }
+
+  it('files the one cause a person chose, and keeps the bug verdict on it', async () => {
+    state.authMethod = 'jwt'
+    const res = await app.call('POST', filePath, { pid: P, runId: RUN }, { causes: [weak], cap: 1, chosen: true })
+    expect(res.status).toBe(200)
+    const filed = (res.body.data as { filed: Array<{ reportId: string; patternKey: string }> }).filed
+    expect(filed.map((f) => f.patternKey)).toEqual(['ux:copy:faint-label'])
+    expect(db.table('reports').some((r) => r.pattern_key === 'ux:copy:faint-label')).toBe(true)
+    expect(db.table('ux_cause_marks')).toEqual([expect.objectContaining({ project_id: P, pattern_key: 'ux:copy:faint-label', verdict: 'bug', report_id: filed[0]!.reportId, reason: null })])
+  })
+
+  it('an API key cannot use it to skip the confidence rule', async () => {
+    state.authMethod = 'apiKey'
+    const res = await app.call('POST', filePath, { pid: P, runId: RUN }, { causes: [weak], cap: 1, chosen: true })
+    expect((res.body.data as { filed: unknown[] }).filed).toEqual([])
+    expect(db.table('ux_cause_marks')).toHaveLength(0)
   })
 })

@@ -19,7 +19,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, ScoreBadge } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { groupScreens, sectionLabel } from '../../lib/screens'
-import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
+import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
+import { markLine, ScreensFindingActions } from './ScreensFindingActions'
+
+/** Where a verdict on a finding is saved (R5): the app, the check shown, the causes, what to do after. */
+interface MapVerdicts {
+  projectId: string
+  runId: string
+  causes: readonly UxScorecardCause[]
+  onChanged: () => void
+}
 
 export interface MapScreen {
   key: string
@@ -49,12 +58,17 @@ export function ScreensMap({
   focusKey,
   onFocus,
   shape = 'landscape',
+  verdicts = null,
+  focusFinding = null,
 }: {
   screens: MapScreen[]
   focusKey: string | null
   onFocus: (key: string | null) => void
   /** The shape to start with, before the pictures say their own (a website check is wide). */
   shape?: Shape
+  verdicts?: MapVerdicts | null
+  /** `?finding=<key>`: the finding to point at in the open screen's review. */
+  focusFinding?: string | null
 }) {
   const groups = useMemo(() => groupScreens(screens), [screens])
   const focused = screens.find((s) => s.key === focusKey) ?? null
@@ -89,7 +103,7 @@ export function ScreensMap({
           </section>
         ))}
       </div>
-      {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} /> : null}
+      {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} verdicts={verdicts} focusFinding={focusFinding} /> : null}
     </div>
   )
 }
@@ -165,7 +179,7 @@ function bandBar(score: number): string {
   return score <= 4 ? 'bg-danger' : score <= 6 ? 'bg-warn' : 'bg-ok'
 }
 
-function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sameAsLabel: string | null; onClose: () => void }) {
+function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: { screen: MapScreen; sameAsLabel: string | null; onClose: () => void; verdicts: MapVerdicts | null; focusFinding: string | null }) {
   const [full, setFull] = useState(false)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -173,8 +187,9 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
     // Opened from "Fix these first" above the map: bring the review into view.
     ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [screen.key])
-  // Serious first (high impact seen on the screen), then by impact.
-  const issues = [...(screen.row?.issues ?? [])].sort((a, b) => Number(isSerious(b)) - Number(isSerious(a)) || rank(a.severity) - rank(b.severity))
+  // Serious first (high impact seen on the screen), then by impact; a finding marked not a problem last.
+  const issues = [...(screen.row?.issues ?? [])].sort((a, b) => Number(!!a.dismissed) - Number(!!b.dismissed) || Number(isSerious(b)) - Number(isSerious(a)) || rank(a.severity) - rank(b.severity))
+  const causeOf = (key: string | null | undefined) => (key && verdicts ? (verdicts.causes.find((c) => c.patternKey === key) ?? null) : null)
   const counts = screen.row ? screenProblems(screen.row) : { serious: 0, other: 0 }
   const leftOut = (screen.row?.notCounted ?? []).map((d) => UX_DIMENSION_LABEL[d])
   const notReady = screen.notLoaded === true
@@ -257,7 +272,12 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
               <h3 className="mb-2 text-sm font-semibold text-fg">Problems on this screen</h3>
               <ol className="flex flex-col gap-3">
                 {issues.map((i, n) => (
-                  <li key={n} className="rounded-lg border border-edge-subtle bg-surface p-3.5" data-testid="screen-issue">
+                  <li
+                    key={n}
+                    className={`rounded-lg border bg-surface p-3.5 ${i.causeKey && i.causeKey === focusFinding ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle'} ${i.dismissed ? 'opacity-60' : ''}`}
+                    data-testid="screen-issue"
+                    data-finding={i.causeKey ?? undefined}
+                  >
                     <p className="flex items-start gap-2 text-sm font-semibold text-fg">
                       <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${isSerious(i) ? DOT_TONE.danger : DOT_TONE.neutral}`} />
                       <span className="min-w-0">
@@ -272,6 +292,18 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
                         {i.fix}
                       </p>
                     ) : null}
+                    {(() => {
+                      // R5: the verdict is the cause's, so it holds on every screen the cause is on.
+                      const cause = causeOf(i.causeKey)
+                      if (cause && verdicts) {
+                        return (
+                          <div className="mt-2.5 pl-4">
+                            <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={cause} screenKey={screen.key} onChanged={verdicts.onChanged} />
+                          </div>
+                        )
+                      }
+                      return i.dismissed && cause?.mark ? <p className="mt-2 pl-4 text-xs text-fg-muted">{markLine(cause.mark)}</p> : null
+                    })()}
                   </li>
                 ))}
               </ol>

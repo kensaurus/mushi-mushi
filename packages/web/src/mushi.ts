@@ -78,6 +78,7 @@ import type { AnnotationSession, AnnotationTool } from './capture/screenshot-ann
 import { captureSentryContext, tagSentryScope } from './sentry';
 import { scriptUrlFromStack, setupProactiveTriggers, type ProactiveTriggerCleanup } from './proactive-triggers';
 import { createProactiveManager, type ProactiveManager } from './proactive-manager';
+import { readCaptureMode } from './capture-mode';
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version';
 import { subscribeHistory, uninstallHistoryPatchForce } from './history-patch';
 import {
@@ -1271,6 +1272,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   });
   void brandRefReady.then((ref) => widget.setBrandRef(ref));
   syncCaptureModules();
+  // Mushi's own screenshot of this page (Screens): the sheet never opens or shows. Read once.
+  const captureMode = readCaptureMode();
+  if (captureMode) widget.setCaptureMode(true);
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
@@ -1299,7 +1303,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       || Boolean(proactiveCfg.pageDwell)
       || Boolean(proactiveCfg.firstSession));
 
-  if (hasAnyProactive && typeof document !== 'undefined') {
+  if (hasAnyProactive && !captureMode && typeof document !== 'undefined') {
     proactiveManager = createProactiveManager(proactiveCfg?.cooldown);
 
     proactiveTriggers = setupProactiveTriggers(

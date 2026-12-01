@@ -28,6 +28,9 @@ import {
   readSiteCheckProgress,
   SITE_CHECK_DRIVE_MS,
   SITE_CHECK_NOT_LOADED_NOTE,
+  SITE_CHECK_SHEET_NOTE,
+  keysInsteadOfWords,
+  messageKeysShown,
   siteCheckFacts,
   siteCheckLeased,
   siteCheckStale,
@@ -114,6 +117,16 @@ describe('did the page finish loading', () => {
     // A long page that mentions loading somewhere is still a loaded page.
     expect(captureReadiness({ text: `${words} ${words} ${words} Loading times are fast. ${words}` }).ready).toBe(true)
   })
+
+  it('text keys where the words should be: the translations had not loaded (W3, Wealth Divergence 4 then 7)', () => {
+    const keys = 'Skip to content Wealth Divergence (r > g) 1 lessonStepStory 2 lessonStepPredict 3 lessonStepPlay 4 lessonStepMeaning lessonStepOf categories.economics · difficulty.beginner · lessonMinutes shareModel storyScene Two children born on the same day.'
+    expect(messageKeysShown(keys)).toEqual(expect.arrayContaining(['lessonStepStory', 'categories.economics']))
+    expect(captureReadiness({ text: keys }).reasons).toEqual(['Text keys were showing instead of words: the translations had not loaded.'])
+    // The same page once loaded, a product name, a web address, and a long developer page naming a few functions are fine.
+    expect(captureReadiness({ text: 'Skip to content Wealth Divergence (r > g) 1 Story 2 Predict 3 Play 4 Meaning Step 1 of 4 Story Economics · Beginner · ~3 min' }).ready).toBe(true)
+    expect(keysInsteadOfWords(`${words} Read it on your iPhone at example.com today.`)).toBe(false)
+    expect(keysInsteadOfWords(`${words.repeat(30)} Call useState, useEffect and getElementById.`)).toBe(false)
+  })
 })
 
 describe('the most visited pages first', () => {
@@ -187,7 +200,7 @@ describe('the job', () => {
 
 // ── The route ───────────────────────────────────────────────────────────────
 
-type Scrape = { markdown: string; title?: string; screenshot?: string; html?: string; metadata?: Record<string, unknown> }
+type Scrape = { markdown: string; title?: string; screenshot?: string; html?: string; metadata?: Record<string, unknown>; captureGuard?: { openBefore: boolean; openAtShot: boolean; showsAtShot: boolean } | null }
 const state = vi.hoisted(() => ({
   db: null as unknown,
   role: 'admin' as string,
@@ -218,7 +231,7 @@ vi.mock('../../supabase/functions/_shared/firecrawl.ts', () => ({
     const wait = shot.wait ?? 'normal'
     state.waits.push(wait)
     const s = state.scrapeByWait?.[wait] ?? state.scrape
-    return { url, markdown: s?.markdown ?? '# Home', title: s?.title, screenshot: s?.screenshot, html: s?.html, metadata: s?.metadata }
+    return { url, markdown: s?.markdown ?? '# Home', title: s?.title, screenshot: s?.screenshot, html: s?.html, metadata: s?.metadata, captureGuard: s?.captureGuard ?? null }
   },
 }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
@@ -403,6 +416,32 @@ describe('POST …/ux-site-check/:runId/advance', () => {
       expect(db.tables.ux_surfaces![0]).toMatchObject({ status: 'pending', note: null })
       // The site said its version: it replaces the reports' guess on the run.
       expect(db.tables.ux_runs![0]!.app_version).toBe('2.4.0')
+    })
+  })
+
+  it("retakes a picture Mushi's own report sheet would be in, and keeps the clean one (R1)", async () => {
+    const SHEET = { openBefore: true, openAtShot: true, showsAtShot: true }
+    state.scrapeByWait = {
+      normal: { markdown: '# Article 12', screenshot: 'https://firecrawl.test/a.png', html: LOADED, captureGuard: SHEET },
+      long: { markdown: '# Article 12', screenshot: 'https://firecrawl.test/b.png', html: LOADED, captureGuard: { openBefore: true, openAtShot: true, showsAtShot: false } },
+    }
+    await withShot(async () => {
+      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone'))] })
+      const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
+      expect(state.waits).toEqual(['normal', 'long'])
+      expect(r.body.data).toMatchObject({ captured: 1, failed: [] })
+      expect(db.tables.ux_surfaces![0]).toMatchObject({ status: 'pending', thumbs: { scorecard: ['page-12/settled.png'] } })
+    })
+  })
+
+  it('never keeps a picture the sheet stayed over on both tries', async () => {
+    state.scrape = { markdown: '# Article 12', screenshot: 'https://firecrawl.test/a.png', html: LOADED, captureGuard: { openBefore: true, openAtShot: true, showsAtShot: true } }
+    await withShot(async () => {
+      const { db, call, uploads } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone'))] })
+      const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
+      expect((r.body.data!.failed as Array<{ why: string }>)[0]!.why).toBe(SITE_CHECK_SHEET_NOTE)
+      expect(uploads).toEqual([])
+      expect(db.tables.ux_surfaces).toEqual([])
     })
   })
 

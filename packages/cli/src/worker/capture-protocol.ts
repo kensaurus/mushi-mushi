@@ -261,8 +261,70 @@ export function captureBuildFile(ver: { versionName: string | null; versionCode:
     ...(ver.versionName ? { appVersion: ver.versionName } : {}),
     ...(ver.versionCode ? { buildNumber: ver.versionCode } : {}),
     ...(/^[0-9.]{1,10}$/.test(osv) ? { osVersion: `Android ${osv}` } : {}),
-    deviceModel: 'Android emulator',
+    deviceModel: emulatorName(osv),
   }
+}
+
+/**
+ * Pure: the device in plain words, from the OS the emulator reports: "Android
+ * 16 emulator". Never the AVD's own name (owner's re-check 2026-12-01: a glot.it
+ * check said "twm_qa_os36", another app's emulator).
+ */
+export function emulatorName(osRelease: string): string {
+  const osv = osRelease.trim()
+  return /^[0-9.]{1,10}$/.test(osv) ? `Android ${osv} emulator` : 'Android emulator'
+}
+
+/**
+ * Runs in the app's WebView right before each screenshot (R1, owner's re-check
+ * 2026-12-01): turns on the web SDK's capture switch, hides Mushi's own report
+ * sheet (its root, `#mushi-mushi-widget`), and answers whether a sheet is open
+ * and would still show, and the page's visible text. The same rule as the
+ * server's website check (_shared/mushi-capture-guard.ts).
+ */
+export const SHEET_GUARD_EXPRESSION = `(() => {
+  try { window.__MUSHI_CAPTURE__ = true; sessionStorage.setItem('mushi:capture', '1'); } catch (e) {}
+  try {
+    if (!document.getElementById('mushi-capture-hide')) {
+      const s = document.createElement('style');
+      s.id = 'mushi-capture-hide';
+      s.textContent = '#mushi-mushi-widget{display:none!important;visibility:hidden!important}';
+      (document.head || document.documentElement).appendChild(s);
+    }
+  } catch (e) {}
+  const h = document.querySelector('#mushi-mushi-widget');
+  const p = h && h.shadowRoot ? h.shadowRoot.querySelector('.mushi-panel.open') : null;
+  let shows = false;
+  if (p && h) { const cs = getComputedStyle(h); shows = cs.display !== 'none' && cs.visibility !== 'hidden'; }
+  const text = document.body ? String(document.body.innerText || '').slice(0, 12000) : '';
+  return JSON.stringify({ open: !!p, shows: shows, text: text });
+})()`
+
+/** Pure: SHEET_GUARD_EXPRESSION's answer, or null when the page did not run it. */
+export function readSheetGuard(value: unknown): { open: boolean; shows: boolean; text: string } | null {
+  if (typeof value !== 'string') return null
+  try {
+    const o = JSON.parse(value) as { open?: unknown; shows?: unknown; text?: unknown }
+    return { open: o.open === true, shows: o.shows === true, text: typeof o.text === 'string' ? o.text : '' }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Pure: the page shows translation keys where its words should be
+ * ("lessonStepStory", "categories.economics"): three or more distinct, and
+ * at least 2% of its words. The same rule as the server's website check (W3:
+ * one screen scored 4 with its keys showing and 7 once its words loaded).
+ */
+export function showsMessageKeys(text: string): boolean {
+  const camel = (text.match(/\b[a-z]+[A-Z][a-zA-Z]{3,}\b/g) ?? []).filter((w) => w.length >= 8)
+  const dotted = (text.match(/\b[a-z][a-zA-Z]{2,}\.[a-z][a-zA-Z]{2,}(?:\.[a-z][a-zA-Z]{2,})*\b/g) ?? []).filter(
+    (w) => !/\.(?:com|org|net|io|us|dev|app|co|jp|uk|de|fr|ai|me|info|html?|js|css|png|jpe?g|svg)$/.test(w),
+  )
+  const keys = new Set([...camel, ...dotted]).size
+  if (keys < 3) return false
+  return keys >= text.split(/\s+/).filter(Boolean).length * 0.02
 }
 
 /** Pure: pixels per point from `wm density` ("Physical density: 420" → 2.625; an override wins). */

@@ -12,8 +12,9 @@
  *     count in three bands, never a one-decimal mean of ordinal scores;
  *   - "serious" means one thing everywhere: high impact, with evidence seen
  *     on the screen; everything else is "other";
- *   - a cause is "on many screens" only when it covers two or more distinct
- *     screens after duplicates; contradictions are counted on their own;
+ *   - a cause is "on many screens" when it covers two or more distinct
+ *     screens after duplicates, a contradiction too (the tile counts the rows
+ *     that say "Seen on N screens"); contradictions are also counted on their own;
  *   - causes are read serious first, then by causeRank on distinct screens;
  *   - a check is compared only with an earlier check of the same platform,
  *     viewport and rubric version, screen by screen, and a screen is better
@@ -22,7 +23,7 @@
  * No I/O, no Deno or Node globals: vitest and Deno both load it as is.
  */
 
-import { causeRank, normText, typicalScore, type UxCause, type UxIssue, type UxPageFacts, type UxSeverity } from './ux-scorecard.ts'
+import { causeRank, evidenceSeenIn, normText, typicalScore, type UxCause, type UxIssue, type UxPageFacts, type UxSeverity } from './ux-scorecard.ts'
 
 // ── Duplicates ──────────────────────────────────────────────────────────────
 
@@ -105,6 +106,27 @@ export interface CausePageIssues {
   key: string
   label: string
   issues: ReadonlyArray<Pick<UxIssue, 'title' | 'severity' | 'evidenceSeen' | 'evidence'>>
+  /** What the screen showed, when kept: a contradiction lists a screen only when its evidence is on it. */
+  facts?: Pick<UxPageFacts, 'text' | 'title' | 'controls' | 'headings' | 'earlyText' | 'breadcrumb'> | null
+}
+
+/**
+ * Pure: a contradiction's evidence is on this screen: a quoted phrase of it is
+ * in the screen's words, or every number it cites is (R15, owner's re-check
+ * 2026-12-01: "Japanese lengths match English word counts" listed a preface
+ * whose evidence quoted the epilogue's "4,717"). A screen with no facts kept
+ * is listed, as before.
+ */
+export function contradictionOnScreen(evidence: string, facts: CausePageIssues['facts']): boolean {
+  if (!facts) return true
+  const f = { title: facts.title ?? '', breadcrumb: facts.breadcrumb ?? '', headings: facts.headings ?? [], controls: facts.controls ?? [], text: facts.text ?? '', earlyText: facts.earlyText ?? '' }
+  // A screen with no words read from it (a picture dropped without facts.json) cannot be checked: listed, as before.
+  if (!f.text.trim() && !f.earlyText.trim() && !f.headings.length && !f.controls.length) return true
+  if (evidenceSeenIn(evidence, f)) return true
+  const numbers = [...new Set((evidence.match(/\d[\d,.]*\d|\d{2,}/g) ?? []).map((n) => n.replace(/[,.]/g, '')))].filter((n) => n.length >= 2)
+  if (!numbers.length) return false
+  const onScreen = [f.title, f.breadcrumb, f.headings.join(' '), f.controls.join(' '), f.text, f.earlyText].join(' ').replace(/(\d)[,.](?=\d)/g, '$1').split(/\D+/)
+  return numbers.every((n) => onScreen.includes(n))
 }
 
 export type ConsolidatedCause<T> = T & {
@@ -179,6 +201,8 @@ export function consolidateCauses<T extends Pick<UxCause, 'dimension' | 'severit
       const ev = normText(cp.evidence ?? '')
       const found = page ? page.issues.filter((i) => i.title === cp.issueTitle || (ev.length >= 6 && normText(i.evidence) === ev)) : []
       if (!found.length && c.kind !== 'contradiction') continue
+      // A contradiction's screen with no finding of its own is listed only when its evidence is on it.
+      if (!found.length && !contradictionOnScreen(cp.evidence ?? '', page?.facts)) continue
       for (const i of found) {
         if (!severity || SEV_ORDER[i.severity] > SEV_ORDER[severity]) severity = i.severity
         seen = seen || i.evidenceSeen
@@ -242,7 +266,7 @@ export interface RunSummary {
   serious: number
   /** Every other cause. */
   other: number
-  /** Causes that cover two or more distinct screens. */
+  /** Causes that cover two or more distinct screens, contradictions included. */
   manyScreens: number
   /** Causes where two screens (or one) disagree about the same thing. */
   contradictions: number
@@ -275,7 +299,8 @@ export function summarizeRun(
     bands,
     serious,
     other: causes.length - serious,
-    manyScreens: causes.filter((c) => c.kind !== 'contradiction' && (c.screens ?? causeScreens(c, sameAs)) >= 2).length,
+    // Every cause on two or more screens, contradictions too: the tile counts the rows that say "Seen on N screens".
+    manyScreens: causes.filter((c) => (c.screens ?? causeScreens(c, sameAs)) >= 2).length,
     contradictions: causes.filter((c) => c.kind === 'contradiction').length,
   }
 }
