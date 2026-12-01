@@ -106,7 +106,7 @@ export const LANE_COLUMNS_WITH_AGENT = `${LANE_COLUMNS}, agent`
  * yet (42703): code deployed before the migration must never fail a heartbeat,
  * or every worker would stop. `query` runs the same read with the columns given.
  */
-export async function readLanesWithAgent<T>(query: (columns: string) => PromiseLike<{ data: T; error: { code?: string; message?: string } | null }>): Promise<{ data: T; error: { code?: string; message?: string } | null }> {
+export async function readLanesWithAgent(query: (columns: string) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>): Promise<{ data: unknown; error: { code?: string; message?: string } | null }> {
   const first = await query(LANE_COLUMNS_WITH_AGENT)
   if (first.error && (first.error.code === '42703' || /\bagent\b.*does not exist/i.test(first.error.message ?? ''))) return query(LANE_COLUMNS)
   return first

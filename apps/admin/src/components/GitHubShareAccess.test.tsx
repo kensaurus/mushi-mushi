@@ -22,7 +22,7 @@ describe('Use Cursor credits on this worker', () => {
     expect(CURSOR_ON_WORKER_NOTE).toMatch(/own gh/)
   })
 
-  it('ADR 0080: reads Cursor's own check on a Claude Code machine, and says what to do first when it cannot sign in yet', () => {
+  it("ADR 0080: reads Cursor's own check on a Claude Code machine, and says what to do first when it cannot sign in yet", () => {
     const fresh = { ...host, canLaneAgent: true, cursorAccount: 'someone@example.com', status: { agent: 'claude', agentChecks: { cursor: { result: 'signed_in' } } } }
     expect(cursorCreditsOnWorker(fresh).signedInAs).toBe('someone@example.com')
     const noCli = { ...host, canSwitchAccount: false, canLaneAgent: true, status: { agent: 'claude', agentChecks: { cursor: { result: 'missing' } } } }

@@ -98,7 +98,7 @@ const RESERVED_TLD = /\.(?:invalid|local|localhost)$/
 /** Pure: a cloud console, dashboard, code host, API endpoint or reserved name: never an app's site. @internal Exported for tests. */
 export function isThirdPartyHost(host: string): boolean {
   const h = host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '')
-  if (RESERVED_TLD.test(h) || API_HOST.test(h)) return true
+  if (h === 'localhost' || RESERVED_TLD.test(h) || API_HOST.test(h)) return true
   return THIRD_PARTY_HOSTS.some((t) => h === t || h.endsWith(`.${t}`))
 }
 
