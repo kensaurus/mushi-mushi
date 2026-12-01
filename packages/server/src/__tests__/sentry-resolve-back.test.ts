@@ -453,3 +453,29 @@ describe('another app’s issue is never written to (ADR 0076)', () => {
     expect(await rb.sentryShortIdsForReport(makeDb(trailerState), 'p1', 'r1', { credentials: creds, fetchImpl })).toEqual([])
   })
 })
+describe('Fixes trailer on links filed before the slug was stored (ADR 0076)', () => {
+  // The glot.it rows misfiled on 2026-12-01 have no stored Sentry project and
+  // a short id in custom_metadata, so no short-id lookup ever ran for them.
+  const settings = { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [] }
+  const legacy = { id: 'l9', external_id: '7874817615', sentry_project_slug: null }
+  const report = { custom_metadata: { sentryIssueId: '7874817615', sentryShortId: 'THE-WANTING-MIND-31' } }
+
+  it('looks the issue up and gives another app’s issue no trailer', async () => {
+    const state: State = { links: [{ ...legacy }], report, fixEvents: [], stamped: [], settings }
+    const fetchImpl = async () => json({ id: '7874817615', shortId: 'THE-WANTING-MIND-31', project: { slug: 'the-wanting-mind' } })
+    expect(await rb.sentryShortIdsForReport(makeDb(state), 'p1', 'r1', { credentials: creds, fetchImpl })).toEqual([])
+    expect(state.updates).toContainEqual({ sentry_project_slug: 'the-wanting-mind' })
+  })
+
+  it('gives no trailer when the Sentry project cannot be confirmed (no token)', async () => {
+    const state: State = { links: [{ ...legacy }], report, fixEvents: [], stamped: [], settings }
+    expect(await rb.sentryShortIdsForReport(makeDb(state), 'p1', 'r1', { credentials: noCreds })).toEqual([])
+  })
+
+  it('still gives the project’s own legacy issue its trailer', async () => {
+    const own = { custom_metadata: { sentryIssueId: '4501', sentryShortId: 'GLOT-IT-7' } }
+    const state: State = { links: [{ id: 'l1', external_id: '4501', sentry_project_slug: null }], report: own, fixEvents: [], stamped: [], settings }
+    const fetchImpl = async () => json({ id: '4501', shortId: 'GLOT-IT-7', project: { slug: 'glot-it' } })
+    expect(await rb.sentryShortIdsForReport(makeDb(state), 'p1', 'r1', { credentials: creds, fetchImpl })).toEqual(['GLOT-IT-7'])
+  })
+})

@@ -31,7 +31,7 @@ import {
   unresolveSentryIssue,
   type FetchLike,
 } from './sentry-api.ts';
-import { loadAllowedSentrySlugs, sentryLinkIsOwn } from './sentry-tenant.ts';
+import { loadAllowedSentrySlugs, sentryLinkIsOwn, sentryLinkSlug } from './sentry-tenant.ts';
 
 const log = rootLog.child('sentry-resolve-back');
 
@@ -140,11 +140,42 @@ export async function sentryShortIdsForReport(
     const allLinks = await loadSentryLinks(db, projectId, reportId, false);
     if (allLinks.length === 0) return [];
     // A `Fixes X` trailer resolves X through Sentry's GitHub integration, so
-    // only the project's own issues get one (ADR 0076).
+    // only the project's own issues get one (ADR 0076). Stricter than the API
+    // writes: a link whose Sentry project cannot be confirmed (no stored slug
+    // and no answer from Sentry in time) gets no trailer. Leaving one out is
+    // harmless: the merge still resolves the project's own issues through
+    // the API, behind the same check.
     let credsPromise: Promise<SentryCredentials | null> | null = null;
     const credentials = () => (credsPromise ??= (deps.credentials ?? loadSentryCredentials)(db, projectId));
-    const links = await ownSentryLinks(db, projectId, allLinks, null);
-    if (links.length === 0) return [];
+    const allowed = await loadAllowedSentrySlugs(db, projectId);
+    const links: SentryLinkRow[] = [];
+    if (allowed.length === 0) {
+      links.push(...allLinks);
+    } else {
+      const creds = allLinks.some((l) => !l.sentry_project_slug) ? await credentials() : null;
+      const lookupSlug = creds
+        ? async (issueId: string) => (await getSentryIssue(creds.token, creds.orgSlug, issueId, deps.fetchImpl)).project?.slug ?? null
+        : undefined;
+      const confirm = (async () => {
+        for (const link of allLinks) {
+          const slug = await sentryLinkSlug(db, link, lookupSlug);
+          if (slug && allowed.includes(slug)) links.push(link);
+        }
+      })();
+      let confirmTimer: ReturnType<typeof setTimeout> | undefined;
+      const confirmTimeout = new Promise<void>((resolve) => {
+        confirmTimer = setTimeout(resolve, deps.timeoutMs ?? 4_000);
+      });
+      try {
+        // On timeout, only the links confirmed so far get a trailer.
+        await Promise.race([confirm, confirmTimeout]);
+      } finally {
+        clearTimeout(confirmTimer);
+      }
+    }
+    // A snapshot: a lookup still running after the timeout adds nothing now.
+    const ownLinks = links.slice();
+    if (ownLinks.length === 0) return [];
     const { data: report } = await db
       .from('reports')
       .select('custom_metadata')
@@ -154,7 +185,7 @@ export async function sentryShortIdsForReport(
     const meta = (report?.custom_metadata ?? {}) as { sentryIssueId?: unknown; sentryShortId?: unknown };
     const out: string[] = [];
     const unknownIds: string[] = [];
-    for (const link of links) {
+    for (const link of ownLinks) {
       if (typeof meta.sentryShortId === 'string' && String(meta.sentryIssueId ?? '') === link.external_id) {
         out.push(meta.sentryShortId);
       } else {
