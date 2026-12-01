@@ -21,6 +21,7 @@ import {
   comparableRuns,
   compareChecks,
   consolidateCauses,
+  contradictionOnScreen,
   findDuplicates,
   issueCauseIndex,
   runBuild,
@@ -108,7 +109,7 @@ describe('the headline', () => {
     expect(s).toMatchObject({ screens: 3, duplicates: 1, typical: 5, bands: { needsWork: 1, ok: 1, good: 1 }, serious: 1, other: 1 })
   })
 
-  it('"on many screens" counts causes on two or more distinct screens; contradictions are their own count', () => {
+  it('"on many screens" counts every cause on two or more distinct screens, a contradiction too; contradictions are also their own count', () => {
     const sameAs = new Map([['/account?tab=stats', '/account']])
     const causes = [
       cause('ux:copy:real', { pages: pages('/a', '/b') }),
@@ -116,12 +117,14 @@ describe('the headline', () => {
       cause('ux:copy:dupes-only', { pages: pages('/account', '/account?tab=stats') }),
       // A contradiction on one screen is a contradiction, not a problem on many screens.
       cause('ux:truthfulness:says-two-things', { kind: 'contradiction', pages: pages('/faq') }),
+      // Owner's re-check 2026-12-01: the tile said 12 where 13 rows read "Seen on N screens"; the 13th was this kind.
+      cause('ux:truthfulness:two-lengths', { kind: 'contradiction', pages: pages('/en/epilogue', '/ja/epilogue') }),
       cause('ux:copy:one-page', { kind: 'page', pages: pages('/c') }),
     ]
     expect(causeScreens(causes[1]!, sameAs)).toBe(1)
     const s = summarizeRun([], causes, sameAs)
-    expect(s.manyScreens).toBe(1)
-    expect(s.contradictions).toBe(1)
+    expect(s.manyScreens).toBe(2)
+    expect(s.contradictions).toBe(2)
   })
 })
 
@@ -253,5 +256,31 @@ describe('one cause, one severity, its real screens (live walk 2026-12-01)', () 
     const dup = consolidateCauses([cause('ux:copy:x', { pages: [on('/a'), on('/b')] })], screens, new Map([['/b', '/a']]))
     expect(dup[0]).toMatchObject({ screens: 1, screenList: [{ key: '/a', label: 'A' }] })
     expect(consolidateCauses([cause('ux:copy:old', { pages: pages('/q', '/r') })], [], new Map())[0]!.screens).toBe(2)
+  })
+
+  it('a contradiction lists a screen only when its evidence is on it (R15: the Japanese preface quoted the epilogue's count)', () => {
+    const f = (text: string) => ({ text, title: '', headings: [], controls: [] })
+    const shown = [
+      { key: '/en/epilogue', label: 'En epilogue', issues: [], facts: f('Epilogue 21 min read · 4,717 words') },
+      { key: '/ja/epilogue', label: 'Ja epilogue', issues: [], facts: f('エピローグ 約 21 分 · 4,717 文字') },
+      { key: '/en/preface', label: 'En preface', issues: [], facts: f('Preface 6 min read · 1,360 words') },
+      { key: '/ja/preface', label: 'Ja preface', issues: [], facts: f('序文 約 6 分 · 1,360 文字') },
+    ]
+    const lengths = cause('ux:consistency:localized-reader-length-metadata', {
+      kind: 'contradiction',
+      title: 'Japanese lengths match English word counts',
+      pages: [
+        { key: '/en/epilogue', label: 'En epilogue', issueTitle: 'Japanese lengths match English word counts', evidence: 'Epilogue: 4,717 words in English and 4,717 characters in Japanese' },
+        { key: '/en/preface', label: 'En preface', issueTitle: 'Japanese lengths match English word counts', evidence: 'Preface: 1,360 words in English and 1,360 characters in Japanese' },
+        { key: '/ja/epilogue', label: 'Ja epilogue', issueTitle: 'Japanese lengths match English word counts', evidence: 'Epilogue: 4,717 words in English and 4,717 characters in Japanese' },
+        { key: '/ja/preface', label: 'Ja preface', issueTitle: 'Japanese lengths match English word counts', evidence: 'Epilogue: 4,717 words in English and 4,717 characters in Japanese' },
+      ],
+    })
+    const out = consolidateCauses([lengths], shown, new Map())
+    expect(out[0]!.screenList.map((s) => s.key)).toEqual(['/en/epilogue', '/en/preface', '/ja/epilogue'])
+    expect(contradictionOnScreen('"Not run yet" on the checks card', f('Scheduled tests: Not run yet'))).toBe(true)
+    expect(contradictionOnScreen('Says two things', f('Nothing like it here'))).toBe(false)
+    // No facts kept (an old run): listed, as before.
+    expect(contradictionOnScreen('anything', null)).toBe(true)
   })
 })

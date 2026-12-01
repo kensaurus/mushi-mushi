@@ -101,6 +101,7 @@ import { readSiteCheckProgress, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, sit
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
+import { isMushiOwnUiCause, isMushiOwnUiIssue } from '../../_shared/mushi-capture-guard.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -191,7 +192,17 @@ async function scoredPages(db: Db, runRowId: string): Promise<{ pages: ScoredPag
   const { data, error } = await db.from('ux_surfaces').select('path, label, scorecard, facts').eq('run_id', runRowId).not('score', 'is', null).order('path').limit(200)
   if (error) return { error }
   const pages = ((data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p)
-  return { pages }
+  return { pages: withoutMushiUi(pages) }
+}
+
+/**
+ * A page's findings without the ones about Mushi's own report sheet (R1,
+ * owner's re-check 2026-12-01): a sheet the capture caught open is never the
+ * app's problem. Applied wherever scored pages are read, so pictures taken
+ * before the capture hid the sheet stop reporting it too.
+ */
+function withoutMushiUi<T extends ScoredPage>(pages: readonly T[]): T[] {
+  return pages.map((p) => (p.score.issues.some(isMushiOwnUiIssue) ? { ...p, score: { ...p.score, issues: p.score.issues.filter((i) => !isMushiOwnUiIssue(i)) } } : p))
 }
 
 /**
@@ -609,7 +620,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (reportsRes.error) return dbError(c, reportsRes.error)
     const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null }>
     // Every number is derived again from the stored per-dimension scores under today's rules (ADR 0067 corrections).
-    const scored = rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), run.platform as string | null | undefined)
+    const scored = withoutMushiUi(rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), run.platform as string | null | undefined))
     const startedAt = new Map(list.map((r) => [r.id, r.started_at]))
     const platformOf = new Map(list.map((r) => [r.id, (r.platform as string | null | undefined) ?? null]))
     // A trend compares scores of one rubric version only (docs/ux-scorecard-rubric.md); older versions are left out.
@@ -621,7 +632,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const sameAs = findDuplicates(scored.map((p) => ({ key: p.key, facts: p.facts })))
     // Read whatever the run stored (a blob over the limit reads as its top causes). One severity per cause,
     // counted only on the screens that carry it, every screen listed; serious first, then by rank.
-    const causes = consolidateCauses(parseCauses(run.findings), scored.map((p) => ({ key: p.key, label: p.label, issues: p.score.issues })), sameAs)
+    const causes = consolidateCauses(
+      parseCauses(run.findings).filter((c) => !isMushiOwnUiCause(c)),
+      scored.map((p) => ({ key: p.key, label: p.label, issues: p.score.issues, facts: p.facts })),
+      sameAs,
+    )
     const byIssue = issueCauseIndex(causes)
     const rows = scorecardRows(scored, history).map((r) => {
       const page = scored.find((p) => p.key === r.key)

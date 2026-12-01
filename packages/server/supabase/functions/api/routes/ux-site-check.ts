@@ -82,6 +82,7 @@ import {
   SITE_CHECK_LEASE_MS,
   SITE_CHECK_MAX_PAGES,
   SITE_CHECK_NOT_LOADED_NOTE,
+  SITE_CHECK_SHEET_NOTE,
   SITE_CHECK_TICK_RUNS,
   SITE_CHECK_VIEWPORTS,
   SiteCheckStart,
@@ -634,13 +635,17 @@ async function capturePage(
       return { scrape: s, facts, ready: captureReadiness({ text: facts.text, html: s.html }) }
     }
     let got = read(await shoot('normal'))
-    if (!got.ready.ready) {
+    // Mushi's own report sheet would be in the picture (R1): retake it, never keep it.
+    const sheetShows = (s: FirecrawlScrapeResult) => s.captureGuard?.showsAtShot === true
+    if (!got.ready.ready || sheetShows(got.scrape)) {
       try {
         got = read(await shoot('long'))
       } catch (err) {
         slog.warn('second capture failed; keeping the first', { page: input.page.slice(0, 200), err: String(err).slice(0, 200) })
       }
     }
+    if (sheetShows(got.scrape)) return { why: SITE_CHECK_SHEET_NOTE }
+    if (got.scrape.captureGuard?.openBefore) slog.info('mushi sheet was open on load; hidden for the picture', { page: input.page.slice(0, 200) })
     const { scrape, facts, ready } = got
     const version = siteVersionFromPage({ metadata: scrape.metadata, html: scrape.html })
     let shots: string[] = []

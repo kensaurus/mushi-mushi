@@ -376,6 +376,22 @@ export class MushiWidget {
     return this.host.isConnected;
   }
 
+  /**
+   * Mushi's own screenshot of the app (capture-mode.ts): the widget stays
+   * hidden and never opens, so the report sheet is never in the picture.
+   */
+  private captureMode = false;
+
+  setCaptureMode(on: boolean): void {
+    this.captureMode = on;
+    if (on) {
+      this.host.style.setProperty('display', 'none', 'important');
+      if (this.isOpen) this.close();
+    } else {
+      this.host.style.removeProperty('display');
+    }
+  }
+
   updateConfig(config: MushiWidgetConfig = {}): void {
     // Detect a meaningful banner change from the async runtime/dashboard config
     // so a banner the user dismissed earlier comes back when the operator
@@ -413,7 +429,7 @@ export class MushiWidget {
   // ─── Open / close ─────────────────────────────────────────────────────────
 
   open(options?: { category?: MushiReportCategory | string; featureRequest?: boolean }): void {
-    if (this.isOpen) return;
+    if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
     this.openCount++;
@@ -480,7 +496,7 @@ export class MushiWidget {
   }
 
   private ensureOpen(): void {
-    if (this.isOpen) return;
+    if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
     this.openCount++;
