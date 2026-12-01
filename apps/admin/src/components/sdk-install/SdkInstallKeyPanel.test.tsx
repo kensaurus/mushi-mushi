@@ -97,6 +97,10 @@ describe('SdkInstallKeyPanel rotation', () => {
     act(() => buttons().find((b) => b.textContent === 'Make a key and fill it in')!.click())
     await flush()
     expect(onRotatedKeyChange).toHaveBeenLastCalledWith('mushi_newkey0000')
+    // Re-check 2026-12-01 (R16): every key was named "default". It is "set-up, <day> <month>" now.
+    const mint = api.apiFetch.mock.calls.find((c: unknown[]) => (c[1] as { method?: string } | undefined)?.method === 'POST')!
+    expect(JSON.parse((mint[1] as { body: string }).body)).toEqual({ scopes: ['report:write'], label: expect.stringMatching(/^set-up, \d{1,2} [A-Z][a-z]{2}$/) })
+    expect(document.body.textContent).toMatch(/set-up, \d{1,2} [A-Z][a-z]{2}/)
   })
 
   // B8 (owner's walk, 2026-12-01): one press on Set up makes the key, fills the code, and moves the steps on.

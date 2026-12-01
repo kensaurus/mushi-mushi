@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/dispatchSetupSteps.ts
- * PURPOSE: What is left to set up before "Dispatch fix" works, in plain words,
+ * PURPOSE: What is left to set up before "Start a fix" works, in plain words,
  *          with a link for each step and an "X of Y done" count.
  *
  *          A new user's first report said "click Dispatch fix to start" over
@@ -64,6 +64,6 @@ export function dispatchSetupSteps(
 }
 
 /** "Connect GitHub · Index your code · Turn on Autofix (1 of 4 done)", for titles and plain text. */
-export function dispatchSetupSentence(setup: DispatchSetupSteps, lead = 'To dispatch a fix:'): string {
+export function dispatchSetupSentence(setup: DispatchSetupSteps, lead = 'To start a fix:'): string {
   return `${lead} ${setup.steps.map((s) => s.label).join(' · ')} (${setup.done} of ${setup.total} done)`
 }

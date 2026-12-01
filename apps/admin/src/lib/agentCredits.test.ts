@@ -3,7 +3,7 @@
  * side of "out of credits", the host guidance under the install snippet, and
  * the setup checklist in plain words. Real error text from production.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
 import { AGENT_OUT_OF_USAGE_BUCKET, isAgentOutOfUsageError } from './agentOutOfUsage'
 import { agentCreditsTitle, CLAUDE_FOLLOWUPS_COMMAND, CLAUDE_WORK_COMMAND, CLAUDE_WORK_NEEDS, creditsBackLine } from './agentCredits'
 import { fixCauseLabel, failureHeadline, retryCandidates } from './fixReportTruth'
@@ -13,6 +13,15 @@ import { builderPrompt, hostGuide, webEnvNames } from './hostingEnvHint'
 import { plainSetupSteps } from './setupStepWords'
 import type { FixAttempt } from '../components/fixes/types'
 import type { SetupStep } from './useSetupStatus'
+
+// The console's date format adds the year only when it is not this one (N7): pin "this year".
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-02T09:00:00Z'))
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 const LOCAL_OUT =
   "Local agent finished without a change: ActionRequiredError: Increase limits for faster responses You're out of usage. Switch to Auto, or ask your admin to increase your limit to continue."
@@ -42,8 +51,8 @@ describe('out-of-usage failures', () => {
 describe('the out-of-credits words', () => {
   const state = { out: true, since: '2026-11-07T00:15:00Z', refused: 53, backAt: '2026-11-19T23:59:59Z', backLabel: 'kensaurus' }
   it('says since when and when they come back', () => {
-    expect(agentCreditsTitle(state)).toBe('Automatic fixes are out of credits since Nov 7')
-    expect(creditsBackLine(state)).toBe('Cursor\'s credits come back on Nov 19 (key "kensaurus").')
+    expect(agentCreditsTitle(state)).toBe('Automatic fixes are out of credits since 7 Nov')
+    expect(creditsBackLine(state)).toBe('Cursor\'s credits come back on 19 Nov (key "kensaurus").')
   })
 
   it('gives commands that run with no global install, and what they need', () => {

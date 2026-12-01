@@ -15,7 +15,7 @@ describe('reconcileFixesStats (audit 2026-10-20, B3)', () => {
     ])
     expect(out.topPriority).toBe('failed')
     expect(out.failed).toBe(3)
-    expect(out.topPriorityLabel).toContain('3 dispatches stopped')
+    expect(out.topPriorityLabel).toContain('3 fixes stopped')
   })
 
   it('leaves the server stats alone when nothing stopped', () => {

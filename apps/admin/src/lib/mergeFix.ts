@@ -75,7 +75,7 @@ export function getMergeBlockerReason(fix: MergeEligibleFix): string | null {
   if (!fix.pr_url) return 'No pull request opened yet'
   if (!fix.pr_number) return 'PR number missing — refresh CI or open on GitHub'
   if (isFixMerged(fix)) return 'Already merged on GitHub'
-  if (fix.pr_state === 'closed') return 'PR was closed without merging — reopen it on GitHub or dispatch a new fix'
+  if (fix.pr_state === 'closed') return 'PR was closed without merging — reopen it on GitHub or start a new fix'
   if (fix.status !== 'completed' && fix.status !== 'merged') {
     return `Attempt status is “${fix.status ?? 'unknown'}” — only completed attempts can merge from the console`
   }

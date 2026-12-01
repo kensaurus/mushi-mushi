@@ -62,7 +62,7 @@ export const ACT_BLOCKER_STAMP: Record<ActBlocker, StageStamp> = {
 }
 
 export const ACT_BLOCKER_COPY: Record<ActBlocker, string> = {
-  pr_closed: 'PR closed without merge — dispatch a new fix or close the report',
+  pr_closed: 'PR closed without merge — start a new fix or close the report',
   ci_failed: 'Blocked: CI failed — fix the checks before merging',
   ci_infra: 'Not tested: the test machine stopped — re-run the tests before merging',
   needs_review: 'Needs review — the agent flagged this fix; read the PR before merging',

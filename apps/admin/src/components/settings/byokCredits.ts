@@ -1,3 +1,4 @@
+import { consoleDate } from '../../lib/format'
 /**
  * FILE: byokCredits.ts
  * PURPOSE: Words for GET /v1/admin/byok/credits: what a key has left, where
@@ -52,7 +53,7 @@ function amount(n: number, unit: 'credits' | 'usd'): string {
 function day(iso: string | null): string | null {
   if (!iso) return null
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return Number.isNaN(d.getTime()) ? null : consoleDate(d, { timeZone: 'UTC' })
 }
 
 export interface CreditsLine {

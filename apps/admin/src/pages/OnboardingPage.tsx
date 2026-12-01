@@ -59,6 +59,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { Mascot } from '../components/mascot/Mascot'
 import { FIRST_RUN_NAME_PROJECT, onboardingTabGuide } from '../lib/fieldGuide'
 import { CHIP_TONE } from '../lib/chipTone'
+import { newKeyLabel } from '../lib/keyLabel'
 
 const SetupCopilotPage = lazy(() => import('./SetupCopilotPage').then((m) => ({ default: m.SetupCopilotPage })))
 
@@ -353,7 +354,8 @@ export function OnboardingPage() {
     if (!project) return
     setGeneratingKey(true)
     setError('')
-    const res = await apiFetch<ApiKey>(`/v1/admin/projects/${project.project_id}/keys`, { method: 'POST' })
+    // Named "set-up, 1 Dec", not "default" (R16, 2026-12-01).
+    const res = await apiFetch<ApiKey>(`/v1/admin/projects/${project.project_id}/keys`, { method: 'POST', body: JSON.stringify({ label: newKeyLabel() }) })
     setGeneratingKey(false)
     if (res.ok && res.data) {
       setApiKey(res.data)

@@ -34,6 +34,7 @@ import { OperatorTraceLog } from './OperatorTraceLog'
 import { buildOperatorTrace } from './operatorTrace'
 import type { OperatorTraceLine } from './operatorTrace'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 // ─── Props ─────────────────────────────────────────────────────────────────
 
@@ -451,7 +452,7 @@ export function HeroDetailPanel({
               <div className="min-w-0 space-y-0.5">
                 <p className="text-2xs font-medium text-fg">{evidence.payloadSummary}</p>
                 <p className="text-2xs text-fg-muted font-mono">{evidence.by}</p>
-                <p className="text-2xs text-fg-faint">{new Date(evidence.at).toLocaleString()}</p>
+                <p className="text-2xs text-fg-faint">{consoleDate(evidence.at, { time: true })}</p>
               </div>
             </Card>
           </Section>

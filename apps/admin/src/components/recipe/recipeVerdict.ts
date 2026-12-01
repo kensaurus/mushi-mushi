@@ -79,7 +79,7 @@ export function recipeVerdict(input: {
   const metrics: PageStatusMetric[] = []
   if (found.length > 0) metrics.push({ label: found.length === 1 ? 'Risk check not met' : 'Risk checks not met', value: found.length, tone: radarOverall(found)?.tone ?? 'warn' })
   if (holes > 0) metrics.push({ label: holes === 1 ? 'Dependency with holes' : 'Dependencies with holes', value: holes, tone: 'danger', ...(holesVisual ? { visual: holesVisual } : {}) })
-  if (behind.length > 0) metrics.push({ label: behind.length === 1 ? 'Blueprint part to check' : 'Blueprint parts to check', value: behind.length, tone: 'warn' })
+  if (behind.length > 0) metrics.push({ label: behind.length === 1 ? 'Setup item to check' : 'Setup items to check', value: behind.length, tone: 'warn' })
 
   if (problems.length > 0) {
     const worst = problems[0]!

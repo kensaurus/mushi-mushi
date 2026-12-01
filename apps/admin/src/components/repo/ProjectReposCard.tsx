@@ -299,7 +299,7 @@ export function ProjectReposCard({ projectId }: Props) {
       {repos.length > 0 && !showForm && (
         <p className="text-2xs text-fg-faint leading-relaxed">
           <strong>Multi-repo tip:</strong> add a backend repo to fan out fix PRs across all
-          codebases in one dispatch. Set <code>path_globs</code> (e.g.{' '}
+          codebases in one fix. Set <code>path_globs</code> (e.g.{' '}
           <code>src/**,api/**</code>) so the fix worker targets the right files. The same globs
           also limit which files the codebase index holds.
         </p>

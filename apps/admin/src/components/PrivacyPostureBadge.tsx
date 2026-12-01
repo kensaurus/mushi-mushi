@@ -21,6 +21,7 @@ import { usePageData } from '../lib/usePageData';
 import { Tooltip } from './ui';
 import { NavRailFlyout } from './sidebar/NavRailFlyout';
 import { useActiveProjectId } from './ProjectSwitcher';
+import { consoleDate } from '../lib/format'
 
 interface PrivacyStatus {
   /** Null when the key check failed. False means the platform key is in use. */
@@ -245,7 +246,7 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
 
           {data?.last_audit_at && (
             <p className="text-fg-faint text-3xs">
-              Last audited {new Date(data.last_audit_at).toLocaleDateString()}
+              Last audited {consoleDate(data.last_audit_at)}
             </p>
           )}
         </div>

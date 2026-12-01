@@ -322,3 +322,4 @@ Visual regression: Playwright dogfood specs
 
 Public marketing: [`docs/marketing/VOICE.md`](./marketing/VOICE.md) + `pnpm check:public-voice`.  
 Console microcopy: prefer `apps/admin/src/lib/copy.ts`; `pnpm check:console-voice` bans VOICE.md corporate lexicon in admin TSX strings.
+It also bans the leftover internal words of the 2026-12-01 re-check (R20) in readable strings and JSX text, comments excepted: say "Start a fix" or "Send to my worker", not "Dispatch"; "review changes", not "follow-ups"; "the apps on your own computer", not "work lanes"; "setup items", not "blueprint parts". Dates use one format, `consoleDate` in `lib/format.ts` ("1 Dec 22:07", with the year only when it is not this one).

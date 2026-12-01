@@ -7,6 +7,7 @@ import type { MetricTooltipData } from '../../components/ui'
 import type { SettingsStats } from '../../components/settings/types'
 import { slackAlertsReady } from '../../components/settings/slackAlertStatus'
 import { metricTip } from '../metricTooltipBuilder'
+import { consoleDate } from '../format'
 
 type Opts = { plainLanguage?: boolean }
 
@@ -37,7 +38,7 @@ export function byokDetail(stats: SettingsStats): string {
 
 export function sdkTooltip(stats: SettingsStats): MetricTooltipData {
   const takeaway = stats.sdkConfigEnabled
-    ? `Reporter widget config is enabled${stats.sdkConfigUpdatedAt ? ` — last updated ${new Date(stats.sdkConfigUpdatedAt).toLocaleString()}.` : '.'}`
+    ? `Reporter widget config is enabled${stats.sdkConfigUpdatedAt ? ` — last updated ${consoleDate(stats.sdkConfigUpdatedAt, { time: true })}.` : '.'}`
     : 'SDK widget config is off — enable to customize reporter capture chrome and defaults.'
 
   return metricTip(
@@ -52,7 +53,7 @@ export function sdkTooltip(stats: SettingsStats): MetricTooltipData {
 
 export function sdkDetail(stats: SettingsStats): string {
   return stats.sdkConfigUpdatedAt
-    ? `Updated ${new Date(stats.sdkConfigUpdatedAt).toLocaleString()}`
+    ? `Updated ${consoleDate(stats.sdkConfigUpdatedAt, { time: true })}`
     : 'Reporter capture + widget config'
 }
 
@@ -88,15 +89,15 @@ export function classifierTooltip(stats: SettingsStats, opts: Opts = {}): Metric
   const takeaway = stats.autofixEnabled
     ? plain
       ? `Classification uses ${model}; auto-fix is on — Mushi Mushi can open PRs when GitHub is connected.`
-      : `Stage-2 classifier uses ${model}; autofix is enabled — dispatched fixes can open PRs when repo is connected.`
+      : `Stage-2 classifier uses ${model}; autofix is enabled — started fixes can open PRs when repo is connected.`
     : plain
       ? `Classification uses ${model}; auto-fix is off — reports get a plain-English read but no draft PR.`
-      : `Stage-2 classifier uses ${model}; autofix is off — triage runs but fixes are not auto-dispatched.`
+      : `Stage-2 classifier uses ${model}; autofix is off — triage runs but fixes do not start on their own.`
 
   return metricTip(
     plain
       ? 'Which LLM writes plain-English reads and whether auto-fix draft PRs are enabled.'
-      : 'LLM model used for stage-2 classification and whether autofix dispatch is enabled.',
+      : 'LLM model used for stage-2 classification and whether automatic fixes are on.',
     'Reads project_settings.stage2_model and autofix_enabled. Default model applies when stage2_model is null.',
     takeaway,
     !stats.autofixEnabled

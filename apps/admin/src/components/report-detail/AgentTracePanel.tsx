@@ -10,6 +10,7 @@
 import { Card, Badge } from '../ui'
 import type { ReportDetail } from './types'
 import { StatusMark } from '../signal/StatusMark'
+import { consoleDate } from '../../lib/format'
 
 interface LlmInvocationRow {
   id: string
@@ -91,7 +92,7 @@ export function AgentTracePanel({ report }: Props) {
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs">
                 <StatusMark status={failed > 0 ? 'failed' : 'passed'} size={10} />
                 <span className="font-semibold text-fg">Run {i + 1}</span>
-                <span className="text-fg-muted">{new Date(run[0].created_at).toLocaleString()}</span>
+                <span className="text-fg-muted">{consoleDate(run[0].created_at, { time: true })}</span>
                 <span className="text-fg-muted">
                   · {run.length} call{run.length === 1 ? '' : 's'}
                   {runTokens > 0 ? ` · ${runTokens.toLocaleString('en-US')} tokens` : ''}

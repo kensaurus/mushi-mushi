@@ -37,9 +37,9 @@ export function ModernizationFindings({
             : 'The weekly library-modernizer cron scans dependency manifests and surfaces upgrade recommendations here.'
         }
         hints={[
-          'Dispatch files a report for the upgrade, then sends it to a fix agent',
+          '"Start a fix" files a report for the upgrade, then sends it to a fix agent',
           'Minor bumps of one repo can go together as one report',
-          'Dispatched findings appear on the Fixes page',
+          'Started fixes appear on the Fixes page',
         ]}
       />
     )
@@ -98,9 +98,9 @@ export function ModernizationFindings({
                 onClick={() => onDispatch(f.id)}
                 disabled={dispatchingId === f.id}
                 loading={dispatchingId === f.id}
-                title={f.related_report_id ? 'Dispatch to fix-worker' : 'Files a report for this upgrade, then dispatches it'}
+                title={f.related_report_id ? 'Start a fix' : 'Files a report for this upgrade, then starts a fix'}
               >
-                Dispatch fix
+                Start a fix
               </Btn>
               {f.severity === 'minor' && !f.related_report_id && (
                 <Btn
@@ -121,7 +121,7 @@ export function ModernizationFindings({
         ))}
       </ul>
       <div className="border-t border-edge-subtle bg-surface-raised/30 px-3 py-2 text-2xs text-fg-faint">
-        Dispatched fixes track on <Link to="/fixes" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">Fixes</Link>.
+        Started fixes show on <Link to="/fixes" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">Fixes</Link>.
       </div>
     </Card>
   )

@@ -162,9 +162,9 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
         id: 'fix',
         // Scoped by name (round 3): "2 parts to fix" beside the grid's "Risks 8" read as one count
         // with two values. These are App blueprint parts, not risks.
-        short: drift.length === 1 ? `${drift[0].label} to fix` : `${drift.length} blueprint parts to fix`,
-        title: drift.length === 1 ? `${drift[0].label} to fix` : 'Blueprint parts to fix',
-        metric: { value: String(drift.length), unit: drift.length === 1 ? 'blueprint part' : 'blueprint parts' },
+        short: drift.length === 1 ? `${drift[0].label} to fix` : `${drift.length} setup items to fix`,
+        title: drift.length === 1 ? `${drift[0].label} to fix` : 'Setup items to fix',
+        metric: { value: String(drift.length), unit: drift.length === 1 ? 'setup item' : 'setup items' },
         to: urgency.level === 'fix' && urgency.next ? urgency.next.to : '/recipe',
         weight: 6 * drift.length,
       })

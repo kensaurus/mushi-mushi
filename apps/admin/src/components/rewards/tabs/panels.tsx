@@ -66,6 +66,7 @@ import { describeWebhookTest, type WebhookTestSummary } from '../webhookTestOutc
 import { paginationWindow } from '../paginationWindow'
 import { metadataPairs } from './activityMetadata'
 import { StatusGlyph } from '../../signal/StatusGlyph'
+import { consoleDate } from '../../../lib/format'
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -778,10 +779,10 @@ function ContributorDrawer({
         { label: 'External ID',  value: detail.profile.external_user_id, mono: true },
         { label: 'Internal ID',  value: detail.profile.id, mono: true },
         { label: 'First seen',   value: detail.profile.first_seen_at
-          ? new Date(detail.profile.first_seen_at).toLocaleString()
+          ? consoleDate(detail.profile.first_seen_at, { time: true })
           : '—' },
         { label: 'Last seen',    value: detail.profile.last_seen_at
-          ? new Date(detail.profile.last_seen_at).toLocaleString()
+          ? consoleDate(detail.profile.last_seen_at, { time: true })
           : '—' },
         ...(detail.profile.project_id
           ? [{ label: 'Project', value: detail.profile.project_id, mono: true }] as DetailRowItem[]

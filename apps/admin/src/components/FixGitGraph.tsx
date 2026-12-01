@@ -120,7 +120,7 @@ function nodeColor(e: FixTimelineEvent): string {
 function kindLabel(kind: FixTimelineEvent['kind']): string {
   switch (kind) {
     case 'dispatched':
-      return 'Dispatched'
+      return 'Fix started'
     case 'started':
       return 'Agent started'
     case 'branch':
@@ -138,7 +138,7 @@ function kindLabel(kind: FixTimelineEvent['kind']): string {
     case 'reviewed':
       return 'AI review'
     case 'followup':
-      return 'Review follow-up'
+      return 'Review changes'
     case 'completed':
       return 'Fix completed'
     case 'failed':

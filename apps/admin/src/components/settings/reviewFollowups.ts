@@ -87,7 +87,7 @@ const VERDICT_WORDS: Record<'merge' | 'fix_first' | 'hold', string> = {
 }
 
 /**
- * "Review follow-ups, last 7 days: 12 sent → 9 pushed → Opus after: 4 merge,
+ * "Review changes, last 7 days: 12 sent → 9 pushed → Opus after: 4 merge,
  * 3 fix first, 1 hold (50% fix first → merge)", or null before any was sent.
  */
 export function followupScoreLine(board: ReviewFollowupScoreboard | null | undefined): string | null {
@@ -99,7 +99,7 @@ export function followupScoreLine(board: ReviewFollowupScoreboard | null | undef
   const waiting = board.awaitingReview > 0 ? `, ${board.awaitingReview} awaiting review` : ''
   const screened = board.findingsDropped ? `; ${board.findingsDropped} unsafe finding${board.findingsDropped === 1 ? '' : 's'} not sent` : ''
   const running = board.inFlight > 0 ? `, ${board.inFlight} running` : ''
-  return `Review follow-ups, last ${plural(board.days, 'day')}: ${board.dispatched} sent → ${board.pushed} pushed, ${board.noChange} no change${running}${after}${rate}${waiting}${screened}`
+  return `Review changes, last ${plural(board.days, 'day')}: ${board.dispatched} sent → ${board.pushed} pushed, ${board.noChange} no change${running}${after}${rate}${waiting}${screened}`
 }
 
 /** How a key reads in the picker. */

@@ -23,6 +23,7 @@ import type { SetupProject } from './useSetupStatus'
 import type { OnboardingTabId } from '../components/onboarding/types'
 import { relativeTime } from './setupGuideSteps'
 import { SETUP_STEP_NAMES, type RequiredSetupStepId } from './setupStepWords'
+import { inOrder } from './stepOrder'
 
 /** GET /v1/admin/onboarding/time-to-first-diagnosis. The last two fields are newer than the route's first deploy. */
 export interface TimeToFirstDiagnosis {
@@ -122,20 +123,21 @@ export function buildSetupRail(input: {
   // The server sets sdk_installed only from an SDK key's check-in, and
   // first_report_received from any report, a test one included.
   //
-  // Steps tick in order of truth, not of position (owner's walk, 2026-12-01:
-  // step 4 ticked before step 3). A test report sent from Set up really did
-  // arrive, so "Send a test report" is done; the button is still not in the
-  // app, so "Add the report button" stays the current step and is what "Next"
-  // names. Step 3 is never inferred from step 4: a console test report proves
-  // nothing about the app, and a report the app sent itself comes with an SDK
-  // key, which already counts as the app checking in. The done count stays
-  // the server's, so it matches the sidebar and Home.
-  const done: Record<SetupRailStepId, boolean> = {
+  // Steps tick in order (owner's re-check 2026-12-01, R17: step 4 was ticked
+  // before step 3). A test report sent from Set up arrived, but it proves
+  // nothing about the app, so "Send a test report" waits for "Add the report
+  // button" and its line says the report is in. The server counts the same
+  // way (_shared/setup-steps.ts requiredStepsDone), so the count matches the
+  // sidebar and Home.
+  const arrived: Record<SetupRailStepId, boolean> = {
     project: project != null && (stepComplete(project, SERVER_STEP.project) || !project.steps.some((s) => s.id === SERVER_STEP.project)),
     key: stepComplete(project, SERVER_STEP.key),
     sdk: stepComplete(project, SERVER_STEP.sdk),
-    report: realReportAt != null || stepComplete(project, SERVER_STEP.report),
+    report: realReportAt != null || stepComplete(project, SERVER_STEP.report) || testDiagnosedAt != null,
   }
+  const ids: SetupRailStepId[] = ['project', 'key', 'sdk', 'report']
+  const ordered = inOrder(ids.map((id) => ({ id, done: arrived[id] })))
+  const done = Object.fromEntries(ordered.map((s) => [s.id, s.done])) as Record<SetupRailStepId, boolean>
 
   const detail: Record<SetupRailStepId, string> = {
     // The label is the step; the line under it is only when it was done
@@ -143,16 +145,17 @@ export function buildSetupRail(input: {
     project: done.project ? (relativeTime(project?.created_at ?? null, now) ?? 'Done') : 'Not named yet',
     key: done.key ? (relativeTime(ttfd?.keyMintedAt ?? null, now) ?? 'Ready') : 'Not made yet',
     sdk: heartbeat ? `Last heard ${heartbeat.ago ?? 'recently'}` : done.sdk ? 'Done' : 'Not heard from your app yet',
-    report: realReportAt
-      ? (when('Diagnosed', realReportAt, now) ?? 'Diagnosed')
-      : testDiagnosedAt
-        ? 'A test report so far; none from your app yet'
-        : done.report
-          ? 'Received; the diagnosis is on its way'
-          : 'None yet',
+    report: arrived.report && !done.report
+      ? 'A report arrived. This ticks once your app checks in.'
+      : realReportAt
+        ? (when('Diagnosed', realReportAt, now) ?? 'Diagnosed')
+        : testDiagnosedAt
+          ? 'A test report so far; none from your app yet'
+          : done.report
+            ? 'Received; the diagnosis is on its way'
+            : 'None yet',
   }
 
-  const ids: SetupRailStepId[] = ['project', 'key', 'sdk', 'report']
   const firstOpen = ids.find((id) => !done[id]) ?? null
   const steps = ids.map<SetupRailStep>((id) => ({
     id,

@@ -217,7 +217,7 @@ describe('which reports a lane may take', () => {
     expect(laneClaimBlock({ ...cfg, paused: true }, 0, NOW)).toMatch(/paused/)
     expect(laneClaimBlock({ ...cfg, drain: true }, 0, NOW)).toMatch(/draining/)
     expect(laneClaimBlock({ ...cfg, stop_at: '2026-10-27T11:00:00Z' }, 0, NOW)).toMatch(/stop date/)
-    expect(laneClaimBlock({ ...cfg, mode: 'followups' }, 0, NOW)).toMatch(/follow-ups/)
+    expect(laneClaimBlock({ ...cfg, mode: 'followups' }, 0, NOW)).toMatch(/review changes/)
     expect(laneClaimBlock(cfg, 1, NOW)).toMatch(/already runs 1 of 1/)
   })
 })

@@ -18,6 +18,7 @@ import { plainApiError } from '../../lib/humanizeApiError'
 import { Btn, Badge, Card } from '../../components/ui'
 import { TableSkeleton } from '../../components/skeletons/TableSkeleton'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 interface CatalogItem {
   id: string
@@ -151,7 +152,7 @@ function PendingRedemptionCard({ r }: { r: PendingRedemption }) {
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium">{label}</p>
         <p className="text-xs text-fg-faint mt-0.5">
-          {r.pointsSpent.toLocaleString()} pts · requested {new Date(r.requestedAt).toLocaleDateString()}
+          {r.pointsSpent.toLocaleString()} pts · requested {consoleDate(r.requestedAt)}
         </p>
       </div>
       <Badge className={`text-2xs ${r.status === 'processing' ? CHIP_TONE.info : CHIP_TONE.neutral}`}>
@@ -343,7 +344,7 @@ export function TesterWalletPage() {
                             {LEDGER_REASON_LABEL[entry.reason] ?? entry.reason}
                           </p>
                           <p className="text-xs text-fg-faint mt-0.5">
-                            {new Date(entry.createdAt).toLocaleDateString()}
+                            {consoleDate(entry.createdAt)}
                           </p>
                         </div>
                         <p className={`text-sm font-bold ${entry.type === 'credit' ? 'text-ok' : 'text-danger'}`}>

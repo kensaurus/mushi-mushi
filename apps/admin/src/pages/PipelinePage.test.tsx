@@ -133,7 +133,7 @@ function fixture(): PipelineData {
           oldestAt: '2026-10-23T12:00:00Z',
           actions: ['ci_repair', 'rerun_ci'],
           settings: {
-            label: 'Review follow-ups setting',
+            label: 'Review changes setting',
             to: '/settings?tab=byok#review-followups',
             hint: 'Cloud follow-up agents need a Cursor key on this team. Without one, your local mushi work --followups lanes take follow-ups and CI repairs.',
           },
@@ -277,8 +277,8 @@ describe('PipelinePage', () => {
             ok: true,
             data: {
               results: [
-                { id: 'f1', ok: true, message: 'Queued for the local mushi work lanes (glot.it): mushi work --followups takes it on its next run. Review follow-ups are off for this team.' },
-                { id: 'f2', ok: false, message: 'Not queued. Review follow-ups are turned off for this organization.' },
+                { id: 'f1', ok: true, message: 'Queued for the local mushi work lanes (glot.it): mushi work --followups takes it on its next run. Review changes are off for this team.' },
+                { id: 'f2', ok: false, message: 'Not queued. Review changes are turned off for this organization.' },
               ],
             },
           }
@@ -286,14 +286,14 @@ describe('PipelinePage', () => {
     await render()
     await click(q('pipeline-group-ci_red_queued-ci_repair'))
     expect(state.posts).toEqual([])
-    expect(document.body.textContent).toContain('otherwise your local mushi work lanes')
+    expect(document.body.textContent).toContain('otherwise your own computer')
     const confirm = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Send to CI repair' && b.hasAttribute('data-primary'))!
     await click(confirm)
     await flush()
     expect(state.posts).toEqual([{ path: '/v1/admin/pipeline/actions', body: { action: 'ci_repair', fixIds: ['f1', 'f2'] } }])
     expect(state.reloads).toBe(1)
     await click(q('pipeline-group-ci_red_queued-toggle'))
-    expect(q('pipeline-item-f1-result')!.textContent).toBe('Queued for the local mushi work lanes (glot.it): mushi work --followups takes it on its next run. Review follow-ups are off for this team.')
+    expect(q('pipeline-item-f1-result')!.textContent).toBe('Queued for the local mushi work lanes (glot.it): mushi work --followups takes it on its next run. Review changes are off for this team.')
     expect(q('pipeline-item-f2-result')!.textContent).toContain('turned off')
   })
 
@@ -459,7 +459,7 @@ describe('PipelinePage', () => {
 
   describe('only actions that can succeed (report 69fcafcb)', () => {
     const NO_ACTIONS_WRITE = 'The GitHub token cannot re-run workflows: give it Actions: Read and write (fine-grained token) or the workflow scope, in the GitHub connection.'
-    const ROUNDS_USED = 'Review follow-ups are off for this team, and the local mushi work lanes cannot take it: Both follow-up rounds were used on this pull request; a person decides what happens next.'
+    const ROUNDS_USED = 'Review changes are off for this team, and the local mushi work lanes cannot take it: Both follow-up rounds were used on this pull request; a person decides what happens next.'
 
     function withBlocked() {
       const ci = (state.data as PipelineData).stages.find((s) => s.id === 'ci')!.groups[0]
@@ -484,7 +484,7 @@ describe('PipelinePage', () => {
       const why = q('pipeline-item-f1-blocked')!
       expect(why.textContent).toContain('Re-run CI is off: The GitHub token cannot re-run workflows')
       expect(why.querySelector('a[href="/integrations/config#platform-card-github"]')).not.toBeNull()
-      expect(why.textContent).toContain('Send to CI repair is off: Review follow-ups are off')
+      expect(why.textContent).toContain('Send to CI repair is off: Review changes are off')
     })
 
     it('a bulk action runs only on the items that can take it, and says how many', async () => {
@@ -537,7 +537,7 @@ describe('PipelinePage', () => {
     const top = q('pipeline-top-action')!
     expect(top.textContent).toBe('Send to CI repair (2)')
     await click(top)
-    expect(document.body.textContent).toContain('otherwise your local mushi work lanes')
+    expect(document.body.textContent).toContain('otherwise your own computer')
   })
 
   it('counts the backlog stuck over 3 days as needing you, as Home does: never "Nothing needs you now" beside it', async () => {

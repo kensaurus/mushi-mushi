@@ -15,7 +15,7 @@ import { Btn, Card, Loading } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { MetricTimeline } from '../charts/MetricTimeline'
 import { usePageData } from '../../lib/usePageData'
-import { pluralizeWithCount } from '../../lib/format'
+import { pluralizeWithCount, consoleDate } from '../../lib/format'
 
 interface MetricPoint {
   ts: string
@@ -126,7 +126,7 @@ export function SpikesOverview({
                   <span className="min-w-0 text-fg-secondary">
                     <span className="font-medium text-danger">{spikeKind(s.method)}</span>
                     {' · '}
-                    {s.value} on {new Date(s.detected_at).toLocaleString()}
+                    {s.value} on {consoleDate(s.detected_at, { time: true })}
                   </span>
                   <span className="flex shrink-0 gap-1.5">
                     <Btn size="sm" variant="primary" onClick={() => void decide(onConfirm, s.id)}>

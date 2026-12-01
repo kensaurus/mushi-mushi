@@ -82,11 +82,11 @@ describe('GrowthPage', () => {
       '/v1/admin/growth/daily': { data: { days: [], by_src: [] } },
     }
     const text = await render()
-    const shortNov16 = new Date(Date.UTC(2026, 10, 16)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    expect(text).toContain(`week of ${shortNov16}`)
+    // The console's one date format (N7): "16 Nov", with the year only when it is not this one.
+    expect(text).toMatch(/week of 16 Nov( 2026)?/)
     // The newest week heads the table.
     const firstRow = container.querySelector('tbody tr')!
-    expect(firstRow.textContent).toContain(shortNov16)
+    expect(firstRow.textContent).toMatch(/16 Nov/)
     // Empty chart: one line, no 0–0 axes.
     expect(container.querySelector('[data-testid="growth-activated-empty"]')).toBeTruthy()
     // All-zero stages are not columns.

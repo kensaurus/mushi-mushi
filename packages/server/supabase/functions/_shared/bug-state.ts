@@ -111,6 +111,12 @@ interface BugState {
    * server cannot know it (re-check 2026-12-01 night, R10).
    */
   live_since?: string
+  /**
+   * The agent's own reason in one short sentence, from its notes (null when
+   * it left none). The bug page quotes it beside the three decision buttons
+   * (re-check 2026-12-01, R19).
+   */
+  agent_reason?: string | null
 }
 
 // ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts) ────────────────────
@@ -497,7 +503,7 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   }
   const category = (latest.failure_category ?? '').toLowerCase()
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
-    return { ...make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered), agent_verdict: category }
+    return { ...make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered), agent_verdict: category, agent_reason: agentReasonHead(latest.error) }
   }
   // A closed PR is a decision someone already made (closed by hand, or by
   // the PR clean-up), not one waiting on them: the bug is back to Diagnosed,

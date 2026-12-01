@@ -13,7 +13,7 @@ describe('reportHeading', () => {
   })
 
   it('leaves a short description alone', () => {
-    expect(reportHeading({ description: 'short' })).toEqual({ text: 'short', full: 'short', truncated: false })
+    expect(reportHeading({ description: 'short' })).toEqual({ text: 'short', full: 'short', truncated: false, trackerId: null })
   })
 
   it('prefers the Stage-2 title untouched', () => {
@@ -21,6 +21,7 @@ describe('reportHeading', () => {
       text: 'Footer links run together',
       full: 'Footer links run together',
       truncated: false,
+      trackerId: null,
     })
   })
 
@@ -40,6 +41,7 @@ describe('reportHeading', () => {
       text: 'Footer links run together…',
       full: 'Footer links run together on mobile.',
       truncated: true,
+      trackerId: null,
     })
   })
 
@@ -61,9 +63,10 @@ describe('reportHeading', () => {
 })
 
 describe('reportHeading: the plain sentence first', () => {
-  it('moves a leading tracker id to the end of the heading and its hover text', () => {
+  it('takes a leading tracker id off the heading and keeps it as secondary text', () => {
     const h = reportHeading({ title: 'BL-014: e2e specs time out on the slow runner' })
-    expect(h.text).toBe('e2e specs time out on the slow runner (BL-014)')
-    expect(h.full).toBe('e2e specs time out on the slow runner (BL-014)')
+    expect(h.text).toBe('e2e specs time out on the slow runner')
+    expect(h.full).toBe('e2e specs time out on the slow runner')
+    expect(h.trackerId).toBe('BL-014')
   })
 })

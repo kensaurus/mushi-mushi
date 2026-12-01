@@ -152,13 +152,13 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
         title="Setup Copilot"
 
         helpTitle="About Setup Copilot"
-        helpWhatIsIt="Guided ingest and dispatch verification with copy-paste CLI blocks for the active project."
+        helpWhatIsIt="Guided checks, with copy-paste CLI blocks, that reports arrive and fixes can start."
         helpUseCases={[
           'Connect credentials and wait for SDK heartbeat',
           'Copy the canonical SDK install snippet from Onboarding',
-          'Verify ingest and dispatch readiness in one place',
+          'Check that reports arrive and fixes can start',
         ]}
-        helpHowToUse="Select a project, paste connect credentials, open the SDK wizard, then run Verify Setup for both ingest and dispatch tracks."
+        helpHowToUse="Select a project, paste connect credentials, open the SDK wizard, then run Verify Setup for both reports and fixes."
       >
         <Btn to="/projects" variant="ghost" size="sm">← Projects</Btn>
       </PageHeaderBar>}

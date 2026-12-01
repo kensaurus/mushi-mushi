@@ -74,7 +74,20 @@ export function utcInputToIso(value: string): string | null {
 
 /** A tracker id at the start of a title: "BL-014:", "[ABC-12]", "GH-7 —". */
 // A separator is required ("UTF-8 encoding breaks" keeps its first word): a colon, a bar, a spaced dash, or brackets.
-const LEADING_TRACKER_ID = /^\s*(?:\[([A-Z][A-Z0-9]{0,9}-\d{1,6})\]\s*[:|]?|([A-Z][A-Z0-9]{0,9}-\d{1,6})(?:\s*[:|]|\s+[-–—]))\s*(\S[\s\S]*)$/
+// "Backlog item BL-014: …" (the backlog import's titles) leads with the id too (re-check 2026-12-01, N11).
+const LEADING_TRACKER_ID = /^\s*(?:Backlog item\s+)?(?:\[([A-Z][A-Z0-9]{0,9}-\d{1,6})\]\s*[:|]?|([A-Z][A-Z0-9]{0,9}-\d{1,6})(?:\s*[:|]|\s+[-–—]))\s*(\S[\s\S]*)$/
+
+/**
+ * A title and the tracker id that led it: "BL-014: e2e specs time out" is
+ * { title: "e2e specs time out", id: "BL-014" }. The one place the console
+ * splits them (re-check 2026-12-01, N11): <TitleWithId> shows the title and
+ * the id as small secondary text; plain-text places use `trackerIdLast`.
+ */
+export function splitTrackerId(text: string): { title: string; id: string | null } {
+  const m = LEADING_TRACKER_ID.exec(text)
+  if (!m) return { title: text, id: null }
+  return { title: m[3]!.trim(), id: m[1] ?? m[2] ?? null }
+}
 
 /**
  * The plain sentence first, a leading tracker id moved to the end, for display
@@ -82,9 +95,34 @@ const LEADING_TRACKER_ID = /^\s*(?:\[([A-Z][A-Z0-9]{0,9}-\d{1,6})\]\s*[:|]?|([A-
  * (live walk 2026-12-01: internal ids led the bug titles).
  */
 export function trackerIdLast(text: string): string {
-  const m = LEADING_TRACKER_ID.exec(text)
-  if (!m) return text
-  return `${m[3]!.trim()} (${m[1] ?? m[2]})`
+  const { title, id } = splitTrackerId(text)
+  return id ? `${title} (${id})` : text
+}
+
+const SHORT_MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+/**
+ * The console's one date format (re-check 2026-12-01, N7): "1 Dec", "1 Dec
+ * 22:07" with the time, and "18 Apr 2025" when the year is not this one.
+ * Screens' `screensDate` reads the same. Local time unless `timeZone: 'UTC'`.
+ * Empty for a missing or unreadable date.
+ */
+export function consoleDate(
+  iso: string | number | Date | null | undefined,
+  opts: { time?: boolean; now?: Date; timeZone?: 'UTC' } = {},
+): string {
+  if (iso == null || iso === '') return ''
+  const d = iso instanceof Date ? iso : new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const utc = opts.timeZone === 'UTC'
+  const now = opts.now ?? new Date()
+  const year = utc ? d.getUTCFullYear() : d.getFullYear()
+  const nowYear = utc ? now.getUTCFullYear() : now.getFullYear()
+  const day = `${utc ? d.getUTCDate() : d.getDate()} ${SHORT_MONTH[utc ? d.getUTCMonth() : d.getMonth()]}${year === nowYear ? '' : ` ${year}`}`
+  if (!opts.time) return day
+  const hh = String(utc ? d.getUTCHours() : d.getHours()).padStart(2, '0')
+  const mm = String(utc ? d.getUTCMinutes() : d.getMinutes()).padStart(2, '0')
+  return `${day} ${hh}:${mm}`
 }
 
 /**

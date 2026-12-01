@@ -27,6 +27,7 @@ import { describeByokError } from '../../lib/byokErrors'
 import { SettingsList, SettingsRow } from './SettingsRow'
 import { telegramRowStatus } from './telegramStatus'
 import { PageLoadError } from '../PageLoadError'
+import { consoleDate } from '../../lib/format'
 
 interface VoiceSettings {
   voice_intake_enabled?: boolean
@@ -297,7 +298,7 @@ export function VoiceIntakePanel() {
               <CopyButton value={bindCode.code} label="Copy code" />
               <span className="text-sm text-fg-secondary">
                 Send <span className="font-mono">/start {bindCode.code}</span> to the bot before{' '}
-                {new Date(bindCode.expires_at).toLocaleTimeString()}.
+                {consoleDate(bindCode.expires_at, { time: true })}.
               </span>
             </div>
           )}
@@ -313,7 +314,7 @@ export function VoiceIntakePanel() {
                   <span className="text-fg-secondary">
                     Linked chat <span className="font-mono text-xs text-fg-muted">{b.chat_id}</span>
                   </span>
-                  {b.bound_at && <span className="text-fg-muted">since {new Date(b.bound_at).toLocaleDateString()}</span>}
+                  {b.bound_at && <span className="text-fg-muted">since {consoleDate(b.bound_at)}</span>}
                   <Btn
                     variant="cancel"
                     size="sm"

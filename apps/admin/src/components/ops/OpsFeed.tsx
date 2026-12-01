@@ -34,6 +34,7 @@ import {
 } from '../../lib/opsView'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { OpsAppIcon } from './OpsCoverage'
+import { consoleDate } from '../../lib/format'
 
 interface FeedProps {
   events: OpsEvent[]
@@ -148,11 +149,11 @@ function EventRow({
             {slack.label}
           </Badge>
         )}
-        <time dateTime={e.occurred_at} title={new Date(e.occurred_at).toLocaleString()} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
+        <time dateTime={e.occurred_at} title={consoleDate(e.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
           {agoText(e.occurred_at, now)}
         </time>
         {e.acked_at ? (
-          <span className="text-2xs font-semibold text-ok-foreground" title={`Acknowledged ${new Date(e.acked_at).toLocaleString()}`}>
+          <span className="text-2xs font-semibold text-ok-foreground" title={`Acknowledged ${consoleDate(e.acked_at, { time: true })}`}>
             ✓ Seen
           </span>
         ) : (
@@ -225,7 +226,7 @@ function GroupItem({ group, events, ctx }: { group: FeedGroupItem; events: OpsEv
           <span className="shrink-0 font-normal whitespace-nowrap text-fg-secondary">· {categoryCount(group.category, count)}</span>
         </button>
         <span className="flex shrink-0 items-center gap-1.5">
-          <time dateTime={newest.occurred_at} title={new Date(newest.occurred_at).toLocaleString()} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
+          <time dateTime={newest.occurred_at} title={consoleDate(newest.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
             {agoText(newest.occurred_at, ctx.now)}
           </time>
           {/* Collapsed rows are all info (the feed heading says so once); the bulk button shows with the rows it acts on. */}

@@ -13,7 +13,7 @@ describe('describeJudgeRun', () => {
   it('reports a dispatched batch with the eligible count', () => {
     const out = describeJudgeRun({ dispatched: 1, eligible: 3 })
     expect(out.kind).toBe('dispatched')
-    expect(out.receipt).toMatch(/Dispatched 1 project · 3 reports to review/)
+    expect(out.receipt).toMatch(/Started judging 1 project · 3 reports to review/)
   })
 
   it('turns an empty server answer into a "nothing to grade" outcome, not a success', () => {

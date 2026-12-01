@@ -148,7 +148,7 @@ export function VerifySetupPanel({
         <div>
           <h3 className="text-sm font-semibold text-fg">Verify setup</h3>
           <p className="text-xs text-fg-muted mt-0.5">
-            Two tracks for <span className="font-medium text-fg">{projectName}</span> — ingest (banner + reports) and dispatch (auto-fix).
+            Two tracks for <span className="font-medium text-fg">{projectName}</span> — reports arriving (banner and reports) and fixes starting (auto-fix).
           </p>
         </div>
         {!onCopilotPage && (
@@ -202,15 +202,15 @@ export function VerifySetupPanel({
           {/* Before the preflight runs, dispatch is unknown: say "not checked", never a bare "—". */}
           <SignalChip tone={dispatchReady === true ? 'ok' : dispatchReady === false ? 'warn' : 'neutral'}>
             {dispatchChecks ? (
-              `Dispatch ${dispatchChecks.filter((c) => c.ready).length}/${dispatchChecks.length}`
+              `Fixes ${dispatchChecks.filter((c) => c.ready).length}/${dispatchChecks.length}`
             ) : (
               <span className="inline-flex items-center gap-1" data-testid="verify-dispatch-unchecked">
-                Dispatch <StatusGlyph tone="off" /> not checked
+                Fixes <StatusGlyph tone="off" /> not checked
               </span>
             )}
           </SignalChip>
           <Btn size="sm" variant="primary" loading={dispatchLoading} onClick={() => void runDispatchCheck()}>
-            Run dispatch preflight
+            Check that fixes can start
           </Btn>
         </div>
         {dispatchError && <ErrorAlert title="Preflight failed" message={dispatchError} />}

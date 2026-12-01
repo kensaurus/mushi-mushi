@@ -350,11 +350,11 @@ export function buildReportBlocks(payload: SlackReportPayload): unknown[] {
     if (canDispatch) {
       actionElements.push({
         type: 'button',
-        text: { type: 'plain_text', text: 'Dispatch fix', emoji: true },
+        text: { type: 'plain_text', text: 'Start a fix', emoji: true },
         action_id: `dispatch_fix:${payload.reportId}`,
         value: payload.reportId,
         confirm: {
-          title: { type: 'plain_text', text: 'Dispatch auto-fix?' },
+          title: { type: 'plain_text', text: 'Start an automatic fix?' },
           text: {
             type: 'mrkdwn',
             text: `Open a draft PR for this report?`,

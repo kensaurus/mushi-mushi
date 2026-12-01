@@ -39,6 +39,7 @@ import { LineSparkline } from '../components/charts'
 import { IconGauge } from '../components/icons'
 import { DailyScorecard } from '../components/growth/DailyScorecard'
 import { headlineAllZero, isAllZero, orderWeeksAscending, shortDateTime, splitEmptyWeeks, stagesWithData } from '../lib/growthView'
+import { consoleDate } from '../lib/format'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -479,11 +480,11 @@ function pctDetail(part: number | null | undefined, whole: number | null | undef
   return `${Math.round((p / w) * 100)}% ${suffix}`
 }
 
-/** "2026-09-14" → "Sep 14". Falls back to the raw label for non-ISO input. */
+/** "2026-09-14" → "14 Sep" (the console's date format). Falls back to the raw label for non-ISO input. */
 function shortWeek(week: string): string {
   const d = new Date(`${week}T00:00:00Z`)
   if (Number.isNaN(d.getTime())) return week
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return consoleDate(d, { timeZone: 'UTC' })
 }
 
 /** ADR 0075 §10's headline measure, target under 10 minutes. */

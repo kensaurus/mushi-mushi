@@ -176,10 +176,10 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
   return (
     <div className="@container flex min-w-0 flex-col gap-1.5" data-testid="portfolio-signal">
       <div className="hidden @2xl:block">
-        <HeatGrid caption="Apps by signal" columns={columns} rows={heatRows} testId="portfolio-signal-grid" renderLabel={renderLabel} />
+        <HeatGrid caption="Each app at a glance" columns={columns} rows={heatRows} testId="portfolio-signal-grid" renderLabel={renderLabel} />
       </div>
       <div className="@2xl:hidden">
-        <p className="pb-1 text-3xs font-bold tracking-wider text-fg uppercase">Apps by signal</p>
+        <p className="pb-1 text-3xs font-bold tracking-wider text-fg uppercase">Each app at a glance</p>
         <ul className="divide-y divide-edge-subtle" data-testid="portfolio-signal-stack">
           {heatRows.map((row) => (
             <StackedApp key={row.id} row={row} columns={columns} maxes={maxes} renderLabel={renderLabel} />

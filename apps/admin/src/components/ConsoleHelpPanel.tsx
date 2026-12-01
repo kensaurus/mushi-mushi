@@ -1,10 +1,15 @@
 /**
  * FILE: apps/admin/src/components/ConsoleHelpPanel.tsx
- * PURPOSE: Settings panel for the global console help knowledge index (Cmd+K assist).
+ * PURPOSE: The console help index (Cmd+K answers), shared by every workspace.
+ *          It lives on Health › Mushi Mushi's AI & jobs beside the server
+ *          doctor, for Mushi staff only (re-check 2026-12-01, U13: it sat in
+ *          one app's Settings).
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, apiFetchMutate } from '../lib/supabase'
+import { useEntitlements } from '../lib/useEntitlements'
+import { consoleDate } from '../lib/format'
 import { Btn, Section } from './ui'
 
 interface Status {
@@ -15,10 +20,16 @@ interface Status {
 
 /**
  * The index is shared by every workspace and the rebuild spends platform
- * embedding budget, so the server lets only super-admins start it; Settings
- * renders this panel only for them.
+ * embedding budget, so the server lets only super-admins start it, and only
+ * they see the card (everyone else saw one ending "Nothing to do here",
+ * first-time user test 2026-10-28).
  */
-export function ConsoleHelpPanel() {
+export function ConsoleHelpIndex() {
+  const { isSuperAdmin } = useEntitlements()
+  return isSuperAdmin ? <ConsoleHelpPanel /> : null
+}
+
+function ConsoleHelpPanel() {
   const [status, setStatus] = useState<Status | null>(null)
   const [loading, setLoading] = useState(true)
   const [rebuilding, setRebuilding] = useState(false)
@@ -53,7 +64,7 @@ export function ConsoleHelpPanel() {
   }
 
   return (
-    <Section title="Console help index" freshness={{ at: status?.lastUpdated ?? null, isValidating: loading }}>
+    <Section id="console-help-index" title="Console help index (only you see this)" freshness={{ at: status?.lastUpdated ?? null, isValidating: loading }}>
       <p className="text-xs text-fg-muted mb-3 max-w-prose">
         Powers Cmd+K natural-language answers (how-to steps and page deep links). It is
         shared by every workspace and rebuilt after admin copy or recipe changes.
@@ -64,7 +75,7 @@ export function ConsoleHelpPanel() {
         <p className="text-xs text-fg mb-3">
           {status?.schemaPending
             ? 'Migration pending — run deploy first.'
-            : `${status?.chunkCount ?? 0} chunks · last updated ${status?.lastUpdated ? new Date(status.lastUpdated).toLocaleString() : 'never'}`}
+            : `${status?.chunkCount ?? 0} passages · last updated ${status?.lastUpdated ? consoleDate(status.lastUpdated, { time: true }) : 'never'}`}
         </p>
       )}
       <Btn variant="ghost" size="sm" disabled={rebuilding || status?.schemaPending} onClick={() => void rebuild()}>

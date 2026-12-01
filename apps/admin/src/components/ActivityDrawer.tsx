@@ -15,6 +15,7 @@ import { debugLog, debugWarn } from '../lib/debug'
 import { ActionPill, ActionPillRow, ContainedBlock, InlineProof, SignalChip } from './report-detail/ReportSurface'
 import { EmptySectionMessage } from './report-detail/ReportClassification'
 import { fixDeepLinkPath } from '../lib/fixDeepLink'
+import { consoleDate } from '../lib/format'
 
 type EventKind =
   | 'dispatched'
@@ -44,7 +45,7 @@ interface ActivityEvent {
 }
 
 const KIND_META: Record<EventKind, { glyph: string; tone: string; caption: string; family: 'fix' | 'pr' | 'ci' | 'lifecycle' }> = {
-  dispatched:       { glyph: '→', tone: 'text-info',   caption: 'Dispatched',      family: 'lifecycle' },
+  dispatched:       { glyph: '→', tone: 'text-info',   caption: 'Fix started',     family: 'lifecycle' },
   started:          { glyph: '→', tone: 'text-info',   caption: 'Started',         family: 'lifecycle' },
   branch:           { glyph: '⎇', tone: 'text-brand',  caption: 'Branch',          family: 'fix' },
   commit:           { glyph: '◆', tone: 'text-brand',  caption: 'Commit',          family: 'fix' },
@@ -53,7 +54,7 @@ const KIND_META: Record<EventKind, { glyph: string; tone: string; caption: strin
   ci_resolved:      { glyph: '✓', tone: 'text-ok',     caption: 'CI resolved',     family: 'ci' },
   pr_state_changed: { glyph: '↻', tone: 'text-info',   caption: 'PR state',        family: 'pr' },
   reviewed:         { glyph: '◎', tone: 'text-info',   caption: 'AI review',     family: 'pr' },
-  followup:         { glyph: '↺', tone: 'text-info',   caption: 'Review follow-up', family: 'fix' },
+  followup:         { glyph: '↺', tone: 'text-info',   caption: 'Review changes', family: 'fix' },
   completed:        { glyph: '●', tone: 'text-ok',     caption: 'Completed',       family: 'lifecycle' },
   failed:           { glyph: '✕', tone: 'text-danger', caption: 'Failed',          family: 'lifecycle' },
 }
@@ -482,7 +483,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
         {!loading && !error && events.length === 0 && (
           <EmptyState
             title="No recent activity"
-            description="Connected and listening. The feed lights up the moment Mushi Mushi dispatches a fix, opens a PR, or resolves CI."
+            description="Connected and listening. The feed lights up the moment Mushi Mushi starts a fix, opens a PR, or resolves CI."
           />
         )}
 
@@ -673,7 +674,7 @@ function buildEventDetailRows(event: ActivityEvent): DetailRowItem[] {
   }
   rows.push({
     label: 'at',
-    value: new Date(event.at).toLocaleString(),
+    value: consoleDate(event.at, { time: true }),
     mono: true,
     tone: 'muted',
   })

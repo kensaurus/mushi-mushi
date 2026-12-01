@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/useDispatchTargetRepo.ts
- * PURPOSE: Which linked repo a "Dispatch fix" opens its PR against.
+ * PURPOSE: Which linked repo a "Start a fix" opens its PR against.
  *
  * Path-glob routing cannot tell two repos apart when both own `src/**`, or
  * when a bundled backend's stack frames are `dist/*.mjs`, so a project with

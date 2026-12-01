@@ -70,6 +70,7 @@ import {
 } from '../components/icons'
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
+import { reportIsClosed } from '../lib/bugState'
 import { useCopyFixPrompt } from '../components/report-detail/useCopyFixPrompt'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -247,7 +248,7 @@ export function ReportDetailPage() {
       ? [
           'Why did this report happen — root cause in 1 paragraph?',
           'Show me similar reports in this project.',
-          'Draft a fix dispatch summary I can paste into a PR.',
+          'Draft a fix summary I can paste into a PR.',
         ]
       : undefined,
     mentionables: report
@@ -623,9 +624,10 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
 
   // Show the preflight banner on reports that could be dispatched: not already
   // in a terminal state, and not currently being fixed.
+  // A closed bug offers no fix, only Reopen (re-check 2026-12-01, R18).
+  const closed = reportIsClosed(report.status)
   const isDispatchEligible =
-    report.status !== 'fixed' &&
-    report.status !== 'dismissed' &&
+    !closed &&
     report.status !== 'fixing' &&
     dispatchState.status !== 'queueing' &&
     dispatchState.status !== 'queued' &&
@@ -665,7 +667,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         helpUseCases={[
           'Decide if this report is real, a duplicate, or noise',
           'Set status and severity to drive routing and notifications',
-          'Dispatch a fix, or reply to the reporter directly',
+          'Start a fix, or reply to the reporter directly',
         ]}
         helpHowToUse="Copy the fix prompt and paste it into your coding agent: that is the fastest path. Status, severity and the other controls sit in the triage row; Why Mushi Mushi thinks this and each step of the report open from their folds."
       />
@@ -695,6 +697,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
           onPromote={() => void promoteSignal.promote(report.id)}
           promoteBusy={promoteSignal.busyId === report.id}
+          decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload }}
+          onReopen={closed ? () => void onTriage({ status: 'reopened' }) : undefined}
         />
       ) : (
         <PagePosture
@@ -762,7 +766,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the
           detailed classification + evidence sections stay below. */}
-      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal'} />
+      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal' || closed} />
 
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
       {agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (
@@ -819,7 +823,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         repoChoice={repoChoice}
         hasCodeLocation={hasCodeLocation}
         offerFix={offerFix}
-        showDispatch={githubConnected && !headerRetries}
+        showDispatch={githubConnected && !headerRetries && !closed}
         reasonInHeader={Boolean(bugState)}
       />
       {confirmed.dialog}
@@ -844,7 +848,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         </summary>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <GenerateTestButton report={report} />
-          <SendToWorkerButton projectId={report.project_id} reportIds={[report.id]} data-testid="report-send-to-worker" />
+          {closed ? null : <SendToWorkerButton projectId={report.project_id} reportIds={[report.id]} data-testid="report-send-to-worker" />}
         </div>
       </details>
 

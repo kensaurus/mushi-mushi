@@ -50,6 +50,7 @@ import {
   type ComplianceTabId,
 } from '../components/compliance/types'
 import { CHIP_TONE, runStatusChipTone, runStatusTone } from '../lib/chipTone'
+import { consoleDate } from '../lib/format'
 
 interface RetentionPolicy {
   project_id: string
@@ -812,7 +813,7 @@ export function CompliancePage() {
                   description={
                     filter === 'legal_hold'
                       ? 'Place a project on legal hold from the All view to suspend its retention sweeps.'
-                      : `Last evidence snapshot ${latestEvidenceTs ? new Date(latestEvidenceTs).toLocaleString() : 'has not been generated yet'}.`
+                      : `Last evidence snapshot ${latestEvidenceTs ? consoleDate(latestEvidenceTs, { time: true }) : 'has not been generated yet'}.`
                   }
                 />
               </Card>
@@ -882,7 +883,7 @@ export function CompliancePage() {
                               {ev.status.toUpperCase()}
                             </Badge>
                           </td>
-                          <td className="opacity-70">{new Date(ev.generated_at).toLocaleString()}</td>
+                          <td className="opacity-70">{consoleDate(ev.generated_at, { time: true })}</td>
                           <td className="text-right">
                             <Btn
                               size="sm"
@@ -1258,7 +1259,7 @@ export function CompliancePage() {
                                 {d.status.replace('_', ' ')}
                               </Badge>
                             </td>
-                            <td className="opacity-70">{new Date(d.created_at).toLocaleString()}</td>
+                            <td className="opacity-70">{consoleDate(d.created_at, { time: true })}</td>
                             <td className={ageClass}>
                               {age}d
                               {overdue && <span className="ml-1 text-3xs">overdue</span>}
@@ -1342,7 +1343,7 @@ export function CompliancePage() {
                 Project:{' '}
                 {projectNameById.get(payloadModalEvidence.project_id) ?? payloadModalEvidence.project_id}
               </span>
-              <span>{new Date(payloadModalEvidence.generated_at).toLocaleString()}</span>
+              <span>{consoleDate(payloadModalEvidence.generated_at, { time: true })}</span>
             </div>
           )
         }

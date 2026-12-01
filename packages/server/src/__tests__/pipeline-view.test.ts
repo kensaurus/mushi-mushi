@@ -207,7 +207,7 @@ describe('buildPipeline', () => {
   })
 
   it('a held row says follow-ups are off and links the exact setting', () => {
-    const q = queue({ state: 'blocked', detail: 'Merge conflict. Review follow-ups are off, so no agent may push to the branch.' })
+    const q = queue({ state: 'blocked', detail: 'Merge conflict. Review changes are off, so no agent may push to the branch.' })
     const hit = group(run({ queue: [q] }), 'held_followups_off')
     expect(hit?.group.settings?.to).toBe('/settings?tab=byok#review-followups')
   })
@@ -351,14 +351,14 @@ describe('buildPipeline', () => {
     const red = new Map([['h1', [job({ conclusion: 'failure' })]]])
     expect(group(run({ ciJobs: red }), 'ci_red')?.group.items[0].blocked).toEqual({})
     const facts = {
-      cloud: new Map([[P, { ready: false, enabled: false, why: 'Review follow-ups are off for this team' }]]),
+      cloud: new Map([[P, { ready: false, enabled: false, why: 'Review changes are off for this team' }]]),
       prior: new Map(),
       roundHeads: new Map([['f1', ['old-1', 'old-2']]]),
       rerunRefused: new Set([P]),
     }
     const item = group(run({ ciJobs: red, reviews: [review({ head_sha: 'h1' })], actionFacts: facts }), 'ci_red')!.group.items[0]
     expect(item.blocked.ci_repair).toBe(
-      'Review follow-ups are off for this team, and the local mushi work lanes cannot take it: Both follow-up rounds were used on this pull request; a person decides what happens next.',
+      'Review changes are off for this team, and the apps on your own computer cannot take it: Both rounds of review changes were used on this pull request; a person decides what happens next.',
     )
     expect(item.blocked.rerun_ci).toMatch(/give it Actions: Read and write/)
     expect(item.blocked.update_branch).toBeUndefined()
@@ -367,7 +367,7 @@ describe('buildPipeline', () => {
     const cloudFacts = { ...facts, cloud: new Map([[P, { ready: true, enabled: true, why: null }]]), rerunRefused: new Set<string>() }
     const prior = new Map([['f1', [{ head_sha_before: 'h1', status: 'completed', cursor_agent_id: 'bc-1' }]]])
     const again = group(run({ ciJobs: red, reviews: [review({ head_sha: 'h1' })], actionFacts: { ...cloudFacts, prior } }), 'ci_red')!.group.items[0]
-    expect(again.blocked.ci_repair).toBe('Not queued. This commit already had a follow-up.')
+    expect(again.blocked.ci_repair).toBe('Not queued. This commit already had review changes.')
     expect(again.blocked.rerun_ci).toBeUndefined()
   })
 
@@ -398,7 +398,7 @@ describe('helpers', () => {
   it('failedChecksFromDetail keeps a check name with commas whole (report 7426815e)', () => {
     // Quoted lists (checkNameList, since 2026-10-27).
     expect(failedChecksFromDetail('Members failed CI: "Lint, typecheck, build, doctor", "pgTAP RLS suite".')).toEqual(['Lint, typecheck, build, doctor', 'pgTAP RLS suite'])
-    expect(failedChecksFromDetail('CI failed: "Checks (security, conventions, coverage)". A CI-repair agent may fix it (review follow-ups); the queue looks again after each push.')).toEqual([
+    expect(failedChecksFromDetail('CI failed: "Checks (security, conventions, coverage)". A CI-repair agent may fix it (review changes); the queue looks again after each push.')).toEqual([
       'Checks (security, conventions, coverage)',
     ])
     expect(failedChecksFromDetail('CI fails on its own commit ("Lint, typecheck, build, doctor"). With review follow-ups on, a CI-repair agent fixes it.')).toEqual(['Lint, typecheck, build, doctor'])
@@ -487,7 +487,7 @@ describe('who opens fixes', () => {
     expect(started(1)).toBe('1 app: auto-fix is on but has no Cursor key to start fixes; 1 fix started in the last 2 days')
     expect(started(3)).toMatch(/; 3 fixes started in the last 2 days$/)
     expect(dispatcherGroup(buildDispatchers(base), NOW)!.items.map((i) => i.id)).toEqual(['p2'])
-    expect(group.items.find((i) => i.id === P)?.queueDetail).toBe('Local mushi work lanes opened 0 in 24h (1 running).')
+    expect(group.items.find((i) => i.id === P)?.queueDetail).toBe('The apps on your own computer opened 0 in 24h (1 running).')
     const stages = withDispatcherGroup(run(), group)
     const pr = stages.find((s) => s.id === 'pr')!
     expect(pr.groups[0].id).toBe('autofix_no_agent')
@@ -556,7 +556,7 @@ describe('the merge queue detail texts of 2026-10-26', () => {
     expect(queueDetailKind('Merge conflict needs you: the agent could not resolve it.')).toBe('conflict_person')
     expect(queueDetailKind('The conflict agent did not push within 90 minutes. Resolve it on GitHub.')).toBe('conflict_person')
     expect(queueDetailKind('Merge conflict: a Cursor agent is merging the base branch into the PR.')).toBe('other')
-    expect(queueDetailKind('Merge conflict. Review follow-ups are off, so no agent may push to the branch.')).toBe('followups_off')
+    expect(queueDetailKind('Merge conflict. Review changes are off, so no agent may push to the branch.')).toBe('followups_off')
     expect(queueDetailKind('A draft runs no CI. Mushi marks one draft ready per tick.')).toBe('draft')
     expect(failedChecksFromDetail('CI fails on its own commit (Build & Test, Lint). With review follow-ups on…')).toEqual(['Build & Test', 'Lint'])
     expect(failedChecksFromDetail('Members failed CI: gate, check.')).toEqual(['gate', 'check'])

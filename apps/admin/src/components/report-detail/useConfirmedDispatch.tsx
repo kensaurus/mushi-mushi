@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/report-detail/useConfirmedDispatch.tsx
  * PURPOSE: The report page's single way to start a fix. Every control that
- *          dispatches — the triage bar's "Dispatch fix", the recommendation
+ *          dispatches — the triage bar's "Start a fix", the recommendation
  *          card's CTA and its "Retry dispatch" actions — calls `request()`,
  *          which applies the same gate (fixed/dismissed, feature request,
  *          preflight, in flight) and opens the same confirm dialog. The card
@@ -62,7 +62,7 @@ export function useConfirmedDispatch(input: {
 
   const request = useCallback(() => {
     if (blocked) {
-      if (reason) toast.info('Fix not dispatched', reason)
+      if (reason) toast.info('Fix not started', reason)
       return
     }
     setOpen(true)
@@ -71,13 +71,13 @@ export function useConfirmedDispatch(input: {
   const target = repoChoice?.target
   const dialog = open ? (
     <ConfirmDialog
-      title="Dispatch a fix for this report?"
+      title="Start a fix for this report?"
       body={dispatchConfirmBody(
         target
           ? { repoUrl: target.repo_url, baseBranch: target.default_branch }
           : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch },
       )}
-      confirmLabel="Dispatch fix"
+      confirmLabel="Start a fix"
       onCancel={() => setOpen(false)}
       onConfirm={() => {
         setOpen(false)

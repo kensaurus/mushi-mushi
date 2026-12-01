@@ -477,7 +477,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
             ))}
             {followups.map((r) => (
               <li key={r.runId} data-testid={`${testId}-run-${r.runId}`}>
-                <span className="text-fg">A review follow-up</span>
+                <span className="text-fg">Review changes</span>
                 <RunDetail run={r} testId={`${testId}-run-${r.runId}`} stale={offline} />
               </li>
             ))}

@@ -8,6 +8,7 @@ import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { CodeHealthStats } from './CodeHealthStatsTypes'
 import { IconGlobe, IconHealth } from '../icons'
+import { consoleDate } from '../../lib/format'
 
 export interface CodeHealthReadoutProps {
   stats: CodeHealthStats
@@ -33,7 +34,7 @@ export function CodeHealthReadout({ stats, fetchedAt, validating }: CodeHealthRe
     },
     {
       label: 'Latest CI run',
-      value: stats.latestRunAt ? new Date(stats.latestRunAt).toLocaleString() : 'No runs yet',
+      value: stats.latestRunAt ? consoleDate(stats.latestRunAt, { time: true }) : 'No runs yet',
       tone: stats.hasRun ? 'ok' : 'muted',
     },
     {

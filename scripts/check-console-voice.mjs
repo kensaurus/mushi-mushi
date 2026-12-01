@@ -30,6 +30,16 @@ const BANNED = [
   /\bsynerg(y|ies|istic)\b/i,
   /\bleverage this\b/i,
   /\bunleash\b/i,
+  // Leftover internal words the owner's re-check found (2026-12-01, R20). Plain words instead:
+  // "Start a fix" or "Send to my worker", "review changes", "the apps on your own computer",
+  // "setup items", "Each app at a glance". Code words (mode=dispatch, review-followup) stay legal.
+  /\bDispatch(ed|es|ing)?\b/,
+  /\b(to|then|or|and|you|can|Mushi) dispatch(es|ed|ing)?\b/,
+  /\bdispatch(es|ed|ing)? (a|the|fixes|one)\b/,
+  /\bfollow-ups?\b/i,
+  /\bwork lanes?\b/i,
+  /\bblueprint parts?\b/i,
+  /\bapps by signal\b/i,
 ]
 
 function walk(dir, out = []) {
@@ -48,12 +58,70 @@ function walk(dir, out = []) {
 const files = walk(SCAN_ROOT)
 const hits = []
 
+/**
+ * The string literals and JSX text a user can read, with comments left out: a
+ * comment that quotes an old word ("Dispatch fix" read …) is history, not copy.
+ * A small lexer, not a parser: strings, templates, comments and regex literals.
+ */
+function readableText(src) {
+  const out = []
+  let code = ''
+  let i = 0
+  const n = src.length
+  let prev = ''
+  while (i < n) {
+    const c = src[i]
+    const d = src[i + 1]
+    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue }
+    if (c === '/' && d === '*') { const end = src.indexOf('*/', i + 2); i = end < 0 ? n : end + 2; continue }
+    if (c === '/' && /[(,=:[!&|?{};]|^$/.test(prev)) {
+      // A regex literal: skip it so its quotes are not read as strings.
+      let j = i + 1
+      let cls = false
+      while (j < n && src[j] !== '\n') {
+        if (src[j] === '\\') { j += 2; continue }
+        if (src[j] === '[') cls = true
+        else if (src[j] === ']') cls = false
+        else if (src[j] === '/' && !cls) break
+        j++
+      }
+      i = j + 1
+      prev = '/'
+      code += ' '
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1
+      let text = ''
+      while (j < n && src[j] !== c) {
+        if (src[j] === '\\') { text += src.slice(j, j + 2); j += 2; continue }
+        if (c !== '`' && src[j] === '\n') break
+        text += src[j]
+        j++
+      }
+      out.push(text)
+      i = j + 1
+      prev = 'x'
+      code += ' '
+      continue
+    }
+    code += c
+    if (!/\s/.test(c)) prev = c
+    i++
+  }
+  // JSX text between tags, outside code-looking runs.
+  for (const m of code.matchAll(/>([^<>{}]*[A-Za-z][^<>{}]*)</g)) {
+    const t = m[1]
+    if (/[=;()]|\.\w|=>/.test(t)) continue
+    out.push(t.replace(/\s+/g, ' ').trim())
+  }
+  return out
+}
+
 for (const file of files) {
   const src = readFileSync(file, 'utf8')
-  // Only scan string literals roughly (single + double quotes and template heads)
-  const strings = src.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*?)\1/g)
-  for (const m of strings) {
-    const text = m[2] ?? ''
+  for (const raw of readableText(src)) {
+    const text = raw ?? ''
     if (text.length < 4) continue
     // Skip import paths and className-like utility soup
     if (text.includes('/') && !text.includes(' ')) continue
