@@ -28,7 +28,7 @@ export function ProposedFix({ attempt, className = '' }: Props) {
     <ContainedBlock label="Proposed fix" tone="neutral" className={className}>
       <div data-testid="proposed-fix">
         {sentences.length > 0 ? (
-          <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty" data-testid="proposed-fix-sentences">
+          <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-anywhere" data-testid="proposed-fix-sentences">
             {sentences.join(' ')}
             {more ? (
               <>

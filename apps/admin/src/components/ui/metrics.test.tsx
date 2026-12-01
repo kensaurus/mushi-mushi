@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  */
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
-import { MiniInlineBar, RecommendedAction } from './metrics'
+import { MiniInlineBar, RecommendedAction, StatCard } from './metrics'
 
 describe('MiniInlineBar', () => {
   it('is a named meter with range values when labeled', () => {
@@ -40,5 +41,22 @@ describe('RecommendedAction CTA note', () => {
   it('renders the CTA alone without a note', () => {
     const html = renderToStaticMarkup(<RecommendedAction title="t" cta={{ label: 'Go', onClick: () => {} }} />)
     expect(html).not.toContain('aria-describedby')
+  })
+})
+
+// Owner walk 2026-12-01: Screens tiles read "Show Add" to a screen reader (ADR 0078).
+describe('a linked StatCard', () => {
+  it('is named by its label, its value and where it goes; the hover text is hidden from assistive tech', () => {
+    const host = document.createElement('div')
+    host.innerHTML = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/screens']}>
+        <StatCard label="Serious problems" value={34} detail="High impact, seen on the screen" to="/screens?causes=serious" linkText="Show the serious problems" />
+      </MemoryRouter>,
+    )
+    const link = host.querySelector('a')!
+    expect(link.getAttribute('aria-label')).toBe('Serious problems: 34. Show the serious problems')
+    const swap = [...host.querySelectorAll('.stat-card-swap-secondary')]
+    expect(swap.length).toBeGreaterThan(0)
+    for (const el of swap) expect(el.getAttribute('aria-hidden')).toBe('true')
   })
 })
