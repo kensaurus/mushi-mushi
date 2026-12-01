@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
-import { Btn, Card } from '../ui'
+import { Btn, Card, Badge } from '../ui'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { ExploreUnderstandEmpty } from './ExploreUnderstandEmpty'
@@ -182,7 +182,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
                       {s.root_path}
                     </span>
                     <span className="flex items-center gap-2">
-                      <span className={`rounded-full px-1.5 py-0.5 text-3xs ${status.tone}`}>{status.label}</span>
+                      <Badge className={`rounded-full px-1.5 py-0.5 text-3xs ${status.tone}`}>{status.label}</Badge>
                       {s.status === 'failed' || s.status === 'ready' || stale ? (
                         <Btn
                           size="sm"

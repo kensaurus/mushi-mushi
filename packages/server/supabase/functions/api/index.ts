@@ -897,6 +897,14 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-captures/automation',
   '/v1/admin/projects/:pid/ux-captures/automation/pr',
   '/v1/admin/projects/:pid/ux-captures/automation/run',
+  '/v1/admin/projects/:pid/ux-captures/automation/setup',
+]);
+// "Use the same GitHub access as <app>" (github-share.ts) and Connections for every app
+// (connections.ts): served by api-loop (api size budget, 2026-12-01).
+forwardToApiLoop([
+  '/v1/admin/projects/:pid/github/share-candidates',
+  '/v1/admin/projects/:pid/github/share-from',
+  '/v1/admin/connections',
 ]);
 // The iteration timeline (ux-timeline.ts, ADR 0072).
 forwardToApiLoop([

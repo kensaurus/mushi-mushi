@@ -19,6 +19,7 @@ import { ReportCodeText } from './ReportCodeText'
 import type { ReportBreadcrumb, ReportSentryContext, ReportSentryLink } from '../report-detail/types'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from './reportRunStatus'
+import { chipToneKeyOf } from '../../lib/chipTone'
 import {
   SEVERITY,
   CATEGORY_BADGE,
@@ -140,7 +141,7 @@ export function ReportPreviewDrawer({ previewId, onClose, onSeen }: Props) {
                   <Badge className={SEVERITY[report.severity] ?? ''}>{severityLabel(report.severity)}</Badge>
                 )}
                 {report.category && (
-                  <Badge className={CATEGORY_BADGE[report.category] ?? 'bg-surface-overlay text-fg-secondary border border-edge-subtle'}>
+                  <Badge tone={chipToneKeyOf(CATEGORY_BADGE[report.category])}>
                     {CATEGORY_LABELS[report.category] ?? report.category}
                   </Badge>
                 )}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Section, RelativeTime, InfoHint, Tooltip, Btn } from '../ui'
+import { Section, RelativeTime, InfoHint, Tooltip, Btn, Badge } from '../ui'
 import { IconChat } from '../icons'
 import type { FeedbackSignal, ReportCommentsThread } from '../../lib/reportComments'
 import { useToast } from '../../lib/toast'
@@ -132,11 +132,11 @@ export function ReportComments({
                 )}
                 {c.feedback_signal && (
                   <Tooltip content={feedbackSignalTooltip(c.feedback_signal)}>
-                    <span
+                    <Badge
                       className={`text-2xs px-1 rounded font-mono cursor-help border ${feedbackSignalToneClass(c.feedback_signal)}`}
                     >
                       {c.feedback_signal}
-                    </span>
+                    </Badge>
                   </Tooltip>
                 )}
                 <span className="text-2xs text-fg-muted">

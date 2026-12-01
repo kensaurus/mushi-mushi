@@ -57,7 +57,7 @@ import {
   type RetentionData,
 } from '../rewardsView'
 import { useMediaQuery } from '../../../lib/useMediaQuery'
-import { CHIP_TONE } from '../../../lib/chipTone'
+import { CHIP_TONE, chipToneKeyOf } from '../../../lib/chipTone'
 import { httpsUrl, numberInRange, token } from '../../../lib/validators'
 import { plainApiError } from '../../../lib/humanizeApiError'
 import { WebhookSecretReveal, revealedSecretFromMeta, type RevealedWebhookSecret } from '../WebhookSecretReveal'
@@ -223,9 +223,9 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
               const badgeCls = TIER_BADGE[slug.toLowerCase()] ?? 'bg-surface-overlay text-fg-secondary'
               return (
                 <div key={slug} className="flex items-center gap-3">
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize shrink-0 w-28 ${badgeCls}`}>
+                  <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize shrink-0 w-28 ${badgeCls}`}>
                     {slug}
-                  </span>
+                  </Badge>
                   <div className="flex-1 min-w-0">
                     <div className="h-1.5 rounded-full bg-surface-overlay overflow-hidden">
                       <div
@@ -264,11 +264,11 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
         {feedData && feedData.stats_24h.top_actions.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-1.5">
             {feedData.stats_24h.top_actions.map(({ action, count }) => (
-              <span key={action} className={`inline-flex items-center gap-1 rounded ${CHIP_TONE.neutral} px-2 py-0.5 text-2xs`}>
+              <Badge tone="neutral" key={action}>
                 {/* The action's own name, as Activity rules and the Simulator spell it. */}
                 <span className="font-mono text-fg">{action}</span>
                 <span className="text-fg-faint">×{count}</span>
-              </span>
+              </Badge>
             ))}
           </div>
         )}
@@ -603,9 +603,9 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
               return (
                 <div key={tier.id} className="py-3 first:pt-0 last:pb-0 flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
                   <div className="flex items-center justify-between gap-3 sm:w-36 sm:shrink-0 sm:flex-col sm:items-start">
-                    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-2xs font-semibold capitalize ${badgeCls}`}>
+                    <Badge className={`inline-flex items-center rounded-full px-2.5 py-1 text-2xs font-semibold capitalize ${badgeCls}`}>
                       {cur.display_name}
-                    </span>
+                    </Badge>
                     <label className="flex items-center gap-1.5 text-2xs text-fg-muted">
                       <input
                         type="checkbox"
@@ -807,9 +807,9 @@ function ContributorDrawer({
             {displayName ?? endUserId.slice(0, 12)}
           </span>
           {tierBadge && detail?.points?.reward_tiers && (
-            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize shrink-0 ${tierBadge}`}>
+            <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize shrink-0 ${tierBadge}`}>
               {detail.points.reward_tiers.display_name}
-            </span>
+            </Badge>
           )}
         </div>
       }
@@ -907,7 +907,7 @@ function ContributorDrawer({
               <div className="font-semibold text-warn-foreground mb-1">Anti-fraud flags to review</div>
               <div className="flex flex-wrap gap-1.5 mt-1">
                 {detail.profile.anti_fraud_flags.map((f) => (
-                  <Badge key={f} className={`${CHIP_TONE.warn} text-2xs`}>{flagLabel(f)}</Badge>
+                  <Badge key={f} tone="warn">{flagLabel(f)}</Badge>
                 ))}
               </div>
             </div>
@@ -965,9 +965,9 @@ function ActivityEventRow({
   return (
     <div className={`py-2 ${rejected ? 'opacity-50' : ''}`}>
       <div className="flex items-start gap-2">
-        <span className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs font-mono shrink-0 mt-0.5 ${tone}`}>
+        <Badge className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs font-mono shrink-0 mt-0.5 ${tone}`}>
           {event.action.replace(/_/g, ' ')}
-        </span>
+        </Badge>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1114,9 +1114,9 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
       : { kind: 'value' as const, points: c.total_points }
     const name = testerLabel(c.end_users)
     const tier = tierBadge && c.reward_tiers ? (
-      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize whitespace-nowrap ${tierBadge}`}>
+      <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize whitespace-nowrap ${tierBadge}`}>
         {c.reward_tiers.display_name}
-      </span>
+      </Badge>
     ) : <span className="text-fg-faint">—</span>
     const points = cell.kind === 'stale' ? (
       // The stored 30-day total was not recounted for someone away 30+ days: "—", with one
@@ -1321,9 +1321,9 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
                   return (
                     <div key={slug}>
                       <div className="flex items-center gap-2 mb-2 pb-1.5 border-b border-edge-subtle">
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize ${badgeCls}`}>
+                        <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize ${badgeCls}`}>
                           {group.label}
-                        </span>
+                        </Badge>
                         <span className="text-xs text-fg-muted">{group.items.length} users</span>
                         <span className="text-xs tabular-nums text-fg-muted">
                           · {groupPts.toLocaleString()} pts total
@@ -1539,7 +1539,7 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-fg capitalize">{p.provider}</span>
-              <Badge className={p.enabled ? CHIP_TONE.ok + ' text-2xs' : `${CHIP_TONE.neutral} text-2xs`}>
+              <Badge tone={p.enabled ? 'ok' : 'neutral'}>
                 {p.enabled ? 'Active' : 'Disabled'}
               </Badge>
             </div>
@@ -1641,7 +1641,7 @@ function DisputesSection({ canEdit = false }: { canEdit?: boolean } = {}) {
                   <span className="font-medium text-fg">
                     {d.end_users?.display_name ?? d.end_users?.external_user_id ?? d.end_user_id.slice(0, 8)}
                   </span>
-                  <Badge className={`text-2xs ${DISPUTE_BADGE[d.status] ?? 'bg-surface-overlay text-fg-muted'}`}>
+                  <Badge tone={chipToneKeyOf(DISPUTE_BADGE[d.status])}>
                     {d.status}
                   </Badge>
                 </div>
@@ -1757,7 +1757,7 @@ function PayoutLiabilitySection() {
                   {p.paid_at && <> → paid <RelativeTime value={p.paid_at} /></>}
                 </div>
               </div>
-              <Badge className={`text-2xs ${PAYOUT_BADGE[p.status] ?? 'bg-surface-overlay text-fg-muted'}`}>
+              <Badge tone={chipToneKeyOf(PAYOUT_BADGE[p.status])}>
                 {p.status}
               </Badge>
             </div>
@@ -2112,9 +2112,9 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                   {q.description && <p className="text-2xs text-fg-muted mt-0.5">{q.description}</p>}
                   <div className="flex gap-1.5 flex-wrap mt-1.5">
                     {q.steps.map((s, i) => (
-                      <span key={i} className={`text-2xs ${CHIP_TONE.neutral} rounded px-1.5 py-0.5`}>
+                      <Badge tone="neutral" key={i}>
                         {i + 1}. {s.label}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                   {q.expires_after_days && (

@@ -3,12 +3,14 @@ import {
   CodeValue,
   DefinitionChips,
   InfoHint,
+  Badge,
+  type BadgeTone,
 } from '../ui'
 import { EmptySectionMessage } from './ReportClassification'
 import { parseUserAgent } from '../../lib/userAgent'
 import type { ReportDetail } from './types'
 import {
-  BROWSER_CHIP,
+  type BROWSER_CHIP,
   CONSOLE_LEVEL_PILL,
   formatConsoleMessage,
   httpMethodPillClass,
@@ -25,12 +27,12 @@ import { MiniInlineBar } from '../ui/metrics'
 import { apiFetch } from '../../lib/supabase'
 import { CHIP_TONE } from '../../lib/chipTone'
 
-function statusBadge(status: number): string {
-  if (status >= 500) return CHIP_TONE.danger
-  if (status >= 400) return CHIP_TONE.warn
-  if (status >= 300) return CHIP_TONE.info
-  if (status >= 200) return CHIP_TONE.ok
-  return 'bg-surface-overlay text-fg-muted border border-edge-subtle'
+function statusTone(status: number): BadgeTone {
+  if (status >= 500) return 'danger'
+  if (status >= 400) return 'warn'
+  if (status >= 300) return 'info'
+  if (status >= 200) return 'ok'
+  return 'neutral'
 }
 
 /**
@@ -119,7 +121,7 @@ export function EnvironmentFields({ environment, sessionId }: {
           label: 'Session',
           hint: 'Unique browser session at report time.',
           value: (
-            <code className="break-all rounded-sm px-1.5 py-0.5 font-mono text-2xs bg-brand/12 text-brand border border-brand/28">
+            <code className={`break-all rounded-sm px-1.5 py-0.5 font-mono text-2xs ${CHIP_TONE.neutral}`}>
               {sessionId}
             </code>
           ),
@@ -168,7 +170,8 @@ export function EnvironmentFields({ environment, sessionId }: {
               {uaChips.map((chip) => (
                 <span
                   key={chip.label}
-                  className={`inline-flex items-center gap-1 rounded-sm px-1.5 py-px text-2xs ${BROWSER_CHIP[chip.tone]}`}
+                  className={`inline-flex items-center gap-1 rounded-sm px-1.5 py-px text-2xs ${CHIP_TONE.neutral}`}
+                  data-kind={chip.tone}
                 >
                   <span className="text-3xs font-semibold opacity-70">{chip.label}</span>
                   <span className="font-mono">{chip.value}</span>
@@ -365,11 +368,11 @@ export function ConsoleLogs({ logs }: { logs: ReportDetail['console_logs'] }) {
                 {time}
               </time>
             ) : null}
-            <span
+            <Badge
               className={`mt-0.5 inline-flex min-w-11 shrink-0 items-center justify-center rounded-sm px-1.5 py-0.5 text-3xs font-semibold ${badge}`}
             >
               {level}
-            </span>
+            </Badge>
             {/* Phase 4c: row-level provenance badge — "SDK" or "Sentry" */}
             <span
               className={`mt-0.5 shrink-0 inline-flex items-center rounded-sm px-1 py-px text-3xs font-medium ${CHIP_TONE.neutral}`}
@@ -464,9 +467,9 @@ function BackendSpanCorrelation({
             key={span.id}
             className="flex items-center gap-1.5 rounded-sm border border-edge-subtle/40 bg-editorial-paper-wash px-2 py-1"
           >
-            <span className={`shrink-0 rounded-sm px-1 py-px font-mono text-3xs font-semibold ${CHIP_TONE.accent}`}>
+            <Badge tone="accent" className="shrink-0 font-mono">
               backend
-            </span>
+            </Badge>
             <code
               className="min-w-0 flex-1 truncate font-mono text-2xs text-fg-secondary"
               title={span.span_json.name ?? span.span_json.httpUrl}
@@ -540,11 +543,9 @@ export function NetworkLogs({
               <code className="min-w-0 truncate font-mono text-2xs text-fg-secondary" title={req.url}>
                 {req.url}
               </code>
-              <span
-                className={`inline-flex shrink-0 items-center rounded-sm px-1.5 py-0.5 text-3xs font-semibold tabular-nums ${statusBadge(req.status)}`}
-              >
+              <Badge tone={statusTone(req.status)} className="shrink-0 tabular-nums">
                 {req.status}
-              </span>
+              </Badge>
               <span
                 className={`shrink-0 font-mono text-3xs tabular-nums ${slow ? 'font-semibold text-warn' : 'text-fg-faint'}`}
               >
@@ -564,12 +565,9 @@ export function NetworkLogs({
                 {captureMethod ?? 'SDK'}
               </span>
               {hasTrace && (
-                <span
-                  className={`shrink-0 rounded-sm px-1 py-px font-mono text-3xs font-semibold ${CHIP_TONE.accent}`}
-                  title={`W3C trace: ${traceId}`}
-                >
+                <Badge tone="accent" className="shrink-0 font-mono" title={`W3C trace: ${traceId}`}>
                   {isExpanded ? '▲ trace' : '▼ trace'}
-                </span>
+                </Badge>
               )}
             </div>
             {isExpanded && hasTrace && projectId && traceId && (

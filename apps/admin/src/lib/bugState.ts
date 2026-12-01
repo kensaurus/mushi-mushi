@@ -35,6 +35,8 @@ export interface BugState {
   line: string
   action: BugAction
   fix_offered: boolean
+  /** The coding agent's own answer (needs_human, already_fixed, …): the queue row offers the decision inline. */
+  agent_verdict?: string
 }
 
 /** Chip colour per state. Colour is never the only signal: the chip carries the label. */

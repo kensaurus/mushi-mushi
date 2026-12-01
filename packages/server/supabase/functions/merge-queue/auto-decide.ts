@@ -41,7 +41,8 @@ export interface AutoDecideDeps {
   token: (db: SupabaseClient, attempt: AttemptRow) => Promise<string | null>
   pull: (token: string, ref: GithubRepoRef, n: number) => Promise<PullRequestDetails | null>
   checks: (token: string, ref: GithubRepoRef, sha: string) => Promise<ChecksView>
-  closePr: (token: string, ref: GithubRepoRef, n: number, comment: string) => Promise<void>
+  /** false when GitHub refused to close it: the PR is then never recorded closed. */
+  closePr: (token: string, ref: GithubRepoRef, n: number, comment: string) => Promise<boolean | void>
   /** The head commit of a branch; absent → red CI is never checked against the base. */
   baseSha?: (token: string, ref: GithubRepoRef, branch: string) => Promise<string | null>
   requeueReview: typeof requeueReviewForNewHead
@@ -287,7 +288,10 @@ export async function runAutoDecide(
         await fixEvent(db, a, 'merge_queue', 'Queued to merge on its own', decision.reason, 'queue')
       } else if (decision.do === 'close_superseded' || decision.do === 'close_redo' || decision.do === 'close_park') {
         const rv = latestReview.get(a.id)
-        await deps.closePr(token, ref, a.pr_number, closeComment(decision, (rv?.comment_url as string | null) ?? null))
+        const closed = await deps.closePr(token, ref, a.pr_number, closeComment(decision, (rv?.comment_url as string | null) ?? null))
+        // GitHub refused (a token without pull request write, a rate limit): the PR is still open, so
+        // it must not read closed here, or the report says "no fix" while its PR waits on GitHub.
+        if (closed === false) throw new Error('GitHub did not close the pull request')
         await db.from('fix_attempts').update({ pr_state: 'closed', auto_decide_checked_at: now.toISOString() }).eq('id', a.id)
         await fixEvent(
           db,

@@ -167,11 +167,11 @@ export function ProjectNextStepsPanel({ projects }: { projects: Project[] }) {
                   {stuck == null ? (
                     <NoData label="Stuck count not known yet" />
                   ) : backlog && stuck > 0 ? (
-                    // The bar is the inbox link: one per row instead of an "Open inbox →" column.
+                    // The bar opens "What's stuck" for this app: one link per row instead of a column.
                     <Link
                       to={backlog.to}
                       className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                      aria-label={`Open the inbox: ${stuck} stuck in ${project.name}`}
+                      aria-label={`Open what's stuck: ${stuck} stuck in ${project.name}`}
                       data-testid={`project-needs-inbox-${project.id}`}
                     >
                       <BarCell value={stuck} max={maxStuck} tone="warn" text={stuck} />

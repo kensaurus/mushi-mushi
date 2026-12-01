@@ -111,7 +111,7 @@ export function FunnelBuilder({
             {steps.map((name, i) => (
               <li key={name} className="flex items-center gap-1">
                 {i > 0 && <span className="text-fg-faint text-xs" aria-hidden="true">→</span>}
-                <span className={`${CHIP_BASE} ${CHIP_TONE.brand}`}>
+                <span className={`${CHIP_BASE} ${CHIP_TONE.neutral}`}>
                   <span className="tabular-nums text-fg-faint">{i + 1}</span>
                   <span>{name}</span>
                   <button

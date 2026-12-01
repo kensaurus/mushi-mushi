@@ -22,7 +22,7 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { pluralize, pluralizeWithCount } from '../lib/format'
-import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill } from '../components/ui'
+import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
@@ -79,7 +79,6 @@ import {
   isReadyToMerge,
   pipelineApprovedGreen,
 } from '../lib/countDefinitions'
-import { CHIP_TONE } from '../lib/chipTone'
 interface InventoryActionNode {
   actionNodeId?: string
   id?: string
@@ -952,11 +951,11 @@ export function FixesPage() {
         <FreshnessPill at={lastFetchedAt ?? statsFetchedAt} isValidating={isValidating || statsValidating} channel={channelState} />
         {/* "0 attempts" beside "No fixes in the last 30 days" was noise (round-2 review). */}
         {fixes.length > 0 && (
-          <span className={`inline-flex items-center whitespace-nowrap rounded-sm ${CHIP_TONE.neutral} px-2 py-px text-2xs tabular-nums`}>
+          <Badge tone="neutral" className="whitespace-nowrap tabular-nums">
             {fixesTotal != null && fixesTotal > fixes.length
               ? `${fixes.length} of ${pluralizeWithCount(fixesTotal, 'attempt')}`
               : pluralizeWithCount(fixes.length, 'attempt')}
-          </span>
+          </Badge>
         )}
       </PageHeaderBar>
 

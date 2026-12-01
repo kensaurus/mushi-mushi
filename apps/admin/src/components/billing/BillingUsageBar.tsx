@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Sparkline } from '../ui'
 import { SignalChip } from '../report-detail/ReportSurface'
 import { formatLlmCost } from '../../lib/format'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { CHIP_TONE, chipToneKeyOf } from '../../lib/chipTone'
 import { appUsageFacts } from '../../lib/billingView'
 import { formatSpendUsd } from '../../lib/costView'
 import { sdkHealthHref } from '../../lib/sdkHealth'
@@ -346,7 +346,7 @@ export function BillingUsageBar({
             </SignalChip>
           </div>
         </div>
-        <Badge className={USAGE_CHIP_TONE[headline.tone]} title={headline.narrative ?? undefined}>
+        <Badge tone={chipToneKeyOf(USAGE_CHIP_TONE[headline.tone])} title={headline.narrative ?? undefined}>
           {/* Tone glyph — small visual anchor so the chip reads at a squint
               even when colour is missing (high-contrast mode, colour-blind). */}
           <span aria-hidden="true" className="mr-1 leading-none">

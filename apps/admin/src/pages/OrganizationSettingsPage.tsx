@@ -47,7 +47,6 @@ import {
   type MembersStats,
   type MembersTabId,
 } from '../components/members/types'
-import { CHIP_TONE } from '../lib/chipTone'
 
 // Undo window for soft-delete operations on this page. Long enough for the
 // "wait, that wasn't who I meant" reaction (Nielsen reports ~5-10 s for
@@ -684,7 +683,7 @@ export function OrganizationSettingsPage() {
       >
         {/* The plan name is not a status: neutral unless teams are locked. Labelled, so a bare
             "Studio" chip doesn't sit unexplained beside the help button (2026-11-19). */}
-        <Badge className={teamsEnabled ? CHIP_TONE.neutral : CHIP_TONE.warn}>
+        <Badge tone={teamsEnabled ? 'neutral' : 'warn'}>
           Plan: {stats.planDisplayName ?? data?.organization?.plan_id ?? 'hobby'}
         </Badge>
       </PageHeaderBar>
@@ -1208,7 +1207,7 @@ export function OrganizationSettingsPage() {
                       <span className="min-w-0 truncate whitespace-nowrap font-medium text-fg" title={member.email ?? undefined}>
                         {member.email ?? 'Unknown email'}
                       </span>
-                      {isSelf && <Badge className={`shrink-0 whitespace-nowrap ${CHIP_TONE.neutral} text-2xs`}>you</Badge>}
+                      {isSelf && <Badge tone="neutral" className="shrink-0 whitespace-nowrap">you</Badge>}
                       {joinedMeta && (
                         <Tooltip content={joinedMeta.tooltip}>
                           <Badge className={`${joinedMeta.tone} shrink-0 whitespace-nowrap text-2xs`}>{joinedMeta.label}</Badge>

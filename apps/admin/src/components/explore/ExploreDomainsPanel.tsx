@@ -86,7 +86,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
             </Badge>
           )}
           {source === 'llm' && (
-            <Badge className="bg-ok-muted/50 text-ok-foreground border border-ok/25">LLM extracted</Badge>
+            <Badge tone="ok">LLM extracted</Badge>
           )}
           <Btn size="sm" variant="ghost" onClick={() => void load(true)} loading={loading}>
             Refresh

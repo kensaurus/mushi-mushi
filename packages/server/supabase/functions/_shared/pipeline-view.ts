@@ -25,6 +25,8 @@ import { ciHeadState, ciHeadStateWithChecks, followupTrigger, FOLLOWUP_REASONS, 
 import { LOCAL_FIX_AGENT, localHandoff } from './local-followup.ts'
 import { parseCheckNameList } from './merge-queue.ts'
 import { ROOT_CAUSE_OF_GROUP } from './health-checks.ts'
+import { hookCheckNames, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
+import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
@@ -58,6 +60,18 @@ export type PipelineAction =
   | 'mark_fixed'
   /** Put a report a local worker could not run (the machine failed, ADR 0048) back in its lane. Item ids are work_claims ids. */
   | 'requeue'
+  /**
+   * Set a stale report aside (status dismissed, close reason expired_no_progress,
+   * its old status kept in custom_metadata.expired): no reporter is told, and
+   * Undo puts it back. Item ids are report ids (stuck-causes.ts).
+   */
+  | 'expire'
+  /** Undo an expiry: the report gets its old status back. Item ids are report ids. */
+  | 'unexpire'
+  /** Close a stale revert PR Mushi opened (the fix stays on main; the branch is kept). Item ids are fix_regressions ids. */
+  | 'close_revert'
+  /** Undo of close_revert: reopen the revert PR. Item ids are fix_regressions ids. */
+  | 'reopen_revert'
 
 export type GroupTone = 'stuck' | 'moving' | 'done'
 
@@ -135,6 +149,31 @@ export interface ReportRow {
   description: string | null
   created_at: string
   processing_error: string | null
+}
+
+/** One open revert PR Mushi opened after a regression (revert-prs.ts), with the fix it would undo. */
+export interface OpenRevertRow {
+  /** The oldest fix_regressions row behind the PR (the action's item id). */
+  id: string
+  project_id: string
+  fix_attempt_id: string
+  revert_pr_url: string
+  /** When the oldest regression behind it was recorded (the revert PR opened then). */
+  created_at: string
+  /** The fix it reverts: its report and title. */
+  report_id: string | null
+  fix_title: string | null
+  fix_pr_number: number | null
+}
+
+/** A report an expiry set aside (stuck-causes.ts): dismissed, closed_reason expired_no_progress. */
+export interface ExpiredReportRow {
+  id: string
+  project_id: string
+  title: string | null
+  summary: string | null
+  /** custom_metadata.expired */
+  expired: { at: string; from_status: string; cause: string; by: string } | null
 }
 
 export interface AttemptRow {
@@ -237,6 +276,17 @@ export interface PipelineInput {
    * 2026-12-01).
    */
   titleReports?: ReportRow[]
+  /**
+   * Per open report waiting for a fix: its newest attempt (any age) and its
+   * PR count (stuck-causes.ts). Absent: every such report reads "no fix
+   * started", as before. The route reads it because `attempts` holds only the
+   * open, recent and verdict rows, not the closed PRs that parked 180 reports.
+   */
+  history?: Map<string, ReportHistory>
+  /** Reports set aside by an expiry in the last 30 days, for the "set aside" group and its Undo. */
+  expired?: ExpiredReportRow[]
+  /** Revert PRs Mushi opened that are still open on GitHub (as far as ci-sync last read). */
+  reverts?: OpenRevertRow[]
   attempts: AttemptRow[]
   reviews: ReviewRow[]
   queue: QueueRow[]
@@ -436,6 +486,46 @@ const AGENT_FAILED_GROUPS: Record<AgentFailureKind, { id: string; text: string }
   fixed: { id: 'agent_said_fixed', text: 'the agent says the bug is already fixed in the code' },
   nothing: { id: 'agent_failed_nothing', text: 'the agent found nothing to change in the code' },
   error: { id: 'agent_failed', text: 'the agent failed, no PR opened' },
+}
+
+/**
+ * Waiting reports by why (stuck-causes.ts). They all read "diagnosed over 3
+ * days ago, no fix started" before 2026-12-01, with no button, while most had
+ * fixes behind them. `expire` sets one aside with Undo; a run that stopped for
+ * a reason outside the code is meant to run again (the console's "Send to my
+ * worker", lib/stuckCauses.ts).
+ */
+const WAITING_GROUP_IDS = {
+  parked: 'parked_after_tries',
+  pr_closed: 'pr_closed_no_retry',
+  repo_check: 'stopped_repo_check',
+  agent_usage: 'stopped_agent_usage',
+  run_stopped: 'stopped_on_machine',
+  run_failed: 'run_failed_no_retry',
+} as const
+
+function waitingGroup(cause: WaitingCause, h: ReportHistory): { id: string; stage: PipelineStageId; text: string; actions: PipelineAction[] } | null {
+  switch (cause) {
+    case 'parked':
+      return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
+    case 'pr_closed':
+      return { id: WAITING_GROUP_IDS.pr_closed, stage: 'triaged', text: 'their fix PR was closed and no new fix started', actions: ['expire', 'dismiss'] }
+    case 'repo_check':
+      return { id: WAITING_GROUP_IDS.repo_check, stage: 'triaged', text: "a check in your repo stopped the fix's commit; nothing ran it again", actions: ['expire', 'dismiss'] }
+    case 'agent_usage':
+      return { id: WAITING_GROUP_IDS.agent_usage, stage: 'triaged', text: "the coding agent's account ran out of usage; nothing ran it again", actions: ['expire', 'dismiss'] }
+    case 'run_stopped':
+      return { id: WAITING_GROUP_IDS.run_stopped, stage: 'triaged', text: 'the fix run stopped on the machine; nothing ran it again', actions: ['expire', 'dismiss'] }
+    case 'run_failed':
+      return { id: WAITING_GROUP_IDS.run_failed, stage: 'triaged', text: 'an earlier fix run failed; nothing ran it again', actions: ['expire', 'dismiss'] }
+    case 'verdict': {
+      // An answer older than the route's verdict window: the same group as a recent one.
+      const kind = agentFailureKind(h.newest.failure_category)
+      return { id: AGENT_FAILED_GROUPS[kind].id, stage: 'pr', text: AGENT_FAILED_GROUPS[kind].text, actions: kind === 'fixed' ? ['mark_fixed', 'dismiss'] : ['dismiss'] }
+    }
+    default:
+      return null
+  }
 }
 
 const NO_PR = 'This fix has no pull request.'
@@ -652,6 +742,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   const verdictStillOpen = (a: AttemptRow): boolean =>
     agentFailureKind(a.failure_category) !== 'error' && !!a.report_id && reportsById.has(a.report_id)
 
+  // Reports already counted under an "agent couldn't fix" group. Their report
+  // also waited for a fix, so it counted a second time as "no fix started"
+  // (glot.it, 1 Dec 2026: 15 reports twice).
+  const inAgentGroup = new Set<string>()
+
   for (const a of input.attempts) {
     // Merged (last 7 days): Merged, or Deployed when a deploy was seen after it.
     if (a.merged_at || a.pr_state === 'merged') {
@@ -677,6 +772,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       } else if (a.status === 'failed' && (age(now, a.created_at) <= RECENT_MS || verdictStillOpen(a)) && isAgentFailedReport(a)) {
         // The agent's own verdict is an answer a re-run repeats; an error is not (fix-report-truth.ts).
         const kind = agentFailureKind(a.failure_category)
+        if (a.report_id) inAgentGroup.add(a.report_id)
         groups.add(AGENT_FAILED_GROUPS[kind].id, { stage: 'pr', tone: 'stuck', noun: REPORT, text: AGENT_FAILED_GROUPS[kind].text, actions: kind === 'fixed' ? ['mark_fixed', 'dismiss'] : ['dismiss'] }, itemOf(a, a.completed_at ?? a.created_at, { lastError: clip(a.error) }))
       }
       continue
@@ -870,16 +966,82 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         text: failed ? 'the diagnosis failed' : stuck ? 'not diagnosed after an hour' : 'being diagnosed',
         actions: [],
       }, item)
-    } else if (WAITING_FOR_FIX_STATUSES.has(r.status ?? '') && !liveReports.has(r.id)) {
+    } else if (WAITING_FOR_FIX_STATUSES.has(r.status ?? '') && !liveReports.has(r.id) && !inAgentGroup.has(r.id)) {
+      const history = input.history?.get(r.id)
+      const cause: WaitingCause = input.history ? waitingCause(history) : 'never_tried'
+      if (cause === 'none') continue
+      const spec = history ? waitingGroup(cause, history) : null
+      if (spec && history) {
+        const a = history.newest
+        const at = a.completed_at ?? a.created_at
+        groups.add(spec.id, { stage: spec.stage, tone: 'stuck', noun: REPORT, text: spec.text, actions: spec.actions }, {
+          ...item,
+          since: at,
+          lastError: clip(a.error),
+          // The closed PR, for reading why it was closed.
+          prUrl: a.pr_url,
+          prNumber: a.pr_url ? Number(/\/pull\/(\d+)/.exec(a.pr_url)?.[1]) || null : null,
+          repo: repoOfPrUrl(a.pr_url),
+          failingChecks: cause === 'repo_check' ? hookCheckNames(a.error) : [],
+        })
+        continue
+      }
       const stuck = age(now, r.created_at) > FIX_START_STUCK_MS
       groups.add(stuck ? 'no_fix_old' : 'no_fix', {
         stage: 'triaged',
         tone: stuck ? 'stuck' : 'moving',
         noun: REPORT,
         text: stuck ? 'diagnosed over 3 days ago, no fix started' : 'diagnosed, waiting for a fix',
-        actions: [],
+        actions: stuck ? ['expire', 'dismiss'] : [],
       }, item)
     }
+  }
+
+  // Revert PRs Mushi opened after a regression that nobody merged or closed (7 on glot.it open
+  // since 7-8 Nov, 2026-12-01). Closing a weeks-old one keeps the fix on main.
+  for (const rv of input.reverts ?? []) {
+    const n = Number(/\/pull\/(\d+)/.exec(rv.revert_pr_url)?.[1]) || null
+    const fix = clip(rv.fix_title, 120) ?? (rv.fix_pr_number ? `fix #${rv.fix_pr_number}` : 'a Mushi fix')
+    groups.add('revert_open', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi opened a revert and nobody acted', actions: ['close_revert'] }, {
+      id: rv.id,
+      projectId: rv.project_id,
+      reportId: rv.report_id,
+      title: `Revert: ${fix}`,
+      repo: repoOfPrUrl(rv.revert_pr_url),
+      prNumber: n,
+      prUrl: rv.revert_pr_url,
+      queueId: null,
+      since: rv.created_at,
+      lastError: null,
+      lastEventAt: null,
+      lastEventLabel: null,
+      failingChecks: [],
+      review: null,
+      queueDetail: null,
+      blocked: {},
+    })
+  }
+
+  // Set aside by an expiry (last 30 days): done, with Undo, so an automatic expiry is never silent here.
+  for (const e of input.expired ?? []) {
+    groups.add('expired', { stage: 'triaged', tone: 'done', noun: REPORT, text: 'set aside after 30 days with no progress (Undo puts them back)', actions: ['unexpire'] }, {
+      id: e.id,
+      projectId: e.project_id,
+      reportId: e.id,
+      title: clip(e.title ?? e.summary, 140) ?? 'Untitled report',
+      repo: null,
+      prNumber: null,
+      prUrl: null,
+      queueId: null,
+      since: e.expired?.at ?? now.toISOString(),
+      lastError: e.expired ? (e.expired.by === 'auto' ? 'Set aside on its own.' : 'Set aside from the console.') : null,
+      lastEventAt: null,
+      lastEventLabel: null,
+      failingChecks: [],
+      review: null,
+      queueDetail: null,
+      blocked: {},
+    })
   }
 
   const all = groups.build(now)
@@ -918,7 +1080,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     return {
       id: s.id,
       label: s.label,
-      count: mine.reduce((n, g) => n + g.count, 0),
+      // Reports an expiry set aside are listed (with Undo), not counted as in the stage.
+      count: mine.reduce((n, g) => n + (g.id === 'expired' ? 0 : g.count), 0),
       stuck: stuckGroups.reduce((n, g) => n + g.count, 0),
       oldestAt: oldest,
       groups: mine,

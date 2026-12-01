@@ -2,15 +2,15 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-01 · **885** routes.
+> Generated: 2026-12-01 · **886** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 251 |
+| `adminOrApiKey` | 249 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 437 |
+| `jwtAuth` | 440 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
 | `unknown` | 65 |
@@ -130,6 +130,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/compliance/retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | PUT | `/v1/admin/compliance/retention/:projectId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/compliance/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
+| GET | `/v1/admin/connections` | `jwtAuth` | `packages/server/supabase/functions/api/routes/connections.ts` |
 | POST | `/v1/admin/console-knowledge/rebuild` | `jwtAuth` | `packages/server/supabase/functions/api/routes/console-knowledge.ts` |
 | GET | `/v1/admin/console-knowledge/status` | `jwtAuth` | `packages/server/supabase/functions/api/routes/console-knowledge.ts` |
 | GET | `/v1/admin/content-quality` | `jwtAuth` | `packages/server/supabase/functions/api/routes/content-quality.ts` |
@@ -464,8 +465,6 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/security-workflow` | `unknown` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/sentry/import` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-import.ts` |
-| GET | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
-| PUT | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | POST | `/v1/admin/projects/:id/setup-funnel/diagnosis-viewed` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |
 | PUT | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |
@@ -500,6 +499,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/fresh-eyes/:runId/findings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fresh-eyes.ts` |
 | POST | `/v1/admin/projects/:pid/fresh-eyes/:runId/uploads` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fresh-eyes.ts` |
 | POST | `/v1/admin/projects/:pid/gate-findings/:id/dismiss` | `jwtAuth` | `packages/server/supabase/functions/api/routes/gate-finding-dismiss.ts` |
+| GET | `/v1/admin/projects/:pid/github/share-candidates` | `jwtAuth` | `packages/server/supabase/functions/api/routes/github-share.ts` |
+| POST | `/v1/admin/projects/:pid/github/share-from` | `jwtAuth` | `packages/server/supabase/functions/api/routes/github-share.ts` |
 | GET | `/v1/admin/projects/:pid/integrations` | `public` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | POST | `/v1/admin/projects/:pid/integrations/discord/test` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | POST | `/v1/admin/projects/:pid/integrations/probe/:kind` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
@@ -539,6 +540,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:pid/ux-captures/automation` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
+| POST | `/v1/admin/projects/:pid/ux-captures/automation/setup` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
 | GET | `/v1/admin/projects/:pid/ux-runs` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-runs.ts` |
 | GET | `/v1/admin/projects/:pid/ux-runs/:runId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-runs.ts` |
 | PUT | `/v1/admin/projects/:pid/ux-runs/:runId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-runs.ts` |
@@ -672,7 +674,6 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/rewards/webhooks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | DELETE | `/v1/admin/rewards/webhooks/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | POST | `/v1/admin/rewards/webhooks/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| POST | `/v1/admin/sentry/verdict-backfill` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | GET | `/v1/admin/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PATCH | `/v1/admin/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PUT | `/v1/admin/settings/benchmarking` | `jwtAuth` | `packages/server/supabase/functions/api/routes/intelligence-synthetic.ts` |

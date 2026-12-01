@@ -28,7 +28,6 @@ import {
 import { createPortal } from 'react-dom'
 import { Badge } from '../ui'
 import type { ReportBreadcrumbLite } from './types'
-import { CHIP_TONE } from '../../lib/chipTone'
 
 interface Props {
   breadcrumbs?: ReportBreadcrumbLite[] | null
@@ -188,21 +187,21 @@ export function BreadcrumbPeek({
               </p>
             </div>
             {breadcrumbs && breadcrumbs.length > PEEK_LIMIT && (
-              <span className={`shrink-0 rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-2xs`}>
+              <Badge tone="neutral" className="shrink-0">
                 +{breadcrumbs.length - PEEK_LIMIT} earlier
-              </span>
+              </Badge>
             )}
           </div>
 
           {(sentryRelease || sentryEnvironment) && (
             <div className="mb-2 flex items-center gap-1">
               {sentryEnvironment && (
-                <Badge className="bg-surface-overlay text-fg-secondary border border-edge-subtle text-2xs">
+                <Badge>
                   env · {sentryEnvironment}
                 </Badge>
               )}
               {sentryRelease && (
-                <Badge className="bg-surface-overlay text-fg-secondary border border-edge-subtle text-2xs font-mono">
+                <Badge className="font-mono">
                   {truncate(sentryRelease, 32)}
                 </Badge>
               )}
@@ -217,8 +216,7 @@ export function BreadcrumbPeek({
               <div className="flex flex-wrap gap-1">
                 {tagEntries.slice(0, TAG_LIMIT).map(([k, v]) => (
                   <Badge
-                    key={k}
-                    className="bg-surface-overlay text-fg-secondary border border-edge-subtle font-mono text-2xs"
+                    key={k} className="font-mono"
                     title={`${k} = ${String(v)}`}
                   >
                     <span className="text-fg-muted">{k}</span>

@@ -89,7 +89,7 @@ const BOUNTY_ACTIONS = [
 function statusBadge(visibility: PublishedApp['visibility']) {
   if (visibility === 'public')  return <Badge tone="ok">Live</Badge>
   if (visibility === 'paused')  return <Badge tone="warn">Paused</Badge>
-  return <Badge className="bg-surface-overlay text-fg-muted whitespace-nowrap">Not published</Badge>
+  return <Badge className="whitespace-nowrap">Not published</Badge>
 }
 
 // ─── Main component ──────────────────────────────────────────
@@ -666,7 +666,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                         {state.tone === 'on' ? (
                           <Badge tone="ok">{state.label}</Badge>
                         ) : (
-                          <Badge className="bg-surface-overlay text-fg-muted">{state.label}</Badge>
+                          <Badge>{state.label}</Badge>
                         )}
                       </button>
                     </div>
