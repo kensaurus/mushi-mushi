@@ -111,7 +111,7 @@ function HealthTile({ signal: server }: { signal: HealthSignal }) {
           for screen readers on the mark. */}
       <Link
         to={s.href}
-        className={`inline-flex min-w-0 items-center gap-1.5 text-base font-semibold leading-tight hover:underline ${TONE_INK[tone]}`}
+        className={`inline-flex min-w-0 items-center gap-1.5 text-base font-semibold leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
         title={s.detail ?? undefined}
         data-tone={tone}
       >

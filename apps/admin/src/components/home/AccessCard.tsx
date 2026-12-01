@@ -42,7 +42,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
             <Row term="Repo">
               {a.repo ? (
                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <a href={a.repo.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link hover:underline">
+                  <a href={a.repo.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link hover:underline max-sm:leading-10">
                     {a.repo.url.replace(/^https?:\/\/(www\.)?github\.com\//, '')} ↗
                   </a>
                   {a.repo.branch && <Badge tone="neutral">{a.repo.branch}</Badge>}
@@ -72,7 +72,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
                 {sdkLinkElsewhere ? (
                   <Badge tone={SDK_TONE[a.sdk.status].tone}>{SDK_TONE[a.sdk.status].text}</Badge>
                 ) : (
-                  <Link to="/connect">
+                  <Link to="/connect" className="max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                     <Badge tone={SDK_TONE[a.sdk.status].tone}>{SDK_TONE[a.sdk.status].text}</Badge>
                   </Link>
                 )}
