@@ -144,7 +144,7 @@ export function captureLockPath(home = homedir()): string {
 }
 
 /** Another tool's lock file (e.g. the device-pool's): busy while it is there and not past its expiresAt. */
-export function foreignBusy(file: string | null, now = Date.now()): boolean {
+function foreignBusy(file: string | null, now = Date.now()): boolean {
   if (!file || !existsSync(file)) return false
   try {
     const j = JSON.parse(readFileSync(file, 'utf8')) as { expiresAt?: string }

@@ -124,7 +124,7 @@ interface ServerLane {
 }
 
 /** A lane's or a claim's agent from the server: one of LOCAL_AGENTS, else null (the machine's default). */
-export function parseLaneAgent(raw: unknown): LocalAgent | null {
+function parseLaneAgent(raw: unknown): LocalAgent | null {
   return typeof raw === 'string' && (LOCAL_AGENTS as readonly string[]).includes(raw) ? (raw as LocalAgent) : null
 }
 

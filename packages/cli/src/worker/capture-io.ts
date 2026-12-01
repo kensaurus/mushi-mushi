@@ -69,7 +69,7 @@ export function apkFromZip(zip: Buffer): { ok: true; name: string; apk: Buffer }
 
 // ── WebSocket frames (RFC 6455) ─────────────────────────────────────────────
 
-/** Pure: one client frame (always masked, as a client must). */
+/** @internal Pure: one client frame (always masked, as a client must). */
 export function encodeWsFrame(payload: Buffer, opcode = 0x1, mask: Buffer = randomBytes(4)): Buffer {
   const len = payload.length
   const head = len < 126 ? Buffer.alloc(2) : len < 65_536 ? Buffer.alloc(4) : Buffer.alloc(10)
@@ -87,7 +87,7 @@ export function encodeWsFrame(payload: Buffer, opcode = 0x1, mask: Buffer = rand
   return Buffer.concat([head, mask, body])
 }
 
-/** Pure: the whole frames in `buf` and what is left over. */
+/** @internal Pure: the whole frames in `buf` and what is left over. */
 export function decodeWsFrames(buf: Buffer): { frames: Array<{ fin: boolean; opcode: number; payload: Buffer }>; rest: Buffer } {
   const frames: Array<{ fin: boolean; opcode: number; payload: Buffer }> = []
   let at = 0

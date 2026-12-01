@@ -23,7 +23,7 @@ import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
 
 const LABEL: Record<LaneAgent, string> = { claude: 'Claude Code', cursor: 'Cursor' }
 /** Claude Code takes these aliases (worker/work-agents.ts isClaudeModel); a full claude-… id goes in "Other". */
-export const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku', 'fable'] as const
+const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku', 'fable'] as const
 const OTHER = '__other__'
 export const CURSOR_CLI_URL = 'https://cursor.com/cli'
 const CLAUDE_CODE_URL = 'https://code.claude.com/docs/en/setup'
@@ -45,7 +45,7 @@ export interface AgentStep {
 }
 
 /** Pure: the machine's default agent, from its heartbeat. */
-export function machineAgent(host: Pick<WorkerHost, 'status'> | undefined): LaneAgent {
+function machineAgent(host: Pick<WorkerHost, 'status'> | undefined): LaneAgent {
   return workerAgentLabel(host?.status) === 'Claude Code' ? 'claude' : 'cursor'
 }
 

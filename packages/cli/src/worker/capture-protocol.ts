@@ -87,7 +87,7 @@ export interface CaptureSetup {
 }
 
 /** The Android SDK this machine most likely has, from the environment and the platform's default place. */
-export function sdkRoots(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: string): string[] {
+function sdkRoots(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: string): string[] {
   const roots = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT].filter((x): x is string => !!x && x.trim().length > 0)
   if (platform === 'win32') {
     const local = env.LOCALAPPDATA || join(home, 'AppData', 'Local')
