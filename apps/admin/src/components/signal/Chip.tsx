@@ -19,6 +19,7 @@ const TONE: Record<ChipTone, string> = {
 
 export function Chip({ children, title, tone = 'neutral', className = '' }: { children: ReactNode; title?: string; tone?: ChipTone; className?: string }) {
   return (
+    // mushi-mushi-allowlist: the label primitive itself; TONE is an outlined edge + ink, never a tint
     <span title={title} className={`inline-flex max-w-full items-center truncate rounded-xs border bg-surface-raised px-1.5 text-3xs leading-4 font-medium ${TONE[tone]} ${className}`}>
       {children}
     </span>

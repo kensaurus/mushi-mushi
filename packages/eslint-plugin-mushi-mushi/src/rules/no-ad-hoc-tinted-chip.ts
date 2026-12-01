@@ -19,6 +19,10 @@
  *     `STATUS_CHIP[s]`, `LEVEL_BADGE[l]`: an UPPER_CASE `*_TONE`, `*_BADGE`,
  *     `*_CHIP`, `*_PILL`, `*_CLS` or `*_STYLE` map) on a rounded, padded
  *     element; or
+ *   - interpolates a tone variable (`${tone}`, `${chipCls}`, `${meta.pill}`,
+ *     `${toneMap[s]}`: a name with tone / chip / pill / badge / cls) on a
+ *     rounded, padded element at label size (`text-xs` and smaller). That is
+ *     how 28 labels reached the tint past the checks above (2026-12-01); or
  *   - is a literal tint (`bg-<tone>-muted`, `bg-<tone>-subtle`,
  *     `bg-st-*-soft`, `bg-<tone>/<under 70>`) with a text colour at label
  *     size (`text-2xs` / `text-3xs`).
@@ -39,6 +43,10 @@ const TONE_HELPER = /^(?:status|runStatus|severity|prState|confidence)ChipTone$/
 const TONE_MAPS = new Set(['CHIP_TONE', 'STATUS_SOFT'])
 /** A page-level map of class strings (`BUG_STATE_TONE`, `STATUS_CHIP`, `LEVEL_BADGE`). */
 const PAGE_TONE_MAP = /^[A-Z][A-Z0-9_]*_(?:TONE|BADGE|CHIP|PILL|CLS|STYLE)S?$/
+/** A variable that carries a tone's classes (`tone`, `chipCls`, `meta.pill`, `toneMap[s]`). */
+const TONE_VAR = /tone|chip|pill|badge|cls/i
+/** Label size, `text-xs` included (a variable-toned chip often uses it). */
+const LABEL_SIZE_ANY = /(?:^|\s)text-(?:xs|2xs|3xs)(?=\s|$)/
 /** Chip-shaped: rounded and side-padded. */
 const ROUNDED = /(?:^|\s)rounded(?:-[a-z0-9]+)?(?=\s|$)/
 const PADDED = /(?:^|\s)px-/
@@ -75,6 +83,24 @@ function looksUpPageToneMap(expr: Node): boolean {
     if (n.type === 'MemberExpression') {
       const m = n as unknown as { object: Node & { name?: string }; computed: boolean }
       if (m.computed && m.object.type === 'Identifier' && m.object.name && PAGE_TONE_MAP.test(m.object.name) && !TONE_MAPS.has(m.object.name)) hit = true
+    }
+    return hit
+  })
+  return hit
+}
+
+function interpolatesToneVariable(expr: Node): boolean {
+  let hit = false
+  const named = (n: Node & { name?: string }) => n.type === 'Identifier' && !!n.name && n.name !== 'className' && TONE_VAR.test(n.name)
+  walk(expr, (n) => {
+    if (n.type !== 'TemplateLiteral') return false
+    for (const e of (n as unknown as { expressions: Array<Node & { name?: string }> }).expressions) {
+      if (named(e)) hit = true
+      else if (e.type === 'MemberExpression') {
+        const m = e as unknown as { object: Node & { name?: string }; property: Node & { name?: string }; computed: boolean }
+        if (m.object.type === 'Identifier' && m.object.name && TONE_MAPS.has(m.object.name)) continue
+        if ((!m.computed && named(m.property)) || named(m.object)) hit = true
+      }
     }
     return hit
   })
@@ -148,8 +174,11 @@ const rule: Rule.RuleModule = {
             : (attr.value as Node)
         const classes = ` ${staticClasses(expr)} `
         if (WELL.test(classes)) return
+        const chipShaped = ROUNDED.test(classes) && PADDED.test(classes)
         const recipe =
-          paintsToneRecipe(expr) || (looksUpPageToneMap(expr) && ROUNDED.test(classes) && PADDED.test(classes))
+          paintsToneRecipe(expr) ||
+          (looksUpPageToneMap(expr) && chipShaped) ||
+          (interpolatesToneVariable(expr) && chipShaped && LABEL_SIZE_ANY.test(classes))
         const literal = LITERAL_TINT.test(classes) && TEXT_COLOUR.test(classes) && LABEL_SIZE.test(classes)
         if (!recipe && !literal) return
         if (allowlisted(node)) return

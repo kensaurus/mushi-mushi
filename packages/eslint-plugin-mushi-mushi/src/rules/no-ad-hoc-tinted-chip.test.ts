@@ -37,6 +37,10 @@ describe('no-ad-hoc-tinted-chip', () => {
       { filename: file, code: '<code className={`rounded-sm px-1 font-mono text-2xs ${CHIP_TONE.neutral}`}>main</code>' },
       // A page map that sets only text colour, on an unpadded element.
       { filename: file, code: '<span className={`text-2xs ${LEVEL_CLASS[l]}`}>x</span>' },
+      // A tone variable on an unpadded line of text is a coloured word, not a chip.
+      { filename: file, code: '<span className={`text-2xs ${tone}`}>x</span>' },
+      // className passed through is the caller's business.
+      { filename: file, code: '<span className={`rounded-sm px-1 text-2xs ${className}`}>x</span>' },
       // A dot, not text.
       { filename: file, code: `<span className="size-2 rounded-full bg-ok" />` },
       // A tint on hover only.
@@ -83,6 +87,17 @@ describe('no-ad-hoc-tinted-chip', () => {
       {
         filename: file,
         code: '<span className={`inline-flex rounded-sm px-2 py-0.5 text-2xs ${BUG_STATE_TONE[state] ?? BUG_STATE_TONE.new}`}>{label}</span>',
+        errors: [{ messageId: 'adHocTintedChip' }],
+      },
+      {
+        // const tone = BUG_STATE_TONE[s]; …${tone}: the bug page's "Merged" chip reached the tint this way.
+        filename: file,
+        code: '<span className={`inline-flex rounded-sm px-2 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>',
+        errors: [{ messageId: 'adHocTintedChip' }],
+      },
+      {
+        filename: file,
+        code: '<span className={`rounded px-1.5 py-0.5 text-3xs ${meta.pill}`}>x</span>',
         errors: [{ messageId: 'adHocTintedChip' }],
       },
     ],

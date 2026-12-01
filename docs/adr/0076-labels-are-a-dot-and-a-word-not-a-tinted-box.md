@@ -1,8 +1,9 @@
 # 0076. Console labels are a dot and a word, not a tinted box
 
-Status: Accepted 2026-12-01. The owner asked for it ("all the mushi console has
-weird text floating in background color … the uiux and design system of mushi
-console is broken … please fix thoroughly"). Supersedes decision 1 of
+Status: Proposed 2026-12-01, in response to the owner's report ("all the mushi
+console has weird text floating in background color … the uiux and design
+system of mushi console is broken … please fix thoroughly"). The owner reviews
+it after deploy. Supersedes decision 1 of
 [0071](0071-chips-have-an-edge-and-actions-take-an-intent-colour.md) for labels;
 0071's tone scale, intent colours and severity glyphs stand.
 Date: 2026-12-01
@@ -55,22 +56,30 @@ chroma 0.06–0.08 behind 3:1 saturated outlines.
      `danger`) with its own ink when the count needs you. `CountBadge`.
    - A status line in the sidebar: a dot and words. ("Your own AI key" is no
      longer a highlight.)
-2. **`CHIP_TONE` is for surfaces only.** Use it for banners (`Callout`), icon
+2. **`Badge` reads a recipe passed through `className`.** Many pages still
+   look a tone up in their own map of class strings
+   (`className={STATUS_TONE[s]}`). `Badge` reads the tone from that recipe
+   (`toneFromClassName`), drops its fill, ink and edge
+   (`stripRecipeColours`), and draws the label shape in that tone. Those
+   callers changed with the primitive. New code passes `tone`.
+3. **`CHIP_TONE` is for surfaces only.** Use it for banners (`Callout`), icon
    wells, buttons and selected tiles. Its `neutral` tone is now the outlined
    tag (`bg-surface-raised` + `edge-subtle`), not a grey wash.
-3. **Muted tints are calmer.** Light-mode `*-muted` fills went from chroma
+4. **Muted tints are calmer.** Light-mode `*-muted` fills went from chroma
    0.05–0.08 to 0.025–0.045 at L 0.945–0.965. Dark-mode fills went from 0.05–0.08
    to 0.04–0.06. Ink on every fill still clears 6.4:1.
-4. **Contrast proof.** In dark, light and high contrast, every label word
+5. **Contrast proof.** In dark, light and high contrast, every label word
    clears 4.5:1 and every dot 3:1 on surface, raised and overlay. Count digits
    clear 4.5:1 on their fill, and ink on each tint clears 4.5:1. A new token,
    `sev-medium-dot`, exists because the light Medium yellow is 1.6:1 on white;
    the dot takes the olive step, at 3.45:1 or better.
-5. **Guard.** `mushi-mushi/no-ad-hoc-tinted-chip` (error in the admin) fails
+6. **Guard.** `mushi-mushi/no-ad-hoc-tinted-chip` (error in the admin) fails
    an inline text element (`span`, `code`, `kbd` and similar) when it paints:
    - a tone recipe (`CHIP_TONE.<tone>`, a `*ChipTone()` helper, `STATUS_SOFT`);
    - a page map of class strings (`BUG_STATE_TONE[…]`, `STATUS_CHIP[…]`) at
      chip shape;
+   - a tone variable (`${tone}`, `${chipCls}`, `${meta.pill}`) at chip shape
+     and label size;
    - a literal tint with a text colour at label size.
 
    Icon wells (fixed squares), block banners and allowlisted lines pass. The

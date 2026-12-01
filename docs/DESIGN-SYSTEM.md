@@ -200,7 +200,7 @@ Rules:
   `ScoreBadge`, `SeverityPill`, `StatusPill` or `CountBadge`. `CHIP_TONE` (tinted fill +
   `*-foreground` ink + `inset-ring`) is for surfaces only: banners (`Callout`), icon wells,
   buttons, selected tiles. ESLint `mushi-mushi/no-ad-hoc-tinted-chip` fails a hand-rolled
-  `<span>` that paints a tone; `pnpm check:tinted-text` fails a tinted fill with no edge.
+  `<span>` that paints a tone (a recipe, a page map or a `${tone}` variable); `pnpm check:tinted-text` fails a tinted fill with no edge.
 - **Actions take an intent, not a colour (2026-11-27).** Row and inline actions pass
   `intent` to `Btn` (or `btnClassName({ intent })`): `fix` red, `triage` amber with dark
   ink, `primary` brand, `neutral` ghost, `destructive` red confirm. The hues are the
