@@ -110,7 +110,8 @@ import { ReportReplayPlayer } from '../components/report-detail/ReportReplayPlay
 import { AgentTracePanel } from '../components/report-detail/AgentTracePanel'
 import { TraceWaterfall } from '../components/report-detail/TraceWaterfall'
 import { CodeFramePanel } from '../components/report-detail/CodeFramePanel'
-import { attemptEnded, deriveRecommendation, mergeHoldReason, type Recommendation } from '../components/report-detail/deriveRecommendation'
+import { attemptEnded, deriveRecommendation, mergeHoldReason } from '../components/report-detail/deriveRecommendation'
+import { MergeHoldNote, RecommendationDetails } from '../components/report-detail/RecommendationDetails'
 import type { ReportDetail } from '../components/report-detail/types'
 import { DispatchPreflightBanner } from '../components/reports/DispatchPreflightBanner'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
@@ -862,6 +863,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         reportId={report.id}
         dispatchState={dispatchState}
         hasFixHistory={(report.fix_attempts?.length ?? 0) > 0}
+        // The Details fold above already carries the raw error (U9: it showed three times).
+        attemptErrorShownAbove={Boolean(bugState && !recommendation.repeatsTriageBar && latestFix?.error && recommendation.description?.includes(latestFix.error))}
       />
 
       {/* Why Mushi believes the diagnosis, claim by claim, with the weak ones
@@ -1202,50 +1205,5 @@ function DeviceAndBuildPanel({
         />
       )}
     </div>
-  )
-}
-
-function MergeHoldNote({ reason }: { reason: string }) {
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2" data-testid="report-merge-held">
-      <Btn size="sm" variant="ghost" disabled title={reason}>
-        Merge PR
-      </Btn>
-      <span className="text-2xs text-fg-muted">{reason}</span>
-    </span>
-  )
-}
-
-/**
- * The recommendation's detail, closed under "Details", when the bug's status
- * bar owns the status and the main button. No title (that is a status) and no
- * dispatch buttons (the bar has the one); the raw text and the quiet links
- * stay. Keeps the #report-next-step anchor the bar's "See why" jumps to.
- */
-function RecommendationDetails({ recommendation, dispatchAction }: { recommendation: Recommendation; dispatchAction: () => void }) {
-  // A card that only repeats the triage row (or the bar's own no-code line) adds nothing here either.
-  if (recommendation.repeatsTriageBar) return null
-  const actions = (recommendation.actions ?? []).filter((a) => a.onClick !== dispatchAction)
-  if (!recommendation.description && actions.length === 0) return null
-  return (
-    <details id="report-next-step" className="group/next mb-3 scroll-mt-20 text-xs" data-testid="report-next-step-details">
-      <summary className="cursor-pointer list-none font-medium text-fg-secondary hover:text-fg">
-        <span className="inline-block transition-transform group-open/next:rotate-90" aria-hidden="true">▸</span> Details
-      </summary>
-      {recommendation.description ? (
-        <p className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-fg-secondary wrap-anywhere" data-testid="report-next-step-detail-text">
-          {recommendation.description}
-        </p>
-      ) : null}
-      {actions.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {actions.map((a) => (
-            <Btn key={a.label} size="sm" variant="ghost" to={a.to} href={a.href} onClick={a.onClick} disabled={a.disabled}>
-              {a.label}
-            </Btn>
-          ))}
-        </div>
-      ) : null}
-    </details>
   )
 }

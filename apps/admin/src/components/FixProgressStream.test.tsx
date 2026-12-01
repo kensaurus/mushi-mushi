@@ -34,13 +34,13 @@ afterEach(() => {
 })
 
 let n = 0
-async function renderWith(attempt: Record<string, unknown>, status = 'completed') {
+async function renderWith(attempt: Record<string, unknown>, status = 'completed', attemptErrorShownAbove = false) {
   // A new report id each time, so the card fetches the new attempt.
   n += 1
   api.fetch.mockResolvedValue({ ok: true, data: { fixes: [{ id: 'f1', agent: 'cursor_cloud', started_at: '2026-11-28T00:00:00Z', ...attempt }] } })
   const state = { status } as unknown as DispatchState
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(FixProgressStream, { reportId: `r${n}`, dispatchState: state })))
+    root.render(createElement(MemoryRouter, null, createElement(FixProgressStream, { reportId: `r${n}`, dispatchState: state, attemptErrorShownAbove })))
   })
 }
 
@@ -96,5 +96,10 @@ describe('FixProgressStream', () => {
     expect(fold.open).toBe(false)
     expect(fold.querySelector('summary')?.textContent).toContain('The last attempt stopped with an error')
     expect(fold.textContent).toContain('GitHub API 502')
+  })
+
+  it('leaves the raw error out when the page already shows it above', async () => {
+    await renderWith({ status: 'failed', error: 'GitHub API 502 while pushing the branch' }, 'completed', true)
+    expect(container.querySelector('[data-testid="fix-progress-attempt-error"]')).toBeNull()
   })
 })

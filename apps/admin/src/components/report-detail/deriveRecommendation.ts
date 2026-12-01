@@ -152,7 +152,7 @@ function mergeReadyRecommendation(
     cta: { label: 'View PR', href: prUrl },
     tone: 'success',
     meta: meta.length > 0 ? meta : undefined,
-    actions: [{ label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' }],
+    actions: [{ label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' }],
   }
 }
 
@@ -335,16 +335,16 @@ function recommendationFor(
     const meta = buildFixingMeta(report, dispatchState, nowMs)
     const description =
       dispatchState.status === 'queueing'
-        ? 'Sending dispatch request — should change to "Queued" in <1s.'
+        ? 'Sending the fix request. It shows as queued in a second.'
         : dispatchState.status === 'queued'
-          ? 'Waiting for the fix-worker. The PR usually opens 2-6 minutes after this state.'
-          : 'The agent is reading the repo and drafting a patch. You can close this page — work continues server-side.'
+          ? 'Waiting for a coding agent. The pull request usually opens 2 to 6 minutes after this.'
+          : 'The agent is reading the code and drafting a change. You can close this page; the work goes on.'
     return {
       title: 'Agent is working on a fix',
       description,
       tone: 'info',
       meta: meta.length > 0 ? meta : undefined,
-      actions: [{ label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' }],
+      actions: [{ label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' }],
     }
   }
 
@@ -371,10 +371,10 @@ function recommendationFor(
     return {
       title: 'A fix is in progress',
       description:
-        'The PDCA loop is running in the background. Watch the live stream below or open the Fixes pipeline for the full agent log.',
+        'A coding agent is working on it. Watch its progress below, or open Fixes for the full log.',
       tone: 'info',
       meta: meta.length > 0 ? meta : undefined,
-      actions: [{ label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' }],
+      actions: [{ label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' }],
     }
   }
 
@@ -437,13 +437,13 @@ function recommendationFor(
       return {
         title: 'Fix skipped \u2014 context assembly failed',
         description:
-          'The agent could not build a code context: the RAG embedding or retrieval call failed. If the attempt mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 BYOK. Otherwise this is usually transient; retry, and check the Fixes pipeline logs if it keeps failing.',
+          'The agent could not build a code context: the RAG embedding or retrieval call failed. If the attempt mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 BYOK. Otherwise this is usually transient; retry, and check the full log under Fixes if it keeps failing.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
           { label: 'Check AI keys \u2192', to: '/settings?tab=byok', tone: 'primary' },
-          { label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -466,7 +466,7 @@ function recommendationFor(
         actions: [
           { label: 'Configure codebase indexing \u2192', to: '/integrations/config#integrations-codebase', tone: 'primary' },
           ...(webSearchOff ? [{ label: 'Turn on web search \u2192', to: KNOWN_ISSUES_SEARCH_HREF, tone: 'ghost' as const }] : []),
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -482,7 +482,7 @@ function recommendationFor(
         meta: lastAttemptMeta,
         actions: [
           { label: 'See what to do →', to: '/credits#agent-credits', tone: 'primary' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -533,7 +533,7 @@ function recommendationFor(
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'primary' },
+          { label: 'Try again', onClick: onDispatch, tone: 'primary' },
           {
             label: 'Check Anthropic dashboard \u2192',
             href: 'https://console.anthropic.com',
@@ -555,7 +555,7 @@ function recommendationFor(
           ? "The integration token doesn't have write access to the target repo. Re-connect GitHub with a token that has repo write + PR permissions."
           : latest.failure_category === 'github_404'
             ? 'The target repository was not found. Check that the GitHub repo URL is correct in Integrations.'
-            : 'The agent could not open a pull request. Check the Fixes pipeline for the full error.'
+            : 'The agent could not open a pull request. Open Fixes for the full error.'
       return {
         title: 'Fix failed — GitHub integration error',
         description: desc,
@@ -563,7 +563,7 @@ function recommendationFor(
         meta: lastAttemptMeta,
         actions: [
           { label: 'Re-connect GitHub \u2192', to: '/integrations/config#platform-card-github', tone: 'primary' },
-          { label: 'View pipeline log \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
         ],
       }
     }
@@ -580,12 +580,12 @@ function recommendationFor(
         title: 'Fix failed — validation or sandbox error',
         description:
           latest.error ??
-          'The patch was rejected by the validation step. Review the Fixes pipeline log and retry.',
+          'The patch was rejected by the validation step. Read the full log under Fixes, then try again.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
-          { label: 'View pipeline log \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'primary' },
+          { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'primary' },
         ],
       }
     }
@@ -595,12 +595,12 @@ function recommendationFor(
       return {
         title: 'Fix attempt failed',
         description:
-          latest.error ?? 'An unexpected error stopped the agent. Check the Fixes pipeline for details.',
+          latest.error ?? 'An unexpected error stopped the agent. Open Fixes for the full log.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
-          { label: 'View pipeline log \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: hasCodeLocation ? 'primary' : 'ghost' },
+          { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: hasCodeLocation ? 'primary' : 'ghost' },
         ],
       }
     }

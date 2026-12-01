@@ -333,7 +333,7 @@ describe('POST /v1/worker/claim', () => {
   })
 
   // ADR 0075 §7, traced 2026-12-01: the fix lane took classified code-audit guesses like any bug.
-  it('never claims an unpromoted guess; a queued guess waits in the queue until it is promoted', async () => {
+  it('never claims an unpromoted guess, ranked or queued; a queued guess leaves the queue', async () => {
     const s = await registered({
       reports: [
         report(1, { severity: 'critical', source: 'code_audit', lane: 'signal' }),
@@ -344,16 +344,17 @@ describe('POST /v1/worker/claim', () => {
     s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'report_file', created_at: '2026-10-27T00:00:00Z' })
     const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(res.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(3) } })
-    expect(s.db.table('work_queue').map((q) => q.report_id)).toEqual([R(1)])
+    // It held a place under QUEUE_MAX that no claim would use.
+    expect(s.db.table('work_queue')).toHaveLength(0)
 
-    // Promoted: the lane takes it from the queue.
+    // Promoted, the lane takes it like any bug.
     const promoted = s.db.table('reports').find((r) => r.id === R(1))!
     promoted.lane = 'bug'
     promoted.signal_promoted_at = '2026-10-28T00:00:00Z'
     const lane = s.db.table('work_lanes').find((l) => l.id === s.laneA)!
     lane.concurrency = 4
     const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
-    expect(next.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+    expect(next.body.data.claim).toMatchObject({ report: { id: R(1) } })
   })
 
   it('a drain floor stops the ranked list at that severity; a queued report still goes', async () => {

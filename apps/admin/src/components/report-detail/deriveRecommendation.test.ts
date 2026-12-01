@@ -290,7 +290,7 @@ describe('deriveRecommendation', () => {
       })
       const rec = deriveRecommendation(report, makeDispatchState(), 0, noOp)
       expect(rec.title).toContain('context')
-      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('retry'))
+      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('try again'))
       expect(retryAction).toBeDefined()
     })
   })
@@ -331,7 +331,7 @@ describe('deriveRecommendation', () => {
       })
       const rec = deriveRecommendation(report, makeDispatchState(), 0, noOp)
       expect(rec.tone).toBe('urgent')
-      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('retry'))
+      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('try again'))
       expect(retryAction).toBeDefined()
     })
 
@@ -391,7 +391,7 @@ describe('deriveRecommendation', () => {
       })
       const rec = deriveRecommendation(report, makeDispatchState(), 0, noOp)
       expect(rec.tone).toBe('urgent')
-      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('retry'))
+      const retryAction = rec.actions?.find((a) => a.label?.toLowerCase().includes('try again'))
       expect(retryAction).toBeDefined()
     })
 
@@ -563,7 +563,7 @@ describe('dispatch controls go through the page request and gate', () => {
       Date.now(),
       { blocked: true, reason: 'Set up first: Autofix enabled.', setup },
     )
-    expect(retryCard.actions?.find((a) => a.label === 'Retry dispatch')?.disabled).toBe(true)
+    expect(retryCard.actions?.find((a) => a.label === 'Try again')?.disabled).toBe(true)
     expect(retryCard.cta?.onClick).toBeUndefined()
     expect(retryCard.setupSteps).toBeUndefined()
     expect(retryCard.meta).toContainEqual({ label: 'Cannot dispatch', value: 'Set up first: Autofix enabled.', tone: 'warn' })
@@ -575,7 +575,7 @@ describe('dispatch controls go through the page request and gate', () => {
       fix_attempts: [makeFixAttempt({ status: 'failed', failure_category: 'llm_rate_limit' })],
     } as Partial<ReportDetail>)
     const rec = deriveRecommendation(report, makeDispatchState(), 0, request, Date.now(), { blocked: true, reason: 'x' })
-    const retry = rec.actions?.find((a) => a.label === 'Retry dispatch')
+    const retry = rec.actions?.find((a) => a.label === 'Try again')
     expect(retry?.disabled).toBe(true)
     expect(rec.actions?.find((a) => a.href)?.disabled).toBeUndefined()
   })
@@ -651,7 +651,7 @@ describe('a report with no code location', () => {
       undefined,
       false,
     )
-    expect(rec.actions?.find((a) => a.label === 'Retry dispatch')?.tone).toBe('ghost')
+    expect(rec.actions?.find((a) => a.label === 'Try again')?.tone).toBe('ghost')
   })
 
   it('with a code location the CTA is unchanged', () => {

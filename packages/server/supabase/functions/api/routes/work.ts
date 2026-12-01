@@ -377,9 +377,9 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
     const stale: string[] = []
     for (const id of queued) {
       const r = byId.get(id)
-      if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status)) stale.push(id)
-      // A queued guess waits in the queue: once a person promotes it, the lane takes it.
-      else if (signalDispatchBlock(r) != null) continue
+      // A guess no person promoted leaves the queue too: no claim may take it, and it
+      // would hold a place under QUEUE_MAX. Promoted, it can be queued again.
+      if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status) || signalDispatchBlock(r) != null) stale.push(id)
       // A skill lane leaves a bug report someone queued in it where it is.
       else if (!skillOnly || r.source === 'skill_run') queuedReports.push(r)
     }

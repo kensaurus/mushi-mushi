@@ -227,6 +227,8 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                   loading={busyId === row.id}
                   disabled={busyId != null}
                   onClick={() => void promote(row.id)}
+                  // One bug per cause: the newest report becomes the bug; its twins stay here and leave in 14 days.
+                  title={members.length > 1 ? `Promotes the newest of these ${members.length} reports to a bug.` : undefined}
                   data-testid="mushi-signal-promote"
                 >
                   Promote to bug
@@ -246,11 +248,13 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           })}
         </ul>
       )}
-      {total > rows.length && (
-        <p className="mt-2 text-xs text-fg-muted">
-          Showing the newest {rows.length} of {total}.
+      {/* Rows are causes now, so the line names both numbers. */}
+      {total > rows.length || groups.length < rows.length ? (
+        <p className="mt-2 text-xs text-fg-muted" data-testid="mushi-signals-footer">
+          {total > rows.length ? `Showing the newest ${rows.length} of ${total} guesses` : `${rows.length} guesses`}
+          {groups.length < rows.length ? `, as ${groups.length} rows (one per cause).` : '.'}
         </p>
-      )}
+      ) : null}
     </section>
   )
 }
