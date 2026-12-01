@@ -8,20 +8,17 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { Btn } from '../ui'
-import { statusChipTone, type StatusSeverity } from '../../lib/chipTone'
+import { Badge, Btn } from '../ui'
+import type { StatusSeverity } from '../../lib/chipTone'
 import { fetchFixVerification, recheckFixVerification } from '../../lib/fixVerification'
 import type { FixVerification } from '../../lib/verifyTypes'
 import { autoMergeView, gateStatusMeta, gatesSummary, regressionLabel, revertLine } from '../../lib/verifyView'
 
 function StatusChip({ glyph, word, tone }: { glyph: string; word: string; tone: StatusSeverity }) {
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-2xs font-medium ${statusChipTone(tone)}`}
-    >
-      <span aria-hidden="true">{glyph}</span>
+    <Badge tone={tone} icon={glyph} className="shrink-0">
       {word}
-    </span>
+    </Badge>
   )
 }
 

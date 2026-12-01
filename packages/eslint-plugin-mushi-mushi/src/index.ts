@@ -54,6 +54,7 @@ import noPageRootPadding from './rules/no-page-root-padding.js'
 import noArbitraryLengthValue from './rules/no-arbitrary-length-value.js'
 import preferCardPrimitive from './rules/prefer-card-primitive.js'
 import noAllowlistJsxTextnode from './rules/no-allowlist-jsx-textnode.js'
+import noAdHocTintedChip from './rules/no-ad-hoc-tinted-chip.js'
 
 const PLUGIN_NAME = 'mushi-mushi'
 
@@ -77,6 +78,7 @@ const rules: Record<string, Rule.RuleModule> = {
   'no-arbitrary-length-value': noArbitraryLengthValue,
   'prefer-card-primitive': preferCardPrimitive,
   'no-allowlist-jsx-textnode': noAllowlistJsxTextnode,
+  'no-ad-hoc-tinted-chip': noAdHocTintedChip,
 }
 
 /**
@@ -119,6 +121,8 @@ const internalRules: Linter.RulesRecord = {
   [`${PLUGIN_NAME}/no-arbitrary-length-value`]: 'error',
   [`${PLUGIN_NAME}/prefer-card-primitive`]: 'error',
   [`${PLUGIN_NAME}/no-allowlist-jsx-textnode`]: 'error',
+  // A label is a Badge / SeverityPill / StatusPill / CountBadge, never a tinted span (ADR 0076).
+  [`${PLUGIN_NAME}/no-ad-hoc-tinted-chip`]: 'error',
 }
 
 /**

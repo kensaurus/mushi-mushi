@@ -52,7 +52,7 @@ import {
   type NotificationTabId,
   type ReporterNotification,
 } from '../components/notifications/types'
-import { CHIP_TONE } from '../lib/chipTone'
+import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 
 const TABS: Array<{ id: NotificationTabId; label: string; description: string }> = [
@@ -569,7 +569,7 @@ export function NotificationsPage() {
                 <h3 className="text-sm font-semibold text-fg">Messages by type</h3>
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(stats.byType).map(([t, count]) => (
-                    <Badge key={t} className={TYPE_BADGE[t] ?? CHIP_TONE.neutral}>
+                    <Badge key={t} tone={chipToneKeyOf(TYPE_BADGE[t])}>
                       {t}: {count}
                     </Badge>
                   ))}

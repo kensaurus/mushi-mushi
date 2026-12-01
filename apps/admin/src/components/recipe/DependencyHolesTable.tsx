@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react'
-import { Btn } from '../ui'
+import { Badge, Btn } from '../ui'
 import { BarCell, type BarTone } from '../signal/BarCell'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { CopyPromptButton } from '../gates/CopyFixPromptButton'
@@ -53,9 +53,9 @@ export function DependencyHolesTable({ rows }: { rows: readonly HoleRow[] }) {
                       <StatusGlyph tone={sev.glyph} label={sev.word} />
                       <span className="truncate font-mono font-bold text-fg" title={r.where.join(', ') || undefined}>{r.name}</span>
                       {r.exploited && (
-                        <span className="shrink-0 rounded-sm border border-danger/50 bg-danger-muted px-1 text-3xs font-bold text-danger-foreground" title="On CISA's list of holes attackers already use">
-                          EXPLOITED
-                        </span>
+                        <Badge tone="danger" className="shrink-0" title="On CISA's list of holes attackers already use">
+                          Exploited
+                        </Badge>
                       )}
                       {r.dev && <span className="shrink-0 text-3xs text-fg-muted">dev only</span>}
                     </span>

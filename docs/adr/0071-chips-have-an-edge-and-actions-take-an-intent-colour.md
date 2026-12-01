@@ -1,7 +1,9 @@
 # 0071. Console chips have an edge, and row actions take an intent colour
 
 Status: Accepted 2026-11-27. The owner asked for the change and accepted
-it ("approved on all lines").
+it ("approved on all lines"). Decision 1 is superseded for labels by the proposed
+[0076](0076-labels-are-a-dot-and-a-word-not-a-tinted-box.md) (2026-12-01): a label is a
+dot and a word, a tag is outlined, and the tinted recipe is for surfaces only.
 Date: 2026-11-27
 
 Related:

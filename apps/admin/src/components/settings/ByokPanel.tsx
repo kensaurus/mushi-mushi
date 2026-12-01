@@ -19,7 +19,7 @@ import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { isByokLocked, useEntitlements } from '../../lib/useEntitlements';
 import { UpgradePrompt } from '../billing/UpgradePrompt';
-import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone';
+import { LINK_ACCENT } from '../../lib/chipTone';
 import { prepareByokSecret } from '../../lib/byokKeyRules';
 import { describeByokError, describeByokTestResult } from '../../lib/byokErrors';
 import {
@@ -584,15 +584,14 @@ export function ByokPanel() {
           <p className="flex flex-wrap items-center gap-x-2 text-sm">
             <span className="font-mono text-fg-secondary">{hint}</span>
             {poolKey && (() => {
-              const chipClass = `rounded-full px-2 py-0.5 text-2xs font-medium ${
-                keyScope === 'universal' ? CHIP_TONE.accent : keyScope === 'organization' ? CHIP_TONE.info : CHIP_TONE.neutral
-              }`;
+              // Where a key is used is a fact, not a state: one outlined tag for every scope (ADR 0076).
+              const chipClass = 'rounded-full border border-edge-subtle bg-surface-raised px-2 py-0.5 text-2xs font-medium text-fg-secondary';
               if (rowScopes.length <= 1) return <span className={chipClass}>{scopeChipLabel(poolKey, sharing)}</span>;
               const open = scopeOpen === poolKey.id;
               return (
                 <button
                   type="button"
-                  className={`${chipClass} inline-flex items-center gap-0.5 hover:underline`}
+                  className={`${chipClass} inline-flex items-center gap-0.5 hover:bg-surface-overlay hover:text-fg`}
                   aria-expanded={open}
                   aria-label={`${scopeChipLabel(poolKey, sharing)}: change where ${name} is used`}
                   data-testid="byok-scope-chip"

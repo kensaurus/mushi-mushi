@@ -22,7 +22,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { useClaimNextStep, useNextStep } from '../lib/useNextStep'
 import { setupCountLabel } from '../lib/setupProgress'
 import { plainSetupSteps } from '../lib/setupStepWords'
-import { Btn, Card, RefreshIconButton } from './ui'
+import { Badge, Btn, Card, RefreshIconButton } from './ui'
 import { SdkHealthPanel } from './SdkHealthPanel'
 
 interface SetupChecklistProps {
@@ -468,9 +468,7 @@ function ChecklistRow({
             {stepLabel(step)}
           </span>
           {current && (
-            <span className="rounded-sm px-1 py-0.5 text-2xs bg-brand/12 text-brand border border-brand/28 font-semibold">
-              do this next
-            </span>
+            <Badge tone="info">do this next</Badge>
           )}
           {!step.required && !current && (
             <span className="rounded-sm bg-surface-raised px-1 py-px text-2xs text-fg-faint">

@@ -22,6 +22,7 @@ import { monthlyQuotaWindowEnd } from '../../lib/billingUsageForecast'
 import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
 import type { BillingProject, Invoice, PlanCatalog } from './types'
 import { BILLING_STATUS_TONE as STATUS_TONE, BILLING_TIER_TONE as TIER_TONE, formatBillingMoney as formatMoney } from './billing-tokens'
+import { chipToneKeyOf } from '../../lib/chipTone'
 
 export interface ProjectBillingCardProps {
   project: BillingProject
@@ -104,8 +105,7 @@ export function ProjectBillingCard({
                     direct complaint ("still being shown as Pro instead of
                     Admin"). The tier sits next to it as a secondary fact so
                     the user still knows which feature set they have. */}
-                <Badge
-                  className="bg-brand-subtle text-brand border border-brand/40 font-semibold"
+                <Badge className="font-semibold"
                   title={`Admin account — billed by Mushi Mushi at no cost. Feature set tracks the ${planLabel} tier (${tier?.included_reports_per_month?.toLocaleString() ?? '∞'} reports/mo, ${tier?.retention_days ?? 0}-day retention).`}
                 >
                   <span aria-hidden="true" className="mr-1 leading-none">◆</span>
@@ -117,20 +117,19 @@ export function ProjectBillingCard({
               </>
             ) : (
               <>
-                <Badge className={TIER_TONE[tierId] ?? 'bg-surface-overlay text-fg-muted'}>
+                <Badge tone={chipToneKeyOf(TIER_TONE[tierId])}>
                   {planLabel}
                   {tier && tier.monthly_price_usd > 0 && !isSalesLedPlan(tier) && (
                     <span className="ml-1 opacity-70">${tier.monthly_price_usd}/mo</span>
                   )}
                 </Badge>
                 {subscribed && (
-                  <Badge className={STATUS_TONE[statusLabel] ?? 'bg-surface-overlay text-fg-muted'}>
+                  <Badge tone={chipToneKeyOf(STATUS_TONE[statusLabel])}>
                     {statusLabel}
                   </Badge>
                 )}
                 {isAnnual && (
                   <Badge
-                    className="bg-surface-overlay text-fg-muted border border-edge-subtle"
                     title="Annual plans include a fixed number of diagnoses each month and have no pay-as-you-go overage."
                   >
                     Annual
@@ -474,7 +473,7 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
                 {formatMoney(inv.amount_paid > 0 ? inv.amount_paid : inv.amount_due, inv.currency)}
               </td>
               <td className="py-1 pl-2">
-                <Badge className={STATUS_TONE[inv.status] ?? 'bg-surface-overlay text-fg-muted'}>
+                <Badge tone={chipToneKeyOf(STATUS_TONE[inv.status])}>
                   {inv.status}
                 </Badge>
               </td>

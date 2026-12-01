@@ -26,7 +26,6 @@ import { usePageData } from '../../lib/usePageData'
 import { uxRequiredChecks, type UxPullRequest } from '../../lib/uxRuns'
 import { fixDeepLinkPath } from '../../lib/fixDeepLink'
 import { reviewTone, type FixReviewState } from '../../lib/fixReview'
-import { CHIP_TONE } from '../../lib/chipTone'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 
@@ -292,9 +291,9 @@ function OpenPullRequestRow({
           <Badge tone={ci.tone}>{ci.label}</Badge>
           {ci.optionalFailing && <Badge tone="neutral">Optional check failing</Badge>}
           {pr.review && (
-            <span className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs font-medium ${CHIP_TONE[reviewTone({ state: pr.review.state, verdict: pr.review.verdict ?? null })]}`}>
+            <Badge tone={reviewTone({ state: pr.review.state, verdict: pr.review.verdict ?? null })}>
               {pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="hover:underline">{pr.review.label}</Link> : pr.review.label}
-            </span>
+            </Badge>
           )}
           {merged ? (
             <Badge tone="ok">Merged</Badge>

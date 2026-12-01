@@ -10,15 +10,17 @@ import type { ReactNode } from 'react'
 
 export type ChipTone = 'neutral' | 'strong' | 'danger'
 
+// An outlined tag on the panel colour, never a tint (ADR 0076). Danger is its ink and edge, not a wash.
 const TONE: Record<ChipTone, string> = {
-  neutral: 'border-neutral-edge bg-surface-overlay text-fg-secondary',
-  strong: 'border-edge bg-surface-raised text-fg',
-  danger: 'border-st-failed/55 bg-st-failed-soft text-st-failed-ink', // mushi-mushi-allowlist: the Chip root adds `border`
+  neutral: 'border-edge-subtle text-fg-secondary',
+  strong: 'border-edge text-fg',
+  danger: 'border-danger-edge text-danger-foreground',
 }
 
 export function Chip({ children, title, tone = 'neutral', className = '' }: { children: ReactNode; title?: string; tone?: ChipTone; className?: string }) {
   return (
-    <span title={title} className={`inline-flex max-w-full items-center truncate rounded-xs border px-1 text-3xs leading-4 font-semibold ${TONE[tone]} ${className}`}>
+    // mushi-mushi-allowlist: the label primitive itself; TONE is an outlined edge + ink, never a tint
+    <span title={title} className={`inline-flex max-w-full items-center truncate rounded-xs border bg-surface-raised px-1.5 text-3xs leading-4 font-medium ${TONE[tone]} ${className}`}>
       {children}
     </span>
   )

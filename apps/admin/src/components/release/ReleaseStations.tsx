@@ -43,14 +43,15 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
           <Link
             to={s.stuck > 0 && stuckHref ? stuckHref : href}
             aria-label={`${s.label}: ${s.count}${s.stuck ? `, ${stuckLabel(s)}` : ''}`}
-            className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm px-1 text-xs font-semibold tabular-nums ${
+            // An outlined number on the panel colour; the edge and ink carry the state, never a tint (ADR 0076).
+            className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${
               s.stuck > 0
-                ? 'bg-danger-muted text-danger-foreground'
+                ? 'border-danger-edge text-danger-foreground'
                 : s.count === 0
-                  ? 'bg-surface-overlay text-fg-faint'
+                  ? 'border-edge-subtle text-fg-faint'
                   : s.id === 'merged' || s.id === 'deployed'
-                    ? 'bg-ok-muted text-ok-foreground'
-                    : 'bg-surface-overlay text-fg'
+                    ? 'border-ok-edge text-ok-foreground'
+                    : 'border-edge-subtle text-fg'
             }`}
           >
             {s.count}

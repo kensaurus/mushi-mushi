@@ -401,7 +401,7 @@ export function SentryContextPanel({
           {environment && (
             <div className="flex items-center gap-1.5">
               <span className="text-fg-muted">Env</span>
-              <Badge className="bg-surface-overlay text-fg-secondary border border-edge-subtle">
+              <Badge>
                 {environment}
               </Badge>
             </div>
@@ -424,8 +424,7 @@ export function SentryContextPanel({
           <div className="flex flex-wrap gap-1">
             {tagEntries.map(([k, v]) => (
               <Badge
-                key={k}
-                className="bg-surface-overlay text-fg-secondary border border-edge-subtle font-mono text-2xs"
+                key={k} className="font-mono"
                 title={`Filter all reports where ${k} = ${String(v)}`}
               >
                 <span className="text-fg-muted">{k}</span>
@@ -475,7 +474,7 @@ export function SentryContextPanel({
                     {SOURCE_LABEL[c.source]}
                   </span>
                   {c.category && (
-                    <Badge className="bg-surface-overlay text-fg-secondary border border-edge-subtle font-mono text-2xs">
+                    <Badge className="font-mono">
                       {c.category}
                     </Badge>
                   )}

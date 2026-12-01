@@ -9,16 +9,15 @@ import {
 import { roundLongDecimals } from '../../lib/format'
 import {
   CATEGORY_LABELS,
-  SEVERITY,
   severityLabel,
 } from '../../lib/tokens'
-import { CATEGORY_NEUTRAL, confidenceChipTone } from './categoryTone'
+import { confidenceChipTone } from './categoryTone'
 import { confidenceBarTone } from '../reports/reportMetricViz'
 import { IconCamera, IconIntelligence } from '../icons'
 import { summaryPlace } from './summaryPlace'
 import type { ReportDetail } from './types'
 import { isSampleModel, SAMPLE_EXPLANATION_LABEL } from '../../lib/reportInternals'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { chipToneKeyOf, severityTone } from '../../lib/chipTone'
 
 export function ClassificationFields({ report, showInternals = false }: { report: ReportDetail; showInternals?: boolean }) {
   const reproductionHint = (report.stage1_classification as { reproductionHint?: string } | null)?.reproductionHint
@@ -39,18 +38,18 @@ export function ClassificationFields({ report, showInternals = false }: { report
         data-testid="classification-rows"
       >
         <ClassRow label="Category" hint="Coarse-grained type assigned by the Stage-1 classifier.">
-          <Badge className={CATEGORY_NEUTRAL}>{categoryLabel}</Badge>
+          <Badge>{categoryLabel}</Badge>
         </ClassRow>
         <ClassRow label="Severity" hint="Estimated user impact, used to drive routing and SLA.">
           {report.severity ? (
-            <Badge className={SEVERITY[report.severity] ?? 'bg-surface-overlay border border-edge-subtle text-fg-muted'}>{severityText}</Badge>
+            <Badge tone={severityTone(report.severity).tone} icon={severityTone(report.severity).glyph}>{severityText}</Badge>
           ) : (
             <span className="text-fg-muted">Unset</span>
           )}
         </ClassRow>
         <ClassRow label="Confidence" hint="LLM self-reported confidence. Below 70% usually warrants human review.">
           <span className="inline-flex items-center gap-2">
-            <Badge className={confidenceChipTone(conf)} title={conf != null ? `${(conf * 100).toFixed(1)}%` : undefined}>
+            <Badge tone={chipToneKeyOf(confidenceChipTone(conf))} title={conf != null ? `${(conf * 100).toFixed(1)}%` : undefined}>
               {confLabel}
             </Badge>
             {conf != null && (
@@ -129,10 +128,10 @@ function ModelFooter({ model, latency, showInternals }: { model: string | null; 
       )}
       {latency != null && (
         <Tooltip content="End-to-end classification latency (Stage-1 only).">
-          <span className={`inline-flex items-center gap-1 rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-2xs font-mono tabular-nums cursor-help`}>
+          <Badge tone="neutral" className="font-mono tabular-nums cursor-help">
             <span className="text-3xs font-semibold text-fg-secondary not-italic font-sans">Latency</span>
             {latency.toLocaleString()} ms
-          </span>
+          </Badge>
         </Tooltip>
       )}
     </div>

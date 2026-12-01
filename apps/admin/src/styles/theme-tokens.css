@@ -50,7 +50,7 @@
   /* ── Accent (violet) ───────────────────────────────────────────────── */
   --color-accent: oklch(0.58 0.22 280);
   --color-accent-hover: oklch(0.53 0.22 280);
-  --color-accent-muted: oklch(0.30 0.08 280);
+  --color-accent-muted: oklch(0.29 0.06 280);
   /* Readable copy on accent-tinted chips (dark bg uses light violet). */
   --color-accent-foreground: oklch(0.78 0.14 280);
   --color-warn-foreground: oklch(0.84 0.12 55);
@@ -63,7 +63,7 @@
   /* ── Semantic status ───────────────────────────────────────────────── */
   --color-ok: oklch(0.72 0.19 155);
   --color-ok-fg: oklch(0.16 0.04 155);
-  --color-ok-muted: oklch(0.30 0.06 155);
+  --color-ok-muted: oklch(0.27 0.04 155);
   /* Warn is orange (hue 55), not the brand amber (hue 80): at hue 80 a warn
      chip and a brand chip were ΔE 0.01 apart in dark mode, below what the
      eye separates. Hue 55 sits between danger (25) and medium yellow (100). */
@@ -71,7 +71,7 @@
   /* Medium severity: yellow, between high's orange (warn) and low's green. */
   --color-sev-medium: oklch(0.88 0.17 100);
   --color-warn-fg: oklch(0.18 0.04 55);
-  --color-warn-muted: oklch(0.30 0.06 55);
+  --color-warn-muted: oklch(0.27 0.04 55);
   /* 2026-10-24: dark danger was oklch(0.65 0.22 25) — under 4.5:1 on
      surface-overlay. L 0.72 clears AA, but chroma 0.22 is outside sRGB, so
      browsers gamut-map it and the painted contrast is not the computed one.
@@ -80,10 +80,10 @@
      Contrast and gamut: packages/server/src/__tests__/danger-contrast.test.ts. */
   --color-danger: oklch(0.72 0.17 25);
   --color-danger-fg: oklch(0.16 0.04 25);
-  --color-danger-muted: oklch(0.28 0.06 25);
+  --color-danger-muted: oklch(0.26 0.045 25);
   --color-info: oklch(0.68 0.16 240);
   --color-info-fg: oklch(0.16 0.04 240);
-  --color-info-muted: oklch(0.28 0.05 240);
+  --color-info-muted: oklch(0.26 0.04 240);
 
   /* ── Chip edges and intent fills (2026-11-27, owner: "bare background
      colour text … really bad") ────────────────────────────────────────
@@ -107,6 +107,8 @@
   --color-sev-medium-muted: oklch(0.30 0.06 100);
   --color-sev-medium-foreground: oklch(0.86 0.13 100);
   --color-sev-medium-edge: oklch(0.56 0.11 100);
+  /* Medium severity's dot beside its word (Badge / SeverityPill, ADR 0076). */
+  --color-sev-medium-dot: oklch(0.88 0.17 100);
   /* SegmentedControl: the selected segment is a raised tile on a sunken
      track (surface + edge + accent ring), never a tinted word. */
   --color-segment-track: oklch(0.155 0.005 285);

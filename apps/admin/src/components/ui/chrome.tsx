@@ -4,7 +4,6 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link, type LinkProps } from 'react-router-dom'
-import { CHIP_TONE } from '../../lib/chipTone'
 import type { BadgeTone } from './layout'
 
 const TRIGGER_BASE =
@@ -22,7 +21,7 @@ export interface HeaderContextChipProps extends ButtonHTMLAttributes<HTMLButtonE
   icon?: ReactNode
   /** Primary label (truncated). */
   label: ReactNode
-  /** Nested status pill text — uses CHIP_TONE when `badgeTone` is set. */
+  /** Secondary words after the label (plan, state). `badgeTone` is kept as a data hook. */
   badge?: ReactNode
   badgeTone?: BadgeTone
   /** Trailing affordance (chevron, skeleton, etc.). */
@@ -93,9 +92,11 @@ export function HeaderContextChip({
             // One display utility only: with both `inline-flex` and `hidden`
             // on the element, inline-flex won and the badge never hid below
             // xl (it took header width at 390px).
-            className={`${badgeHiddenBelowXl ? 'hidden xl:inline-flex' : 'inline-flex'} h-5 max-w-[4.5rem] xl:max-w-[5.5rem] items-center truncate rounded-sm px-1 text-2xs font-medium uppercase shrink-0 ${
-              badgeTone ? CHIP_TONE[badgeTone] : CHIP_TONE.neutral
-            }`}
+            // Secondary words after a hairline, not a tag inside the chip's own
+            // border: a box in a box read as a highlighter (ADR 0076). Sentence
+            // case: the uppercase "STUDIO · FREE" shouted.
+            data-tone={badgeTone ?? 'neutral'}
+            className={`${badgeHiddenBelowXl ? 'hidden xl:inline-flex' : 'inline-flex'} h-4 max-w-[5rem] xl:max-w-[6.5rem] items-center truncate border-l border-edge-subtle pl-1.5 text-2xs font-medium text-fg-muted shrink-0`}
           >
             {badge}
           </span>

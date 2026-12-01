@@ -5,7 +5,7 @@
 
 import { SeverityPill, Tooltip } from '../ui'
 import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { BADGE_DOT_LABEL } from '../../lib/chipTone'
 import {
   blastRadiusBlockTone,
   blastRadiusFilledBlocks,
@@ -28,7 +28,7 @@ interface LowConfidenceChipProps {
  * "Conf." column, which read 95–100% on nearly every row (console UX pass
  * 2026-11-22). The word carries the meaning, so it reads on touch and to a
  * screen reader without the tooltip; amber is the warning colour, never red.
- * 2026-11-27: a labelled meter in a warn Badge (fill + edge), not tinted text.
+ * 2026-12-01: the meter and the words, no tinted box (ADR 0076).
  */
 export function LowConfidenceChip({ confidence, className = '' }: LowConfidenceChipProps) {
   if (!isLowConfidence(confidence)) return null
@@ -38,8 +38,9 @@ export function LowConfidenceChip({ confidence, className = '' }: LowConfidenceC
       portal
       content={`Mushi Mushi is ${pct}% sure of the severity and category. Read the evidence before you send a fix.`}
     >
+      {/* ADR 0076: the meter is the mark, the words carry the meaning; no tinted box. */}
       <span
-        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-1.5 py-px text-2xs leading-tight font-semibold cursor-help ${CHIP_TONE.warn} ${className}`}
+        className={`${BADGE_DOT_LABEL} shrink-0 whitespace-nowrap cursor-help ${className}`}
         data-testid="low-confidence-chip"
       >
         <span

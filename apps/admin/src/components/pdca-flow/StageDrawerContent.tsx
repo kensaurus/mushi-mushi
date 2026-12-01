@@ -22,9 +22,8 @@ import type { PdcaStageId } from '../../lib/pdca'
 import type { PdcaStage } from '../dashboard/types'
 import type { FixAttempt, DispatchJob } from '../fixes/types'
 import { credentialAdvice, failureHeadline, fixReportLabel, needsAttention } from '../../lib/fixReportTruth'
-import { Btn, RelativeTime, Loading } from '../ui'
+import { Badge, Btn, RelativeTime, Loading } from '../ui'
 import { useFlowUndo } from '../flow-primitives/useFlowUndo'
-import { CHIP_TONE } from '../../lib/chipTone'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { useDispatchPreflight } from '../../lib/useDispatchPreflight'
 import { DispatchFixPreflight } from '../reports/DispatchFixPreflight'
@@ -547,14 +546,10 @@ function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: ()
                 key={e.id}
                 className="rounded-md border border-edge-subtle bg-surface-raised/50 p-2 text-2xs flex items-center gap-2"
               >
-                <span
-                  className={`inline-flex items-center justify-center w-10 rounded-sm py-0.5 font-mono font-semibold text-2xs ${
-                    e.classification_agreed === true
-                      ? CHIP_TONE.ok
-                      : e.classification_agreed === false
-                        ? CHIP_TONE.danger
-                        : CHIP_TONE.warn
-                  }`}
+                <Badge
+                  variant="score"
+                  tone={e.classification_agreed === true ? 'ok' : e.classification_agreed === false ? 'danger' : 'warn'}
+                  className="w-12 justify-center font-mono"
                   title={
                     e.classification_agreed === true
                       ? 'Review agreed with the classification'
@@ -564,7 +559,7 @@ function CheckDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: ()
                   }
                 >
                   {judgeScoreLabel(e.judge_score)}
-                </span>
+                </Badge>
                 <div className="flex-1 min-w-0">
                   <span className="text-fg truncate block" title={e.report_id ?? undefined}>
                     {e.report_summary?.trim() || 'Untitled report'}

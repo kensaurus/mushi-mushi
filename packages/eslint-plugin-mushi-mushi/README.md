@@ -34,7 +34,7 @@ Docs: [ESLint rules](https://kensaur.us/mushi-mushi/docs/sdks/eslint-plugin)
 
 The plugin has 19 rules. `recommended` (and `legacy`) turn on three:
 `no-dead-handler`, `no-mock-leak` and `no-allowlist-jsx-textnode`. The other
-16 check the Mushi Mushi console's own design system (its tokens, `<Card>`,
+17 check the Mushi Mushi console's own design system (its tokens, `<Card>`,
 `<PageHeaderBar>`, the widget theme) and are on only in the `internal` preset
 that the Mushi Mushi repo uses. The table lists some of them. Turn one on by
 name if it fits your app.
@@ -51,6 +51,7 @@ name if it fits your app.
 | `mushi-mushi/no-arbitrary-length-value` | Non-`var(--…)` Tailwind arbitraries (`w-[240px]`, `text-[13px]`) — prefer tokens. |
 | `mushi-mushi/prefer-card-primitive` | Hand-rolled `rounded border bg-surface-*` — prefer `<Card>` / `<Panel>`. |
 | `mushi-mushi/no-allowlist-jsx-textnode` | `// mushi-mushi-allowlist` written as a JSX child (renders as visible text). Use a JSX block comment or an attribute-line `//`. |
+| `mushi-mushi/no-ad-hoc-tinted-chip` | A hand-rolled `<span>` / `<code>` label that paints a tone recipe or a tinted wash — use `<Badge>`, `<SeverityPill>`, `<StatusPill>`, `<CountBadge>` or `<ScoreBadge>` (console only). |
 
 Only `no-dead-handler` and `no-mock-leak` (plus the allowlist guard) are meant
 for any app. The rest are design rules for Mushi Mushi's own console, and some

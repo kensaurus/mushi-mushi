@@ -8,8 +8,7 @@
 import { Link } from 'react-router-dom'
 import type { SetupProject } from '../lib/useSetupStatus'
 import { summarizeProjectHeartbeat } from '../lib/resolveProjectDomain'
-import { MetricTooltipContent, Tooltip, type MetricTooltipData } from './ui'
-import { CHIP_TONE } from '../lib/chipTone'
+import { MetricTooltipContent, Tooltip, type MetricTooltipData, Badge } from './ui'
 
 const TONE_DOT: Record<
   ReturnType<typeof summarizeProjectHeartbeat>['tone'],
@@ -149,9 +148,9 @@ export function ProjectHeartbeatStrip({
           </>
         )}
         {!isCorner && heartbeat.tone === 'mismatch' && (
-          <span className={`shrink-0 rounded px-1 py-px text-3xs font-medium ${CHIP_TONE.warn}`}>
+          <Badge tone="warn" className="shrink-0">
             host mismatch
-          </span>
+          </Badge>
         )}
         </>
       ))}

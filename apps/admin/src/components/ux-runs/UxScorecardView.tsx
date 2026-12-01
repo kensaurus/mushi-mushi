@@ -12,7 +12,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, EmptyState, Loading, Sparkline, StatCard } from '../ui'
+import { Badge, EmptyState, Loading, Sparkline, StatCard, ScoreBadge } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -24,7 +24,6 @@ import {
   runDetailWithoutPlatform,
   runPlatformLabel,
   runTypical,
-  scoreTone,
   UX_DIMENSION_LABEL,
   UX_DIMENSIONS,
   type UxScorecardData,
@@ -212,9 +211,7 @@ function PageRow({ row, open, onToggle }: { row: UxScorecardRow; open: boolean; 
     <>
       <tr className="border-t border-edge-subtle align-top">
         <td className="px-3 py-2">
-          <Badge tone={scoreTone(row.overall)} aria-label={`Score ${row.overall} of 10`}>
-            {row.overall}
-          </Badge>
+          <ScoreBadge score={row.overall} showMax={false} />
           {delta && <span className={`ml-1 text-2xs ${row.delta! > 0 ? 'text-ok' : 'text-danger'}`}>{delta}</span>}
         </td>
         <td className="px-3 py-2">

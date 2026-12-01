@@ -1140,15 +1140,6 @@ function describeTriageUpdate(updates: Record<string, string>): string | null {
   return parts.length > 0 ? parts.join(' \u00b7 ') : null
 }
 
-/** Platform chip colour map — mirrors the same sentiment used by InboxPage. */
-const PLATFORM_BADGE: Record<string, string> = {
-  ios:     CHIP_TONE.info,
-  android: CHIP_TONE.ok,
-  web:     'bg-brand/12 text-brand border border-brand/28',
-  macos:   'bg-surface-overlay text-fg-secondary border-edge-subtle',
-  windows: 'bg-surface-overlay text-fg-secondary border-edge-subtle',
-}
-
 /**
  * Device & Build panel — renders SDK package, version, app version, and
  * the resolved platform tag in a compact definition grid. Mirrors the
@@ -1181,11 +1172,7 @@ function DeviceAndBuildPanel({
           <div key={row.label} className="flex items-center gap-3">
             <span className="text-2xs font-medium text-fg-muted w-24 shrink-0">{row.label}</span>
             {row.label === 'Platform' ? (
-              <span
-                className={`inline-flex items-center px-1.5 py-px rounded-sm text-2xs font-semibold ${PLATFORM_BADGE[row.value] ?? 'bg-surface-overlay text-fg-secondary border-edge-subtle'}`}
-              >
-                {row.value}
-              </span>
+              <Badge>{row.value}</Badge>
             ) : (
               <code className={`text-2xs font-mono ${CHIP_TONE.neutral} px-1.5 py-0.5 rounded-sm`}>
                 {row.value}
