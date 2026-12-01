@@ -13,8 +13,9 @@ import { useEntitlements } from '../../lib/useEntitlements'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { LifecycleEmailsToggle } from './LifecycleEmailsToggle'
 
+/** @internal Exported for tests. */
 export const ACCOUNT_WIDE_HEADING = 'For every app'
-export const ACCOUNT_WIDE_LINE = 'For your whole account, not only the app you have open.'
+const ACCOUNT_WIDE_LINE = 'For your whole account, not only the app you have open.'
 
 export function AccountWideSettings() {
   const entitlements = useEntitlements()

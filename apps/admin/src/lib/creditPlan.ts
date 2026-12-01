@@ -133,7 +133,7 @@ export interface CountdownCursorKey {
  * A Cursor key whose credit end date has passed. That is about its free
  * credits, not the key: the key itself can still work (Integrations checks it).
  */
-export function cursorCreditsEnded(k: Pick<CountdownCursorKey, 'creditsExpireAt' | 'state'>, now: Date): boolean {
+function cursorCreditsEnded(k: Pick<CountdownCursorKey, 'creditsExpireAt' | 'state'>, now: Date): boolean {
   if (k.state === 'expired') return true
   const days = daysLeft(k.creditsExpireAt, now)
   return days === 0 && Boolean(k.creditsExpireAt)

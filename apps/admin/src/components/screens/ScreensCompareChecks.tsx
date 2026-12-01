@@ -77,7 +77,7 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.key} className="border-t border-edge-subtle">
-                    <td className="max-w-[16rem] truncate py-1 pr-2 text-fg" title={r.key}>{r.label}</td>
+                    <td className="max-w-64 truncate py-1 pr-2 text-fg" title={r.key}>{r.label}</td>
                     <td className="py-1 pr-2">{r.first != null ? <Badge tone={scoreTone(r.first)}>{r.first}/10</Badge> : <span className="text-fg-muted">—</span>}</td>
                     <td className="py-1 pr-2">{r.second != null ? <Badge tone={scoreTone(r.second)}>{r.second}/10</Badge> : <span className="text-fg-muted">—</span>}</td>
                     <td className={`py-1 ${r.move === 'better' ? 'text-ok' : r.move === 'worse' ? 'text-danger' : 'text-fg-muted'}`}>{moveLabel(r)}</td>

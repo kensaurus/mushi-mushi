@@ -129,14 +129,14 @@ export interface UxScorecardRun {
 }
 
 /** The version a website check read: from the site itself, or from the app's bug reports. */
-export interface UxSiteCheckVersion {
+interface UxSiteCheckVersion {
   appVersion: string | null
   buildNumber: string | null
   from: 'site' | 'reports'
 }
 
 /** GET …/ux-scorecard runs[].siteCheck. */
-export interface UxSiteCheckLine {
+interface UxSiteCheckLine {
   /** The full address checked. */
   address: string | null
   /** Pages the check took, of `known` pages Mushi found on the site. */
@@ -294,7 +294,7 @@ export function problemsLabel(n: { serious: number; other: number }): string | n
   return parts.length ? parts.join(', ') : null
 }
 
-/** One line for a check comparison: "3 better, 1 worse, the rest the same". */
+/** @internal Exported for tests. One line for a check comparison: "3 better, 1 worse, the rest the same". */
 export function comparisonLine(c: Pick<UxScorecardComparison, 'better' | 'worse' | 'same'>): string {
   const parts = [c.better.length ? `${c.better.length} better` : '', c.worse.length ? `${c.worse.length} worse` : ''].filter(Boolean)
   if (!parts.length) return 'all about the same'
@@ -330,7 +330,7 @@ export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | '
 }
 
 /** "example.com/shop": a web address without its scheme, query or trailing slash. */
-export function shortAddress(url: string | null | undefined): string | null {
+function shortAddress(url: string | null | undefined): string | null {
   if (!url) return null
   try {
     const u = new URL(url)

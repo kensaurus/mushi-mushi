@@ -15,20 +15,19 @@ import type { CatalogTabId } from './types'
 import { CHIP_TONE } from '../../lib/chipTone'
 
 /**
+ * Every tool the server has, the number the Catalog tab shows: the list used
+ * to hold TOOL_CATALOG only (106) under a "147" tab (live walk 2026-12-01).
+ */
+const ALL_CATALOG_TOOLS = [...TOOL_CATALOG, ...TDD_TOOL_CATALOG, ...CODEBASE_TOOL_CATALOG]
+
+/** The tools an editor gets without asking: the default preset. */
+const ON_BY_DEFAULT_TOOLS: readonly string[] = DEFAULT_FEATURE_GROUPS.flatMap((g) => PRESET_TOOLS[g] ?? [])
+
+/**
  * @internal Exported for tests. Tools whose name, title or description has
  * every word of the query. 133 cards stacked into a 7,000 px page with nothing
  * to narrow them (round-3 review 2026-11-19).
  */
-/**
- * @internal Exported for tests. Every tool the server has, the number the
- * Catalog tab shows: the list used to hold TOOL_CATALOG only (106) under a
- * "147" tab (live walk 2026-12-01).
- */
-export const ALL_CATALOG_TOOLS = [...TOOL_CATALOG, ...TDD_TOOL_CATALOG, ...CODEBASE_TOOL_CATALOG]
-
-/** @internal Exported for tests. The tools an editor gets without asking: the default preset. */
-export const ON_BY_DEFAULT_TOOLS: readonly string[] = DEFAULT_FEATURE_GROUPS.flatMap((g) => PRESET_TOOLS[g] ?? [])
-
 export function filterTools<T extends { name: string; title: string; description: string }>(tools: readonly T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return [...tools]

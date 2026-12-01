@@ -243,7 +243,7 @@ export function payloadMatches(
 
 const TICKS_PREFIX = 'mushi.repoCleanup.ticks.'
 
-/** sessionStorage key for one repo's ticks in one app. */
+/** @internal Exported for tests. sessionStorage key for one repo's ticks in one app. */
 export function ticksStorageKey(projectId: string, repo: string): string {
   return `${TICKS_PREFIX}${projectId}.${repo}`
 }

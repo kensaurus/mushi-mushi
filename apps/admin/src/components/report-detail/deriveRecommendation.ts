@@ -76,7 +76,6 @@ export function formatElapsed(ms: number): string {
  * cancelled, or it has an end time). Live walk 2026-12-01: a report left in
  * status `fixing` after its attempt failed read "A fix is in progress ·
  * 2326m 38s elapsed · Typical ETA 2-6 min".
- * @internal Exported for tests only.
  */
 export function attemptEnded(a: Pick<ReportFixAttempt, 'status'> & { completed_at?: string | null } | null | undefined): boolean {
   if (!a) return true
@@ -670,7 +669,7 @@ function recommendationFor(
 
 /**
  * Why Merge is held while the server's status says the PR is not ready, or
- * null when it may merge. @internal Exported for tests.
+ * null when it may merge.
  */
 export function mergeHoldReason(state: string): string | null {
   switch (state) {

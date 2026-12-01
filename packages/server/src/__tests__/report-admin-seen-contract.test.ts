@@ -20,9 +20,20 @@ function routeBody(signature: string, length = 4000): string {
   return REPORTS.slice(start, start + length)
 }
 
+/** The whole handler: from its registration to the next route registered on `app`. */
+function wholeRoute(signature: string): string {
+  const start = REPORTS.indexOf(signature)
+  expect(start, `${signature} not found`).toBeGreaterThan(0)
+  const next = REPORTS.slice(start + signature.length).search(/\n {2}app\.(get|post|patch|put|delete)\(/)
+  expect(next, `no route after ${signature}`).toBeGreaterThan(0)
+  return REPORTS.slice(start, start + signature.length + next)
+}
+
 describe('admin_seen_at contract', () => {
   it('the reports list selects admin_seen_at next to last_reporter_reply_at', () => {
-    const list = routeBody("app.get('/v1/admin/reports',", 7500)
+    // The list handler builds its filters (shared with the chip counts) before
+    // the select, so read the whole handler rather than a fixed window.
+    const list = wholeRoute("app.get('/v1/admin/reports',")
     const select = /\.select\(\s*(?:\/\/[^\n]*\n\s*)*'([^']+)'/.exec(list)?.[1] ?? ''
     expect(select).toContain('last_reporter_reply_at')
     expect(select).toContain('admin_seen_at')

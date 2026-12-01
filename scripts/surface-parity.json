@@ -494,6 +494,7 @@
     "PATCH /v1/org/:id/members/:userId": {"allow": "jwt-only"},
     "POST /v1/admin/anomalies/detect": {"allow": "jwt-only"},
     "POST /v1/admin/anti-gaming/devices/:id/flag": {"allow": "jwt-only"},
+    "POST /v1/admin/anti-gaming/devices/:id/trust": {"allow": "jwt-only", "note": "Owner-only console action: marks the owner's own device as trusted. No agent use."},
     "POST /v1/admin/anti-gaming/devices/:id/unflag": {"allow": "jwt-only"},
     "POST /v1/admin/ask-mushi/feedback": {"allow": "jwt-only"},
     "POST /v1/admin/ask-mushi/messages": {"allow": "jwt-only"},

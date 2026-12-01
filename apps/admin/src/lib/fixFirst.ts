@@ -37,7 +37,7 @@ const SEVERITY_WEIGHT: Record<string, number> = { critical: 8, high: 4, medium: 
  * A finding no person ran into: a check, an alarm, a setup task, a test
  * sample or an unpromoted guess.
  */
-export function isMachineFinding(r: ReportSourceInput & { lane?: string | null }): boolean {
+function isMachineFinding(r: ReportSourceInput & { lane?: string | null }): boolean {
   if (r.lane === 'signal') return true
   const kind = reportSourceKind(r)
   return kind === 'check' || kind === 'alarm' || kind === 'task' || kind === 'test'

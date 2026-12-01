@@ -58,7 +58,7 @@ export function hiddenTestNote(facets: ReportListFacets | null | undefined, sour
  * reports (the server sets `testFallback`), with this one line above them.
  * They count nowhere: every chip still reads the real-only facets.
  */
-export const SAMPLE_LIST_NOTE = 'This is a sample bug, so you can see what a diagnosis looks like.'
+const SAMPLE_LIST_NOTE = 'This is a sample bug, so you can see what a diagnosis looks like.'
 
 export function sampleListNote(testFallback: boolean | null | undefined): string | null {
   return testFallback ? SAMPLE_LIST_NOTE : null

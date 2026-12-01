@@ -69,7 +69,7 @@ export function reportSourceKind(r: ReportSourceInput): ReportSourceKind {
 }
 
 /** A code-audit finding: by `source`, the metadata source or the platform. */
-export function isCodeAudit(r: ReportSourceInput): boolean {
+function isCodeAudit(r: ReportSourceInput): boolean {
   const meta = r.metadata_source ?? str((r.custom_metadata as { source?: unknown } | null | undefined)?.source)
   const platform = str((r.environment as { platform?: unknown } | null | undefined)?.platform)
   return (
