@@ -8,6 +8,7 @@
 
 import type { Project } from './project-models'
 import { isPublicDemo } from '../../lib/publicDemo'
+import { stuckViewHref } from '../../lib/stuckView'
 
 /** @internal Exported for tests only. */
 export interface ProjectNextStep {
@@ -97,8 +98,9 @@ export function deriveProjectNextSteps(p: Project): ProjectNextStep[] {
       id: 'work-backlog',
       title: `Clear what's stuck: ${p.pdca_bottleneck_label}`,
       why: 'This is the stage of the loop currently waiting on you.',
-      to: `/inbox?project=${p.id}`,
-      ctaLabel: 'Open inbox',
+      // "What's stuck" on Fix progress: each cause with its one fix (live walk 2026-12-01).
+      to: stuckViewHref(p.id),
+      ctaLabel: "Open what's stuck",
     })
   }
 

@@ -7,7 +7,7 @@ import { Card } from './layout';
 import { RelativeTime } from './metrics';
 import { shouldTooltipNowrap, tooltipLayoutClasses } from './tooltip-layout';
 import { TOOLTIP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces';
-import { CHIP_TONE } from '../../lib/chipTone'
+import { CHIP_TONE, GLYPH_TONE } from '../../lib/chipTone'
 
 
 /* ── FilterChip ─────────────────────────────────────────────────────────── */
@@ -209,13 +209,22 @@ interface ResultChipProps {
   className?: string
 }
 
-// The one tone scale (lib/chipTone.ts), not a second set of hand-mixed alphas.
+// A result is a status line: the glyph in its tone and the words, no tinted box (ADR 0077).
+// An error keeps its red ink so it is read first.
 const RESULT_CHIP_CLS: Record<ResultChipTone, string> = {
-  idle: CHIP_TONE.neutral,
-  running: `${CHIP_TONE.info} font-medium`,
-  success: `${CHIP_TONE.ok} font-medium`,
-  error: `${CHIP_TONE.danger} font-medium`,
-  info: `${CHIP_TONE.brand} font-medium`,
+  idle: 'text-fg-muted',
+  running: 'text-fg-secondary font-medium',
+  success: 'text-fg-secondary font-medium',
+  error: 'text-danger-foreground font-medium',
+  info: 'text-fg-secondary font-medium',
+}
+
+const RESULT_CHIP_GLYPH_TONE: Record<ResultChipTone, string> = {
+  idle: GLYPH_TONE.neutral,
+  running: GLYPH_TONE.info,
+  success: GLYPH_TONE.ok,
+  error: GLYPH_TONE.danger,
+  info: GLYPH_TONE.info,
 }
 
 const RESULT_CHIP_GLYPH: Record<ResultChipTone, string> = {
@@ -232,11 +241,11 @@ export function ResultChip({ tone, children, at, className = '' }: ResultChipPro
     <span
       role="status"
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
-      className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-px text-2xs leading-tight motion-safe:animate-mushi-fade-in ${RESULT_CHIP_CLS[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 py-px text-2xs leading-tight motion-safe:animate-mushi-fade-in ${RESULT_CHIP_CLS[tone]} ${className}`}
     >
       <span
         aria-hidden="true"
-        className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-3xs font-bold ${
+        className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-3xs font-bold ${RESULT_CHIP_GLYPH_TONE[tone]} ${
           isRunning ? 'motion-safe:animate-spin' : ''
         }`}
       >

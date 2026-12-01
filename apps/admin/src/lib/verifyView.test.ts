@@ -67,6 +67,8 @@ describe('auto-merge and regressions', () => {
     expect(regressionLabel('x')).toBe('Something broke after the merge')
     expect(revertLine('not_safe')).toContain('revert by hand')
     expect(revertLine('none')).toBeNull()
+    expect(revertLine('pr_merged')).toBe('The revert PR was merged: the fix was taken back out.')
+    expect(revertLine('pr_closed')).toBe('The revert PR was closed without merging: the fix stays.')
   })
 
   it('reads regression rows in camelCase or snake_case', () => {

@@ -33,7 +33,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
-import { CHIP_TONE } from '../lib/chipTone'
+import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 
 type Provider = 'supabase' | 's3' | 'r2' | 'gcs' | 'minio'
@@ -821,7 +821,7 @@ export function StoragePage() {
             "Healthy buckets" count, a bare "UNKNOWN" read as a contradiction. */}
         {/* Built-in storage is said by the status line; the chip only marks a configured bucket. */}
         {storageVerdict(stats).action !== 'configure' && (
-          <Badge className={STORAGE_CHIP_TONE[storageVerdict(stats).tone]}>This app: {storageVerdict(stats).chip}</Badge>
+          <Badge tone={chipToneKeyOf(STORAGE_CHIP_TONE[storageVerdict(stats).tone])}>This app: {storageVerdict(stats).chip}</Badge>
         )}
       </PageHeaderBar>
 

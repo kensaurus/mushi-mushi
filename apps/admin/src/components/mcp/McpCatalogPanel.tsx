@@ -91,9 +91,9 @@ export function McpCatalogPanel({
               </p>
               <div className="flex flex-wrap gap-1">
                 {ON_BY_DEFAULT_TOOLS.map((name) => (
-                  <span key={name} className={`font-mono text-2xs rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px`}>
+                  <Badge tone="neutral" className="font-mono" key={name}>
                     {name}
-                  </span>
+                  </Badge>
                 ))}
               </div>
             </Card>

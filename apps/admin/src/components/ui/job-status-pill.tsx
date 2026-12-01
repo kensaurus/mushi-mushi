@@ -1,18 +1,24 @@
 /**
- * Canonical async job / upgrade PR status chip — shared across Connect,
- * Projects bulk upgrade, and SdkUpgradeCTA surfaces.
+ * Canonical async job / upgrade PR status — shared across Connect,
+ * Projects bulk upgrade, and SdkUpgradeCTA surfaces. A mark (spinner, tick,
+ * dot) and the words, no tinted pill (ADR 0077).
  */
 
 import { IconCheck, IconExternalLink } from '../icons'
 import { Tooltip } from './misc'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { BADGE_DOT, DOT_TONE, GLYPH_TONE } from '../../lib/chipTone'
 
-const SPINNER = (
-  <span
-    className="inline-block h-3 w-3 shrink-0 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin"
-    aria-hidden
-  />
-)
+/** A status line: 12 px words in the secondary ink beside the mark. */
+const LINE = 'inline-flex items-center gap-1.5 text-xs font-medium text-fg-secondary'
+
+function Spinner({ tone }: { tone: string }) {
+  return (
+    <span
+      className={`inline-block h-3 w-3 shrink-0 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin ${tone}`}
+      aria-hidden
+    />
+  )
+}
 
 export interface JobStatusPillProps {
   status: string
@@ -37,9 +43,9 @@ export function JobStatusPill({
       <span
         role="status"
         aria-live="polite"
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs ${CHIP_TONE.neutral}`}
+        className={LINE}
       >
-        {SPINNER}
+        <Spinner tone={GLYPH_TONE.neutral} />
         {queueLabel}
       </span>
     )
@@ -50,9 +56,9 @@ export function JobStatusPill({
       <span
         role="status"
         aria-live="polite"
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${CHIP_TONE.brand}`}
+        className={LINE}
       >
-        {SPINNER}
+        <Spinner tone={GLYPH_TONE.info} />
         {runningLabel}
       </span>
     )
@@ -67,9 +73,9 @@ export function JobStatusPill({
         <span
           role="status"
           aria-live="polite"
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${CHIP_TONE.info}`}
+          className={LINE}
         >
-          {SPINNER}
+          <Spinner tone={GLYPH_TONE.info} />
           Refreshing lockfile…
         </span>
       </Tooltip>
@@ -84,9 +90,9 @@ export function JobStatusPill({
         rel="noopener noreferrer"
         role="status"
         aria-live="polite"
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium hover:opacity-90 motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${CHIP_TONE.ok}`}
+        className={`${LINE} rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`}
       >
-        <IconCheck className="h-3.5 w-3.5" aria-hidden />
+        <IconCheck className={`h-3.5 w-3.5 ${GLYPH_TONE.ok}`} aria-hidden />
         PR opened
         <IconExternalLink className="h-3.5 w-3.5 opacity-60" aria-hidden />
       </a>
@@ -99,9 +105,9 @@ export function JobStatusPill({
         <span
           role="status"
           aria-live="polite"
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${CHIP_TONE.ok}`}
+          className={LINE}
         >
-          <IconCheck className="h-3.5 w-3.5" aria-hidden />
+          <IconCheck className={`h-3.5 w-3.5 ${GLYPH_TONE.ok}`} aria-hidden />
           All up to date
         </span>
       </Tooltip>
@@ -114,8 +120,9 @@ export function JobStatusPill({
         <span
           role="status"
           aria-live="assertive"
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${CHIP_TONE.danger}`}
+          className={`${LINE} text-danger-foreground`}
         >
+          <span aria-hidden className={`${BADGE_DOT} ${DOT_TONE.danger}`} />
           Failed
         </span>
       </Tooltip>

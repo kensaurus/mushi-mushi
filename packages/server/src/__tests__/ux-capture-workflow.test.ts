@@ -148,6 +148,14 @@ const state = vi.hoisted(() => ({
   installed: 404,
   /** GitHub answers by path for the batch 4 lookups; null falls through to the defaults. */
   gh: null as null | ((url: string) => Response | null),
+  appPermissions: null as Record<string, string> | null,
+  checkRuns: [] as unknown[],
+  secrets: new Map<string, { present: true; updatedAt: string }>(),
+  secretValues: new Map<string, string>(),
+  variables: new Map<string, string>(),
+  variableWrites: [] as string[],
+  secretStatus: 201,
+  prs: 0,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -161,8 +169,38 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   parseGithubRepoUrl: (u: string | null) => (u ? { owner: 'acme', repo: 'shop' } : null),
   resolveProjectGithubToken: async () => state.token,
+  // The App installation answers first; without a token it fails and the stored token is tried.
+  mintInstallationAccess: async () => {
+    if (!state.token) throw new Error('mint failed')
+    return { token: state.token, permissions: state.appPermissions }
+  },
 }))
-vi.mock('../../supabase/functions/_shared/github-pr.ts', () => ({ createPrFromFiles: async () => (state.pr ? state.pr() : { url: 'https://github.com/acme/shop/pull/7', number: 7, branch: 'mushi/x', commitSha: 'a' }) }))
+vi.mock('../../supabase/functions/_shared/github-pr-checks.ts', () => ({ requiredChecks: async () => [], checkRuns: async () => state.checkRuns }))
+// The sealed box loads libsodium from esm.sh at run time: never in Node. The writes are recorded instead.
+vi.mock('../../supabase/functions/_shared/github-actions-secrets.ts', () => ({
+  readActionsSecret: async (_o: string, _r: string, name: string) => state.secrets.get(name) ?? { present: false },
+  readActionsVariable: async (_o: string, _r: string, name: string) => {
+    const v = state.variables.get(name)
+    return v === undefined ? { present: false } : { present: true, value: v }
+  },
+  writeActionsSecret: async (_o: string, _r: string, name: string, value: string) => {
+    if (state.secretStatus !== 201) return { ok: false, status: state.secretStatus }
+    state.secrets.set(name, { present: true, updatedAt: new Date().toISOString() })
+    state.secretValues.set(name, value)
+    return { ok: true }
+  },
+  writeActionsVariable: async (_o: string, _r: string, name: string, value: string) => {
+    state.variableWrites.push(name)
+    state.variables.set(name, value)
+    return { ok: true }
+  },
+}))
+vi.mock('../../supabase/functions/_shared/github-pr.ts', () => ({
+  createPrFromFiles: async () => {
+    state.prs += 1
+    return state.pr ? state.pr() : { url: 'https://github.com/acme/shop/pull/7', number: 7, branch: 'mushi/x', commitSha: 'a' }
+  },
+}))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   jsonError: (c: { json: (b: unknown, s: number) => unknown }, code: string, message: string, status = 400) => c.json({ ok: false, error: { code, message } }, status),
   callerCanAccessProject: async () => ({ allowed: true, role: state.role }),
@@ -176,12 +214,14 @@ beforeAll(async () => {
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
 type Handler = (c: unknown) => Promise<unknown>
 
-function setup(opts: { repo?: boolean; audit?: Array<Record<string, unknown>> } = {}) {
+function setup(opts: { repo?: boolean; audit?: Array<Record<string, unknown>>; keys?: Array<Record<string, unknown>> } = {}) {
   state.db = makeFakeDb({
     project_repos: opts.repo === false ? [] : [{ project_id: P, repo_url: 'https://github.com/acme/shop', role: 'mobile', is_primary: true, default_branch: 'main', github_app_installation_id: 1 }],
     project_settings: [{ project_id: P, github_repo_url: null }],
     audit_logs: opts.audit ?? [],
-  })
+    project_api_keys: opts.keys ?? [],
+    ux_runs: [],
+  }, { autoId: true })
   const handlers = new Map<string, Handler>()
   const reg = (m: string) => (p: string, ...h: Handler[]) => handlers.set(`${m} ${p}`, h[h.length - 1]!)
   routes.registerUxCaptureSetupRoutes({ get: reg('GET'), post: reg('POST') } as never)
@@ -198,6 +238,14 @@ beforeEach(() => {
   state.pr = null
   state.installed = 404
   state.gh = null
+  state.appPermissions = null
+  state.checkRuns = []
+  state.secrets = new Map()
+  state.secretValues = new Map()
+  state.variables = new Map()
+  state.variableWrites = []
+  state.secretStatus = 201
+  state.prs = 0
   dispatched.length = 0
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const custom = state.gh?.(String(url))
@@ -253,10 +301,9 @@ describe('the automatic-capture routes', () => {
   it('remembers the setup pull request, asks GitHub where it stands, and says whether the key is set', async () => {
     state.gh = (u) => {
       if (u.endsWith('/pulls/483')) return new Response(JSON.stringify({ state: 'closed', merged_at: '2026-12-01T10:00:00Z' }), { status: 200 })
-      if (u.endsWith('/actions/secrets/MUSHI_API_KEY')) return new Response('{}', { status: 200 })
-      if (u.endsWith('/actions/variables/MUSHI_PROJECT_ID')) return new Response('{}', { status: 404 })
       return null
     }
+    state.secrets.set('MUSHI_API_KEY', { present: true, updatedAt: '2026-12-01T09:00:00Z' })
     const call = setup({
       audit: [auditPr('https://github.com/acme/shop/pull/12', { prNumber: 12 }), { ...auditPr('https://github.com/acme/shop/pull/483', { appId: 'com.example.shop' }), created_at: '2026-12-01T09:30:00Z' }],
     })
@@ -288,5 +335,67 @@ describe('the automatic-capture routes', () => {
       { id: 'com.example.shop', platform: 'android', from: 'android/app/build.gradle' },
       { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
     ])
+  })
+
+  // The test case (the-wanting-mind): the workflow is merged and MUSHI_PROJECT_ID is set, but there is no key.
+  it('shows exactly that state, and one press saves the key without a second pull request', async () => {
+    state.installed = 200
+    state.variables.set('MUSHI_PROJECT_ID', P)
+    const call = setup({ audit: [auditPr('https://github.com/acme/shop/pull/483', { prNumber: 483 })] })
+    const before = (await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
+    expect(before).toMatchObject({ installed: true, keyState: 'missing', variableState: 'set', canManage: true })
+
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
+    expect(r.body.data).toMatchObject({ done: true, prUrl: null })
+    expect((r.body.data!.steps as Array<{ step: string; ok: boolean }>).map((x) => [x.step, x.ok])).toEqual([['variable', true], ['key', true], ['workflow', true]])
+    expect(state.variableWrites).toEqual([]) // already right: left alone
+    expect(state.prs).toBe(0)
+    // The saved key is a real mcp:write key with the flow's label; its value is never in the answer.
+    const keys = (state.db as { tables: Record<string, Array<Record<string, unknown>>> }).tables['project_api_keys']!
+    expect(keys).toHaveLength(1)
+    expect(keys[0]).toMatchObject({ label: 'Screens capture (GitHub Actions)', scopes: ['mcp:write'], is_active: true })
+    expect(JSON.stringify(r.body)).not.toContain(state.secretValues.get('MUSHI_API_KEY')!)
+
+    const after = (await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
+    expect(after).toMatchObject({ keyState: 'set', variableState: 'set' })
+  })
+
+  it('a second press rotates the key instead of adding one, and a refused save revokes the new key', async () => {
+    state.installed = 200
+    const call = setup()
+    await call('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
+    await call('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
+    const keys = () => (state.db as { tables: Record<string, Array<Record<string, unknown>>> }).tables['project_api_keys']!
+    expect(keys().filter((k) => k.is_active)).toHaveLength(1)
+    expect(keys()).toHaveLength(2)
+
+    state.secretStatus = 403
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
+    const key = (r.body.data!.steps as Array<{ step: string; ok: boolean; permission?: string; fixUrl?: string }>).find((x) => x.step === 'key')!
+    expect(key).toMatchObject({ ok: false, permission: 'Secrets: Read and write', fixUrl: 'https://github.com/settings/installations/1' })
+    // The key GitHub refused is revoked; the one GitHub holds stays live.
+    expect(keys().filter((k) => k.is_active)).toHaveLength(1)
+    expect(keys()).toHaveLength(3)
+    expect(keys()[2]!.is_active).toBe(false)
+  })
+
+  it('refuses members and viewers, and asks for the app id only when the repo names several', async () => {
+    state.role = 'member'
+    expect((await setup()('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})).status).toBe(403)
+    state.role = 'admin'
+    state.gh = (u) => {
+      if (u.includes('/git/trees/main')) return new Response(JSON.stringify({ tree: [{ path: 'capacitor.config.ts', type: 'blob' }, { path: 'android/app/build.gradle', type: 'blob' }] }), { status: 200 })
+      if (u.includes('/contents/capacitor.config.ts')) return new Response("export default { appId: 'com.example.one' }", { status: 200 })
+      if (u.includes('/contents/android/app/build.gradle')) return new Response('defaultConfig { applicationId "com.example.two" }', { status: 200 })
+      return null
+    }
+    const r = await setup()('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
+    expect(r.body.data).toMatchObject({ done: false })
+    expect((r.body.data!.needsAppId as unknown[]).length).toBe(2)
+    expect(state.prs).toBe(0)
+    // Picking one opens the pull request.
+    const picked = await setup()('POST /v1/admin/projects/:pid/ux-captures/automation/setup', { appId: 'com.example.two' })
+    expect(picked.body.data).toMatchObject({ done: true, prUrl: 'https://github.com/acme/shop/pull/7' })
+    expect(state.prs).toBe(1)
   })
 })

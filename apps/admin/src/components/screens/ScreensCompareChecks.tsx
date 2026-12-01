@@ -10,9 +10,9 @@
  *       (no pictures).
  */
 
-import { Badge, Btn, Loading } from '../ui'
+import { Btn, Loading, ScoreBadge } from '../ui'
 import { usePageData } from '../../lib/usePageData'
-import { compareTwoChecks, COMPARE_MIN_CHANGE, moveLabel, runPlatformLabel, sameAppVersion, scoreTone, screensDate, type UxScorecardData, type UxScorecardRun } from '../../lib/uxScorecard'
+import { compareTwoChecks, COMPARE_MIN_CHANGE, moveLabel, runPlatformLabel, sameAppVersion, screensDate, type UxScorecardData, type UxScorecardRun } from '../../lib/uxScorecard'
 import { runBuildLabel } from '../../lib/screensProvenance'
 
 /** "1 Dec 09:53 · 1.117.0 (build 1117)": enough to tell two checks apart. */
@@ -78,8 +78,8 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
                 {rows.map((r) => (
                   <tr key={r.key} className="border-t border-edge-subtle">
                     <td className="max-w-64 truncate py-1 pr-2 text-fg" title={r.key}>{r.label}</td>
-                    <td className="py-1 pr-2">{r.first != null ? <Badge tone={scoreTone(r.first)}>{r.first}/10</Badge> : <span className="text-fg-muted">—</span>}</td>
-                    <td className="py-1 pr-2">{r.second != null ? <Badge tone={scoreTone(r.second)}>{r.second}/10</Badge> : <span className="text-fg-muted">—</span>}</td>
+                    <td className="py-1 pr-2">{r.first != null ? <ScoreBadge score={r.first} /> : <span className="text-fg-muted">—</span>}</td>
+                    <td className="py-1 pr-2">{r.second != null ? <ScoreBadge score={r.second} /> : <span className="text-fg-muted">—</span>}</td>
                     <td className={`py-1 ${r.move === 'better' ? 'text-ok' : r.move === 'worse' ? 'text-danger' : 'text-fg-muted'}`}>{moveLabel(r)}</td>
                   </tr>
                 ))}

@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { shareOutcome } from './GitHubShareAccess'
+import { cursorCreditsOnWorker, CURSOR_ON_WORKER_NOTE } from './pipeline/WorkersPanel'
+
+describe('Use the same GitHub access', () => {
+  it('says done only when the GitHub check passed after the share', () => {
+    expect(shareOutcome({ via: 'app', from: 'Alpha', probe: { status: 'ok', detail: '' } }, 'acme/beta')).toEqual({ ok: true, text: "Done: Mushi can open acme/beta with Alpha's GitHub access." })
+    expect(shareOutcome({ via: 'token', from: 'Alpha', probe: { status: 'down', detail: 'x' } }, 'acme/beta').ok).toBe(false)
+  })
+})
+
+describe('Use Cursor credits on this worker', () => {
+  const host = { mine: true, revoked: false, online: true, canSwitchAccount: true, cursorLogin: null, status: { agent: 'claude' } }
+  it('is offered to the machine owner on a live machine, and ticks once the Cursor check names the account', () => {
+    expect(cursorCreditsOnWorker(host)).toEqual({ offer: true, signedInAs: null })
+    expect(cursorCreditsOnWorker({ ...host, mine: false }).offer).toBe(false)
+    expect(cursorCreditsOnWorker({ ...host, revoked: true }).offer).toBe(false)
+    const signedIn = { ...host, status: { agent: 'claude', checks: { cursor: { result: 'expected', account: 'someone@example.com' } } } }
+    expect(cursorCreditsOnWorker(signedIn).signedInAs).toBe('someone@example.com')
+    const out = { ...host, status: { agent: 'claude', checks: { cursor: { result: 'signed_out', account: 'someone@example.com' } } } }
+    expect(cursorCreditsOnWorker(out).signedInAs).toBeNull()
+    expect(CURSOR_ON_WORKER_NOTE).toMatch(/own gh/)
+  })
+})

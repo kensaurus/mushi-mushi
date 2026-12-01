@@ -38,6 +38,12 @@ describe('fixNodes: the next step', () => {
     expect(`${step?.title} ${step?.why}`).not.toMatch(/retry/i)
   })
 
+  it('a report an expiry set aside says so, and where to put it back', () => {
+    const step = nextStep(report('dismissed', failedAttempt({ failure_category: null }), 'expired_no_progress'))
+    expect(step?.title).toBe('Set aside: no progress in 30 days')
+    expect(step?.why).toContain("What's stuck")
+  })
+
   it('an open report the agent handed to a person says a person decides', () => {
     const step = nextStep(report('classified', failedAttempt({ failure_category: 'needs_human' })))
     expect(step?.title).toBe('A person decides this one')

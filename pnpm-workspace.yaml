@@ -55,6 +55,9 @@ overrides:
   'postcss@<8.5.18': '>=8.5.18'
   'react-router@<7.18.0': '>=7.18.0 <8'
   'react-router-dom@<7.18.0': '>=7.18.0 <8'
+  'react-router@>=7.0.0 <7.18.5': '>=7.18.5 <8'
+  'react-router-dom@>=7.0.0 <7.18.5': '>=7.18.5 <8'
+  'cross-spawn@>=7.0.0 <7.1.0': '>=7.1.0 <8'
   'next@<15.5.18': '>=15.5.18'
   'next@>=16.0.0 <16.2.11': '>=16.2.11'
   'find-my-way@<=9.6.0': '>=9.7.0'
@@ -180,6 +183,11 @@ minimumReleaseAgeExclude:
   # @react-three/fiber > expo > @expo/cli; override in package.json). Pinned exactly so the exclusion admits only this release.
   # Drop the entry after 2026-11-03.
   - 'node-forge@1.4.2'
+  # cross-spawn 7.1.2 (2026-11-29) clears GHSA-ghv9-86vm-4v8m (critical, >=7.0.0 <7.1.0)
+  # on apps/docs > @react-three/fiber > expo > @expo/cli > @expo/spawn-async. Pinned
+  # exactly so the exclusion admits only this release; override in package.json.
+  # Drop the entry after 2026-12-06.
+  - 'cross-spawn@7.1.2'
   - 'react-router'
   - 'react-router-dom'
   # Security-patched transitive dep. fast-uri 3.1.6 / 4.1.3 clear the SSRF,

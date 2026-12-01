@@ -6,8 +6,9 @@
  */
 
 import { Fragment, useState } from 'react'
-import { EmptyState, FilterSelect } from '../ui'
-import { STATUS_CHIP, STATUS_FILTER_OPTIONS, type DispatchEntry } from './types'
+import { EmptyState, FilterSelect, Badge } from '../ui'
+import { STATUS_FILTER_OPTIONS, type DispatchEntry } from './types'
+import { runStatusTone } from '../../lib/chipTone'
 
 interface Props {
   entries: DispatchEntry[]
@@ -83,9 +84,9 @@ export function DispatchTable({
                         <code className="bg-surface-raised px-1 py-0.5 rounded">{d.event}</code>
                       </td>
                       <td className="px-2 py-1.5">
-                        <span className={`inline-flex rounded px-1.5 py-0.5 ${STATUS_CHIP[d.status]}`}>
+                        <Badge tone={runStatusTone(d.status)}>
                           {d.status}
-                        </span>
+                        </Badge>
                       </td>
                       <td className="px-2 py-1.5">{d.http_status ?? '—'}</td>
                       <td className="px-2 py-1.5">

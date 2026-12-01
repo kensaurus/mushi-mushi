@@ -39,6 +39,8 @@ import {
   EmptyState,
   Input,
   RelativeTime,
+  Badge,
+  CountBadge,
 } from '../components/ui'
 import { PageStatus, toMetrics } from '../components/ui/page-status'
 import { StatusMark, StatusPill } from '../components/signal/StatusMark'
@@ -301,16 +303,6 @@ export function StoryCard({
 
 // ── Evidence kind badge ────────────────────────────────────────────────────
 
-const EVIDENCE_BADGE: Record<string, string> = {
-  screenshot: 'bg-brand/12 text-brand border border-brand/28',
-  video:      'bg-brand/12 text-brand border border-brand/28',
-  console:    'bg-surface-overlay text-fg-secondary border-edge-subtle',
-  network:    'bg-surface-overlay text-fg-secondary border-edge-subtle',
-  har:        'bg-surface-overlay text-fg-secondary border-edge-subtle',
-  trace:      'bg-surface-overlay text-fg-secondary border-edge-subtle',
-  dom:        'bg-surface-overlay text-fg-secondary border-edge-subtle',
-}
-
 // ── Expanded run detail row ────────────────────────────────────────────────
 
 function RunDetail({
@@ -428,9 +420,7 @@ function RunDetail({
               <div key={ev.id} className="rounded-sm border border-edge-subtle overflow-hidden">
                 {/* Evidence header */}
                 <div className="flex items-center gap-2 px-2.5 py-1.5 bg-surface-raised border-b border-edge-subtle">
-                  <span className={`text-3xs px-1.5 py-px rounded-sm font-medium ${EVIDENCE_BADGE[ev.kind] ?? 'bg-surface-overlay text-fg-secondary border-edge-subtle'}`}>
-                    {ev.kind}
-                  </span>
+                  <Badge>{ev.kind}</Badge>
                   {ev.step_label && (
                     <span className="text-3xs font-mono text-fg-secondary truncate">{ev.step_label}</span>
                   )}
@@ -586,9 +576,9 @@ function StoryDrawer({
             </span>
           )}
           {!story.enabled && (
-            <span className={`text-3xs ${CHIP_TONE.neutral} px-1.5 py-px rounded-sm`}>
+            <Badge tone="neutral">
               disabled
-            </span>
+            </Badge>
           )}
         </div>
       )}
@@ -1131,7 +1121,7 @@ export function QaCoveragePage() {
         <div className="flex items-center gap-2">
           <IconQaCoverage className="h-4 w-4 text-warn" />
           <span className="text-sm font-semibold text-fg">Generated tests to review</span>
-          <span className={`text-2xs ${CHIP_TONE.warn} px-1.5 py-0.5 rounded-full`}>{pendingReview.length}</span>
+          <CountBadge count={pendingReview.length} tone="warn" label={`${pendingReview.length} generated tests to review`} />
         </div>
         <p className="text-2xs text-fg-muted">
           Mushi Mushi wrote these tests from your user stories or from a failing test. Approve to add one to the schedule, or reject to turn it off.

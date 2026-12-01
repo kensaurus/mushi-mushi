@@ -19,7 +19,7 @@ import { useCiMapSelection } from './ciMapContext'
 import { CI_OUTCOME_STYLE } from './ciOutcome'
 import { runnerStatus } from './ciRunnerStatus'
 import type { CiHostNodeData, CiJobNodeData, CiMapEdgeData, CiRepoNodeData, CiRunnerNodeData } from './ciMapLayout'
-import { RelativeTime, formatRelative } from '../ui'
+import { Badge, RelativeTime, formatRelative } from '../ui'
 
 const HANDLE_CLS = '!h-1.5 !w-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent'
 
@@ -94,9 +94,9 @@ function HostNodeInner({ id, data }: NodeProps) {
         )}
         <span className="truncate text-xs font-semibold text-fg">{d.title}</span>
         {d.stale && (
-          <span className="ml-auto shrink-0 rounded-sm border border-warn/30 bg-warn-muted/50 px-1 text-3xs font-medium text-warn-foreground">
+          <Badge tone="warn" className="ml-auto shrink-0">
             No heartbeat
-          </span>
+          </Badge>
         )}
       </div>
       <p className="text-3xs leading-snug text-fg-muted line-clamp-2">{sub}</p>

@@ -33,7 +33,7 @@ type CiState =
   | 'neutral'
   | 'unknown'
 
-export type CiTone = 'ok' | 'warn' | 'danger' | 'neutral'
+type CiTone = 'ok' | 'warn' | 'danger' | 'neutral'
 
 export interface CiReading {
   state: CiState

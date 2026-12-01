@@ -350,7 +350,7 @@ export function TesterHomePage() {
         </TesterSection>
 
         <TesterPanel className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-          <Badge className="border border-edge bg-surface-overlay text-fg-muted">Beta program</Badge>
+          <Badge>Beta program</Badge>
           <span>Questions or payout issues? Use Settings → Send feedback.</span>
         </TesterPanel>
     </div>

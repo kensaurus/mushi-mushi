@@ -15,11 +15,13 @@ import { useActivePlan } from '../lib/useActivePlan'
 import { CHIP_TONE } from '../lib/chipTone'
 import { Badge } from './ui/layout'
 
+// A plan is a tag, not a state: every tier is the outlined neutral tag and the
+// glyph tells them apart (ADR 0077). A green "Studio" read as "healthy".
 const TONE: Record<string, string> = {
   hobby: CHIP_TONE.neutral,
-  starter: CHIP_TONE.brand,
-  pro: CHIP_TONE.ok,
-  enterprise: CHIP_TONE.warn,
+  starter: CHIP_TONE.neutral,
+  pro: CHIP_TONE.neutral,
+  enterprise: CHIP_TONE.neutral,
 }
 
 const GLYPH: Record<string, string> = {
@@ -31,7 +33,7 @@ const GLYPH: Record<string, string> = {
 
 // Complimentary — ghost text row in sidebar; bordered pill in header only.
 const COMPLIMENTARY_TONE = 'text-fg-muted hover:text-brand border-0 bg-transparent'
-const COMPLIMENTARY_TONE_HEADER = CHIP_TONE.brand
+const COMPLIMENTARY_TONE_HEADER = CHIP_TONE.neutral
 
 function densityClasses(sidebar: boolean) {
   if (sidebar) {
@@ -130,18 +132,12 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
       <span aria-hidden="true" className={`leading-none shrink-0 ${sidebar ? 'scale-90' : ''}`}>{glyph}</span>
       <span className={sidebar ? 'truncate min-w-0' : ''}>{label}</span>
       {plan.overQuota && (
-        <span
-          className={`ml-0.5 shrink-0 rounded-sm px-1 py-px text-2xs font-semibold ${CHIP_TONE.danger}`}
-          aria-label="Over quota"
-        >
+        <span className="ml-0.5 shrink-0 text-2xs font-bold text-danger-foreground" aria-label="Over quota">
           !
         </span>
       )}
       {!plan.overQuota && plan.usagePct != null && plan.usagePct >= 80 && (
-        <span
-          className={`ml-0.5 shrink-0 rounded-sm px-1 py-px font-mono text-2xs ${CHIP_TONE.warn}`}
-          aria-label={`${plan.usagePct}% used`}
-        >
+        <span className="ml-0.5 shrink-0 font-mono text-2xs font-semibold text-warn-foreground" aria-label={`${plan.usagePct}% used`}>
           {plan.usagePct}%
         </span>
       )}

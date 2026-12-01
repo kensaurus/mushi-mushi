@@ -23,7 +23,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { Btn, Card, FILTER_SELECT_CLASS, RelativeTime, SegmentedControl, Toggle } from '../ui'
+import { Badge, Btn, Card, FILTER_SELECT_CLASS, RelativeTime, SegmentedControl, Toggle } from '../ui'
 import { useToast } from '../../lib/toast'
 import { groupQueueRows, heldReasonOf, withoutReasonCode } from '../../lib/heldReason'
 import { StageTrain, type TrainStage } from '../signal/StageTrain'
@@ -325,14 +325,15 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             <li key={r.id} className="flex flex-wrap items-start gap-x-2 gap-y-1 py-1.5" data-testid={`merge-queue-row-${r.id}`} data-count={group.length}>
               <StatusPill status={QUEUE_ROW_STATUS[r.state]} label={many ? `${MERGE_QUEUE_STATE_LABEL[r.state]} ${group.length}` : MERGE_QUEUE_STATE_LABEL[r.state]} className="shrink-0" />
               {why && (
-                <span
-                  className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-warn/55 bg-warn-muted px-1 text-3xs font-bold text-warn-foreground"
+                <Badge
+                  tone="warn"
+                  icon={<StatusGlyph tone="warn" className="h-2.5 w-2.5" />}
+                  className="shrink-0"
                   title={r.detail ?? undefined}
                   data-testid={`merge-queue-row-${r.id}-why`}
                 >
-                  <StatusGlyph tone="warn" className="h-2.5 w-2.5" />
                   {why}
-                </span>
+                </Badge>
               )}
               {/* A long owner/repo#N is unbreakable monospace: let it break on a
                   phone, and give the reason a content basis (flex-auto, not

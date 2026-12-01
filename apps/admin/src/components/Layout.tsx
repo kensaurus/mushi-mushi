@@ -31,7 +31,7 @@ import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSec
 import { BUILDER_CORE_NAV_PATHS } from '../lib/navRegistry'
 import { LAB_FEATURES, useLabs } from '../lib/labs'
 import { NAV_CHILDREN, NAV_CHILD_GROUPS, activeParent, isNavPathActive, morePages } from '../lib/sidebarTree'
-import { Tooltip, Btn, Badge } from './ui'
+import { Tooltip, Btn, Badge, CountBadge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
 import { ChromeBreadcrumb } from './ChromeBreadcrumb'
@@ -63,7 +63,7 @@ import { appChromeHeaderClass, appChromeMainClass, mobileNavBelowAppChromeClass 
 import { PAGE_SHELL_CLASS, pageLayoutWidthForPath } from '../lib/pageLayout'
 import { AnimatedDisclosure } from './motion/AnimatedDisclosure'
 import { NavSectionStagger } from './motion/NavSectionStagger'
-import { CHIP_TONE } from '../lib/chipTone'
+import { CHIP_TONE, COUNT_TONE } from '../lib/chipTone'
 import { MUSHI_CANONICAL_URLS } from '@mushi-mushi/brand'
 import brandMark from '../assets/brand/mushi-mark.webp'
 
@@ -1331,12 +1331,6 @@ function computeStaleness(
   }
 }
 
-const STALENESS_TONE: Record<SectionStaleness['tone'], string> = {
-  ok: CHIP_TONE.ok,
-  warn: CHIP_TONE.warn,
-  danger: CHIP_TONE.danger,
-}
-
 interface SectionRailHeaderProps {
   section: NavSection
   expanded: boolean
@@ -1397,7 +1391,7 @@ function SectionRailHeader({ section, expanded, isActiveStage, staleness, onSele
           {staleness && (
             <span
               aria-hidden="true"
-              className={`nav-rail-badge ring-1 ring-surface-root ${STALENESS_TONE[staleness.tone]}`}
+              className={`nav-rail-badge ring-1 ring-surface-root ${COUNT_TONE[staleness.tone]}`}
             >
               {railBadgeText(staleness.count)}
             </span>
@@ -1428,14 +1422,7 @@ function SectionHeader({ section, isExpanded, isActiveStage, staleness, onToggle
       )}
       <span className="truncate flex-1 text-left">{section.title}</span>
       {staleness && (
-        <span
-          role="img"
-          className={`inline-flex items-center justify-center min-w-4 px-1 h-3.5 rounded-sm text-3xs font-mono font-bold leading-none shrink-0 ${STALENESS_TONE[staleness.tone]}`}
-          aria-label={staleness.label}
-          title={staleness.label}
-        >
-          {staleness.count > 99 ? '99+' : staleness.count}
-        </span>
+        <CountBadge count={staleness.count} tone={staleness.tone === 'ok' ? 'neutral' : staleness.tone} label={staleness.label} />
       )}
       {showChevron && (
         <svg

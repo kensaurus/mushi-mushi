@@ -12,7 +12,7 @@
  * composes fields already on `ReportDetail`.
  */
 
-import { RelativeTime } from '../ui'
+import { RelativeTime, Badge } from '../ui'
 import { ActionPill, InlineProof } from './ReportSurface'
 import type { ReportDetail, ReportFixAttempt } from './types'
 import { CHIP_TONE, prStateChipTone } from '../../lib/chipTone'
@@ -24,13 +24,13 @@ interface Props {
 
 function Chip({ tone, children }: { tone?: string; children: React.ReactNode }) {
   return (
-    <span
+    <Badge
       className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-3xs font-mono ${
         tone ?? 'border border-edge-subtle bg-surface-overlay/40 text-fg-muted'
       }`}
     >
       {children}
-    </span>
+    </Badge>
   )
 }
 

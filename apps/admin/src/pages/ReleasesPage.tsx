@@ -408,7 +408,7 @@ function ReleaseDrawer({
                     {credit.display_name_at_time ?? `User-${credit.end_user_id?.slice(-4) ?? 'anon'}`}
                   </span>
                   <div className="flex items-center gap-2">
-                    <Badge className="bg-surface-raised text-fg-secondary">{credit.contribution_type}</Badge>
+                    <Badge>{credit.contribution_type}</Badge>
                     {credit.notified_at ? (
                       <span className="text-xs text-ok">notified</span>
                     ) : (

@@ -241,7 +241,7 @@ function TicketHistory({
                   <div className="flex items-center gap-1.5">
                     <p className="text-fg truncate font-medium">{t.subject}</p>
                     {hasReply && (
-                      <Badge className="border border-edge-subtle bg-surface-raised text-fg-secondary shrink-0 text-3xs">
+                      <Badge className="shrink-0 text-3xs">
                         Reply
                       </Badge>
                     )}

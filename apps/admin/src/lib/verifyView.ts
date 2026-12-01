@@ -97,6 +97,10 @@ export function revertLine(state: RevertState | string): string | null {
   switch (state) {
     case 'pr_opened':
       return 'Mushi Mushi opened a revert PR. Merge it yourself if the fix caused this.'
+    case 'pr_merged':
+      return 'The revert PR was merged: the fix was taken back out.'
+    case 'pr_closed':
+      return 'The revert PR was closed without merging: the fix stays.'
     case 'not_safe':
       return 'No revert PR: later commits changed the same files, so revert by hand.'
     case 'off':

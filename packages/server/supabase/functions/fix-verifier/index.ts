@@ -854,7 +854,11 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
   if (found.length === 0) return
 
   const settings = await settingsFor(ctx, merge.project_id)
-  let revertUrl = recorded.find((r) => r.revert_state === 'pr_opened')?.revert_pr_url ?? null
+  // One revert PR per fix. A revert already merged or closed (a person kept the fix, or the
+  // console closed a stale one, _shared/revert-prs.ts) is not opened again by a later signal.
+  const priorRevert = recorded.find((r) => r.revert_state === 'pr_opened') ?? recorded.find((r) => r.revert_state === 'pr_merged' || r.revert_state === 'pr_closed')
+  let revertUrl = priorRevert?.revert_pr_url ?? null
+  let revertState = (priorRevert?.revert_state ?? 'pr_opened') as 'pr_opened' | 'pr_merged' | 'pr_closed'
   for (const signal of found) {
     const row = await insertRegression(db, {
       fixAttemptId: merge.fix_attempt_id,
@@ -882,9 +886,10 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
       continue
     }
     if (revertUrl) {
-      await setRevertState(db, row.id, 'pr_opened', revertUrl)
+      await setRevertState(db, row.id, revertState, revertUrl)
       continue
     }
+    revertState = 'pr_opened'
     revertUrl = await tryRevert(ctx, { attempt, token, ref, merge, regressionId: row.id, signal: signal.signal, detail: signal.detail, evidence: signal.evidence, loadPrFiles })
   }
 }

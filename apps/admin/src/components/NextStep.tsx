@@ -28,7 +28,7 @@ import {
   type SetupBlocker,
 } from '../lib/useNextStep'
 import { IconCheck, IconEye, IconFixes, IconFlag, IconSend } from './icons'
-import { Btn, Card, EmptyState, ResultChip } from './ui'
+import { Btn, Card, EmptyState, ResultChip, Badge } from './ui'
 import { trackAdHoc } from '../lib/track'
 
 const TONE_STYLE: Record<NbaTone, { ring: string; bg: string; chip: string; label: string }> = {
@@ -135,10 +135,10 @@ export function NextStep(props: NextStepProps) {
         aria-live="polite"
         className={`${props.variant === 'banner' ? 'mb-3 -mt-1' : ''} flex items-center gap-2.5 rounded-md border ${from.ring} ${from.bg} px-3 py-1.5 motion-safe:animate-mushi-fade-in`}
       >
-        <span className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-3xs font-semibold ${from.chip}`}>
+        <Badge className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-3xs font-semibold ${from.chip}`}>
           <IconCheck size={10} />
           Done: {from.label}
-        </span>
+        </Badge>
         <p className="min-w-0 flex-1 truncate text-xs font-medium leading-tight text-fg">
           Nice. Now: <span className="text-fg-muted">{handoff.nextTitle}</span>
         </p>
@@ -156,10 +156,10 @@ export function NextStep(props: NextStepProps) {
         data-next-step="banner"
         className={`mb-3 -mt-1 flex items-center gap-2.5 rounded-md border ${tone.ring} ${tone.bg} px-3 py-1.5 motion-safe:animate-mushi-fade-in`}
       >
-        <span className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-3xs font-semibold ${tone.chip}`}>
+        <Badge className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-3xs font-semibold ${tone.chip}`}>
           <ToneIcon tone={step.tone} size={10} />
           {tone.label}
-        </span>
+        </Badge>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-medium leading-tight text-fg">{step.title}</p>
           {step.why && <p className="mt-0.5 truncate text-3xs leading-snug text-fg-muted">{step.why}</p>}

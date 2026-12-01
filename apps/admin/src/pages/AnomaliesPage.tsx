@@ -52,7 +52,7 @@ import {
 } from '../components/anomalies/AnomaliesStatsTypes'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { BarSparkline } from '../components/charts'
-import { CHIP_TONE } from '../lib/chipTone'
+import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 
 interface AnomalyDetection {
   id: string
@@ -86,7 +86,7 @@ const METHOD_CLS: Record<string, string> = {
 }
 
 function methodBadge(m: string) {
-  return <Badge className={METHOD_CLS[m] ?? 'bg-surface-overlay text-fg-muted border border-edge-subtle'}>{m}</Badge>
+  return <Badge tone={chipToneKeyOf(METHOD_CLS[m])}>{m}</Badge>
 }
 
 function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
@@ -524,7 +524,7 @@ function AnomaliesTab({
                     </>
                   )}
                   {a.auto_report_id && (
-                    <Badge className="bg-brand/12 text-brand border border-brand/28 text-xs">
+                    <Badge className="text-xs">
                       Auto-reported
                     </Badge>
                   )}

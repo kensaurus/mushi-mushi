@@ -32,6 +32,7 @@ import { failureCause, fixCauseLabel, fixReportLabel, needsAttention } from '../
 import { pluralize } from '../../lib/format'
 import type { PipelineData } from '../../lib/pipeline'
 import type { FixAttempt } from './types'
+import { stuckViewHref } from '../../lib/stuckView'
 
 /** Causes a new run repeats: the agent's own verdict that this is not a code change. */
 const RETRY_REPEATS = new Set(['needs_human', 'already_fixed', 'not_actionable', 'wrong_repo'])
@@ -193,7 +194,7 @@ export function FixesReleaseTrain({ pipeline, projectId }: { pipeline: PipelineD
   return (
     <Section title="On the way to a release" id="fixes-release" icon={<IconReleases />} action={<Link to={pipelineHref} className="text-xs text-link">Progress →</Link>}>
       <div className="space-y-2">
-        <ReleaseStations stations={stationsFromStages(pipeline.stages)} href={pipelineHref} testId="fixes-release-stations" />
+        <ReleaseStations stations={stationsFromStages(pipeline.stages)} href={pipelineHref} stuckHref={stuckViewHref(projectId)} testId="fixes-release-stations" />
         <p className="text-xs text-fg-secondary">
           <ReleaseTrainLine train={trainNow(pipeline.trains)} href={pipelineHref} />
         </p>

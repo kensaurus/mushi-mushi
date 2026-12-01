@@ -24,7 +24,8 @@ import {
 } from '../lib/projectMetaTooltips'
 import { SdkVersionBadge } from './SdkVersionBadge'
 import { SignalChip } from './report-detail/ReportSurface'
-import { MetricTooltipContent, Tooltip } from './ui'
+import { MetricTooltipContent, Tooltip, Badge } from './ui'
+import { chipToneKeyOf } from '../lib/chipTone'
 
 interface ProjectSnapshotMetaProps {
   snapshot: ProjectSnapshot | null | undefined
@@ -85,13 +86,14 @@ export function ProjectSnapshotMeta({
           portal
         >
           {linkless ? (
-            <span
+            <Badge
               aria-label={bottleneckAria}
               title={bottleneckAria}
-              className={`inline-flex min-w-0 max-w-full cursor-help items-center gap-1 truncate rounded-sm px-1.5 py-0.5 text-3xs font-medium ${PDCA_BOTTLENECK_TONE[snapshot.pdca_bottleneck]}`}
+              tone={chipToneKeyOf(PDCA_BOTTLENECK_TONE[snapshot.pdca_bottleneck])}
+              className="min-w-0 cursor-help truncate"
             >
               <span className="min-w-0 truncate">{bottleneckText}</span>
-            </span>
+            </Badge>
           ) : (
             <Link
               to={bottleneckDeepLink(

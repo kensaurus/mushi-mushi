@@ -141,7 +141,7 @@ function ProjectMetaRow({ project }: { project: ProjectFolderTabItem }) {
         <span className="text-3xs text-fg-muted tabular-nums">{project.indexed_file_count} idx</span>
       ) : null}
       {project.plan_tier ? (
-        <Badge className="bg-surface-overlay text-fg-muted border border-edge-subtle text-3xs px-1 py-0 capitalize">
+        <Badge className="text-3xs px-1 py-0 capitalize">
           {project.plan_tier}
         </Badge>
       ) : null}

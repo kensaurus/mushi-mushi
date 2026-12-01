@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Btn, Tooltip, MetricTooltipContent } from '../ui'
+import { Btn, Tooltip, MetricTooltipContent, Badge } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { CodeInline } from '../CodePanel'
@@ -144,9 +144,9 @@ function RowStatus({
   }
   if (status === 'running' || status === 'awaiting_lockfile') {
     return wrap(
-      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-2xs font-medium ${CHIP_TONE.info}`}>
+      <Badge tone="info">
         {spinner} {label}
-      </span>,
+      </Badge>,
     )
   }
   if (status === 'completed' && prUrl) {
@@ -164,16 +164,16 @@ function RowStatus({
   }
   if (status === 'completed_no_pr') {
     return wrap(
-      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-2xs font-medium ${CHIP_TONE.info}`}>
-        <IconCheck className="h-3.5 w-3.5" aria-hidden /> {label}
-      </span>,
+      <Badge tone="info" icon={<IconCheck className="h-3.5 w-3.5" aria-hidden />}>
+        {label}
+      </Badge>,
     )
   }
   if (status === 'failed') {
     return wrap(
-      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-2xs font-medium ${CHIP_TONE.danger}`}>
+      <Badge tone="danger">
         {label}
-      </span>,
+      </Badge>,
       'assertive',
     )
   }
@@ -524,9 +524,9 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
         </button>
       </Tooltip>
       {failedCount > 0 && (
-        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium ${CHIP_TONE.danger}`} role="status">
+        <Badge tone="danger" role="status">
           {failedCount} PR{failedCount === 1 ? '' : 's'} failed
-        </span>
+        </Badge>
       )}
       {prCount > 0 && (
         <Tooltip content={`Pull the latest CI and deploy status from GitHub for the ${prCount} open bump PR${prCount === 1 ? '' : 's'}.`} side="top">

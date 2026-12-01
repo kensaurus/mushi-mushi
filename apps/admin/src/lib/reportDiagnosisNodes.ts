@@ -480,6 +480,8 @@ export function fixNodes(report: ReportDetail, diagnosisReady: boolean): Diagnos
   const verdict = attempts[0]?.failure_category ?? verdictFromError(attempts[0]?.error)
   const needsPerson = verdict === 'needs_human'
   if (status === 'verified') next = { title: 'Verified in production', detail: 'loop closed', why: 'The fix shipped and the bug did not come back.', state: 'done' }
+  // Set aside by an expiry (stale, no reporter told): say so, and where Undo is.
+  else if (status === 'dismissed' && report.closed_reason === 'expired_no_progress') next = { title: 'Set aside: no progress in 30 days', detail: 'decision', why: "Nothing moved on it for 30 days, so it was set aside. Its reporter was not told. Put it back from Fix progress, What's stuck.", state: 'done' }
   else if (status === 'dismissed') next = { title: closedLabel ? `Closed: ${closedLabel}` : 'Closed', detail: 'decision', why: 'Someone closed this report, so nothing runs on it. Reopen it from the triage bar if it comes back.', state: 'done' }
   else if (status === 'fixed' || latest?.state === 'done') next = { title: 'Check it in production', detail: 'next step', why: 'The fix merged. Watch for the bug to come back; Mushi Mushi reopens the report if it does.', state: 'open' }
   else if (latest?.state === 'ok') next = { title: 'Review and merge the pull request', detail: 'next step', why: 'Read the diff and the CI result, then merge from the Fixes page or GitHub.', state: 'open' }

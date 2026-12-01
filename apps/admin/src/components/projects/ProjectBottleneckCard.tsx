@@ -13,6 +13,7 @@ import {
   bottleneckStageLetter,
 } from '../../lib/pdcaBottleneck'
 import { HumanActionAlert, type HumanActionPreviewItem } from '../HumanActionAlert'
+import { Badge } from '../ui'
 
 interface FailedFixPreview {
   id: string
@@ -59,11 +60,11 @@ export function ProjectBottleneckCard({
       tone={blockTone}
       compact={compact}
       badge={
-        <span
+        <Badge
           className={`inline-flex shrink-0 items-center rounded-sm px-1.5 py-0.5 font-mono text-2xs font-semibold uppercase ${toneClass}`}
         >
           {bottleneckStageLetter(stage)}
-        </span>
+        </Badge>
       }
       headline={bottleneckHumanHeadline(ctx)}
       hint={bottleneckHumanHint(ctx)}

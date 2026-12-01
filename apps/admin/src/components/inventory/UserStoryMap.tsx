@@ -239,12 +239,11 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                   {persona && (
-                    <Badge className="bg-surface-overlay/70 text-fg-secondary border border-edge-subtle">
+                    <Badge>
                       {persona}
                     </Badge>
                   )}
-                  <Badge
-                    className="bg-surface-overlay/40 text-fg-muted border border-edge-subtle font-mono"
+                  <Badge className="font-mono"
                     title={`${story.actions.length} actions implement this story`}
                   >
                     {story.actions.length} actions
@@ -265,8 +264,7 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
                 <div className="flex flex-wrap gap-1">
                   {tags.map((t) => (
                     <Badge
-                      key={t}
-                      className="bg-brand/12 text-brand border border-brand/28 font-mono text-2xs"
+                      key={t} className="font-mono"
                     >
                       #{t}
                     </Badge>

@@ -535,7 +535,7 @@ export function McpSetupPanel({
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-medium text-fg break-words">{p.name}</span>
                       {isActive && (
-                        <Badge className="bg-brand/12 text-brand border border-brand/28 text-2xs">active</Badge>
+                        <Badge>active</Badge>
                       )}
                     </div>
                     <p className="text-2xs text-fg-faint font-mono break-words mt-0.5">{serverSlug}</p>
@@ -602,7 +602,7 @@ export function McpSetupPanel({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-semibold text-fg">Wire your app (SDK)</h3>
-              <Badge className="bg-surface-overlay text-fg-muted border border-edge-subtle text-2xs">
+              <Badge>
                 end users → Mushi Mushi
               </Badge>
             </div>

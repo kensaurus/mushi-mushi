@@ -11,12 +11,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, EmptyState, SegmentedControl, Skeleton, Sparkline } from '../ui'
+import { Badge, EmptyState, SegmentedControl, Skeleton, Sparkline, ScoreBadge } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
-import { scoreTone } from '../../lib/uxScorecard'
 import { defaultPair, formatCost, type SurfaceHistory, type SurfaceHistoryFrame } from '../../lib/timeline'
 import { CompareSlider } from './CompareSlider'
 import { KeepForeverButton } from './TimelineControls'
@@ -153,7 +152,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
                   </button>
                   <span className="flex items-center justify-between gap-1 text-2xs">
                     <span className="truncate font-medium text-fg">{f.version}</span>
-                    {f.score != null && <Badge tone={scoreTone(f.score)}>{f.score}</Badge>}
+                    {f.score != null && <ScoreBadge score={f.score} showMax={false} />}
                   </span>
                   <span className="text-2xs text-fg-muted">{formatRelative(f.created_at)}</span>
                   <KeepForeverButton pinned={f.pinned} canEdit={canEdit} onToggle={() => void togglePinned(f)} />

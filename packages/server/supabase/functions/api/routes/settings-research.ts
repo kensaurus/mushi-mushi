@@ -46,10 +46,12 @@ import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts';
 import { parseSentryDsnSetting, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts';
 import { prepareByokSecret } from '../../_shared/byok-key-rules.ts';
 import { parseByokExpiry } from '../../_shared/byok-expiry.ts';
+import { loadCursorReach, reachSummary, refreshCursorReach } from '../../_shared/cursor-repo-reach.ts';
 import {
   canManageSharedKeys,
   keyOwnerFilter,
   keyOwnerForProject,
+  mayMoveUniversalKey,
   ownKeysFirst,
   ownerUserColumnReady,
   rowScope,
@@ -3502,10 +3504,37 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         expiryById.set(row.id, row.expires_at ?? null);
       }
     }
+    // Which of the apps' repos each Cursor key's account reaches (cursor-repo-reach.ts). Read on its
+    // own like expires_at: before migration 20261201170000 the list still loads, with no reach line.
+    const cursorIds = ((poolResult.data ?? []) as unknown as Array<{ id: string; provider_slug: string }>)
+      .filter((k) => k.provider_slug === 'cursor')
+      .map((k) => k.id);
+    const reachById = cursorIds.length ? await loadCursorReach(db, cursorIds) : new Map();
+    let orgRepos: string[] = [];
+    let appRepos: string[] = [];
+    if (reachById.size > 0) {
+      const orgProjects = project.organization_id
+        ? ((await db.from('projects').select('id').eq('organization_id', project.organization_id)).data ?? []) as Array<{ id: string }>
+        : [];
+      const ids = [...new Set([project.id, ...orgProjects.map((p) => p.id)])];
+      const { data: repoRows } = await db.from('project_repos').select('project_id, repo_url').in('project_id', ids);
+      const rows = (repoRows ?? []) as Array<{ project_id: string; repo_url: string | null }>;
+      orgRepos = rows.map((r) => r.repo_url).filter((u): u is string => !!u);
+      appRepos = rows.filter((r) => r.project_id === project.id).map((r) => r.repo_url).filter((u): u is string => !!u);
+    }
     // Own keys first, then the organization's shared keys (ADR 0023), then
     // universal ones (ADR 0031). Who owns a universal key is not returned:
     // only whether it is the caller's and whether it serves this app.
     const viewerId = c.get('authMethod') === 'jwt' ? (c.get('userId') as string | undefined) : undefined;
+    // Owner emails only for the user-level keys this viewer added but does not own (rare: a seed account's).
+    const seedOwnerEmails = new Map<string, string>();
+    const foreignOwners = [...new Set(((poolResult.data ?? []) as unknown as Array<{ owner_user_id?: string | null; created_by?: string | null }>)
+      .filter((k) => viewerId && k.owner_user_id && k.owner_user_id !== viewerId && k.created_by === viewerId)
+      .map((k) => k.owner_user_id as string))].slice(0, 5);
+    for (const id of foreignOwners) {
+      const email = (await db.auth.admin.getUserById(id).catch(() => ({ data: null }))).data?.user?.email;
+      if (email) seedOwnerEmails.set(id, email);
+    }
     const scopeRank: Record<KeyScope, number> = { project: 0, organization: 1, universal: 2 };
     const poolKeys = ((poolResult.data ?? []) as unknown as Array<Record<string, unknown>>)
       .map(({ owner_user_id: keyOwnerId, project_id: keyProjectId, created_by: keyCreatedBy, ...key }) => {
@@ -3523,9 +3552,21 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
             ? {
                 ownedByMe: Boolean(viewerId) && keyOwnerId === viewerId,
                 servesThisApp: appOwners.has(String(keyOwnerId)),
+                // "Move to this workspace" (mayMoveUniversalKey): its owner, or the person who added it
+                // when the owner is a test or seed account.
+                movableByMe: mayMoveUniversalKey({
+                  viewerId,
+                  ownerUserId: keyOwnerId as string | null,
+                  createdBy: keyCreatedBy as string | null,
+                  ownerEmail: seedOwnerEmails.get(String(keyOwnerId)) ?? null,
+                }),
               }
             : {}),
           expires_at: expiryById.get(String(key.id)) ?? null,
+          // A Cursor key: the repos of the apps it serves that its account can and cannot reach.
+          ...(reachById.has(String(key.id))
+            ? { repoReach: reachSummary(reachById.get(String(key.id)) ?? null, scope === 'project' ? appRepos : orgRepos) }
+            : {}),
         };
       })
       .sort((a, b) => scopeRank[a.scope] - scopeRank[b.scope]);
@@ -4243,6 +4284,19 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         probe.status === 'ok' &&
         (await legacyByokRef(db, project.id, keyRow.provider_slug as string)) !== null;
 
+      // A Cursor key also lists the repos its account reaches: /v1/me passes for an account whose
+      // GitHub cannot see the app's repo, and every cloud fix then fails (owner, 2026-12-01).
+      // "Test" is "Check again": Cursor is asked at most once a minute per key.
+      const reach =
+        keyRow.provider_slug === 'cursor' && probe.status === 'ok'
+          ? await refreshCursorReach(db, keyId, secret, { force: true }).catch(() => null)
+          : null;
+      let repoReach = null;
+      if (reach) {
+        const { data: repoRows } = await db.from('project_repos').select('repo_url').eq('project_id', project.id);
+        repoReach = reachSummary(reach, ((repoRows ?? []) as Array<{ repo_url: string | null }>).map((r) => r.repo_url).filter((u): u is string => !!u));
+      }
+
       return c.json({
         ok: true,
         data: {
@@ -4254,6 +4308,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
             latencyMs: probe.latencyMs,
           },
           legacySuperseded,
+          ...(repoReach ? { repoReach } : {}),
         },
       });
     },
@@ -4435,7 +4490,16 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     // universal key can move from here.
     if (from === 'project' && current.project_id !== project.id) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
     if (from === 'organization' && current.organization_id !== orgId) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
-    if (from === 'universal' && current.owner_user_id !== userId) return universalOwnerOnly(c);
+    // Its owner moves a universal key; so may the person who added it when the owner is a
+    // test or seed account (owner, 2026-12-01: "Move to this workspace"), never into "All my apps".
+    if (from === 'universal' && current.owner_user_id !== userId) {
+      const ownerEmail = current.created_by === userId && current.owner_user_id
+        ? ((await db.auth.admin.getUserById(current.owner_user_id).catch(() => ({ data: null }))).data?.user?.email ?? null)
+        : null;
+      const creatorMove = target !== 'universal' &&
+        mayMoveUniversalKey({ viewerId: userId, ownerUserId: current.owner_user_id, createdBy: current.created_by, ownerEmail });
+      if (!creatorMove) return universalOwnerOnly(c);
+    }
     if (from === target) {
       return c.json({ ok: true, data: { id: current.id, scope: from, unchanged: true } });
     }
@@ -4456,7 +4520,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     // Conditional on the row still having the owner read above, so a
     // concurrent move cannot be overwritten.
     const ownerColumn = from === 'project' ? 'project_id' : from === 'organization' ? 'organization_id' : 'owner_user_id';
-    const ownerValue = from === 'project' ? project.id : from === 'organization' ? orgId : userId;
+    const ownerValue = from === 'project' ? project.id : from === 'organization' ? orgId : (current.owner_user_id as string);
     const { data, error } = await db
       .from('byok_keys')
       .update(next)

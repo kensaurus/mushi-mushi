@@ -9,15 +9,16 @@ import { IconChevronDown } from '../icons'
 import { GUIDE_CLEAR_WHEN_LABEL } from '../../lib/guideCopy'
 import type { WorkflowPosture } from '../../lib/guideLiveOverlay'
 import { GUIDE_STAGE_ROW_NEUTRAL } from '../../lib/guideSurfaces'
+import { Badge, type BadgeTone } from '../ui'
 
 /** Chip sits on a tinted row — use raised surface + AA foreground tokens so posture text stays crisp. */
-const POSTURE_CHIP: Record<WorkflowPosture, string> = {
-  clear: 'bg-surface-raised text-ok-foreground border border-ok/30',
-  open: 'bg-surface-raised text-warn-foreground border border-warn/35',
-  warn: 'bg-surface-raised text-warn-foreground border border-warn/35',
-  danger: 'bg-surface-raised text-danger-foreground border border-danger/35',
-  info: 'bg-surface-raised text-info-foreground border border-info/35',
-  ok: 'bg-surface-raised text-ok-foreground border border-ok/30',
+const POSTURE_TONE: Record<WorkflowPosture, BadgeTone> = {
+  clear: 'ok',
+  open: 'warn',
+  warn: 'warn',
+  danger: 'danger',
+  info: 'info',
+  ok: 'ok',
 }
 
 const POSTURE_ROW: Record<WorkflowPosture, string> = {
@@ -89,11 +90,9 @@ export function WorkflowStageRow({
           </span>
         )}
         <span className="min-w-0 flex-1 text-xs font-medium text-fg truncate">{shortLabel}</span>
-        <span
-          className={`shrink-0 rounded-sm px-1.5 py-0.5 text-3xs font-semibold whitespace-nowrap ${POSTURE_CHIP[posture]}`}
-        >
+        <Badge tone={POSTURE_TONE[posture]} className="shrink-0 whitespace-nowrap">
           {chipText}
-        </span>
+        </Badge>
         {hasDetail && (
           <button
             type="button"

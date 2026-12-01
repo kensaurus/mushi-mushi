@@ -81,8 +81,7 @@ export function InventoryTree({ rows, onRowClick }: Props) {
             <div className="flex flex-wrap gap-1 max-w-64">
               {list.slice(0, 3).map((b, i) => (
                 <Badge
-                  key={i}
-                  className="bg-surface-overlay/60 text-fg-muted border border-edge-subtle font-mono"
+                  key={i} className="font-mono"
                   title={`${b.method} ${b.path}`}
                 >
                   {b.method} {b.path.length > 18 ? `${b.path.slice(0, 18)}…` : b.path}

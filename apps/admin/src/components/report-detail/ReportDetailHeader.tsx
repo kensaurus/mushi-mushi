@@ -67,12 +67,12 @@ export function ReportDetailHeader({
           {report.deploy_live && !stateInHeader && <DeployLiveBadge deployLive={report.deploy_live} />}
           {/* "◆ Sentry" already leads the row; "via Sentry" said it again. */}
           {(report.custom_metadata as { source?: string } | null)?.source === 'sentry_webhook' && sourceKind !== 'sentry' && (
-            <Badge className="bg-surface-overlay text-fg-secondary border border-edge-subtle" title="Ingested from a Sentry webhook — errors and user feedback routed into Mushi Mushi">
+            <Badge title="Ingested from a Sentry webhook — errors and user feedback routed into Mushi Mushi">
               via Sentry
             </Badge>
           )}
           {isLocalDevUrl(report.environment?.url) && (
-            <Badge className="bg-surface-overlay text-fg-secondary border border-edge-subtle" title={LOCAL_DEV_TOOLTIP}>
+            <Badge title={LOCAL_DEV_TOOLTIP}>
               Local dev
             </Badge>
           )}

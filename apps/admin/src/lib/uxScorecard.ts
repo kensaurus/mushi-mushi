@@ -247,7 +247,8 @@ interface UxScorecardComparison {
   summary?: string
 }
 
-/** A score's tone: red when the page misleads or blocks (1–4), amber for a real problem (5–6), green otherwise. */
+/** A score's tone: red when the page misleads or blocks (1–4), amber for a real problem (5–6), green otherwise.
+ * @internal Exported for tests. */
 export function scoreTone(score: number): BadgeTone {
   if (score <= 4) return 'danger'
   if (score <= 6) return 'warn'

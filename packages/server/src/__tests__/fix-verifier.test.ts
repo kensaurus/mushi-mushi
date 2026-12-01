@@ -421,6 +421,17 @@ describe('the regression watch', () => {
     expect(bySignal.new_report_in_changed_file.evidence).toMatchObject({ reports: [{ reportId: 'r-new', files: ['src/cart.ts'] }] })
   })
 
+  it('a revert a person closed (or merged) is not opened again by a later signal', async () => {
+    merged({
+      fix_regressions: [{ id: 'old', fix_attempt_id: FIX, project_id: P, merge_sha: 'mergesha', signal: 'report_reopened', revert_state: 'pr_closed', revert_pr_url: 'https://github.com/acme/app/pull/150', created_at: '2026-10-21T10:30:00.000Z' }],
+    })
+    const { d, calls } = deps({ listChecks: redOnMerge })
+    await worker.runFixVerifier(db as never, {}, d)
+    expect(calls.openRevert).not.toHaveBeenCalled()
+    const ci = db.table('fix_regressions').find((r) => r.signal === 'ci_failed_on_merge')
+    expect(ci).toMatchObject({ revert_state: 'pr_closed', revert_pr_url: 'https://github.com/acme/app/pull/150' })
+  })
+
   it('records each signal once, and stops watching after 72 hours', async () => {
     merged()
     const { d, calls } = deps({ listChecks: redOnMerge })

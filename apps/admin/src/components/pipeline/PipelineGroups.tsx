@@ -52,6 +52,8 @@ interface Props {
    * (PipelinePage): that section shows no second button with its own count.
    */
   heroRunsSection?: boolean
+  /** Groups whose one button sits in "What's stuck" above (lib/stuckCauses.ts): their card keeps only More. */
+  panelButtons?: ReadonlySet<string>
 }
 
 /** Stages whose reports have no fix to keep yet: a local worker may take them. */
@@ -62,7 +64,7 @@ const SENDABLE_STAGES = new Set(['reported', 'triaged', 'pr'])
  * a conflict agent not started, a PR waiting on its base or a later train, a backlog report, a
  * merged fix with no deploy yet. They take ◆; ▲ is only for what failed or needs a decision.
  */
-const SLOW_GROUP_IDS: ReadonlySet<string> = new Set(['agent_slow', 'ci_slow', 'conflict_stuck', 'base_red', 'after_red_train', 'no_fix_old', 'not_deployed'])
+const SLOW_GROUP_IDS: ReadonlySet<string> = new Set(['agent_slow', 'ci_slow', 'conflict_stuck', 'base_red', 'after_red_train', 'no_fix_old', 'not_deployed', 'parked_after_tries', 'pr_closed_no_retry'])
 
 /** The signal tone of a group's mark: ▲ failed, ◆ slow or waiting, ■ moving, ● done. @internal Exported for tests. */
 export function groupSignalTone(group: Pick<PipelineGroup, 'id' | 'tone'>): SignalTone {
@@ -325,13 +327,14 @@ function Evidence({ item }: { item: PipelineItem }) {
         <p className="wrap-break-word">
           {why && (
             // A reason code in the server's sentence ("(key_used_up)") reads as a plain-word chip (2026-11-18).
-            <span
-              className="mr-1 inline-flex items-center rounded-sm border border-warn/55 bg-warn-muted px-1 text-3xs font-bold text-warn-foreground"
+            <Badge
+              tone="warn"
+              className="mr-1"
               title={note}
               data-testid={`pipeline-item-${item.id}-why`}
             >
               {why}
-            </span>
+            </Badge>
           )}
           <VitalText text={why ? withoutReasonCode(note) : note} />
         </p>
@@ -486,7 +489,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
             onAction={props.onAction}
             testIdPrefix={`pipeline-group-${group.id}`}
             split
-            omitPrimary={inSection}
+            omitPrimary={inSection || props.panelButtons?.has(group.id) === true}
           />
           {appId && lanes.length > 0 && sendIds.length > 0 && (
             <SendToWorkerButton projectId={appId} reportIds={sendIds} lanes={lanes} data-testid={`pipeline-group-${group.id}-send-to-worker`} />

@@ -1,4 +1,5 @@
 import { CHIP_TONE, statusChipTone } from '../../lib/chipTone'
+import { Badge } from '../ui'
 /**
  * Six-state inventory status (whitepaper §3.3) — semantic tokens match /graph health language.
  */
@@ -32,12 +33,12 @@ export function InventoryStatusPill({
   const tone = STATUS_CLASS[s] ?? STATUS_CLASS.unknown
   const g = GLYPH[s] ?? GLYPH.unknown
   return (
-    <span
+    <Badge
       className={`inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-2xs font-medium whitespace-nowrap ${tone} ${className}`}
       title={s}
     >
       <span aria-hidden="true">{g}</span>
       <span className="capitalize">{s}</span>
-    </span>
+    </Badge>
   )
 }

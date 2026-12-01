@@ -123,13 +123,11 @@ export function ObservedRouteCard({ route, maxEventCount }: Props) {
             heading="Test IDs"
             empty="No data-testid attributes seen on this route yet."
             items={route.testids}
-            chipClassName={`${CHIP_TONE.info}`}
           />
           <DetailColumn
             heading="API paths"
             empty="No same-origin API requests seen on this route yet."
             items={route.apis}
-            chipClassName={`${CHIP_TONE.ok}`}
           />
         </div>
       )}
@@ -201,12 +199,10 @@ function DetailColumn({
   heading,
   empty,
   items,
-  chipClassName,
 }: {
   heading: string
   empty: string
   items: string[]
-  chipClassName: string
 }) {
   return (
     <section>
@@ -220,7 +216,8 @@ function DetailColumn({
           {items.map((item) => (
             <code
               key={item}
-              className={`inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-mono ${chipClassName}`}
+              // Test IDs and API paths are code facts: neutral code tags, not tinted (ADR 0077).
+              className={`inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-mono ${CHIP_TONE.neutral}`}
             >
               {item}
             </code>

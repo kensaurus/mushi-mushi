@@ -59,6 +59,13 @@ describe('the live contradiction (2026-11-30)', () => {
     expect(s.state).toBe('needs_you')
     expect(s.action.kind).toBe('triage')
   })
+
+  it('names the agent answer, so the Fixes queue offers the decision on the row (item 28)', () => {
+    expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human' })]).agent_verdict).toBe('needs_human')
+    expect(stateOf(PERSON, [attempt({ failure_category: 'already_fixed' })]).agent_verdict).toBe('already_fixed')
+    // A failed run that is not the agent's answer has none.
+    expect(stateOf(PERSON, [attempt({ failure_category: 'cursor_api_error' })]).agent_verdict).toBeUndefined()
+  })
 })
 
 describe('live numbers walk (2026-12-01): "230 bugs need you"', () => {

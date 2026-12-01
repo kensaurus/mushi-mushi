@@ -26,6 +26,7 @@ import {
   type ReviewRow,
 } from '../../supabase/functions/_shared/pipeline-view.ts'
 import type { CiJobForRepair } from '../../supabase/functions/_shared/review-followup.ts'
+import type { ReportHistory } from '../../supabase/functions/_shared/stuck-causes.ts'
 import { checkNameList } from '../../supabase/functions/_shared/merge-queue.ts'
 
 const NOW = new Date('2026-10-26T12:00:00Z')
@@ -650,5 +651,83 @@ describe('age buckets for the console age bar (2026-11-18)', () => {
     ]
     const g = localInfraGroup(claims as never, new Map(), new Map(), NOW)!
     expect(g.ages).toEqual([1, 0, 1, 0])
+  })
+})
+
+// Live walk 2026-12-01: "Stuck 506" was almost all one group, "diagnosed over 3 days ago, no fix
+// started", with no button, while 180 of those reports had had three fix PRs each.
+describe('waiting reports by cause', () => {
+  const rep = (id: string, status = 'triaged') => ({ id, project_id: P, status, title: id, summary: null, description: null, created_at: '2026-09-20T00:00:00Z', processing_error: null })
+  const newest = (over: Partial<ReportHistory['newest']> = {}): ReportHistory['newest'] => ({
+    id: 'a',
+    status: 'completed',
+    pr_url: 'https://github.com/acme/app/pull/9',
+    pr_state: 'closed',
+    merged_at: null,
+    failure_category: null,
+    error: null,
+    created_at: '2026-10-01T00:00:00Z',
+    completed_at: '2026-10-01T01:00:00Z',
+    ...over,
+  })
+
+  it('splits the backlog by why, ages each from its last fix run, and offers Expire', () => {
+    const history = new Map<string, ReportHistory>([
+      ['parked', { prs: 3, newest: newest() }],
+      ['closed', { prs: 1, newest: newest() }],
+      ['hook', { prs: 0, newest: newest({ status: 'failed', pr_url: null, pr_state: null, error: 'mushi work: git commit failed: hook steps failed: readme-counts, lint. 2 counts drifted' }) }],
+      ['usage', { prs: 0, newest: newest({ status: 'failed', pr_url: null, pr_state: null, error: "ActionRequiredError: Increase limits for faster responses You're out of usage." }) }],
+    ])
+    const stages = run({ reports: ['parked', 'closed', 'hook', 'usage', 'never'].map((id) => rep(id)), history, attempts: [], reviews: [] })
+    const parked = group(stages, 'parked_after_tries')!.group
+    expect(parked.label).toBe('1 report: Mushi tried 3 fixes, closed each one and stopped')
+    expect(parked.actions).toEqual(['expire', 'dismiss'])
+    expect(parked.oldestAt).toBe('2026-10-01T01:00:00Z')
+    expect(parked.items[0]).toMatchObject({ prUrl: 'https://github.com/acme/app/pull/9', prNumber: 9, repo: 'acme/app' })
+    expect(group(stages, 'pr_closed_no_retry')?.group.count).toBe(1)
+    const hook = group(stages, 'stopped_repo_check')!.group
+    expect(hook.items[0]!.failingChecks).toEqual(['readme-counts', 'lint'])
+    expect(group(stages, 'stopped_agent_usage')?.group.count).toBe(1)
+    expect(group(stages, 'no_fix_old')?.group.items.map((i) => i.id)).toEqual(['never'])
+    // Every waiting report is counted once.
+    expect(stages.find((s) => s.id === 'triaged')!.stuck).toBe(5)
+  })
+
+  it('an agent answer older than the verdict window joins the same group as a recent one', () => {
+    const history = new Map<string, ReportHistory>([['old', { prs: 0, newest: newest({ status: 'failed', pr_url: null, pr_state: null, failure_category: 'already_fixed' }) }]])
+    const stages = run({ reports: [rep('old', 'classified')], history, attempts: [], reviews: [] })
+    const g = group(stages, 'agent_said_fixed')!.group
+    expect(g.items.map((i) => i.reportId)).toEqual(['old'])
+    expect(g.actions).toEqual(['mark_fixed', 'dismiss'])
+    expect(group(stages, 'no_fix_old')).toBeNull()
+  })
+
+  it('a report already in an "agent could not fix" group is not counted again as waiting (glot.it: 15 twice)', () => {
+    const failed = attempt({ id: 'a1', report_id: 'r1', status: 'failed', pr_url: null, pr_number: null, pr_state: null, commit_sha: null, created_at: '2026-10-25T00:00:00Z', completed_at: '2026-10-25T00:00:00Z', failure_category: 'needs_human' })
+    const stages = run({ reports: [rep('r1', 'classified')], attempts: [failed], reviews: [] })
+    expect(group(stages, 'agent_failed_person')?.group.count).toBe(1)
+    expect(group(stages, 'no_fix_old')).toBeNull()
+    expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(1)
+  })
+
+  it('open revert PRs Mushi opened are their own stuck group, one item per PR, with Close them', () => {
+    const rv = (id: string, url: string, created: string) => ({ id, project_id: P, fix_attempt_id: `f-${id}`, revert_pr_url: url, created_at: created, report_id: `r-${id}`, fix_title: 'Streak banner shows too much', fix_pr_number: 7 })
+    const stages = run({ attempts: [], reviews: [], reverts: [rv('a', 'https://github.com/acme/app/pull/910', '2026-11-07T00:00:00Z'), rv('b', 'https://github.com/acme/app/pull/918', '2026-11-08T00:00:00Z')] })
+    const g = group(stages, 'revert_open')!
+    expect(g.stage.id).toBe('merged')
+    expect(g.group.label).toBe('2 PRs: Mushi opened a revert and nobody acted')
+    expect(g.group.actions).toEqual(['close_revert'])
+    expect(g.group.oldestAt).toBe('2026-11-07T00:00:00Z')
+    expect(g.group.items[0]).toMatchObject({ id: 'a', title: 'Revert: Streak banner shows too much', prNumber: 910, repo: 'acme/app', reportId: 'r-a' })
+  })
+
+  it('reports set aside by an expiry are listed as done with Undo, never as stuck', () => {
+    const stages = run({ attempts: [], reviews: [], expired: [{ id: 'x1', project_id: P, title: 'Old bug', summary: null, expired: { at: '2026-10-26T01:00:00Z', from_status: 'triaged', cause: 'parked', by: 'auto' } }] })
+    const g = group(stages, 'expired')!.group
+    expect(g.tone).toBe('done')
+    expect(g.actions).toEqual(['unexpire'])
+    expect(g.items[0]!.lastError).toBe('Set aside on its own.')
+    expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(0)
+    expect(stages.find((s) => s.id === 'triaged')!.count).toBe(0)
   })
 })

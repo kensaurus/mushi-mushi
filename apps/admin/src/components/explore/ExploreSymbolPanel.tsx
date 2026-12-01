@@ -3,13 +3,12 @@ import { Link } from 'react-router-dom'
 import { apiFetch } from '../../lib/supabase'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
 import { useExploreUx } from '../../lib/exploreModeUx'
-import { Btn, Card } from '../ui'
+import { Btn, Card, Badge } from '../ui'
 import { ExploreUnderstandEmpty } from './ExploreUnderstandEmpty'
 import { readVizToken } from '../../lib/vizTokens'
 import { LAYER_COLORS, LAYER_LABELS } from './exploreLayers'
 import type { CodebaseUnderstandError } from './exploreUnderstandTypes'
 import type { ExploreLayer, ExploreNode } from './exploreTypes'
-import { CHIP_TONE } from '../../lib/chipTone'
 
 interface Props {
   node: ExploreNode | null
@@ -186,9 +185,9 @@ export function ExploreSymbolPanel({
                 </span>
               )}
               {fileExt && (
-                <span className={`text-2xs px-1 py-px rounded-sm ${CHIP_TONE.neutral} font-mono`}>
+                <Badge tone="neutral" className="font-mono">
                   .{fileExt}
-                </span>
+                </Badge>
               )}
               {lineCount != null && (
                 <span className="text-2xs text-fg-faint">
@@ -266,12 +265,9 @@ export function ExploreSymbolPanel({
             <span className="text-2xs text-fg-faint col-span-2">Language concepts</span>
             <div className="col-span-2 flex flex-wrap gap-1">
               {node.metadata.language_notes.map((note) => (
-                <span
-                  key={note}
-                  className={`text-2xs px-1.5 py-px rounded ${CHIP_TONE.info}`}
-                >
+                <Badge key={note}>
                   {note}
-                </span>
+                </Badge>
               ))}
             </div>
           </>

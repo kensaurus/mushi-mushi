@@ -181,7 +181,7 @@ export function TesterSubmissionsReviewPage() {
             { id: 'all', label: 'All' },
           ]}
         />
-        <Badge className="bg-surface-overlay text-fg-muted">
+        <Badge>
           {total} submission{total === 1 ? '' : 's'}
         </Badge>
       </div>

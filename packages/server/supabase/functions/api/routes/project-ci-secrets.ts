@@ -45,7 +45,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { dbError, callerCanAccessProject } from '../shared.ts'
 import { resolveProjectGithubToken, parseGithubRepoUrl } from '../../_shared/github.ts'
-import { ghFetch, ghFetchOptional } from '../../_shared/github-pr.ts'
+import { listRepoSecretNames, listRepoVariableNames, putRepoSecret, putRepoVariable } from '../../_shared/github-actions-secrets.ts'
 import {
   buildCiVars,
   buildGuidedFallback,
@@ -64,123 +64,7 @@ import { detectRepoStack } from '../../_shared/repo-stack.ts'
 import { mayRevokePriorCiKeys } from '../../_shared/api-key-rotation.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 
-// ---------------------------------------------------------------------------
-// GitHub secrets / variables REST helpers
-// ---------------------------------------------------------------------------
-
-const GH_API = 'https://api.github.com'
-
-function ghHeaders(token: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'mushi-mushi/1.0',
-    'Content-Type': 'application/json',
-  }
-}
-
-interface GhPublicKey {
-  key_id: string
-  key: string
-}
-
-/**
- * Encrypt a secret value with the repo's libsodium public key (sealed box),
- * as required by the GitHub Actions Secrets API.
- *
- * Uses the native Web Crypto subtle API. GitHub uses X25519 / XSalsa20-Poly1305
- * (NaCl sealed box = crypto_box_seal). Deno / V8 does not have a built-in
- * sealed-box implementation, so we load libsodium-wrappers via esm.sh at
- * runtime (the WASM payload is ~330kB, cached by the edge runtime after the
- * first cold start).
- */
-async function encryptSecret(publicKeyB64: string, secretValue: string): Promise<string> {
-  // @ts-ignore — esm.sh dynamic import not in Deno type stubs
-  const { default: _sodium } = await import('https://esm.sh/libsodium-wrappers@0.7.13')
-  await _sodium.ready
-  const sodium = _sodium as {
-    ready: Promise<void>
-    from_base64: (s: string, v?: number) => Uint8Array
-    crypto_box_seal: (msg: Uint8Array, pk: Uint8Array) => Uint8Array
-    to_base64: (b: Uint8Array, v?: number) => string
-    base64_variants: { ORIGINAL: number }
-  }
-
-  const binKey = sodium.from_base64(publicKeyB64, sodium.base64_variants.ORIGINAL)
-  const binSecret = new TextEncoder().encode(secretValue)
-  const encryptedBytes = sodium.crypto_box_seal(binSecret, binKey)
-  return sodium.to_base64(encryptedBytes, sodium.base64_variants.ORIGINAL)
-}
-
-/** List existing Actions secret names for a repo. */
-async function listRepoSecretNames(owner: string, repo: string, token: string): Promise<string[]> {
-  const data = await ghFetchOptional(
-    `${GH_API}/repos/${owner}/${repo}/actions/secrets?per_page=100`,
-    { method: 'GET', headers: ghHeaders(token) },
-  ) as { secrets?: Array<{ name: string }> } | null
-  return data?.secrets?.map((s) => s.name) ?? []
-}
-
-/** List existing Actions variable names for a repo. */
-async function listRepoVariableNames(owner: string, repo: string, token: string): Promise<string[]> {
-  const data = await ghFetchOptional(
-    `${GH_API}/repos/${owner}/${repo}/actions/variables?per_page=100`,
-    { method: 'GET', headers: ghHeaders(token) },
-  ) as { variables?: Array<{ name: string }> } | null
-  return data?.variables?.map((v) => v.name) ?? []
-}
-
-/** Write one Actions secret (sealed-box encrypted). */
-async function putRepoSecret(
-  owner: string,
-  repo: string,
-  name: string,
-  value: string,
-  token: string,
-): Promise<void> {
-  const pubKeyData = (await ghFetch(
-    `${GH_API}/repos/${owner}/${repo}/actions/secrets/public-key`,
-    { method: 'GET', headers: ghHeaders(token) },
-  )) as GhPublicKey
-
-  const encryptedValue = await encryptSecret(pubKeyData.key, value)
-
-  await ghFetch(`${GH_API}/repos/${owner}/${repo}/actions/secrets/${name}`, {
-    method: 'PUT',
-    headers: ghHeaders(token),
-    body: JSON.stringify({
-      encrypted_value: encryptedValue,
-      key_id: pubKeyData.key_id,
-    }),
-  })
-}
-
-/** Write one Actions variable (plaintext). */
-async function putRepoVariable(
-  owner: string,
-  repo: string,
-  name: string,
-  value: string,
-  token: string,
-): Promise<void> {
-  // Try PATCH first (update existing); fall back to POST (create new).
-  const patchRes = await fetch(`${GH_API}/repos/${owner}/${repo}/actions/variables/${name}`, {
-    method: 'PATCH',
-    headers: ghHeaders(token),
-    body: JSON.stringify({ name, value }),
-  })
-  if (patchRes.status === 404) {
-    await ghFetch(`${GH_API}/repos/${owner}/${repo}/actions/variables`, {
-      method: 'POST',
-      headers: ghHeaders(token),
-      body: JSON.stringify({ name, value }),
-    })
-  } else if (!patchRes.ok) {
-    const txt = await patchRes.text()
-    throw new Error(`GitHub PATCH variable ${name} → ${patchRes.status}: ${txt.slice(0, 200)}`)
-  }
-}
+// GitHub secrets / variables REST helpers: _shared/github-actions-secrets.ts.
 
 // ---------------------------------------------------------------------------
 // Mint a project-scoped report:write API key. Older ci-auto keys stay active

@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react'
 import { ActionPill, ActionPillRow } from './report-detail/ReportSurface'
 import { CHIP_TONE } from '../lib/chipTone'
+import { Badge } from './ui'
 
 export interface ActiveFilter {
   /** Stable identifier — used for React `key` and for the chip's
@@ -83,7 +84,7 @@ export function ActiveFiltersRail({
 function FilterChipRemovable({ filter }: { filter: ActiveFilter }) {
   const tone = filter.tone ?? 'neutral'
   return (
-    <span
+    <Badge
       className={`inline-flex items-center gap-1 rounded-sm px-2 py-px text-2xs ${TONE_CLASS[tone]}`}
     >
       <span className="text-fg-faint">{filter.label}:</span>
@@ -100,6 +101,6 @@ function FilterChipRemovable({ filter }: { filter: ActiveFilter }) {
           <line x1="12" y1="4" x2="4" y2="12" strokeLinecap="round" />
         </svg>
       </button>
-    </span>
+    </Badge>
   )
 }

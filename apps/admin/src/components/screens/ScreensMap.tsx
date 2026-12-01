@@ -10,9 +10,9 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge } from '../ui'
+import { Badge, ScoreBadge } from '../ui'
 import { groupScreens, sectionLabel } from '../../lib/screens'
-import { causeIsSerious, problemsLabel, scoreTone, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
+import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
 
 export interface MapScreen {
   key: string
@@ -77,7 +77,7 @@ function ScreenTile({ screen, sameAsLabel, active, onClick }: { screen: MapScree
         )}
         {score != null ? (
           <span className="absolute right-1 top-1">
-            <Badge tone={scoreTone(score)}>{score}/10</Badge>
+            <ScoreBadge score={score} className="shadow-card" />
           </span>
         ) : null}
       </span>
@@ -136,7 +136,7 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
             <>
               {sameAsLabel ? <p className="mb-2 text-xs text-fg-muted">Same as {sameAsLabel}, so it is not counted in the numbers above.</p> : null}
               <p className="mb-2 flex items-center gap-2 text-xs text-fg-muted">
-                <Badge tone={scoreTone(screen.row.overall)}>{screen.row.overall}/10</Badge>
+                <ScoreBadge score={screen.row.overall} />
                 {problemsLabel(counts) ?? 'Claude found nothing to fix here.'}
               </p>
               {dimensions.length ? (
@@ -166,7 +166,7 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
                 {issues.map((i, n) => (
                   <li key={n} className="rounded-sm border border-edge-subtle p-2">
                     <p className="flex items-start gap-1.5 text-xs font-semibold text-fg">
-                      <Badge tone={isSerious(i) ? 'danger' : 'neutral'}>{isSerious(i) ? 'Serious' : 'Other'}</Badge>
+                      <Badge tone={isSerious(i) ? 'danger' : 'neutral'} dot>{isSerious(i) ? 'Serious' : 'Other'}</Badge>
                       <span className="min-w-0">{i.title}</span>
                     </p>
                     <p className="mt-1 text-xs text-fg-secondary">{i.problem}</p>

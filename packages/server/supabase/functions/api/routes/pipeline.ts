@@ -27,6 +27,9 @@
  *   remove          take the PR out of the merge queue, with a reason
  *   close           close the PR without merging, with a reason
  *   train_retry     run the merge queue for the app now
+ *   close_revert    close stale revert PRs Mushi opened (`revertIds`); the fix
+ *                   stays on main, the branch is kept. reopen_revert undoes it.
+ *   expire          set stale waiting reports aside (`reportIds`); unexpire undoes it.
  *   requeue         put a report a local worker's machine stopped (ADR 0048)
  *                   back at the front of its lane; `claimIds`, not fixIds
  *
@@ -91,7 +94,13 @@ import {
   type RejectionRow,
   type ReviewRow,
   type TrainRow,
+  type ExpiredReportRow,
+  type OpenRevertRow,
 } from '../../_shared/pipeline-view.ts';
+import { groupByRevertPr, setRevertPrs, type RevertRow } from '../../_shared/revert-prs.ts';
+import { liveRevertGithub } from '../../_shared/revert-prs-github.ts';
+import { EXPIRABLE_STATUSES, EXPIRED_CLOSED_REASON } from '../../_shared/stuck-causes.ts';
+import { expireReports, readReportHistory, unexpireReports } from '../../_shared/report-expiry.ts';
 import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
 import { OPEN_REPORT_STATUSES, REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
@@ -114,7 +123,9 @@ export const MAX_ACTION_ITEMS = 10;
 /** How long "Run merge queue now" waits for the worker before answering; the run goes on either way. */
 const TRAIN_RETRY_WAIT_MS = 20_000;
 
-export const PIPELINE_ACTIONS = ['ci_repair', 'followup', 'update_branch', 'conflict_agent', 'mark_ready', 'remove', 'close', 'train_retry', 'requeue'] as const;
+export const PIPELINE_ACTIONS = ['ci_repair', 'followup', 'update_branch', 'conflict_agent', 'mark_ready', 'remove', 'close', 'train_retry', 'requeue', 'expire', 'unexpire', 'close_revert', 'reopen_revert'] as const;
+/** Reports per expire / Undo request: database writes only, no GitHub call. */
+const MAX_EXPIRE_ITEMS = 100;
 export type PipelineActionId = (typeof PIPELINE_ACTIONS)[number];
 
 const ATTEMPT_COLUMNS =
@@ -275,6 +286,15 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const known = new Set(reports.map((r) => r.id));
   const missing = [...new Set(attempts.map((a) => a.report_id).filter((id): id is string => !!id && !known.has(id)))];
   const since3 = new Date(now.getTime() - 3 * DAY).toISOString();
+  // Why each waiting report waits (stuck-causes.ts): its newest attempt, any age. Optional: a
+  // failed read leaves them all under "no fix started", as before.
+  const waiting = reports.filter((r) => WAITING_STATUSES.has(r.status)).map((r) => r.id);
+  const historyP = readReportHistory(db as never, waiting).catch((err) => {
+    plog.warn('report history read failed', { err: err instanceof Error ? err.message : String(err) });
+    return undefined;
+  });
+  const expiredP = readExpired(db, projectIds, now);
+  const revertsP = readOpenReverts(db, projectIds);
   const fixReportsP = started(
     inChunks<ReportRow>(missing, (ids) => db.from('reports').select('id, project_id, status, title, summary, description, created_at, processing_error').in('id', ids) as never),
   );
@@ -314,7 +334,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     }),
   );
   const actionFactsP = started(followupsP.then((followups) => readActionFacts(db, projectIds, attempts, followups, now)));
-  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra] = await Promise.all([
+  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra, history, expired, reverts] = await Promise.all([
     fixReportsP,
     reviewsP,
     followupsP,
@@ -325,6 +345,9 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     dispatchersP,
     intakeP,
     localInfraP,
+    historyP,
+    expiredP,
+    revertsP,
   ]);
   const ciJobs = ci.jobs;
   const ciReadable = ci.readable;
@@ -332,6 +355,9 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     now,
     reports,
     titleReports: fixReports,
+    history,
+    expired,
+    reverts,
     attempts,
     reviews,
     queue: (queueRes.data ?? []) as QueueRow[],
@@ -469,6 +495,81 @@ async function readLocalInfra(db: Db, projectIds: string[], now: Date) {
   } catch (err) {
     plog.warn('local worker runs read failed', { err: err instanceof Error ? err.message : String(err) });
     return null;
+  }
+}
+
+/** Open statuses past diagnosis with no fix yet (pipeline-view WAITING_FOR_FIX_STATUSES). */
+const WAITING_STATUSES: ReadonlySet<string> = new Set(EXPIRABLE_STATUSES);
+
+/**
+ * Reports an expiry set aside in the last 30 days (report-expiry.ts), so an
+ * automatic expiry is listed with its Undo. Never fails the pipeline.
+ */
+async function readExpired(db: Db, projectIds: string[], now: Date): Promise<ExpiredReportRow[]> {
+  const since = new Date(now.getTime() - 30 * DAY).toISOString();
+  try {
+    const rows = await inChunks<{ id: string; project_id: string; title: string | null; summary: string | null; custom_metadata: Record<string, unknown> | null }>(projectIds, (ids) =>
+      db
+        .from('reports')
+        .select('id, project_id, title, summary, custom_metadata')
+        .in('project_id', ids)
+        .eq('status', 'dismissed')
+        .eq('closed_reason', EXPIRED_CLOSED_REASON)
+        // When it was set aside, not updated_at (background jobs touch that).
+        .gte('custom_metadata->expired->>at', since)
+        .limit(500) as never,
+    );
+    return rows.map((r) => ({ id: r.id, project_id: r.project_id, title: r.title, summary: r.summary, expired: (r.custom_metadata?.expired as ExpiredReportRow['expired']) ?? null }));
+  } catch (err) {
+    plog.warn('expired reports read failed', { err: err instanceof Error ? err.message : String(err) });
+    return [];
+  }
+}
+
+/**
+ * Revert PRs Mushi opened that are still open (revert-prs.ts; ci-sync keeps
+ * the state true to GitHub), one per PR, with the fix each would undo. Never
+ * fails the pipeline.
+ */
+async function readOpenReverts(db: Db, projectIds: string[]): Promise<OpenRevertRow[]> {
+  try {
+    const rows = await inChunks<RevertRow>(projectIds, (ids) =>
+      db
+        .from('fix_regressions')
+        .select('id, project_id, fix_attempt_id, revert_pr_url, revert_state, created_at')
+        .in('project_id', ids)
+        .eq('revert_state', 'pr_opened')
+        .not('revert_pr_url', 'is', null)
+        .limit(1000) as never,
+    );
+    const prs = groupByRevertPr(rows);
+    if (prs.length === 0) return [];
+    const fixIds = [...new Set(prs.map((p) => p.rows[0]!.fix_attempt_id))];
+    const fixes = await inChunks<{ id: string; report_id: string | null; summary: string | null; pr_number: number | null }>(fixIds, (ids) =>
+      db.from('fix_attempts').select('id, report_id, summary, pr_number').in('id', ids) as never,
+    );
+    const reportIds = [...new Set(fixes.map((f) => f.report_id).filter((x): x is string => !!x))];
+    const reports = await inChunks<{ id: string; title: string | null; summary: string | null }>(reportIds, (ids) => db.from('reports').select('id, title, summary').in('id', ids) as never);
+    const fixById = new Map(fixes.map((f) => [f.id, f]));
+    const reportById = new Map(reports.map((r) => [r.id, r]));
+    return prs.map(({ url, rows: list }) => {
+      const first = list[0]!;
+      const fix = fixById.get(first.fix_attempt_id);
+      const report = fix?.report_id ? reportById.get(fix.report_id) : undefined;
+      return {
+        id: first.id,
+        project_id: first.project_id,
+        fix_attempt_id: first.fix_attempt_id,
+        revert_pr_url: url,
+        created_at: first.created_at,
+        report_id: fix?.report_id ?? null,
+        fix_title: report?.title ?? report?.summary ?? fix?.summary ?? null,
+        fix_pr_number: fix?.pr_number ?? null,
+      };
+    });
+  } catch (err) {
+    plog.warn('open reverts read failed', { err: err instanceof Error ? err.message : String(err) });
+    return [];
   }
 }
 
@@ -856,6 +957,8 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     }
 
     if (action === 'requeue') return requeueClaims(c, db, userId, (body as { claimIds?: unknown }).claimIds, now);
+    if (action === 'expire' || action === 'unexpire') return expireAction(c, db, userId, action, (body as { reportIds?: unknown }).reportIds, now);
+    if (action === 'close_revert' || action === 'reopen_revert') return revertAction(c, db, userId, action, (body as { revertIds?: unknown }).revertIds, now);
 
     const fixIds = Array.isArray(body.fixIds) ? [...new Set(body.fixIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];
     if (fixIds.length === 0 || fixIds.length > MAX_ACTION_ITEMS) {
@@ -903,6 +1006,85 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     }
     return c.json({ ok: true, data: { results } });
   });
+}
+
+/**
+ * "Close them" on stale revert PRs, and its Undo (reopen), through the
+ * console's PR close path and the app's GitHub token (revert-prs.ts). The
+ * fix stays on main; the revert branch is kept, so a reopen works.
+ */
+async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_revert' | 'reopen_revert', raw: unknown, now: Date): Promise<Response> {
+  const ids = Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];
+  if (ids.length === 0 || ids.length > MAX_ACTION_ITEMS) {
+    return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `Send 1 to ${MAX_ACTION_ITEMS} revert ids.` } }, 400);
+  }
+  const { data, error } = await db.from('fix_regressions').select('id, project_id, fix_attempt_id, revert_pr_url, revert_state, created_at').in('id', ids);
+  if (error) return dbError(c, error);
+  const rows = (data ?? []) as RevertRow[];
+  const roles = new Map<string, string | null>();
+  for (const p of new Set(rows.map((r) => r.project_id))) {
+    const access = await userCanAccessProject(db, userId, p);
+    roles.set(p, access.allowed ? access.role ?? 'member' : null);
+  }
+  const results: ActionResult[] = [];
+  const allowed: RevertRow[] = [];
+  for (const id of ids) {
+    const r = rows.find((x) => x.id === id);
+    const role = r ? roles.get(r.project_id) : null;
+    if (!r || !role) results.push({ id, ok: false, message: 'Revert not found.' });
+    else if (role === 'viewer') results.push({ id, ok: false, message: 'Viewers cannot close pull requests.' });
+    else allowed.push(r);
+  }
+  try {
+    results.push(...(await setRevertPrs(db as never, liveRevertGithub(db), allowed, action === 'close_revert' ? 'closed' : 'open', now)));
+  } catch (err) {
+    plog.warn('revert action failed', { action, err: err instanceof Error ? err.message : String(err) });
+    results.push(...allowed.map((r) => ({ id: r.id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' })));
+  }
+  for (const p of new Set(allowed.map((r) => r.project_id))) {
+    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reverts: results.filter((x) => x.ok && allowed.some((r) => r.id === x.id && r.project_id === p)).length }).catch(() => {});
+  }
+  return c.json({ ok: true, data: { results } });
+}
+
+/**
+ * "Expire them" and its Undo (report-expiry.ts): set stale waiting reports
+ * aside, or put them back. A status change with the old status kept on the
+ * report, never a delete; no reporter is told either way.
+ */
+async function expireAction(c: Ctx, db: Db, userId: string, action: 'expire' | 'unexpire', raw: unknown, now: Date): Promise<Response> {
+  const reportIds = Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];
+  if (reportIds.length === 0 || reportIds.length > MAX_EXPIRE_ITEMS) {
+    return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `Send 1 to ${MAX_EXPIRE_ITEMS} report ids.` } }, 400);
+  }
+  const { data, error } = await db.from('reports').select('id, project_id').in('id', reportIds);
+  if (error) return dbError(c, error);
+  const projectOf = new Map(((data ?? []) as Array<{ id: string; project_id: string }>).map((r) => [r.id, r.project_id]));
+  const roles = new Map<string, string | null>();
+  for (const p of new Set(projectOf.values())) {
+    const access = await userCanAccessProject(db, userId, p);
+    roles.set(p, access.allowed ? access.role ?? 'member' : null);
+  }
+  const results: ActionResult[] = [];
+  const allowed: string[] = [];
+  for (const id of reportIds) {
+    const role = projectOf.has(id) ? roles.get(projectOf.get(id)!) : null;
+    if (!role) results.push({ id, ok: false, message: 'Report not found.' });
+    else if (role === 'viewer') results.push({ id, ok: false, message: 'Viewers cannot change reports.' });
+    else allowed.push(id);
+  }
+  if (allowed.length) {
+    try {
+      results.push(...(action === 'expire' ? await expireReports(db as never, allowed, { now, by: userId }) : await unexpireReports(db as never, allowed, { now })));
+    } catch (err) {
+      plog.warn('pipeline expiry failed', { action, err: err instanceof Error ? err.message : String(err) });
+      results.push(...allowed.map((id) => ({ id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' })));
+    }
+  }
+  for (const p of new Set(allowed.map((id) => projectOf.get(id)!))) {
+    await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, reports: results.filter((r) => r.ok && projectOf.get(r.id) === p).length }).catch(() => {});
+  }
+  return c.json({ ok: true, data: { results } });
 }
 
 /**

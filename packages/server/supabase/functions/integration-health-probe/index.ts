@@ -46,6 +46,7 @@ import {
 } from '../_shared/byok-health.ts'
 import { lookupGithubRepoFacts } from '../_shared/github-branch.ts'
 import { resolveProjectGithubToken } from '../_shared/github.ts'
+import { refreshCursorReach } from '../_shared/cursor-repo-reach.ts'
 import { runRadarPass } from './radar-pass.ts'
 
 declare const Deno: {
@@ -416,7 +417,13 @@ async function handler(req: Request): Promise<Response> {
             const { data, error } = await db.rpc('vault_get_secret', { secret_id: key.vault_secret_id })
             secret = !error && typeof data === 'string' && data.length > 0 ? data : null
           }
-          return probeByokRow(key, secret, nowIso)
+          const outcome = await probeByokRow(key, secret, nowIso)
+          // A working Cursor key also lists the repos its account reaches, at most every 6 hours
+          // (Cursor's rate limit); dispatch and spend-down skip a key that cannot reach a fix's repo.
+          if (key.provider_slug === 'cursor' && secret && outcome.health === 'ok') {
+            await refreshCursorReach(db, key.id, secret).catch(() => null)
+          }
+          return outcome
         }),
       )
       for (const o of outcomes) {

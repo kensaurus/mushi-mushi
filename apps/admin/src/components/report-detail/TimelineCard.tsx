@@ -1,4 +1,4 @@
-import { EmptyState } from '../ui'
+import { Badge, EmptyState } from '../ui'
 import type { ReportDetail, ReportTimelineEntry } from './types'
 import { timelineEmpty } from './reportCaptureHints'
 import {
@@ -64,11 +64,11 @@ function TimelineRow({
         >
           {formatTimelineTime(entry.ts)}
         </time>
-        <span
+        <Badge
           className={`shrink-0 inline-flex items-center rounded-sm px-1 py-px text-3xs font-semibold ${pillClass}`}
         >
           {kind}
-        </span>
+        </Badge>
         <span className="min-w-0 flex-1 text-2xs leading-snug text-fg-secondary wrap-anywhere">
           {describeEntry(entry)}
         </span>

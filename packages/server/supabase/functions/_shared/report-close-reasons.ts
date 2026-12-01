@@ -11,7 +11,7 @@
  * close sends no notification (`silentClosedReason`).
  */
 
-/** `reports_closed_reason_check` (20261002120000, plus false_alarm and deferred_over_cap). */
+/** `reports_closed_reason_check` (20261002120000, plus false_alarm, deferred_over_cap and expired_no_progress). */
 export const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'duplicate',
   'not_reproducible',
@@ -20,6 +20,8 @@ export const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'spam',
   'false_alarm',
   'deferred_over_cap',
+  // Set aside after 30 days with no progress (stuck-causes.ts); Undo restores it.
+  'expired_no_progress',
 ])
 
 /**
@@ -42,7 +44,7 @@ const MUSHI_CHECK_SOURCES: ReadonlySet<string> = new Set([
  * Closes that tell no reporter: spam, a check of ours that was wrong, and a
  * code-audit finding set aside over the app's open cap (ADR 0065).
  */
-const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap'])
+const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'expired_no_progress'])
 
 export function silentClosedReason(reason: string | null | undefined): boolean {
   return typeof reason === 'string' && SILENT_CLOSED_REASONS.has(reason)
@@ -56,6 +58,8 @@ export function closedReasonAllowed(reason: string, source: string | null | unde
   if (!CLOSED_REASONS.has(reason)) return false
   // Only the backlog cap sets it, and only on a code-audit report (ADR 0065).
   if (reason === 'deferred_over_cap') return source === 'code_audit'
+  // Only an expiry sets it (report-expiry.ts), with the old status kept for Undo.
+  if (reason === 'expired_no_progress') return false
   if (reason !== 'false_alarm') return true
   return typeof source === 'string' && MUSHI_CHECK_SOURCES.has(source)
 }

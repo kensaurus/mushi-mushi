@@ -201,8 +201,8 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
         </div>
         {accessMissing && phase.kind !== 'picking' && phase.kind !== 'saving' ? (
           <span data-testid="github-access-missing">
-            <Badge tone="warn">
-              <span aria-hidden="true">{'⚠'} </span>
+            <Badge tone="warn" icon={'⚠'}>
+              
               {GITHUB_ACCESS_LABEL.repo_no_access}
             </Badge>
           </span>

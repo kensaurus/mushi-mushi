@@ -19,7 +19,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Badge, Btn, Card, EmptyState, Input, Skeleton, StatCard, Toggle } from '../components/ui'
+import { Badge, Btn, Card, EmptyState, Input, Skeleton, StatCard, Toggle, ScoreBadge } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -34,7 +34,6 @@ import { apiFetchMutate } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { FIXED_NAMES } from '../lib/numberNames'
-import { scoreTone } from '../lib/uxScorecard'
 import { formatCost, judgeLine, reuseShare, scoreDelta, seriesOf, suggestVersion, type TimelineData, type TimelinePoint } from '../lib/timeline'
 
 const KEEP_OPTIONS = [12, 24, 48, 96] as const
@@ -159,7 +158,7 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
                           )}
                           <span className="flex items-center justify-between gap-1">
                             <span className="truncate text-xs font-medium text-fg">{s.label}</span>
-                            {s.latest_score != null && <Badge tone={scoreTone(s.latest_score)}>{s.latest_score}/10</Badge>}
+                            {s.latest_score != null && <ScoreBadge score={s.latest_score} />}
                           </span>
                           <span className="flex items-center gap-1.5 text-2xs text-fg-muted">
                             <span>
@@ -282,10 +281,10 @@ function MonthChanges({ data }: { data: TimelineData }) {
                     ) : null}
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
-                    <Badge tone={scoreTone(mv.from)}>{mv.from}</Badge>
+                    <ScoreBadge score={mv.from} showMax={false} />
                     <span aria-hidden className="text-fg-muted">→</span>
                     <span className="sr-only">to</span>
-                    <Badge tone={scoreTone(mv.to)}>{mv.to}</Badge>
+                    <ScoreBadge score={mv.to} showMax={false} />
                   </span>
                 </li>
               ))}
@@ -352,7 +351,7 @@ function PointDetail({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {point.score != null && <Badge tone={scoreTone(Math.round(point.score))}>{point.score}/10</Badge>}
+          {point.score != null && <ScoreBadge score={point.score} />}
           <Badge tone="neutral" title={judged ?? undefined}>
             {formatCost(point.cost_usd)} AI cost
           </Badge>

@@ -824,6 +824,19 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Act',
   },
   {
+    id: 'nav:connections',
+    path: '/portfolio?view=connections',
+    label: 'Connections',
+    // A view of Apps (owner, 2026-12-01): searchable, not a sidebar entry. Home links here when an app needs attention.
+    inSidebar: false,
+    sectionId: 'act',
+    pdcaStage: 'act',
+    iconKey: 'integrations',
+    paletteDescription: "Every app's GitHub, Sentry, fix agent and Screens captures, with one button to fix each problem.",
+    paletteKeywords: ['connections', 'health', 'github access', 'reconnect', 'integrations', 'all apps', 'needs attention', 'set it up', 'screens capture'],
+    paletteGroup: 'Act',
+  },
+  {
     id: 'nav:code-health',
     path: '/health?view=code',
     label: 'Code size',

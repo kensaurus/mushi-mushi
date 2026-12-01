@@ -9,6 +9,7 @@
 
 import { allowsAutomaticFixes, effectiveAutofixMode } from './autofix-mode.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { canReach, loadCursorReach, repoKey } from './cursor-repo-reach.ts'
 import {
   classifySpendDownRun,
   SPEND_DOWN_SAMPLE_MAX_AGE_DAYS,
@@ -394,7 +395,7 @@ export async function keyProjects(db: SupabaseClient, key: SpendDownKey): Promis
   }
   const [settingsRes, reposRes, keysRes] = await Promise.all([
     readSettings(),
-    db.from('project_repos').select('project_id').in('project_id', allIds),
+    db.from('project_repos').select('project_id, repo_url, is_primary').in('project_id', allIds),
     db
       .from('byok_keys')
       .select(withOwnerUserColumn('id, label, project_id, organization_id, priority, status, test_status, exhausted_until', columnReady))
@@ -424,6 +425,22 @@ export async function keyProjects(db: SupabaseClient, key: SpendDownKey): Promis
     has_legacy_key: legacy(p.id),
     org_owner_ids: p.organization_id ? (ownersByOrg.get(p.organization_id) ?? []) : [],
   }))
-  const ids = spendDownProjectIds(key, candidates, pool)
-  return { ids, settings, idleNote: ids.length === 0 ? spendDownOutrankNote(key.id, candidates, pool) : null }
+  // A key whose Cursor account cannot reach an app's primary repo is passed over for that app
+  // (cursor-repo-reach.ts), so another key serves it and this one never starts a failing fix.
+  const reach = await loadCursorReach(db, pool.map((k) => k.id))
+  const repoRows = (reposRes.data ?? []) as Array<{ project_id: string; repo_url: string | null; is_primary: boolean | null }>
+  const primaryRepo = (projectId: string) => {
+    const rows = repoRows.filter((r) => r.project_id === projectId && r.repo_url)
+    return (rows.find((r) => r.is_primary) ?? rows[0])?.repo_url ?? null
+  }
+  const reaches = (keyId: string, projectId: string) => canReach(reach.get(keyId) ?? null, primaryRepo(projectId)) !== false
+  const ids = spendDownProjectIds(key, candidates, pool, reaches)
+  const blockedRepos = candidates
+    .filter((p) => p.autofix_enabled && p.has_repo && !reaches(key.id, p.id))
+    .map((p) => repoKey(primaryRepo(p.id)))
+    .filter((r): r is string => !!r)
+  const reachNote = ids.length === 0 && blockedRepos.length > 0
+    ? `This key's Cursor account cannot reach ${blockedRepos[0]}${blockedRepos.length > 1 ? ` and ${blockedRepos.length - 1} more` : ''}. Connect GitHub in Cursor.`
+    : null
+  return { ids, settings, idleNote: ids.length === 0 ? (reachNote ?? spendDownOutrankNote(key.id, candidates, pool)) : null }
 }

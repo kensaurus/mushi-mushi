@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { Card } from '../../components/ui'
+import { Card, Badge } from '../../components/ui'
 import { Btn, CopyButton, Tooltip } from '../ui'
 import { apiFetch } from '../../lib/supabase'
 import { isGithubHostname } from '../../lib/githubUrl'
@@ -294,9 +294,9 @@ function ReadinessItem({ item, onAnchorJump }: { item: ChecklistItem; onAnchorJu
           <div className="flex items-center gap-2">
             <span aria-hidden="true" className={`inline-block w-1.5 h-1.5 rounded-full ${tone.dot}`} />
             <span className="text-sm font-medium text-fg">{item.title}</span>
-            <span className={`text-2xs font-mono px-1.5 py-px rounded-sm ${tone.pill}`}>
+            <Badge className={`text-2xs font-mono px-1.5 py-px rounded-sm ${tone.pill}`}>
               {tone.label}
-            </span>
+            </Badge>
           </div>
           <p className="text-2xs text-fg-muted mt-1 leading-relaxed">{item.description}</p>
         </div>

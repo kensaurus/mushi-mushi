@@ -193,7 +193,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
                 enabled · every {data.synthetic_monitor_cadence_minutes} min
               </Badge>
             ) : (
-              <Badge className="bg-surface-overlay text-fg-muted border border-edge-subtle font-mono">
+              <Badge className="font-mono">
                 disabled
               </Badge>
             )}
@@ -211,7 +211,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
                 mutations enabled
               </Badge>
             ) : (
-              <Badge className="bg-surface-overlay text-fg-muted border border-edge-subtle font-mono">
+              <Badge className="font-mono">
                 read-only (safe)
               </Badge>
             )}

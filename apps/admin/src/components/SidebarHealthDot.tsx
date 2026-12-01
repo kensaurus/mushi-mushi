@@ -34,11 +34,13 @@ const TONE_DOT: Record<HealthTone | 'loading', string> = {
   danger: 'bg-danger',
 }
 
-/** A count is a CountBadge in the tone (fill + edge), not coloured digits. */
+/** A count is a CountBadge: plain digits when nothing is wrong, a solid pill
+ *  only when the tab needs you (ADR 0077). A green "5" pill shouted "look here"
+ *  about a healthy tab. */
 const TONE_BADGE: Record<HealthTone | 'loading', BadgeTone> = {
   loading: 'neutral',
   idle: 'neutral',
-  ok: 'ok',
+  ok: 'neutral',
   warn: 'warn',
   danger: 'danger',
 }

@@ -55,7 +55,7 @@ import { useNow } from '../../lib/useNow'
 import { DataTableCell, DataTableHead } from '../ui'
 import { IconExternalLink } from '../icons'
 import { BarCell } from '../signal/BarCell'
-import { RunBar, STATUS_SOFT, StatusMark, StatusPill, type RunStatus } from '../signal/StatusMark'
+import { RunBar, StatusMark, StatusPill, type RunStatus } from '../signal/StatusMark'
 
 /**
  * Machine tiles by the width they get, not the viewport: the same tiles fill the Machines view,
@@ -170,9 +170,8 @@ export function MachineCard({ m, testId, sharedMissing }: { m: MachineNow; testI
         {((m.labels?.length ?? 0) > 0 || ownMissing.length > 0) && (
           <span className="flex flex-wrap gap-1" data-testid="ci-machine-labels">
             {ownMissing.map((l) => (
-              <span key={`x${l}`} className="inline-flex items-center gap-1 rounded-sm border border-st-failed/55 bg-st-failed-soft px-1.5 py-px text-2xs font-bold text-st-failed-ink" title={`Jobs wait for “${l}”, and this idle machine has no runner with it`} data-testid="ci-machine-missing-label">
-                <StatusMark status="failed" size={9} />
-                missing {l}
+              <span key={`x${l}`} className="inline-flex" title={`Jobs wait for “${l}”, and this idle machine has no runner with it`} data-testid="ci-machine-missing-label">
+                <StatusPill status="failed" label={`missing ${l}`} />
               </span>
             ))}
             {(m.labels ?? []).map((l) => (
@@ -299,7 +298,7 @@ function WaitingGroupHeader({ g }: { g: WaitingGroup }) {
       {g.needs.map((l) => (
         <span
           key={l}
-          className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-px font-mono text-2xs font-bold ${STATUS_SOFT.waiting} text-st-waiting-ink`}
+          className="inline-flex items-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised px-1.5 py-px font-mono text-2xs font-semibold text-st-waiting-ink"
           title={g.mismatch ? `Needs “${l}”: an idle machine is not set up for it` : `Needs a “${l}” machine`}
           data-testid="ci-waiting-label"
           data-mismatch={g.mismatch || undefined}

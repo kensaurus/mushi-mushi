@@ -23,7 +23,7 @@ import {
   type DiagramGraph,
   type DiagramOverlayResponse,
 } from '../../lib/repoUnderstanding'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { Badge } from '../ui'
 
 function DiagramGroupNode({ data }: NodeProps<Node<DiagramFlowData>>) {
   return (
@@ -49,22 +49,24 @@ function DiagramComponentNode({ data }: NodeProps<Node<DiagramFlowData>>) {
       <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1 truncate text-xs font-medium text-fg">{data.label}</div>
         {(data.reportCount ?? 0) > 0 && (
-          <span
-            className={`shrink-0 rounded-sm px-1 text-3xs font-semibold ${CHIP_TONE.danger}`}
+          <Badge
+            tone="danger"
+            className="shrink-0 text-3xs"
             title={`${data.reportCount} open bug report${data.reportCount === 1 ? '' : 's'}`}
             data-testid="diagram-node-reports"
           >
             {data.reportCount} bug{data.reportCount === 1 ? '' : 's'}
-          </span>
+          </Badge>
         )}
         {(data.findingCount ?? 0) > 0 && (
-          <span
-            className={`shrink-0 rounded-sm px-1 text-3xs font-semibold ${CHIP_TONE.warn}`}
+          <Badge
+            tone="warn"
+            className="shrink-0 text-3xs"
             title={`${data.findingCount} code finding${data.findingCount === 1 ? '' : 's'}`}
             data-testid="diagram-node-findings"
           >
             {data.findingCount} finding{data.findingCount === 1 ? '' : 's'}
-          </span>
+          </Badge>
         )}
       </div>
       <div className="truncate font-mono text-3xs text-fg-faint">

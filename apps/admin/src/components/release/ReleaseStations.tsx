@@ -28,7 +28,11 @@ function stuckLabel(s: Pick<ReleaseStation, 'count' | 'stuck'>): string {
   return s.stuck >= s.count ? 'all stuck' : `${s.stuck} stuck`
 }
 
-export function ReleaseStations({ stations, href, testId = 'home-release-stations' }: { stations: ReleaseStation[]; href: string; testId?: string }) {
+/**
+ * `stuckHref`: where a station with stuck items opens ("What's stuck", lib/stuckCauses.ts
+ * stuckViewHref), so "3 stuck" lands on the causes and their one-click fixes.
+ */
+export function ReleaseStations({ stations, href, stuckHref, testId = 'home-release-stations' }: { stations: ReleaseStation[]; href: string; stuckHref?: string; testId?: string }) {
   return (
     <ol className="flex flex-wrap gap-x-5 gap-y-1.5" aria-label="Fixes on their way to a release" data-testid={testId}>
       {stations.map((s) => (
@@ -37,16 +41,17 @@ export function ReleaseStations({ stations, href, testId = 'home-release-station
         // took 80px for five numbers. Stations wrap on narrow screens.
         <li key={s.id} className="flex items-center gap-1.5">
           <Link
-            to={href}
+            to={s.stuck > 0 && stuckHref ? stuckHref : href}
             aria-label={`${s.label}: ${s.count}${s.stuck ? `, ${stuckLabel(s)}` : ''}`}
-            className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm px-1 text-xs font-semibold tabular-nums ${
+            // An outlined number on the panel colour; the edge and ink carry the state, never a tint (ADR 0077).
+            className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${
               s.stuck > 0
-                ? 'bg-danger-muted text-danger-foreground'
+                ? 'border-danger-edge text-danger-foreground'
                 : s.count === 0
-                  ? 'bg-surface-overlay text-fg-faint'
+                  ? 'border-edge-subtle text-fg-faint'
                   : s.id === 'merged' || s.id === 'deployed'
-                    ? 'bg-ok-muted text-ok-foreground'
-                    : 'bg-surface-overlay text-fg'
+                    ? 'border-ok-edge text-ok-foreground'
+                    : 'border-edge-subtle text-fg'
             }`}
           >
             {s.count}

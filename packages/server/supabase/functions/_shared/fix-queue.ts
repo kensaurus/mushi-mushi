@@ -71,7 +71,7 @@ export interface FixQueueRow {
   report_id: string
   title: string | null
   severity?: string | null
-  bug_state: { state: string; label: string; line: string; action: { kind: string; label: string; url?: string | null; provider?: string }; fix_offered: boolean }
+  bug_state: { state: string; label: string; line: string; action: { kind: string; label: string; url?: string | null; provider?: string }; fix_offered: boolean; agent_verdict?: string }
   /** The latest attempt (the merged one for Done), for "Proposed fix". */
   attempt: FixQueueAttempt | null
   /** When the row last moved: the attempt's time, else the report's. */

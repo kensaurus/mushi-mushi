@@ -92,7 +92,7 @@ export function PromptStageTable({
     <>
       <VersionStateMark version={p} detailed />
       {p.project_id == null && (
-        <Badge className="ml-1 bg-surface-overlay text-fg-secondary border border-edge-subtle" title="Built-in version shared by every app; clone it to edit.">Global</Badge>
+        <Badge className="ml-1" title="Built-in version shared by every app; clone it to edit.">Global</Badge>
       )}
       {p.auto_generated && (
         <Badge

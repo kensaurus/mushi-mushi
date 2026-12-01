@@ -1,5 +1,4 @@
-import { RelativeTime } from '../ui'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { Badge, RelativeTime } from '../ui'
 import type { HistoryRow, TeamRow } from './types'
 
 export type { HistoryRow, TeamRow }
@@ -28,7 +27,7 @@ export function HistoryItem({
       >
         <span className="inline-flex items-center gap-1.5 w-full min-w-0">
           {row.mode === 'raw' && (
-            <span className={`inline-flex shrink-0 px-1 py-0.5 rounded-micro text-2xs font-mono font-medium ${CHIP_TONE.warn}`}>SQL</span>
+            <Badge tone="warn" className="shrink-0 font-mono">SQL</Badge>
           )}
           <span className="line-clamp-2">{row.prompt}</span>
         </span>

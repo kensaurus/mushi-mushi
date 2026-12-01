@@ -190,7 +190,11 @@ export const BUDGETS = [
   // entries). The rest of the growth is the README rewrite and the CHANGELOG.
   // No new dependencies (eslint is an optional peer); measured 54.8 kB
   // packed, 225.2 kB unpacked (64 files), with the README still being edited.
-  { name: 'mushi-mushi', dir: 'packages/launcher', packed: 60_000, unpacked: 235_000 },
+  // 2026-12-01: packed 60 → 62 kB, unpacked 235 → 245 kB: the bundled ESLint rules gained
+  // `no-ad-hoc-tinted-chip` (ADR 0077), copied into both eslint.js and eslint.cjs like the
+  // plugin's other rules. No new dependencies; measured 60.0 kB packed, 243.3 kB unpacked
+  // (64 files) on the overseas PC.
+  { name: 'mushi-mushi', dir: 'packages/launcher', packed: 62_000, unpacked: 245_000 },
 ]
 
 const fmt = (n) => `${(n / 1000).toFixed(1)} kB`

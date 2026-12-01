@@ -19,7 +19,6 @@ import { useToast } from '../../lib/toast'
 import { usePageData } from '../../lib/usePageData'
 import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail } from './types'
-import { CHIP_TONE } from '../../lib/chipTone'
 import { featureRequestDispatchBlock, shortRepoName } from '../../lib/dispatchConfirm'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
 import { closeReasonSentryNotice, closeReasonsFor } from '../../lib/closeReasons'
@@ -391,7 +390,7 @@ export function ReportTriageBar({
           )}
           {dispatchState.status === 'failed' && dispatchState.error && (
             <span
-              className={`rounded-sm px-2 py-1 text-2xs max-w-xs text-right ${CHIP_TONE.danger}`}
+              className="text-2xs max-w-xs text-right text-danger-foreground"
               title={failure?.raw ?? dispatchState.error}
             >
               {failure ? (
@@ -405,7 +404,7 @@ export function ReportTriageBar({
           )}
           {(dispatchState.status === 'skipped' || dispatchState.status === 'completed_no_pr') &&
             dispatchState.error && (
-              <span className={`rounded-sm px-2 py-1 text-2xs max-w-xs text-right ${CHIP_TONE.warn}`}>
+              <span className="text-2xs max-w-xs text-right text-warn-foreground">
                 {dispatchState.error}
               </span>
             )}

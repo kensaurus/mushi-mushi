@@ -113,6 +113,7 @@ function Row({
         const shown = cell?.display ?? (cell?.value == null ? '–' : String(cell.value))
         return (
           <td key={col.id} className="p-0.5 align-middle">
+            {/* mushi-mushi-allowlist: a graded heat cell (the fill is the data), not a label */}
             <span
               className={`sig-cell ci-pop flex h-6 min-w-12 items-center justify-center gap-1 rounded-xs px-1 font-mono text-2xs font-bold tabular-nums ${cls}`}
               style={{ animationDelay: `${index * 30 + ci * 15}ms` }}

@@ -38,6 +38,16 @@ export async function closePullRequest(token: string, ref: GithubRepoRef, n: num
   return res?.ok === true
 }
 
+/** PATCH the pull request back to open (the console's Undo of a close); true when GitHub took it. */
+export async function reopenPullRequest(token: string, ref: GithubRepoRef, n: number): Promise<boolean> {
+  const res = await fetchWithTimeout(`https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${n}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state: 'open' }),
+  }).catch(() => null)
+  return res?.ok === true
+}
+
 /**
  * Close and record. `closePull` does the GitHub call (injected so tests and
  * callers with their own fetch can run it); everything after it is the same

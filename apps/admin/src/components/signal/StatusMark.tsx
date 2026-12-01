@@ -13,7 +13,7 @@
  * Under prefers-reduced-motion the ring stops; the glyph stays.
  *
  *   <StatusMark status="running" />                  the mark alone (decorative unless `label`)
- *   <StatusPill status="failed" label="2 failed" />  mark + short label, ink on soft ground
+ *   <StatusPill status="failed" label="2 failed" />  mark + short label, no box (ADR 0077)
  */
 
 import type { ReactNode } from 'react'
@@ -166,7 +166,8 @@ export function StatusPill({
   const text = label ?? STATUS_WORD[status]
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-sm border px-1.5 py-px text-2xs leading-tight font-bold whitespace-nowrap ${STATUS_SOFT[status]} ${STATUS_INK[status]} ${className}`}
+      // The mark and the word, no soft box (ADR 0077: a tinted box around a word read as a highlighter).
+      className={`inline-flex shrink-0 items-center gap-1.5 py-px text-2xs leading-tight font-semibold whitespace-nowrap text-fg-secondary ${className}`}
       title={title}
       data-status={status}
       data-testid="status-pill"

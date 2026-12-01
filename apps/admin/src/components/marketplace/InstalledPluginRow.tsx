@@ -16,9 +16,10 @@ import {
   IconCheck,
   IconClose,
 } from '../icons'
-import { STATUS_CHIP, pluginEventLabel, pluginWebhookUrlError, type InstalledPlugin } from './types'
+import { pluginEventLabel, pluginWebhookUrlError, type InstalledPlugin } from './types'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ADMIN_ONLY_HINT } from '../../lib/orgPermissions'
+import { runStatusTone } from '../../lib/chipTone'
 
 export interface InstalledPluginRowProps {
   plugin: InstalledPlugin
@@ -103,7 +104,7 @@ export function InstalledPluginRow({
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-xs font-semibold">{plugin.plugin_name}</p>
             {!plugin.is_active && (
-              <Badge className="bg-fg-muted/10 text-fg-muted text-3xs">Paused</Badge>
+              <Badge className="text-3xs">Paused</Badge>
             )}
           </div>
           <p className="text-2xs text-fg-muted font-mono truncate">
@@ -125,11 +126,9 @@ export function InstalledPluginRow({
         {/* Status chip + last delivery */}
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           {plugin.last_delivery_status ? (
-            <span
-              className={`inline-flex rounded px-2 py-0.5 text-3xs ${STATUS_CHIP[plugin.last_delivery_status]}`}
-            >
+            <Badge tone={runStatusTone(plugin.last_delivery_status)}>
               {plugin.last_delivery_status.toUpperCase()}
-            </span>
+            </Badge>
           ) : null}
           {plugin.last_delivery_at ? (
             <span className="text-2xs text-fg-muted">

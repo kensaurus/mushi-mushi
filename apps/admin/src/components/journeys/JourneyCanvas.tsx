@@ -14,9 +14,9 @@ import '@xyflow/react/dist/style.css'
 import { FlowCanvasBackground } from '../flow-primitives/FlowCanvasBackground'
 import { TONE_HEX } from '../flow-primitives/flowTokens'
 import { readVizToken } from '../../lib/vizTokens'
-import { CHIP_TONE } from '../../lib/chipTone'
 import { KIND_LABEL, percent, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
 import { buildJourneyLayout, type JourneyEdgeData, type JourneyNodeData } from './journeyLayout'
+import { Badge } from '../ui'
 
 const HANDLE_CLS = '!h-1.5 !w-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent'
 // Nodes stay readable: fitting a long chain of pages used to shrink them to 12% (fresh-eyes 2026-11-18);
@@ -56,8 +56,8 @@ function PageNodeInner({ data }: NodeProps) {
         {/* Share of all views as a thin bar along the top. */}
         <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-brand/70" style={{ width: `${Math.max(2, Math.round(share * 100))}%` }} />
         <span className="flex min-w-0 items-center gap-1">
-          {isRoot && <span className={`shrink-0 rounded-sm px-1 text-3xs font-semibold ${CHIP_TONE.brand}`}>START</span>}
-          {node.broken && <span className={`shrink-0 rounded-sm px-1 text-3xs font-semibold ${CHIP_TONE.danger}`}>BROKEN</span>}
+          {isRoot && <Badge tone="brand" className="shrink-0">START</Badge>}
+          {node.broken && <Badge tone="danger" className="shrink-0">BROKEN</Badge>}
           <span className="min-w-0 truncate font-mono text-2xs text-fg">{node.path}</span>
         </span>
         <span className="flex items-center gap-2 text-3xs text-fg-muted">

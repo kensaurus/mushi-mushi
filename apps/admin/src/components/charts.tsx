@@ -8,7 +8,7 @@
 import { Link } from 'react-router-dom'
 import type { CSSProperties, ReactNode } from 'react'
 import { Card, Tooltip } from './ui'
-import { InlineProof, SignalChip } from './report-detail/ReportSurface'
+import { SignalChip } from './report-detail/ReportSurface'
 import { useBrushSelection } from '../lib/useBrushSelection'
 import { ChartFrame } from './charts/ChartFrame'
 import {
@@ -202,9 +202,10 @@ export function KpiTile({
         )}
       </div>
       {sublabel && (
-        <InlineProof className="mt-0.5 truncate border-0 bg-transparent px-0 py-0">
+        // A caption, not a tag: "2 filed · 2 closed" in a box read as a highlighter (ADR 0077).
+        <span className="mt-0.5 block truncate text-2xs font-medium text-fg-muted" data-testid="kpi-sublabel">
           {sublabel}
-        </InlineProof>
+        </span>
       )}
       {showSpark && (
         <div className="-mx-1 mt-1.5 w-full min-w-0 overflow-visible">

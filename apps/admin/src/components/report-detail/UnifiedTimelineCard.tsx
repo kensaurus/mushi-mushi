@@ -1,18 +1,6 @@
 import { usePageData } from '../../lib/usePageData'
-import { EmptyState, RelativeTime } from '../ui'
+import { EmptyState, RelativeTime, Badge } from '../ui'
 import type { UnifiedTimelineEntry, UnifiedTimelineLane } from './types'
-import { CHIP_TONE } from '../../lib/chipTone'
-
-const LANE_PILL: Record<UnifiedTimelineLane, string> = {
-  report: 'bg-brand/12 text-brand border border-brand/28',
-  reporter_comment: CHIP_TONE.info,
-  admin_comment: CHIP_TONE.warn,
-  fix: CHIP_TONE.ok,
-  qa: CHIP_TONE.accent,
-  skill_pipeline: 'bg-brand/12 text-brand border border-brand/28',
-  ask_mushi: 'bg-surface-overlay text-fg-muted border border-edge-subtle',
-  pipeline: CHIP_TONE.warn,
-}
 
 const LANE_LABEL: Record<UnifiedTimelineLane, string> = {
   report: 'report',
@@ -88,11 +76,9 @@ export function UnifiedTimelineCard({ reportId }: { reportId: string }) {
             >
               <RelativeTime value={entry.at} />
             </time>
-            <span
-              className={`shrink-0 inline-flex items-center rounded-sm px-1 py-px text-3xs font-semibold ${LANE_PILL[entry.lane]}`}
-            >
+            <Badge className="shrink-0" data-testid={`timeline-lane-${entry.lane}`}>
               {LANE_LABEL[entry.lane]}
-            </span>
+            </Badge>
             <div className="min-w-0 flex-1">
               <div className="text-2xs font-medium text-fg leading-snug wrap-anywhere">
                 {entry.title}

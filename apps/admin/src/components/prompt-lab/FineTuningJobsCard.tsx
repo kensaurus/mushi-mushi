@@ -239,7 +239,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
           </p>
           {webhookConfigured !== undefined && (
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="fine-tuning-webhook-state">
-              <Badge className={webhookConfigured ? CHIP_TONE.ok : CHIP_TONE.neutral}>{webhookConfigured ? 'OpenAI webhook on' : 'OpenAI webhook not configured'}</Badge>
+              <Badge tone={webhookConfigured ? 'ok' : 'neutral'}>{webhookConfigured ? 'OpenAI webhook on' : 'OpenAI webhook not configured'}</Badge>
               <span>
                 {webhookConfigured
                   ? 'OpenAI moves a job on as soon as it finishes; Check status still works.'

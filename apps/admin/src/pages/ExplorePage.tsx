@@ -1009,7 +1009,7 @@ export function ExplorePage() {
               <p className="text-2xs font-semibold text-fg-secondary mb-2">Top languages</p>
               <div className="flex flex-wrap gap-2">
                 {stats.topLanguages.map((lang) => (
-                  <Badge key={lang} className="bg-surface-overlay text-fg-secondary">
+                  <Badge key={lang}>
                     {lang}
                   </Badge>
                 ))}

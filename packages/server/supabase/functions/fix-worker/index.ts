@@ -152,6 +152,7 @@ import {
   cloudAgentBranchName,
   getCloudAgentAdapter,
   isDispatchableCloudAgent,
+  cursorReachBlock,
   pinnedCursorKeyIdFromDispatch,
   recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
@@ -445,6 +446,20 @@ Deno.serve(
           () => undefined,
           () => undefined,
         );
+    }
+
+    // A Cursor fix needs a key whose Cursor account reaches the repo (cursor-repo-reach.ts). When no
+    // key can, say so on the dispatch and the report, before any fix attempt or Cursor agent exists.
+    if (requestedAgent === 'cursor_cloud') {
+      const { data: reachSettings } = await db.from('project_settings').select('github_repo_url, codebase_repo_url, github_default_branch').eq('project_id', dispatch.project_id).maybeSingle();
+      const meta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
+      const reachRepo = await resolveRepo(db, dispatch.project_id, (reachSettings ?? null) as Record<string, unknown> | null, typeof meta.target_repo_id === 'string' ? meta.target_repo_id : null).catch(() => null);
+      const block = reachRepo ? await cursorReachBlock(db, dispatch.project_id, `https://github.com/${reachRepo.owner}/${reachRepo.repo}`).catch(() => null) : null;
+      if (block) {
+        log.info('Cursor fix not started: no key reaches the repo', { dispatchId: dispatch.id, repo: `${reachRepo!.owner}/${reachRepo!.repo}` });
+        await failDispatch(db, dispatch.id, block, dispatch.report_id);
+        return new Response(JSON.stringify({ ok: false, skipped: 'cursor_no_repo_reach', error: block }), { status: 200 });
+      }
     }
 
     const { data: attempt, error: attemptErr } = await db

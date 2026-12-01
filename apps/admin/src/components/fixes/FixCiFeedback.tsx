@@ -16,9 +16,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
-import { RelativeTime } from '../ui'
-import { CHIP_TONE } from '../../lib/chipTone'
-import { readFixCi, rerunErrorText, type CiTone } from '../../lib/ciInfra'
+import { RelativeTime, Badge } from '../ui'
+import { readFixCi, rerunErrorText } from '../../lib/ciInfra'
 import type { CiInfraVerdict, CiOverview, CiRerunResult } from '../../lib/ciTypes'
 import { queuePositionForPr, queuePositionLine, repoFromPrUrl, type CiQueuePosition } from '../../lib/ciView'
 import { loadPipelineFix, runPipelineAction } from '../../lib/pipeline'
@@ -41,13 +40,6 @@ interface Props {
 
 function checksUrl(prUrl: string): string {
   return prUrl.endsWith('/checks') ? prUrl : `${prUrl.replace(/\/$/, '')}/checks`
-}
-
-const TONE_CLASS: Record<CiTone, string> = {
-  ok: CHIP_TONE.ok,
-  warn: CHIP_TONE.warn,
-  danger: CHIP_TONE.danger,
-  neutral: CHIP_TONE.neutral,
 }
 
 export function FixCiFeedback({
@@ -198,14 +190,11 @@ export function FixCiFeedback({
       data-ci-state={reading.state}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={`inline-flex items-center gap-1 rounded-sm px-1.5 py-px text-2xs font-medium ${TONE_CLASS[reading.tone]}`}
-        >
-          {reading.infra && <span aria-hidden="true">⚠</span>}
+        <Badge tone={reading.tone} icon={reading.infra ? '⚠' : undefined} data-testid="fix-ci-chip">
           {reading.label}
           {prNumber ? ` · PR #${prNumber}` : ''}
           {failingLabel}
-        </span>
+        </Badge>
         {updatedAt && (
           <span className="text-2xs text-fg-faint">
             synced <RelativeTime value={updatedAt} />

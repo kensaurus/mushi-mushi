@@ -238,8 +238,11 @@ describe('ThresholdBar and Chip', () => {
     expect(bar.textContent).toBe('85% used')
   })
 
-  it('draws a problem chip in the failed colours', () => {
+  it('draws a problem chip as an outlined tag in the danger ink, not a tint (ADR 0077)', () => {
     const host = mount(createElement(Chip, { tone: 'danger', children: 'tried last' }))
-    expect(host.querySelector('span')!.className).toContain('text-st-failed-ink')
+    const cls = host.querySelector('span')!.className
+    expect(cls).toContain('text-danger-foreground')
+    expect(cls).toContain('border-danger-edge')
+    expect(cls).not.toMatch(/bg-st-failed-soft|-muted/)
   })
 })

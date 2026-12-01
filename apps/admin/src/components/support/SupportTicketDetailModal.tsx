@@ -8,15 +8,15 @@ import { useToast } from '../../lib/toast'
 import {
   type SupportTicket,
   TICKET_STATUS_LABEL,
-  TICKET_STATUS_TONE,
   CATEGORY_LABEL,
   releaseForTicket,
   isCancellable,
 } from '../../lib/supportTickets'
 import { Modal } from '../Modal'
-import { Btn, DetailRows, RelativeTime } from '../ui'
+import { Btn, DetailRows, RelativeTime, Badge } from '../ui'
 import { ActionPill, ContainedBlock, InlineProof } from '../report-detail/ReportSurface'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
+import { runStatusTone } from '../../lib/chipTone'
 
 interface SupportTicketDetailModalProps {
   ticket: SupportTicket | null
@@ -76,9 +76,9 @@ export function SupportTicketDetailModal({
       ariaLabel={`Support ticket: ${ticket.subject}`}
       title={<span className="truncate">{ticket.subject}</span>}
       headerAction={
-        <span className={`inline-flex items-center rounded-sm px-2 py-px text-2xs font-medium ${TICKET_STATUS_TONE[ticket.status]}`}>
+        <Badge tone={runStatusTone(ticket.status)}>
           {TICKET_STATUS_LABEL[ticket.status]}
-        </span>
+        </Badge>
       }
       footer={
         <>

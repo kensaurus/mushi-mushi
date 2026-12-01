@@ -18,6 +18,9 @@
  *          and the Sentry issue import; from `api-ext` known holes in
  *          dependencies (ADR 0038) and repo clean-up (ADR 0051).
  *
+ *          Since 2026-12-01: "Use the same GitHub access as <app>"
+ *          (github-share.ts) and Connections for every app (connections.ts).
+ *
  *          Same contract as `api-ext`: `api` forwards these paths
  *          (`_shared/edge-proxy.ts`), so clients keep calling
  *          `/functions/v1/api/v1/...`. CORS stays in `api`; every route here
@@ -50,6 +53,8 @@ import { registerConnectorRoutes } from '../api/routes/connectors.ts'
 import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
 import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
 import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
+import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
+import { registerConnectionsRoutes } from '../api/routes/connections.ts'
 
 ensureSentry('api-loop')
 
@@ -86,6 +91,9 @@ registerConnectorRoutes(app)
 registerSentryImportRoutes(app)
 registerVulnerabilityRoutes(app)
 registerRepoHousekeepingRoutes(app)
+// "Use the same GitHub access as <app>" and Connections for every app (owner, 2026-12-01).
+registerGithubShareRoutes(app)
+registerConnectionsRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
