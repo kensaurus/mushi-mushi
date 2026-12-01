@@ -40,7 +40,7 @@ export function CopyViewLinkButton() {
         type="button"
         onClick={copy}
         aria-label={copied ? 'View link copied' : 'Copy link to this filtered view'}
-        className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium border border-edge-subtle bg-surface-raised/60 shadow-card motion-safe:transition-opacity hover:border-brand/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+        className={`inline-flex h-7 shrink-0 max-sm:h-10 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium border border-edge-subtle bg-surface-raised/60 shadow-card motion-safe:transition-opacity hover:border-brand/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
           copied ? 'text-ok hover:text-ok' : 'text-fg-muted hover:text-fg'
         }`}
       >

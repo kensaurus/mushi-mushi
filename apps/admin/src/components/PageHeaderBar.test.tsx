@@ -95,3 +95,35 @@ describe('PageHeaderBar overview chip', () => {
     expect(container.querySelector('[aria-label^="Home:"]')).toBeNull()
   })
 })
+
+// ADR 0078: one header, with the page's one-line purpose always shown.
+describe('PageHeaderBar purpose line', () => {
+  let container: HTMLDivElement
+  let root: Root
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+  const render = (props: Record<string, unknown>) =>
+    act(() => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/screens'] }, createElement(PageHeaderBar, { title: 'Screens', showCopyLink: false, ...props } as never)))
+    })
+
+  it('shows the purpose under the title even when the page has help', () => {
+    render({ purpose: 'Every screen of your app with its review.', helpTitle: 'About', helpWhatIsIt: 'What it is.' })
+    expect(container.querySelector('[data-testid="page-header-description"]')?.textContent).toBe('Every screen of your app with its review.')
+  })
+
+  it('keeps the old description hidden when the page has help, and shows it when it has none', () => {
+    render({ description: 'Old developer line.', helpTitle: 'About', helpWhatIsIt: 'What it is.' })
+    expect(container.querySelector('[data-testid="page-header-description"]')).toBeNull()
+    render({ description: 'A plain line.' })
+    expect(container.querySelector('[data-testid="page-header-description"]')?.textContent).toBe('A plain line.')
+  })
+})
+

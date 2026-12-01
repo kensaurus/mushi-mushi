@@ -48,7 +48,7 @@ export function failedReason(run: Pick<UxScorecardRun, 'error' | 'status'>): str
 
 export function ScreensFailedCheck({ run, kind, onRetry }: { run: UxScorecardRun; kind: RetryKind; onRetry: () => void }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-danger/40 bg-danger-muted/15 px-3 py-2 text-xs" data-testid="screens-failed-check">
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-danger/40 bg-danger-muted/15 px-4 py-3 text-sm" data-testid="screens-failed-check">
       <span className="min-w-0 flex-1 text-fg">
         <span className="font-semibold">Your check from {screensDate(run.started_at, { time: true })} did not finish.</span>{' '}
         <span className="text-fg-secondary">{failedReason(run)}</span>

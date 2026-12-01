@@ -65,6 +65,26 @@ describe('the capture workflow', () => {
     }
   })
 
+  it('builds a Capacitor app whose android/ folder is generated, and installs the SDK on self-hosted runners', () => {
+    type Step = { name?: string; uses?: string; if?: string; run?: string; with?: Record<string, unknown> }
+    const wf = parse(captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app' }))) as { jobs: Record<string, { steps: Step[] }> }
+    const steps = wf.jobs.android!.steps
+    expect(steps.find((s) => s.uses?.startsWith('actions/setup-java@'))!.with!['java-version']).toBe('21')
+    expect(steps.find((s) => s.uses?.startsWith('android-actions/setup-android@'))!.if).toBe("runner.environment != 'github-hosted'")
+    const build = steps.find((s) => s.name?.startsWith('Build the debug app'))!.run!
+    expect(build).toContain('capacitor.config.*')
+    expect(build).toContain('npx cap add android')
+    expect(build.indexOf('npx cap sync android')).toBeLessThan(build.indexOf('./gradlew assembleDebug'))
+  })
+
+  it('stops with one plain line when the runner has no KVM for the emulator', () => {
+    const wf = parse(captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app' }))) as { jobs: Record<string, { steps: { name?: string; run?: string }[] }> }
+    const kvm = wf.jobs.android!.steps.find((s) => s.name === 'Let the emulator use hardware acceleration')!.run!
+    expect(kvm).toContain('[ ! -e /dev/kvm ]')
+    expect(kvm).toContain('cannot run an Android emulator')
+    expect(kvm).toContain('[ -d /etc/udev/rules.d ]')
+  })
+
   it('runs the macOS job only when iOS is asked for', () => {
     const wf = parse(captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app', ios: true }))) as { jobs: Record<string, Job> }
     expect(wf.jobs.ios!['runs-on']).toBe('macos-latest')

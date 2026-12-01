@@ -299,7 +299,9 @@ export function Card({
   }
   return (
     <div
-      className={`bg-surface-raised border border-edge-subtle rounded-md ${interactiveCls} ${interactive || onClick ? 'hover:bg-surface-overlay' : ''} ${className}`}
+      // ADR 0078: a card is a clear white (dark: raised) panel with one radius and a soft lift,
+      // so it separates from the page by surface, not by a grey box outline.
+      className={`bg-surface-raised border border-edge-subtle rounded-card shadow-card ${interactiveCls} ${interactive || onClick ? 'hover:bg-surface-overlay' : ''} ${className}`}
       style={style}
       onClick={onClick}
       title={title}
@@ -321,7 +323,8 @@ export function Card({
  * NN/g #4 Consistency: one separator rhythm across the admin console.
  */
 
-const PANEL_HEADER_SEPARATOR = 'border-b border-edge-subtle/80'
+// ADR 0078: white space separates a card's title from its content, not a rule.
+const PANEL_HEADER_SEPARATOR = ''
 
 interface PanelHeaderProps {
   title: ReactNode
@@ -331,6 +334,8 @@ interface PanelHeaderProps {
   /** Dashboard tiles default to uppercase; detail sections pass false. */
   uppercase?: boolean
   as?: 'h2' | 'h3' | 'p' | 'div'
+  /** `card` (14 px) for a tile inside a section; `section` (16 px) for a page section. */
+  level?: 'card' | 'section'
 }
 
 export function PanelHeader({
@@ -340,19 +345,22 @@ export function PanelHeader({
   className = '',
   uppercase = true,
   as: TitleTag = 'h3',
+  level = 'card',
 }: PanelHeaderProps) {
-  const titleCls = uppercase
-    ? 'text-xs font-semibold text-fg-secondary'
-    : 'text-xs font-semibold text-fg-secondary'
+  // The card title (ADR 0078): 14 px semibold in the primary ink. It was 12 px grey, the
+  // same weight as the rows under it, so a card had no visible name.
+  const titleCls = level === 'section' || !uppercase
+    ? `${level === 'section' ? 'text-base' : 'text-sm'} font-semibold text-fg`
+    : 'text-sm font-semibold text-fg'
   return (
-    <div className={`mb-2 pb-2 ${PANEL_HEADER_SEPARATOR} ${className}`}>
+    <div className={`mb-3 ${PANEL_HEADER_SEPARATOR} ${className}`}>
       {/* flex-wrap + max-w-full: a wide action (a segmented control plus a
           search field on Spam & abuse) drops under the title on a phone
           instead of scrolling <main> sideways. */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <TitleTag className={`flex min-w-0 items-center gap-1.5 ${titleCls}`}>
           {icon && (
-            <span className="shrink-0 text-fg-muted [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>
+            <span className="shrink-0 text-fg-muted [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
           )}
           <span className="truncate">{title}</span>
         </TitleTag>
@@ -449,11 +457,12 @@ interface SectionProps {
 
 export function Section({ title, children, className = '', action, icon, freshness, id }: SectionProps) {
   return (
-    <Card id={id} className={`p-3 scroll-mt-6 ${className}`}>
+    <Card id={id} className={`p-4 sm:p-5 scroll-mt-6 ${className}`}>
       <PanelHeader
         title={title}
         icon={icon}
         uppercase={false}
+        level="section"
         action={
           <>
             {freshness && <FreshnessPill {...freshness} />}
@@ -499,12 +508,12 @@ export function HelpBanner({
     <div
       role={role}
       data-testid={testId}
-      className={`flex items-start gap-2.5 rounded-md border px-3 py-2.5 ${HELP_BANNER_TONE[tone]} ${className}`}
+      className={`flex items-start gap-3 rounded-card border px-4 py-3 ${HELP_BANNER_TONE[tone]} ${className}`}
     >
       {icon ? <span className="mt-0.5 shrink-0" aria-hidden>{icon}</span> : null}
       <div className="min-w-0 flex-1">
-        {title ? <p className="text-xs font-medium text-fg">{title}</p> : null}
-        <div className={title ? 'mt-1 text-xs text-fg-muted leading-relaxed' : 'text-xs leading-relaxed'}>
+        {title ? <p className="text-sm font-semibold text-fg">{title}</p> : null}
+        <div className={title ? 'mt-1 max-w-reading text-sm text-fg-secondary leading-relaxed' : 'max-w-reading text-sm leading-relaxed'}>
           {children}
         </div>
       </div>

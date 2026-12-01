@@ -41,7 +41,7 @@ export function FixFirstQueue({ scope }: { scope: 'project' | 'enumeration' }) {
         </Btn>
       }
     >
-      <p className="mb-2 text-2xs text-fg-muted">
+      <p className="mb-3 max-w-reading text-sm text-fg-secondary">
         Bugs people ran into come first, by severity and how many people they reached. What a check found comes after them.
         {onTheWay > 0 ? ` ${onTheWay} more already ${pluralize(onTheWay, 'has', 'have')} a fix on the way.` : ''}
       </p>
@@ -55,13 +55,13 @@ export function FixFirstQueue({ scope }: { scope: 'project' | 'enumeration' }) {
           return (
             // A phone shows the worst three; the rest of the page is chrome
             // above the list (R2 sweep 2026-11-18).
-            <li key={r.id} className={`${i >= 3 ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-x-3 gap-y-1 py-1.5`} data-testid={`reports-fix-first-${r.id}`}>
+            <li key={r.id} className={`${i >= 3 ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-x-3 gap-y-1 py-2.5`} data-testid={`reports-fix-first-${r.id}`}>
               <span className="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-fg-faint">{i + 1}</span>
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-2xs text-fg-secondary">
+              <span className="inline-flex w-16 shrink-0 items-center gap-1.5 text-xs font-medium text-fg-secondary">
                 <span aria-hidden className={`h-2 w-2 rounded-full ${severityTrafficBg(r.severity) ?? 'bg-fg-faint'}`} />
                 {severityTrafficLabel(r.severity) ?? 'Not rated'}
               </span>
-              <Link to={`/reports/${r.id}`} className="min-w-0 flex-1 basis-48 wrap-break-word text-xs font-medium text-fg hover:underline">
+              <Link to={`/reports/${r.id}`} className="min-w-0 flex-1 basis-48 wrap-break-word text-sm font-medium text-fg line-clamp-2 hover:underline">
                 {title(r)}
                 {spread && (
                   <span className="ml-1.5 whitespace-nowrap font-normal text-fg-muted" data-testid="reports-fix-first-spread">
@@ -69,7 +69,7 @@ export function FixFirstQueue({ scope }: { scope: 'project' | 'enumeration' }) {
                   </span>
                 )}
               </Link>
-              <span className="shrink-0 whitespace-nowrap text-2xs tabular-nums text-fg-muted">
+              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-fg-muted">
                 {reach} · <RelativeTime value={r.created_at} />
               </span>
             </li>

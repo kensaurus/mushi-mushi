@@ -93,18 +93,42 @@ export function captureWorkflowYaml(input: CaptureSetupInput): string {
     '      - uses: actions/setup-java@v4',
     '        with:',
     '          distribution: temurin',
-    "          java-version: '17'",
+    // Capacitor 8 and current Android Gradle need Java 21.
+    "          java-version: '21'",
     '      - uses: actions/setup-node@v4',
     '        with:',
     "          node-version: '22'",
+    // A self-hosted runner has no Android SDK until this step installs it.
+    '      - name: Set up the Android SDK',
+    "        if: runner.environment != 'github-hosted'",
+    '        uses: android-actions/setup-android@v4',
+    // A committed android/ project builds as is. A Capacitor app generates
+    // android/ at build time (it is usually gitignored), so build the web
+    // bundle, add and sync the platform, then assemble (seen on
+    // the-wanting-mind 2026-12-01: the gradlew-only step always failed).
+    // Build-time settings (VITE_*, NEXT_PUBLIC_*) go in this step's env.
     '      - name: Build the debug app (edit to match your build)',
     '        run: |',
+    '          if [ ! -f android/gradlew ] && ls capacitor.config.* >/dev/null 2>&1; then',
+    '            npm ci',
+    '            npm run build',
+    '            [ -d android ] || npx cap add android',
+    '            npx cap sync android',
+    '          fi',
     '          if [ -f android/gradlew ]; then (cd android && ./gradlew assembleDebug); else echo "Edit this step to build your debug APK." >&2; exit 1; fi',
+    // An emulator needs KVM. Containers often have none (the owner's own
+    // runners, checked 2026-11-30): say so in one line instead of a udev error.
     '      - name: Let the emulator use hardware acceleration',
     '        run: |',
-    `          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules`,
-    '          sudo udevadm control --reload-rules',
-    '          sudo udevadm trigger --name-match=kvm',
+    '          if [ ! -e /dev/kvm ]; then',
+    '            echo "::error::This runner has no /dev/kvm, so it cannot run an Android emulator. Run this job on a runner with KVM, or use Check my website on Screens." >&2',
+    '            exit 1',
+    '          fi',
+    '          if [ -d /etc/udev/rules.d ]; then',
+    `            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules`,
+    '            sudo udevadm control --reload-rules',
+    '            sudo udevadm trigger --name-match=kvm',
+    '          fi',
     '      - name: Take the screens and send them to Mushi',
     '        uses: reactivecircus/android-emulator-runner@v2',
     '        with:',

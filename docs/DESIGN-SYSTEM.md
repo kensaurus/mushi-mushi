@@ -51,7 +51,7 @@ packages/brand/src/tokens.generated.ts    ← TS snapshot (+ BRAND_WIDGET_PALETT
 |-------|-----------|---------|-------|
 | Spacing | `--mushi-space-*` | `MUSHI_SPACING` | Tailwind spacing + density |
 | Radius | `--mushi-radius-*` | `MUSHI_RADIUS` | `--radius-*` |
-| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs`, then Tailwind `text-xs`…`text-2xl` |
+| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs` (12 px), `--text-xs` (13 px, ADR 0078), then Tailwind `text-sm`…`text-2xl` |
 | Elevation | `--mushi-elevation-*` (incl. `key`, `key-fill`, `key-ink` keycap edges) | (widget shadows) | `--shadow-card/raised`, `shadow-editorial-key*` |
 | Z-index | `--mushi-z-*` | `MUSHI_Z` | Tailwind `z-0`…`z-50` in the app shell; above it `--z-toast` 60, `--z-alert` 70, `--z-top` 100 |
 | Motion | `--mushi-ease-stamp`, `--mushi-duration-*` | `MUSHI_MOTION` / `MUSHI_DURATION` | `--ease-stamp`, `--duration-*` |
@@ -116,6 +116,26 @@ arbitrary-length-value, allowlist-jsx-textnode. Admin-only / warn-graduating: `p
 The bar for every console page: someone who isn't an expert can tell, in a few
 seconds, what each thing is, whether it works, and what to do next. Settings
 (`apps/admin/src/pages/SettingsPage.tsx`) is the reference build.
+
+### Type, hierarchy and space (ADR 0078)
+
+| Role | Use |
+| --- | --- |
+| Page title | `PageHeaderBar title`: 20–24 px. Give it a `purpose` (one plain line, always shown) and put the page's actions in its children, with one primary |
+| Section title | `text-base font-semibold text-fg` (`Section`, `PanelHeader level="section"`) |
+| Card title | `text-sm font-semibold text-fg` (`PanelHeader`, `.panel-section-label`) |
+| Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary` |
+| Caption, hint | `text-xs` (13 px) |
+| Metadata | `text-2xs` (12 px): times, ids, counts |
+| Prose | `max-w-reading` (70ch) |
+
+- Sections sit 24 px apart (`PAGE_CONTENT_STACK` is `gap-6`). Group with space, not borders.
+- A card is `Card`: raised surface, `rounded-card`, 16–20 px padding, a soft shadow, one title.
+  Its title is separated from its content by space, not a rule.
+- Standard pages cap at 80 rem; side panels use `w-panel` (30 rem).
+- Buttons and tabs are at least 40 px tall on a phone (`Btn` and `SegmentedControl` do this).
+- A number is a `StatCard`: big value, short caption. A linked tile passes `linkText`
+  ("Show the serious problems") so its accessible name says where it goes.
 
 ### One level of card
 
@@ -216,8 +236,10 @@ Rules:
 - **Grade with `scale.ts`.** `heatClass`, `failClass`, `divergeClass` and
   `badnessClass` map a number to a colour step from the ramps in
   `styles/theme-tokens.css`. Don't pick colours per page.
-- **Stay dense.** Contrast, weight and edges make a page readable. Bigger
-  pills, padding and cards don't.
+- **Readable first (2026-12-01, [ADR 0078](./adr/0078-the-console-reads-at-14px-with-one-header-and-card-per-topic.md)).**
+  This replaced "Stay dense". The console is read by people who are not experts.
+  Hierarchy, size and white space make a page readable. Labels stay small (ADR 0077),
+  but the words around them do not.
 
 ```tsx
 <HighlightProvider>
@@ -250,8 +272,9 @@ The caller ranks the alerts; `AlertCards` only lays them out.
   and provider errors through `lib/byokErrors.ts` (`describeByokError` for
   request failures, `describeByokTestResult` for a Test key result). Ids may
   appear only in small monospace or a tooltip.
-- Important text (status reasons, problems, next steps) is `text-sm`, or `text-xs`
-  at the smallest. `text-2xs` and `text-3xs` are for metadata only.
+- Important text (status reasons, problems, next steps) is `text-sm` (14 px). `text-xs`
+  (13 px) is for a caption or a hint under it. `text-2xs` and `text-3xs` (12 px) are for
+  metadata only (times, ids, a count beside a word).
 - Diagrams render labels at 12 px or more at their default zoom.
 
 ### Remembered UI state

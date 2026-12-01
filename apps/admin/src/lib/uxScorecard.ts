@@ -289,6 +289,22 @@ export function screenProblems(row: Pick<UxScorecardRow, 'issues' | 'serious' | 
   return { serious, other: row.issues.length - serious }
 }
 
+/**
+ * A cause's title as a short headline and the rest (ADR 0078). The reviewer
+ * writes "Scope banner ignores mixed content (Shared app-scope banner and route
+ * scope metadata)": the headline is the plain sentence, and the technical name
+ * in brackets (or after " — ") goes behind "Show more". A title with nothing to
+ * split stays whole.
+ */
+export function splitCauseTitle(title: string): { short: string; detail: string | null } {
+  const t = title.trim()
+  const bracket = /^(.{12,}?)\s*\(([^()]{3,})\)\s*$/.exec(t)
+  if (bracket) return { short: bracket[1]!.trim(), detail: bracket[2]!.trim() }
+  const dash = /^(.{12,}?)\s+[—–]\s+(.{3,})$/.exec(t)
+  if (dash) return { short: dash[1]!.trim(), detail: dash[2]!.trim() }
+  return { short: t, detail: null }
+}
+
 /** "1 serious, 2 other", "2 other", or null for none: the one wording a screen's problems get everywhere. */
 export function problemsLabel(n: { serious: number; other: number }): string | null {
   const parts = [n.serious ? `${n.serious} serious` : '', n.other ? `${n.other} other` : ''].filter(Boolean)

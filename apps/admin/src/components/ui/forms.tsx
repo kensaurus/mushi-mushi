@@ -68,9 +68,10 @@ interface SegmentedControlProps<T extends string> {
 
 // Hit-area floor (WCAG 2.5.8): 24px on mouse layouts, 32px where the
 // primary pointer is coarse. min-height keeps dense desktop chrome compact.
+// ADR 0078: tabs read at 13–14 px, and a phone gets a 40 px target.
 const SEGMENT_SIZE = {
-  sm: 'px-1.5 py-0.5 text-2xs min-h-6 pointer-coarse:min-h-8',
-  md: 'px-2 py-1 text-2xs font-medium min-h-6 pointer-coarse:min-h-8',
+  sm: 'px-2.5 py-1 text-xs font-medium min-h-7 pointer-coarse:min-h-10 max-sm:min-h-10',
+  md: 'px-3 py-1.5 text-sm font-medium min-h-8 pointer-coarse:min-h-10 max-sm:min-h-10',
 } as const
 
 export function SegmentedControl<T extends string>({
@@ -93,7 +94,8 @@ export function SegmentedControl<T extends string>({
       // w-max: the scroll strip's track sizes to its segments, so the border
       // and background wrap every tab instead of being clipped to the
       // viewport while the tabs overflow it.
-      className={`${wrap ? 'flex flex-wrap' : scrollable ? 'inline-flex w-max flex-nowrap' : 'inline-flex'} items-center gap-0.5 rounded-md border border-edge-subtle bg-segment-track p-0.5 ${disabled ? 'opacity-40 ' : ''}${className}`}
+      // self-start: in a column stack the track hugs its tabs instead of stretching into a full-width grey bar.
+      className={`${wrap ? 'flex flex-wrap' : scrollable ? 'inline-flex w-max flex-nowrap' : 'inline-flex'} max-w-full self-start items-center gap-0.5 rounded-lg border border-edge-subtle bg-segment-track p-0.5 ${disabled ? 'opacity-40 ' : ''}${className}`}
     >
       {options.map((opt) => {
         const active = opt.id === value
@@ -203,15 +205,16 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BTN_BASE =
-  'inline-flex items-center justify-center font-medium rounded-sm ' +
+  'inline-flex items-center justify-center font-medium rounded-md ' +
   'disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ' +
   'motion-safe:transition-[transform,opacity] motion-safe:duration-150 motion-safe:active:scale-[0.97]'
 
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
+// ADR 0078: a 40 px target on a phone (max-sm / coarse pointer); 28–36 px on a desktop.
 const BTN_SIZES = {
-  sm: 'px-2 py-1 text-xs gap-1.5 min-h-6 pointer-coarse:min-h-8',
-  md: 'px-3 py-1.5 text-sm gap-2 min-h-8',
+  sm: 'px-2.5 py-1 text-xs gap-1.5 min-h-7 pointer-coarse:min-h-10 max-sm:min-h-10',
+  md: 'px-3.5 py-2 text-sm gap-2 min-h-9 max-sm:min-h-10',
 } as const
 
 // Expressive control set (2026-07 expressive pass): the primary action is a

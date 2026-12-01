@@ -36,7 +36,9 @@ export function pageLayoutWidthForPath(pathname: string): PageLayoutWidth {
 }
 
 export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
-  standard: 'w-full max-w-[min(100%,92rem)] mx-auto px-4 sm:px-5 py-4',
+  // 80rem (1280 px) of content at most (ADR 0078): every standard page lines up on the
+  // same column, and a 2560 px screen never stretches a row of words across it.
+  standard: 'w-full max-w-[min(100%,80rem)] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7',
   // 160rem (2560 px) still stops an ultrawide monitor from spreading one table across 3440 px.
   wide: 'w-full max-w-[min(100%,160rem)] mx-auto px-4 sm:px-5 xl:px-6 py-4',
   fluid:
@@ -47,4 +49,5 @@ export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
 // The header bar keeps its own bottom margin for pages that are not a stack;
 // inside one, the gap already spaces it, so the margin is dropped (a double
 // 32px gap under every page title, owner 2026-10-30).
-export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-4 [&>[data-page-header]]:mb-0'
+// 24 px between a page's sections (ADR 0078, the 8 px rhythm): white space groups, not borders.
+export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-6 [&>[data-page-header]]:mb-0'

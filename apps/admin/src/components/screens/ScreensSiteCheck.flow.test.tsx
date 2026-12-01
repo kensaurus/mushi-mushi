@@ -40,8 +40,8 @@ afterEach(() => {
 
 const info = (over: Record<string, unknown> = {}) => ({ url: null, suggested: 'https://kensaur.us/yen-yen', canSave: true, firecrawl: true, maxPages: 25, perPageUsd: 0.05, groupUsd: 0.08, active: null, ...over })
 
-function mount(data: unknown, props: Record<string, unknown> = {}) {
-  mocks.usePageData.mockReturnValue({ data, loading: false, error: null, reload: vi.fn() })
+function mount(data: unknown, props: Record<string, unknown> = {}, state: { loading?: boolean; error?: string | null } = {}) {
+  mocks.usePageData.mockReturnValue({ data, loading: state.loading ?? false, error: state.error ?? null, reload: vi.fn() })
   act(() => root.render(createElement(ScreensSiteCheck, { projectId: P, onDone: vi.fn(), onFailed: vi.fn(), ...props })))
 }
 
@@ -84,5 +84,17 @@ describe('Check my website with no address saved', () => {
   it('is the dark button only when nothing else on the view leads', () => {
     mount(info(), { primary: false })
     expect(startButton().className).toMatch(/border-edge/)
+  })
+
+  // Live walk 2026-12-01: the field sat empty and the button disabled, with no reason given.
+  it('while the address loads, or when it fails to load, says why beside the button', () => {
+    mount(null, {}, { loading: true })
+    expect(startButton().disabled).toBe(true)
+    expect(host.querySelector('[data-testid="screens-site-check-why"]')?.textContent).toBe("Looking up your app's address…")
+    expect(host.querySelector<HTMLInputElement>('input[type="url"]')!.placeholder).toBe("Looking up your app's address…")
+    mount(null, {}, { error: 'The server took too long to answer. (TIMEOUT)' })
+    expect(startButton().disabled).toBe(true)
+    expect(host.querySelector('[data-testid="screens-site-check-why"]')?.textContent).toMatch(/could not load your app's address/)
+    expect(host.querySelector('[data-testid="screens-site-check-retry"]')?.textContent).toBe('Try again')
   })
 })

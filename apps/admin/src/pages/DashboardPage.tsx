@@ -168,6 +168,7 @@ function HomeToday() {
       <Confetti triggerKey={confettiKey} />
       <PageHeaderBar
         title={copy?.title ?? 'Home'}
+        purpose="What needs you today, and whether your app is working."
         icon={<IconDashboard />}
         description={copy?.description ?? (projectName ? `How ${projectName} is doing right now` : undefined)}
         helpTitle={copy?.help?.title ?? 'About Home'}

@@ -101,7 +101,7 @@ export function ReportPdcaStory({ report, dispatchState, showInternals = false, 
     <>
       {/* No "Explained → Fix written → …" chain beside the heading: the four
           rows are that chain (round-3 sweep 2026-11-19). */}
-      <h3 className="mb-2 text-2xs font-semibold text-fg-secondary">The story so far</h3>
+      <h3 className="mb-2 text-sm font-semibold text-fg">The story so far</h3>
       <ol aria-label="Progress of this report">
         {PDCA_ORDER.map((id, idx) => {
           const node = nodes[id]

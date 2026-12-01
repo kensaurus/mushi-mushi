@@ -16,9 +16,8 @@
  *          grants it, and the card checks again when the person comes back.
  */
 
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Btn } from '../ui'
+import { useEffect, useState } from 'react'
+import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
@@ -88,6 +87,24 @@ export function appIdChoices(a: Pick<Automation, 'appIds'> | null): { android: F
   return { android: once(all.filter((f) => f.platform !== 'ios')), ios: once(all.filter((f) => f.platform !== 'android')) }
 }
 
+/** How long the card waits before it says the check is slow, and the read's own deadline. */
+const SLOW_MS = 6_000
+const READ_TIMEOUT_MS = 25_000
+
+export type LoadState = 'checking' | 'slow' | 'failed' | 'ready'
+
+/**
+ * Pure: where the card's own read stands (2026-12-01: "Checking your repo…"
+ * never ended, and a failed read left the card blank). A read always ends in
+ * the answer or an error with Try again. @internal Exported for tests.
+ */
+export function loadState(q: { loading: boolean; error: string | null; hasData: boolean }, slow: boolean): LoadState {
+  if (q.hasData) return 'ready'
+  if (q.error) return 'failed'
+  if (q.loading) return slow ? 'slow' : 'checking'
+  return 'failed'
+}
+
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 type TickId = 'key' | 'workflow' | 'capture'
@@ -110,6 +127,8 @@ export interface CardView {
   /** The one primary button. */
   primary: { action: Exclude<FixAction, null>; label: string } | null
   ticks: Tick[]
+  /** The workflow's newest run on GitHub when it failed after the last capture: its page, to see why. */
+  failedRun?: { url: string; startedAt: string } | null
 }
 
 /** Pure: the card for a connected repo: the one problem, its button, and the three ticks. @internal Exported for tests. */
@@ -142,6 +161,11 @@ export function screensCard(a: Automation): CardView {
   if (!merged && canMerge) return { state: 'problem', line: `Merge pull request #${pr!.number} to add the workflow.`, primary: { action: 'merge', label: 'Merge it' }, ticks }
   if (!merged && pr) return { state: 'problem', line: `Pull request #${pr.number} adds the workflow. ${prWhere}`, primary: { action: 'open_pr', label: 'Open the pull request' }, ticks }
   if (!merged) return { state: 'problem', line: 'The workflow is not in the repo yet.', primary: { action: 'setup', label: 'Set it up for me' }, ticks }
+  // A Capture now run that failed on GitHub (the-wanting-mind, 2026-12-01: three runs failed on a
+  // runner with no emulator support) is the problem, not "Ready. No capture yet."
+  const run = a.lastRun ?? null
+  const failedRun = run && run.status === 'failed' && (!last || Date.parse(run.startedAt) > Date.parse(last.at)) ? { url: run.url, startedAt: run.startedAt } : null
+  if (failedRun) return { state: 'problem', line: `The last capture run failed on GitHub (${day(failedRun.startedAt)}). Open it to see why, then capture again.`, primary: { action: 'capture', label: 'Capture again' }, ticks, failedRun }
   if (!last) return { state: 'problem', line: 'Ready. No capture yet.', primary: { action: 'capture', label: 'Capture now' }, ticks }
   return { state: 'working', line: `Working. Last capture ${day(last.at)}.`, primary: null, ticks }
 }
@@ -158,7 +182,7 @@ function TickMark({ n, done }: { n: number; done: boolean }) {
   return (
     <span
       aria-hidden
-      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-2xs font-semibold ${done ? 'bg-ok text-ok-fg' : 'border border-edge text-fg-secondary'}`}
+      className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${done ? 'bg-ok text-ok-fg' : 'border border-edge text-fg-secondary'}`}
     >
       {done ? '✓' : n}
     </span>
@@ -166,7 +190,13 @@ function TickMark({ n, done }: { n: number; done: boolean }) {
 }
 
 export function ScreensAutoCapture({ projectId }: { projectId: string }) {
-  const q = usePageData<Automation>(`/v1/admin/projects/${projectId}/ux-captures/automation`)
+  const q = usePageData<Automation>(`/v1/admin/projects/${projectId}/ux-captures/automation`, { timeoutMs: READ_TIMEOUT_MS })
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!q.loading) return setSlow(false)
+    const t = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(t)
+  }, [q.loading])
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<SetupResult | null>(null)
   const [appId, setAppId] = useState('')
@@ -233,13 +263,13 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
   const actionButton = (action: Exclude<FixAction, null>, label: string, primary: boolean) => {
     if (action === 'open_pr') {
       return pr ? (
-        <a href={pr.url} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand underline">
+        <a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-brand underline">
           {label}
         </a>
       ) : null
     }
     // Setting up mints a key: owners and admins only. Everyone else is told who can.
-    if (action === 'setup' && !canManage) return <span className="text-2xs text-fg-muted">An owner or admin of this app can set it up.</span>
+    if (action === 'setup' && !canManage) return <span className="text-sm text-fg-muted">An owner or admin of this app can set it up.</span>
     return (
       <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => run(action)} loading={busy === (action === 'capture' ? 'android' : action)} disabled={!!busy}>
         {label}
@@ -247,35 +277,68 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
     )
   }
 
+  const stateNow = loadState({ loading: q.loading, error: q.error, hasData: !!a }, slow)
+
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-edge-subtle bg-surface p-3" data-testid="screens-auto-capture">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-fg">Phone app: automatic captures</h3>
-        {view?.state === 'working' ? <span className="text-xs font-medium text-ok">Working</span> : null}
+    <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-auto-capture">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold text-fg">
+            Phone app: automatic captures
+            {view?.state === 'working' ? (
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-fg-secondary">
+                <span aria-hidden="true" className="size-2 rounded-full bg-ok" />
+                Working
+              </span>
+            ) : null}
+          </h3>
+          <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">A small workflow in your app's repo opens it on an emulator, takes each screen and sends it here.</p>
+        </div>
       </div>
-      {q.loading && !a ? <p className="text-xs text-fg-muted">Checking your repo…</p> : null}
+      {stateNow === 'checking' || stateNow === 'slow' ? (
+        <p className="flex items-center gap-2 text-sm text-fg-secondary" role="status" data-testid="screens-auto-capture-loading">
+          <span aria-hidden="true" className="size-2 rounded-full bg-info motion-safe:animate-pulse" />
+          {stateNow === 'slow' ? 'Still checking your repo. A big repo can take a few more seconds.' : 'Checking your repo…'}
+        </p>
+      ) : null}
+      {stateNow === 'failed' ? (
+        <div className="flex flex-wrap items-center gap-3" role="alert" data-testid="screens-auto-capture-error">
+          <p className="min-w-0 flex-1 text-sm text-fg">
+            <span className="font-medium">Mushi could not check your repo.</span>{' '}
+            <span className="text-fg-secondary">{q.errorMessage ?? 'The server did not answer.'}</span>
+          </p>
+          <Btn size="sm" variant="ghost" onClick={() => q.reload()} data-testid="screens-auto-capture-retry">
+            Try again
+          </Btn>
+        </div>
+      ) : null}
       {a && !a.connected ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs text-fg-secondary">{automationLine(a)}</p>
-          <Link to={`/integrations?project=${encodeURIComponent(projectId)}#platform-card-github`} className="text-xs font-medium text-brand underline">
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-fg-secondary">{automationLine(a)}</p>
+          <Btn size="sm" variant="ghost" to={`/integrations?project=${encodeURIComponent(projectId)}#platform-card-github`}>
             Connect GitHub
-          </Link>
+          </Btn>
         </div>
       ) : null}
       {view && a ? (
         <>
-          <div className="flex flex-wrap items-center gap-2" data-testid="screens-auto-capture-status">
-            <p className="min-w-0 flex-1 text-xs text-fg-secondary">{view.state === 'working' ? view.line.replace(/^Working\. /, '') : view.line}</p>
+          <div className="flex flex-wrap items-center gap-3" data-testid="screens-auto-capture-status">
+            <p className="min-w-0 flex-1 text-sm text-fg">{view.state === 'working' ? view.line.replace(/^Working\. /, '') : view.line}</p>
+            {view.failedRun ? (
+              <Btn size="sm" variant="ghost" href={view.failedRun.url} data-testid="screens-auto-capture-failed-run">
+                Open on GitHub
+              </Btn>
+            ) : null}
             {view.primary ? actionButton(view.primary.action, view.primary.label, true) : null}
             {view.state === 'working' ? actionButton('capture', 'Capture now', false) : null}
-            <button type="button" className="text-2xs text-fg-muted underline" onClick={() => q.reload()}>
+            <button type="button" className="inline-flex min-h-8 items-center text-xs font-medium text-fg-secondary underline hover:text-fg max-sm:min-h-10" onClick={() => q.reload()}>
               Check again
             </button>
           </div>
           {refused.length > 0 ? (
             <ul className="flex flex-col gap-1" role="alert">
               {refused.map((s) => (
-                <li key={s.step} className="flex flex-wrap items-center gap-2 text-xs text-danger">
+                <li key={s.step} className="flex flex-wrap items-center gap-2 text-sm text-danger">
                   <span className="min-w-0 flex-1">{s.message}</span>
                   {s.fixUrl ? (
                     <a href={s.fixUrl} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
@@ -287,13 +350,13 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
             </ul>
           ) : null}
           {choices && choices.length > 0 ? (
-            <fieldset className="flex flex-col gap-1 text-xs text-fg-secondary">
+            <fieldset className="flex flex-col gap-1.5 text-sm text-fg-secondary">
               <legend className="mb-1">Pick the app id your debug build installs:</legend>
               {appIdChoices({ appIds: choices }).android.map((f) => (
                 <label key={f.id} className="flex items-center gap-2">
                   <input type="radio" name="screens-app-id" checked={appId === f.id} onChange={() => setAppId(f.id)} />
                   <span className="font-mono text-fg">{f.id}</span>
-                  <span className="text-2xs text-fg-muted">from {f.from}</span>
+                  <span className="text-xs text-fg-muted">from {f.from}</span>
                 </label>
               ))}
               <div>
@@ -303,7 +366,7 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
               </div>
             </fieldset>
           ) : choices ? (
-            <label className="flex flex-wrap items-end gap-2 text-xs text-fg-secondary">
+            <label className="flex flex-wrap items-end gap-2 text-sm text-fg-secondary">
               <span className="flex flex-col gap-1">
                 Mushi did not find your app's id in the repo. Enter it once:
                 <input value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="com.example.app" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
@@ -314,14 +377,14 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
             </label>
           ) : null}
           {view.state !== 'working' || showSteps ? (
-            <ol className="flex flex-col gap-1.5" data-testid="screens-auto-capture-steps">
+            <ol className="flex flex-col divide-y divide-edge-subtle rounded-lg border border-edge-subtle" data-testid="screens-auto-capture-steps">
               {view.ticks.map((t, i) => (
-                <li key={t.id} className="flex flex-wrap items-center gap-2 text-xs text-fg">
+                <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm text-fg">
                   <TickMark n={i + 1} done={t.done} />
                   <span className="font-semibold">{t.label}</span>
                   <span className="min-w-0 flex-1 text-fg-secondary">{t.detail}</span>
                   {t.id === 'capture' && a.lastRun ? (
-                    <a href={a.lastRun.url} target="_blank" rel="noreferrer" className="text-2xs text-brand underline">
+                    <a href={a.lastRun.url} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand underline">
                       Last run {RUN_WORDS[a.lastRun.status]}
                     </a>
                   ) : null}
@@ -337,19 +400,19 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
               ))}
             </ol>
           ) : (
-            <button type="button" className="self-start text-2xs text-fg-muted underline" onClick={() => setShowSteps(true)}>
+            <button type="button" className="inline-flex min-h-8 items-center self-start text-sm font-medium text-brand hover:underline max-sm:min-h-10" onClick={() => setShowSteps(true)}>
               Show the steps
             </button>
           )}
         </>
       ) : null}
       {note ? (
-        <p className="text-xs text-fg-secondary" role="status">
+        <p className="text-sm text-fg-secondary" role="status">
           {note.text}{' '}
           {note.href ? <a href={note.href} target="_blank" rel="noreferrer" className="text-brand underline">Open on GitHub</a> : null}
         </p>
       ) : null}
-      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : null}
-    </section>
+      {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+    </Card>
   )
 }

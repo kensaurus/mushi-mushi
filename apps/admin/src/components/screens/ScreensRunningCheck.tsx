@@ -67,7 +67,7 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
   }
 
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-secondary" role="status" data-testid="screens-running-check">
+    <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-fg-secondary" role="status" data-testid="screens-running-check">
       <span className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" aria-hidden />
       <span>{runningCheckLine(active)}</span>
       <span aria-hidden className="text-fg-muted">·</span>

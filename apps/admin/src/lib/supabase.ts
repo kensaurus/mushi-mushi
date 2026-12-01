@@ -6,6 +6,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js'
+import { withDeadline } from './withDeadline'
 import * as Sentry from '@sentry/react'
 import type { ZodType } from 'zod'
 import { debugLog, debugWarn, debugError } from './debug'
@@ -355,14 +356,19 @@ async function doFetch<T>(
       storedProjectId && isValidProjectId(storedProjectId) ? storedProjectId : null
     const activeOrgId = storedOrgId && isValidOrgId(storedOrgId) ? storedOrgId : null
 
+    // A GET that hangs used to hold its panel on a skeleton forever. Writes
+    // keep no deadline: dispatch and Ask Mushi can legitimately run long.
+    // The deadline covers the session step too (2026-12-01, Screens' "Checking
+    // your repo…" never ended): reading or refreshing the session waits on the
+    // auth lock that other tabs share, and a stalled lock held the read before
+    // its own timeout had even started.
+    const deadline = options?.signal ?? (method === 'GET' ? AbortSignal.timeout(GET_TIMEOUT_MS) : undefined)
     let res: Response | null = null
     for (let attempt = 0; attempt < 2; attempt++) {
-      const token = await getAccessToken(attempt > 0)
+      const token = await withDeadline(getAccessToken(attempt > 0), deadline)
       res = await fetch(url, {
         ...options,
-        // A GET that hangs used to hold its panel on a skeleton forever. Writes
-        // keep no deadline: dispatch and Ask Mushi can legitimately run long.
-        signal: options?.signal ?? (method === 'GET' ? AbortSignal.timeout(GET_TIMEOUT_MS) : undefined),
+        signal: deadline,
         headers: {
           'Content-Type': 'application/json',
           'X-Request-Id': requestId,

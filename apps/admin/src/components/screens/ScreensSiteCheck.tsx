@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Btn } from '../ui'
+import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 
@@ -78,6 +78,27 @@ export function siteCheckAction(info: Pick<SiteCheckInfo, 'url' | 'canSave'> | n
   return { label: 'Check my site', save: false }
 }
 
+/**
+ * Pure: why "Check my site" cannot run yet, said beside the button (2026-12-01:
+ * the button sat disabled with an empty field and no reason while the app's
+ * address was still loading or had failed to load). Null when it can run.
+ * @internal Exported for tests.
+ */
+export function siteCheckBlocker(
+  q: { loading: boolean; error: string | null; info: Pick<SiteCheckInfo, 'firecrawl'> | null },
+  typed: string,
+  busy: boolean,
+): { reason: string; retry: boolean } | null {
+  if (busy) return null
+  if (!q.info) {
+    if (q.loading) return { reason: "Looking up your app's address…", retry: false }
+    return { reason: `Mushi could not load your app's address${q.error ? `: ${q.error.replace(/\s*\([A-Z_]+\)$/, '')}` : '.'}`, retry: true }
+  }
+  if (q.info.firecrawl === false) return { reason: 'Needs a web research key first: add one in Settings, AI keys.', retry: false }
+  if (!typed.trim()) return { reason: "Enter your site's address to check it.", retry: false }
+  return null
+}
+
 /** Pure: the most a check may cost, before its pages are known. @internal Exported for tests. */
 export function siteCheckCap(info: Pick<SiteCheckInfo, 'maxPages' | 'perPageUsd' | 'groupUsd'>): string {
   return `$${(info.maxPages * info.perPageUsd + info.groupUsd).toFixed(2)}`
@@ -97,7 +118,7 @@ export function ScreensSiteCheck({
   primary?: boolean
   retry?: SiteRetry | null
 }) {
-  const info = usePageData<SiteCheckInfo>(`/v1/admin/projects/${projectId}/ux-site-check`)
+  const info = usePageData<SiteCheckInfo>(`/v1/admin/projects/${projectId}/ux-site-check`, { timeoutMs: 20_000 })
   const [url, setUrl] = useState('')
   const [viewport, setViewport] = useState<SiteViewport>('phone')
   const [runId, setRunId] = useState<string | null>(null)
@@ -191,54 +212,70 @@ export function ScreensSiteCheck({
   const action = siteCheckAction(d, url)
   const pct = progress && progress.total ? Math.round(((progress.captured + progress.scored) / (2 * progress.total)) * 90 + (progress.step === 'group' ? 5 : 0)) : 0
 
+  const blocker = siteCheckBlocker({ loading: info.loading, error: info.error, info: d }, url, busy)
+
   return (
-    <section className="flex flex-col gap-3 rounded-md border border-edge-subtle bg-surface p-3" data-testid="screens-site-check">
+    <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-site-check">
       <div>
-        <h3 className="text-sm font-semibold text-fg">Check my website</h3>
-        <p className="text-xs text-fg-muted">Mushi opens each page of your site, takes its picture and has Claude review it. Pages you see signed out only.</p>
+        <h3 className="text-base font-semibold text-fg">Check my website</h3>
+        <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Mushi opens each page of your site, takes its picture and has Claude review it. Pages you see signed out only.</p>
       </div>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <label className="flex flex-col gap-1 text-xs text-fg-secondary sm:col-span-2">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1.5 text-sm font-medium text-fg sm:col-span-2">
           Your site's address
-          <input value={url} onChange={(e) => setUrl(e.target.value)} disabled={busy} type="url" placeholder="https://your.app" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            disabled={busy || (!d && info.loading)}
+            type="url"
+            placeholder={!d && info.loading ? "Looking up your app's address…" : 'https://your.app'}
+            className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg placeholder:text-fg-muted disabled:opacity-60"
+            data-testid="screens-site-check-url"
+          />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-fg-secondary">
+        <label className="flex flex-col gap-1.5 text-sm font-medium text-fg">
           Screen size
-          <select value={viewport} onChange={(e) => setViewport(e.target.value as typeof viewport)} disabled={busy} className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg">
+          <select value={viewport} onChange={(e) => setViewport(e.target.value as typeof viewport)} disabled={busy} className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg">
             {VIEWPORTS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
         </label>
       </div>
       {busy || progress ? (
-        <div role="status" className="flex flex-col gap-1">
+        <div role="status" className="flex flex-col gap-1.5">
           <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
             <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
           </div>
-          <p className="text-xs text-fg-secondary">{siteCheckLine(progress)}{progress?.failed.length ? ` · ${progress.failed.length} not taken (${progress.failed[0]!.why})` : ''}</p>
-          <p className="text-2xs text-fg-muted">You can leave this page: the check carries on, and Overview shows how far it got.</p>
+          <p className="text-sm text-fg-secondary">{siteCheckLine(progress)}{progress?.failed.length ? ` · ${progress.failed.length} not taken (${progress.failed[0]!.why})` : ''}</p>
+          <p className="text-xs text-fg-muted">You can leave this page: the check carries on, and Overview shows how far it got.</p>
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Btn variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || !url.trim() || d?.firecrawl === false} data-testid="screens-site-check-start">
+      <div className="flex flex-wrap items-center gap-3">
+        <Btn
+          variant={primary ? 'primary' : 'ghost'}
+          onClick={() => void start()}
+          loading={busy}
+          disabled={busy || !!blocker}
+          aria-describedby="screens-site-check-why"
+          data-testid="screens-site-check-start"
+        >
           {action.label}
         </Btn>
-        {d ? (
-          <span className="text-2xs text-fg-muted">
-            {!d.firecrawl
-              ? 'Needs a Firecrawl key: add one in Settings, Keys.'
-              : !url.trim() && !busy
-                ? "Enter your site's address."
-                : `Costs at most ${siteCheckCap(d)} from your AI budget (up to ${d.maxPages} pages).`}
-          </span>
+        <span id="screens-site-check-why" className={`text-sm ${blocker && !blocker.retry ? 'text-fg-secondary' : blocker ? 'text-fg' : 'text-fg-muted'}`} data-testid="screens-site-check-why" role={blocker?.retry ? 'alert' : undefined}>
+          {blocker ? blocker.reason : d ? `Costs at most ${siteCheckCap(d)} from your AI budget (up to ${d.maxPages} pages).` : null}
+        </span>
+        {blocker?.retry ? (
+          <Btn size="sm" variant="ghost" onClick={() => info.reload()} data-testid="screens-site-check-retry">
+            Try again
+          </Btn>
         ) : null}
       </div>
       {d && !d.url ? (
-        <p className="text-2xs text-fg-muted" data-testid="screens-site-check-address">
+        <p className="max-w-reading text-xs text-fg-muted" data-testid="screens-site-check-address">
           {d.suggested && url.trim() === d.suggested ? 'This app has no address saved yet. This is where its pages and bug reports come from. ' : 'This app has no address saved yet. '}
           {d.canSave ? 'The button saves it in Settings, General, then checks it.' : 'An owner or admin can save it in Settings, General.'}
         </p>
       ) : null}
-      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : null}
-    </section>
+      {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+    </Card>
   )
 }

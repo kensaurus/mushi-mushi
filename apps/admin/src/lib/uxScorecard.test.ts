@@ -18,6 +18,7 @@ import {
   runAddress,
   runInProgress,
   runningCheckLine,
+  splitCauseTitle,
   runTypical,
   sameAppVersion,
   scoreTone,
@@ -233,5 +234,21 @@ describe('causes and screens (B4, B9)', () => {
     expect(isNotLoaded({ notLoaded: true })).toBe(true)
     expect(isNotLoaded({})).toBe(false)
     expect(isNotLoaded(undefined)).toBe(false)
+  })
+})
+
+describe('splitCauseTitle', () => {
+  it('moves the bracketed technical name behind Show more', () => {
+    expect(splitCauseTitle('Scope banner ignores mixed or global content (Shared app-scope banner and route scope metadata)')).toEqual({
+      short: 'Scope banner ignores mixed or global content',
+      detail: 'Shared app-scope banner and route scope metadata',
+    })
+  })
+  it('splits on a dash too', () => {
+    expect(splitCauseTitle('Headline says keys are spent — Spend summary wording')).toEqual({ short: 'Headline says keys are spent', detail: 'Spend summary wording' })
+  })
+  it('keeps a title with nothing to split, and a short bracket inside a sentence', () => {
+    expect(splitCauseTitle('Offline lanes appear to be taking reports')).toEqual({ short: 'Offline lanes appear to be taking reports', detail: null })
+    expect(splitCauseTitle('Ok (x)')).toEqual({ short: 'Ok (x)', detail: null })
   })
 })

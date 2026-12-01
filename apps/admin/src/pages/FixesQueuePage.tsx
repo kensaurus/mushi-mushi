@@ -68,6 +68,7 @@ export function FixesQueuePage() {
       <PageHeaderBar
         title="Fixes"
         projectScope={projectName}
+        purpose="Fixes that need you come first. Each row has one button for the next step."
         helpTitle="About fixes"
         helpWhatIsIt="Every bug with a fix on the way, in one list: what needs you first, then what a coding agent is writing, then what merged."
         helpUseCases={['Review a fix and merge it', 'Try a failed fix again', 'See what merged this month']}

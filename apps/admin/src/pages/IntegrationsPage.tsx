@@ -716,6 +716,7 @@ export function IntegrationsPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-integrations">
       <PageHeaderBar
         title={copy?.title ?? 'Integrations'}
+        purpose="Connect the tools Mushi works with. GitHub is the one it needs; the rest are optional."
 
         helpTitle={copy?.help?.title ?? 'About Integrations'}
         helpWhatIsIt={

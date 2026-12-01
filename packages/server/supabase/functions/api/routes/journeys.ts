@@ -20,7 +20,7 @@
  *        Open (or stop, hours 0) the on-demand visit recording window that
  *        SDKs in `trackSessions: 'on-demand'` mode read from /v1/sdk/config.
  *
- * Served by api-ext (deploy size limit); `api` forwards both paths.
+ * Served by api-loop (deploy size limit); `api` forwards both paths.
  */
 
 import type { Context, Hono } from 'npm:hono@4'

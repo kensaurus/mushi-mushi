@@ -14,7 +14,9 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn } from '../ui'
+import { Btn, Card } from '../ui'
+import { PageHeaderBar } from '../PageHeaderBar'
+import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
@@ -76,9 +78,9 @@ function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone
   const [busy, setBusy] = useState(false)
   if (fix.kind === 'open') {
     return (
-      <Link to={fix.href} className="text-xs font-medium text-brand underline">
+      <Btn size="sm" variant="ghost" to={fix.href}>
         {fix.label}
-      </Link>
+      </Btn>
     )
   }
   const press = async () => {
@@ -112,17 +114,21 @@ function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
   const rows = visibleRows(app)
   return (
-    <li className="space-y-1.5 py-3" data-testid={`connections-app-${app.projectId}`}>
-      <div className="flex flex-wrap items-center gap-2">
+    <li className="flex flex-col gap-2 px-4 py-3.5 sm:px-5" data-testid={`connections-app-${app.projectId}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-sm font-semibold text-fg">{app.name}</span>
         {app.repo ? <span className="font-mono text-2xs text-fg-muted">{app.repo}</span> : null}
-        {rows.length === 0 ? <span className="text-xs font-medium text-ok">Working</span> : null}
+        {/* A state is a dot and a word (ADR 0077), never coloured words. */}
+        <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-fg-secondary">
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${rows.length === 0 ? 'bg-ok' : 'bg-danger'}`} />
+          {rows.length === 0 ? 'Working' : rows.length === 1 ? '1 problem' : `${rows.length} problems`}
+        </span>
       </div>
       {rows.map(({ key, label, c }) => (
-        <div key={key} className="flex flex-wrap items-center gap-2 text-xs">
-          <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${DOT[c.state]}`} />
-          <span className="w-28 shrink-0 font-medium text-fg">{label}</span>
-          <span className="min-w-0 flex-1 text-fg-secondary">{c.reason}</span>
+        <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface px-3 py-2.5 text-sm">
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${DOT[c.state]}`} />
+          <span className="w-32 shrink-0 font-medium text-fg">{label}</span>
+          <span className="min-w-0 flex-1 basis-48 text-fg-secondary">{c.reason}</span>
           {c.fix ? (
             <FixButton
               app={app}
@@ -136,7 +142,7 @@ function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void
         </div>
       ))}
       {msg ? (
-        <p className={`text-xs ${msg.ok ? 'text-ok' : 'text-danger'}`} role="status">
+        <p className={`text-sm ${msg.ok ? 'text-fg-secondary' : 'text-danger'}`} role="status">
           {msg.text}
         </p>
       ) : null}
@@ -151,30 +157,44 @@ export function ConnectionsView() {
   const d = q.data
   const line = attentionLine(d)
   return (
-    <section className="space-y-3" data-testid="connections-view">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold text-fg">Connections</h2>
-        <span className="text-xs text-fg-muted">{d ? line ?? 'Every app works.' : q.loading ? 'Checking your apps…' : ''}</span>
-        <button type="button" className="text-2xs text-fg-muted underline" onClick={() => q.reload()}>
+    <section className={PAGE_CONTENT_STACK} data-testid="connections-view">
+      <PageHeaderBar
+        title="Connections"
+        purpose="Each app's GitHub, Sentry, fix agent and Screens. Every problem has one button that fixes it."
+        showCopyLink={false}
+      >
+        <Btn size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
           Check again
-        </button>
-      </div>
-      {q.error && !d ? <p className="text-xs text-danger">Mushi could not read your apps. Check again in a moment.</p> : null}
+        </Btn>
+      </PageHeaderBar>
+      <p className="-mt-2 flex items-center gap-2 text-sm font-medium text-fg" role="status">
+        {d ? (
+          <>
+            <span aria-hidden className={`size-2 rounded-full ${line ? 'bg-danger' : 'bg-ok'}`} />
+            {line ?? 'Every app works.'}
+          </>
+        ) : q.loading ? (
+          'Checking your apps…'
+        ) : null}
+      </p>
+      {q.error && !d ? <p className="text-sm text-danger" role="alert">Mushi could not read your apps. Check again in a moment.</p> : null}
       {d ? (
-        <ul className="divide-y divide-edge-subtle">
-          {d.apps.map((app) => (
-            <AppRow key={app.projectId} app={app} onChanged={q.reload} />
-          ))}
-        </ul>
+        <Card className="overflow-hidden">
+          <ul className="divide-y divide-edge-subtle">
+            {d.apps.map((app) => (
+              <AppRow key={app.projectId} app={app} onChanged={q.reload} />
+            ))}
+          </ul>
+        </Card>
       ) : null}
-      <p className="text-2xs text-fg-muted">
+      <p className="text-sm text-fg-muted">
         Workers on your own machines are on{' '}
         <Link to="/fixes?view=pipeline&tab=workers" className="underline">
           Fixes, Progress, Workers
         </Link>
         , with "Use Cursor credits on this worker".
       </p>
-      {d?.truncated ? <p className="text-2xs text-fg-muted">Showing your first 50 apps.</p> : null}
+      {d?.truncated ? <p className="text-sm text-fg-muted">Showing your first 50 apps.</p> : null}
     </section>
   )
 }
