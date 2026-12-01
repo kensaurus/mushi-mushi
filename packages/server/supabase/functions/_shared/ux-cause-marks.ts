@@ -114,6 +114,16 @@ export function markAccuracy(marks: Iterable<Pick<CauseMark, 'verdict'>>): { con
   return { confirmed, notAProblem }
 }
 
+/**
+ * Pure: "Make it a bug" (R5) files the one cause a person chose, whatever its
+ * confidence; a cause that already has an open bug refreshes that one. The
+ * automatic filing's rule (planFiling, shared with @mushi-mushi/ux) is not
+ * touched.
+ */
+export function chosenFiling<T extends { patternKey: string }>(cause: T, openKeys: ReadonlySet<string>): { file: T[]; update: T[]; overCap: T[] } {
+  return openKeys.has(cause.patternKey) ? { file: [], update: [cause], overCap: [] } : { file: [cause], update: [], overCap: [] }
+}
+
 /** The pattern keys the group route offers for reuse: open reports' keys, then marked keys (the grouping keeps a cause's key). */
 export function reuseKeys(openKeys: readonly string[], marks: Iterable<Pick<CauseMark, 'patternKey'>>): string[] {
   return [...new Set([...openKeys, ...[...marks].map((m) => m.patternKey)])]

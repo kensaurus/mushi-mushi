@@ -6,7 +6,7 @@
  *          30 Nov and 1 Dec: they drift, and one mark must keep covering it.
  */
 import { describe, expect, it } from 'vitest'
-import { CauseMarkBody, markAccuracy, markForCause, readCauseMark, reuseKeys, type CauseMark } from '../../supabase/functions/_shared/ux-cause-marks.ts'
+import { CauseMarkBody, chosenFiling, markAccuracy, markForCause, readCauseMark, reuseKeys, type CauseMark } from '../../supabase/functions/_shared/ux-cause-marks.ts'
 import { planFiling, type UxCause } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const mark = (patternKey: string, verdict: CauseMark['verdict'] = 'not_a_problem'): CauseMark => ({
@@ -70,8 +70,8 @@ describe('"Make it a bug" files the one cause a person chose', () => {
   it('whatever its confidence, where the automatic filing would skip it', () => {
     const weak: UxCause = { patternKey: 'ux:copy:faint', dimension: 'copy', severity: 'low', kind: 'page', title: 'Faint label', problem: 'p', fix: 'f', pages: [{ key: '/a', label: 'A', issueTitle: 'Faint label', evidence: '' }], confidence: 0.4, evidenceSeen: false }
     expect(planFiling([weak], [], 1).file).toEqual([])
-    expect(planFiling([weak], [], 1, { chosen: true }).file.map((c) => c.patternKey)).toEqual(['ux:copy:faint'])
+    expect(chosenFiling(weak, new Set()).file.map((c) => c.patternKey)).toEqual(['ux:copy:faint'])
     // Already open: it refreshes that bug instead of filing a second.
-    expect(planFiling([weak], ['ux:copy:faint'], 1, { chosen: true }).update.map((c) => c.patternKey)).toEqual(['ux:copy:faint'])
+    expect(chosenFiling(weak, new Set(['ux:copy:faint']))).toEqual({ file: [], update: [weak], overCap: [] })
   })
 })

@@ -19,7 +19,7 @@ import { Btn } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScorecardCause } from '../../lib/uxScorecard'
 
-/** Pure: the line a marked finding shows. @internal Exported for tests. */
+/** Pure: the line a marked finding shows. */
 export function markLine(mark: NonNullable<UxScorecardCause['mark']>): string {
   const on = screensDate(mark.at)
   if (mark.verdict === 'confirmed') return `Confirmed${on ? ` on ${on}` : ''}`

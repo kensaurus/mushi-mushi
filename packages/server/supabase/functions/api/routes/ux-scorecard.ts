@@ -105,7 +105,7 @@ import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { isMushiOwnUiCause, isMushiOwnUiIssue } from '../../_shared/mushi-capture-guard.ts'
 import { readWorkerCaptureProgress } from '../../_shared/screens-capture-queue.ts'
-import { CauseMarkBody, loadCauseMarks, markAccuracy, markForCause, markView, reuseKeys, saveCauseMark } from '../../_shared/ux-cause-marks.ts'
+import { CauseMarkBody, chosenFiling, loadCauseMarks, markAccuracy, markForCause, markView, reuseKeys, saveCauseMark } from '../../_shared/ux-cause-marks.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -506,7 +506,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const cap = Math.min(UX_SCORECARD_LIMITS.filePerRun, room, Number.isFinite(asked) && asked >= 0 ? asked : UX_SCORECARD_LIMITS.filePerRun)
     // "Make it a bug" on Screens (R5): a person chose this one cause, so it is filed whatever its confidence.
     const chosen = body?.chosen === true && causes.length === 1 && c.get('authMethod') !== 'apiKey'
-    const plan = planFiling(causes, [...open.keys.keys()], cap, { chosen })
+    const plan = chosen ? chosenFiling(causes[0]!, new Set(open.keys.keys())) : planFiling(causes, [...open.keys.keys()], cap)
     const pageScores = Object.fromEntries(read.pages.map((p) => [p.key, p.score.overall]))
     const baseUrl = run.start_url ?? ''
     const result = {

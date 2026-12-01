@@ -97,7 +97,7 @@ export const NOT_A_PROBLEM_REASONS = [
 export type NotAProblemReason = (typeof NOT_A_PROBLEM_REASONS)[number]['id']
 
 /** A verdict on one cause, remembered for the same cause on later checks. */
-export interface UxCauseMark {
+interface UxCauseMark {
   verdict: 'confirmed' | 'not_a_problem' | 'bug'
   reason: NotAProblemReason | null
   note: string | null
@@ -113,7 +113,7 @@ interface UxScorecardAccuracy {
 }
 
 /** Marks needed before an accuracy figure means anything (R6). */
-export const ACCURACY_MIN_MARKS = 20
+const ACCURACY_MIN_MARKS = 20
 
 /** "85%" after 20 marks, else how many more are needed. */
 export function accuracyLabel(a: UxScorecardAccuracy | null | undefined): { value: string; detail: string } {
