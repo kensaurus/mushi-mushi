@@ -26,7 +26,7 @@ import { scanForSecrets } from './secret-scan.ts'
 
 export const RUN_STAGES = ['prepare', 'agent', 'commit', 'push', 'pr', 'run'] as const
 export type RunStage = (typeof RUN_STAGES)[number]
-export const RUN_KINDS = ['fix', 'conflict', 'audit', 'fresh_eyes', 'followup'] as const
+export const RUN_KINDS = ['fix', 'conflict', 'audit', 'fresh_eyes', 'followup', 'capture'] as const
 export type RunKind = (typeof RUN_KINDS)[number]
 
 export const CURSOR_CHECK_RESULTS = ['expected', 'other_account', 'signed_out', 'timed_out', 'missing', 'unclear'] as const

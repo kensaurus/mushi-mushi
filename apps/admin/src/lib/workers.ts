@@ -126,7 +126,7 @@ export interface WorkerLane {
   counts7d: { runs: number; prs: number; merges?: number; filed?: number; gone?: number; noChange: number; timeouts: number; errors: number; infra: number }
 }
 
-type ClaimKind = 'fix' | 'conflict' | 'audit'
+type ClaimKind = 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture'
 
 export interface WorkLanesData {
   generatedAt: string

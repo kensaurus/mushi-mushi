@@ -59,6 +59,8 @@ import { CURSOR_CONFIRM_GRACE_MS, hostGate, memAvailableGb, pastStop, type Machi
 import { auditPass } from './audit.js'
 import { repoOfRemote, resolveConflict } from './conflicts.js'
 import { runFreshEyesClaim } from './fresh-eyes.js'
+import { findCaptureSetup, runCaptureClaim } from './capture.js'
+import type { CaptureTarget } from './capture-protocol.js'
 import { createCursorLogin, type CursorLogin } from './cursor-login.js'
 import {
   cleanLine,
@@ -155,6 +157,8 @@ export interface DaemonDeps {
   agent?: LocalAgent
   /** Runs a first-time user test the console queued. Without it the daemon does not offer to take them. */
   freshEyes?: (t: FreshEyesTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
+  /** Takes a Screens capture on this machine's emulator (ADR 0079). Without it the daemon does not offer to take them. */
+  capture?: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
 }
 
 /** What a P3 run reports back (conflicts and audit). */
@@ -345,7 +349,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     return {
       // `takes`: the claim kinds beyond the lanes' modes this daemon runs (a closed list on the server).
       // `can`: what this daemon does when the console asks (a closed list on the server).
-      host: { ...deps.host, takes: deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : [], can: deps.cursorLogin ? ['cursor_login'] : [] },
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : [])], can: deps.cursorLogin ? ['cursor_login'] : [] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -647,6 +651,11 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         const run = deps.freshEyes
         const t = k.freshEyes
         startJob(lane, k.id, 'fresh_eyes', `first-time user test ${t.runId}`, (signal, log) => run(t, { projectId: lane.local.projectId, signal, log }))
+      } else if (k.kind === 'capture' && deps.capture) {
+        // Any lane of the app takes it on this machine's emulator. Never log the build address.
+        const run = deps.capture
+        const t = k.capture
+        startJob(lane, k.id, 'capture', `Screens capture ${t.runId}: ${t.pages.length} screen(s) of ${t.appId}`, (signal, log) => run(t, { claimId: k.id, projectId: lane.local.projectId, repoDir: lane.local.repoDir, signal, log }))
       } else {
         await giveBack(lane, k.id, `a ${k.kind} claim for a lane in ${c.mode} mode`)
         lane.nextClaimAt = now + BACKOFF_MS
@@ -971,6 +980,9 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
       }
     }
   }
+  // Screens captures (ADR 0079): only with adb and an emulator this machine can start. Paths only, never a command line.
+  const capture = findCaptureSetup(cfg.capture)
+  process.stdout.write(capture.ok ? `worker: Screens captures on this machine (adb, AVD ${capture.setup.avd ?? 'started by its task'}).\n` : `worker: no Screens captures on this machine: ${capture.why}.\n`)
   let wake: () => void = () => undefined
   const readings = createHostReadings({
     ...(cursorAccount ? { cursorAccount } : {}),
@@ -1006,6 +1018,21 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     wake: () => wake(),
     repos,
     freshEyes: (t, o) => runFreshEyesClaim(t, { ...o, apiKey: key, endpoint }),
+    ...(capture.ok
+      ? {
+          capture: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) =>
+            runCaptureClaim(t, {
+              ...o,
+              apiKey: key,
+              endpoint,
+              setup: capture.setup,
+              freshApkUrl: async () => {
+                const r = await apiCall<{ apkUrl: string }>(`/v1/worker/claims/${o.claimId}/apk`, conf, { method: 'POST', body: '{}' }, { timeoutMs: 30_000 })
+                return r.ok ? r.data.apkUrl : null
+              },
+            }),
+        }
+      : {}),
   })
   live.agents = daemon.agents
   onInterrupt((signal) => daemon.shutdown(signal))

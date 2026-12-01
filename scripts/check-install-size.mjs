@@ -172,7 +172,11 @@ export const BUDGETS = [
   // (protocol.ts, `fresh_eyes_persona`, ADR 0073), `mushi ux` runs @mushi-mushi/ux@^0.5.0,
   // and MUSHI_PUBLIC_ORIGIN (ADR 0072). No new dependencies; measured 306.2 kB packed,
   // 1,130.4 kB unpacked (59 files).
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 310_000, unpacked: 1_140_000 },
+  // 2026-12-01: packed 310 → 320 kB, unpacked 1,140 → 1,180 kB: the worker takes Screens
+  // captures on its own Android emulator (worker/capture*.ts: adb and AVD detection, the
+  // artifact zip reader, a small devtools WebSocket client; ADR 0079). No new dependencies;
+  // measured 312.3 kB packed, 1,162.0 kB unpacked (56 files).
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 320_000, unpacked: 1_180_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured

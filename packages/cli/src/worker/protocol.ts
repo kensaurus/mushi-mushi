@@ -18,7 +18,9 @@
  *          repository with the head commit Mushi saw, an audit claim (ADR
  *          0050) only models and a count, a first-time user test (ADR 0053
  *          amendment) a start page, a goal in plain words and, for Mushi's
- *          own operator, test accounts. Anything else is refused.
+ *          own operator, test accounts; a Screens capture (ADR 0079) an app id,
+ *          a build address and routes (worker/capture-protocol.ts). Anything
+ *          else is refused.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -26,6 +28,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { MushiCliError } from '../errors.js'
 import { LOCAL_AGENTS, type LocalAgent } from '../commands/work-agents.js'
+import { parseCaptureTarget, validateCaptureConfig, type CaptureConfig, type CaptureTarget } from './capture-protocol.js'
 
 /** fix and followups (ADR 0048); conflicts (ADR 0049), audit (ADR 0050) and skill (ADR 0042 amendment). */
 const LANE_MODES = ['fix', 'followups', 'conflicts', 'audit', 'skill'] as const
@@ -229,6 +232,7 @@ type ParsedClaim =
   | { kind: 'conflict'; id: string; model: string | null; conflict: ConflictTarget }
   | { kind: 'audit'; id: string; model: string | null; audit: { reviewModel: string | null; findingsLeft: number; recheck: boolean; propose: boolean } }
   | { kind: 'fresh_eyes'; id: string; model: string | null; freshEyes: FreshEyesTarget }
+  | { kind: 'capture'; id: string; model: string | null; capture: CaptureTarget }
 
 const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 const CONTROL_RE = /[\u0000-\u001f\u007f]/
@@ -313,6 +317,11 @@ export function parseClaim(raw: unknown): Parsed<ParsedClaim> {
     if (!t.ok) return t
     return { ok: true, value: { kind: 'fresh_eyes', id: c.id, model, freshEyes: t.value } }
   }
+  if (kind === 'capture') {
+    const t = parseCaptureTarget(c.capture)
+    if (!t.ok) return t
+    return { ok: true, value: { kind: 'capture', id: c.id, model, capture: t.value } }
+  }
   return { ok: false, message: `unknown claim kind "${String(kind).slice(0, 20)}"` }
 }
 
@@ -343,6 +352,8 @@ export interface WorkerConfig {
    * the Cursor account settings and "Switch account" do not apply.
    */
   agent?: LocalAgent
+  /** Screens captures on this machine's Android emulator (ADR 0079): adb, the AVD, the task that starts it. Local only. */
+  capture?: CaptureConfig
   lanes: LocalLane[]
 }
 
@@ -389,6 +400,7 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
     ...(typeof c.endpoint === 'string' ? { endpoint: c.endpoint } : {}),
     ...(typeof c.cursorAccount === 'string' ? { cursorAccount: c.cursorAccount } : {}),
     ...(typeof c.agent === 'string' ? { agent: c.agent as LocalAgent } : {}),
+    ...(c.capture !== undefined ? { capture: validateCaptureConfig(c.capture, fail, isAbsolute) } : {}),
     lanes,
   }
 }
