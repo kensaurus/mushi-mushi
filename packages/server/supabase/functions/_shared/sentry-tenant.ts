@@ -126,6 +126,13 @@ export async function loadAllowedSentrySlugs(db: SupabaseClient, projectId: stri
 
 async function loadOwners(db: SupabaseClient, projectId: string, slug: string): Promise<string[]> {
   const { data, error } = await db.rpc('sentry_project_owners', { p_project_id: projectId, p_sentry_project: slug });
+  if (error && isMissingFunction(error)) {
+    // The function before its migration (ADR 0076): no sibling is known, so an
+    // unconfigured app accepts as before and a foreign delivery drops (200),
+    // instead of a 503 Sentry would retry forever.
+    log.warn('sentry_project_owners missing (migration pending) — treated as no owners', { projectId, slug });
+    return [];
+  }
   if (error) throw new Error(`sentry_project_owners failed: ${error.message}`);
   return ((data ?? []) as Array<{ project_id?: string } | string>)
     .map((r) => (typeof r === 'string' ? r : r?.project_id ?? ''))
@@ -306,6 +313,13 @@ export async function sentryLinkIsOwn(
  * new column, as recordSentryLastSeen tolerates last_seen_at, so a
  * deploy-order mistake degrades instead of filing duplicates.
  */
+/** A call to a database function that does not exist yet (PostgREST PGRST202, Postgres 42883). */
+export function isMissingFunction(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === 'PGRST202' || error.code === '42883') return true;
+  return /could not find the function/i.test(error.message ?? '');
+}
+
 export function isMissingColumn(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
   if (!error) return false;
   if (error.code === '42703' || error.code === 'PGRST204') return true;

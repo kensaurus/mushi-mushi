@@ -24,14 +24,18 @@ const creds = async () => ({ token: 't', orgSlug: 'kensaurus' })
 const LINKS = [
   { id: 'l1', report_id: 'r1', project_id: P, external_id: '4501', sentry_project_slug: 'glot-it', reports: { status: 'classified' } },
   { id: 'l2', report_id: 'r2', project_id: P, external_id: '4502', sentry_project_slug: 'glot-it', reports: { status: 'classified' } },
+  { id: 'l4', report_id: 'r2b', project_id: P, external_id: '4504', sentry_project_slug: 'glot-it', reports: { status: 'classified' } },
   { id: 'l3', report_id: 'r3', project_id: P, external_id: '7874817615', sentry_project_slug: 'the-wanting-mind', reports: { status: 'dismissed' } },
 ]
 const ATTEMPTS = [
   // r1: the latest attempt is the verdict.
-  { id: 'fa-1', report_id: 'r1', agent: 'mcp', status: 'failed', failure_category: 'needs_human', error: 'Agent says this needs a person: Needs the owner.', created_at: '2026-11-30T00:00:00Z' },
-  // r2: a PR came after the verdict.
-  { id: 'fa-3', report_id: 'r2', agent: 'cursor_cloud', status: 'completed', failure_category: null, error: null, created_at: '2026-11-30T02:00:00Z' },
-  { id: 'fa-2', report_id: 'r2', agent: 'cursor_cloud', status: 'failed', failure_category: 'not_actionable', error: 'x', created_at: '2026-11-30T01:00:00Z' },
+  { id: 'fa-1', report_id: 'r1', agent: 'mcp', status: 'failed', failure_category: 'needs_human', error: 'Agent says this needs a person: Needs the owner.', pr_url: null, created_at: '2026-11-30T00:00:00Z' },
+  // r2: a PR came after the verdict: the PR is the newer answer.
+  { id: 'fa-3', report_id: 'r2', agent: 'cursor_cloud', status: 'completed', failure_category: null, error: null, pr_url: 'https://github.com/o/r/pull/9', created_at: '2026-11-30T02:00:00Z' },
+  { id: 'fa-2', report_id: 'r2', agent: 'cursor_cloud', status: 'failed', failure_category: 'not_actionable', error: 'x', pr_url: null, created_at: '2026-11-30T01:00:00Z' },
+  // r2b: a spend-down retry that failed another way came after the verdict: the verdict still stands.
+  { id: 'fa-5', report_id: 'r2b', agent: 'cursor_cloud', status: 'failed', failure_category: 'cursor_api_error', error: 'boom', pr_url: null, created_at: '2026-11-30T05:00:00Z' },
+  { id: 'fa-4', report_id: 'r2b', agent: 'cursor_cloud', status: 'failed', failure_category: 'needs_human', error: 'Agent says this needs a person: Pricing call.', pr_url: null, created_at: '2026-11-30T04:00:00Z' },
 ]
 
 function world() {
@@ -50,7 +54,8 @@ describe('backfillSentryVerdicts', () => {
     const r = await b.backfillSentryVerdicts(db, { dryRun: true, unlinkForeign: true }, { credentials: creds, fetchImpl: async () => new Response('{}') })
     expect(r.items).toEqual([
       expect.objectContaining({ reportId: 'r1', verdict: 'needs_human', outcome: 'would_apply' }),
-      expect.objectContaining({ reportId: 'r2', outcome: 'no_verdict' }),
+      expect.objectContaining({ reportId: 'r2', verdict: 'not_actionable', outcome: 'superseded_by_pr' }),
+      expect.objectContaining({ reportId: 'r2b', attemptId: 'fa-4', verdict: 'needs_human', outcome: 'would_apply' }),
     ])
     expect(r.skippedClosed).toBe(1)
     expect(r.foreign).toEqual([{ linkId: 'l3', reportId: 'r3', issueId: '7874817615', slug: 'the-wanting-mind', outcome: 'would_unlink' }])
@@ -63,7 +68,9 @@ describe('backfillSentryVerdicts', () => {
     const fetchImpl = async (url: string, init?: RequestInit) => (calls.push(`${init?.method ?? 'GET'} ${url}`), new Response('{}'))
     const r = await b.backfillSentryVerdicts(db, { dryRun: false, unlinkForeign: true }, { credentials: creds, fetchImpl, reportUrl: (id) => `https://c/reports/${id}` })
     expect(r.items[0]).toMatchObject({ reportId: 'r1', outcome: 'applied', detail: { done: [{ issueId: '4501', actions: ['commented'] }] } })
-    expect(calls.filter((c) => c.startsWith('POST'))).toHaveLength(1)
+    // One comment per applied report (r1, r2b); none for r2 (a PR came later) or r3 (closed).
+    expect(r.items.filter((i) => i.outcome === 'applied').map((i) => i.reportId)).toEqual(['r1', 'r2b'])
+    expect(calls.filter((c) => c.startsWith('POST'))).toHaveLength(2)
     expect(calls.some((c) => c.includes('7874817615'))).toBe(false)
     const del = findQueries(queries, 'report_external_issues', 'delete')
     expect(del).toHaveLength(1)

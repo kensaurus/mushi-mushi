@@ -7,8 +7,8 @@
  * sat on Sentry issues that never heard of them; triage the same day closed
  * 37 of those reports. This walks open Sentry links (no resolved_at, no
  * archived_at), skips reports already closed (fixed, resolved, verified,
- * dismissed), and for each remaining report takes its latest fix attempt. When
- * that attempt is a no-PR verdict, it runs the same handling a new verdict gets
+ * dismissed), and for each remaining report takes its newest no-PR verdict
+ * (skipped when a later attempt opened a pull request). It runs the same handling a new verdict gets
  * (agent-verdict.ts): resolve on already_fixed, otherwise archive / comment /
  * assign / route. Idempotent: comments are claimed in sentry_verdict_notes, an
  * already-resolved report is left alone, so a second run writes nothing new.
@@ -52,6 +52,7 @@ export interface BackfillItem {
     | 'would_apply'
     | 'applied'
     | 'no_verdict'
+    | 'superseded_by_pr'
     | 'error';
   detail?: unknown;
 }
@@ -81,6 +82,7 @@ interface AttemptRow {
   status: string | null;
   failure_category: string | null;
   error: string | null;
+  pr_url: string | null;
   created_at: string | null;
 }
 
@@ -135,25 +137,33 @@ export async function backfillSentryVerdicts(
   const open = reports.filter((r) => !r.closed);
   result.skippedClosed = reports.length - open.length;
 
-  // The latest attempt of each open report.
-  const latest = new Map<string, AttemptRow>();
+  // Each open report's attempts, newest first.
+  const byReport = new Map<string, AttemptRow[]>();
   if (open.length > 0) {
     const { data: attempts, error: attemptsErr } = await db
       .from('fix_attempts')
-      .select('id, report_id, agent, status, failure_category, error, created_at')
+      .select('id, report_id, agent, status, failure_category, error, pr_url, created_at')
       .in('report_id', open.map((r) => r.reportId))
       .order('created_at', { ascending: false })
       .limit(1000);
     if (attemptsErr) throw new Error(`fix_attempts read failed: ${attemptsErr.message}`);
-    for (const a of (attempts ?? []) as AttemptRow[]) if (!latest.has(a.report_id)) latest.set(a.report_id, a);
+    for (const a of (attempts ?? []) as AttemptRow[]) byReport.set(a.report_id, [...(byReport.get(a.report_id) ?? []), a]);
   }
 
   for (const r of open) {
-    const a = latest.get(r.reportId);
-    const category = a?.status === 'failed' && CATEGORIES.includes(a.failure_category as NoPrCategory) ? (a.failure_category as NoPrCategory) : null;
-    if (!a || !category) {
-      // No verdict, or a newer attempt (a PR, a retry) came after it: the verdict is history.
+    // The newest no-PR verdict. A later attempt that failed another way (a
+    // spend-down retry that ran out, an API error) does not undo it; a later
+    // attempt with a pull request does: the PR is the newer answer.
+    const attempts = byReport.get(r.reportId) ?? [];
+    const at = attempts.findIndex((x) => x.status === 'failed' && CATEGORIES.includes(x.failure_category as NoPrCategory));
+    const a = at === -1 ? undefined : attempts[at];
+    if (!a) {
       result.items.push({ reportId: r.reportId, projectId: r.projectId, outcome: 'no_verdict' });
+      continue;
+    }
+    const category = a.failure_category as NoPrCategory;
+    if (attempts.slice(0, at).some((x) => !!x.pr_url)) {
+      result.items.push({ reportId: r.reportId, projectId: r.projectId, attemptId: a.id, verdict: category, outcome: 'superseded_by_pr' });
       continue;
     }
     const target = { attemptId: a.id, reportId: r.reportId, projectId: r.projectId, agent: a.agent ?? 'unknown' };

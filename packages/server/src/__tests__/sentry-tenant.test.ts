@@ -139,6 +139,18 @@ describe('guardSentryDelivery (the 2026-12-01 contamination)', () => {
     expect(findQueries(queries, 'bump_sentry_intake_count', 'rpc')).toHaveLength(0)
   })
 
+  it('before its migration (no sentry_project_owners yet) a delivery is never answered 503 forever', async () => {
+    const missing = (slugs: { primary: string | null } | null) =>
+      createFakeDb((q: FakeQuery) => {
+        if (q.table === 'project_settings' && q.op === 'select') return { data: slugs ? { sentry_project_slug: slugs.primary, sentry_extra_project_slugs: [] } : null }
+        if (q.op === 'rpc' && q.table === 'sentry_project_owners') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.sentry_project_owners' } }
+        return { data: null }
+      })
+    // An app with no slug configured accepts, as before.
+    expect(await t.guardSentryDelivery(missing(null).db, { projectId: GLOT, payload: ISSUE_CREATED })).toMatchObject({ proceed: true, targetProjectId: GLOT })
+    // A configured app drops another app's issue (200, counted).
+    expect(await t.guardSentryDelivery(missing({ primary: 'glot-it' }).db, { projectId: GLOT, payload: ISSUE_CREATED })).toMatchObject({ proceed: false, reason: 'not_owned' })
+  })
   it('throws when the owner lookup fails, so the route answers 503 and Sentry retries instead of misfiling', async () => {
     const { db } = dbFor({ slugs: { primary: 'glot-it' }, ownersError: 'boom' })
     await expect(t.guardSentryDelivery(db, { projectId: GLOT, payload: ISSUE_CREATED })).rejects.toThrow(/sentry_project_owners failed/)
