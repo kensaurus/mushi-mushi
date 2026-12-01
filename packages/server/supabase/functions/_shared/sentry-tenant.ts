@@ -30,6 +30,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { SentryApiError } from './sentry-api.ts';
 
 const log = rootLog.child('sentry-tenant');
 
@@ -78,7 +79,15 @@ export function sentryProjectFromPayload(payload: unknown): { slug: string; orgS
     const m = url ? PROJECT_PATH_RE.exec(url) : null;
     if (m) return { slug: decodeURIComponent(m[2]).toLowerCase(), orgSlug: decodeURIComponent(m[1]).toLowerCase() };
   }
-  const flat = str(obj(data.project)?.slug) ?? str(data.project_slug) ?? str(event?.project_slug) ?? str(obj(event?.project)?.slug);
+  const feedback = obj(data.feedback);
+  const flat =
+    str(obj(data.project)?.slug) ??
+    str(data.project_slug) ??
+    str(event?.project_slug) ??
+    str(obj(event?.project)?.slug) ??
+    // Legacy user-feedback deliveries name the project on the feedback itself.
+    str(obj(feedback?.project)?.slug) ??
+    str(feedback?.project_slug);
   return flat ? { slug: flat.toLowerCase(), orgSlug: null } : null;
 }
 
@@ -202,40 +211,64 @@ export async function bumpSentryIntakeCount(db: SupabaseClient, projectId: strin
 }
 
 /**
- * The Sentry project a link's issue lives in: the stored slug, else one
- * `lookupSlug` (the Sentry API), stored on the link for next time. Null when
- * neither says.
+ * What is known about the Sentry project a link's issue lives in:
+ *   - `known`: the stored slug, or one `lookupSlug` (the Sentry API) answer,
+ *     stored on the link for next time;
+ *   - `gone`: Sentry answered 404, the issue was deleted or merged away. A
+ *     write to it does nothing, and the write-back paths stamp it closed;
+ *   - `unknown`: no stored slug and no answer (no token, a failed or empty
+ *     lookup). Writes refuse it while the app has Sentry projects configured
+ *     (fail closed, ADR 0076); the next run asks again.
  */
+export type SentryLinkProject = { kind: 'known'; slug: string } | { kind: 'gone' } | { kind: 'unknown' };
+
+export async function sentryLinkProject(
+  db: SupabaseClient,
+  link: { id?: string; external_id: string; sentry_project_slug?: string | null },
+  lookupSlug?: (issueId: string) => Promise<string | null>,
+): Promise<SentryLinkProject> {
+  if (link.sentry_project_slug) return { kind: 'known', slug: link.sentry_project_slug.toLowerCase() };
+  if (!lookupSlug) return { kind: 'unknown' };
+  let slug: string | null;
+  try {
+    slug = (await lookupSlug(link.external_id))?.toLowerCase() ?? null;
+  } catch (err) {
+    if (err instanceof SentryApiError && err.status === 404) return { kind: 'gone' };
+    log.warn('Sentry issue project lookup failed', { issueId: link.external_id, err: String(err).slice(0, 200) });
+    return { kind: 'unknown' };
+  }
+  if (!slug) return { kind: 'unknown' };
+  if (link.id) {
+    const { error } = await db.from('report_external_issues').update({ sentry_project_slug: slug }).eq('id', link.id);
+    if (error) log.warn('Sentry link project not stored', { linkId: link.id, err: error.message });
+  }
+  link.sentry_project_slug = slug;
+  return { kind: 'known', slug };
+}
+
+/** The slug when it is known, else null (a gone or unconfirmed issue). */
 export async function sentryLinkSlug(
   db: SupabaseClient,
   link: { id?: string; external_id: string; sentry_project_slug?: string | null },
   lookupSlug?: (issueId: string) => Promise<string | null>,
 ): Promise<string | null> {
-  if (link.sentry_project_slug) return link.sentry_project_slug.toLowerCase();
-  if (!lookupSlug) return null;
-  let slug: string | null = null;
-  try {
-    slug = (await lookupSlug(link.external_id))?.toLowerCase() ?? null;
-  } catch {
-    return null;
-  }
-  if (slug && link.id) {
-    const { error } = await db.from('report_external_issues').update({ sentry_project_slug: slug }).eq('id', link.id);
-    if (error) log.warn('Sentry link project not stored', { linkId: link.id, err: error.message });
-  }
-  return slug;
+  const p = await sentryLinkProject(db, link, lookupSlug);
+  return p.kind === 'known' ? p.slug : null;
 }
+
+export type SentryLinkOwnership = 'own' | 'gone' | 'foreign' | 'unknown';
 
 /**
  * Whether a linked Sentry issue may be written to (resolved, archived,
- * reopened, commented on) on behalf of `projectId`. Uses the slug stored on
- * the link; for a link filed before it was stored, asks `lookupSlug` (the
- * Sentry API) once and stores the answer. A project with no Sentry project
- * configured keeps the old behaviour (every link is its own); so does a link
- * whose project Sentry cannot tell us (lookup failed): the issue was linked
- * by this project's own intake, and refusing would leave it open forever.
+ * reopened, commented on, assigned) on behalf of `projectId` (ADR 0076).
+ *   - The app configured no Sentry project: `own` (nothing to compare with;
+ *     the one case that stays fail-open).
+ *   - Known and one of the app's: `own`. Known and not: `foreign`.
+ *   - Gone (Sentry 404): `gone`. Callers may write: Sentry answers 404 and
+ *     the link is stamped closed, so it is not retried forever.
+ *   - Unknown: `unknown`, refused (fail closed); asked again next run.
  */
-export async function sentryLinkIsOwn(
+export async function sentryLinkOwnership(
   db: SupabaseClient,
   input: {
     projectId: string;
@@ -243,12 +276,38 @@ export async function sentryLinkIsOwn(
     allowed: readonly string[];
     lookupSlug?: (issueId: string) => Promise<string | null>;
   },
-): Promise<boolean> {
+): Promise<SentryLinkOwnership> {
   const { projectId, link, allowed } = input;
-  if (allowed.length === 0) return true;
-  const slug = await sentryLinkSlug(db, link, input.lookupSlug);
-  if (!slug) return true;
-  if (allowed.includes(slug)) return true;
-  log.warn('Sentry issue belongs to another Sentry project; not touched', { projectId, issueId: link.external_id, slug });
-  return false;
+  if (allowed.length === 0) return 'own';
+  const p = await sentryLinkProject(db, link, input.lookupSlug);
+  if (p.kind === 'gone') return 'gone';
+  if (p.kind === 'unknown') {
+    log.warn('Sentry issue project not confirmed; not written to', { projectId, issueId: link.external_id });
+    return 'unknown';
+  }
+  if (allowed.includes(p.slug)) return 'own';
+  log.warn('Sentry issue belongs to another Sentry project; not touched', { projectId, issueId: link.external_id, slug: p.slug });
+  return 'foreign';
+}
+
+/** True when a write may go ahead: the app's own issue, or one Sentry no longer has. */
+export async function sentryLinkIsOwn(
+  db: SupabaseClient,
+  input: Parameters<typeof sentryLinkOwnership>[1],
+): Promise<boolean> {
+  const o = await sentryLinkOwnership(db, input);
+  return o === 'own' || o === 'gone';
+}
+/**
+ * A read or write that names a column the database does not have yet: the
+ * code deployed before its migration (ADR 0076 adds sentry_project_slug and
+ * signal_kind). Postgres answers 42703 for a select; PostgREST answers
+ * PGRST204 for an insert or update payload key. Callers retry without the
+ * new column, as recordSentryLastSeen tolerates last_seen_at, so a
+ * deploy-order mistake degrades instead of filing duplicates.
+ */
+export function isMissingColumn(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === '42703' || error.code === 'PGRST204') return true;
+  return /column [\w."]+ does not exist|could not find the '[\w]+' column/i.test(error.message ?? '');
 }

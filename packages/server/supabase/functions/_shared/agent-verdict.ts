@@ -41,7 +41,8 @@ import {
   type SentryRestEvent,
 } from './sentry-api.ts';
 import { loadSentryCredentials, resolveLinkedSentryIssues, type SentryCredentials } from './sentry-resolve-back.ts';
-import { loadAllowedSentrySlugs, resolveSentryTenant, sentryLinkSlug } from './sentry-tenant.ts';
+import { isMissingColumn, loadAllowedSentrySlugs, resolveSentryTenant, sentryLinkOwnership } from './sentry-tenant.ts';
+import { scrubPii } from './pii-scrubber.ts';
 import { consolePageUrl } from './console-page-url.ts';
 
 const log = rootLog.child('agent-verdict');
@@ -97,7 +98,8 @@ async function fixEvent(
 
 /** The agent's reason, safe to post: one line, no mentions, bounded. @internal Exported for unit tests. */
 export function verdictReasonText(reason: string | null | undefined): string {
-  const flat = String(reason ?? '')
+  // Model output that may quote the report: emails, tokens and the like are scrubbed before it leaves for Sentry.
+  const flat = scrubPii(String(reason ?? ''))
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/@/g, '(at)')
     .replace(/\s+/g, ' ')
@@ -251,15 +253,19 @@ export async function applyVerdictToSentry(
 ): Promise<VerdictSentryResult> {
   const result: VerdictSentryResult = { done: [], failed: [], routed: [] };
   try {
-    const { data, error } = await db
-      .from('report_external_issues')
-      .select('id, external_id, archived_at, sentry_project_slug')
-      .eq('report_id', target.reportId)
-      .eq('project_id', target.projectId)
-      .eq('system', 'sentry')
-      .is('resolved_at', null);
+    const readLinks = (columns: string) =>
+      db
+        .from('report_external_issues')
+        .select(columns)
+        .eq('report_id', target.reportId)
+        .eq('project_id', target.projectId)
+        .eq('system', 'sentry')
+        .is('resolved_at', null);
+    let { data, error } = await readLinks('id, external_id, archived_at, sentry_project_slug');
+    // sentry_project_slug before its migration: each link is looked up instead.
+    if (isMissingColumn(error)) ({ data, error } = await readLinks('id, external_id, archived_at'));
     if (error) throw new Error(`report_external_issues lookup failed: ${error.message}`);
-    const links = ((data ?? []) as LinkRow[]).filter((l) => /^\d+$/.test(l.external_id));
+    const links = ((data ?? []) as unknown as LinkRow[]).filter((l) => /^\d+$/.test(l.external_id));
     if (links.length === 0) return { ...result, skipped: 'no_links' };
 
     const settings = await loadVerdictSettings(db, target.projectId);
@@ -294,9 +300,25 @@ export async function applyVerdictToSentry(
     const reportUrl = (deps.reportUrl ?? ((id: string) => consolePageUrl(`reports/${id}`)))(target.reportId);
 
     for (const link of links) {
-      const slug = allowed.length > 0 ? await sentryLinkSlug(db, link, lookup) : link.sentry_project_slug;
-      const own = allowed.length === 0 || !slug || allowed.includes(slug);
-      if (!own) {
+      const ownership = await sentryLinkOwnership(db, { projectId: target.projectId, link, allowed, lookupSlug: lookup });
+      const slug = link.sentry_project_slug ?? null;
+      if (ownership === 'gone') continue; // Sentry no longer has it: nothing to say.
+      if (ownership === 'unknown') {
+        // Fail closed (ADR 0076): with no confirmed Sentry project, nothing is
+        // written. The next verdict, or the backfill, asks Sentry again.
+        await fixEvent(db, {
+          attemptId: target.attemptId,
+          projectId: target.projectId,
+          kind: 'pr_state_changed',
+          status: 'fail',
+          label: `Sentry issue ${link.external_id}: verdict not sent`,
+          detail: 'Mushi could not confirm that this Sentry issue belongs to one of this app’s Sentry projects, so it wrote nothing. It asks Sentry again next time.',
+          dedupeKey: `sentry_verdict_unconfirmed:${verdict.category}:${link.external_id}`,
+        });
+        result.failed.push({ issueId: link.external_id, error: 'project_unconfirmed' });
+        continue;
+      }
+      if (ownership === 'foreign') {
         // Another app's issue misfiled here (ADR 0076): never written to from
         // this project. A wrong_repo verdict files it where it belongs.
         if (verdict.category === 'wrong_repo' && slug) {
@@ -377,6 +399,15 @@ export async function applyVerdictToSentry(
         } catch (err) {
           const message = String(err instanceof Error ? err.message : err).slice(0, 300);
           log.error('Assigning the Sentry issue failed', { projectId: target.projectId, issueId: link.external_id, err: message });
+          await fixEvent(db, {
+            attemptId: target.attemptId,
+            projectId: target.projectId,
+            kind: 'pr_state_changed',
+            status: 'fail',
+            label: `Sentry issue ${link.external_id}: not assigned`,
+            detail: `${message}. Check the Sentry assignee in Integrations → Sentry (user:<id>, team:<id>, a username or an email).`,
+            dedupeKey: `sentry_verdict_assign_fail:${link.external_id}`,
+          });
           result.failed.push({ issueId: link.external_id, error: `assign: ${message}` });
         }
       }

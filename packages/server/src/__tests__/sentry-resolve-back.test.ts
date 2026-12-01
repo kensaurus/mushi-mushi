@@ -479,3 +479,43 @@ describe('Fixes trailer on links filed before the slug was stored (ADR 0076)', (
     expect(await rb.sentryShortIdsForReport(makeDb(state), 'p1', 'r1', { credentials: creds, fetchImpl })).toEqual(['GLOT-IT-7'])
   })
 })
+describe('fail closed when the Sentry project cannot be confirmed (ADR 0076)', () => {
+  const settings = { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [] }
+  const legacy = { id: 'l9', external_id: '7874817615', sentry_project_slug: null }
+  function sentryDown() {
+    const writes: string[] = []
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return new Response('{"detail":"upstream"}', { status: 500 })
+      writes.push(`${init?.method} ${url}`)
+      return json({})
+    }
+    return { writes, fetchImpl }
+  }
+
+  it('a lookup that fails refuses the resolve: nothing is written, the link stays open for the next run', async () => {
+    const s = sentryDown()
+    const state: State = { links: [{ ...legacy }], report: null, fixEvents: [], stamped: [], settings }
+    const result = await rb.resolveLinkedSentryIssues(makeDb(state), input, { credentials: creds, fetchImpl: s.fetchImpl })
+    expect(result).toMatchObject({ resolved: [], skipped: 'no_links' })
+    expect(s.writes).toEqual([])
+    expect(state.stamped).toEqual([])
+  })
+
+  it('and the archive', async () => {
+    const s = sentryDown()
+    const state: State = { links: [{ ...legacy }], report: null, fixEvents: [], stamped: [], settings }
+    const result = await rb.archiveLinkedSentryIssues(makeDb(state), { projectId: 'p1', reportId: 'r1', closedReason: 'wont_fix' }, { credentials: creds, fetchImpl: s.fetchImpl })
+    expect(result).toMatchObject({ archived: [], skipped: 'no_links' })
+    expect(s.writes).toEqual([])
+  })
+
+  it('a 404 is "gone", not unknown: the resolve goes ahead, Sentry answers 404 and the link is stamped closed', async () => {
+    const state: State = { links: [{ ...legacy }], report: null, fixEvents: [], stamped: [], settings }
+    const result = await rb.resolveLinkedSentryIssues(makeDb(state), input, {
+      credentials: creds,
+      fetchImpl: async () => new Response('{"detail":"not found"}', { status: 404 }),
+    })
+    expect(result.gone).toEqual(['7874817615'])
+    expect(state.stamped).toEqual(['l9'])
+  })
+})

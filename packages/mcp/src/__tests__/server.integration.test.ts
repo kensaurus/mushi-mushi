@@ -420,6 +420,32 @@ describe('tool → REST contract', () => {
     expect(JSON.parse(content[0].text)).toEqual({ ok: true, fixId: 'fix_99' })
   })
 
+  it('submit_fix_result with a verdict records a no-PR outcome: no branch or file stats needed', async () => {
+    fetchStub.enqueue({ ok: true, data: { fixId: 'fix_100' } })
+    fetchStub.enqueue({ ok: true, data: { updated: true } })
+
+    const res = await client.callTool({
+      name: 'submit_fix_result',
+      arguments: { reportId: 'rep_xyz', verdict: 'needs_human', summary: 'Needs a product decision on the paywall copy.' },
+    })
+
+    expect(res.isError).toBeFalsy()
+    const [, patch] = fetchStub.calls
+    expect(patch.url).toBe(`${API_ENDPOINT}/v1/admin/fixes/fix_100`)
+    expect(patch.body).toMatchObject({
+      status: 'failed',
+      verdict: 'needs_human',
+      verdict_reason: 'Needs a product decision on the paywall copy.',
+    })
+    expect(patch.body).not.toHaveProperty('pr_url')
+  })
+
+  it('submit_fix_result without a verdict still needs the branch and file stats', async () => {
+    const res = await client.callTool({ name: 'submit_fix_result', arguments: { reportId: 'rep_xyz', summary: 'x' } })
+    expect(res.isError).toBe(true)
+    expect(fetchStub.calls).toHaveLength(0)
+  })
+
   it('transition_status PATCHes /reports/:id and sends its reason as the team note', async () => {
     fetchStub.enqueue({ ok: true, data: { id: 'rep_1', status: 'dismissed' } })
     await client.callTool({

@@ -63,6 +63,11 @@ describe('sentryProjectFromPayload', () => {
     expect(t.sentryProjectFromPayload(ALERT_TRIGGERED)).toEqual({ slug: 'help-her-take-photo', orgSlug: 'kensaurus' })
   })
 
+  it('reads a legacy user-feedback delivery’s project from the feedback', () => {
+    expect(t.sentryProjectFromPayload({ action: 'created', data: { feedback: { message: 'x', project_slug: 'glot-it' } } })).toEqual({ slug: 'glot-it', orgSlug: null })
+    expect(t.sentryProjectFromPayload({ action: 'created', data: { feedback: { project: { slug: 'Glot-It' } } } })).toEqual({ slug: 'glot-it', orgSlug: null })
+  })
+
   it('says nothing when the payload names no project', () => {
     expect(t.sentryProjectFromPayload({ action: 'created', data: { feedback: { message: 'hi' } } })).toBeNull()
     expect(t.sentryProjectFromPayload(null)).toBeNull()
@@ -160,46 +165,41 @@ describe('sentryLinkIsOwn (writes back to Sentry)', () => {
     expect(stamp.payload).toEqual({ sentry_project_slug: 'the-wanting-mind' })
   })
 
-  it('keeps the old behaviour when the project configured no Sentry project, or Sentry cannot say', async () => {
+  it('fails open only when the project configured no Sentry project', async () => {
     const { db } = createFakeDb(() => ({ data: null }))
     expect(await t.sentryLinkIsOwn(db, { projectId: GLOT, link: { external_id: '1', sentry_project_slug: 'x' }, allowed: [] })).toBe(true)
-    expect(
-      await t.sentryLinkIsOwn(db, {
-        projectId: GLOT,
-        link: { external_id: '1' },
-        allowed: ['glot-it'],
-        lookupSlug: async () => {
-          throw new Error('Sentry down')
-        },
-      }),
-    ).toBe(true)
+  })
+
+  it('fails closed when the issue’s project cannot be confirmed: a failed lookup, an empty answer, or no token', async () => {
+    const { db } = createFakeDb(() => ({ data: null }))
+    const unknown = async (lookupSlug?: (id: string) => Promise<string | null>) =>
+      t.sentryLinkOwnership(db, { projectId: GLOT, link: { external_id: '1' }, allowed: ['glot-it'], lookupSlug })
+    expect(await unknown(async () => { throw new Error('Sentry down') })).toBe('unknown')
+    expect(await unknown(async () => null)).toBe('unknown')
+    expect(await unknown(undefined)).toBe('unknown')
+    expect(await t.sentryLinkIsOwn(db, { projectId: GLOT, link: { external_id: '1' }, allowed: ['glot-it'] })).toBe(false)
+  })
+
+  it('an issue Sentry no longer has (404) is gone, which lets the write path stamp it closed', async () => {
+    const api = await import('../../supabase/functions/_shared/sentry-api.ts')
+    const { db } = createFakeDb(() => ({ data: null }))
+    const gone = await t.sentryLinkOwnership(db, {
+      projectId: GLOT,
+      link: { external_id: '1' },
+      allowed: ['glot-it'],
+      lookupSlug: async () => {
+        throw new api.SentryApiError(404, 'Sentry GET → 404')
+      },
+    })
+    expect(gone).toBe('gone')
   })
 })
 
-describe('wiring (source shape)', () => {
-  const read = (p: string) => readFileSync(resolve(__dirname, '../../supabase/functions', p), 'utf8')
-
-  it('POST /v1/webhooks/sentry runs the guard before it files feedback, errors or resolves, and files under the target project', () => {
-    const src = read('api/routes/public.ts')
-    const route = src.slice(src.indexOf("app.post('/v1/webhooks/sentry',"), src.indexOf("app.post('/v1/webhooks/sentry/seer',"))
-    const guardAt = route.indexOf('guardSentryDelivery(')
-    expect(guardAt).toBeGreaterThan(-1)
-    for (const call of ["from('reports').insert(", 'ingestSentryError(db', 'resolveReportFromSentry(db']) {
-      expect(route.indexOf(call), call).toBeGreaterThan(guardAt)
-    }
-    expect(route).toContain('projectId: targetProjectId')
-    expect(route).toContain('project_id: targetProjectId')
-    expect(route).toContain('resolveReportFromSentry(db, targetProjectId')
-  })
-
-  it('POST /v1/webhooks/sentry/seer runs the guard before it writes analysis', () => {
-    const src = read('api/routes/public.ts')
-    const route = src.slice(src.indexOf("app.post('/v1/webhooks/sentry/seer',"))
-    expect(route.indexOf('guardSentryDelivery(')).toBeGreaterThan(-1)
-    expect(route.indexOf('applySeerAnalysis(db, seerProjectId')).toBeGreaterThan(route.indexOf('guardSentryDelivery('))
-  })
-
+describe('wiring', () => {
+  // The routes are tested end to end in sentry-webhook-route.test.ts. The Seer
+  // poll's index.ts starts Deno.serve on import, so its wiring is read as text.
   it('the Seer poll keeps only issues of the polled Sentry project', () => {
-    expect(read('sentry-seer-poll/index.ts')).toMatch(/seerIssuesForProject\(\s*await fetchIssuesWithSeer/)
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/sentry-seer-poll/index.ts'), 'utf8')
+    expect(src).toMatch(/seerIssuesForProject\(\s*await fetchIssuesWithSeer/)
   })
 })

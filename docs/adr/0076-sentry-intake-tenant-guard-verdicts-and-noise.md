@@ -1,6 +1,6 @@
 # 0076. Sentry intake: only your app's issues, agent verdicts reach Sentry, noise goes to Signals
 
-Status: Proposed (2026-12-01). Requested by the owner on 2026-12-01: "fix all the plan… reduce the noise… fix the gaps thoroughly… make sure it is robust and applies to general public usage too". It amends [0075](0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md) §7: Sentry web vitals become signals. The owner must confirm that amendment before this record is Accepted.
+Status: Accepted (2026-12-01). The owner delegated ADR decisions on 2026-11-30 ("ADRs may be overwritten") and on 2026-12-01 asked to "fix all the plan… reduce the noise… fix the gaps thoroughly… make sure it is robust and applies to general public usage too". It amends [0075](0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md) §7: Sentry web vitals, a project's noise titles and Sentry issues under its event or user minimum also go to Signals. 0075 carries the amendment note.
 Date: 2026-12-01
 
 ## Context
@@ -46,13 +46,20 @@ The guard covers the issue, alert and feedback webhook, the Seer webhook, the Se
   - A receiving project with no Sentry project slug configured is accepted too, unless exactly one sibling lists the slug.
   - The docs ask every app that shares an integration to set its slug.
 - **A failed owner lookup answers 503.** Sentry then retries, rather than Mushi filing an issue somewhere it may not belong.
-- **Links record their Sentry project** (`report_external_issues.sentry_project_slug`). Every write back to Sentry refuses an issue whose project is not the Mushi project's own: the resolve on merge, the archive on close, the reopen, the reconcile and pull, the `Fixes` commit trailer, and the verdict comments.
+- **Links record their Sentry project** (`report_external_issues.sentry_project_slug`). Every write back to Sentry refuses an issue whose project is not the Mushi project's own: the resolve on merge, the archive on close, the reopen, the reconcile and pull, the `Fixes` commit trailer, and the verdict comments and assignments.
   - A link filed before 2026-12-01 is looked up once and its slug stored.
+  - **Fail closed.** When the app has Sentry projects configured and an issue's project cannot be confirmed (no stored slug, no token, a failed or empty lookup), nothing is written. The next run asks Sentry again, and the verdict path records a failed `fix_events` row. Only an app with no Sentry project configured keeps writing without the check.
+  - A Sentry 404 is not "unknown": the issue is gone. The write answers 404 and the link is stamped closed, so it is not retried forever.
+  - **Deploy-order tolerance.** Code that runs before the migration retries without the new columns (Postgres 42703, PostgREST PGRST204): links are kept, signals file as bugs, and reads degrade. The migration still goes first.
   - Dedup and reopen were already scoped by `(project, system, external_id)`. A test now holds that.
 
 ### 2. Agent verdicts reach Sentry, from every agent
 
 Cloud agents (`agent-adapters.ts`) and `mushi work` / MCP (`PATCH /v1/admin/fixes/:id`) share `_shared/agent-verdict.ts`.
+
+- MCP's `submit_fix_result` takes `verdict` (`already_fixed`, `wrong_repo`, `not_actionable`, `needs_human`), with the reason in `summary`. Branch and file stats are then not needed.
+- The API writes the verdict line itself (`verdict` plus `verdict_reason` on the PATCH), so every client says it the same way.
+- The reason is scrubbed of personal data (`pii-scrubber.ts`) before it is posted to Sentry.
 
 | Verdict | Report | Sentry issue | Default |
 | --- | --- | --- | --- |
@@ -102,7 +109,7 @@ Rage and dead clicks keep their 0075 §7 behaviour: always signals. The new kind
 - **Pick the newest project, or the receiving project, when two projects claim one slug.** Either choice misfiles silently. Dropping and counting it shows the conflict on the card.
 - **Look up the Sentry project of every alert through the API.** The payload already says it, and an extra Sentry call per delivery would eat the organization's rate limit (BL-259 is about exactly that). An API lookup is used only for links filed before 2026-12-01, once each.
 - **A level floor of `error` for everyone.** It would silently drop warnings existing customers rely on.
-- **Delete or rewrite the misfiled production links in this change.** The data cleanup is the owner's call: BL-267.
+- **Delete or rewrite the misfiled production links in a migration.** The cleanup is an operator action, run after looking at a dry run: the backfill's `unlinkForeign` option (BL-267).
 - **Regular-expression noise patterns.** A customer-supplied regex runs on every delivery, which is a ReDoS risk. Plain text covers every case seen.
 - **A new `reports.source` value for Sentry signals.** Every Sentry path (resolve-back, reconcile, links, badges) keys on `source = 'sentry'`.
 
@@ -112,4 +119,9 @@ Rage and dead clicks keep their 0075 §7 behaviour: always signals. The new kind
 - `reports.lane` is recomputed once (`ALTER COLUMN … SET EXPRESSION`, Postgres 17).
 - Rows filed before the change keep their lane. Their web vitals stay bugs until they are closed.
 - A promoted signal spends a diagnosis, as a person's promotion does.
-- The glot.it rows misfiled on 2026-12-01 still exist. With this change, no write back to Sentry ever uses them. BL-267 holds the cleanup query for the owner.
+- The two glot.it links misfiled on 2026-12-01 still exist; their reports are dismissed. No write back to Sentry uses them, and the backfill's `unlinkForeign` removes them (BL-267).
+- **Verdicts recorded before this change** are applied once by an operator, after deploy: `POST /v1/admin/sentry/verdict-backfill` (super admin, dry run unless `dryRun: false`; `_shared/sentry-verdict-backfill.ts`).
+  - It takes open reports only; closed ones are skipped.
+  - It acts only when a report's latest attempt is the verdict.
+  - It is idempotent through `sentry_verdict_notes`.
+- **Every customer gets verdict comments and `not_actionable` archiving on by default.** Both are turned off on the Sentry card (What Mushi files from Sentry → When a fix agent opens no pull request) or with `PUT /v1/admin/projects/:id/sentry/policy`.

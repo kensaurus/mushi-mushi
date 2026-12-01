@@ -34,7 +34,7 @@ import {
 } from './sentry-resolve-back.ts';
 import { getSentryIssue, SentryApiError } from './sentry-api.ts';
 import { recordSentryLastSeen, resolveReportFromSentry, sentryLastSeenAt } from './sentry-ingest.ts';
-import { loadAllowedSentrySlugs, sentryLinkIsOwn } from './sentry-tenant.ts';
+import { isMissingColumn, loadAllowedSentrySlugs, sentryLinkIsOwn } from './sentry-tenant.ts';
 
 const log = rootLog.child('sentry-reconcile');
 
@@ -191,6 +191,7 @@ export function followsSentryResolve(
 }
 
 interface PullRow {
+  id?: string;
   project_id: string;
   external_id: string;
   sentry_project_slug?: string | null;
@@ -234,26 +235,30 @@ export async function pullSentryResolves(
   const getIssue = deps.getIssue ?? ((token, org, id) => getSentryIssue(token, org, id));
   const resolveReport = deps.resolveReport ?? ((d, projectId, id) => resolveReportFromSentry(d, projectId, id, 'sentry-poll'));
 
-  const { data, error } = await db
-    .from('report_external_issues')
-    .select('report_id, project_id, external_id, sentry_project_slug, reports!inner(status, reopened_at, regressed_at)')
-    .eq('system', 'sentry')
-    .is('resolved_at', null)
-    .is('archived_at', null)
-    .in('reports.status', PULL_STATUSES)
-    .order('created_at', { ascending: true })
-    .limit(RECONCILE_SCAN);
+  const readPending = (columns: string) =>
+    db
+      .from('report_external_issues')
+      .select(columns)
+      .eq('system', 'sentry')
+      .is('resolved_at', null)
+      .is('archived_at', null)
+      .in('reports.status', PULL_STATUSES)
+      .order('created_at', { ascending: true })
+      .limit(RECONCILE_SCAN);
+  let { data, error } = await readPending('id, report_id, project_id, external_id, sentry_project_slug, reports!inner(status, reopened_at, regressed_at)');
+  // sentry_project_slug before its migration (ADR 0076): read without it.
+  if (isMissingColumn(error)) ({ data, error } = await readPending('id, report_id, project_id, external_id, reports!inner(status, reopened_at, regressed_at)'));
   if (error) throw new Error(`Sentry pull lookup failed: ${error.message}`);
 
   const seen = new Set<string>();
-  const pending: Array<{ projectId: string; issueId: string; since: string | null; slug: string | null }> = [];
+  const pending: Array<{ linkId: string | undefined; projectId: string; issueId: string; since: string | null; slug: string | null }> = [];
   for (const row of (data ?? []) as unknown as PullRow[]) {
     const key = `${row.project_id}:${row.external_id}`;
     if (!/^\d+$/.test(row.external_id) || seen.has(key)) continue;
     seen.add(key);
     const report = Array.isArray(row.reports) ? row.reports[0] : row.reports;
     const times = [report?.reopened_at, report?.regressed_at].filter((t): t is string => !!t).sort();
-    pending.push({ projectId: row.project_id, issueId: row.external_id, since: times.at(-1) ?? null, slug: row.sentry_project_slug ?? null });
+    pending.push({ linkId: row.id, projectId: row.project_id, issueId: row.external_id, since: times.at(-1) ?? null, slug: row.sentry_project_slug ?? null });
   }
   const summary: PullSummary = { pending: pending.length, checked: 0, resolved: 0, failed: 0 };
   if (pending.length === 0) return summary;
@@ -275,7 +280,7 @@ export async function pullSentryResolves(
       if (!allowedCache.has(item.projectId)) allowedCache.set(item.projectId, loadAllowedSentrySlugs(db, item.projectId).catch(() => []));
       const own = await sentryLinkIsOwn(db, {
         projectId: item.projectId,
-        link: { external_id: item.issueId, sentry_project_slug: item.slug },
+        link: { id: item.linkId, external_id: item.issueId, sentry_project_slug: item.slug },
         allowed: await allowedCache.get(item.projectId)!,
         lookupSlug: async () => issue.project?.slug ?? null,
       });

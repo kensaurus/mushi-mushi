@@ -919,7 +919,7 @@ registerPushRoutes(app);
 // Sentry issue import (sentry-import.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop(['/v1/admin/projects/:id/sentry/import']);
 // Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-loop too.
-forwardToApiLoop(['/v1/admin/projects/:id/sentry/policy']);
+forwardToApiLoop(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
 registerReportFileRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
 // The runner push (about one a minute per runner) is served here, not

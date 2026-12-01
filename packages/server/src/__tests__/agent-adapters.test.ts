@@ -368,6 +368,18 @@ describe('applyCloudAgentOutcome', () => {
     expect(mocks.resolveLinkedSentryIssues).not.toHaveBeenCalled()
   })
 
+  it('a needs_human verdict reaches the linked Sentry issue path (ADR 0076): with no token, the attempt says so', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      if (q.table === 'report_external_issues' && q.op === 'select') return { data: [{ id: 'l1', external_id: '4501', archived_at: null, sentry_project_slug: 'x' }] }
+      return { data: null }
+    })
+    await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Mushi verdict: needs_human. Needs a product decision.' })
+    const labels = findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)
+    expect(labels).toContain('Agent says this needs a person')
+    expect(labels).toContain('Verdict not sent to Sentry')
+  })
+
   it('completed_no_pr with notes but no verdict is unknown, not cursor_api_error (2026-10-21)', async () => {
     const { db, queries } = createFakeDb((q) => (q.table === 'fix_attempts' && q.op === 'update' ? { data: [{ id: 'fa-1' }] } : { data: null }))
     await applyCloudAgentOutcome(db, TARGET, {

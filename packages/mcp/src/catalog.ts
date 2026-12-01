@@ -788,7 +788,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: 'submit_fix_result',
     title: 'Record a fix outcome',
     description:
-      'Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns { fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi; use dispatch_fix to have Mushi open the PR instead, or merge_fix once CI is green.',
+      'Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns { fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi; use dispatch_fix to have Mushi open the PR instead, or merge_fix once CI is green. Ended WITHOUT a PR? Set verdict (already_fixed, wrong_repo, not_actionable, needs_human) and put the reason in summary: Mushi records the attempt as that verdict, resolves an already-fixed report, and tells the linked Sentry issue.',
     scope: 'mcp:write',
     // Not idempotent: re-running creates a second fix_attempt row.
     hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },

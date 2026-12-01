@@ -31,7 +31,7 @@ import {
   unresolveSentryIssue,
   type FetchLike,
 } from './sentry-api.ts';
-import { loadAllowedSentrySlugs, sentryLinkIsOwn, sentryLinkSlug } from './sentry-tenant.ts';
+import { isMissingColumn, loadAllowedSentrySlugs, sentryLinkIsOwn, sentryLinkSlug } from './sentry-tenant.ts';
 
 const log = rootLog.child('sentry-resolve-back');
 
@@ -108,16 +108,22 @@ async function loadSentryLinks(
   reportId: string,
   onlyOpen: boolean,
 ): Promise<SentryLinkRow[]> {
-  let q = db
-    .from('report_external_issues')
-    .select('id, external_id, archived_at, sentry_project_slug')
-    .eq('report_id', reportId)
-    .eq('project_id', projectId)
-    .eq('system', 'sentry');
-  if (onlyOpen) q = q.is('resolved_at', null);
-  const { data, error } = await q;
+  const read = async (columns: string) => {
+    let q = db
+      .from('report_external_issues')
+      .select(columns)
+      .eq('report_id', reportId)
+      .eq('project_id', projectId)
+      .eq('system', 'sentry');
+    if (onlyOpen) q = q.is('resolved_at', null);
+    return await q;
+  };
+  let { data, error } = await read('id, external_id, archived_at, sentry_project_slug');
+  // sentry_project_slug before its migration (ADR 0076): read without it; each
+  // link's Sentry project is then looked up before any write.
+  if (isMissingColumn(error)) ({ data, error } = await read('id, external_id, archived_at'));
   if (error) throw new Error(`report_external_issues lookup failed: ${error.message}`);
-  return (data ?? []) as SentryLinkRow[];
+  return (data ?? []) as unknown as SentryLinkRow[];
 }
 
 /**
@@ -425,13 +431,16 @@ export async function reopenSentryLinks(
   reportId: string,
   opts: SentryBackDeps & { inSentry?: boolean } = {},
 ): Promise<void> {
-  const { data: closed } = await db
-    .from('report_external_issues')
-    .select('id, external_id, sentry_project_slug')
-    .eq('report_id', reportId)
-    .eq('project_id', projectId)
-    .eq('system', 'sentry')
-    .or('resolved_at.not.is.null,archived_at.not.is.null');
+  const readClosed = (columns: string) =>
+    db
+      .from('report_external_issues')
+      .select(columns)
+      .eq('report_id', reportId)
+      .eq('project_id', projectId)
+      .eq('system', 'sentry')
+      .or('resolved_at.not.is.null,archived_at.not.is.null');
+  let { data: closed, error: closedError } = await readClosed('id, external_id, sentry_project_slug');
+  if (isMissingColumn(closedError)) ({ data: closed } = await readClosed('id, external_id'));
   const { error } = await db
     .from('report_external_issues')
     .update({ resolved_at: null, archived_at: null })
@@ -442,7 +451,7 @@ export async function reopenSentryLinks(
   if (error) throw new Error(`report_external_issues reopen failed: ${error.message}`);
   if (opts.inSentry === false) return;
 
-  const numeric = ((closed ?? []) as SentryLinkRow[]).filter((l) => /^\d+$/.test(l.external_id));
+  const numeric = ((closed ?? []) as unknown as SentryLinkRow[]).filter((l) => /^\d+$/.test(l.external_id));
   if (numeric.length === 0) return;
   const creds = await (opts.credentials ?? loadSentryCredentials)(db, projectId);
   if (!creds) return;

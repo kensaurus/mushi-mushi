@@ -233,22 +233,38 @@ describe('deferred already_fixed', () => {
   })
 })
 
-describe('wiring (source shape)', () => {
-  const read = (p: string) => readFileSync(resolve(__dirname, '../../supabase/functions', p), 'utf8')
-
-  it('cloud agents hand every no-PR verdict to applyNoPrVerdict', () => {
-    expect(read('_shared/agent-adapters.ts')).toMatch(/if \(noPr\?\.category\) \{\s*await applyNoPrVerdict\(db, target, \{ category: noPr\.category/)
+describe('fail closed and failures recorded (ADR 0076)', () => {
+  it('a link whose Sentry project cannot be confirmed gets no comment, no assignment, and a failed event', async () => {
+    const { db, queries } = world({ links: [{ id: 'l-3', external_id: '9001', archived_at: null, sentry_project_slug: null }], settings: { sentry_assignee: 'team:7' } })
+    const s = sentry({ fail: /^GET / })
+    const r = await v.applyVerdictToSentry(db, TARGET, { category: 'needs_human', reason: 'x' }, { credentials: creds, fetchImpl: s.fetchImpl, reportUrl })
+    expect(r.failed).toEqual([{ issueId: '9001', error: 'project_unconfirmed' }])
+    expect(s.calls.filter((c) => c.method !== 'GET')).toEqual([])
+    expect(findQueries(queries, 'sentry_verdict_notes', 'insert')).toHaveLength(0)
+    expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ status: 'fail', dedupe_key: 'sentry_verdict_unconfirmed:needs_human:9001' })
   })
 
-  it('mushi work / MCP (PATCH /v1/admin/fixes/:id) reach the same handling', () => {
-    const src = read('api/routes/query-fixes-repo.ts')
-    const patch = src.slice(src.indexOf("app.patch('/v1/admin/fixes/:id'"))
-    expect(patch).toMatch(/updates\.failure_category[\s\S]{0,400}applyNoPrVerdict\(/)
+  it('a refused assignment keeps the comment and records a failed event', async () => {
+    const { db, queries } = world({ links: [LINK], settings: { sentry_assignee: 'team:7' } })
+    const s = sentry({ fail: /^PUT / })
+    const r = await v.applyVerdictToSentry(db, TARGET, { category: 'needs_human', reason: 'x' }, { credentials: creds, fetchImpl: s.fetchImpl, reportUrl })
+    expect(r.done[0].actions).toEqual(['commented'])
+    const ev = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as { status: string; dedupe_key: string })
+    expect(ev).toContainEqual(expect.objectContaining({ status: 'fail', dedupe_key: 'sentry_verdict_assign_fail:4501' }))
   })
 
-  it('both ways a fix PR closes unmerged finish a deferred already_fixed', () => {
-    expect(read('_shared/fix-merge.ts')).toMatch(/closeUnmergedBookkeeping\(db, attempt, meta\);[\s\S]{0,400}applyDeferredAlreadyFixed\(/)
-    const auto = read('merge-queue/auto-decide.ts')
+  it('the reason posted to Sentry is scrubbed of personal data', () => {
+    expect(v.verdictReasonText('Reported by jane.doe@example.com from 10.0.0.1')).not.toContain('jane.doe@example.com')
+  })
+})
+
+describe('wiring', () => {
+  // Cloud agents: agent-adapters.test.ts; mushi work / MCP PATCH:
+  // fix-review-merge-gate.test.ts; finalizeFixClosedUnmerged:
+  // fix-pr-closed-unmerged.test.ts. The merge queue's own close is read as
+  // text: auto-decide runs inside the merge-queue function's tick.
+  it('the merge queue’s own close finishes a deferred already_fixed too', () => {
+    const auto = readFileSync(resolve(__dirname, '../../supabase/functions/merge-queue/auto-decide.ts'), 'utf8')
     expect(auto.match(/await resolveDeferredVerdict\(db, a\)/g)).toHaveLength(2)
   })
 })

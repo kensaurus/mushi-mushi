@@ -45,7 +45,7 @@
     "description": "Record a fix outcome from an external agent.",
     "method": "POST",
     "path": "/v1/admin/fixes",
-    "required": ["reportId", "branch", "filesChanged", "linesChanged", "summary"],
+    "required": ["reportId", "summary"],
     "transform": "submit_fix_result"
   },
   "trigger_judge": {

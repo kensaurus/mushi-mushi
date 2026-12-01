@@ -223,7 +223,7 @@ describe('pullSentryResolves (Sentry → Mushi for orgs that poll)', () => {
     expect(closed).toEqual(['11'])
     expect(summary).toMatchObject({ pending: 4, checked: 4, resolved: 1, failed: 0 })
     // sentry_project_slug: another app's issue never closes this report (ADR 0076).
-    expect(calls).toContainEqual(['select', 'report_id, project_id, external_id, sentry_project_slug, reports!inner(status, reopened_at, regressed_at)'])
+    expect(calls).toContainEqual(['select', 'id, report_id, project_id, external_id, sentry_project_slug, reports!inner(status, reopened_at, regressed_at)'])
     const statuses = calls.find(([k]) => k === 'in:reports.status')?.[1] as string[]
     expect(statuses).toContain('fixing')
     // A report someone reopened in Mushi stays open; closed ones are the other job's.
@@ -305,6 +305,31 @@ describe('reopenSentryLinks', () => {
     })
     expect(cleared).toEqual([{ resolved_at: null, archived_at: null }])
     expect(puts).toEqual(['PUT 4501/ {"status":"unresolved"}'])
+  })
+
+  it('refuses to reopen an issue whose Sentry project cannot be confirmed (fail closed, ADR 0076)', async () => {
+    const cleared: Row[] = []
+    const settings = { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [] }
+    const chain = (result: unknown) => {
+      const q = { eq: () => q, or: () => Promise.resolve(result), maybeSingle: () => Promise.resolve({ data: settings, error: null }) }
+      return q
+    }
+    const d = {
+      from: () => ({
+        select: () => chain({ data: [{ id: 'l1', external_id: '4501', sentry_project_slug: null }], error: null }),
+        update: (row: Row) => (cleared.push(row), chain({ error: null })),
+      }),
+    } as never
+    const writes: string[] = []
+    await rb.reopenSentryLinks(d, 'p1', 'r1', {
+      credentials: async () => ({ token: 't', orgSlug: 'o' }),
+      fetchImpl: async (url, init) => {
+        if ((init?.method ?? 'GET') === 'GET') return new Response('{"detail":"upstream"}', { status: 500 })
+        writes.push(String(url))
+        return new Response('{}', { status: 200 })
+      },
+    })
+    expect(writes).toEqual([])
   })
 
   it('leaves Sentry alone when Sentry itself reported the regression', async () => {

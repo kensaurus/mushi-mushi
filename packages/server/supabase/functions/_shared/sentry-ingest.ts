@@ -40,7 +40,7 @@ import {
   type SentryNoisePolicy,
   type SentrySignalKind,
 } from './sentry-noise.ts';
-import { bumpSentryIntakeCount } from './sentry-tenant.ts';
+import { bumpSentryIntakeCount, isMissingColumn } from './sentry-tenant.ts';
 import { promoteSignalReport } from './signal-promote.ts';
 
 const log = rootLog.child('sentry-ingest');
@@ -288,12 +288,17 @@ async function findLinkedReport(
     .eq('external_id', sentryIssueId)
     .maybeSingle();
   if (!link?.report_id) return null;
-  const { data: report } = await db
-    .from('reports')
-    .select('id, status, regression_count, created_at, source, description, signal_kind, signal_promoted_at')
-    .eq('id', link.report_id)
-    .eq('project_id', projectId)
-    .maybeSingle();
+  const readReport = async (columns: string) => {
+    const { data, error } = await db.from('reports').select(columns).eq('id', link.report_id).eq('project_id', projectId).maybeSingle();
+    return { report: (data ?? null) as Record<string, unknown> | null, error };
+  };
+  let read = await readReport('id, status, regression_count, created_at, source, description, signal_kind, signal_promoted_at');
+  if (isMissingColumn(read.error)) {
+    // signal_kind before its migration (ADR 0076): read as before, so the
+    // issue still dedups instead of looking unlinked.
+    read = await readReport('id, status, regression_count, created_at, source, description, signal_promoted_at');
+  }
+  const report = read.report;
   if (!report) return null;
   const signalKind = (report.signal_kind as string | null | undefined) ?? null;
   return {
@@ -470,7 +475,7 @@ export async function ingestSentryError(
     .join('\n\n');
   const framePaths = extractFramePaths(event?.exception?.values);
 
-  const { error: insertError } = await db.from('reports').insert({
+  const reportRow: Record<string, unknown> = {
     id: reportId,
     project_id: projectId,
     // Without it the column default 'widget' showed a Sentry error as a
@@ -513,7 +518,16 @@ export async function ingestSentryError(
       timezone: 'UTC',
     },
     created_at: new Date().toISOString(),
-  });
+  };
+  let { error: insertError } = await db.from('reports').insert(reportRow);
+  if (signalKind && isMissingColumn(insertError)) {
+    // signal_kind before its migration (ADR 0076): file it as before (a bug)
+    // rather than answer 500 and have Sentry retry forever.
+    log.warn('reports.signal_kind missing (migration pending) — filed without it', { sentryIssueId });
+    delete reportRow.signal_kind;
+    signalKind = null;
+    ({ error: insertError } = await db.from('reports').insert(reportRow));
+  }
   if (insertError) {
     log.error('Sentry ingest insert failed', { err: insertError.message, sentryIssueId });
     throw new Error(`Sentry ingest insert failed: ${insertError.message}`);
@@ -522,7 +536,7 @@ export async function ingestSentryError(
   if (sentryIssueId) {
     // Link BEFORE classification so a racing second alert dedups against it.
     const linkSlug = (input.sentryProjectSlug ?? issue?.project?.slug ?? null)?.toLowerCase() ?? null;
-    const { error: linkError } = await db.from('report_external_issues').insert({
+    const linkRow: Record<string, unknown> = {
       report_id: reportId,
       project_id: projectId,
       system: 'sentry',
@@ -530,7 +544,15 @@ export async function ingestSentryError(
       external_url: sentryUrl,
       // Which Sentry project the issue is in: writes back to Sentry check it (ADR 0076).
       ...(linkSlug ? { sentry_project_slug: linkSlug } : {}),
-    });
+    };
+    let { error: linkError } = await db.from('report_external_issues').insert(linkRow);
+    if (linkSlug && isMissingColumn(linkError)) {
+      // sentry_project_slug before its migration: keep the dedup link (a
+      // missing one would file a duplicate report per delivery).
+      log.warn('report_external_issues.sentry_project_slug missing (migration pending) — linked without it', { sentryIssueId });
+      delete linkRow.sentry_project_slug;
+      ({ error: linkError } = await db.from('report_external_issues').insert(linkRow));
+    }
     if (linkError?.code === '23505') {
       // A concurrent delivery for the same issue linked first: the partial
       // unique index report_external_issues_sentry_issue_key allows one

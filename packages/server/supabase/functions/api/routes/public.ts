@@ -690,6 +690,16 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     }
 
     if (action === 'created' && pd?.feedback) {
+      // The filing project's own setting decides (the target, when routed).
+      // Default on; it was read and never applied before ADR 0076.
+      const consume = targetProjectId === projectId
+        ? settings?.sentry_consume_user_feedback
+        : (await db.from('project_settings').select('sentry_consume_user_feedback').eq('project_id', targetProjectId).maybeSingle())
+            .data?.sentry_consume_user_feedback;
+      if (consume === false) {
+        await auditRow.resolve('accepted', 200, Date.now() - t0, 'User feedback intake is off for this project');
+        return c.json({ ok: true, data: { action: 'ignored_feedback_off' } });
+      }
       const feedback = pd.feedback;
       const reportId = crypto.randomUUID();
 
@@ -903,6 +913,11 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       return done(c.json({ ok: true, data: { ignored: 'other_project', sentryProject: seerGuard.sentryProjectSlug } }, 202));
     }
     const seerProjectId = seerGuard.targetProjectId;
+    if (seerGuard.routed) {
+      // Routed: the owning project's own Seer switch decides, not the receiver's.
+      const { data: target } = await db.from('project_settings').select('sentry_seer_enabled').eq('project_id', seerProjectId).maybeSingle();
+      if (!target?.sentry_seer_enabled) return done(c.json({ ok: true, data: { ignored: 'seer_disabled' } }, 202));
+    }
 
     // Sentry sends two flavours of seer payload: (a) issue-event with the
     // analysis embedded under data.seer_analysis or data.autofix, (b) thin

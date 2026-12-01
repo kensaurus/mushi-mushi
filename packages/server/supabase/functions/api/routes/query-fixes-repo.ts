@@ -65,7 +65,7 @@ import {
 } from '../../_shared/github.ts';
 import { resolveBranchForConnect } from '../../_shared/github-branch.ts';
 import { canMergeReportGroups, mergeReportGroups } from '../../_shared/report-groups.ts';
-import { noPrCategoryFromError } from '../../_shared/cloud-agent-no-pr.ts';
+import { noPrCategoryFromError, noPrErrorText, parseDeclaredVerdict } from '../../_shared/cloud-agent-no-pr.ts';
 import type { NoPrCategory } from '../../_shared/agent-verdict.ts';
 import { dbError, ownedProjectIds, callerProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject } from '../shared.ts';
 import {
@@ -1907,8 +1907,19 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     for (const [key, value] of Object.entries(body)) {
       if (allowed[key]) updates[key] = value;
     }
-    // `mushi work` sends its no-PR verdict only in `error` (2026-10-29).
-    if (updates.status === 'failed') {
+    // A no-PR verdict, declared (`verdict`, MCP submit_fix_result since ADR
+    // 0076) or read from the `error` line `mushi work` sends (2026-10-29).
+    // The server writes the line itself, so every client says it the same way.
+    const declared = parseDeclaredVerdict(body);
+    if (!declared.ok) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: declared.message } }, 400);
+    }
+    if (declared.verdict) {
+      updates.status = 'failed';
+      updates.error = noPrErrorText({ category: declared.verdict, reason: declared.reason });
+      updates.failure_category = declared.verdict;
+      updates.completed_at ??= new Date().toISOString();
+    } else if (updates.status === 'failed') {
       const category = noPrCategoryFromError(updates.error);
       if (category) updates.failure_category = category;
     }
