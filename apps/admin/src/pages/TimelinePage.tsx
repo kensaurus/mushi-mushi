@@ -253,7 +253,7 @@ function MonthChanges({ data }: { data: TimelineData }) {
         )}
         {m.movers.length > 0 && (
           <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Screens that moved</h3>
+            <h3 className="text-xs font-semibold text-fg">Screens that moved after a new version</h3>
             <ul className="flex flex-col gap-1">
               {m.movers.map((mv) => (
                 <li key={mv.key} className="flex items-center justify-between gap-2 text-xs">

@@ -2,8 +2,8 @@
  * FILE: packages/server/supabase/functions/api/routes/ux-site-check.ts
  * PURPOSE: "Check my site" on Screens: capture a public web app from its
  *          address with no script, then score it like an upload. Served by
- *          `api-loop` (`api` forwards the paths), beside the scorecard routes
- *          it calls.
+ *          `api-loop` (`api` forwards the console paths), beside the
+ *          scorecard routes it calls.
  *
  *   GET  /v1/admin/projects/:pid/ux-site-check
  *        { url (the app's stored address: Settings → General, else the
@@ -11,23 +11,42 @@
  *          none is stored: what the project set up, its reports, its SDK),
  *          canSave (owner or admin), firecrawl (configured?), maxPages,
  *          perPageUsd, groupUsd, active (a check that is still running:
- *          { runId, status }) }
+ *          { runId, status, startedAt, total, captured, scored, failed,
+ *          notLoaded, step, address, known, version }) }
  *   POST /v1/admin/projects/:pid/ux-site-check { url, viewport: phone|desktop, save? }
  *        The address must be on one of the app's own hosts (_shared/site-address.ts).
  *        save: true (owners and admins) stores it as the app's address first.
- *        Lists the site's pages (Firecrawl map, same origin and path, at most 25),
- *        reserves the scoring budget, opens a scorecard run and answers
- *        { runId, pages, reservedUsd }. The console then calls advance until
- *        the run is done.
+ *        Chooses the pages: the address, then the pages visitors opened most
+ *        in the last 7 days, then the site map (same origin and path, at most
+ *        25 of the `known` pages). Reads the version the site shows
+ *        (version.txt, else the app's bug reports of the last 24 hours,
+ *        "from reports"). Reserves the scoring budget, opens a scorecard run
+ *        and answers { runId, pages, known, address, version, reservedUsd }.
+ *        The server then runs the check by itself.
  *   POST /v1/admin/projects/:pid/ux-site-check/:runId/advance
- *        One step of the job, inside the edge time limit: capture the next
- *        pages (a Firecrawl screenshot each, copied into the ux-captures
- *        bucket at once), or score the next pages, or group the causes and
- *        close the run. Scoring and grouping go through the scorecard's own
- *        routes in this function (the same rubric, cache and budget as an
- *        upload). Resumable: the job is in ux_runs.current_progress, and a
- *        lease keeps two open tabs from taking the same pages.
- *        Answers { status, total, captured, scored, failed, step }.
+ *        Makes sure the check is moving and answers where it is:
+ *        { status, total, captured, scored, failed, notLoaded, step, address,
+ *          known, version }. On the edge runtime the step runs on the
+ *        server's own loop (EdgeRuntime.waitUntil); elsewhere this call runs
+ *        one step itself. Optional since 2026-12-01: a check no longer stops
+ *        when the page is left.
+ *   POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel
+ *        Stops a running check: status 'stopped', its unused budget given
+ *        back. The screens it took stay; it never becomes "the last check".
+ *        Answers the same shape as advance.
+ *   POST /v1/internal/ux-site-check/tick        (service role only)
+ *        pg_cron every minute (migration 20261201120000): every running check
+ *        no loop holds gets a loop again; a check running past 3 hours is
+ *        stopped with its reason.
+ *
+ * A step: capture the next pages (a Firecrawl screenshot each after a wait
+ * for the page to load, retried once with a longer wait; copied into the
+ * ux-captures bucket at once), or score the next pages, or group the causes
+ * and close the run. Scoring and grouping go through the scorecard's own
+ * routes (the same rubric, cache and budget as an upload): from the console
+ * with the caller's session, from the server's loop as the member who
+ * started the check. Resumable: the job is in ux_runs.current_progress, and a
+ * lease (compare-and-set on updated_at) keeps two drivers off the same step.
  *
  * Console session only (jwtAuth): it spends the project's Firecrawl credits
  * and AI budget. Viewers cannot start one. The address must be on a host that
@@ -36,35 +55,46 @@
  * Signed-out pages only.
  */
 
-import type { Context, Hono } from 'npm:hono@4'
+import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { jwtAuth } from '../../_shared/auth.ts'
+import { jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { newLocalRunId } from '../../_shared/fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
-import { firecrawlMapOwnSite, firecrawlScreenshotOwnSite, resolveFirecrawl } from '../../_shared/firecrawl.ts'
+import { firecrawlMapOwnSite, firecrawlScreenshotOwnSite, resolveFirecrawl, type FirecrawlScrapeResult } from '../../_shared/firecrawl.ts'
+import { MONITOR_USER_AGENT, tagMonitorUrl } from '../../_shared/monitor-url.ts'
 import { scorecardShotPath, scorecardSurfaceKey, scorecardSurfaceRow } from '../../_shared/ux-scorecard-io.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from '../../_shared/ux-scorecard.ts'
 import {
   allowedSiteUrl,
+  canStartStep,
+  captureReadiness,
   newSiteCheckProgress,
   nextSiteCheckStep,
   pageKeyOfUrl,
+  rankSitePages,
   readSiteCheckProgress,
   SITE_CHECK_BATCH,
   SITE_CHECK_LEASE_MS,
   SITE_CHECK_MAX_PAGES,
+  SITE_CHECK_NOT_LOADED_NOTE,
+  SITE_CHECK_TICK_RUNS,
   SITE_CHECK_VIEWPORTS,
   SiteCheckStart,
   siteCheckFacts,
   siteCheckLeased,
+  siteCheckStale,
   siteCheckStatus,
-  sitePages,
+  siteVersionFromPage,
+  versionFromReports,
+  versionFromText,
+  type PageVisits,
   type SiteCheckProgress,
+  type SiteCheckVersion,
 } from '../../_shared/ux-site-check.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, suggestSiteUrl } from '../../_shared/site-address.ts'
@@ -74,8 +104,32 @@ const slog = log.child('ux-site-check')
 const CHECKS_PER_HOUR = 6
 /** A screenshot copied into the bucket may be at most this big (the uploads' own cap). */
 const SHOT_MAX_BYTES = 8 * 1024 * 1024
+/** Page visits read to rank the pages (newest first; one PostgREST page). */
+const VISITS_READ = 1000
+const VISITS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+/** Bug reports read for the "from reports" version. */
+const REPORTS_VERSION_WINDOW_MS = 24 * 60 * 60 * 1000
+const VERSION_TXT_TIMEOUT_MS = 3000
+/** Running checks the tick reads, oldest first. */
+const TICK_READ = 20
 
 type Db = ReturnType<typeof getServiceClient>
+type Ctx = Context<{ Variables: Variables }>
+
+/** One call to a scorecard route (score, group, close), from the console or the server's loop. */
+export type OwnCall = (path: string, body: unknown, method?: 'POST' | 'PUT') => Promise<{ ok: boolean; data?: unknown; message?: string }>
+
+/** What the routes reach out to; tests replace them. */
+export interface SiteCheckDeps {
+  /** The scorecard routes, as the member who started the check (the server's loop and the tick). */
+  ownAs: (actorUserId: string) => OwnCall
+  /** Keep a promise running after the response (EdgeRuntime.waitUntil), or null where there is none. */
+  background: () => ((p: Promise<unknown>) => void) | null
+  /** The site's own version.txt, when it has one. */
+  versionTxt: (url: string) => Promise<string | null>
+}
+
+const defaultDeps: SiteCheckDeps = { ownAs: ownAsActor, background: edgeWaitUntil, versionTxt }
 
 async function projectName(db: Db, projectId: string): Promise<string | null> {
   const { data } = await db.from('projects').select('name').eq('id', projectId).maybeSingle()
@@ -84,7 +138,22 @@ async function projectName(db: Db, projectId: string): Promise<string | null> {
 
 const canSave = (role: unknown) => role === 'owner' || role === 'admin'
 
-export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): void {
+const RUN_COLUMNS = 'id, project_id, local_run_id, status, start_url, started_at, updated_at, created_by, current_progress'
+
+interface RunRow {
+  id: string
+  project_id: string
+  local_run_id: string
+  status: string
+  start_url: string | null
+  started_at: string
+  updated_at: string
+  created_by: string | null
+  current_progress: unknown
+}
+
+export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, given: Partial<SiteCheckDeps> = {}): void {
+  const deps: SiteCheckDeps = { ...defaultDeps, ...given }
   app.get('/v1/admin/projects/:pid/ux-site-check', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
@@ -94,9 +163,10 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
     const [sources, firecrawl, active] = await Promise.all([
       loadSiteAddresses(db, projectId),
       resolveFirecrawl(db, projectId).catch(() => null),
-      db.from('ux_runs').select('local_run_id, status, current_progress').eq('project_id', projectId).eq('kind', 'scorecard').eq('status', 'running').order('started_at', { ascending: false }).limit(5),
+      db.from('ux_runs').select('local_run_id, status, started_at, current_progress').eq('project_id', projectId).eq('kind', 'scorecard').eq('status', 'running').order('started_at', { ascending: false }).limit(5),
     ])
-    const running = ((active.data ?? []) as Array<{ local_run_id: string; status: string; current_progress: unknown }>).find((r) => readSiteCheckProgress(r.current_progress))
+    const running = ((active.data ?? []) as Array<{ local_run_id: string; status: string; started_at: string; current_progress: unknown }>).find((r) => readSiteCheckProgress(r.current_progress))
+    const runningProgress = running ? readSiteCheckProgress(running.current_progress) : null
     return c.json({
       ok: true,
       data: {
@@ -107,7 +177,7 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
         maxPages: SITE_CHECK_MAX_PAGES,
         perPageUsd: UX_SCORE_CALL_RESERVE_USD,
         groupUsd: UX_GROUP_CALL_RESERVE_USD,
-        active: running ? { runId: running.local_run_id, status: running.status } : null,
+        active: running && runningProgress ? { runId: running.local_run_id, status: running.status, startedAt: running.started_at, ...siteCheckStatus(runningProgress) } : null,
       },
     })
   })
@@ -141,18 +211,20 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
     const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_site_check`, CHECKS_PER_HOUR, 3600)
     if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${CHECKS_PER_HOUR} site checks an hour. Try again later.`, 429)
 
-    let links: string[] = []
-    try {
-      // An address with a path shares its host with other apps: read more links, then keep its own (sitePages).
-      links = await firecrawlMapOwnSite(db, projectId, url, { limit: new URL(url).pathname.length > 1 ? 500 : 100 })
-    } catch (err) {
-      // The address alone is still worth a check.
-      slog.warn('site map failed; checking the address alone', { projectId, err: String(err).slice(0, 200) })
-    }
-    const pages = sitePages(url, links)
+    const now = new Date()
+    const [links, visits, version] = await Promise.all([
+      // An address with a path shares its host with other apps: read more links, then keep its own (rankSitePages).
+      firecrawlMapOwnSite(db, projectId, url, { limit: new URL(url).pathname.length > 1 ? 500 : 100 }).catch((err) => {
+        // The address alone is still worth a check.
+        slog.warn('site map failed; checking the address alone', { projectId, err: String(err).slice(0, 200) })
+        return [] as string[]
+      }),
+      pageVisits(db, projectId, now),
+      siteVersion(db, projectId, url, now, deps),
+    ])
+    const { pages, known } = rankSitePages(url, { visits, links })
     if (!pages.length) return jsonError(c, 'VALIDATION_ERROR', 'No page to check at that address.')
 
-    const now = new Date()
     const runRowId = crypto.randomUUID()
     const localRunId = newLocalRunId(now, crypto.getRandomValues(new Uint8Array(4)))
     const held = await reserveRunBudget(db, { projectId, uxRunId: runRowId, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: userId, now })
@@ -176,8 +248,10 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
       detail: `Check my site · viewport ${vp.width}x${vp.height}`,
       env_url: url,
       captured_at: at,
+      ...(version?.appVersion ? { app_version: version.appVersion } : {}),
+      ...(version?.buildNumber ? { build_number: version.buildNumber } : {}),
       counts: { pages: pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
-      current_progress: newSiteCheckProgress(pages, viewport),
+      current_progress: newSiteCheckProgress(pages, viewport, { address: url, known, version }),
       started_at: at,
       finished_at: null,
       updated_at: at,
@@ -187,61 +261,145 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>): 
       return dbError(c, error)
     }
     await logAudit(db, projectId, userId, 'ux_captures.uploaded', 'ux_run', localRunId, { source: 'site_check', pages: pages.length, viewport, reserved_usd: held.reservedUsd }, { actorType: 'user' })
-    return c.json({ ok: true, data: { runId: localRunId, pages: pages.length, reservedUsd: held.reservedUsd } }, 201)
+    // The server runs the check from here; the open page only watches.
+    startLoop(db, runRowId, deps)
+    return c.json({ ok: true, data: { runId: localRunId, pages: pages.length, known, address: url, version, reservedUsd: held.reservedUsd } }, 201)
   })
 
-  app.post('/v1/admin/projects/:pid/ux-site-check/:runId/advance', jwtAuth, async (c) => advance(app, c))
+  app.post('/v1/admin/projects/:pid/ux-site-check/:runId/advance', jwtAuth, async (c) => advance(app, c, deps))
+  app.post('/v1/admin/projects/:pid/ux-site-check/:runId/cancel', jwtAuth, async (c) => cancel(c))
+
+  // pg_cron, every minute: every running check no loop holds gets one again.
+  app.post('/v1/internal/ux-site-check/tick', async (c) => {
+    const denied = requireServiceRoleAuth(c.req.raw)
+    if (denied) return denied
+    const db = getServiceClient()
+    const now = new Date()
+    const { data, error } = await db
+      .from('ux_runs')
+      .select(RUN_COLUMNS)
+      .eq('kind', 'scorecard')
+      .eq('status', 'running')
+      .eq('current_progress->>kind', 'site_check')
+      .order('updated_at', { ascending: true })
+      .limit(TICK_READ)
+    if (error) return dbError(c, error)
+    let picked = 0
+    let stopped = 0
+    for (const run of (data ?? []) as RunRow[]) {
+      const p = readSiteCheckProgress(run.current_progress)
+      if (!p) continue
+      if (siteCheckStale(run.started_at, now)) {
+        await failRun(db, run, p, 'The check ran for more than 3 hours and was stopped. Start it again.')
+        stopped += 1
+        continue
+      }
+      if (siteCheckLeased(p, now) || picked >= SITE_CHECK_TICK_RUNS) continue
+      picked += 1
+      startLoop(db, run.id, deps)
+    }
+    return c.json({ ok: true, data: { picked, stopped } }, 202)
+  })
 }
 
-interface RunRow {
-  id: string
-  status: string
-  start_url: string | null
-  started_at: string
-  updated_at: string
-  current_progress: unknown
+// ── Driving the job ─────────────────────────────────────────────────────────
+
+/** EdgeRuntime.waitUntil when the function runs on Supabase's edge runtime, else null. */
+function edgeWaitUntil(): ((p: Promise<unknown>) => void) | null {
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
+  return rt ? (p) => rt.waitUntil(p) : null
 }
 
-async function advance(app: Hono<{ Variables: Variables }>, c: Context<{ Variables: Variables }>): Promise<Response> {
-  const userId = c.get('userId') as string
-  const projectId = c.req.param('pid')!
-  const localRunId = c.req.param('runId')!
-  const db = getServiceClient()
-  const access = await callerCanAccessProject(c, db, userId, projectId)
-  if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
-  if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot run a check.', 403)
-  const { data, error } = await db.from('ux_runs').select('id, status, start_url, started_at, updated_at, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).eq('kind', 'scorecard').maybeSingle()
-  if (error) return dbError(c, error)
-  const run = data as RunRow | null
-  const progress = run ? readSiteCheckProgress(run.current_progress) : null
-  if (!run || !progress || !run.start_url) return jsonError(c, 'NOT_FOUND', 'No site check with that id in this app.', 404)
-  const answer = (p: SiteCheckProgress, status: string) => c.json({ ok: true, data: { status, ...siteCheckStatus(p) } })
-  if (run.status !== 'running') return answer(progress, run.status)
+/** Start the server's own loop on a check, in the background. Without a background runtime nothing starts (the console's advance calls step it). */
+function startLoop(db: Db, runRowId: string, deps: SiteCheckDeps): boolean {
+  const bg = deps.background()
+  if (!bg) return false
+  bg(
+    driveSiteCheck(db, runRowId, deps).catch((err) => {
+      slog.error('site check loop failed', { run: runRowId, err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+    }),
+  )
+  return true
+}
+
+/**
+ * The server's own loop: step after step while one more step fits in the
+ * edge time limit (canStartStep), holding the lease between its own steps so
+ * no other driver starts. Out of time, it hands the job back (lease cleared)
+ * and the minute tick starts a new loop.
+ */
+export async function driveSiteCheck(db: Db, runRowId: string, deps: SiteCheckDeps, startedMs = Date.now()): Promise<void> {
+  let owned: string | null = null
+  let last: SiteCheckProgress | null = null
+  while (canStartStep(startedMs, Date.now())) {
+    const { data } = await db.from('ux_runs').select(RUN_COLUMNS).eq('id', runRowId).maybeSingle()
+    const run = data as RunRow | null
+    if (!run || run.status !== 'running') return
+    if (!run.created_by) {
+      const p = readSiteCheckProgress(run.current_progress)
+      if (p) await failRun(db, run, p, 'The person who started this check is no longer a member. Start it again.')
+      return
+    }
+    const r = await advanceOnce(db, run, deps.ownAs(run.created_by), { ownedUpdatedAt: owned, keep: true })
+    if (r.outcome !== 'stepped' || r.status !== 'running' || !r.updatedAt) return
+    owned = r.updatedAt
+    last = r.progress
+  }
+  if (owned && last) {
+    await db.from('ux_runs').update({ current_progress: { ...last, leaseUntil: null }, updated_at: new Date().toISOString() }).eq('id', runRowId).eq('updated_at', owned).eq('status', 'running')
+  }
+}
+
+type StepResult = { outcome: 'stepped' | 'held' | 'idle'; status: string; progress: SiteCheckProgress; updatedAt: string | null }
+
+/**
+ * One step of a check: take the lease (compare-and-set on updated_at, so a
+ * second driver waits instead of repeating the step), do the step, save.
+ * `ownedUpdatedAt`: the caller's own last save, so a loop goes on under the
+ * lease it holds. `keep`: renew the lease at the save (the loop goes on).
+ */
+async function advanceOnce(db: Db, run: RunRow, own: OwnCall, opts: { ownedUpdatedAt?: string | null; keep?: boolean } = {}): Promise<StepResult> {
+  const progress = readSiteCheckProgress(run.current_progress)!
   const now = new Date()
-  if (siteCheckLeased(progress, now)) return answer(progress, 'running')
+  if (run.status !== 'running') return { outcome: 'idle', status: run.status, progress, updatedAt: null }
+  if (siteCheckLeased(progress, now) && run.updated_at !== opts.ownedUpdatedAt) return { outcome: 'held', status: 'running', progress, updatedAt: null }
 
-  // Take the job: a compare-and-set on updated_at, so a second tab waits instead of repeating the step.
+  const claimAt = now.toISOString()
   const leased: SiteCheckProgress = { ...progress, leaseUntil: new Date(now.getTime() + SITE_CHECK_LEASE_MS).toISOString() }
-  const { data: took, error: leaseErr } = await db.from('ux_runs').update({ current_progress: leased, updated_at: now.toISOString() }).eq('id', run.id).eq('updated_at', run.updated_at).select('id')
-  if (leaseErr) return dbError(c, leaseErr)
-  if (!took || !(took as unknown[]).length) return answer(progress, 'running')
+  const { data: took, error: leaseErr } = await db.from('ux_runs').update({ current_progress: leased, updated_at: claimAt }).eq('id', run.id).eq('updated_at', run.updated_at).eq('status', 'running').select('id')
+  if (leaseErr) throw new Error(leaseErr.message)
+  if (!took || !(took as unknown[]).length) return { outcome: 'held', status: 'running', progress, updatedAt: null }
 
-  const save = async (p: SiteCheckProgress, extra: Record<string, unknown> = {}) => {
+  const projectId = run.project_id
+  const localRunId = run.local_run_id
+  /** Save the step: only while the run is still this driver's (a cancel moves updated_at and status). */
+  const save = async (p: SiteCheckProgress, extra: Record<string, unknown> = {}): Promise<string | null> => {
     const at = new Date().toISOString()
-    await db.from('ux_runs').update({ current_progress: { ...p, leaseUntil: null }, updated_at: at, ...extra }).eq('id', run.id)
+    const lease = opts.keep && !extra.status ? new Date(Date.now() + SITE_CHECK_LEASE_MS).toISOString() : null
+    const { data } = await db.from('ux_runs').update({ current_progress: { ...p, leaseUntil: lease }, updated_at: at, ...extra }).eq('id', run.id).eq('updated_at', claimAt).eq('status', 'running').select('id')
+    return data && (data as unknown[]).length ? at : null
   }
   const step = nextSiteCheckStep(progress)
-  const next: SiteCheckProgress = { ...progress, scored: [...progress.scored], failed: [...progress.failed] }
+  const next: SiteCheckProgress = { ...progress, scored: [...progress.scored], failed: [...progress.failed], leaseUntil: null }
   try {
     if (step.step === 'capture') {
       const vp = SITE_CHECK_VIEWPORTS[progress.viewport]
       const results = await Promise.all(step.pages.map((page) => capturePage(db, { projectId, runRowId: run.id, page, siteUrl: run.start_url!, viewport: vp, mobile: progress.viewport === 'phone' })))
-      results.forEach((why, i) => {
-        if (why) next.failed.push({ page: step.pages[i]!, why })
+      const extra: Record<string, unknown> = {}
+      results.forEach((r, i) => {
+        if (r.why) next.failed.push({ page: step.pages[i]!, why: r.why, ...(r.code ? { code: r.code } : {}) })
+        // The site said which version it is: that beats the reports' guess.
+        if (r.version && next.version?.from !== 'site') {
+          next.version = { appVersion: r.version.appVersion, buildNumber: r.version.buildNumber, from: 'site' }
+          if (r.version.appVersion) extra.app_version = r.version.appVersion
+          if (r.version.buildNumber) extra.build_number = r.version.buildNumber
+        }
       })
       next.captured += step.pages.length
-      await save(next)
-    } else if (step.step === 'score') {
+      const at = await save(next, extra)
+      return { outcome: at ? 'stepped' : 'held', status: 'running', progress: next, updatedAt: at }
+    }
+    if (step.step === 'score') {
       const failed = new Set(next.failed.map((f) => f.page))
       const waiting = next.pages.filter((u) => !failed.has(u) && !next.scored.includes(pageKeyOfUrl(u))).slice(0, SITE_CHECK_BATCH)
       const rows = await surfacesFor(db, run.id)
@@ -255,28 +413,30 @@ async function advance(app: Hono<{ Variables: Variables }>, c: Context<{ Variabl
             next.failed.push({ page: u, why: 'Not captured.' })
             return
           }
-          const r = await callOwn(app, c, `/v1/admin/projects/${projectId}/ux-scorecard/${localRunId}/score`, {
+          const r = await own(`/v1/admin/projects/${projectId}/ux-scorecard/${localRunId}/score`, {
             facts: row.facts,
             shots: row.shots,
             app: appName,
             other_pages: labels.filter((l) => l !== row.label),
-            ...(row.shotHash ? { shot_hash: row.shotHash } : {}),
           })
           if (r.ok) next.scored.push(key)
           else next.failed.push({ page: u, why: (r.message ?? 'Not reviewed.').slice(0, 300) })
         }),
       )
-      await save(next)
-    } else if (step.step === 'group') {
-      const grouped = await callOwn(app, c, `/v1/admin/projects/${projectId}/ux-scorecard/${localRunId}/group`, {})
+      const at = await save(next)
+      return { outcome: at ? 'stepped' : 'held', status: 'running', progress: next, updatedAt: at }
+    }
+    if (step.step === 'group') {
+      const grouped = await own(`/v1/admin/projects/${projectId}/ux-scorecard/${localRunId}/group`, {})
       const causes = grouped.ok ? (((grouped.data as { causes?: unknown[] } | null)?.causes ?? []) as unknown[]) : []
       const rows = await surfacesFor(db, run.id)
       const vp = SITE_CHECK_VIEWPORTS[progress.viewport]
       next.grouped = true
+      // Cancelled while grouping: the run stays stopped.
+      const { data: still } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
+      if ((still as { status?: string } | null)?.status !== 'running') return { outcome: 'idle', status: (still as { status?: string } | null)?.status ?? 'stopped', progress, updatedAt: null }
       // Close through the scorecard's own sync: it counts the run, keeps each page's shots and releases the unused budget.
-      const closed = await callOwn(
-        app,
-        c,
+      const closed = await own(
         `/v1/admin/projects/${projectId}/ux-scorecard/${localRunId}`,
         {
           status: 'done',
@@ -291,55 +451,218 @@ async function advance(app: Hono<{ Variables: Variables }>, c: Context<{ Variabl
         },
         'PUT',
       )
-      await save(next, closed.ok ? {} : { status: 'failed', error: `The check could not be closed: ${closed.message ?? 'failed'}`.slice(0, 1000), finished_at: new Date().toISOString() })
+      // The sync moved updated_at and the status: the final progress is written without the claim check.
+      const at = new Date().toISOString()
+      await db
+        .from('ux_runs')
+        .update({
+          current_progress: { ...next, leaseUntil: null },
+          updated_at: at,
+          ...(closed.ok ? {} : { status: 'failed', error: `The check could not be closed: ${closed.message ?? 'failed'}`.slice(0, 1000), finished_at: at }),
+        })
+        .eq('id', run.id)
       if (!closed.ok) await releaseRunBudget(db, run.id)
-      return answer(next, closed.ok ? 'done' : 'failed')
-    } else {
-      await save(next)
+      return { outcome: 'stepped', status: closed.ok ? 'done' : 'failed', progress: next, updatedAt: at }
     }
+    const at = await save(next)
+    return { outcome: 'idle', status: 'running', progress: next, updatedAt: at }
   } catch (err) {
     // Never silent: the run ends with its reason, and gives its budget back.
     const msg = `The check stopped: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`
     slog.error('site check step failed', { projectId, run: localRunId, err: msg })
     await save(next, { status: 'failed', error: msg, finished_at: new Date().toISOString() })
     await releaseRunBudget(db, run.id)
-    return answer(next, 'failed')
+    return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null }
   }
-  return answer(next, 'running')
 }
 
-/** Capture one page: scrape with a screenshot, copy the picture into the bucket, save the page row. Returns why it failed, or null. */
+/** End a running check with its reason, and give its budget back. */
+async function failRun(db: Db, run: RunRow, p: SiteCheckProgress, why: string): Promise<void> {
+  const at = new Date().toISOString()
+  await db.from('ux_runs').update({ status: 'failed', error: why, finished_at: at, updated_at: at, current_progress: { ...p, leaseUntil: null } }).eq('id', run.id).eq('status', 'running')
+  await releaseRunBudget(db, run.id)
+}
+
+async function loadRun(c: Ctx, db: Db, deny: string): Promise<{ ok: true; run: RunRow; progress: SiteCheckProgress } | { ok: false; res: Response }> {
+  const userId = c.get('userId') as string
+  const projectId = c.req.param('pid')!
+  const localRunId = c.req.param('runId')!
+  const access = await callerCanAccessProject(c, db, userId, projectId)
+  if (!access.allowed) return { ok: false, res: jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403) }
+  if (access.role === 'viewer') return { ok: false, res: jsonError(c, 'FORBIDDEN', deny, 403) }
+  const { data, error } = await db.from('ux_runs').select(RUN_COLUMNS).eq('project_id', projectId).eq('local_run_id', localRunId).eq('kind', 'scorecard').maybeSingle()
+  if (error) return { ok: false, res: dbError(c, error) }
+  const run = data as RunRow | null
+  const progress = run ? readSiteCheckProgress(run.current_progress) : null
+  if (!run || !progress || !run.start_url) return { ok: false, res: jsonError(c, 'NOT_FOUND', 'No site check with that id in this app.', 404) }
+  return { ok: true, run: { ...run, project_id: run.project_id ?? projectId, local_run_id: run.local_run_id ?? localRunId }, progress }
+}
+
+async function advance(app: Hono<{ Variables: Variables }>, c: Ctx, deps: SiteCheckDeps): Promise<Response> {
+  const db = getServiceClient()
+  const loaded = await loadRun(c, db, 'Viewers cannot run a check.')
+  if (!loaded.ok) return loaded.res
+  const { run, progress } = loaded
+  const answer = (p: SiteCheckProgress, status: string) => c.json({ ok: true, data: { status, ...siteCheckStatus(p) } })
+  if (run.status !== 'running') return answer(progress, run.status)
+  if (siteCheckLeased(progress, new Date())) return answer(progress, 'running')
+  // On the edge runtime the server's loop does the work; this call only makes sure one is running.
+  if (deps.background() && run.created_by) {
+    startLoop(db, run.id, deps)
+    return answer(progress, 'running')
+  }
+  // No background runtime (tests, a self-hosted server): this call runs one step, as the caller.
+  const r = await advanceOnce(db, run, ownAsCaller(app, c))
+  return answer(r.progress, r.status)
+}
+
+async function cancel(c: Ctx): Promise<Response> {
+  const db = getServiceClient()
+  const loaded = await loadRun(c, db, 'Viewers cannot stop a check.')
+  if (!loaded.ok) return loaded.res
+  const { run, progress } = loaded
+  const answer = (status: string) => c.json({ ok: true, data: { status, ...siteCheckStatus(progress) } })
+  if (run.status !== 'running') return answer(run.status)
+  const at = new Date().toISOString()
+  // Moving updated_at and the status makes a step in flight drop its save.
+  const { data, error } = await db
+    .from('ux_runs')
+    .update({ status: 'stopped', error: null, finished_at: at, updated_at: at, current_progress: { ...progress, leaseUntil: null } })
+    .eq('id', run.id)
+    .eq('status', 'running')
+    .select('id')
+  if (error) return dbError(c, error)
+  if (!data || !(data as unknown[]).length) {
+    const { data: now } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
+    return answer((now as { status?: string } | null)?.status ?? run.status)
+  }
+  await releaseRunBudget(db, run.id)
+  return answer('stopped')
+}
+
+// ── Choosing the pages and the version ──────────────────────────────────────
+
+/** The app's own page visits in the last 7 days, per route (the newest VISITS_READ). Best effort: none on an error. */
+async function pageVisits(db: Db, projectId: string, now: Date): Promise<PageVisits[]> {
+  const { data, error } = await db
+    .from('session_page_views')
+    .select('route')
+    .eq('project_id', projectId)
+    .gte('ts', new Date(now.getTime() - VISITS_WINDOW_MS).toISOString())
+    .order('ts', { ascending: false })
+    .limit(VISITS_READ)
+  if (error) {
+    slog.warn('page visits unreadable; pages ranked by the site map only', { projectId, err: error.message })
+    return []
+  }
+  const n = new Map<string, number>()
+  for (const r of (data ?? []) as Array<{ route: string | null }>) if (r.route) n.set(r.route, (n.get(r.route) ?? 0) + 1)
+  return [...n].map(([route, visits]) => ({ route, visits }))
+}
+
+/**
+ * The version the site shows: its version.txt (next to the address, marked as
+ * Mushi's traffic), else the highest version in the app's bug reports of the
+ * last 24 hours ("from reports"). A page's own <meta name="version"> or build
+ * id, read when it is captured, replaces either. Null when nothing says.
+ */
+async function siteVersion(db: Db, projectId: string, url: string, now: Date, deps: Pick<SiteCheckDeps, 'versionTxt'>): Promise<SiteCheckVersion | null> {
+  const fromFile = await deps.versionTxt(url).catch(() => null)
+  if (fromFile) return { appVersion: fromFile, buildNumber: null, from: 'site' }
+  const { data, error } = await db
+    .from('reports')
+    .select('app_version, sentry_release')
+    .eq('project_id', projectId)
+    .gte('created_at', new Date(now.getTime() - REPORTS_VERSION_WINDOW_MS).toISOString())
+    .or('app_version.not.is.null,sentry_release.not.is.null')
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) return null
+  const v = versionFromReports((data ?? []) as Array<{ app_version: string | null; sentry_release: string | null }>)
+  return v ? { appVersion: v, buildNumber: null, from: 'reports' } : null
+}
+
+async function versionTxt(url: string): Promise<string | null> {
+  try {
+    const target = `${url.replace(/[?#].*$/, '').replace(/\/+$/, '')}/version.txt`
+    if (!assertSafeOutboundUrl(target, {}).ok) return null
+    const res = await fetch(tagMonitorUrl(target, 'qa'), { headers: { 'User-Agent': MONITOR_USER_AGENT }, redirect: 'manual', signal: AbortSignal.timeout(VERSION_TXT_TIMEOUT_MS) })
+    // A single-page app answers every path with its HTML: only a plain-text answer counts.
+    if (!res.ok || !/^text\/plain/i.test(res.headers.get('content-type') ?? '')) {
+      await res.body?.cancel()
+      return null
+    }
+    return versionFromText((await res.text()).slice(0, 200))
+  } catch {
+    return null
+  }
+}
+
+// ── Capturing a page ────────────────────────────────────────────────────────
+
+interface CaptureResult {
+  /** Why the page could not be used, or null. */
+  why: string | null
+  code?: 'not_loaded'
+  /** The version the page states about itself, when it does. */
+  version?: { appVersion: string | null; buildNumber: string | null } | null
+}
+
+/**
+ * Capture one page: a screenshot after a wait for the page to load; a page
+ * that still looks unloaded gets one more try with a longer wait, and if it
+ * still has not loaded it is saved with its picture as "did not finish
+ * loading" and never scored. The picture is copied into the bucket and the
+ * page row saved.
+ */
 async function capturePage(
   db: Db,
   input: { projectId: string; runRowId: string; page: string; siteUrl: string; viewport: { width: number; height: number }; mobile: boolean },
-): Promise<string | null> {
+): Promise<CaptureResult> {
   try {
-    const scrape = await firecrawlScreenshotOwnSite(db, input.projectId, input.page, input.siteUrl, { ...input.viewport, mobile: input.mobile })
-    const facts = siteCheckFacts({ url: input.page, title: scrape.title, markdown: scrape.markdown }, input.viewport)
+    const shoot = (wait: 'normal' | 'long') => firecrawlScreenshotOwnSite(db, input.projectId, input.page, input.siteUrl, { ...input.viewport, mobile: input.mobile, wait })
+    const read = (s: FirecrawlScrapeResult) => {
+      const facts = siteCheckFacts({ url: input.page, title: s.title, markdown: s.markdown, html: s.html }, input.viewport)
+      return { scrape: s, facts, ready: captureReadiness({ text: facts.text, html: s.html }) }
+    }
+    let got = read(await shoot('normal'))
+    if (!got.ready.ready) {
+      try {
+        got = read(await shoot('long'))
+      } catch (err) {
+        slog.warn('second capture failed; keeping the first', { page: input.page.slice(0, 200), err: String(err).slice(0, 200) })
+      }
+    }
+    const { scrape, facts, ready } = got
+    const version = siteVersionFromPage({ metadata: scrape.metadata, html: scrape.html })
     let shots: string[] = []
     if (scrape.screenshot) {
       const res = await fetch(scrape.screenshot, { signal: AbortSignal.timeout(20_000) })
       const type = res.headers.get('content-type') ?? ''
-      if (!res.ok || !/^image\/(png|jpeg)/i.test(type)) return `The screenshot could not be read (${res.status}).`
+      if (!res.ok || !/^image\/(png|jpeg)/i.test(type)) return { why: `The screenshot could not be read (${res.status}).`, version }
       const bytes = new Uint8Array(await res.arrayBuffer())
-      if (bytes.byteLength > SHOT_MAX_BYTES) return 'The screenshot is over 8 MB.'
+      if (bytes.byteLength > SHOT_MAX_BYTES) return { why: 'The screenshot is over 8 MB.', version }
       const name = `${scorecardSurfaceKey(facts.key)}/settled.${/jpeg/i.test(type) ? 'jpg' : 'png'}`
       const path = scorecardShotPath(input.projectId, input.runRowId, name)
-      if (!path) return 'The page makes no valid screenshot name.'
+      if (!path) return { why: 'The page makes no valid screenshot name.', version }
       const { error } = await db.storage.from(UX_CAPTURES_BUCKET).upload(path, bytes, { contentType: type.split(';')[0], upsert: true })
-      if (error) return 'The screenshot could not be stored.'
+      if (error) return { why: 'The screenshot could not be stored.', version }
       shots = [name]
     }
-    const row = { ...scorecardSurfaceRow({ facts, shots }, { projectId: input.projectId, runRowId: input.runRowId, now: new Date() }), ...(shots.length ? {} : { status: 'blocked', note: 'No screenshot.' }) }
+    const notLoaded = shots.length > 0 && !ready.ready ? `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons.join(' ')}`.slice(0, 1000) : null
+    const base = scorecardSurfaceRow({ facts, shots }, { projectId: input.projectId, runRowId: input.runRowId, now: new Date() })
+    const row = { ...base, ...(shots.length ? {} : { status: 'blocked', note: 'No screenshot.' }), ...(notLoaded ? { status: 'blocked', note: notLoaded } : {}) }
     const { error } = await db.from('ux_surfaces').upsert(row, { onConflict: 'run_id,surface_key' })
-    if (error) return 'The page could not be saved.'
-    return shots.length ? null : 'No screenshot came back for this page.'
+    if (error) return { why: 'The page could not be saved.', version }
+    if (!shots.length) return { why: 'No screenshot came back for this page.', version }
+    if (notLoaded) return { why: `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons[0] ?? ''}`.trim(), code: 'not_loaded', version }
+    return { why: null, version }
   } catch (err) {
     const m = String(err instanceof Error ? err.message : err)
-    if (m === 'FIRECRAWL_DOMAIN_NOT_ALLOWED') return 'That page is not on your app.'
-    if (m === 'FIRECRAWL_RATE_LIMITED') return 'Firecrawl is busy. Try again in a minute.'
-    if (m === 'FIRECRAWL_AUTH_FAILED') return 'The Firecrawl key was refused.'
-    return `Not captured: ${m.slice(0, 200)}`
+    if (m === 'FIRECRAWL_DOMAIN_NOT_ALLOWED') return { why: 'That page is not on your app.' }
+    if (m === 'FIRECRAWL_RATE_LIMITED') return { why: 'Firecrawl is busy. Try again in a minute.' }
+    if (m === 'FIRECRAWL_AUTH_FAILED') return { why: 'The Firecrawl key was refused.' }
+    return { why: `Not captured: ${m.slice(0, 200)}` }
   }
 }
 
@@ -350,29 +673,31 @@ interface SurfaceRow {
   scorecard: unknown
   note: string | null
   shots: string[]
-  shotHash: string | null
 }
 
 async function surfacesFor(db: Db, runRowId: string): Promise<SurfaceRow[]> {
   const { data } = await db.from('ux_surfaces').select('path, label, facts, scorecard, note, thumbs').eq('run_id', runRowId).limit(200)
   return ((data ?? []) as Array<{ path: string; label: string; facts: unknown; scorecard: unknown; note: string | null; thumbs: { scorecard?: unknown } | null }>).map((r) => {
     const shots = Array.isArray(r.thumbs?.scorecard) ? (r.thumbs!.scorecard as unknown[]).filter((n): n is string => typeof n === 'string') : []
-    return { path: r.path, label: r.label, facts: r.facts, scorecard: r.scorecard, note: r.note, shots, shotHash: null }
+    return { path: r.path, label: r.label, facts: r.facts, scorecard: r.scorecard, note: r.note, shots }
   })
 }
 
+// ── Calling the scorecard's own routes ──────────────────────────────────────
+
+function own(res: Response): Promise<{ ok: boolean; data?: unknown; message?: string }> {
+  return res
+    .json()
+    .catch(() => null)
+    .then((json: { ok?: boolean; data?: unknown; error?: { message?: string } } | null) => ({ ok: res.ok && json?.ok !== false, data: json?.data, message: json?.error?.message }))
+}
+
 /**
- * Call one of the scorecard's own routes in this function, with the caller's
- * session, so the site check scores through exactly the path an upload takes
- * (auth, rubric, score cache, run budget). No network hop.
+ * The scorecard routes in this function, with the caller's session (a console
+ * advance with no background runtime), so a step scores through exactly the
+ * path an upload takes (auth, rubric, score cache, run budget). No network hop.
  */
-async function callOwn(
-  app: Hono<{ Variables: Variables }>,
-  c: Context<{ Variables: Variables }>,
-  path: string,
-  body: unknown,
-  method: 'POST' | 'PUT' = 'POST',
-): Promise<{ ok: boolean; data?: unknown; message?: string }> {
+function ownAsCaller(app: Hono<{ Variables: Variables }>, c: Ctx): OwnCall {
   const at = c.req.path.indexOf('/v1/')
   const prefix = at > 0 ? c.req.path.slice(0, at) : ''
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -380,7 +705,36 @@ async function callOwn(
     const v = c.req.header(h)
     if (v) headers[h] = v
   }
-  const res = await app.request(`${prefix}${path}`, { method, headers, body: JSON.stringify(body) })
-  const json = (await res.json().catch(() => null)) as { ok?: boolean; data?: unknown; error?: { message?: string } } | null
-  return { ok: res.ok && json?.ok !== false, data: json?.data, message: json?.error?.message }
+  return async (path, body, method = 'POST') => own(await app.request(`${prefix}${path}`, { method, headers, body: JSON.stringify(body) }))
+}
+
+const ACTOR_HEADER = 'x-mushi-site-check-actor'
+let actorApp: Promise<Hono<{ Variables: Variables }>> | null = null
+
+/**
+ * The scorecard routes on a private app that is never served (no Deno.serve,
+ * no basePath): its only way in is this function. The server's loop has no
+ * browser session, so it scores as the member who started the check: the
+ * routes' own access check still runs for that member (a member who left, or
+ * became a viewer, stops the check), and every budget and cache rule is the
+ * same as an upload's.
+ */
+function ownAsActor(actorUserId: string): OwnCall {
+  actorApp ??= (async () => {
+    const [{ Hono }, { registerUxScorecardRoutes }] = await Promise.all([import('npm:hono@4'), import('./ux-scorecard.ts')])
+    const a = new Hono<{ Variables: Variables }>()
+    const asActor: MiddlewareHandler = async (c, next) => {
+      const actor = c.req.header(ACTOR_HEADER)
+      if (!actor) return c.json({ ok: false, error: { code: 'UNAUTHORIZED', message: 'No member to act as.' } }, 401)
+      c.set('userId', actor)
+      c.set('authMethod', 'jwt')
+      await next()
+    }
+    registerUxScorecardRoutes(a, { auth: asActor })
+    return a
+  })()
+  return async (path, body, method = 'POST') => {
+    const a = await actorApp!
+    return own(await a.request(path, { method, headers: { 'Content-Type': 'application/json', [ACTOR_HEADER]: actorUserId }, body: JSON.stringify(body) }))
+  }
 }

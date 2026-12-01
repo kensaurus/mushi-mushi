@@ -180,24 +180,33 @@ describe('buildTimeline', () => {
     expect(tl.points.map((p) => p.label)).toEqual(['9.0.0', 'spring launch', '2026.05'])
   })
 
-  it('lists the month’s biggest score moves first', () => {
+  it('lists the month’s biggest score moves first, only moves of 2 or more across a version change', () => {
     const tl = buildTimeline({
       releases: [],
       runs: [],
       reports: [],
       baselines: [],
       pageScores: [
-        { run_id: 'a', started_at: '2026-11-02T00:00:00Z', surface_key: 'home', label: 'Home', score: 4 },
-        { run_id: 'b', started_at: '2026-11-20T00:00:00Z', surface_key: 'home', label: 'Home', score: 8 },
-        { run_id: 'a', started_at: '2026-11-02T00:00:00Z', surface_key: 'team', label: 'Team', score: 6 },
-        { run_id: 'b', started_at: '2026-11-20T00:00:00Z', surface_key: 'team', label: 'Team', score: 5 },
-        { run_id: 'z', started_at: '2026-09-01T00:00:00Z', surface_key: 'old', label: 'Old', score: 1 },
+        { run_id: 'a', started_at: '2026-11-02T00:00:00Z', surface_key: 'home', label: 'Home', score: 4, build: '1.3.0' },
+        { run_id: 'b', started_at: '2026-11-20T00:00:00Z', surface_key: 'home', label: 'Home', score: 8, build: '1.4.0' },
+        { run_id: 'a', started_at: '2026-11-02T00:00:00Z', surface_key: 'pay', label: 'Pay', score: 7, build: '1.3.0' },
+        { run_id: 'b', started_at: '2026-11-20T00:00:00Z', surface_key: 'pay', label: 'Pay', score: 5, build: '1.4.0' },
+        // Moved by 1: within the review's margin.
+        { run_id: 'a', started_at: '2026-11-02T00:00:00Z', surface_key: 'team', label: 'Team', score: 6, build: '1.3.0' },
+        { run_id: 'b', started_at: '2026-11-20T00:00:00Z', surface_key: 'team', label: 'Team', score: 5, build: '1.4.0' },
+        // Moved by 4 on the same build: the review, not a change for users.
+        { run_id: 'c', started_at: '2026-11-21T00:00:00Z', surface_key: 'faq', label: 'FAQ', score: 3, build: '1.4.0' },
+        { run_id: 'd', started_at: '2026-11-21T06:00:00Z', surface_key: 'faq', label: 'FAQ', score: 7, build: '1.4.0' },
+        // No version recorded on either check: cannot say the app changed.
+        { run_id: 'e', started_at: '2026-11-03T00:00:00Z', surface_key: 'help', label: 'Help', score: 2 },
+        { run_id: 'f', started_at: '2026-11-22T00:00:00Z', surface_key: 'help', label: 'Help', score: 9 },
+        { run_id: 'z', started_at: '2026-09-01T00:00:00Z', surface_key: 'old', label: 'Old', score: 1, build: '1.0.0' },
       ],
       now,
     })
     expect(tl.month.movers).toEqual([
-      { key: 'home', label: 'Home', from: 4, to: 8 },
-      { key: 'team', label: 'Team', from: 6, to: 5 },
+      { key: 'home', label: 'Home', from: 4, to: 8, from_version: '1.3.0', to_version: '1.4.0' },
+      { key: 'pay', label: 'Pay', from: 7, to: 5, from_version: '1.3.0', to_version: '1.4.0' },
     ])
   })
 })
