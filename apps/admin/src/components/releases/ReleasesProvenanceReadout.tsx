@@ -59,7 +59,7 @@ export function ReleasesProvenanceReadout({ stats, fetchedAt, validating }: Prop
             <EndpointCodeRow label="Admin API base" url={RESOLVED_EXTERNAL_API_URL} />
           </div>
         </ReadoutSection>
-        <ReadoutSection title="Pipeline signals" icon={<IconHealth size={14} aria-hidden />}>
+        <ReadoutSection title="Fix signals" icon={<IconHealth size={14} aria-hidden />}>
           <DetailRows items={rows} dense />
         </ReadoutSection>
       </div>

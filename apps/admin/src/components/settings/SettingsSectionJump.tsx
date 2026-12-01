@@ -14,7 +14,8 @@ const GENERAL_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
   // Sentry, the Supabase link, bug sorting, daily limits and the widget line (ADR 0069).
   { id: 'settings-advanced', label: 'Advanced' },
   { id: 'spend-limits', label: 'Spend limits' },
-  { id: SETTINGS_SECTION_IDS.opsSlackBot, label: 'Team Slack bot' },
+  // Onboarding emails, the team Slack bot and the help index: account-wide (2026-12-01).
+  { id: SETTINGS_SECTION_IDS.accountWide, label: 'For every app' },
 ]
 
 export function SettingsSectionJump({ sections = GENERAL_SECTIONS }: { sections?: ReadonlyArray<{ id: string; label: string }> }) {

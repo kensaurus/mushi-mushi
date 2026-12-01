@@ -28,13 +28,19 @@ export interface ReporterFunnel {
   told: number
   opened: number
   replied: number
+  /** Told reports left out because no person wrote them (errors the SDK caught, checks, test reports). */
+  leftOut?: number
 }
 
 export interface NotificationStats {
   hasAnyProject: boolean
   projectId: string | null
   projectName: string | null
+  /** Every update sent (exact count). */
   total: number
+  /** True when the funnel and by-type split count only the latest `sampleSize` updates. */
+  sampled?: boolean
+  sampleSize?: number
   unread: number
   last24h: number
   lastNotificationAt: string | null

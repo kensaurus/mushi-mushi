@@ -27,9 +27,9 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { pinBaselines } from '../../_shared/ux-baseline-pin.ts'
+import { typicalScore } from '../../_shared/typical-score.ts'
 import {
   buildTimeline,
-  meanScore,
   timelineSurfaceKey,
   UX_BASELINE_DEFAULT_KEEP,
   validVersion,
@@ -133,7 +133,8 @@ async function readTimeline(db: Db, projectId: string) {
   }
   return {
     releases,
-    runs: runs.map((r) => ({ ...r, mean_score: meanScore(scoresByRun.get(r.id) ?? []), improved: improvedByRun.get(r.id)?.size ?? 0 })),
+    // The typical score (median, out of 10, typical-score.ts), as Screens shows it; the field keeps its old name (U4, live walk 2026-12-01).
+    runs: runs.map((r) => ({ ...r, mean_score: typicalScore(scoresByRun.get(r.id) ?? []), improved: improvedByRun.get(r.id)?.size ?? 0 })),
     reports: ((fixed.data ?? []) as Array<{ id: string; summary: string | null; fixed_at: string }>).map((r): TimelineReportRow => ({ id: r.id, title: (r.summary ?? 'Report').slice(0, 200), fixed_at: r.fixed_at })),
     baselines: (base.data ?? []) as TimelineBaselineRow[],
     pageScores,

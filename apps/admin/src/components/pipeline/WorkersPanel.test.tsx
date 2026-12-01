@@ -220,7 +220,7 @@ ${ids[1]} ${ids[0]}`)
     state.data = { ...fixture(), hosts: [], lanes: [] }
     await render(createElement(WorkersPanel, { projectId: null, now: NOW }))
     expect(state.paths[0]).toBe('/v1/admin/work/lanes')
-    expect(q('workers-first-step')!.textContent).toContain('No local worker yet')
+    expect(q('workers-first-step')!.textContent).toContain('No worker on your computer yet')
     expect(q('workers-empty')!.textContent).toContain('mushi worker install --lane my-app')
     expect(q('workers-empty')!.textContent).toContain('--lanes-conf')
   })
@@ -362,7 +362,7 @@ describe('worker problems are loud and fixable (ADR 0048 amendment 2026-10-28)',
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     const list = q('worker-flags')!
     // The status, above the cards, counts the problems once (round-2 review, 2026-11-18).
-    expect(q('workers-status')!.textContent).toContain('2 things stop your local workers from fixing bugs (1 needs you now).')
+    expect(q('workers-status')!.textContent).toContain('2 things stop the workers on your computer from fixing bugs (1 to fix now).')
     expect(q('workers-status')!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(list.textContent).toContain('An agent space is one coding agent running at a time')
     const stuck = q('worker-flag-run_stuck')!
@@ -459,7 +459,7 @@ describe('every worker flag kind renders loud, with its label, title and fix (AD
       else expect(el.textContent).toContain(a.label)
     }
     // The status line counts the problem; it never says all is well.
-    expect(q('workers-status')!.textContent).toContain('1 thing stops your local workers from fixing bugs')
+    expect(q('workers-status')!.textContent).toContain('1 thing stops the workers on your computer from fixing bugs')
     // Idle credits are a warning, not a failure, whatever the server's severity.
     if (c.kind === 'credits_idle') expect(el.getAttribute('data-tone')).toBe('warn')
   })

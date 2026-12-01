@@ -31,7 +31,7 @@ function sentence(text: string): string {
  * Markdown to plain text: no code fences, `**`, backticks, headings, quote
  * marks, link syntax or list markers. The Fixes queue showed "1. **script"
  * and "- `npm run …` passes. - `npx eslint`" raw (live walk 2026-12-01).
- * @internal Exported for unit tests only.
+ * plainTitle.ts reads it for one-line PR titles.
  */
 export function plainText(md: string): string {
   return md

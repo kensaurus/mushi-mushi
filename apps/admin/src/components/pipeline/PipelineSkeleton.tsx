@@ -11,7 +11,7 @@
 import { Card, Skeleton } from '../ui'
 
 /** The stages in order, as the server names them (lib/pipeline.ts PipelineStageId). */
-const STAGE_NAMES = ['Reported', 'Triaged', 'Fix PR', 'Reviewed', 'CI', 'Release train', 'Merged', 'Deployed'] as const
+const STAGE_NAMES = ['Reported', 'Diagnosed', 'Fix being written', 'In review', 'Tests', 'Waiting to merge', 'Merged', 'Deployed'] as const
 
 export function PipelineSkeleton({ label = 'Reading the pipeline…' }: { label?: string }) {
   return (

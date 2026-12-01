@@ -21,6 +21,11 @@ other channels set up in [Integrations](/admin/integrations).
 
 The tabs are **Summary**, **Sent**, **How they hear back** and **Setup**.
 
+**Sent** and **Not opened** count every update. **Did reporters hear back?** counts
+bug reports a person sent you: an error the SDK caught on its own also gets updates,
+but nobody wrote it, so it is counted apart ("N other reports also got updates…").
+With more than 500 updates the funnel says it reads your latest 500.
+
 ---
 
 ## Message types

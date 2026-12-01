@@ -181,7 +181,7 @@ export function SkillRunsCard({ projects }: Props) {
               <span className="font-medium">{names.get(r.project_id) ?? 'App'}</span> · {skills.find((s) => s.slug === r.skill_slug)?.label ?? r.skill_slug} · {r.scope}
               <span className="block text-fg-muted">
                 {skillRunLine(r)}
-                {r.lane_id ? ` · on lane ${laneNames.get(r.lane_id) ?? 'a local worker'}` : ''}
+                {r.lane_id ? ` · on lane ${laneNames.get(r.lane_id) ?? 'a worker on your computer'}` : ''}
                 {r.current_report_id && (
                   <>
                     {' '}

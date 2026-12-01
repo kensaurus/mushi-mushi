@@ -41,6 +41,9 @@ import { findOpenAutoDraft } from '../../_shared/auto-release.ts'
 import { loadReleaseCreditSummaries } from '../../_shared/release-credit-summary.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
+import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts'
+import { loadSeenVersion } from '../../_shared/seen-version.ts'
+import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 
 async function assertReleaseRowAccess(
   c: Parameters<typeof assertTargetProjectAccess>[0],
@@ -132,7 +135,16 @@ async function loadReleaseStatsCounts(db: ReleaseStatsDb, pid: string): Promise<
     releaseCount(),
     releaseCount('draft'),
     releaseCount('published'),
-    headCount(db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', pid).eq('status', 'fixed')),
+    // "Marked fixed, all time": the Bugs page's Fixed chip, row for row (open-bugs.ts).
+    headCount(
+      db
+        .from('reports')
+        .select('id', { count: 'exact', head: true })
+        .eq('project_id', pid)
+        .eq('lane', 'bug')
+        .in('status', [...FIXED_REPORT_STATUSES])
+        .or(SAMPLE_REPORT_OR_FILTER),
+    ),
     headCount(
       db
         .from('support_tickets')
@@ -279,6 +291,8 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
     const pid = activeProject.id
 
     let stats: ReleaseStatsCounts
+    // THE app version (seen-version.ts, Home's): release notes are typed by hand and can be old.
+    const seenVersionP = loadSeenVersion(db, pid).catch(() => null)
     try {
       stats = await loadReleaseStatsCounts(db, pid)
     } catch (err) {
@@ -321,7 +335,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
       topPriorityTo = '/reports?status=fixed'
     } else if (fixedReportsCount > 0 && draftCount === 0) {
       topPriority = 'ready_to_draft'
-      topPriorityLabel = `${fixedReportsCount} fixed report${fixedReportsCount === 1 ? '' : 's'} since last publish — generate a new AI changelog draft.`
+      topPriorityLabel = 'Some fixed bugs are not in release notes yet: write a new draft.'
       topPriorityTo = '/releases?tab=draft'
     } else {
       topPriority = 'healthy'
@@ -346,6 +360,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
         creditsPending,
         fulfilledTicketsShipped,
         fixedReportsCount,
+        appVersionSeen: await seenVersionP,
         openFeedbackTickets,
         lastPublishedAt,
         lastDraftAt,

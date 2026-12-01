@@ -59,7 +59,7 @@ function splitGreenTrains(trains: readonly TrainSummary[], results: ReadonlyMap<
 export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId, results, onRetry }: Props) {
   const [picked, setPicked] = useState<string | null>(null)
   if (trains.length === 0) {
-    return <p className="text-xs text-fg-muted" data-testid="pipeline-trains-empty">No release train in the last 7 days.</p>
+    return <p className="text-xs text-fg-muted" data-testid="pipeline-trains-empty">No merge batch in the last 7 days.</p>
   }
   const { rows, green } = splitGreenTrains(trains, results)
   const row = (repo: TrainSummary) => {
@@ -105,7 +105,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               </Btn>
               )}
             </div>
-            <div className="flex flex-wrap gap-0.5" role="list" aria-label={`Release trains for ${repo.repo}, oldest first`}>
+            <div className="flex flex-wrap gap-0.5" role="list" aria-label={`Merge batches for ${repo.repo}, oldest first`}>
               {ordered.map((t) => (
                 <button
                   key={t.id}
@@ -113,7 +113,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
                   role="listitem"
                   onClick={() => setPicked((cur) => (cur === t.id ? null : t.id))}
                   title={`${t.state} · ${t.members} fix${t.members === 1 ? '' : 'es'} · ${ageLabel(t.createdAt, now)} ago`}
-                  aria-label={`Train ${t.prNumber ? `#${t.prNumber}` : ''} ${t.state}, ${ageLabel(t.createdAt, now)} ago`}
+                  aria-label={`Batch ${t.prNumber ? `#${t.prNumber}` : ''} ${t.state}, ${ageLabel(t.createdAt, now)} ago`}
                   data-status={trainStatus(t.state)}
                   className={`inline-flex h-4 w-4 items-center justify-center rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${picked === t.id ? 'bg-surface-overlay ring-2 ring-brand' : 'hover:bg-surface-overlay'}`}
                 >
@@ -164,7 +164,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
                 <StatusMark status="passed" size={10} />
                 {green.length} repos green
               </span>
-              <span className="min-w-0 wrap-anywhere" title="Trains merged in the last 7 days; none failed">
+              <span className="min-w-0 wrap-anywhere" title="Batches merged in the last 7 days; none failed">
                 {green.map((t) => `${t.repo.split('/').pop() ?? t.repo} ${t.merged}`).join(' · ')}
               </span>
             </summary>

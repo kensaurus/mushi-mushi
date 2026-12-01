@@ -120,7 +120,7 @@ describe('ReleaseBatchTab', () => {
     const gap = q('batch-deploy-gap')!
     expect(gap.querySelector('a')!.getAttribute('href')).toBe('/onboarding#setup-gaps')
     const card = q('batch-repo-kensaurus/glot.it')!
-    expect(card.textContent!.indexOf('No deploy of this app seen in 14 days')).toBeLessThan(card.textContent!.indexOf('Next train'))
+    expect(card.textContent!.indexOf('No deploy of this app seen in 14 days')).toBeLessThan(card.textContent!.indexOf('Next batch'))
     // Round 3: the strip leads with the count; the why is said once, in the amber row.
     expect(q('batch-status')!.textContent).toMatch(/^1 repo has no deploy in 14 days\./)
     expect(q('batch-status')!.textContent).not.toContain('so reporters are not told')
@@ -140,8 +140,8 @@ describe('ReleaseBatchTab', () => {
     }
     await render()
     const card = q('batch-repo-kensaurus/glot.it')!
-    expect(q('batch-idle')!.textContent).toBe('Nothing is queued to merge in this repo, and no train merged in the last 7 days.')
-    expect(card.textContent).not.toContain('Next train')
+    expect(q('batch-idle')!.textContent).toBe('Nothing is queued to merge in this repo, and no batch merged in the last 7 days.')
+    expect(card.textContent).not.toContain('Next batch')
     expect(card.textContent).not.toContain('No fix is queued')
     expect(card.querySelector('[data-testid="batch-deploy"]')).toBeNull()
   })
@@ -169,7 +169,7 @@ describe('ReleaseBatchTab', () => {
     state.data = null
     state.loading = true
     await render()
-    expect(host.textContent).toContain('Reading the release trains…')
+    expect(host.textContent).toContain('Reading the merge batches…')
     state.loading = false
     state.error = 'Network error'
     await render()

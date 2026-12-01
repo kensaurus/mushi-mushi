@@ -177,9 +177,10 @@ describe('release', () => {
 
   it('names the stations for what they count (journey walk 2026-11-28)', () => {
     // "Fix PRs" counted reports with no PR (running agents, failed attempts),
-    // and "In train" was internal jargon.
+    // and "In train" was internal jargon. "47 Fixes, all stuck" sat beside
+    // "3 fix PRs open" (live walk 2026-12-01): the station says what it counts.
     const labels = buildStations([stage('pr', 1, 0)]).map((s) => s.label)
-    expect(labels).toEqual(['Fixes', 'CI', 'Waiting to merge', 'Merged', 'Deployed'])
+    expect(labels).toEqual(['Being written or reviewed', 'CI', 'Waiting to merge', 'Merged', 'Deployed'])
   })
 
   it('prefers the train on the tracks, else the latest', () => {
@@ -252,8 +253,8 @@ describe('buildNeedsYou', () => {
     ]
     const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: null, sdk: null, workers })
     expect(items.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'worker_lanes_waiting:h1'])
-    expect(items[0]).toMatchObject({ text: 'Local worker: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } })
-    expect(items[1]!.text).toBe('Local worker: 6 lanes on alienware have waited 3 h for an agent space. (1 more worker problem on Workers)')
+    expect(items[0]).toMatchObject({ text: 'Worker on your computer: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } })
+    expect(items[1]!.text).toBe('Worker on your computer: 6 lanes on alienware have waited 3 h for an agent space. (1 more worker problem on Workers)')
     // A stuck worker outranks a held PR: the PRs wait on it.
     const ranked = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: [stage('review', 4, 4, [group('hold', '4 PRs: The AI review says hold; a person decides', 4)])], sdk: null, workers: workers.slice(0, 1) })
     expect(ranked.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'pipeline_hold'])
@@ -273,6 +274,8 @@ describe('buildNeedsYou', () => {
     expect(items[1]).toMatchObject({
       text: '4 bugs need you: a fix to review, a fix that failed, or a decision.',
       action: { label: 'Open Fixes', to: '/fixes?project=p1' },
+      // The number itself, for Home's "+3 since you last looked" (live walk 2026-12-01).
+      count: 4,
     })
     expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: pipeline.map((s) => ({ ...s, groups: s.groups.slice(0, 1) })), sdk: null, fixQueue: { needs_you: 0 } })).toEqual([])
   })

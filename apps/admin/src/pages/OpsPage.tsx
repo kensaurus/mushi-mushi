@@ -158,10 +158,12 @@ export function OpsPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-ops">
       <PageHeaderBar
         title="Ops"
+        // Account-wide: it lists every app even while one is selected (live walk 2026-12-01, U16).
+        projectScope="All apps"
         icon={<IconBell />}
-        description="Payments, releases and alerts from every app, in one place, and in your team's Slack."
+        description="Payments, releases and alerts from every app, whichever app is selected, in one place and in your team's Slack."
         helpTitle="About Ops"
-        helpWhatIsIt="Each app sends its payments, releases and alerts to Mushi Mushi with its own ops key; Mushi Mushi also adds production deploys, Sentry errors and site checks it already sees. Everything is kept here and posted to your team's Slack with your own bot, which threads follow-ups and answers a slash command."
+        helpWhatIsIt="Each app sends its payments, releases and alerts to Mushi Mushi with its own ops key; Mushi Mushi also adds production deploys, Sentry errors and site checks it already sees. Everything is kept here and posted to your team's Slack with your own bot, which replies in threads and answers a slash command."
         helpHowToUse="Start at the top: failures, then warnings, then the apps that never reported (hatched). Acknowledge an event here or in Slack; both show it as seen."
       >
         <Btn size="sm" variant="ghost" onClick={reloadAll} aria-label="Refresh" title="Read the latest events now" aria-busy={(feed.isValidating && !feed.loading) || undefined}>

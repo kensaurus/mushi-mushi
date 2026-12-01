@@ -43,9 +43,9 @@ export function IterateReadout({ stats, fetchedAt, isValidating }: Props) {
       tone: stats.failed > 0 ? 'danger' : stats.succeeded > 0 ? 'ok' : 'muted',
     },
     {
-      label: 'Avg final score',
-      value: stats.avgFinalScorePct != null ? `${stats.avgFinalScorePct.toFixed(1)}%` : '—',
-      tone: stats.avgFinalScorePct != null ? 'info' : 'muted',
+      label: 'Typical score',
+      value: stats.typicalScore != null ? `${stats.typicalScore}/10` : '—',
+      tone: stats.typicalScore != null ? 'info' : 'muted',
     },
     {
       label: 'Meeting target',
@@ -70,7 +70,7 @@ export function IterateReadout({ stats, fetchedAt, isValidating }: Props) {
     <ReadoutPanel title="Improvement runs readout" freshness={{ at: fetchedAt, isValidating }}>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>
-          <EndpointCodeRow label="PDCA stats API" url={statsApi} />
+          <EndpointCodeRow label="Improvement runs API" url={statsApi} />
           <div className="mt-2">
             <EndpointCodeRow label="Admin API base" url={RESOLVED_EXTERNAL_API_URL} />
           </div>

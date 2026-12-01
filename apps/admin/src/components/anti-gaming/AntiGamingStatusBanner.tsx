@@ -122,7 +122,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
   return (
     <StatusBannerShell
       tone="ok"
-      title={`Intake clean on ${projectLabel}`}
+      title={`No spam in new reports on ${projectLabel}`}
       subtitle={
         <>
           {stats.topPriorityLabel}

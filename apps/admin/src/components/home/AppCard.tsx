@@ -16,6 +16,7 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
+import { imageLooksBlank } from '../../lib/blankImage'
 
 const PLATFORM_LABEL: Record<Platform, string> = { web: 'Web', ios: 'iOS', android: 'Android' }
 
@@ -40,6 +41,8 @@ export function AppCard({ section, projectId, canEdit, onRefreshed }: Props) {
 function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; projectId: string; canEdit: boolean; onRefreshed: () => void }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
+  // A picture that failed to load, or loaded as one flat colour (a blank grey
+  // screenshot took a third of a phone screen, live walk 2026-12-01, N8).
   const [broken, setBroken] = useState(false)
   const shot = app.thumbnail && !broken ? app.thumbnail : null
   const host = siteLabel(app.liveUrl)
@@ -62,7 +65,7 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
       {/* With no picture, one icon row at every width: a 470×265 grey box
           holding "No screenshot yet." was a giant empty panel (round-2 sweep 2026-11-18). */}
       <div
-        className={`relative w-full overflow-hidden border-b border-edge-subtle ${shot ? 'aspect-video bg-surface-overlay' : ''}`}
+        className={`relative w-full overflow-hidden border-b border-edge-subtle ${shot ? 'aspect-video max-h-32 bg-surface-overlay sm:max-h-none' : ''}`}
         data-testid="home-app-picture"
       >
         {shot ? (
@@ -70,8 +73,12 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
             src={shot.url}
             alt={`Screenshot of ${host ?? app.name}`}
             loading="lazy"
+            crossOrigin="anonymous"
             className="h-full w-full object-cover object-top"
             onError={() => setBroken(true)}
+            onLoad={(e) => {
+              if (imageLooksBlank(e.currentTarget)) setBroken(true)
+            }}
           />
         ) : (
           <div className="flex w-full items-center gap-2 px-3 py-2">

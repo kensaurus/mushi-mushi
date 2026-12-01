@@ -369,7 +369,13 @@ export function NotificationsPage() {
       )}
 
       {stats.notificationsEnabled && stats.funnel && stats.funnel.told > 0 && activeTab === 'overview' ? (
-        <ReporterUpdateFunnel funnel={stats.funnel} totalUpdates={stats.total} unopenedShownAbove={stats.unread > 0} />
+        <ReporterUpdateFunnel
+          funnel={stats.funnel}
+          totalUpdates={stats.total}
+          sampled={stats.sampled}
+          sampleSize={stats.sampleSize}
+          unopenedShownAbove={stats.unread > 0}
+        />
       ) : null}
 
       {activeTab === 'overview' && stats.projectId ? (

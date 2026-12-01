@@ -93,7 +93,8 @@ export const FIXES_HUB: PageHub = {
     { id: 'queue', label: 'Queue', legacyPath: null, aliases: ['/inbox', '/todo', '/to-do'] },
     { id: 'attempts', label: 'All attempts', legacyPath: null },
     { id: 'prs', label: 'Pull requests', legacyPath: '/repo', aliases: ['/prs', '/pull-requests'] },
-    { id: 'pipeline', label: 'Pipeline', legacyPath: '/pipeline' },
+    // Shown as "Progress": the steps a fix goes through. "Pipeline" was jargon (live walk 2026-12-01).
+    { id: 'pipeline', label: 'Progress', legacyPath: '/pipeline' },
     { id: 'timeline', label: 'Timeline', legacyPath: '/timeline' },
   ],
   viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight'],

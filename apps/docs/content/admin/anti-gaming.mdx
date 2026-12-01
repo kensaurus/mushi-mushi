@@ -53,6 +53,10 @@ the flag only marks the device for review.
 |--------|-------------|
 | **Flag as suspicious** | Flag the device by hand, with a short reason |
 | **Unflag device** | Clear the flag. Tokens already seen count as reviewed, so the device is not re-flagged by its very next report. |
+| **This is me** | Mark a flagged client as your own (a script or test rig you run). Its reports still count, but it is never flagged again, so it stops lighting the red dot. **Not mine** undoes it. |
+
+Reports sent with your project's private CLI key (one with an `mcp:` scope, never the
+public SDK key) come from your own tools, so they are never flagged.
 
 <Callout type="warning">
 Flagging a device does NOT delete its reports. When a flagged device belongs to a reporter,
@@ -70,6 +74,7 @@ GET  /v1/admin/anti-gaming/devices
 GET  /v1/admin/anti-gaming/events
 POST /v1/admin/anti-gaming/devices/:id/flag     { "reason": "..." }
 POST /v1/admin/anti-gaming/devices/:id/unflag
+POST /v1/admin/anti-gaming/devices/:id/trust    { "trusted": true | false }
 ```
 
 ---

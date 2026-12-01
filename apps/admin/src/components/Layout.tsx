@@ -254,10 +254,10 @@ export function Layout({ children }: { children: ReactNode }) {
       // in-memory state (toast queue, scroll, focus) survives the jump.
       {
         key: 'i',
-        description: 'Open your To-do list',
+        description: 'Open Fixes',
         handler: (e) => {
           e.preventDefault()
-          navigate('/inbox')
+          navigate('/fixes')
         },
         meta: true,
         shift: true,
@@ -265,10 +265,10 @@ export function Layout({ children }: { children: ReactNode }) {
       },
       {
         key: 'i',
-        description: 'Open your To-do list',
+        description: 'Open Fixes',
         handler: (e) => {
           e.preventDefault()
-          navigate('/inbox')
+          navigate('/fixes')
         },
         ctrl: true,
         shift: true,
@@ -434,7 +434,8 @@ export function Layout({ children }: { children: ReactNode }) {
     if (hits.length === 0) return null
     return {
       tone: hits.some((h) => h.status!.tone === 'danger') ? ('danger' as const) : ('warn' as const),
-      label: `Needs you under More pages: ${hits.map((h) => h.item.label).join(', ')}`,
+      // "Needs you" is the bugs count only (Home, Fixes); this dot names pages (U1, 2026-12-01).
+      label: `Something to look at under More pages: ${hits.map((h) => h.item.label).join(', ')}`,
     }
   }, [moreGroups, moreChildItems, navCounts, openCriticalBugs])
   /** Sub-pages under a More-pages entry are open while you are in that family, or when opened by hand. */

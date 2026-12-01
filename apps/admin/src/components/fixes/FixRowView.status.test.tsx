@@ -78,6 +78,13 @@ describe('fix states as marks', () => {
     render(fix({ summary: 'Homepage LCP 6408ms after the hero change' }))
     expect(host.querySelector('[data-testid="vital-LCP"]')).not.toBeNull()
   })
+
+  it('shows an agent-message summary as one plain line (U15, 2026-12-01)', () => {
+    render(fix({ summary: '**Fixed the flake** in `checkout.spec.ts` by waiting for the cart.\n\n1. **`a.ts`**: waits.' }))
+    const text = host.textContent ?? ''
+    expect(text).toContain('Fixed the flake in checkout.spec.ts by waiting for the cart')
+    expect(text).not.toMatch(/\*\*|`|waits\./)
+  })
 })
 
 describe('row layout (2026-11-22 design pass)', () => {

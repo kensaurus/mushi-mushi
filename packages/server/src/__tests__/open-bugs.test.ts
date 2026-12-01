@@ -57,6 +57,17 @@ describe('openBugsQuery', () => {
     expect(calls.some(([m, col]) => m !== 'from' && col === 'created_at')).toBe(false)
   })
 
+  it('rowCount returns the rows with an exact total, for a paged per-app read (Apps page 222 vs Home 106, 2026-12-01)', () => {
+    const { db, calls } = recordingDb()
+    openBugsQuery(db, ['p1', 'p2'], { columns: 'id, project_id', rowCount: 'exact' })
+    expect(calls.slice(0, 2)).toEqual([
+      ['from', 'reports'],
+      ['select', 'id, project_id', { count: 'exact' }],
+    ])
+    expect(calls).toContainEqual(['eq', 'lane', 'bug'])
+    expect(calls).toContainEqual(['or', REAL_REPORT_OR_FILTER])
+  })
+
   it('leaves fixing, fixed and dismissed out, and keeps the legacy open spellings', () => {
     expect(OPEN_REPORT_STATUSES).not.toContain('fixing')
     expect(OPEN_REPORT_STATUSES).not.toContain('fixed')
@@ -99,6 +110,20 @@ describe('every open-bug count reads the one query', () => {
     expect(read('project-home.ts')).toMatch(/openBugsQuery</)
     expect(read('dashboard.ts')).toMatch(/openBugsQuery</)
     expect(read('projects-crud.ts')).toMatch(/openBugsQuery</)
+  })
+
+  it("the Apps page's per-app open bugs and Pipeline's waiting bugs use the same rule (live walk 2026-12-01)", () => {
+    expect(read('portfolio.ts')).toMatch(/openBugsQuery</)
+    expect(read('portfolio.ts')).not.toMatch(/SAMPLE_REPORT_OR_FILTER/)
+    expect(read('pipeline.ts')).toMatch(/\.or\(REAL_REPORT_OR_FILTER\)/)
+    // Reports behind fix attempts are titles only, never counted as waiting.
+    expect(read('pipeline.ts')).toMatch(/titleReports: fixReports/)
+  })
+
+  it('Releases counts "Marked fixed, all time" as the Bugs Fixed chip does', () => {
+    const src = read('releases.ts')
+    expect(src).toMatch(/FIXED_REPORT_STATUSES/)
+    expect(src).not.toMatch(/\.eq\('status', 'fixed'\)/)
   })
 
   it('api/shared.ts keeps no second copy of the open statuses', () => {

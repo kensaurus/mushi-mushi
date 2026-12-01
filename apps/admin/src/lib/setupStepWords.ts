@@ -13,26 +13,44 @@
 
 import type { SetupStep } from './useSetupStatus'
 
+/**
+ * THE names of the four steps that wire an app up, keyed by the server's step
+ * id. Home's checklist (plainSetupSteps) and Set up's rail (setupRail.ts) both
+ * read them. They used to differ: Home said "Name your app / Get your app key /
+ * Put the report button in your app / Test report received" while Set up said
+ * "App created / Key made / App connected / First bug received" (owner's live
+ * walk, 2026-12-01). Each name is the thing to do; the line under it says when
+ * it was done.
+ */
+export const SETUP_STEP_NAMES = {
+  project_created: 'Name your app',
+  api_key_generated: 'Make an app key',
+  sdk_installed: 'Add the report button',
+  first_report_received: 'Send a test report',
+} as const
+
+export type RequiredSetupStepId = keyof typeof SETUP_STEP_NAMES
+
 const WORDS: Record<string, Partial<Pick<SetupStep, 'label' | 'description' | 'cta_label'>>> = {
   // "Create your first project" / "A project groups all bug reports from one
   // application": the console says "app" everywhere a builder reads (2026-11-24).
   project_created: {
-    label: 'Name your app',
+    label: SETUP_STEP_NAMES.project_created,
     description: 'Each app keeps its own bug reports, key and fixes.',
   },
   api_key_generated: {
-    label: 'Get your app key',
+    label: SETUP_STEP_NAMES.api_key_generated,
     description: 'The key lets your app send bug reports to Mushi Mushi. It can only send reports.',
-    cta_label: 'Get the key',
+    cta_label: 'Make the key',
   },
   sdk_installed: {
-    label: 'Put the report button in your app',
+    label: SETUP_STEP_NAMES.sdk_installed,
     description: 'Add the report button to your live app so your users can tell you what broke.',
     cta_label: 'Add the button',
   },
   first_report_received: {
-    label: 'Get your first bug report',
-    description: 'Send a test report, or wait for one of your users.',
+    label: SETUP_STEP_NAMES.first_report_received,
+    description: 'Report something from your app, or send a test report from Set up.',
   },
   github_connected: {
     label: 'Connect GitHub',
@@ -49,7 +67,7 @@ const WORDS: Record<string, Partial<Pick<SetupStep, 'label' | 'description' | 'c
   },
   first_fix_dispatched: {
     label: 'Let Mushi Mushi fix a bug for you (optional)',
-    description: 'Open a bug and press Dispatch fix: Mushi Mushi writes the change and opens it for you to review.',
+    description: 'Open a bug and send its fix to a coding agent. It writes the change and opens it for you to review.',
     cta_label: 'Open my bugs',
   },
   first_qa_story_passing: {
@@ -66,16 +84,15 @@ const WORDS: Record<string, Partial<Pick<SetupStep, 'label' | 'description' | 'c
 /** The steps in plain words, with no second button to a page an earlier open step already offers. */
 export function plainSetupSteps(steps: readonly SetupStep[]): SetupStep[] {
   const offered = new Set<string>()
-  // A test report from the console ticks "first bug report" before the button
-  // is in the app, so the list read "Get your first bug report ✓" under
-  // "Put the report button in your app — do this next" (journey walk,
-  // 2026-11-28). Say which report it was.
+  // A test report from the console ticks step 4 before the button is in the
+  // app (journey walk, 2026-11-28). The tick is true (a test report did
+  // arrive) and the name already says "test"; the line under it says the
+  // button is still to do, and the earlier open step stays "do this next".
   const buttonLive = steps.find((s) => s.id === 'sdk_installed')?.complete !== false
   return steps.map((step) => {
     const words = WORDS[step.id] ?? {}
     const next: SetupStep = { ...step, ...words }
     if (step.id === 'first_report_received' && step.complete && !buttonLive) {
-      next.label = 'Test report received'
       next.description = 'Your test report arrived. Add the report button so real users can send them too.'
     }
     if (!step.complete && step.cta_to) {

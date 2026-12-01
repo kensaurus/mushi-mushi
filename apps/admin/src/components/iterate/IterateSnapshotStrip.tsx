@@ -22,7 +22,8 @@ function iterateSentence(stats: IterateStats, active: number): string {
   if (active > 0) detail.push(`${active} running`)
   if (stats.succeeded > 0) detail.push(`${stats.succeeded} passed`)
   if (stats.failed > 0) detail.push(`${stats.failed} failed`)
-  if (stats.avgFinalScorePct != null) detail.push(`average score ${stats.avgFinalScorePct}%`)
+  // "typical score" (median, out of 10), as Screens and the Timeline say it; never a mean in percent.
+  if (stats.typicalScore != null) detail.push(`typical score ${stats.typicalScore}/10`)
   return `${parts[0]}${detail.length ? `: ${detail.join(', ')}` : ''}.`
 }
 

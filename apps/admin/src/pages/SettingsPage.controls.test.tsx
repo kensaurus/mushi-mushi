@@ -76,8 +76,10 @@ const ESTABLISHED: Fixture = {
  */
 // +1 control and +9 words (2026-12-01): "Your app's web address" on General, the owner's direct
 // ask (Screens refused 6 of 8 apps because no tab could store an address).
+// +16 words (2026-12-01, U13): the "For every app" heading and its one line, which mark the
+// account-wide tools (onboarding emails, the team Slack bot) that were already on General.
 const BUDGET = {
-  fresh: { controls: 34, words: 364 },
+  fresh: { controls: 34, words: 380 },
   established: { controls: 35 },
 }
 

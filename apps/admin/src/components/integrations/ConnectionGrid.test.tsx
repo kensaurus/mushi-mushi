@@ -99,10 +99,10 @@ describe('ConnectionGrid', () => {
     expect(tiles).toHaveLength(12)
     expect(host.querySelectorAll('[data-testid="integrations-group"]')).toHaveLength(5)
     expect(host.querySelector('#integrations-routing')?.textContent).toContain('Issue trackers')
-    expect(host.querySelector('[data-state="attention"]')?.getAttribute('aria-label')).toBe('GitHub: Needs you. Open its settings.')
+    expect(host.querySelector('[data-state="attention"]')?.getAttribute('aria-label')).toBe('GitHub: Not working. Open its settings.')
     // One broken connection: its reason is in the sentence, with no alert
     // cards saying it again (console sweep 2026-10-28).
-    expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/GitHub needs you: .+/)
+    expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/GitHub is not working: .+/)
     const fixButtons = Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === 'Fix GitHub')
     expect(fixButtons).toHaveLength(1)
     expect(host.querySelector('[data-testid="integrations-alerts"]')).toBeNull()
@@ -179,11 +179,11 @@ describe('ConnectionGrid', () => {
     expect(host.querySelector('[data-testid="integration-tile-github"]')?.closest('ul[aria-label^="Not connected"]')).toBeNull()
   })
 
-  it('puts an alert card per broken connection when more than one needs you', () => {
+  it('puts an alert card per broken connection when more than one is not working', () => {
     const { onOpen } = render(history, { routing: [{ integration_type: 'pagerduty', is_active: false }] })
     const cards = host.querySelectorAll('[data-testid^="integrations-alert-"]')
     expect(cards).toHaveLength(2)
-    expect(host.querySelector('[data-testid="integrations-alert-pagerduty"]')?.textContent).toContain('PagerDuty needs you')
+    expect(host.querySelector('[data-testid="integrations-alert-pagerduty"]')?.textContent).toContain('PagerDuty is not working')
     // The sentence names them; the cards carry each Fix.
     expect(Array.from(host.querySelectorAll('[aria-label="Connection status"] button'))).toHaveLength(0)
     act(() => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Fix PagerDuty')!.click())
@@ -210,7 +210,7 @@ describe('ConnectionGrid', () => {
 
   it('gives the gap its own card when a broken tool leads the status row', () => {
     render(history, { alertEventsOn: 3 })
-    expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/GitHub needs you/)
+    expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/GitHub is not working/)
     expect(host.querySelector('[data-testid="integrations-alert-alert-channel-gap"]')?.textContent).toContain("No alert channel: alerts can't be sent yet")
   })
 })

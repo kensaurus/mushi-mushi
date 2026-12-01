@@ -240,7 +240,7 @@ export function LinearIntegrationCard({
         <div className="rounded-lg border border-edge-subtle px-3 py-2 text-xs space-y-1">
           <p className="font-medium text-fg">What Linear does for this project</p>
           <ul className="text-fg-secondary leading-relaxed space-y-0.5 ml-2">
-            <li>✓ Auto-create issues for triaged bugs</li>
+            <li>✓ Auto-create issues for diagnosed bugs</li>
             <li>✓ Two-way status sync (issue resolved → report resolved)</li>
             <li>✓ Mushi Mushi available as a Linear AI Agent</li>
             <li>✓ Linear tools available in Mushi Mushi MCP server</li>

@@ -27,6 +27,7 @@ import {
   type RepoBatch,
 } from '../../lib/releaseBatch'
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { plainTitleOr } from '../../lib/plainTitle'
 import { Badge, Card, ErrorAlert, HelpPopover, Loading, PageFirstStep, PageStatus, RelativeTime } from '../ui'
 
 type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
@@ -59,7 +60,7 @@ function MemberLine({ m }: { m: BatchMember }) {
     <li className="flex min-w-0 flex-col gap-1.5 py-2.5" data-testid={`batch-member-${m.prNumber}`} data-rides={m.rides ? 'yes' : 'no'}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         {m.prUrl ? <ExternalLink href={m.prUrl}>{`#${m.prNumber}`}</ExternalLink> : <span className="text-sm text-fg">#{m.prNumber}</span>}
-        <span className="min-w-0 flex-1 basis-48 text-sm text-fg break-words">{m.title ?? 'Untitled fix'}</span>
+        <span className="min-w-0 flex-1 basis-48 text-sm text-fg break-words">{plainTitleOr(m.title, 'Untitled fix')}</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {m.express && !m.rides ? null : <Chip tone={m.rides ? 'ok' : 'neutral'}>{m.rides ? 'Rides' : 'Waits'}</Chip>}
@@ -79,7 +80,7 @@ function TrainLine({ b }: { b: RepoBatch }) {
   if (b.mode === 'each') {
     return (
       <p className="text-xs text-fg-muted">
-        This app merges each fix on its own (release mode &ldquo;each&rdquo;), so there is no train. Change it in the{' '}
+        This app merges each fix on its own (release mode &ldquo;each&rdquo;), so there is no batch. Change it in the{' '}
         <Link to="/fixes" className={LINK_ACCENT}>
           merge queue on Fixes
         </Link>
@@ -91,7 +92,7 @@ function TrainLine({ b }: { b: RepoBatch }) {
     const url = trainPrUrl(b.repo, t.prNumber)
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary">
-        <span>Train {url ? <ExternalLink href={url}>{`#${t.prNumber}`}</ExternalLink> : null}</span>
+        <span>Batch {url ? <ExternalLink href={url}>{`#${t.prNumber}`}</ExternalLink> : null}</span>
         <span>is {t.state === 'building' ? 'being built' : 'running CI'} with {t.readyCount} fix{t.readyCount === 1 ? '' : 'es'}</span>
         {t.attempt > 1 ? <span>(retry {t.attempt})</span> : null}
         <Chip tone={CI_WORDS[t.ci].tone}>{CI_WORDS[t.ci].label}</Chip>
@@ -102,13 +103,13 @@ function TrainLine({ b }: { b: RepoBatch }) {
   return (
     <p className="text-xs text-fg-secondary">
       {t.readyCount === 0 ? (
-        'Next train: nothing is ready yet.'
+        'Next batch: nothing is ready yet.'
       ) : t.leavesAt ? (
         <>
-          Next train: {t.readyCount} fix{t.readyCount === 1 ? '' : 'es'} ready; it leaves <RelativeTime value={t.leavesAt} /> (every {Math.round(t.intervalMinutes / 60)} h, or at once when {t.maxMembers} are ready).
+          Next batch: {t.readyCount} fix{t.readyCount === 1 ? '' : 'es'} ready; it leaves <RelativeTime value={t.leavesAt} /> (every {Math.round(t.intervalMinutes / 60)} h, or at once when {t.maxMembers} are ready).
         </>
       ) : (
-        `Next train: ${t.readyCount} ready.`
+        `Next batch: ${t.readyCount} ready.`
       )}
     </p>
   )
@@ -169,11 +170,11 @@ function Deploy({ b }: { b: RepoBatch }) {
   const d = b.deploy
   return (
     <div data-testid="batch-deploy">
-      <h4 className="text-2xs font-semibold text-fg-secondary">Deploy after the last train</h4>
+      <h4 className="text-2xs font-semibold text-fg-secondary">Deploy after the last batch</h4>
       <p className="mt-1 text-xs text-fg-secondary">
         {d.train ? (
           <>
-            Train {d.train.prNumber ? `#${d.train.prNumber}` : ''} merged <RelativeTime value={d.train.mergedAt} />. {DEPLOY_WORDS[d.state]}
+            Batch {d.train.prNumber ? `#${d.train.prNumber}` : ''} merged <RelativeTime value={d.train.mergedAt} />. {DEPLOY_WORDS[d.state]}
             {d.seenAt ? (
               <>
                 {' '}
@@ -213,7 +214,7 @@ function RepoCard({ b, showApp }: { b: RepoBatch; showApp: boolean }) {
       {repoIdle(b) ? (
         // One quiet line: "nothing ready", "no fix queued" and "no train merged" said the same thing three times.
         <p className="mt-1.5 text-xs text-fg-muted" data-testid="batch-idle">
-          Nothing is queued to merge in this repo{b.deploy.train ? '' : ', and no train merged in the last 7 days'}.
+          Nothing is queued to merge in this repo{b.deploy.train ? '' : ', and no batch merged in the last 7 days'}.
         </p>
       ) : (
         <>
@@ -248,7 +249,7 @@ function RepoCard({ b, showApp }: { b: RepoBatch; showApp: boolean }) {
 export function ReleaseBatchTab({ projectId }: { projectId: string | null }) {
   const path = projectId ? `/v1/admin/release-batch?projectId=${encodeURIComponent(projectId)}` : '/v1/admin/release-batch'
   const page = usePageData<ReleaseBatchResponse>(path, { scope: projectId ? 'project' : 'enumeration' })
-  if (page.loading && !page.data) return <Loading text="Reading the release trains…" />
+  if (page.loading && !page.data) return <Loading text="Reading the merge batches…" />
   if (page.error && !page.data) return <ErrorAlert title="Release batch" message={page.error} onRetry={page.reload} />
   const repos = page.data?.repos ?? []
   const partial = page.data?.partial ?? []
@@ -259,7 +260,7 @@ export function ReleaseBatchTab({ projectId }: { projectId: string | null }) {
     return (
       <PageFirstStep
         title="No repo to batch yet"
-        sentence="Release trains collect your approved fix pull requests and merge them together, once per repo. Connect GitHub so Mushi Mushi can open fixes."
+        sentence="Merge batches collect your approved fix pull requests and merge them together, once per repo. Connect GitHub so Mushi Mushi can open fixes."
         action={{ label: 'Connect GitHub', to: '/connect#connect-github' }}
         marksPageEmpty={false}
         data-testid="batch-empty"
@@ -276,11 +277,11 @@ export function ReleaseBatchTab({ projectId }: { projectId: string | null }) {
         data-testid="batch-status"
         // No second "Updated": the page's strip above carries the one time (round 3).
         action={
-          <HelpPopover label="How trains work" title="How release trains work" align="end">
+          <HelpPopover label="How batches work" title="How merge batches work" align="end">
             <p className="text-xs text-fg-secondary">
-              Approved fix pull requests ride one train per repo: one branch, one CI run, one merge and one deploy. A fix rides when The AI review said merge at its current commit, it is not a draft, its own CI is green, and it did not keep failing trains at that commit. Urgent fixes merge alone.
+              Approved fix pull requests go in one batch per repo: one branch, one CI run, one merge and one deploy. A fix rides when The AI review said merge at its current commit, it is not a draft, its own CI is green, and it did not keep failing batches at that commit. Urgent fixes merge alone.
             </p>
-            <p className="mt-2 text-xs text-fg-muted">This tab only reads. Re-run, merge and remove from /pipeline.</p>
+            <p className="mt-2 text-xs text-fg-muted">This tab only reads. Re-run, merge and remove from Fixes › Progress.</p>
           </HelpPopover>
         }
       />

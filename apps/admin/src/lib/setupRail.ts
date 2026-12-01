@@ -22,6 +22,7 @@
 import type { SetupProject } from './useSetupStatus'
 import type { OnboardingTabId } from '../components/onboarding/types'
 import { relativeTime } from './setupGuideSteps'
+import { SETUP_STEP_NAMES, type RequiredSetupStepId } from './setupStepWords'
 
 /** GET /v1/admin/onboarding/time-to-first-diagnosis. The last two fields are newer than the route's first deploy. */
 export interface TimeToFirstDiagnosis {
@@ -65,23 +66,15 @@ export interface SetupRail {
   testDiagnosedAt: string | null
 }
 
-// Plain words: "Report key", "SDK heartbeat" read as jargon to a new user.
-const LABELS: Record<SetupRailStepId, string> = {
-  project: 'App created',
-  key: 'Key made',
-  sdk: 'App connected',
-  report: 'First bug received',
-}
-
 const ACTIONS: Record<SetupRailStepId, string> = {
   project: 'name your app',
-  key: 'make a key',
-  sdk: 'connect your app',
-  report: 'get your first bug',
+  key: 'make an app key',
+  sdk: 'add the report button',
+  report: 'send a test report',
 }
 
 /** The server's required step behind each rail step: one count with the sidebar and Home. */
-const SERVER_STEP: Record<SetupRailStepId, string> = {
+const SERVER_STEP: Record<SetupRailStepId, RequiredSetupStepId> = {
   project: 'project_created',
   key: 'api_key_generated',
   sdk: 'sdk_installed',
@@ -128,6 +121,15 @@ export function buildSetupRail(input: {
 
   // The server sets sdk_installed only from an SDK key's check-in, and
   // first_report_received from any report, a test one included.
+  //
+  // Steps tick in order of truth, not of position (owner's walk, 2026-12-01:
+  // step 4 ticked before step 3). A test report sent from Set up really did
+  // arrive, so "Send a test report" is done; the button is still not in the
+  // app, so "Add the report button" stays the current step and is what "Next"
+  // names. Step 3 is never inferred from step 4: a console test report proves
+  // nothing about the app, and a report the app sent itself comes with an SDK
+  // key, which already counts as the app checking in. The done count stays
+  // the server's, so it matches the sidebar and Home.
   const done: Record<SetupRailStepId, boolean> = {
     project: project != null && (stepComplete(project, SERVER_STEP.project) || !project.steps.some((s) => s.id === SERVER_STEP.project)),
     key: stepComplete(project, SERVER_STEP.key),
@@ -136,25 +138,25 @@ export function buildSetupRail(input: {
   }
 
   const detail: Record<SetupRailStepId, string> = {
-    // The label already says "App created" / "Key made": the line under it
-    // is only when ("Created 19d ago" under "App created" said it twice).
-    project: done.project ? (relativeTime(project?.created_at ?? null, now) ?? 'Done') : 'Name your app',
+    // The label is the step; the line under it is only when it was done
+    // ("Created 19d ago" under "App created" said it twice).
+    project: done.project ? (relativeTime(project?.created_at ?? null, now) ?? 'Done') : 'Not named yet',
     key: done.key ? (relativeTime(ttfd?.keyMintedAt ?? null, now) ?? 'Ready') : 'Not made yet',
-    sdk: heartbeat ? `Last heard ${heartbeat.ago ?? 'recently'}` : 'Not heard from your app yet',
+    sdk: heartbeat ? `Last heard ${heartbeat.ago ?? 'recently'}` : done.sdk ? 'Done' : 'Not heard from your app yet',
     report: realReportAt
       ? (when('Diagnosed', realReportAt, now) ?? 'Diagnosed')
       : testDiagnosedAt
-        ? 'A test bug so far; none from your app yet'
+        ? 'A test report so far; none from your app yet'
         : done.report
           ? 'Received; the diagnosis is on its way'
-          : 'Waiting on your app',
+          : 'None yet',
   }
 
   const ids: SetupRailStepId[] = ['project', 'key', 'sdk', 'report']
   const firstOpen = ids.find((id) => !done[id]) ?? null
   const steps = ids.map<SetupRailStep>((id) => ({
     id,
-    label: LABELS[id],
+    label: SETUP_STEP_NAMES[SERVER_STEP[id]],
     state: done[id] ? 'done' : id === firstOpen ? 'current' : 'todo',
     detail: detail[id],
     tab: TABS[id],
@@ -173,11 +175,14 @@ export function buildSetupRail(input: {
 
 /**
  * One plain line about how the app checks in: which key, from where. "Heartbeat" was jargon
- * (2026-10-28). The when is the "App connected · Last heard 37m ago" step right above it, so the
- * sentence no longer says it again (round-3 review, 2026-11-19). Null when there is nothing to add.
+ * (2026-10-28). The when is the "Add the report button · Last heard 37m ago" step right above it,
+ * so the sentence no longer says it again (round-3 review, 2026-11-19). With no check-in yet it says
+ * what makes one happen; Set up shows it only while the button is the next step, so the flow no
+ * longer ends on "has not heard from your app yet" (owner's walk, 2026-12-01). Null when there is
+ * nothing to add.
  */
 export function heartbeatSentence(heartbeat: SdkHeartbeatView | null): string | null {
-  if (!heartbeat) return 'Mushi Mushi has not heard from your app yet. It does within a minute of the SDK loading in a browser or on a device.'
+  if (!heartbeat) return 'Load any page of your app with the code in it. Mushi Mushi sees it here within a minute.'
   const parts: string[] = []
   if (heartbeat.keyLabel) parts.push(`with key “${heartbeat.keyLabel}”`)
   if (heartbeat.origin) parts.push(`from ${heartbeat.origin}`)
