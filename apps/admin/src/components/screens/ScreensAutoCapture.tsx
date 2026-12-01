@@ -90,10 +90,10 @@ export function appIdChoices(a: Pick<Automation, 'appIds'> | null): { android: F
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export type TickId = 'key' | 'workflow' | 'capture'
+type TickId = 'key' | 'workflow' | 'capture'
 export type FixAction = 'setup' | 'merge' | 'open_pr' | 'capture' | null
 
-export interface Tick {
+interface Tick {
   id: TickId
   label: string
   done: boolean

@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react'
-import { Btn } from './ui'
+import { Btn, Card } from './ui'
 import { apiFetchMutate } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 
@@ -51,7 +51,7 @@ export function GitHubShareAccess({ projectId, onShared }: { projectId: string; 
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2 text-xs" data-testid="github-share-access">
+    <Card className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs" data-testid="github-share-access">
       {result ? (
         <span className={result.ok ? 'text-ok' : 'text-danger'} role="status">
           {result.text}
@@ -66,6 +66,6 @@ export function GitHubShareAccess({ projectId, onShared }: { projectId: string; 
           </Btn>
         </>
       ) : null}
-    </div>
+    </Card>
   )
 }

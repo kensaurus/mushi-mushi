@@ -13,8 +13,8 @@
 import { Link } from 'react-router-dom'
 import type { CursorRepoReach } from './byokPool'
 
-export const CURSOR_GITHUB_URL = 'https://cursor.com/dashboard?tab=integrations'
-export const WORKERS_PATH = '/fixes?view=pipeline&tab=workers'
+const CURSOR_GITHUB_URL = 'https://cursor.com/dashboard?tab=integrations'
+const WORKERS_PATH = '/fixes?view=pipeline&tab=workers'
 
 export interface ReachLine {
   tone: 'ok' | 'warn' | 'muted'
