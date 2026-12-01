@@ -187,7 +187,9 @@ describe('the check line (W15)', () => {
     expect(pagesKnownLine(run({}))).toBeNull()
     // R4: a phone capture says its coverage too: what it saved, of the screens the app is known to have.
     expect(pagesKnownLine(run({ appCapture: { planned: 5, known: 12 }, saved: 5 }))).toBe('5 of 12 screens')
-    expect(pagesKnownLine(run({ appCapture: { planned: 25, known: null }, saved: 24 }))).toBe('24 of 25 screens')
+    expect(pagesKnownLine(run({ appCapture: { planned: 25, known: 40 }, saved: 24 }))).toBe('24 of 40 screens')
+    // An older capture that never counted the app's screens claims no coverage.
+    expect(pagesKnownLine(run({ appCapture: { planned: 5, known: null }, saved: 5 }))).toBeNull()
     expect(versionFromReports(run({ siteCheck: siteCheck() }))).toBe(true)
     expect(versionFromReports(run({ siteCheck: siteCheck({ version: { appVersion: '1.2.0', buildNumber: null, from: 'site' } }) }))).toBe(false)
     expect(siteCheckVersionLabel(run({ siteCheck: siteCheck() }))).toBe('1.2.0 (from reports)')

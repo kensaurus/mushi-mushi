@@ -189,7 +189,7 @@ function CauseRow({
           </button>
           {screens.length === 1 ? (
             <Btn variant="ghost" size="sm" onClick={() => onOpenScreen(screens[0]!.key)}>
-              {disagree ? 'Compares' : 'Seen on'} {screens[0]!.label}
+              {disagree ? 'On' : 'Seen on'} {screens[0]!.label}
             </Btn>
           ) : screens.length > 1 ? (
             <Btn variant="ghost" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>

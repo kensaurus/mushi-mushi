@@ -120,6 +120,8 @@ export interface CausePageIssues {
 export function contradictionOnScreen(evidence: string, facts: CausePageIssues['facts']): boolean {
   if (!facts) return true
   const f = { title: facts.title ?? '', breadcrumb: facts.breadcrumb ?? '', headings: facts.headings ?? [], controls: facts.controls ?? [], text: facts.text ?? '', earlyText: facts.earlyText ?? '' }
+  // A screen with no words read from it (a picture dropped without facts.json) cannot be checked: listed, as before.
+  if (!f.text.trim() && !f.earlyText.trim() && !f.headings.length && !f.controls.length) return true
   if (evidenceSeenIn(evidence, f)) return true
   const numbers = [...new Set((evidence.match(/\d[\d,.]*\d|\d{2,}/g) ?? []).map((n) => n.replace(/[,.]/g, '')))].filter((n) => n.length >= 2)
   if (!numbers.length) return false

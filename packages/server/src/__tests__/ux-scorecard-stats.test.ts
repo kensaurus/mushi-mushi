@@ -280,7 +280,14 @@ describe('one cause, one severity, its real screens (live walk 2026-12-01)', () 
     expect(out[0]!.screenList.map((s) => s.key)).toEqual(['/en/epilogue', '/en/preface', '/ja/epilogue'])
     expect(contradictionOnScreen('"Not run yet" on the checks card', f('Scheduled tests: Not run yet'))).toBe(true)
     expect(contradictionOnScreen('Says two things', f('Nothing like it here'))).toBe(false)
-    // No facts kept (an old run): listed, as before.
+    // No facts kept (an old run), or a picture with no words read from it: listed, as before.
     expect(contradictionOnScreen('anything', null)).toBe(true)
+    const blank = { text: '', title: 'Home', headings: [], controls: [] }
+    const two = consolidateCauses(
+      [cause('ux:truthfulness:two-totals', { kind: 'contradiction', pages: [{ key: '/a', label: 'A', issueTitle: 't', evidence: 'Total 120 here, 140 there' }, { key: '/b', label: 'B', issueTitle: 't', evidence: 'Total 140' }] })],
+      [{ key: '/a', label: 'A', issues: [], facts: blank }, { key: '/b', label: 'B', issues: [], facts: blank }],
+      new Map(),
+    )
+    expect(two[0]!.screenList.map((s) => s.key)).toEqual(['/a', '/b'])
   })
 })

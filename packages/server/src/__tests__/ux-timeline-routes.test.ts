@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   members: new Set<string>(),
   role: null as string | null,
   modelCalls: 0,
+  authMethod: 'apiKey' as string,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -87,7 +88,7 @@ class FakeApp {
     if (!route) throw new Error(`no route ${method} ${path}`)
     const c = {
       req: { json: async () => body, param: (k: string) => params[k], query: (k: string) => query[k] },
-      get: (k: string) => ({ userId: 'u1', authMethod: 'apiKey' })[k as 'userId'],
+      get: (k: string) => ({ userId: 'u1', authMethod: state.authMethod })[k as 'userId'],
       json: (b: unknown, status = 200) => new JsonRes(b, status),
     }
     const r = (await route.handler(c)) as JsonRes
@@ -137,6 +138,7 @@ beforeEach(() => {
   state.members = new Set([P])
   state.role = null
   state.modelCalls = 0
+  state.authMethod = 'apiKey'
 })
 
 const scorePath = '/v1/admin/projects/:pid/ux-scorecard/:runId/score'
@@ -348,5 +350,28 @@ describe('your verdict on a finding (R5, R6)', () => {
     expect(data.rows[0]!.serious).toBe(1)
     expect(data.rows[0]!.issues.find((i) => i.title === 'Panel covers the chapter')?.dismissed).toBe(true)
     expect(data.accuracy).toEqual({ confirmed: 1, notAProblem: 1 })
+  })
+})
+
+describe('"Make it a bug" (R5)', () => {
+  const filePath = '/v1/admin/projects/:pid/ux-scorecard/:runId/file'
+  // Low confidence, evidence not seen, one page: the automatic filing skips it.
+  const weak = { patternKey: 'ux:copy:faint-label', dimension: 'copy', severity: 'low', kind: 'page', title: 'Faint label', problem: 'p', fix: 'Darken the label', pages: [{ key: '/settings', label: 'Settings', issueTitle: 'Faint label', evidence: 'e' }], confidence: 0.4, evidenceSeen: false }
+
+  it('files the one cause a person chose, and keeps the bug verdict on it', async () => {
+    state.authMethod = 'jwt'
+    const res = await app.call('POST', filePath, { pid: P, runId: RUN }, { causes: [weak], cap: 1, chosen: true })
+    expect(res.status).toBe(200)
+    const filed = (res.body.data as { filed: Array<{ reportId: string; patternKey: string }> }).filed
+    expect(filed.map((f) => f.patternKey)).toEqual(['ux:copy:faint-label'])
+    expect(db.table('reports').some((r) => r.pattern_key === 'ux:copy:faint-label')).toBe(true)
+    expect(db.table('ux_cause_marks')).toEqual([expect.objectContaining({ project_id: P, pattern_key: 'ux:copy:faint-label', verdict: 'bug', report_id: filed[0]!.reportId, reason: null })])
+  })
+
+  it('an API key cannot use it to skip the confidence rule', async () => {
+    state.authMethod = 'apiKey'
+    const res = await app.call('POST', filePath, { pid: P, runId: RUN }, { causes: [weak], cap: 1, chosen: true })
+    expect((res.body.data as { filed: unknown[] }).filed).toEqual([])
+    expect(db.table('ux_cause_marks')).toHaveLength(0)
   })
 })

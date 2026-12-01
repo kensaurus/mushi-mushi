@@ -452,8 +452,9 @@ export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<
   const s = run.siteCheck
   if (s && typeof s.known === 'number' && s.known > 0) return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}`
   const a = run.appCapture
-  if (!a || !(a.planned > 0)) return null
-  const known = Math.max(a.known ?? a.planned, a.planned)
+  // A capture queued before the plan counted the app's screens says nothing, never "5 of 5".
+  if (!a || !(a.planned > 0) || a.known == null) return null
+  const known = Math.max(a.known, a.planned)
   const taken = typeof run.saved === 'number' ? run.saved : a.planned
   return `${taken} of ${known} ${known === 1 ? 'screen' : 'screens'}`
 }

@@ -28,7 +28,7 @@
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatCard, ScoreBadge } from '../components/ui'
@@ -127,7 +127,12 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const openCheck = (id: string | null, extra: Record<string, string | null> = {}) => set({ check: id, run: null, screen: null, finding: null, ...extra })
   const setFocus = (key: string | null) => set({ screen: key, finding: null })
 
-  const data = q.data
+  // The last answer stays on screen while the next one loads (pinning a check changes the address).
+  const [kept, setKept] = useState<ScreensData | null>(null)
+  useEffect(() => {
+    if (q.data) setKept(q.data)
+  }, [q.data])
+  const data = q.data ?? kept
   const run = data?.run ?? null
   const screens: MapScreen[] = useMemo(() => {
     if (!data) return []
@@ -262,11 +267,20 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const manyCauses = manyScreenCauses(data!.causes, data!.rows)
   const listedCauses = causeFilter === 'serious' ? seriousCauses : causeFilter === 'many' ? manyCauses : data!.causes
   const liveCount = (list: readonly UxScorecardCause[]) => list.filter((c) => !causeDismissed(c)).length
-  const contradictions = data!.causes.filter((c) => c.kind === 'contradiction' && !causeDismissed(c)).length
+  // The tile's detail counts only rows its list shows.
+  const contradictions = manyCauses.filter((c) => c.kind === 'contradiction' && !causeDismissed(c)).length
   const accuracy = accuracyLabel(data!.accuracy)
   // R9: the newest check is the headline (it shows the newest build), and says when it covers less than the last one.
   const smaller = smallerThanLast(run, data!.runs)
-  const verdicts = { projectId, runId: run.local_run_id, onChanged: q.reload }
+  // A verdict reloads the check you are reading, never the newest one (R12): pin it in the address first.
+  const verdicts = {
+    projectId,
+    runId: run.local_run_id,
+    onChanged: () => {
+      if (runId) q.reload()
+      else set({ check: run.local_run_id })
+    },
+  }
   const filterLink = (f: CauseFilter) => {
     const next = new URLSearchParams(params)
     if (f === 'all') next.delete('causes')
