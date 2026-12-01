@@ -52,6 +52,9 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
+  // 2026-12-01: api over its budget once the Sentry intake guard (ADR 0076) landed.
+  { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  { file: 'reporter-admin', register: 'registerReporterAdminRoutes', count: 8 },
 ]
 
 describe('route groups that run in api-loop', () => {
