@@ -92,8 +92,9 @@ A Sentry internal integration sends **every** Sentry project's issues in your
 organization to its webhook URL, whichever `projectId` the URL names. Mushi
 Mushi files an issue only under the app whose Sentry project it is:
 
-- the issue's Sentry project (from `data.issue.project.slug`, or the project
-  in an issue alert's `data.event.url`) is this app's **Sentry project slug**
+- the issue's Sentry project (from `data.issue.project.slug`, the project in
+  an issue alert's `data.event.url`, or a user feedback's project) is this
+  app's **Sentry project slug**
   or one of its **More Sentry projects**: filed here;
 - another app in the same Mushi Mushi organization with the same Sentry
   organization lists it: filed under that app instead;
@@ -158,9 +159,20 @@ with a verdict instead of a PR. Mushi Mushi tells Sentry:
 | Needs a person | The report stays as it is | A comment with the reason and the report link, once per issue; assigned to **Assign issues that need a person to** when set (`user:`, `team:`, a username or an email) |
 | The code is in another repo | The report stays as it is | A comment, never archived. If the issue belongs to another app's Sentry project, it is filed under that app |
 
-Comments can be turned off with **Say why on the Sentry issue**. Each
-outcome shows on the report's fix timeline; a refused call is tried again
-on the next verdict. The token needs `event:write`.
+Comments and archiving are on by default for every project. Turn them off
+with **Say why on the Sentry issue** and **Archive it in Sentry when nothing
+in the code explains it**. Each outcome shows on the report's fix timeline;
+a refused call is tried again on the next verdict. The token needs
+`event:write`. The reason is scrubbed of personal data before it is posted.
+
+From your editor, record a verdict with the MCP tool `submit_fix_result`:
+set `verdict` and put the reason in `summary`. Branch and file stats are not
+needed then.
+
+Mushi Mushi never writes to an issue it cannot place. When your app has a
+Sentry project slug set and Mushi Mushi cannot confirm an issue's Sentry
+project (no token, or Sentry did not answer), nothing is written; it asks
+again next time.
 
 ## Copy Mushi Mushi reports into Sentry (outbound plugin)
 

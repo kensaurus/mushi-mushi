@@ -487,7 +487,8 @@ export async function resolveAlreadyFixed(
     const sentry = deps.credentials || deps.fetchImpl
       ? await resolveLinkedSentryIssues(db, resolveInput, { credentials: deps.credentials, fetchImpl: deps.fetchImpl })
       : await resolveLinkedSentryIssues(db, resolveInput);
-    if (sentry.failed.length) log.error('Sentry resolve on already-fixed failed', { reportId: target.reportId, failed: sentry.failed });
+    // The report is resolved either way; a Sentry failure is logged, never undone.
+    if (sentry?.failed?.length) log.error('Sentry resolve on already-fixed failed', { reportId: target.reportId, failed: sentry.failed });
     return 'resolved';
   } catch (err) {
     log.error('already-fixed report not resolved', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });

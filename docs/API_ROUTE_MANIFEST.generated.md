@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-01 · **880** routes.
+> Generated: 2026-12-01 · **881** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 251 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 433 |
+| `jwtAuth` | 434 |
 | `jwtOrApiKey` | 1 |
 | `public` | 70 |
 | `unknown` | 65 |
@@ -669,6 +669,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/rewards/webhooks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | DELETE | `/v1/admin/rewards/webhooks/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | POST | `/v1/admin/rewards/webhooks/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| POST | `/v1/admin/sentry/verdict-backfill` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | GET | `/v1/admin/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PATCH | `/v1/admin/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PUT | `/v1/admin/settings/benchmarking` | `jwtAuth` | `packages/server/supabase/functions/api/routes/intelligence-synthetic.ts` |
