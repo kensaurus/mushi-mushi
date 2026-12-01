@@ -41,7 +41,7 @@ describe('what is a machine guess', () => {
     expect(isMachineGuess({ source: 'sentry', description: 'rage tap: 4x on span[1]' })).toBe(true)
   })
 
-  it('a thrown error, measured slowness and a person stay bugs', () => {
+  it('a thrown error, measured slowness with no signal kind, and a person stay bugs', () => {
     expect(isMachineGuess({ source: 'sentry', description: "TypeError: Cannot read properties of undefined (reading 'waiting')" })).toBe(false)
     expect(isMachineGuess({ source: 'sentry', description: 'Poor INP: 624.0 on /literacy/u1' })).toBe(false)
     expect(isMachineGuess({ source: 'sentry', description: 'Ragged clicks are not a title' })).toBe(false)
@@ -79,6 +79,29 @@ describe('lane', () => {
     expect(lane).toContain(`status in (${FIX_TAKEN_STATUSES.map((s) => `'${s}'`).join(', ')})`)
     expect(lane).toContain("source = 'sentry' and description ~* '^(rage|dead) (click|tap)([^a-z]|$)'")
     expect(lane).toContain("when signal_promoted_at is not null then 'bug'")
+  })
+
+  it('a Sentry issue intake filed with a signal kind is a signal until promoted (ADR 0076)', () => {
+    // The title alone does not make a web vital a guess: a project can turn
+    // that off, and rows filed before 2026-12-01 carry no kind.
+    expect(isMachineGuess({ source: 'sentry', description: 'Poor INP: 624.0 on /literacy/u1', signal_kind: 'web_vital' })).toBe(true)
+    expect(reportLane({ source: 'sentry', description: 'Failed to download from x', signal_kind: 'title_pattern', status: 'classified' })).toBe('signal')
+    expect(reportLane({ source: 'sentry', signal_kind: 'below_threshold', status: 'new', signal_promoted_at: '2026-12-01T00:00:00Z' })).toBe('bug')
+    expect(reportLane({ source: 'sentry', signal_kind: 'web_vital', status: 'fixing' })).toBe('bug')
+  })
+
+  it("the 2026-12-01 migration's lane expression adds signal_kind and keeps every earlier rule", () => {
+    const next = readFileSync(resolve(__dirname, '../../supabase/migrations/20261201120000_sentry_tenant_guard_verdicts_noise.sql'), 'utf8')
+    const lane = next.slice(next.indexOf('alter column lane set expression'), next.indexOf('end\n  );'))
+    expect(lane).toContain("when signal_kind is not null then 'signal'")
+    for (const s of SIGNAL_SOURCES) expect(lane).toContain(`source = '${s}'`)
+    expect(lane).toContain(`status in (${FIX_TAKEN_STATUSES.map((s) => `'${s}'`).join(', ')})`)
+    expect(lane).toContain("source = 'sentry' and description ~* '^(rage|dead) (click|tap)([^a-z]|$)'")
+    // Promotion and a taken fix still win over the kind.
+    expect(lane.indexOf("when signal_promoted_at is not null then 'bug'")).toBeLessThan(lane.indexOf('when signal_kind is not null'))
+    expect(lane.indexOf('status in (')).toBeLessThan(lane.indexOf('when signal_kind is not null'))
+    // The kinds the CHECK allows are the kinds ingest writes.
+    for (const kind of ['behaviour', 'web_vital', 'title_pattern', 'below_threshold']) expect(next).toContain(`'${kind}'`)
   })
 
   it('the expiry job only stamps, never deletes, and keeps the 14 days', () => {

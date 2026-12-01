@@ -13,17 +13,24 @@
  *   - a code-audit finding (`source = 'code_audit'`);
  *   - a behaviour guess: a Sentry event titled "Rage click" or "Dead click"
  *     (or tap). The app's own tap detector sends these; nobody wrote them.
+ *   - a Sentry issue intake filed with a `signal_kind` (ADR 0076, amending
+ *     0075 §7): a web vital ("Poor INP …", on by default per project), a
+ *     title the project named as noise, or an issue under the project's
+ *     event/user threshold (it becomes a bug when it reaches it). See
+ *     sentry-noise.ts.
  * What is not, and stays a bug:
  *   - a person's report, even one a prompt opened (Track A's reportFromPerson);
  *   - a thrown error (Sentry, SDK), grouped by cause through report_group_id;
- *   - Sentry's measured slowness (Poor INP, LCP, …), an alarm, a setup task;
+ *   - a Sentry web vital filed before 2026-12-01 or with the project setting
+ *     off (no signal_kind), an alarm, a setup task;
  *   - the other checks (site watch, site audit, known vulnerabilities, …).
  *     A vulnerability must never expire out of sight.
  *   - a guess a fix was already taken on (fixing … reopened): it has a PR to
  *     follow, so it stays where the PR is.
  *
  * Postgres computes the same answer as the generated column `reports.lane`
- * (migration 20261130200000_report_signals.sql). reportLane mirrors it for
+ * (migrations 20261130200000_report_signals.sql and
+ * 20261201120000_sentry_tenant_guard_verdicts_noise.sql). reportLane mirrors it for
  * rows read without the column; report-signal.test.ts keeps them in step.
  *
  * Pure: no Deno or database imports.
@@ -60,14 +67,17 @@ interface SignalInput {
   description?: string | null
   status?: string | null
   signal_promoted_at?: string | null
+  /** Why Sentry intake filed it as a signal (ADR 0076), when it did. */
+  signal_kind?: string | null
   /** The stored generated column, when the row was read with it. */
   lane?: string | null
 }
 
-/** A finding no person made: a code-audit finding or a Sentry rage/dead click. @internal Exported for unit tests. */
-export function isMachineGuess(row: Pick<SignalInput, 'source' | 'description'>): boolean {
+/** A finding no person made: a code-audit finding, a Sentry rage/dead click, or a Sentry issue filed with a signal kind. @internal Exported for unit tests. */
+export function isMachineGuess(row: Pick<SignalInput, 'source' | 'description' | 'signal_kind'>): boolean {
   const source = row.source ?? null
   if (source && SIGNAL_SOURCES.includes(source)) return true
+  if (row.signal_kind) return true
   return source === 'sentry' && BEHAVIOUR_GUESS_TITLE.test(row.description ?? '')
 }
 

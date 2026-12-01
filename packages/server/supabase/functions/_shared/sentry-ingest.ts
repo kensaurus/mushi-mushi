@@ -32,6 +32,16 @@ import { reopenSentryLinks } from './sentry-resolve-back.ts';
 // Ops hub: forwarded to api-ext, so `api` (deploy size limit) never bundles the emitter.
 import { forwardSentryOps } from './ops-forward.ts';
 import { isMachineGuess } from './report-signal.ts';
+import {
+  classifySentryNoise,
+  loadSentryNoisePolicy,
+  meetsSentryThreshold,
+  sentryCountsKnown,
+  type SentryNoisePolicy,
+  type SentrySignalKind,
+} from './sentry-noise.ts';
+import { bumpSentryIntakeCount } from './sentry-tenant.ts';
+import { promoteSignalReport } from './signal-promote.ts';
 
 const log = rootLog.child('sentry-ingest');
 
@@ -97,6 +107,11 @@ export interface SentryIssuePayload {
   /** When Sentry last saw the issue (issue webhooks and the issues API carry it). */
   lastSeen?: string;
   platform?: string;
+  /** Times seen and users affected (issue webhooks and the issues API send strings). */
+  count?: string | number;
+  userCount?: string | number;
+  /** The Sentry project the issue lives in (issue webhooks and the issues API). */
+  project?: { slug?: string | null } | null;
 }
 
 /**
@@ -180,10 +195,12 @@ export function renderStackText(exception: SentryEventPayload['exception']): str
 
 export interface SentryIngestResult {
   /** `linked`: an import found the issue already linked to a report. */
-  outcome: 'created' | 'deduped' | 'reopened' | 'resolved' | 'ignored' | 'linked';
+  outcome: 'created' | 'deduped' | 'reopened' | 'resolved' | 'ignored' | 'linked' | 'promoted';
   reportId?: string;
-  /** Why an issue was ignored, when the caller can act on it in Sentry. */
-  reason?: 'platform_outage';
+  /** Why an issue was ignored: an outage, or the project's own level/environment filter (ADR 0076). */
+  reason?: 'platform_outage' | 'below_min_level' | 'environment_filtered';
+  /** Set when the report was filed in the Signals lane, not Bugs (ADR 0076). */
+  signalKind?: SentrySignalKind;
 }
 
 /** Render `extra` as `key: value` lines for the report description, each
@@ -251,7 +268,18 @@ async function findLinkedReport(
   db: SupabaseClient,
   projectId: string,
   sentryIssueId: string,
-): Promise<{ reportId: string; status: string; regressionCount: number; firstSeenAt: string | null; guess: boolean } | null> {
+): Promise<{
+  reportId: string;
+  status: string;
+  regressionCount: number;
+  firstSeenAt: string | null;
+  guess: boolean;
+  signalKind: string | null;
+  promoted: boolean;
+} | null> {
+  // Both reads are scoped to this project: the same Sentry issue linked in
+  // another Mushi project (a misfiled delivery, ADR 0076) never dedups,
+  // reopens or resolves anything here.
   const { data: link } = await db
     .from('report_external_issues')
     .select('report_id')
@@ -262,16 +290,20 @@ async function findLinkedReport(
   if (!link?.report_id) return null;
   const { data: report } = await db
     .from('reports')
-    .select('id, status, regression_count, created_at, source, description')
+    .select('id, status, regression_count, created_at, source, description, signal_kind, signal_promoted_at')
     .eq('id', link.report_id)
+    .eq('project_id', projectId)
     .maybeSingle();
   if (!report) return null;
+  const signalKind = (report.signal_kind as string | null | undefined) ?? null;
   return {
     reportId: report.id as string,
     status: (report.status as string) ?? 'new',
     regressionCount: (report.regression_count as number) ?? 0,
     firstSeenAt: (report.created_at as string | null) ?? null,
-    guess: isMachineGuess({ source: report.source as string | null, description: report.description as string | null }),
+    guess: isMachineGuess({ source: report.source as string | null, description: report.description as string | null, signal_kind: signalKind }),
+    signalKind,
+    promoted: !!report.signal_promoted_at,
   };
 }
 
@@ -295,6 +327,12 @@ export async function ingestSentryError(
      *  as a fresh alert: a fixed report is reopened, an open one is left
      *  alone (`linked`). Default `webhook`. */
     intake?: 'webhook' | 'import' | 'poll';
+    /** The Sentry project the issue lives in (sentry-tenant.ts), stored on the link. */
+    sentryProjectSlug?: string | null;
+    /** The project's noise policy; read from project_settings when omitted. */
+    policy?: SentryNoisePolicy;
+    /** Tests: the auto-promotion of a signal that reached the threshold. */
+    promote?: typeof promoteSignalReport;
   },
 ): Promise<SentryIngestResult> {
   const { projectId, event, issue } = input;
@@ -307,8 +345,11 @@ export async function ingestSentryError(
   // the auto-import poll are filtered.
   if (intake !== 'import' && isTransientInfraSentryError(event, issue)) {
     log.info('Sentry issue is a transient database outage — not filed', { sentryIssueId, intake });
+    await bumpSentryIntakeCount(db, projectId, 'platform_outage');
     return { outcome: 'ignored', reason: 'platform_outage' };
   }
+  let policy: SentryNoisePolicy | null = input.policy ?? null;
+  const policyFor = async () => (policy ??= await loadSentryNoisePolicy(db, projectId));
 
   // ── Dedup / regression on the Sentry issue id ─────────────────────────────
   if (sentryIssueId) {
@@ -321,6 +362,29 @@ export async function ingestSentryError(
       // reopening it would move it to Bugs as "came back after a fix".
       if (linked.status === 'dismissed' && linked.guess) {
         return { outcome: 'deduped', reportId: linked.reportId };
+      }
+      // A signal filed under the project's event/user threshold becomes a bug
+      // once Sentry shows it reached it (ADR 0076): Mushi then diagnoses it,
+      // as if a person had promoted it. Re-checked only when the issue is seen
+      // again (an alert, or the auto-import poll).
+      if (
+        linked.signalKind === 'below_threshold' &&
+        !linked.promoted &&
+        linked.status !== 'dismissed' &&
+        sentryCountsKnown(issue) &&
+        meetsSentryThreshold(issue ?? {}, await policyFor())
+      ) {
+        const promoted = await (input.promote ?? promoteSignalReport)(db, {
+          reportId: linked.reportId,
+          projectId,
+          trigger: input.triggerClassification,
+        });
+        if (promoted === 'promoted' || promoted === 'promoted_not_diagnosed') {
+          await bumpSentryIntakeCount(db, projectId, 'promoted_threshold');
+          log.info('Sentry signal reached the threshold — promoted to a bug', { reportId: linked.reportId, sentryIssueId, promoted });
+          return { outcome: 'promoted', reportId: linked.reportId };
+        }
+        if (promoted === 'error') log.error('Promoting a Sentry signal that reached the threshold failed', { reportId: linked.reportId, sentryIssueId });
       }
       if (DONE_STATUSES.has(linked.status)) {
         // The fix didn't hold — reopen instead of filing a duplicate.
@@ -373,6 +437,26 @@ export async function ingestSentryError(
   const release = event?.release ?? tagValue(event?.tags, 'release');
   const environment = event?.environment ?? tagValue(event?.tags, 'environment');
 
+  // ── Noise policy (ADR 0076) ───────────────────────────────────────────────
+  // A hand import is filed as asked; alerts and the poll follow the project's
+  // policy. Nothing is dropped silently: every skip and signal is counted.
+  let signalKind: SentrySignalKind | null = null;
+  if (intake !== 'import') {
+    const decision = classifySentryNoise(
+      { title, level, environment, count: issue?.count, userCount: issue?.userCount },
+      await policyFor(),
+    );
+    if (decision.file === 'none') {
+      await bumpSentryIntakeCount(db, projectId, decision.reason);
+      log.info('Sentry issue not filed: outside the project filter', { sentryIssueId, reason: decision.reason, intake });
+      return { outcome: 'ignored', reason: decision.reason };
+    }
+    if (decision.file === 'signal') {
+      signalKind = decision.kind;
+      await bumpSentryIntakeCount(db, projectId, decision.reason);
+    }
+  }
+
   const extraText = formatSentryExtra(event?.extra);
   const location = sentryLocationTags(event?.tags);
   const description = [
@@ -402,6 +486,8 @@ export async function ingestSentryError(
     sentry_issue_url: sentryUrl,
     sentry_release: release,
     sentry_environment: environment,
+    // Signals lane (ADR 0075 §7, ADR 0076): listed, not diagnosed or metered until promoted.
+    ...(signalKind ? { signal_kind: signalKind } : {}),
     console_logs: stackText
       ? [{ level: 'error', message: title, stack: stackText, timestamp: sentryEventTimeMs(event, issue) }]
       : null,
@@ -435,12 +521,15 @@ export async function ingestSentryError(
 
   if (sentryIssueId) {
     // Link BEFORE classification so a racing second alert dedups against it.
+    const linkSlug = (input.sentryProjectSlug ?? issue?.project?.slug ?? null)?.toLowerCase() ?? null;
     const { error: linkError } = await db.from('report_external_issues').insert({
       report_id: reportId,
       project_id: projectId,
       system: 'sentry',
       external_id: sentryIssueId,
       external_url: sentryUrl,
+      // Which Sentry project the issue is in: writes back to Sentry check it (ADR 0076).
+      ...(linkSlug ? { sentry_project_slug: linkSlug } : {}),
     });
     if (linkError?.code === '23505') {
       // A concurrent delivery for the same issue linked first: the partial
@@ -471,7 +560,10 @@ export async function ingestSentryError(
     }
   }
 
+  // A signal still gets Stage 1 (it ranks the Signals tab); Stage 2 waits for a
+  // promotion (deferDiagnosisForSignal).
   input.triggerClassification(reportId, projectId);
+  if (signalKind) return { outcome: 'created', reportId, signalKind };
   // Ops hub: a new production error goes to the team's #alerts. A manual import is not news.
   if (intake !== 'import') {
     forwardSentryOps(projectId, {

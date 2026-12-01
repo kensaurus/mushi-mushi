@@ -26,6 +26,7 @@ import {
   applySeerAnalysis,
   fetchIssuesWithSeer,
   fetchSeerAnalysis,
+  seerIssuesForProject,
   type SeerAnalysisPayload,
 } from '../_shared/seer.ts'
 import { mapWithConcurrency } from '../_shared/concurrency.ts'
@@ -100,12 +101,15 @@ async function pollProject(
     ?? await readVaultSecret(db, settings.sentry_auth_token_ref)
   if (!token) return { matched: 0, updated: 0, skipped: 'no_token' }
 
-  const issues = await fetchIssuesWithSeer({
-    token,
-    orgSlug: settings.sentry_org_slug,
-    projectSlug: settings.sentry_project_slug,
-    since: settings.sentry_seer_last_polled_at,
-  })
+  const issues = seerIssuesForProject(
+    await fetchIssuesWithSeer({
+      token,
+      orgSlug: settings.sentry_org_slug,
+      projectSlug: settings.sentry_project_slug,
+      since: settings.sentry_seer_last_polled_at,
+    }),
+    settings.sentry_project_slug,
+  )
 
   // Wave S3 (PERF): fetch Seer analyses in parallel (concurrency=5). Sentry
   // rate-limits issue detail at 40 req/s; 5 in-flight × ~500ms gives us

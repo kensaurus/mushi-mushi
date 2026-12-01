@@ -222,7 +222,8 @@ describe('pullSentryResolves (Sentry → Mushi for orgs that poll)', () => {
     })
     expect(closed).toEqual(['11'])
     expect(summary).toMatchObject({ pending: 4, checked: 4, resolved: 1, failed: 0 })
-    expect(calls).toContainEqual(['select', 'report_id, project_id, external_id, reports!inner(status, reopened_at, regressed_at)'])
+    // sentry_project_slug: another app's issue never closes this report (ADR 0076).
+    expect(calls).toContainEqual(['select', 'report_id, project_id, external_id, sentry_project_slug, reports!inner(status, reopened_at, regressed_at)'])
     const statuses = calls.find(([k]) => k === 'in:reports.status')?.[1] as string[]
     expect(statuses).toContain('fixing')
     // A report someone reopened in Mushi stays open; closed ones are the other job's.
@@ -284,7 +285,8 @@ describe('reopenSentryLinks', () => {
   function db(closed: Row[]) {
     const cleared: Row[] = []
     const chain = (result: unknown) => {
-      const q = { eq: () => q, or: () => Promise.resolve(result) }
+      // maybeSingle: the project's Sentry project slugs (none here), read before any write to Sentry (ADR 0076).
+      const q = { eq: () => q, or: () => Promise.resolve(result), maybeSingle: () => Promise.resolve({ data: null, error: null }) }
       return q
     }
     const from = () => ({
@@ -364,6 +366,7 @@ describe('webhookResolveCounts (the resolved issue webhook follows the same rule
   it('is what the webhook route checks before closing a report', () => {
     const src = readFileSync(resolve(fnDir, 'api/routes/public.ts'), 'utf8')
     expect(src.indexOf('webhookResolveCounts')).toBeGreaterThan(-1)
-    expect(src.indexOf('webhookResolveCounts')).toBeLessThan(src.indexOf("resolveReportFromSentry(db, projectId, String(pd.issue.id))"))
+    // Under the Mushi project the tenant guard chose (ADR 0076).
+    expect(src.indexOf('webhookResolveCounts')).toBeLessThan(src.indexOf("resolveReportFromSentry(db, targetProjectId, String(pd.issue.id))"))
   })
 })

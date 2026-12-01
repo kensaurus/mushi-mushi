@@ -29,6 +29,7 @@ import {
   type FixingAttemptView,
 } from './fix-loop-status.ts';
 import { resolveLinkedSentryIssues } from './sentry-resolve-back.ts';
+import { applyDeferredAlreadyFixed } from './agent-verdict.ts';
 import { keepAlive } from './background.ts';
 import { closeReportPipelines } from './report-pipelines-close.ts';
 
@@ -427,6 +428,26 @@ export async function finalizeFixMerge(
  *     it already or another attempt is still live
  */
 export async function finalizeFixClosedUnmerged(
+  db: Db,
+  attempt: FixAttemptMergeRow,
+  meta: { prNumber?: number | null; closedAt?: string | null; source: 'ci_sync' | 'webhook' | 'console' | 'superseded' },
+): Promise<{ justClosed: boolean; reportStatus: string | null }> {
+  const result = await closeUnmergedBookkeeping(db, attempt, meta);
+  // An agent said "already fixed" while this PR was open, so the report
+  // waited (ADR 0076): with the PR closed unmerged, resolve it now. After the
+  // status revert, so it starts from the report's pre-fix status.
+  if (result.justClosed) {
+    const outcome = await applyDeferredAlreadyFixed(db as never, {
+      reportId: attempt.report_id,
+      projectId: attempt.project_id,
+      closedAttemptId: attempt.id,
+    });
+    if (outcome === 'resolved') return { ...result, reportStatus: 'resolved' };
+  }
+  return result;
+}
+
+async function closeUnmergedBookkeeping(
   db: Db,
   attempt: FixAttemptMergeRow,
   meta: { prNumber?: number | null; closedAt?: string | null; source: 'ci_sync' | 'webhook' | 'console' | 'superseded' },

@@ -1,0 +1,533 @@
+/**
+ * FILE: agent-verdict.ts
+ * PURPOSE: What a fix agent's no-PR verdict does outside the attempt row
+ *          (ADR 0076), for every agent: cloud agents (agent-adapters.ts) and
+ *          `mushi work` / MCP (PATCH /v1/admin/fixes/:id, agent `mcp`).
+ *
+ * Before this only `already_fixed` reached Sentry (resolve), and only from a
+ * cloud agent, and only when no other attempt was open; nothing resolved it
+ * later. On 2026-12-01 26 needs_human, 4 not_actionable and 2 wrong_repo
+ * verdicts sat on Sentry issues nobody in Sentry could see.
+ *
+ *   already_fixed   the report is resolved and its own Sentry issues resolved,
+ *                   unless another attempt or PR is still open; then it waits,
+ *                   and `applyDeferredAlreadyFixed` does it when that PR
+ *                   closes without a merge.
+ *   not_actionable  archive the Sentry issue until it escalates (setting
+ *                   `sentry_archive_not_actionable`, default on) and comment.
+ *   needs_human     comment once; assign to `sentry_assignee` when set.
+ *   wrong_repo      comment, never archive. When the issue's Sentry project
+ *                   belongs to another Mushi project (a misfiled issue), file
+ *                   it there through the normal intake.
+ *
+ * Comments are on by default (`sentry_verdict_comments`), carry the Mushi
+ * report link and the agent's one-line reason, and happen once per (project,
+ * Sentry issue, verdict) through `sentry_verdict_notes` (a claim inserted
+ * before the call, removed when the call fails). Every outcome is a
+ * `fix_events` row on the attempt; failures log at error. Never throws.
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { log as rootLog } from './logger.ts';
+import {
+  archiveSentryIssue,
+  assignSentryIssue,
+  commentOnSentryIssue,
+  getLatestSentryEvent,
+  getSentryIssue,
+  restEventToWebhookEvent,
+  SentryApiError,
+  type FetchLike,
+  type SentryRestEvent,
+} from './sentry-api.ts';
+import { loadSentryCredentials, resolveLinkedSentryIssues, type SentryCredentials } from './sentry-resolve-back.ts';
+import { loadAllowedSentrySlugs, resolveSentryTenant, sentryLinkSlug } from './sentry-tenant.ts';
+import { consolePageUrl } from './console-page-url.ts';
+
+const log = rootLog.child('agent-verdict');
+
+export type NoPrCategory = 'already_fixed' | 'wrong_repo' | 'not_actionable' | 'needs_human';
+
+export interface VerdictTarget {
+  attemptId: string;
+  reportId: string;
+  projectId: string;
+  agent: string;
+}
+
+export interface VerdictDeps {
+  credentials?: (db: SupabaseClient, projectId: string) => Promise<SentryCredentials | null>;
+  fetchImpl?: FetchLike;
+  /** Starts Stage 1 for a report filed in another project (wrong_repo routing). */
+  kick?: (reportId: string, projectId: string) => void;
+  reportUrl?: (reportId: string) => string;
+  now?: () => Date;
+}
+
+export interface VerdictSentryResult {
+  done: Array<{ issueId: string; actions: string[] }>;
+  failed: Array<{ issueId: string; error: string }>;
+  routed: Array<{ issueId: string; projectId: string; reportId: string | null }>;
+  skipped?: 'no_links' | 'no_credentials' | 'off';
+}
+
+/** Statuses a report can leave for `resolved` when an agent finds the bug already gone. */
+const RESOLVABLE_REPORT_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'fixing', 'in_progress', 'reopened'];
+
+/** Another attempt or PR still open for the report (merged ones excluded). */
+const OPEN_ATTEMPT_FILTER = 'status.in.(queued,running),pr_state.in.(open,draft),and(pr_url.not.is.null,pr_state.is.null)';
+
+async function fixEvent(
+  db: SupabaseClient,
+  row: { attemptId: string; projectId: string; kind: string; status: 'ok' | 'fail'; label: string; detail?: string | null; dedupeKey: string; payload?: Record<string, unknown> },
+): Promise<void> {
+  const { error } = await db.from('fix_events').insert({
+    fix_attempt_id: row.attemptId,
+    project_id: row.projectId,
+    kind: row.kind,
+    status: row.status,
+    label: row.label,
+    detail: row.detail ?? null,
+    at: new Date().toISOString(),
+    dedupe_key: row.dedupeKey,
+    payload: row.payload ?? null,
+  });
+  if (error && error.code !== '23505') log.error('fix_events insert failed for an agent verdict', { attemptId: row.attemptId, err: error.message });
+}
+
+/** The agent's reason, safe to post: one line, no mentions, bounded. @internal Exported for unit tests. */
+export function verdictReasonText(reason: string | null | undefined): string {
+  const flat = String(reason ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/@/g, '(at)')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return flat.length > 300 ? `${flat.slice(0, 299).trimEnd()}…` : flat;
+}
+
+/** The comment Mushi leaves on the Sentry issue. @internal Exported for unit tests. */
+export function verdictCommentText(category: Exclude<NoPrCategory, 'already_fixed'>, reason: string, reportUrl: string, archived: boolean): string {
+  const said = reason ? ` It said: "${reason}"` : '';
+  const head =
+    category === 'not_actionable'
+      ? `Mushi's fix agent found nothing in the code it can tie this issue to.${said}`
+      : category === 'needs_human'
+        ? `Mushi's fix agent stopped: this needs a person to decide or check.${said}`
+        : `Mushi's fix agent says the code for this issue is in another repository.${said}`;
+  const tail = archived ? ' Archived until it escalates: Sentry brings it back if it gets worse.' : '';
+  return `${head}${tail}\nMushi report: ${reportUrl}`;
+}
+
+interface VerdictSettings {
+  comments: boolean;
+  archiveNotActionable: boolean;
+  assignee: string | null;
+}
+
+async function loadVerdictSettings(db: SupabaseClient, projectId: string): Promise<VerdictSettings> {
+  const fallback: VerdictSettings = { comments: true, archiveNotActionable: true, assignee: null };
+  try {
+    const { data, error } = await db
+      .from('project_settings')
+      .select('sentry_verdict_comments, sentry_archive_not_actionable, sentry_assignee')
+      .eq('project_id', projectId)
+      .maybeSingle();
+    if (error || !data) return fallback;
+    const row = data as Record<string, unknown>;
+    return {
+      comments: row.sentry_verdict_comments !== false,
+      archiveNotActionable: row.sentry_archive_not_actionable !== false,
+      assignee: typeof row.sentry_assignee === 'string' && row.sentry_assignee.trim() ? row.sentry_assignee.trim() : null,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+interface LinkRow {
+  id: string;
+  external_id: string;
+  archived_at: string | null;
+  sentry_project_slug: string | null;
+}
+
+/** Claim the one comment for (project, issue, verdict). False when it was already made. */
+async function claimNote(db: SupabaseClient, target: VerdictTarget, issueId: string, verdict: string): Promise<'claimed' | 'taken' | 'error'> {
+  const { error } = await db.from('sentry_verdict_notes').insert({
+    project_id: target.projectId,
+    external_id: issueId,
+    verdict,
+    report_id: target.reportId,
+    fix_attempt_id: target.attemptId,
+  });
+  if (!error) return 'claimed';
+  if (error.code === '23505') return 'taken';
+  log.error('Sentry verdict claim failed', { projectId: target.projectId, issueId, verdict, err: error.message });
+  return 'error';
+}
+
+async function releaseNote(db: SupabaseClient, target: VerdictTarget, issueId: string, verdict: string): Promise<void> {
+  const { error } = await db
+    .from('sentry_verdict_notes')
+    .delete()
+    .eq('project_id', target.projectId)
+    .eq('external_id', issueId)
+    .eq('verdict', verdict);
+  if (error) log.error('Sentry verdict claim not released', { projectId: target.projectId, issueId, verdict, err: error.message });
+}
+
+function defaultKick(reportId: string, projectId: string): void {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return;
+  const run = fetch(`${url}/functions/v1/fast-filter`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ reportId, projectId }),
+    signal: AbortSignal.timeout(60_000),
+  })
+    .then((res) => {
+      if (!res.ok) log.warn('Classification kick for a routed Sentry issue failed', { reportId, status: res.status });
+    })
+    .catch((err) => log.warn('Classification kick for a routed Sentry issue failed', { reportId, err: String(err) }));
+  (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(run);
+}
+
+/**
+ * File a Sentry issue that was misfiled under `target.projectId` in the Mushi
+ * project that owns its Sentry project, through the normal intake (deduped:
+ * an issue that project already has answers `linked`).
+ */
+async function routeMisfiledIssue(
+  db: SupabaseClient,
+  target: VerdictTarget,
+  link: LinkRow,
+  slug: string,
+  creds: SentryCredentials,
+  deps: VerdictDeps,
+): Promise<{ projectId: string; reportId: string | null } | null> {
+  const decision = await resolveSentryTenant(db, target.projectId, slug);
+  if (decision.action !== 'route') return null;
+  const issue = await getSentryIssue(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl);
+  let event: SentryRestEvent | null = null;
+  try {
+    event = await getLatestSentryEvent(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl);
+  } catch (err) {
+    if (!(err instanceof SentryApiError && err.status === 404)) throw err;
+  }
+  const { ingestSentryError } = await import('./sentry-ingest.ts');
+  const result = await ingestSentryError(db, {
+    projectId: decision.projectId,
+    event: restEventToWebhookEvent(issue, event),
+    issue: {
+      id: String(issue.id),
+      shortId: issue.shortId,
+      title: issue.title,
+      culprit: issue.culprit,
+      level: issue.level,
+      permalink: issue.permalink,
+      lastSeen: issue.lastSeen,
+      platform: issue.platform,
+      count: issue.count,
+      userCount: issue.userCount,
+      project: issue.project ?? null,
+    },
+    triggerClassification: deps.kick ?? defaultKick,
+    intake: 'import',
+    sentryProjectSlug: slug,
+  });
+  return { projectId: decision.projectId, reportId: result.reportId ?? null };
+}
+
+/**
+ * Tell Sentry what the agent decided (not_actionable, needs_human,
+ * wrong_repo). See the file header. Never throws.
+ */
+export async function applyVerdictToSentry(
+  db: SupabaseClient,
+  target: VerdictTarget,
+  verdict: { category: Exclude<NoPrCategory, 'already_fixed'>; reason: string | null },
+  deps: VerdictDeps = {},
+): Promise<VerdictSentryResult> {
+  const result: VerdictSentryResult = { done: [], failed: [], routed: [] };
+  try {
+    const { data, error } = await db
+      .from('report_external_issues')
+      .select('id, external_id, archived_at, sentry_project_slug')
+      .eq('report_id', target.reportId)
+      .eq('project_id', target.projectId)
+      .eq('system', 'sentry')
+      .is('resolved_at', null);
+    if (error) throw new Error(`report_external_issues lookup failed: ${error.message}`);
+    const links = ((data ?? []) as LinkRow[]).filter((l) => /^\d+$/.test(l.external_id));
+    if (links.length === 0) return { ...result, skipped: 'no_links' };
+
+    const settings = await loadVerdictSettings(db, target.projectId);
+    const archive = verdict.category === 'not_actionable' && settings.archiveNotActionable;
+    const assign = verdict.category === 'needs_human' ? settings.assignee : null;
+    if (!settings.comments && !archive && !assign && verdict.category !== 'wrong_repo') return { ...result, skipped: 'off' };
+
+    const creds = await (deps.credentials ?? loadSentryCredentials)(db, target.projectId);
+    if (!creds) {
+      log.warn('Agent verdict not sent to Sentry: no Sentry token for this project', { projectId: target.projectId, reportId: target.reportId });
+      await fixEvent(db, {
+        attemptId: target.attemptId,
+        projectId: target.projectId,
+        kind: 'pr_state_changed',
+        status: 'fail',
+        label: 'Verdict not sent to Sentry',
+        detail: 'No Sentry auth token / org slug for this project. Add them in Integrations → Sentry.',
+        dedupeKey: `sentry_verdict_fail:${verdict.category}:no_credentials`,
+      });
+      return { ...result, skipped: 'no_credentials' };
+    }
+
+    let allowed: string[];
+    try {
+      allowed = await loadAllowedSentrySlugs(db, target.projectId);
+    } catch (err) {
+      log.error('Agent verdict not sent to Sentry: the project Sentry settings could not be read', { projectId: target.projectId, err: String(err).slice(0, 200) });
+      return { ...result, failed: links.map((l) => ({ issueId: l.external_id, error: 'settings_unreadable' })) };
+    }
+    const lookup = async (issueId: string) => (await getSentryIssue(creds.token, creds.orgSlug, issueId, deps.fetchImpl)).project?.slug ?? null;
+    const reason = verdictReasonText(verdict.reason);
+    const reportUrl = (deps.reportUrl ?? ((id: string) => consolePageUrl(`reports/${id}`)))(target.reportId);
+
+    for (const link of links) {
+      const slug = allowed.length > 0 ? await sentryLinkSlug(db, link, lookup) : link.sentry_project_slug;
+      const own = allowed.length === 0 || !slug || allowed.includes(slug);
+      if (!own) {
+        // Another app's issue misfiled here (ADR 0076): never written to from
+        // this project. A wrong_repo verdict files it where it belongs.
+        if (verdict.category === 'wrong_repo' && slug) {
+          try {
+            const routed = await routeMisfiledIssue(db, target, link, slug, creds, deps);
+            if (routed) {
+              result.routed.push({ issueId: link.external_id, ...routed });
+              await fixEvent(db, {
+                attemptId: target.attemptId,
+                projectId: target.projectId,
+                kind: 'pr_state_changed',
+                status: 'ok',
+                label: `Sentry issue ${link.external_id} filed under its own project`,
+                detail: `It belongs to Sentry project "${slug}", which another Mushi project in this organization owns.`,
+                dedupeKey: `sentry_verdict_routed:${link.external_id}`,
+                payload: { toProjectId: routed.projectId, reportId: routed.reportId },
+              });
+            }
+          } catch (err) {
+            const message = String(err instanceof Error ? err.message : err).slice(0, 300);
+            log.error('Filing a misfiled Sentry issue under its own project failed', { projectId: target.projectId, issueId: link.external_id, err: message });
+            result.failed.push({ issueId: link.external_id, error: message });
+          }
+        } else {
+          log.warn('Agent verdict not sent: the Sentry issue belongs to another Sentry project', { projectId: target.projectId, issueId: link.external_id, slug });
+        }
+        continue;
+      }
+
+      const archiveThis = archive && !link.archived_at;
+      if (!settings.comments && !archiveThis && !assign) continue;
+      const claim = await claimNote(db, target, link.external_id, verdict.category);
+      if (claim === 'taken') continue;
+      if (claim === 'error') {
+        result.failed.push({ issueId: link.external_id, error: 'claim_failed' });
+        continue;
+      }
+
+      const actions: string[] = [];
+      try {
+        if (archiveThis) {
+          await archiveSentryIssue(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl);
+          actions.push('archived');
+          const { error: stampErr } = await db.from('report_external_issues').update({ archived_at: (deps.now?.() ?? new Date()).toISOString() }).eq('id', link.id);
+          if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
+        }
+        if (settings.comments) {
+          await commentOnSentryIssue(
+            creds.token,
+            creds.orgSlug,
+            link.external_id,
+            verdictCommentText(verdict.category, reason, reportUrl, archiveThis),
+            deps.fetchImpl,
+          );
+          actions.push('commented');
+        }
+      } catch (err) {
+        const message = String(err instanceof Error ? err.message : err).slice(0, 300);
+        log.error('Agent verdict not sent to Sentry', { projectId: target.projectId, issueId: link.external_id, verdict: verdict.category, err: message });
+        // Not said: the next verdict on this issue tries again.
+        await releaseNote(db, target, link.external_id, verdict.category);
+        await fixEvent(db, {
+          attemptId: target.attemptId,
+          projectId: target.projectId,
+          kind: 'pr_state_changed',
+          status: 'fail',
+          label: `Sentry issue ${link.external_id}: verdict not sent`,
+          detail: `${message}. The token needs event:write.`,
+          dedupeKey: `sentry_verdict_fail:${verdict.category}:${link.external_id}`,
+        });
+        result.failed.push({ issueId: link.external_id, error: message });
+        continue;
+      }
+      if (assign) {
+        try {
+          await assignSentryIssue(creds.token, creds.orgSlug, link.external_id, assign, deps.fetchImpl);
+          actions.push('assigned');
+        } catch (err) {
+          const message = String(err instanceof Error ? err.message : err).slice(0, 300);
+          log.error('Assigning the Sentry issue failed', { projectId: target.projectId, issueId: link.external_id, err: message });
+          result.failed.push({ issueId: link.external_id, error: `assign: ${message}` });
+        }
+      }
+      await fixEvent(db, {
+        attemptId: target.attemptId,
+        projectId: target.projectId,
+        kind: 'pr_state_changed',
+        status: 'ok',
+        label: `Sentry issue ${link.external_id}: ${actions.join(', ') || 'noted'}`,
+        detail: `The agent's verdict (${verdict.category.replace('_', ' ')}) is on the Sentry issue.`,
+        dedupeKey: `sentry_verdict:${verdict.category}:${link.external_id}`,
+        payload: { verdict: verdict.category, actions },
+      });
+      result.done.push({ issueId: link.external_id, actions });
+    }
+  } catch (err) {
+    log.error('Agent verdict not sent to Sentry', { projectId: target.projectId, reportId: target.reportId, err: String(err).slice(0, 300) });
+    result.failed.push({ issueId: '*', error: String(err).slice(0, 300) });
+  }
+  return result;
+}
+
+/**
+ * The agent found the bug already gone (no PR): mark the report `resolved`
+ * (not `fixed`: nothing merged) so it stops counting as open, unless another
+ * attempt or an open PR is still live for it. On 2026-10-24 nine critical
+ * site-watch reports stayed open for days after this verdict. The reporter is
+ * not told: no fix shipped. A recurrence files or reopens a report as usual.
+ * Returns whether it resolved the report.
+ */
+export async function resolveAlreadyFixed(
+  db: SupabaseClient,
+  target: VerdictTarget,
+  now: string,
+  deps: Pick<VerdictDeps, 'credentials' | 'fetchImpl'> = {},
+): Promise<'resolved' | 'deferred' | 'not_open' | 'error'> {
+  try {
+    const { count } = await db
+      .from('fix_attempts')
+      .select('id', { count: 'exact', head: true })
+      .eq('report_id', target.reportId)
+      .neq('id', target.attemptId)
+      .is('merged_at', null)
+      .or(OPEN_ATTEMPT_FILTER);
+    // Another attempt or PR is still open: applyDeferredAlreadyFixed finishes
+    // this when it closes without a merge.
+    if ((count ?? 0) > 0) return 'deferred';
+    const { data: changed } = await db
+      .from('reports')
+      .update({ status: 'resolved', updated_at: now })
+      .eq('id', target.reportId)
+      .eq('project_id', target.projectId)
+      .in('status', RESOLVABLE_REPORT_STATUSES)
+      .select('id');
+    if (!changed || (changed as unknown[]).length === 0) return 'not_open';
+    await fixEvent(db, {
+      attemptId: target.attemptId,
+      projectId: target.projectId,
+      kind: 'completed',
+      status: 'ok',
+      label: 'Resolved: the agent found it already fixed',
+      detail: 'No pull request was needed. The report reopens if the bug comes back.',
+      dedupeKey: `already-fixed-resolved:${target.attemptId}`,
+      payload: { agent: target.agent, verdict: 'already_fixed' },
+    });
+    // This write skips report-transition, so close the Sentry side here too.
+    // Without it a report imported from Sentry read resolved in Mushi while
+    // Sentry kept listing the issue (GLOT-IT-BE, TSUMAGOI-35, 2026-10-30).
+    // A recurrence regresses the Sentry issue and reopens the report.
+    const resolveInput = {
+      projectId: target.projectId,
+      reportId: target.reportId,
+      fixAttemptId: target.attemptId,
+      prUrl: null,
+      note: 'the fix agent found it already fixed, so no pull request was needed.',
+    };
+    const sentry = deps.credentials || deps.fetchImpl
+      ? await resolveLinkedSentryIssues(db, resolveInput, { credentials: deps.credentials, fetchImpl: deps.fetchImpl })
+      : await resolveLinkedSentryIssues(db, resolveInput);
+    if (sentry.failed.length) log.error('Sentry resolve on already-fixed failed', { reportId: target.reportId, failed: sentry.failed });
+    return 'resolved';
+  } catch (err) {
+    log.error('already-fixed report not resolved', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
+    return 'error';
+  }
+}
+
+/**
+ * One no-PR verdict, whichever agent reached it. Never throws.
+ */
+export async function applyNoPrVerdict(
+  db: SupabaseClient,
+  target: VerdictTarget,
+  verdict: { category: NoPrCategory; reason: string | null },
+  deps: VerdictDeps = {},
+): Promise<void> {
+  if (verdict.category === 'already_fixed') {
+    await resolveAlreadyFixed(db, target, (deps.now?.() ?? new Date()).toISOString(), deps);
+    return;
+  }
+  await applyVerdictToSentry(db, target, { category: verdict.category, reason: verdict.reason }, deps);
+}
+
+/**
+ * A fix PR closed without a merge: if the report's latest agent verdict was
+ * `already_fixed` and it had waited for this PR (resolveAlreadyFixed said
+ * `deferred`), resolve it now. Idempotent: a resolved report is left alone,
+ * and the Sentry side only touches open links. Never throws.
+ */
+export async function applyDeferredAlreadyFixed(
+  db: SupabaseClient,
+  input: { reportId: string; projectId: string; closedAttemptId: string },
+  deps: Pick<VerdictDeps, 'credentials' | 'fetchImpl' | 'now'> = {},
+): Promise<'resolved' | 'deferred' | 'not_open' | 'error' | 'no_verdict'> {
+  try {
+    const { data, error } = await db
+      .from('fix_attempts')
+      .select('id, agent, failure_category, completed_at')
+      .eq('report_id', input.reportId)
+      .eq('project_id', input.projectId)
+      .eq('status', 'failed')
+      // The latest no-PR verdict, whatever other failures came after it.
+      .in('failure_category', ['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human'])
+      .order('completed_at', { ascending: false, nullsFirst: false })
+      .limit(1);
+    if (error) throw new Error(error.message);
+    const latest = ((data ?? []) as Array<{ id: string; agent: string | null; failure_category: string | null; completed_at: string | null }>)[0];
+    if (!latest || latest.failure_category !== 'already_fixed') return 'no_verdict';
+    // Only a verdict that waited for THIS PR: it came while the closed
+    // attempt existed, and it was never applied. A verdict applied earlier,
+    // or older than the closed attempt (someone dispatched again after it),
+    // is history, not a pending decision.
+    const { data: closed } = await db.from('fix_attempts').select('created_at').eq('id', input.closedAttemptId).maybeSingle();
+    const closedCreated = Date.parse(String((closed as { created_at?: string } | null)?.created_at ?? ''));
+    const verdictAt = Date.parse(String(latest.completed_at ?? ''));
+    if (!Number.isFinite(closedCreated) || !Number.isFinite(verdictAt) || verdictAt < closedCreated) return 'no_verdict';
+    const { data: applied } = await db
+      .from('fix_events')
+      .select('id')
+      .eq('fix_attempt_id', latest.id)
+      .eq('dedupe_key', `already-fixed-resolved:${latest.id}`)
+      .limit(1);
+    if (Array.isArray(applied) && applied.length > 0) return 'no_verdict';
+    return await resolveAlreadyFixed(
+      db,
+      { attemptId: latest.id, reportId: input.reportId, projectId: input.projectId, agent: latest.agent ?? 'unknown' },
+      (deps.now?.() ?? new Date()).toISOString(),
+      deps,
+    );
+  } catch (err) {
+    log.error('Deferred already-fixed resolve failed', { reportId: input.reportId, err: String(err).slice(0, 300) });
+    return 'error';
+  }
+}

@@ -31,6 +31,7 @@ import {
   unresolveSentryIssue,
   type FetchLike,
 } from './sentry-api.ts';
+import { loadAllowedSentrySlugs, sentryLinkIsOwn } from './sentry-tenant.ts';
 
 const log = rootLog.child('sentry-resolve-back');
 
@@ -62,6 +63,43 @@ interface SentryLinkRow {
   id: string;
   external_id: string;
   archived_at?: string | null;
+  /** The Sentry project the issue lives in (ADR 0076); null on older links. */
+  sentry_project_slug?: string | null;
+}
+
+/**
+ * The links Mushi may write to in Sentry for this project (ADR 0076): an
+ * issue whose Sentry project is not one of the project's own is left alone,
+ * so a misfiled link never resolves, archives, reopens or comments on another
+ * app's issue with an org-wide token. Links filed before the slug was stored
+ * are looked up once (`getSentryIssue`) when credentials are at hand. A failed
+ * settings read refuses every link (logged at error): a retry is cheap, a
+ * write on the wrong tenant is not.
+ * @internal Exported for unit tests.
+ */
+export async function ownSentryLinks<T extends SentryLinkRow>(
+  db: SupabaseClient,
+  projectId: string,
+  links: T[],
+  creds: SentryCredentials | null,
+  fetchImpl?: FetchLike,
+): Promise<T[]> {
+  if (links.length === 0) return links;
+  let allowed: string[];
+  try {
+    allowed = await loadAllowedSentrySlugs(db, projectId);
+  } catch (err) {
+    log.error('Sentry write-back refused: the project Sentry settings could not be read', { projectId, err: String(err).slice(0, 200) });
+    return [];
+  }
+  const lookupSlug = creds
+    ? async (issueId: string) => (await getSentryIssue(creds.token, creds.orgSlug, issueId, fetchImpl)).project?.slug ?? null
+    : undefined;
+  const out: T[] = [];
+  for (const link of links) {
+    if (await sentryLinkIsOwn(db, { projectId, link, allowed, lookupSlug })) out.push(link);
+  }
+  return out;
 }
 
 async function loadSentryLinks(
@@ -72,7 +110,7 @@ async function loadSentryLinks(
 ): Promise<SentryLinkRow[]> {
   let q = db
     .from('report_external_issues')
-    .select('id, external_id, archived_at')
+    .select('id, external_id, archived_at, sentry_project_slug')
     .eq('report_id', reportId)
     .eq('project_id', projectId)
     .eq('system', 'sentry');
@@ -99,7 +137,13 @@ export async function sentryShortIdsForReport(
   } = {},
 ): Promise<string[]> {
   try {
-    const links = await loadSentryLinks(db, projectId, reportId, false);
+    const allLinks = await loadSentryLinks(db, projectId, reportId, false);
+    if (allLinks.length === 0) return [];
+    // A `Fixes X` trailer resolves X through Sentry's GitHub integration, so
+    // only the project's own issues get one (ADR 0076).
+    let credsPromise: Promise<SentryCredentials | null> | null = null;
+    const credentials = () => (credsPromise ??= (deps.credentials ?? loadSentryCredentials)(db, projectId));
+    const links = await ownSentryLinks(db, projectId, allLinks, null);
     if (links.length === 0) return [];
     const { data: report } = await db
       .from('reports')
@@ -118,7 +162,7 @@ export async function sentryShortIdsForReport(
       }
     }
     if (unknownIds.length > 0) {
-      const creds = await (deps.credentials ?? loadSentryCredentials)(db, projectId);
+      const creds = await credentials();
       if (creds) {
         const lookups = Promise.all(
           unknownIds.slice(0, 5).map((id) =>
@@ -241,12 +285,15 @@ export async function resolveLinkedSentryIssues(
   const how = prUrl ? `after ${prUrl} merged` : 'after the report was marked fixed in Mushi';
   // Only numeric Sentry issue ids (what ingest links). Any other `sentry`
   // link shape is left to resolveExternalIssue.
-  const links = (await loadSentryLinks(db, projectId, reportId, true)).filter((l) =>
+  const openLinks = (await loadSentryLinks(db, projectId, reportId, true)).filter((l) =>
     /^\d+$/.test(l.external_id),
   );
-  if (links.length === 0) return { resolved: [], failed: [], skipped: 'no_links' };
+  if (openLinks.length === 0) return { resolved: [], failed: [], skipped: 'no_links' };
 
   const creds = await (deps.credentials ?? loadSentryCredentials)(db, projectId);
+  // Never resolve another app's issue (ADR 0076).
+  const links = await ownSentryLinks(db, projectId, openLinks, creds, deps.fetchImpl);
+  if (links.length === 0) return { resolved: [], failed: [], skipped: 'no_links' };
   if (!creds) {
     const detail = 'No Sentry auth token / org slug for this project. Add them in Integrations → Sentry, then resolve the issue in Sentry by hand.';
     log.warn('Sentry resolve-back skipped: no credentials', { projectId, reportId, issues: links.length });
@@ -349,7 +396,7 @@ export async function reopenSentryLinks(
 ): Promise<void> {
   const { data: closed } = await db
     .from('report_external_issues')
-    .select('external_id')
+    .select('id, external_id, sentry_project_slug')
     .eq('report_id', reportId)
     .eq('project_id', projectId)
     .eq('system', 'sentry')
@@ -364,10 +411,12 @@ export async function reopenSentryLinks(
   if (error) throw new Error(`report_external_issues reopen failed: ${error.message}`);
   if (opts.inSentry === false) return;
 
-  const ids = ((closed ?? []) as Array<{ external_id: string }>).map((l) => l.external_id).filter((id) => /^\d+$/.test(id));
-  if (ids.length === 0) return;
+  const numeric = ((closed ?? []) as SentryLinkRow[]).filter((l) => /^\d+$/.test(l.external_id));
+  if (numeric.length === 0) return;
   const creds = await (opts.credentials ?? loadSentryCredentials)(db, projectId);
   if (!creds) return;
+  // Never reopen another app's issue (ADR 0076).
+  const ids = (await ownSentryLinks(db, projectId, numeric, creds, opts.fetchImpl)).map((l) => l.external_id);
   for (const id of ids) {
     try {
       await unresolveSentryIssue(creds.token, creds.orgSlug, id, opts.fetchImpl);
@@ -419,11 +468,14 @@ export async function archiveLinkedSentryIssues(
 ): Promise<SentryArchiveResult> {
   if (!input.byPerson && !sentryCloseAction(input.closedReason)) return { archived: [], failed: [], skipped: 'not_archivable' };
   const label = ARCHIVE_ON_CLOSE[input.closedReason] ?? input.closedReason.replace(/_/g, ' ');
-  const links = (await loadSentryLinks(db, input.projectId, input.reportId, true)).filter(
+  const openLinks = (await loadSentryLinks(db, input.projectId, input.reportId, true)).filter(
     (l) => /^\d+$/.test(l.external_id) && !l.archived_at,
   );
-  if (links.length === 0) return { archived: [], failed: [], skipped: 'no_links' };
+  if (openLinks.length === 0) return { archived: [], failed: [], skipped: 'no_links' };
   const creds = await (deps.credentials ?? loadSentryCredentials)(db, input.projectId);
+  // Never archive another app's issue (ADR 0076).
+  const links = await ownSentryLinks(db, input.projectId, openLinks, creds, deps.fetchImpl);
+  if (links.length === 0) return { archived: [], failed: [], skipped: 'no_links' };
   if (!creds) {
     log.warn('Sentry archive skipped: no credentials', { projectId: input.projectId, reportId: input.reportId });
     return {

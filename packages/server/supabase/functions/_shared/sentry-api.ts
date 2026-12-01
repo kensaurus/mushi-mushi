@@ -88,6 +88,9 @@ export interface SentryRestIssue {
   /** When Sentry last saw the issue (ISO). */
   lastSeen?: string;
   project?: { id?: string; slug?: string } | null;
+  /** Times seen and users affected (Sentry sends `count` as a string). */
+  count?: string | number;
+  userCount?: number;
   /** The issue's activity feed, newest first, as the issue details endpoint returns it. */
   activity?: Array<{ type?: string; user?: unknown; dateCreated?: string }> | null;
 }
@@ -304,6 +307,23 @@ export async function unresolveSentryIssue(
   await sentryJson<unknown>(fetchImpl, token, `/organizations/${seg(org)}/issues/${seg(issueId)}/`, {
     method: 'PUT',
     body: JSON.stringify({ status: 'unresolved' }),
+  });
+}
+
+/**
+ * Assign an issue. `assignee` is what Sentry's `assignedTo` takes:
+ * `user:<id>`, `team:<id>`, a username or an email.
+ */
+export async function assignSentryIssue(
+  token: string,
+  org: string,
+  issueId: string,
+  assignee: string,
+  fetchImpl: FetchLike = defaultFetch,
+): Promise<void> {
+  await sentryJson<unknown>(fetchImpl, token, `/organizations/${seg(org)}/issues/${seg(issueId)}/`, {
+    method: 'PUT',
+    body: JSON.stringify({ assignedTo: assignee }),
   });
 }
 

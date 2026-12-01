@@ -30,6 +30,8 @@ interface State {
   /** What each update wrote, in order (stamped holds the row ids). */
   updates?: Row[]
   fixEventError?: { code: string; message: string } | null
+  /** project_settings row (the project's Sentry project slugs). */
+  settings?: Row | null
 }
 
 function makeDb(state: State) {
@@ -42,7 +44,8 @@ function makeDb(state: State) {
         return q
       },
       is: () => q,
-      maybeSingle: () => Promise.resolve({ data: name === 'reports' ? state.report : null }),
+      maybeSingle: () =>
+        Promise.resolve({ data: name === 'reports' ? state.report : name === 'project_settings' ? (state.settings ?? null) : null }),
       then: (resolve: (v: unknown) => void) => resolve({ data: name === 'report_external_issues' ? state.links : [], error: null }),
       insert: (row: Row) => {
         if (name === 'fix_events') state.fixEvents.push(row)
@@ -413,5 +416,40 @@ describe('reopening a report reopens its Sentry links (2D, 2026-10-09)', () => {
     const reopenBlock = ingest.slice(ingest.indexOf("status: 'reopened'"), ingest.indexOf("outcome: 'reopened'"))
     // Sentry reported the regression, so the issue is already open there.
     expect(reopenBlock).toContain('reopenSentryLinks(db, projectId, linked.reportId, { inSentry: false })')
+  })
+})
+
+describe('another app’s issue is never written to (ADR 0076)', () => {
+  // glot.it held links to THE-WANTING-MIND-31 and HELP-HER-TAKE-PHOTO-W after
+  // its webhook misfiled them (2026-12-01). With one org-wide token, a fix
+  // merged in glot.it would have resolved TWM's issue.
+  const foreign = { id: 'l9', external_id: '7874817615', sentry_project_slug: 'the-wanting-mind' }
+  const own = { id: 'l1', external_id: '4501', sentry_project_slug: 'glot-it' }
+  const settings = { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [] }
+
+  it('resolve touches only the project’s own issue', async () => {
+    const state: State = { links: [own, foreign], report: null, fixEvents: [], stamped: [], settings }
+    const calls: string[] = []
+    const fetchImpl = async (url: string) => (calls.push(url), json({}))
+    const result = await rb.resolveLinkedSentryIssues(makeDb(state), input, { credentials: creds, fetchImpl })
+    expect(result.resolved).toEqual(['4501'])
+    expect(calls.some((u) => u.includes('7874817615'))).toBe(false)
+  })
+
+  it('archive skips it too; a fix trailer never names it', async () => {
+    const calls: string[] = []
+    const fetchImpl = async (url: string) => (calls.push(url), json({}))
+    const archiveState: State = { links: [foreign], report: null, fixEvents: [], stamped: [], settings }
+    const archived = await rb.archiveLinkedSentryIssues(makeDb(archiveState), { projectId: 'p1', reportId: 'r1', closedReason: 'wont_fix' }, { credentials: creds, fetchImpl })
+    expect(archived).toMatchObject({ archived: [], skipped: 'no_links' })
+    expect(calls).toEqual([])
+    const trailerState: State = {
+      links: [foreign],
+      report: { custom_metadata: { sentryIssueId: '7874817615', sentryShortId: 'THE-WANTING-MIND-31' } },
+      fixEvents: [],
+      stamped: [],
+      settings,
+    }
+    expect(await rb.sentryShortIdsForReport(makeDb(trailerState), 'p1', 'r1', { credentials: creds, fetchImpl })).toEqual([])
   })
 })

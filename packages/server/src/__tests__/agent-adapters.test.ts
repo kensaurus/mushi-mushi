@@ -52,6 +52,8 @@ vi.mock('../../supabase/functions/_shared/team-notify.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/sentry-resolve-back.ts', () => ({
   resolveLinkedSentryIssues: (...args: unknown[]) => mocks.resolveLinkedSentryIssues(...args),
+  // Other verdicts reach Sentry through agent-verdict.ts; no token here, so they stop at "no credentials".
+  loadSentryCredentials: async () => null,
 }))
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({
   dispatchPluginEventDetached: (...args: unknown[]) => mocks.dispatchPluginEventDetached(...(args as [])),
