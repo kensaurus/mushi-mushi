@@ -21,7 +21,13 @@
  *     the report page showed "Likely in <that folder>" right beside "no file
  *     to change" (journey walk, 2026-11-28). A one-slash route name
  *     (`app/words`) still does not count;
- *   - a captured request failed (status >= 400, or an error).
+ *   - a captured request failed (status >= 400, or an error);
+ *   - a check named the file (`custom_metadata.file`), or the report's page
+ *     is a source file (`app/words/page.tsx`, a code-audit finding's page);
+ *   - the description names `file.ext:line` (e.g. "Page: app/x.tsx:42");
+ *   - or a fix attempt already changed files.
+ * Live walk 2026-12-01: "no stack trace or file to change" showed on reports
+ * that named file:line and on one an agent had already changed files for.
  */
 
 import type { ReportDetail } from '../components/report-detail/types'
@@ -87,7 +93,18 @@ function namesFile(value: unknown): boolean {
 type CodeLocationSource = Pick<
   ReportDetail,
   'console_logs' | 'network_logs' | 'component' | 'stage1_classification' | 'stage2_analysis' | 'custom_metadata'
->
+> &
+  Partial<Pick<ReportDetail, 'description' | 'environment' | 'fix_attempts'>>
+
+/** A source path with a line: `app/x.tsx:42`. The `:line` keeps an ordinary URL out. */
+const FILE_LINE_RE = /(?:^|[\s`'"(])[\w@.()[\]-]*(?:\/[\w@.()[\]-]+)*\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|go|rs|java|kt|kts|swift|dart|php|cs|ex|exs|scala):\d+/i
+
+/** A bare source path as the page (no scheme, no leading slash): `app/words/page.tsx`. */
+const SOURCE_PAGE_RE = /^(?![a-z][\w+.-]*:)[\w@.()[\]-]+(?:\/[\w@.()[\]-]+)*\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|go|rs|java|kt|kts|swift|dart|php|cs|ex|exs|scala)$/i
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null
+}
 
 export function reportHasCodeLocation(report: CodeLocationSource): boolean {
   const stackHasFrame = (report.console_logs ?? []).some(
@@ -106,7 +123,21 @@ export function reportHasCodeLocation(report: CodeLocationSource): boolean {
     return true
   }
 
-  return (report.network_logs ?? []).some((n) => n.status >= 400 || !!n.error)
+  if ((report.network_logs ?? []).some((n) => n.status >= 400 || !!n.error)) return true
+
+  // A check that named its file, or a page that is a source file.
+  if (str(report.custom_metadata?.file)) return true
+  const env = report.environment as { url?: unknown; route?: unknown } | null | undefined
+  const page = str(env?.url) ?? str(env?.route)
+  if (page && SOURCE_PAGE_RE.test(page)) return true
+
+  if (report.description && FILE_LINE_RE.test(report.description)) return true
+  // A code-audit description's "Page: app/x.tsx" line.
+  const pageLine = report.description ? /(?:^|\n)\s*Page:\s*(\S+)/i.exec(report.description)?.[1] : null
+  if (pageLine && SOURCE_PAGE_RE.test(pageLine.replace(/[.,;]+$/, ''))) return true
+
+  // An agent already changed files for it: there was code to change.
+  return (report.fix_attempts ?? []).some((a) => (a.files_changed?.length ?? 0) > 0)
 }
 
 /** The one sentence the report page shows when the answer is no. */

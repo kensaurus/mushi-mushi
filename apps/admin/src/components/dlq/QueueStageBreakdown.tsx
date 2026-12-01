@@ -56,7 +56,7 @@ export function QueueStageBreakdown({ summary, selectedStage, onSelect }: Props)
             return [header, ...rows].join('\n')
           }}
           openFilterTo="/queue?status=dead_letter"
-          openFilterLabel="Open dead-letter lane"
+          openFilterLabel="Open the jobs that gave up"
         />
       </div>
       <div className="space-y-1.5">

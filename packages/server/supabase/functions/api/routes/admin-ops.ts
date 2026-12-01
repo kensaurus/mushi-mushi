@@ -43,6 +43,9 @@ import { readReporterUpdateFunnel, type FunnelNotificationRow, type ReporterUpda
 import { projectOrgRow } from '../../_shared/project-org.ts';
 
 const SUPPORT_CATEGORIES = ['billing', 'bug', 'feature', 'other'] as const;
+
+/** Reporter updates stats: the newest rows read for the funnel and the by-type split. */
+const STATS_SAMPLE = 500;
 type SupportCategory = (typeof SUPPORT_CATEGORIES)[number];
 
 interface ContactBody {
@@ -360,6 +363,35 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     return c.json({ ok: true, data: { id, unflagged: true } });
   });
 
+  // "This is me" (live walk 2026-12-01): the owner's own script or test rig.
+  // A trusted device is never flagged again, so it stops lighting the red dot
+  // (anti-gaming.ts deviceTrusted). `{ trusted: false }` undoes it.
+  app.post('/v1/admin/anti-gaming/devices/:id/trust', jwtAuth, async (c) => {
+    const id = c.req.param('id')!;
+    const userId = c.get('userId') as string;
+    const body = await c.req.json().catch(() => ({}));
+    const trusted = body?.trusted !== false;
+    const db = getServiceClient();
+    const projectIds = await ownedProjectIds(db, userId);
+    const { data: device } = projectIds.length
+      ? await db.from('reporter_devices').select('project_id, device_fingerprint, reporter_tokens').eq('id', id).in('project_id', projectIds).maybeSingle()
+      : { data: null };
+    if (!device) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Device not found' } }, 404);
+    const patch = trusted
+      ? { trusted_at: new Date().toISOString(), trusted_by: userId, flagged_as_suspicious: false, cross_account_flagged: false, flag_reason: null, reviewed_token_count: (device.reporter_tokens ?? []).length }
+      : { trusted_at: null, trusted_by: null, reviewed_token_count: (device.reporter_tokens ?? []).length };
+    const { error } = await db.from('reporter_devices').update(patch).eq('id', id);
+    if (error) return dbError(c, error);
+    await logAntiGamingEvent(db, {
+      projectId: device.project_id,
+      reporterTokenHash: device.reporter_tokens?.[0] ?? 'unknown',
+      deviceFingerprint: device.device_fingerprint,
+      eventType: trusted ? 'unflag' : 'manual_flag',
+      reason: trusted ? "Marked as the owner's own client: never flagged again" : "No longer marked as the owner's own client",
+    });
+    return c.json({ ok: true, data: { id, trusted } });
+  });
+
   app.get('/v1/admin/notifications/stats', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
@@ -395,7 +427,12 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-    const [{ data: settings }, { data: rows, error }] = await Promise.all([
+    // The list below is the latest STATS_SAMPLE updates; Sent and Not opened
+    // are exact counts (live walk 2026-12-01: "Total 500 · Unread 500" was
+    // the row cap, not the total).
+    const notifCount = () =>
+      db.from('reporter_notifications').select('id', { count: 'exact', head: true }).eq('project_id', project.id);
+    const [{ data: settings }, { data: rows, error }, totalRes, unreadRes, heldRes] = await Promise.all([
       db
         .from('project_settings')
         .select('reporter_notifications_enabled')
@@ -406,7 +443,11 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         .select('notification_type, read_at, created_at, status, report_id')
         .eq('project_id', project.id)
         .order('created_at', { ascending: false })
-        .limit(500),
+        .limit(STATS_SAMPLE),
+      notifCount(),
+      // The same rule as the Sent tab's unread filter and Mark all read: sent and not opened.
+      notifCount().is('read_at', null).eq('status', 'sent'),
+      notifCount().eq('status', 'held'),
     ]);
 
     if (error) return dbError(c, error);
@@ -429,6 +470,11 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       if ((row.created_at as string) >= since24h) last24h += 1;
     }
 
+    // Exact when the counts read; else the sample's own tally (never worse than before).
+    const total = totalRes.error || totalRes.count == null ? list.length : totalRes.count;
+    if (!unreadRes.error && unreadRes.count != null) unread = unreadRes.count;
+    if (!heldRes.error && heldRes.count != null) held = heldRes.count;
+
     const lastNotificationAt = (list[0]?.created_at as string | undefined) ?? null;
     const daysSinceLastNotification = lastNotificationAt
       ? Math.floor((Date.now() - new Date(lastNotificationAt).getTime()) / (24 * 60 * 60 * 1000))
@@ -447,16 +493,16 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       topPriorityTo = '/notifications?tab=setup';
     } else if (unread > 0) {
       topPriority = 'unread_backlog';
-      topPriorityLabel = `${unread} unread message${unread === 1 ? '' : 's'} — expand payloads in Inbox to debug whether the reporter SDK stopped polling.`;
+      topPriorityLabel = `${unread} update${unread === 1 ? '' : 's'} not opened yet. Reporters see them the next time they open the widget.`;
       topPriorityTo = '/notifications?tab=inbox&show=unread';
-    } else if (list.length === 0) {
+    } else if (total === 0) {
       topPriority = 'no_messages';
       topPriorityLabel =
-        'No messages to reporters yet. One lands here when a reported bug is triaged or fixed.';
+        'No updates sent to reporters yet. One goes out when a reported bug is diagnosed or fixed.';
       topPriorityTo = '/notifications?tab=setup';
     } else {
       topPriority = 'healthy';
-      topPriorityLabel = `${list.length} total · ${last24h} in 24h · all read · last message ${daysSinceLastNotification === 0 ? 'today' : daysSinceLastNotification != null ? `${daysSinceLastNotification}d ago` : '—'}.`;
+      topPriorityLabel = `${total} sent · ${last24h} in 24h · all opened · last one ${daysSinceLastNotification === 0 ? 'today' : daysSinceLastNotification != null ? `${daysSinceLastNotification}d ago` : '—'}.`;
       topPriorityTo = '/notifications?tab=inbox';
     }
 
@@ -466,7 +512,10 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         hasAnyProject: true,
         projectId: project.id as string,
         projectName: (project.name as string | null) ?? null,
-        total: list.length,
+        total,
+        /** True when byType, last24h and the funnel count only the latest STATS_SAMPLE updates. */
+        sampled: total > list.length,
+        sampleSize: STATS_SAMPLE,
         unread,
         held,
         last24h,

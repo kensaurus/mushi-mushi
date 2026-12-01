@@ -55,7 +55,7 @@ export function QueueStatusBanner({
         action={
           stats.topPriorityTo ? (
             <StatusBannerAction
-              label="Inspect dead-letter queue"
+              label="See the jobs that gave up"
               to={stats.topPriorityTo}
               tone="danger"
             />
@@ -63,7 +63,7 @@ export function QueueStatusBanner({
             <StatusBannerAction label="Open stuck items" onClick={() => onTab('items')} tone="danger" />
           ) : (
             <StatusBannerAction
-              label="Inspect dead-letter queue"
+              label="See the jobs that gave up"
               to={scopedHref('/queue?status=dead_letter', pid)}
               tone="danger"
             />
@@ -132,7 +132,7 @@ export function QueueStatusBanner({
           stats.oldestPendingMinutes != null
             ? `The oldest waiting job has waited ${waitedLabel(stats.oldestPendingMinutes)}. Recover stranded jobs to start it again.`
             : (stats.topPriorityLabel ??
-              'Reports are not moving through triage — recover stranded jobs or refresh to see current state.')
+              'Reports are not moving through diagnosis — recover stuck jobs or refresh to see the current state.')
         }
         action={
           onRecover ? (

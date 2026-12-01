@@ -114,17 +114,40 @@ export interface DispatcherStatus {
 /** What each stage means, in plain words, under its name (2026-11-16: "Fix PR", "CI" and "Release train" said nothing to a non-developer). */
 export const STAGE_PLAIN: Record<PipelineStageId, string> = {
   reported: 'New bug reports',
-  triaged: 'Understood; waiting for a fix',
-  pr: 'An agent wrote a fix',
+  triaged: 'Understood; waiting for a fix to start',
+  pr: 'An agent is writing a fix, or it stopped before a PR',
   review: 'An AI checked the fix',
   ci: 'Your tests run on the fix',
-  train: 'Waiting to merge with other fixes',
+  train: 'Approved; merging with other fixes',
   merged: 'Merged into your code',
   deployed: 'Live for your users',
 }
 
 function countOf(stages: readonly PipelineStage[], id: PipelineStageId): number {
   return stages.find((s) => s.id === id)?.count ?? 0
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+/**
+ * "about 5 a day", "about one a day", "about one every 3 days". Between one
+ * every day and one every two days it read "about one every 1 days" (live
+ * walk 2026-12-01, N9).
+ * @internal Exported for tests.
+ */
+export function paceRate(perDay: number): string {
+  if (perDay >= 1) return `about ${Math.round(perDay)} a day`
+  const every = Math.round(1 / perDay)
+  return every <= 1 ? 'about one a day' : `about one every ${every} days`
+}
+
+/** How long a backlog takes at the pace: "1 day", "5 days", "3 weeks", "4 months". */
+function clearSpan(days: number): string {
+  if (days < 14) return plural(Math.max(1, Math.round(days)), 'day', 'days')
+  if (days < 120) return plural(Math.round(days / 7), 'week', 'weeks')
+  return plural(Math.round(days / 30), 'month', 'months')
 }
 
 /**
@@ -140,11 +163,11 @@ export function pipelinePace(stages: readonly PipelineStage[], dispatchers: read
   const waiting = countOf(stages, 'triaged')
   const perDay = merged7 / 7
   const parts: string[] = []
-  const rate = merged7 === 0 ? 'no fix merged in the last 7 days' : `${merged7} ${merged7 === 1 ? 'fix' : 'fixes'} merged in the last 7 days (${perDay >= 1 ? `about ${Math.round(perDay)} a day` : `about one every ${Math.round(1 / perDay)} days`})`
+  const rate = merged7 === 0 ? 'no fix merged in the last 7 days' : `${merged7} ${merged7 === 1 ? 'fix' : 'fixes'} merged in the last 7 days (${paceRate(perDay)})`
   if (waiting > 0) {
     if (perDay > 0) {
       const days = waiting / perDay
-      const span = days < 14 ? `${Math.max(1, Math.round(days))} days` : days < 120 ? `${Math.round(days / 7)} weeks` : `${Math.round(days / 30)} months`
+      const span = clearSpan(days)
       parts.push(`Pace: ${rate}. ${waiting} ${waiting === 1 ? 'bug waits' : 'bugs wait'} for a fix, about ${span} of work at this pace.`)
     } else {
       parts.push(`Pace: ${rate}, while ${waiting} ${waiting === 1 ? 'bug waits' : 'bugs wait'} for a fix.`)
@@ -187,11 +210,11 @@ export function pipelinePaceFigures(stages: readonly PipelineStage[], dispatcher
   const merged7 = countOf(stages, 'merged') + countOf(stages, 'deployed')
   const waiting = countOf(stages, 'triaged')
   const perDay = merged7 / 7
-  const rate = merged7 === 0 ? null : perDay >= 1 ? `about ${Math.round(perDay)} a day` : `about one every ${Math.round(1 / perDay)} days`
+  const rate = merged7 === 0 ? null : paceRate(perDay)
   let clears: string | null = null
   if (waiting > 0 && perDay > 0) {
     const days = waiting / perDay
-    clears = days < 14 ? `${Math.max(1, Math.round(days))} days` : days < 120 ? `${Math.round(days / 7)} weeks` : `${Math.round(days / 30)} months`
+    clears = clearSpan(days)
   }
   let started24h: number | null = null
   let startedBy: string | null = null

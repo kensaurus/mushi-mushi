@@ -39,7 +39,7 @@ export function SettingsIntegrationsReadout({
     { label: 'Slack alerts', value: slackAlertsReadout(stats) },
     { label: 'Sentry DSN', value: stats.sentryConfigured ? 'Saved' : 'Not saved' },
     { label: 'Bug widget', value: stats.sdkConfigEnabled ? 'On' : 'Off' },
-    { label: 'Triage model', value: stats.stage2Model ?? 'default', mono: true, wrap: true },
+    { label: 'Diagnosis model', value: stats.stage2Model ?? 'default', mono: true, wrap: true },
     { label: 'Settings API', value: 'PATCH /v1/admin/settings', mono: true },
   ]
 

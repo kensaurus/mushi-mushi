@@ -129,6 +129,35 @@ export interface CountdownCursorKey {
   scoreboard?: { days: number; totals: { runs: number } } | null
 }
 
+/**
+ * A Cursor key whose credit end date has passed. That is about its free
+ * credits, not the key: the key itself can still work (Integrations checks it).
+ */
+function cursorCreditsEnded(k: Pick<CountdownCursorKey, 'creditsExpireAt' | 'state'>, now: Date): boolean {
+  if (k.state === 'expired') return true
+  const days = daysLeft(k.creditsExpireAt, now)
+  return days === 0 && Boolean(k.creditsExpireAt)
+}
+
+/**
+ * The one sentence Spend credits and Integrations both show when some Cursor
+ * keys' credits ended (live walk 2026-12-01: Spend credits listed two keys
+ * "Expired" while Integrations said Cursor "Working"; both were right, and
+ * nothing said so). Null when no key's credits ended.
+ */
+export function cursorCreditsEndedNote(
+  keys: ReadonlyArray<Pick<CountdownCursorKey, 'creditsExpireAt' | 'state'> & { status?: string | null }>,
+  now: Date,
+): string | null {
+  const ended = keys.filter((k) => cursorCreditsEnded(k, now)).length
+  if (ended === 0) return null
+  const current = keys.filter((k) => !cursorCreditsEnded(k, now) && k.state !== 'key_unusable' && (k.status ?? 'active') === 'active').length
+  const which = ended === 1 ? '1 old Cursor key' : `${ended} old Cursor keys`
+  return current > 0
+    ? `The free credits on ${which} ended. The current key works, so fixes still run.`
+    : `The free credits on ${which} ended. A key can keep working after its credits end; Integrations shows whether it does.`
+}
+
 /** One key's countdown card on /credits: time left, and what is used vs left. */
 export interface CreditCountdown {
   id: string
@@ -214,7 +243,7 @@ export function creditCountdowns(input: {
       // Spend-down off is said once, by the status line's nudge (2026-11-19: four times on the
       // page), so an idle card adds no line of its own.
       leftLine: expired
-        ? 'These credits have expired.'
+        ? 'These credits have ended. The key itself may still work.'
         : idle
           ? ''
           : `Room for up to ${n(room)} more fixes before they expire.`,

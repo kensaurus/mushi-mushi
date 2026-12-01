@@ -84,7 +84,7 @@ describe('LabsPanel', () => {
   it('has no switch for the pages that became views of Fixes', () => {
     render()
     const labels = Array.from(container.querySelectorAll('button[role="switch"]')).map((b) => b.getAttribute('aria-label'))
-    for (const page of ['To-do', 'Pull requests', 'Pipeline', 'Timeline']) {
+    for (const page of ['To-do', 'Pull requests', 'Pipeline', 'Fix progress', 'Timeline']) {
       expect(labels).not.toContain(`${page} in the sidebar`)
     }
   })

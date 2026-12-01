@@ -26,7 +26,7 @@ import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_share
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
 import { reportSubmissionSchema, discoveryEventSchema } from '../../_shared/schemas.ts';
-import { checkAntiGaming } from '../../_shared/anti-gaming.ts';
+import { checkAntiGaming, isOwnAutomationKey } from '../../_shared/anti-gaming.ts';
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
 import { createNotification, buildNotificationMessage } from '../../_shared/notifications.ts';
@@ -485,7 +485,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         );
       }
 
-      const result = await ingestReport(db, projectId, body, { ipAddress, userAgent, userToken });
+      // A private (CLI/MCP) key is the owner's own tooling: Spam & abuse never flags it.
+      const ownAutomationKey = isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined);
+      const result = await ingestReport(db, projectId, body, { ipAddress, userAgent, userToken, ownAutomationKey });
       if (!result.ok) {
         return c.json({ ok: false, error: { code: 'INGEST_ERROR', message: result.error } }, 400);
       }
@@ -560,7 +562,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const results: Array<{ reportId?: string; ok: boolean; error?: string }> = [];
 
     const settled = await Promise.allSettled(
-      batch.map((report) => ingestReport(db, projectId, report, { ipAddress, userAgent })),
+      batch.map((report) =>
+        ingestReport(db, projectId, report, { ipAddress, userAgent, ownAutomationKey: isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined) }),
+      ),
     );
     for (const r of settled) {
       results.push(

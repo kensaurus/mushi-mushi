@@ -29,9 +29,79 @@ const SOURCE_TO_KIND: Readonly<Record<string, Exclude<ReportSourceKind, 'user' |
   ux_scorecard: 'check',
 }
 
-export function reportSourceKind(r: { source?: string | null; metadata_source?: string | null }): ReportSourceKind {
-  if (r.metadata_source === 'admin_test_report') return 'test'
-  return (r.source && SOURCE_TO_KIND[r.source]) || 'user'
+const TEST_SOURCES: ReadonlySet<string> = new Set(['admin_test_report', 'mushi_sample', 'mushi-marketing-seed'])
+
+/** custom_metadata.source prefixes of a check filed under another source (server CHECK_METADATA_PREFIXES). */
+const CHECK_METADATA_PREFIXES: readonly string[] = ['audit-loop']
+
+/** environment.platform of a code-audit finding (server CHECK_PLATFORMS). */
+const CHECK_PLATFORMS: readonly string[] = ['audit', 'code_audit']
+
+/** What reportSourceKind reads: the list row's fields, or the whole detail row. */
+export interface ReportSourceInput {
+  source?: string | null
+  metadata_source?: string | null
+  /** The detail row's custom_metadata (its `source`). */
+  custom_metadata?: unknown
+  /** The row's environment (its `platform`). */
+  environment?: unknown
+}
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' && v ? v : null
+}
+
+/**
+ * A test sample wins; then a known `source`; then a check's metadata source
+ * or platform. Live walk 2026-12-01: an older audit loop filed its findings
+ * through the widget (`source` 'widget', metadata 'audit-loop-…', platform
+ * 'audit'), and 49 of them read "User report".
+ */
+export function reportSourceKind(r: ReportSourceInput): ReportSourceKind {
+  const meta = r.metadata_source ?? str((r.custom_metadata as { source?: unknown } | null | undefined)?.source)
+  // The console test report, the new-project sample and the demo seed (server NON_REAL_REPORT_SOURCES).
+  if (meta && TEST_SOURCES.has(meta)) return 'test'
+  const bySource = r.source ? SOURCE_TO_KIND[r.source] : undefined
+  if (bySource) return bySource
+  if (meta && (SOURCE_TO_KIND[meta] === 'check' || CHECK_METADATA_PREFIXES.some((p) => meta.startsWith(p)))) return 'check'
+  const platform = str((r.environment as { platform?: unknown } | null | undefined)?.platform)
+  return platform && CHECK_PLATFORMS.includes(platform) ? 'check' : 'user'
+}
+
+/** A code-audit finding: by `source`, the metadata source or the platform. */
+function isCodeAudit(r: ReportSourceInput): boolean {
+  const meta = r.metadata_source ?? str((r.custom_metadata as { source?: unknown } | null | undefined)?.source)
+  const platform = str((r.environment as { platform?: unknown } | null | undefined)?.platform)
+  return (
+    r.source === 'code_audit' ||
+    meta === 'code_audit' ||
+    Boolean(meta && CHECK_METADATA_PREFIXES.some((p) => meta.startsWith(p))) ||
+    Boolean(platform && CHECK_PLATFORMS.includes(platform))
+  )
+}
+
+/** The tag's words for one row: "Code audit" for a code-audit finding, else the kind's label. */
+export function reportSourceLabel(r: ReportSourceInput): string {
+  const kind = reportSourceKind(r)
+  return kind === 'check' && isCodeAudit(r) ? 'Code audit' : REPORT_SOURCE_META[kind].label
+}
+
+/** Section title on the bug page for what the report says ("User report", "Code audit finding", …). */
+export function reportSectionTitle(kind: ReportSourceKind): string {
+  switch (kind) {
+    case 'user':
+      return 'User report'
+    case 'sentry':
+      return 'Sentry error'
+    case 'alarm':
+      return 'Alarm'
+    case 'task':
+      return 'Setup task'
+    case 'test':
+      return 'Test report'
+    case 'check':
+      return 'What the check found'
+  }
 }
 
 /**
@@ -44,8 +114,8 @@ export const REPORT_SOURCE_META: Readonly<Record<ReportSourceKind, { label: stri
   sentry: { label: 'Sentry', glyph: '◆', hint: 'Imported from Sentry: a production error, not a person.', tone: 'text-fg-secondary' },
   alarm: { label: 'Alarm', glyph: '▲', hint: 'An infrastructure alarm (AWS CloudWatch) filed this. No user reported it.', tone: 'text-warn-foreground' },
   task: { label: 'Setup task', glyph: '☐', hint: 'A setup step Mushi Mushi filed for you, not a bug in the app.', tone: 'text-info-foreground' },
-  test: { label: 'Test', glyph: '◇', hint: 'A sample from "Send a test report". Nothing is broken.', tone: 'text-fg-muted' },
-  check: { label: 'Mushi Mushi check', glyph: '◎', hint: "One of Mushi Mushi's own checks found this (site watch, audit, first-user test). No user reported it.", tone: 'text-fg-secondary' },
+  test: { label: 'Test', glyph: '◇', hint: 'A test or sample report, not from someone using the app. Nothing is broken.', tone: 'text-fg-muted' },
+  check: { label: 'Mushi Mushi check', glyph: '◎', hint: "One of Mushi Mushi's own checks found this (code audit, site watch, first-user test). No user reported it.", tone: 'text-fg-secondary' },
 }
 
 /** The list filter's options, in the order a person scans them. */

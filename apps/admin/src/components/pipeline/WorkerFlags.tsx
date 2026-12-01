@@ -201,17 +201,17 @@ interface Props {
   onChanged: () => void
 }
 
-/** "2 things stop your local workers from fixing bugs (1 needs you now)." The Workers status says it once, above the cards. */
+/** "2 things stop the workers on your computer from fixing bugs (1 to fix now)." The Workers status says it once, above the cards. */
 export function flagsSentence(flags: ReadonlyArray<Pick<WorkerFlag, 'kind' | 'severity'>>): string {
   const danger = flags.filter((f) => flagTone(f) === 'danger').length
-  return `${flags.length === 1 ? '1 thing stops' : `${flags.length} things stop`} your local workers from fixing bugs${danger ? ` (${danger} ${danger === 1 ? 'needs' : 'need'} you now)` : ''}.`
+  return `${flags.length === 1 ? '1 thing stops' : `${flags.length} things stop`} the workers on your computer from fixing bugs${danger ? ` (${danger} to fix now)` : ''}.`
 }
 
 /** Every flag, worst first, each with its actions. Empty → nothing. */
 export function WorkerFlags({ flags, onChanged }: Props) {
   if (flags.length === 0) return null
   return (
-    <section aria-label="Local worker problems" className="space-y-2" data-testid="worker-flags">
+    <section aria-label="Worker problems" className="space-y-2" data-testid="worker-flags">
       {flags.some((f) => f.kind === 'lanes_waiting' || f.kind === 'run_stuck') && <p className="text-2xs text-fg-muted">{AGENT_SPACE}</p>}
       <ul className="space-y-2">
         {flags.map((f) => (
@@ -238,7 +238,7 @@ export function WorkerFlagsStrip({ flags, workersHref }: { flags: WorkerFlag[]; 
     </Btn>
   )
   // One count with the tab ("Workers (2 problems)") and the Workers status: every problem, whatever its colour.
-  const label = `Local workers: ${flags.length} problem${flags.length === 1 ? '' : 's'}`
+  const label = `Workers on your computer: ${flags.length} problem${flags.length === 1 ? '' : 's'}`
   const list = (items: WorkerFlag[], testId: string, more: number) => (
     <ul className="space-y-0.5 text-xs text-fg" data-testid={testId}>
       {items.map((f) => (

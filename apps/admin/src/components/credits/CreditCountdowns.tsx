@@ -15,7 +15,7 @@ import { useState } from 'react'
 import { Card, PageStatus, ResultChip, Btn } from '../ui'
 import { apiFetch } from '../../lib/supabase'
 import { describeByokError } from '../../lib/byokErrors'
-import { creditCountdowns, type CreditCountdown } from '../../lib/creditPlan'
+import { creditCountdowns, cursorCreditsEndedNote, type CreditCountdown } from '../../lib/creditPlan'
 import type { SpendDownKeyStatus } from '../settings/spendDown'
 import { canChangeSpendDown } from './CursorLevers'
 import type { FirecrawlBalance } from './FirecrawlLevers'
@@ -135,6 +135,11 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
           </li>
         ))}
       </ul>
+      {cursorCreditsEndedNote(keys, now) ? (
+        <p className="text-xs text-fg-secondary" data-testid="cursor-credits-ended-note">
+          {cursorCreditsEndedNote(keys, now)}
+        </p>
+      ) : null}
       {cards.some((c) => c.provider === 'cursor') && (
         <p className="text-2xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
       )}
@@ -166,7 +171,8 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
           <p className="min-w-0 text-sm font-medium text-fg-secondary [overflow-wrap:anywhere]" title={card.name}>
             {card.name}
           </p>
-          <p className="shrink-0 text-sm font-semibold text-fg-secondary">Expired</p>
+          {/* "Credits ended", never "Expired": the key itself may still work (Integrations says Working). */}
+          <p className="shrink-0 text-sm font-semibold text-fg-secondary">Credits ended</p>
         </div>
         <div aria-hidden="true" className="ci-nodata mt-2 h-1.5 w-full rounded-full border border-edge-subtle" />
         <p className="mt-1.5 text-xs text-fg-muted">{card.leftLine}</p>
@@ -196,7 +202,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
         </p>
       </div>
       <p className="mt-0.5 text-2xs text-fg-muted">
-        {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Expired' : 'Resets today') : `${card.verb === 'expires' ? 'Expires' : 'Resets'} ${card.date}`}
+        {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Credits ended' : 'Resets today') : `${card.verb === 'expires' ? 'Expires' : 'Resets'} ${card.date}`}
       </p>
       <div
         role="meter"

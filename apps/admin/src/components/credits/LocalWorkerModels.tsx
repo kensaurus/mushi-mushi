@@ -46,12 +46,12 @@ export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?:
   const page = usePageData<WorkLanesData>(LANES_PATH, { scope: 'enumeration' })
   const data = page.data
   if (!data || !Array.isArray(data.lanes)) {
-    return page.loading ? <p className="text-xs text-fg-muted">Reading your local workers…</p> : null
+    return page.loading ? <p className="text-xs text-fg-muted">Reading the workers on your computer…</p> : null
   }
   if (data.lanes.length === 0) {
     return (
       <p className="text-xs text-fg-muted" data-testid="credits-worker-models-empty">
-        No local worker lane yet. A worker runs <code>mushi work --daemon</code> on your machine with your own Cursor account;{' '}
+        No worker on your computer yet. A worker runs <code>mushi work --daemon</code> on your machine with your own Cursor account;{' '}
         <Link className="text-brand underline underline-offset-2" to="/pipeline?tab=workers">
           set one up
         </Link>

@@ -34,6 +34,9 @@ The page has five tabs. Each has its own address (`/portfolio?tab=spend`), so yo
 | **Spend & accounts** | Spend per app, accounts and resilience, shared resources and connected sources |
 | **Digest** | The daily digest |
 
+The page covers every app, whichever one is selected, so its title carries an **All apps** label.
+Its **Apps with work waiting** tile counts apps, not bugs: "Needs you" on Home counts bugs.
+
 **Apps that need you** stays above the tabs: one short card per problem, worst first, each
 with one number and one action. Point at a card to light the same app everywhere on the
 page. Click to pin it; Escape clears it.
@@ -43,7 +46,7 @@ On the **Apps** tab, switch between **Table** and **Cards**, and sort **Worst fi
 
 | Column | What it shows |
 |--------|---------------|
-| **Open bugs** | Open bug reports. A count cut short ends in `+`. |
+| **Open bugs** | Open bugs, by the same rule as Home and Bugs: no machine guesses, test reports or the sample bug. A count cut short ends in `+`. |
 | **Risks** | Open risks from the daily checks. |
 | **SDK** | The Mushi Mushi SDK against its latest release. |
 | **Release age** | Days since the latest release shipped. Darkest at 60 days. |

@@ -40,10 +40,14 @@ interface Clause {
  */
 function fixesClauses(stats: FixesStats, inFlight: number, ready: number): { lead: Clause[] } {
   const lead: Clause[] = []
+  // "Ready to merge" (countDefinitions.ts): the review said merge and the tests pass. Not the
+  // Queue's "Ready to review" (a PR waits for you), nor GitHub's "can be merged" on Pull requests.
   if (ready > 0) lead.push({ text: `${pluralizeWithCount(ready, 'fix PR')} ready to merge`, to: '#fixes-ready' })
   // "Auto-fix stopped…" starts the sentence only when nothing comes before it.
   if (stats.failed > 0) {
-    lead.push({ text: lead.length ? stoppedTitle(stats.failed).replace(/^Auto/, 'auto') : stoppedTitle(stats.failed), to: fixesLinks.failed })
+    // Its window said, because the Stopped tab below counts only the attempts loaded (live walk 2026-12-01: 226 vs 96).
+    const stopped = `${stoppedTitle(stats.failed)} in the last 30 days`
+    lead.push({ text: lead.length ? stopped.replace(/^Auto/, 'auto') : stopped, to: fixesLinks.failed })
   }
   if (stats.prsOpen > ready) {
     lead.push({ text: `${pluralizeWithCount(stats.prsOpen - ready, 'other PR')} waiting for review or CI`, to: fixesLinks.prsOpen })

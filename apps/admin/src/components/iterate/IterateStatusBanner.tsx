@@ -29,7 +29,7 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         subtitle={
           plainBanner
             ? 'Page improvement runs are per app — choose one in the header.'
-            : 'Pick a project to queue producer/critic PDCA loops.'
+            : 'Pick an app to start an improvement run.'
         }
         action={
           <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>

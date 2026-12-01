@@ -16,9 +16,12 @@
  *                    of an open PR, a running Mushi row on it, or a tip that
  *                    is not the commit the approval recorded. The item row
  *                    (with that commit) is written BEFORE the delete; if it
- *                    cannot be written, nothing is deleted. The delete itself
- *                    asks GitHub to delete only if the branch still points at
- *                    that commit (updateRefs beforeOid); where GitHub does not
+ *                    cannot be written, nothing is deleted. The checks read one
+ *                    fresh list of the branches taken when the run starts. The
+ *                    delete itself asks GitHub to delete only if each branch
+ *                    still points at that commit (updateRefs beforeOid, up to
+ *                    25 refs a call, all or nothing; a refused batch is tried
+ *                    one branch at a time); where GitHub does not
  *                    offer that, Mushi re-reads the branch just before a REST
  *                    DELETE, and the item records method 'reread' (the race
  *                    the console states).
@@ -48,16 +51,20 @@ import {
 } from './repo-housekeeping.ts'
 import { boundRepos, isMissingTable, loadRecorded, loadRiding, NO_TOKEN } from './repo-housekeeping-load.ts'
 import {
+  CAS_BATCH,
   createRef,
   deleteRefIfAt,
   deleteRefRest,
+  deleteRefsIfAt,
   enableDeleteBranchOnMerge,
   ghClient,
+  listBranches,
   listPulls,
   readBranch,
   readPull,
   readRefSha,
   readRepo,
+  type CasDelete,
   type FetchLike,
   type Gh,
 } from './repo-housekeeping-github.ts'
@@ -254,60 +261,45 @@ async function runDeletes(ctx: RunCtx, gh: Gh, repo: string, p: DeleteBranchesPa
   } catch {
     return refuse('Mushi could not read its own runs on these branches, so nothing was deleted.', 'DB_ERROR')
   }
+  // One fresh list of every branch for the per-item checks: one read per
+  // branch was a third of the run, and 200 branches did not fit its time.
+  const listed = await listBranches(gh, repo, 20)
+  if (!listed.ok) return refuse('GitHub did not list the branches, so Mushi cannot check them. Nothing was deleted.', 'GITHUB_UNREADABLE')
+  const tips = new Map(listed.branches.map((b) => [b.name, b]))
+  const nodeId = info.info.nodeId
   const outcomes: ItemOutcome[] = []
   let wrote = false
-  for (const item of p.items) {
-    const base = { key: item.key, branch: item.branch }
-    const stop = outOfTime(ctx, gh)
-    if (stop) {
-      await notRun(ctx, repo, outcomes, { ...base, outcome: 'not_run', detail: stop }, { item_key: item.key, branch: item.branch, pr_number: item.prNumber, expected_sha: item.headSha })
-      continue
-    }
-    // The commit stays on the row when the branch is gone (done, or gone on its own after Mushi recorded it), so Restore works.
-    const finish = async (o: ItemOutcome, rowId: string | null) => {
-      outcomes.push(o)
-      if (rowId) await updateItem(ctx, rowId, { outcome: o.outcome === 'not_run' ? 'skipped' : o.outcome, detail: o.detail.slice(0, 500), method: o.method ?? null, ...(o.outcome === 'done' || o.outcome === 'skipped' ? {} : { deleted_sha: null }) })
-      await auditItem(ctx, repo, o)
-    }
-    const rowId = await writeItem(ctx, repo, { item_key: item.key, branch: item.branch, pr_number: item.prNumber, expected_sha: item.headSha })
-    if (!rowId) {
-      await finish({ ...base, outcome: 'failed', detail: 'Mushi could not record this branch before deleting it, so it was not deleted.' }, null)
-      continue
-    }
-    const now = await readBranch(gh, repo, item.branch)
-    if (now.status === 404) {
-      await finish({ ...base, outcome: 'skipped', detail: 'Already gone from GitHub.' }, rowId)
-      continue
-    }
-    if (!now.branch) {
-      await finish({ ...base, outcome: 'failed', detail: `GitHub answered ${now.status || 'nothing'} when Mushi read the branch; not deleted.` }, rowId)
-      continue
-    }
-    const refused = branchRefusal({ repo, branch: item.branch, defaultBranch: info.info.defaultBranch, protectedBranch: now.branch.protected, openPulls: open.pulls })
-      ?? (active.has(item.branch) ? 'A Mushi run on this branch is still going.' : null)
-      ?? (now.branch.sha !== item.headSha ? `It moved to ${now.branch.sha.slice(0, 7)} after the list was approved (approved at ${item.headSha.slice(0, 7)}).` : null)
-    if (refused) {
-      await finish({ ...base, outcome: 'refused', detail: refused, sha: now.branch.sha }, rowId)
-      continue
-    }
-    // The commit Restore recreates is on the row before the branch is gone; no commit on the row, no delete.
-    if (!(await updateItem(ctx, rowId, { deleted_sha: item.headSha }))) {
-      await finish({ ...base, outcome: 'failed', detail: 'Mushi could not record the commit before deleting the branch, so it was not deleted.' }, rowId)
-      continue
-    }
+  /** The token or host has no checked delete: every item goes read-then-delete. */
+  let casOff = !nodeId
+  type Item = DeleteBranchesPayload['items'][number]
+  type Ready = { item: Item; rowId: string; base: { key: string; branch: string } }
+  let ready: Ready[] = []
+
+  // The commit stays on the row when the branch is gone (done, or gone on its own after Mushi recorded it), so Restore works.
+  const finish = async (o: ItemOutcome, rowId: string | null) => {
+    outcomes.push(o)
+    if (rowId) await updateItem(ctx, rowId, { outcome: o.outcome === 'not_run' ? 'skipped' : o.outcome, detail: o.detail.slice(0, 500), method: o.method ?? null, ...(o.outcome === 'done' || o.outcome === 'skipped' ? {} : { deleted_sha: null }) })
+    await auditItem(ctx, repo, o)
+  }
+  const space = async () => {
     if (wrote) await ctx.deps.sleep(ctx.deps.spacingMs ?? WRITE_SPACING_MS)
     wrote = true
+  }
+
+  /** One branch: the checked delete, or read-then-delete where GitHub has none. */
+  const deleteOne = async ({ item, rowId, base }: Ready) => {
+    await space()
     let method: 'cas' | 'reread' = 'cas'
-    const cas = info.info.nodeId ? await deleteRefIfAt(gh, info.info.nodeId, item.branch, item.headSha) : { kind: 'unavailable' as const, message: 'no repository id' }
+    const cas: CasDelete = !casOff && nodeId ? await deleteRefIfAt(gh, nodeId, item.branch, item.headSha) : { kind: 'unavailable', message: 'no checked delete' }
     if (cas.kind === 'deleted') {
       await finish({ ...base, outcome: 'done', detail: 'Deleted; GitHub checked it still pointed at the approved commit.', sha: item.headSha, method }, rowId)
-      continue
+      return
     }
     if (cas.kind === 'refused') {
       const after = await readRefSha(gh, repo, item.branch)
       const detail = after.sha && after.sha !== item.headSha ? `It moved to ${after.sha.slice(0, 7)} just before the delete; not deleted.` : `GitHub refused the delete: ${cas.message}`
       await finish({ ...base, outcome: 'refused', detail, sha: after.sha }, rowId)
-      continue
+      return
     }
     if (cas.kind === 'unknown') {
       // GitHub did not answer: it may have deleted it. Read it to find out; never delete twice.
@@ -315,14 +307,15 @@ async function runDeletes(ctx: RunCtx, gh: Gh, repo: string, p: DeleteBranchesPa
       if (after.status === 404) await finish({ ...base, outcome: 'done', detail: `GitHub did not answer the delete, but the branch is gone; Restore brings back ${item.headSha.slice(0, 7)}.`, sha: item.headSha, method }, rowId)
       else if (after.sha && after.sha !== item.headSha) await finish({ ...base, outcome: 'refused', detail: `It moved to ${after.sha.slice(0, 7)} just before the delete; not deleted.`, sha: after.sha }, rowId)
       else await finish({ ...base, outcome: 'failed', detail: `${cas.message} The branch is still there; not deleted. Ask again later.` }, rowId)
-      continue
+      return
     }
     // No checked delete for this token: read the branch again, then delete.
+    casOff = true
     method = 'reread'
     const reread = await readRefSha(gh, repo, item.branch)
     if (reread.sha !== item.headSha) {
       await finish({ ...base, outcome: reread.status === 404 ? 'skipped' : 'refused', detail: reread.status === 404 ? 'Already gone from GitHub.' : 'It moved just before the delete; not deleted.', sha: reread.sha, method }, rowId)
-      continue
+      return
     }
     const status = await deleteRefRest(gh, repo, item.branch)
     if (status === 204) await finish({ ...base, outcome: 'done', detail: 'Deleted after reading it again just before (a push in that second would be lost; Restore brings back the approved commit).', sha: item.headSha, method }, rowId)
@@ -330,6 +323,86 @@ async function runDeletes(ctx: RunCtx, gh: Gh, repo: string, p: DeleteBranchesPa
     else if (status === 404) await finish({ ...base, outcome: 'skipped', detail: 'Already gone from GitHub.', method }, rowId)
     else await finish({ ...base, outcome: 'failed', detail: `GitHub answered ${status || 'nothing'} to the delete.`, method }, rowId)
   }
+
+  /**
+   * The checked items so far, in one checked delete of up to CAS_BATCH refs.
+   * GitHub applies it all or nothing: a refusal deleted nothing, so each is
+   * tried on its own; no answer means each is read before anything else.
+   */
+  const flush = async () => {
+    const batch = ready
+    ready = []
+    if (batch.length === 0) return
+    const stop = outOfTime(ctx, gh)
+    if (stop) {
+      for (const r of batch) await finish({ ...r.base, outcome: 'not_run', detail: stop }, r.rowId)
+      return
+    }
+    if (batch.length > 1 && !casOff && nodeId) {
+      await space()
+      const cas = await deleteRefsIfAt(gh, nodeId, batch.map((r) => ({ branch: r.item.branch, beforeOid: r.item.headSha })))
+      if (cas.kind === 'deleted') {
+        for (const r of batch) await finish({ ...r.base, outcome: 'done', detail: 'Deleted; GitHub checked it still pointed at the approved commit.', sha: r.item.headSha, method: 'cas' }, r.rowId)
+        return
+      }
+      if (cas.kind === 'unknown') {
+        const left: Ready[] = []
+        for (const r of batch) {
+          const after = await readRefSha(gh, repo, r.item.branch)
+          if (after.status === 404) await finish({ ...r.base, outcome: 'done', detail: `GitHub did not answer the delete, but the branch is gone; Restore brings back ${r.item.headSha.slice(0, 7)}.`, sha: r.item.headSha, method: 'cas' }, r.rowId)
+          else if (after.sha && after.sha !== r.item.headSha) await finish({ ...r.base, outcome: 'refused', detail: `It moved to ${after.sha.slice(0, 7)} just before the delete; not deleted.`, sha: after.sha }, r.rowId)
+          else left.push(r)
+        }
+        for (const r of left) await deleteOne(r)
+        return
+      }
+      if (cas.kind === 'unavailable') casOff = true
+    }
+    for (const r of batch) await deleteOne(r)
+  }
+
+  for (const item of p.items) {
+    const base = { key: item.key, branch: item.branch }
+    const stop = outOfTime(ctx, gh)
+    if (stop) {
+      await notRun(ctx, repo, outcomes, { ...base, outcome: 'not_run', detail: stop }, { item_key: item.key, branch: item.branch, pr_number: item.prNumber, expected_sha: item.headSha })
+      continue
+    }
+    const rowId = await writeItem(ctx, repo, { item_key: item.key, branch: item.branch, pr_number: item.prNumber, expected_sha: item.headSha })
+    if (!rowId) {
+      await finish({ ...base, outcome: 'failed', detail: 'Mushi could not record this branch before deleting it, so it was not deleted.' }, null)
+      continue
+    }
+    let tip = tips.get(item.branch) ?? null
+    if (!tip && listed.truncated) {
+      // Past the list's page cap: read this one.
+      const one = await readBranch(gh, repo, item.branch)
+      if (one.status !== 404 && !one.branch) {
+        await finish({ ...base, outcome: 'failed', detail: `GitHub answered ${one.status || 'nothing'} when Mushi read the branch; not deleted.` }, rowId)
+        continue
+      }
+      tip = one.branch
+    }
+    if (!tip) {
+      await finish({ ...base, outcome: 'skipped', detail: 'Already gone from GitHub.' }, rowId)
+      continue
+    }
+    const refused = branchRefusal({ repo, branch: item.branch, defaultBranch: info.info.defaultBranch, protectedBranch: tip.protected, openPulls: open.pulls })
+      ?? (active.has(item.branch) ? 'A Mushi run on this branch is still going.' : null)
+      ?? (tip.sha !== item.headSha ? `It moved to ${tip.sha.slice(0, 7)} after the list was approved (approved at ${item.headSha.slice(0, 7)}).` : null)
+    if (refused) {
+      await finish({ ...base, outcome: 'refused', detail: refused, sha: tip.sha }, rowId)
+      continue
+    }
+    // The commit Restore recreates is on the row before the branch is gone; no commit on the row, no delete.
+    if (!(await updateItem(ctx, rowId, { deleted_sha: item.headSha }))) {
+      await finish({ ...base, outcome: 'failed', detail: 'Mushi could not record the commit before deleting the branch, so it was not deleted.' }, rowId)
+      continue
+    }
+    ready.push({ item, rowId, base })
+    if (ready.length >= CAS_BATCH) await flush()
+  }
+  await flush()
   return { ok: true, detail: summarize('Deleted', outcomes), result: { repo, items: outcomes } }
 }
 

@@ -36,6 +36,11 @@ describe('reporter notifications unread rule', () => {
       "else if (row.status !== 'discarded' && !row.read_at) unread += 1",
     )
   })
+
+  // Live walk 2026-12-01: "Unread 500" was the 500-row cap. The exact count uses the list filter's rule.
+  it('the stats badge is an exact count with the list filter rule', () => {
+    expect(route("app.get('/v1/admin/notifications/stats'")).toContain("notifCount().is('read_at', null).eq('status', 'sent')")
+  })
 })
 
 describe('reporter updates off', () => {

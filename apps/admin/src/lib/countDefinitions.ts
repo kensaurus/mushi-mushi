@@ -192,7 +192,7 @@ export const COUNT_HINTS = {
   failingCi:
     'Open fix PRs whose own CI failed on the code. A stopped test machine and a draft PR do not count.',
   inFlight:
-    'Reports with a fix queued, running, pending or dispatched, or a dispatch queued before its attempt exists. Each report counts once.',
+    'Reports with a fix queued, running or just sent, including one sent before its attempt started. Each report counts once.',
   prOpen: 'Reports whose fix PR is open and waiting for review or merge.',
   fixed: 'Reports a merged fix closed in the last 30 days.',
 } as const

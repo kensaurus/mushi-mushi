@@ -128,7 +128,7 @@ export function FixesStatusBanner({
         subtitle={
           stats.topPriorityLabel ??
           (hasAttempts
-            ? 'Nothing is running right now — review past attempts or send a new report to the pipeline.'
+            ? 'Nothing is running right now — review past attempts or send a fix for a new bug.'
             : 'Send a classified bug from Reports to draft your first pull request.')
         }
         action={
@@ -141,7 +141,7 @@ export function FixesStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={`Fix pipeline healthy on ${projectLabel}`}
+      title={`Fixes are running fine on ${projectLabel}`}
       subtitle={stats.topPriorityLabel ?? 'Recent attempts completed or are waiting on your merge review.'}
       action={
         onRefresh ? (

@@ -37,8 +37,8 @@ export function QueueReadout({ stats, fetchedAt, isValidating }: Props) {
       tone: stats.pending > 0 ? 'warn' : stats.running > 0 ? 'ok' : 'muted',
     },
     {
-      label: 'Dead letter / failed',
-      value: `${stats.deadLetter} dead · ${stats.failed} failed`,
+      label: 'Gave up / failed',
+      value: `${stats.deadLetter} gave up · ${stats.failed} failed`,
       tone: stats.deadLetter > 0 ? 'danger' : stats.failed > 0 ? 'warn' : 'ok',
     },
     {

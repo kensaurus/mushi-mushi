@@ -33,8 +33,12 @@
  * No imports: vitest loads this file directly.
  */
 
-/** At most this many items in one clean-up action. */
-export const MAX_HOUSEKEEPING_ITEMS = 50
+/**
+ * At most this many items in one clean-up action. It was 50: glot.it had 336
+ * branches to delete, four presses each round (live walk 2026-12-01). The run
+ * deletes in checked batches (repo-housekeeping-run.ts), so 200 fit its time.
+ */
+export const MAX_HOUSEKEEPING_ITEMS = 200
 /** At most this many clean-up actions an hour per app (asked, and run). */
 export const HOUSEKEEPING_ACTIONS_PER_HOUR = 5
 export const DEFAULT_STALE_DAYS = 14
@@ -58,6 +62,14 @@ export interface RecordedBranch {
   prNumber: number | null
   /** The row is still working (an agent or job may push to this branch). */
   active: boolean
+  /**
+   * The fix's own PR was closed, and its change shipped in this merged PR (a
+   * release PR; fix_attempts.merged_via_pr_number). The branch is then as
+   * done as a merged one.
+   */
+  shippedIn?: number | null
+  /** When that PR merged (the fix's merged_at). */
+  shippedAt?: string | null
 }
 
 export interface GhBranch {
@@ -115,6 +127,10 @@ export interface RepoFacts {
   openPulls: GhPull[]
   /** Closed pull requests by number, for the recorded ones. */
   closedPulls: Map<number, GhPull>
+  /** Recorded PR numbers Mushi did not look up this time (past its read cap). */
+  unreadPulls?: Set<number>
+  /** Recorded PR numbers GitHub did not find, or did not answer for. */
+  missingPulls?: Set<number>
   /** Head commit date of each open PR, by number (null when not read). */
   headCommitAt: Map<number, string | null>
   /** CI of each open PR's head commit, by number (absent when not read). */
@@ -132,6 +148,8 @@ export interface BranchCandidate {
   closedAt: string | null
   sources: Array<{ source: RecordedSource; id: string }>
   reason: string
+  /** The merged PR that shipped this branch's change, when its own PR was closed (release flow). */
+  shippedIn?: number | null
 }
 
 export interface PrCandidate {
@@ -221,27 +239,51 @@ export function branchCandidates(
     const numbers = [...new Set(rows.map((r) => r.prNumber).filter((n): n is number => typeof n === 'number' && n > 0))].sort((a, b) => b - a)
     const pull = numbers.map((n) => facts.closedPulls.get(n)).find((p): p is GhPull => !!p && isHeadOf(p, repo, branch))
     if (!pull) {
-      kept.push({ key, reason: numbers.length ? 'Its pull request is not closed on GitHub, or Mushi could not read it.' : 'Mushi recorded no pull request for it.' })
+      kept.push({ key, reason: whyNoClosedPull(facts, numbers, branch) })
       continue
     }
     if (pull.headSha !== tip.sha) {
       kept.push({ key, reason: `It has commits pushed after pull request #${pull.number} closed.` })
       continue
     }
+    // Closed on GitHub, but its change shipped in a release PR: as done as a merged one.
+    const shipped = pull.merged ? null : rows.find((r) => r.prNumber === pull.number && r.shippedIn) ?? null
     candidates.push({
       key,
       branch,
       headSha: tip.sha,
       prNumber: pull.number,
-      prState: pull.merged ? 'merged' : 'closed',
-      closedAt: pull.mergedAt ?? pull.closedAt,
+      prState: pull.merged || shipped ? 'merged' : 'closed',
+      closedAt: shipped?.shippedAt ?? pull.mergedAt ?? pull.closedAt,
       sources: rows.map((r) => ({ source: r.source, id: r.sourceId })),
       reason: pull.merged
         ? `Pull request #${pull.number} was merged on ${day(pull.mergedAt)}; the branch still points at its last commit.`
-        : `Pull request #${pull.number} was closed without merging on ${day(pull.closedAt)}; the branch still points at its last commit.`,
+        : shipped
+          ? `Pull request #${pull.number} shipped in #${shipped.shippedIn} on ${day(shipped.shippedAt ?? pull.closedAt)}; the branch still points at its last commit.`
+          : `Pull request #${pull.number} was closed without merging on ${day(pull.closedAt)}; the branch still points at its last commit.`,
+      ...(shipped ? { shippedIn: shipped.shippedIn } : {}),
     })
   }
   return { candidates, kept, gone }
+}
+
+/**
+ * Why a recorded branch has no closed PR to go by, one reason per case. It
+ * was one sentence for two cases ("not closed on GitHub, or Mushi could not
+ * read it") on 307 rows (live walk 2026-12-01).
+ */
+function whyNoClosedPull(facts: RepoFacts, numbers: number[], branch: string): string {
+  if (numbers.length === 0) return 'Mushi recorded no pull request for it.'
+  const open = facts.openPulls.find((p) => numbers.includes(p.number))
+  if (open) return `Its pull request #${open.number} is still open on GitHub.`
+  const other = numbers.map((n) => facts.closedPulls.get(n)).find((p): p is GhPull => !!p)
+  if (other && other.headRef === branch) return `Pull request #${other.number} came from a fork with the same branch name, so this branch is not its own.`
+  if (other) return `Pull request #${other.number} was opened from another branch (${other.headRef}), so this branch is not its own.`
+  const unread = numbers.find((n) => facts.unreadPulls?.has(n))
+  if (unread) return `Not checked this time: pull request #${unread} is older than the ones Mushi reads in one go. Refresh after a clean-up to check more.`
+  const missing = numbers.find((n) => facts.missingPulls?.has(n))
+  if (missing) return `GitHub did not find pull request #${missing}, or did not answer.`
+  return `Pull request #${numbers[0]} is not closed on GitHub.`
 }
 
 export function prCandidates(

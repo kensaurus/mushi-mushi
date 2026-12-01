@@ -20,6 +20,10 @@ import {
   captureSetupPrBody,
   captureWorkflowYaml,
   CaptureSetupInput,
+  appIdCandidatePaths,
+  appIdsFromFile,
+  mergeAppIds,
+  prNumberFromUrl,
 } from '../../supabase/functions/_shared/ux-capture-workflow.ts'
 
 const P = '1a000000-0000-4000-8000-000000000000'
@@ -88,9 +92,63 @@ describe('the capture workflow', () => {
   })
 })
 
+// Live walk 2026-12-01: the form asked for an app id the repo already names.
+describe('the app id, read from the repo', () => {
+  it('picks the files that name it, shallowest first, never dependencies or the root Gradle file', () => {
+    const paths = [
+      'node_modules/x/capacitor.config.json',
+      'android/build.gradle',
+      'android/app/build.gradle',
+      'android/app/src/main/AndroidManifest.xml',
+      'capacitor.config.ts',
+      'ios/App/App.xcodeproj/project.pbxproj',
+      'ios/Pods/Pods.xcodeproj/project.pbxproj',
+      'src/index.ts',
+    ]
+    expect(appIdCandidatePaths(paths)).toEqual(['capacitor.config.ts', 'android/app/build.gradle', 'ios/App/App.xcodeproj/project.pbxproj', 'android/app/src/main/AndroidManifest.xml'])
+  })
+
+  it('reads Capacitor, Expo, Gradle (with the debug suffix), the manifest and Xcode', () => {
+    expect(appIdsFromFile('capacitor.config.ts', "const config = { appId: 'com.example.shop', appName: 'Shop' }")).toEqual([{ id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' }])
+    expect(appIdsFromFile('capacitor.config.json', '{"appId":"com.example.shop"}')[0]?.id).toBe('com.example.shop')
+    expect(appIdsFromFile('app.json', '{"expo":{"android":{"package":"com.example.a"},"ios":{"bundleIdentifier":"com.example.i"}}}').map((f) => `${f.platform}:${f.id}`)).toEqual(['android:com.example.a', 'ios:com.example.i'])
+    const groovy = 'android {\n namespace "com.example.ns"\n defaultConfig { applicationId "com.example.shop" }\n buildTypes { debug { applicationIdSuffix ".debug" } }\n}'
+    // The workflow installs the debug build, so its package is the id with the suffix; namespace is not the id.
+    expect(appIdsFromFile('android/app/build.gradle', groovy).map((f) => f.id)).toEqual(['com.example.shop.debug'])
+    const kts = 'android {\n defaultConfig { applicationId = "com.example.shop" }\n}'
+    expect(appIdsFromFile('android/app/build.gradle.kts', kts).map((f) => f.id)).toEqual(['com.example.shop'])
+    expect(appIdsFromFile('app/src/main/AndroidManifest.xml', '<manifest xmlns:android="x" package="com.example.old">').map((f) => f.id)).toEqual(['com.example.old'])
+    const pbx = 'PRODUCT_BUNDLE_IDENTIFIER = com.example.shop;\nPRODUCT_BUNDLE_IDENTIFIER = "com.example.shopTests";\nPRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER).widget";'
+    expect(appIdsFromFile('ios/App/App.xcodeproj/project.pbxproj', pbx).map((f) => `${f.platform}:${f.id}`)).toEqual(['ios:com.example.shop'])
+    // Nothing that is not an app id reaches the form.
+    expect(appIdsFromFile('capacitor.config.ts', "appId: 'not an id'")).toEqual([])
+  })
+
+  it('offers each id once, the build files first, so a debug suffix is not lost to an app-wide id', () => {
+    const merged = mergeAppIds([
+      { id: 'com.example.old', platform: 'android', from: 'android/app/src/main/AndroidManifest.xml' },
+      { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
+      { id: 'com.example.shop.debug', platform: 'android', from: 'android/app/build.gradle' },
+      { id: 'com.example.shop.debug', platform: 'android', from: 'android/app/build.gradle.kts' },
+      { id: 'com.example.i', platform: 'ios', from: 'ios/App/App.xcodeproj/project.pbxproj' },
+    ])
+    expect(merged.map((f) => `${f.platform}:${f.id}`)).toEqual(['android:com.example.shop.debug', 'ios:com.example.i', 'both:com.example.shop', 'android:com.example.old'])
+    expect(prNumberFromUrl('https://github.com/acme/shop/pull/483')).toBe(483)
+    expect(prNumberFromUrl(null)).toBeNull()
+  })
+})
+
 // ── The routes ──────────────────────────────────────────────────────────────
 
-const state = vi.hoisted(() => ({ db: null as unknown, role: 'admin' as string, token: 'tok' as string | null, pr: null as null | (() => Promise<unknown>), installed: 404 }))
+const state = vi.hoisted(() => ({
+  db: null as unknown,
+  role: 'admin' as string,
+  token: 'tok' as string | null,
+  pr: null as null | (() => Promise<unknown>),
+  installed: 404,
+  /** GitHub answers by path for the batch 4 lookups; null falls through to the defaults. */
+  gh: null as null | ((url: string) => Response | null),
+}))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: async (_c: unknown, next: () => Promise<void>) => next() }))
@@ -118,10 +176,11 @@ beforeAll(async () => {
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
 type Handler = (c: unknown) => Promise<unknown>
 
-function setup(opts: { repo?: boolean } = {}) {
+function setup(opts: { repo?: boolean; audit?: Array<Record<string, unknown>> } = {}) {
   state.db = makeFakeDb({
     project_repos: opts.repo === false ? [] : [{ project_id: P, repo_url: 'https://github.com/acme/shop', role: 'mobile', is_primary: true, default_branch: 'main', github_app_installation_id: 1 }],
     project_settings: [{ project_id: P, github_repo_url: null }],
+    audit_logs: opts.audit ?? [],
   })
   const handlers = new Map<string, Handler>()
   const reg = (m: string) => (p: string, ...h: Handler[]) => handlers.set(`${m} ${p}`, h[h.length - 1]!)
@@ -138,8 +197,11 @@ beforeEach(() => {
   state.token = 'tok'
   state.pr = null
   state.installed = 404
+  state.gh = null
   dispatched.length = 0
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const custom = state.gh?.(String(url))
+    if (custom) return custom
     if (String(url).includes('/contents/')) return new Response('{}', { status: state.installed })
     if (String(url).endsWith('/dispatches')) {
       dispatched.push(String(init?.body))
@@ -177,5 +239,54 @@ describe('the automatic-capture routes', () => {
     const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'ios' })
     expect(r.status).toBe(202)
     expect(JSON.parse(dispatched[0]!)).toEqual({ event_type: CAPTURE_DISPATCH_EVENT, client_payload: { platform: 'ios' } })
+  })
+
+  // Live walk 2026-12-01: the console forgot the pull request on reload, and a second press opened another.
+  const auditPr = (url: string, extra: Record<string, unknown> = {}) => ({
+    project_id: P,
+    action: 'settings.updated',
+    resource_type: 'project_repo',
+    created_at: '2026-12-01T09:00:00Z',
+    metadata: { screensCapturePr: url, ...extra },
+  })
+
+  it('remembers the setup pull request, asks GitHub where it stands, and says whether the key is set', async () => {
+    state.gh = (u) => {
+      if (u.endsWith('/pulls/483')) return new Response(JSON.stringify({ state: 'closed', merged_at: '2026-12-01T10:00:00Z' }), { status: 200 })
+      if (u.endsWith('/actions/secrets/MUSHI_API_KEY')) return new Response('{}', { status: 200 })
+      if (u.endsWith('/actions/variables/MUSHI_PROJECT_ID')) return new Response('{}', { status: 404 })
+      return null
+    }
+    const call = setup({
+      audit: [auditPr('https://github.com/acme/shop/pull/12', { prNumber: 12 }), { ...auditPr('https://github.com/acme/shop/pull/483', { appId: 'com.example.shop' }), created_at: '2026-12-01T09:30:00Z' }],
+    })
+    const data = (await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
+    expect(data.pr).toEqual({ url: 'https://github.com/acme/shop/pull/483', number: 483, appId: 'com.example.shop', state: 'merged' })
+    expect(data).toMatchObject({ keyPresent: true, variablePresent: false, projectId: P, secretsUrl: 'https://github.com/acme/shop/settings/secrets/actions' })
+  })
+
+  it('ignores a pull request on another repo, and refuses a second one while the first is open', async () => {
+    expect((await setup({ audit: [auditPr('https://github.com/other/app/pull/9')] })('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!.pr).toBeNull()
+    state.gh = (u) => (u.endsWith('/pulls/483') ? new Response(JSON.stringify({ state: 'open', merged_at: null }), { status: 200 }) : null)
+    const call = setup({ audit: [auditPr('https://github.com/acme/shop/pull/483')] })
+    expect((await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!.pr).toMatchObject({ number: 483, state: 'open' })
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })
+    expect(r.status).toBe(409)
+    expect(r.body.error?.code).toBe('PR_OPEN')
+    expect(r.body.error?.message).toContain('#483')
+  })
+
+  it('reads the app id from the repo while the workflow is not installed', async () => {
+    state.gh = (u) => {
+      if (u.includes('/git/trees/main')) return new Response(JSON.stringify({ tree: [{ path: 'capacitor.config.ts', type: 'blob' }, { path: 'android/app/build.gradle', type: 'blob' }, { path: 'src', type: 'tree' }] }), { status: 200 })
+      if (u.includes('/contents/capacitor.config.ts')) return new Response("export default { appId: 'com.example.shop' }", { status: 200 })
+      if (u.includes('/contents/android/app/build.gradle')) return new Response('defaultConfig { applicationId "com.example.shop" }', { status: 200 })
+      return null
+    }
+    const data = (await setup()('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
+    expect(data.appIds).toEqual([
+      { id: 'com.example.shop', platform: 'android', from: 'android/app/build.gradle' },
+      { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
+    ])
   })
 })

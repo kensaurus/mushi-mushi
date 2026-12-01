@@ -42,7 +42,7 @@ export function SendToWorkerButton({ projectId, reportIds, lanes: given, size = 
     const rest = leftOut > 0 ? ` Sent the first ${ids.length}; send the other ${leftOut} next.` : ''
     toast.success(`Lane ${lane.name}: ${res.message} It starts on them after what it is working on now.${rest}`)
   }
-  const label = `Send to my local worker${ids.length > 1 ? ` (${ids.length})` : ''}`
+  const label = `Send to my worker${ids.length > 1 ? ` (${ids.length})` : ''}`
 
   if (lanes.length === 1) {
     return (

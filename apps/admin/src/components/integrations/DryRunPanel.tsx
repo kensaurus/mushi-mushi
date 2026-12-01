@@ -90,7 +90,7 @@ export function DryRunPanel({ projectId }: { projectId: string }) {
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <ResultChip tone={result.ready ? 'success' : 'error'}>
-              {result.ready ? 'Pipeline ready' : 'Pipeline blocked'}
+              {result.ready ? 'Fixes can start' : 'Fixes are blocked'}
             </ResultChip>
             {result.estimatedCostUsd != null && (
               <span className="text-2xs text-fg-muted">

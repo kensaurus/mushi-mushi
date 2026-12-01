@@ -198,7 +198,7 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
       },
       {
         key: 'gha-deploy',
-        title: 'Gate AWS / production deploys behind passing checks',
+        title: 'Let AWS / production deploys run only after checks pass',
         status: 'recommended',
         description:
           'If you deploy via GitHub Actions (AWS, GCP, Fly.io...), require the production-deploy workflow to depend on the unit-test + Mushi-PR-check job. The snippet below adds a `needs:` gate so a not-yet-reviewed fix can never trigger a deploy.',
@@ -228,7 +228,7 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
       },
       {
         key: 'required-checks',
-        title: 'Require Mushi Mushi triage to pass before merge',
+        title: 'Require Mushi Mushi’s check to pass before merge',
         status: 'optional',
         description:
           'Advanced: add `mushi/triage` as a required status check so a merge can only happen once Mushi Mushi has classified the report and confirmed the fix relates to it. Useful for teams that want a paper trail on every change.',

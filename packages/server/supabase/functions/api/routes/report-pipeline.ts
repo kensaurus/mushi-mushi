@@ -27,7 +27,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
-import { canAccessReportProject, dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { callerProjectIds, canAccessReportProject, dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { triggerClassification } from '../helpers.ts'
 import { applyTriageRetry, type TriggerClassification } from '../queue-actions.ts'
@@ -89,7 +89,46 @@ async function loadQueue(db: Db, reportId: string): Promise<{ rows: TrailQueueRo
   return { rows: (data ?? []) as unknown as TrailQueueRow[] }
 }
 
+/** 8 to 31 hex digits: the short id a tab title or a pasted link carries. @internal Exported for unit tests. */
+export const SHORT_REPORT_ID = /^[0-9a-f]{8,31}$/i
+
+/**
+ * The lowest and highest UUID that start with `prefix`, for a range read.
+ * @internal Exported for unit tests.
+ */
+export function uuidPrefixRange(prefix: string): { lo: string; hi: string } {
+  const p = prefix.toLowerCase()
+  const fmt = (hex: string) => `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+  return { lo: fmt(p.padEnd(32, '0')), hi: fmt(p.padEnd(32, 'f')) }
+}
+
 export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>, deps: ReportPipelineDeps = defaultDeps): void {
+  // ── A short report id ("2ce67a45", from a tab title) to the report ──
+  // Live walk 2026-12-01 (N1): /reports/4fd50db7 showed "404 · REPORT … retention-swept … add
+  // ?project=<uuid>". One match in the caller's apps answers its id and app; none or several is a
+  // plain not found. Only the caller's own apps are searched.
+  app.get('/v1/admin/report-id/:prefix', jwtAuth, async (c: Ctx) => {
+    const prefix = (c.req.param('prefix') ?? '').trim()
+    const notFound = () => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No report starts with that id.' } }, 404)
+    if (!SHORT_REPORT_ID.test(prefix)) return notFound()
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const projectIds = await callerProjectIds(c, db, userId)
+    if (projectIds.length === 0) return notFound()
+    const { lo, hi } = uuidPrefixRange(prefix)
+    const { data, error } = await db
+      .from('reports')
+      .select('id, project_id')
+      .gte('id', lo)
+      .lte('id', hi)
+      .in('project_id', projectIds)
+      .limit(2)
+    if (error) return dbError(c, error)
+    const rows = (data ?? []) as Array<{ id: string; project_id: string }>
+    if (rows.length !== 1) return notFound()
+    return c.json({ ok: true, data: { id: rows[0]!.id, project_id: rows[0]!.project_id } })
+  })
+
   app.get('/v1/admin/reports/:id/pipeline', jwtAuth, async (c: Ctx) => {
     const idParsed = parseUuidParam(c)
     if (!idParsed.ok) return idParsed.error
@@ -215,7 +254,7 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
 
     const { data, error } = await db
       .from('reports')
-      .select('id, project_id, status, source, description, lane, signal_promoted_at')
+      .select('id, project_id, status, source, description, lane, signal_promoted_at, stage2_analysis')
       .eq('id', idParsed.value)
       .maybeSingle()
     if (error) return dbError(c, error)
@@ -228,6 +267,7 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
       description: string | null
       lane: string | null
       signal_promoted_at: string | null
+      stage2_analysis?: unknown
     }
     if (!(await canAccessReportProject(c, db, userId, row.project_id))) return notFound()
     const access = await userCanAccessProject(db, userId, row.project_id)
@@ -268,13 +308,18 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
     }
 
     const now = deps.now()
+    // A guess filed before signals existed may already have its full diagnosis
+    // (live walk 2026-12-01: one had a diagnosis, three fix attempts and a
+    // closed PR, and Promote moved it from Classified back to New). It keeps
+    // its diagnosis and becomes a Classified bug; nothing is run again.
+    const diagnosed = row.stage2_analysis != null && typeof row.stage2_analysis === 'object'
     // Compare-and-set: a double click promotes (and spends a diagnosis) once.
     const { data: claimed, error: claimErr } = await db
       .from('reports')
       .update({
         signal_promoted_at: now.toISOString(),
         signal_promoted_by: userId,
-        status: 'new',
+        status: diagnosed ? 'classified' : 'new',
         processing_error: null,
       })
       .eq('id', row.id)
@@ -286,6 +331,11 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
       return c.json({ ok: true, data: { outcome: 'already', message: 'Someone promoted this a moment ago.' } })
     }
 
+    if (diagnosed) {
+      await logAudit(db, row.project_id, userId, 'report.triaged', 'report', row.id, { kind: 'signal_promoted', source: row.source, kept_diagnosis: true }).catch(() => {})
+      return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'kept', message: 'It is in Bugs now, with the diagnosis it already had.' } })
+    }
+
     const queue = await loadQueue(db, row.id)
     const job = 'rows' in queue ? queue.rows.find((j) => j.stage === 'stage1') ?? null : null
     const result = await applyTriageRetry(db, { report: { id: row.id, status: 'new' }, projectId: row.project_id, job }, deps.trigger, now)
@@ -293,8 +343,8 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
     if (result.outcome === 'error') {
       // The report is a bug now; only its diagnosis did not start. The page's
       // Diagnose again button (pipeline retry) can start it.
-      return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'not_started', message: 'Promoted to a bug. The diagnosis did not start; run it again from the bug page.' } })
+      return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'not_started', message: 'It is in Bugs now. The diagnosis did not start; run it again from the bug page.' } })
     }
-    return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'started', message: 'Promoted to a bug. Mushi Mushi is diagnosing it now.' } })
+    return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'started', message: 'It is in Bugs now. Mushi Mushi is diagnosing it.' } })
   })
 }

@@ -180,8 +180,8 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
           Connect
         </Link>
         <span aria-hidden="true">·</span>
-        <Link to="/inbox" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-          To-do
+        <Link to="/fixes" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
+          Fixes
         </Link>
       </nav>
 

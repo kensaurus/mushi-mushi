@@ -4,7 +4,10 @@
 
 export interface McpScopeDefinition {
   id: 'read' | 'write'
+  /** What the owner reads ("Read only"). */
   label: string
+  /** The key's scope name, shown only under Developer details. */
+  scopeName: 'mcp:read' | 'mcp:write'
   plain: string
   canDo: string[]
   cannotDo: string[]
@@ -13,36 +16,38 @@ export interface McpScopeDefinition {
 export const MCP_SCOPE_DEFINITIONS: McpScopeDefinition[] = [
   {
     id: 'read',
-    label: 'mcp:read',
-    plain: 'Browse reports, fixes, QA runs, and codebase context from your IDE agent.',
+    label: 'Read only',
+    scopeName: 'mcp:read',
+    plain: 'Your editor can look at bugs, fixes, test runs and code notes.',
     canDo: [
-      'List and inspect reports, fixes, and pipeline status',
-      'Search the codebase and fetch fix context for a bug',
-      'Read-only — safe for daily agent use',
+      'List and open bugs and their fixes',
+      'Search the code and get the fix prompt for a bug',
+      'Changes nothing, so it is safe every day',
     ],
-    cannotDo: ['Dispatch fixes, merge PRs, or start skill pipelines'],
+    cannotDo: ['Start fixes, merge pull requests or run skills'],
   },
   {
     id: 'write',
-    label: 'mcp:write',
-    plain: 'Everything in mcp:read plus actions that change state.',
+    label: 'Read and change',
+    scopeName: 'mcp:write',
+    plain: 'Everything above, plus things that change your bugs and fixes.',
     canDo: [
-      'Dispatch fix attempts and refresh CI on a PR',
-      'Start skill pipelines and check in pipeline steps',
+      'Start a fix and re-run the checks on its pull request',
+      'Run skills and report their steps',
       'Send test notifications',
     ],
-    cannotDo: ['Change billing, org settings, or delete projects'],
+    cannotDo: ['Change billing or account settings, or delete apps'],
   },
 ]
 
 export const MCP_EXPLAINER_SUMMARY =
-  'MCP (Model Context Protocol) lets Cursor, Claude Code, or other agents call Mushi Mushi tools directly — triage bugs, fetch fix context, and dispatch fixes without leaving the IDE. You need an mcp:read or mcp:write API key and a .cursor/mcp.json snippet.'
+  "The coding agent in your editor (Cursor, Claude Code and others) can read your bugs and their fix prompts straight from Mushi Mushi, so you never copy and paste. It needs an editor key and a short snippet in your editor's settings."
 
 export const MCP_SETUP_STEPS = [
-  'Open Connect, pick your editor and click Connect. It mints the key (choose write access if the agent should dispatch fixes).',
-  'Or copy the MCP snippet from the Setup tab into .cursor/mcp.json in your repo.',
-  'Restart the IDE, then ask the agent: "list mushi tools".',
-  'A green Connected chip means the key heartbeat reached this backend.',
+  'Open Connect, pick your editor and press Connect. It makes the key and adds it to your editor. Choose "Read and change" if the agent should start fixes.',
+  'Or copy the snippet from the Setup tab into .cursor/mcp.json in your repo.',
+  'Restart your editor, then ask it: "list mushi tools".',
+  'A green Connected label means your editor reached Mushi Mushi.',
 ]
 
 export function isMcpGuideExpanded(topPriority: string | undefined): boolean {

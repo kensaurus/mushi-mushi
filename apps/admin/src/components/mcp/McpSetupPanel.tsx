@@ -44,6 +44,8 @@ export interface McpSetupPanelProps {
   onSnippetModeChange: (mode: 'cursor' | 'env' | 'http') => void
   copied: boolean
   snippet: string
+  /** How to pin the app by hand when the snippet leaves MUSHI_PROJECT_ID out (a connected repo). */
+  projectIdNote?: string | null
   /** Null while nothing is pasted: no verdict, not a warning. */
   syntaxCheck: ReturnType<typeof validateMcpJsonSyntax> | null
   testingConnection: boolean
@@ -85,6 +87,7 @@ export function McpSetupPanel({
   onSnippetModeChange,
   copied,
   snippet,
+  projectIdNote = null,
   syntaxCheck,
   testingConnection,
   connectionTestResult,
@@ -119,12 +122,13 @@ export function McpSetupPanel({
             <h3 className="text-sm font-semibold text-fg">Get an agent talking in 60 seconds</h3>
           </div>
           <div className="flex items-center gap-1.5" data-testid="mcp-status-strip">
-            {/* Drawn as marks: "mcp:read —" read as a broken chip (round-2 review 2026-11-18). */}
+            {/* Drawn as marks: "mcp:read —" read as a broken chip (round-2 review 2026-11-18).
+                Plain names: the scope names are under the guide's Developer details. */}
             <span data-testid="mcp-read-status">
-              <StatusPill status={hasReadKey ? 'passed' : 'idle'} label={hasReadKey ? 'mcp:read' : 'No mcp:read key'} />
+              <StatusPill status={hasReadKey ? 'passed' : 'idle'} label={hasReadKey ? 'Read key' : 'No read key'} />
             </span>
             <span data-testid="mcp-write-status">
-              <StatusPill status={hasWriteKey ? 'passed' : 'idle'} label={hasWriteKey ? 'mcp:write' : 'No mcp:write key'} />
+              <StatusPill status={hasWriteKey ? 'passed' : 'idle'} label={hasWriteKey ? 'Read and change key' : 'No read and change key'} />
             </span>
           </div>
         </div>
@@ -133,15 +137,15 @@ export function McpSetupPanel({
           <McpQuickstartStep
             n={1}
             tone={step1Tone}
-            title="Generate an API key"
+            title="Make an editor key"
             body={
               hasReadKey ? (
                 // Neutral text: the tick already says done (round-3 review 2026-11-19).
                 <span>{mcpKeyStep(stats.mcpReadKeyCount, accountKeyLabel).text}</span>
               ) : (
                 <span>
-                  Pick <span className="text-fg">MCP read</span> to browse or{' '}
-                  <span className="text-fg">MCP read + write</span> to dispatch fixes.
+                  Pick <span className="text-fg">Read only</span> to look at bugs, or{' '}
+                  <span className="text-fg">Read and change</span> so the agent can start fixes.
                 </span>
               )
             }
@@ -152,7 +156,7 @@ export function McpSetupPanel({
             title="Paste the snippet"
             body={
               <>
-                Drop the <span className="font-mono text-fg-secondary">.cursor/mcp.json</span> block into your IDE, then restart.
+                Put the <span className="font-mono text-fg-secondary">.cursor/mcp.json</span> block in your editor, then restart it.
               </>
             }
           />
@@ -172,7 +176,7 @@ export function McpSetupPanel({
           {!hasReadKey && (
             <div className="space-y-2">
               <Btn size="sm" data-testid="mcp-status-mint" loading={mintingKey} onClick={() => void onMintMcpReadKey()}>
-                Mint mcp:read key here
+                Make an editor key here
                 <IconArrowRight className="h-3.5 w-3.5 ml-1" />
               </Btn>
             </div>
@@ -182,7 +186,7 @@ export function McpSetupPanel({
             <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2">
               Connect
             </Link>{' '}
-            mints a key and installs it in your editor in one click.
+            makes a key and adds it to your editor in one click.
           </p>
           <div className="flex flex-wrap items-start gap-2">
             {activeProjectId ? (
@@ -225,6 +229,7 @@ export function McpSetupPanel({
               projectName={displayName}
               apiKey={revealedMcpKey.key}
               scopes={revealedMcpKey.scopes}
+              repoConnected={stats.repoConnected}
               onDismiss={() => onDismissRevealedKey?.()}
               testIdPrefix="mcp-revealed-key"
             />
@@ -237,7 +242,7 @@ export function McpSetupPanel({
           <h3 className="text-sm font-semibold text-fg">Configuration values</h3>
           <ContainedBlock tone="muted" className="mt-2">
             <p className="text-xs text-fg-muted">
-              Three env vars wire the MCP binary to <span className="font-mono text-fg-secondary">{displayName}</span>.
+              These settings connect your editor to <span className="font-mono text-fg-secondary">{displayName}</span>.
             </p>
           </ContainedBlock>
         </div>
@@ -446,6 +451,9 @@ export function McpSetupPanel({
           >
             {snippet}
           </pre>
+          {projectIdNote ? (
+            <p className="mt-1 text-2xs text-fg-muted" data-testid="mcp-snippet-project-note">{projectIdNote}</p>
+          ) : null}
         </div>
 
         {/* Was a Card nested inside the `mcp-install` Card — two borders and
@@ -600,9 +608,9 @@ export function McpSetupPanel({
             </div>
             <ContainedBlock tone="muted" className="mt-2">
               <p className="text-xs text-fg-muted leading-relaxed">
-                The MCP connects <em>your coding agent</em> to Mushi Mushi. The SDK connects
-                <em> real users in your app</em> so their bug reports flow into your reports inbox.
-                Use a <strong>report:write</strong> key for the SDK — never your MCP key.
+                The editor key connects <em>your coding agent</em> to Mushi Mushi. The SDK connects
+                <em> real users in your app</em>, so their bug reports reach your Bugs page.
+                The SDK uses its own app key, which only sends reports. Never put your editor key in your app.
               </p>
             </ContainedBlock>
           </div>

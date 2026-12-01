@@ -102,6 +102,8 @@ export interface ReportRow {
   reporter_jwt_verified?: boolean
   session_id?: string | null
   end_user_id?: string | null
+  /** The Sentry issue's page, when Sentry filed it (a signal row links it as evidence). */
+  sentry_issue_url?: string | null
 }
 
 interface ReportEnvironmentLite {
@@ -175,7 +177,7 @@ const DISPATCH_ELIGIBLE_STATUSES = new Set(['classified', 'fixing'])
  * opens with Triage instead: a red Fix sat on every 40–76% rage-tap guess
  * (review B1, 2026-11-30). A fix already under way keeps its control.
  */
-export function rowOffersFix(row: Pick<ReportRow, 'status' | 'source' | 'metadata_source' | 'proactive_trigger' | 'confidence' | 'bug_state'>): boolean {
+export function rowOffersFix(row: Pick<ReportRow, 'status' | 'source' | 'metadata_source' | 'environment' | 'proactive_trigger' | 'confidence' | 'bug_state'>): boolean {
   if (!DISPATCH_ELIGIBLE_STATUSES.has(row.status)) return false
   // The server's rule (bug_state.fix_offered); the console copy only for an older API.
   return row.status === 'fixing' || (row.bug_state?.fix_offered ?? offersFix(row))

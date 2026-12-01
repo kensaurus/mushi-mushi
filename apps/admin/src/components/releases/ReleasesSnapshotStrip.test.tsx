@@ -13,7 +13,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ReleasesSnapshotStrip, releasesFirstStep } from './ReleasesSnapshotStrip'
+import { ReleasesSnapshotStrip, releasesFirstStep, withSeenVersion } from './ReleasesSnapshotStrip'
 import { EMPTY_RELEASES_STATS, type ReleasesStats } from './ReleasesStatsTypes'
 
 let container: HTMLDivElement
@@ -41,7 +41,7 @@ const shipped: ReleasesStats = { ...EMPTY_RELEASES_STATS, totalReleases: 3, publ
 describe('ReleasesSnapshotStrip', () => {
   it('says how many fixed bugs are not in release notes yet', async () => {
     await render({ ...shipped, fixedReportsCount: 116, topPriority: 'ready_to_draft' })
-    expect(container.textContent).toContain('3 releases published; 116 fixed bugs since then are not in release notes yet.')
+    expect(container.textContent).toContain('3 releases published; some fixed bugs are not in release notes yet.')
   })
 
   it('keeps the plain sentence when nothing waits', async () => {
@@ -55,5 +55,17 @@ describe('releasesFirstStep', () => {
     expect(releasesFirstStep(EMPTY_RELEASES_STATS)).toBe(true)
     expect(releasesFirstStep({ ...EMPTY_RELEASES_STATS, fixedReportsCount: 2 })).toBe(false)
     expect(releasesFirstStep(shipped)).toBe(false)
+  })
+})
+
+describe('withSeenVersion (live walk 2026-12-01: Home 1.117.0, Releases "v1.2.3, 7 months ago")', () => {
+  it('leads with the version Home shows', () => {
+    expect(withSeenVersion('3 releases published.', { appVersionSeen: { version: '1.117.0', at: '2026-12-01T00:00:00Z', seenIn: 'report' } })).toBe(
+      'Your app is at 1.117.0. 3 releases published.',
+    )
+  })
+  it('says nothing about a version it never saw', () => {
+    expect(withSeenVersion('No releases yet.', { appVersionSeen: null })).toBe('No releases yet.')
+    expect(withSeenVersion('No releases yet.', {})).toBe('No releases yet.')
   })
 })

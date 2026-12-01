@@ -57,17 +57,36 @@ const POLL_MS = 30_000
 const PAGE = 30
 const MAX_LIMIT = 100
 
+const isRed = (i: OpenPullRequest['checks']['items'][number]) =>
+  i.status === 'completed' && i.conclusion != null && !['success', 'neutral', 'skipped'].includes(i.conclusion)
+
 /**
- * Pure: the PR's CI on its head commit, every check (required or not), in
- * one chip. With no required checks the row said only "main requires no
- * checks" and hid a red CI (live walk 2026-12-01). @internal Exported for tests.
+ * Pure: the PR's CI on its head commit, in one chip. When the base branch
+ * requires checks, the chip follows them: six PRs read "CI failing" over a
+ * "CI failing 0" tile, one of them under "Ready to merge", because a check
+ * nobody requires had failed (live walk 2026-12-01). A red optional check
+ * then gets its own quiet chip (`optionalFailing`). With no required checks,
+ * every check counts, so a red CI is never hidden. @internal Exported for tests.
  */
-export function prCiChip(checks: OpenPullRequest['checks']): { label: string; tone: 'ok' | 'danger' | 'info' | 'neutral' } {
+export function prCiChip(checks: OpenPullRequest['checks']): { label: string; tone: 'ok' | 'danger' | 'info' | 'neutral'; optionalFailing: boolean } {
+  const required = uxRequiredChecks(checks)
+  if (required.length > 0) {
+    const names = new Set(required.map((c) => c.name))
+    const optionalFailing = checks.items.some((i) => !names.has(i.name) && isRed(i))
+    if (required.some((c) => c.result === 'fail')) return { label: 'CI failing', tone: 'danger', optionalFailing }
+    if (required.some((c) => c.result === 'pending')) return { label: 'CI running', tone: 'info', optionalFailing }
+    return { label: 'CI passing', tone: 'ok', optionalFailing }
+  }
   const items = checks.items
-  if (items.length === 0) return { label: 'No CI', tone: 'neutral' }
-  if (items.some((i) => i.status === 'completed' && i.conclusion != null && !['success', 'neutral', 'skipped'].includes(i.conclusion))) return { label: 'CI failing', tone: 'danger' }
-  if (items.some((i) => i.status !== 'completed')) return { label: 'CI running', tone: 'info' }
-  return { label: 'CI passing', tone: 'ok' }
+  if (items.length === 0) return { label: 'No CI', tone: 'neutral', optionalFailing: false }
+  if (items.some(isRed)) return { label: 'CI failing', tone: 'danger', optionalFailing: false }
+  if (items.some((i) => i.status !== 'completed')) return { label: 'CI running', tone: 'info', optionalFailing: false }
+  return { label: 'CI passing', tone: 'ok', optionalFailing: false }
+}
+
+/** How many listed PRs show "CI failing": the page's failing tile counts these (W10). @internal Exported for tests. */
+export function countCiFailing(prs: ReadonlyArray<Pick<OpenPullRequest, 'checks'>>): number {
+  return prs.filter((pr) => prCiChip(pr.checks).label === 'CI failing').length
 }
 
 /**
@@ -126,7 +145,8 @@ export function OpenPullRequests({
   footer,
 }: {
   projectId: string
-  onCounts?: (c: { open: number; mergeable: number } | null) => void
+  /** `ciFailing`: listed PRs whose chip says "CI failing" (prCiChip). */
+  onCounts?: (c: { open: number; mergeable: number; ciFailing: number } | null) => void
   /** One last row inside the card (the page's "No fix branches yet", round 3). */
   footer?: ReactNode
 }) {
@@ -147,10 +167,11 @@ export function OpenPullRequests({
   const loaded = shown != null
   const openCount = prs.length
   const mergeableCount = countMergeable(prs)
+  const ciFailingCount = countCiFailing(prs)
 
   useEffect(() => {
-    onCounts?.(loaded ? { open: openCount, mergeable: mergeableCount } : null)
-  }, [onCounts, loaded, openCount, mergeableCount])
+    onCounts?.(loaded ? { open: openCount, mergeable: mergeableCount, ciFailing: ciFailingCount } : null)
+  }, [onCounts, loaded, openCount, mergeableCount, ciFailingCount])
 
   useEffect(() => {
     if (!anyPending) return
@@ -269,6 +290,7 @@ function OpenPullRequestRow({
         <span className="flex flex-wrap items-center gap-1.5">
           {pr.draft && <Badge tone="neutral">Draft</Badge>}
           <Badge tone={ci.tone}>{ci.label}</Badge>
+          {ci.optionalFailing && <Badge tone="neutral">Optional check failing</Badge>}
           {pr.review && (
             <span className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs font-medium ${CHIP_TONE[reviewTone({ state: pr.review.state, verdict: pr.review.verdict ?? null })]}`}>
               {pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="hover:underline">{pr.review.label}</Link> : pr.review.label}

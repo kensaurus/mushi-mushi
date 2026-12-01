@@ -19,6 +19,12 @@ interface Props {
   statLabels?: Record<string, string>
   /** Open PRs (fix or not) whose checks passed, from the open-PR list; null until it loads. */
   readyToMerge?: number | null
+  /**
+   * Open PRs in the list below whose chip says "CI failing" (OpenPullRequests'
+   * prCiChip); null until it loads. The tile counts these when known: it said
+   * "Failing CI 0" above six "CI failing" rows (live walk 2026-12-01).
+   */
+  listCiFailing?: number | null
 }
 
 /**
@@ -38,11 +44,21 @@ export function repoSentence(stats: RepoStats, readyToMerge: number | null = nul
   return ready ? `${ready}; ${fixes}.` : `${fixes.charAt(0).toUpperCase()}${fixes.slice(1)}.`
 }
 
-export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, readyToMerge = null }: Props) {
+/** @internal Exported for tests. The failing tile: the listed PRs when known, else the fix PRs from stats. */
+export function failingTile(stats: Pick<RepoStats, 'ciFailed'>, listCiFailing: number | null, statLabel?: string): { label: string; value: number; hint: string; to?: string } {
+  if (listCiFailing != null) {
+    // No link: the PRs it counts are the list right below (the old link opened the fix-attempt filter, another list).
+    return { label: 'PRs failing CI', value: listCiFailing, hint: 'Open pull requests listed below whose required checks fail (every check, when none are required).' }
+  }
+  return { label: statLabel ?? 'Failing CI', value: stats.ciFailed, hint: COUNT_HINTS.failingCi, to: repoLinks.ciFailed }
+}
+
+export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, readyToMerge = null, listCiFailing = null }: Props) {
+  const failing = failingTile(stats, listCiFailing, statLabels?.ciFailed)
   return (
     <PageStatus
       ariaLabel="Pull requests status"
-      tone={stats.ciFailed > 0 ? 'danger' : stats.prOpen > 0 || (readyToMerge ?? 0) > 0 ? 'info' : 'ok'}
+      tone={failing.value > 0 ? 'danger' : stats.prOpen > 0 || (readyToMerge ?? 0) > 0 ? 'info' : 'ok'}
       sentence={repoSentence(stats, readyToMerge)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       metrics={[
@@ -53,11 +69,11 @@ export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, stat
           to: repoLinks.prOpen,
         },
         {
-          label: statLabels?.ciFailed ?? 'Failing CI',
-          value: stats.ciFailed,
-          tone: stats.ciFailed > 0 ? 'danger' : 'neutral',
-          hint: COUNT_HINTS.failingCi,
-          to: repoLinks.ciFailed,
+          label: failing.label,
+          value: failing.value,
+          tone: failing.value > 0 ? 'danger' : 'neutral',
+          hint: failing.hint,
+          to: failing.to,
         },
         {
           label: statLabels?.merged ?? 'Merged',

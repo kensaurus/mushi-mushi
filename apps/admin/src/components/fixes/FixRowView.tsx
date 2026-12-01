@@ -21,6 +21,7 @@ import { credentialAdvice, failureHeadline, fixReportLabel, isSuperseded, needsA
 import { IconChevronDown, IconChevronUp } from '../icons'
 import { FIXES_TABLE_COL, TABLE_CELL } from './fixesTableLayout'
 import { fixRowDomId } from '../../lib/fixDeepLink'
+import { plainTitle } from '../../lib/plainTitle'
 
 const AGENT_LABEL: Record<string, string> = {
   cursor_cloud: 'Cursor',
@@ -212,9 +213,10 @@ function FixRowViewInner({
                   </p>
                 ) : null}
               </div>
-            ) : fix.summary ? (
-              <p className="text-2xs text-fg-muted truncate" title={fix.summary}>
-                <VitalText text={fix.summary} />
+            ) : plainTitle(fix.summary) ? (
+              // One plain line: the summary is often an agent's whole message (U15, 2026-12-01).
+              <p className="text-2xs text-fg-muted truncate" title={plainTitle(fix.summary, 300)}>
+                <VitalText text={plainTitle(fix.summary)} />
               </p>
             ) : null}
           </div>

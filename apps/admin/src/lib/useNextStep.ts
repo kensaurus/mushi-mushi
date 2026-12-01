@@ -36,6 +36,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { computeNextAction, type NbaAction, type NbaTone } from './nextBestAction'
 import { usePostureHasStatusBanner } from './postureChromeStore'
 import { nextSetupStepId } from './setupGuideSteps'
+import { plainSetupSteps } from './setupStepWords'
 import { useNavCounts } from './useNavCounts'
 import { useSetupStatus, type SetupProject, type SetupStepId, type UseSetupStatusResult } from './useSetupStatus'
 
@@ -123,13 +124,15 @@ function prerequisiteStep(setup: UseSetupStatusResult, requires: readonly SetupB
   for (const id of requires) {
     // The page already evaluated `project` and wrote its own empty copy.
     if (id === 'project') continue
-    const step = setup.getStep(id)
-    if (!step || step.complete) continue
+    const raw = setup.getStep(id)
+    if (!raw || raw.complete) continue
+    // The same step names as Home and Set up (setupStepWords.ts), not the server's raw labels.
+    const step = plainSetupSteps([raw])[0] ?? raw
     return {
       tone: 'plan',
       title: step.label,
       why: step.description,
-      cta: { kind: 'link', to: step.cta_to, label: step.cta_label },
+      cta: { kind: 'link', to: step.cta_to, label: step.cta_label || raw.cta_label },
     }
   }
   return null

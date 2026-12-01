@@ -71,6 +71,19 @@ export function formatElapsed(ms: number): string {
   return r === 0 ? `${m}m` : `${m}m ${r}s`
 }
 
+/**
+ * The attempt finished one way or another (failed, completed, skipped,
+ * cancelled, or it has an end time). Live walk 2026-12-01: a report left in
+ * status `fixing` after its attempt failed read "A fix is in progress ·
+ * 2326m 38s elapsed · Typical ETA 2-6 min".
+ */
+export function attemptEnded(a: Pick<ReportFixAttempt, 'status'> & { completed_at?: string | null } | null | undefined): boolean {
+  if (!a) return true
+  const status = (a.status ?? '').toLowerCase()
+  if (status === 'failed' || status === 'completed' || status === 'cancelled' || status === 'canceled' || status.startsWith('skipped')) return true
+  return Boolean(a.completed_at)
+}
+
 /** Pull "started 47s ago" + agent + model + files into chip metadata.
  *  The `nowMs` parameter is injected by the caller (typically from useNow())
  *  so elapsed time can be live-ticked without re-mounting. */
@@ -81,7 +94,9 @@ function buildFixingMeta(
 ): RecommendationMeta[] {
   const meta: RecommendationMeta[] = []
   const latest = pickPrimaryFixAttempt(report.fix_attempts)
-  const startedAtIso = latest?.started_at ?? null
+  // Elapsed and ETA only while the attempt runs: after it ended they count forever.
+  const running = !attemptEnded(latest)
+  const startedAtIso = running ? (latest?.started_at ?? null) : null
   if (startedAtIso) {
     const startedAt = new Date(startedAtIso)
     const elapsed = nowMs - startedAt.getTime()
@@ -105,7 +120,7 @@ function buildFixingMeta(
   // Typical PDCA loop is 2-6 min; show an ETA chip so first-time users
   // know whether to refresh in 30s or come back in 5 min. Suppressed once
   // we have a PR URL because the work is functionally done.
-  if (!dispatchState.prUrl) {
+  if (!dispatchState.prUrl && (running || dispatchState.status === 'queueing' || dispatchState.status === 'queued' || dispatchState.status === 'running')) {
     meta.push({ label: 'Typical ETA', value: '2-6 min', tone: 'neutral' })
   }
   return meta
@@ -136,7 +151,7 @@ function mergeReadyRecommendation(
     cta: { label: 'View PR', href: prUrl },
     tone: 'success',
     meta: meta.length > 0 ? meta : undefined,
-    actions: [{ label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' }],
+    actions: [{ label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' }],
   }
 }
 
@@ -319,16 +334,16 @@ function recommendationFor(
     const meta = buildFixingMeta(report, dispatchState, nowMs)
     const description =
       dispatchState.status === 'queueing'
-        ? 'Sending dispatch request — should change to "Queued" in <1s.'
+        ? 'Sending the fix request. It shows as queued in a second.'
         : dispatchState.status === 'queued'
-          ? 'Waiting for the fix-worker. The PR usually opens 2-6 minutes after this state.'
-          : 'The agent is reading the repo and drafting a patch. You can close this page — work continues server-side.'
+          ? 'Waiting for a coding agent. The pull request usually opens 2 to 6 minutes after this.'
+          : 'The agent is reading the code and drafting a change. You can close this page; the work goes on.'
     return {
       title: 'Agent is working on a fix',
       description,
       tone: 'info',
       meta: meta.length > 0 ? meta : undefined,
-      actions: [{ label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' }],
+      actions: [{ label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' }],
     }
   }
 
@@ -349,15 +364,34 @@ function recommendationFor(
     }
   }
 
-  if (report.status === 'fixing') {
+  const fixingLatest = pickPrimaryFixAttempt(report.fix_attempts)
+  if (report.status === 'fixing' && fixingLatest && !attemptEnded(fixingLatest)) {
     const meta = buildFixingMeta(report, dispatchState, nowMs)
     return {
       title: 'A fix is in progress',
       description:
-        'The PDCA loop is running in the background. Watch the live stream below or open the Fixes pipeline for the full agent log.',
+        'A coding agent is working on it. Watch its progress below, or open Fixes for the full log.',
       tone: 'info',
       meta: meta.length > 0 ? meta : undefined,
-      actions: [{ label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' }],
+      actions: [{ label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' }],
+    }
+  }
+
+  // A PR is open but not ready (red checks, or the review asked for changes):
+  // say so plainly instead of "in progress".
+  if (
+    report.status === 'fixing' &&
+    fixingLatest?.pr_url &&
+    fixingLatest.status === 'completed' &&
+    fixingLatest.pr_state !== 'merged' &&
+    fixingLatest.pr_state !== 'closed' &&
+    !prReady
+  ) {
+    return {
+      title: 'The fix PR needs a look',
+      description: 'Its checks failed or the review asked for changes. Open it to see why, then decide.',
+      tone: 'urgent',
+      cta: { label: fixingLatest.pr_number ? `Open PR #${fixingLatest.pr_number}` : 'Open the PR', href: fixingLatest.pr_url },
     }
   }
 
@@ -402,13 +436,13 @@ function recommendationFor(
       return {
         title: 'Fix skipped \u2014 context assembly failed',
         description:
-          'The agent could not build a code context: the RAG embedding or retrieval call failed. If the attempt mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 BYOK. Otherwise this is usually transient; retry, and check the Fixes pipeline logs if it keeps failing.',
+          'The agent could not build a code context: the RAG embedding or retrieval call failed. If the attempt mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 BYOK. Otherwise this is usually transient; retry, and check the full log under Fixes if it keeps failing.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
           { label: 'Check AI keys \u2192', to: '/settings?tab=byok', tone: 'primary' },
-          { label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -431,7 +465,7 @@ function recommendationFor(
         actions: [
           { label: 'Configure codebase indexing \u2192', to: '/integrations/config#integrations-codebase', tone: 'primary' },
           ...(webSearchOff ? [{ label: 'Turn on web search \u2192', to: KNOWN_ISSUES_SEARCH_HREF, tone: 'ghost' as const }] : []),
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -447,7 +481,7 @@ function recommendationFor(
         meta: lastAttemptMeta,
         actions: [
           { label: 'See what to do →', to: '/credits#agent-credits', tone: 'primary' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -498,7 +532,7 @@ function recommendationFor(
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'primary' },
+          { label: 'Try again', onClick: onDispatch, tone: 'primary' },
           {
             label: 'Check Anthropic dashboard \u2192',
             href: 'https://console.anthropic.com',
@@ -520,7 +554,7 @@ function recommendationFor(
           ? "The integration token doesn't have write access to the target repo. Re-connect GitHub with a token that has repo write + PR permissions."
           : latest.failure_category === 'github_404'
             ? 'The target repository was not found. Check that the GitHub repo URL is correct in Integrations.'
-            : 'The agent could not open a pull request. Check the Fixes pipeline for the full error.'
+            : 'The agent could not open a pull request. Open Fixes for the full error.'
       return {
         title: 'Fix failed — GitHub integration error',
         description: desc,
@@ -528,7 +562,7 @@ function recommendationFor(
         meta: lastAttemptMeta,
         actions: [
           { label: 'Re-connect GitHub \u2192', to: '/integrations/config#platform-card-github', tone: 'primary' },
-          { label: 'View pipeline log \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
         ],
       }
     }
@@ -545,12 +579,12 @@ function recommendationFor(
         title: 'Fix failed — validation or sandbox error',
         description:
           latest.error ??
-          'The patch was rejected by the validation step. Review the Fixes pipeline log and retry.',
+          'The patch was rejected by the validation step. Read the full log under Fixes, then try again.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
-          { label: 'View pipeline log \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: 'primary' },
+          { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: 'primary' },
         ],
       }
     }
@@ -560,12 +594,12 @@ function recommendationFor(
       return {
         title: 'Fix attempt failed',
         description:
-          latest.error ?? 'An unexpected error stopped the agent. Check the Fixes pipeline for details.',
+          latest.error ?? 'An unexpected error stopped the agent. Open Fixes for the full log.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
-          { label: 'View pipeline log \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Retry dispatch', onClick: onDispatch, tone: hasCodeLocation ? 'primary' : 'ghost' },
+          { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
+          { label: 'Try again', onClick: onDispatch, tone: hasCodeLocation ? 'primary' : 'ghost' },
         ],
       }
     }
@@ -630,5 +664,24 @@ function recommendationFor(
     tone: 'neutral',
     // A card that says "nothing to suggest" only points at the triage row: leave it out (ADR 0069).
     repeatsTriageBar: true,
+  }
+}
+
+/**
+ * Why Merge is held while the server's status says the PR is not ready, or
+ * null when it may merge.
+ */
+export function mergeHoldReason(state: string): string | null {
+  switch (state) {
+    case 'ready_to_review':
+      return null
+    case 'fix_failed':
+      return 'Merge is off: the checks on this PR failed. Fix them first.'
+    case 'needs_you':
+      return 'Merge is off: the review asked for changes. Make them, or decide to close the PR.'
+    case 'drafting':
+      return 'Merge is off: the fix is still being written.'
+    default:
+      return 'Merge is off for this PR.'
   }
 }

@@ -29,6 +29,8 @@ import { log as rootLog } from '../_shared/logger.ts';
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { finalizeFixClosedUnmerged, finalizeFixMerge } from '../_shared/fix-merge.ts';
+import { shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
+import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts';
 import { canonicalPrUrl } from '../_shared/pr-substance.ts';
 import { classifyIndexerError } from '../_shared/sweep-error-classifier.ts';
@@ -396,21 +398,67 @@ async function matchCloudAttemptByHeadRef(
   return byReport && byReport.length > 0 ? byReport[0] : null;
 }
 
+type PullRequestStatePayload = {
+  action?: string;
+  pull_request?: {
+    merged?: boolean;
+    html_url?: string;
+    number?: number;
+    draft?: boolean;
+    state?: string;
+    closed_at?: string | null;
+    merged_at?: string | null;
+    created_at?: string | null;
+    title?: string | null;
+    body?: string | null;
+    delivery_id?: string;
+    head?: { ref?: string; sha?: string };
+    base?: { ref?: string };
+  };
+  repository?: { full_name?: string; default_branch?: string };
+  installation?: { id?: number };
+};
+
+/**
+ * A pull request that is not a Mushi fix merged into the default branch: a
+ * release PR may carry fixes whose own PRs were closed without merging
+ * (_shared/fix-release-ship.ts). Runs in the background: the webhook answers
+ * inside GitHub's 10 s.
+ */
+async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload): Promise<void> {
+  const repo = repoFullName(payload.repository?.full_name ?? null)?.toLowerCase() ?? null;
+  const release = toPullFacts(payload.pull_request);
+  if (!repo || !release?.merged) return;
+  const projectIds = await projectIdsForRepo(db, repo).catch(() => [] as string[]);
+  if (projectIds.length === 0) return;
+  const token = await resolveCiGithubToken(db, projectIds[0], payload.installation?.id ?? null).catch(() => null);
+  if (!token) return;
+  const promoted = await shipScanMergedPr(db as never, new ShipGithub((u, i) => fetch(u, i), token, 40), {
+    repo,
+    release,
+    projectIds,
+    now: new Date(),
+    defaultBranch: payload.repository?.default_branch ?? null,
+  });
+  if (promoted > 0) log.info('release PR shipped closed fixes', { repo, pr: release.number, promoted });
+}
+
+/** A fix PR closed without merging: did its change ship in a release PR? Background, never throws. */
+async function shipCheckClosedFixFromWebhook(
+  db: ReturnType<typeof getDb>,
+  attempt: ShipAttemptRow,
+  payload: PullRequestStatePayload,
+): Promise<void> {
+  const token = await resolveCiGithubToken(db, attempt.project_id, payload.installation?.id ?? null).catch(() => null);
+  if (!token) return;
+  await shipCheckClosedFix(db as never, new ShipGithub((u, i) => fetch(u, i), token, 30), attempt, {
+    now: new Date(),
+    pull: toPullFacts(payload.pull_request),
+  });
+}
+
 async function handlePullRequestState(
-  payload: {
-    action?: string;
-    pull_request?: {
-      merged?: boolean;
-      html_url?: string;
-      number?: number;
-      draft?: boolean;
-      state?: string;
-      closed_at?: string | null;
-      delivery_id?: string;
-      head?: { ref?: string; sha?: string };
-    };
-    repository?: { full_name?: string };
-  },
+  payload: PullRequestStatePayload,
   deliveryId: string,
 ): Promise<Response> {
   const rawPrUrl = payload.pull_request?.html_url;
@@ -431,6 +479,14 @@ async function handlePullRequestState(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (!attempt && payload.action === 'closed' && payload.pull_request?.merged) {
+    // Not a fix, merged: a release PR may have shipped closed fixes.
+    runInBackground(scanMergedPrForShippedFixes(db, payload), 'release-ship-scan');
+    return new Response(
+      JSON.stringify({ ok: true, ignored: 'pr_not_a_mushi_fix', pr_url: prUrl, release_scan: true }),
+      { status: 202, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
   if (!attempt) {
     // Cloud-agent fallback: match by head ref while pr_url is still NULL.
     // applyCloudAgentOutcome guards on pr_url IS NULL at write time, so a
@@ -521,6 +577,7 @@ async function handlePullRequestState(
       closedAt: payload.pull_request?.closed_at ?? null,
       source: 'webhook',
     });
+    runInBackground(shipCheckClosedFixFromWebhook(db, attempt, payload), 'release-ship-check');
     return new Response(
       JSON.stringify({ ok: true, fix_attempt_id: attempt.id, pr_state: newState, report_status: closed.reportStatus }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },

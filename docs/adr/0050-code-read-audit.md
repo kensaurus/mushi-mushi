@@ -4,6 +4,9 @@ Status: Accepted 2026-10-27 by team-lead (Claude) under the owner's explicit del
 Partly superseded 2026-11-21 by ADR [0065](0065-code-audit-root-cause-identity.md): no quota of findings
 per screen and no polish pass, one report per root cause (`pattern_key`), a capped backlog, and a fixed
 finding that comes back reopens as a regression instead of a new report.
+Partly superseded 2026-12-01 by ADR [0075](0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md) §7:
+a code-audit finding is a guess. It waits in Signals and is never queued into a fix lane (cloud or local
+worker) until a person promotes it; promoting a finding that already has a diagnosis makes it Classified.
 
 Related: ADR [0048](0048-local-workers.md) (local workers), ADR
 [0046](0046-explore-mode-model-drives-code-judges.md) (explore mode: the model

@@ -22,6 +22,7 @@ import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { VitalText } from '../signal/VitalText'
+import { plainTitle } from '../../lib/plainTitle'
 import { SendToWorkerButton } from './SendToWorkerButton'
 import { AppGroupSection } from '../ui/app-group'
 import { groupByApp, type AppGroup } from '../../lib/groupByApp'
@@ -158,7 +159,7 @@ export function groupItemsByApp(
 
 function blockedFixLink(reason: string): { label: string; to: string } | null {
   if (/GitHub token/i.test(reason)) return { label: 'GitHub connection', to: '/integrations/config#platform-card-github' }
-  if (/follow-ups are off|Cursor key/i.test(reason)) return { label: 'Review follow-ups setting', to: '/settings?tab=byok#review-followups' }
+  if (/follow-ups are off|Cursor key/i.test(reason)) return { label: 'Setting: let agents make review changes', to: '/settings?tab=byok#review-followups' }
   return null
 }
 
@@ -350,7 +351,8 @@ function ItemRow({ item, group, props }: { item: PipelineItem; group: PipelineGr
           </Link>
         ) : (
           <span className="min-w-0 max-w-full truncate text-xs font-medium text-fg">
-            <VitalText text={item.title} />
+            {/* No report: the title is the fix attempt's summary, often an agent's whole message (U15). */}
+            <VitalText text={plainTitle(item.title, 140) || item.title} />
           </span>
         )}
         {item.prUrl && (

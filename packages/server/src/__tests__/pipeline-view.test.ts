@@ -118,7 +118,7 @@ describe('buildPipeline', () => {
     const hit = group(stages, 'ci_red_queued')
     expect(hit?.stage.id).toBe('ci')
     expect(hit?.group.tone).toBe('stuck')
-    expect(hit?.group.label).toBe('1 PR: their own CI is red, yet they wait for a release train')
+    expect(hit?.group.label).toBe('1 PR: their own tests fail, yet they wait to merge with others')
     expect(hit?.group.items[0].failingChecks).toEqual(['Lint & Build'])
     expect(hit?.group.actions).toContain('ci_repair')
     expect(group(stages, 'next_train')).toBeNull()
@@ -255,6 +255,15 @@ describe('buildPipeline', () => {
     expect(group(stages, 'no_fix')?.group.items.map((i) => i.id)).toEqual(['r8'])
     // r1 has an open PR: it is not "waiting for a fix".
     expect(group(stages, 'no_fix_old')).toBeNull()
+  })
+
+  it('reports read only for a fix title never wait for a fix (live walk 2026-12-01: Pipeline 114 waiting, Bugs 107 open)', () => {
+    const open = { id: 'open', project_id: P, status: 'classified', title: 'Open bug', summary: null, description: null, created_at: '2026-10-26T11:00:00Z', processing_error: null }
+    // A machine guess or test report behind an old fix attempt, still classified.
+    const guess = { ...open, id: 'guess', title: 'Guess' }
+    const stages = run({ reports: [open], titleReports: [guess] })
+    expect(stages.find((s) => s.id === 'triaged')?.count).toBe(1)
+    expect(group(stages, 'no_fix')?.group.items.map((i) => i.id)).toEqual(['open'])
   })
 
   it('every open status past diagnosis waits for a fix, not only classified (live walk 2026-12-01: 35 vs 105)', () => {
@@ -527,7 +536,7 @@ describe('intake rejects', () => {
     const s = summarizeIntake([row()], [P, 'p2'], '2026-10-26', NOW)
     const g = intakeGroup(s, new Map([[P, 'yen-yen']]))!
     expect(g).toMatchObject({ id: 'intake_rejected', stage: 'reported', tone: 'stuck', count: 3, settings: { to: '/connect#connect-sdk-health' } })
-    expect(g.label).toBe('3 reports: rejected at intake (400) in 7 days')
+    expect(g.label).toBe('3 reports: refused by the server (400) in 7 days')
     expect(g.items).toHaveLength(1)
     expect(g.items[0]).toMatchObject({ title: 'yen-yen: 3 reports rejected', lastError: 'fingerprintHash:invalid_string ×3', queueDetail: 'Sent by @mushi-mushi/react-native.' })
     const reported = withDispatcherGroup(run(), g).find((x) => x.id === 'reported')!
@@ -564,7 +573,7 @@ describe('the merge queue detail texts of 2026-10-26', () => {
   it('fix-first groups offer Send to follow-up, and the follow-ups link explains the key and the local lanes', () => {
     const g = group(run({ reviews: [review({ verdict: 'fix_first' })] }), 'fix_first')!.group
     expect(g.actions[0]).toBe('followup')
-    expect(g.settings?.hint).toContain('local mushi work --followups lanes')
+    expect(g.settings?.hint).toContain('the workers on your computer take review changes')
   })
 })
 

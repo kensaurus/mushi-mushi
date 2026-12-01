@@ -47,6 +47,7 @@ export function SdkInstallKeyPanel({
   keyPrefixes,
   onRotatedKeyChange,
   onError,
+  onKeyMade,
   flat = false,
 }: {
   projectId: string
@@ -55,6 +56,8 @@ export function SdkInstallKeyPanel({
   keyPrefixes?: string[]
   onRotatedKeyChange: (key: string | null) => void
   onError: (message: string) => void
+  /** After a key is made here (Set up reloads its steps). */
+  onKeyMade?: () => void
   /** Inside a card already: draw rows, not nested cards. */
   flat?: boolean
 }) {
@@ -179,6 +182,7 @@ export function SdkInstallKeyPanel({
         ...prev,
       ])
       invalidateApiCache('/v1/admin/projects')
+      onKeyMade?.()
     } else {
       onError(describeActionError(res.error, 'Could not mint an SDK key. Try again in a moment.'))
     }

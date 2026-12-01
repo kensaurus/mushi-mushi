@@ -562,7 +562,7 @@ const COPY: CopyRegistry = {
       sections: { snapshot: 'Summary' },
       statLabels: {
         activeKeys: 'Active keys',
-        mcpRead: 'MCP read',
+        mcpRead: 'Read-only keys',
         connected: 'Connected',
         sdkOnly: 'SDK-only keys',
         tools: 'Tools',
@@ -570,9 +570,9 @@ const COPY: CopyRegistry = {
       },
       actionLabels: {
         setup: 'Fix snippet',
-        mint: 'Mint MCP key',
-        generate: 'Generate key',
-        catalog: 'View catalog',
+        mint: 'Make an editor key',
+        generate: 'Make a key',
+        catalog: 'See the tools',
         refresh: 'Refresh',
       },
       tabLabels: {
@@ -583,14 +583,14 @@ const COPY: CopyRegistry = {
       },
       help: {
         title: 'About editor agents',
-        whatIsIt: 'MCP lets your coding assistant call Mushi Mushi tools during a chat — read reports, dispatch fixes, and query production data without copy-pasting IDs.',
+        whatIsIt: 'Your coding assistant can use Mushi Mushi during a chat: read bug reports, start fixes and look up your data, with no IDs to copy.',
         useCases: [
           'Ask Cursor "what should I fix next?" and get an answer from your real bugs',
           'Have the agent draft a fix for a specific report in one command',
           'Query your bug data in plain English from inside your editor',
         ],
         howToUse:
-          'Generate an mcp:read key on /projects, copy the snippet on Setup, restart your IDE, then ask "list mushi tools".',
+          'Make a read-only key on Setup, copy the snippet into your editor, restart it, then ask "list mushi tools".',
       },
     },
     '/qa-coverage': {
@@ -707,7 +707,8 @@ const COPY: CopyRegistry = {
         published: 'Published',
         fixesLinked: 'Fixes linked',
         contributors: 'Contributors',
-        fixedReports: 'Fixed bugs',
+        // lib/numberNames.ts FIXED_NAMES.markedAllTime: not Fixes' "fixed by a Mushi fix, last 30 days".
+        fixedReports: 'Marked fixed, all time',
         feedback: 'Feedback shipped',
       },
       actionLabels: {
@@ -931,9 +932,9 @@ const COPY: CopyRegistry = {
         'Whether the people who report bugs hear back when their bug is diagnosed, fixed and shipped, and whether they opened it.',
       sections: { snapshot: 'Summary' },
       statLabels: {
-        total: 'Total',
-        unread: 'Unread',
-        last24h: 'Last 24h',
+        total: 'Sent',
+        unread: 'Not opened',
+        last24h: 'Sent today',
         enabled: 'Enabled',
         fixFailed: 'Fix failed',
         lastMessage: 'Last message',
@@ -1260,7 +1261,7 @@ const COPY: CopyRegistry = {
     '/fixes': {
       title: 'Fixes',
       description:
-        'Status banner first — Summary for posture, In flight for active dispatches, Attempts for draft PRs.',
+        'Status banner first — Summary for posture, In flight for fixes still running, Attempts for draft PRs.',
       sections: { snapshot: 'Summary' },
       statLabels: {
         totalAttempts: 'Fixes (30 days)',
@@ -1295,7 +1296,7 @@ const COPY: CopyRegistry = {
           'Re-run the agent with a different prompt if the first attempt missed',
         ],
         howToUse:
-          'Summary for posture. In flight shows dispatches still running. Attempts lists every draft PR — expand a card for rationale and CI status.',
+          'Summary for posture. In flight shows fixes still running. Attempts lists every draft PR — open a card for its reasoning and test results.',
       },
     },
     '/judge': {
@@ -1431,7 +1432,7 @@ const COPY: CopyRegistry = {
           'Forward critical bugs to Jira, Linear, or PagerDuty',
         ],
         howToUse:
-          'Platform tab: Edit credentials → Test. Routing tab: connect ticketing tools. Repo & index: enable codebase indexing before dispatching fixes.',
+          'Platform tab: Edit credentials → Test. Routing tab: connect ticketing tools. Repo & index: turn on code indexing before you send fixes.',
       },
     },
     '/settings': {
@@ -1467,7 +1468,7 @@ const COPY: CopyRegistry = {
     },
     '/onboarding': {
       title: 'Set up',
-      description: 'Three short steps: create a project, install the widget, send a test bug to see it work.',
+      description: 'Four short steps: name your app, make an app key, add the report button, send a test report.',
       sections: { snapshot: 'Setup snapshot' },
       statLabels: {
         required: 'Required steps',
@@ -1510,7 +1511,7 @@ const COPY: CopyRegistry = {
     },
     '/queue': {
       title: 'Processing jobs',
-      description: 'DLQ + stuck pipeline items. Retry, inspect failure stage, flush backlog.',
+      description: 'Failed and stuck jobs. Try them again, see where each one failed, or clear the backlog.',
     },
     '/inventory': {
       title: 'User stories',

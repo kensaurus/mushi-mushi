@@ -14,7 +14,7 @@ robots:
 
 **Route:** `/queue` (sidebar: **Account → Processing jobs**)
 
-> **Scenario:** You open Mushi Mushi on a Monday morning and 14 jobs sit in dead letter.
+> **Scenario:** You open Mushi Mushi on a Monday morning and 14 jobs sit in **Gave up**.
 > Your LLM key hit a rate limit overnight and reports piled up without being
 > diagnosed. This page is where you find what broke and replay the affected jobs.
 
@@ -42,7 +42,7 @@ When you see dead-letter items:
 
 | Tile | Healthy baseline | Warning sign |
 |------|-----------------|-------------|
-| **Dead letter** | 0 | Any non-zero number |
+| **Gave up** | 0 | Any non-zero number |
 | **Failed** | Low — occasional transient failures are normal | Rising trend day-over-day |
 | **Pending** | Small queue that clears within minutes | Growing pile-up = processing is slow or stuck |
 | **Running** | 1–5 at any time | > 20 may indicate a processing loop |
@@ -106,7 +106,7 @@ Use **Recover stranded** only when reports have genuinely been stuck for more th
 ## Common tasks
 
 ### Monday morning: 14 dead-letter jobs
-1. Set **Status** to dead letter. Read **Last error** on the first card.
+1. Set **Status** to **Gave up**. Read **Last error** on the first card.
 2. Example error: a rate limit or a rejected LLM key → fix the key in [Settings](/admin/settings) → **AI keys**.
 3. Come back, filter to `dead_letter` → **Retry page** → watch the status column — items should transition to `running` then `completed`.
 4. If they fail again: the root cause isn't fixed. Repeat the diagnosis.

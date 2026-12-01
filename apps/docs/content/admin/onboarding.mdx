@@ -44,9 +44,13 @@ instead.
 ## Full checklist
 
 Once your project has a report (or with `?view=all`), a progress rail tracks four
-steps: **App created**, **Key made**, **App connected** and **First bug received**. It
-reads "*n* of 4 done. Next: …" with a button for the next step, and "Your app is wired
-up" when all four are done.
+steps, named the same as the checklist on [Home](/admin/dashboard): **Name your app**,
+**Make an app key**, **Add the report button** and **Send a test report**. It reads
+"*n* of 4 done. Next: …" with a button for the next step, and "Your app is wired up"
+when all four are done. A step can be done before an earlier one (a test report before
+the button is in your app): it shows its tick, and the earlier step stays the next one.
+Without a key in hand, one press makes the key and shows the code with it filled in.
+The last step is **Report something now from your app**.
 
 Below the rail, the page has five tabs:
 
@@ -54,8 +58,8 @@ Below the rail, the page has five tabs:
 | --- | --- |
 | **Overview** | Setup status, a diagram of what happens after a report, and what to do next |
 | **More to connect** | Optional tools to connect once the app is set up (and the create form in CLI setup mode) |
-| **Test it** | **Generate API key**, **Submit test report** / **Send another**, and the **Time from your key to the first diagnosis** timer |
-| **Install** | The SDK install snippet and a **Go to Dashboard** button |
+| **Test it** | **Make the key**, **Send a test report** / **Send another**, and the **Time from your key to the first diagnosis** timer |
+| **Install** | **Make a key and fill it in**, which makes a key and shows the install code with it filled in (the code waits for a key; **I have my key: show the code** opens it anyway) |
 | **Fix a problem** | SDK heartbeat, version and fix-dispatch checks for one project, with copy-paste commands |
 
 ### After you create a project
@@ -67,8 +71,8 @@ A **success panel** shows:
   **`mushi init --project-id … --api-key …`** command
 - A **Generate API key** button instead, if the key could not be made automatically
 
-### Generate an API key
-**Generate API key** on the **Test it** tab makes an SDK key (`report:write`). The key
+### Make an app key
+**Make the key** on the **Test it** tab makes an SDK key (`report:write`). The key
 is shown in plaintext exactly once, so copy it immediately.
 
 <Callout type="warning">
@@ -162,7 +166,7 @@ If the test report shows `fail`:
 Once the SDK sends its first real report from your app:
 1. The "waiting for your first report" card on [Home](/admin/dashboard) goes away.
 2. The report gets a plain-English read and appears on [Bugs](/admin/reports).
-3. The setup rail marks **First bug received** as done.
+3. The setup rail marks **Send a test report** as done.
 
 ---
 

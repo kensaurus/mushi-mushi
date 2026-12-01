@@ -411,7 +411,7 @@ describe('PipelinePage', () => {
     expect(strip.textContent).toContain('glot: a run has held an agent space for 4 h.')
     // Failures in the red banner; a warning is an amber line under it, never inside (round-3 review, 2026-11-19).
     // The label counts all four, as the tab does.
-    expect(document.body.textContent).toContain('Local workers: 4 problems')
+    expect(document.body.textContent).toContain('Workers on your computer: 4 problems')
     expect(strip.textContent).not.toContain('The Cursor account check timed out on alienware')
     expect(q('worker-flags-strip-warn')!.textContent).toContain('The Cursor account check timed out on alienware.')
     expect(q('worker-flags-strip-open')!.getAttribute('href')).toBe('/pipeline?tab=workers')
@@ -775,7 +775,7 @@ describe('PipelinePage console polish (2026-11-22)', () => {
     await render()
     const sk = q('pipeline-skeleton')!
     expect(sk.getAttribute('aria-busy')).toBe('true')
-    for (const name of ['Reported', 'Triaged', 'Fix PR', 'Reviewed', 'CI', 'Release train', 'Merged', 'Deployed']) expect(sk.textContent).toContain(name)
+    for (const name of ['Reported', 'Diagnosed', 'Fix being written', 'In review', 'Tests', 'Waiting to merge', 'Merged', 'Deployed']) expect(sk.textContent).toContain(name)
     expect(sk.textContent).toContain('Reading the pipeline…')
   })
 

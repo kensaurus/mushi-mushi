@@ -84,6 +84,7 @@ beforeEach(() => {
   root = createRoot(host)
   mocks.apiFetchMutate.mockReset()
   mocks.apiFetchMutate.mockResolvedValue({ ok: true, data: {} })
+  sessionStorage.clear()
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -113,7 +114,7 @@ describe('RepoCleanup', () => {
   })
 
   it('asks for exactly the chosen branches; nothing runs from that click', async () => {
-    render(view())
+    render(view({ canDecide: false }))
     const box = [...host.querySelectorAll('input[type="checkbox"]')][0] as HTMLInputElement
     await act(async () => box.click())
     await act(async () => button(/Ask to delete 1 branch/)!.click())
@@ -154,7 +155,7 @@ describe('RepoCleanup', () => {
 
   it('with more candidates than one clean-up takes, ticks nothing until asked, then the first 50', async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({ key: `branch:b${i}`, branch: `b${i}`, headSha: A, prNumber: i + 1, prState: 'merged', closedAt: null, reason: 'merged' }))
-    const v = view()
+    const v = view({ canDecide: false })
     v.repos[0].branches = many as never
     render(v)
     expect(button(/Ask to delete 0 branches/)?.disabled).toBe(true)
@@ -176,7 +177,7 @@ describe('RepoCleanup', () => {
 
   // Live walk 2026-12-01: green PRs were pre-ticked for closing.
   it('never ticks a PR for the person, and shows each PR’s CI', async () => {
-    const v = view()
+    const v = view({ canDecide: false })
     v.repos[0].prs = [
       { key: 'pr:5', prNumber: 5, headSha: A, branch: 'mushi/fix-5', fixAttemptId: 'f5', reportId: 'r5', why: ['stale'], reason: 'Close #5.', draft: false, ci: 'failure', updatedAt: '2026-09-01T00:00:00Z' },
       { key: 'pr:6', prNumber: 6, headSha: B, branch: 'mushi/fix-6', fixAttemptId: 'f6', reportId: 'r6', why: ['superseded'], reason: 'Close #6.', draft: false, ci: 'pending', updatedAt: '2026-10-26T00:00:00Z' },
@@ -254,5 +255,109 @@ describe('RepoCleanup', () => {
   it('a missing database update is said plainly', () => {
     render(view({ migrationPending: true }))
     expect(host.textContent).toContain('20261027183000_repo_housekeeping_items')
+  })
+})
+
+describe('RepoCleanup batch 4', () => {
+  const RUN = '4000000b-0000-4000-8000-000000000000'
+  const stored = { items: [{ key: 'branch:mushi/fix-1', branch: 'mushi/fix-1', headSha: A, prNumber: 1, prState: 'merged', reason: 'r' }] }
+  const confirmButton = (label: string) => [...host.ownerDocument.querySelectorAll('button')].filter((b) => b.textContent === label).pop()!
+
+  // B3: four presses a round (Ask, Approve this list, Run now, Run now) for an owner.
+  it('an owner deletes the ticked branches in one confirm: ask, approve with the hash, run', async () => {
+    render(view())
+    await act(async () => (host.querySelectorAll('input[type="checkbox"]')[0] as HTMLInputElement).click())
+    expect(host.querySelector('[data-testid="repo-cleanup-bar-branches"]')?.textContent).toContain('1 ticked')
+    await act(async () => button(/Delete 1 branch now/)!.click())
+    expect(mocks.apiFetchMutate).not.toHaveBeenCalled()
+    mocks.apiFetchMutate
+      .mockResolvedValueOnce({ ok: true, data: { id: RUN, status: 'pending_approval', payloadSha256: 'e'.repeat(64), payload: stored } })
+      .mockResolvedValueOnce({ ok: true, data: { expiresAt: '2026-10-27T13:00:00Z' } })
+      .mockResolvedValueOnce({ ok: true, data: { ok: true, detail: 'Deleted 1 of 1.', result: { repo: 'o/web', items: [{ key: 'branch:mushi/fix-1', branch: 'mushi/fix-1', outcome: 'done', detail: 'Deleted.' }] } } })
+    await act(async () => confirmButton('Delete now').click())
+    const calls = mocks.apiFetchMutate.mock.calls.map((c) => c[0])
+    expect(calls).toEqual([
+      `/v1/admin/projects/${P}/repo-cleanup/requests`,
+      `/v1/admin/projects/${P}/repo-cleanup/requests/${RUN}/approve`,
+      `/v1/admin/projects/${P}/repo-cleanup/requests/${RUN}/execute`,
+    ])
+    expect(JSON.parse(mocks.apiFetchMutate.mock.calls[1][1].body)).toEqual({ payloadSha256: 'e'.repeat(64) })
+    // W9: the card follows the run at once, not "Approved, not run".
+    expect(host.querySelector('[data-testid="repo-cleanup-last-run"]')?.textContent).toContain('Done · 1 deleted')
+    expect(host.textContent).not.toContain('Approved, not run')
+    expect(host.querySelector('[data-testid="repo-cleanup-bar-branches"]')?.textContent).toContain('Deleted 1 of 1.')
+    // The ticks of what was deleted go.
+    expect((host.querySelectorAll('input[type="checkbox"]')[0] as HTMLInputElement).checked).toBe(false)
+
+    // The next read brings the branch it can restore: the run's card offers it.
+    render(view({ restorable: [{ id: 'i1', action_id: RUN, repo: 'o/web', branch: 'mushi/fix-1', deleted_sha: A, created_at: '2026-10-27T12:00:00Z' }] }))
+    expect(button(/^Restore 1 branch$/)).toBeDefined()
+  })
+
+  it('approves nothing when the stored list is not the one shown', async () => {
+    render(view())
+    await act(async () => (host.querySelectorAll('input[type="checkbox"]')[0] as HTMLInputElement).click())
+    await act(async () => button(/Delete 1 branch now/)!.click())
+    mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { id: RUN, payloadSha256: 'e'.repeat(64), payload: { items: [{ key: 'branch:mushi/fix-1', headSha: B }] } } })
+    await act(async () => confirmButton('Delete now').click())
+    expect(mocks.apiFetchMutate).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('[data-testid="repo-cleanup-bar-branches"]')?.textContent).toContain('The list changed on GitHub')
+  })
+
+  it('a long run reads "Running…" and starts reading again', async () => {
+    vi.useFakeTimers()
+    try {
+      const { reload } = render(view({ actions: [pending('approved')] }))
+      await act(async () => button(/^Run now$/)!.click())
+      mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { id: '4000000a-0000-4000-8000-000000000000', status: 'executing' } })
+      await act(async () => confirmButton('Run now').click())
+      expect(host.querySelector('[data-testid="repo-cleanup-last-run"]')?.textContent).toContain('Running…')
+      expect(button(/^Run now$/)).toBeUndefined()
+      reload.mockClear()
+      act(() => { vi.advanceTimersByTime(5000) })
+      expect(reload).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // U14: the words did nothing when clicked.
+  it('"How clean-up works" opens the explanation', async () => {
+    render(view())
+    expect(host.querySelector('[data-testid="repo-cleanup-how-panel"]')).toBeNull()
+    await act(async () => button(/^How clean-up works$/)!.click())
+    expect(host.querySelector('[data-testid="repo-cleanup-how-panel"]')?.textContent).toMatch(/approves that exact list/)
+  })
+
+  it('keeps ticks across a browser reload of the tab', async () => {
+    render(view())
+    await act(async () => (host.querySelectorAll('input[type="checkbox"]')[1] as HTMLInputElement).click())
+    act(() => root.unmount())
+    root = createRoot(host)
+    render(view())
+    expect((host.querySelectorAll('input[type="checkbox"]')[1] as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('ticks the branches closed more than 7 days ago in one press', async () => {
+    const v = view()
+    v.repos[0].branches[0].closedAt = '2020-01-01T00:00:00Z' as never
+    v.repos[0].branches[1].closedAt = new Date().toISOString() as never
+    render(v)
+    await act(async () => button(/Tick all closed more than 7 days ago \(1\)/)!.click())
+    const boxes = [...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[]
+    expect(boxes.slice(0, 2).map((b) => b.checked)).toEqual([true, false])
+  })
+
+  it('never says a deleted branch cannot come back (Restore brings it back)', () => {
+    render(view())
+    expect(host.textContent).not.toContain('cannot undo')
+  })
+
+  it('shows a branch whose change shipped in a release PR as shipped', () => {
+    const v = view()
+    v.repos[0].branches[1] = { ...v.repos[0].branches[1], prState: 'merged', shippedIn: 1217, reason: 'Pull request #2 shipped in #1217 on 2026-11-22; the branch still points at its last commit.' } as never
+    render(v)
+    expect(host.textContent).toContain('Shipped in #1217')
+    expect(host.textContent).not.toContain('closed without merging')
   })
 })

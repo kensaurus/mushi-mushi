@@ -58,7 +58,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
-import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, kpiTileFilter, resolveStatusParam, sanitizeListFilters, statusParamValue } from '../lib/reportsListFilters'
+import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 
@@ -155,10 +155,12 @@ export function ReportsPage() {
     p.set('dir', dir)
     p.set('limit', String(PAGE_SIZE))
     p.set('offset', String(page * PAGE_SIZE))
+    // The chips' counts from these same filters (lib/reportsListFilters chipStats).
+    p.set('facets', '1')
     return p.toString()
   }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, days, q, sort, dir, page])
 
-  const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number }>(
+  const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
     // every app. All apps is the opposite — fetch with no pin.
     view === 'bugs' && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
@@ -446,6 +448,26 @@ export function ReportsPage() {
   const criticalOnPage = reports.filter((r) => r.severity === 'critical').length
   // The default Open list is not a filter the user applied ('' = every status).
   const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || q)
+  // Beside the chips: how many rows a filter the chips do not set leaves, and
+  // the test reports the list leaves out, with the way to see them (the
+  // new-project sample is one of them).
+  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || q))
+  // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
+  const sampleNote = sampleListNote(data?.testFallback)
+  const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
+  const chipNote = shown || hiddenTest ? (
+    <span className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="reports-chip-note">
+      {shown && <span className="tabular-nums">{shown}</span>}
+      {hiddenTest && (
+        <>
+          <span>{hiddenTest}</span>
+          <button type="button" className="text-fg-secondary underline-offset-2 hover:underline" onClick={() => setFilter('source', 'test')}>
+            Show them
+          </button>
+        </>
+      )}
+    </span>
+  ) : null
   // A project with no reports at all and nothing filtered: the page is the
   // "get your first report" state, so the filter rails and the second and
   // third "Send test report" buttons stay out of it (re-audit 2026-11-11).
@@ -974,7 +996,7 @@ export function ReportsPage() {
           setSearchInput('')
           setSearchParams({})
         }}
-        quickFilters={<ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} inline />}
+        quickFilters={<ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} inline facets={data?.facets ?? null} note={chipNote} />}
         savedViews={
           <SavedViewsRow
             scope="reports"
@@ -1123,6 +1145,9 @@ export function ReportsPage() {
         // so subsequent `[` / `]` paginate; a click anywhere else
         // disengages so the global sidebar-collapse hotkey wins again.
         <div data-mushi-reports-queue>
+          {sampleNote && (
+            <p className="mb-2 text-xs text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
+          )}
           <ReportsTable
             reports={reports}
             total={total}

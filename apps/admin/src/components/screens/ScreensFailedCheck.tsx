@@ -11,8 +11,7 @@
  */
 
 import { Btn } from '../ui'
-import { formatRelative } from '../ui/metrics'
-import type { UxScorecardRun } from '../../lib/uxScorecard'
+import { screensDate, type UxScorecardRun } from '../../lib/uxScorecard'
 
 /** Pure: the newest run, when it failed or saved nothing and is not running. @internal Exported for tests. */
 export function failedNewestRun(runs: readonly UxScorecardRun[]): UxScorecardRun | null {
@@ -51,7 +50,7 @@ export function ScreensFailedCheck({ run, kind, onRetry }: { run: UxScorecardRun
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-danger/40 bg-danger-muted/15 px-3 py-2 text-xs" data-testid="screens-failed-check">
       <span className="min-w-0 flex-1 text-fg">
-        <span className="font-semibold">Your check from {formatRelative(run.started_at)} did not finish.</span>{' '}
+        <span className="font-semibold">Your check from {screensDate(run.started_at, { time: true })} did not finish.</span>{' '}
         <span className="text-fg-secondary">{failedReason(run)}</span>
       </span>
       <Btn size="sm" onClick={onRetry} data-testid="screens-failed-retry">

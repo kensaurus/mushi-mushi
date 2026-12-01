@@ -8,14 +8,40 @@
 //   opened  — of those, reports where the reporter opened an update;
 //   replied — of those told, reports where the reporter wrote back after
 //             the first update (reports.last_reporter_reply_at).
+//
+// Only reports a person sent count (live walk 2026-12-01, glot.it: "Told
+// 500 · Opened 0 · Replied 0"). An error or crash the SDK captured on its
+// own still has a reporter token, so it gets updates, but nobody wrote it
+// and nobody will open them. Those reports are counted apart (`leftOut`).
 // ============================================================
 
 import type { getServiceClient } from './db.ts'
+import { reportFromPerson } from './bug-state.ts'
+import { reportSourceKindOf } from './report-source-kind.ts'
 
 export interface ReporterUpdateFunnel {
   told: number
   opened: number
   replied: number
+  /** Told reports left out because no person wrote them (auto-captured errors, checks, test reports). */
+  leftOut?: number
+}
+
+/** The report columns the funnel reads (aliases match bug-state's list input). */
+export interface FunnelReportRow {
+  id: string
+  last_reporter_reply_at: string | null
+  source?: string | null
+  proactive_trigger?: string | null
+  metadata_source?: string | null
+}
+
+/**
+ * A person wrote this report and is a real reporter: not an error the SDK
+ * captured on its own, not a check, and not the console's test report.
+ */
+export function isPersonSentReport(r: Pick<FunnelReportRow, 'source' | 'proactive_trigger' | 'metadata_source'>): boolean {
+  return reportFromPerson(r) && reportSourceKindOf(r) !== 'test'
 }
 
 export interface FunnelNotificationRow {
@@ -38,18 +64,31 @@ export function toldReports(rows: readonly FunnelNotificationRow[]): { firstTold
   return { firstToldAt, opened }
 }
 
-/** Pure: the funnel, given each told report's last reporter reply (or null). */
+/**
+ * Pure: the funnel, given each told report's last reporter reply (or null).
+ * `personSent`, when given, keeps only those report ids; the rest are `leftOut`.
+ */
 export function reporterUpdateFunnel(
   rows: readonly FunnelNotificationRow[],
   lastReplyAt: ReadonlyMap<string, string | null>,
+  personSent?: ReadonlySet<string>,
 ): ReporterUpdateFunnel {
   const { firstToldAt, opened } = toldReports(rows)
+  let told = 0
+  let openedCount = 0
   let replied = 0
+  let leftOut = 0
   for (const [reportId, toldAt] of firstToldAt) {
+    if (personSent && !personSent.has(reportId)) {
+      leftOut += 1
+      continue
+    }
+    told += 1
+    if (opened.has(reportId)) openedCount += 1
     const reply = lastReplyAt.get(reportId)
     if (reply && reply >= toldAt) replied += 1
   }
-  return { told: firstToldAt.size, opened: opened.size, replied }
+  return { told, opened: openedCount, replied, leftOut }
 }
 
 const REPLY_CHUNK = 100
@@ -64,13 +103,18 @@ type Db = ReturnType<typeof getServiceClient>
 export async function readReporterUpdateFunnel(db: Db, rows: readonly FunnelNotificationRow[]): Promise<ReporterUpdateFunnel | null> {
   const ids = [...toldReports(rows).firstToldAt.keys()]
   const lastReplyAt = new Map<string, string | null>()
+  const personSent = new Set<string>()
   for (let i = 0; i < ids.length; i += REPLY_CHUNK) {
     const chunk = ids.slice(i, i + REPLY_CHUNK)
-    const { data, error } = await db.from('reports').select('id, last_reporter_reply_at').in('id', chunk)
+    const { data, error } = await db.from('reports').select(FUNNEL_REPORT_COLUMNS).in('id', chunk)
     if (error) return null
-    for (const r of (data ?? []) as Array<{ id: string; last_reporter_reply_at: string | null }>) {
+    for (const r of (data ?? []) as unknown as FunnelReportRow[]) {
       lastReplyAt.set(r.id, r.last_reporter_reply_at)
+      if (isPersonSentReport(r)) personSent.add(r.id)
     }
   }
-  return reporterUpdateFunnel(rows, lastReplyAt)
+  return reporterUpdateFunnel(rows, lastReplyAt, personSent)
 }
+
+/** @internal Exported for unit tests only. */
+export const FUNNEL_REPORT_COLUMNS = 'id, last_reporter_reply_at, source, proactive_trigger, metadata_source:custom_metadata->>source'

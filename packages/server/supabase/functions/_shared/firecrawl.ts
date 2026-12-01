@@ -358,28 +358,61 @@ export function firecrawlScrapeOwnSite(
   return scrapeAllowed(db, projectId, url, { bypassCache: true, fresh: true, monitorKind: 'qa', links: opts.links }, [siteHost(siteUrl)]);
 }
 
+/** How long a check's capture waits for a page to load: the first try, and the one retry of a page that had not loaded. */
+export const SCREENSHOT_WAITS = {
+  /** waitFor (after Firecrawl's own smart wait), then a second short wait action. */
+  normal: { waitFor: 2_500, then: 1_500 },
+  /** A page still loading after the normal wait gets one more try with these. */
+  long: { waitFor: 6_000, then: 4_000 },
+} as const;
+export type ScreenshotWait = keyof typeof SCREENSHOT_WAITS;
+
 /**
  * Screens' "Check my site": one page of the project's own app with a
  * screenshot at the given viewport (`mobile` for the phone size), live, with
  * Mushi's monitor marker like every scrape of the customer's app. Only the
  * site's own host passes past the allow-list. The screenshot address expires
  * in 24 hours: the caller copies the picture at once.
+ *
+ * The page gets time to load before the picture (live walk 2026-12-01: five
+ * screens were photographed before their content arrived): `waitFor`, then a
+ * `wait` action (SCREENSHOT_WAITS; Firecrawl allows 60 s of waits a request).
+ * The HTML comes back too, so the caller can read the text with word spaces
+ * and tell a page that had not loaded.
  */
 export function firecrawlScreenshotOwnSite(
   db: SupabaseClient,
   projectId: string,
   url: string,
   siteUrl: string,
-  shot: { width: number; height: number; mobile?: boolean },
+  shot: { width: number; height: number; mobile?: boolean; wait?: ScreenshotWait },
 ): Promise<FirecrawlScrapeResult> {
-  return scrapeAllowed(db, projectId, url, { bypassCache: true, fresh: true, monitorKind: 'qa', screenshot: { width: shot.width, height: shot.height }, mobile: shot.mobile }, [siteHost(siteUrl)]);
+  const wait = SCREENSHOT_WAITS[shot.wait ?? 'normal'];
+  return scrapeAllowed(
+    db,
+    projectId,
+    url,
+    { bypassCache: true, fresh: true, monitorKind: 'qa', screenshot: { width: shot.width, height: shot.height }, mobile: shot.mobile, html: true, waitFor: wait.waitFor, waitAfter: wait.then },
+    [siteHost(siteUrl)],
+  );
 }
 
 async function scrapeAllowed(
   db: SupabaseClient,
   projectId: string,
   url: string,
-  opts: FirecrawlScrapeOptions & { fresh?: boolean; monitorKind?: MonitorJobKind; screenshot?: { width: number; height: number }; mobile?: boolean },
+  opts: FirecrawlScrapeOptions & {
+    fresh?: boolean;
+    monitorKind?: MonitorJobKind;
+    screenshot?: { width: number; height: number };
+    mobile?: boolean;
+    /** Also return the page's HTML. */
+    html?: boolean;
+    /** Firecrawl `waitFor` (ms) before the page is read. */
+    waitFor?: number;
+    /** A `wait` action (ms) after that, before the screenshot. */
+    waitAfter?: number;
+  },
   trustedHosts: readonly string[],
 ): Promise<FirecrawlScrapeResult> {
   const resolved = await resolveFirecrawl(db, projectId);
@@ -404,17 +437,23 @@ async function scrapeAllowed(
     // then thrown away.
     // links: also every link on the page, read from the whole page (menu and
     // footer included), so the markdown is the whole page too.
+    // Waits count toward Firecrawl's timeout, so it and our abort grow with them.
+    const waited = Math.max(0, opts.waitFor ?? 0) + Math.max(0, opts.waitAfter ?? 0);
+    const firecrawlTimeout = (opts.screenshot ? 30_000 : 15_000) + waited;
     const body: Record<string, unknown> = {
       url,
       formats: [
         'markdown',
         ...(opts.links ? ['links'] : []),
+        ...(opts.html ? ['html'] : []),
         // v2: one screenshot a request, of the viewport (not the full page: a screen as a visitor first sees it).
         ...(opts.screenshot ? [{ type: 'screenshot', fullPage: false, viewport: { width: opts.screenshot.width, height: opts.screenshot.height } }] : []),
       ],
       onlyMainContent: !opts.links && !opts.screenshot,
       ...(opts.mobile ? { mobile: true } : {}),
-      ...(opts.fresh ? { maxAge: 0, timeout: opts.screenshot ? 30_000 : 15_000 } : {}),
+      ...(opts.waitFor ? { waitFor: opts.waitFor } : {}),
+      ...(opts.waitAfter ? { actions: [{ type: 'wait', milliseconds: opts.waitAfter }] } : {}),
+      ...(opts.fresh ? { maxAge: 0, timeout: firecrawlTimeout } : {}),
     };
     const res = await fetch(`${FIRECRAWL_BASE}/v2/scrape`, {
       method: 'POST',
@@ -425,7 +464,7 @@ async function scrapeAllowed(
       // A third-party page (changelog, research) goes out as it is; a page of
       // the customer's app is marked as Mushi's traffic.
       body: JSON.stringify(opts.monitorKind ? monitorScrapeBody(opts.monitorKind, body) : body),
-      signal: AbortSignal.timeout(opts.screenshot ? 40_000 : opts.fresh ? 20_000 : 30_000),
+      signal: AbortSignal.timeout((opts.screenshot ? 40_000 : opts.fresh ? 20_000 : 30_000) + waited),
     });
 
     if (!res.ok) {

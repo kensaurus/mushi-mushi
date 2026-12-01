@@ -13,10 +13,11 @@ import type { ReportDetail } from './types'
  * A person (or the owner's own test) sent this, so there is someone to update
  * and ask. Sentry imports, alarms, setup tasks and checks have nobody.
  */
-export function reportHasReporter(report: Pick<ReportDetail, 'source' | 'custom_metadata'>): boolean {
+export function reportHasReporter(report: Pick<ReportDetail, 'source' | 'custom_metadata'> & { environment?: unknown }): boolean {
   const kind = reportSourceKind({
     source: report.source ?? null,
     metadata_source: (report.custom_metadata as { source?: string } | null)?.source ?? null,
+    environment: report.environment,
   })
   return kind === 'user' || kind === 'test'
 }

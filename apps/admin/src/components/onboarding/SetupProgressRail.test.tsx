@@ -1,8 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * Set up's progress rail shows the next step's one button: make the key,
- * copy the snippet, send a test bug, or open the first report.
+ * Set up's progress rail shows the next step's one button: make the key (and
+ * show the filled code), copy the code, report from the app, or open the
+ * first report.
  */
 
 import { act, createElement } from 'react'
@@ -112,30 +113,44 @@ describe('SetupProgressRail', () => {
   it('without a key, the one button makes it', () => {
     const onMintKey = vi.fn()
     render(project(false, false), { onMintKey })
-    expect(host.textContent).toContain('1 of 4 done. Next: make a key')
-    act(() => button('Make the key')!.click())
+    expect(host.textContent).toContain('1 of 4 done. Next: make an app key')
+    act(() => button('Make the key and show the code')!.click())
     expect(onMintKey).toHaveBeenCalled()
+  })
+
+  // B8 (owner's walk, 2026-12-01): one press makes the key and shows the filled code in place.
+  it('once the key is made, shows the filled code in place before the status catches up', () => {
+    render(project(false, false), {}, false, 'mushi_live_abc123')
+    const step = host.querySelector('[data-testid="setup-next-step"]')?.textContent ?? ''
+    expect(step).toContain('mushi_live_abc123')
+    expect(step).not.toContain('YOUR_SDK_KEY')
+    expect(button('Copy snippet')).toBeTruthy()
   })
 
   // The snippet carried apiKey: 'mushi_xxx' and sent people to another tab for
   // a key they could no longer see (2026-10-28).
-  it('with a key made earlier, offers to make one on the spot instead of a snippet that cannot work', () => {
+  it('with a key made earlier, leads with one press that makes a key, not code with a placeholder', () => {
     const onMintKey = vi.fn()
     render(project(true, false), { onMintKey })
-    // An app with no connected repo gets the Script tag (works on every host, Lovable first; 2026-11-11).
-    expect(host.querySelector('[data-testid="setup-next-step"]')?.textContent).toContain('<script async')
-    act(() => button('Make a key and fill it in')!.click())
+    const step = () => host.querySelector('[data-testid="setup-next-step"]')?.textContent ?? ''
+    expect(step()).not.toContain('YOUR_SDK_KEY')
+    expect(button('Copy without a key')).toBeUndefined()
+    act(() => button('Make a key and show the code')!.click())
     expect(onMintKey).toHaveBeenCalled()
-    expect(button('Copy without a key')).toBeTruthy()
     expect(host.textContent).not.toMatch(/SDK tab/)
-    expect(host.querySelector('[data-testid="setup-heartbeat"]')?.textContent).toMatch(/^Mushi Mushi has not heard from your app yet/)
+    expect(host.querySelector('[data-testid="setup-heartbeat"]')?.textContent).toMatch(/^Load any page of your app/)
+    // Someone who already has their key can still open the code.
+    act(() => button('I have my key: show the code')!.click())
+    // An app with no connected repo gets the Script tag (works on every host, Lovable first; 2026-11-11).
+    expect(step()).toContain('<script async')
+    expect(button('Copy without a key')).toBeTruthy()
   })
 
   it('with the key just made, the snippet carries it and Copy snippet leads', () => {
     render(project(true, false), {}, false, 'mushi_live_abc123')
     expect(host.querySelector('[data-testid="setup-next-step"]')?.textContent).toContain('mushi_live_abc123')
     expect(button('Copy snippet')).toBeTruthy()
-    expect(button('Make a key and fill it in')).toBeUndefined()
+    expect(button('Make a key and show the code')).toBeUndefined()
   })
 
   it('reads the key from .env.local when the connected repo is React on Vite, like Connect does', () => {
@@ -146,20 +161,31 @@ describe('SetupProgressRail', () => {
     expect(step).toContain('Matched to kensaurus/kensaur.us')
   })
 
-  it('after a heartbeat with no bug yet, offers a test bug', () => {
+  it('after a check-in with no report yet, the last step is a report from the app', () => {
     const onSendTest = vi.fn()
     render(project(true, true), { onSendTest })
-    expect(host.textContent).toContain('3 of 4 done. Next: get your first bug')
+    expect(host.textContent).toContain('3 of 4 done. Next: send a test report')
     expect(host.querySelector('[data-testid="setup-heartbeat"]')?.textContent).toContain('from https://app.example.com')
-    act(() => button('Send a test bug')!.click())
+    expect(host.querySelector('[data-testid="setup-next-step"] h3')?.textContent).toBe('Report something now from your app')
+    act(() => button('Send a test report from here')!.click())
     expect(onSendTest).toHaveBeenCalled()
   })
 
-  it('a test bug counts like the sidebar counts it, and says it was only a test', () => {
+  it('a test report counts like the sidebar counts it, and the flow ends on reporting from the app', () => {
     state.ttfd = { keyMintedAt: null, firstDiagnosisAt: null, ms: null, testDiagnosisAt: new Date().toISOString() }
     render(project(true, true, true))
     expect(host.textContent).toContain('Your app is wired up')
-    expect(host.textContent).toContain('Mushi Mushi has only seen a test bug so far')
+    expect(host.querySelector('[data-testid="setup-next-step"] h3')?.textContent).toBe('Report something now from your app')
+    expect(host.textContent).toContain('Your test report arrived.')
+    expect(host.textContent).not.toMatch(/has not heard from your app/)
+  })
+
+  // Owner's walk, 2026-12-01: step 4 ticked while step 3 was open.
+  it('a test report before the button: step 4 ticks, step 3 stays the next step', () => {
+    render(project(true, false, true))
+    expect(host.textContent).toContain('3 of 4 done. Next: add the report button')
+    const current = host.querySelector('[aria-current="step"]')
+    expect(current?.textContent).toContain('Add the report button')
   })
 
   it('once reports are wired up, names what is left before a fix can be sent (journey walk 2026-11-28)', () => {

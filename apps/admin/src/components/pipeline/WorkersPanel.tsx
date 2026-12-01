@@ -301,8 +301,8 @@ export function WorkersPanel({ projectId, now }: Props) {
     [reload, toast],
   )
 
-  if (page.error) return <PageLoadError error={page.error} resource="the local workers" endpoint={path} onRetry={reload} />
-  if (page.loading && !data) return <Loading text="Reading the local workers…" />
+  if (page.error) return <PageLoadError error={page.error} resource="the workers on your computer" endpoint={path} onRetry={reload} />
+  if (page.loading && !data) return <Loading text="Reading the workers on your computer…" />
   if (!data || !Array.isArray(data.hosts)) return null
 
   const hosts = new Map(data.hosts.map((h) => [h.id, h]))
@@ -310,9 +310,9 @@ export function WorkersPanel({ projectId, now }: Props) {
   const common = commonLaneSettings(data.lanes)
   const showApp = !projectId && new Set(data.lanes.map((l) => l.projectId)).size > 1
   const help = (
-    <HelpPopover label="How local workers work" title="Local workers" align="start">
+    <HelpPopover label="How workers work" title="Workers on your computer" align="start">
       <p>
-        A local worker is <code>mushi work --daemon</code> on your own machine. Every minute it checks in, reads the settings you set here, and takes one report at a time for
+        A worker is <code>mushi work --daemon</code> on your own machine. Every minute it checks in, reads the settings you set here, and takes one report at a time for
         each lane: the lane&apos;s queue first, then the worst open reports. Its coding agent fixes the report in a copy of your repo; the worker opens the pull request with your
         own git and gh.
       </p>
@@ -338,7 +338,7 @@ export function WorkersPanel({ projectId, now }: Props) {
           <div className="space-y-2 text-xs text-fg-muted">
             {/* A solid line with its one action, not a dashed box with a paragraph (round-3 review, 2026-11-19). */}
             <p className="flex flex-wrap items-center gap-2" data-testid="workers-first-step">
-              <span className="font-medium text-fg">No local worker yet.</span>
+              <span className="font-medium text-fg">No worker on your computer yet.</span>
               <span>It fixes reports on your machine with your Cursor account.</span>
               {!showKeyForm && (
                 <Btn size="sm" onClick={() => setShowKeyForm(true)} data-testid="workers-create-key">
@@ -364,7 +364,7 @@ export function WorkersPanel({ projectId, now }: Props) {
           problem above.", round-2 review 2026-11-18). */}
       <PageStatus
         data-testid="workers-status"
-        ariaLabel="Local workers"
+        ariaLabel="Workers on your computer"
         sentence={flags.length ? flagsSentence(flags) : sum.sentence}
         tone={flags.some((f) => flagTone(f) === 'danger') ? 'danger' : flags.length ? 'warn' : sum.tone}
         metrics={[

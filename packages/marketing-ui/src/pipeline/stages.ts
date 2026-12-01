@@ -8,7 +8,7 @@
  * apps/docs/lib/loop-pipeline.test.ts fails if one drifts.
  *
  * Two console stages are folded together where a newcomer would not tell
- * them apart (Reviewed + CI, Merged + Deployed). "Release train" is left
+ * them apart (In review + Tests, Merged + Deployed). "Waiting to merge" is left
  * out: it is how Mushi batches merges, not a step a solo builder acts on.
  * The last stage is not a console column; it is the reporter notification
  * `finalizeFixMerge()` sends when the report turns fixed.
@@ -36,22 +36,22 @@ export const LOOP_STAGES: readonly LoopStage[] = [
   },
   {
     id: 'triaged',
-    label: 'Triaged',
-    consoleLabels: ['Triaged'],
+    label: 'Diagnosed',
+    consoleLabels: ['Diagnosed'],
     line: 'Mushi explains it in plain English: what broke and why.',
     glyph: 'triage',
   },
   {
     id: 'pr',
-    label: 'Fix PR',
-    consoleLabels: ['Fix PR'],
+    label: 'Fix being written',
+    consoleLabels: ['Fix being written'],
     line: 'A coding agent writes the fix as a pull request.',
     glyph: 'pr',
   },
   {
     id: 'review',
-    label: 'Reviewed + CI',
-    consoleLabels: ['Reviewed', 'CI'],
+    label: 'In review + Tests',
+    consoleLabels: ['In review', 'Tests'],
     line: 'A second AI reviews it and your tests run.',
     glyph: 'review',
   },

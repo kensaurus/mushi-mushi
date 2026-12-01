@@ -99,6 +99,22 @@ describe('SdkInstallKeyPanel rotation', () => {
     expect(onRotatedKeyChange).toHaveBeenLastCalledWith('mushi_newkey0000')
   })
 
+  // B8 (owner's walk, 2026-12-01): one press on Set up makes the key, fills the code, and moves the steps on.
+  it('tells Set up a key was made, so its steps move on with the same press', async () => {
+    const onKeyMade = vi.fn()
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === '/v1/admin/projects') return { ok: true, data: { projects: [{ id: PROJECT, api_keys: [] }] } }
+      return { ok: true, data: { id: 'k-new', key: 'mushi_newkey0000', prefix: 'mushi_newkey' } }
+    })
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(SdkInstallKeyPanel, { projectId: PROJECT, onRotatedKeyChange: () => {}, onError: () => {}, onKeyMade })))
+    })
+    await flush()
+    act(() => buttons().find((b) => b.textContent === 'Make a key and fill it in')!.click())
+    await flush()
+    expect(onKeyMade).toHaveBeenCalledTimes(1)
+  })
+
   // At 390px the key chip broke one character per line and the legend was a
   // paragraph (fresh-eyes 2026-11-18).
   it('keeps each key chip on one line and the legend behind an (i)', async () => {

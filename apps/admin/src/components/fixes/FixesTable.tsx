@@ -102,7 +102,7 @@ export function FixesTable({
       {!hideTableChrome ? (
         <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
           <span className="text-2xs text-fg-muted">
-            {fixes.length} attempt{fixes.length === 1 ? '' : 's'} — expand a row for PDCA timeline & errors
+            {fixes.length} attempt{fixes.length === 1 ? '' : 's'} — open a row for its steps and errors
           </span>
         </div>
       ) : (
@@ -136,7 +136,7 @@ export function FixesTable({
               <th scope="col" className={`${FIXES_TABLE_COL.status} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Status</th>
               <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
               {!compactTable ? (
-                <th scope="col" className={`${FIXES_TABLE_COL.pipeline} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Pipeline</th>
+                <th scope="col" className={`${FIXES_TABLE_COL.pipeline} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Steps</th>
               ) : null}
               {!compactTable ? (
                 <th scope="col" className={`${FIXES_TABLE_COL.ci} ${TABLE_CELL.pxMeta} py-2 text-left font-medium hidden md:table-cell`}>CI / Agent</th>

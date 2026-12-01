@@ -81,9 +81,11 @@ interface Props {
    * open of an unfixed report). Defaults to true for other callers.
    */
   hasFixHistory?: boolean
+  /** The page already shows the attempt's raw error once (the bug page's Details fold): leave it out here. */
+  attemptErrorShownAbove?: boolean
 }
 
-export function FixProgressStream({ reportId, dispatchState, hasFixHistory = true }: Props) {
+export function FixProgressStream({ reportId, dispatchState, hasFixHistory = true, attemptErrorShownAbove = false }: Props) {
   const [latest, setLatest] = useState<FixAttempt | null>(null)
   const [loading, setLoading] = useState(true)
   const platform = usePlatformIntegrations()
@@ -225,10 +227,14 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
       {/* An agent's answer (already fixed, nothing to change, …) is not an
           error: the recommendation above quotes it once. Printing it again
           here in red said the same thing three times (journey walk 2026-11-28). */}
-      {latest?.error && stage !== 'failed' && !isAgentVerdict(latest) && (
-        <ContainedBlock tone="warn" label="Attempt error" className="mt-1.5">
-          <p className="font-mono text-2xs text-danger">{latest.error}</p>
-        </ContainedBlock>
+      {latest?.error && stage !== 'failed' && !isAgentVerdict(latest) && !attemptErrorShownAbove && (
+        // The raw text sits behind Details: it showed three times on one page (live walk 2026-12-01).
+        <details className="group mt-1.5 text-2xs" data-testid="fix-progress-attempt-error">
+          <summary className="cursor-pointer list-none text-fg-secondary hover:text-fg">
+            <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> The last attempt stopped with an error. Details
+          </summary>
+          <p className="mt-1 font-mono text-2xs text-danger wrap-anywhere">{latest.error}</p>
+        </details>
       )}
     </Card>
   )

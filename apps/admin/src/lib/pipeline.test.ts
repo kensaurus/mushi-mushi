@@ -13,7 +13,7 @@ vi.mock('./supabase', () => ({
   },
 }))
 
-import { ageLabel, openerSplit, openerSummary, outcomeSummary, pipelinePace, runPipelineAction, type DispatcherStatus, type PipelineStage } from './pipeline'
+import { ageLabel, openerSplit, openerSummary, outcomeSummary, paceRate, pipelinePace, runPipelineAction, type DispatcherStatus, type PipelineStage } from './pipeline'
 
 beforeEach(() => {
   state.posts = []
@@ -77,5 +77,13 @@ describe('pipelinePace (2026-11-16: "what I can estimate")', () => {
     expect(pipelinePace([stage('triaged', 3)], [])).toBe('Pace: no fix merged in the last 7 days, while 3 bugs wait for a fix.')
     expect(pipelinePace([stage('merged', 1)], null)).toBe('Pace: 1 fix merged in the last 7 days (about one every 7 days). No bug is waiting for a fix.')
     expect(pipelinePace([], null)).toBeNull()
+  })
+  it('never says "one every 1 days" or "1 days" (live walk 2026-12-01, N9)', () => {
+    expect(paceRate(5 / 7)).toBe('about one a day')
+    expect(paceRate(1 / 7)).toBe('about one every 7 days')
+    expect(paceRate(2)).toBe('about 2 a day')
+    expect(pipelinePace([stage('triaged', 1), stage('merged', 5)], null)).toBe(
+      'Pace: 5 fixes merged in the last 7 days (about one a day). 1 bug waits for a fix, about 1 day of work at this pace.',
+    )
   })
 })

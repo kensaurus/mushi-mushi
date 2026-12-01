@@ -28,6 +28,7 @@ import { PDCA_DEFAULT_MODEL, pdcaModelError } from '../../_shared/pdca-models.ts
 const PERSONA_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isPersonaId = (raw: unknown): raw is string => typeof raw === 'string' && PERSONA_ID_RE.test(raw)
 import { unwrapUpstreamError } from '../../_shared/upstream-error.ts'
+import { typicalScoreOfFractions } from '../../_shared/typical-score.ts'
 
 const app = new Hono<{ Variables: Variables }>()
 
@@ -110,6 +111,7 @@ function pdcaRoutes() {
       aborted: 0,
       avgFinalScore: null as number | null,
       avgFinalScorePct: null as number | null,
+      typicalScore: null as number | null,
       totalIterations: 0,
       runsMeetingTarget: 0,
       lastRunAt: null as string | null,
@@ -174,6 +176,9 @@ function pdcaRoutes() {
         ? scored.reduce((sum, r) => sum + (r.final_score as number), 0) / scored.length
         : null
     const avgFinalScorePct = avgFinalScore != null ? Math.round(avgFinalScore * 1000) / 10 : null
+    // THE typical score (typical-score.ts): the median, whole points out of 10, as Screens shows.
+    // "average score 55%" sat beside Screens' "typical score 6/10" (live walk 2026-12-01, U4).
+    const typicalScore = typicalScoreOfFractions(scored.map((r) => r.final_score as number))
     const runsMeetingTarget = rows.filter(
       (r) =>
         r.final_score != null &&
@@ -204,11 +209,11 @@ function pdcaRoutes() {
       topPriorityTo = '/iterate?tab=runs'
     } else if (rows.length === 0) {
       topPriority = 'no_runs'
-      topPriorityLabel = 'No PDCA runs yet — queue a target URL with a critic persona on the New Run tab.'
+      topPriorityLabel = 'No improvement runs yet. Start one for a page of your app on the New run tab.'
       topPriorityTo = '/iterate?tab=new'
     } else {
       topPriority = 'healthy'
-      topPriorityLabel = `${succeeded} succeeded · ${runsMeetingTarget} met target · avg score ${avgFinalScorePct ?? 0}%.`
+      topPriorityLabel = `${succeeded} succeeded · ${runsMeetingTarget} met target${typicalScore != null ? ` · typical score ${typicalScore}/10` : ''}.`
       topPriorityTo = '/iterate?tab=runs'
     }
 
@@ -227,6 +232,7 @@ function pdcaRoutes() {
         aborted,
         avgFinalScore,
         avgFinalScorePct,
+        typicalScore,
         totalIterations: iterationsRes.count ?? 0,
         runsMeetingTarget,
         lastRunAt,

@@ -408,7 +408,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/onboarding",
     markdown: "admin/onboarding.md",
     keywords: ["admin", "onboarding"],
-    headings: ["First run: two screens", "Name your project", "See your first diagnosis", "Full checklist", "After you create a project", "Generate an API key", "Test the connection", "Install the SDK"],
+    headings: ["First run: two screens", "Name your project", "See your first diagnosis", "Full checklist", "After you create a project", "Make an app key", "Test the connection", "Install the SDK"],
     excerpt: "Get your first bug report into Mushi Mushi with the console's Set up page, from naming your project to a report with a plain-English diagnosis.",
   },
   {
@@ -430,11 +430,11 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Overview view on Apps in the Mushi Mushi console shows seven-day activity and open bugs for every connected app in a team at a glance.",
   },
   {
-    title: "Pipeline",
+    title: "Fix progress",
     url: docUrl("/admin/pipeline"),
     route: "/admin/pipeline",
     markdown: "admin/pipeline.md",
-    keywords: ["admin", "pipeline"],
+    keywords: ["admin", "pipeline", "fix", "progress"],
     headings: ["Stages", "Who opens fixes", "Stuck groups", "Release trains", "Intake and deploys", "Workers", "When a worker stops doing useful work", "Send to my local worker"],
     excerpt: "The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.",
   },

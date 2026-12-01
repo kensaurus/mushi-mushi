@@ -55,7 +55,8 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { SignalsList, leavesIn, signalOrigin } from './SignalsList'
+import { SignalsList, groupSignals, leavesIn, signalEvidence, signalOrigin } from './SignalsList'
+import type { ReportRow } from './types'
 
 let container: HTMLDivElement
 let root: Root
@@ -115,7 +116,8 @@ describe('SignalsList', () => {
       buttons('Promote to bug')[0]!.click()
     })
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/audit1/promote', { method: 'POST' })
-    expect(toast.success).toHaveBeenCalledWith('Promoted to a bug', 'Promoted to a bug.')
+    // Live walk 2026-12-01 (W7): the toast says where it went.
+    expect(toast.success).toHaveBeenCalledWith('Now in Bugs', 'Promoted to a bug.')
     expect(pageData.reload).toHaveBeenCalled()
     expect(onChanged).toHaveBeenCalled()
   })
@@ -136,6 +138,41 @@ describe('SignalsList', () => {
       method: 'PATCH',
       body: JSON.stringify({ status: 'dismissed' }),
     })
+  })
+})
+
+// Live walk 2026-12-01 (B7): a row gave nothing to decide with, and one cause showed twice.
+describe('signal evidence and grouping', () => {
+  const row = (over: Partial<ReportRow>): ReportRow =>
+    ({ id: 'x', project_id: 'p1', status: 'classified', severity: null, created_at: '2026-11-30T00:00:00Z', ...over }) as ReportRow
+
+  it('reads the clicks, the element and the page from the stored description', () => {
+    const ev = signalEvidence([row({ description: 'Rage click: 3x on button[Play] at /practice in /practice/ (captured by Sentry)', environment: { platform: 'javascript' } })])
+    expect(ev).toEqual(['3 clicks on button[Play]', 'page /practice', 'Web'])
+  })
+
+  it('adds up a group, counts its sessions and says signed in only when a person is stored', () => {
+    const ev = signalEvidence([
+      row({ id: 'a', description: 'Rage click: 3x on button[Play] at /practice', session_id: 's1', end_user_id: 'u1' }),
+      row({ id: 'b', description: 'Rage click: 4x on button[Play] at /practice', session_id: 's2' }),
+    ])
+    expect(ev).toEqual(['7 clicks on button[Play]', 'page /practice', '2 sessions', 'signed in'])
+    expect(signalEvidence([row({ description: 'Rage click: 3x on a at /x' })])).not.toContain('signed in')
+  })
+
+  it('makes one row per cause: a shared fingerprint, or the same headline in the same app', () => {
+    const groups = groupSignals([
+      row({ id: 'a', title: 'Play button may not respond during practice' }),
+      row({ id: 'b', title: 'Play  button may not respond during practice' }),
+      row({ id: 'c', title: 'Other', report_group_id: 'g1' }),
+      row({ id: 'd', title: 'Different words', report_group_id: 'g1' }),
+      row({ id: 'e', project_id: 'p2', title: 'Play button may not respond during practice' }),
+    ])
+    expect(groups.map((g) => [g.lead.id, g.members.length])).toEqual([
+      ['a', 2],
+      ['c', 2],
+      ['e', 1],
+    ])
   })
 })
 

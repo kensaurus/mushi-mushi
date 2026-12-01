@@ -79,6 +79,17 @@ a decision. A machine guess, a PR someone already closed and a bug that only wai
 for a fix are not in it. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
+Under the title, a short line says what changed since you last looked on this
+browser, such as "+3 since you last looked" or "12 fewer since you last looked".
+It compares the bugs count with the one this browser saw on your last visit, and
+says nothing the first time. "Needs you" always means this bugs count. Other
+pages use their own names: **Apps with work waiting** on Apps, and **Something to
+look at** on the dot beside More pages.
+
+The page list counts page views in the last 7 days. The week table's **App
+sessions** row counts sessions your app started. The Journey optimizer counts
+**Visits with page views**, so the three numbers differ by design.
+
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.
 

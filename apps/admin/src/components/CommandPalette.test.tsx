@@ -119,7 +119,7 @@ describe('CommandPalette search', () => {
     ['sign out', 'Sign out'],
     ['log out', 'Sign out'],
     ['keyboard shortcuts', 'Keyboard shortcuts'],
-    ['workers', 'Pipeline'],
+    ['workers', 'Fix progress'],
     ['prs', 'Pull requests'],
     ['testers', 'Tester rewards'],
     ['fresh eyes', 'First-time user test'],

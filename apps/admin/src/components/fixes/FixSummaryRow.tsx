@@ -65,7 +65,7 @@ export function FixSummaryRow({ summary, successRate }: Props) {
       <KpiTile
         label="Attempts (30d)"
         value={summary.total}
-        sublabel="dispatched in last 30 days"
+        sublabel="started in the last 30 days"
         series={totals}
         delta={pctDelta(totals)}
         seriesAriaLabel="Daily fix attempts, last 30 days"
@@ -98,7 +98,7 @@ export function FixSummaryRow({ summary, successRate }: Props) {
         value={summary.inProgress}
         accent={summary.inProgress > 0 ? 'info' : 'muted'}
         sublabel="queued or running"
-        meaning="Runs currently being attempted or sitting in the dispatch queue. Watch for ones idling > 10 minutes."
+        meaning="Runs going now or waiting to start. Watch for ones idle over 10 minutes."
       />
       <KpiTile
         label="PRs open"
@@ -113,7 +113,7 @@ export function FixSummaryRow({ summary, successRate }: Props) {
           value={specWarnings}
           accent="warn"
           sublabel="diff didn't touch the contract"
-          meaning="Fix attempts whose validateAgainstSpec gate raised at least one soft warning — the diff parsed but didn't visibly reference the inventory contract's table or page route. Review these before merging; a sustained spike usually means an inventory contract drifted."
+          meaning="Fix attempts whose spec check raised at least one soft warning: the change didn't visibly touch the table or page its inventory entry names. Review these before merging; a sustained spike usually means an inventory contract drifted."
         />
       )}
       {showBreakdown && topFailure && (

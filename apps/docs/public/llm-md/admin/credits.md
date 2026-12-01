@@ -18,7 +18,11 @@ Cursor and Firecrawl credits that lapse at the end of a period are worth more sp
 
 ## Cursor: fix bugs
 
-Each Cursor key shows its hint, label and expiry ("expires Oct 28 (6 days)").
+Each Cursor key shows its hint, label and expiry ("expires Oct 28 (6 days)"). Once the
+date passes the card says **Credits ended**: the free credits are gone, but the key
+itself may still work. When another key still has credits, the page says "The free
+credits on 2 old Cursor keys ended. The current key works, so fixes still run.", and
+the Cursor card on Integrations says the same.
 
 - **Fix open bugs before the credits expire** turns [spend-down](../concepts/agent-pr-review#spend-down-and-its-safety-stop) on or off for that key. While it is on, Mushi Mushi sends your best open reports to Cursor on its own, inside each app's auto-fix limits, and every fix opens a draft pull request. The switch is off until the key has an expiry date; set it in Settings → AI keys. A key your organization shares can be changed by an owner or admin, and someone else's universal key only by its owner.
 - When every app has nothing left to send, the row says so. Watching more of your live sites (below) is the way to find more.

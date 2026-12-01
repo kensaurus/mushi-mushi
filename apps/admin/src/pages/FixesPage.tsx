@@ -577,11 +577,11 @@ export function FixesPage() {
       })
       if (res.ok) {
         trackSelf('fix_dispatched', { report_id: reportId, agent: agent === 'auto' ? 'default' : agent })
-        toast.push({ tone: 'success', message: 'Fix re-dispatched' })
+        toast.push({ tone: 'success', message: 'Fix sent again' })
         settleOptimistic(optimisticId, 'ok')
         void loadFixes()
       } else {
-        toast.push({ tone: 'error', message: res.error?.message ?? 'Re-dispatch failed' })
+        toast.push({ tone: 'error', message: res.error?.message ?? 'Could not send the fix again' })
         settleOptimistic(optimisticId, 'error', res.error?.message)
       }
     },
@@ -620,9 +620,9 @@ export function FixesPage() {
     const ok = results.filter((r) => r.status === 'fulfilled' && (r.value as { ok: boolean }).ok).length
     const failed = results.length - ok
     if (failed === 0) {
-      toast.push({ tone: 'success', message: `Re-dispatched ${ok} ${pluralize(ok, 'fix', 'fixes')}` })
+      toast.push({ tone: 'success', message: `Sent ${ok} ${pluralize(ok, 'fix', 'fixes')} again` })
     } else {
-      toast.push({ tone: 'warning', message: `Re-dispatched ${ok} \u00b7 ${failed} failed` })
+      toast.push({ tone: 'warning', message: `Sent ${ok} again \u00b7 ${failed} failed` })
     }
     void loadFixes()
   }, [activeProjectId, loadFixes, pushOptimistic, settleOptimistic, toast])
@@ -771,7 +771,7 @@ export function FixesPage() {
   const retrySelected = useCallback(async (agent: RetryAgent) => {
     if (selectedFailed.length === 0) return
     setBulkBusy(true)
-    setBulkProgress(`Re-dispatching ${selectedFailed.length}…`)
+    setBulkProgress(`Sending ${selectedFailed.length} again…`)
     const optimisticIds = selectedFailed.map((f) => ({ reportId: f.report_id, id: pushOptimistic(f.report_id) }))
     const results = await Promise.allSettled(
       optimisticIds.map(({ reportId }) =>
@@ -794,9 +794,9 @@ export function FixesPage() {
     setBulkProgress(null)
     clearSelection()
     if (failed === 0) {
-      toast.push({ tone: 'success', message: `Re-dispatched ${ok} ${pluralize(ok, 'fix', 'fixes')}` })
+      toast.push({ tone: 'success', message: `Sent ${ok} ${pluralize(ok, 'fix', 'fixes')} again` })
     } else {
-      toast.push({ tone: 'warning', message: `Re-dispatched ${ok} \u00b7 ${failed} failed` })
+      toast.push({ tone: 'warning', message: `Sent ${ok} again \u00b7 ${failed} failed` })
     }
     void loadFixes()
   }, [selectedFailed, activeProjectId, pushOptimistic, settleOptimistic, clearSelection, loadFixes, toast])
@@ -834,7 +834,7 @@ export function FixesPage() {
     route: '/fixes',
     title: projectName ? `Fixes · ${projectName}` : 'Fixes',
     summary: loading
-      ? 'Loading fix pipeline…'
+      ? 'Loading fixes…'
       : `${pluralizeWithCount(Math.max(fixesTotal ?? 0, fixes.length), 'attempt')} · ${inFlightCount} in flight · ${Math.max(bucketCounts.failed, fixesStats.failed)} stopped`,
     filters: {
       bucket: statusBucket,
@@ -845,10 +845,10 @@ export function FixesPage() {
     questions: [
       bucketCounts.failed > 0
         ? `Why did the ${pluralizeWithCount(bucketCounts.failed, 'failed fix', 'failed fixes')} fail?`
-        : 'Is the auto-fix pipeline healthy right now?',
+        : 'Is auto-fix working right now?',
       inFlightCount > 0
         ? `What is taking the longest among the ${inFlightCount} in-flight fixes?`
-        : 'Which report should I dispatch next?',
+        : 'Which report should I fix next?',
       'Which fixes are waiting on a human review?',
     ],
     actions: [
@@ -858,7 +858,7 @@ export function FixesPage() {
         ? [{
             id: 'retry-all-failed',
             label: `Retry ${pluralizeWithCount(failedFixes.length, 'unfixed report', 'unfixed reports')}`,
-            hint: 'Re-dispatches each still-unfixed report whose last attempt failed',
+            hint: 'Sends each still-unfixed report whose last attempt failed to the coding agent again',
             run: () => setRetryRequest({ kind: 'all', agent: commonRetryAgent(failedFixes.map((f) => f.agent)) }),
           }]
         : []),
@@ -947,7 +947,7 @@ export function FixesPage() {
           'See model used, token spend, and trace link per attempt',
           'Spot failure patterns before retrying',
         ]}
-        helpHowToUse={copy?.help?.howToUse ?? 'The list shows every attempt. Filter by status; Running shows runs still going. Automation holds the merge queue, the release train and why fixes stopped.'}
+        helpHowToUse={copy?.help?.howToUse ?? 'The list shows every attempt. Filter by status; Running shows runs still going. Automation holds the merge queue, merge batches and why fixes stopped.'}
       >
         <FreshnessPill at={lastFetchedAt ?? statsFetchedAt} isValidating={isValidating || statsValidating} channel={channelState} />
         {/* "0 attempts" beside "No fixes in the last 30 days" was noise (round-2 review). */}
@@ -1078,11 +1078,11 @@ export function FixesPage() {
               <span className="text-2xs font-normal text-fg-muted" data-testid="fixes-automation-summary">
                 {(() => {
                   const notes = [
-                    fixesStats.failed > 0 ? `${fixesStats.failed} stopped` : null,
+                    fixesStats.failed > 0 ? `${fixesStats.failed} stopped in 30 days` : null,
                     stoppedWithoutPr > 0 ? `${stoppedWithoutPr} stopped without a PR` : null,
                     heldInQueue > 0 ? `${heldInQueue} held in the merge queue` : null,
                   ].filter(Boolean)
-                  if (!indexOff) return notes.length ? notes.join(' · ') : 'Merge queue, release train, Decide for me'
+                  if (!indexOff) return notes.length ? notes.join(' · ') : 'Merge queue, merge batches, Decide for me'
                   return (
                     <>
                       {notes.length ? `${notes.join(' · ')} · ` : null}
@@ -1148,6 +1148,11 @@ export function FixesPage() {
               See pull requests →
             </Link>
           </div>
+          {fixesTotal != null && fixesTotal > fixes.length && (
+            <p className="text-2xs text-fg-muted" data-testid="fixes-tab-scope">
+              The tab counts cover the {fixes.length} newest attempts shown here, not all {fixesTotal}.
+            </p>
+          )}
           {statusBucket === 'failed' && !ux.hideFailureCategories && (
             <FixesFailedSummary fixes={scopedFixes} onReviewCategory={reviewFailedCause} />
           )}
@@ -1194,7 +1199,7 @@ export function FixesPage() {
           {visibleFixes.length === 0 ? (
             <EmptySectionMessage
               text="No fixes in this state right now."
-              hint="Try another filter or dispatch a fix from Reports."
+              hint="Try another filter, or start a fix from Bugs."
             />
           ) : (
             <>
@@ -1309,7 +1314,7 @@ export function FixesPage() {
       {bulkMergeConfirm && selectedMergeable.length > 0 ? (
         <ConfirmDialog
           title={`Merge ${selectedMergeable.length} ${pluralize(selectedMergeable.length, 'PR', 'PRs')}`}
-          body={`Merge when ready: Mushi Mushi updates each branch with your default branch, waits for CI and for an AI review "merge" on the final commit, then squash-merges, one PR per repo at a time, so a merge never leaves the next PR behind. A merge conflict goes to a Cursor agent when review follow-ups are on. Each merged fix marks its report Fixed and tells the reporter. You can leave this page.${selectedFixes.length > selectedMergeable.length ? ` ${selectedFixes.length - selectedMergeable.length} selected ${pluralize(selectedFixes.length - selectedMergeable.length, 'fix has', 'fixes have')} no open PR and ${pluralize(selectedFixes.length - selectedMergeable.length, 'is', 'are')} skipped.` : ''}`}
+          body={`Merge when ready: Mushi Mushi updates each branch with your default branch, waits for CI and for an AI review "merge" on the final commit, then squash-merges, one PR per repo at a time, so a merge never leaves the next PR behind. A merge conflict goes to a Cursor agent when agents may make review changes. Each merged fix marks its report Fixed and tells the reporter. You can leave this page.${selectedFixes.length > selectedMergeable.length ? ` ${selectedFixes.length - selectedMergeable.length} selected ${pluralize(selectedFixes.length - selectedMergeable.length, 'fix has', 'fixes have')} no open PR and ${pluralize(selectedFixes.length - selectedMergeable.length, 'is', 'are')} skipped.` : ''}`}
           details={
             <ul className="max-h-40 overflow-y-auto space-y-0.5">
               {selectedMergeable.map((f) => (

@@ -49,6 +49,30 @@ describe('ReportsQuickFilters divider', () => {
   })
 })
 
+// Live walk 2026-12-01: the chips counted every report while the list followed "From".
+describe('counts from the list itself (facets)', () => {
+  it('uses the list’s facets when sent, and shows the note after the chips', () => {
+    const facets = { total: 3, openCount: 2, byStatus: { new: 2, fixed: 1 }, bySeverity: { high: 3 }, bySeverityOpen: { high: 2 } }
+    const html = renderToStaticMarkup(
+      <ReportsQuickFilters status="open" severity="" onSetFilter={vi.fn()} facets={facets} note={<span data-testid="note">3 shown</span>} />,
+    )
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const text = doc.body.textContent ?? ''
+    // A bucket with none hides once counts are known; one with rows shows.
+    expect(text).toContain('Fixed')
+    expect(text).not.toContain('Verified')
+    expect(text).toContain('Open:')
+    expect(doc.querySelector('[data-testid="note"]')?.textContent).toBe('3 shown')
+  })
+
+  it('without facets it waits for /v1/admin/stats and shows every chip', () => {
+    const html = renderToStaticMarkup(<ReportsQuickFilters status="open" severity="" onSetFilter={vi.fn()} />)
+    const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+    expect(text).toContain('Verified')
+    expect(text).toContain('Any status:')
+  })
+})
+
 // Owner 2026-11-18: the chips and the search/select bar were two filter rows.
 // They are one row now: the chips lead the bar, with no sticky box of their own.
 describe('one filter row', () => {

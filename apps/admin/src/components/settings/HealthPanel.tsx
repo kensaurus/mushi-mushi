@@ -125,7 +125,7 @@ function QuickTestRow({ project }: { project: { id: string; name: string } }) {
     <SettingsRow
       icon={<IconBolt size={16} />}
       title="Send a test bug"
-      purpose="Sends a test report through the same path your users' reports take, including triage and your alerts."
+      purpose="Sends a test report through the same path your users' reports take, including the diagnosis and your alerts."
       status={status}
       action={
         <Btn size="sm" variant="primary" onClick={() => void runTest()} loading={running}>

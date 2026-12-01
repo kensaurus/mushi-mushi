@@ -245,6 +245,7 @@ function HomeToday() {
                 hasReports={!!project && project.report_count > 0}
                 // One "do this next" on the page: the setup step wins while it is open.
                 primaryElsewhere={Boolean(openStep && project)}
+                userId={user?.id ?? null}
               />
             </div>
           )}

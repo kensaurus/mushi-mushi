@@ -9,13 +9,22 @@
  *            - "fix these first" sorted by screen count before severity;
  *            - "vs last check" compared any older run's mean, with no
  *              threshold.
+ *          And the 2026-12-01 live walk:
+ *            - one cause read serious on two screens and other on a third;
+ *            - "Seen on 6 screens" counted pages the grouping model only named;
+ *            - the serious tile counted issues (3) while the list showed causes (2);
+ *            - two checks of one build read as "better" and "worse".
  */
 import { describe, expect, it } from 'vitest'
 import {
   causeScreens,
   comparableRuns,
   compareChecks,
+  consolidateCauses,
   findDuplicates,
+  issueCauseIndex,
+  runBuild,
+  SCORE_MARGIN,
   isSerious,
   issueCounts,
   orderCauses,
@@ -92,7 +101,8 @@ describe('the headline', () => {
         { key: '/b', overall: 5, issues: [{ severity: 'high', evidenceSeen: false }] },
         { key: '/c', overall: 3, issues: [] },
       ],
-      [],
+      // Serious and other count causes, the rows the list shows: one cause on a screen and its duplicate is one.
+      [cause('ux:copy:seen', { severity: 'high', pages: pages('/a', '/dup') }), cause('ux:copy:unseen', { severity: 'high', evidenceSeen: false, pages: pages('/b') })],
       sameAs,
     )
     expect(s).toMatchObject({ screens: 3, duplicates: 1, typical: 5, bands: { needsWork: 1, ok: 1, good: 1 }, serious: 1, other: 1 })
@@ -168,6 +178,80 @@ describe('comparing two checks', () => {
       new Map([['/dup', '/a']]),
       { runId: 'prev', at: '2026-11-29', pages: [{ key: '/a', overall: 5 }, { key: '/b', overall: 6 }, { key: '/c', overall: 5 }, { key: '/dup', overall: 3 }, { key: '/gone', overall: 1 }], sameAs: new Map() },
     )
-    expect(c).toEqual({ runId: 'prev', at: '2026-11-29', compared: 3, better: [{ key: '/a', from: 5, to: 7 }], worse: [{ key: '/b', from: 6, to: 4 }], same: 1 })
+    expect(c).toMatchObject({ runId: 'prev', at: '2026-11-29', compared: 3, better: [{ key: '/a', from: 5, to: 7 }], worse: [{ key: '/b', from: 6, to: 4 }], same: 1, margin: SCORE_MARGIN })
+  })
+
+  const cur = [{ key: '/a', overall: 7 }, { key: '/b', overall: 3 }]
+  const prev = (build: string | null) => ({ runId: 'prev', at: '2026-11-29', pages: [{ key: '/a', overall: 4 }, { key: '/b', overall: 6 }], sameAs: new Map<string, string>(), build })
+
+  it('two checks of the same build are review noise, never better or worse for users', () => {
+    const c = compareChecks(cur, new Map(), prev('1.4.0 (812)'), '1.4.0 (812)')
+    expect(c.verdict).toBe('noise')
+    expect(c.summary).toBe('Same version: differences come from the review, not your app.')
+    // The moves are still listed, for the reviewer, under the noise verdict.
+    expect(c.better.length + c.worse.length).toBe(2)
+  })
+
+  it('a missing version on either side is noise too; two different builds are changes', () => {
+    expect(compareChecks(cur, new Map(), prev(null), null)).toMatchObject({ verdict: 'noise', summary: expect.stringMatching(/^Neither check recorded an app version/) })
+    expect(compareChecks(cur, new Map(), prev(null), '1.4.0')).toMatchObject({ verdict: 'noise', summary: expect.stringMatching(/^One check has no app version/) })
+    const c = compareChecks(cur, new Map(), prev('1.3.0'), '1.4.0')
+    expect(c).toMatchObject({ verdict: 'changes', currentBuild: '1.4.0', previousBuild: '1.3.0' })
+    expect(c.summary).toBe('1.3.0 → 1.4.0: 1 better, 1 worse, 0 within ±2.')
+  })
+
+  it('a build label joins version, build number, OTA and commit', () => {
+    expect(runBuild({ app_version: '1.4.0', build_number: '812', ota_id: 'ota.3', commit_sha: 'abcdef1234' })).toBe('1.4.0 (812) ota.3 abcdef1')
+    expect(runBuild({ app_version: null, build_number: null })).toBeNull()
+    expect(runBuild(null)).toBeNull()
+  })
+})
+
+describe('one cause, one severity, its real screens (live walk 2026-12-01)', () => {
+  const issue = (title: string, severity: 'high' | 'medium' | 'low', evidenceSeen = true, evidence = `"${title}" on the page`) => ({ title, severity, evidenceSeen, evidence })
+  const screens = [
+    { key: '/a', label: 'A', issues: [issue('Words run together', 'high')] },
+    { key: '/b', label: 'B', issues: [issue('Words run together', 'high')] },
+    { key: '/c', label: 'C', issues: [issue('Words run together', 'medium')] },
+    { key: '/d', label: 'D', issues: [] },
+    { key: '/e', label: 'E', issues: [] },
+    { key: '/f', label: 'F', issues: [] },
+  ]
+  const on = (key: string, issueTitle = 'Words run together') => ({ key, label: key, issueTitle, evidence: '' })
+
+  it('one severity per cause (the highest finding), one cause for the same title, screens that carry it only', () => {
+    const causes = [
+      // The grouping model named six pages; three carry the finding.
+      cause('ux:copy:words-run-together', { title: 'Words run together (article renderer)', severity: 'medium', pages: [on('/a'), on('/b'), on('/d', 'Words run together (article renderer)'), on('/e', 'x'), on('/f', 'y')] }),
+      // The same cause again, on the third screen, as a one-page cause with a different key.
+      cause('ux:copy:c-words-run-together', { title: 'Words run together', kind: 'page', severity: 'medium', pages: [on('/c')] }),
+    ]
+    const out = consolidateCauses(causes, screens, new Map())
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ patternKey: 'ux:copy:words-run-together', severity: 'high', serious: true, screens: 3, kind: 'shared' })
+    expect(out[0]!.screenList.map((s) => s.key).sort()).toEqual(['/a', '/b', '/c'])
+    // Every finding of the cause reads with its one severity on its screen.
+    const idx = issueCauseIndex(out)
+    expect(idx.get('/c|Words run together')).toMatchObject({ causeKey: 'ux:copy:words-run-together', severity: 'high', serious: true })
+    // The serious tile counts the cause once, as the list shows it.
+    expect(summarizeRun([], out, new Map())).toMatchObject({ serious: 1, other: 0, manyScreens: 1 })
+  })
+
+  it('a high finding whose evidence was never seen is not serious; a cause no screen carries is dropped', () => {
+    const out = consolidateCauses(
+      [cause('ux:copy:unseen', { title: 'Unseen', severity: 'high', pages: [on('/a', 'Unseen')] }), cause('ux:copy:ghost', { title: 'Ghost', pages: [on('/d', 'Ghost')] })],
+      [{ key: '/a', label: 'A', issues: [issue('Unseen', 'high', false)] }, { key: '/d', label: 'D', issues: [] }],
+      new Map(),
+    )
+    expect(out.map((c) => c.patternKey)).toEqual(['ux:copy:unseen'])
+    expect(out[0]).toMatchObject({ serious: false, severity: 'high', evidenceSeen: false })
+  })
+
+  it('a contradiction keeps its pages; duplicates count once; no screens given keeps causes as stored', () => {
+    const contra = cause('ux:truthfulness:two-answers', { kind: 'contradiction', severity: 'high', pages: [on('/d', 'Says done'), on('/e', 'Says not run')] })
+    expect(consolidateCauses([contra], screens, new Map())[0]).toMatchObject({ screens: 2, severity: 'high', serious: true })
+    const dup = consolidateCauses([cause('ux:copy:x', { pages: [on('/a'), on('/b')] })], screens, new Map([['/b', '/a']]))
+    expect(dup[0]).toMatchObject({ screens: 1, screenList: [{ key: '/a', label: 'A' }] })
+    expect(consolidateCauses([cause('ux:copy:old', { pages: pages('/q', '/r') })], [], new Map())[0]!.screens).toBe(2)
   })
 })

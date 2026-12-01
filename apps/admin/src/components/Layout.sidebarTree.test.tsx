@@ -407,7 +407,7 @@ describe('a closed More pages still says when something in it needs you', () => 
     state.counts = { ...ZERO_COUNTS, flaggedDevices: 3, notificationsUnread: 400 }
     renderAt('/dashboard')
     const dot = nav().querySelector('[data-testid="nav-more-attention"]')!
-    expect(dot.getAttribute('aria-label')).toBe('Needs you under More pages: Spam & abuse')
+    expect(dot.getAttribute('aria-label')).toBe('Something to look at under More pages: Spam & abuse')
     const toggle = [...nav().querySelectorAll('button')].find((b) => b.textContent === 'More pages') as HTMLButtonElement
     act(() => toggle.click())
     expect(nav().querySelector('[data-testid="nav-more-attention"]')).toBeNull()

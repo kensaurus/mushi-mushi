@@ -166,8 +166,8 @@ describe('Bugs counts leave the sample out; the Bugs list keeps it', () => {
     expect(body).not.toContain('SAMPLE_REPORT_OR_FILTER')
   })
 
-  it("the portfolio's open-report count", () => {
+  it("the portfolio's open-report count reads THE open bugs, which leave the sample out (open-bugs.ts, 2026-12-01)", () => {
     const body = between(portfolioSrc, 'async function loadOpenReports(', 'return out\n}')
-    expect(filterCalls(body)).toBe(1)
+    expect(body).toMatch(/openBugsQuery</)
   })
 })

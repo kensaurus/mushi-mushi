@@ -1,6 +1,6 @@
 import { Badge, RelativeTime } from '../ui'
 import { ReportSourceTag } from '../reports/ReportSourceTag'
-import { REPORT_SOURCE_META, reportSourceKind } from '../../lib/reportSourceKind'
+import { REPORT_SOURCE_META, reportSourceKind, reportSourceLabel } from '../../lib/reportSourceKind'
 import { DEPLOY_LIVE_TONE, deployLiveLabel, deployLiveTitle } from './deployLive'
 import { MetaChip } from './ReportSurface'
 import { StatusPill } from '../signal/StatusMark'
@@ -45,7 +45,7 @@ export function ReportDetailHeader({
   // Where it came from. An alarm, a setup task or a check has no person
   // behind it: the Reporter chip says what filed it (owner's walkthrough,
   // 2026-11-17: a CloudWatch alarm read "Reporter: A user").
-  const sourceRow = { source: report.source ?? null, metadata_source: (report.custom_metadata as { source?: string } | null)?.source ?? null }
+  const sourceRow = { source: report.source ?? null, metadata_source: (report.custom_metadata as { source?: string } | null)?.source ?? null, environment: report.environment }
   const sourceKind = reportSourceKind(sourceRow)
   const filedBy = sourceKind === 'user' ? null : REPORT_SOURCE_META[sourceKind]
   return (
@@ -119,7 +119,7 @@ export function ReportDetailHeader({
             to={filedBy ? undefined : (reporterReportsHref(report) ?? undefined)}
           >
             <span className="max-w-48 truncate" title={filedBy?.hint ?? reporter.title ?? undefined}>
-              {filedBy ? `No user · ${filedBy.label}` : reporter.text}
+              {filedBy ? `No user · ${reportSourceLabel(sourceRow)}` : reporter.text}
             </span>
             {/* Real spaces as well as the flex gap: copied text and screen
                 readers read "Signed-in user b850e61a · view all", not

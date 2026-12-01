@@ -26,6 +26,8 @@ export interface IterateStats {
   aborted: number
   avgFinalScore: number | null
   avgFinalScorePct: number | null
+  /** THE typical score: median final score, whole points out of 10 (server typical-score.ts); absent on older servers. */
+  typicalScore?: number | null
   totalIterations: number
   runsMeetingTarget: number
   lastRunAt: string | null
@@ -50,6 +52,7 @@ export const EMPTY_ITERATE_STATS: IterateStats = {
   aborted: 0,
   avgFinalScore: null,
   avgFinalScorePct: null,
+  typicalScore: null,
   totalIterations: 0,
   runsMeetingTarget: 0,
   lastRunAt: null,

@@ -80,7 +80,7 @@ const SCOPE_OPTIONS = [
 
 type Tab = 'pipeline' | 'workers'
 const TAB_OPTIONS = [
-  { id: 'pipeline', label: 'Pipeline' },
+  { id: 'pipeline', label: 'Progress' },
   { id: 'workers', label: 'Workers' },
 ] as const
 
@@ -212,29 +212,29 @@ export function PipelinePage() {
   // cards at the bottom; they need you, so they lead, and only when they are not zero (2026-11-18).
   const nobodyApps = waitingForFix > 0 ? (openers?.nobody ?? 0) : 0
   const statusMetrics = [
-    { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs triaged over 3 days ago with no fix started. These are pipeline items, not the bugs Home and Fixes say need you.` },
+    { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs diagnosed over 3 days ago with no fix started. These are steps of fixes, not the bugs Home and Fixes say need you.` },
     ...(nobodyApps > 0
-      ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor your local worker started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
+      ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
       : []),
     ...(rejectedTotal > 0
-      ? [{ label: 'Rejected at intake, 7 d', value: rejectedTotal, tone: 'danger', hint: 'Reports your app sent that the API refused (HTTP 400): they never reached the queue.' }]
+      ? [{ label: 'Reports refused, 7 d', value: rejectedTotal, tone: 'danger', hint: 'Reports your app sent that the API refused (HTTP 400): they never reached the queue.' }]
       : []),
   ] as unknown as PageStatusMetrics
 
   usePublishPageContext({
     // A view of Fixes (ADR 0075 batch 2): the route Ask Mushi and the tab title match on.
     route: '/fixes',
-    title: 'Pipeline',
+    title: 'Fix progress',
     // The Workers tab never loads the pipeline, so it must not say it is loading it.
     summary:
       tab === 'workers'
-        ? 'Local workers'
+        ? 'Workers on your computer'
         : data
           ? `${needYou} items are stuck; ${waitingForFix} bugs wait for a fix`
           : page.error
-            ? "The pipeline couldn't load"
-            : 'Loading the pipeline',
-    questions: ['Why are my fixes not merging?', 'Which PRs are stuck, and why?', 'Why do my release trains keep failing?'],
+            ? "Fix progress couldn't load"
+            : 'Loading fix progress',
+    questions: ['Why are my fixes not merging?', 'Which PRs are stuck, and why?', 'Why do my merge batches keep failing?'],
   })
 
   const confirmAction = useCallback(
@@ -321,10 +321,10 @@ export function PipelinePage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-pipeline">
       <PageHeaderBar
-        title="Pipeline"
+        title="Fix progress"
         icon={<IconNetwork />}
         description="Every bug from report to deploy, where it is stuck, and the fix."
-        helpTitle="About the pipeline"
+        helpTitle="About fix progress"
         helpWhatIsIt="Each bug moves from a report to a fix PR, an AI review, CI, a release batch, a merge and a deploy. This page shows how many are in each step now, which are stuck, and why."
         helpHowToUse="Start with the coloured stage: ▲ red is the bottleneck, ◆ amber is nearly as stuck; the rest show their stuck count in plain ink. The age bar shows how long stuck work has waited. In the stuck groups, the one marked Start here is the one to do first. Each group's left edge shows how long its oldest item has waited: grey under 3 days, amber 3 to 7 days, red 7 to 30 days, deep red over 30 days, and the age is written beside it. ◆ means slow or waiting. Groups that take the same fix sit under one heading with one button for all of them. Open a group to see its PRs with the failing checks or review findings; More holds the rest (re-run, close with a reason). Every action asks first."
       >
@@ -347,17 +347,17 @@ export function PipelinePage() {
       {/* A local worker that stopped doing useful work is loud here too: the Workers tab is not the default. */}
       {tab === 'pipeline' && <WorkerFlagsStrip flags={workerFlags} workersHref={workersHref} />}
 
-      <SegmentedControl<Tab> value={tab} options={tabOptions} onChange={setTab} ariaLabel="Pipeline or local workers" size="md" className="self-start" />
+      <SegmentedControl<Tab> value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="md" className="self-start" />
 
       {tab === 'workers' && <WorkersPanel projectId={scope === 'project' ? projectId : null} now={now} />}
 
-      {tab === 'pipeline' && page.error && <PageLoadError error={page.error} resource="the pipeline" endpoint={path} onRetry={reload} />}
+      {tab === 'pipeline' && page.error && <PageLoadError error={page.error} resource="fix progress" endpoint={path} onRetry={reload} />}
       {tab === 'pipeline' && page.loading && !data && !page.error && <PipelineSkeleton />}
 
       {tab === 'pipeline' && data && (
         <>
           <PageStatus
-            ariaLabel="Pipeline status"
+            ariaLabel="Fix progress status"
             // Red only for work that failed (or nothing can open a fix, or reports are lost at
             // intake); stuck backlog alone is a warning (2026-11-18).
             tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 || waitingForFix > 0 ? 'warn' : 'ok'}
@@ -463,7 +463,7 @@ export function PipelinePage() {
           </Section>
 
           <Section
-            title="Release trains, last 7 days"
+            title="Merge batches, last 7 days"
             id="pipeline-trains"
             icon={<IconReleases />}
             action={
@@ -530,10 +530,10 @@ export function PipelinePage() {
             </details>
           )}
 
-          <Section title="Intake and deploys" id="pipeline-intake" icon={<IconShieldCheck />}>
+          <Section title="Incoming reports and deploys" id="pipeline-intake" icon={<IconShieldCheck />}>
             <ul className="space-y-1.5 text-xs" data-testid="pipeline-intake">
               <li className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-medium text-fg">Reports rejected at intake (400), last 7 days</span>
+                <span className="font-medium text-fg">Reports the server refused, last 7 days</span>
                 {!data.intake && (
                   <span className="text-fg-muted" data-testid="pipeline-intake-not-recorded">not recorded yet</span>
                 )}
@@ -575,7 +575,7 @@ export function PipelinePage() {
       {trainAsk && (
         <ConfirmDialog
           title={trainAsk.projectIds.length > 1 ? 'Run every merge queue now' : 'Run the merge queue now'}
-          body={`Mushi Mushi checks ${trainAsk.projectIds.length > 1 ? 'each app’s queue' : 'this app’s queue'} now: a release train leaves if its interval is up and approved, green PRs are ready. Otherwise it says when the next one may leave.`}
+          body={`Mushi Mushi checks ${trainAsk.projectIds.length > 1 ? 'each app’s queue' : 'this app’s queue'} now: a merge batch leaves if its interval is up and approved, green PRs are ready. Otherwise it says when the next one may leave.`}
           details={<span className="font-mono">{trainAsk.repo}</span>}
           confirmLabel="Run now"
           loading={trainBusy != null}

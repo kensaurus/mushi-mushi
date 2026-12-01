@@ -125,7 +125,7 @@ export function SlackBotCard({ id }: { id?: string }) {
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-fg">Slack bot</h2>
           <p className="max-w-prose text-xs text-fg-muted">
-            Your team's own Slack app posts every app's payments, releases and alerts, threads the follow-ups, and answers a slash command. For the whole team, not one app.{' '}
+            Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. One bot for every app.{' '}
             <a href={docsUrl('/integrations/ops-hub#slack-bot')} target="_blank" rel="noopener noreferrer" className={`font-medium ${LINK_ACCENT}`}>
               How to set it up ↗
             </a>
@@ -138,9 +138,12 @@ export function SlackBotCard({ id }: { id?: string }) {
 
       {!data.canEdit && <p className="text-xs text-fg-secondary">Only team owners and admins can change the Slack bot.</p>}
 
+      {/* The raw function addresses are setup detail, behind "Developer details" (live walk 2026-12-01). */}
       {data.requestUrls && (
-        <div className="space-y-1 rounded-md border border-edge-subtle px-3 py-2">
-          <p className="text-2xs font-bold tracking-wider text-fg-secondary uppercase">Paste these into your Slack app</p>
+        <details className="space-y-1 rounded-md border border-edge-subtle px-3 py-2" data-testid="ops-slack-developer-details">
+          <summary className="cursor-pointer text-xs text-fg-secondary select-none">
+            Developer details: the two addresses to paste into your Slack app
+          </summary>
           {(
             [
               ['Slash command Request URL', data.requestUrls.commands],
@@ -157,7 +160,7 @@ export function SlackBotCard({ id }: { id?: string }) {
               <CopyButton value={url} size="sm" label={`Copy ${label}`} />
             </div>
           ))}
-        </div>
+        </details>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">

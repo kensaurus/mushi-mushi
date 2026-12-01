@@ -134,7 +134,8 @@ describe('NextStep', () => {
       createElement(NextStep, { variant: 'inline', key: 'i', requires: ['github_connected'], emptyTitle: 'No fixes yet' }),
     )
     expect(banner()).toBeNull()
-    expect(container.textContent).toContain('Label github_connected')
+    // The step's plain name (setupStepWords.ts), the one Home and Set up show.
+    expect(container.textContent).toContain('Connect GitHub')
     expect(container.querySelector('a[href="/go/github_connected"]')).not.toBeNull()
   })
 
@@ -192,7 +193,7 @@ describe('NextStep', () => {
     expect(banner()).toBeNull()
     // The checklist's own row is the one setup step on screen.
     const marked = Array.from(container.querySelectorAll('li')).filter((li) => /do this next/i.test(li.textContent ?? ''))
-    expect(marked.map((li) => li.textContent)).toEqual([expect.stringContaining('Put the report button in your app')])
+    expect(marked.map((li) => li.textContent)).toEqual([expect.stringContaining('Add the report button')])
 
     state.work = { ...QUIET, urgentOpenReports: 1 }
     render(
@@ -217,6 +218,6 @@ describe('NextStep', () => {
     const marked = Array.from(container.querySelectorAll('li')).filter((li) => /do this next/i.test(li.textContent ?? ''))
     expect(marked).toHaveLength(1)
     // The checklist shows known steps in plain words (lib/setupStepWords.ts, 2026-11-11).
-    expect(marked[0].textContent).toContain('Get your app key')
+    expect(marked[0].textContent).toContain('Make an app key')
   })
 })

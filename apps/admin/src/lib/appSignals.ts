@@ -244,7 +244,7 @@ export function rankingSentence(ranked: readonly AppSignals[]): {
   if (needing.length === 0) {
     const chores = ranked.filter((r) => r.reasons.length > 0).length
     return {
-      sentence: chores > 0 ? `No app needs you right now. ${plural(chores, 'app has', 'apps have')} small chores, like an SDK update.` : ranked.length === 1 ? `${ranked[0].card.name} is clear.` : `All ${ranked.length} apps are clear.`,
+      sentence: chores > 0 ? `No app has work waiting right now. ${plural(chores, 'app has', 'apps have')} small chores, like an SDK update.` : ranked.length === 1 ? `${ranked[0].card.name} is clear.` : `All ${ranked.length} apps are clear.`,
       tone: 'ok',
       first: null,
       top: [],

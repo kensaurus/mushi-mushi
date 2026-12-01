@@ -25,7 +25,7 @@
  */
 
 import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } from './autofix-mode.ts'
-import { SOURCE_VALUES_BY_KIND } from './report-source-kind.ts'
+import { SOURCE_VALUES_BY_KIND, reportSourceKindOf } from './report-source-kind.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -239,6 +239,8 @@ const AUTO_CAPTURE_TRIGGERS: ReadonlySet<string> = new Set(['window-error', 'unh
 
 export interface DiagnosisReportRow {
   source?: string | null
+  /** environment.platform: 'audit' marks an older code-audit finding filed through the widget. */
+  platform?: string | null
   proactive_trigger?: string | null
   confidence?: number | null
   custom_metadata?: Record<string, unknown> | null
@@ -255,6 +257,10 @@ export interface DiagnosisReportRow {
 export function reportFromPerson(r: DiagnosisReportRow): boolean {
   if (r.custom_metadata?.source === 'admin_test_report') return true
   if (r.source && MACHINE_SOURCES.has(r.source)) return false
+  // A check filed under another source (an older audit loop used the widget, 2026-12-01):
+  // the same answer as bug-state's fix offer, so it is never fixed on its own as a person's report.
+  const metaSource = typeof r.custom_metadata?.source === 'string' ? r.custom_metadata.source : null
+  if (reportSourceKindOf({ source: r.source ?? null, metadata_source: metaSource, platform: r.platform ?? null }) !== 'user') return false
   const trigger = r.proactive_trigger ?? ''
   return !(AUTO_CAPTURE_TRIGGERS.has(trigger) || trigger.startsWith('node-'))
 }

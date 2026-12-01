@@ -11,6 +11,7 @@
  *          cause explains are left out of the list below by the server.
  */
 
+import { useEffect, useState } from 'react'
 import { Btn, Section, Skeleton } from '../ui'
 import type { FixFirstItem, HomeSection, NeedsYouItem } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
@@ -18,6 +19,7 @@ import { Mascot } from '../mascot/Mascot'
 import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
+import { needsYouChangeLine, readNeedsYouSeen, writeNeedsYouSeen } from '../../lib/needsYouSeen'
 
 /**
  * Home shows one app, so its buttons open that app's items. With "All apps"
@@ -34,6 +36,43 @@ function useStayOnThisApp(): () => void {
 }
 
 const NEEDS_YOU_LIMIT = 5
+
+/**
+ * "+3 since you last looked": the Fixes queue's count against the one this
+ * browser saw on the last visit (lib/needsYouSeen.ts). The last count is read
+ * once per app, so a realtime reload keeps comparing with the last visit.
+ */
+function useSinceLastLooked(count: number | null, userId: string | null): string | null {
+  const projectId = useActiveProjectId()
+  const scope = projectId ? `${userId ?? ''}:${projectId}` : null
+  const [seen, setSeen] = useState(() => ({ scope, n: projectId ? readNeedsYouSeen(projectId, userId) : null }))
+  if (seen.scope !== scope) setSeen({ scope, n: projectId ? readNeedsYouSeen(projectId, userId) : null })
+  useEffect(() => {
+    if (projectId && count != null) writeNeedsYouSeen(projectId, count, userId)
+  }, [projectId, userId, count])
+  return count == null || seen.scope !== scope ? null : needsYouChangeLine(seen.n, count)
+}
+
+/**
+ * The bugs-need-you count in the list: 0 when the list is read and has no
+ * such row, null when unknown. A failed Fixes queue read also leaves the row
+ * out, so it is unknown then, never 0 ("36 fewer since you last looked").
+ */
+function fixesCountOf(section: HomeSection<NeedsYouItem[]>, partial: readonly string[]): number | null {
+  if (section.status !== 'ok' || partial.includes('fixes')) return null
+  const row = (section.data ?? []).find((i) => i.id === 'fixes_need_you')
+  if (!row) return 0
+  return typeof row.count === 'number' ? row.count : null
+}
+
+function SinceLine({ line }: { line: string | null }) {
+  if (!line) return null
+  return (
+    <p className="text-2xs text-fg-muted" data-testid="home-needs-you-since">
+      {line}
+    </p>
+  )
+}
 
 interface Props {
   section: HomeSection<NeedsYouItem[]>
@@ -55,6 +94,8 @@ interface Props {
    * (owner's walkthrough, 2026-11-17).
    */
   primaryElsewhere?: boolean
+  /** The signed-in person: "since you last looked" is kept per person and app. */
+  userId?: string | null
 }
 
 function waitingLine(n: number | null): string | null {
@@ -113,8 +154,9 @@ function FixFirst({ section, quiet }: { section: HomeSection<FixFirstItem[]> | u
   )
 }
 
-export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], hasReports = false, primaryElsewhere = false }: Props) {
+export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], hasReports = false, primaryElsewhere = false, userId = null }: Props) {
   const stayOnThisApp = useStayOnThisApp()
+  const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
   const hasRootCauses = fixFirst?.status === 'ok' && (fixFirst.data ?? []).length > 0
   // Every read answered, nothing waits, and the app has real reports.
   const trulyClear = !hasRootCauses && partial.length === 0 && hasReports
@@ -128,12 +170,14 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
         ) : (
           <p className="text-sm text-fg-secondary">Nothing needs you right now.</p>
         )}
+        <SinceLine line={since} />
         {partial.length > 0 && <p className="text-2xs text-fg-faint">Some checks could not be read just now, so this may be missing an item.</p>}
       </div>
     )
   }
   return (
     <Section title="Needs you" id="home-needs-you">
+      <SinceLine line={since} />
       {primaryElsewhere && (
         <p className="mb-2 text-2xs text-fg-muted" data-testid="home-needs-you-after-setup">
           After the setup step above:

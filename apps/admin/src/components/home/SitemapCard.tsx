@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Section, Skeleton } from '../ui'
 import type { HomeSection, HomeSitemap, SitemapNode } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
+import { VISIT_NAMES } from '../../lib/numberNames'
 
 const INDENT = ['pl-0', 'pl-4', 'pl-8'] as const
 
@@ -38,7 +39,7 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
               ))}
             </ul>
             <p className="mt-2 text-2xs text-fg-faint">
-              {shownPages(map)} of {map.totalPages} pages, by visits in the last 7 days{map.sampled ? ' (from the latest 5,000 visits)' : ''}, bug reports in the last 14 days and broken pages.
+              {shownPages(map)} of {map.totalPages} pages, by {VISIT_NAMES.pageViews7d}{map.sampled ? ' (from the latest 5,000 page views)' : ''}, bug reports in the last 14 days and broken pages.
             </p>
           </>
         )}
@@ -66,7 +67,7 @@ function PageRow({ page: p }: { page: SitemapNode }) {
           {p.depth === 0 ? 'Home (/)' : p.path}
         </span>
         <span className="ml-auto flex shrink-0 flex-wrap items-center gap-1">
-          {p.views > 0 && <Badge tone="neutral">{p.views} {p.views === 1 ? 'visit' : 'visits'}</Badge>}
+          {p.views > 0 && <Badge tone="neutral">{p.views} {p.views === 1 ? 'page view' : 'page views'}</Badge>}
           {p.bugs > 0 && (
             <Link to="/reports?days=14" aria-label={`${p.bugs} bug reports on ${p.path}`}>
               <Badge tone="warn">

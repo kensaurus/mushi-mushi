@@ -18,7 +18,6 @@ import { postTeamNote } from '../../_shared/reporter-comms.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
 import { queueReportClassification } from '../../_shared/report-classification.ts'
 import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file.ts'
-import { enqueueReports } from '../../_shared/work-claims.ts'
 import type { ModeLane } from '../../_shared/work-conflicts.ts'
 import { auditCategory, auditPatternKey } from '../../_shared/audit-taxonomy.ts'
 import {
@@ -109,7 +108,8 @@ export type FileFindingResult =
  * cap (over it the finding waits in code_audit_deferred); the audit's own
  * hourly cap, the app's FILED_REPORTS_PER_HOUR (shared with people), the plan
  * quota; then the key row (its unique constraint settles a race), the report,
- * triage, and the queue of a fix lane on the same machine for this app.
+ * and triage. A new finding is a signal (ADR 0075 §7): no fix lane takes it
+ * until a person promotes it, so it is not queued (2026-12-01).
  */
 export async function fileAuditFinding(
   db: Db,
@@ -281,16 +281,11 @@ export async function fileAuditFinding(
     if (error) mlog.warn('usage event insert failed', { reportId, err: error.message })
   })
 
-  // Straight into a fix lane on the same machine for this app, when there is one.
-  let queuedLaneId: string | null = null
-  const { data: fixLanes } = await db.from('work_lanes').select('id, name').eq('host_id', ctx.lane.host_id).eq('project_id', projectId).eq('mode', 'fix').order('name', { ascending: true }).limit(1)
-  const target = ((fixLanes ?? []) as Array<{ id: string }>)[0]
-  if (target) {
-    const q = await enqueueReports(db, { id: target.id, projectId, hostId: ctx.lane.host_id }, [reportId], { source: 'report_file', now: ctx.now })
-    if ('error' in q) mlog.warn('audit finding not queued for its fix lane', { reportId, err: q.error })
-    else queuedLaneId = target.id
-  }
-  return { ok: true, outcome: 'filed', reportId, queuedLaneId }
+  // A new code-audit finding is a machine guess (ADR 0075 §7): it waits on the
+  // Signals tab until a person promotes it, so it is no longer queued straight
+  // into the machine's fix lane (2026-12-01). Those queued guesses filled the
+  // lane's queue (QUEUE_MAX) with reports no claim may take.
+  return { ok: true, outcome: 'filed', reportId, queuedLaneId: null }
 }
 
 // ── The audit lane's recheck sweep (ADR 0063) ──────────────────────────────

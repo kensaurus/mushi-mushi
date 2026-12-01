@@ -273,7 +273,7 @@ export function RepoPage() {
   const [activityKind, setActivityKind] = useState<ActivityKind | 'all'>('all')
   const [activityShown, setActivityShown] = useState(ACTIVITY_PAGE_SIZE)
   // Open-PR counts reported by the list, so the status line can lead with "1 PR ready to merge".
-  const [prCounts, setPrCounts] = useState<{ open: number; mergeable: number } | null>(null)
+  const [prCounts, setPrCounts] = useState<{ open: number; mergeable: number; ciFailing: number } | null>(null)
   const setBucket = useCallback(
     (next: Bucket) => {
       setSearchParams((prev) => {
@@ -603,6 +603,7 @@ export function RepoPage() {
                 statsValidating={statsValidating}
                 statLabels={copy?.statLabels}
                 readyToMerge={prCounts?.mergeable ?? null}
+                listCiFailing={prCounts?.ciFailing ?? null}
               />
             ),
           },

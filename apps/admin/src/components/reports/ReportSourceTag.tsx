@@ -5,9 +5,9 @@
  *          a hairline border, the same weight as the row's other chips.
  */
 
-import { REPORT_SOURCE_META, reportSourceKind } from '../../lib/reportSourceKind'
+import { REPORT_SOURCE_META, reportSourceKind, reportSourceLabel, type ReportSourceInput } from '../../lib/reportSourceKind'
 
-export function ReportSourceTag({ report, className = '' }: { report: { source?: string | null; metadata_source?: string | null }; className?: string }) {
+export function ReportSourceTag({ report, className = '' }: { report: ReportSourceInput; className?: string }) {
   const kind = reportSourceKind(report)
   const meta = REPORT_SOURCE_META[kind]
   return (
@@ -18,7 +18,7 @@ export function ReportSourceTag({ report, className = '' }: { report: { source?:
       data-source-kind={kind}
     >
       <span aria-hidden="true">{meta.glyph}</span>
-      {meta.label}
+      {reportSourceLabel(report)}
     </span>
   )
 }

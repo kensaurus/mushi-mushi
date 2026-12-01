@@ -276,6 +276,9 @@ describe('not measured is left out', () => {
     // A phone screen, or a page scored under today's rubric: null is "not measured".
     expect(io.settleForRescore(null, { platform: 'android', promptVersion: 'ux-scorecard-2026-11-21.2' })).toBeNull()
     expect(io.settleForRescore(null, { platform: 'web', promptVersion: UX_SCORECARD_PROMPT_VERSION })).toBeNull()
+    // A website check scored under 2026-11-30.1 (null: not measured) stays not measured after the version moves on (2026-12-01).
+    expect(io.settleForRescore(null, { platform: 'web', promptVersion: 'ux-scorecard-2026-11-30.1' })).toBeNull()
+    expect(io.settleForRescore(null, { platform: 'web', promptVersion: null })).toBe(io.LEGACY_SETTLE_WAIT_MS)
     expect(io.settleForRescore(900, { platform: 'web', promptVersion: 'old' })).toBe(900)
     const scores = { clarity: 8, hierarchy: 8, consistency: 8, states: 8, truthfulness: 8, copy: 8, accessibility: 8, performance: 3 }
     expect(io.storedOverall({ scores, capped: { performance: 8 }, settleMs: null, axe: null, controls: ['Go'], headings: [], version: 'ux-scorecard-2026-11-21.2' }, { platform: 'web' })).toBe(Math.round(0.5 * ((8 * 7 + 3) / 8) + 0.5 * 3))
@@ -283,6 +286,13 @@ describe('not measured is left out', () => {
 })
 
 describe('prompts', () => {
+  it('asks for English answers and a quote before any text or spacing finding (live walk 2026-12-01)', () => {
+    const sys = pageSystemPrompt()
+    expect(sys).toContain('Write every string of your answer in English')
+    expect(sys).toContain('quote in `evidence` the exact text you saw on the screenshot')
+    expect(groupingPrompt([]).system).toContain('Write every string in English')
+  })
+
   it('names every dimension and the anchors, and fences page text as data', () => {
     const sys = pageSystemPrompt()
     for (const d of UX_DIMENSIONS) expect(sys).toContain(`- ${d} (`)

@@ -20,10 +20,33 @@ function stripConventionalPrefix(title: string): string {
   return title.replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/i, '')
 }
 
+/** Command-line tools a sentence may start with, written as typed. */
+const COMMANDS: ReadonlySet<string> = new Set([
+  'npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bun', 'bunx', 'node', 'deno', 'git', 'gh', 'tsc', 'vitest', 'jest', 'eslint',
+  'prettier', 'playwright', 'make', 'docker', 'curl', 'pip', 'python', 'python3', 'go', 'cargo', 'supabase', 'mushi', 'turbo', 'knip',
+])
+
+/**
+ * The first word is code, a command, a path or an identifier: keep it as
+ * written. "Npm run check:backlog passes" and "Npx vitest run" were
+ * sentence-cased commands (live walk 2026-12-01).
+ * @internal Exported for unit tests only.
+ */
+export function startsWithCode(text: string): boolean {
+  const first = text.trim().split(/\s/, 1)[0] ?? ''
+  if (!first) return false
+  if (COMMANDS.has(first)) return true
+  // A path, a file, a script name, a package or an identifier: `src/a.ts`, `check:backlog`, `@mushi/x`, `snake_case`.
+  if (/[/.:_@]/.test(first.replace(/[.,;:!?]+$/, ''))) return true
+  if (/\d/.test(first)) return true
+  // camelCase keeps its first letter: `useEffect`, `iOS`.
+  return /^[a-z]+[A-Z]/.test(first)
+}
+
 function sentence(text: string): string {
   const t = text.trim().replace(/\s+/g, ' ')
   if (!t) return ''
-  const capped = t.charAt(0).toUpperCase() + t.slice(1)
+  const capped = startsWithCode(t) ? t : t.charAt(0).toUpperCase() + t.slice(1)
   return /[.!?…]$/.test(capped) ? capped : `${capped}.`
 }
 
@@ -31,7 +54,7 @@ function sentence(text: string): string {
  * Markdown to plain text: no code fences, `**`, backticks, headings, quote
  * marks, link syntax or list markers. The Fixes queue showed "1. **script"
  * and "- `npm run …` passes. - `npx eslint`" raw (live walk 2026-12-01).
- * @internal Exported for unit tests only.
+ * plainTitle.ts reads it for one-line PR titles.
  */
 export function plainText(md: string): string {
   return md

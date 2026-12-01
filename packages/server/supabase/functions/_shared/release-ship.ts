@@ -1,0 +1,180 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/release-ship.ts
+ * PURPOSE: Did a fix PR that GitHub shows as closed without merging ship
+ *          inside another merged pull request (a release PR)? Pure: the
+ *          callers read GitHub (release-ship-github.ts) and the database
+ *          (fix-release-ship.ts); this file decides.
+ *
+ * Why: owners ship work as one release branch and one squash-merged PR
+ * ("release(console): … (#1210, #1211, #1214) (#1217)"), then close the fix
+ * PRs it folded in. GitHub's "PRs for a commit" only finds PRs whose commits
+ * reach the default branch, and a squash merge makes a new commit, so the fix
+ * PR looks abandoned: its bug stayed open and Clean up offered its branch as
+ * "closed without merging" (live walk 2026-12-01, #1214 shipped in #1217).
+ *
+ * Evidence, per merged PR into the default branch:
+ *   (a) listed: its title lists the fix as "#N" inside "( … )" (the release
+ *       convention), or its body says it folds / includes / ships #N, or a
+ *       body bullet starts with #N. "Supersedes / Replaces / Reverts / Closes
+ *       #N" means replaced, not shipped.
+ *   (b) commit: its commit list holds the fix PR's head commit.
+ *   (c) content: the fix's added lines (blank and brace-only lines dropped,
+ *       whitespace collapsed) appear among the release's added lines for the
+ *       same file. This finds cherry-picks.
+ * A match needs (b); or (c) at 90% or more of at least MIN_CONTENT_LINES
+ * lines; or (a) with (c) at 60% or more. (a) alone never counts, nor does a
+ * small (c) alone: 90% of a two-line fix is noise. A PR titled "Revert …"
+ * never counts.
+ *
+ * No imports: vitest loads this file directly.
+ */
+
+/** Fewer significant added lines than this, and content alone is not evidence. */
+export const MIN_CONTENT_LINES = 5
+/** Share of the fix's lines the release must contain, content alone. */
+export const CONTENT_ONLY_RATIO = 0.9
+/** Share of the fix's lines the release must contain when it also lists the fix. */
+export const LISTED_CONTENT_RATIO = 0.6
+
+/** Added lines per file path, normalized (addedLinesFromPatch). */
+export type AddedLines = Record<string, string[]>
+
+export interface FixPrFacts {
+  number: number
+  /** The PR's head commit as GitHub reports it now (fix_attempts.commit_sha can be stale or null). */
+  headSha: string | null
+  /** When the fix PR was opened: a release merged before it cannot carry it. */
+  createdAt?: string | null
+  /** Added lines per file; null or absent when not read. */
+  addedLines?: AddedLines | null
+}
+
+export interface MergedPrFacts {
+  number: number
+  title: string
+  body: string | null
+  url: string
+  mergedAt: string | null
+  baseRef: string
+  headRef?: string | null
+  /** Every commit SHA on the PR (GET /pulls/{n}/commits); null or absent when not read. */
+  commitShas?: string[] | null
+  addedLines?: AddedLines | null
+}
+
+export type ShipEvidence = 'commit' | 'content' | 'listed_content'
+
+export interface ShipMatch {
+  release: MergedPrFacts
+  evidence: ShipEvidence
+  /** Share of the fix's significant added lines found in the release; null when not compared. */
+  overlap: number | null
+}
+
+const collapse = (s: string) => s.trim().replace(/\s+/g, ' ')
+
+/** A line worth comparing: not blank, not only braces, brackets or punctuation. @internal Exported for tests. */
+export function isSignificantLine(line: string): boolean {
+  const t = collapse(line)
+  if (t.length < 3) return false
+  return !/^[\s{}()[\];,.<>/]*$/.test(t)
+}
+
+/** The added lines of one file's unified diff, normalized and filtered. */
+export function addedLinesFromPatch(patch: string | null | undefined): string[] {
+  if (!patch) return []
+  const out: string[] = []
+  for (const raw of patch.split('\n')) {
+    if (!raw.startsWith('+') || raw.startsWith('+++')) continue
+    const line = raw.slice(1)
+    if (isSignificantLine(line)) out.push(collapse(line))
+  }
+  return out
+}
+
+/** Added lines per file from GET /pulls/{n}/files rows (renames keyed by the new path). */
+export function addedLinesByFile(files: ReadonlyArray<{ filename: string; patch?: string | null }>): AddedLines {
+  const out: AddedLines = {}
+  for (const f of files) {
+    const lines = addedLinesFromPatch(f.patch)
+    if (lines.length > 0) out[f.filename] = [...(out[f.filename] ?? []), ...lines]
+  }
+  return out
+}
+
+/** How many of the fix's significant added lines the release adds too, file by file. */
+export function contentOverlap(fix: AddedLines, release: AddedLines): { total: number; matched: number; ratio: number } {
+  let total = 0
+  let matched = 0
+  for (const [path, lines] of Object.entries(fix)) {
+    const there = new Set(release[path] ?? [])
+    for (const l of lines) {
+      total++
+      if (there.has(l)) matched++
+    }
+  }
+  return { total, matched, ratio: total === 0 ? 0 : matched / total }
+}
+
+export function isRevertTitle(title: string): boolean {
+  return /^\s*revert\b/i.test(title)
+}
+
+const escapeNum = (n: number) => String(Math.trunc(n))
+
+/**
+ * How a merged PR's title and body refer to PR #n: 'listed' (it ships it),
+ * 'replaced' (it supersedes, replaces, reverts or closes it), or null.
+ * Replaced wins over listed.
+ */
+export function prReference(title: string, body: string | null, n: number): 'listed' | 'replaced' | null {
+  const num = escapeNum(n)
+  const ref = new RegExp(`#${num}(?!\\d)`)
+  const text = `${title}\n${body ?? ''}`
+  if (!ref.test(text)) return null
+  const replaced = new RegExp(`\\b(supersed\\w*|replac\\w*|revert\\w*|closes|closed|close|instead of)\\b[^\\n]{0,60}?#${num}(?!\\d)`, 'i')
+  if (replaced.test(text)) return 'replaced'
+  // The release convention: "(#1210, #1211, #1214)" in the title.
+  for (const m of title.matchAll(/\(([^()]*)\)/g)) {
+    if (/#\d+/.test(m[1]) && ref.test(m[1])) return 'listed'
+  }
+  for (const line of (body ?? '').split('\n')) {
+    if (!ref.test(line)) continue
+    if (new RegExp(`^\\s*(?:[-*+]|\\d+[.)])\\s*(?:\\[[ xX]\\]\\s*)?#${num}(?!\\d)`).test(line)) return 'listed'
+    if (/\b(fold\w*|includ\w*|contain\w*|ship\w*|bundl\w*|batch\w*|merg\w*|land\w*|carr\w*)\b/i.test(line)) return 'listed'
+  }
+  return null
+}
+
+/** A PR that looks like a release: worth reading its commits even when it does not name the fix. */
+export function looksLikeRelease(pr: Pick<MergedPrFacts, 'title' | 'headRef'>): boolean {
+  return /\b(release|batch|train|bundle)\b/i.test(pr.title) || /^(release|batch|mushi\/train)\b/i.test(pr.headRef ?? '')
+}
+
+/**
+ * The first merged PR (by merge time) that shipped the fix, or null. Each
+ * release is judged on the facts the caller read for it: no commit list means
+ * no (b), no added lines means no (c).
+ */
+export function findShippingRelease(
+  fix: FixPrFacts,
+  releases: ReadonlyArray<MergedPrFacts>,
+  opts: { defaultBranch?: string | null } = {},
+): ShipMatch | null {
+  const created = fix.createdAt ? Date.parse(fix.createdAt) : NaN
+  const ordered = [...releases].sort((a, b) => Date.parse(a.mergedAt ?? '') - Date.parse(b.mergedAt ?? ''))
+  for (const release of ordered) {
+    if (release.number === fix.number || !release.mergedAt) continue
+    if (opts.defaultBranch && release.baseRef !== opts.defaultBranch) continue
+    if (isRevertTitle(release.title)) continue
+    if (Number.isFinite(created) && Date.parse(release.mergedAt) < created) continue
+    if (fix.headSha && release.commitShas?.includes(fix.headSha)) return { release, evidence: 'commit', overlap: null }
+    const ref = prReference(release.title, release.body, fix.number)
+    if (ref === 'replaced') continue
+    if (!fix.addedLines || !release.addedLines) continue
+    const ov = contentOverlap(fix.addedLines, release.addedLines)
+    if (ov.total >= MIN_CONTENT_LINES && ov.ratio >= CONTENT_ONLY_RATIO) return { release, evidence: 'content', overlap: ov.ratio }
+    if (ref === 'listed' && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release, evidence: 'listed_content', overlap: ov.ratio }
+  }
+  return null
+}

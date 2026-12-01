@@ -184,7 +184,7 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
     expect(stage('train').getAttribute('data-tone')).toBe('neutral')
     expect(stage('merged').getAttribute('data-tone')).toBe('ok')
     // The paragraph is now one short line.
-    expect(train.textContent).toContain('one release train every 6 hours')
+    expect(train.textContent).toContain('one merge batch every 6 hours')
     expect(host.textContent).not.toContain('one branch, one CI run, one merge, so they ship as one release')
   })
 

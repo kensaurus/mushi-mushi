@@ -876,6 +876,7 @@ forwardToApiLoop([
   // Screens' "Check my site" (ux-site-check.ts): it calls the scorecard routes in api-loop.
   '/v1/admin/projects/:pid/ux-site-check',
   '/v1/admin/projects/:pid/ux-site-check/:runId/advance',
+  '/v1/admin/projects/:pid/ux-site-check/:runId/cancel',
   // Screens' "Set up automatic captures" (ux-capture-setup.ts).
   '/v1/admin/projects/:pid/ux-captures/automation',
   '/v1/admin/projects/:pid/ux-captures/automation/pr',
@@ -926,7 +927,7 @@ registerRunnerIngestRoute(app);
 forwardToApiExt(['/v1/admin/ci/*', '/v1/admin/fixes/:id/ci/rerun', '/v1/admin/projects/:id/runner-key']);
 // A report's pipeline trail and its stage retry (report-pipeline.ts): served by api-ext so api
 // stays under its upload budget (scripts/deploy-edge-function.test.mjs, 2026-11-19).
-forwardToApiExt(['/v1/admin/reports/:id/pipeline', '/v1/admin/reports/:id/pipeline/retry', '/v1/admin/reports/:id/promote']);
+forwardToApiExt(['/v1/admin/reports/:id/pipeline', '/v1/admin/reports/:id/pipeline/retry', '/v1/admin/reports/:id/promote', '/v1/admin/report-id/:prefix']);
 // Verified fixes (Plan 024, ADR 0035): settings, gates, re-check, the verify workflow.
 forwardToApiExt([
   '/v1/admin/projects/:id/verify-settings',

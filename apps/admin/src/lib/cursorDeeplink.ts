@@ -40,9 +40,13 @@ interface McpHttpConfig {
   icon?: string
 }
 
-/** Build the npm-exec server config for stdio transport (recommended for Cursor — correct icon). */
+/**
+ * Build the npm-exec server config for stdio transport (recommended for Cursor — correct icon).
+ * A null `projectId` leaves MUSHI_PROJECT_ID out: the server then picks the
+ * app connected to the folder's git remote, or the key's own app (ADR 0075 §8).
+ */
 export function buildStdioConfig(
-  projectId: string,
+  projectId: string | null,
   apiKey: string,
   apiEndpoint: string,
   options?: { features?: readonly string[] },
@@ -54,7 +58,7 @@ export function buildStdioConfig(
     env: {
       MUSHI_API_ENDPOINT: apiEndpoint,
       MUSHI_API_KEY: apiKey,
-      MUSHI_PROJECT_ID: projectId,
+      ...(projectId ? { MUSHI_PROJECT_ID: projectId } : {}),
       MUSHI_FEATURES: featuresQueryString(features as typeof DEFAULT_FEATURE_GROUPS),
     },
     icon: MUSHI_ICON_PNG_URL,
@@ -89,17 +93,7 @@ function buildOrgStdioConfig(
   apiEndpoint: string,
   options?: { features?: readonly string[] },
 ): McpStdioConfig {
-  const features = options?.features ?? DEFAULT_FEATURE_GROUPS
-  return {
-    command: 'npx',
-    args: ['-y', MCP_PIN_SPEC],
-    env: {
-      MUSHI_API_ENDPOINT: apiEndpoint,
-      MUSHI_API_KEY: apiKey,
-      MUSHI_FEATURES: featuresQueryString(features as typeof DEFAULT_FEATURE_GROUPS),
-    },
-    icon: MUSHI_ICON_PNG_URL,
-  }
+  return buildStdioConfig(null, apiKey, apiEndpoint, options)
 }
 
 /** One-click Cursor deeplink for an org-scoped key (all projects, no fixed MUSHI_PROJECT_ID). */

@@ -42,7 +42,6 @@
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
-import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -94,7 +93,7 @@ import {
   type TrainRow,
 } from '../../_shared/pipeline-view.ts';
 import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
-import { OPEN_REPORT_STATUSES } from '../../_shared/open-bugs.ts';
+import { OPEN_REPORT_STATUSES, REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts';
 import { hostOnline } from '../../_shared/work-lanes.ts';
@@ -218,8 +217,8 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       // Home said 105 (live walk 2026-12-01). Machine guesses have the Signals tab.
       .in('status', [...OPEN_REPORT_STATUSES])
       .eq('lane', 'bug')
-      // The labelled sample bug never waits for a fix (sample-report.ts).
-      .or(SAMPLE_REPORT_OR_FILTER)
+      // THE open bugs (open-bugs.ts), Home's rule: not the sample bug, a test report or a seed.
+      .or(REAL_REPORT_OR_FILTER)
       .order('created_at', { ascending: true })
       .limit(2000),
     db
@@ -331,7 +330,8 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const ciReadable = ci.readable;
   const stages = buildPipeline({
     now,
-    reports: [...reports, ...fixReports],
+    reports,
+    titleReports: fixReports,
     attempts,
     reviews,
     queue: (queueRes.data ?? []) as QueueRow[],

@@ -5,7 +5,14 @@
  *          hurts most: the worst severity, hitting the most people, with no
  *          fix on the way yet. A report whose fix is already running or open
  *          (status `fixing`) waits for that fix instead.
+ *
+ * Live walk 2026-12-01: code-audit findings read "High · 4 people" and topped
+ * the list. A check, an alarm, a setup task or a guess reached nobody: it
+ * counts 0 people, says "Found by a check", and ranks below every bug a
+ * person (or Sentry, on a person's device) ran into.
  */
+
+import { reportSourceKind, type ReportSourceInput } from './reportSourceKind'
 
 export interface FixFirstInput {
   id: string
@@ -16,12 +23,39 @@ export interface FixFirstInput {
   dedup_count?: number
   /** Duplicates share a group; the queue shows one row per group. */
   report_group_id?: string | null
+  /** Where it came from (reportSourceKind). */
+  source?: string | null
+  metadata_source?: string | null
+  environment?: unknown
+  /** 'signal' is a machine guess (ADR 0075 §7). */
+  lane?: string | null
 }
 
 const SEVERITY_WEIGHT: Record<string, number> = { critical: 8, high: 4, medium: 2, low: 1 }
 
-/** People a report reached: distinct users, else its duplicates, at least one. */
-export function peopleHit(r: Pick<FixFirstInput, 'unique_users' | 'dedup_count'>): number {
+/**
+ * A finding no person ran into: a check, an alarm, a setup task, a test
+ * sample or an unpromoted guess.
+ */
+function isMachineFinding(r: ReportSourceInput & { lane?: string | null }): boolean {
+  if (r.lane === 'signal') return true
+  const kind = reportSourceKind(r)
+  return kind === 'check' || kind === 'alarm' || kind === 'task' || kind === 'test'
+}
+
+/** What a machine finding's row says instead of a head count; null for a person's bug. */
+export function machineFindingLabel(r: ReportSourceInput & { lane?: string | null }): string | null {
+  if (!isMachineFinding(r)) return null
+  const kind = reportSourceKind(r)
+  if (kind === 'alarm') return 'Found by an alarm'
+  if (kind === 'task') return 'A setup task'
+  if (kind === 'test') return 'A test sample'
+  return 'Found by a check'
+}
+
+/** People a report reached: distinct users, else its duplicates, at least one. A machine finding reached nobody. */
+export function peopleHit(r: Pick<FixFirstInput, 'unique_users' | 'dedup_count' | 'source' | 'metadata_source' | 'environment' | 'lane'>): number {
+  if (isMachineFinding(r)) return 0
   return Math.max(1, r.unique_users ?? 0, r.dedup_count ?? 0)
 }
 
@@ -30,12 +64,18 @@ function severityWeight(r: FixFirstInput): number {
 }
 
 /**
- * Worst severity first, then the most people reached. A weighted score put
+ * Bugs people ran into first, machine findings after them. Within each:
+ * worst severity first, then the most people reached. A weighted score put
  * two Mediums that reached 12 and 9 people above two Criticals (fresh-eyes
  * sweep 2026-11-18): a critical always goes before a medium.
  */
 function compareFixFirst(a: FixFirstInput, b: FixFirstInput): number {
-  return severityWeight(b) - severityWeight(a) || peopleHit(b) - peopleHit(a) || b.created_at.localeCompare(a.created_at)
+  return (
+    Number(isMachineFinding(a)) - Number(isMachineFinding(b)) ||
+    severityWeight(b) - severityWeight(a) ||
+    peopleHit(b) - peopleHit(a) ||
+    b.created_at.localeCompare(a.created_at)
+  )
 }
 
 /**

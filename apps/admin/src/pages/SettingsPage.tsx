@@ -26,7 +26,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture';
 import { GeneralPanel } from '../components/settings/GeneralPanel';
 import { AutofixModePanel } from '../components/settings/AutofixModePanel';
 import { SpendLimitsPanel } from '../components/settings/SpendLimitsPanel';
-import { SlackBotCard } from '../components/ops/SlackBotCard';
+import { AccountWideSettings } from '../components/settings/AccountWideSettings';
 import { AgentPrReviewCard } from '../components/settings/AgentPrReviewCard';
 import { VerifiedMergeCard } from '../components/settings/VerifiedMergeCard';
 import { CiCostSettingsCard } from '../components/settings/CiCostSettingsCard';
@@ -313,7 +313,7 @@ function SettingsPageBody({
         }
         helpUseCases={
           copy?.help?.useCases ?? [
-            'Send new bugs to a Slack channel with Triage and Fix buttons',
+            'Send new bugs to a Slack channel with Review and Fix buttons',
             'Turn Sentry errors into Mushi Mushi reports automatically',
             'Use your own Anthropic or OpenAI key so AI usage bills your account',
           ]
@@ -379,8 +379,6 @@ function SettingsPageBody({
               <>
                 <AutofixModePanel />
                 <SpendLimitsPanel />
-                {/* The team's own Slack bot for the Ops hub (/ops); one per team, not per app. */}
-                <SlackBotCard id={SETTINGS_SECTION_IDS.opsSlackBot} />
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3">
                   <p className="min-w-0 text-sm text-fg-secondary">
                     Fixes and CI: pull request review, verified merge, CI cost and CI policy.
@@ -402,6 +400,8 @@ function SettingsPageBody({
                     <CiPolicyCard projectId={activeProjectId} />
                   </>
                 )}
+                {/* Last, under its own label: onboarding emails, the team Slack bot and the help index reach every app. */}
+                <AccountWideSettings />
               </>
             )}
           </>
@@ -475,7 +475,7 @@ function SettingsPageBody({
                 to={settingsLinks.routing}
               />
               <StatCard
-                label={copy?.statLabels?.classifier ?? 'Triage model'}
+                label={copy?.statLabels?.classifier ?? 'Diagnosis model'}
                 value={stats.stage2Model?.replace('claude-', '') ?? 'default'}
                 tooltip={classifierTooltip(stats)}
                 detail={classifierDetail(stats)}

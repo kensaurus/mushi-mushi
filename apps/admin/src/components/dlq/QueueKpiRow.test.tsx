@@ -70,6 +70,6 @@ describe('QueueKpiRow', () => {
       root.render(createElement(MemoryRouter, null, createElement(QueueKpiRow, { stats: { ...EMPTY_QUEUE_STATS, completed: 2 }, throughput })))
     })
     expect(container.querySelector('[aria-label="Queue processing metrics"]')).toBeNull()
-    expect(container.querySelector('[data-testid="queue-quiet-line"]')?.textContent).toBe('0 pending · 0 failed · 0 dead letter· 2 completed')
+    expect(container.querySelector('[data-testid="queue-quiet-line"]')?.textContent).toBe('0 pending · 0 failed · 0 gave up· 2 completed')
   })
 })

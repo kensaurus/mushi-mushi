@@ -30,11 +30,12 @@ import { ProposedFix } from '../components/fixes/ProposedFix'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixQueueHeadline, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { FIXED_NAMES } from '../lib/numberNames'
 
 const SECTIONS = [
   { id: 'needs_you', title: 'Needs you', empty: 'Nothing needs you right now.' },
   { id: 'working', title: 'Working on it', empty: null },
-  { id: 'done', title: 'Done', empty: null },
+  { id: 'done', title: FIXED_NAMES.mushiFix30d, empty: null },
 ] as const
 
 export function FixesQueuePage() {
@@ -68,7 +69,7 @@ export function FixesQueuePage() {
         helpTitle="About fixes"
         helpWhatIsIt="Every bug with a fix on the way, in one list: what needs you first, then what a coding agent is writing, then what merged."
         helpUseCases={['Review a fix and merge it', 'Try a failed fix again', 'See what merged this month']}
-        helpHowToUse="Work down the list. Each row has one main button. The other tabs hold every attempt, the pull requests, the pipeline and the timeline."
+        helpHowToUse="Work down the list. Each row has one main button. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
       </PageHeaderBar>
@@ -128,7 +129,8 @@ function QueueRow({ row, projectId }: { row: FixQueueRow; projectId: string | nu
           <span className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-2xs font-semibold ${BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new}`}>
             {state.label}
           </span>
-          <Link to={bugPath} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
+          {/* Two lines, never cut to ~10 characters at 390 px (live walk 2026-12-01, N4); the button wraps below. */}
+          <Link to={bugPath} title={row.title ?? undefined} className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline">
             {row.title ?? 'Untitled bug'}
           </Link>
           <MainAction state={state} bugPath={bugPath} />

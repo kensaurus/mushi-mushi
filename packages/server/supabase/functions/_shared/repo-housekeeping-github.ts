@@ -236,12 +236,24 @@ export type CasDelete =
  * Delete refs/heads/<branch> only if it points at `beforeOid`, in one
  * GraphQL `updateRefs` call (atomic, one ref per call).
  */
-export async function deleteRefIfAt(gh: Gh, repoNodeId: string, branch: string, beforeOid: string): Promise<CasDelete> {
+export function deleteRefIfAt(gh: Gh, repoNodeId: string, branch: string, beforeOid: string): Promise<CasDelete> {
+  return deleteRefsIfAt(gh, repoNodeId, [{ branch, beforeOid }])
+}
+
+/** Refs one checked delete may carry. */
+export const CAS_BATCH = 25
+
+/**
+ * Delete several branches, each only if it points at its `beforeOid`, in one
+ * GraphQL `updateRefs` call. GitHub applies the list atomically: if one ref
+ * is refused, no ref changes, so 'refused' means nothing was deleted.
+ */
+export async function deleteRefsIfAt(gh: Gh, repoNodeId: string, refs: ReadonlyArray<{ branch: string; beforeOid: string }>): Promise<CasDelete> {
   const r = await call(gh, '/graphql', {
     method: 'POST',
     body: JSON.stringify({
       query: 'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }',
-      variables: { input: { repositoryId: repoNodeId, refUpdates: [{ name: `refs/heads/${branch}`, beforeOid, afterOid: ZERO_OID }] } },
+      variables: { input: { repositoryId: repoNodeId, refUpdates: refs.map((x) => ({ name: `refs/heads/${x.branch}`, beforeOid: x.beforeOid, afterOid: ZERO_OID })) } },
     }),
   })
   if (r.status === 401 || r.status === 403) return { kind: 'refused', message: 'GitHub refused the token for this change.' }

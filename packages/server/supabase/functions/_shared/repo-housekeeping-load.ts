@@ -31,9 +31,14 @@ type Db = ReturnType<typeof getServiceClient>
 
 const PAGE = 1000
 const MAX_ROWS = 10_000
-/** Closed PRs read per repo by list, then one by one for recorded numbers the list missed. */
-const CLOSED_PAGES = 5
-const CLOSED_SINGLE_READS = 20
+/**
+ * Closed PRs read per repo by list, then one by one for recorded numbers the
+ * list missed. It was 5 pages and 20 reads: most of glot.it's 307 "kept" rows
+ * were PRs Mushi had not read (live walk 2026-12-01). The pages are read at
+ * once from the Link header.
+ */
+const CLOSED_PAGES = 15
+const CLOSED_SINGLE_READS = 40
 const OPEN_PAGES = 5
 /** GitHub API calls left below which the preview stops (other Mushi work shares the token's quota). */
 export const PREVIEW_GITHUB_FLOOR = 300
@@ -63,11 +68,15 @@ function prNumberOf(prUrl: string | null | undefined, n: number | null | undefin
   return m ? Number(m[1]) : null
 }
 
-async function readAll<T>(db: Db, table: string, columns: string, projectId: string, opts: { optional?: boolean; orderBy?: string } = {}): Promise<T[]> {
+class MissingColumnError extends Error {}
+
+async function readAll<T>(db: Db, table: string, columns: string, projectId: string, opts: { optional?: boolean; orderBy?: string; missingColumn?: boolean } = {}): Promise<T[]> {
   const out: T[] = []
   for (let from = 0; from < MAX_ROWS; from += PAGE) {
     const { data, error } = await db.from(table).select(columns).eq('project_id', projectId).order(opts.orderBy ?? 'created_at', { ascending: false }).range(from, from + PAGE - 1)
     if (error) {
+      // Before isMissingTable, which also reads 42703 as "no table".
+      if (opts.missingColumn && isMissingColumn(error)) throw new MissingColumnError(`${table}: ${error.message}`)
       if (opts.optional && isMissingTable(error)) return []
       throw new Error(`${table} read failed: ${error.message}`)
     }
@@ -86,13 +95,35 @@ export interface Recorded {
 }
 
 /** Everything Mushi recorded for the project's branches and fix PRs. */
+const FIX_COLUMNS = 'id, report_id, status, branch, branch_name, pr_url, pr_number, pr_state, merged_at, created_at'
+
+/** A column the database does not have yet (a migration not applied): 42703 / PGRST204. */
+export function isMissingColumn(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false
+  if (error.code === '42703' || error.code === 'PGRST204') return true
+  return /column .* does not exist|could not find the .* column/i.test(error.message ?? '')
+}
+
+/**
+ * Fix attempts with merged_via_pr_number (migration 20261201100000), or
+ * without it on a database that does not have the column yet.
+ */
+async function readFixes<T>(db: Db, projectId: string): Promise<T[]> {
+  try {
+    return await readAll<T>(db, 'fix_attempts', `${FIX_COLUMNS}, merged_via_pr_number`, projectId, { missingColumn: true })
+  } catch (err) {
+    if (!(err instanceof MissingColumnError)) throw err
+    return await readAll<T>(db, 'fix_attempts', FIX_COLUMNS, projectId)
+  }
+}
+
 export async function loadRecorded(db: Db, projectId: string): Promise<Recorded> {
-  type Fix = { id: string; report_id: string | null; status: string | null; branch: string | null; branch_name: string | null; pr_url: string | null; pr_number: number | null; pr_state: string | null; merged_at: string | null; created_at: string }
+  type Fix = { id: string; report_id: string | null; status: string | null; branch: string | null; branch_name: string | null; pr_url: string | null; pr_number: number | null; pr_state: string | null; merged_at: string | null; created_at: string; merged_via_pr_number?: number | null }
   type Train = { id: string; repo: string | null; branch: string | null; pr_number: number | null; state: string | null }
   type Run = { id: string; branch: string | null; pr_url: string | null; pr_number: number | null; status: string | null }
   type Cost = { id: string; repo: string | null; branch: string | null; pr_number: number | null; status: string | null }
   const [fixes, trains, uxRuns, upgrades, costs] = await Promise.all([
-    readAll<Fix>(db, 'fix_attempts', 'id, report_id, status, branch, branch_name, pr_url, pr_number, pr_state, merged_at, created_at', projectId),
+    readFixes<Fix>(db, projectId),
     readAll<Train>(db, 'release_trains', 'id, repo, branch, pr_number, state', projectId),
     readAll<Run>(db, 'ux_runs', 'id, branch, pr_url, pr_number, status', projectId, { optional: true, orderBy: 'started_at' }),
     readAll<Run>(db, 'sdk_upgrade_jobs', 'id, branch, pr_url, pr_number, status', projectId, { optional: true }),
@@ -111,16 +142,17 @@ export async function loadRecorded(db: Db, projectId: string): Promise<Recorded>
   const branches: RecordedBranch[] = []
   const attempts: FixAttemptPr[] = []
   const activeBranches = new Set<string>()
-  const add =(source: RecordedBranch['source'], id: string, repo: string | null, branch: string | null, pr: number | null, active: boolean) => {
+  const add = (source: RecordedBranch['source'], id: string, repo: string | null, branch: string | null, pr: number | null, active: boolean, shipped?: { shippedIn: number; shippedAt: string | null }) => {
     if (!branch) return
     if (active) activeBranches.add(branch)
-    if (repo) branches.push({ source, sourceId: id, repo: repo.toLowerCase(), branch, prNumber: pr, active })
+    if (repo) branches.push({ source, sourceId: id, repo: repo.toLowerCase(), branch, prNumber: pr, active, ...(shipped ?? {}) })
   }
   for (const f of fixes) {
     const active = !FIX_TERMINAL.has((f.status ?? '').toLowerCase()) || busy.has(f.id)
     const repo = repoFromPrUrl(f.pr_url)
     const pr = prNumberOf(f.pr_url, f.pr_number)
-    for (const b of new Set([f.branch, f.branch_name].filter((x): x is string => !!x))) add('fix_attempt', f.id, repo, b, pr, active)
+    const via = typeof f.merged_via_pr_number === 'number' && f.merged_via_pr_number > 0 && f.merged_at ? { shippedIn: f.merged_via_pr_number, shippedAt: f.merged_at } : undefined
+    for (const b of new Set([f.branch, f.branch_name].filter((x): x is string => !!x))) add('fix_attempt', f.id, repo, b, pr, active, via)
     if (repo && pr) {
       const merged = !!f.merged_at || (f.pr_state ?? '').toLowerCase() === 'merged'
       attempts.push({ id: f.id, reportId: f.report_id, repo, prNumber: pr, createdAt: f.created_at, active, merged })
@@ -280,6 +312,8 @@ export async function previewRepo(
   const existing = new Set(branchList.branches.map((b) => b.name))
   const wanted = new Set(recordedHere.filter((b) => existing.has(b.branch) && b.prNumber).map((b) => b.prNumber as number))
   const closedPulls = new Map<number, GhPull>()
+  const unreadPulls = new Set<number>()
+  const missingPulls = new Set<number>()
   let closedTruncated = false
   const openFixNumbers = input.recorded.attempts.filter((a) => a.repo === repo && openList.pulls.some((p) => p.number === a.prNumber)).map((a) => a.prNumber)
   const headCommitAtP = headCommitDates(gh, repo, openFixNumbers)
@@ -289,15 +323,18 @@ export async function previewRepo(
     for (const p of closed.pulls) if (wanted.has(p.number)) closedPulls.set(p.number, p)
     // The ones the list missed, read at once (they were read one by one: live walk 2026-12-01).
     const openNumbers = new Set(openList.pulls.map((p) => p.number))
-    const missing = [...wanted].filter((n) => !closedPulls.has(n) && !openNumbers.has(n)).slice(0, CLOSED_SINGLE_READS)
+    const notListed = [...wanted].filter((n) => !closedPulls.has(n) && !openNumbers.has(n)).sort((a, b) => b - a)
+    const missing = notListed.slice(0, CLOSED_SINGLE_READS)
+    for (const n of notListed.slice(CLOSED_SINGLE_READS)) unreadPulls.add(n)
     const singles = await Promise.all(missing.map((n) => readPull(gh, repo, n)))
     singles.forEach((one, i) => {
       if (one.pull && one.pull.state === 'closed') closedPulls.set(missing[i]!, one.pull)
+      else if (!one.pull) missingPulls.add(missing[i]!)
     })
   }
   if (gh.remaining < PREVIEW_GITHUB_FLOOR) return { ...empty, defaultBranch: info.info.defaultBranch, deleteBranchOnMerge: info.info.deleteBranchOnMerge, error: `Fewer than ${PREVIEW_GITHUB_FLOOR} GitHub API calls are left this hour for this token. Try again later.` }
   const headCommitAt = await headCommitAtP
-  const facts: RepoFacts = { repo, defaultBranch: info.info.defaultBranch, branches: branchList.branches, openPulls: openList.pulls, closedPulls, headCommitAt, ciState: headCommitAt.ci, truncated: branchList.truncated || openList.truncated || closedTruncated || openFixNumbers.length > 50 }
+  const facts: RepoFacts = { repo, defaultBranch: info.info.defaultBranch, branches: branchList.branches, openPulls: openList.pulls, closedPulls, unreadPulls, missingPulls, headCommitAt, ciState: headCommitAt.ci, truncated: branchList.truncated || openList.truncated || closedTruncated || openFixNumbers.length > 50 }
   const pending = new Set([...input.pending].filter((k) => k.startsWith(`${repo}|`)).map((k) => k.slice(repo.length + 1)))
   const b = branchCandidates(facts, recordedHere, pending)
   const p = prCandidates(facts, input.recorded.attempts, input.reviews, { staleDays: input.staleDays, now: deps.now(), riding: input.riding, pending, activeBranches: input.recorded.activeBranches })

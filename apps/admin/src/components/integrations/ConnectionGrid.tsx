@@ -11,7 +11,7 @@
  *          each card's own rules.
  *
  *          Every state is a StatusMark (colour plus glyph): ✓ checked and
- *          working, ✕ needs you, ⧗ expiring, ◷ still loading, ○ not connected
+ *          working, ✕ not working, ⧗ expiring, ◷ still loading, ○ not connected
  *          or connected and never checked (with a "Check now" beside it). A
  *          green ✓ only means a check ran and passed (round-2 review
  *          2026-11-18: "✓ NOT CHECKED" on the GitHub tile).
@@ -57,7 +57,8 @@ export function tileRunStatus(tile: Pick<GridTile, 'view' | 'neverChecked'>): Ru
 /** A connection state in words. */
 export const CONNECTION_WORD: Record<ConnectionState, string> = {
   working: 'Working',
-  attention: 'Needs you',
+  // Not "Needs you": that name is the bugs count on Home and Fixes (live walk 2026-12-01, U1).
+  attention: 'Not working',
   expiring: 'Expiring',
   checking: 'Checking',
   not_connected: 'Not connected',
@@ -150,7 +151,7 @@ export function ConnectionGrid({
   // draws a second dot beside it ("● ● 1 working", round-2 review).
   const lead: ReactNode =
     broken.length === 1 && first.view.detail ? (
-      `${first.label} needs you: ${first.view.detail}`
+      `${first.label} is not working: ${first.view.detail}`
     ) : broken.length === 0 && gap ? (
       <span data-testid="integrations-channel-gap">{gapText}</span>
     ) : showTally ? (
@@ -183,7 +184,7 @@ export function ConnectionGrid({
           id: t.id,
           severity: 'serious',
           label: t.view.label ?? CONNECTION_WORD[t.view.state],
-          title: `${t.label} needs you`,
+          title: `${t.label} is not working`,
           detail: t.view.detail ?? 'Open its settings for the fix.',
           metric: ageMetric(t.lastAt),
           action: { label: `Fix ${t.label}`, onClick: () => onOpen(t.id) },

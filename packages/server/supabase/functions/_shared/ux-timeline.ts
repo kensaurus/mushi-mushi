@@ -284,8 +284,17 @@ export interface TimelineMonth {
   cost_usd: number | null
   judged: number
   cached: number
-  movers: Array<{ key: string; label: string; from: number; to: number }>
+  /**
+   * Screens whose score moved by at least TIMELINE_MOVE_MIN between their
+   * first and last check this month, and only when the app version changed
+   * in between: two reviews of the same build differ by the review's own
+   * margin, which is not a change for users (live walk 2026-12-01).
+   */
+  movers: Array<{ key: string; label: string; from: number; to: number; from_version: string; to_version: string }>
 }
+
+/** A move smaller than this is the review's margin (ux-scorecard-stats.ts SCORE_MARGIN). */
+export const TIMELINE_MOVE_MIN = 2
 
 export interface PageScoreRow {
   run_id: string
@@ -293,6 +302,8 @@ export interface PageScoreRow {
   surface_key: string
   label: string
   score: number
+  /** The build the run's screens show (runBuild), null when it recorded none. */
+  build?: string | null
 }
 
 export interface Timeline {
@@ -473,6 +484,7 @@ function monthSummary(
     cached += Number(r.cost?.cached ?? 0) || 0
   }
   // Each page's first and last score this month; the biggest moves first.
+  // Only a move across two known, different builds counts (TIMELINE_MOVE_MIN or more).
   const byPage = new Map<string, PageScoreRow[]>()
   for (const s of input.pageScores) {
     if (ms(s.started_at) < sinceMs) continue
@@ -484,9 +496,13 @@ function monthSummary(
   for (const [key, g] of byPage) {
     if (g.length < 2) continue
     g.sort((a, b) => ms(a.started_at) - ms(b.started_at))
-    const from = g[0].score
-    const to = g[g.length - 1].score
-    if (from !== to) movers.push({ key, label: g[g.length - 1].label, from, to })
+    const first = g[0]
+    const last = g[g.length - 1]
+    const from = first.score
+    const to = last.score
+    if (Math.abs(to - from) < TIMELINE_MOVE_MIN) continue
+    if (!first.build || !last.build || first.build === last.build) continue
+    movers.push({ key, label: last.label, from, to, from_version: first.build, to_version: last.build })
   }
   movers.sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from) || b.to - b.from)
   return {
@@ -503,8 +519,4 @@ function monthSummary(
   }
 }
 
-/** Pure: a run's mean page score, one decimal, or null. */
-export function meanScore(scores: readonly number[]): number | null {
-  if (!scores.length) return null
-  return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
-}
+// A run's score is the typical score (typical-score.ts), not a mean (U4, live walk 2026-12-01).

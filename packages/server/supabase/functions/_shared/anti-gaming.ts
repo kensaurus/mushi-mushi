@@ -26,6 +26,31 @@ export interface AntiGamingResult {
   reason?: string
 }
 
+/** A device check's answer, plus whether the owner marked the device as their own. */
+type DeviceCheckResult = AntiGamingResult & { trusted?: boolean }
+
+/**
+ * The owner said "This is me" on Spam & abuse (POST
+ * /v1/admin/anti-gaming/devices/:id/trust): their own script or test rig.
+ * Its reports are still counted, but it is never flagged again, so it never
+ * lights the red dot (live walk 2026-12-01: "48 reporter tokens from one
+ * scripted client (node)" was the owner's own script).
+ */
+export function deviceTrusted(row: { trusted_at?: string | null } | null | undefined): boolean {
+  return Boolean(row?.trusted_at)
+}
+
+/**
+ * A report sent with the project's own private key (a CLI or MCP key, which
+ * carries an `mcp:*` scope) comes from the owner's tooling, never from an app
+ * user: the public SDK key carries `report:write` only and ships inside the
+ * app, so it never matches. The scopes come from the key row on the server,
+ * never from the request, so a client cannot claim this.
+ */
+export function isOwnAutomationKey(scopes: readonly string[] | null | undefined): boolean {
+  return (scopes ?? []).some((s) => typeof s === 'string' && s.startsWith('mcp:'))
+}
+
 const CROSS_ACCOUNT_THRESHOLD = 5
 /** More than this many reporter tokens on one IP + User-Agent flags the device. */
 const MULTI_ACCOUNT_THRESHOLD = 3
@@ -65,17 +90,26 @@ export async function checkAntiGaming(
   projectId: string,
   reporterTokenHash: string,
   device: DeviceContext | null,
+  opts: { ownAutomationKey?: boolean } = {},
 ): Promise<AntiGamingResult> {
+  // The owner's own private key: not an app user, nothing to police.
+  if (opts.ownAutomationKey) return { allowed: true, flagged: false }
+
+  let trusted = false
   if (device?.fingerprintHash) {
     const crossAccountResult = await runCrossAccountCheck(db, projectId, reporterTokenHash, device)
     if (crossAccountResult.flagged) return crossAccountResult
+    trusted ||= Boolean(crossAccountResult.trusted)
   }
 
   if (device?.fingerprint) {
     const multiAccountResult = await runMultiAccountCheck(db, projectId, reporterTokenHash, device)
     if (multiAccountResult.flagged) return multiAccountResult
+    trusted ||= Boolean(multiAccountResult.trusted)
   }
 
+  // A device the owner marked as theirs is never flagged for speed either.
+  if (trusted) return { allowed: true, flagged: false }
   return runVelocityCheck(db, projectId, reporterTokenHash, device)
 }
 
@@ -90,10 +124,13 @@ async function runCrossAccountCheck(
   projectId: string,
   reporterTokenHash: string,
   device: DeviceContext,
-): Promise<AntiGamingResult> {
+): Promise<DeviceCheckResult> {
   const { data: existing } = await db
     .from('reporter_devices')
-    .select('id, reporter_tokens, ip_addresses, report_count, distinct_user_count, cross_account_flagged, flag_reason, reviewed_token_count')
+    // `*`, not a column list naming trusted_at: deployed before migration
+    // 20261201140000 a missing column would fail the read, and every report
+    // from this device would insert a new device row.
+    .select('*')
     .eq('project_id', projectId)
     .eq('fingerprint_hash', device.fingerprintHash!)
     .maybeSingle()
@@ -121,9 +158,10 @@ async function runCrossAccountCheck(
   // the dedicated cross_account_flagged column so the admin UI can surface
   // it independently of the legacy `flagged_as_suspicious` column.
   const distinctUsers = Math.max(existing.distinct_user_count ?? 0, tokens.length)
+  const trusted = deviceTrusted(existing)
   let crossFlagged = existing.cross_account_flagged ?? false
   let reason = existing.flag_reason ?? null
-  if (unreviewedTokenCount(distinctUsers, existing.reviewed_token_count) >= CROSS_ACCOUNT_THRESHOLD && !crossFlagged) {
+  if (!trusted && unreviewedTokenCount(distinctUsers, existing.reviewed_token_count) >= CROSS_ACCOUNT_THRESHOLD && !crossFlagged) {
     crossFlagged = true
     reason = `Cross-account: ${distinctUsers} reporter identities share fingerprint hash`
   }
@@ -138,8 +176,8 @@ async function runCrossAccountCheck(
     flag_reason: crossFlagged ? reason : existing.flag_reason ?? null,
   }).eq('id', existing.id)
 
-  if (crossFlagged) return { allowed: true, flagged: true, reason: reason ?? undefined }
-  return { allowed: true, flagged: false }
+  if (crossFlagged && !trusted) return { allowed: true, flagged: true, reason: reason ?? undefined }
+  return { allowed: true, flagged: false, trusted }
 }
 
 async function runMultiAccountCheck(
@@ -147,7 +185,7 @@ async function runMultiAccountCheck(
   projectId: string,
   reporterTokenHash: string,
   device: DeviceContext,
-): Promise<AntiGamingResult> {
+): Promise<DeviceCheckResult> {
   const { data: existing } = await db
     .from('reporter_devices')
     .select('*')
@@ -166,11 +204,12 @@ async function runMultiAccountCheck(
       ips.push(device.ipAddress)
     }
 
+    const trusted = deviceTrusted(existing)
     let flagged = existing.flagged_as_suspicious
     let reason = existing.flag_reason
 
-    // Multi-account detection
-    if (unreviewedTokenCount(tokens.length, existing.reviewed_token_count) > MULTI_ACCOUNT_THRESHOLD && !flagged) {
+    // Multi-account detection (never on a device the owner marked as theirs)
+    if (!trusted && unreviewedTokenCount(tokens.length, existing.reviewed_token_count) > MULTI_ACCOUNT_THRESHOLD && !flagged) {
       flagged = true
       reason = multiAccountReason(tokens.length, device.userAgent)
     }
@@ -183,6 +222,7 @@ async function runMultiAccountCheck(
       flag_reason: reason,
     }).eq('id', existing.id)
 
+    if (trusted) return { allowed: true, flagged: false, trusted: true }
     if (flagged) {
       return { allowed: true, flagged: true, reason: reason ?? undefined }
     }
@@ -218,7 +258,7 @@ async function runVelocityCheck(
       await db.from('reporter_devices').update({
         flagged_as_suspicious: true,
         flag_reason: `Velocity anomaly: ${count} reports in 24h`,
-      }).eq('project_id', projectId).eq('device_fingerprint', device.fingerprint)
+      }).eq('project_id', projectId).eq('device_fingerprint', device.fingerprint).is('trusted_at', null)
     }
     return { allowed: true, flagged: true, reason: `Velocity anomaly: ${count} reports in 24h` }
   }

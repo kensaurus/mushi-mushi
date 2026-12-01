@@ -9,7 +9,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ReporterUpdateFunnel, funnelPct, funnelScope, funnelSentence } from './ReporterUpdateFunnel'
+import { ReporterUpdateFunnel, funnelPct, funnelScope, funnelSentence, leftOutSentence } from './ReporterUpdateFunnel'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -55,8 +55,21 @@ describe('ReporterUpdateFunnel', () => {
     expect(funnelScope(800)).toBe('over your latest 500 updates')
     expect(funnelScope(undefined)).toBe('over your latest 500 updates')
     act(() => root.render(createElement(ReporterUpdateFunnel, { funnel: { told: 2, opened: 0, replied: 0 }, totalUpdates: 2, unopenedShownAbove: true })))
-    expect(host.textContent).toContain('Counted in bug reports.')
+    expect(host.textContent).toContain('Counted in bug reports a person sent you.')
     expect(host.textContent).not.toContain('over all 2 updates')
     expect(host.textContent).not.toContain('have not opened')
+  })
+
+  // Live walk 2026-12-01 (glot.it): "Total 500 · Unread 500 · Opened 0 (0%)": 500 was the
+  // row cap, and the updates went to errors the SDK caught on its own.
+  it('follows the server on the sample, and says which reports were left out', () => {
+    expect(funnelScope(2000, false)).toBeNull()
+    expect(funnelScope(2000, true, 500)).toBe('over your latest 500 updates')
+    expect(leftOutSentence(0)).toBeNull()
+    expect(leftOutSentence(1)).toMatch(/^1 other report also got updates/)
+    expect(leftOutSentence(480)).toMatch(/^480 other reports also got updates, but Mushi Mushi caught them on its own/)
+    act(() => root.render(createElement(ReporterUpdateFunnel, { funnel: { told: 20, opened: 3, replied: 1, leftOut: 480 }, totalUpdates: 2000, sampled: true, sampleSize: 500 })))
+    expect(host.textContent).toContain('Counted in bug reports a person sent you, over your latest 500 updates.')
+    expect(host.querySelector('[data-testid="reporter-update-funnel-left-out"]')?.textContent).toMatch(/^480 other reports/)
   })
 })

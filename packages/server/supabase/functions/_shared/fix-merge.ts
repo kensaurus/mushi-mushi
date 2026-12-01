@@ -224,7 +224,13 @@ export async function finalizeFixMerge(
      * Which path saw the merge, recorded on the usage event. Defaults to
      * console_merge when an admin acted (actorUserId), otherwise system.
      */
-    source?: 'console_merge' | 'github_webhook' | 'ci_sync' | 'fixing_reconcile' | 'verified_auto_merge' | 'merge_queue';
+    source?: 'console_merge' | 'github_webhook' | 'ci_sync' | 'fixing_reconcile' | 'verified_auto_merge' | 'merge_queue' | 'release_train';
+    /**
+     * The fix PR itself was closed, and its change shipped inside this merged
+     * PR (a release PR; _shared/fix-release-ship.ts). Recorded on the attempt
+     * (merged_via_pr_*) and on the usage event, so "Shipped in #N" can be said.
+     */
+    shippedVia?: { number: number; url: string; evidence?: string } | null;
   },
 ): Promise<{ justMerged: boolean; reportStatus: string | null }> {
   const nowDate = new Date();
@@ -241,6 +247,28 @@ export async function finalizeFixMerge(
 
   if (!justMerged && attempt.merged_at) {
     await db.from('fix_attempts').update({ pr_state: 'merged' }).eq('id', attempt.id);
+  }
+
+  if (justMerged && meta.shippedVia) {
+    // Its own update: the columns arrive with migration 20261201100000, and a
+    // missing column must never undo the merge recorded above.
+    const { error: viaErr } = await db
+      .from('fix_attempts')
+      .update({ merged_via_pr_number: meta.shippedVia.number, merged_via_pr_url: meta.shippedVia.url })
+      .eq('id', attempt.id);
+    if (viaErr) log.warn('recording the release PR that shipped a fix failed (non-fatal)', { fixAttemptId: attempt.id, err: viaErr.message });
+    const { error: eventErr } = await db.from('fix_events').insert({
+      fix_attempt_id: attempt.id,
+      project_id: attempt.project_id,
+      kind: 'pr_state_changed',
+      status: 'ok',
+      label: `Shipped in #${meta.shippedVia.number}`,
+      detail: meta.shippedVia.url,
+      at: resolveMergedAt(meta.mergedAt, nowDate),
+      dedupe_key: `release_ship:${attempt.id}`,
+      payload: { state: 'merged', merged_via_pr_number: meta.shippedVia.number, evidence: meta.shippedVia.evidence ?? null },
+    });
+    if (eventErr && eventErr.code !== '23505') log.warn('fix_events insert failed for a shipped fix', { fixAttemptId: attempt.id, err: eventErr.message });
   }
 
   // A cloud agent's PR attached while the agent was still working leaves its
@@ -402,6 +430,7 @@ export async function finalizeFixMerge(
           pr_number: meta.prNumber ?? attempt.pr_number,
           repository: meta.repository,
           source: meta.source ?? (meta.actorUserId ? 'console_merge' : 'system'),
+          ...(meta.shippedVia ? { merged_via_pr_number: meta.shippedVia.number, merged_via_pr_url: meta.shippedVia.url } : {}),
         },
       });
       if (usageErr) {

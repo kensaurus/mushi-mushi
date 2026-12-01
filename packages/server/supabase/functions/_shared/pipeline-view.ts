@@ -28,11 +28,13 @@ import { ROOT_CAUSE_OF_GROUP } from './health-checks.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
-  { id: 'triaged', label: 'Triaged' },
-  { id: 'pr', label: 'Fix PR' },
-  { id: 'review', label: 'Reviewed' },
-  { id: 'ci', label: 'CI' },
-  { id: 'train', label: 'Release train' },
+  { id: 'triaged', label: 'Diagnosed' },
+  // Attempts with no PR yet (an agent writing, or failed before a PR) and draft PRs: not "Fix PR",
+  // which read 44 beside "3 fix PRs open" (live walk 2026-12-01).
+  { id: 'pr', label: 'Fix being written' },
+  { id: 'review', label: 'In review' },
+  { id: 'ci', label: 'Tests' },
+  { id: 'train', label: 'Waiting to merge' },
   { id: 'merged', label: 'Merged' },
   { id: 'deployed', label: 'Deployed' },
 ] as const
@@ -226,7 +228,15 @@ export interface DeployRow {
 
 export interface PipelineInput {
   now: Date
+  /** THE open bugs (open-bugs.ts): the only rows the Reported and Triaged stages count. */
   reports: ReportRow[]
+  /**
+   * Reports behind fix attempts, read for their titles only. They used to be
+   * counted as "waiting for a fix" too, machine guesses and test reports
+   * included: Pipeline said 114 waiting while Bugs said 107 open (live walk
+   * 2026-12-01).
+   */
+  titleReports?: ReportRow[]
   attempts: AttemptRow[]
   reviews: ReviewRow[]
   queue: QueueRow[]
@@ -300,16 +310,16 @@ export function ageBuckets(sinces: readonly string[], now: Date): AgeBuckets {
 }
 
 export const FOLLOWUPS_SETTING = {
-  label: 'Review follow-ups setting',
+  label: 'Setting: let agents make review changes',
   to: '/settings?tab=byok#review-followups',
-  hint: 'Cloud follow-up agents need a Cursor key on this team. Without one, your local mushi work --followups lanes take follow-ups and CI repairs.',
+  hint: 'Cloud agents need a Cursor key on this team to make review changes. Without one, the workers on your computer take review changes and CI repairs.',
 }
 /** Spend-down (ADR 0028) is the server's automatic dispatcher; its on/off switch per Cursor key. */
 export const DISPATCH_SETTING = { label: 'Cursor keys and spend-down', to: '/credits#cursor-fix-bugs' }
 /** Fix reviews read a Claude key from Settings, AI keys only; the server's own key is never used for them. */
 export const CLAUDE_KEY_SETTING = { label: 'AI keys', to: '/settings?tab=byok' }
 /** Local workers (ADR 0048): their lanes, queues and runs. */
-export const WORKERS_SETTING = { label: 'Local workers', to: '/pipeline?tab=workers' }
+export const WORKERS_SETTING = { label: 'Workers on your computer', to: '/pipeline?tab=workers' }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -577,7 +587,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   const reviews = latestReviews(input.reviews)
   const queueByAttempt = new Map(input.queue.filter((q) => ACTIVE_QUEUE.has(q.state)).map((q) => [q.fix_attempt_id, q]))
   const followupActive = new Set(input.followups.filter((f) => ACTIVE_FOLLOWUP.has(f.status)).map((f) => f.fix_attempt_id))
-  const reportsById = new Map(input.reports.map((r) => [r.id, r]))
+  const reportsById = new Map([...(input.titleReports ?? []), ...input.reports].map((r) => [r.id, r]))
   const lastEvent = new Map<string, EventRow>()
   for (const e of input.events ?? []) {
     const prev = lastEvent.get(e.fix_attempt_id)
@@ -687,7 +697,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       const off = queueDetailKind(q.detail) === 'followups_off'
       const stuck = off || age(now, since) > CONFLICT_STUCK_MS
       const text = off
-        ? 'merge conflict and no agent may push (follow-ups are off): needs a person, resolve on GitHub'
+        ? 'merge conflict, and agents may not make review changes: resolve it on GitHub'
         : capped && stuck
           ? 'merge conflict, both conflict agents used: needs a person, resolve on GitHub'
           : stuck
@@ -762,7 +772,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
           stage: 'ci',
           tone: 'stuck',
           noun: PR,
-          text: queued ? 'their own CI is red, yet they wait for a release train' : 'their own CI is red',
+          text: queued ? 'their own tests fail, yet they wait to merge with others' : 'their own tests fail',
           actions: ['ci_repair', 'rerun_ci', 'update_branch', ...(q ? (['remove'] as PipelineAction[]) : []), 'close'],
           settings: FOLLOWUPS_SETTING,
         }, itemOf(a, reviewedAt, { failingChecks: failing, lastError: clip(q?.detail) }))
@@ -778,7 +788,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
           stage: 'ci',
           tone: 'stuck',
           noun: PR,
-          text: q && q.state !== 'blocked' ? 'their own CI is red, yet they wait for a release train' : 'their own CI is red',
+          text: q && q.state !== 'blocked' ? 'their own tests fail, yet they wait to merge with others' : 'their own tests fail',
           actions: ['ci_repair', 'rerun_ci', 'update_branch', ...(q ? (['remove'] as PipelineAction[]) : []), 'close'],
           settings: FOLLOWUPS_SETTING,
         }, itemOf(a, reviewedAt, { failingChecks: failedChecksFromDetail(q?.detail ?? null), lastError: clip(q?.detail) }))
@@ -803,12 +813,12 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     const kind = queueDetailKind(q.detail)
     const since = q.queued_at
     if (q.state === 'waiting') {
-      groups.add('in_train', { stage: 'train', tone: 'moving', noun: PR, text: 'riding a release train', actions: [] }, itemOf(a, since))
+      groups.add('in_train', { stage: 'train', tone: 'moving', noun: PR, text: 'merging with other fixes now', actions: [] }, itemOf(a, since))
       continue
     }
     if (q.state === 'blocked') {
       const spec: Record<string, Omit<GroupSpec, 'stage' | 'noun'>> = {
-        followups_off: { tone: 'stuck', text: 'held: merge conflict and follow-ups are off: needs a person, resolve on GitHub', actions: ['update_branch', 'remove'], settings: FOLLOWUPS_SETTING },
+        followups_off: { tone: 'stuck', text: 'held: merge conflict, and agents may not make review changes: resolve it on GitHub', actions: ['update_branch', 'remove'], settings: FOLLOWUPS_SETTING },
         conflict_person: { tone: 'stuck', text: 'held: merge conflict, needs a person: resolve on GitHub', actions: ['update_branch', 'remove'] },
         ci_failed: { tone: 'stuck', text: 'held: CI failed', actions: ['ci_repair', 'rerun_ci', 'remove'] },
         own_ci_red: { tone: 'stuck', text: 'held: their own CI is red', actions: ['ci_repair', 'rerun_ci', 'remove'], settings: FOLLOWUPS_SETTING },
@@ -820,11 +830,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       continue
     }
     if (kind === 'train_failed') {
-      groups.add('after_red_train', { stage: 'train', tone: 'stuck', noun: PR, text: 'their release train failed CI; waiting for a later one', actions: ['update_branch', 'remove'] }, itemOf(a, since, { lastError: clip(q.detail) }))
+      groups.add('after_red_train', { stage: 'train', tone: 'stuck', noun: PR, text: 'the batch they merged with failed its tests; waiting for a later one', actions: ['update_branch', 'remove'] }, itemOf(a, since, { lastError: clip(q.detail) }))
     } else if (kind === 'train_conflict') {
-      groups.add('train_conflict', { stage: 'train', tone: 'moving', noun: PR, text: 'conflict with other fixes in the train; next train', actions: ['update_branch'] }, itemOf(a, since, { lastError: clip(q.detail) }))
+      groups.add('train_conflict', { stage: 'train', tone: 'moving', noun: PR, text: 'conflict with other fixes in the batch; next batch', actions: ['update_branch'] }, itemOf(a, since, { lastError: clip(q.detail) }))
     } else {
-      groups.add('next_train', { stage: 'train', tone: 'moving', noun: PR, text: 'approved, waiting for the next release train', actions: [] }, itemOf(a, since))
+      groups.add('next_train', { stage: 'train', tone: 'moving', noun: PR, text: 'approved, waiting for the next merge batch', actions: [] }, itemOf(a, since))
     }
   }
 
@@ -857,7 +867,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         stage: 'reported',
         tone: stuck ? 'stuck' : 'moving',
         noun: REPORT,
-        text: failed ? 'triage failed' : stuck ? 'not triaged after an hour' : 'being triaged',
+        text: failed ? 'the diagnosis failed' : stuck ? 'not diagnosed after an hour' : 'being diagnosed',
         actions: [],
       }, item)
     } else if (WAITING_FOR_FIX_STATUSES.has(r.status ?? '') && !liveReports.has(r.id)) {
@@ -866,7 +876,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         stage: 'triaged',
         tone: stuck ? 'stuck' : 'moving',
         noun: REPORT,
-        text: stuck ? 'triaged over 3 days ago, no fix started' : 'triaged, waiting for a fix',
+        text: stuck ? 'diagnosed over 3 days ago, no fix started' : 'diagnosed, waiting for a fix',
         actions: [],
       }, item)
     }
@@ -1078,7 +1088,7 @@ export function dispatcherGroup(dispatchers: DispatcherStatus[], now: Date): Pip
     since: d.server.lastAt ?? new Date(now.getTime() - 48 * HOUR).toISOString(),
     lastError: d.problem,
     lastEventAt: d.server.lastAt,
-    lastEventLabel: d.server.lastAt ? 'last server dispatch' : null,
+    lastEventLabel: d.server.lastAt ? 'last fix started on the server' : null,
     failingChecks: [],
     review: null,
     blocked: {},
@@ -1219,7 +1229,7 @@ export function intakeGroup(summary: IntakeSummary | null, names: Map<string, st
     id: 'intake_rejected',
     stage: 'reported',
     tone: 'stuck',
-    label: `${plural(total, 'report')}: rejected at intake (400) in 7 days`,
+    label: `${plural(total, 'report')}: refused by the server (400) in 7 days`,
     count: total,
     // Counts, not waiting items: no age to report for the stage.
     oldestAt: null,
@@ -1332,7 +1342,7 @@ export function localInfraGroup(claims: InfraClaimRow[], titles: Map<string, str
     id: 'local_infra',
     stage: 'pr',
     tone: 'stuck',
-    label: `${plural(items.length, 'report')}: a local worker's machine stopped the run again (not the code); requeue to try once more`,
+    label: `${plural(items.length, 'report')}: the worker on your computer stopped the run again (not the code); requeue to try once more`,
     count: items.length,
     oldestAt: items[0]?.since ?? null,
     actions: ['requeue'],

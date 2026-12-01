@@ -242,7 +242,7 @@ export function DLQPage() {
         title="Processing jobs"
 
         helpTitle="About Processing jobs"
-        helpWhatIsIt="Every report passes through fast-filter, classify, and (optionally) judge + fix stages. This page is the operator view of that pipeline — backlog by status, throughput trend, and any item stuck in dead letter."
+        helpWhatIsIt="Every report goes through a quick filter, a diagnosis, and (optionally) grading and a fix. This page shows those jobs — backlog by status, throughput trend, and any job that gave up after its retries."
         helpUseCases={[
           'Spot a stuck stage at a glance via the Backlog by status row',
           'Recover from transient outages (LLM rate limits, network blips) with bulk retry',

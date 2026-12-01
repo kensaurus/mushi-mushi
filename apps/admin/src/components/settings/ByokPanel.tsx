@@ -74,7 +74,7 @@ interface ProviderMeta {
 export function providerPurpose(provider: string, aiProvider: AiProvider | null): string | undefined {
   if (aiProvider === 'openai') {
     if (provider === 'anthropic') return 'Not used while "Run AI on" is OpenAI. Kept for when you switch back to Claude.';
-    if (provider === 'openai') return 'Runs every AI step: triage, the diagnosis, fixes and reviews. Also search embeddings and speech-to-text for voice reports.';
+    if (provider === 'openai') return 'Runs every AI step: sorting, the diagnosis, fixes and reviews. Also search embeddings and speech-to-text for voice reports.';
   }
   return PROVIDER_META[provider]?.purpose;
 }

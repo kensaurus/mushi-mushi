@@ -313,7 +313,9 @@ describe('audit mode (ADR 0050)', () => {
     expect(s.db.table('work_claims')[0]).toMatchObject({ kind: 'audit', report_id: null })
   })
 
-  it('files a reproduced finding once, as a code_audit report queued for the fix lane on the same machine', async () => {
+  // ADR 0075 §7 (2026-12-01): a new finding is a guess on the Signals tab, so it is no
+  // longer queued into the machine's fix lane; a person promotes it first.
+  it('files a reproduced finding once, as a code_audit report left out of the fix lane until promoted', async () => {
     const s = await auditLane()
     const first = await s.app.call('POST', '/v1/worker/claims/:id/findings', { params: { id: s.claim.id }, body: finding() })
     expect(first.status).toBe(201)
@@ -321,8 +323,8 @@ describe('audit mode (ADR 0050)', () => {
     expect(report).toMatchObject({ source: 'code_audit', status: 'new', severity: 'medium', component: 'src/app/settings/page.tsx' })
     expect(String(report.description)).toContain('Reproduced by the worker with no model')
     expect(classified).toContain(first.body.data.reportId)
-    expect(first.body.data.queuedLaneId).toBe(s.ids['glot-fix'])
-    expect(s.db.table('work_queue')[0]).toMatchObject({ lane_id: s.ids['glot-fix'], report_id: first.body.data.reportId })
+    expect(first.body.data.queuedLaneId).toBeNull()
+    expect(s.db.table('work_queue') ?? []).toHaveLength(0)
 
     // The same evidence for the same rule, with other whitespace and wording: a duplicate.
     const again = await s.app.call('POST', '/v1/worker/claims/:id/findings', { params: { id: s.claim.id }, body: finding({ title: 'Unlabelled save button', evidenceLine: '  <button   onClick={save}><Icon name="save" /></button>' }) })

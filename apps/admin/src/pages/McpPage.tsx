@@ -44,6 +44,7 @@ import {
   buildEnvBlock,
   buildHttpCursorJson,
   isCatalogTabId,
+  mcpProjectIdFallbackNote,
   mcpTestFailureMessage,
   resolveMcpTab,
 } from '../lib/mcpPageHelpers'
@@ -167,7 +168,7 @@ export function McpPage() {
       },
     )
     if (!res.ok || !res.data?.key) {
-      toast.error('Could not mint MCP key', describeActionError(res.error, 'Try again in a moment.'))
+      toast.error('Could not make the editor key', describeActionError(res.error, 'Try again in a moment.'))
       return null
     }
     if (!targetProjectId || targetProjectId === activeProjectId) reloadAll()
@@ -184,9 +185,9 @@ export function McpPage() {
       if (activeTab !== 'setup') setTab('setup')
       try {
         await navigator.clipboard.writeText(key)
-        toast.success('mcp:read key copied', 'It is also shown on the Setup tab until you hide it.')
+        toast.success('Editor key copied', 'It is also shown on the Setup tab until you hide it.')
       } catch {
-        toast.success('mcp:read key minted', 'Copy it from the Setup tab — it will not be shown again after you leave.')
+        toast.success('Editor key made', 'Copy it from the Setup tab. It is not shown again after you leave.')
       }
     } finally {
       setMintingKey(false)
@@ -195,12 +196,17 @@ export function McpPage() {
 
   const projectId = activeProject?.id ?? activeProjectId ?? '<your-project-id>'
   const displayName = activeProject?.name ?? projectName ?? 'project'
+  // With a connected repo the editor finds the app from its git remote, so
+  // the stdio and .env snippets leave MUSHI_PROJECT_ID out (ADR 0075 §8). The
+  // hosted block keeps its header: that server cannot read a git remote.
+  const snippetOpts = { repoConnected: stats.repoConnected }
   const snippet =
     snippetMode === 'cursor'
-      ? buildCursorJson(projectId, displayName)
+      ? buildCursorJson(projectId, displayName, snippetOpts)
       : snippetMode === 'http'
         ? buildHttpCursorJson(projectId, displayName)
-        : buildEnvBlock(projectId)
+        : buildEnvBlock(projectId, snippetOpts)
+  const projectIdNote = snippetMode === 'http' ? null : mcpProjectIdFallbackNote(projectId, snippetOpts)
   // Only what was pasted is checked: with an empty box it validated the
   // generated snippet's placeholder key and warned (round-2 review 2026-11-18).
   const syntaxCheck = useMemo(() => mcpJsonDraftCheck(mcpJsonDraft), [mcpJsonDraft])
@@ -223,8 +229,8 @@ export function McpPage() {
       setConnectionTestResult({
         ok: healthy,
         message: healthy
-          ? `Connected — ${count} tools ready.`
-          : `Partial — only ${count} of ${expected} tools visible. The deploy may be stale; redeploy the MCP function and test again.`,
+          ? `Connected. The Mushi Mushi server answered with ${count} tools for a read-only key.`
+          : `Only ${count} of ${expected} tools answered. The server may be out of date: deploy the MCP function again, then test again.`,
         testedAt: Date.now(),
       })
     } catch (err) {
@@ -282,7 +288,7 @@ export function McpPage() {
           helpTitle={copy?.help?.title ?? 'About editor agents'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??
-            'MCP lets your coding assistant call Mushi Mushi tools during a chat — read reports, dispatch fixes, and query production data without copy-pasting IDs.'
+            "The coding agent in your editor can read your bugs and fix prompts from Mushi Mushi during a chat, so you never copy and paste ids."
           }
           helpUseCases={
             copy?.help?.useCases ?? [
@@ -293,7 +299,7 @@ export function McpPage() {
           }
           helpHowToUse={
             copy?.help?.howToUse ??
-            '1. On Connect, pick your editor and click Connect (it mints the key). 2. Or copy the snippet on Setup. 3. Restart your IDE. 4. Ask "list mushi tools".'
+            '1. On Connect, pick your editor and press Connect (it makes the key). 2. Or copy the snippet on Setup. 3. Restart your editor. 4. Ask "list mushi tools".'
           }
         />
 
@@ -327,13 +333,13 @@ export function McpPage() {
     stats.topPriority === 'healthy'
       ? 'CONNECTED'
       : stats.topPriority === 'endpoint_mismatch'
-        ? 'MISMATCH'
+        ? 'WRONG SERVER'
         : stats.topPriority === 'never_connected'
-          ? 'NO HANDSHAKE'
+          ? 'NOT USED YET'
           : stats.topPriority === 'report_only_keys'
-            ? 'SDK ONLY'
+            ? 'APP KEYS ONLY'
             : stats.topPriority === 'no_mcp_key'
-              ? 'NO MCP KEY'
+              ? 'NO EDITOR KEY'
               : 'SETUP'
 
   return (
@@ -345,7 +351,7 @@ export function McpPage() {
         helpTitle={copy?.help?.title ?? 'About editor agents'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
-          'MCP lets your coding assistant call Mushi Mushi tools during a chat — read reports, dispatch fixes, and query production data without copy-pasting IDs.'
+          "The coding agent in your editor can read your bugs and fix prompts from Mushi Mushi during a chat, so you never copy and paste ids."
         }
         helpUseCases={
           copy?.help?.useCases ?? [
@@ -356,7 +362,7 @@ export function McpPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          '1. On Connect, pick your editor and click Connect (it mints the key). 2. Or copy the snippet on Setup. 3. Restart your IDE. 4. Ask "list mushi tools".'
+          '1. On Connect, pick your editor and press Connect (it makes the key). 2. Or copy the snippet on Setup. 3. Restart your editor. 4. Ask "list mushi tools".'
         }
       >
         {!ux.hideOverviewChrome && (
@@ -414,7 +420,7 @@ export function McpPage() {
           {
             priority: POSTURE_PRIORITY.guide,
             show: stats.topPriority !== 'healthy',
-            children: <McpConnectGuide topPriority={stats.topPriority} toolCount={stats.toolCount} />,
+            children: <McpConnectGuide topPriority={stats.topPriority} toolCount={stats.toolCount} coreToolCount={stats.coreToolCount} />,
           },
         ]}
       />
@@ -465,6 +471,7 @@ export function McpPage() {
             onSnippetModeChange={setSnippetMode}
             copied={copied}
             snippet={snippet}
+            projectIdNote={projectIdNote}
             syntaxCheck={syntaxCheck}
             testingConnection={testingConnection}
             connectionTestResult={connectionTestResult}
@@ -487,7 +494,7 @@ export function McpPage() {
             onMcpJsonDraftChange={setMcpJsonDraft}
             onCopySnippet={(payload, label) => void copySnippet(payload, label)}
             onLoadGeneratedSnippet={() =>
-              setMcpJsonDraft(snippetMode === 'env' ? buildCursorJson(projectId, displayName) : snippet)
+              setMcpJsonDraft(snippetMode === 'env' ? buildCursorJson(projectId, displayName, snippetOpts) : snippet)
             }
           />
         )}
@@ -498,6 +505,7 @@ export function McpPage() {
             catalogOptions={catalogOptions}
             onCatalogTab={setCatalogTab}
             toolCount={stats.toolCount}
+            coreToolCount={stats.coreToolCount}
           />
         )}
 

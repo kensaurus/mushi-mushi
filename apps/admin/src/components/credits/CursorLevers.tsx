@@ -82,7 +82,8 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
                 <p className="text-sm">
                   <span className="text-fg-secondary">{k.keyHint ? shortKeyHint(k.keyHint) : '…'}</span>
                   {k.label && <span className="ml-2 text-fg-muted">{k.label}</span>}
-                  {expiry && <span className="ml-2 text-xs text-fg-muted">· {expiry}</span>}
+                  {/* The credits ended, not the key: Integrations can still say this key works (2026-12-01). */}
+                  {expiry && <span className="ml-2 text-xs text-fg-muted">· {expiry === 'expired' ? 'credits ended' : expiry}</span>}
                   {/* On but no app sends bugs through it: a state, drawn as a pill (round-2 review). */}
                   {unused && <StatusPill status="waiting" label="Unused" className="ml-2 align-middle" />}
                   {off && <StatusPill status="idle" label="Off" className="ml-2 align-middle" />}

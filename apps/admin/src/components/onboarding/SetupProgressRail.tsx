@@ -3,13 +3,16 @@
  * PURPOSE: The top of Set up (console journeys 2026-10-27): "Is my app wired
  *          up? What's the one thing left?"
  *
- *            1. A four-step rail (app → key → app connected → first bug), each
- *               step with its live state and when it happened. It counts the
- *               server's four required steps, so its number matches the
- *               sidebar and Home.
- *            2. The next step only, with its one button: Make the key, copy
- *               the snippet, send a test bug, or open the first report.
- *            3. The last heartbeat: when, which key, from where.
+ *            1. A four-step rail with the same names as Home's checklist
+ *               (lib/setupStepWords SETUP_STEP_NAMES), each step with its live
+ *               state and when it happened. It counts the server's four
+ *               required steps, so its number matches the sidebar and Home.
+ *            2. The next step only, with its one button. Without a key in
+ *               hand, one press makes the key and shows the filled code in
+ *               place; no code with a YOUR_SDK_KEY placeholder leads (owner's
+ *               walk, 2026-12-01). The flow ends on "Report something now
+ *               from your app", never on "has not heard from your app yet".
+ *            3. The last check-in: when, which key, from where.
  *            4. Once reports are wired up, what is left before a fix can be
  *               sent: the same preflight checks the report page's disabled
  *               "Dispatch fix" reads. Set up said "All 6 checks pass" while
@@ -99,7 +102,8 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
             testing={testing}
             onTab={onTab}
           />
-          {heartbeatSentence(rail.heartbeat) ? (
+          {/* Only while the button is the next step, or once the app has checked in. */}
+          {(rail.heartbeat || rail.next?.id === 'sdk') && heartbeatSentence(rail.heartbeat) ? (
             <p className="mt-3 flex min-w-0 items-start gap-2 text-2xs text-fg-muted" data-testid="setup-heartbeat">
               <span
                 aria-hidden="true"
@@ -172,13 +176,11 @@ function NextStepPanel({
   const panel = 'mt-3 min-w-0 border-t border-edge-subtle pt-3'
 
   if (!next) {
+    // Only a test report so far: the last thing to do is one from the app itself.
+    if (rail.testDiagnosedAt) return <ReportFromAppStep onSendTest={onSendTest} testing={testing} sawTest />
     return (
       <div className={panel} data-testid="setup-next-step">
-        <p className="text-xs text-fg-secondary">
-          {rail.testDiagnosedAt
-            ? 'Mushi Mushi has only seen a test bug so far. Report one with the bug button in your app to check it end to end.'
-            : 'Reports from your app reach Mushi Mushi and get a plain-English diagnosis.'}
-        </p>
+        <p className="text-xs text-fg-secondary">Reports from your app reach Mushi Mushi and get a plain-English diagnosis.</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {rail.firstReportId ? (
             <Btn size="sm" variant="primary" to={`/reports/${rail.firstReportId}`}>
@@ -205,14 +207,20 @@ function NextStepPanel({
     )
   }
 
+  // The key was just made here: show the filled code in place at once, before
+  // the setup status catches up (one press, B8 2026-12-01).
+  if (next.id === 'key' && apiKey && project) {
+    return <SnippetStep project={project} apiKey={apiKey} onTab={onTab} onMintKey={onMintKey} minting={minting} />
+  }
+
   if (next.id === 'key') {
     return (
       <div className={panel} data-testid="setup-next-step">
         <p className="text-xs text-fg-secondary">
-          Your app sends bugs with a key. It is shown once, inside the snippet.
+          Your app sends reports with a key. One press makes it and fills it into the code for your app. It is shown once.
         </p>
         <Btn size="sm" variant="primary" className="mt-2" onClick={onMintKey} loading={minting} disabled={minting}>
-          Make the key
+          Make the key and show the code
         </Btn>
       </div>
     )
@@ -222,14 +230,25 @@ function NextStepPanel({
     return <SnippetStep project={project} apiKey={apiKey} onTab={onTab} onMintKey={onMintKey} minting={minting} />
   }
 
+  return <ReportFromAppStep onSendTest={onSendTest} testing={testing} sawTest={false} />
+}
+
+/**
+ * The last step: a report from the app itself, which proves the whole path.
+ * A test report from here stays on offer, second (owner's walk, 2026-12-01:
+ * the flow ended on "Mushi Mushi has not heard from your app yet").
+ */
+function ReportFromAppStep({ onSendTest, testing, sawTest }: { onSendTest: () => void; testing: boolean; sawTest: boolean }) {
   return (
-    <div className={panel} data-testid="setup-next-step">
-      <p className="text-xs text-fg-secondary">
-        Report a bug with the bug button in your app, or send a test bug from here to see a diagnosis in about a minute.
+    <div className="mt-3 min-w-0 border-t border-edge-subtle pt-3" data-testid="setup-next-step">
+      <h3 className="text-sm font-semibold text-fg">Report something now from your app</h3>
+      <p className="mt-1 text-xs text-fg-secondary">
+        {sawTest ? 'Your test report arrived. ' : ''}
+        Open your app, press the report button, write one line and send it. It shows here within a minute, with a plain-English diagnosis.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <Btn size="sm" variant="primary" onClick={onSendTest} loading={testing} disabled={testing}>
-          Send a test bug
+        <Btn size="sm" variant={sawTest ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
+          {sawTest ? 'Send another test report' : 'Send a test report from here'}
         </Btn>
       </div>
     </div>
@@ -250,6 +269,11 @@ function SnippetStep({
   minting: boolean
 }) {
   const [copied, setCopied] = useState(false)
+  // A key made before this visit is not in hand (keys show once). The code
+  // waits for the one press that makes a key and fills it in; someone who
+  // already has their key can still open it with a placeholder.
+  const [showWithoutKey, setShowWithoutKey] = useState(false)
+  const showCode = Boolean(apiKey) || showWithoutKey
   // Same read as SdkInstallCard: the connected repo's package.json picks the
   // framework and, for Vite or Next, the env-var snippet, so this step and
   // Connect never show two different snippets for one app (live pass 2026-10-30).
@@ -275,24 +299,37 @@ function SnippetStep({
       <p className="text-xs text-fg-secondary">
         {apiKey
           ? 'Paste this into your app and load any page. Mushi Mushi hears from your app here within a minute.'
-          : 'This snippet needs a key, and a key is shown only once. Make a new one and it fills in below; your other keys keep working.'}
+          : 'The code for your app needs a key, and a key is shown only once. One press makes a new one and shows the code with it filled in. Your other keys keep working.'}
       </p>
       {apiKey ? null : (
-        <Btn size="sm" variant="primary" onClick={onMintKey} loading={minting} disabled={minting} data-testid="setup-snippet-make-key">
-          Make a key and fill it in
-        </Btn>
+        <div className="flex flex-wrap items-center gap-3">
+          <Btn size="sm" variant="primary" onClick={onMintKey} loading={minting} disabled={minting} data-testid="setup-snippet-make-key">
+            Make a key and show the code
+          </Btn>
+          {showWithoutKey ? null : (
+            <button
+              type="button"
+              onClick={() => setShowWithoutKey(true)}
+              className="text-2xs font-medium text-accent-foreground underline underline-offset-2 hover:text-accent"
+            >
+              I have my key: show the code
+            </button>
+          )}
+        </div>
       )}
-      {packageJson && stack.data?.repo && (
+      {showCode && packageJson && stack.data?.repo && (
         <p className="text-2xs text-fg-muted" data-testid="setup-snippet-stack">
           Matched to <span className="font-mono text-fg-secondary">{stack.data.repo}</span>
           {bundler ? ': the key is read from .env.local.' : '.'}
         </p>
       )}
-      <CodePanel label="Install and start the SDK" language="tsx" code={code} onCopy={copy} copied={copied} maxHeight="max-h-56" />
+      {showCode ? <CodePanel label="Install and start the SDK" language="tsx" code={code} onCopy={copy} copied={copied} maxHeight="max-h-56" /> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Btn size="sm" variant={apiKey ? 'primary' : 'ghost'} onClick={copy}>
-          {copied ? 'Copied' : apiKey ? 'Copy snippet' : 'Copy without a key'}
-        </Btn>
+        {showCode ? (
+          <Btn size="sm" variant={apiKey ? 'primary' : 'ghost'} onClick={copy}>
+            {copied ? 'Copied' : apiKey ? 'Copy snippet' : 'Copy without a key'}
+          </Btn>
+        ) : null}
         <Link
           to="/onboarding?tab=sdk"
           onClick={(e) => {

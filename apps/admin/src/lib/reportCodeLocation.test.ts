@@ -187,3 +187,28 @@ describe('reportHasCodeLocation: a named folder (journey walk 2026-11-28)', () =
     expect(reportHasCodeLocation(report({ stage1_classification: { component: 'The `apps/mobile/screens` folder' } as ReportDetail['stage1_classification'] }))).toBe(true)
   })
 })
+
+// Live walk 2026-12-01 (W14): "no stack trace or file to change" showed on reports that named
+// file:line and on one an agent had already changed files for.
+describe('reportHasCodeLocation: file and line anywhere in the report', () => {
+  it('a description that names file:line counts; a bare URL or a time does not', () => {
+    expect(reportHasCodeLocation(report({ description: 'The save button fires twice (features/pay/pay-button.tsx:42).' }))).toBe(true)
+    expect(reportHasCodeLocation(report({ description: 'Broke at https://example.test/app.js after 10:42' }))).toBe(false)
+  })
+
+  it('a code-audit page that is a source file counts, from the page or the "Page:" line', () => {
+    expect(reportHasCodeLocation(report({ environment: { url: 'app/words/page.tsx' } as ReportDetail['environment'] }))).toBe(true)
+    expect(reportHasCodeLocation(report({ description: 'Missing label\nPage: app/(tabs)/home.tsx\nRule: a11y' }))).toBe(true)
+    expect(reportHasCodeLocation(report({ environment: { url: 'https://example.test/words' } as ReportDetail['environment'] }))).toBe(false)
+  })
+
+  it('a check that named its file counts', () => {
+    expect(reportHasCodeLocation(report({ custom_metadata: { file: 'src/App.tsx' } }))).toBe(true)
+  })
+
+  it('a fix attempt that changed files counts', () => {
+    const attempt = { files_changed: ['src/a.ts'] } as NonNullable<ReportDetail['fix_attempts']>[number]
+    expect(reportHasCodeLocation(report({ fix_attempts: [attempt] }))).toBe(true)
+    expect(reportHasCodeLocation(report({ fix_attempts: [{ ...attempt, files_changed: [] }] }))).toBe(false)
+  })
+})

@@ -133,6 +133,14 @@ describe('the check Screens opens', () => {
   it('is the newest run that saved screens, never a refused or empty one (live 2026-11-30)', () => {
     expect(defaultScorecardRun(runs, new Map([['new', 0], ['empty', 0], ['good', 12], ['old', 30]]))?.id).toBe('good')
   })
+  it('is never a check still running: the overview keeps the last finished one (live walk 2026-12-01)', () => {
+    const withRunning = [{ id: 'live', status: 'running' }, { id: 'stopped', status: 'stopped' }, ...runs]
+    const saved = new Map([['live', 6], ['stopped', 9], ['good', 12], ['old', 30]])
+    // A cancelled check keeps its screens, but a completed one comes first.
+    expect(defaultScorecardRun(withRunning, saved)?.id).toBe('good')
+    expect(defaultScorecardRun([{ id: 'live', status: 'running' }, { id: 'stopped', status: 'stopped' }], saved)?.id).toBe('stopped')
+    expect(defaultScorecardRun([{ id: 'live', status: 'running' }], saved)?.id).toBe('live')
+  })
   it('is the newest run when none saved any, so its error can be shown', () => {
     expect(defaultScorecardRun(runs, new Map())?.id).toBe('new')
     expect(defaultScorecardRun([], new Map())).toBeNull()

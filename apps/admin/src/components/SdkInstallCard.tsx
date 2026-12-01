@@ -67,6 +67,8 @@ export function SdkInstallCard({
   compact,
   embedded = false,
   showConnectionStatus = false,
+  codeAfterKey = false,
+  onKeyMade,
 }: SdkInstallCardProps) {
   // The app's own package.json (its connected repo) picks the tab and, for
   // Vite or Next, an env-var snippet. Best effort: with no repo, no access or
@@ -110,6 +112,9 @@ export function SdkInstallCard({
   // it's unmistakably a fill-in. The real prefix still shows in the info chip
   // above, and "Rotate key" mints + reveals a full paste-ready secret inline.
   const snippetKey = apiKey ?? rotatedKey ?? null
+  // Set up holds the code until a key is in hand (codeAfterKey), unless the user has their key.
+  const [showWithoutKey, setShowWithoutKey] = useState(false)
+  const holdCode = codeAfterKey && !snippetKey && !showWithoutKey
 
   const bundler = snippetBundler(framework, reactSetup)
   const askSetup = framework === 'react' && reactSetup === null
@@ -265,6 +270,7 @@ export function SdkInstallCard({
         keyPrefixes={keyPrefixes}
         onRotatedKeyChange={handleRotatedKeyChange}
         onError={handleKeyError}
+        onKeyMade={onKeyMade}
         // Always rows with dividers: this card is already the frame, so a bordered keys card with
         // bordered rows inside it was three levels (round-3 review, 2026-11-19).
         flat
@@ -380,6 +386,19 @@ export function SdkInstallCard({
 
         {/* ─── RIGHT COLUMN: framework picker, install, snippet ─── */}
         <div className={compact ? 'order-first' : undefined}>
+        {holdCode ? (
+          <div className="space-y-2 rounded-sm border border-edge-subtle p-3 text-xs text-fg-secondary" data-testid="sdk-code-after-key">
+            <p>The code for your app shows here with your key already in it, once you make a key above.</p>
+            <button
+              type="button"
+              onClick={() => setShowWithoutKey(true)}
+              className="text-2xs font-medium text-accent-foreground underline underline-offset-2 hover:text-accent"
+            >
+              I have my key: show the code
+            </button>
+          </div>
+        ) : (
+        <>
         <SdkInstallSnippetColumn
           framework={framework}
           onFrameworkChange={setFramework}
@@ -421,6 +440,8 @@ export function SdkInstallCard({
               setFramework('loader')
             }}
           />
+        )}
+        </>
         )}
         </div>
       </div>

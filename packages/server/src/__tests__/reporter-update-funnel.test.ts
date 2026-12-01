@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  FUNNEL_REPORT_COLUMNS,
+  isPersonSentReport,
   readReporterUpdateFunnel,
   reporterUpdateFunnel,
   type FunnelNotificationRow,
@@ -35,21 +37,49 @@ const replies = new Map<string, string | null>([
 
 describe('reporterUpdateFunnel', () => {
   it('counts reports told, opened and replied after the first update', () => {
-    expect(reporterUpdateFunnel(rows, replies)).toEqual({ told: 2, opened: 1, replied: 1 })
+    expect(reporterUpdateFunnel(rows, replies)).toEqual({ told: 2, opened: 1, replied: 1, leftOut: 0 })
+  })
+
+  it('counts only reports a person sent; the rest are left out, not "not opened"', () => {
+    // glot.it, 2026-12-01: 500 updates to auto-captured errors read "Opened 0 (0%)".
+    expect(reporterUpdateFunnel(rows, replies, new Set(['r1']))).toEqual({ told: 1, opened: 1, replied: 1, leftOut: 1 })
+    expect(reporterUpdateFunnel(rows, replies, new Set())).toEqual({ told: 0, opened: 0, replied: 0, leftOut: 2 })
   })
 })
 
-function fakeDb(opts: { fail?: boolean } = {}) {
+describe('isPersonSentReport', () => {
+  it('is true for a report a user wrote in the widget, prompted or not', () => {
+    expect(isPersonSentReport({ source: null, proactive_trigger: null })).toBe(true)
+    expect(isPersonSentReport({ source: 'widget', proactive_trigger: 'rage-click' })).toBe(true)
+  })
+  it('is false for an error the SDK captured on its own', () => {
+    expect(isPersonSentReport({ source: null, proactive_trigger: 'window-error' })).toBe(false)
+    expect(isPersonSentReport({ source: null, proactive_trigger: 'captureException' })).toBe(false)
+    expect(isPersonSentReport({ source: null, proactive_trigger: 'node-uncaught' })).toBe(false)
+  })
+  it('is false for Sentry, checks and the console test report', () => {
+    expect(isPersonSentReport({ source: 'sentry' })).toBe(false)
+    expect(isPersonSentReport({ source: 'site_watch' })).toBe(false)
+    expect(isPersonSentReport({ source: null, metadata_source: 'admin_test_report' })).toBe(false)
+  })
+})
+
+function fakeDb(opts: { fail?: boolean; auto?: string[] } = {}) {
   const chunks: string[][] = []
+  const auto = new Set(opts.auto ?? [])
   const db = {
     from(table: string) {
       expect(table).toBe('reports')
       return {
-        select: () => ({
+        select: (cols: string) => ({
           in: async (_col: string, ids: string[]) => {
+            expect(cols).toBe(FUNNEL_REPORT_COLUMNS)
             chunks.push(ids)
             if (opts.fail) return { data: null, error: { message: 'boom' } }
-            return { data: ids.map((id) => ({ id, last_reporter_reply_at: replies.get(id) ?? null })), error: null }
+            return {
+              data: ids.map((id) => ({ id, last_reporter_reply_at: replies.get(id) ?? null, proactive_trigger: auto.has(id) ? 'window-error' : null })),
+              error: null,
+            }
           },
         }),
       }
@@ -61,8 +91,13 @@ function fakeDb(opts: { fail?: boolean } = {}) {
 describe('readReporterUpdateFunnel', () => {
   it('reads replies only for told reports', async () => {
     const { db, chunks } = fakeDb()
-    expect(await readReporterUpdateFunnel(db, rows)).toEqual({ told: 2, opened: 1, replied: 1 })
+    expect(await readReporterUpdateFunnel(db, rows)).toEqual({ told: 2, opened: 1, replied: 1, leftOut: 0 })
     expect(chunks).toEqual([['r1', 'r2']])
+  })
+
+  it('leaves out reports the SDK captured on its own', async () => {
+    const { db } = fakeDb({ auto: ['r2'] })
+    expect(await readReporterUpdateFunnel(db, rows)).toEqual({ told: 1, opened: 1, replied: 1, leftOut: 1 })
   })
 
   it('reads in chunks of 100', async () => {
@@ -83,5 +118,12 @@ describe('GET /v1/admin/notifications/stats', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/admin-ops.ts'), 'utf8')
     expect(src).toMatch(/\.select\('notification_type, read_at, created_at, status, report_id'\)/)
     expect(src).toMatch(/const funnel = await readReporterUpdateFunnel\(db, list/)
+  })
+
+  it('counts Sent and Not opened exactly, never the 500-row sample', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/admin-ops.ts'), 'utf8')
+    expect(src).toMatch(/select\('id', \{ count: 'exact', head: true \}\)\.eq\('project_id', project\.id\)/)
+    expect(src).toMatch(/notifCount\(\)\.is\('read_at', null\)/)
+    expect(src).toMatch(/sampled: total > list\.length/)
   })
 })

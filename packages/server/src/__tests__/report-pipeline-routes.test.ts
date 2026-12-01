@@ -46,6 +46,7 @@ vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
     ...actual,
     canAccessReportProject: async (_c: unknown, _db: unknown, _u: string, pid: string) => pid === P,
     userCanAccessProject: async (_db: unknown, _u: string, pid: string) => (pid === P ? { allowed: true, role } : { allowed: false, role: null }),
+    callerProjectIds: async () => [P],
   }
 })
 
@@ -241,6 +242,18 @@ describe('POST /v1/admin/reports/:id/promote (ADR 0075 §7)', () => {
     expect(db.rpcCalls).toHaveLength(1)
   })
 
+  // Live walk 2026-12-01 (W7): an older guess with a full diagnosis went from Classified back to New.
+  it('a guess that already has its diagnosis becomes a Classified bug; nothing is run again', async () => {
+    seed({ reports: [signal({ stage2_analysis: { rootCause: 'The handler is bound twice', confidence: 0.9 } })], queue: [completedJob] })
+    const res = await call('POST', `/v1/admin/reports/${R}/promote`)
+    expect(res.status).toBe(200)
+    expect(res.json.data).toMatchObject({ outcome: 'promoted', diagnosis: 'kept' })
+    expect(res.json.data!.message).toContain('in Bugs')
+    expect(db.tables.reports![0]).toMatchObject({ status: 'classified', signal_promoted_by: ME })
+    expect(db.tables.processing_queue![0]).toMatchObject({ status: 'completed' })
+    expect(trigger).not.toHaveBeenCalled()
+  })
+
   it('refuses a viewer, a bug and a dismissed signal, firing nothing', async () => {
     seed({ reports: [signal()], queue: [] })
     role = 'viewer'
@@ -272,6 +285,23 @@ describe('POST /v1/admin/reports/:id/promote (ADR 0075 §7)', () => {
     expect((await call('POST', `/v1/admin/reports/${R}/promote`)).status).toBe(503)
     expect(db.tables.reports![0]!.signal_promoted_at).toBeNull()
     expect(trigger).not.toHaveBeenCalled()
+  })
+})
+
+// Live walk 2026-12-01 (N1): /reports/4fd50db7 (a short id from a tab title) was a 404 with internals.
+describe('GET /v1/admin/report-id/:prefix', () => {
+  it("a short id that matches one report in the caller's apps answers its id and app", async () => {
+    seed({ reports: [{ id: R, project_id: P, status: 'new' }], queue: [] })
+    const res = await call('GET', `/v1/admin/report-id/${R.slice(0, 8)}`)
+    expect(res.status).toBe(200)
+    expect(res.json.data).toEqual({ id: R, project_id: P })
+  })
+
+  it("no match, another app's report or a malformed id is a plain not found", async () => {
+    seed({ reports: [{ id: R, project_id: OTHER, status: 'new' }], queue: [] })
+    expect((await call('GET', `/v1/admin/report-id/${R.slice(0, 8)}`)).status).toBe(404)
+    expect((await call('GET', '/v1/admin/report-id/zzzzzzzz')).status).toBe(404)
+    expect((await call('GET', '/v1/admin/report-id/abc')).status).toBe(404)
   })
 })
 

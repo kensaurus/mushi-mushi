@@ -48,7 +48,7 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
       <StatusBannerShell
         tone="info"
         title="No project selected"
-        subtitle="MCP keys and snippets are scoped to the active project in the header."
+        subtitle="Editor keys and snippets belong to the app picked in the header."
       />
     )
   }
@@ -57,10 +57,10 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'MCP key hits the wrong server' : 'MCP key talking to a different backend'}
+        title="Your editor talks to a different Mushi Mushi server"
         subtitle={
           label ??
-          `This key last checked in with ${stats.lastSeenEndpointHost}, not ${stats.expectedEndpointHost}. Check MUSHI_API_ENDPOINT in your snippet.`
+          `Your editor last called ${stats.lastSeenEndpointHost}, not ${stats.expectedEndpointHost}. Copy the snippet again.`
         }
         action={
           onTab ? (
@@ -108,11 +108,11 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
         <p className="flex min-w-0 items-center gap-2">
           <StatusGlyph tone="off" />
           <span className="min-w-0">
-            {n} SDK {n === 1 ? 'key sends' : 'keys send'} bug reports. Editors need an MCP key.
+            {n} SDK {n === 1 ? 'key sends' : 'keys send'} bug reports. Your editor needs its own key.
           </span>
         </p>
         <Btn to={mintMcpKeyHref(stats.projectId)} size="sm" variant="ghost" className="shrink-0 whitespace-nowrap">
-          {actions.mint ?? 'Mint MCP key'}
+          {actions.mint ?? 'Make an editor key'}
         </Btn>
       </div>
     )
@@ -122,10 +122,10 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
     return (
       <StatusBannerShell
         tone="brand"
-        title={plainBanner ? 'No MCP keys yet' : `No MCP keys for ${projectLabel}`}
+        title={plainBanner ? 'No editor key yet' : `No editor key for ${projectLabel}`}
         subtitle={label}
         action={
-          <Btn to={mintMcpKeyHref(stats.projectId)} size="sm" variant="primary">{actions.generate ?? 'Generate key'}</Btn>
+          <Btn to={mintMcpKeyHref(stats.projectId)} size="sm" variant="primary">{actions.generate ?? 'Make a key'}</Btn>
         }
       />
     )
@@ -135,7 +135,7 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
     return (
       <StatusBannerShell
         tone="warn"
-        title={`${stats.neverConnectedCount} MCP key${stats.neverConnectedCount === 1 ? '' : 's'} minted but never connected`}
+        title={`${stats.neverConnectedCount} editor key${stats.neverConnectedCount === 1 ? '' : 's'} made, not used yet`}
         subtitle={label}
         action={
           onTab && actionTab ? (
@@ -151,11 +151,11 @@ export function McpStatusBanner({ stats, onTab, plainBanner = false, accountKey 
   return (
     <StatusBannerShell
       tone="ok"
-      title={plainBanner ? 'Your editor can talk to Mushi Mushi' : `Agent access live on ${projectLabel}`}
+      title={plainBanner ? 'Your editor can talk to Mushi Mushi' : `Your editor can talk to Mushi Mushi about ${projectLabel}`}
       subtitle={label}
       action={
         onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('catalog')}>{actions.catalog ?? 'View catalog'}</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => onTab('catalog')}>{actions.catalog ?? 'See the tools'}</Btn>
         ) : null
       }
     />

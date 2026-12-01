@@ -3,7 +3,7 @@ import { STATUS_OPTIONS, queueStageLabel, queueStatusLabel } from './types'
 
 describe('queueStatusLabel', () => {
   it('gives every status lane a human label', () => {
-    expect(queueStatusLabel('dead_letter')).toBe('Dead letter')
+    expect(queueStatusLabel('dead_letter')).toBe('Gave up')
     expect(queueStatusLabel('failed')).toBe('Failed')
     expect(queueStatusLabel('pending')).toBe('Pending')
     expect(queueStatusLabel('running')).toBe('Running')

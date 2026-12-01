@@ -80,7 +80,7 @@ describe('CreditCountdowns', () => {
 // Fresh-eyes 2026-11-18: an expired key led with "0 days", an empty bar and
 // "0 of 100 fixes sent today".
 describe('CreditCountdowns expired key', () => {
-  it('says Expired with a hatched bar, after the live keys', async () => {
+  it('says Credits ended with a hatched bar, after the live keys', async () => {
     const expired = { ...KEY, id: 'old', label: 'old-key', creditsExpireAt: '2026-10-27T00:00:00Z' } as SpendDownKeyStatus
     const live = { ...KEY, id: 'live', label: 'live-key' } as SpendDownKeyStatus
     await act(async () => {
@@ -92,7 +92,11 @@ describe('CreditCountdowns expired key', () => {
     expect(cards.length).toBe(2)
     expect(cards[0].textContent).toContain('live-key')
     const old = cards[1].querySelector('[data-testid="credit-countdown-expired"]')!
-    expect(old.textContent).toContain('Expired')
+    expect(old.textContent).toContain('Credits ended')
+    // Live walk 2026-12-01: "Expired" here while Integrations said Cursor "Working".
+    expect(container.querySelector('[data-testid="cursor-credits-ended-note"]')?.textContent).toBe(
+      'The free credits on 1 old Cursor key ended. The current key works, so fixes still run.',
+    )
     expect(old.textContent).not.toContain('fixes sent today')
     expect(old.querySelector('.ci-nodata')).not.toBeNull()
     expect(old.querySelector('[role="meter"]')).toBeNull()

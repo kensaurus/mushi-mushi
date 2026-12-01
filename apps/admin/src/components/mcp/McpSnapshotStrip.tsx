@@ -10,6 +10,7 @@ import type { McpStats } from './types'
 import { formatRelative } from '../ui'
 import { pluralizeWithCount } from '../../lib/format'
 import { mcpLinks } from '../../lib/statCardLinks'
+import { mcpToolCountLine } from '../../lib/mcpPageHelpers'
 
 interface Props {
   stats: McpStats
@@ -26,7 +27,9 @@ function mcpSentence(stats: McpStats): string {
   }
   const last = stats.lastSeenAt ? `, last call ${formatRelative(stats.lastSeenAt)}` : ''
   const mismatch = stats.endpointMismatch ? ' Your editor is calling a different Mushi Mushi address than this console.' : ''
-  return `${pluralizeWithCount(stats.connectedKeyCount, 'editor')} connected${last}; ${pluralizeWithCount(stats.toolCount, 'tool')} available.${mismatch}`
+  // "147 tools available" while an editor gets the 12 core tools (live walk 2026-12-01).
+  const tools = mcpToolCountLine(stats)
+  return `${pluralizeWithCount(stats.connectedKeyCount, 'editor')} connected${last}${tools ? `; tools: ${tools}` : ''}.${mismatch}`
 }
 
 /** @internal Exported for tests: the tiles, without any that would read 0. */

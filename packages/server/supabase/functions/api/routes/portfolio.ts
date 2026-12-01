@@ -53,11 +53,11 @@ import { filterToGroup } from '../../_shared/project-groups.ts'
 import { RECIPE_ELEMENT_KEYS, type ElementState, type RecipeElementKey } from '../../_shared/recipe-types.ts'
 import { DESIGN_GATE } from '../../_shared/design-plane.ts'
 import { RADAR_CI_GATE, RADAR_GATE, RADAR_VULN_GATE } from '../../_shared/radar/run.ts'
-import { jsonError, OPEN_REPORT_STATUSES } from '../shared.ts'
+import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { composeRecipe, latestPerGate, loadLatestDesignScans, type ComposeDeps } from './recipe-compose.ts'
 import { defaultRecipeDeps } from './recipe.ts'
-import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
+import { openBugsQuery } from '../../_shared/open-bugs.ts'
 
 const plog = log.child('portfolio')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -462,15 +462,16 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
   if (projectIds.length === 0) return out
   type ReportRow = { project_id: string }
   const read = await readAllPages<ReportRow>(
-    (from, to, count) => db
-      .from('reports')
-      .select('id, project_id', { count })
-      .in('project_id', projectIds)
-      .in('status', [...OPEN_REPORT_STATUSES])
-      // The labelled sample bug a new project starts with is not open work.
-      .or(SAMPLE_REPORT_OR_FILTER)
-      .order('id', { ascending: true })
-      .range(from, to),
+    // THE open bugs (open-bugs.ts), the rows Home and the Bugs badge count:
+    // not machine guesses, test reports or the sample bug.
+    (from, to, count) =>
+      openBugsQuery<{ order: (c: string, o: { ascending: boolean }) => { range: (f: number, t: number) => PromiseLike<{ data: ReportRow[] | null; error: { message: string } | null; count?: number | null }> } }>(
+        db as never,
+        projectIds,
+        { columns: 'id, project_id', rowCount: count },
+      )
+        .order('id', { ascending: true })
+        .range(from, to),
     { what: 'reports', maxRows: MAX_REPORT_ROWS },
   )
   if (read.truncated) {

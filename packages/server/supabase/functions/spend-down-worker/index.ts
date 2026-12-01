@@ -184,7 +184,7 @@ function utcDayStart(now: Date): string {
 async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): Promise<SpendDownCandidate[]> {
   const { data: reports, error } = await db
     .from('reports')
-    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, stage2_confidence:stage2_analysis->confidence`)
+    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, stage2_confidence:stage2_analysis->confidence, env_platform:environment->>platform`)
     .eq('project_id', projectId)
     .in('status', ['classified', 'reopened', 'fixing'])
     // Signals (machine guesses not promoted by a person) are never fixed:
@@ -198,11 +198,12 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   // Machine guesses are not fixed on their own (ADR 0075 §5): a person asks
   // for those. fix-worker checks the same rule (decideAutomaticFixGate).
   const raw = ((reports ?? []) as Array<
-    SpendDownCandidate & SpendDownEvidenceRow & { status: string; proactive_trigger?: string | null; confidence?: number | null; stage2_confidence?: unknown }
+    SpendDownCandidate & SpendDownEvidenceRow & { status: string; proactive_trigger?: string | null; confidence?: number | null; stage2_confidence?: unknown; env_platform?: string | null }
   >).filter(
     (r) =>
       !isLowConfidenceReport({
         source: r.source ?? null,
+        platform: r.env_platform ?? null,
         proactive_trigger: r.proactive_trigger ?? null,
         confidence: r.confidence ?? null,
         custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,

@@ -25,6 +25,8 @@ export const SETTINGS_SECTION_IDS = {
   ciPolicy: 'ci-policy',
   sidebarPages: 'sidebar-pages',
   opsSlackBot: 'ops-slack-bot',
+  /** "For every app": the account-wide group at the foot of General. */
+  accountWide: 'settings-account-wide',
 } as const
 
 /** Where "Search the web for known fixes" lives (KnownIssuesSearchCard). */

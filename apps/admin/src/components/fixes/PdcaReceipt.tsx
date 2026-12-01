@@ -36,7 +36,7 @@ export function PdcaReceipt({ fix, timeline, className = '' }: PdcaReceiptProps)
   return (
     <ol
       className={`grid grid-cols-2 lg:grid-cols-4 gap-2 ${className}`}
-      aria-label="PDCA receipt for this fix attempt"
+      aria-label="Each step of this fix attempt"
     >
       {PDCA_ORDER.map((id) => {
         const meta = PDCA_STAGES[id]
@@ -126,7 +126,7 @@ function buildReceipts(
   const plan: StageReceipt = {
     id: 'plan',
     stamp: 'done',
-    proof: `Dispatched to ${fix.agent} from report ${fix.report_id.slice(0, 8)}…`,
+    proof: `Sent to ${fix.agent} from report ${fix.report_id.slice(0, 8)}…`,
     link: { href: `/reports/${fix.report_id}`, label: 'Open source report' },
   }
 

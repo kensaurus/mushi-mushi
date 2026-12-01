@@ -42,7 +42,7 @@ function aiProviderLine(provider: AiProvider): { line: string; models: string | 
   return provider === 'openai'
     ? {
         line: 'Every AI step runs on your OpenAI keys. No Claude key is used.',
-        models: 'Fixes and pull request reviews: GPT-6.1 Sol. Bug triage and Review: GPT-6.1 Terra. Chat and summaries: GPT-6 Luna.',
+        models: 'Fixes and pull request reviews: GPT-6.1 Sol. Sorting bugs and Review: GPT-6.1 Terra. Chat and summaries: GPT-6 Luna.',
       }
     : { line: 'Your Claude keys first; OpenAI only when Claude has no working key.', models: null };
 }

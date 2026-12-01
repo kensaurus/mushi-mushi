@@ -37,6 +37,14 @@ describe('isLowConfidenceReport (mirrors apps/admin/src/lib/fixOffer.ts)', () =>
     expect(isLowConfidenceReport({ source: 'site_watch', confidence: null })).toBe(true)
   })
 
+  // 2026-12-01: an older audit loop filed findings through the widget (metadata 'audit-loop-…',
+  // platform 'audit'). They read as a person's report, so "confident" mode would fix them unasked.
+  it('an audit-loop finding filed through the widget is a machine finding, not a person', () => {
+    expect(isLowConfidenceReport({ source: 'widget', custom_metadata: { source: 'audit-loop-2026-10-26' }, confidence: 0.5 })).toBe(true)
+    expect(isLowConfidenceReport({ source: 'widget', platform: 'audit', confidence: 0.5 })).toBe(true)
+    expect(isLowConfidenceReport({ source: 'widget', platform: 'web', confidence: 0.1 })).toBe(false)
+  })
+
   it('a machine finding at or over the bar is confident; Stage 2 fills an empty column', () => {
     expect(isLowConfidenceReport(confidentCheck)).toBe(false)
     expect(isLowConfidenceReport({ source: 'sentry', confidence: 0.8 })).toBe(false)

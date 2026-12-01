@@ -28,6 +28,8 @@ export interface ReleasesStats {
   creditsPending: number
   fulfilledTicketsShipped: number
   fixedReportsCount: number
+  /** THE app version (server seen-version.ts, the same as Home's); absent on older servers. */
+  appVersionSeen?: { version: string; at: string; seenIn: 'deploy' | 'report' } | null
   openFeedbackTickets: number
   lastPublishedAt: string | null
   lastDraftAt: string | null

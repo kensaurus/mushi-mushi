@@ -301,6 +301,12 @@ export async function ingestReport(
      * reporter token is per admin, not a reporter identity to police.
      */
     skipAntiGaming?: boolean
+    /**
+     * Sent with the project's own private key (an `mcp:*` scope, read from the
+     * key row by apiKeyAuth): the owner's script, never an app user, so the
+     * device checks never flag it (anti-gaming.ts isOwnAutomationKey).
+     */
+    ownAutomationKey?: boolean
     /** Mushi Bounties: link the ingested report back to the tester and submission row. */
     testerId?: string
     testerSubmissionId?: string
@@ -372,6 +378,7 @@ export async function ingestReport(
               userAgent: options?.userAgent,
             }
           : null,
+        { ownAutomationKey: options?.ownAutomationKey === true },
       );
   if (antiGaming.flagged) {
     log.warn('Anti-gaming flagged report', { reporterToken: tokenHash, reason: antiGaming.reason });

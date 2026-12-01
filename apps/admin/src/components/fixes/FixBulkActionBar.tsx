@@ -107,10 +107,10 @@ export function FixBulkActionBar({
             title={
               failedCount === 0
                 ? 'None of the selected fixes can be retried: their reports are fixed, running, or need a key or a decision first'
-                : `Re-dispatch the auto-fix agent for ${pluralizeWithCount(failedCount, 'unfixed report')}`
+                : `Send the fix again for ${pluralizeWithCount(failedCount, 'unfixed report')}`
             }
           >
-            {busy && progressLabel?.startsWith('Re-dispatch') ? progressLabel : `Retry ${failedCount}`}
+            {busy && progressLabel?.startsWith('Sending') ? progressLabel : `Retry ${failedCount}`}
           </Btn>
 
           {skippedMerge > 0 && mergeableCount > 0 && (

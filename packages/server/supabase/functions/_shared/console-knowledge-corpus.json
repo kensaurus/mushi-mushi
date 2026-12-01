@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30T09:07:38.407Z",
+  "generatedAt": "2026-12-01T03:16:51.895Z",
   "docs": [
     {
       "doc_path": "recipes/connect-github-and-sdk.md",
@@ -60,10 +60,10 @@
       "doc_path": "pages/onboarding.md",
       "section": "main",
       "title": "Set up",
-      "body": "# Set up\n\nFour steps: name your app, get its key, add the report button, get your first bug report.\n\nRoute: /onboarding\nSection: Start\n\nKeywords: get started, setup, install, quickstart, first run, widget, snippet, project\n\nUse this page when the user asks about: get started, setup, install, quickstart, first run, widget",
+      "body": "# Set up\n\nFour steps: name your app, make an app key, add the report button, send a test report.\n\nRoute: /onboarding\nSection: Start\n\nKeywords: get started, setup, install, quickstart, first run, widget, snippet, project\n\nUse this page when the user asks about: get started, setup, install, quickstart, first run, widget",
       "route_path": "/onboarding",
       "kind": "page",
-      "content_hash": "5b11b3c2b497818cf7114b349405e9b15a2f5eeb845cea3173418b784964bd32"
+      "content_hash": "1e194596b01673d15f207cf64fb22bb6c8d763f4e76d55ccc92348b70d226661"
     },
     {
       "doc_path": "pages/connect.md",
@@ -158,11 +158,11 @@
     {
       "doc_path": "pages/fixes--view-pipeline.md",
       "section": "main",
-      "title": "Pipeline",
-      "body": "# Pipeline\n\nEvery bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.\n\nRoute: /fixes?view=pipeline\nSection: Do\n\nKeywords: pipeline, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, stuck, funnel, release train, merge queue, ci red",
+      "title": "Fix progress",
+      "body": "# Fix progress\n\nEvery bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.\n\nRoute: /fixes?view=pipeline\nSection: Do\n\nKeywords: pipeline, progress, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, progress, stuck, funnel, release train, merge queue",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "876232f239890fb7e00769d75b697534c01c84da2bf8ea1ad845920b68514d63"
+      "content_hash": "d235f5d81c072e6f1cfb9de32d4927015cb27f54592b517971eb064f1bfeeac0"
     },
     {
       "doc_path": "pages/fixes--view-prs.md",
@@ -267,10 +267,10 @@
       "doc_path": "pages/checks.md",
       "section": "main",
       "title": "Checks",
-      "body": "# Checks\n\nEvery automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI triage quality and Mushi Mushi’s own health.\n\nRoute: /checks\nSection: Check\n\nKeywords: checks, verify, quality, health, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, audit, tests",
+      "body": "# Checks\n\nEvery automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.\n\nRoute: /checks\nSection: Check\n\nKeywords: checks, verify, quality, health, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, audit, tests",
       "route_path": "/checks",
       "kind": "page",
-      "content_hash": "bae4ad12029c2bbcc3c49199524beab035cfac52178ee2e6c8d0027ac087303e"
+      "content_hash": "0146436696066da8cf61b19a22383b00aed1f22ed702d4e80f0106e943dcb6b5"
     },
     {
       "doc_path": "pages/fullstack-audit.md",
@@ -339,10 +339,10 @@
       "doc_path": "pages/judge.md",
       "section": "main",
       "title": "Triage grading",
-      "body": "# Triage grading\n\nA second AI grades how well each bug was triaged (severity, category, diagnosis) and flags where it disagrees with the first.\n\nRoute: /judge\nSection: Check\n\nKeywords: fix grading, judge, score, eval, quality, grade, grading, verification, llm-as-judge\n\nUse this page when the user asks about: fix grading, judge, score, eval, quality, grade",
+      "body": "# Triage grading\n\nA second AI grades how well each bug was diagnosed (severity, category, cause) and flags where it disagrees with the first.\n\nRoute: /judge\nSection: Check\n\nKeywords: fix grading, judge, score, eval, quality, grade, grading, verification, llm-as-judge\n\nUse this page when the user asks about: fix grading, judge, score, eval, quality, grade",
       "route_path": "/judge",
       "kind": "page",
-      "content_hash": "4643442d27a20e00fed11900ea82a90d6e789d7bc3fb6d3c5fdde64b94d536e9"
+      "content_hash": "e5a1b0b9ed421e1614b0350dd4649353e85f6a1aeda981dfe2307010b34b597f"
     },
     {
       "doc_path": "pages/lessons.md",
@@ -654,10 +654,10 @@
       "doc_path": "pages/setup-copilot.md",
       "section": "main",
       "title": "Setup copilot",
-      "body": "# Setup copilot\n\nDiagnose setup: SDK heartbeat, version and fix dispatch for one project, with copy-paste commands.\n\nRoute: /setup-copilot\nSection: Start\n\nKeywords: setup, copilot, verify, dispatch, guided, diagnose\n\nUse this page when the user asks about: setup, copilot, verify, dispatch, guided, diagnose",
+      "body": "# Setup copilot\n\nCheck your setup: whether your app checks in, its SDK version and whether fixes start, with commands to copy.\n\nRoute: /setup-copilot\nSection: Start\n\nKeywords: setup, copilot, verify, dispatch, guided, diagnose\n\nUse this page when the user asks about: setup, copilot, verify, dispatch, guided, diagnose",
       "route_path": "/setup-copilot",
       "kind": "page",
-      "content_hash": "58aad796278b0427135ffdf151342976e89555142e988e0f66469b33b31cbf46"
+      "content_hash": "a0167431bff0562ab26787f4492a315f47b04dba485b5be3f871474eeabd1f67"
     },
     {
       "doc_path": "pages/cli-auth.md",
