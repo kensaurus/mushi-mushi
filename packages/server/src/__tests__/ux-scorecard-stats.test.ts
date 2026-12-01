@@ -258,7 +258,7 @@ describe('one cause, one severity, its real screens (live walk 2026-12-01)', () 
     expect(consolidateCauses([cause('ux:copy:old', { pages: pages('/q', '/r') })], [], new Map())[0]!.screens).toBe(2)
   })
 
-  it('a contradiction lists a screen only when its evidence is on it (R15: the Japanese preface quoted the epilogue's count)', () => {
+  it('a contradiction lists a screen only when its evidence is on it (R15: the Japanese preface quoted the epilogue count)', () => {
     const f = (text: string) => ({ text, title: '', headings: [], controls: [] })
     const shown = [
       { key: '/en/epilogue', label: 'En epilogue', issues: [], facts: f('Epilogue 21 min read · 4,717 words') },

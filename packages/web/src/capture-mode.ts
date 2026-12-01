@@ -18,6 +18,7 @@
  *          automatic prompt (rage click, long task, failed requests) runs.
  */
 
+/** @internal Exported for tests only. */
 export const CAPTURE_STORAGE_KEY = 'mushi:capture'
 const MONITOR_PARAM = 'mushi_monitor'
 
