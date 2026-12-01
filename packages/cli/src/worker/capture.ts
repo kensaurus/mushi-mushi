@@ -31,6 +31,7 @@ import { failureTail, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
 import { apkFromZip, navigateExpression, openCdp, type CdpSession } from './capture-io.js'
 import {
+  captureBuildFile,
   captureOutcome,
   detectCaptureSetup,
   parseAdbDevices,
@@ -337,16 +338,13 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
 
     // 6. Which build these screens show, then the upload and the scores.
     const ver = parseDumpsysVersion((await adb(['-s', dev, 'shell', 'dumpsys', 'package', t.appId], 30_000)).stdout)
-    const osv = (await adb(['-s', dev, 'shell', 'getprop', 'ro.build.version.release'], 10_000)).stdout.trim()
+    const osv = (await adb(['-s', dev, 'shell', 'getprop', 'ro.build.version.release'], 10_000)).stdout
     const api = (await adb(['-s', dev, 'shell', 'getprop', 'ro.build.version.sdk'], 10_000)).stdout.trim()
     const scale = parseDensity((await adb(['-s', dev, 'shell', 'wm', 'density'], 10_000)).stdout)
     const device = `${s.avd ?? 'Android emulator'}${/^\d{1,3}$/.test(api) ? ` (API ${api})` : ''}`.slice(0, 120)
-    writeFileSync(
-      join(out, 'build.json'),
-      JSON.stringify({ capturedAt: new Date().toISOString(), ...(ver.versionName ? { appVersion: ver.versionName } : {}), ...(ver.versionCode ? { buildNumber: ver.versionCode } : {}), ...(/^[0-9.]{1,10}$/.test(osv) ? { osVersion: `Android ${osv}` } : {}), deviceModel: 'Android emulator' }),
-    )
+    writeFileSync(join(out, 'build.json'), JSON.stringify(captureBuildFile(ver, osv, new Date())))
     stage = 'upload'
-    o.log(`  ${taken} screen(s) taken; sending them to Mushi`)
+    o.log(`  ${taken} screen(s) taken${ver.versionName ? ` of version ${ver.versionName}${ver.versionCode ? ` (${ver.versionCode})` : ''}` : ''}; sending them to Mushi`)
     const args = ['upload', out, '--platform', 'android', '--source', source, '--device', device, ...(scale ? ['--scale', String(scale)] : [])]
     const line = uxCommandLine(args, o.env ?? process.env)
     if (line.shell) throw new Stop('upload', "npm's npx was not found next to Node on this computer. Install @mushi-mushi/ux (npm i -g @mushi-mushi/ux) and set MUSHI_UX_BIN to its cli.js.")

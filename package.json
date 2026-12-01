@@ -324,8 +324,7 @@
       "packages/cli": {
         "ignoreBinaries": [
           "supabase",
-          "icacls",
-          "cursor-agent"
+          "icacls"
         ],
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx}!",

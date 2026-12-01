@@ -6,8 +6,11 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link, type LinkProps } from 'react-router-dom'
 import type { BadgeTone } from './layout'
 
+// max-sm: a 40 px tap floor on phones (the team chip measured 27 px at 390 CSS px,
+// live walk 2026-12-01); desktop keeps the compact chip. The touch bump is sm-and-up
+// only, so it never competes with the phone floor on the same property.
 const TRIGGER_BASE =
-  'inline-flex min-h-6 pointer-coarse:min-h-8 max-w-full items-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised/60 px-1.5 py-1 text-2xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 xl:gap-1.5 xl:px-2'
+  'inline-flex min-h-6 sm:pointer-coarse:min-h-8 max-sm:min-h-10 max-sm:min-w-10 max-w-full items-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised/60 px-1.5 py-1 text-2xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 xl:gap-1.5 xl:px-2'
 
 export interface HeaderContextChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Uppercase kicker label, e.g. "Team" or "Project". */

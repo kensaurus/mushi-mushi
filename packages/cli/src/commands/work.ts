@@ -496,11 +496,19 @@ function windowsCursorDirect(args: readonly string[]): [string, string[]] | null
   })
 }
 
+/**
+ * What to spawn for `cursor-agent <args>`: on Windows the CLI's own node.exe
+ * and index.js (the .cmd shim needs a shell), elsewhere the name on PATH.
+ * runProc uses it; so does the sign-in, which spawns directly to read its link.
+ */
+export function cursorAgentCommand(args: readonly string[], platform: NodeJS.Platform = process.platform): [string, string[]] {
+  const direct = platform === 'win32' ? windowsCursorDirect(args) : null
+  return direct ?? ['cursor-agent', [...args]]
+}
+
 /** Used by the local worker (worker/daemon.ts). */
 export function runProc(cmd: string, args: readonly string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; maxBytes?: number; signal?: AbortSignal; closeGraceMs?: number; input?: string } = {}): Promise<Proc> {
-  const direct = process.platform === 'win32' && cmd === 'cursor-agent' ? windowsCursorDirect(args) : null
-  const file = direct ? direct[0] : cmd
-  const argv: readonly string[] = direct ? direct[1] : args
+  const [file, argv]: [string, readonly string[]] = cmd === 'cursor-agent' ? cursorAgentCommand(args) : [cmd, args]
   return new Promise((resolve) => {
     // With a time limit, the child leads its own process group (not on
     // Windows) so a timeout ends what it started too: on 2026-10-28 a repo's

@@ -24,7 +24,7 @@
 
 import { spawn } from 'node:child_process'
 import { stripVTControlCharacters } from 'node:util'
-import { cursorSignInState, runProc, type Proc } from '../commands/work.js'
+import { cursorAgentCommand, cursorSignInState, runProc, type Proc } from '../commands/work.js'
 import { cleanLine, maskEmail } from './telemetry.js'
 
 export type CursorLoginState = 'waiting_for_runs' | 'link_ready' | 'signed_in' | 'wrong_account' | 'failed' | 'expired'
@@ -58,7 +58,9 @@ export function findLoginLink(text: string): string | null {
 
 /** `cursor-agent login` with NO_OPEN_BROWSER=1, no shell; the link is read from what it prints. */
 function spawnCursorLogin(): LoginProcess {
-  const child = spawn('cursor-agent', ['login'], { env: { ...process.env, NO_OPEN_BROWSER: '1' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  // On Windows the shim needs a shell: start the CLI's own node.exe instead (ENOENT on k, 2026-12-01).
+  const [file, argv] = cursorAgentCommand(['login'])
+  const child = spawn(file, argv, { env: { ...process.env, NO_OPEN_BROWSER: '1' }, stdio: ['ignore', 'pipe', 'pipe'] })
   let seen = ''
   let resolveUrl: (u: string | null) => void = () => {}
   const url = new Promise<string | null>((r) => {

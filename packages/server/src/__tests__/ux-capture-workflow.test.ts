@@ -56,6 +56,23 @@ function costFindings(yamlText: string): string[] {
 }
 
 describe('the capture workflow', () => {
+  it('passes semgrep in repos that run it: every action pinned to a commit, the key only in the steps that send', () => {
+    for (const ios of [false, true]) {
+      const y = captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app', ios }))
+      const wf = parse(y) as { env: Record<string, string>; jobs: Record<string, { steps: { uses?: string; env?: Record<string, string> }[] }> }
+      // gha-workflow-env-secret: no secret in the workflow-level env.
+      expect(Object.values(wf.env).some((v) => String(v).includes('secrets.'))).toBe(false)
+      for (const job of Object.values(wf.jobs)) {
+        for (const step of job.steps) {
+          // github-actions-mutable-action-tag: a 40-character commit, never a tag.
+          if (step.uses) expect(step.uses).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/)
+        }
+        const senders = job.steps.filter((st) => st.env && Object.values(st.env).some((v) => String(v).includes('secrets.MUSHI_API_KEY')))
+        expect(senders.length).toBe(1)
+      }
+    }
+  })
+
   it('keeps every cost rule, Android only and with iOS', () => {
     for (const ios of [false, true]) {
       const y = captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app', ios }))

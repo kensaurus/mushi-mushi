@@ -85,6 +85,24 @@ describe('uploadCaptures', () => {
     expect(closed.body).not.toHaveProperty('start_url')
   })
 
+  it("sends the build a worker's build.json names with the captures (live run 20261201-121935-ycxp had none)", async () => {
+    const dir = captures({ welcome: { 'settled.png': png() } })
+    // What packages/cli/src/worker/capture.ts writes after `dumpsys package <appId>`.
+    writeFileSync(join(dir, 'build.json'), JSON.stringify({ capturedAt: '2026-12-01T12:26:59.000Z', appVersion: '2.3.1', buildNumber: '42', osVersion: 'Android 16', deviceModel: 'Android emulator' }))
+    const bodies: unknown[] = []
+    const progress: string[] = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      if (url === 'https://api.test/v1/ux/captures') {
+        bodies.push(JSON.parse(String(init.body)))
+        return new Response(JSON.stringify({ ok: true, data: { runId: '20261201-122659-wxyz', reservedUsd: null, uploads: [] } }), { status: 200 })
+      }
+      return new Response('{}', { status: 404 })
+    }) as unknown as typeof fetch
+    await uploadCaptures(cfg, { dir, platform: 'android', source: 'adb', score: false, fetchImpl, onProgress: (m) => progress.push(m) })
+    expect(bodies[0]).toMatchObject({ appVersion: '2.3.1', buildNumber: '42', osVersion: 'Android 16', deviceModel: 'Android emulator', capturedAt: '2026-12-01T12:26:59.000Z' })
+    expect(progress[0]).toMatch(/version 2\.3\.1/)
+  })
+
   it('stops with the reason when the captures are not accepted', async () => {
     const dir = captures({ welcome: { 'settled.png': png() } })
     const fetchImpl = (async () => new Response(JSON.stringify({ ok: false, error: { code: 'RUN_BUDGET_RESERVED', message: 'This run needs up to $0.13 of AI budget' } }), { status: 402 })) as unknown as typeof fetch

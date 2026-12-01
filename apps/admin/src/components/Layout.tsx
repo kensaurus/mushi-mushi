@@ -1017,7 +1017,8 @@ export function Layout({ children }: { children: ReactNode }) {
             menu drawer. The switchers truncate instead of overflowing.
             This header paints over the drawer's brand row, so the mark
             (the home link) sits here, beside the menu button: a 24 px mark in a
-            32 px hit area like its neighbours, no wordmark (2026-11-14). */}
+            32 px hit area like its neighbours, no wordmark (2026-11-14).
+            Below sm every control here is at least 40 px (live walk 2026-12-01). */}
         <header className={`md:hidden flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
           <Btn
             type="button"
@@ -1033,7 +1034,7 @@ export function Layout({ children }: { children: ReactNode }) {
             href={MUSHI_CANONICAL_URLS.home}
             aria-label="Mushi Mushi home"
             data-testid="brand-home-link-mobile"
-            className="flex size-8 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="flex size-8 max-sm:size-10 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <img src={brandMark} alt="" aria-hidden="true" width={24} height={24} className="size-6" draggable={false} />
           </a>
