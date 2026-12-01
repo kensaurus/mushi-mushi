@@ -58,7 +58,7 @@ export const BADGE_TAG =
 
 /** Dot + word: no box, no fill. The dot carries the hue, the word the meaning. */
 export const BADGE_DOT_LABEL =
-  'inline-flex max-w-full items-center gap-1.5 text-2xs leading-tight font-medium text-fg-secondary'
+  'inline-flex max-w-full items-center gap-1.5 text-xs leading-tight font-medium text-fg-secondary'
 
 /** Numeric pill (scores): an opaque panel fill, so it reads over a thumbnail. */
 export const BADGE_SCORE =

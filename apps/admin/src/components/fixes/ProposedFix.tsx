@@ -28,7 +28,7 @@ export function ProposedFix({ attempt, className = '' }: Props) {
     <ContainedBlock label="Proposed fix" tone="neutral" className={className}>
       <div data-testid="proposed-fix">
         {sentences.length > 0 ? (
-          <p className="text-xs leading-relaxed text-fg-secondary text-pretty" data-testid="proposed-fix-sentences">
+          <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty" data-testid="proposed-fix-sentences">
             {sentences.join(' ')}
             {more ? (
               <>
@@ -36,7 +36,8 @@ export function ProposedFix({ attempt, className = '' }: Props) {
                 <button
                   type="button"
                   // At least 40 px tall: a phone tap target (live walk 2026-12-01, N4).
-                  className="inline-flex min-h-10 items-center whitespace-nowrap align-middle font-medium text-link hover:underline"
+                  // The padding gives a 40 px target without growing the line it sits on.
+                  className="-my-2.5 inline-block whitespace-nowrap py-2.5 font-medium text-link hover:underline"
                   aria-expanded={open}
                   onClick={() => setOpen((v) => !v)}
                   data-testid="proposed-fix-more"
@@ -49,7 +50,7 @@ export function ProposedFix({ attempt, className = '' }: Props) {
         ) : null}
         {log.length > 0 ? (
           <details className="group/log mt-1.5" data-testid="proposed-fix-log">
-            <summary className="cursor-pointer list-none text-2xs font-medium text-fg-secondary hover:text-fg">
+            <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg max-sm:min-h-10">
               <span className="inline-block transition-transform group-open/log:rotate-90" aria-hidden="true">▸</span> Show agent log
             </summary>
             {log.map((text, i) => (

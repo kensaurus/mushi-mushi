@@ -25,8 +25,9 @@ import { BADGE_DOT, BADGE_DOT_LABEL, BADGE_TAG, CHIP_TONE, DOT_TONE, isDotTone }
 type BlockTone = 'muted' | 'ok' | 'warn' | 'danger' | 'info' | 'brand' | 'neutral'
 
 const BLOCK_TONE: Record<BlockTone, string> = {
-  muted:   'bg-surface-overlay border-edge',
-  neutral: 'bg-surface-overlay border-edge',
+  // ADR 0078: a quiet well on the page colour with a hairline, not a dark grey box with a heavy edge.
+  muted:   'bg-surface border-edge-subtle',
+  neutral: 'bg-surface border-edge-subtle',
   ok:      'bg-ok-muted border-ok/25',
   warn:    'bg-warn-muted border-warn/25',
   danger:  'bg-danger-muted border-danger/25',
@@ -44,9 +45,9 @@ export interface ContainedBlockProps {
 
 export function ContainedBlock({ children, tone = 'muted', label, icon, className = '' }: ContainedBlockProps) {
   return (
-    <div className={`rounded-md border px-3 py-2.5 text-xs ${BLOCK_TONE[tone]} ${className}`}>
+    <div className={`rounded-lg border px-4 py-3 text-sm ${BLOCK_TONE[tone]} ${className}`}>
       {label && (
-        <p className="mb-1.5 text-2xs font-semibold text-fg-secondary opacity-70">
+        <p className="mb-1 text-xs font-semibold text-fg-secondary">
           {label}
         </p>
       )}

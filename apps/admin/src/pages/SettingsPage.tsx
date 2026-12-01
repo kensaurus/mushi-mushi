@@ -301,7 +301,7 @@ function SettingsPageBody({
   }
 
   return (
-    <div className="space-y-4" data-testid="mushi-page-settings">
+    <div className="space-y-6" data-testid="mushi-page-settings">
       <PageHeaderBar
         title={copy?.title ?? 'Settings'}
         icon={<IconSettings />}

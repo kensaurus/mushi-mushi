@@ -601,6 +601,8 @@ interface StatCardProps {
   to?: string
   /** Override hover CTA copy (defaults to "Go to {destination}"). */
   linkLabel?: string
+  /** The whole link phrase, when "Go to …" / "Show …" does not fit ("Show the serious problems"). */
+  linkText?: string
 }
 
 function StatCardSwapLine({
@@ -621,7 +623,8 @@ function StatCardSwapLine({
   return (
     <span className={`${lineClass} ${primaryClassName}`}>
       <span className="stat-card-swap-primary truncate">{primary}</span>
-      <span className={`stat-card-swap-secondary truncate ${secondaryClassName}`}>{secondary}</span>
+      {/* Shown only on hover: decoration, so screen readers hear the link's own name once. */}
+      <span className={`stat-card-swap-secondary truncate ${secondaryClassName}`} aria-hidden="true">{secondary}</span>
     </span>
   )
 }
@@ -651,8 +654,8 @@ function StatCardHelp({ tooltip, hint }: { tooltip?: string | MetricTooltipData;
 export function StatCard(props: StatCardProps) {
   if (props.to) return <LinkedStatCard {...props} to={props.to} />
   return (
-    <Card elevated className="px-3 py-2.5">
-      <StatCardBody {...props} linkText={null} />
+    <Card elevated className="px-4 py-4">
+      <StatCardBody {...props} linkTo={null} />
     </Card>
   )
 }
@@ -661,27 +664,33 @@ export function StatCard(props: StatCardProps) {
  *  the same page, "Go to Bugs" elsewhere (lib/statCardLinks.statLinkLabel). */
 function LinkedStatCard(props: StatCardProps & { to: string }) {
   const { pathname, search } = useLocation()
-  const linkText = props.linkLabel ? `Go to ${props.linkLabel}` : statLinkLabel(props.to, `${pathname}${search}`)
+  const linkText = props.linkText ?? (props.linkLabel ? `Go to ${props.linkLabel}` : statLinkLabel(props.to, `${pathname}${search}`))
+  // The link's name is the tile itself and where it goes ("Serious problems: 34. Show the
+  // serious problems"). The hover swap text is decoration, hidden from assistive tech.
+  const spoken = typeof props.value === 'number' || (typeof props.value === 'string' && props.value.trim())
+    ? `${props.label}: ${props.value}. ${linkText}`
+    : `${props.label}. ${linkText}`
   return (
     // The link fills the card: the card used to carry the padding and a
     // pointer cursor, so a click on its edge looked live and did nothing.
     <Card elevated className="stat-card-link">
       <Link
         to={props.to}
-        aria-label={`${props.label} — ${linkText}`}
-        className="group/stat relative z-1 block rounded-[inherit] px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60"
+        aria-label={spoken}
+        className="group/stat relative z-1 block rounded-[inherit] px-4 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60"
       >
-        <StatCardBody {...props} linkText={linkText} />
+        <StatCardBody {...props} linkTo={linkText} />
       </Link>
     </Card>
   )
 }
 
-function StatCardBody({ label, value, accent, delta, trend, detail, hint, tooltip, to, linkText }: StatCardProps & { linkText: string | null }) {
+function StatCardBody({ label, value, accent, delta, trend, detail, hint, tooltip, to, linkTo: linkText }: StatCardProps & { linkTo: string | null }) {
   const help = tooltip ?? hint
   return (
     <>
-      <div className="text-2xs text-fg-muted mb-1 flex items-center gap-1 min-w-0">
+      {/* ADR 0078: the caption reads at 14 px in secondary ink, the number at display size. */}
+      <div className="text-sm font-medium text-fg-secondary mb-1.5 flex items-center gap-1 min-w-0">
         {to && linkText ? (
           <span className="flex-1 min-w-0 font-medium">
             <StatCardSwapLine
@@ -702,7 +711,7 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
       </div>
       <div className="flex items-baseline gap-2">
         <div
-          className={`text-xl font-semibold stat-value stat-card-value ${accent ?? 'text-fg'} ${
+          className={`text-3xl font-semibold leading-none stat-value stat-card-value ${accent ?? 'text-fg'} ${
             // Sans + plain tabular figures for numbers too: a monospace or
             // slashed-zero 0 reads as "∅ / null" at display size.
             typeof value === 'string' && /^[\d.,]+/.test(value.trim())
@@ -725,21 +734,21 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
       </div>
       {detail ? (
         to ? (
-          <div className="mt-1 text-3xs leading-snug">
+          <div className="mt-2 text-xs leading-snug">
             <StatCardSwapLine
               variant="detail"
               primary={detail}
               secondary="Open →"
-              primaryClassName="text-fg-faint"
-              secondaryClassName="text-brand/80 font-medium"
+              primaryClassName="text-fg-muted"
+              secondaryClassName="text-brand font-medium"
             />
           </div>
         ) : (
-          <p className="mt-1 text-3xs text-fg-faint leading-snug">{detail}</p>
+          <p className="mt-2 text-xs text-fg-muted leading-snug">{detail}</p>
         )
       ) : to ? (
-        <p className="stat-card-cta-hint mt-1 text-3xs leading-snug">
-          <span className="text-brand/70 font-medium">Open →</span>
+        <p className="stat-card-cta-hint mt-2 text-xs leading-snug" aria-hidden="true">
+          <span className="text-brand font-medium">Open →</span>
         </p>
       ) : null}
     </>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appIdChoices, automationLine, livePr, screensCard } from './ScreensAutoCapture'
+import { appIdChoices, automationLine, livePr, loadState, screensCard } from './ScreensAutoCapture'
 
 const base = { repo: 'acme/shop', connected: true, workflowPath: '.github/workflows/mushi-screens.yml', actionsUrl: null }
 const pr = (state: 'open' | 'merged' | 'closed' | null) => ({ url: 'https://github.com/acme/shop/pull/483', number: 483, state, appId: 'com.example.shop' })
@@ -65,5 +65,28 @@ describe('Automatic captures', () => {
     expect(c.android.map((f) => f.id)).toEqual(['com.example.shop.debug', 'com.example.shop'])
     expect(c.ios.map((f) => f.id)).toEqual(['com.example.ios', 'com.example.shop'])
     expect(appIdChoices(null)).toEqual({ android: [], ios: [] })
+  })
+
+  // Live walk 2026-12-01: "Checking your repo…" never ended, and a failed read left the card blank.
+  it('its own read always ends: checking, then slow, then the answer or an error to retry', () => {
+    expect(loadState({ loading: true, error: null, hasData: false }, false)).toBe('checking')
+    expect(loadState({ loading: true, error: null, hasData: false }, true)).toBe('slow')
+    expect(loadState({ loading: false, error: 'The server took too long to answer.', hasData: false }, false)).toBe('failed')
+    expect(loadState({ loading: false, error: null, hasData: false }, false)).toBe('failed')
+    // A later reload that fails keeps the answer it had.
+    expect(loadState({ loading: false, error: 'x', hasData: true }, false)).toBe('ready')
+  })
+
+  // Owner case 2026-12-01 (the-wanting-mind): three Capture now runs failed on GitHub, and the card said "Ready. No capture yet."
+  it('a capture run that failed after the last capture is the problem, with its GitHub page', () => {
+    const failed = { status: 'failed' as const, url: 'https://github.com/acme/shop/actions/runs/9', startedAt: '2026-12-01T09:00:00Z' }
+    const v = screensCard({ ...base, installed: true, pr: null, keyState: 'set', variableState: 'set', lastRun: failed })
+    expect(v.state).toBe('problem')
+    expect(v.line).toMatch(/^The last capture run failed on GitHub/)
+    expect(v.failedRun).toEqual({ url: failed.url, startedAt: failed.startedAt })
+    expect(v.primary).toEqual({ action: 'capture', label: 'Capture again' })
+    // A failure older than the last capture that landed is history: still Working.
+    const older = screensCard({ ...base, installed: true, pr: null, keyState: 'set', variableState: 'set', lastRun: failed, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'done' } })
+    expect(older.state).toBe('working')
   })
 })

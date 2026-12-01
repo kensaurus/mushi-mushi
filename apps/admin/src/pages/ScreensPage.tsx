@@ -20,10 +20,10 @@
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatCard, ScoreBadge } from '../components/ui'
+import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatCard, ScoreBadge } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
@@ -125,14 +125,18 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const projects = usePageData<ProjectsList>('/v1/admin/projects')
   const appName = projectName(projects.data, projectId) ?? 'this app'
 
-  const header = (
+  // One header (ADR 0078): what the page is for in one line, and the view's one main action.
+  const header = (actions?: ReactNode) => (
     <PageHeaderBar
       title="Screens"
+      purpose="Every screen of your app with Claude's review: what is wrong, and what to fix first."
       helpTitle="What is this page?"
       helpWhatIsIt="Every screen of your app in one place, laid out like a site map, each with Claude's review beside it: what is confusing, broken or inconsistent, and how to fix it. Each check is kept, so you can see whether a release made things better."
       helpHowToUse="Add screens: drop a folder of screenshots (from a phone, an emulator or a capture script). Claude reviews each one. Click a screen to read its review. Download them all as a zip. After a fix, add the new screens again and compare."
       helpFlowPath="/screens"
-    />
+    >
+      {actions}
+    </PageHeaderBar>
   )
   const tabs = (
     <SegmentedControl<View>
@@ -174,23 +178,25 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     />
   )
 
-  if (q.loading && !data) return <div className={PAGE_CONTENT_STACK}>{header}<Loading text="Loading screens…" /></div>
-  if (q.error && !data) return <div className={PAGE_CONTENT_STACK}>{header}<PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /></div>
+  if (q.loading && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<Loading text="Loading screens…" /></div>
+  if (q.error && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /></div>
 
   // First visit (or only checks that saved nothing): the only thing on the page is how to add screens.
   if (!run || view === 'add' || (run.saved === 0 && !runId)) {
     return (
       <div className={PAGE_CONTENT_STACK}>
-        {header}
+        {header()}
         {run ? tabs : null}
         {failedLine}
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-4" aria-label="Add screens">
           {!run || run.saved === 0 ? (
             <div>
-              <h2 className="text-base font-semibold text-fg">See every screen of your app, and what to fix</h2>
-              <p className="text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
+              <h2 className="text-lg font-semibold text-fg">See every screen of your app, and what to fix</h2>
+              <p className="mt-1 max-w-reading text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
             </div>
-          ) : null}
+          ) : (
+            <p className="max-w-reading text-sm text-fg-secondary">Three ways to add screens. Pick the one that fits your app.</p>
+          )}
           <ScreensSiteCheck
             projectId={projectId}
             primary={!failedLine && !filesReady}
@@ -199,9 +205,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onFailed={() => { setSiteRetry(null); q.reload() }}
           />
           <ScreensAutoCapture projectId={projectId} />
-          <h3 className="text-sm font-semibold text-fg">Or add your own screenshots</h3>
-          {add}
-          <CaptureHelp />
+          <Card className="flex flex-col gap-4 p-4 sm:p-5">
+            <div>
+              <h3 className="text-base font-semibold text-fg">Add your own screenshots</h3>
+              <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Drop a folder of pictures from a phone, an emulator or a capture script.</p>
+            </div>
+            {add}
+            <CaptureHelp />
+          </Card>
         </section>
       </div>
     )
@@ -250,7 +261,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
 
   return (
     <div className={PAGE_CONTENT_STACK}>
-      {header}
+      {header(
+        <>
+          <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
+            {zipping ? `Zipping ${zipping}` : shotsWithUrl.length ? `Download all ${shotsWithUrl.length}` : 'Download all'}
+          </Btn>
+          <Btn size="sm" variant={failedLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
+        </>,
+      )}
       {tabs}
       {failedLine}
       {runningLine}
@@ -258,20 +276,12 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => set({ run: id, view: null })} />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-fg-muted" data-testid="screens-check-line">
-              Check from {screensDate(run.started_at, { time: true })} · {runProvenance(run, appName)}
-              {pagesLine ? ` · ${pagesLine}` : ''}
-              {run.status !== 'done' ? ` · ${run.status}` : ''}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
-                {zipping ? `Zipping ${zipping}` : shotsWithUrl.length ? `Download all ${shotsWithUrl.length} (.zip)` : 'Download all (.zip)'}
-              </Btn>
-              <Btn size="sm" variant={failedLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="screens-summary">
+          <p className="text-sm text-fg-secondary" data-testid="screens-check-line">
+            <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span> · {runProvenance(run, appName)}
+            {pagesLine ? ` · ${pagesLine}` : ''}
+            {run.status !== 'done' ? ` · ${run.status}` : ''}
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="screens-summary">
             <StatCard label="Screens" value={summary.screens} detail={summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates'} />
             <StatCard
               label="Typical score"
@@ -279,21 +289,22 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               detail={`${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`}
             />
             {/* Problems to fix, counted once each (not once per screen): the list below, filtered. */}
-            <StatCard label="Serious problems" value={seriousCauses.length} detail="High impact, seen on the screen" to={filterLink('serious')} />
+            <StatCard label="Serious problems" value={seriousCauses.length} detail="High impact, seen on the screen" to={filterLink('serious')} linkText="Show the serious problems" />
             <StatCard
               label="On many screens"
               value={manyCauses.length}
               detail={summary.contradictions ? `${summary.contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
               to={filterLink('many')}
+              linkText="Show the problems on many screens"
             />
           </div>
           {compare && compared && compare.compared > 0 ? (
-            <p className="text-xs text-fg-secondary" data-testid="screens-compare">
+            <p className="text-sm text-fg-secondary" data-testid="screens-compare">
               {/* The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's. */}
               Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
             </p>
           ) : null}
-          {data!.oldRule ? <p className="text-2xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
+          {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
           <ScreensCauses
             key={causeFilter}
             causes={listedCauses}
@@ -302,7 +313,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onFilter={(f) => set({ causes: f === 'all' ? null : f })}
             onOpenScreen={setFocus}
           />
-          <ScreensMap screens={screens} focusKey={focus} onFocus={setFocus} />
+          <ScreensMap screens={screens} focusKey={focus} onFocus={setFocus} shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'} />
         </>
       )}
     </div>
@@ -331,7 +342,7 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
         <Btn size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
           Compare
         </Btn>
-        <span className="text-2xs text-fg-muted">{pair.length === 2 ? 'Compare the two ticked checks, screen by screen.' : `Tick two checks to compare (${pair.length} of 2 ticked).`}</span>
+        <span className="text-sm text-fg-secondary">{pair.length === 2 ? 'Compare the two ticked checks, screen by screen.' : `Tick two checks to compare (${pair.length} of 2 ticked).`}</span>
       </div>
       {comparing ? <ScreensCompareChecks key={comparing.map((r) => r.local_run_id).join('|')} projectId={projectId} runs={comparing} onClose={() => setComparing(null)} /> : null}
       <ol className="flex flex-col gap-1.5" data-testid="screens-checks">
@@ -341,7 +352,7 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
           const canTick = comparable(r)
           const screensSaved = r.saved ?? r.counts?.pages ?? 0
           return (
-            <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 ${shown ? 'border-brand' : 'border-edge-subtle'} bg-surface`}>
+            <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 rounded-card border px-4 py-3 shadow-card ${shown ? 'border-brand' : 'border-edge-subtle'} bg-surface-raised`}>
               <input
                 type="checkbox"
                 checked={ticked.includes(r.local_run_id)}
@@ -355,13 +366,13 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
                   {screensDate(r.started_at, { time: true })}
                   {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
                 </span>
-                <span className="block truncate text-2xs text-fg-muted">
+                <span className="block truncate text-xs text-fg-muted">
                   {runProvenance(r, appName)}
                   {pagesKnownLine(r) ? ` · ${pagesKnownLine(r)}` : ''}
                 </span>
               </span>
               {/* What was saved, not what was sent: a refused upload of 24 saved 0. */}
-              <span className="text-xs text-fg-secondary">
+              <span className="text-sm text-fg-secondary">
                 {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
               </span>
               {typical != null ? <ScoreBadge score={typical} /> : r.status !== 'done' ? <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge> : null}
@@ -383,9 +394,9 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
 /** By hand, folded away: the buttons above do this for you. */
 function CaptureHelp() {
   return (
-    <details className="rounded-md border border-edge-subtle bg-surface p-3 text-xs text-fg-secondary">
-      <summary className="cursor-pointer text-sm font-semibold text-fg">Do it by hand</summary>
-      <ol className="mt-2 flex list-decimal flex-col gap-2 pl-4">
+    <details className="rounded-lg border border-edge-subtle bg-surface px-4 py-3 text-sm text-fg-secondary">
+      <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-semibold text-fg max-sm:min-h-10">Do it by hand</summary>
+      <ol className="mt-2 flex max-w-reading list-decimal flex-col gap-2 pl-5">
         <li>
           <span className="font-medium text-fg">Android phone or emulator:</span> open each screen and run{' '}
           <code className="rounded-xs bg-surface-overlay px-1 font-mono">adb exec-out screencap -p &gt; home.png</code> in Git Bash. Name each file after the screen, then drop the folder above.

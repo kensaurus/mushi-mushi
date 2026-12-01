@@ -87,8 +87,12 @@ export interface PageHeaderBarProps {
   contextChip?: ReactNode | null
   /** Force-hide PDCA chip even on mobile (e.g. detail pages). */
   suppressContextChip?: boolean
-  /** Short subtitle line below the title row. Keep under 120 chars. */
+  /** Short subtitle line below the title row. Keep under 120 chars. Hidden when the page has
+   *  help (the help says it); use `purpose` for the line every visitor should read. */
   description?: string
+  /** The page's one-line purpose (ADR 0078): always shown under the title, in plain words,
+   *  under 100 characters ("Every screen of your app with Claude's review"). Wins over `description`. */
+  purpose?: string
   /** Whether to show the copy-current-URL button. Default true. */
   showCopyLink?: boolean
   /** Right-side slot: freshness pills, count chips, toggle buttons. */
@@ -125,6 +129,7 @@ export function PageHeaderBar({
   contextChip,
   suppressContextChip: suppressContextChipProp,
   description,
+  purpose,
   showCopyLink = true,
   children,
   helpTitle,
@@ -176,54 +181,66 @@ export function PageHeaderBar({
     registerPageHelp,
   ])
 
+  // One clear header (ADR 0078): the page title at display size, its one-line
+  // purpose under it in readable ink, the page's actions at the right. The old
+  // 14 px title was the same size and weight as the rows under it, so nothing
+  // told the eye where the page began.
+  const subtitle = purpose?.trim()
+    ? purpose
+    : description && !withPageHero && !hasHelp && !isDevFacingHint(description)
+      ? description
+      : null
   return (
-    <div className="mb-4 w-full min-w-0" data-page-header="">
-      {/* ── Primary row ──────────────────────────────────────────────── */}
+    <div className="mb-6 w-full min-w-0" data-page-header="">
       {/* flex-wrap: on a phone the actions drop under the title instead of
           pushing past the column edge (they used to scroll <main> sideways
           on /explore and /mcp at 390px and squeeze the title to one word
           per line). */}
-      <div className="flex min-w-0 flex-wrap items-start gap-2">
-        <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-x-2 gap-y-1">
-          {/* PDCA chip */}
+      <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1.5">
           {contextChip === undefined && chipKey ? (
-            <HeaderPdcaChip chip={chipKey} title={title} />
+            <span className="flex min-w-0"><HeaderPdcaChip chip={chipKey} title={title} /></span>
           ) : contextChip ? (
             <span className="shrink-0">{contextChip}</span>
           ) : null}
-
-          {icon && (
-            <span
-              className="shrink-0 text-fg-muted [&>svg]:h-4 [&>svg]:w-4"
-              aria-hidden="true"
-            >
-              {icon}
-            </span>
-          )}
-
-          {/* Title — aria-label includes the middot scope when present (dot is aria-hidden visually). */}
-          <h2
-            className="min-w-0 text-sm font-semibold leading-snug text-fg text-balance"
-            {...(showProjectScope ? { 'aria-label': `${title} · ${projectScope}` } : {})}
-          >
-            {title}
-            {showProjectScope && (
-              <>
-                <span className="mx-1.5 text-fg-faint" aria-hidden="true">·</span>
-                <span className="text-xs text-fg-secondary">{projectScope}</span>
-              </>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {icon && (
+              <span
+                className="shrink-0 text-fg-muted [&>svg]:h-5 [&>svg]:w-5"
+                aria-hidden="true"
+              >
+                {icon}
+              </span>
             )}
-          </h2>
+
+            {/* Title — aria-label includes the middot scope when present (dot is aria-hidden visually). */}
+            <h2
+              className="min-w-0 text-xl font-semibold leading-tight tracking-tight text-fg text-balance sm:text-2xl"
+              {...(showProjectScope ? { 'aria-label': `${title} · ${projectScope}` } : {})}
+            >
+              {title}
+              {showProjectScope && (
+                <>
+                  <span className="mx-2 text-fg-faint" aria-hidden="true">·</span>
+                  <span className="text-base font-medium text-fg-secondary">{projectScope}</span>
+                </>
+              )}
+            </h2>
+          </div>
+          {subtitle && (
+            <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty" data-testid="page-header-description">
+              {subtitle}
+            </p>
+          )}
         </div>
 
-        {/* Right-side slot. "How this page works" sits at the edge (P2,
-            console journeys 2026-10-27): the explainer no longer takes a row
-            of the page. */}
+        {/* Right-side slot: the page's actions. "How this page works" sits at the edge (P2,
+            console journeys 2026-10-27): the explainer no longer takes a row of the page. */}
         {(children || showCopyLink || hasHelp) && (
           // Phone (2026-11-18 fresh-eyes): the actions take the full row, left to right, with
           // help and the link pinned to its end, instead of a right-aligned stack that wrapped
           // into ragged rows ("now" alone, then ?/link on a third line).
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0 sm:justify-end">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0 sm:justify-end">
             {children}
             <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 sm:ml-0">
               {hasHelp && helpTitle && helpWhatIsIt ? (
@@ -241,14 +258,8 @@ export function PageHeaderBar({
         )}
       </div>
 
-      {description && !withPageHero && !hasHelp && !isDevFacingHint(description) && (
-        <p className="mt-0.5 max-w-none text-xs leading-relaxed text-fg-muted text-pretty">
-          {description}
-        </p>
-      )}
-
       {hubTabs ? (
-        <div className="mt-3 min-w-0" data-testid="page-header-hub-tabs">
+        <div className="mt-4 min-w-0" data-testid="page-header-hub-tabs">
           {hubTabs}
         </div>
       ) : null}

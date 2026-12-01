@@ -165,7 +165,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
           ) : null}
           <span
             title="Each automatic fix goes through four steps: plan it, write it, check it, ship it."
-            className="text-2xs text-fg-secondary font-semibold"
+            className="text-sm font-semibold text-fg"
           >
             Fix progress
           </span>

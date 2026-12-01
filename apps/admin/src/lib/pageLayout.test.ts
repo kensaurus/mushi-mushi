@@ -20,7 +20,7 @@ describe('pageLayoutWidthForPath', () => {
   })
 
   it('has a shell class for every width', () => {
-    expect(PAGE_SHELL_CLASS.standard).toContain('92rem')
+    expect(PAGE_SHELL_CLASS.standard).toContain('80rem')
     expect(PAGE_SHELL_CLASS.wide).toContain('160rem')
     expect(PAGE_SHELL_CLASS.fluid).toContain('max-w-none')
   })
