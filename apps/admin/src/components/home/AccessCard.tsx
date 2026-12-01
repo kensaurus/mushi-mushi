@@ -136,7 +136,7 @@ function KeyList({ keys, keysTotal }: { keys: HomeAccess['keys']; keysTotal: num
       )}
       {keysTotal > keys.length && (
         <li>
-          <Link to="/projects" className="text-xs text-link hover:underline">
+          <Link to="/projects" className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
             All {keysTotal} keys →
           </Link>
         </li>
