@@ -285,6 +285,16 @@ export interface ActiveSiteCheck {
   progress?: { captured?: number | null; total?: number | null } | null
 }
 
+/** The server reports the running check's progress itself (batch 4); without it the console steps the check. */
+export function hasServerProgress(active: Pick<ActiveSiteCheck, 'progress'> | null | undefined): boolean {
+  return active?.progress != null
+}
+
+/** Stop a running website check (batch 4 server; the path is assumed until the server lane lands). */
+export function cancelSiteCheckPath(projectId: string, runId: string): string {
+  return `/v1/admin/projects/${projectId}/ux-site-check/${encodeURIComponent(runId)}/cancel`
+}
+
 /**
  * The check running now and how far it got: the server's progress, else
  * what the run saved so far of the pages it was sent. Null when none runs.
@@ -368,15 +378,17 @@ export function isNotReady(row: Pick<UxScorecardRow, 'not_ready'> | null | undef
   return row?.not_ready === true
 }
 
+type ScreenDimension = { dimension: UxDimension; label: string; score: number | null }
+
 /**
  * A screen's score per part of the rubric, in rubric order: the server's
  * dimensions, else its scores. A part not measured on the screen says so
  * (score null) instead of showing a number.
  */
-export function screenDimensions(row: Pick<UxScorecardRow, 'scores' | 'dimensions' | 'notCounted'>): Array<{ dimension: UxDimension; label: string; score: number | null }> {
+export function screenDimensions(row: Pick<UxScorecardRow, 'scores' | 'dimensions' | 'notCounted'>): ScreenDimension[] {
   const source = (row.dimensions ?? row.scores ?? {}) as Partial<Record<string, number>>
   const skipped = new Set<string>(row.notCounted ?? [])
-  return UX_DIMENSIONS.flatMap((d) => {
+  return UX_DIMENSIONS.flatMap((d): ScreenDimension[] => {
     if (skipped.has(d)) return [{ dimension: d, label: UX_DIMENSION_LABEL[d], score: null }]
     const v = source[d]
     return typeof v === 'number' && Number.isFinite(v) ? [{ dimension: d, label: UX_DIMENSION_LABEL[d], score: v }] : []

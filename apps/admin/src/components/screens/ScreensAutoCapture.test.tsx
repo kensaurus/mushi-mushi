@@ -15,7 +15,7 @@ describe('Set up automatic captures', () => {
   it('shows three steps, each ticked only when GitHub says it is done', () => {
     expect(setupSteps({ installed: false, pr: pr('open'), keyPresent: true, variablePresent: null }).map((s) => [s.label, s.done])).toEqual([
       ['Add the key', false],
-      ['Merge pull request #1042', false],
+      ['Merge pull request #1042 for com.example.shop', false],
       ['Capture now', false],
     ])
     expect(setupSteps({ installed: false, pr: pr('merged'), keyPresent: true, variablePresent: true }).map((s) => s.done)).toEqual([true, true, false])
@@ -24,24 +24,26 @@ describe('Set up automatic captures', () => {
 
   it('never offers a second pull request while one is open, and always says why the button is off', () => {
     expect(prBlockedReason({ installed: false, pr: pr('open') }, 'com.example.shop')).toBe('Pull request #1042 is open: merge it first.')
-    expect(prBlockedReason({ installed: false, pr: pr(null) }, 'com.example.shop')).toMatch(/#1042 is open/)
+    // GitHub did not answer: never claim it is open, never a dead end (the server refuses only a known open one).
+    expect(prBlockedReason({ installed: false, pr: pr(null) }, 'com.example.shop')).toBeNull()
+    expect(livePr({ installed: false, pr: pr(null) })).toBeNull()
     expect(prBlockedReason({ installed: false, pr: null }, '')).toBe("Enter your app's id.")
     expect(prBlockedReason({ installed: false, pr: null }, 'not an id')).toMatch(/com\.example\.app/)
     expect(prBlockedReason({ installed: false, pr: pr('closed') }, 'com.example.shop')).toBeNull()
     expect(livePr({ installed: false, pr: pr('closed') })).toBeNull()
   })
 
-  it('offers the ids the repo names: app-wide ones for both phones', () => {
+  it('offers the ids the repo names in the server order (build files first), app-wide ones for both phones', () => {
     const c = appIdChoices({
       appIds: [
-        { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
-        { id: 'com.example.shop', platform: 'android', from: 'android/app/build.gradle' },
         { id: 'com.example.shop.debug', platform: 'android', from: 'android/app/build.gradle' },
         { id: 'com.example.ios', platform: 'ios', from: 'ios/App/App.xcodeproj/project.pbxproj' },
+        { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
       ],
     })
-    expect(c.android.map((f) => f.id)).toEqual(['com.example.shop', 'com.example.shop.debug'])
-    expect(c.ios.map((f) => f.id)).toEqual(['com.example.shop', 'com.example.ios'])
+    // The first is prefilled: the debug build's package, not the app-wide id without its suffix.
+    expect(c.android.map((f) => f.id)).toEqual(['com.example.shop.debug', 'com.example.shop'])
+    expect(c.ios.map((f) => f.id)).toEqual(['com.example.ios', 'com.example.shop'])
     expect(appIdChoices(null)).toEqual({ android: [], ios: [] })
   })
 })

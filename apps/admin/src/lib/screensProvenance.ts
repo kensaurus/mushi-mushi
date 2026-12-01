@@ -15,7 +15,7 @@ type ProvenanceRun = Pick<
 > &
   Partial<Pick<UxScorecardRun, 'address' | 'start_url' | 'app_version_source'>>
 
-/** "1.117.0 (build 1117, OTA 429)", or null when the run did not say. @internal Exported for tests. */
+/** "1.117.0 (build 1117, OTA 429)", or null when the run did not say. Also names the checks in Past checks' comparison. */
 export function runBuildLabel(run: ProvenanceRun): string | null {
   const extra = [
     run.build_number ? `build ${run.build_number}` : null,

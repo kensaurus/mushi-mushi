@@ -56,15 +56,17 @@ export function automationLine(a: Pick<Automation, 'repo' | 'connected' | 'insta
 /** Pure: the setup pull request still matters (open, merged, or GitHub did not say). @internal Exported for tests. */
 export function livePr(a: Pick<Automation, 'pr' | 'installed'> | null): Automation['pr'] | null {
   const pr = a?.pr ?? null
-  return pr && pr.state !== 'closed' ? pr : null
+  // Only what GitHub confirmed: an unknown state never blocks a new pull request (the server refuses only a known open one).
+  return pr && (pr.state === 'open' || pr.state === 'merged') ? pr : null
 }
 
 /** Pure: the three steps and which are done, as far as GitHub can tell. @internal Exported for tests. */
 export function setupSteps(a: Pick<Automation, 'installed' | 'pr' | 'keyPresent' | 'variablePresent'>): Array<{ id: 'key' | 'merge' | 'capture'; label: string; done: boolean }> {
-  const pr = a.pr && a.pr.state !== 'closed' ? a.pr : null
+  const pr = livePr(a)
+  const forId = pr?.appId ? ` for ${pr.appId}` : ''
   return [
     { id: 'key', label: 'Add the key', done: a.keyPresent === true && a.variablePresent === true },
-    { id: 'merge', label: pr ? `Merge pull request #${pr.number}` : 'Merge the pull request', done: a.installed === true || pr?.state === 'merged' },
+    { id: 'merge', label: pr ? `Merge pull request #${pr.number}${forId}` : 'Merge the pull request', done: a.installed === true || pr?.state === 'merged' },
     { id: 'capture', label: 'Capture now', done: false },
   ]
 }
@@ -79,7 +81,7 @@ export function appIdChoices(a: Pick<Automation, 'appIds'> | null): { android: F
 /** Pure: why "Open the pull request" cannot be pressed, or null when it can. @internal Exported for tests. */
 export function prBlockedReason(a: Pick<Automation, 'pr' | 'installed'> | null, appId: string): string | null {
   const pr = livePr(a)
-  if (pr?.state === 'open' || (pr && pr.state == null)) return `Pull request #${pr.number} is open: merge it first.`
+  if (pr?.state === 'open') return `Pull request #${pr.number} is open: merge it first.`
   if (!appId.trim()) return "Enter your app's id."
   if (!APP_ID_RE.test(appId.trim())) return 'An app id looks like com.example.app.'
   return null
@@ -164,6 +166,8 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
   const steps = a ? setupSteps(a) : []
   const merged = steps[1]?.done === true
   const closedPr = a?.pr && a.pr.state === 'closed' ? a.pr : null
+  // GitHub did not answer about the last pull request: say so, and leave the way forward open.
+  const unknownPr = a?.pr && a.pr.state == null ? a.pr : null
   const blocked = prBlockedReason(a, appId)
 
   // Its buttons are quiet: Add screens has one dark button, the site check's (live walk 2026-12-01: four).
@@ -222,6 +226,15 @@ export function ScreensAutoCapture({ projectId }: { projectId: string }) {
       ) : a?.connected ? (
         <div className="flex flex-col gap-2">
           {closedPr ? <p className="text-xs text-fg-secondary">Pull request #{closedPr.number} was closed without merging. Open a new one below.</p> : null}
+          {unknownPr ? (
+            <p className="text-xs text-fg-secondary" data-testid="screens-auto-capture-unknown-pr">
+              GitHub did not say whether pull request #{unknownPr.number} is still open.{' '}
+              <a href={unknownPr.url} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
+                Check it on GitHub
+              </a>{' '}
+              before opening another.
+            </p>
+          ) : null}
           {choices.android.length > 1 ? (
             <fieldset className="flex flex-col gap-1 text-xs text-fg-secondary">
               <legend className="mb-1">Your app's id: your repo names {choices.android.length}. Pick the one your debug build installs.</legend>

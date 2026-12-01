@@ -318,17 +318,26 @@ export function appIdsFromFile(path: string, text: string): FoundAppId[] {
 }
 
 /**
- * Pure: every id found, each once per platform, in the order to offer them:
- * an app-wide id (Capacitor) first, then Android, then iOS.
+ * How sure an id is the one the capture installs: the build files first
+ * (Gradle with its debug suffix, Xcode), then Expo's config, then an
+ * app-wide Capacitor appId (it misses a debug suffix), the manifest last
+ * (newer Gradle builds ignore its package).
  */
+function idRank(f: FoundAppId): number {
+  if (/build\.gradle(\.kts)?$|project\.pbxproj$/.test(f.from)) return 0
+  if (f.platform === 'both') return 2
+  if (/AndroidManifest\.xml$/.test(f.from)) return 3
+  return 1
+}
+
+/** Pure: every id found, each once per platform, the surest first. */
 export function mergeAppIds(found: readonly FoundAppId[]): FoundAppId[] {
-  const rank = { both: 0, android: 1, ios: 2 } as const
   const seen = new Map<string, FoundAppId>()
   for (const f of found) {
     const k = `${f.platform}:${f.id}`
     if (!seen.has(k)) seen.set(k, f)
   }
-  return [...seen.values()].sort((a, b) => rank[a.platform] - rank[b.platform])
+  return [...seen.values()].sort((a, b) => idRank(a) - idRank(b))
 }
 
 /** Pure: the pull request number in a GitHub pull request address. */

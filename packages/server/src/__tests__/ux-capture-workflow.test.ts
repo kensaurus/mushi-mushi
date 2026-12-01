@@ -124,14 +124,15 @@ describe('the app id, read from the repo', () => {
     expect(appIdsFromFile('capacitor.config.ts', "appId: 'not an id'")).toEqual([])
   })
 
-  it('offers each id once, an app-wide one first', () => {
+  it('offers each id once, the build files first, so a debug suffix is not lost to an app-wide id', () => {
     const merged = mergeAppIds([
-      { id: 'com.example.i', platform: 'ios', from: 'a' },
-      { id: 'com.example.shop', platform: 'android', from: 'b' },
-      { id: 'com.example.shop', platform: 'android', from: 'c' },
-      { id: 'com.example.shop', platform: 'both', from: 'd' },
+      { id: 'com.example.old', platform: 'android', from: 'android/app/src/main/AndroidManifest.xml' },
+      { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
+      { id: 'com.example.shop.debug', platform: 'android', from: 'android/app/build.gradle' },
+      { id: 'com.example.shop.debug', platform: 'android', from: 'android/app/build.gradle.kts' },
+      { id: 'com.example.i', platform: 'ios', from: 'ios/App/App.xcodeproj/project.pbxproj' },
     ])
-    expect(merged.map((f) => `${f.platform}:${f.id}`)).toEqual(['both:com.example.shop', 'android:com.example.shop', 'ios:com.example.i'])
+    expect(merged.map((f) => `${f.platform}:${f.id}`)).toEqual(['android:com.example.shop.debug', 'ios:com.example.i', 'both:com.example.shop', 'android:com.example.old'])
     expect(prNumberFromUrl('https://github.com/acme/shop/pull/483')).toBe(483)
     expect(prNumberFromUrl(null)).toBeNull()
   })
@@ -284,8 +285,8 @@ describe('the automatic-capture routes', () => {
     }
     const data = (await setup()('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
     expect(data.appIds).toEqual([
-      { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
       { id: 'com.example.shop', platform: 'android', from: 'android/app/build.gradle' },
+      { id: 'com.example.shop', platform: 'both', from: 'capacitor.config.ts' },
     ])
   })
 })

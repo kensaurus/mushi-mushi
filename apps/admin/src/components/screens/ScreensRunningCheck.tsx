@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
-import { runningCheck, runningCheckLine, type ActiveSiteCheck, type UxScorecardRun } from '../../lib/uxScorecard'
+import { cancelSiteCheckPath, hasServerProgress, runningCheck, runningCheckLine, type ActiveSiteCheck, type UxScorecardRun } from '../../lib/uxScorecard'
 
 const POLL_MS = 8000
 
@@ -51,12 +51,13 @@ export function ScreensRunningCheck({ projectId, runs, onFinished }: { projectId
     }
   }, [active?.runId, info.data])
 
+  const serverProgress = hasServerProgress(active)
   useEffect(() => {
     if (!active) return
     let stop = false
     const tick = async () => {
       if (stop) return
-      if (active.progress == null) {
+      if (!serverProgress) {
         // An older server: take one step of the job, which also says how far it got.
         const r = await apiFetchMutate<AdvanceStep>(`/v1/admin/projects/${projectId}/ux-site-check/${encodeURIComponent(active.runId)}/advance`, { method: 'POST', body: '{}' })
         if (stop) return
@@ -72,12 +73,12 @@ export function ScreensRunningCheck({ projectId, runs, onFinished }: { projectId
       }
       if (!stop) timer = setTimeout(() => void tick(), POLL_MS)
     }
-    let timer = setTimeout(() => void tick(), active.progress == null ? 500 : POLL_MS)
+    let timer = setTimeout(() => void tick(), serverProgress ? POLL_MS : 500)
     return () => {
       stop = true
       clearTimeout(timer)
     }
-  }, [active?.runId, active?.progress == null, projectId])
+  }, [active?.runId, serverProgress, projectId])
 
   if (!active) return null
   const now = runningCheck(runs, stepped ? { ...active, progress: { captured: stepped.captured, total: stepped.total } } : active)
@@ -86,7 +87,7 @@ export function ScreensRunningCheck({ projectId, runs, onFinished }: { projectId
   const cancel = async () => {
     setCancelling(true)
     setNote(null)
-    const r = await apiFetchMutate<unknown>(`/v1/admin/projects/${projectId}/ux-site-check/${encodeURIComponent(active.runId)}/cancel`, { method: 'POST', body: '{}' })
+    const r = await apiFetchMutate<unknown>(cancelSiteCheckPath(projectId, active.runId), { method: 'POST', body: '{}' })
     setCancelling(false)
     if (!r.ok) {
       setNote(r.error?.message ?? 'The check could not be stopped. Try again in a moment.')

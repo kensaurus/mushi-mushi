@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   causeIsSerious,
   causeScreenList,
+  cancelSiteCheckPath,
   COMPARE_MIN_CHANGE,
+  hasServerProgress,
   compareSummary,
   compareTwoChecks,
   comparisonLine,
@@ -130,6 +132,11 @@ describe('a running check (live walk 2026-12-01: it replaced the finished one on
     expect(runningCheckLine({ captured: 6, total: 25 })).toBe('Checking now: 6 of 25')
     expect(runningCheckLine({ captured: null, total: null })).toBe('Checking now')
     expect(runningCheck([run({})])).toBeNull()
+    // Without the server's progress the console steps the check itself.
+    expect(hasServerProgress({ progress: { captured: 1, total: 2 } })).toBe(true)
+    expect(hasServerProgress({ progress: null })).toBe(false)
+    expect(hasServerProgress(null)).toBe(false)
+    expect(cancelSiteCheckPath('p1', 'run 1')).toBe('/v1/admin/projects/p1/ux-site-check/run%201/cancel')
   })
 })
 
