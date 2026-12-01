@@ -39,7 +39,7 @@ create table if not exists public.ux_cause_marks (
   marked_by uuid references auth.users(id) on delete set null,
   marked_at timestamptz not null default now(),
   primary key (project_id, pattern_key),
-  constraint ux_cause_marks_reason_check check ((verdict = 'not_a_problem') = (reason is not null))
+  constraint ux_cause_marks_reason_needed check ((verdict = 'not_a_problem') = (reason is not null))
 );
 
 comment on table public.ux_cause_marks is
