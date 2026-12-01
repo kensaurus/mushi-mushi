@@ -12,8 +12,8 @@
 
 import { useState } from 'react'
 import type { OpsApp, OpsEvent } from '../../lib/opsTypes'
-import { Btn } from '../ui'
-import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { Btn, Badge } from '../ui'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import {
   SEVERITY_META,
   agoText,
@@ -139,14 +139,14 @@ function EventRow({
       </div>
       <span className="flex shrink-0 flex-wrap items-center gap-1.5">
         {!inGroup && !severityHeaded && (
-          <span className={`inline-flex items-center gap-1 rounded-xs px-1 py-px text-2xs font-semibold whitespace-nowrap ${CHIP_TONE[sev.tone]}`}>
-            <span aria-hidden="true">{sev.glyph}</span> {sev.label}
-          </span>
+          <Badge tone={sev.tone} className="whitespace-nowrap" icon={sev.glyph}>
+            {sev.label}
+          </Badge>
         )}
         {slackChipShown(slack, slackEnabled) && (
-          <span className={`inline-flex items-center gap-1 rounded-xs px-1 py-px text-2xs font-semibold whitespace-nowrap ${CHIP_TONE[slack.tone === 'danger' ? 'danger' : 'neutral']}`} title={slack.detail ?? undefined} data-testid={`ops-slack-${e.id}`}>
-            <span aria-hidden="true">{slack.glyph}</span> {slack.label}
-          </span>
+          <Badge tone={slack.tone === 'danger' ? 'danger' : 'neutral'} className="whitespace-nowrap" title={slack.detail ?? undefined} data-testid={`ops-slack-${e.id}`} icon={slack.glyph}>
+            {slack.label}
+          </Badge>
         )}
         <time dateTime={e.occurred_at} title={new Date(e.occurred_at).toLocaleString()} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
           {agoText(e.occurred_at, now)}

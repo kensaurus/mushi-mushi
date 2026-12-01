@@ -193,11 +193,11 @@ function VersionPill({
               ? CHIP_TONE.ok
               : 'border-edge/70 bg-surface-overlay text-fg-secondary'
   return (
-    <span
+    <Badge
       className={`inline-flex min-w-11 items-center justify-center rounded-sm px-1.5 py-px font-mono text-2xs font-medium tabular-nums leading-none shrink-0 ${toneClass}`}
     >
       {version}
-    </span>
+    </Badge>
   )
 }
 
@@ -515,9 +515,9 @@ export function VersionBadge({ whatsNew }: VersionBadgeProps) {
               theme={ACCENT_THEMES.brand}
               trailing={
                 whatsNew.hasUnread ? (
-                  <span className={`inline-flex items-center rounded-full px-1.5 py-px text-2xs font-medium shrink-0 ${CHIP_TONE.brand}`}>
+                  <Badge tone="brand" className="shrink-0">
                     Unread
-                  </span>
+                  </Badge>
                 ) : undefined
               }
             />

@@ -577,7 +577,7 @@ function AutofixToggleRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-fg">Automatic fixes</span>
-          <Badge className={isOn ? CHIP_TONE.ok : CHIP_TONE.warn}>
+          <Badge tone={isOn ? 'ok' : 'warn'}>
             {enabled == null ? '\u2014' : isOn ? 'On' : 'Off'}
           </Badge>
         </div>

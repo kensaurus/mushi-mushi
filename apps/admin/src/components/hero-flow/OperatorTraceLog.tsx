@@ -5,10 +5,10 @@
  */
 import { useMemo, useState } from 'react'
 
-import { Btn, SegmentedControl } from '../ui'
+import { Btn, SegmentedControl, Badge } from '../ui'
 import type { OperatorTraceLine, OperatorTraceLevel } from './operatorTrace'
 import { summarizeOperatorTrace, traceToClipboardText } from './operatorTrace'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { CHIP_TONE, chipToneKeyOf } from '../../lib/chipTone'
 
 const LEVEL_CLASS: Record<OperatorTraceLevel, string> = {
   debug: 'text-fg-faint',
@@ -92,9 +92,9 @@ export function OperatorTraceLog({ lines, variant = 'full' }: OperatorTraceLogPr
             Operator trace
           </span>
           {summary.errorCount > 0 && (
-            <span className={`rounded ${CHIP_TONE.danger} px-1 py-px text-3xs font-bold`}>
+            <Badge tone="danger">
               {summary.errorCount} error{summary.errorCount === 1 ? '' : 's'}
-            </span>
+            </Badge>
           )}
         </div>
         <Btn size="sm" variant="ghost" onClick={() => void handleCopy()}>
@@ -131,9 +131,9 @@ export function OperatorTraceLog({ lines, variant = 'full' }: OperatorTraceLogPr
               {line.ts && (
                 <span className="shrink-0 tabular-nums text-fg-faint/80">{formatTs(line.ts)}</span>
               )}
-              <span className={`shrink-0 rounded px-1 py-px text-3xs font-bold uppercase ${LEVEL_BADGE[line.level]}`}>
+              <Badge tone={chipToneKeyOf(LEVEL_BADGE[line.level])} className="shrink-0 uppercase">
                 {line.level}
-              </span>
+              </Badge>
               <span className="shrink-0 text-fg-faint">{line.source}</span>
               <span className={`min-w-0 break-words ${LEVEL_CLASS[line.level]}`}>{line.message}</span>
             </div>

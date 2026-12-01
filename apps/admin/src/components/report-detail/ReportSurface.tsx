@@ -17,7 +17,7 @@ import {
   CONFIDENCE_SEGMENT_COUNT,
   confidenceSegmentFilled,
 } from '../reports/reportMetricViz'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { BADGE_DOT, BADGE_DOT_LABEL, BADGE_TAG, CHIP_TONE, DOT_TONE, isDotTone } from '../../lib/chipTone'
 
 // ─── ContainedBlock ───────────────────────────────────────────
 // Inset tinted card for contextual data blocks.
@@ -67,15 +67,6 @@ export function ContainedBlock({ children, tone = 'muted', label, icon, classNam
 
 type ChipTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'brand'
 
-const SIGNAL_CHIP_TONE: Record<ChipTone, string> = {
-  neutral: CHIP_TONE.neutral,
-  ok:      CHIP_TONE.ok,
-  warn:    CHIP_TONE.warn,
-  danger:  CHIP_TONE.danger,
-  info:    CHIP_TONE.info,
-  brand:   CHIP_TONE.brand,
-}
-
 interface SignalChipProps {
   children: ReactNode
   tone?: ChipTone
@@ -84,12 +75,13 @@ interface SignalChipProps {
   title?: string
 }
 
+/** A short signal label in the Badge's shapes (ADR 0076), truncating its words.
+ *  Composes the recipes rather than importing Badge: ui/layout imports this file. */
 export function SignalChip({ children, tone = 'neutral', className = '', title }: SignalChipProps) {
+  const dot = isDotTone(tone)
   return (
-    <span
-      title={title}
-      className={`inline-flex max-w-full min-w-0 items-center rounded-sm px-2 py-px text-2xs font-medium whitespace-nowrap ${SIGNAL_CHIP_TONE[tone]} ${className}`}
-    >
+    <span title={title} data-badge={dot ? 'dot' : 'tag'} className={`${dot ? BADGE_DOT_LABEL : BADGE_TAG} min-w-0 whitespace-nowrap ${className}`}>
+      {dot ? <span aria-hidden="true" className={`${BADGE_DOT} ${DOT_TONE[tone]}`} /> : null}
       <span className="min-w-0 truncate">{children}</span>
     </span>
   )
@@ -121,12 +113,14 @@ export function InlineProof({ children, className = '' }: InlineProofProps) {
 
 type PillTone = 'neutral' | 'brand' | 'ok' | 'danger' | 'warn'
 
+// An action pill is outlined on the panel colour; its tone is the edge and the
+// ink, never a wash behind the words (ADR 0076). The tint shows on hover only.
 const PILL_TONE: Record<PillTone, string> = {
-  neutral: `${CHIP_TONE.neutral} hover:bg-surface-raised hover:text-fg`,
-  brand:   `${CHIP_TONE.brand} hover:bg-brand-subtle`,
-  ok:      `${CHIP_TONE.ok} hover:bg-ok-muted/30`,
-  danger:  `${CHIP_TONE.danger} hover:bg-danger-muted/30`,
-  warn:    `${CHIP_TONE.warn} hover:bg-warn-muted/30`,
+  neutral: 'border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg',
+  brand:   'border-edge bg-surface-raised text-fg hover:bg-surface-overlay',
+  ok:      'border-ok-edge bg-surface-raised text-ok-foreground hover:bg-ok-muted',
+  danger:  'border-danger-edge bg-surface-raised text-danger-foreground hover:bg-danger-muted',
+  warn:    'border-warn-edge bg-surface-raised text-warn-foreground hover:bg-warn-muted',
 }
 
 export interface ActionPillProps {

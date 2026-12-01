@@ -10,10 +10,10 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../lib/supabase'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
-import { Card, Skeleton } from './ui'
+import { Card, Skeleton, Badge } from './ui'
 import { ActionPill, ActionPillRow, ContainedBlock } from './report-detail/ReportSurface'
 import type { DispatchState } from '../lib/dispatchFix'
-import { CHIP_TONE } from '../lib/chipTone'
+import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { readFixCi } from '../lib/ciInfra'
 import { agentFlaggedFix, verdictFromError } from '../lib/pdcaAct'
 import { ProposedFix } from './fixes/ProposedFix'
@@ -159,9 +159,9 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
               attempt, and a finished dispatch's "Completed" beside red CI: the page
               header owns the bug's state (BugStateBar, ADR 0075 §4). */}
           {isInFlight ? (
-            <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-medium ${STAGE_TONE[stage] ?? STAGE_TONE.idle}`}>
+            <Badge tone={chipToneKeyOf(STAGE_TONE[stage])}>
               {STAGE_LABEL[stage] ?? stage}
-            </span>
+            </Badge>
           ) : null}
           <span
             title="Each automatic fix goes through four steps: plan it, write it, check it, ship it."

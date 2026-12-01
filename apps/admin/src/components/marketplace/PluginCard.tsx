@@ -6,8 +6,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { Btn, Card } from '../ui'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { Badge, Btn, Card } from '../ui'
 import { Chip } from '../signal/Chip'
 import { ADMIN_ONLY_HINT } from '../../lib/orgPermissions'
 import {
@@ -70,11 +69,9 @@ export function PluginCard({
           </p>
         </div>
         {inst ? (
-          <span
-            className={`inline-flex rounded-sm px-2 py-0.5 text-3xs ${inst.is_active ? CHIP_TONE.ok : CHIP_TONE.neutral}`}
-          >
+          <Badge tone={inst.is_active ? 'ok' : 'neutral'}>
             {inst.is_active ? 'Installed' : 'Disabled'}
-          </span>
+          </Badge>
         ) : null}
       </div>
 

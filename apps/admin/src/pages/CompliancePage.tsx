@@ -49,7 +49,7 @@ import {
   type ComplianceStats,
   type ComplianceTabId,
 } from '../components/compliance/types'
-import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
+import { CHIP_TONE, runStatusChipTone, runStatusTone } from '../lib/chipTone'
 
 interface RetentionPolicy {
   project_id: string
@@ -878,9 +878,9 @@ export function CompliancePage() {
                             )}
                           </td>
                           <td>
-                            <span className={`inline-flex rounded px-2 py-0.5 text-3xs ${runStatusChipTone(ev.status)}`}>
+                            <Badge tone={runStatusTone(ev.status)}>
                               {ev.status.toUpperCase()}
-                            </span>
+                            </Badge>
                           </td>
                           <td className="opacity-70">{new Date(ev.generated_at).toLocaleString()}</td>
                           <td className="text-right">
@@ -1252,11 +1252,11 @@ export function CompliancePage() {
                               )}
                             </td>
                             <td>
-                              <span
+                              <Badge
                                 className={`inline-flex rounded px-2 py-0.5 text-3xs font-semibold ${dsarStatusChipTone(d.status)}`}
                               >
                                 {d.status.replace('_', ' ')}
-                              </span>
+                              </Badge>
                             </td>
                             <td className="opacity-70">{new Date(d.created_at).toLocaleString()}</td>
                             <td className={ageClass}>
@@ -1330,9 +1330,9 @@ export function CompliancePage() {
         size="lg"
         headerAction={
           payloadModalEvidence && (
-            <span className={`inline-flex rounded px-2 py-0.5 text-3xs ${runStatusChipTone(payloadModalEvidence.status)}`}>
+            <Badge tone={runStatusTone(payloadModalEvidence.status)}>
               {payloadModalEvidence.status.toUpperCase()}
-            </span>
+            </Badge>
           )
         }
         footer={

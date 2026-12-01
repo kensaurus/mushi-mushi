@@ -10,7 +10,7 @@ import { Link } from 'react-router-dom'
 import { Handle, Position } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 
-import { Btn } from '../ui'
+import { Btn, Badge } from '../ui'
 import { IconArrowRight, IconCheck, IconInfo } from '../icons'
 import type { PageAction } from '../PageActionBar'
 import {
@@ -31,7 +31,6 @@ import {
 } from './heroFlow.data'
 import { useHeroFlow, type HeroTileId } from './HeroFlowContext'
 import { chipLinkForText, parseDecideMetric } from './heroMetricDisplay'
-import { CHIP_TONE } from '../../lib/chipTone'
 
 // ─── Semantic tokens ───────────────────────────────────────────────────
 
@@ -150,9 +149,9 @@ function HeroMetricChips({
       {chips.map((chip) => {
         const to = chipLinkForText(chip, scope)
         const inner = (
-          <span className={`inline-flex items-center rounded px-1.5 py-px text-2xs font-mono tabular-nums leading-none whitespace-nowrap motion-safe:transition-opacity ${chipClass}`}>
+          <Badge className={`inline-flex items-center rounded px-1.5 py-px text-2xs font-mono tabular-nums leading-none whitespace-nowrap motion-safe:transition-opacity ${chipClass}`}>
             {chip}
-          </span>
+          </Badge>
         )
         return (
           <li key={chip}>
@@ -269,12 +268,12 @@ function NodeShell({
 
       <div className="relative z-1 flex min-h-0 flex-1 flex-col">
         <header className="flex items-center gap-1.5 mb-1.5 shrink-0">
-          <span className={`inline-flex items-center gap-1 rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-3xs font-semibold`}>
+          <Badge tone="neutral">
             <span className="inline-flex shrink-0" style={{ color: accentHex }} aria-hidden>
               <KindIcon size={11} />
             </span>
             <span>{kindLabel}</span>
-          </span>
+          </Badge>
           <h3 id={headingId} className="sr-only">{kindLabel}</h3>
           {pulse && severity !== 'neutral' && (
             <StageHealthRing

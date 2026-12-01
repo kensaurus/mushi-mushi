@@ -16,7 +16,7 @@ import {
   SignalChip,
 } from './ReportSurface'
 import type { ReportFixAttempt } from './types'
-import { CHIP_TONE, prStateChipTone } from '../../lib/chipTone'
+import { CHIP_TONE, prStateTone } from '../../lib/chipTone'
 
 interface Props {
   fix: ReportFixAttempt
@@ -198,7 +198,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
       ? {
           label: 'PR state',
           value: (
-            <Badge className={prStateChipTone(fix.pr_state) ?? 'bg-surface-overlay text-fg-muted'}>
+            <Badge tone={prStateTone(fix.pr_state)}>
               {fix.pr_state}
             </Badge>
           ),
@@ -276,9 +276,9 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
             </SignalChip>
           )}
         </span>
-        <span className={`shrink-0 rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px font-mono text-2xs`} aria-hidden>
+        <Badge tone="neutral" className="shrink-0 font-mono" aria-hidden>
           {open ? '▾' : '▸'}
-        </span>
+        </Badge>
       </button>
       {open && (
         <div className="space-y-2.5 border-t border-edge-subtle px-3 pb-3 pt-2.5">

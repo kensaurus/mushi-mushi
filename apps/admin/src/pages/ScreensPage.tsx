@@ -23,7 +23,7 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatCard } from '../components/ui'
+import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatCard, ScoreBadge } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
@@ -47,7 +47,6 @@ import {
   runInProgress,
   runPlatformLabel,
   runTypical,
-  scoreTone,
   screenProblems,
   screensDate,
   type UxScorecardData,
@@ -365,7 +364,7 @@ function PastChecks({ projectId, data, current, appName, onOpen }: { projectId: 
               <span className="text-xs text-fg-secondary">
                 {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
               </span>
-              {typical != null ? <Badge tone={scoreTone(typical)}>{typical}/10</Badge> : r.status !== 'done' ? <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge> : null}
+              {typical != null ? <ScoreBadge score={typical} /> : r.status !== 'done' ? <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge> : null}
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
               ) : (

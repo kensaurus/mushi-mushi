@@ -9,7 +9,7 @@ import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { OnboardingStats } from './types'
 import { IconCheck, IconGlobe, IconHealth, IconNetwork } from '../icons'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { Badge } from '../ui'
 
 export interface OnboardingSetupReadoutProps {
   stats: OnboardingStats
@@ -83,10 +83,10 @@ export function OnboardingSetupReadout({ stats }: OnboardingSetupReadoutProps) {
                 Fix SDK endpoint env
               </span>
             ) : stats.sdkInstalled ? (
-              <span className={`inline-flex items-center gap-1 rounded-full ${CHIP_TONE.ok} px-2 py-0.5`}>
-                <IconCheck size={12} aria-hidden />
+              <Badge tone="ok" icon={<IconCheck size={12} aria-hidden />}>
+                
                 Pipeline live
-              </span>
+              </Badge>
             ) : null}
           </div>
         </ReadoutSection>

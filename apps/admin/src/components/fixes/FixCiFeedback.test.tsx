@@ -65,7 +65,9 @@ async function render(props: Record<string, unknown>) {
 }
 
 const box = () => host.querySelector('[data-testid="fix-ci-feedback"]') as HTMLElement
-const chip = () => box().querySelector('span') as HTMLElement
+// The CI state is a dot + word Badge (ADR 0076): its tone is data-tone, not a tinted class.
+const chip = () => box().querySelector('[data-testid="fix-ci-chip"]') as HTMLElement
+const tone = () => chip().getAttribute('data-tone')
 const button = (text: string) => Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.startsWith(text)) as HTMLButtonElement | undefined
 const link = (text: string) => Array.from(host.querySelectorAll('a')).find((a) => a.textContent === text) as HTMLAnchorElement | undefined
 
@@ -74,8 +76,8 @@ describe('FixCiFeedback', () => {
     await render({ ciConclusion: 'cancelled', ciInfra: verdict({}) })
     expect(box().dataset.ciState).toBe('runner_lost')
     expect(host.textContent).toContain("Tests didn't finish: the test machine (nuc-glot) stopped. Your fix was not tested.")
-    expect(chip().className).toContain('warn')
-    expect(chip().className).not.toContain('danger')
+    expect(tone()).toBe('warn')
+    expect(tone()).not.toBe('danger')
     expect(button('Re-run tests')!.disabled).toBe(false)
     expect(button('Send to CI repair')).toBeUndefined()
     expect(link('See CI runners')!.getAttribute('href')).toBe('/ci')
@@ -84,7 +86,7 @@ describe('FixCiFeedback', () => {
   it('queue expired: says no machine picked it up', async () => {
     await render({ ciConclusion: 'cancelled', ciInfra: verdict({ kind: 'queue_expired', runner: null }) })
     expect(host.textContent).toContain('No test machine picked this up, so GitHub cancelled it.')
-    expect(chip().className).toContain('warn')
+    expect(tone()).toBe('warn')
   })
 
   it('waiting: shows the wait, its place in the queue, and links to that job', async () => {
@@ -99,8 +101,8 @@ describe('FixCiFeedback', () => {
   it('a plain cancel stays neutral', async () => {
     await render({ ciConclusion: 'cancelled' })
     expect(host.textContent).toContain('Cancelled (a newer push or a person stopped it).')
-    expect(chip().className).not.toContain('danger')
-    expect(chip().className).not.toContain('warn')
+    expect(tone()).not.toBe('danger')
+    expect(tone()).not.toBe('warn')
     expect(link('See CI runners')).toBeUndefined()
   })
 
@@ -117,7 +119,7 @@ describe('FixCiFeedback', () => {
     await render({ ciConclusion: 'failure' })
     expect(chip().textContent).toContain('CI failed')
     expect(chip().textContent).toContain('Lint, typecheck, build, doctor')
-    expect(chip().className).toContain('danger')
+    expect(tone()).toBe('danger')
     expect(button('Re-run tests')).toBeDefined()
     expect(button('Send to CI repair')).toBeDefined()
     await act(async () => button('Send to CI repair')!.click())

@@ -171,8 +171,10 @@ page uses the same ones. The CI runners page (`/ci`) is the reference build.
 | Problems that need the user | `AlertCards` | Worst first: severity shape, the app, the problem, one big number, one action |
 | A run state | `StatusMark`, `StatusPill`, `RunBar` | running, passed, failed, waiting, slow, idle or cancelled, each with its own colour and glyph; running also pulses |
 | A severity with no run state | `StatusGlyph` | ▲ critical, ◆ serious, ● ok, ■ info, ○ off |
-| A bug's severity as words | `SeverityPill` | ▲ Critical, ◆ High, ● Medium, ○ Low in the severity tone |
-| A count | `CountBadge` | Sidebar and tab counts: a tone chip, 99+ cap |
+| A label (a state, a tag, Beta, a plan, a platform) | `Badge` | `info`, `success`, `warning`, `danger`: a dot and the word; `neutral`: an outlined tag on the panel colour |
+| A score | `ScoreBadge` | `4/10` as a numeric pill, its band (poor, fair, good) as the dot |
+| A bug's severity as words | `SeverityPill` | ▲ Critical, ◆ High, ● Medium, ○ Low: the glyph in the severity colour, then the word |
+| A count | `CountBadge` | Plain digits for inventory; a solid pill when it needs you; 99+ cap |
 | Rows × columns of numbers | `HeatGrid` | Each cell graded on its column's scale, with the number inside and a legend |
 | A duration, share or progress | `BarCell`, `ThresholdBar` | A bar beside the number; the number stays as text |
 | An age | `AgeCell`, `StuckAgeBar` | Darker as it gets older, split into 0–3 d, 3–7 d, 7–30 d and 30 d+ |
@@ -190,13 +192,15 @@ Rules:
   near-black. Selection (a selected segment, an on switch, an unread dot) uses the violet
   `accent`, as an edge, not a wash. Vermillion stays the docs, marketing and widget colour.
   The Fix action is the Critical red (`Btn intent="fix"`); any other red element is a bug.
-- **No bare tinted text (2026-11-27).** Words on a flat tint with no edge read as a
-  highlighter, not a component. A chip, tag, count or banner comes from the tone scale
-  (`CHIP_TONE` in `lib/chipTone.ts`: fill + `*-foreground` ink + `inset-ring
-  inset-ring-<tone>-edge`) through `Badge`, `SeverityPill`, `CountBadge`, `StatusPill` or `Callout`.
-  Don't write `bg-ok-muted text-ok-foreground`, `bg-warn/15 text-warn` or a grey
-  `bg-surface-overlay` chip by hand, and don't append `border` to a recipe.
-  `pnpm check:tinted-text` fails on it.
+- **A label is never a tinted box (2026-12-01,
+  [ADR 0076](./adr/0076-labels-are-a-dot-and-a-word-not-a-tinted-box.md)).** A tint hugging
+  12px words read as a highlighter mark, with or without its edge. A state or severity is a
+  coloured dot (or glyph) and the word; a tag is outlined on the panel colour; a score is a
+  numeric pill; a count is plain digits, or a solid pill when it needs you. Use `Badge`,
+  `ScoreBadge`, `SeverityPill`, `StatusPill` or `CountBadge`. `CHIP_TONE` (tinted fill +
+  `*-foreground` ink + `inset-ring`) is for surfaces only: banners (`Callout`), icon wells,
+  buttons, selected tiles. ESLint `mushi-mushi/no-ad-hoc-tinted-chip` fails a hand-rolled
+  `<span>` that paints a tone; `pnpm check:tinted-text` fails a tinted fill with no edge.
 - **Actions take an intent, not a colour (2026-11-27).** Row and inline actions pass
   `intent` to `Btn` (or `btnClassName({ intent })`): `fix` red, `triage` amber with dark
   ink, `primary` brand, `neutral` ghost, `destructive` red confirm. The hues are the

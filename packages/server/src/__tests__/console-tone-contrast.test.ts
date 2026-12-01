@@ -8,6 +8,10 @@
  *
  * 2026-11-27 (owner: "bare background colour text … really bad"): every chip
  * got an edge in its own hue, and Fix / Triage became solid intent colours.
+ * 2026-12-01 (ADR 0076): labels are no longer tinted boxes. A state is a dot
+ * and a word, a tag an outlined panel-colour box, a count a solid pill or
+ * plain digits. The label recipes (DOT_TONE, COUNT_TONE) are measured below;
+ * CHIP_TONE stays for surfaces, and its neutral tone is the outlined tag.
  * This reads the recipes from chipTone.ts and forms.tsx and the token values
  * from the admin stylesheets, so a recipe or token change is measured, not a
  * hardcoded swatch. Server suite for the same reason as danger-contrast.test.ts
@@ -90,7 +94,13 @@ describe('console tone scale (CHIP_TONE)', () => {
     expect(recipes.map((r) => r.name).sort()).toEqual(
       ['accent', 'brand', 'danger', 'info', 'medium', 'neutral', 'ok', 'warn'].sort(),
     )
-    for (const r of recipes) expect(r.edge).toMatch(/-edge$/)
+    for (const r of recipes) expect(r.edge).toMatch(r.name === 'neutral' ? /^edge-subtle$/ : /-edge$/)
+  })
+
+  it('neutral is an outlined tag on the panel colour, not a grey wash (ADR 0076)', () => {
+    const neutral = recipes.find((r) => r.name === 'neutral')!
+    expect(neutral.bg).toBe('surface-raised')
+    expect(neutral.text).toBe('fg-secondary')
   })
 
   for (const [themeName, theme] of Object.entries(THEMES)) {
@@ -98,6 +108,11 @@ describe('console tone scale (CHIP_TONE)', () => {
       it(`${themeName} ${r.name}: ink on fill ≥ 4.5:1`, () => {
         expect(contrastRatio(token(theme, r.text), token(theme, r.bg))).toBeGreaterThanOrEqual(4.5)
       })
+    }
+    // A tone surface (banner, well, button) needs its 3:1 edge. The neutral tag's
+    // hairline is decorative, its words carry it (WCAG 1.4.11 asks no boundary of a
+    // non-interactive label), so neutral is not in this loop.
+    for (const r of recipes.filter((x) => x.name !== 'neutral')) {
       it(`${themeName} ${r.name}: edge ≥ 3:1 on surface, raised and overlay`, () => {
         for (const s of SURFACES) {
           expect(contrastRatio(token(theme, r.edge), token(theme, s))).toBeGreaterThanOrEqual(3)
@@ -153,6 +168,52 @@ describe('secondary and meta text (rows, Kbd, freshness)', () => {
         for (const s of SURFACES) {
           expect(contrastRatio(token(theme, fg), token(theme, s))).toBeGreaterThanOrEqual(4.5)
         }
+      }
+    })
+  }
+})
+
+/** `{ key: 'classes' }` entries of an `as const` map in chipTone.ts. */
+function toneMap(name: string): Map<string, string> {
+  const body = cssBlock(read('lib/chipTone.ts'), `export const ${name} = {`)
+  return new Map([...body.matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => [m[1], m[2]]))
+}
+
+describe('labels (ADR 0076): dot + word, outlined tag, count pill', () => {
+  const dots = toneMap('DOT_TONE')
+  const counts = toneMap('COUNT_TONE')
+
+  it('a label recipe never paints a tint behind its words', () => {
+    const src = read('lib/chipTone.ts')
+    for (const name of ['BADGE_TAG', 'BADGE_DOT_LABEL', 'BADGE_SCORE']) {
+      const m = new RegExp(`export const ${name} =\\s*'([^']+)'`).exec(src)
+      expect(m, name).not.toBeNull()
+      expect(m![1]).not.toMatch(/bg-(?:ok|warn|danger|info|accent|brand|sev-medium)-(?:muted|subtle)|bg-surface-overlay/)
+    }
+    for (const cls of counts.values()) expect(cls).not.toMatch(/bg-[\w-]*-(?:muted|subtle|soft)/)
+  })
+
+  for (const [themeName, theme] of Object.entries(THEMES)) {
+    it(`${themeName}: every dot ≥ 3:1 on surface, raised and overlay`, () => {
+      expect([...dots.keys()].sort()).toEqual(['accent', 'brand', 'danger', 'info', 'medium', 'neutral', 'ok', 'warn'])
+      for (const [tone, cls] of dots) {
+        const dot = /^bg-([\w-]+)$/.exec(cls)![1]
+        for (const s of SURFACES) {
+          expect(contrastRatio(token(theme, dot), token(theme, s)), `${tone} on ${s}`).toBeGreaterThanOrEqual(3)
+        }
+      }
+    })
+    it(`${themeName}: a label's word (fg-secondary) ≥ 4.5:1 on every surface`, () => {
+      for (const s of SURFACES) {
+        expect(contrastRatio(token(theme, 'fg-secondary'), token(theme, s))).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+    it(`${themeName}: a count pill's digits ≥ 4.5:1 on its fill`, () => {
+      for (const [tone, cls] of counts) {
+        const bg = /bg-([\w-]+)/.exec(cls)?.[1]
+        const fg = /text-([\w-]+)/.exec(cls)![1]
+        if (!bg) continue // plain digits: fg-muted, covered by the meta-text check
+        expect(contrastRatio(token(theme, fg), token(theme, bg)), tone).toBeGreaterThanOrEqual(4.5)
       }
     })
   }

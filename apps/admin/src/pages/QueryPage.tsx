@@ -49,7 +49,6 @@ import { EmptySectionMessage } from '../components/report-detail/ReportClassific
 import { useToast } from '../lib/toast'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
-import { CHIP_TONE } from '../lib/chipTone'
 
 interface QueryResult {
   sql: string
@@ -383,7 +382,7 @@ export function QueryPage() {
         helpHowToUse={copy?.help?.howToUse ?? 'Use the Ask tab to run queries. History pins favorites. Schema lists approved tables.'}
       >
         {stats.errors24h > 0 || stats.runs24h > 0 ? (
-          <Badge className={stats.errors24h > 0 ? CHIP_TONE.danger : CHIP_TONE.ok}>
+          <Badge tone={stats.errors24h > 0 ? 'danger' : 'ok'}>
             {stats.errors24h > 0 ? `${stats.errors24h} failed today` : `${stats.runs24h} asked today`}
           </Badge>
         ) : null}
@@ -633,7 +632,7 @@ export function QueryPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 mb-0.5">
                           {run.mode === 'raw' && (
-                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded-micro text-2xs font-mono font-medium ${CHIP_TONE.warn}`}>SQL</span>
+                            <Badge tone="warn" className="font-mono">SQL</Badge>
                           )}
                           <p className="text-sm text-fg font-medium break-words line-clamp-3">
                             {run.question}

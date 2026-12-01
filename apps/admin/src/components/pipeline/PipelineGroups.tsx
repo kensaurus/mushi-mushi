@@ -325,13 +325,14 @@ function Evidence({ item }: { item: PipelineItem }) {
         <p className="wrap-break-word">
           {why && (
             // A reason code in the server's sentence ("(key_used_up)") reads as a plain-word chip (2026-11-18).
-            <span
-              className="mr-1 inline-flex items-center rounded-sm border border-warn/55 bg-warn-muted px-1 text-3xs font-bold text-warn-foreground"
+            <Badge
+              tone="warn"
+              className="mr-1"
               title={note}
               data-testid={`pipeline-item-${item.id}-why`}
             >
               {why}
-            </span>
+            </Badge>
           )}
           <VitalText text={why ? withoutReasonCode(note) : note} />
         </p>

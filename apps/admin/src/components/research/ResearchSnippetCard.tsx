@@ -51,7 +51,7 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
         {snippet.attached_to_report_id ? (
           <Badge tone="ok" className="shrink-0">Attached</Badge>
         ) : (
-          <Badge className="shrink-0 bg-surface-raised text-fg-muted">Not attached</Badge>
+          <Badge className="shrink-0">Not attached</Badge>
         )}
       </div>
 

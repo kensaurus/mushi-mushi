@@ -378,7 +378,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
       title={
         <div className="flex items-center gap-2">
           <span>Live activity</span>
-          <Badge className="bg-surface-raised text-fg-secondary border border-edge">
+          <Badge>
             {events.length}
           </Badge>
         </div>

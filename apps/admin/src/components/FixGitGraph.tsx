@@ -29,9 +29,8 @@ import type { KeyboardEvent } from 'react'
 import { Modal } from './Modal'
 import { Badge, CodeValue } from './ui'
 import { SignalChip } from './report-detail/ReportSurface'
-import { prStateChipTone } from '../lib/chipTone'
+import { CHIP_TONE, prStateTone } from '../lib/chipTone'
 import { readVizToken } from '../lib/vizTokens'
-import { CHIP_TONE } from '../lib/chipTone'
 
 export interface FixTimelineEvent {
   // Lock-step with the DB constraint on `fix_events.kind`
@@ -396,7 +395,7 @@ export function FixGitGraph({
             </span>
           )}
           {prState && (
-            <Badge className={`${prStateChipTone(prState)} text-3xs font-semibold`}>
+            <Badge tone={prStateTone(prState)} className="text-3xs">
               {prState}
             </Badge>
           )}

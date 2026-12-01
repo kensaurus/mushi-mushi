@@ -305,7 +305,7 @@ export function UsersPage() {
                         <div className="flex items-center gap-2">
                           <span className="text-fg">{u.email ?? <em className="text-fg-faint">no email</em>}</span>
                           {u.role === 'super_admin' && (
-                            <Badge className="bg-brand/12 text-brand border border-brand/28 text-2xs">operator</Badge>
+                            <Badge>operator</Badge>
                           )}
                         </div>
                       </td>
@@ -468,7 +468,7 @@ function UserDetailDrawer({ userId, onClose }: { userId: string; onClose: () => 
                             <div className="text-2xs text-fg-muted font-mono">{p.slug}</div>
                           </div>
                           <div className="text-right">
-                            <Badge className="bg-surface-raised text-fg-muted">{p.plan_tier ?? 'free'}</Badge>
+                            <Badge>{p.plan_tier ?? 'free'}</Badge>
                             <div className="text-2xs text-fg-muted mt-1">
                               <RelativeTime value={p.created_at} />
                             </div>
@@ -511,7 +511,7 @@ function UserDetailDrawer({ userId, onClose }: { userId: string; onClose: () => 
                     {detail.recent_reports.map((r) => (
                       <li key={r.id} className="text-2xs flex justify-between border-b border-edge/30 pb-1.5">
                         <div className="flex items-center gap-2">
-                          <Badge className="bg-surface-raised text-fg-muted">{r.category}</Badge>
+                          <Badge>{r.category}</Badge>
                           {r.severity && <Badge tone="warn">{r.severity}</Badge>}
                           <span className="text-fg-muted">{r.status}</span>
                         </div>

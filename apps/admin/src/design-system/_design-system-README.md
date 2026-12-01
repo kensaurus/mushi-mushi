@@ -12,14 +12,16 @@ Authoritative catalog for Design System v2 primitives used in the operator conso
 
 **Rule of thumb:** never hand-roll `bg-*-muted text-*`, opacity chips (`bg-ok/15 text-ok`) or a grey `bg-surface-overlay` chip. Use a tone from `CHIP_TONE` (`ok · warn · danger · info · accent · brand · medium · neutral`) through a primitive below. Each tone is a tinted fill + its `*-foreground` ink + `inset-ring inset-ring-<tone>-edge`. The ring is inset, so chips never grow. For soft selected/pressed chips use `SELECTED_TONE` / `SELECTED_TONE_IDLE`. Prefer `editorial-*` utilities over raw `var(--mushi-*)` in operator TSX.
 
-### Chip, tag, count, banner and action primitives (2026-11-27, ADR 0071)
+### Label, count, banner and action primitives (2026-12-01, ADR 0076; actions ADR 0071)
 
 | You need | Use | Not |
 |----------|-----|-----|
-| A label, plan tag, "Beta", "you", "Local dev" | `<Badge tone="brand">Beta</Badge>` (defaults to `neutral`; `icon` for a leading glyph) | `<span className="bg-brand-subtle text-brand px-1">` |
+| A tag: plan, "Beta", "you", "Local dev", a platform | `<Badge>Beta</Badge>`: an outlined tag on the panel colour (`neutral`, the default, or `brand`) | `<span className="bg-brand-subtle text-brand px-1">` |
+| A state with no run glyph ("Serious", "Ready to review") | `<Badge tone="danger">` or `variant="danger"` (`info`, `success`, `warning`, `danger`): a dot and the word, no box; `dot` keeps a neutral state in the same shape; `icon` replaces the dot | a tinted box hugging the word |
+| A score | `<ScoreBadge score={4} />` → numeric pill `4/10` with its band as the dot | `<Badge tone={scoreTone(n)}>` |
 | A bug severity | `<SeverityPill severity="critical" short />` → "▲ Crit" | tinted "Crit" text, colour alone |
 | A run state (queued / running / succeeded / failed) | `<StatusPill status="passed" label="Succeeded" />` (signal kit) | `Badge className={runStatusChipTone(…)}` for a run |
-| A count (sidebar, tab, "+3") | `<CountBadge count={n} tone="danger" label="3 failed fixes" />` | coloured digits |
+| A count (sidebar, tab, "+3") | `<CountBadge count={n} label="13 pages" />` plain digits; `tone="danger"` / `"warn"` a solid pill when it needs you | coloured digits, a tinted wash |
 | A keyboard shortcut | `<Kbd>Ctrl</Kbd><Kbd>K</Kbd>` | grey text |
 | Tabs / views | `SegmentedControl`: selected = raised tile + accent edge | an accent wash on the label |
 | A banner or note | `<Callout tone="info">` (tone edge, 2px leading bar, default icon) | `<p className="bg-info-muted …">` |
@@ -28,7 +30,7 @@ Authoritative catalog for Design System v2 primitives used in the operator conso
 
 Intent → colour: `fix` = solid danger red (the Critical hue), `triage` = solid amber `warn-fill` with **dark** ink (white on yellow fails AA; this is the High hue), `primary` = brand, `neutral` = ghost, `destructive` = red confirm (never a row action). The map is in `lib/actionIntent.ts`, and `reportRowIntent(status)` picks one for a report row.
 
-**Don't:** put text on a flat tint with no edge, append `border`/`ring-1` to a `CHIP_TONE` recipe, or mix your own `/50` alpha. A heat-map cell, a full-width diff line, or a preview of the host app's own palette may keep a fill; mark it `// mushi-mushi-allowlist: <reason>`.
+**Don't:** hand-roll a label `<span>` with a tone (ESLint `mushi-mushi/no-ad-hoc-tinted-chip`), put text on a flat tint with no edge, append `border`/`ring-1` to a `CHIP_TONE` recipe, or mix your own `/50` alpha. A heat-map cell, a full-width diff line, or a preview of the host app's own palette may keep a fill; mark it `// mushi-mushi-allowlist: <reason>`.
 
 Gates: `pnpm check:tinted-text` (`scripts/audit-tinted-text.mjs`, also in `lint:tokens` and `check:design`), ESLint `mushi-mushi/no-raw-semantic-on-muted` and `no-redundant-border-on-chip-tone`, `scripts/audit-chip-contrast.mjs --strict`. Contrast proof for every tone, edge and intent fill in dark / light / high contrast: `packages/server/src/__tests__/console-tone-contrast.test.ts`. Inventory and readability numbers: [`docs/design/tinted-text-inventory-2026-11-27.md`](../../../../docs/design/tinted-text-inventory-2026-11-27.md).
 
@@ -81,6 +83,7 @@ Primary work UI
 - ESLint `mushi-mushi/no-redundant-border-on-chip-tone` — warn when appending `border` / `ring-1` onto CHIP_TONE recipes (they carry their inset ring edge)
 - `node scripts/audit-tinted-text.mjs --strict` — CI gate: no text on a tinted fill without an edge (`pnpm check:tinted-text`)
 - ESLint `mushi-mushi/no-text-3xs-on-interactive` — error (12px floor on buttons/links)
+- ESLint `mushi-mushi/no-ad-hoc-tinted-chip` — error: a hand-rolled label `<span>`/`<code>` that paints a tone recipe, a page tone map or a tinted wash (ADR 0076)
 - ESLint `mushi-mushi/no-allowlist-jsx-textnode` — error (`// mushi-mushi-allowlist` as JSX child text; use `{/* … */}` or attribute-line `//`)
 - `node scripts/audit-chip-contrast.mjs --strict` — CI gate for muted **and** opacity chip contrast drift
 - `node scripts/check-design-tokens.mjs` — unknown roots, hex, raw `var(--mushi-*)` in operator TSX, theme pairs, and retired forms (`err`, `warning`, `warning-foreground`, `*-subtle`, `surface-2/3`, `fg-primary`, `duration-micro`, `text-label/body/title/heading/display`, the old `--z-*` names, bracketed z-index literals and bare z-index utilities above 50, hand-written keycap / overlay shadows; decision log in [`docs/design/housekeep-design-state-2026-10-16.md`](../../../../docs/design/housekeep-design-state-2026-10-16.md))

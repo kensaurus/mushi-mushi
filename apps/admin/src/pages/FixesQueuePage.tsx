@@ -23,7 +23,7 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, Card, EmptySectionMessage, EmptyState, FreshnessPill } from '../components/ui'
+import { Btn, Card, EmptySectionMessage, EmptyState, FreshnessPill, Badge } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { ProposedFix } from '../components/fixes/ProposedFix'
@@ -31,6 +31,7 @@ import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixQueueHeadline, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES } from '../lib/numberNames'
+import { chipToneKeyOf } from '../lib/chipTone'
 
 const SECTIONS = [
   { id: 'needs_you', title: 'Needs you', empty: 'Nothing needs you right now.' },
@@ -126,9 +127,9 @@ function QueueRow({ row, projectId }: { row: FixQueueRow; projectId: string | nu
     <li data-testid="fixes-queue-row" data-state={state.state}>
       <Card className="space-y-1.5 px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-2xs font-semibold ${BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new}`}>
+          <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 font-semibold">
             {state.label}
-          </span>
+          </Badge>
           {/* Two lines, never cut to ~10 characters at 390 px (live walk 2026-12-01, N4); the button wraps below. */}
           <Link to={bugPath} title={row.title ?? undefined} className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline">
             {row.title ?? 'Untitled bug'}

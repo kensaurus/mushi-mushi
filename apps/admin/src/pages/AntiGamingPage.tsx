@@ -778,7 +778,7 @@ export function AntiGamingPage() {
                     </span>
                     <Badge className={EVENT_BADGE[g.event_type]}>{antiGamingEventLabel(g.event_type)}</Badge>
                     {isRecurring && (
-                      <Badge className="bg-surface-raised text-fg-muted border border-edge-subtle">
+                      <Badge>
                         ×{g.count}
                       </Badge>
                     )}

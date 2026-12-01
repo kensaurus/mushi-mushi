@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Tooltip } from '../ui'
+import { Tooltip, Badge } from '../ui'
 import { IconBolt } from '../icons'
 import { ReportCodeText } from './ReportCodeText'
 import type { ReportRow } from './types'
@@ -74,9 +74,9 @@ export function ReportTagChips({ row, className = '' }: { row: ReportRow; classN
       )}
       {hasScreenshot && !screenshotUrl && (
         <Tooltip portal content="Screenshot attached">
-          <span className={`inline-flex shrink-0 items-center gap-0.5 rounded-sm ${CHIP_TONE.neutral} px-1 py-px text-2xs cursor-help`}>
+          <Badge tone="neutral" className="shrink-0 cursor-help">
             📷 screenshot
-          </span>
+          </Badge>
         </Tooltip>
       )}
       {area && (
@@ -102,11 +102,11 @@ function LayerPill({ layer }: { layer: ReportLayer }) {
   const cfg = LAYER_PILL[layer]
   return (
     <Tooltip portal content={cfg.tooltip}>
-      <span
+      <Badge
         className={`inline-flex shrink-0 items-center rounded-sm px-1 py-px text-2xs font-semibold cursor-help ${cfg.tone}`}
       >
         {cfg.label}
-      </span>
+      </Badge>
     </Tooltip>
   )
 }
@@ -203,10 +203,10 @@ export function ReportRowMeta({ row }: Props) {
       )}
       {traceShort && (
         <Tooltip portal content={`Sentry trace: ${row.sentry_trace_id}`}>
-          <span className={`inline-flex shrink-0 items-center gap-0.5 rounded-sm ${CHIP_TONE.info} px-1 py-px text-2xs font-mono cursor-help`}>
-            <IconBolt className="size-2.5" />
+          <Badge tone="info" className="shrink-0 font-mono cursor-help" icon={<IconBolt className="size-2.5" />}>
+            
             {traceShort}
-          </span>
+          </Badge>
         </Tooltip>
       )}
     </div>
@@ -224,11 +224,11 @@ function MetaChip({
 }) {
   return (
     <Tooltip portal content={tooltip}>
-      <span
+      <Badge
         className={`inline-flex max-w-full min-w-0 shrink-0 items-center truncate rounded-sm px-1 py-px text-2xs font-medium cursor-help ${tone}`}
       >
         {children}
-      </span>
+      </Badge>
     </Tooltip>
   )
 }
