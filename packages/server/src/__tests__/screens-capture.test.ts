@@ -13,6 +13,7 @@ import {
   CAPTURE_MAX_PAGES,
   captureClaimTarget,
   capturePagePlan,
+  captureScreensKnown,
   captureRunnerLine,
   cliCanCapture,
   newWorkerCaptureProgress,
@@ -48,6 +49,14 @@ describe('the plan of pages', () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ route: `/p${i}`, visits: 100 - i }))
     expect(capturePagePlan(many)).toHaveLength(CAPTURE_MAX_PAGES)
     expect(capturePagePlan([])).toEqual([{ key: '/', path: null, label: 'Launch screen' }])
+  })
+
+  it('knows every screen it could have taken, past the cap: the "M" of "N of M screens" (R4)', () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ route: `/p${i}`, visits: 100 - i }))
+    expect(captureScreensKnown(many)).toBe(41)
+    expect(captureScreensKnown([])).toBe(1)
+    expect(captureScreensKnown([{ route: '/glot-it/learn', visits: 2 }, { route: '/learn', visits: 1 }], { webBasePath: '/glot-it' })).toBe(2)
+    expect(readWorkerCaptureProgress(newWorkerCaptureProgress({ pages: capturePagePlan(many), repo: 'acme/shop', hostname: 'k', known: 41 }))!.known).toBe(41)
   })
 })
 

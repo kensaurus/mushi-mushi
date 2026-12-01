@@ -16,6 +16,14 @@
  *          Checks: every past check, to open one or compare.
  *          Add screens: drop a folder; the capture commands for a phone app.
  *
+ *          Owner's re-check 2026-12-01: each finding takes a verdict
+ *          (Confirm, Not a problem, Make it a bug), kept across checks, with
+ *          an accuracy figure beside the typical score; a smaller check says
+ *          so beside its score; a finished check waits for "Open" instead of
+ *          swapping under the reader. Every screen and finding has an
+ *          address: ?check=<id>&screen=<path>&finding=<cause key> (the older
+ *          ?run=<id> still opens a check).
+ *
  * Data: GET /v1/admin/projects/:pid/ux-scorecard?shots=1[&run=<id>] (the UX
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
@@ -39,16 +47,21 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
 import { runProvenance } from '../lib/screensProvenance'
 import {
+  accuracyLabel,
+  causeDismissed,
   causeIsSerious,
   compareSummary,
   isNotLoaded,
   manyScreenCauses,
+  PAGES_KNOWN_HINT,
   pagesKnownLine,
   runInProgress,
   runPlatformLabel,
   runTypical,
   screenProblems,
   screensDate,
+  smallerThanLast,
+  type UxScorecardCause,
   type UxScorecardData,
   type UxScorecardRun,
 } from '../lib/uxScorecard'
@@ -84,13 +97,18 @@ export function ScreensPage() {
 
 function ProjectScreens({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams()
-  const runId = params.get('run')
+  // ?check=<id> is a check's address (?run=<id> from before 2026-12-02 still works).
+  const runId = params.get('check') ?? params.get('run')
   const view = (VIEWS.find((v) => v.id === params.get('view'))?.id ?? 'overview') as View
   // While a new check runs, the server's default is still the last finished check (live walk
   // 2026-12-01: the half-done check replaced it, "Screens 0"); the running one is `checking`.
   const q = usePageData<ScreensData>(`/v1/admin/projects/${projectId}/ux-scorecard?shots=1${runId ? `&run=${encodeURIComponent(runId)}` : ''}`)
   const causeFilter = (['serious', 'many'] as const).find((f) => f === params.get('causes')) ?? 'all'
-  const [focus, setFocus] = useState<string | null>(null)
+  // The open screen and finding live in the address, so each has one to share (R5).
+  const focus = params.get('screen')
+  const focusFinding = params.get('finding')
+  // A check that finished while you read this one: offered, never swapped in (R12).
+  const [readyRun, setReadyRun] = useState<string | null>(null)
   const [zipping, setZipping] = useState<string | null>(null)
   // "Try again" really retries (live walk 2026-12-01: it only switched tabs).
   const [siteRetry, setSiteRetry] = useState<SiteRetry | null>(null)
@@ -105,6 +123,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     }
     setParams(next, { replace: true })
   }
+  /** Open a check: its own address, with no screen or finding of the last one. */
+  const openCheck = (id: string | null, extra: Record<string, string | null> = {}) => set({ check: id, run: null, screen: null, finding: null, ...extra })
+  const setFocus = (key: string | null) => set({ screen: key, finding: null })
 
   const data = q.data
   const run = data?.run ?? null
@@ -154,7 +175,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const retryKind = failed ? failedRetryKind(failed, !!retryFiles) : null
   const retry = () => {
     if (!failed) return
-    set({ view: 'add', run: null, retry: retryKind === 'files' ? '1' : null })
+    openCheck(null, { view: 'add', retry: retryKind === 'files' ? '1' : null })
     if (retryKind === 'site' && failed.start_url) setSiteRetry({ url: failed.start_url, viewport: siteRetryViewport(failed), at: Date.now() })
     if (retryKind === 'pick') setPickNonce((n) => n + 1)
   }
@@ -169,7 +190,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       appName={appName}
       initial={params.get('retry') === '1' ? retryFiles : null}
       last={newest ? { appVersion: data?.runs.find((r) => r.app_version)?.app_version ?? null, platform: newest.platform ?? null, device: newest.device ?? null } : null}
-      onDone={(id) => { set({ run: id, view: null, retry: null }); q.reload() }}
+      onDone={(id) => { openCheck(id, { view: null, retry: null }); q.reload() }}
       onFailed={() => q.reload()}
       // One dark button per view: a failed check's retry leads, then Review once screens are in.
       primary={!failedLine}
@@ -201,7 +222,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             projectId={projectId}
             primary={!failedLine && !filesReady}
             retry={siteRetry}
-            onDone={(id) => { setSiteRetry(null); set({ run: id, view: null, retry: null }); q.reload() }}
+            onDone={(id) => { setSiteRetry(null); openCheck(id, { view: null, retry: null }); q.reload() }}
             onFailed={() => { setSiteRetry(null); q.reload() }}
           />
           <ScreensAutoCapture projectId={projectId} />
@@ -236,9 +257,16 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // A tile counts exactly what its list shows: both are read from the same causes, in the
   // server's order (serious first, then what one fix is worth on distinct screens). The
   // server's summary.serious counts the same causes.
+  // A cause marked "not a problem" is listed greyed and never counted (R5).
   const seriousCauses = data!.causes.filter(causeIsSerious)
   const manyCauses = manyScreenCauses(data!.causes, data!.rows)
   const listedCauses = causeFilter === 'serious' ? seriousCauses : causeFilter === 'many' ? manyCauses : data!.causes
+  const liveCount = (list: readonly UxScorecardCause[]) => list.filter((c) => !causeDismissed(c)).length
+  const contradictions = data!.causes.filter((c) => c.kind === 'contradiction' && !causeDismissed(c)).length
+  const accuracy = accuracyLabel(data!.accuracy)
+  // R9: the newest check is the headline (it shows the newest build), and says when it covers less than the last one.
+  const smaller = smallerThanLast(run, data!.runs)
+  const verdicts = { projectId, runId: run.local_run_id, onChanged: q.reload }
   const filterLink = (f: CauseFilter) => {
     const next = new URLSearchParams(params)
     if (f === 'all') next.delete('causes')
@@ -248,8 +276,27 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
   const pagesLine = pagesKnownLine(run)
-  // The new check is done: reload, and the server's default is now that check.
-  const runningLine = <ScreensRunningCheck projectId={projectId} checking={data!.checking ?? null} onFinished={q.reload} />
+  // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
+  const runningLine = (
+    <ScreensRunningCheck
+      projectId={projectId}
+      checking={data!.checking ?? null}
+      onFinished={(id, done) => {
+        if (done) setReadyRun(id)
+        else q.reload()
+      }}
+    />
+  )
+  const readyLine =
+    readyRun && readyRun !== run.local_run_id ? (
+      <p className="flex flex-wrap items-center gap-x-2 text-sm text-fg" role="status" data-testid="screens-check-ready">
+        <span className="inline-block h-1.5 w-1.5 rounded-full bg-ok" aria-hidden />
+        <span className="font-medium">New check ready:</span>
+        <Btn size="sm" variant="primary" onClick={() => { openCheck(readyRun); setReadyRun(null); q.reload() }} data-testid="screens-check-ready-open">
+          Open
+        </Btn>
+      </p>
+    ) : null
 
   const zip = async () => {
     setZipping('0')
@@ -266,34 +313,42 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
             {zipping ? `Zipping ${zipping}` : shotsWithUrl.length ? `Download all ${shotsWithUrl.length}` : 'Download all'}
           </Btn>
-          <Btn size="sm" variant={failedLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
+          <Btn size="sm" variant={failedLine || readyLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
         </>,
       )}
       {tabs}
       {failedLine}
       {runningLine}
+      {readyLine}
       {view === 'checks' ? (
-        <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => set({ run: id, view: null })} />
+        <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => openCheck(id, { view: null })} />
       ) : (
         <>
           <p className="text-sm text-fg-secondary" data-testid="screens-check-line">
             <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span> · {runProvenance(run, appName)}
-            {pagesLine ? ` · ${pagesLine}` : ''}
+            {pagesLine ? (
+              <>
+                {' · '}
+                <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
+              </>
+            ) : ''}
             {run.status !== 'done' ? ` · ${run.status}` : ''}
           </p>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="screens-summary">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5" data-testid="screens-summary">
             <StatCard label="Screens" value={summary.screens} detail={summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates'} />
             <StatCard
               label="Typical score"
               value={summary.typical != null ? `${summary.typical}/10` : '—'}
-              detail={`${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`}
+              detail={`${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`}
             />
-            {/* Problems to fix, counted once each (not once per screen): the list below, filtered. */}
-            <StatCard label="Serious problems" value={seriousCauses.length} detail="High impact, seen on the screen" to={filterLink('serious')} linkText="Show the serious problems" />
+            {/* R6: how often the review was right, from your marks on every check. */}
+            <StatCard label="Accuracy" value={accuracy.value} detail={accuracy.detail} />
+            {/* Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted. */}
+            <StatCard label="Serious problems" value={liveCount(seriousCauses)} detail="High impact, seen on the screen" to={filterLink('serious')} linkText="Show the serious problems" />
             <StatCard
               label="On many screens"
-              value={manyCauses.length}
-              detail={summary.contradictions ? `${summary.contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
+              value={liveCount(manyCauses)}
+              detail={contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
               to={filterLink('many')}
               linkText="Show the problems on many screens"
             />
@@ -312,8 +367,17 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             filter={causeFilter}
             onFilter={(f) => set({ causes: f === 'all' ? null : f })}
             onOpenScreen={setFocus}
+            verdicts={verdicts}
+            focusFinding={focus ? null : focusFinding}
           />
-          <ScreensMap screens={screens} focusKey={focus} onFocus={setFocus} shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'} />
+          <ScreensMap
+            screens={screens}
+            focusKey={focus}
+            onFocus={setFocus}
+            shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'}
+            verdicts={{ ...verdicts, causes: data!.causes }}
+            focusFinding={focusFinding}
+          />
         </>
       )}
     </div>

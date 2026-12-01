@@ -39,6 +39,8 @@ interface UxScorecardIssue {
   causeKey?: string | null
   /** High impact with evidence seen, as the server decided for the cause. */
   serious?: boolean
+  /** Its cause was marked "not a problem" (R5): shown, never counted. */
+  dismissed?: boolean
 }
 
 export interface UxScorecardRow {
@@ -80,6 +82,49 @@ export interface UxScorecardCause {
   screenList?: Array<{ key: string; label: string }>
   /** High impact with evidence seen. */
   serious?: boolean
+  /** Your verdict on this cause, kept across checks (R5); absent when not marked or on an older server. */
+  mark?: UxCauseMark | null
+}
+
+/** Not a problem, and why (R5). "capture_fault": the picture was wrong, not the app. */
+export const NOT_A_PROBLEM_REASONS = [
+  { id: 'capture_fault', label: 'Capture fault: the picture was wrong, not the app' },
+  { id: 'by_design', label: 'It is meant to be like this' },
+  { id: 'wrong', label: 'The review misread the screen' },
+  { id: 'already_fixed', label: 'Already fixed' },
+  { id: 'other', label: 'Something else' },
+] as const
+export type NotAProblemReason = (typeof NOT_A_PROBLEM_REASONS)[number]['id']
+
+/** A verdict on one cause, remembered for the same cause on later checks. */
+export interface UxCauseMark {
+  verdict: 'confirmed' | 'not_a_problem' | 'bug'
+  reason: NotAProblemReason | null
+  note: string | null
+  at: string
+  /** The bug it was made into ("Make it a bug"). */
+  reportId: string | null
+}
+
+/** Marked findings, every check: confirmed (or made a bug) and not a problem. */
+interface UxScorecardAccuracy {
+  confirmed: number
+  notAProblem: number
+}
+
+/** Marks needed before an accuracy figure means anything (R6). */
+export const ACCURACY_MIN_MARKS = 20
+
+/** "85%" after 20 marks, else how many more are needed. */
+export function accuracyLabel(a: UxScorecardAccuracy | null | undefined): { value: string; detail: string } {
+  const marked = (a?.confirmed ?? 0) + (a?.notAProblem ?? 0)
+  if (!a || marked < ACCURACY_MIN_MARKS) return { value: '—', detail: `Mark ${ACCURACY_MIN_MARKS} findings to see accuracy${marked ? ` (${marked} marked)` : ''}` }
+  return { value: `${Math.round((a.confirmed / marked) * 100)}%`, detail: `${a.confirmed} of ${marked} marked findings were real` }
+}
+
+/** The cause was marked "not a problem": shown greyed, never counted. */
+export function causeDismissed(c: Pick<UxScorecardCause, 'mark'>): boolean {
+  return c.mark?.verdict === 'not_a_problem'
 }
 
 /** Where a run's screens came from (ADR 0073): a browser, or a phone app's own screenshots. */
@@ -126,6 +171,8 @@ export interface UxScorecardRun {
   device_model?: string | null
   /** A website check's own line (batch 4): null for uploads and phone captures. */
   siteCheck?: UxSiteCheckLine | null
+  /** A phone capture's plan (R4): the screens it set out to take, of the screens the app is known to have (null before 2026-12-02). */
+  appCapture?: { planned: number; known: number | null } | null
 }
 
 /** The version a website check read: from the site itself, or from the app's bug reports. */
@@ -175,10 +222,29 @@ export function runPlatformName(run: Pick<UxScorecardRun, 'platform'>): string {
   return UX_PLATFORM_LABEL[runPlatform(run)]
 }
 
+/** Android's version for its API level (developer.android.com/tools/releases/platforms). */
+const ANDROID_RELEASE: Readonly<Record<number, string>> = { 28: '9', 29: '10', 30: '11', 31: '12', 32: '12L', 33: '13', 34: '14', 35: '15', 36: '16', 37: '17' }
+
+/**
+ * The device in plain words. A worker capture before 2026-12-02 stored the
+ * emulator's own name ("twm_qa_os36 (API 36)"; owner's re-check 2026-12-01:
+ * even on a glot.it check): that reads "Android 16 emulator".
+ */
+export function plainDevice(device: string | null | undefined): string | null {
+  const d = device?.trim()
+  if (!d) return null
+  const avd = /^[A-Za-z0-9._-]+\s*\(API (\d{2})\)$/.exec(d)
+  if (avd) {
+    const release = ANDROID_RELEASE[Number(avd[1])]
+    return release ? `Android ${release} emulator` : 'Android emulator'
+  }
+  return d
+}
+
 /** "Android · Pixel 8", "iOS · iPhone 16 simulator", "Web". */
 export function runPlatformLabel(run: Pick<UxScorecardRun, 'platform' | 'device'>): string | null {
   const platform = runPlatform(run)
-  const device = run.device?.trim()
+  const device = plainDevice(run.device)
   return device ? `${UX_PLATFORM_LABEL[platform]} · ${device}` : UX_PLATFORM_LABEL[platform]
 }
 
@@ -217,6 +283,8 @@ export interface UxScorecardData {
   oldRule?: boolean
   /** A website check still running (batch 4): one line on Overview, never the overview itself. */
   checking?: UxCheckingNow | null
+  /** The app's marked findings, every check (R6); absent on an older server. */
+  accuracy?: UxScorecardAccuracy | null
 }
 
 interface UxScorecardSummary {
@@ -341,6 +409,8 @@ export function cancelSiteCheckPath(projectId: string, runId: string): string {
  * reviewed; "Checking now" before the pages are known.
  */
 export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step'>): string {
+  // The last minute groups the problems and closes the check (R12: "25 of 25" sat there saying nothing).
+  if (c.step === 'group' || c.step === 'done') return 'Writing the summary…'
   if (!c.total) return 'Checking now'
   const done = c.step === 'capture' ? c.captured : c.step === 'score' ? c.scored : c.total
   return `Checking now: ${Math.min(done ?? 0, c.total)} of ${c.total}`
@@ -372,12 +442,24 @@ export function versionFromReports(run: Pick<UxScorecardRun, 'siteCheck'>): bool
   return run.siteCheck?.version?.from === 'reports'
 }
 
-/** "25 of 44 pages" when the site check knows how many pages the site has; null otherwise. */
-export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'>): string | null {
+/**
+ * Coverage: "25 of 247 pages" for a website check (the pages Mushi found that
+ * day: the site map plus the pages visitors opened in the last 7 days, so it
+ * moves between two checks of one version, as 247 and 252 did on 1 Dec), "5
+ * of 12 screens" for a phone capture (R4). Null when the check does not know.
+ */
+export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<Pick<UxScorecardRun, 'appCapture' | 'saved'>>): string | null {
   const s = run.siteCheck
-  if (!s || typeof s.known !== 'number' || s.known <= 0) return null
-  return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}`
+  if (s && typeof s.known === 'number' && s.known > 0) return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}`
+  const a = run.appCapture
+  if (!a || !(a.planned > 0)) return null
+  const known = Math.max(a.known ?? a.planned, a.planned)
+  const taken = typeof run.saved === 'number' ? run.saved : a.planned
+  return `${taken} of ${known} ${known === 1 ? 'screen' : 'screens'}`
 }
+
+/** Why a website check's page total can move between two checks of one version (the line's tooltip). */
+export const PAGES_KNOWN_HINT = 'Pages Mushi found that day: your site map plus the pages visitors opened in the last 7 days. It changes as people open new pages.'
 
 type VersionedRun = Pick<UxScorecardRun, 'app_version' | 'build_number' | 'ota_id' | 'commit_sha'>
 
@@ -450,9 +532,26 @@ export function causeScreenList(c: Pick<UxScorecardCause, 'screenList' | 'pages'
   return [...out].map(([key, label]) => ({ key, label }))
 }
 
-/** Causes seen on two or more distinct screens (contradictions are counted on their own): the server's manyScreens rule. */
+/**
+ * Causes seen on two or more distinct screens, a contradiction too: the
+ * server's manyScreens rule. The tile counts exactly the rows that say "Seen
+ * on N screens" (owner's re-check 2026-12-01: it said 12 where 13 rows did).
+ */
 export function manyScreenCauses<T extends UxScorecardCause>(causes: readonly T[], rows: ReadonlyArray<Pick<UxScorecardRow, 'key' | 'label' | 'sameAs'>> = []): T[] {
-  return causes.filter((c) => c.kind !== 'contradiction' && causeScreenList(c, rows).length >= 2)
+  return causes.filter((c) => causeScreenList(c, rows).length >= 2)
+}
+
+/**
+ * R9: this check has fewer screens than the last finished check of the same
+ * platform: "5 screens (35 last time)". The newest check stays the headline
+ * (it shows the newest build); this says how much of the app it covers.
+ */
+export function smallerThanLast(run: Pick<UxScorecardRun, 'local_run_id' | 'started_at' | 'platform' | 'saved'>, runs: readonly UxScorecardRun[]): { now: number; before: number } | null {
+  const now = run.saved
+  if (typeof now !== 'number') return null
+  const platform = runPlatform(run)
+  const prev = runs.find((r) => r.local_run_id !== run.local_run_id && r.started_at < run.started_at && r.status === 'done' && runPlatform(r) === platform && typeof r.saved === 'number' && r.saved > 0)
+  return prev && prev.saved! > now ? { now, before: prev.saved! } : null
 }
 
 /** One screen in a side-by-side comparison of two checks. */

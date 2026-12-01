@@ -12,6 +12,10 @@ import {
   isNotLoaded,
   manyScreenCauses,
   moveLabel,
+  accuracyLabel,
+  causeDismissed,
+  plainDevice,
+  smallerThanLast,
   pagesKnownLine,
   problemsLabel,
   reportForCause,
@@ -127,12 +131,46 @@ const siteCheck = (over: Partial<NonNullable<UxScorecardRun['siteCheck']>> = {})
   ...over,
 })
 
+describe('the owner’s re-check of 1 Dec 2026', () => {
+  it('R9: says when a check has fewer screens than the last one of its platform', () => {
+    const runs = [
+      run({ local_run_id: 'new', started_at: '2026-12-01T14:02:00Z', platform: 'android', saved: 5 }),
+      run({ local_run_id: 'web', started_at: '2026-12-01T10:00:00Z', platform: 'web', saved: 25 }),
+      run({ local_run_id: 'old', started_at: '2026-11-30T02:07:00Z', platform: 'android', saved: 35 }),
+    ]
+    expect(smallerThanLast(runs[0]!, runs)).toEqual({ now: 5, before: 35 })
+    expect(smallerThanLast(runs[2]!, runs)).toBeNull()
+    expect(smallerThanLast(run({ local_run_id: 'x', started_at: '2026-12-02T00:00:00Z', platform: 'android', saved: 40 }), runs)).toBeNull()
+  })
+
+  it('R6: accuracy after 20 marks, else how many to mark', () => {
+    expect(accuracyLabel(null)).toEqual({ value: '—', detail: 'Mark 20 findings to see accuracy' })
+    expect(accuracyLabel({ confirmed: 3, notAProblem: 2 })).toEqual({ value: '—', detail: 'Mark 20 findings to see accuracy (5 marked)' })
+    expect(accuracyLabel({ confirmed: 17, notAProblem: 3 })).toEqual({ value: '85%', detail: '17 of 20 marked findings were real' })
+  })
+
+  it('R5: a cause marked not a problem is set aside', () => {
+    expect(causeDismissed({ mark: { verdict: 'not_a_problem', reason: 'capture_fault', note: null, at: '2026-12-01T00:00:00Z', reportId: null } })).toBe(true)
+    expect(causeDismissed({ mark: { verdict: 'confirmed', reason: null, note: null, at: '2026-12-01T00:00:00Z', reportId: null } })).toBe(false)
+    expect(causeDismissed({})).toBe(false)
+  })
+
+  it('R4: names an emulator plainly', () => {
+    expect(plainDevice('twm_qa_os36 (API 36)')).toBe('Android 16 emulator')
+    expect(plainDevice('glot_qa_os35 (API 35)')).toBe('Android 15 emulator')
+    expect(plainDevice('Pixel 8')).toBe('Pixel 8')
+    expect(plainDevice('  ')).toBeNull()
+  })
+})
+
 describe('a running check (live walk 2026-12-01: it replaced the finished one on Overview)', () => {
   it('says how far it got: pictures while it takes them, then pages reviewed', () => {
     const now = { runId: 'new', startedAt: '2026-12-01T09:53:00Z', total: 25, captured: 6, scored: 0, step: 'capture' }
     expect(runningCheckLine(now)).toBe('Checking now: 6 of 25')
     expect(runningCheckLine({ ...now, captured: 25, scored: 9, step: 'score' })).toBe('Checking now: 9 of 25')
     expect(runningCheckLine({ ...now, total: 0 })).toBe('Checking now')
+    // R12: the last minute says what it is doing.
+    expect(runningCheckLine({ ...now, captured: 25, scored: 25, step: 'group' })).toBe('Writing the summary…')
     expect(runInProgress(run({ status: 'running' }))).toBe(true)
     expect(runInProgress(run({}))).toBe(false)
     expect(cancelSiteCheckPath('p1', 'run 1')).toBe('/v1/admin/projects/p1/ux-site-check/run%201/cancel')
@@ -147,6 +185,9 @@ describe('the check line (W15)', () => {
     expect(pagesKnownLine(run({ siteCheck: siteCheck() }))).toBe('25 of 44 pages')
     expect(pagesKnownLine(run({ siteCheck: siteCheck({ known: null }) }))).toBeNull()
     expect(pagesKnownLine(run({}))).toBeNull()
+    // R4: a phone capture says its coverage too: what it saved, of the screens the app is known to have.
+    expect(pagesKnownLine(run({ appCapture: { planned: 5, known: 12 }, saved: 5 }))).toBe('5 of 12 screens')
+    expect(pagesKnownLine(run({ appCapture: { planned: 25, known: null }, saved: 24 }))).toBe('24 of 25 screens')
     expect(versionFromReports(run({ siteCheck: siteCheck() }))).toBe(true)
     expect(versionFromReports(run({ siteCheck: siteCheck({ version: { appVersion: '1.2.0', buildNumber: null, from: 'site' } }) }))).toBe(false)
     expect(siteCheckVersionLabel(run({ siteCheck: siteCheck() }))).toBe('1.2.0 (from reports)')
@@ -192,6 +233,17 @@ describe('comparing checks (W4, B5)', () => {
     expect(pairs.map(moveLabel)).toEqual(['−3', '+3', 'no change', 'new screen', 'not in the second check'])
     expect(COMPARE_MIN_CHANGE).toBe(2)
   })
+
+  // R13 (owner's re-check 2026-12-01): two rows were both called "Explore".
+  it('matches pages by their address, never their title', () => {
+    const first = [row('/en/explore', 4, { label: 'Explore' }), row('/ja/explore', 6, { label: 'Explore' })]
+    const second = [row('/en/explore', 6, { label: 'Explore the ideas' }), row('/ja/explore', 6, { label: 'Explore' })]
+    const pairs = compareTwoChecks(first, second)
+    expect(pairs.map((p) => [p.key, p.first, p.second])).toEqual([
+      ['/en/explore', 4, 6],
+      ['/ja/explore', 6, 6],
+    ])
+  })
 })
 
 describe('causes and screens (B4, B9)', () => {
@@ -217,7 +269,8 @@ describe('causes and screens (B4, B9)', () => {
 
   it('counts "on many screens" exactly as the list shows it, and serious as the server says', () => {
     const causes = [withPages(['/b', '/b2']), withPages(['/a', '/c']), { ...withPages(['/a', '/b']), kind: 'contradiction' as const }]
-    expect(manyScreenCauses(causes, rows).map((c) => c.patternKey)).toEqual(['ux:copy:/a/c'])
+    // A contradiction on two screens reads "Seen on 2 screens", so the tile counts it (owner's re-check 2026-12-01: 12 vs 13).
+    expect(manyScreenCauses(causes, rows).map((c) => c.patternKey)).toEqual(['ux:copy:/a/c', 'ux:copy:/a/b'])
     expect(causeIsSerious({ serious: true, severity: 'low', evidenceSeen: false })).toBe(true)
     expect(causeIsSerious({ serious: false, severity: 'high', evidenceSeen: true })).toBe(false)
     expect(causeIsSerious({ severity: 'high', evidenceSeen: true })).toBe(true)

@@ -775,11 +775,12 @@ export interface UxFilingPlan {
  * a cause whose key has an open report only refreshes that report's pages,
  * and does not count toward the cap.
  */
-export function planFiling(causes: readonly UxCause[], openKeys: readonly string[], cap: number = UX_SCORECARD_LIMITS.filePerRun): UxFilingPlan {
+export function planFiling(causes: readonly UxCause[], openKeys: readonly string[], cap: number = UX_SCORECARD_LIMITS.filePerRun, opts: { chosen?: boolean } = {}): UxFilingPlan {
   const open = new Set(openKeys)
   const plan: UxFilingPlan = { file: [], update: [], overCap: [] }
   for (const c of [...causes].sort(byRank)) {
-    if (!causeIsFileable(c)) continue
+    // `chosen`: a person picked this cause ("Make it a bug" on Screens), so its confidence does not decide.
+    if (!opts.chosen && !causeIsFileable(c)) continue
     if (open.has(c.patternKey)) plan.update.push(c)
     else if (plan.file.length < cap) plan.file.push(c)
     else plan.overCap.push(c)
