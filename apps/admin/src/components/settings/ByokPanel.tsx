@@ -52,6 +52,7 @@ import { SpendDownSection } from './SpendDownSection';
 import { ReviewFollowupsSection } from './ReviewFollowupsSection';
 import { AiProviderSection, type AiProvider } from './AiProviderSection';
 import { StatusPill } from '../signal/StatusMark';
+import { CursorReachLine } from './CursorReachLine';
 
 interface ProviderMeta {
   name: string;
@@ -609,6 +610,9 @@ export function ByokPanel() {
             ) : null}
           </p>
           <RowStatus status={isReplacedKeyView(view) ? { ...view, label: view.label ?? 'Replaced', mark: 'cancelled' } : view} />
+          {poolKey?.provider_slug === 'cursor' && (
+            <CursorReachLine reach={poolKey.repoReach} checking={testPending === poolKey.id} onCheckAgain={() => void testKey(k)} />
+          )}
           {(() => {
             const first = duplicates.get(k.id);
             // A copy that is turned off asks for nothing, as summarizeKeys counts it.
@@ -659,9 +663,26 @@ export function ByokPanel() {
           {readOnly && (
             <p className="text-xs text-fg-muted">
               {keyScope === 'universal'
-                ? "Another owner's key for all of their apps. Only they can change or remove it."
+                ? poolKey?.movableByMe
+                  ? 'You added this key on a test account. Move it to this workspace to manage it here.'
+                  : "Another owner's key for all of their apps. Only they can change or remove it."
                 : 'Shared by your organization. An owner or admin can change or remove it.'}
             </p>
+          )}
+          {/* "Move to this workspace" (owner, 2026-12-01): a user-level key becomes this organization's. */}
+          {poolKey && keyScope === 'universal' && poolKey.movableByMe && sharing?.canManage && (
+            <div>
+              <Btn
+                size="sm"
+                variant={readOnly ? 'primary' : 'ghost'}
+                type="button"
+                data-testid="byok-move-to-workspace"
+                loading={scopePending === poolKey.id}
+                onClick={() => setMoveTarget({ key: poolKey, scope: 'organization' })}
+              >
+                Move to this workspace
+              </Btn>
+            </div>
           )}
           {poolKey?.scope === 'universal' && poolKey.ownedByMe && poolKey.servesThisApp === false && (
             <p className="text-xs text-fg-muted">

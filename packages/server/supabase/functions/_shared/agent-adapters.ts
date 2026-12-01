@@ -31,6 +31,7 @@ import { log } from './logger.ts'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isCursorKeyLimitError } from './spend-down.ts'
+import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
@@ -343,18 +344,48 @@ async function cursorKeyPinned(
   return { key: secret, keyId: row.id, source: 'pool' }
 }
 
-/** The key for a new agent: the resolver's pick, or the next one when that one is used up. */
+/**
+ * The key for a new agent: the resolver's pick, or the next one when that one
+ * is used up or, given the fix's repo, its account cannot reach it
+ * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
+ * when every key with a known reach list is blocked from the repo: no agent
+ * would get far, so none is started.
+ */
 export async function cursorKeyForNewWork(
   db: SupabaseClient,
   projectId: string,
+  opts: { repoUrl?: string | null } = {},
 ): Promise<{ key: string; keyId: string | null; source: 'pool' | 'legacy' | 'env' } | null> {
   const first = await resolveCursorApiKeyWithSource(db, projectId)
   if (!first?.keyId) return first
-  const exhausted = await exhaustedCursorKeyIds(db)
-  if (!exhausted.has(first.keyId)) return first
-  const next = (await resolveLlmKeys(db, projectId, 'cursor')).find((c) => c.keyId && !exhausted.has(c.keyId))
-  // Every key used up: try the first anyway; Cursor answers for itself.
-  return next ? { key: next.key, keyId: next.keyId ?? null, source: 'pool' } : first
+  const [exhausted, reach] = await Promise.all([
+    exhaustedCursorKeyIds(db),
+    opts.repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
+  ])
+  const blocked = (id: string) => canReach(reach.get(id) ?? null, opts.repoUrl ?? null) === false
+  if (!exhausted.has(first.keyId) && !blocked(first.keyId)) return first
+  const pool = await resolveLlmKeys(db, projectId, 'cursor')
+  const next = pool.find((c) => c.keyId && !exhausted.has(c.keyId) && !blocked(c.keyId))
+  if (next) {
+    if (blocked(first.keyId)) alog.info('Cursor key cannot reach the repo; using the next key', { skipped: first.keyId, next: next.keyId })
+    return { key: next.key, keyId: next.keyId ?? null, source: 'pool' }
+  }
+  // Every key that reaches the repo is used up: try the first that reaches anyway; Cursor answers for itself.
+  if (!blocked(first.keyId)) return first
+  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId))
+  return reaching ? { key: reaching.key, keyId: reaching.keyId ?? null, source: 'pool' } : null
+}
+
+/**
+ * Before a Cursor fix starts (fix-worker, ahead of the fix attempt): why no
+ * Cursor key can take it, or null when one can. Only a recorded "cannot
+ * reach" blocks; a key never checked is tried.
+ */
+export async function cursorReachBlock(db: SupabaseClient, projectId: string, repoUrl: string): Promise<string | null> {
+  const first = await resolveCursorApiKeyWithSource(db, projectId).catch(() => null)
+  if (!first?.keyId) return null
+  const picked = await cursorKeyForNewWork(db, projectId, { repoUrl }).catch(() => first)
+  return picked ? null : noReachMessage(repoKey(repoUrl) ?? repoUrl)
 }
 
 /**
@@ -528,8 +559,11 @@ const cursorAdapter: CloudAgentAdapter = {
     if (input.pinnedCursorKeyId && !pinned) {
       throw new Error('Spend-down Cursor key is not usable for this app.')
     }
-    const picked = pinned ?? (await cursorKeyForNewWork(input.db, input.projectId))
+    const picked = pinned ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl }))
     if (!picked?.key) {
+      // Keys exist, but none whose account reaches this repo: say that, not "not configured".
+      const block = input.pinnedCursorKeyId ? null : await cursorReachBlock(input.db, input.projectId, input.repoUrl).catch(() => null)
+      if (block) throw new Error(block)
       throw new Error(
         'Cursor API key not configured. Add a crsr_… key under Settings → Integrations → Cursor Cloud (or BYOK provider "cursor").',
       )
@@ -553,7 +587,7 @@ const cursorAdapter: CloudAgentAdapter = {
         if (!key.keyId || !isCursorKeyLimitError(message)) throw err
         await markCursorKeyExhausted(input.db, key.keyId, message)
         if (input.pinnedCursorKeyId) throw err
-        const next = attempt === 0 ? await cursorKeyForNewWork(input.db, input.projectId) : null
+        const next = attempt === 0 ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl }) : null
         if (!next?.key || next.keyId === key.keyId) throw err
         alog.info('Cursor key used up; dispatching on the next key', { usedUp: key.keyId, next: next.keyId })
         key = next

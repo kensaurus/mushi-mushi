@@ -38,6 +38,18 @@ export interface PoolKey {
   addedByMe?: boolean;
   /** Universal keys: Mushi uses it for this app (its owner owns this app's organization). */
   servesThisApp?: boolean;
+  /** Universal keys: the signed-in user may move it into this workspace (its owner, or who added it for a test account). */
+  movableByMe?: boolean;
+  /** Cursor keys: the apps' repos the key's Cursor account can and cannot reach (absent until checked). */
+  repoReach?: CursorRepoReach | null;
+}
+
+/** Cursor keys: which repos the account reaches, from its last check (cursor-repo-reach.ts on the server). */
+export interface CursorRepoReach {
+  checkedAt: string;
+  reachable: string[];
+  unreachable: string[];
+  error: 'rate_limited' | 'refused' | 'unavailable' | null;
 }
 
 export type KeyScope = 'project' | 'organization' | 'universal';
