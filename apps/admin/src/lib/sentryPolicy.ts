@@ -7,7 +7,7 @@
  */
 
 export const SENTRY_LEVELS = ['debug', 'info', 'warning', 'error', 'fatal'] as const
-export type SentryLevel = (typeof SENTRY_LEVELS)[number]
+type SentryLevel = (typeof SENTRY_LEVELS)[number]
 
 export interface SentryPolicy {
   verdictComments: boolean
@@ -55,7 +55,7 @@ export function formFromPolicy(p: SentryPolicy): SentryPolicyForm {
   }
 }
 
-/** "a, b\nc" → ['a', 'b', 'c'], trimmed, no blanks, no repeats. */
+/** "a, b\nc" → ['a', 'b', 'c'], trimmed, no blanks, no repeats. @internal Exported for unit tests. */
 export function splitList(text: string): string[] {
   return [...new Set(text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))]
 }

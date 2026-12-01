@@ -176,3 +176,37 @@ describe('a signal under the minimum becomes a bug when it reaches it', () => {
     }
   })
 })
+
+describe('promoteSignalReport (the shared promotion, no person)', () => {
+  const sp = () => import('../../supabase/functions/_shared/signal-promote.ts')
+
+  it('claims once, resets the stage-1 job on the status it read, and fires fast-filter once', async () => {
+    const { promoteSignalReport } = await sp()
+    const { db, queries } = createFakeDb((q: FakeQuery) => {
+      if (q.table === 'reports' && q.op === 'update') return { data: [{ id: 'r-9' }] }
+      if (q.table === 'processing_queue' && q.op === 'select') return { data: [{ id: 'job-1', status: 'completed' }] }
+      if (q.table === 'processing_queue' && q.op === 'update') return { data: [{ id: 'job-1' }] }
+      return { data: null }
+    })
+    const fired: string[] = []
+    expect(await promoteSignalReport(db, { reportId: 'r-9', projectId: PROJECT, trigger: (id) => fired.push(id) })).toBe('promoted')
+    const claim = findQueries(queries, 'reports', 'update')[0]
+    expect(claim.payload).toMatchObject({ status: 'new', processing_error: null })
+    expect(claim.filters.some((f) => f.method === 'is' && f.args[0] === 'signal_promoted_at')).toBe(true)
+    const reset = findQueries(queries, 'processing_queue', 'update')[0]
+    expect(eqValue(reset, 'status')).toBe('completed')
+    expect(fired).toEqual(['r-9'])
+  })
+
+  it('a second delivery finds it already promoted and fires nothing; no job yet means one is created', async () => {
+    const { promoteSignalReport } = await sp()
+    const already = createFakeDb(() => ({ data: [] }))
+    const fired: string[] = []
+    expect(await promoteSignalReport(already.db, { reportId: 'r-9', projectId: PROJECT, trigger: (id) => fired.push(id) })).toBe('already')
+    expect(fired).toEqual([])
+    const fresh = createFakeDb((q: FakeQuery) => (q.table === 'reports' && q.op === 'update' ? { data: [{ id: 'r-9' }] } : { data: [] }))
+    expect(await promoteSignalReport(fresh.db, { reportId: 'r-9', projectId: PROJECT, trigger: (id) => fired.push(id) })).toBe('promoted')
+    expect(findQueries(fresh.queries, 'processing_queue', 'insert')[0].payload).toMatchObject({ report_id: 'r-9', stage: 'stage1', status: 'pending' })
+    expect(fired).toEqual(['r-9'])
+  })
+})
