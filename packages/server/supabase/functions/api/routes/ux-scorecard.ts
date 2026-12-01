@@ -21,7 +21,7 @@
  * function's wall clock.
  */
 
-import type { Context, Hono } from 'npm:hono@4'
+import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
@@ -72,6 +72,7 @@ import {
   UX_SCORECARD_OPEN_STATUSES,
   UX_SCORECARD_RUN_ID_RE,
   defaultScorecardRun,
+  isRunningStatus,
   keepThumbs,
   parseCauses,
   settleForRescore,
@@ -79,7 +80,21 @@ import {
   UxScorecardFacts,
   UxScorecardSnapshot,
 } from '../../_shared/ux-scorecard-io.ts'
-import { comparableRuns, compareChecks, findDuplicates, issueCounts, orderCauses, runModel, summarizeRun, type CheckComparison } from '../../_shared/ux-scorecard-stats.ts'
+import {
+  comparableRuns,
+  compareChecks,
+  consolidateCauses,
+  findDuplicates,
+  isSerious,
+  issueCauseIndex,
+  issueCounts,
+  runBuild,
+  runModel,
+  SCORE_MARGIN,
+  summarizeRun,
+  type CheckComparison,
+} from '../../_shared/ux-scorecard-stats.ts'
+import { readSiteCheckProgress, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
@@ -188,9 +203,17 @@ async function refreshRunCost(db: Db, runRowId: string): Promise<void> {
   if (upErr) slog.warn('run cost not saved', { runRowId, err: upErr.message })
 }
 
-export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): void {
+/**
+ * `auth` replaces the routes' own check (an mcp key or the console JWT). Only
+ * the website check passes one, on a private app that is never served
+ * (ux-site-check.ts): its server loop scores as the member who started the
+ * check, with no browser session.
+ */
+export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, opts: { auth?: MiddlewareHandler } = {}): void {
+  const adminOrApiKeyWrite = () => opts.auth ?? adminOrApiKey({ scope: 'mcp:write' })
+  const adminOrApiKeyRead = () => opts.auth ?? adminOrApiKey({ scope: 'mcp:read' })
   // ── CLI: upsert a run and its pages ───────────────────────────────────────
-  app.put('/v1/admin/projects/:pid/ux-scorecard/:runId', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.put('/v1/admin/projects/:pid/ux-scorecard/:runId', adminOrApiKeyWrite(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -236,7 +259,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── CLI: screenshot upload URLs ───────────────────────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/uploads', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/uploads', adminOrApiKeyWrite(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -257,7 +280,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── CLI: score one page (one model call) ──────────────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/score', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/score', adminOrApiKeyWrite(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -373,7 +396,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── CLI: group the run's issues into root causes ──────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/group', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/group', adminOrApiKeyWrite(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -427,7 +450,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── CLI: file the top root causes ─────────────────────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/file', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/file', adminOrApiKeyWrite(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -496,7 +519,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── Console: the viewport this app is scored at ───────────────────────────
-  app.patch('/v1/admin/projects/:pid/ux-scorecard', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.patch('/v1/admin/projects/:pid/ux-scorecard', adminOrApiKeyWrite(), async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
     const db = getServiceClient()
@@ -515,7 +538,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── Console: the scorecard ────────────────────────────────────────────────
-  app.get('/v1/admin/projects/:pid/ux-scorecard', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
+  app.get('/v1/admin/projects/:pid/ux-scorecard', adminOrApiKeyRead(), async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
     const db = getServiceClient()
@@ -523,7 +546,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const { data: runs, error } = await db
       .from('ux_runs')
-      .select(`id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source, ${UX_RUN_PROVENANCE_COLUMNS}`)
+      .select(`id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source, current_progress, ${UX_RUN_PROVENANCE_COLUMNS}`)
       .eq('project_id', projectId)
       .eq('kind', 'scorecard')
       .order('started_at', { ascending: false })
@@ -538,11 +561,27 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
     const saved = new Map(list.map((r, i) => [r.id, savedCounts[i]?.error ? null : (savedCounts[i]?.count ?? null)]))
     const chosenId = c.req.query('run')
     const run = (chosenId ? list.find((r) => r.local_run_id === chosenId) : defaultScorecardRun(list, saved)) ?? null
+    // A website check's own line: the full address, "checked N of M known pages", the version and where it was read.
     const strip = (r: (typeof list)[number]) => {
-      const { id: _id, findings: _f, ...rest } = r
-      return { ...rest, saved: saved.get(r.id) ?? null }
+      const { id: _id, findings: _f, current_progress: progress, ...rest } = r
+      const p = readSiteCheckProgress(progress)
+      const siteCheck = p
+        ? {
+            address: p.address ?? ((r.start_url as string | null | undefined) ?? null),
+            checked: p.pages.length,
+            known: p.known,
+            notLoaded: p.failed.filter((f) => f.code === 'not_loaded').length,
+            version: p.version,
+            versionLabel: siteCheckVersionLabel(p.version),
+          }
+        : null
+      return { ...rest, saved: saved.get(r.id) ?? null, siteCheck }
     }
-    if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport } })
+    // A website check still running is one line ("Checking now: 6 of 25 · Cancel"), never the overview.
+    const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))
+    const runningProgress = runningCheck ? readSiteCheckProgress(runningCheck.current_progress) : null
+    const checking = runningCheck && runningProgress ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) } : null
+    if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking } })
     const older = list.filter((r) => r.started_at < run.started_at).map((r) => r.id)
     const [pagesRes, histRes, reportsRes] = await Promise.all([
       db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs').eq('run_id', run.id).order('path').limit(200),
@@ -571,14 +610,35 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
       .map((h) => ({ key: h.path, overall: storedOverall(h, { platform: platformOf.get(h.run_id) }) ?? h.score, at: startedAt.get(h.run_id) ?? '' }))
     // Duplicate screens (same picture, or same text and controls) are set aside before any number.
     const sameAs = findDuplicates(scored.map((p) => ({ key: p.key, facts: p.facts })))
+    // Read whatever the run stored (a blob over the limit reads as its top causes). One severity per cause,
+    // counted only on the screens that carry it, every screen listed; serious first, then by rank.
+    const causes = consolidateCauses(parseCauses(run.findings), scored.map((p) => ({ key: p.key, label: p.label, issues: p.score.issues })), sameAs)
+    const byIssue = issueCauseIndex(causes)
     const rows = scorecardRows(scored, history).map((r) => {
-      const facts = scored.find((p) => p.key === r.key)?.facts
+      const page = scored.find((p) => p.key === r.key)
+      const facts = page?.facts
       const counted = facts ? countedDimensions(facts) : [...UX_DIMENSIONS]
-      return { ...r, ...issueCounts(r.issues), sameAs: sameAs.get(r.key) ?? null, notCounted: UX_DIMENSIONS.filter((d) => !counted.includes(d)) }
+      // Each issue reads with its cause's one severity and says which cause it is.
+      const issues = r.issues.map((i) => {
+        const cause = byIssue.get(`${r.key}|${i.title}`)
+        return cause ? { ...i, severity: cause.severity, causeKey: cause.causeKey, serious: cause.serious } : { ...i, causeKey: null, serious: isSerious(i) }
+      })
+      return {
+        ...r,
+        issues,
+        // Per-dimension scores (r.scores) with the model's one-line reason for each.
+        why: page?.score.why ?? {},
+        // A score can move this much between two reviews of the same build.
+        margin: SCORE_MARGIN,
+        ...issueCounts(issues),
+        sameAs: sameAs.get(r.key) ?? null,
+        notCounted: UX_DIMENSIONS.filter((d) => !counted.includes(d)),
+      }
     })
-    const unscored = pageRows.filter((p) => !scored.some((s) => s.key === p.path)).map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note }))
-    // Read whatever the run stored (a blob over the limit reads as its top causes), serious first, then by rank on distinct screens.
-    const causes = orderCauses(parseCauses(run.findings), sameAs)
+    // A page that never finished loading is shown as such, never scored.
+    const unscored = pageRows
+      .filter((p) => !scored.some((s) => s.key === p.path))
+      .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE) }))
     const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), causes, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.
     const oldRule = scored.some((p) => !p.rescored)
@@ -597,7 +657,15 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
       compare = compareChecks(
         scored.map((p) => ({ key: p.key, overall: p.score.overall })),
         sameAs,
-        { runId: cand.local_run_id, at: cand.started_at, pages: prevPages.map((p) => ({ key: p.key, overall: p.score.overall })), sameAs: findDuplicates(prevPages.map((p) => ({ key: p.key, facts: p.facts }))) },
+        {
+          runId: cand.local_run_id,
+          at: cand.started_at,
+          pages: prevPages.map((p) => ({ key: p.key, overall: p.score.overall })),
+          sameAs: findDuplicates(prevPages.map((p) => ({ key: p.key, facts: p.facts }))),
+          build: runBuild(cand as Parameters<typeof runBuild>[0]),
+        },
+        // Two checks of one build differ only by the review: the comparison says so (verdict 'noise').
+        runBuild(run as Parameters<typeof runBuild>[0]),
       )
       break
     }
@@ -636,6 +704,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>): 
         reports: reportsRes.data ?? [],
         viewport,
         rubricVersion: version,
+        checking,
         ...(shots ? { shots } : {}),
       },
     })

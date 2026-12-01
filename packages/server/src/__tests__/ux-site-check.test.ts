@@ -6,19 +6,38 @@
  *          project's own address, never for viewers, a Firecrawl key needed,
  *          the budget reserved before the run exists, and a capture step that
  *          copies the screenshot into the bucket at once.
+ *
+ *          The 2026-12-01 live walk: a check that stopped when the page was
+ *          left (the server's own loop, the minute tick, cancel), screens
+ *          photographed before they loaded (the wait, the retry, "did not
+ *          finish loading"), joined words in the read text ("HomeAbout"),
+ *          the most-visited pages left out, and "version not recorded".
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   allowedSiteUrl,
+  canStartStep,
+  captureReadiness,
+  htmlVisibleText,
+  markdownText,
   newSiteCheckProgress,
   nextSiteCheckStep,
+  rankSitePages,
   readSiteCheckProgress,
+  SITE_CHECK_DRIVE_MS,
+  SITE_CHECK_NOT_LOADED_NOTE,
   siteCheckFacts,
   siteCheckLeased,
+  siteCheckStale,
+  siteCheckStatus,
+  siteCheckVersionLabel,
   sitePages,
   SiteCheckStart,
+  siteVersionFromPage,
+  versionFromReports,
+  versionFromText,
 } from '../../supabase/functions/_shared/ux-site-check.ts'
 
 const P = '1a000000-0000-4000-8000-000000000000'
@@ -64,6 +83,73 @@ describe('the facts a scrape gives', () => {
     expect(f.text).toContain('Pick one. Start free')
     expect(f.text).not.toContain('logo')
   })
+
+  it('keeps a word space between neighbouring links and images in the markdown ("HomeAbout" was filed as a bug)', () => {
+    expect(markdownText('[Home](/)[About](/about)![x](a.png)[Blog](/blog)')).toBe('Home About Blog')
+    expect(markdownText('Read [the guide](/g).')).toBe('Read the guide.')
+  })
+
+  it('reads the HTML with a separator at every element boundary: per-word spans keep their spaces', () => {
+    const html = '<html><head><title>T</title><style>.a{}</style></head><body><nav><a href="/">Home</a><a href="/about">About</a></nav><p><span>The</span><span>quick</span><span>fox</span>&nbsp;&amp;&#32;more.</p><script>var x = "hidden"</script></body></html>'
+    expect(htmlVisibleText(html)).toBe('Home About The quick fox & more.')
+    const f = siteCheckFacts({ url: 'https://app.example.com/read', markdown: '[Home](/)[About](/about)\n\nThequickfox', html }, { width: 412, height: 915 })
+    expect(f.text).toBe('Home About The quick fox & more.')
+    // Too little HTML text (a bare shell): the markdown's text is used.
+    expect(siteCheckFacts({ url: 'https://app.example.com/', markdown: 'Plenty of words read from the markdown here', html: '<body><div id="root"></div></body>' }, { width: 1, height: 1 }).text).toBe('Plenty of words read from the markdown here')
+  })
+})
+
+describe('did the page finish loading', () => {
+  const words = 'Article twelve. A short story about a quick brown fox that jumps over the lazy dog, twice.'
+  it('a loaded page is ready', () => {
+    expect(captureReadiness({ text: words, html: `<body><main><p>${words}</p></main></body>` })).toEqual({ ready: true, reasons: [] })
+  })
+  it('placeholders, a busy page, a loading message or almost no text is not ready', () => {
+    const skel = '<body><div class="skeleton h-4"></div><div class="animate-pulse"></div><div class="x skeleton"></div><p>Menu</p></body>'
+    expect(captureReadiness({ text: `Menu ${words}`, html: skel }).reasons).toEqual(['Placeholder blocks were still showing.'])
+    expect(captureReadiness({ text: words, html: '<body><main aria-busy="true"></main></body>' }).ready).toBe(false)
+    expect(captureReadiness({ text: 'Example Reader app Loading…' }).reasons).toEqual(['Only a loading message was showing.'])
+    expect(captureReadiness({ text: '読み込み中 メニュー ホーム 設定 その他の項目' }).ready).toBe(false)
+    expect(captureReadiness({ text: 'Home' }).reasons).toEqual(['Almost no text had appeared.'])
+    // A long page that mentions loading somewhere is still a loaded page.
+    expect(captureReadiness({ text: `${words} ${words} ${words} Loading times are fast. ${words}` }).ready).toBe(true)
+  })
+})
+
+describe('the most visited pages first', () => {
+  it('takes the address, then pages by visits (with or without the base path), then the site map, and counts every known page', () => {
+    const r = rankSitePages(
+      'https://example.com/app',
+      {
+        visits: [
+          { route: '/ja/page-12', visits: 40 },
+          { route: '/app/en/start', visits: 25 },
+          { route: '/app/ja/page-12', visits: 5 },
+          { route: '/users/:id', visits: 99 },
+          { route: '/logout', visits: 50 },
+        ],
+        links: ['https://example.com/app/about', 'https://example.com/app/en/start', 'https://example.com/other-app/x'],
+      },
+      3,
+    )
+    expect(r.pages).toEqual(['https://example.com/app', 'https://example.com/app/ja/page-12', 'https://example.com/app/en/start'])
+    expect(r.known).toBe(4)
+    expect(sitePages('https://example.com/app', ['https://example.com/app/about'])).toEqual(['https://example.com/app', 'https://example.com/app/about'])
+  })
+})
+
+describe('which version the site shows', () => {
+  it('reads a meta version or a build id from the page, a version.txt line, else the highest version in reports', () => {
+    expect(siteVersionFromPage({ metadata: { version: '3.18.0' } })).toEqual({ appVersion: '3.18.0', buildNumber: null })
+    expect(siteVersionFromPage({ html: '<head><meta content="2.1.0" name="app-version"></head><script>{"buildId":"abc123XYZ"}</script>' })).toEqual({ appVersion: '2.1.0', buildNumber: 'abc123XYZ' })
+    expect(siteVersionFromPage({ metadata: { title: 'x' }, html: '<p>no version</p>' })).toBeNull()
+    expect(versionFromText('1.4.2\nbuilt today')).toBe('1.4.2')
+    expect(versionFromText('<!doctype html>')).toBeNull()
+    expect(versionFromReports([{ app_version: '3.9.0' }, { app_version: '3.18.0+29934175' }, { sentry_release: 'site@3.17.1' }])).toBe('3.18.0+29934175')
+    expect(versionFromReports([])).toBeNull()
+    expect(siteCheckVersionLabel({ appVersion: '3.18.0+29934175', buildNumber: null, from: 'reports' })).toBe('3.18.0+29934175 (from reports)')
+    expect(siteCheckVersionLabel({ appVersion: '2.1.0', buildNumber: 'abc', from: 'site' })).toBe('2.1.0 (abc)')
+  })
 })
 
 describe('the job', () => {
@@ -78,6 +164,19 @@ describe('the job', () => {
     expect(nextSiteCheckStep({ ...p, captured: 4, grouped: true }).step).toBe('done')
   })
 
+  it('keeps the full address, the known pages, the version and which pages never loaded', () => {
+    const p = readSiteCheckProgress({
+      ...newSiteCheckProgress(pages, 'phone', { address: 'https://a.example/app', known: 44, version: { appVersion: '1.2.0', buildNumber: null, from: 'reports' } }),
+      failed: [{ page: 'https://a.example/b', why: SITE_CHECK_NOT_LOADED_NOTE, code: 'not_loaded' }, { page: 'https://a.example/c', why: 'x', code: 'bogus' }],
+    })!
+    expect(siteCheckStatus(p)).toMatchObject({ total: 4, known: 44, address: 'https://a.example/app', notLoaded: 1, version: { appVersion: '1.2.0', from: 'reports' } })
+    expect(p.failed[1]).toEqual({ page: 'https://a.example/c', why: 'x' })
+    expect(canStartStep(0, SITE_CHECK_DRIVE_MS - 1)).toBe(true)
+    expect(canStartStep(0, SITE_CHECK_DRIVE_MS)).toBe(false)
+    expect(siteCheckStale('2026-11-30T06:00:00Z', new Date('2026-11-30T09:30:00Z'))).toBe(true)
+    expect(siteCheckStale('2026-11-30T08:00:00Z', new Date('2026-11-30T09:30:00Z'))).toBe(false)
+  })
+
   it('reads back only a site check, and honours a live lease', () => {
     expect(readSiteCheckProgress({ phase: 'x' })).toBeNull()
     const p = readSiteCheckProgress({ ...newSiteCheckProgress(pages, 'desktop'), leaseUntil: '2026-11-30T10:02:00Z' })!
@@ -88,10 +187,24 @@ describe('the job', () => {
 
 // ── The route ───────────────────────────────────────────────────────────────
 
-const state = vi.hoisted(() => ({ db: null as unknown, role: 'admin' as string, firecrawl: true, links: [] as string[], scrape: null as null | { markdown: string; title?: string; screenshot?: string } }))
+type Scrape = { markdown: string; title?: string; screenshot?: string; html?: string; metadata?: Record<string, unknown> }
+const state = vi.hoisted(() => ({
+  db: null as unknown,
+  role: 'admin' as string,
+  firecrawl: true,
+  links: [] as string[],
+  scrape: null as null | Scrape,
+  /** A scrape per wait ('normal' then 'long'), when a test needs the retry. */
+  scrapeByWait: null as null | Record<string, Scrape>,
+  waits: [] as string[],
+  internalOk: true,
+}))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
-vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: async (_c: unknown, next: () => Promise<void>) => next() }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
+  jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
+  requireServiceRoleAuth: () => (state.internalOk ? null : new Response(JSON.stringify({ ok: false }), { status: 401 })),
+}))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => undefined }))
 vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({ claimTenantRateLimit: async () => ({ allowed: true }) }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -101,7 +214,12 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 vi.mock('../../supabase/functions/_shared/firecrawl.ts', () => ({
   resolveFirecrawl: async () => (state.firecrawl ? { key: 'k', source: 'env' } : null),
   firecrawlMapOwnSite: async () => state.links,
-  firecrawlScreenshotOwnSite: async (_db: unknown, _p: string, url: string) => ({ url, markdown: state.scrape?.markdown ?? '# Home', title: state.scrape?.title, screenshot: state.scrape?.screenshot }),
+  firecrawlScreenshotOwnSite: async (_db: unknown, _p: string, url: string, _site: string, shot: { wait?: string }) => {
+    const wait = shot.wait ?? 'normal'
+    state.waits.push(wait)
+    const s = state.scrapeByWait?.[wait] ?? state.scrape
+    return { url, markdown: s?.markdown ?? '# Home', title: s?.title, screenshot: s?.screenshot, html: s?.html, metadata: s?.metadata }
+  },
 }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   dbError: (c: { json: (b: unknown, s: number) => unknown }, err: { message?: string } | null) => c.json({ ok: false, error: { code: 'DB_ERROR', message: err?.message ?? 'db' } }, 500),
@@ -117,7 +235,7 @@ beforeAll(async () => {
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
 type Handler = (c: unknown) => Promise<unknown>
 
-function setup(opts: { budgetFull?: boolean; runs?: Array<Record<string, unknown>> } = {}) {
+function setup(opts: { budgetFull?: boolean; runs?: Array<Record<string, unknown>>; tables?: Record<string, Array<Record<string, unknown>>>; deps?: Record<string, unknown> } = {}) {
   const uploads: string[] = []
   const db = makeFakeDb(
     {
@@ -125,6 +243,9 @@ function setup(opts: { budgetFull?: boolean; runs?: Array<Record<string, unknown
       projects: [{ id: P, name: 'Shop' }],
       ux_runs: opts.runs ?? [],
       ux_surfaces: [],
+      session_page_views: [],
+      reports: [],
+      ...(opts.tables ?? {}),
     },
     { autoId: true, rpc: (fn) => (fn === 'reserve_llm_run_budget' ? [opts.budgetFull ? { ok: false, reservation_id: null, held_elsewhere_usd: 1 } : { ok: true, reservation_id: 'r', held_elsewhere_usd: 0 }] : fn === 'release_llm_run_reservation' ? 0 : null) },
   ) as FakeDb
@@ -132,10 +253,14 @@ function setup(opts: { budgetFull?: boolean; runs?: Array<Record<string, unknown
   state.db = db
   const handlers = new Map<string, Handler>()
   const reg = (m: string) => (p: string, ...h: Handler[]) => handlers.set(`${m} ${p}`, h[h.length - 1]!)
-  routes.registerUxSiteCheckRoutes({ get: reg('GET'), post: reg('POST'), request: async () => new Response(JSON.stringify({ ok: true, data: {} })) } as never)
+  routes.registerUxSiteCheckRoutes({ get: reg('GET'), post: reg('POST'), request: async () => new Response(JSON.stringify({ ok: true, data: {} })) } as never, {
+    versionTxt: async () => null,
+    background: () => null,
+    ...(opts.deps ?? {}),
+  } as never)
   const call = async (key: string, b: unknown = {}, params: Record<string, string> = {}) => {
     const vars: Record<string, unknown> = { userId: 'u1' }
-    const c = { req: { json: async () => b, param: (k: string) => ({ pid: P, ...params })[k], header: () => undefined, path: `/api-loop/v1/admin/projects/${P}/ux-site-check` }, get: (k: string) => vars[k], json: (x: unknown, status = 200) => ({ body: x, status }) }
+    const c = { req: { json: async () => b, param: (k: string) => ({ pid: P, ...params })[k], header: () => undefined, path: `/api-loop/v1/admin/projects/${P}/ux-site-check`, raw: new Request('https://x.test/') }, get: (k: string) => vars[k], json: (x: unknown, status = 200) => ({ body: x, status }) }
     return (await handlers.get(key)!(c)) as Res
   }
   return { db, call, uploads }
@@ -146,6 +271,9 @@ beforeEach(() => {
   state.firecrawl = true
   state.links = ['https://app.example.com/pricing']
   state.scrape = null
+  state.scrapeByWait = null
+  state.waits = []
+  state.internalOk = true
 })
 
 describe('POST …/ux-site-check', () => {
@@ -156,6 +284,37 @@ describe('POST …/ux-site-check', () => {
     expect(r.body.data).toMatchObject({ pages: 2 })
     expect(db.tables.ux_runs![0]).toMatchObject({ kind: 'scorecard', platform: 'web', status: 'running', env_url: 'https://app.example.com/', current_progress: { kind: 'site_check', captured: 0, viewport: 'phone' } })
     expect(db.rpcCalls.some((c) => c.fn === 'reserve_llm_run_budget')).toBe(true)
+  })
+
+  it('takes the most visited pages first, says how many it knew, and records the version from reports when the site does not say', async () => {
+    const ts = new Date().toISOString()
+    const { db, call } = setup({
+      tables: {
+        session_page_views: [
+          { project_id: P, route: '/help', ts },
+          { project_id: P, route: '/help', ts },
+          { project_id: P, route: '/blog', ts },
+        ],
+        reports: [{ project_id: P, created_at: ts, app_version: '3.18.0+29934175', sentry_release: null }],
+      },
+    })
+    state.links = ['https://app.example.com/pricing', 'https://app.example.com/blog']
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    expect(r.status).toBe(201)
+    expect(r.body.data).toMatchObject({ pages: 4, known: 4, address: 'https://app.example.com/', version: { appVersion: '3.18.0+29934175', from: 'reports' } })
+    const row = db.tables.ux_runs![0]!
+    expect(row.app_version).toBe('3.18.0+29934175')
+    expect((row.current_progress as { pages: string[] }).pages).toEqual(['https://app.example.com/', 'https://app.example.com/help', 'https://app.example.com/blog', 'https://app.example.com/pricing'])
+    expect(row.current_progress).toMatchObject({ address: 'https://app.example.com/', known: 4 })
+  })
+
+  it('starts the server loop at once on the edge runtime', async () => {
+    const loops: Array<Promise<unknown>> = []
+    const { call } = setup({ deps: { background: () => (p: Promise<unknown>) => loops.push(p.catch(() => undefined)), ownAs: () => async () => ({ ok: true, data: {} }) } })
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    expect(r.status).toBe(201)
+    expect(loops).toHaveLength(1)
+    await Promise.all(loops)
   })
 
   it("refuses another site, a viewer, no Firecrawl key, and a full budget, without opening a run", async () => {
@@ -178,7 +337,7 @@ describe('POST …/ux-site-check/:runId/advance', () => {
   const run = (progress: unknown) => ({ id: 'run1', project_id: P, local_run_id: '20261130-100000-abcd', kind: 'scorecard', status: 'running', start_url: 'https://app.example.com/', started_at: '2026-11-30T10:00:00Z', updated_at: '2026-11-30T10:00:00Z', current_progress: progress })
 
   it('captures the next pages: the screenshot is copied into the bucket, the page row saved', async () => {
-    state.scrape = { markdown: '# Home', screenshot: 'https://firecrawl.test/shot.png' }
+    state.scrape = { markdown: '# Home\n\nWelcome to the example app, where your plans live.', screenshot: 'https://firecrawl.test/shot.png' }
     const realFetch = globalThis.fetch
     globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
     try {
@@ -217,5 +376,137 @@ describe('POST …/ux-site-check/:runId/advance', () => {
     const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
     expect(r.body.data).toMatchObject({ status: 'running', captured: 0 })
     expect(uploads).toHaveLength(0)
+  })
+
+  const withShot = async (fn: () => Promise<void>) => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
+    try {
+      await fn()
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  }
+  const LOADED = '<body><main><h1>Article 12</h1><p>A short story about a quick brown fox that jumps over the lazy dog.</p></main></body>'
+  const SKELETON = '<body><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><p>Menu</p></body>'
+
+  it('retries a page that had not loaded with a longer wait, and uses the loaded capture', async () => {
+    state.scrapeByWait = {
+      normal: { markdown: 'Menu', screenshot: 'https://firecrawl.test/a.png', html: SKELETON },
+      long: { markdown: '# Article 12', screenshot: 'https://firecrawl.test/b.png', html: LOADED, metadata: { version: '2.4.0' } },
+    }
+    await withShot(async () => {
+      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone', { version: { appVersion: '2.3.0', buildNumber: null, from: 'reports' } }))] })
+      const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
+      expect(state.waits).toEqual(['normal', 'long'])
+      expect(r.body.data).toMatchObject({ captured: 1, failed: [], notLoaded: 0, step: 'score', version: { appVersion: '2.4.0', from: 'site' } })
+      expect(db.tables.ux_surfaces![0]).toMatchObject({ status: 'pending', note: null })
+      // The site said its version: it replaces the reports' guess on the run.
+      expect(db.tables.ux_runs![0]!.app_version).toBe('2.4.0')
+    })
+  })
+
+  it('a page still loading after the retry is shown as "did not finish loading" and never scored', async () => {
+    state.scrape = { markdown: 'Menu', screenshot: 'https://firecrawl.test/a.png', html: SKELETON }
+    await withShot(async () => {
+      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone'))] })
+      const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
+      expect(r.body.data).toMatchObject({ captured: 1, notLoaded: 1, step: 'group' })
+      expect((r.body.data!.failed as Array<{ code?: string; why: string }>)[0]).toMatchObject({ code: 'not_loaded', why: expect.stringContaining(SITE_CHECK_NOT_LOADED_NOTE) })
+      expect(db.tables.ux_surfaces![0]).toMatchObject({ status: 'blocked', note: expect.stringMatching(/^Did not finish loading/), thumbs: { scorecard: ['page-12/settled.png'] } })
+    })
+  })
+
+  it('on the edge runtime, advance only makes sure the server loop runs, and answers at once', async () => {
+    const loops: Array<Promise<unknown>> = []
+    const { call, uploads } = setup({
+      runs: [{ ...run(newSiteCheckProgress(['https://app.example.com/'], 'phone')), created_by: 'u1' }],
+      deps: { background: () => (p: Promise<unknown>) => loops.push(p), ownAs: () => async () => ({ ok: true, data: {} }) },
+    })
+    state.scrape = { markdown: '# Home', screenshot: 'https://firecrawl.test/shot.png', html: LOADED }
+    await withShot(async () => {
+      const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
+      expect(r.body.data).toMatchObject({ status: 'running', captured: 0 })
+      expect(loops).toHaveLength(1)
+      await Promise.all(loops)
+    })
+    expect(uploads).toHaveLength(1)
+  })
+})
+
+describe('the server runs the check by itself', () => {
+  const run = (over: Record<string, unknown> = {}) => ({
+    id: 'run1',
+    project_id: P,
+    local_run_id: '20261130-100000-abcd',
+    kind: 'scorecard',
+    status: 'running',
+    start_url: 'https://app.example.com/',
+    started_at: new Date().toISOString(),
+    updated_at: '2026-11-30T10:00:00Z',
+    created_by: 'u1',
+    current_progress: newSiteCheckProgress(['https://app.example.com/', 'https://app.example.com/pricing'], 'desktop'),
+    ...over,
+  })
+
+  it('the loop captures, scores, groups and closes as the member who started it, with no browser', async () => {
+    state.scrape = { markdown: '# Home', screenshot: 'https://firecrawl.test/shot.png', html: '<body><p>Welcome to the example app, where things happen.</p></body>' }
+    const calls: string[] = []
+    const actors: string[] = []
+    const { db } = setup({ runs: [run()] })
+    const ownAs = (actor: string) => {
+      actors.push(actor)
+      return async (path: string) => {
+        calls.push(path.replace(/^.*\/ux-scorecard\/[^/]+/, ''))
+        return { ok: true, data: {} }
+      }
+    }
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
+    try {
+      await routes.driveSiteCheck(db as never, 'run1', { ownAs, background: () => null, versionTxt: async () => null })
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    expect(calls).toEqual(['/score', '/score', '/group', ''])
+    expect(new Set(actors)).toEqual(new Set(['u1']))
+    const p = db.tables.ux_runs![0]!.current_progress as { grouped: boolean; leaseUntil: string | null; scored: string[] }
+    expect(p).toMatchObject({ grouped: true, leaseUntil: null, scored: ['/', '/pricing'] })
+  })
+
+  it('the tick stops a check older than 3 hours, picks up one no loop holds, and leaves a held one', async () => {
+    const loops: Array<Promise<unknown>> = []
+    const old = new Date(Date.now() - 4 * 3600_000).toISOString()
+    const { db, call } = setup({
+      runs: [
+        run({ id: 'stale', local_run_id: '20261130-060000-aaaa', started_at: old }),
+        run({ id: 'free', local_run_id: '20261130-100000-bbbb' }),
+        run({ id: 'held', local_run_id: '20261130-100000-cccc', current_progress: { ...newSiteCheckProgress(['https://app.example.com/'], 'phone'), leaseUntil: '2999-01-01T00:00:00Z' } }),
+        run({ id: 'upload', local_run_id: '20261130-100000-dddd', current_progress: { phase: 'other' } }),
+      ],
+      deps: { background: () => (p: Promise<unknown>) => loops.push(p), ownAs: () => async () => ({ ok: false, message: 'stub' }) },
+    })
+    state.internalOk = false
+    expect((await call('POST /v1/internal/ux-site-check/tick')).status).toBe(401)
+    state.internalOk = true
+    const r = await call('POST /v1/internal/ux-site-check/tick')
+    expect(r.status).toBe(202)
+    expect(r.body.data).toEqual({ picked: 1, stopped: 1 })
+    expect(db.tables.ux_runs!.find((x) => x.id === 'stale')).toMatchObject({ status: 'failed', error: expect.stringMatching(/more than 3 hours/) })
+    expect(loops).toHaveLength(1)
+    await Promise.all(loops)
+    expect(db.tables.ux_runs!.find((x) => x.id === 'held')).toMatchObject({ status: 'running' })
+  })
+
+  it('cancel stops a running check and gives its budget back; a finished check stays as it is', async () => {
+    const { db, call } = setup({ runs: [run()] })
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel', {}, { runId: '20261130-100000-abcd' })
+    expect(r.body.data).toMatchObject({ status: 'stopped', total: 2 })
+    expect(db.tables.ux_runs![0]).toMatchObject({ status: 'stopped' })
+    expect(db.rpcCalls.some((c) => c.fn === 'release_llm_run_reservation')).toBe(true)
+    const again = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel', {}, { runId: '20261130-100000-abcd' })
+    expect(again.body.data).toMatchObject({ status: 'stopped' })
+    state.role = 'viewer'
+    expect((await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel', {}, { runId: '20261130-100000-abcd' })).status).toBe(403)
   })
 })

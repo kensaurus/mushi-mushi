@@ -220,12 +220,25 @@ export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string
 /**
  * Pure: the check Screens opens by default: the newest run that saved
  * screens. A refused or empty upload is never "the latest check" (live
- * 2026-11-30: a failed run with 0 screens hid every earlier one). With no run
- * that saved any, the newest run, so its error can be shown.
+ * 2026-11-30: a failed run with 0 screens hid every earlier one). A check
+ * still running (or queued) is never the default either: the overview keeps
+ * the last finished check while a new one runs (live walk 2026-12-01: a
+ * running website check replaced the overview with 6 half-taken screens).
+ * A completed check comes before one that was stopped part way (a cancelled
+ * website check keeps the screens it took, but is not "the last check").
+ * With no finished run that saved any, the newest finished run, so its error
+ * can be shown; with only running runs, the newest one.
  */
 export function defaultScorecardRun<T extends { id: string; status: string }>(runs: readonly T[], saved: ReadonlyMap<string, number | null>): T | null {
-  const withScreens = runs.find((r) => r.status !== 'failed' && (saved.get(r.id) ?? 0) > 0) ?? runs.find((r) => (saved.get(r.id) ?? 0) > 0)
-  return withScreens ?? runs[0] ?? null
+  const finished = runs.filter((r) => !isRunningStatus(r.status))
+  const has = (r: T) => (saved.get(r.id) ?? 0) > 0
+  const withScreens = finished.find((r) => r.status === 'done' && has(r)) ?? finished.find((r) => r.status !== 'failed' && has(r)) ?? finished.find(has)
+  return withScreens ?? finished[0] ?? runs[0] ?? null
+}
+
+/** Pure: a run that has not finished yet. */
+export function isRunningStatus(status: string): boolean {
+  return status === 'running' || status === 'queued'
 }
 
 /** Pure: the ux_surfaces row of one page. */
@@ -283,17 +296,25 @@ export function affectedScreens(c: UxCause, pageScores: Readonly<Record<string, 
 
 /** The web CLI's settle wait: before 2026-11-30 a page still changing at it was stored as null. */
 export const LEGACY_SETTLE_WAIT_MS = 15_000
+/** The first rubric under which a null settle time means "not measured". */
+export const SETTLE_NULL_MEANS_UNMEASURED_FROM = 'ux-scorecard-2026-11-30.1'
 
 /**
  * Pure: the settle time to read a stored page with. A web page scored under
- * an older rubric stored null for "still changing at the 15 s wait"; read
- * under today's rule, null would mean "not measured" and drop its speed cap,
- * so it reads as the 15 s wait. A phone screen's null stays "not measured".
+ * a rubric older than 2026-11-30.1 stored null for "still changing at the
+ * 15 s wait"; read under today's rule, null would mean "not measured" and
+ * drop its speed cap, so it reads as the 15 s wait. From 2026-11-30.1 on,
+ * null means "not measured" (a website check never measures it), for every
+ * later version too: comparing with the current version only would read
+ * every website check as 15 s the day the version is bumped. A phone screen's
+ * null stays "not measured". Versions compare as strings
+ * ("ux-scorecard-YYYY-MM-DD.N").
  */
 export function settleForRescore(settleMs: number | null | undefined, ctx: { platform?: string | null; promptVersion?: string | null }): number | null {
   if (typeof settleMs === 'number') return settleMs
   const web = !ctx.platform || ctx.platform === 'web'
-  return web && ctx.promptVersion !== UX_SCORECARD_PROMPT_VERSION ? LEGACY_SETTLE_WAIT_MS : null
+  const legacy = !ctx.promptVersion || ctx.promptVersion < SETTLE_NULL_MEANS_UNMEASURED_FROM
+  return web && legacy ? LEGACY_SETTLE_WAIT_MS : null
 }
 
 /**

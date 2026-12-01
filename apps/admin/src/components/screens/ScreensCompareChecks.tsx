@@ -20,6 +20,13 @@ function checkName(run: UxScorecardRun): string {
   return [screensDate(run.started_at, { time: true }), runBuildLabel(run), runPlatformLabel(run)].filter(Boolean).join(' · ')
 }
 
+/** Pure: the line above the table when the moves cannot come from the app. @internal Exported for tests. */
+export function pairNote(a: UxScorecardRun, b: UxScorecardRun): string | null {
+  if (sameAppVersion(a, b)) return 'Both checks show the same app version: differences come from the review, not your app.'
+  if (!runBuildLabel(a) || !runBuildLabel(b)) return 'One or both checks have no app version, so treat differences as the review’s, not your app’s.'
+  return null
+}
+
 export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: string; runs: [UxScorecardRun, UxScorecardRun]; onClose: () => void }) {
   // The older check is "first", whatever order they were ticked in.
   const [first, second] = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at)) as [UxScorecardRun, UxScorecardRun]
@@ -29,7 +36,8 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
   const ready = a.data && b.data
   const rows = ready ? compareTwoChecks(a.data!.rows, b.data!.rows) : []
   const moved = rows.filter((r) => r.move === 'better' || r.move === 'worse').length
-  const same = sameAppVersion(first, second)
+  // The server's compare rule: the same build, or a build missing on either side, is the review's noise.
+  const note = pairNote(first, second)
 
   return (
     <section className="flex flex-col gap-2 rounded-md border border-edge-subtle bg-surface p-3" aria-label="Two checks compared" data-testid="screens-compare-checks">
@@ -42,9 +50,9 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
         </div>
         <Btn variant="ghost" size="sm" onClick={onClose}>Close</Btn>
       </div>
-      {same ? (
+      {note ? (
         <p className="text-xs text-fg-secondary" data-testid="screens-compare-same-version">
-          Both checks show the same app version: differences come from the review, not your app.
+          {note}
         </p>
       ) : null}
       {a.error || b.error ? (

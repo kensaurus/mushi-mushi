@@ -7,13 +7,13 @@
  *          compare header all use it, so they say the same thing.
  */
 
-import { runAddress, runPlatformName, versionFromReports, type UxScorecardRun } from './uxScorecard'
+import { runAddress, runPlatformName, siteCheckVersionLabel, versionFromReports, type UxScorecardRun } from './uxScorecard'
 
 type ProvenanceRun = Pick<
   UxScorecardRun,
   'platform' | 'device' | 'started_at' | 'app_version' | 'build_number' | 'ota_id' | 'commit_sha' | 'env_url' | 'captured_at' | 'os_version' | 'device_model'
 > &
-  Partial<Pick<UxScorecardRun, 'address' | 'start_url' | 'app_version_source'>>
+  Partial<Pick<UxScorecardRun, 'start_url' | 'siteCheck'>>
 
 /** "1.117.0 (build 1117, OTA 429)", or null when the run did not say. Also names the checks in Past checks' comparison. */
 export function runBuildLabel(run: ProvenanceRun): string | null {
@@ -55,27 +55,21 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
   const osPart = os ? (os.toLowerCase().startsWith(platform.toLowerCase()) ? os : `${platform} ${os}`) : platform
   // An older check kept its build only in the free-text device label ("glot 1.117.0"): show that
   // label, never "version not recorded" beside it (live walk 2026-12-01).
-  const labelled = !build ? versionedLabel(run.device) : null
+  // A website check reads its version from the site or the app's bug reports, and says which (batch 4).
+  const siteLabel = !build ? siteCheckVersionLabel(run) : null
+  const labelled = !build && !siteLabel ? versionedLabel(run.device) : null
   const device = run.device_model?.trim() || (labelled ? null : run.device?.trim()) || null
   const when = day(run.captured_at ?? run.started_at)
-  // A website check's version can come from the app's bug reports: say so (batch 4).
   const fromReports = build && versionFromReports(run) ? ' (from reports)' : ''
+  const version = build ? `${build}${fromReports}` : siteLabel
   return [
-    build ? `${[appName, build].filter(Boolean).join(' ')}${fromReports}` : (labelled ?? 'version not recorded'),
+    version ? [appName, version].filter(Boolean).join(' ') : (labelled ?? 'version not recorded'),
     osPart,
     device,
-    // The full address checked ("kensaur.us/glot-it"), not just the host (live walk 2026-12-01).
-    platform === 'Web' ? runAddress({ address: run.address, start_url: run.start_url ?? null, env_url: run.env_url }) : null,
+    // The full address checked ("example.com/shop"), not just the host (live walk 2026-12-01).
+    platform === 'Web' ? runAddress({ siteCheck: run.siteCheck, start_url: run.start_url ?? null, env_url: run.env_url }) : null,
     when ? `captured ${when}` : null,
   ]
     .filter(Boolean)
     .join(' · ')
-}
-
-/** " (1.116.0 → 1.117.0 (build 1117))" for the compare header, or "" when neither check recorded its build. */
-export function compareBuilds(before: ProvenanceRun | null, after: ProvenanceRun): string {
-  const a = before ? runBuildLabel(before) : null
-  const b = runBuildLabel(after)
-  if (!a && !b) return ''
-  return ` (${a ?? 'version not recorded'} → ${b ?? 'version not recorded'})`
 }

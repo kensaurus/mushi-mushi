@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareBuilds, runBuildLabel, runProvenance, versionedLabel } from './screensProvenance'
+import { runBuildLabel, runProvenance, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -28,11 +28,9 @@ describe('which build a check shows', () => {
     expect(runPlatformLabel({ platform: null })).toBe('Web')
     expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', env_url: 'https://app.example.com/home' }, 'Shop')).toBe('Shop 3.2.0 · Web · app.example.com/home · captured 30 Nov')
     // The address checked, in full; a version read from bug reports says so.
-    expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', app_version_source: 'reports', start_url: 'https://example.com/shop/', env_url: null }, 'Shop')).toBe('Shop 3.2.0 (from reports) · Web · example.com/shop · captured 30 Nov')
-  })
-
-  it('names both builds in the compare header', () => {
-    expect(compareBuilds({ ...base, app_version: '1.116.0' }, { ...base, app_version: '1.117.0', build_number: '1117' })).toBe(' (1.116.0 → 1.117.0 (build 1117))')
-    expect(compareBuilds(null, { ...base })).toBe('')
+    const siteCheck = { address: 'https://example.com/shop/', checked: 25, known: 44, notLoaded: 0, version: { appVersion: '3.2.0', buildNumber: '32', from: 'reports' as const }, versionLabel: '3.2.0 (32) (from reports)' }
+    expect(runProvenance({ ...base, platform: 'web', start_url: 'https://example.com/', env_url: null, siteCheck }, 'Shop')).toBe('Shop 3.2.0 (32) (from reports) · Web · example.com/shop · captured 30 Nov')
+    // The server also stores the version on the run: it still says where it was read.
+    expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', start_url: null, env_url: null, siteCheck }, 'Shop')).toBe('Shop 3.2.0 (from reports) · Web · example.com/shop · captured 30 Nov')
   })
 })

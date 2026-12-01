@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-11-30 · **878** routes.
+> Generated: 2026-12-01 · **880** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,9 +10,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 249 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 433 |
+| `jwtAuth` | 434 |
 | `jwtOrApiKey` | 1 |
-| `public` | 70 |
+| `public` | 71 |
 | `unknown` | 65 |
 
 ## Routes by path
@@ -554,6 +554,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
+| POST | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | GET | `/v1/admin/projects/:projectId/support-tickets/linkable` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/projects/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/prompt-lab` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
@@ -750,6 +751,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/intake/voice/sessions` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
 | POST | `/v1/intake/voice/upload-url` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
 | POST | `/v1/internal/ops/sentry` | `public` | `packages/server/supabase/functions/api/routes/ops.ts` |
+| POST | `/v1/internal/ux-site-check/tick` | `public` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/invitations/accept` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | GET | `/v1/invitations/preview` | `public` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | GET | `/v1/marketplace/plugins` | `public` | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |

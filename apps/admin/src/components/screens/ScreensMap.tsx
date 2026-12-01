@@ -12,13 +12,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Badge } from '../ui'
 import { groupScreens, sectionLabel } from '../../lib/screens'
-import { isNotReady, problemsLabel, scoreTone, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
+import { causeIsSerious, problemsLabel, scoreTone, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
 
 export interface MapScreen {
   key: string
   label: string
   url: string | null
   row: UxScorecardRow | null
+  /** The page did not finish loading (the server's unscored[].notLoaded): shown, never scored or counted. */
+  notLoaded?: boolean
 }
 
 export function ScreensMap({ screens, focusKey, onFocus }: { screens: MapScreen[]; focusKey: string | null; onFocus: (key: string | null) => void }) {
@@ -56,7 +58,7 @@ function labelOf(screens: readonly MapScreen[], key: string | null | undefined):
 
 function ScreenTile({ screen, sameAsLabel, active, onClick }: { screen: MapScreen; sameAsLabel: string | null; active: boolean; onClick: () => void }) {
   // A page that did not finish loading is shown, never scored or counted (batch 4).
-  const notReady = isNotReady(screen.row)
+  const notReady = screen.notLoaded === true
   const score = sameAsLabel || notReady ? null : (screen.row?.overall ?? null)
   const problems = screen.row && !sameAsLabel && !notReady ? screenProblems(screen.row) : { serious: 0, other: 0 }
   return (
@@ -107,7 +109,7 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
   const issues = [...(screen.row?.issues ?? [])].sort((a, b) => Number(isSerious(b)) - Number(isSerious(a)) || rank(a.severity) - rank(b.severity))
   const counts = screen.row ? screenProblems(screen.row) : { serious: 0, other: 0 }
   const leftOut = (screen.row?.notCounted ?? []).map((d) => UX_DIMENSION_LABEL[d])
-  const notReady = isNotReady(screen.row)
+  const notReady = screen.notLoaded === true
   // The score per part of the rubric, so "4/10" says where the points went (live walk 2026-12-01).
   const dimensions = screen.row && !notReady ? screenDimensions(screen.row).filter((d) => d.score != null) : []
   return (
@@ -140,12 +142,24 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
               {dimensions.length ? (
                 <dl className="mb-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-2xs" aria-label="Score by part" data-testid="screen-dimensions">
                   {dimensions.map((d) => (
-                    <div key={d.dimension} className="flex items-center justify-between gap-2">
+                    <div key={d.dimension} className="flex items-center justify-between gap-2" title={d.why ?? undefined}>
                       <dt className="text-fg-secondary">{d.label}</dt>
                       <dd className={`font-semibold tabular-nums ${d.score! <= 4 ? 'text-danger' : d.score! <= 6 ? 'text-warn' : 'text-fg'}`}>{d.score}/10</dd>
                     </div>
                   ))}
                 </dl>
+              ) : null}
+              {/* Why the weakest parts lost points, in the reviewer's own line. */}
+              {dimensions.some((d) => d.score! <= 6 && d.why) ? (
+                <ul className="mb-2 flex flex-col gap-0.5 text-2xs text-fg-secondary" data-testid="screen-dimension-why">
+                  {dimensions
+                    .filter((d) => d.score! <= 6 && d.why)
+                    .map((d) => (
+                      <li key={d.dimension}>
+                        <span className="font-semibold text-fg">{d.label}:</span> {d.why}
+                      </li>
+                    ))}
+                </ul>
               ) : null}
               {leftOut.length ? <p className="mb-2 text-2xs text-fg-muted">Not measured on this screen, so left out of its score: {leftOut.join(', ').toLowerCase()}.</p> : null}
               <ol className="flex flex-col gap-2">
@@ -175,8 +189,9 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
   )
 }
 
-function isSerious(i: { severity: 'high' | 'medium' | 'low'; evidenceSeen: boolean }): boolean {
-  return i.severity === 'high' && i.evidenceSeen
+/** The server marks each issue with its cause's verdict (batch 4); the same rule otherwise. */
+function isSerious(i: { serious?: boolean; severity: 'high' | 'medium' | 'low'; evidenceSeen: boolean }): boolean {
+  return causeIsSerious(i)
 }
 
 function rank(s: 'high' | 'medium' | 'low'): number {

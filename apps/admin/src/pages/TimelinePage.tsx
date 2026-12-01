@@ -33,7 +33,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { apiFetchMutate } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { moverAcrossVersions, scoreTone } from '../lib/uxScorecard'
+import { scoreTone } from '../lib/uxScorecard'
 import { formatCost, judgeLine, reuseShare, scoreDelta, seriesOf, suggestVersion, type TimelineData, type TimelinePoint } from '../lib/timeline'
 
 const KEEP_OPTIONS = [12, 24, 48, 96] as const
@@ -229,9 +229,9 @@ function MonthCards({ data }: { data: TimelineData }) {
 /** "What changed for users this month": the bugs fixed and the screens whose score moved most. */
 function MonthChanges({ data }: { data: TimelineData }) {
   const m = data.month
-  // Only moves between two app versions are changes for users. Two checks of one version
-  // differ by the review alone (live walk 2026-12-01), so those, and unmarked ones, are left out.
-  const movers = m.movers.filter((mv) => moverAcrossVersions(mv) === true)
+  // The server lists only moves of 2 points or more across a version change (a same-version
+  // move is the review's margin, live walk 2026-12-01).
+  const movers = m.movers
   if (!m.top_reports.length && !movers.length) return null
   return (
     <section aria-labelledby="tl-month" className="flex flex-col gap-2">
@@ -256,11 +256,19 @@ function MonthChanges({ data }: { data: TimelineData }) {
         )}
         {movers.length > 0 && (
           <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Screens that moved between versions</h3>
+            <h3 className="text-xs font-semibold text-fg">Screens that moved after a new version</h3>
             <ul className="flex flex-col gap-1">
               {movers.map((mv) => (
                 <li key={mv.key} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate text-fg">{mv.label}</span>
+                  <span className="min-w-0 truncate text-fg">
+                    {mv.label}
+                    {mv.from_version && mv.to_version ? (
+                      <span className="text-2xs text-fg-muted">
+                        {' '}
+                        · {mv.from_version} → {mv.to_version}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="flex shrink-0 items-center gap-1">
                     <Badge tone={scoreTone(mv.from)}>{mv.from}</Badge>
                     <span aria-hidden className="text-fg-muted">→</span>

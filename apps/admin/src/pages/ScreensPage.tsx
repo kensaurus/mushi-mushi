@@ -20,7 +20,7 @@
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatCard } from '../components/ui'
@@ -37,12 +37,11 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { compareBuilds, runProvenance } from '../lib/screensProvenance'
+import { runProvenance } from '../lib/screensProvenance'
 import {
   causeIsSerious,
   compareSummary,
-  isNotReady,
-  latestFinishedRun,
+  isNotLoaded,
   manyScreenCauses,
   pagesKnownLine,
   runInProgress,
@@ -88,21 +87,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams()
   const runId = params.get('run')
   const view = (VIEWS.find((v) => v.id === params.get('view'))?.id ?? 'overview') as View
-  // While a new check runs, Overview keeps the last finished one (live walk 2026-12-01: the
-  // half-done check replaced it, "Screens 0"). Kept in state, not the address, so the page
-  // moves to the new check by itself once it finishes.
-  const [finishedRun, setFinishedRun] = useState<string | null>(null)
-  const shownRunId = runId ?? finishedRun
-  const q = usePageData<ScreensData>(`/v1/admin/projects/${projectId}/ux-scorecard?shots=1${shownRunId ? `&run=${encodeURIComponent(shownRunId)}` : ''}`)
-  const fallbackRun = !runId && !finishedRun && q.data?.run && runInProgress(q.data.run) ? latestFinishedRun(q.data.runs) : null
-  useEffect(() => {
-    if (fallbackRun && fallbackRun.local_run_id !== q.data?.run?.local_run_id) setFinishedRun(fallbackRun.local_run_id)
-  }, [fallbackRun?.local_run_id])
-  // Nothing runs any more (it finished while this page looked elsewhere): back to the newest check.
-  const stillRunning = q.data ? q.data.runs.some((r) => runInProgress(r)) : true
-  useEffect(() => {
-    if (finishedRun && !stillRunning) setFinishedRun(null)
-  }, [finishedRun, stillRunning])
+  // While a new check runs, the server's default is still the last finished check (live walk
+  // 2026-12-01: the half-done check replaced it, "Screens 0"); the running one is `checking`.
+  const q = usePageData<ScreensData>(`/v1/admin/projects/${projectId}/ux-scorecard?shots=1${runId ? `&run=${encodeURIComponent(runId)}` : ''}`)
   const causeFilter = (['serious', 'many'] as const).find((f) => f === params.get('causes')) ?? 'all'
   const [focus, setFocus] = useState<string | null>(null)
   const [zipping, setZipping] = useState<string | null>(null)
@@ -128,8 +115,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(data.shots ?? {})])]
     return keys.map((key) => {
       const row = rows.get(key) ?? null
-      const label = row?.label ?? data.unscored?.find((u) => u.key === key)?.label ?? key
-      return { key, label, url: data.shots?.[key] ?? null, row }
+      const unscored = data.unscored?.find((u) => u.key === key)
+      const label = row?.label ?? unscored?.label ?? key
+      // A page that did not finish loading is shown, never scored or counted (batch 4).
+      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored) }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
@@ -186,9 +175,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     />
   )
 
-  // Swapping a running check for the last finished one: wait for it rather than flash the half-done one.
-  const switching = !q.error && (!!fallbackRun || (!!shownRunId && !!data?.run && data.run.local_run_id !== shownRunId))
-  if ((q.loading && !data) || switching) return <div className={PAGE_CONTENT_STACK}>{header}<Loading text="Loading screens…" /></div>
+  if (q.loading && !data) return <div className={PAGE_CONTENT_STACK}>{header}<Loading text="Loading screens…" /></div>
   if (q.error && !data) return <div className={PAGE_CONTENT_STACK}>{header}<PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /></div>
 
   // First visit (or only checks that saved nothing): the only thing on the page is how to add screens.
@@ -223,7 +210,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
 
   const typical = runTypical(data!)
   const duplicates = data!.rows.filter((r) => r.sameAs).length
-  const counted = data!.rows.filter((r) => !r.sameAs && !isNotReady(r))
+  const counted = data!.rows.filter((r) => !r.sameAs)
   const summary = data!.summary ?? {
     screens: counted.length,
     duplicates,
@@ -235,10 +222,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     contradictions: data!.causes.filter((c) => c.kind === 'contradiction').length,
   }
   const compare = data!.compare ?? null
-  const compareRun = compare ? (data!.runs.find((r) => r.local_run_id === compare.runId) ?? null) : null
-  const compared = compare ? compareSummary(compare, compareRun, run) : null
+  const compared = compare ? compareSummary(compare) : null
   // A tile counts exactly what its list shows: both are read from the same causes, in the
-  // server's order (serious first, then what one fix is worth on distinct screens).
+  // server's order (serious first, then what one fix is worth on distinct screens). The
+  // server's summary.serious counts the same causes.
   const seriousCauses = data!.causes.filter(causeIsSerious)
   const manyCauses = manyScreenCauses(data!.causes, data!.rows)
   const listedCauses = causeFilter === 'serious' ? seriousCauses : causeFilter === 'many' ? manyCauses : data!.causes
@@ -251,17 +238,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
   const pagesLine = pagesKnownLine(run)
-  const runningLine = (
-    <ScreensRunningCheck
-      projectId={projectId}
-      runs={data!.runs}
-      onFinished={() => {
-        // The new check is done: show it (the default check again), or reload when it already is.
-        if (finishedRun) setFinishedRun(null)
-        else q.reload()
-      }}
-    />
-  )
+  // The new check is done: reload, and the server's default is now that check.
+  const runningLine = <ScreensRunningCheck projectId={projectId} checking={data!.checking ?? null} onFinished={q.reload} />
 
   const zip = async () => {
     setZipping('0')
@@ -312,10 +290,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           </div>
           {compare && compared && compare.compared > 0 ? (
             <p className="text-xs text-fg-secondary" data-testid="screens-compare">
-              Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}
-              {/* Which builds are compared: "1.116.0 (build 1116) → 1.117.0 (build 1117)". The same version: no build pair, the note says why. */}
-              {compared.noise ? '. ' : `${compareBuilds(compareRun, run)}: `}
-              {compared.text}.
+              {/* The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's. */}
+              Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
             </p>
           ) : null}
           {data!.oldRule ? <p className="text-2xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
