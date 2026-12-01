@@ -236,8 +236,6 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   // A worker's capture (ADR 0079) syncs, uploads and scores its own run; writeAccess checks its claim.
   const adminOrWorker = () => opts.auth ?? adminOrApiKey({ scope: ['mcp:write', 'worker:run'] })
   const adminOrApiKeyRead = () => opts.auth ?? adminOrApiKey({ scope: 'mcp:read' })
-  // A verdict is a person's: the console session only (an API key cannot mark findings).
-  const jwtOnly = () => opts.auth ?? jwtAuth
   /** A member who is not a viewer, marking a finding of this app. */
   const markAccess = async (c: Ctx): Promise<{ db: Db; projectId: string; userId: string } | Response> => {
     const userId = c.get('userId') as string
@@ -586,7 +584,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   })
 
   // ── Console: your verdict on a cause (R5) ─────────────────────────────────
-  app.put('/v1/admin/projects/:pid/ux-scorecard-marks', jwtOnly(), async (c) => {
+  // A verdict is a person's: the console session only (an API key cannot mark findings).
+  app.put('/v1/admin/projects/:pid/ux-scorecard-marks', opts.auth ?? jwtAuth, async (c) => {
     const a = await markAccess(c)
     if (a instanceof Response) return a
     const parsed = CauseMarkBody.safeParse(await c.req.json().catch(() => null))
@@ -599,7 +598,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     return c.json({ ok: true, data: { patternKey: b.patternKey, mark: { verdict: b.verdict, reason: b.reason ?? null, note: b.note?.trim() || null, at: now.toISOString(), reportId: null } } })
   })
 
-  app.delete('/v1/admin/projects/:pid/ux-scorecard-marks', jwtOnly(), async (c) => {
+  app.delete('/v1/admin/projects/:pid/ux-scorecard-marks', opts.auth ?? jwtAuth, async (c) => {
     const a = await markAccess(c)
     if (a instanceof Response) return a
     const body = (await c.req.json().catch(() => null)) as { patternKey?: unknown } | null

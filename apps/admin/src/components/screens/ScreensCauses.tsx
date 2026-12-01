@@ -21,7 +21,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Btn, Card } from '../ui'
+import { Badge, Btn, Card } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { causeDismissed, causeIsSerious, causeScreenList, splitCauseTitle, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
@@ -152,7 +152,7 @@ function CauseRow({
           <p className="text-sm font-semibold text-fg">
             <span className="sr-only">{serious ? 'Serious: ' : 'Other: '}</span>
             {short}
-            {disagree ? <span className="ml-2 rounded-xs bg-surface-overlay px-1.5 py-0.5 text-2xs font-medium text-fg-secondary">Screens disagree</span> : null}
+            {disagree ? <Badge className="ml-2">Screens disagree</Badge> : null}
           </p>
           {c.mark && causeDismissed(c) ? <p className="text-xs text-fg-muted">{markLine(c.mark)}</p> : null}
           <p className={`mt-0.5 text-sm text-fg-secondary ${more ? 'max-w-reading' : 'line-clamp-1'}`} id={`${id}-fix`}>
