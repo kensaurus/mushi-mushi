@@ -155,9 +155,10 @@ export function ReportsFilterBar({
       {/* One row: chips, search, selects. Sticky from lg, where it stays one or
           two lines; on a phone it would take the screen. */}
       <div
+        // mushi-mushi-allowlist: the sticky filter strip, a toolbar rather than a content card
         className={
           quickFilters
-            ? 'z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-sm border border-edge-subtle/60 bg-surface/95 px-2 py-1.5 backdrop-blur-sm lg:sticky lg:top-0'
+            ? 'z-10 flex flex-wrap items-center gap-2 rounded-card border border-edge-subtle bg-surface-raised/95 px-3 py-2.5 shadow-card backdrop-blur-sm lg:sticky lg:top-0'
             : 'flex flex-wrap gap-2 items-center'
         }
         data-testid="reports-filter-row"

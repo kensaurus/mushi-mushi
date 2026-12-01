@@ -7,10 +7,17 @@
  *          A screen that is the same as another is shown greyed and not
  *          counted. Problems read "N serious, M other" on the tile, the
  *          card and the panel alike (serious = high impact seen on screen).
+ *
+ *          ADR 0078 (owner 2026-12-01: "the screen thumbnails are tiny and
+ *          unreadable"): about four pictures a row at 1280–1440 px, each box
+ *          in the pictures' own shape (a desktop capture forced into a 9:16
+ *          box showed a thin slice of the page), the score pill always in the
+ *          top-right corner, the name and problems legible under it.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, ScoreBadge } from '../ui'
+import { Btn, ScoreBadge } from '../ui'
+import { DOT_TONE } from '../../lib/chipTone'
 import { groupScreens, sectionLabel } from '../../lib/screens'
 import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
 
@@ -23,22 +30,59 @@ export interface MapScreen {
   notLoaded?: boolean
 }
 
-export function ScreensMap({ screens, focusKey, onFocus }: { screens: MapScreen[]; focusKey: string | null; onFocus: (key: string | null) => void }) {
+type Shape = 'landscape' | 'portrait'
+
+/** Pure: the grid's shape from its pictures: most wider than tall reads as landscape. @internal Exported for tests. */
+export function mapShape(ratios: readonly number[], fallback: Shape): Shape {
+  if (!ratios.length) return fallback
+  const wide = ratios.filter((r) => r > 1.05).length
+  return wide * 2 >= ratios.length ? 'landscape' : 'portrait'
+}
+
+const GRID: Record<Shape, { open: string; closed: string }> = {
+  landscape: { closed: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4', open: 'grid-cols-1 sm:grid-cols-2' },
+  portrait: { closed: 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5', open: 'grid-cols-2 sm:grid-cols-3' },
+}
+
+export function ScreensMap({
+  screens,
+  focusKey,
+  onFocus,
+  shape = 'landscape',
+}: {
+  screens: MapScreen[]
+  focusKey: string | null
+  onFocus: (key: string | null) => void
+  /** The shape to start with, before the pictures say their own (a website check is wide). */
+  shape?: Shape
+}) {
   const groups = useMemo(() => groupScreens(screens), [screens])
   const focused = screens.find((s) => s.key === focusKey) ?? null
+  const [ratios, setRatios] = useState<Record<string, number>>({})
+  const layout = mapShape(Object.values(ratios), shape)
+  const onRatio = (key: string, r: number) => setRatios((m) => (m[key] === r ? m : { ...m, [key]: r }))
   return (
-    <div className={focused ? 'flex flex-col gap-4 lg:flex-row lg:items-start' : ''}>
-      <div className="flex min-w-0 flex-1 flex-col gap-4" data-testid="screens-map">
+    <div className={focused ? 'flex flex-col gap-6 lg:flex-row lg:items-start' : ''}>
+      <div className="flex min-w-0 flex-1 flex-col gap-8" data-testid="screens-map">
         {groups.map((g) => (
           <section key={g.section} aria-label={sectionLabel(g.section)}>
-            <h3 className="mb-1.5 flex items-baseline gap-2 text-sm font-semibold text-fg">
+            <h2 className="mb-3 flex items-baseline gap-2 text-base font-semibold text-fg">
               {sectionLabel(g.section)}
-              <span className="text-2xs font-normal text-fg-muted">{g.items.length} {g.items.length === 1 ? 'screen' : 'screens'}</span>
-            </h3>
-            <ul className={`grid gap-2 grid-cols-3 sm:grid-cols-4 ${focused ? 'md:grid-cols-4 xl:grid-cols-5' : 'md:grid-cols-6 xl:grid-cols-8'}`}>
+              <span className="text-sm font-normal text-fg-muted">
+                {g.items.length} {g.items.length === 1 ? 'screen' : 'screens'}
+              </span>
+            </h2>
+            <ul className={`grid gap-4 ${focused ? GRID[layout].open : GRID[layout].closed}`}>
               {g.items.map((s) => (
-                <li key={s.key}>
-                  <ScreenTile screen={s} sameAsLabel={labelOf(screens, s.row?.sameAs)} active={s.key === focusKey} onClick={() => onFocus(s.key === focusKey ? null : s.key)} />
+                <li key={s.key} className="min-w-0">
+                  <ScreenTile
+                    screen={s}
+                    shape={layout}
+                    sameAsLabel={labelOf(screens, s.row?.sameAs)}
+                    active={s.key === focusKey}
+                    onClick={() => onFocus(s.key === focusKey ? null : s.key)}
+                    onRatio={(r) => onRatio(s.key, r)}
+                  />
                 </li>
               ))}
             </ul>
@@ -56,45 +100,69 @@ function labelOf(screens: readonly MapScreen[], key: string | null | undefined):
   return screens.find((s) => s.key === key)?.label ?? key
 }
 
-function ScreenTile({ screen, sameAsLabel, active, onClick }: { screen: MapScreen; sameAsLabel: string | null; active: boolean; onClick: () => void }) {
+function ScreenTile({
+  screen,
+  shape,
+  sameAsLabel,
+  active,
+  onClick,
+  onRatio,
+}: {
+  screen: MapScreen
+  shape: Shape
+  sameAsLabel: string | null
+  active: boolean
+  onClick: () => void
+  onRatio: (ratio: number) => void
+}) {
   // A page that did not finish loading is shown, never scored or counted (batch 4).
   const notReady = screen.notLoaded === true
   const score = sameAsLabel || notReady ? null : (screen.row?.overall ?? null)
   const problems = screen.row && !sameAsLabel && !notReady ? screenProblems(screen.row) : { serious: 0, other: 0 }
+  const status = notReady ? 'Did not finish loading' : sameAsLabel ? `Same as ${sameAsLabel}` : (problemsLabel(problems) ?? 'Nothing to fix')
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       title={screen.key}
-      className={`group flex w-full flex-col overflow-hidden rounded-md border bg-surface text-left transition-colors ${active ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle hover:border-edge'} ${sameAsLabel ? 'opacity-50' : ''}`}
+      className={`group flex w-full flex-col overflow-hidden rounded-card border bg-surface-raised text-left shadow-card motion-safe:transition-[transform,opacity] motion-safe:duration-150 hover:border-edge hover:shadow-raised motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${active ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle'} ${sameAsLabel ? 'opacity-60' : ''}`}
     >
-      <span className="relative block aspect-[9/16] w-full overflow-hidden bg-surface-overlay">
+      <span className={`relative block w-full overflow-hidden border-b border-edge-subtle bg-surface-overlay ${shape === 'landscape' ? 'aspect-[16/10]' : 'aspect-[9/16]'}`}>
         {screen.url ? (
-          <img src={screen.url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" />
+          <img
+            src={screen.url}
+            alt=""
+            loading="lazy"
+            onLoad={(e) => {
+              const img = e.currentTarget
+              if (img.naturalWidth && img.naturalHeight) onRatio(img.naturalWidth / img.naturalHeight)
+            }}
+            className="absolute inset-0 h-full w-full object-cover object-top"
+          />
         ) : (
-          <span className="absolute inset-0 grid place-items-center text-2xs text-fg-muted">No picture</span>
+          <span className="absolute inset-0 grid place-items-center text-sm text-fg-muted">No picture</span>
         )}
         {score != null ? (
-          <span className="absolute right-1 top-1">
-            <ScoreBadge score={score} className="shadow-card" />
+          <span className="absolute right-2 top-2">
+            <ScoreBadge score={score} className="shadow-raised" />
           </span>
         ) : null}
       </span>
-      <span className="flex min-w-0 items-center justify-between gap-1 px-1.5 py-1">
-        <span className="truncate text-2xs font-medium text-fg">{screen.label}</span>
-        {notReady ? (
-          <span className="shrink-0 text-2xs text-fg-muted">Did not finish loading</span>
-        ) : sameAsLabel ? (
-          <span className="shrink-0 text-2xs text-fg-muted">Same as {sameAsLabel}</span>
-        ) : problems.serious > 0 ? (
-          <span className="shrink-0 text-2xs font-semibold text-danger">{problems.serious} serious</span>
-        ) : problems.other > 0 ? (
-          <span className="shrink-0 text-2xs text-fg-muted">{problems.other} other</span>
-        ) : null}
+      <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+        <span className="truncate text-sm font-semibold text-fg">{screen.label}</span>
+        <span className={`flex min-w-0 items-center gap-1.5 text-xs ${problems.serious > 0 ? 'font-medium text-fg-secondary' : 'text-fg-muted'}`}>
+          {problems.serious > 0 ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE.danger}`} /> : null}
+          <span className="truncate">{status}</span>
+        </span>
       </span>
     </button>
   )
+}
+
+/** A score's band colour, the same bands as ScoreBadge (≤ 4 poor, ≤ 6 fair, else good). */
+function bandBar(score: number): string {
+  return score <= 4 ? 'bg-danger' : score <= 6 ? 'bg-warn' : 'bg-ok'
 }
 
 function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sameAsLabel: string | null; onClose: () => void }) {
@@ -112,76 +180,109 @@ function ScreenReview({ screen, sameAsLabel, onClose }: { screen: MapScreen; sam
   const notReady = screen.notLoaded === true
   // The score per part of the rubric, so "4/10" says where the points went (live walk 2026-12-01).
   const dimensions = screen.row && !notReady ? screenDimensions(screen.row).filter((d) => d.score != null) : []
+  const whys = dimensions.filter((d) => d.score! <= 6 && d.why)
   return (
-    <aside ref={ref} className="flex min-w-0 flex-col gap-3 rounded-md border border-edge-subtle bg-surface p-3 lg:sticky lg:top-3 lg:w-96 lg:shrink-0 lg:max-h-screen lg:overflow-y-auto" aria-label={`${screen.label}: review`} data-testid="screen-review">
-      <div className="flex items-start justify-between gap-2">
+    // ADR 0078: the review reads at 14 px; the scores are a two-column table with bars; each
+    // problem is its own card, with the fix in its own paragraph.
+    <aside
+      ref={ref}
+      // [&>*]:shrink-0: in the capped, scrolling column a child with overflow-hidden (the picture) would shrink to nothing.
+      // mushi-mushi-allowlist: a sticky <aside> with a ref for scrollIntoView; Card is a div without one
+      className="flex min-w-0 flex-col gap-5 rounded-card border border-edge-subtle bg-surface-raised p-4 shadow-card sm:p-5 lg:sticky lg:top-4 lg:max-h-screen lg:w-panel lg:shrink-0 lg:overflow-y-auto [&>*]:shrink-0"
+      aria-label={`${screen.label}: review`}
+      data-testid="screen-review"
+    >
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-fg">{screen.label}</h3>
+          <h2 className="truncate text-lg font-semibold text-fg">{screen.label}</h2>
           <p className="truncate font-mono text-2xs text-fg-muted">{screen.key}</p>
         </div>
-        <button type="button" onClick={onClose} className="shrink-0 rounded-sm px-2 py-1 text-xs text-fg-muted hover:bg-surface-overlay hover:text-fg" aria-label="Close this screen">
+        <Btn variant="ghost" size="sm" onClick={onClose} aria-label="Close this screen" className="shrink-0">
           Close
-        </button>
+        </Btn>
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
-        {screen.url ? (
-          <button type="button" onClick={() => setFull((v) => !v)} className={`block self-start overflow-hidden rounded-sm border border-edge-subtle ${full ? 'w-full' : 'w-36 shrink-0 lg:w-full'}`} aria-label={full ? 'Show smaller' : 'Show full size'}>
-            <img src={screen.url} alt={screen.label} className={full ? 'h-auto w-full' : 'h-auto w-full max-h-80 object-cover object-top'} />
-          </button>
-        ) : null}
-        <div className="min-w-0 flex-1">
-          {notReady ? (
-            <p className="text-xs text-fg-muted" data-testid="screen-not-ready">This page did not finish loading when its picture was taken, so it has no score and is not counted in the numbers above.</p>
-          ) : screen.row ? (
-            <>
-              {sameAsLabel ? <p className="mb-2 text-xs text-fg-muted">Same as {sameAsLabel}, so it is not counted in the numbers above.</p> : null}
-              <p className="mb-2 flex items-center gap-2 text-xs text-fg-muted">
-                <ScoreBadge score={screen.row.overall} />
-                {problemsLabel(counts) ?? 'Claude found nothing to fix here.'}
-              </p>
-              {dimensions.length ? (
-                <dl className="mb-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-2xs" aria-label="Score by part" data-testid="screen-dimensions">
-                  {dimensions.map((d) => (
-                    <div key={d.dimension} className="flex items-center justify-between gap-2" title={d.why ?? undefined}>
-                      <dt className="text-fg-secondary">{d.label}</dt>
-                      <dd className={`font-semibold tabular-nums ${d.score! <= 4 ? 'text-danger' : d.score! <= 6 ? 'text-warn' : 'text-fg'}`}>{d.score}/10</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : null}
-              {/* Why the weakest parts lost points, in the reviewer's own line. */}
-              {dimensions.some((d) => d.score! <= 6 && d.why) ? (
-                <ul className="mb-2 flex flex-col gap-0.5 text-2xs text-fg-secondary" data-testid="screen-dimension-why">
-                  {dimensions
-                    .filter((d) => d.score! <= 6 && d.why)
-                    .map((d) => (
-                      <li key={d.dimension}>
-                        <span className="font-semibold text-fg">{d.label}:</span> {d.why}
-                      </li>
-                    ))}
-                </ul>
-              ) : null}
-              {leftOut.length ? <p className="mb-2 text-2xs text-fg-muted">Not measured on this screen, so left out of its score: {leftOut.join(', ').toLowerCase()}.</p> : null}
-              <ol className="flex flex-col gap-2">
+      {screen.url ? (
+        <button type="button" onClick={() => setFull((v) => !v)} className="block w-full overflow-hidden rounded-lg border border-edge-subtle" aria-label={full ? 'Show smaller' : 'Show full size'}>
+          <img src={screen.url} alt={screen.label} className={full ? 'h-auto w-full' : 'h-auto max-h-72 w-full object-cover object-top'} />
+        </button>
+      ) : null}
+      {notReady ? (
+        <p className="text-sm text-fg-secondary" data-testid="screen-not-ready">
+          This page did not finish loading when its picture was taken, so it has no score and is not counted in the numbers above.
+        </p>
+      ) : screen.row ? (
+        <>
+          {sameAsLabel ? <p className="text-sm text-fg-secondary">Same as {sameAsLabel}, so it is not counted in the numbers above.</p> : null}
+          <div className="flex items-center gap-3">
+            <span className="text-3xl font-semibold leading-none tabular-nums text-fg">
+              {screen.row.overall}
+              <span className="text-base font-medium text-fg-muted">/10</span>
+            </span>
+            <p className="text-sm text-fg-secondary">{problemsLabel(counts) ?? 'Claude found nothing to fix here.'}</p>
+          </div>
+          {dimensions.length ? (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-fg">Score by part</h3>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" aria-label="Score by part" data-testid="screen-dimensions">
+                {dimensions.map((d) => (
+                  <div key={d.dimension} className="flex items-center gap-3" title={d.why ?? undefined}>
+                    <dt className="w-24 shrink-0 truncate text-sm text-fg-secondary">{d.label}</dt>
+                    <span aria-hidden="true" className="h-1.5 min-w-6 flex-1 overflow-hidden rounded-full bg-surface-overlay">
+                      <span className={`block h-full rounded-full ${bandBar(d.score!)}`} style={{ width: `${Math.max(4, Math.min(100, d.score! * 10))}%` }} />
+                    </span>
+                    <dd className="w-11 shrink-0 text-right text-sm font-semibold tabular-nums text-fg">{d.score}/10</dd>
+                  </div>
+                ))}
+              </dl>
+              {leftOut.length ? <p className="mt-2 text-xs text-fg-muted">Not measured on this screen, so left out of its score: {leftOut.join(', ').toLowerCase()}.</p> : null}
+            </div>
+          ) : null}
+          {/* Why the weakest parts lost points, in the reviewer's own words. */}
+          {whys.length ? (
+            <details data-testid="screen-dimension-why">
+              <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-medium text-brand hover:underline max-sm:min-h-10">
+                Why these parts scored low ({whys.length})
+              </summary>
+              <ul className="mt-2 flex flex-col gap-2 text-sm text-fg-secondary">
+                {whys.map((d) => (
+                  <li key={d.dimension} className="max-w-reading">
+                    <span className="font-semibold text-fg">{d.label}:</span> {d.why}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {issues.length ? (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-fg">Problems on this screen</h3>
+              <ol className="flex flex-col gap-3">
                 {issues.map((i, n) => (
-                  <li key={n} className="rounded-sm border border-edge-subtle p-2">
-                    <p className="flex items-start gap-1.5 text-xs font-semibold text-fg">
-                      <Badge tone={isSerious(i) ? 'danger' : 'neutral'} dot>{isSerious(i) ? 'Serious' : 'Other'}</Badge>
-                      <span className="min-w-0">{i.title}</span>
+                  <li key={n} className="rounded-lg border border-edge-subtle bg-surface p-3.5" data-testid="screen-issue">
+                    <p className="flex items-start gap-2 text-sm font-semibold text-fg">
+                      <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${isSerious(i) ? DOT_TONE.danger : DOT_TONE.neutral}`} />
+                      <span className="min-w-0">
+                        <span className="sr-only">{isSerious(i) ? 'Serious: ' : 'Other: '}</span>
+                        {i.title}
+                      </span>
                     </p>
-                    <p className="mt-1 text-xs text-fg-secondary">{i.problem}</p>
-                    {i.fix ? <p className="mt-1 text-xs text-fg"><span className="font-semibold">Fix: </span>{i.fix}</p> : null}
+                    <p className="mt-1.5 pl-4 text-sm text-fg-secondary">{i.problem}</p>
+                    {i.fix ? (
+                      <p className="mt-2 pl-4 text-sm text-fg">
+                        <span className="font-semibold">Fix: </span>
+                        {i.fix}
+                      </p>
+                    ) : null}
                   </li>
                 ))}
               </ol>
-            </>
-          ) : (
-            <p className="text-xs text-fg-muted">Not reviewed yet.</p>
-          )}
-        </div>
-      </div>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <p className="text-sm text-fg-muted">Not reviewed yet.</p>
+      )}
       {screen.url ? (
-        <a href={screen.url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-brand hover:underline">
+        <a href={screen.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-brand hover:underline">
           Open the picture in a new tab
         </a>
       ) : null}

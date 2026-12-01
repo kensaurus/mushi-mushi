@@ -100,7 +100,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
     return (
       <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-2xs font-semibold text-fg-secondary">Progress</h3>
+          <h3 className="text-sm font-semibold text-fg">Progress</h3>
           {error ? (
             <p className="text-2xs text-fg-muted" data-testid="report-pipeline-error">
               The progress trail did not load. <button type="button" className="font-medium text-brand hover:underline" onClick={reload}>Retry</button>
@@ -202,7 +202,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
   return (
     <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
       <div className="flex flex-wrap items-center gap-2" data-failing={data.failing ?? undefined}>
-        <h3 className="text-2xs font-semibold text-fg-secondary">Progress</h3>
+        <h3 className="text-sm font-semibold text-fg">Progress</h3>
         {stateInHeader ? null : <StatusPill status={verdict.status} label={verdict.label} />}
       </div>
 

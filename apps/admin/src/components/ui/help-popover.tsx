@@ -63,7 +63,7 @@ export function HelpPopover({
         aria-haspopup="dialog"
         data-testid="help-popover-trigger"
         onClick={() => setOpen((v) => !v)}
-        className="relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-sm border border-edge-subtle px-1.5 text-2xs text-fg-muted motion-safe:transition-opacity hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 aria-expanded:bg-surface-hover aria-expanded:text-fg"
+        className="relative inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-md border border-edge-subtle px-2 text-xs text-fg-secondary max-sm:h-10 max-sm:min-w-10 motion-safe:transition-opacity hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 aria-expanded:bg-surface-hover aria-expanded:text-fg"
       >
         <span
           aria-hidden="true"
