@@ -559,3 +559,59 @@ describe('console routes', () => {
     expect(s.db.table('project_api_keys')[0]!.key_hash).not.toBe(ok.body.data.key)
   })
 })
+
+describe('the coding agent per app (ADR 0080)', () => {
+  const jwt = { authMethod: 'jwt' }
+  it('the console sets it, the heartbeat sends it beside the settings and the claim carries it', async () => {
+    const s = await registered({ reports: [report(1)] })
+    const bad = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { agent: 'gemini' }, vars: jwt })
+    expect(bad.status).toBe(400)
+    const set = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { agent: 'cursor', model: 'grok-4.7-xhigh-fast' }, vars: jwt })
+    expect(set.status).toBe(200)
+    expect(set.body.data).toMatchObject({ agent: 'cursor', config: { model: 'grok-4.7-xhigh-fast' } })
+
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: { agent: 'claude', agentFallback: 'missing' } }, { name: 'glot-b', projectId: P1, status: {} }]) })
+    const a = (hb.body.data.lanes as Array<{ name: string; agent: unknown; config: Record<string, unknown> }>).find((l) => l.name === 'glot-a')!
+    expect(a.agent).toBe('cursor')
+    // Never inside the closed settings: an older daemon would refuse the lane.
+    expect(Object.keys(a.config)).not.toContain('agent')
+    expect((hb.body.data.lanes as Array<{ name: string; agent: unknown }>).find((l) => l.name === 'glot-b')!.agent).toBeNull()
+    expect(s.db.table('work_lanes').find((l) => l.name === 'glot-a')!.status).toMatchObject({ agent: 'claude', agentFallback: 'missing' })
+
+    const claim = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(claim.body.data.claim).toMatchObject({ agent: 'cursor', model: 'grok-4.7-xhigh-fast' })
+
+    const back = await s.app.call('PATCH', '/v1/admin/work/lanes/:id', { params: { id: s.laneA }, body: { agent: null }, vars: jwt })
+    expect(back.body.data.agent).toBeNull()
+  })
+
+  it('the lanes answer says which machines run the agent each app asks for', async () => {
+    const s = await registered()
+    await s.app.call('POST', '/v1/worker/heartbeat', { body: { ...heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }]), host: { hostId: HOST_HASH, hostname: 'alienware', platform: 'wsl2', version: '0.44.0', can: ['cursor_login', 'lane_agent'] }, status: { state: 'idle', agentChecks: { cursor: { result: 'missing', ageSec: 5 } }, models: { cursor: ['grok-4.7-xhigh-fast', '--rm'] } } } })
+    const res = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    const host = res.body.data.hosts[0]
+    expect(host).toMatchObject({ canLaneAgent: true, canSwitchAccount: true })
+    expect(host.status.agentChecks).toEqual({ cursor: { result: 'missing', ageSec: 5 } })
+    expect(host.status.models).toEqual({ cursor: ['grok-4.7-xhigh-fast'] })
+    expect(res.body.data.lanes[0].agent).toBeNull()
+  })
+})
+
+describe('reading lanes before the agent column exists (migration 20261201210000)', () => {
+  it('retries without it on 42703, so a heartbeat never fails on an early deploy', async () => {
+    const hb = await import('../../supabase/functions/api/routes/work-heartbeat.ts')
+    const asked: string[] = []
+    const res = await hb.readLanesWithAgent(async (cols) => {
+      asked.push(cols)
+      return cols.endsWith(', agent') ? { data: null, error: { code: '42703', message: 'column work_lanes.agent does not exist' } } : { data: [{ id: 'l1' }], error: null }
+    })
+    expect(res).toEqual({ data: [{ id: 'l1' }], error: null })
+    expect(asked).toEqual([hb.LANE_COLUMNS_WITH_AGENT, hb.LANE_COLUMNS])
+    // Any other error is the caller's to report.
+    const other = await hb.readLanesWithAgent(async () => ({ data: null, error: { code: 'XX000', message: 'boom' } }))
+    expect(other.error?.code).toBe('XX000')
+    expect(hb.laneAgentOf({ agent: 'cursor' })).toBe('cursor')
+    expect(hb.laneAgentOf({ agent: 'bash' })).toBeNull()
+    expect(hb.laneAgentOf({})).toBeNull()
+  })
+})

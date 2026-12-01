@@ -1,0 +1,240 @@
+/**
+ * FILE: screens-capture.test.ts
+ * PURPOSE: Screens captures a computer of the person's takes (ADR 0079): the
+ *          plan of pages, the build-ready body, when a queued capture gives
+ *          up, what the run says when the claim ends, the card's one line,
+ *          and POST /v1/ux/captures/build-ready, which trusts only what
+ *          Mushi's own GitHub access says about the build.
+ */
+
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import {
+  CAPTURE_MAX_PAGES,
+  captureClaimTarget,
+  capturePagePlan,
+  captureRunnerLine,
+  cliCanCapture,
+  newWorkerCaptureProgress,
+  parseBuildReady,
+  queuedCaptureExpiry,
+  readWorkerCaptureProgress,
+  uxRunAfterCaptureClaim,
+  workerCaptureView,
+} from '../../supabase/functions/_shared/screens-capture-queue.ts'
+
+const P = '1a000000-0000-4000-8000-000000000000'
+const RUN = '20261201-100000-ab12'
+const NOW = new Date('2026-12-01T10:00:00Z')
+
+describe('the plan of pages', () => {
+  it('takes the launch screen, then the most visited routes once each, never a template route', () => {
+    const plan = capturePagePlan([
+      { route: '/learn', visits: 5 },
+      { route: '/learn/', visits: 2 },
+      { route: '/settings?tab=2', visits: 3 },
+      { route: '/item/:id', visits: 50 },
+      { route: '/post/[slug]', visits: 50 },
+      { route: '/', visits: 40 },
+      { route: 'https://evil.example/x', visits: 9 },
+      { route: '/zero', visits: 0 },
+    ])
+    expect(plan.map((p) => [p.key, p.path])).toEqual([['/', null], ['/learn', '/learn'], ['/settings', '/settings']])
+    expect(plan[2]!.label).toBe('Settings')
+  })
+
+  it("drops the web build's base path the app's WebView does not use, and stops at the cap", () => {
+    expect(capturePagePlan([{ route: '/glot-it/learn/thai-tones', visits: 2 }, { route: '/glot-it', visits: 9 }], { webBasePath: '/glot-it/' }).map((p) => p.key)).toEqual(['/', '/learn/thai-tones'])
+    const many = Array.from({ length: 40 }, (_, i) => ({ route: `/p${i}`, visits: 100 - i }))
+    expect(capturePagePlan(many)).toHaveLength(CAPTURE_MAX_PAGES)
+    expect(capturePagePlan([])).toEqual([{ key: '/', path: null, label: 'Launch screen' }])
+  })
+})
+
+describe('build ready', () => {
+  it('takes the run id, the workflow run and the app id, and refuses anything else', () => {
+    expect(parseBuildReady({ runId: RUN, githubRunId: '12345', artifact: 'mushi-debug-apk', appId: 'com.example.app' })).toEqual({ ok: true, value: { runId: RUN, githubRunId: 12345, appId: 'com.example.app' } })
+    expect(parseBuildReady({ runId: '', githubRunId: 7, appId: 'com.example.app' })).toMatchObject({ ok: true, value: { runId: null } })
+    expect(parseBuildReady({ runId: 'x; rm', githubRunId: 7, appId: 'com.example.app' }).ok).toBe(false)
+    expect(parseBuildReady({ githubRunId: 7, artifact: 'other', appId: 'com.example.app' }).ok).toBe(false)
+    expect(parseBuildReady({ githubRunId: 7, appId: 'not an id' }).ok).toBe(false)
+    expect(parseBuildReady({ githubRunId: -1, appId: 'com.example.app' }).ok).toBe(false)
+    expect(parseBuildReady({ githubRunId: 7, appId: 'com.example.app', apkUrl: 'https://x' }).ok).toBe(false)
+  })
+})
+
+describe('a queued capture', () => {
+  const p = newWorkerCaptureProgress({ pages: capturePagePlan([]), repo: 'acme/shop', hostname: 'k' })
+  const ready = { ...p, appId: 'com.example.app', githubRunId: 9, artifactId: 77, buildReadyAt: '2026-12-01T09:30:00Z' }
+
+  it('gives the build 90 minutes and a ready build 3 hours, each with its own reason', () => {
+    expect(queuedCaptureExpiry(p, '2026-12-01T09:00:00Z', NOW)).toBeNull()
+    expect(queuedCaptureExpiry(p, '2026-12-01T08:00:00Z', NOW)).toContain('not built within 90 minutes')
+    expect(queuedCaptureExpiry(ready, '2026-12-01T05:00:00Z', NOW)).toBeNull()
+    expect(queuedCaptureExpiry({ ...ready, buildReadyAt: '2026-12-01T06:00:00Z' }, '2026-12-01T05:00:00Z', NOW)).toContain('Your computer k did not take the capture')
+  })
+
+  it('reads back only a worker capture, and carries the app id, the address and the pages in its claim', () => {
+    expect(readWorkerCaptureProgress({ kind: 'site_check', pages: [] })).toBeNull()
+    expect(readWorkerCaptureProgress({ ...ready, repo: 'not a repo' })).toBeNull()
+    expect(readWorkerCaptureProgress(ready)).toEqual(ready)
+    expect(captureClaimTarget({ local_run_id: RUN }, ready, 'https://blob.example/apk.zip')).toEqual({ runId: RUN, platform: 'android', appId: 'com.example.app', apkUrl: 'https://blob.example/apk.zip', pages: p.pages })
+  })
+
+  it('says how the run ended when the claim ends, and leaves a closed run alone', () => {
+    expect(uxRunAfterCaptureClaim('ran', null, 'done')).toBeNull()
+    expect(uxRunAfterCaptureClaim('failed', 'adb: device offline', 'running')).toEqual({ status: 'failed', error: 'adb: device offline' })
+    expect(uxRunAfterCaptureClaim('lease_expired', null, 'running')).toMatchObject({ status: 'failed', error: expect.stringContaining('stopped answering') })
+    expect(uxRunAfterCaptureClaim('skipped', 'The emulator is busy.', 'running')).toEqual({ status: 'stopped', error: 'The emulator is busy.' })
+    expect(uxRunAfterCaptureClaim('ran', null, 'running')).toMatchObject({ status: 'failed' })
+  })
+
+  it('shows the card where the capture is', () => {
+    const row = (status: string, prog: unknown, error: string | null = null) => ({ local_run_id: RUN, status, started_at: '2026-12-01T09:00:00Z', error, current_progress: prog })
+    expect(workerCaptureView(row('queued', p))?.step).toBe('building')
+    expect(workerCaptureView(row('queued', ready))?.step).toBe('waiting')
+    expect(workerCaptureView(row('running', ready))?.step).toBe('capturing')
+    expect(workerCaptureView(row('failed', ready, 'adb died'))).toMatchObject({ step: 'failed', why: 'adb died' })
+    expect(workerCaptureView(row('done', { kind: 'site_check' }))).toBeNull()
+  })
+})
+
+describe("the card's line about the computer", () => {
+  const r = (state: 'ready' | 'busy' | 'none' | 'offline' | 'paused' | 'outdated') => ({ state, hostname: state === 'none' ? null : 'k', lastSeenAt: null })
+  it('says where captures run, or the one thing missing', () => {
+    expect(captureRunnerLine(r('ready'), '0.44.0')).toBe('Captures run on your computer k.')
+    expect(captureRunnerLine(r('outdated'), '0.44.0')).toBe("Your worker k needs Android Studio's emulator. Install it, then restart the worker.")
+    expect(captureRunnerLine(r('outdated'), '0.43.1')).toContain('Update the Mushi CLI on k')
+    expect(captureRunnerLine(r('none'), null)).toContain('No worker for this app')
+    expect(captureRunnerLine(r('offline'), null)).toContain('is not online')
+    expect(cliCanCapture('0.44.0')).toBe(true)
+    expect(cliCanCapture('1.0.0')).toBe(true)
+    expect(cliCanCapture('0.43.9')).toBe(false)
+    expect(cliCanCapture(null)).toBe(false)
+  })
+})
+
+// ── POST /v1/ux/captures/build-ready ────────────────────────────────────────
+
+const state = vi.hoisted(() => ({ db: null as unknown, token: 'tok' as string | null, run: { path: '.github/workflows/mushi-screens.yml', repo: 'acme/shop' }, artifacts: [{ id: 77, name: 'mushi-debug-apk', expired: false }] as unknown[] }))
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ adminOrApiKey: () => async (_c: unknown, next: () => Promise<void>) => next() }))
+vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => undefined }))
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const l = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => l }
+  return { log: l }
+})
+vi.mock('../../supabase/functions/_shared/github.ts', () => ({
+  parseGithubRepoUrl: (u: string | null) => (u ? { owner: 'acme', repo: 'shop' } : null),
+  resolveProjectGithubToken: async () => state.token,
+  mintInstallationAccess: async () => {
+    if (!state.token) throw new Error('mint failed')
+    return { token: state.token, permissions: {} }
+  },
+}))
+vi.mock('../../supabase/functions/_shared/llm-reservations.ts', () => ({
+  reserveRunBudget: async () => ({ ok: true, reservationId: 'res1', reservedUsd: 0.5 }),
+  releaseRunBudget: async () => 0,
+  scorecardReserveUsd: () => 0.5,
+}))
+vi.mock('../../supabase/functions/api/shared.ts', () => ({
+  dbError: (c: { json: (b: unknown, s: number) => unknown }, err: { message?: string } | null) => c.json({ ok: false, error: { code: 'DB_ERROR', message: err?.message ?? 'db' } }, 500),
+  jsonError: (c: { json: (b: unknown, s: number) => unknown }, code: string, message: string, status = 400) => c.json({ ok: false, error: { code, message } }, status),
+  callerCanAccessProject: async () => ({ allowed: true, role: 'admin' }),
+}))
+
+let routes: typeof import('../../supabase/functions/api/routes/ux-capture-build.ts')
+beforeAll(async () => {
+  routes = await import('../../supabase/functions/api/routes/ux-capture-build.ts')
+})
+
+type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
+
+function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, worker = true): { db: FakeDb; call: (b: unknown) => Promise<Res> } {
+  const seen = new Date(Date.now() - 30_000).toISOString()
+  const db = makeFakeDb(
+    {
+      project_repos: [{ project_id: P, repo_url: 'https://github.com/acme/shop', role: 'mobile', is_primary: true, default_branch: 'main', github_app_installation_id: 1 }],
+      project_settings: [{ project_id: P, github_repo_url: null }],
+      ux_runs: [],
+      work_lanes: worker ? [{ id: 'l1', host_id: 'h1', project_id: P, mode: 'fix', paused: false, drain: false, stop_at: null, concurrency: 1 }] : [],
+      work_hosts: worker ? [{ id: 'h1', hostname: 'k', last_heartbeat_at: seen, revoked_at: null, takes: ['screens_capture'], mushi_version: '0.44.0' }] : [],
+      work_claims: [],
+      ...seed,
+    },
+    { autoId: true },
+  )
+  state.db = db
+  let handler: ((c: unknown) => Promise<unknown>) | null = null
+  routes.registerUxCaptureBuildRoutes({ post: (_p: string, ...h: Array<(c: unknown) => Promise<unknown>>) => (handler = h[h.length - 1]!) } as never)
+  const call = async (b: unknown) => {
+    const vars: Record<string, unknown> = { userId: 'u1', authMethod: 'apiKey', projectId: P }
+    const c = { req: { json: async () => b, header: () => undefined }, get: (k: string) => vars[k], json: (x: unknown, status = 200) => ({ body: x, status }) }
+    return (await handler!(c)) as Res
+  }
+  return { db, call }
+}
+
+const queuedRow = (over: Record<string, unknown> = {}) => ({
+  id: 'run1',
+  project_id: P,
+  local_run_id: RUN,
+  kind: 'scorecard',
+  platform: 'android',
+  status: 'queued',
+  started_at: new Date(Date.now() - 600_000).toISOString(),
+  error: null,
+  claim_id: null,
+  current_progress: newWorkerCaptureProgress({ pages: capturePagePlan([]), repo: 'acme/shop', hostname: 'k' }),
+  ...over,
+})
+
+beforeEach(() => {
+  state.token = 'tok'
+  state.run = { path: '.github/workflows/mushi-screens.yml', repo: 'acme/shop' }
+  state.artifacts = [{ id: 77, name: 'mushi-debug-apk', expired: false }]
+  globalThis.fetch = (async (url: string) => {
+    const u = String(url)
+    if (/\/actions\/runs\/\d+$/.test(u)) return new Response(JSON.stringify({ path: state.run.path, repository: { full_name: state.run.repo } }), { status: 200 })
+    if (/\/actions\/runs\/\d+\/artifacts/.test(u)) return new Response(JSON.stringify({ artifacts: state.artifacts }), { status: 200 })
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+})
+
+describe('POST /v1/ux/captures/build-ready', () => {
+  it('records the checked artifact on the queued capture, so the computer claims it', async () => {
+    const { db, call } = setup({ ux_runs: [queuedRow()] })
+    const r = await call({ runId: RUN, githubRunId: '555', artifact: 'mushi-debug-apk', appId: 'com.example.app' })
+    expect(r.status).toBe(200)
+    expect(r.body.data).toMatchObject({ runId: RUN, capturedOn: 'k' })
+    expect(db.tables.ux_runs![0]!.current_progress).toMatchObject({ appId: 'com.example.app', githubRunId: 555, artifactId: 77 })
+    expect(db.tables.ux_runs![0]!.status).toBe('queued')
+  })
+
+  it("trusts only Mushi's own look at the run: another repo, another workflow or no APK is refused", async () => {
+    state.run = { path: '.github/workflows/mushi-screens.yml', repo: 'evil/other' }
+    expect((await setup({ ux_runs: [queuedRow()] }).call({ runId: RUN, githubRunId: 5, appId: 'com.example.app' })).body.error?.code).toBe('BUILD_NOT_FOUND')
+    state.run = { path: '.github/workflows/ci.yml', repo: 'acme/shop' }
+    expect((await setup({ ux_runs: [queuedRow()] }).call({ runId: RUN, githubRunId: 5, appId: 'com.example.app' })).body.error?.code).toBe('BUILD_NOT_FOUND')
+    state.run = { path: '.github/workflows/mushi-screens.yml', repo: 'acme/shop' }
+    state.artifacts = [{ id: 1, name: 'mushi-debug-apk', expired: true }]
+    expect((await setup({ ux_runs: [queuedRow()] }).call({ runId: RUN, githubRunId: 5, appId: 'com.example.app' })).body.error?.code).toBe('BUILD_NOT_FOUND')
+  })
+
+  it('refuses a capture that already ended, and a workflow started by hand when no computer can capture', async () => {
+    expect((await setup({ ux_runs: [queuedRow({ status: 'failed', error: 'x' })] }).call({ runId: RUN, githubRunId: 5, appId: 'com.example.app' })).body.error?.code).toBe('RUN_ENDED')
+    const none = await setup({}, false).call({ githubRunId: 5, appId: 'com.example.app' })
+    expect(none.status).toBe(409)
+    expect(none.body.error?.code).toBe('NO_COMPUTER')
+    expect(none.body.error?.message).toContain('No worker for this app')
+  })
+
+  it('queues a capture for a workflow started by hand when a computer can take it', async () => {
+    const { db, call } = setup()
+    const r = await call({ githubRunId: 5, appId: 'com.example.app' })
+    expect(r.status).toBe(200)
+    expect(db.tables.ux_runs).toHaveLength(1)
+    expect(db.tables.ux_runs![0]).toMatchObject({ status: 'queued', current_progress: { artifactId: 77, appId: 'com.example.app' } })
+  })
+})

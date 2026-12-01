@@ -73,7 +73,7 @@ const TILE_BOX: Record<ConnectionState, string> = {
 }
 
 const CONNECT =
-  'inline-flex h-6 items-center rounded-sm border border-edge bg-surface-raised px-2 text-2xs font-semibold text-fg ' +
+  'inline-flex h-6 max-sm:h-10 items-center rounded-sm border border-edge bg-surface-raised px-2 text-2xs font-semibold text-fg ' +
   'motion-safe:transition-transform motion-safe:duration-150 hover:-translate-y-px hover:border-accent hover:text-accent ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
 
@@ -296,13 +296,13 @@ function OffChip({
         data-state={tile.view.state}
         data-status="idle"
         title={word}
-        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-xs text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-xs text-fg-secondary hover:text-fg max-sm:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         {/* No hollow mark: it read as a radio button, and Connect beside it says it (2026-11-19). */}
         <BrandIcon brand={tile.brand} size={14} decorative />
         <span className="truncate font-semibold">{tile.label}</span>
       </button>
-      <button type="button" className={`${CONNECT} !h-5 !px-1.5`} onClick={() => onConnect(tile.id)} aria-label={`Connect ${tile.label}`}>
+      <button type="button" className={`${CONNECT} !h-5 !px-1.5 max-sm:!h-10 max-sm:!px-2.5`} onClick={() => onConnect(tile.id)} aria-label={`Connect ${tile.label}`}>
         Connect
       </button>
     </li>

@@ -59,7 +59,8 @@ describe('Switch account, on the daemon', () => {
     const { daemon, calls } = harness({ heartbeat: answer(), extra: { cursorLogin: sw.cl } })
     await daemon.tick()
     const hb = calls.find((c) => c.path === '/v1/worker/heartbeat')!.body as { host: { can: string[] }; status: { cursorLogin?: { state: string; url?: string } } }
-    expect(hb.host.can).toEqual(['cursor_login'])
+    // `lane_agent` (ADR 0080): every current daemon runs the agent each app asks for.
+    expect(hb.host.can).toEqual(['cursor_login', 'lane_agent'])
     expect(hb.status.cursorLogin).toMatchObject({ requestId: RID, state: 'link_ready' })
   })
 
@@ -67,7 +68,7 @@ describe('Switch account, on the daemon', () => {
     const { daemon, calls } = harness({ heartbeat: answer() })
     await daemon.tick()
     const hb = calls.find((c) => c.path === '/v1/worker/heartbeat')!.body as { host: { can: string[] }; status: Record<string, unknown> }
-    expect(hb.host.can).toEqual([])
+    expect(hb.host.can).toEqual(['lane_agent'])
     expect(hb.status.cursorLogin).toBeUndefined()
   })
 

@@ -39,7 +39,7 @@ import { tryLoadWorkerKey } from '../keychain.js'
 import { detectPlatform, hashHostId, nodeHostIO, readMachineId, type HostIO } from '../runner/host.js'
 import { onInterrupt } from '../signals.js'
 import { MUSHI_CLI_VERSION } from '../version.js'
-import { AGENT_UNAVAILABLE, agentSpec, isClaudeModel, type LocalAgent } from '../commands/work-agents.js'
+import { AGENT_UNAVAILABLE, agentSpec, isClaudeModel, LOCAL_AGENTS, type AgentSignIn, type LocalAgent } from '../commands/work-agents.js'
 import { wrongRepoMessage } from '../commands/work-repo.js'
 import type { WhoamiData } from '../cli-types.js'
 import {
@@ -59,7 +59,10 @@ import { CURSOR_CONFIRM_GRACE_MS, hostGate, memAvailableGb, pastStop, type Machi
 import { auditPass } from './audit.js'
 import { repoOfRemote, resolveConflict } from './conflicts.js'
 import { runFreshEyesClaim } from './fresh-eyes.js'
+import { findCaptureSetup, runCaptureClaim } from './capture.js'
+import type { CaptureTarget } from './capture-protocol.js'
 import { createCursorLogin, type CursorLogin } from './cursor-login.js'
+import { createAgentWatch, fallbackLine, laneAgentFor, parseModelList, type AgentFallback, type AgentWatch } from './lane-agent.js'
 import {
   cleanLine,
   cursorCheckResult,
@@ -151,10 +154,14 @@ export interface DaemonDeps {
   setCursorAccount?: (account: string) => void
   /** "Switch account" from the console. Without it the daemon does not offer to switch (no `can: cursor_login`). */
   cursorLogin?: CursorLogin
-  /** The coding agent the lanes run (worker.json `agent`); default cursor. */
+  /** The machine's default coding agent (worker.json `agent`); default cursor. A lane may ask for another (ADR 0080). */
   agent?: LocalAgent
+  /** The sign-in of the agents that are not the default, and Cursor's model list (lane-agent.ts). Without it they count as unclear (never blocked). */
+  agentWatch?: AgentWatch
   /** Runs a first-time user test the console queued. Without it the daemon does not offer to take them. */
   freshEyes?: (t: FreshEyesTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
+  /** Takes a Screens capture on this machine's emulator (ADR 0079). Without it the daemon does not offer to take them. */
+  capture?: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
 }
 
 /** What a P3 run reports back (conflicts and audit). */
@@ -177,6 +184,11 @@ interface LaneRuntime {
   local: LocalLane
   serverId: string | null
   config: LaneConfig | null
+  /** The agent the console set for this lane (ADR 0080); null = the machine's default. */
+  wantAgent: LocalAgent | null
+  /** The agent its next run uses, and why it is not the one it asked for. */
+  runsOn: LocalAgent
+  fallback: AgentFallback | null
   running: Map<string, AbortController>
   followup: boolean
   nextClaimAt: number
@@ -227,7 +239,9 @@ export function machineFailed(result: string, failureKind: 'infra' | 'code' | un
  */
 export function modelFor(agent: LocalAgent, model: string | null | undefined): string | undefined {
   if (!model) return undefined
-  return agent === 'claude' && !isClaudeModel(model) ? undefined : model
+  // Claude Code's bare aliases are not Cursor ids: a lane that runs on Cursor uses Cursor's default (ADR 0080).
+  if (agent === 'cursor') return /^(?:opus|sonnet|haiku|fable)$/i.test(model) ? undefined : model
+  return !isClaudeModel(model) ? undefined : model
 }
 
 /** Heartbeats in a row on which the server must refuse the key before the worker stops for good. */
@@ -239,6 +253,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     local,
     serverId: null,
     config: null,
+    wantAgent: null,
+    runsOn: deps.agent ?? 'cursor',
+    fallback: null,
     running: new Map(),
     followup: false,
     nextClaimAt: 0,
@@ -272,10 +289,23 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   let account = deps.cursorAccount
   const agent: LocalAgent = deps.agent ?? 'cursor'
   /** Run models the agent cannot use, said once each. */
-  const model = (m: string | null | undefined): string | undefined => {
-    const use = modelFor(agent, m)
-    if (m && !use) once(`model:${m}`, null, `the lane model ${m} is not a ${agentSpec(agent).label} model; using ${agentSpec(agent).label}'s default`)
+  const model = (m: string | null | undefined, a: LocalAgent = agent): string | undefined => {
+    const use = modelFor(a, m)
+    if (m && !use) once(`model:${a}:${m}`, null, `the lane model ${m} is not a ${agentSpec(a).label} model; using ${agentSpec(a).label}'s default`)
     return use
+  }
+  /** Per agent: no claims on it before this time (it ran out of usage or was signed out, ADR 0080). */
+  const agentDownUntil = new Map<LocalAgent, number>()
+  /** Each agent's sign-in: the machine's own from its readings, the others from the watch. Unclear never blocks. */
+  const ready = (a: LocalAgent): AgentSignIn => (a === agent ? (lastReadings?.cursor ?? 'unknown') : (deps.agentWatch?.ready(a) ?? 'unknown'))
+  const pick = (want: LocalAgent | null) => laneAgentFor(want, agent, ready, (a) => agentDownUntil.get(a) ?? 0, deps.now())
+  /** The agent this lane's next run uses: the one it asked for, or the machine's default with the reason said once. */
+  const laneAgent = (lane: LaneRuntime, want: LocalAgent | null = lane.wantAgent): LocalAgent => {
+    const r = pick(want)
+    if (r.fallback && want) once(`fallback:${lane.local.name}:${want}:${r.fallback}`, lane, fallbackLine(want, agent, r.fallback))
+    lane.runsOn = r.agent
+    lane.fallback = r.fallback
+    return r.agent
   }
   const reported = new Set<string>()
   const pending = new Set<Promise<void>>()
@@ -331,7 +361,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       ...(lastReadings?.cpus ? { cpus: lastReadings.cpus } : {}),
       ...(waitWhy ? { waitWhy } : {}),
       checks: {
-        ...(c?.cursor ? { cursor: { result: c.cursor.result, ageSec: age(c.cursor.at), detail: cleanLine(c.cursor.detail) ?? '', account: account ? maskEmail(account) : null } } : {}),
+        ...(c?.cursor ? { cursor: { result: c.cursor.result, ageSec: age(c.cursor.at), detail: cleanLine(c.cursor.detail) ?? '', account: account && agent === 'cursor' ? maskEmail(account) : null } } : {}),
         ...(c?.gh ? { gh: { result: c.gh.result, ageSec: age(c.gh.at), detail: cleanLine(c.gh.detail) ?? '' } } : {}),
         ...(notReady.length ? { notReady } : {}),
       },
@@ -345,7 +375,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     return {
       // `takes`: the claim kinds beyond the lanes' modes this daemon runs (a closed list on the server).
       // `can`: what this daemon does when the console asks (a closed list on the server).
-      host: { ...deps.host, takes: deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : [], can: deps.cursorLogin ? ['cursor_login'] : [] },
+      // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : [])], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -356,6 +387,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         ...(lastReadings?.ghRemaining != null ? { ghRemaining: lastReadings.ghRemaining } : {}),
         ...(lastReadings ? { cursor: lastReadings.cursor } : {}),
         ...hostTelemetry(now),
+        // The other agents' sign-in and the Cursor account's models, so the console offers what this machine runs (ADR 0080).
+        ...(deps.agentWatch ? deps.agentWatch.report(now) : {}),
         // The switch the console asked for, with its approve link while that is the step: the server keeps it for the owner only.
         ...(deps.cursorLogin?.report() ? { cursorLogin: deps.cursorLogin.report() } : {}),
       },
@@ -364,7 +397,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         return {
           name: l.local.name,
           projectId: l.local.projectId,
-          status: { state: l.state, ...counts, agentMin: Math.round(agentMs / 60_000), last: cleanLine(l.last) ?? '', stateSec: stateSec(l, now), inflight: [...l.tracks.values()].map((t) => runStatus(t, now)) },
+          status: { state: l.state, ...counts, agentMin: Math.round(agentMs / 60_000), last: cleanLine(l.last) ?? '', stateSec: stateSec(l, now), inflight: [...l.tracks.values()].map((t) => runStatus(t, now)), agent: l.runsOn, ...(l.fallback ? { agentFallback: l.fallback } : {}) },
           ...(l.local.initial ? { initial: l.local.initial } : {}),
           ...(deps.repos?.get(l.local.name) ? { repo: deps.repos.get(l.local.name) } : {}),
         }
@@ -374,15 +407,18 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   }
 
   /** Count machine-side failures in a row and hold the lane's next claim back accordingly. */
-  function afterRun(lane: LaneRuntime, failedOnMachine: boolean, agentDown = false): void {
+  function afterRun(lane: LaneRuntime, failedOnMachine: boolean, agentDown = false, runAgent: LocalAgent = agent): void {
     if (agentDown) {
-      // One account serves every lane here: all of them wait, not just this one.
+      // One account serves every lane on that agent: all of them wait, not just this one. A lane
+      // that asked for another agent than the machine's default runs on the default meanwhile.
       const until = deps.now() + AGENT_UNAVAILABLE_WAIT_MS
+      agentDownUntil.set(runAgent, until)
       for (const l of lanes) {
+        if (pick(l.wantAgent).agent !== runAgent) continue
         l.nextClaimAt = Math.max(l.nextClaimAt, until)
         l.nextFollowupAt = Math.max(l.nextFollowupAt, until)
       }
-      say(lane, `  the ${agentSpec(agent).label} agent could not run (out of usage or signed out): no lane claims for ${AGENT_UNAVAILABLE_WAIT_MS / 60_000} min`)
+      say(lane, `  the ${agentSpec(runAgent).label} agent could not run (out of usage or signed out): no lane claims for ${AGENT_UNAVAILABLE_WAIT_MS / 60_000} min`)
     }
     if (!failedOnMachine) {
       lane.infraStreak = 0
@@ -395,13 +431,13 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     say(lane, `  the machine or the agent account failed ${lane.infraStreak} time${lane.infraStreak === 1 ? '' : 's'} in a row: next claim in ${Math.round(wait / 60_000)} min`)
   }
 
-  function startRun(lane: LaneRuntime, claim: ClaimFromServer): void {
+  function startRun(lane: LaneRuntime, claim: ClaimFromServer, runAgent: LocalAgent = agent): void {
     const ac = new AbortController()
     lane.running.set(claim.id, ac)
     lane.state = 'working'
     const t0 = deps.now()
     lane.servedAt = t0
-    const runModel = model(claim.model ?? lane.config?.model)
+    const runModel = model(claim.model ?? lane.config?.model, runAgent)
     const track = newRun(claim.id, 'fix', { reportId: claim.report.id, model: runModel, now: t0, stage: 'prepare' })
     lane.tracks.set(claim.id, track)
     say(lane, `claimed ${claim.report.id.slice(0, 8)}: ${(claim.report.summary ?? '').slice(0, 80)}`)
@@ -410,7 +446,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       try {
         out = await deps.workOne(api, claim.report, {
           repoDir: lane.local.repoDir,
-          agent,
+          agent: runAgent,
           model: runModel,
           log: (l) => {
             pushLog(track, l)
@@ -431,7 +467,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       if (out.result === 'failed') lane.counters.errors++
       lane.last = `${claim.report.id.slice(0, 8)} → ${out.outcome}`.slice(0, 160)
       say(lane, `  → ${out.outcome}${out.prUrl ? ` ${out.prUrl}` : ''}`)
-      afterRun(lane, machineFailed(out.result, out.failureKind, out.outcome), out.agentUnavailable === true)
+      afterRun(lane, machineFailed(out.result, out.failureKind, out.outcome), out.agentUnavailable === true, runAgent)
       const done = await deps.call<{ requeued: boolean }>(`/v1/worker/claims/${claim.id}/done`, {
         method: 'POST',
         body: JSON.stringify({
@@ -457,7 +493,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   }
 
   /** A conflict or audit run: the same lease, counters and done call as a fix run. */
-  function startJob(lane: LaneRuntime, claimId: string, kind: RunKind, label: string, job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>): void {
+  function startJob(lane: LaneRuntime, claimId: string, kind: RunKind, label: string, job: (signal: AbortSignal, log: (line: string) => void) => Promise<JobOutcome>, runAgent: LocalAgent = agent): void {
     const ac = new AbortController()
     lane.running.set(claimId, ac)
     lane.state = 'working'
@@ -484,7 +520,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       if (out.result === 'failed') lane.counters.errors++
       lane.last = `${out.result}: ${out.detail}`.slice(0, 160)
       say(lane, `  → ${out.result}: ${out.detail}`)
-      afterRun(lane, machineFailed(out.result, out.failureKind, out.detail), out.result === 'failed' && AGENT_UNAVAILABLE.test(out.detail))
+      afterRun(lane, machineFailed(out.result, out.failureKind, out.detail), out.result === 'failed' && AGENT_UNAVAILABLE.test(out.detail), runAgent)
       const done = await deps.call<{ requeued: boolean }>(`/v1/worker/claims/${claimId}/done`, {
         method: 'POST',
         body: JSON.stringify({
@@ -523,11 +559,12 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     const track = newRun(runId, 'followup', { model: lane.config?.model ?? null, now: t0, stage: 'prepare' })
     lane.tracks.set(runId, track)
     say(lane, `follow-up ${f.prUrl ?? f.fixId}`)
+    const runAgent = laneAgent(lane)
     const run = deps
       .followUpOne(api, f, {
         repoDir: lane.local.repoDir,
-        agent,
-        model: model(lane.config?.model),
+        agent: runAgent,
+        model: model(lane.config?.model, runAgent),
         log: (l) => {
           pushLog(track, l)
           say(lane, l.trim())
@@ -540,7 +577,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         if (/^failed/.test(r.outcome)) lane.counters.errors++
         lane.last = `follow-up → ${r.outcome}`.slice(0, 160)
         say(lane, `  → ${r.outcome}`)
-        if (r.agentUnavailable) afterRun(lane, true, true)
+        if (r.agentUnavailable) afterRun(lane, true, true, runAgent)
       })
       .catch((err: unknown) => {
         lane.counters.errors++
@@ -630,23 +667,30 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         return
       }
       const k = parsed.value
-      const jobModel = model(k.model ?? lane.config?.model)
+      // The claim names the lane's agent as the server saw it; the heartbeat's is the fallback (ADR 0080).
+      const runAgent = laneAgent(lane, k.agent ?? lane.wantAgent)
+      const jobModel = model(k.model ?? lane.config?.model, runAgent)
       if (k.kind === 'fix' && (c.mode === 'fix' || c.mode === 'skill')) {
-        startRun(lane, k.raw as unknown as ClaimFromServer)
+        startRun(lane, k.raw as unknown as ClaimFromServer, runAgent)
       } else if (k.kind === 'conflict' && c.mode === 'conflicts') {
         const t = k.conflict
         startJob(lane, k.id, 'conflict', `conflict ${t.repo}#${t.prNumber} (${t.headRef} at ${t.headSha.slice(0, 7)})`, (signal, log) =>
-          (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent, model: jobModel, log, signal }),
-        )
+          (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal }),
+        runAgent)
       } else if (k.kind === 'audit' && c.mode === 'audit') {
         startJob(lane, k.id, 'audit', `audit pass (${k.audit.findingsLeft} finding(s) left this hour)`, (signal, log) =>
-          (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent, model: jobModel, reviewModel: model(k.audit.reviewModel) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal }),
-        )
+          (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal }),
+        runAgent)
       } else if (k.kind === 'fresh_eyes' && deps.freshEyes) {
         // Any lane of the app runs it: the test needs no clone. Never log the target (it can hold passwords).
         const run = deps.freshEyes
         const t = k.freshEyes
         startJob(lane, k.id, 'fresh_eyes', `first-time user test ${t.runId}`, (signal, log) => run(t, { projectId: lane.local.projectId, signal, log }))
+      } else if (k.kind === 'capture' && deps.capture) {
+        // Any lane of the app takes it on this machine's emulator. Never log the build address.
+        const run = deps.capture
+        const t = k.capture
+        startJob(lane, k.id, 'capture', `Screens capture ${t.runId}: ${t.pages.length} screen(s) of ${t.appId}`, (signal, log) => run(t, { claimId: k.id, projectId: lane.local.projectId, repoDir: lane.local.repoDir, signal, log }))
       } else {
         await giveBack(lane, k.id, `a ${k.kind} claim for a lane in ${c.mode} mode`)
         lane.nextClaimAt = now + BACKOFF_MS
@@ -698,6 +742,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       const server = answer.lanes.find((s) => s.name === l.local.name && s.projectId === l.local.projectId)
       l.serverId = server?.id ?? null
       l.config = server?.config ?? null
+      l.wantAgent = server?.agent ?? null
     }
     // A first-time user test waits for these lanes' app: ask now, not after the idle wait.
     for (const l of lanes) if (l.serverId && answer.wake.includes(l.serverId)) l.nextClaimAt = 0
@@ -711,6 +756,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       }
     }
     lastReadings = await deps.readings()
+    deps.agentWatch?.poll(ready)
+    // Which agent each lane runs, so the console shows a fallback before any claim.
+    for (const l of lanes) laneAgent(l)
     // A switch of the Cursor account takes nothing new; the runs in flight finish first.
     if (deps.cursorLogin?.busy()) {
       if (hostState !== 'switching-account') say(null, 'waiting: switching the Cursor account (asked from the console)')
@@ -918,8 +966,27 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   const cfg = loadWorkerConfig(opts.configPath)
   // `mushi work --daemon --agent` wins over worker.json's `agent`.
   const agent: LocalAgent = opts.agent ?? cfg.agent ?? 'cursor'
-  // A Cursor account and "Switch account" are Cursor's: a Claude Code worker checks `claude auth status` only.
+  // A Cursor account and "Switch account" are Cursor's: a Claude Code worker checks `claude auth status` for its own lanes.
   const cursorAccount = agent === 'cursor' ? cfg.cursorAccount : undefined
+  // ADR 0080: a lane may ask for Cursor on a Claude Code machine. Where cursor-agent is installed the
+  // console can sign it in ("Use Cursor credits on this worker"), whatever the default.
+  const cursorProbe = agent === 'cursor' ? null : await runProc('cursor-agent', ['--version'], { timeoutMs: 30_000 })
+  const cursorInstalled = agent === 'cursor' || (cursorProbe !== null && !(cursorProbe.code === null && /\bENOENT\b/.test(cursorProbe.stderr)))
+  let otherCursorAccount = agent === 'cursor' ? undefined : cfg.cursorAccount
+  const agentWatch = createAgentWatch({
+    checked: LOCAL_AGENTS.filter((a) => a !== agent),
+    listed: cursorInstalled ? ['cursor'] : [],
+    // Cursor on a Claude Code machine is narrowed to the account the console named, as on a Cursor machine.
+    check: async (a) => {
+      const s = await checkAgentSignIn(a)
+      return a === 'cursor' ? { ...s, state: cursorStateFor(s, otherCursorAccount) } : s
+    },
+    listModels: async () => {
+      const r = await runProc('cursor-agent', ['models'], { timeoutMs: 60_000 })
+      return r.code === 0 ? parseModelList(r.stdout) : null
+    },
+    now: () => Date.now(),
+  })
   const cli = loadConfig()
   const key = readWorkerKey(cli.apiKey)
   const endpoint = cfg.endpoint ?? process.env['MUSHI_API_ENDPOINT'] ?? cli.endpoint
@@ -971,6 +1038,9 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
       }
     }
   }
+  // Screens captures (ADR 0079): only with adb and an emulator this machine can start. Paths only, never a command line.
+  const capture = findCaptureSetup(cfg.capture)
+  process.stdout.write(capture.ok ? `worker: Screens captures on this machine (adb, AVD ${capture.setup.avd ?? 'started by its task'}).\n` : `worker: no Screens captures on this machine: ${capture.why}.\n`)
   let wake: () => void = () => undefined
   const readings = createHostReadings({
     ...(cursorAccount ? { cursorAccount } : {}),
@@ -986,8 +1056,13 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     log: (l) => process.stdout.write(`${l}\n`),
     activeRuns: () => live.agents(),
     onSignedIn: (a) => {
-      readings.setAccount(a)
-      readings.recheck()
+      if (agent === 'cursor') {
+        readings.setAccount(a)
+        readings.recheck()
+      } else {
+        otherCursorAccount = a
+        agentWatch.recheck()
+      }
     },
   })
   const daemon = createDaemon(cfg, {
@@ -995,21 +1070,50 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     workOne,
     followUpOne,
     readings: () => readings.read(),
-    recheck: () => readings.recheck(),
+    recheck: () => {
+      readings.recheck()
+      agentWatch.recheck()
+    },
     notReady,
     ...(cursorAccount ? { cursorAccount } : {}),
     agent,
-    ...(agent === 'cursor' ? { setCursorAccount: (a: string) => readings.setAccount(a), cursorLogin } : {}),
+    agentWatch,
+    ...(agent === 'cursor'
+      ? { setCursorAccount: (a: string) => readings.setAccount(a), cursorLogin }
+      : cursorInstalled
+        ? {
+            setCursorAccount: (a: string) => {
+              otherCursorAccount = a
+              agentWatch.recheck()
+            },
+            cursorLogin,
+          }
+        : {}),
     now: () => Date.now(),
     log: (l) => process.stdout.write(`${l}\n`),
     host: { hostId, hostname: nodeHostIO.hostname.split('.')[0]!.slice(0, 80) || 'host', platform, version: MUSHI_CLI_VERSION },
     wake: () => wake(),
     repos,
     freshEyes: (t, o) => runFreshEyesClaim(t, { ...o, apiKey: key, endpoint }),
+    ...(capture.ok
+      ? {
+          capture: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) =>
+            runCaptureClaim(t, {
+              ...o,
+              apiKey: key,
+              endpoint,
+              setup: capture.setup,
+              freshApkUrl: async () => {
+                const r = await apiCall<{ apkUrl: string }>(`/v1/worker/claims/${o.claimId}/apk`, conf, { method: 'POST', body: '{}' }, { timeoutMs: 30_000 })
+                return r.ok ? r.data.apkUrl : null
+              },
+            }),
+        }
+      : {}),
   })
   live.agents = daemon.agents
   onInterrupt((signal) => daemon.shutdown(signal))
-  process.stdout.write(`mushi worker: ${cfg.lanes.length} lane(s) on ${platform}, agent ${agentSpec(agent).label} (${agentSpec(agent).bin}); heartbeat every ${HEARTBEAT_MS / 1000} s. ${stopHint(process.platform)}\n`)
+  process.stdout.write(`mushi worker: ${cfg.lanes.length} lane(s) on ${platform}, agent ${agentSpec(agent).label} (${agentSpec(agent).bin})${agent !== 'cursor' && cursorInstalled ? '; cursor-agent is installed too, for lanes the console sets to Cursor' : ''}; heartbeat every ${HEARTBEAT_MS / 1000} s. ${stopHint(process.platform)}\n`)
 
   while (!daemon.stopped) {
     await daemon.tick().catch((err: unknown) => process.stdout.write(`worker: tick failed: ${err instanceof Error ? err.message : String(err)}\n`))

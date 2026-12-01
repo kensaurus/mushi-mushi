@@ -11,7 +11,10 @@
  *   GET  /v1/admin/projects/:pid/ux-scorecard[?run=<id>]        — console: pages worst first with their trend, the causes, the runs
  *   PATCH /v1/admin/projects/:pid/ux-scorecard  { viewport }     — console: the viewport this app is scored at ("1440x900")
  *
- * The CLI authenticates with an mcp:write key; the console with its JWT.
+ * The CLI authenticates with an mcp:write key; the console with its JWT. A
+ * local worker's key (worker:run, ADR 0079) reaches PUT, uploads, score and
+ * group only for the capture its own machine holds an active claim on; it
+ * never files reports.
  * Every route checks the caller can access the project; writes go through
  * the service client (members only have SELECT on ux_runs and ux_surfaces).
  *
@@ -97,6 +100,7 @@ import {
 import { readSiteCheckProgress, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
+import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -128,6 +132,9 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
   const access = await callerCanAccessProject(c, db, userId, projectId)
   if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
   if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot run the UX scorecard.', 403)
+  // A worker key: only the capture its own machine claimed (ADR 0079).
+  const worker = await workerCaptureRun(c, db, projectId, localRunId)
+  if (worker.worker && 'denied' in worker) return jsonError(c, 'NO_WORK_CLAIM', worker.denied.message, worker.denied.status)
   return { projectId, localRunId, userId }
 }
 
@@ -211,9 +218,11 @@ async function refreshRunCost(db: Db, runRowId: string): Promise<void> {
  */
 export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, opts: { auth?: MiddlewareHandler } = {}): void {
   const adminOrApiKeyWrite = () => opts.auth ?? adminOrApiKey({ scope: 'mcp:write' })
+  // A worker's capture (ADR 0079) syncs, uploads and scores its own run; writeAccess checks its claim.
+  const adminOrWorker = () => opts.auth ?? adminOrApiKey({ scope: ['mcp:write', 'worker:run'] })
   const adminOrApiKeyRead = () => opts.auth ?? adminOrApiKey({ scope: 'mcp:read' })
   // ── CLI: upsert a run and its pages ───────────────────────────────────────
-  app.put('/v1/admin/projects/:pid/ux-scorecard/:runId', adminOrApiKeyWrite(), async (c) => {
+  app.put('/v1/admin/projects/:pid/ux-scorecard/:runId', adminOrWorker(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -259,7 +268,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   })
 
   // ── CLI: screenshot upload URLs ───────────────────────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/uploads', adminOrApiKeyWrite(), async (c) => {
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/uploads', adminOrWorker(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -280,7 +289,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   })
 
   // ── CLI: score one page (one model call) ──────────────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/score', adminOrApiKeyWrite(), async (c) => {
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/score', adminOrWorker(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -396,7 +405,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   })
 
   // ── CLI: group the run's issues into root causes ──────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/group', adminOrApiKeyWrite(), async (c) => {
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/group', adminOrWorker(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a

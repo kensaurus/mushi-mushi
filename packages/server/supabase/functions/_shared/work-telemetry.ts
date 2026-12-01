@@ -26,7 +26,7 @@ import { scanForSecrets } from './secret-scan.ts'
 
 export const RUN_STAGES = ['prepare', 'agent', 'commit', 'push', 'pr', 'run'] as const
 export type RunStage = (typeof RUN_STAGES)[number]
-export const RUN_KINDS = ['fix', 'conflict', 'audit', 'fresh_eyes', 'followup'] as const
+export const RUN_KINDS = ['fix', 'conflict', 'audit', 'fresh_eyes', 'followup', 'capture'] as const
 export type RunKind = (typeof RUN_KINDS)[number]
 
 export const CURSOR_CHECK_RESULTS = ['expected', 'other_account', 'signed_out', 'timed_out', 'missing', 'unclear'] as const
@@ -220,6 +220,44 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
   if (Array.isArray(s.slots)) out.slots = slots
   const why = cleanLogLine(s.waitWhy)
   if (why) out.waitWhy = why
+  const agentChecks = cleanAgentChecks(s.agentChecks)
+  if (Object.keys(agentChecks).length) out.agentChecks = agentChecks
+  const models = cleanAgentModels(s.models)
+  if (Object.keys(models).length) out.models = models
+  return out
+}
+
+const AGENTS = ['cursor', 'claude'] as const
+const SIGN_IN_WORDS = ['signed_in', 'signed_out', 'unknown', 'missing'] as const
+const MODELS_MAX = 80
+
+/**
+ * The sign-in of the agents that are not the machine's default (ADR 0080): a
+ * word and an age per agent, so the console says "Cursor is not installed on k"
+ * or "signed out" before anyone picks it for an app.
+ */
+export function cleanAgentChecks(raw: unknown): Partial<Record<(typeof AGENTS)[number], { result: (typeof SIGN_IN_WORDS)[number]; ageSec: number }>> {
+  const out: Partial<Record<(typeof AGENTS)[number], { result: (typeof SIGN_IN_WORDS)[number]; ageSec: number }>> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const a of AGENTS) {
+    const v = (raw as Record<string, unknown>)[a] as Record<string, unknown> | undefined
+    const result = oneOf(SIGN_IN_WORDS, v?.result)
+    const ageSec = seconds(v?.ageSec)
+    if (result && ageSec !== null) out[a] = { result, ageSec }
+  }
+  return out
+}
+
+/** The model ids each agent's account offers on the machine (`cursor-agent models`), checked and capped (ADR 0080). */
+export function cleanAgentModels(raw: unknown): Partial<Record<(typeof AGENTS)[number], string[]>> {
+  const out: Partial<Record<(typeof AGENTS)[number], string[]>> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const a of AGENTS) {
+    const list = (raw as Record<string, unknown>)[a]
+    if (!Array.isArray(list)) continue
+    const ids = [...new Set(list.filter((m): m is string => typeof m === 'string' && MODEL_RE.test(m)))].slice(0, MODELS_MAX)
+    if (ids.length) out[a] = ids
+  }
   return out
 }
 

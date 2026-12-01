@@ -367,3 +367,25 @@ describe('laneWriteNeeded (2026-10-31: every heartbeat rewrote ~20 lanes)', () =
     expect(writes).toEqual([3, 6])
   })
 })
+
+describe('the coding agent per app (ADR 0080)', () => {
+  it('the console may set it, closed to the two agents or null', () => {
+    expect(parseLaneSettings({ agent: 'cursor' })).toEqual({ ok: true, value: { agent: 'cursor' } })
+    expect(parseLaneSettings({ agent: null, model: 'opus' })).toEqual({ ok: true, value: { agent: null, model: 'opus' } })
+    expect(parseLaneSettings({ agent: 'sh -c x' }).ok).toBe(false)
+    // Never a heartbeat verb: the closed settings an older daemon reads stay seven.
+    expect(LANE_VERBS).not.toContain('agent')
+  })
+
+  it('a heartbeat keeps lane_agent and the fallback word, and drops anything else', () => {
+    const p = parseHeartbeat({
+      host: { hostId: 'a'.repeat(64), hostname: 'k', platform: 'windows', version: '0.44.0', can: ['cursor_login', 'lane_agent', 'run_shell'] },
+      status: { state: 'idle' },
+      lanes: [{ name: 'glot', projectId: P1, status: { agent: 'claude', agentFallback: 'missing' } }, { name: 'yen', projectId: P1, status: { agentFallback: 'rm -rf' } }],
+    })
+    if (!p.ok) throw new Error(p.message)
+    expect(p.value.status.can).toEqual(['cursor_login', 'lane_agent'])
+    expect(p.value.lanes[0]!.status).toMatchObject({ agent: 'claude', agentFallback: 'missing' })
+    expect(p.value.lanes[1]!.status).not.toHaveProperty('agentFallback')
+  })
+})

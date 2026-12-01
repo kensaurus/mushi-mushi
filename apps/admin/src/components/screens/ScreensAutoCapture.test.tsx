@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appIdChoices, automationLine, livePr, loadState, screensCard } from './ScreensAutoCapture'
+import { appIdChoices, automationLine, capturesOnComputer, livePr, loadState, screensCard, workerRunLine } from './ScreensAutoCapture'
 
 const base = { repo: 'acme/shop', connected: true, workflowPath: '.github/workflows/mushi-screens.yml', actionsUrl: null }
 const pr = (state: 'open' | 'merged' | 'closed' | null) => ({ url: 'https://github.com/acme/shop/pull/483', number: 483, state, appId: 'com.example.shop' })
@@ -88,5 +88,46 @@ describe('Automatic captures', () => {
     // A failure older than the last capture that landed is history: still Working.
     const older = screensCard({ ...base, installed: true, pr: null, keyState: 'set', variableState: 'set', lastRun: failed, lastCapture: { at: '2026-12-01T10:00:00Z', platform: 'android', status: 'done' } })
     expect(older.state).toBe('working')
+  })
+
+  // ADR 0079: GitHub builds the app; a computer of the person's takes the screens.
+  describe('captures on your computer', () => {
+    const ready = { ...base, installed: true, pr: null, keyState: 'set' as const, variableState: 'set' as const, workflowVersion: 2 as const }
+    const k = { state: 'ready' as const, hostname: 'k', line: 'Captures run on your computer k.' }
+    const run = (step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped', why: string | null = null) => ({ runId: '20261201-100000-ab12', status: 'x', step, startedAt: '2026-12-01T10:00:00Z', pages: 5, why })
+
+    it('says where captures run, or the one thing missing', () => {
+      expect(screensCard({ ...ready, worker: k }).computer).toEqual({ on: true, line: 'Captures run on your computer k.' })
+      const missing = screensCard({ ...ready, worker: { state: 'outdated', hostname: 'k', line: "Your worker k needs Android Studio's emulator. Install it, then restart the worker." } })
+      expect(missing.computer).toEqual({ on: false, line: "Your worker k needs Android Studio's emulator. Install it, then restart the worker." })
+      expect(missing.primary).toEqual({ action: 'capture', label: 'Capture now' })
+      expect(capturesOnComputer({ worker: { state: 'busy', hostname: 'k', line: '' } })).toBe(true)
+      expect(capturesOnComputer({ worker: null })).toBe(false)
+    })
+
+    it('follows a capture from the build to the screens, with no button while it runs', () => {
+      expect(screensCard({ ...ready, worker: k, workerRun: run('building') })).toMatchObject({ state: 'running', primary: null, line: 'Building your app on GitHub. Your computer takes the screens next.' })
+      expect(screensCard({ ...ready, worker: k, workerRun: run('waiting') }).line).toBe('The build is ready. Waiting for k to take the screens.')
+      expect(screensCard({ ...ready, worker: k, workerRun: run('capturing') }).line).toBe('Taking 5 screens on k.')
+      expect(workerRunLine({ worker: k, workerRun: run('done') })).toBeNull()
+    })
+
+    it('a capture that did not finish is the problem, with its reason and Capture again', () => {
+      const v = screensCard({ ...ready, worker: k, workerRun: run('failed', 'The capture failed while starting the emulator.') })
+      expect(v).toMatchObject({ state: 'problem', primary: { action: 'capture', label: 'Capture again' } })
+      expect(v.line).toBe('The last capture on k did not finish: The capture failed while starting the emulator.')
+      // A build that failed on GitHub ends the wait: the GitHub run is the problem (the b6 line).
+      const gh = { status: 'failed' as const, url: 'https://github.com/acme/shop/actions/runs/9', startedAt: '2026-12-01T10:00:30Z' }
+      const built = screensCard({ ...ready, worker: k, workerRun: run('building'), lastRun: gh })
+      expect(built.failedRun).toEqual({ url: gh.url, startedAt: gh.startedAt })
+    })
+
+    it('offers to update an old workflow that still starts an emulator on GitHub', () => {
+      const v = screensCard({ ...ready, workflowVersion: 1, worker: k })
+      expect(v.primary).toEqual({ action: 'setup', label: 'Update the workflow' })
+      expect(v.line).toContain('k takes the screens')
+      // Without a computer that can capture, the old workflow stays as it was.
+      expect(screensCard({ ...ready, workflowVersion: 1, worker: null }).primary).toEqual({ action: 'capture', label: 'Capture now' })
+    })
   })
 })

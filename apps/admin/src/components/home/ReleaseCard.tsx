@@ -60,11 +60,11 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                 {r.lastSeen?.seenIn === 'report' ? (
                   // A bug report carried a newer version than the last deploy check (live walk 2026-12-01:
                   // "1.105.0 seen live 2 months ago" while 1.117.0 reports came in that week).
-                  <Link to="/releases" className="hover:underline" data-testid="home-release-last-seen">
+                  <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" data-testid="home-release-last-seen">
                     {r.lastSeen.version} seen in a bug report <RelativeTime value={r.lastSeen.at} />
                   </Link>
                 ) : r.lastDeploy ? (
-                  <Link to="/releases" className="hover:underline">
+                  <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                     {r.lastDeploy.ok ? (r.lastDeploy.version ?? 'A deploy') : 'A deploy check failed'} seen live <RelativeTime value={r.lastDeploy.at} />
                   </Link>
                 ) : (
@@ -88,7 +88,7 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
   return (
     <div data-testid="home-release-waiting">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <Link to="/reports?status=open" className="text-xs font-medium text-fg hover:underline">
+        <Link to="/reports?status=open" className="text-xs font-medium text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
           {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
       </div>
@@ -101,7 +101,7 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
         {parts.map((s) => (
           <li key={s}>
-            <Link to={severityHref(s)} className="inline-flex items-center gap-1.5 text-2xs text-fg-secondary hover:text-fg">
+            <Link to={severityHref(s)} className="inline-flex items-center gap-1.5 text-2xs text-fg-secondary hover:text-fg max-sm:min-h-10">
               <span aria-hidden className={`h-2 w-2 rounded-full ${severityBar(s)}`} />
               {SEVERITY_LABEL[s]} <span className="tabular-nums font-medium text-fg">{waiting.counts[s]}</span>
             </Link>

@@ -591,7 +591,7 @@ export function ByokPanel() {
               return (
                 <button
                   type="button"
-                  className={`${chipClass} inline-flex items-center gap-0.5 hover:bg-surface-overlay hover:text-fg`}
+                  className={`${chipClass} inline-flex items-center gap-0.5 hover:bg-surface-overlay hover:text-fg max-sm:min-h-10 max-sm:px-3`}
                   aria-expanded={open}
                   aria-label={`${scopeChipLabel(poolKey, sharing)}: change where ${name} is used`}
                   data-testid="byok-scope-chip"
@@ -851,7 +851,7 @@ export function ByokPanel() {
                     href={meta.consoleUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`text-sm ${LINK_ACCENT}`}
+                    className={`text-sm ${LINK_ACCENT} max-sm:inline-flex max-sm:min-h-10 max-sm:items-center`}
                   >
                     Get a key ↗
                   </a>

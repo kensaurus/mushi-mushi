@@ -19,7 +19,7 @@ import { SECRET_PATTERNS } from '../radar/secret-patterns.js'
 import type { CursorSignIn } from '../commands/work.js'
 
 export type RunStage = 'prepare' | 'agent' | 'commit' | 'push' | 'pr' | 'run'
-export type RunKind = 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'followup'
+export type RunKind = 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'followup' | 'capture'
 
 const LINE_MAX = 160
 const LOG_LINES = 4

@@ -24,8 +24,16 @@
  *        Opens the pull request: { prUrl, prNumber, branch }. 5 an hour.
  *        409 PR_OPEN while the last one is still open (no second pull request).
  *   POST /v1/admin/projects/:pid/ux-captures/automation/run { platform: android | ios }
- *        Fires `repository_dispatch` (mushi-screens-capture): 202 { actionsUrl }.
- *        6 an hour.
+ *        Android, when a computer of the person's can capture (a worker whose
+ *        daemon found adb and an emulator, ADR 0079): queues one capture run
+ *        (its pages planned and its AI budget reserved), then fires
+ *        `repository_dispatch` with { platform, mushi_run }: the workflow only
+ *        builds the APK and tells Mushi; that computer takes the screens.
+ *        202 { actionsUrl, runId, capturedOn }. One open capture per app: a
+ *        second press answers the open one. 409 WORKFLOW_OUTDATED when the repo
+ *        still has the old emulator workflow. Otherwise (iOS, or no computer
+ *        can capture) it fires the dispatch as before: 202 { actionsUrl,
+ *        reason } with the plain reason a computer cannot. 6 an hour.
  *   POST /v1/admin/projects/:pid/ux-captures/automation/setup { appId?, ios?, bundleId? }
  *        "Set it up for me" (owner 2026-12-01: nobody copies a key). Owner or
  *        admin. Sets MUSHI_PROJECT_ID, mints the capture key (mcp:write,
@@ -37,6 +45,12 @@
  *        permission?, fixUrl? }], prUrl?, needsAppId? }: each step says what
  *        happened; a refused one names the GitHub permission and where to
  *        grant it. The key is never returned or logged. 10 an hour.
+ *
+ * The GET also says workflowVersion (1: the old emulator workflow, 2: build
+ * only, ADR 0079), worker ({ state, hostname, line }: whether a computer of
+ * the person's captures, in one plain line) and workerRun (the newest worker
+ * capture: { runId, status, step: building | waiting | capturing | done |
+ * failed | stopped, startedAt, pages, why }).
  *
  * The GET also says, from GitHub: keyState (set | set_by_hand | stale |
  * missing | unknown: the secret's date against the key Mushi minted),
@@ -57,11 +71,10 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { mintInstallationAccess, parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts'
+import { captureRepoAccess, type CaptureRepoAccess } from '../../_shared/screens-capture-github.ts'
 import { createPrFromFiles } from '../../_shared/github-pr.ts'
 import { checkRuns, requiredChecks } from '../../_shared/github-pr-checks.ts'
 import { summarizeChecks, type PrChecks } from '../../_shared/ux-runs.ts'
-import { pickUxRepo, type UxRepoRow } from '../../_shared/ux-cloud.ts'
 import { mintProjectApiKey } from '../../_shared/api-key-mint.ts'
 import { readActionsSecret, readActionsVariable, writeActionsSecret, writeActionsVariable } from '../../_shared/github-actions-secrets.ts'
 import {
@@ -69,7 +82,6 @@ import {
   captureRunStatus,
   type CaptureRunSummary,
   type FlowKeyRow,
-  type GithubAccessSource,
   githubRefusal,
   SCREENS_KEY_LABEL,
   SCREENS_KEY_SCOPES,
@@ -86,6 +98,7 @@ import {
   appIdsFromFile,
   CAPTURE_DISPATCH_EVENT,
   CAPTURE_WORKFLOW_PATH,
+  captureWorkflowVersion,
   CaptureRunInput,
   CaptureSetupInput,
   captureSetupFiles,
@@ -94,6 +107,10 @@ import {
   mergeAppIds,
   prNumberFromUrl,
 } from '../../_shared/ux-capture-workflow.ts'
+import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
+import { expireQueuedCaptures, failQueuedCapture, readCaptureRunner, settleStaleCapture, workerCaptureRuns } from '../../_shared/screens-capture-io.ts'
+import { queueWorkerCapture } from '../../_shared/screens-capture-plan.ts'
+import { captureRunnerLine, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-capture-setup')
@@ -103,47 +120,48 @@ const SETUPS_PER_HOUR = 10
 
 type Db = ReturnType<typeof getServiceClient>
 
-interface RepoAccess {
-  owner: string
-  repo: string
-  token: string | null
-  branch: string | null
-  installationId: number | null
-  /** Which access the token is: the GitHub App installation, or a stored token. */
-  source: GithubAccessSource | null
-  /** The installation's permissions as GitHub stated them at the mint; null when unknown or a token. */
-  permissions: Record<string, string> | null
-}
+type RepoAccess = CaptureRepoAccess
 
-async function repoFor(db: Db, projectId: string): Promise<RepoAccess | null> {
-  const [{ data: rows }, { data: settings }] = await Promise.all([
-    db.from('project_repos').select('repo_url, role, is_primary, default_branch, github_app_installation_id').eq('project_id', projectId),
-    db.from('project_settings').select('github_repo_url').eq('project_id', projectId).maybeSingle(),
-  ])
-  const choice = pickUxRepo((rows ?? []) as UxRepoRow[], (settings as { github_repo_url?: string | null } | null)?.github_repo_url ?? null)
-  const ref = parseGithubRepoUrl(choice?.repoUrl ?? null)
-  if (!choice || !ref) return null
-  // The App installation first (its permissions say what it may write), then the stored token.
-  // Never the platform token: it could reach repos this project does not own.
-  const installationId = choice.installationId && choice.installationId > 0 ? choice.installationId : null
-  const app = installationId ? await mintInstallationAccess(installationId).catch(() => null) : null
-  if (app) return { owner: ref.owner, repo: ref.repo, token: app.token, branch: choice.defaultBranch, installationId, source: 'app', permissions: app.permissions }
-  const token = await resolveProjectGithubToken(db, projectId, null, { allowEnvFallback: false }).catch(() => null)
-  return { owner: ref.owner, repo: ref.repo, token, branch: choice.defaultBranch, installationId, source: token ? 'token' : null, permissions: null }
-}
+const repoFor = captureRepoAccess
 
 const ghHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' })
 
-/** The repo's default branch and whether the workflow is on it (null = could not tell). */
-async function workflowState(r: RepoAccess & { token: string }): Promise<{ branch: string; installed: boolean | null }> {
+/**
+ * The repo's default branch, whether the workflow is on it (null = could not
+ * tell) and which one it is (2: build only, ADR 0079; 1: the old emulator one;
+ * null when it is not there or could not be read).
+ */
+async function workflowState(r: RepoAccess & { token: string }): Promise<{ branch: string; installed: boolean | null; version: 1 | 2 | null }> {
   const api = `https://api.github.com/repos/${r.owner}/${r.repo}`
   let branch = r.branch
   if (!branch) {
     const info = await fetch(api, { headers: ghHeaders(r.token), signal: AbortSignal.timeout(10_000) }).catch(() => null)
     branch = info?.ok ? (((await info.json()) as { default_branch?: string }).default_branch ?? 'main') : 'main'
   }
-  const wf = await fetch(`${api}/contents/${CAPTURE_WORKFLOW_PATH}?ref=${encodeURIComponent(branch)}`, { headers: ghHeaders(r.token), signal: AbortSignal.timeout(10_000) }).catch(() => null)
-  return { branch, installed: wf?.status === 404 ? false : wf?.ok ? true : null }
+  const wf = await fetch(`${api}/contents/${CAPTURE_WORKFLOW_PATH}?ref=${encodeURIComponent(branch)}`, {
+    headers: { ...ghHeaders(r.token), Accept: 'application/vnd.github.raw+json' },
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null)
+  const installed = wf?.status === 404 ? false : wf?.ok ? true : null
+  const text = installed ? await wf!.text().catch(() => null) : null
+  return { branch, installed, version: installed && text !== null ? captureWorkflowVersion(text) : null }
+}
+
+/** This deployment's public API base, written into the workflow (the hosted one when unknown). */
+function apiEndpoint(): string | null {
+  const base = toPublicSupabaseUrl(typeof Deno !== 'undefined' ? (Deno.env.get('SUPABASE_URL') ?? null) : null)
+  return base ? `${base.replace(/\/+$/, '')}/functions/v1/api` : null
+}
+
+/** The computer that captures and the newest worker capture, for the card. Best effort: an unreadable part is null. */
+async function workerState(db: Db, projectId: string, now: Date) {
+  const read = await readCaptureRunner(db, projectId, now).catch(() => null)
+  const worker = read && 'runner' in read ? { state: read.runner.state, hostname: read.runner.hostname, line: captureRunnerLine(read.runner, read.version) } : null
+  await expireQueuedCaptures(db, projectId, now).catch(() => 0)
+  const runs = await workerCaptureRuns(db, projectId, 5).catch(() => [])
+  let newest = runs[0] ?? null
+  if (newest && (await settleStaleCapture(db, newest, now).catch(() => false))) newest = (await workerCaptureRuns(db, projectId, 5).catch(() => []))[0] ?? null
+  return { worker, workerRun: newest ? workerCaptureView(newest) : null }
 }
 
 const gh = (url: string, token: string, accept?: string) =>
@@ -155,6 +173,8 @@ interface CapturePr {
   url: string
   number: number
   appId: string | null
+  /** The pull request added the iOS job too (an update keeps it). */
+  ios: boolean
 }
 
 /** The latest setup pull request for this repo, from the audit log (the PR route writes it there). */
@@ -176,7 +196,7 @@ async function latestCapturePr(db: Db, projectId: string, r: Pick<RepoAccess, 'o
   if (!url || !url.toLowerCase().includes(`github.com/${r.owner}/${r.repo}/pull/`.toLowerCase())) return null
   const number = typeof m.prNumber === 'number' ? m.prNumber : prNumberFromUrl(url)
   if (!number) return null
-  return { url, number, appId: typeof m.appId === 'string' ? m.appId : null }
+  return { url, number, appId: typeof m.appId === 'string' ? m.appId : null, ios: m.ios === true }
 }
 
 /** open, merged or closed, from GitHub; null when it did not answer. */
@@ -280,7 +300,7 @@ async function openCapturePr(db: Db, projectId: string, userId: string, r: RepoA
     branch: `mushi/screens-capture-${now.toISOString().slice(0, 10)}-${now.getTime().toString(36)}`,
     title: "ci: take the app's screens for Mushi Screens",
     body: captureSetupPrBody(input, projectId),
-    files: captureSetupFiles(input),
+    files: captureSetupFiles(input, { apiEndpoint: apiEndpoint() }),
     markReady: true,
   })
   await logAudit(db, projectId, userId, 'settings.updated', 'project_repo', `${r.owner}/${r.repo}`, {
@@ -313,8 +333,14 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const canManage = access.role === 'owner' || access.role === 'admin'
     const r = await repoFor(db, projectId)
-    const [flowKey, lastCapture] = await Promise.all([latestFlowKey(db, projectId).catch(() => null), lastWorkflowCapture(db, projectId).catch(() => null)])
+    const [flowKey, lastCapture, workers] = await Promise.all([
+      latestFlowKey(db, projectId).catch(() => null),
+      lastWorkflowCapture(db, projectId).catch(() => null),
+      workerState(db, projectId, new Date()),
+    ])
     const none = {
+      workflowVersion: null,
+      ...workers,
       pr: null,
       prChecks: null,
       keyPresent: null,
@@ -351,7 +377,9 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
         installed: state.installed,
         workflowPath: CAPTURE_WORKFLOW_PATH,
         actionsUrl,
-        pr: pr ? { ...pr, state: prNow } : null,
+        workflowVersion: state.version,
+        ...workers,
+        pr: pr ? { url: pr.url, number: pr.number, appId: pr.appId, state: prNow } : null,
         prChecks,
         keyPresent: secret ? secret.present : null,
         variablePresent: variable ? variable.present : null,
@@ -381,7 +409,8 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     if (!r) return jsonError(c, 'NO_REPO', "Link the app's GitHub repo first (Code, Repos).", 409)
     if (!r.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Settings, GitHub).', 409)
     const state = await workflowState({ ...r, token: r.token })
-    if (state.installed === true) return jsonError(c, 'ALREADY_INSTALLED', `${CAPTURE_WORKFLOW_PATH} is already on ${state.branch}. Press Capture now.`, 409)
+    // The old emulator workflow (ADR 0079) is replaced by a pull request like a new one.
+    if (state.installed === true && state.version !== 1) return jsonError(c, 'ALREADY_INSTALLED', `${CAPTURE_WORKFLOW_PATH} is already on ${state.branch}. Press Capture now.`, 409)
     // One setup pull request at a time: a second press (or a second tab) would open another.
     const last = await latestCapturePr(db, projectId, r).catch(() => null)
     if (last && (await prState({ ...r, token: r.token }, last.number)) === 'open') {
@@ -417,20 +446,44 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     const state = await workflowState({ ...r, token: r.token })
     // repository_dispatch runs only a workflow that is on the default branch.
     if (state.installed === false) return jsonError(c, 'WORKFLOW_MISSING', `Merge the pull request that adds ${CAPTURE_WORKFLOW_PATH} into ${state.branch} first.`, 409)
-    const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_run`, RUNS_PER_HOUR, 3600)
-    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${RUNS_PER_HOUR} captures an hour.`, 429)
+    const actionsUrl = `https://github.com/${r.owner}/${r.repo}/actions/workflows/mushi-screens.yml`
+    const now = new Date()
+    // Android goes to a computer of the person's that can drive an emulator (ADR 0079).
+    const read = parsed.data.platform === 'android' ? await readCaptureRunner(db, projectId, now).catch(() => null) : null
+    const runner = read && 'runner' in read ? read.runner : null
+    const onWorker = runner?.state === 'ready' || runner?.state === 'busy'
+    if (onWorker && state.version === 1) {
+      return jsonError(c, 'WORKFLOW_OUTDATED', `Your capture workflow still starts an emulator on GitHub, which cannot run there. Press Set it up for me to update it, then capture on ${runner!.hostname ?? 'your computer'}.`, 409)
+    }
+    let queued: { runId: string; rowId: string } | null = null
+    if (onWorker) {
+      const q = await queueWorkerCapture(db, { projectId, userId, repo: `${r.owner}/${r.repo}`, hostname: runner!.hostname, now, admit: async () => (await claimTenantRateLimit(db, `project:${projectId}:ux_capture_run`, RUNS_PER_HOUR, 3600)).allowed })
+      if (!q.ok) return jsonError(c, q.code, q.message, q.status)
+      // A capture already open: answer it instead of building again.
+      if (!q.created) return c.json({ ok: true, data: { actionsUrl, runId: q.run.local_run_id, capturedOn: runner!.hostname, already: true } }, 202)
+      queued = { runId: q.run.local_run_id, rowId: q.run.id }
+    } else {
+      const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_run`, RUNS_PER_HOUR, 3600)
+      if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${RUNS_PER_HOUR} captures an hour.`, 429)
+    }
+    const payload = queued ? { platform: parsed.data.platform, mushi_run: queued.runId } : { platform: parsed.data.platform }
     const res = await fetch(`https://api.github.com/repos/${r.owner}/${r.repo}/dispatches`, {
       method: 'POST',
       headers: { ...ghHeaders(r.token), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event_type: CAPTURE_DISPATCH_EVENT, client_payload: { platform: parsed.data.platform } }),
+      body: JSON.stringify({ event_type: CAPTURE_DISPATCH_EVENT, client_payload: payload }),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null)
     if (!res || res.status !== 204) {
       const refused = res?.status === 403 || res?.status === 404 || res?.status === 422
-      return jsonError(c, refused ? 'GH_DISPATCH_FORBIDDEN' : 'GH_DISPATCH_FAILED', `GitHub did not start the capture (HTTP ${res?.status ?? 'timeout'}). Start "Mushi screens" from the Actions tab instead.`, refused ? 409 : 502)
+      const message = `GitHub did not start the capture (HTTP ${res?.status ?? 'timeout'}). Start "Mushi screens" from the Actions tab instead.`
+      if (queued) await failQueuedCapture(db, queued.rowId, message, now)
+      return jsonError(c, refused ? 'GH_DISPATCH_FORBIDDEN' : 'GH_DISPATCH_FAILED', message, refused ? 409 : 502)
     }
-    await logAudit(db, projectId, userId, 'ux_run.cloud_requested', 'repository', `${r.owner}/${r.repo}`, { screensCapture: parsed.data.platform }).catch(() => null)
-    return c.json({ ok: true, data: { actionsUrl: `https://github.com/${r.owner}/${r.repo}/actions/workflows/mushi-screens.yml` } }, 202)
+    await logAudit(db, projectId, userId, 'ux_run.cloud_requested', 'repository', `${r.owner}/${r.repo}`, { screensCapture: parsed.data.platform, ...(queued ? { runId: queued.runId, on: runner!.hostname } : {}) }).catch(() => null)
+    if (queued) return c.json({ ok: true, data: { actionsUrl, runId: queued.runId, capturedOn: runner!.hostname } }, 202)
+    // No computer of the person's can capture: the workflow runs as before, and the card says why in one line.
+    const reason = runner ? captureRunnerLine(runner, read && 'runner' in read ? read.version : null) : null
+    return c.json({ ok: true, data: { actionsUrl, ...(reason ? { reason } : {}) } }, 202)
   })
 
   // "Set it up for me": the key, the app id and the workflow pull request in one press. Nobody copies a key.
@@ -505,18 +558,22 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     let prUrl: string | null = null
     let needsAppId: FoundAppId[] | null = null
     const state = await workflowState(withToken)
-    if (state.installed === true) {
+    // The old emulator workflow (ADR 0079) gets an update pull request: it builds only, a computer captures.
+    const outdated = state.installed === true && state.version === 1
+    if (state.installed === true && !outdated) {
       steps.push({ step: 'workflow', ok: true, message: `The capture workflow is already in ${repo}.` })
     } else {
       const last = await latestCapturePr(db, projectId, r).catch(() => null)
       const lastState = last ? await prState(withToken, last.number) : null
-      if (last && (lastState === 'open' || lastState === 'merged')) {
+      if (last && (lastState === 'open' || (lastState === 'merged' && !outdated))) {
         prUrl = last.url
         steps.push({ step: 'workflow', ok: true, message: lastState === 'open' ? `Pull request #${last.number} adds the workflow: merge it.` : `Pull request #${last.number} is merged.` })
       } else {
         // The id the person picked, else the one id the repo names.
         const typed = CaptureSetupInput.safeParse(raw)
-        let input: CaptureSetupInput | null = typed.success ? typed.data : null
+        // An update keeps the app id (and the iOS job) the first pull request used.
+        const kept = !typed.success && outdated && last?.appId ? CaptureSetupInput.safeParse({ appId: last.appId, ios: last.ios }) : null
+        let input: CaptureSetupInput | null = typed.success ? typed.data : kept?.success ? kept.data : null
         if (!input) {
           const found = await findAppIds(withToken, state.branch).catch(() => [] as FoundAppId[])
           const picked = pickAppId(found)
@@ -536,7 +593,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
             try {
               const pr = await openCapturePr(db, projectId, userId, withToken, state.branch, input)
               prUrl = pr.url
-              steps.push({ step: 'workflow', ok: true, message: `Pull request #${pr.number} adds the workflow: merge it.` })
+              steps.push({ step: 'workflow', ok: true, message: outdated ? `Pull request #${pr.number} updates the workflow so your computer takes the screens: merge it.` : `Pull request #${pr.number} adds the workflow: merge it.` })
             } catch (err) {
               const message = err instanceof Error ? err.message : String(err)
               if (isWorkflowRefusal(message)) refuse('workflow', 'workflows', 403)

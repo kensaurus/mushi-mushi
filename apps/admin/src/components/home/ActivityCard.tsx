@@ -21,7 +21,7 @@ export function ActivityCard({ section }: { section: HomeSection<ActivityLine[]>
             <ul className="space-y-1.5" data-testid="home-activity">
               {lines.map((l) => (
                 <li key={l.id}>
-                  <Link to={l.to} className="text-sm text-fg hover:underline">
+                  <Link to={l.to} className="text-sm text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                     {l.text}
                   </Link>
                 </li>

@@ -213,8 +213,8 @@ const BTN_BASE =
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
 // ADR 0078: a 40 px target on a phone (max-sm / coarse pointer); 28–36 px on a desktop.
 const BTN_SIZES = {
-  sm: 'px-2.5 py-1 text-xs gap-1.5 min-h-7 pointer-coarse:min-h-10 max-sm:min-h-10',
-  md: 'px-3.5 py-2 text-sm gap-2 min-h-9 max-sm:min-h-10',
+  sm: 'px-2.5 py-1 text-xs gap-1.5 min-h-7 pointer-coarse:min-h-10 max-sm:min-h-10 max-sm:min-w-10',
+  md: 'px-3.5 py-2 text-sm gap-2 min-h-9 max-sm:min-h-10 max-sm:min-w-10',
 } as const
 
 // Expressive control set (2026-07 expressive pass): the primary action is a
@@ -371,7 +371,7 @@ export function RefreshIconButton({
       aria-label={label}
       aria-busy={loading || undefined}
       title={label}
-      className={`inline-flex items-center justify-center h-8 w-8 rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      className={`inline-flex items-center justify-center h-8 w-8 max-sm:h-10 max-sm:w-10 rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     >
       {loading ? (
         <BtnSpinner size="icon" />
@@ -673,14 +673,20 @@ export function Toggle({ label, ariaLabel, checked, onChange, disabled, tooltip,
         aria-label={ariaLabel}
         onClick={() => onChange?.(!checked)}
         disabled={disabled}
-        className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border motion-safe:transition-[transform,opacity] motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp motion-safe:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${checked ? 'bg-accent border-accent/60' : 'bg-surface-raised border-edge hover:border-edge'}`}
+        // On a phone the switch keeps its look and gets a 40px tap area around it (ADR 0078);
+        // on a desktop the button is the track, as before.
+        className="relative inline-flex shrink-0 items-center justify-center rounded-full motion-safe:transition-[transform,opacity] motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp motion-safe:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface max-sm:-my-2.5 max-sm:min-h-10 max-sm:min-w-10"
       >
         <span
-          // On: the brand's own foreground on the brand track. A dark knob on
-          // brand red read as an error state rather than "on" (2026-10-06).
-          className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 rounded-full shadow-card motion-safe:transition-transform motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp ${checked ? 'translate-x-4 bg-brand-fg' : 'translate-x-0.5 bg-fg'}`}
           aria-hidden="true"
-        />
+          className={`pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border ${checked ? 'bg-accent border-accent/60' : 'bg-surface-raised border-edge hover:border-edge'}`}
+        >
+          <span
+            // On: the brand's own foreground on the brand track. A dark knob on
+            // brand red read as an error state rather than "on" (2026-10-06).
+            className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 rounded-full shadow-card motion-safe:transition-transform motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp ${checked ? 'translate-x-4 bg-brand-fg' : 'translate-x-0.5 bg-fg'}`}
+          />
+        </span>
       </button>
       {label && (
         <span className="inline-flex items-center gap-1 text-xs text-fg-secondary select-none">

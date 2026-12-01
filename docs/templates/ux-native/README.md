@@ -11,9 +11,12 @@ You may not need these scripts at all. On the Screens page:
 
 - **Check my site** captures a public web app from its address (signed-out pages).
 - **Set up automatic captures** opens a pull request that adds a capture
-  workflow to your repo (`.github/workflows/mushi-screens.yml` and
-  `.github/mushi/capture-android.sh`, plus an iOS job only when you ask).
-  After you merge it, **Capture now** runs it. It uses your Maestro flow at
+  workflow to your repo (`.github/workflows/mushi-screens.yml`, plus an iOS job
+  only when you ask). After you merge it, **Capture now** builds your debug app
+  on GitHub, and a computer of yours that runs the Mushi worker with Android
+  Studio's emulator takes the screens (ADR 0079; see
+  `docs/operators/local-workers.md`, "Screens captures of a phone app"). No
+  emulator runs on GitHub. With no WebView, the worker uses your Maestro flow at
   `.maestro/mushi-screens.yaml` when there is one, else the launch screen.
 
 The scripts below are the same steps, by hand.

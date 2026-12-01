@@ -70,7 +70,7 @@ export function FixOpeners({ dispatchers, now }: Props) {
                 {d.problem && (
                   <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-medium text-danger-foreground" data-testid={`pipeline-opener-${d.projectId}-problem`}>
                     {d.problem}
-                    <Link to="/credits#cursor-fix-bugs" className="font-medium text-brand hover:underline">
+                    <Link to="/credits#cursor-fix-bugs" className="font-medium text-brand hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                       Turn on a key →
                     </Link>
                   </span>
@@ -81,7 +81,7 @@ export function FixOpeners({ dispatchers, now }: Props) {
                   {d.local.runs24h} in 24h{d.local.running > 0 ? ` · ${d.local.running} running` : ''} · last {since(d.local.lastAt, now)}
                 </span>
                 {lanesLabel(d.local) && (
-                  <Link to="/pipeline?tab=workers" className="block text-brand hover:underline" data-testid={`pipeline-opener-${d.projectId}-lanes`}>
+                  <Link to="/pipeline?tab=workers" className="block text-brand hover:underline max-sm:flex max-sm:min-h-10 max-sm:items-center" data-testid={`pipeline-opener-${d.projectId}-lanes`}>
                     {lanesLabel(d.local)}
                   </Link>
                 )}

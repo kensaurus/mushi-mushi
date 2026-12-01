@@ -42,7 +42,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
             <Row term="Repo">
               {a.repo ? (
                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <a href={a.repo.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link hover:underline">
+                  <a href={a.repo.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link hover:underline max-sm:leading-10">
                     {a.repo.url.replace(/^https?:\/\/(www\.)?github\.com\//, '')} ↗
                   </a>
                   {a.repo.branch && <Badge tone="neutral">{a.repo.branch}</Badge>}
@@ -59,7 +59,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
                     <Avatar key={`${m.name}-${i}`} name={m.name} url={m.avatarUrl} role={m.role} />
                   ))}
                 </span>
-                <Link to="/team?view=members" className="text-xs text-link hover:underline">
+                <Link to="/team?view=members" className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                   {a.members.total} {a.members.total === 1 ? 'person' : 'people'}
                 </Link>
               </span>
@@ -72,7 +72,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
                 {sdkLinkElsewhere ? (
                   <Badge tone={SDK_TONE[a.sdk.status].tone}>{SDK_TONE[a.sdk.status].text}</Badge>
                 ) : (
-                  <Link to="/connect">
+                  <Link to="/connect" className="max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                     <Badge tone={SDK_TONE[a.sdk.status].tone}>{SDK_TONE[a.sdk.status].text}</Badge>
                   </Link>
                 )}
@@ -91,9 +91,9 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
             {(showFixHistory || showUserActivity || auditLog) && (
               <Row term="Logs">
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  {showFixHistory && <Link to="/fixes" className="text-link hover:underline">Fix history</Link>}
-                  {showUserActivity && <Link to="/portfolio?view=users" className="text-link hover:underline">User activity</Link>}
-                  {auditLog && <Link to="/team?view=audit" className="text-link hover:underline">Audit log</Link>}
+                  {showFixHistory && <Link to="/fixes" className="text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">Fix history</Link>}
+                  {showUserActivity && <Link to="/portfolio?view=users" className="text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">User activity</Link>}
+                  {auditLog && <Link to="/team?view=audit" className="text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">Audit log</Link>}
                 </span>
               </Row>
             )}
@@ -136,7 +136,7 @@ function KeyList({ keys, keysTotal }: { keys: HomeAccess['keys']; keysTotal: num
       )}
       {keysTotal > keys.length && (
         <li>
-          <Link to="/projects" className="text-xs text-link hover:underline">
+          <Link to="/projects" className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
             All {keysTotal} keys →
           </Link>
         </li>

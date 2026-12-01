@@ -92,10 +92,30 @@ export interface LaneRow {
   repo: string | null
   status: Record<string, unknown> | null
   last_seen_at: string
+  /** The coding agent the console set (ADR 0080); undefined before migration 20261201210000. */
+  agent?: string | null
 }
 
 export const HOST_COLUMNS = 'id, owner_user_id, api_key_id, host_id, hostname, platform, mushi_version, last_heartbeat_at, status, guards, revoked_at, takes'
 export const LANE_COLUMNS = 'id, host_id, project_id, name, model, mode, concurrency, paused, stop_at, drain, prune_own, review_model, min_severity, repo, status, last_seen_at'
+/** LANE_COLUMNS with the lane's agent (ADR 0080, migration 20261201210000_lane_agent). */
+export const LANE_COLUMNS_WITH_AGENT = `${LANE_COLUMNS}, agent`
+
+/**
+ * Read lanes with their agent, and without it while the column does not exist
+ * yet (42703): code deployed before the migration must never fail a heartbeat,
+ * or every worker would stop. `query` runs the same read with the columns given.
+ */
+export async function readLanesWithAgent(query: (columns: string) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>): Promise<{ data: unknown; error: { code?: string; message?: string } | null }> {
+  const first = await query(LANE_COLUMNS_WITH_AGENT)
+  if (first.error && (first.error.code === '42703' || first.error.code === 'PGRST204' || /\bagent\b.*does not exist/i.test(first.error.message ?? ''))) return query(LANE_COLUMNS)
+  return first
+}
+
+/** A stored agent as the wire value: 'claude' | 'cursor', else null (the machine's default). */
+export function laneAgentOf(row: { agent?: string | null } | null | undefined): 'claude' | 'cursor' | null {
+  return row?.agent === 'claude' || row?.agent === 'cursor' ? row.agent : null
+}
 
 /**
  * The host row the heartbeat reads back from its own update, with the console's
@@ -200,10 +220,11 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     }
   }
 
-  const { data: laneRows, error: lanesErr } = await db.from('work_lanes').select(LANE_COLUMNS).eq('host_id', host.id)
+  const { data: laneRows, error: lanesErr } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('host_id', host.id))
   if (lanesErr) return err(c, 'DB_ERROR', 'Could not read the lanes.', 500)
   const known = new Map(((laneRows ?? []) as LaneRow[]).map((l) => [l.name, l]))
-  const lanes: Array<{ id: string; name: string; projectId: string; config: LaneConfig }> = []
+  // `agent` sits beside `config`, never inside it: a daemon that predates it refuses an unknown setting and would drop the lane (ADR 0080).
+  const lanes: Array<{ id: string; name: string; projectId: string; config: LaneConfig; agent: 'claude' | 'cursor' | null }> = []
   const refused: Array<{ name: string; reason: string }> = []
   // Every app the beat names, checked in one read (not one per app, and not
   // one per lane: a machine runs many lanes on a few apps).
@@ -243,7 +264,7 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
       }
       row = data as LaneRow
     }
-    lanes.push({ id: row.id, name: row.name, projectId: row.project_id, config: laneConfigFromRow(row) })
+    lanes.push({ id: row.id, name: row.name, projectId: row.project_id, config: laneConfigFromRow(row), agent: laneAgentOf(prev ?? row) })
   }
 
   // The heartbeat renews the leases the worker is still working on.
@@ -260,12 +281,12 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     renewed = ((data ?? []) as Array<{ id: string }>).map((r) => r.id)
   }
   const lost = hb.claims.filter((id) => !renewed.includes(id))
-  // Lanes whose app has a first-time user test waiting ask for work now
+  // Lanes whose app has a first-time user test or a ready Screens capture waiting ask for work now
   // instead of after their idle wait. Lane ids only: never a command.
   // The re-check and the Cursor account come from the host row read above.
   const recheckAccount = recheckAsked(host.recheck_requested_at ?? null, hb.status, now)
   const [wake, account] = await Promise.all([
-    lanesToWake(db, lanes, hb.host.takes.includes('fresh_eyes'), now),
+    lanesToWake(db, lanes, hb.host.takes, now),
     syncCursorLogin(db, host, hb.cursorLogin, now),
   ])
   return c.json({

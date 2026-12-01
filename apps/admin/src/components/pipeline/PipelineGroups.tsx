@@ -444,7 +444,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
       <div className={GROUP_HEAD} data-testid={`pipeline-group-${group.id}-head`}>
         <button
           type="button"
-          className="flex min-w-0 items-center gap-2 text-left"
+          className="flex min-w-0 items-center gap-2 text-left max-sm:min-h-10"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           data-testid={`pipeline-group-${group.id}-toggle`}

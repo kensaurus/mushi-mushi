@@ -367,7 +367,7 @@ export function PanelHeader({
         {/* Header links ("All reports →") were 16px-tall text; give a bare
             link child a 24px target without restyling every caller. */}
         {action != null && (
-          <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center">
+          <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center max-sm:[&>a]:min-h-10">
             {action}
           </div>
         )}

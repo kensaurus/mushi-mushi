@@ -44,7 +44,7 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
             to={s.stuck > 0 && stuckHref ? stuckHref : href}
             aria-label={`${s.label}: ${s.count}${s.stuck ? `, ${stuckLabel(s)}` : ''}`}
             // An outlined number on the panel colour; the edge and ink carry the state, never a tint (ADR 0077).
-            className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${
+            className={`flex h-6 min-w-6 max-sm:h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${
               s.stuck > 0
                 ? 'border-danger-edge text-danger-foreground'
                 : s.count === 0

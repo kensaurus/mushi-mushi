@@ -216,8 +216,10 @@ export interface Runner {
  * it can run fresh-eyes (`work_hosts.takes`), it claims at all (not a
  * follow-ups lane), and it is not paused, draining or past its stop date.
  * `busy` = such a lane exists but runs its limit: the run waits its turn.
+ * `take` is the claim kind asked for: a Screens capture (ADR 0079) asks for
+ * 'screens_capture' under the same lane rules.
  */
-export function freshEyesRunner(lanes: readonly RunnerLane[], hosts: readonly RunnerHost[], activeClaimsByHost: ReadonlyMap<string, number>, now: Date): Runner {
+export function freshEyesRunner(lanes: readonly RunnerLane[], hosts: readonly RunnerHost[], activeClaimsByHost: ReadonlyMap<string, number>, now: Date, take = 'fresh_eyes'): Runner {
   const byId = new Map(hosts.map((h) => [h.id, h]))
   const live = hosts.filter((h) => !h.revoked_at)
   const mine = lanes.filter((l) => live.some((h) => h.id === l.host_id))
@@ -227,7 +229,7 @@ export function freshEyesRunner(lanes: readonly RunnerLane[], hosts: readonly Ru
     const seen = [...new Set(mine.map((l) => l.host_id))].map((id) => byId.get(id)!).sort((a, b) => (b.last_heartbeat_at ?? '').localeCompare(a.last_heartbeat_at ?? ''))[0]
     return { state: 'offline', hostname: seen?.hostname ?? null, lastSeenAt: seen?.last_heartbeat_at ?? null }
   }
-  const capable = online.filter((l) => (byId.get(l.host_id)?.takes ?? []).includes('fresh_eyes'))
+  const capable = online.filter((l) => (byId.get(l.host_id)?.takes ?? []).includes(take))
   const first = byId.get(online[0]!.host_id)!
   if (capable.length === 0) return { state: 'outdated', hostname: first.hostname, lastSeenAt: first.last_heartbeat_at }
   const claiming = capable.filter((l) => l.mode !== 'followups' && !l.paused && !l.drain && !(l.stop_at && Date.parse(l.stop_at) <= now.getTime()))

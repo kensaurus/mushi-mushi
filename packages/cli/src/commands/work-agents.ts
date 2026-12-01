@@ -19,6 +19,7 @@
  *          Both run with the environment `agentEnv` (work.ts) leaves them.
  */
 
+import { win32 } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { MushiCliError } from '../errors.js'
 import type { Proc } from './work.js'
@@ -188,4 +189,43 @@ export function agentUnavailable(run: Pick<Proc, 'code' | 'stdout' | 'stderr' | 
   if (run.code === 0 || run.timedOut) return false
   const text = stripVTControlCharacters(`${run.stdout}\n${run.stderr}`).trim()
   return AGENT_UNAVAILABLE.test(text.length > 4000 ? `${text.slice(0, 2000)}\n${text.slice(-2000)}` : text)
+}
+
+const CURSOR_VERSION_DIR = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-(\d{2})-(\d{2})-(\d{2}))?-[a-f0-9]+$/
+
+/**
+ * @internal Exported for tests only. On Windows the Cursor CLI installs as a
+ * `cursor-agent.cmd` shim (%LOCALAPPDATA%\cursor-agent) that runs PowerShell,
+ * which runs `versions\<latest>\node.exe index.js`. spawn() cannot start a
+ * `.cmd` without a shell, so every Cursor run, sign-in check and sign-in on a
+ * Windows worker failed with ENOENT and read as "not installed" (ADR 0080).
+ * This finds the shim's folder (on PATH, else %LOCALAPPDATA%\cursor-agent) and
+ * returns the newest version's own node.exe and index.js, never a shell, as
+ * windowsInstaller does for pnpm. Null when there is no Cursor CLI.
+ */
+export function windowsCursorAgent(
+  args: readonly string[],
+  o: { hasFile: (path: string) => boolean; listDirs: (path: string) => string[]; pathDirs: readonly string[]; localAppData?: string },
+): [string, string[]] | null {
+  // Windows path rules whatever the host: the tests run this on Linux too.
+  const dirs = [...o.pathDirs.map((d) => d.trim().replace(/^"|"$/g, '')).filter(Boolean), ...(o.localAppData ? [win32.join(o.localAppData, 'cursor-agent')] : [])]
+  for (const dir of dirs) {
+    if (!o.hasFile(win32.join(dir, 'cursor-agent.cmd')) && !o.hasFile(win32.join(dir, 'agent.cmd'))) continue
+    // A version folder itself (node.exe beside index.js), as the shim checks first.
+    if (o.hasFile(win32.join(dir, 'node.exe')) && o.hasFile(win32.join(dir, 'index.js'))) return [win32.join(dir, 'node.exe'), [win32.join(dir, 'index.js'), ...args]]
+    const key = (name: string) => {
+      const m = CURSOR_VERSION_DIR.exec(name)
+      return m ? m.slice(1, 7).map((x) => (x ?? '0').padStart(4, '0')).join('') : null
+    }
+    const versions = o
+      .listDirs(win32.join(dir, 'versions'))
+      .filter((n) => key(n) !== null)
+      .sort((a, b) => key(b)!.localeCompare(key(a)!))
+    for (const v of versions) {
+      const node = win32.join(dir, 'versions', v, 'node.exe')
+      const index = win32.join(dir, 'versions', v, 'index.js')
+      if (o.hasFile(node) && o.hasFile(index)) return [node, [index, ...args]]
+    }
+  }
+  return null
 }

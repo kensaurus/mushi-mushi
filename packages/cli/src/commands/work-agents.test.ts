@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { agentRun, agentUnavailable, claudeSignInState, isClaudeModel, parseLocalAgent } from './work-agents.js'
+import { join, win32 } from 'node:path'
+import { windowsCursorAgent, agentRun, agentUnavailable, claudeSignInState, isClaudeModel, parseLocalAgent } from './work-agents.js'
 import { agentEnv, agentUnavailablePayload, branchNameFor, checkAgentSignIn, inLocalCooldown, stopLine, WORK_AGENT_KIND, WORK_INFRA_PREFIX, workOne } from './work.js'
 
 const R1 = '11111111-1111-4111-8111-111111111111'
@@ -223,4 +223,24 @@ describe('workOne with Claude Code', () => {
       },
     )
   }, 30_000)
+})
+
+describe('windowsCursorAgent (ADR 0080: the Cursor CLI is a .cmd shim on Windows)', () => {
+  const local = win32.join('C:', 'Users', 'u', 'AppData', 'Local')
+  const root = win32.join(local, 'cursor-agent')
+  const v = (name: string, file: string) => win32.join(root, 'versions', name, file)
+  const files = new Set([win32.join(root, 'cursor-agent.cmd'), v('2026.10.22-27dcf5f', 'node.exe'), v('2026.10.22-27dcf5f', 'index.js'), v('2026.11.13-eacade1', 'node.exe'), v('2026.11.13-eacade1', 'index.js')])
+  const o = {
+    hasFile: (p: string) => files.has(p),
+    listDirs: (p: string) => (p === win32.join(root, 'versions') ? ['2026.10.22-27dcf5f', 'pending-launchers', '2026.11.13-eacade1', '2026.9.30-aaaa111'] : []),
+    pathDirs: [win32.join('C:', 'Windows', 'System32'), ''],
+    localAppData: local,
+  }
+  it("runs the newest version's own node.exe and index.js, never a shell", () => {
+    expect(windowsCursorAgent(['status'], o)).toEqual([v('2026.11.13-eacade1', 'node.exe'), [v('2026.11.13-eacade1', 'index.js'), 'status']])
+  })
+  it('finds the shim on PATH too, and answers null where there is no Cursor CLI', () => {
+    expect(windowsCursorAgent(['models'], { ...o, pathDirs: [`"${root}"`], localAppData: undefined })?.[0]).toBe(v('2026.11.13-eacade1', 'node.exe'))
+    expect(windowsCursorAgent(['status'], { ...o, hasFile: () => false })).toBeNull()
+  })
 })

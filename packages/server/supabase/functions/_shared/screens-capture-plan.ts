@@ -1,0 +1,118 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/screens-capture-plan.ts
+ * PURPOSE: Queue one Screens capture for a computer of the person's (ADR
+ *          0079): its plan of pages (the launch screen and the routes the
+ *          app's visitors opened most), its AI budget reserved first, as the
+ *          console upload does, then the queued row. One open capture per app.
+ *
+ *          Used by `api-loop` only (Capture now, build ready). Split from
+ *          screens-capture-io.ts so `api-ext`, which serves the worker's claim,
+ *          does not load the scorecard rubric (its upload budget,
+ *          scripts/deploy-edge-function.test.mjs).
+ */
+
+import type { getServiceClient } from './db.ts'
+import { log } from './logger.ts'
+import { newLocalRunId } from './fresh-eyes-queue.ts'
+import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
+import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
+import { capturePagePlan, newWorkerCaptureProgress, type WorkerCaptureProgress } from './screens-capture-queue.ts'
+import { expireQueuedCaptures, openWorkerCapture, type CaptureRunRow } from './screens-capture-io.ts'
+
+type Db = ReturnType<typeof getServiceClient>
+
+const clog = log.child('screens-capture')
+const VISITS_WINDOW_MS = 7 * 86_400_000
+const VISITS_READ = 2000
+
+/** The app's own page visits in the last 7 days, per route. Best effort: none on an error. */
+async function pageVisits(db: Db, projectId: string, now: Date): Promise<Array<{ route: string; visits: number }>> {
+  const { data, error } = await db
+    .from('session_page_views')
+    .select('route')
+    .eq('project_id', projectId)
+    .gte('ts', new Date(now.getTime() - VISITS_WINDOW_MS).toISOString())
+    .order('ts', { ascending: false })
+    .limit(VISITS_READ)
+  if (error) {
+    clog.warn('page visits unreadable; the capture takes the launch screen only', { projectId, err: error.message })
+    return []
+  }
+  const n = new Map<string, number>()
+  for (const r of (data ?? []) as Array<{ route: string | null }>) if (r.route) n.set(r.route, (n.get(r.route) ?? 0) + 1)
+  return [...n].map(([route, visits]) => ({ route, visits }))
+}
+
+/** The path the app's web build is served under (its stored address), stripped from routes the app's WebView does not use. */
+async function webBasePath(db: Db, projectId: string): Promise<string | null> {
+  const { data } = await db.from('project_settings').select('crawler_base_url').eq('project_id', projectId).maybeSingle()
+  const raw = (data as { crawler_base_url?: string | null } | null)?.crawler_base_url
+  if (!raw) return null
+  try {
+    const p = new URL(raw).pathname.replace(/\/+$/, '')
+    return p || null
+  } catch {
+    return null
+  }
+}
+
+export type QueueResult =
+  | { ok: true; run: CaptureRunRow; created: boolean }
+  | { ok: false; code: string; message: string; status: 402 | 409 | 500 | 503 }
+
+/**
+ * Queue one capture for the app: its plan of pages (the launch screen and the
+ * most visited routes), its scoring budget reserved first (ADR 0073, as the
+ * console upload does), then the queued row. An open capture is answered
+ * instead of a second one (the unique index settles two presses at once).
+ */
+export async function queueWorkerCapture(
+  db: Db,
+  input: { projectId: string; userId: string; repo: string; hostname: string | null; now: Date; admit?: () => Promise<boolean> },
+): Promise<QueueResult | { ok: false; code: 'RATE_LIMITED'; message: string; status: 429 }> {
+  await expireQueuedCaptures(db, input.projectId, input.now)
+  const open = await openWorkerCapture(db, input.projectId).catch(() => null)
+  if (open) return { ok: true, run: open, created: false }
+  // The hourly limit counts new captures only: a press that answers the open one is free.
+  if (input.admit && !(await input.admit())) return { ok: false, code: 'RATE_LIMITED', message: 'At most 6 captures an hour. Try again later.', status: 429 }
+  const [visits, base] = await Promise.all([pageVisits(db, input.projectId, input.now), webBasePath(db, input.projectId)])
+  const pages = capturePagePlan(visits, { webBasePath: base })
+  const id = crypto.randomUUID()
+  const localRunId = newLocalRunId(input.now, crypto.getRandomValues(new Uint8Array(4)))
+  const held = await reserveRunBudget(db, { projectId: input.projectId, uxRunId: id, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: input.userId, now: input.now })
+  if (!held.ok) return { ok: false, code: held.code, message: held.message, status: held.status === 402 ? 402 : 503 }
+  const at = input.now.toISOString()
+  const progress: WorkerCaptureProgress = newWorkerCaptureProgress({ pages, repo: input.repo, hostname: input.hostname })
+  const row = {
+    id,
+    project_id: input.projectId,
+    local_run_id: localRunId,
+    created_by: input.userId,
+    requested_by: input.userId,
+    kind: 'scorecard',
+    mode: 'local',
+    agent: 'ux-scorecard',
+    model: 'server',
+    status: 'queued',
+    start_url: null,
+    platform: 'android',
+    capture_source: 'adb',
+    detail: `Phone app capture${input.hostname ? ` on ${input.hostname}` : ''}`.slice(0, 300),
+    counts: { pages: pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
+    current_progress: progress,
+    started_at: at,
+    finished_at: null,
+    updated_at: at,
+  }
+  const { error } = await db.from('ux_runs').insert(row)
+  if (error) {
+    await releaseRunBudget(db, id)
+    if ((error as { code?: string }).code === '23505') {
+      const raced = await openWorkerCapture(db, input.projectId).catch(() => null)
+      if (raced) return { ok: true, run: raced, created: false }
+    }
+    clog.warn('capture not queued', { projectId: input.projectId, err: error.message })
+    return { ok: false, code: 'DB_ERROR', message: 'The capture could not be queued. Try again in a minute.', status: 500 }
+  }
+  return { ok: true, run: { id, local_run_id: localRunId, project_id: input.projectId, status: 'queued', started_at: at, error: null, claim_id: null, current_progress: progress }, created: true }
+}

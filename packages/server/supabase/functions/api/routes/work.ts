@@ -13,6 +13,9 @@
  *                                          report (the queue first, then ranked ones for fix);
  *                                          conflicts a merge-queue conflict (ADR 0049); audit
  *                                          one audit pass (ADR 0050)
+ *                                          A Screens capture of a phone app (ADR 0079) comes right after,
+ *                                          for a daemon that drives an emulator (takes screens_capture)
+ *     POST /v1/worker/claims/:id/apk       a capture claim: a fresh download address of its APK
  *     POST /v1/worker/claims/:id/renew     extend the lease
  *     POST /v1/worker/claims/:id/done      { outcome, failureKind?, fixId?, prUrl?, detail?, headAfter? }
  *     POST /v1/worker/claims/:id/findings  an audit claim files one reproduced finding (code_audit):
@@ -59,6 +62,9 @@ import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAudi
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
 import { applyRecheck, auditFiledLastHour, codeAuditBacklog, fileAuditFinding, parseRecheckBody, recheckList } from './work-audit.ts'
 import { claimFreshEyes, endFreshEyesRun, type FreshEyesClaimDeps } from './work-fresh-eyes.ts'
+import { captureApkUrl, claimCapture, defaultCaptureClaimDeps, type CaptureClaimDeps } from './work-capture.ts'
+import { endCaptureRun } from '../../_shared/screens-capture-io.ts'
+import { CAPTURE_TAKE } from '../../_shared/screens-capture-queue.ts'
 import { mintSyntheticAccount } from '../../_shared/synthetic-accounts.ts'
 import { hookAccountFor } from '../../_shared/test-account-hook-io.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
@@ -90,7 +96,7 @@ import {
 import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
 import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
-import { err, HOST_COLUMNS, LANE_COLUMNS, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
+import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 
@@ -140,6 +146,8 @@ export interface WorkRouteDeps {
   fileFinding: typeof fileAuditFinding
   /** First-time user tests (ADR 0053 amendment): who may mint test accounts, read at call time. */
   freshEyes: () => FreshEyesClaimDeps
+  /** Screens captures (ADR 0079): where the APK's download address comes from. */
+  capture?: CaptureClaimDeps
   now: () => Date
 }
 
@@ -179,11 +187,11 @@ interface ClaimRow {
   lane_id: string
   host_id: string
   project_id: string
-  /** Null for conflict, audit and fresh_eyes claims. */
+  /** Null for conflict, audit, fresh_eyes and capture claims. */
   report_id: string | null
-  kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes'
+  kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture'
   merge_queue_id: string | null
-  /** A first-time user test the console queued (fresh_eyes claims). */
+  /** A first-time user test the console queued (fresh_eyes claims), or a Screens capture (capture claims). */
   ux_run_id: string | null
   head_after: string | null
   status: string
@@ -207,7 +215,7 @@ const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_
 /** The worker's own lane: the lane's host sends this key and is not revoked. */
 async function ownLane(db: Db, c: Ctx, laneId: string): Promise<{ lane: LaneRow; host: HostRow } | Refusal> {
   if (!UUID_RE.test(laneId)) return new Refusal(err(c, 'VALIDATION_ERROR', 'laneId must be a lane id.', 400))
-  const { data: lane, error } = await db.from('work_lanes').select(LANE_COLUMNS).eq('id', laneId).maybeSingle()
+  const { data: lane, error } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('id', laneId).maybeSingle())
   if (error) return new Refusal(err(c, 'DB_ERROR', 'Could not read the lane.', 500))
   if (!lane) return new Refusal(err(c, 'NOT_FOUND', 'No such lane. Send a heartbeat to register it first.', 404))
   const { data: host, error: hostErr } = await db
@@ -301,6 +309,8 @@ export async function expireLeases(db: Db, projectId: string, now: Date): Promis
       await endConflictClaim(db, claim, { outcome: 'lease_expired', failureKind: 'infra', detail: 'its lease ran out', headAfter: null }, (lane as { name?: string } | null)?.name ?? 'a lane', now)
     } else if (claim.kind === 'fresh_eyes') {
       await endFreshEyesRun(db, claim.ux_run_id, 'lease_expired', null, now)
+    } else if (claim.kind === 'capture') {
+      await endCaptureRun(db, claim.ux_run_id, 'lease_expired', null, now)
     } else {
       await autoRequeue(db, claim, 'infra', 'lease_expired', now)
     }
@@ -552,6 +562,21 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: fe.claimId, kind: 'fresh_eyes', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, freshEyes: fe.target } } })
     }
   }
+  // A Screens capture someone pressed Capture now on (ADR 0079), for a daemon that drives an emulator.
+  if ((host.takes ?? []).includes(CAPTURE_TAKE)) {
+    let cap
+    try {
+      cap = await claimCapture(db, lane, host, now, leaseUntil, deps.capture ?? defaultCaptureClaimDeps)
+    } catch (e) {
+      wlog.warn('capture claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+      return err(c, 'DB_ERROR', 'Could not read the queued captures. Try again in a minute.', 503)
+    }
+    if (cap) {
+      // The answer holds the build's download address: never cached.
+      c.header('Cache-Control', 'no-store')
+      return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
+    }
+  }
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
 
@@ -594,7 +619,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   return c.json({
     ok: true,
     data: {
-      claim: { id: won.claimId, kind: 'fix', laneId: lane.id, projectId: lane.project_id, leaseUntil, fromQueue: won.candidate.fromQueue, model: cfg.model, ...payload },
+      // `agent`: the lane's coding agent (ADR 0080); a daemon that predates it ignores the field.
+      claim: { id: won.claimId, kind: 'fix', laneId: lane.id, projectId: lane.project_id, leaseUntil, fromQueue: won.candidate.fromQueue, model: cfg.model, agent: laneAgentOf(lane), ...payload },
     },
   })
 }
@@ -620,6 +646,7 @@ async function claimConflictMode(c: Ctx, db: Db, lane: LaneRow, now: Date, lease
         projectId: lane.project_id,
         leaseUntil,
         model: cfg.model,
+        agent: laneAgentOf(lane),
         conflict: { queueId: k.queueId, repo: k.repo, prNumber: k.prNumber, headRef: k.headRef, headSha: k.headSha, prUrl: k.prUrl },
       },
     },
@@ -674,6 +701,7 @@ async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now:
         projectId: lane.project_id,
         leaseUntil,
         model: cfg.model,
+        agent: laneAgentOf(lane),
         audit: {
           reviewModel: lane.review_model,
           findingsLeft: Math.max(0, AUDIT_FINDINGS_PER_HOUR - filed),
@@ -685,6 +713,21 @@ async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now:
       },
     },
   })
+}
+
+/** A capture claim's APK, at a fresh address (GitHub's lasts about a minute). */
+async function captureApk(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
+  const denied = workerOnly(c)
+  if (denied) return denied
+  const db = deps.getServiceClient()
+  const own = await ownClaim(db, c, c.req.param('id') ?? '')
+  if (own instanceof Refusal) return own.response
+  if (own.kind !== 'capture') return err(c, 'VALIDATION_ERROR', 'Only a capture claim has a build to download.', 400)
+  if (own.status !== 'active' || Date.parse(own.lease_until) <= deps.now().getTime()) return err(c, 'LEASE_LOST', 'This claim already ended.', 409)
+  const url = await captureApkUrl(db, own, deps.capture ?? defaultCaptureClaimDeps)
+  if (!url) return err(c, 'BUILD_GONE', "GitHub did not hand over the app's build. Press Capture now again.", 409)
+  c.header('Cache-Control', 'no-store')
+  return c.json({ ok: true, data: { apkUrl: url } })
 }
 
 async function renew(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
@@ -750,6 +793,10 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   }
   if (own.kind === 'fresh_eyes') {
     await endFreshEyesRun(db, own.ux_run_id, d.outcome, d.detail, now)
+    return c.json({ ok: true, data: { requeued: false } })
+  }
+  if (own.kind === 'capture') {
+    await endCaptureRun(db, own.ux_run_id, d.outcome, d.detail, now)
     return c.json({ ok: true, data: { requeued: false } })
   }
   if (d.outcome === 'gone' && own.report_id) await closeGoneReport(db, own.project_id, own.report_id, d.detail ?? '', now)
@@ -886,7 +933,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 
   const lanes: LaneRow[] = []
   for (const part of chunks(projectIds)) {
-    const { data, error } = await db.from('work_lanes').select(LANE_COLUMNS).in('project_id', part)
+    const { data, error } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).in('project_id', part))
     if (error) {
       if (['42P01', 'PGRST205'].includes((error as { code?: string }).code ?? '')) return c.json({ ok: true, data: empty })
       return err(c, 'DB_ERROR', 'Could not read the lanes.', 500)
@@ -945,6 +992,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     }
     if (x.kind === 'audit') return 'Code-read audit pass'
     if (x.kind === 'fresh_eyes') return 'First-time user test'
+    if (x.kind === 'capture') return 'Screens capture'
     return title(x.report_id ?? '')
   }
   const isActive = (x: ClaimRow) => x.status === 'active' && Date.parse(x.lease_until) > now.getTime()
@@ -982,6 +1030,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         cursorAccount: accounts.get(h.id)?.cursor_account ? (h.owner_user_id === userId ? accounts.get(h.id)!.cursor_account : maskEmail(accounts.get(h.id)!.cursor_account!)) : null,
         cursorLogin: cursorLoginView(parseStoredCursorLogin(accounts.get(h.id)?.cursor_login), now, { owner: h.owner_user_id === userId, withUrl: false }),
         canSwitchAccount: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('cursor_login'),
+        // Its CLI runs the agent each app asks for (ADR 0080); an older one runs its default for every app.
+        canLaneAgent: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('lane_agent'),
       })),
       lanes: lanes
         .map((l) => {
@@ -996,6 +1046,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             config: laneConfigFromRow(l),
             reviewModel: l.review_model,
             minSeverity: l.min_severity,
+            agent: laneAgentOf(l),
             repo: l.repo,
             status: l.status ?? {},
             lastSeenAt: l.last_seen_at,
@@ -1037,7 +1088,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 /** A lane the console caller may change: a non-viewer member of its app. */
 async function writableLane(c: Ctx, deps: WorkRouteDeps, db: Db, laneId: string, action: string): Promise<LaneRow | Refusal> {
   if (!UUID_RE.test(laneId)) return new Refusal(err(c, 'VALIDATION_ERROR', 'lane id must be a uuid.', 400))
-  const { data, error } = await db.from('work_lanes').select(LANE_COLUMNS).eq('id', laneId).maybeSingle()
+  const { data, error } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('id', laneId).maybeSingle())
   if (error) return new Refusal(err(c, 'DB_ERROR', 'Could not read the lane.', 500))
   if (!data) return new Refusal(err(c, 'NOT_FOUND', 'Lane not found.', 404))
   const lane = data as LaneRow
@@ -1061,9 +1112,13 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     .eq('id', lane.id)
     .select(LANE_COLUMNS)
     .single()
+  // 42703 from Postgres, PGRST204 from PostgREST's schema cache: the column is not there yet.
+  if (['42703', 'PGRST204'].includes((error as { code?: string } | null)?.code ?? '') && 'agent' in parsed.value) {
+    return err(c, 'NOT_READY', 'Choosing the coding agent per app needs a database update that is not applied yet. Try again after the next release.', 503)
+  }
   if (error || !data) return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
   await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_lane', lane.id, { lane: lane.name, ...parsed.value }).catch(() => {})
-  return c.json({ ok: true, data: { id: lane.id, config: laneConfigFromRow(data as LaneRow), reviewModel: (data as LaneRow).review_model, minSeverity: (data as LaneRow).min_severity } })
+  return c.json({ ok: true, data: { id: lane.id, config: laneConfigFromRow(data as LaneRow), reviewModel: (data as LaneRow).review_model, minSeverity: (data as LaneRow).min_severity, agent: laneAgentOf('agent' in parsed.value ? parsed.value : lane) } })
 }
 
 type QueueRow = { report_id: string; position: number; source: string; added_by: string | null; created_at: string }
@@ -1307,6 +1362,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   // The handler lives in work-heartbeat.ts, which `api` also imports (one edge invocation per heartbeat).
   registerWorkerHeartbeatRoute(app, deps)
   app.post('/v1/worker/claim', deps.workerAuth, (c) => claim(c as Ctx, deps))
+  app.post('/v1/worker/claims/:id/apk', deps.workerAuth, (c) => captureApk(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/renew', deps.workerAuth, (c) => renew(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/done', deps.workerAuth, (c) => done(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/findings', deps.workerAuth, (c) => finding(c as Ctx, deps))

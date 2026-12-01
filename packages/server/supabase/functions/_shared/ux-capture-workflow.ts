@@ -2,32 +2,46 @@
  * FILE: packages/server/supabase/functions/_shared/ux-capture-workflow.ts
  * PURPOSE: Screens' "Set up automatic captures" for a phone app (owner
  *          2026-11-30: "make sure everything can be done automatically via
- *          the UI console"). Mushi never drives a device (ADR 0073): the
- *          console opens a pull request that adds a capture workflow to the
- *          app's own repo, and "Capture now" fires a `repository_dispatch` at
- *          it, as "Start a cloud UX run" does (ux-cloud.ts). The workflow boots
- *          an Android emulator (or, when chosen, an iOS simulator on a macOS
- *          runner), installs the debug build, takes the screens (the repo's
- *          Maestro flow, else the launch screen), records which build they
- *          show (build.json) and sends them with `mushi-ux upload --score`.
+ *          the UI console"). The console opens a pull request that adds a
+ *          workflow to the app's own repo, and "Capture now" fires a
+ *          `repository_dispatch` at it, as "Start a cloud UX run" does
+ *          (ux-cloud.ts).
+ *
+ *          Since ADR 0079 (2026-12-01) the Android job only BUILDS the debug
+ *          APK, uploads it as the `mushi-debug-apk` artifact and tells Mushi
+ *          the build is ready (POST /v1/ux/captures/build-ready). The owner's
+ *          own computer (a local worker with Android Studio's emulator) takes
+ *          the screens: the owner's runners have no KVM, so an emulator never
+ *          ran there. The iOS job, when chosen, still runs on a macOS runner.
  *
  *          The files the pull request adds, and the dispatch payload. Every
- *          value that reaches the workflow is checked against a closed shape.
+ *          value that reaches the workflow is checked against a closed shape;
+ *          the Mushi run id reaches the build-ready step through `env:` and
+ *          is checked again there, never pasted into a script.
  *
  * Cost rules the workflow keeps (scripts/check-workflow-cost.mjs in the
  * owner's repos): a concurrency group, timeout-minutes on every job,
- * artifacts kept 7 days, Linux on `vars.LINUX_RUNNER || 'ubuntu-latest'`,
+ * artifacts kept at most 7 days, Linux on `vars.LINUX_RUNNER || 'ubuntu-latest'`,
  * and the macOS job only when asked for (an `if:` on the dispatch).
  *
  * Pure apart from zod: vitest imports it directly.
  */
 
 import { z } from 'npm:zod@3'
+import { CAPTURE_APK_ARTIFACT } from './screens-capture-queue.ts'
 
 export const CAPTURE_WORKFLOW_PATH = '.github/workflows/mushi-screens.yml'
-export const CAPTURE_ANDROID_SCRIPT_PATH = '.github/mushi/capture-android.sh'
 export const CAPTURE_IOS_SCRIPT_PATH = '.github/mushi/capture-ios.sh'
 export const CAPTURE_DISPATCH_EVENT = 'mushi-screens-capture'
+/** The first line of the workflow since ADR 0079: a repo without it still runs the old emulator job. */
+export const CAPTURE_WORKFLOW_MARKER = '# mushi-screens: v2 (built here, captured on your computer)'
+/** The hosted Mushi API; a self-hosted deployment writes its own (fill.apiEndpoint). */
+const HOSTED_ENDPOINT = 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
+
+/** Pure: 2 when the workflow file is the build-only one (ADR 0079), 1 for the older emulator one. */
+export function captureWorkflowVersion(text: string | null | undefined): 1 | 2 {
+  return text && text.includes(CAPTURE_WORKFLOW_MARKER) ? 2 : 1
+}
 
 /** An Android application id or an iOS bundle id: reverse-DNS, letters, digits and underscores. */
 const APP_ID_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/
@@ -49,17 +63,22 @@ export const CaptureRunInput = z.object({ platform: z.enum(['android', 'ios']).d
 
 const GH = (expr: string) => '${{ ' + expr + ' }}'
 
-/** Pure: the workflow file. */
-export function captureWorkflowYaml(input: CaptureSetupInput): string {
+/** Pure: the workflow file. `apiEndpoint` is this deployment's public API base (…/functions/v1/api). */
+export function captureWorkflowYaml(input: CaptureSetupInput, fill: { apiEndpoint?: string | null } = {}): string {
+  const given = fill.apiEndpoint?.trim().replace(/\/+$/, '')
+  const endpoint = given && /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~/-]*)?$/.test(given) ? given : HOSTED_ENDPOINT
   const lines = [
-    '# Mushi screens: take every screen of the app and send them to Mushi.',
+    CAPTURE_WORKFLOW_MARKER,
+    '# Mushi screens: build the debug app here; your computer takes its screens.',
     '# Added from Mushi (Screens, Set up automatic captures). It runs when you press',
     '# "Capture now" on Screens, or by hand from the Actions tab.',
     '#',
+    '# The Android job builds the debug APK and tells Mushi it is ready. A computer of',
+    "# yours that runs the Mushi worker with Android Studio's emulator installs it,",
+    '# opens each screen and sends them to Mushi (no emulator runs on GitHub).',
     '# Needs the repository secret MUSHI_API_KEY (an mcp:write key: Mushi, Settings, Keys)',
     '# and the repository variable MUSHI_PROJECT_ID. Edit the build step to build your',
-    '# debug app, and add .maestro/mushi-screens.yaml to walk your screens (without it,',
-    '# the launch screen is taken).',
+    '# debug app.',
     'name: Mushi screens',
     '',
     'on:',
@@ -82,12 +101,13 @@ export function captureWorkflowYaml(input: CaptureSetupInput): string {
     `  APP_ID: ${input.appId}`,
     `  MUSHI_API_KEY: ${GH('secrets.MUSHI_API_KEY')}`,
     `  MUSHI_PROJECT_ID: ${GH('vars.MUSHI_PROJECT_ID')}`,
+    `  MUSHI_API_ENDPOINT: ${GH(`vars.MUSHI_API_ENDPOINT || '${endpoint}'`)}`,
     '',
     'jobs:',
     '  android:',
     `    if: ${GH("(github.event.client_payload.platform || inputs.platform || 'android') == 'android'")}`,
     `    runs-on: ${GH("vars.LINUX_RUNNER || 'ubuntu-latest'")}`,
-    '    timeout-minutes: 45',
+    '    timeout-minutes: 30',
     '    steps:',
     '      - uses: actions/checkout@v4',
     '      - uses: actions/setup-java@v4',
@@ -116,31 +136,30 @@ export function captureWorkflowYaml(input: CaptureSetupInput): string {
     '            npx cap sync android',
     '          fi',
     '          if [ -f android/gradlew ]; then (cd android && ./gradlew assembleDebug); else echo "Edit this step to build your debug APK." >&2; exit 1; fi',
-    // An emulator needs KVM. Containers often have none (the owner's own
-    // runners, checked 2026-11-30): say so in one line instead of a udev error.
-    '      - name: Let the emulator use hardware acceleration',
+    '      - name: Find the debug APK',
+    '        id: apk',
     '        run: |',
-    '          if [ ! -e /dev/kvm ]; then',
-    '            echo "::error::This runner has no /dev/kvm, so it cannot run an Android emulator. Run this job on a runner with KVM, or use Check my website on Screens." >&2',
-    '            exit 1',
-    '          fi',
-    '          if [ -d /etc/udev/rules.d ]; then',
-    `            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules`,
-    '            sudo udevadm control --reload-rules',
-    '            sudo udevadm trigger --name-match=kvm',
-    '          fi',
-    '      - name: Take the screens and send them to Mushi',
-    '        uses: reactivecircus/android-emulator-runner@v2',
-    '        with:',
-    '          api-level: 34',
-    '          arch: x86_64',
-    `          script: bash ${CAPTURE_ANDROID_SCRIPT_PATH}`,
+    `          apk="$(find . -path ./node_modules -prune -o -name '*-debug.apk' -print | head -1)"`,
+    '          if [ -z "$apk" ]; then echo "No debug APK found. Edit the build step." >&2; exit 1; fi',
+    '          echo "path=$apk" >> "$GITHUB_OUTPUT"',
     '      - uses: actions/upload-artifact@v4',
-    '        if: always()',
     '        with:',
-    '          name: mushi-screens-android',
-    '          path: captures',
-    '          retention-days: 7',
+    `          name: ${CAPTURE_APK_ARTIFACT}`,
+    `          path: ${GH('steps.apk.outputs.path')}`,
+    '          if-no-files-found: error',
+    '          retention-days: 3',
+    // Your computer takes the screens: Mushi hands it this build (ADR 0079).
+    '      - name: Tell Mushi the build is ready',
+    '        env:',
+    `          MUSHI_RUN_ID: ${GH("github.event.client_payload.mushi_run || ''")}`,
+    `          GH_RUN_ID: ${GH('github.run_id')}`,
+    '        shell: bash',
+    '        run: |',
+    '          if [ -n "$MUSHI_RUN_ID" ] && ! [[ "$MUSHI_RUN_ID" =~ ^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$ ]]; then echo "::error::The Mushi run id is malformed." >&2; exit 1; fi',
+    `          body="$(printf '{"runId":"%s","githubRunId":"%s","artifact":"${CAPTURE_APK_ARTIFACT}","appId":"%s"}' "$MUSHI_RUN_ID" "$GH_RUN_ID" "$APP_ID")"`,
+    '          curl -sS --fail-with-body --max-time 60 -X POST "$MUSHI_API_ENDPOINT/v1/ux/captures/build-ready" \\',
+    `            -H "X-Mushi-Api-Key: $MUSHI_API_KEY" -H "X-Mushi-Project-Id: $MUSHI_PROJECT_ID" -H 'Content-Type: application/json' --data "$body"`,
+    '          echo',
   ]
   if (input.ios) {
     lines.push(
@@ -169,41 +188,6 @@ export function captureWorkflowYaml(input: CaptureSetupInput): string {
     )
   }
   return `${lines.join('\n')}\n`
-}
-
-/** Pure: the Android capture script the workflow runs inside the emulator step. */
-export function captureAndroidScript(): string {
-  return [
-    '#!/usr/bin/env bash',
-    '# Added by Mushi: take the app\'s screens on the emulator and send them to Mushi.',
-    'set -euo pipefail',
-    'out=captures',
-    'mkdir -p "$out/pages"',
-    'apk="$(find . -path ./node_modules -prune -o -name \'*-debug.apk\' -print | head -1)"',
-    'if [ -z "$apk" ]; then echo "No debug APK found. Edit the build step." >&2; exit 1; fi',
-    'adb install -r "$apk"',
-    'source=adb',
-    'if [ -f .maestro/mushi-screens.yaml ]; then',
-    '  source=maestro',
-    '  curl -Ls "https://get.maestro.mobile.dev" | bash',
-    '  export PATH="$PATH:$HOME/.maestro/bin"',
-    '  grep -oE \'pages/[A-Za-z0-9._-]+\' .maestro/mushi-screens.yaml | sort -u | while read -r p; do mkdir -p "$out/$p"; done',
-    '  maestro test .maestro/mushi-screens.yaml -e APP_ID="$APP_ID" -e OUT="$out"',
-    'else',
-    '  adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null',
-    '  sleep 8',
-    '  mkdir -p "$out/pages/launch"',
-    '  adb exec-out screencap -p > "$out/pages/launch/settled.png"',
-    'fi',
-    '# Which build these screens show.',
-    'pkg="$(adb shell dumpsys package "$APP_ID" | tr -d \'\\r\')"',
-    'vname="$(printf \'%s\\n\' "$pkg" | sed -n \'s/.*versionName=\\([^ ]*\\).*/\\1/p\' | head -1)"',
-    'vcode="$(printf \'%s\\n\' "$pkg" | sed -n \'s/.*versionCode=\\([0-9]*\\).*/\\1/p\' | head -1)"',
-    'osver="$(adb shell getprop ro.build.version.release | tr -d \'\\r\')"',
-    'printf \'{"capturedAt":"%s","appVersion":"%s","buildNumber":"%s","osVersion":"Android %s","deviceModel":"Android emulator","commitSha":"%s"}\\n\' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$vname" "$vcode" "$osver" "${GITHUB_SHA:-}" > "$out/build.json"',
-    'npx -y @mushi-mushi/ux upload "$out" --platform android --source "$source" --device "Android emulator (API 34)" --scale 2.625 --score',
-    '',
-  ].join('\n')
 }
 
 /** Pure: the iOS capture script (macOS runner). */
@@ -371,10 +355,9 @@ export function prNumberFromUrl(url: string | null | undefined): number | null {
 }
 
 /** Pure: every file the setup pull request adds. */
-export function captureSetupFiles(input: CaptureSetupInput): Array<{ path: string; contents: string; reason: string }> {
+export function captureSetupFiles(input: CaptureSetupInput, fill: { apiEndpoint?: string | null } = {}): Array<{ path: string; contents: string; reason: string }> {
   return [
-    { path: CAPTURE_WORKFLOW_PATH, contents: captureWorkflowYaml(input), reason: 'add the Mushi screens workflow' },
-    { path: CAPTURE_ANDROID_SCRIPT_PATH, contents: captureAndroidScript(), reason: 'add the Android capture script' },
+    { path: CAPTURE_WORKFLOW_PATH, contents: captureWorkflowYaml(input, fill), reason: 'add the Mushi screens workflow' },
     ...(input.ios ? [{ path: CAPTURE_IOS_SCRIPT_PATH, contents: captureIosScript(), reason: 'add the iOS capture script' }] : []),
   ]
 }
@@ -382,14 +365,14 @@ export function captureSetupFiles(input: CaptureSetupInput): Array<{ path: strin
 /** Pure: the pull request's description: what it adds and the two things the person must do. */
 export function captureSetupPrBody(input: CaptureSetupInput, projectId: string): string {
   return [
-    `Adds \`${CAPTURE_WORKFLOW_PATH}\` and \`${CAPTURE_ANDROID_SCRIPT_PATH}\`${input.ios ? ` and \`${CAPTURE_IOS_SCRIPT_PATH}\`` : ''}.`,
+    `Adds \`${CAPTURE_WORKFLOW_PATH}\`${input.ios ? ` and \`${CAPTURE_IOS_SCRIPT_PATH}\`` : ''}.`,
     '',
-    'When you press **Capture now** on Mushi\'s Screens page, this workflow builds the debug app, opens it on an Android emulator' + (input.ios ? ' (or an iOS simulator, when you ask for iOS)' : '') + ', takes its screens and sends them to Mushi with the app version and build, so Claude reviews each one.',
+    "When you press **Capture now** on Mushi's Screens page, this workflow builds the debug app and tells Mushi it is ready. Your own computer, running the Mushi worker with Android Studio's emulator, opens it, takes each screen and sends them to Mushi with the app version and build, so Claude reviews each one. No emulator runs on GitHub." + (input.ios ? ' The iOS job takes iPhone screens on a macOS runner when you ask for iOS.' : ''),
     '',
     'Before you merge:',
     '1. Add the repository secret `MUSHI_API_KEY`: an `mcp:write` key from Mushi (Settings, Keys).',
     `2. Add the repository variable \`MUSHI_PROJECT_ID\` = \`${projectId}\`.`,
-    '3. Check the build step builds your debug app. Add `.maestro/mushi-screens.yaml` to walk more than the launch screen (see Mushi\'s `docs/templates/ux-native/maestro-flow.yaml`).',
+    '3. Check the build step builds your debug app.',
     '',
     '"Capture now" works once this is merged into the default branch: GitHub runs `repository_dispatch` workflows only from there.',
     ...(input.ios ? ['', 'The iOS job runs on a macOS runner, which bills about 10 times a Linux minute. It runs only when you ask for iOS.'] : []),

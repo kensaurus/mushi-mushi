@@ -105,7 +105,7 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold text-fg">{app.name}</h2>
             {app.liveUrl ? (
-              <a href={app.liveUrl} target="_blank" rel="noreferrer" className="block truncate text-xs text-link hover:underline">
+              <a href={app.liveUrl} target="_blank" rel="noreferrer" className="block truncate text-xs text-link hover:underline max-sm:leading-10">
                 {host} ↗
               </a>
             ) : (

@@ -59,7 +59,7 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
                 {quiet.map((r, i) => (
                   <span key={r.id}>
                     {i > 0 && ', '}
-                    <Link to={r.href} className="hover:underline">
+                    <Link to={r.href} className="hover:underline max-sm:py-3">
                       {r.label.toLowerCase()}
                     </Link>
                   </span>
@@ -91,7 +91,7 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
                     <th scope="row" className="py-1.5 pr-2 text-left font-normal text-fg-secondary">{r.label}</th>
                     <td className="py-1.5 pr-2 text-right">{r.daily && r.daily.length > 1 ? <WeekSpark label={r.label} daily={r.daily} /> : null}</td>
                     <td className="py-1.5 text-right font-semibold tabular-nums text-fg">
-                      <Link to={r.href} className="hover:underline">{r.thisWeek}</Link>
+                      <Link to={r.href} className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center max-sm:min-w-10 max-sm:justify-end">{r.thisWeek}</Link>
                     </td>
                     <td className="py-1.5 text-right tabular-nums text-fg-muted">{r.lastWeek}</td>
                     <td className="py-1.5 pl-2 text-right">

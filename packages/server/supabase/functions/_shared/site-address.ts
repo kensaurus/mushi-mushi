@@ -38,6 +38,70 @@ export interface SiteAddressSources {
   reportUrls: string[]
 }
 
+/**
+ * Hosts that are never an app's own site, though its reports often name them:
+ * a bug filed from a cloud console, a dashboard, a code host or an error
+ * tracker carries that page's address (live 2026-12-01: kensaur.us suggested
+ * `https://us-east-1.console.aws.amazon.com/cloudwatch`; most apps' reports
+ * pointed at github.com and sentry.io as often as at the app). A host matches
+ * itself and every subdomain. Hosting platforms' app domains (vercel.app,
+ * netlify.app, pages.dev, herokuapp.com) are apps, so they are not listed.
+ */
+const THIRD_PARTY_HOSTS = [
+  // Cloud consoles and dashboards
+  'console.aws.amazon.com',
+  'signin.aws.amazon.com',
+  'console.cloud.google.com',
+  'console.firebase.google.com',
+  'portal.azure.com',
+  'dash.cloudflare.com',
+  'vercel.com',
+  'app.netlify.com',
+  'supabase.com',
+  'supabase.co',
+  'dashboard.render.com',
+  'dashboard.heroku.com',
+  'railway.com',
+  'fly.io',
+  'expo.dev',
+  'appstoreconnect.apple.com',
+  'play.google.com',
+  'dashboard.stripe.com',
+  'app.revenuecat.com',
+  // Code hosts, trackers and error tools
+  'github.com',
+  'gist.github.com',
+  'gitlab.com',
+  'bitbucket.org',
+  'sentry.io',
+  'linear.app',
+  'atlassian.net',
+  'notion.so',
+  'slack.com',
+  'figma.com',
+  'cloud.langfuse.com',
+  'posthog.com',
+  // Search, mail and chat
+  'google.com',
+  'mail.google.com',
+  'docs.google.com',
+  'claude.ai',
+  'chatgpt.com',
+] as const
+
+/** Function URLs and API gateways answer an app's API, never its pages. */
+const API_HOST = /(?:^|\.)lambda-url\.[a-z0-9-]+\.on\.aws$|\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/
+
+/** Reserved names (RFC 6761): a Capacitor origin such as `android.app.invalid`, or a machine on the local network, never a site. */
+const RESERVED_TLD = /\.(?:invalid|local|localhost)$/
+
+/** Pure: a cloud console, dashboard, code host, API endpoint or reserved name: never an app's site. @internal Exported for tests. */
+export function isThirdPartyHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '')
+  if (h === 'localhost' || RESERVED_TLD.test(h) || API_HOST.test(h)) return true
+  return THIRD_PARTY_HOSTS.some((t) => h === t || h.endsWith(`.${t}`))
+}
+
 /** Pure: an https address on a public host, as a URL, else null. */
 function publicHttps(raw: string | null | undefined): URL | null {
   if (!raw) return null
@@ -51,6 +115,12 @@ function publicHttps(raw: string | null | undefined): URL | null {
   const h = u.hostname.toLowerCase()
   if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.localhost') || /^(127\.|10\.|192\.168\.|0\.0\.0\.0)/.test(h) || h.includes(':')) return null
   return u
+}
+
+/** Pure: a public https address that could be the app's own site (not a console, dashboard or code host). */
+function siteUrl(raw: string | null | undefined): URL | null {
+  const u = publicHttps(raw)
+  return u && !isThirdPartyHost(u.hostname) ? u : null
 }
 
 /** Pure: a host compared without "www.". */
@@ -70,12 +140,13 @@ export function knownSiteHosts(src: SiteAddressSources): Set<string> {
     if (h) out.add(h)
   }
   for (const raw of src.sdkOrigins) {
-    const u = publicHttps(raw)
+    const u = siteUrl(raw)
     if (u) out.add(u.hostname.toLowerCase().replace(/^www\./, ''))
   }
+  // A report filed from a console or a dashboard carries that page's address: never the app's host.
   const counts = new Map<string, number>()
   for (const raw of src.reportUrls) {
-    const u = publicHttps(raw)
+    const u = siteUrl(raw)
     if (!u) continue
     const h = u.hostname.toLowerCase().replace(/^www\./, '')
     counts.set(h, (counts.get(h) ?? 0) + 1)
@@ -105,7 +176,7 @@ export function isOwnSiteUrl(url: string, hosts: ReadonlySet<string>): boolean {
 export function reportBaseUrl(urls: readonly string[]): string | null {
   const byHost = new Map<string, URL[]>()
   for (const raw of urls) {
-    const u = publicHttps(raw)
+    const u = siteUrl(raw)
     if (!u) continue
     const h = u.hostname.toLowerCase()
     byHost.set(h, [...(byHost.get(h) ?? []), u])
@@ -124,16 +195,28 @@ export function reportBaseUrl(urls: readonly string[]): string | null {
 
 /**
  * Pure: the best address to offer when none is stored: what the project set
- * up, then where its reports come from, then where the SDK reported from.
+ * up, then where its SDK reported from (with the path its reports share on
+ * that host, "kensaur.us/mushi-mushi" where several apps live on one host),
+ * then where its reports come from. A console, a dashboard or a code host is
+ * never offered, whatever the reports say.
  */
 export function suggestSiteUrl(src: SiteAddressSources): string | null {
   if (src.stored) return src.stored
-  const configured = src.configured.find((c) => publicHttps(c))
+  const configured = src.configured.find((c) => siteUrl(c))
   if (configured) return configured
-  const fromReports = reportBaseUrl(src.reportUrls)
-  if (fromReports) return fromReports
-  const origin = src.sdkOrigins.map(publicHttps).find((u): u is URL => !!u)
-  return origin ? origin.origin : null
+  const origins = [...new Map(src.sdkOrigins.map(siteUrl).filter((u): u is URL => !!u).map((u) => [u.origin, u] as const)).values()]
+  if (origins.length) {
+    // The reports on an SDK origin's host or a subdomain of it ("solo-boss.kensaur.us" under an SDK
+    // origin "kensaur.us"): of several origins, the one most reports came from.
+    const reports = src.reportUrls.map(siteUrl).filter((u): u is URL => !!u)
+    const under = (o: URL) => {
+      const h = o.hostname.replace(/^www\./, '')
+      return reports.filter((r) => r.hostname.replace(/^www\./, '') === h || r.hostname.endsWith(`.${h}`))
+    }
+    const best = [...origins].sort((a, b) => under(b).length - under(a).length)[0]!
+    return reportBaseUrl(under(best).map((u) => u.toString())) ?? best.origin
+  }
+  return reportBaseUrl(src.reportUrls)
 }
 
 /**

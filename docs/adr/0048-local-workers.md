@@ -302,7 +302,7 @@ fix the worst first, without a person picking each one.
   ("Go back can leave the app" under "Go back pops in and shifts the error
   screen"). Closing all 134 grouped duplicates would have buried about 20 real
   bugs.
-- **Not done: choosing the agent per lane from the console.** The daemon runs
+- **Not done: choosing the agent per lane from the console.** (Superseded by ADR [0080](0080-each-app-on-a-worker-picks-its-coding-agent.md), 2026-12-01.) The daemon runs
   one agent per machine (its sign-in check and out-of-usage backoff are
   per host), so the agent stays a machine setting (`--agent`, worker.json).
 - Migration `20261112090000_work_lane_min_severity.sql` (additive).
