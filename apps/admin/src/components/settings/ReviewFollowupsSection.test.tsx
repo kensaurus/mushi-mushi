@@ -150,7 +150,7 @@ describe('ReviewFollowupsSection', () => {
   it('an admin picks the hirose key, a model from its list and a limit', async () => {
     mocks.data = BASE
     await render()
-    await act(async () => button('Change review changes').click())
+    await act(async () => button('Change these settings').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     // The model list is read for the chosen key.
     expect(mocks.paths).toContain(`/v1/admin/byok/cursor/models?keyId=${HIROSE}`)
@@ -179,7 +179,7 @@ describe('ReviewFollowupsSection', () => {
   it('switching the key keeps the chosen models (2026-10-31: they were cleared without a word)', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7?reasoning_effort=xhigh', escalationModel: 'claude-opus-5-5' } }
     await render()
-    await act(async () => button('Change review changes').click())
+    await act(async () => button('Change these settings').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     await act(async () => button('Save').click())
     const call = mocks.apiFetch.mock.calls.find(([url]) => url === '/v1/admin/byok/review-followups')!
@@ -206,7 +206,7 @@ describe('ReviewFollowupsSection', () => {
   it('a member sees it read-only', async () => {
     mocks.data = { ...BASE, canManage: false }
     await render()
-    expect(document.body.textContent).toContain('An organization owner or admin can change review changes.')
+    expect(document.body.textContent).toContain('An organization owner or admin can change these settings.')
     // No action buttons; the only button left is the (i) beside the one-line intro.
     const actions = Array.from(document.body.querySelectorAll('button')).filter(
       (b) => !(b.getAttribute('aria-label') ?? '').startsWith('The AI review checks the push'),

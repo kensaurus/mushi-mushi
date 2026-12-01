@@ -162,7 +162,7 @@ describe('ByokPanel spend-down freshness', () => {
     expect(document.body.textContent).toContain('…a1b2')
 
     // The follow-ups key picker offers the key that is about to be removed.
-    await act(async () => button('Change review changes').click())
+    await act(async () => button('Change these settings').click())
     expect(document.body.querySelector('option[value="key-1"]')).not.toBeNull()
 
     // What the server has once the delete lands: the pool's reload() returns

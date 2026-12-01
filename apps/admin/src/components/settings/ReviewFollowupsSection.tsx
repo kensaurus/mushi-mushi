@@ -128,7 +128,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
         </ul>
       )}
       {!data.canManage && !draft && (
-        <p className="text-xs text-fg-muted">An organization owner or admin can change review changes.</p>
+        <p className="text-xs text-fg-muted">An organization owner or admin can change these settings.</p>
       )}
       {data.canManage && !draft && (
         <Btn
@@ -140,7 +140,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
             setNotice(null);
           }}
         >
-          Change review changes
+          Change these settings
         </Btn>
       )}
       {draft && (
