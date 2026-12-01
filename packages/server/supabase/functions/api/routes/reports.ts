@@ -21,7 +21,7 @@ import { denyViewerWrite } from '../viewer-gate.ts';
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts';
 import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
-import { listFacets, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
+import { listFacets, showTestFallback, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
@@ -729,7 +729,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return query;
     };
 
-    const query = applyFilters(db
+    const listQuery = () => db
       .from('reports')
       .select(
         // breadcrumbs / tags / sentry_* are pulled here so the list row
@@ -752,7 +752,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .in('project_id', projectIds)
       .eq('lane', laneForKind(kindParam))
       .order(orderColumn, { ascending: sortDir === 'asc', nullsFirst: false })
-      .range(offset, offset + limit - 1));
+      .range(offset, offset + limit - 1);
+    const query = applyFilters(listQuery());
 
     // `facets=1` (the Bugs page): chip counts from these same filters, the
     // status and severity filters lifted (_shared/report-list-facets.ts).
@@ -770,8 +771,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           ).range(range[0], range[1]), status ?? '', includeNonReal)
         : Promise.resolve(null),
     ]);
-    const { data: reports, count, error } = listRes as { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
-    if (error) return dbError(c, error);
+    type ListResult = { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
+    const listed = listRes as ListResult;
+    if (listed.error) return dbError(c, listed.error);
+    let reports = listed.data;
+    let count = listed.count;
+    // ADR 0075 §10: an app with no real report yet shows its test, sample and
+    // seed reports (tagged Test), so the sample diagnosis is one click away.
+    // They still enter no count: the chip counts (`facets`) stay real-only.
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
+    if (testFallback) {
+      const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;
+      if (fb.error) return dbError(c, fb.error);
+      reports = fb.data;
+      count = fb.count;
+    }
 
     // All apps: name each row's app. One app already has its name in the header.
     const projectNames = new Map<string, string>();
@@ -884,7 +899,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       };
     });
 
-    return c.json({ ok: true, data: { reports: enriched, total: count ?? 0, ...(wantFacets ? { facets } : {}) } });
+    return c.json({ ok: true, data: { reports: enriched, total: count ?? 0, ...(wantFacets ? { facets, testFallback } : {}) } });
   });
 
   // Wave S3 (PERF / MCP): server-side semantic similarity for reports.

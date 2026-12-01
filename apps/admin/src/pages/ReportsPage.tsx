@@ -58,7 +58,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
-import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, onlyTestReports, resolveStatusParam, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
+import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 
@@ -160,7 +160,7 @@ export function ReportsPage() {
     return p.toString()
   }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, days, q, sort, dir, page])
 
-  const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null }>(
+  const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
     // every app. All apps is the opposite — fetch with no pin.
     view === 'bugs' && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
@@ -452,7 +452,9 @@ export function ReportsPage() {
   // the test reports the list leaves out, with the way to see them (the
   // new-project sample is one of them).
   const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || q))
-  const hiddenTest = hiddenTestNote(data?.facets, source)
+  // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
+  const sampleNote = sampleListNote(data?.testFallback)
+  const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
   const chipNote = shown || hiddenTest ? (
     <span className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="reports-chip-note">
       {shown && <span className="tabular-nums">{shown}</span>}
@@ -471,12 +473,9 @@ export function ReportsPage() {
   // third "Send test report" buttons stay out of it (re-audit 2026-11-11).
   // On the default Open list an empty page can still mean every bug is
   // closed: that is "nothing open", not "no reports yet".
-  // The list leaves test reports out: a project whose only reports are test
-  // reports is neither "every bug is fixed" nor "no reports yet".
-  const testOnly = !loading && !error && total === 0 && !hasFilters && reportsStats.totalAllTime > 0 && onlyTestReports(data?.facets)
   const noOpenButSomeClosed =
-    !loading && !error && total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStats.totalAllTime > 0 && !testOnly
-  const emptyProject = !loading && !error && total === 0 && !hasFilters && !noOpenButSomeClosed && !testOnly && !(status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
+    !loading && !error && total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStats.totalAllTime > 0
+  const emptyProject = !loading && !error && total === 0 && !hasFilters && !noOpenButSomeClosed && !(status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
 
   usePublishPageContext({
     route: '/reports',
@@ -1069,17 +1068,6 @@ export function ReportsPage() {
         <TableSkeleton rows={8} columns={6} showFilters={false} label="Loading reports" />
       ) : error ? (
         <PageLoadError error={error} resource="reports" onRetry={reload} />
-      ) : testOnly ? (
-        <EmptyState
-          icon={<HeroSearch accent="text-fg-faint" />}
-          title="Only test reports so far."
-          description="Test reports stay out of this list. Real bugs from your app appear here."
-          action={
-            <Btn size="sm" variant="ghost" onClick={() => setFilter('source', 'test')}>
-              Show test reports
-            </Btn>
-          }
-        />
       ) : noOpenButSomeClosed ? (
         <EmptyState
           icon={<HeroSearch accent="text-fg-faint" />}
@@ -1157,6 +1145,9 @@ export function ReportsPage() {
         // so subsequent `[` / `]` paginate; a click anywhere else
         // disengages so the global sidebar-collapse hotkey wins again.
         <div data-mushi-reports-queue>
+          {sampleNote && (
+            <p className="mb-2 text-xs text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
+          )}
           <ReportsTable
             reports={reports}
             total={total}

@@ -54,11 +54,14 @@ export function hiddenTestNote(facets: ReportListFacets | null | undefined, sour
 }
 
 /**
- * True when the list has no real bug in any status and left test reports out:
- * the page then says "Only test reports so far", not "every bug is fixed".
+ * ADR 0075 §10: an app with no real report yet lists its test and sample
+ * reports (the server sets `testFallback`), with this one line above them.
+ * They count nowhere: every chip still reads the real-only facets.
  */
-export function onlyTestReports(facets: ReportListFacets | null | undefined): boolean {
-  return !!facets && (facets.total ?? 0) === 0 && (facets.hiddenTest ?? 0) > 0
+export const SAMPLE_LIST_NOTE = 'This is a sample bug, so you can see what a diagnosis looks like.'
+
+export function sampleListNote(testFallback: boolean | null | undefined): string | null {
+  return testFallback ? SAMPLE_LIST_NOTE : null
 }
 
 /**

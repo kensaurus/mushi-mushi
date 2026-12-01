@@ -25,16 +25,15 @@ import {
   statusFilterLabel,
   chipStats,
   hiddenTestNote,
-  onlyTestReports,
+  sampleListNote,
   shownNote,
 } from './reportsListFilters'
 
-describe('onlyTestReports (a project with only test reports is not "every bug is fixed")', () => {
-  it('is true only when no real bug exists and test reports were left out', () => {
-    expect(onlyTestReports({ total: 0, hiddenTest: 2 })).toBe(true)
-    expect(onlyTestReports({ total: 3, hiddenTest: 2 })).toBe(false)
-    expect(onlyTestReports({ total: 0, hiddenTest: 0 })).toBe(false)
-    expect(onlyTestReports(null)).toBe(false)
+describe('an app with no real report lists its sample (ADR 0075 §10)', () => {
+  it('says what the sample is when the server listed test rows, and nothing otherwise', () => {
+    expect(sampleListNote(true)).toBe('This is a sample bug, so you can see what a diagnosis looks like.')
+    expect(sampleListNote(false)).toBeNull()
+    expect(sampleListNote(undefined)).toBeNull()
   })
 })
 

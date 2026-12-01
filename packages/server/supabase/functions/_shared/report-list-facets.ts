@@ -107,3 +107,13 @@ export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: stri
   }
   return out
 }
+
+/**
+ * ADR 0075 §10: an app with no real report in any status (every report is a
+ * test, the sample or a seed) shows those rows on the Bugs list, tagged Test,
+ * instead of an empty list. Only on the plain list (status and severity
+ * aside, no other filter), and never in a count: the facets stay real-only.
+ */
+export function showTestFallback(facets: ListFacets | null, opts: { otherFilters: boolean; rows: number }): boolean {
+  return !!facets && !opts.otherFilters && opts.rows === 0 && facets.total === 0 && facets.hiddenTest > 0
+}

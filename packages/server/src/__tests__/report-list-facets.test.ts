@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isNonRealSource, listFacets, statusFilterMatches } from '../../supabase/functions/_shared/report-list-facets.ts'
+import { isNonRealSource, listFacets, showTestFallback, statusFilterMatches } from '../../supabase/functions/_shared/report-list-facets.ts'
 
 const rows = [
   { status: 'new', severity: 'high', metadata_source: null },
@@ -48,6 +48,22 @@ describe('listFacets', () => {
   })
 })
 
+describe('an app with no real report (ADR 0075 §10)', () => {
+  const sampleOnly = listFacets([{ status: 'classified', severity: 'medium', metadata_source: 'mushi_sample' }], 'open', false)
+
+  it('lists its test and sample rows on the plain list, while every count stays at zero', () => {
+    expect(sampleOnly).toMatchObject({ total: 0, openCount: 0, byStatus: {}, bySeverity: {}, bySeverityOpen: {}, hiddenTest: 1 })
+    expect(showTestFallback(sampleOnly, { otherFilters: false, rows: 0 })).toBe(true)
+  })
+
+  it('never once the app has a real report, under another filter, or without facets', () => {
+    const withReal = listFacets([{ status: 'fixed', severity: 'low', metadata_source: null }, { status: 'new', severity: 'high', metadata_source: 'admin_test_report' }], 'open', false)
+    expect(showTestFallback(withReal, { otherFilters: false, rows: 0 })).toBe(false)
+    expect(showTestFallback(sampleOnly, { otherFilters: true, rows: 0 })).toBe(false)
+    expect(showTestFallback(null, { otherFilters: false, rows: 0 })).toBe(false)
+  })
+})
+
 describe('statusFilterMatches mirrors the list route', () => {
   it.each([
     ['open', 'triaged', true],
@@ -72,5 +88,7 @@ describe('list route wiring', () => {
     expect(src).toContain('if (!includeNonReal && !skip.nonReal) orGroups.push(REAL_REPORT_OR_FILTER);')
     expect(src).toContain("query = query.in('custom_metadata->>source', [...NON_REAL_REPORT_SOURCES]);")
     expect(src).toContain('{ status: true, severity: true, nonReal: true }')
+    expect(src).toContain('const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;')
+    expect(src).toContain('...(wantFacets ? { facets, testFallback } : {})')
   })
 })
