@@ -80,11 +80,14 @@ describe('platform filter (#16)', () => {
   })
 
   // ADR 0076: the Signals tab names why Sentry intake filed a row there.
-  it('the Signals list carries signal_kind, and lists without it before its migration', () => {
+  it('the Signals list carries signal_kind from its own read, so the list never fails on it', () => {
     const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 22000)
-    expect(list).toContain("kindParam === 'signals' ? 'signal_kind, ' : ''")
-    expect(list).toContain("signalKindColumn + 'id, project_id")
-    expect(list).toContain("listed.error?.code === '42703' && signalKindColumn")
+    expect(list).toContain("if (kindParam === 'signals' && (reports ?? []).length > 0)")
+    expect(list).toContain(".select('id, signal_kind')")
+    expect(list).toContain('signal_kind: signalKinds.get(rid) ?? null')
+    // The shared column list stays as it was: a missing column there would fail every list.
+    const select = list.slice(list.indexOf("'id, project_id"), list.indexOf("{ count: 'exact' }"))
+    expect(select).not.toContain('signal_kind')
   })
 
   it('ANDs search and platform as one nested or= value', () => {
