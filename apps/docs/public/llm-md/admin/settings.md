@@ -37,6 +37,11 @@ names. It also holds daily limits for Firecrawl and test writing, and the feedba
 "Bug reports by Mushi Mushi" line. Behind **Fixes and CI → Show** are the pull request
 review, verified merge, CI cost and CI policy settings.
 
+**For every app**, at the foot of General, holds the settings for your whole account,
+not only the open app: onboarding emails and the team Slack bot (and, for Mushi
+staff, the console help index). The Slack bot's two addresses to paste into Slack
+sit behind **Developer details**.
+
 **Fixes** (project owners and admins) sets what Mushi Mushi does with a bug. New
 projects start at **Diagnose only**.
 

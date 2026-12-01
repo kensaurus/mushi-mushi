@@ -176,7 +176,7 @@ export function FixDetailPanel({
 
       {timeline ? (
         <div>
-          <h4 className="text-2xs text-fg-secondary mb-1 font-semibold">PDCA timeline</h4>
+          <h4 className="text-2xs text-fg-secondary mb-1 font-semibold">What happened, step by step</h4>
           <FixGitGraph
             events={timeline}
             prUrl={fix.pr_url}

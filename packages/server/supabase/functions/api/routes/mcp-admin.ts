@@ -24,14 +24,17 @@ import {
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
+import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// Keep in sync with packages/mcp/src/catalog.ts counts.
-// Update when tools/resources/prompts are added.
-const TOOL_COUNT = 147
-const RESOURCE_COUNT = 8
-const PROMPT_COUNT = 4
+// From _shared/mcp-tool-counts.ts, which a packages/mcp test checks against
+// the real catalog. TOOL_COUNT is every tool; CORE_TOOL_COUNT is what an
+// editor gets by default (the `core` preset), the rest load on request.
+const TOOL_COUNT = MCP_TOOL_COUNTS.total
+const CORE_TOOL_COUNT = MCP_TOOL_COUNTS.onByDefault
+const RESOURCE_COUNT = MCP_TOOL_COUNTS.resources
+const PROMPT_COUNT = MCP_TOOL_COUNTS.prompts
 
 function hasMcpRead(scopes: string[]): boolean {
   return scopes.includes('mcp:write') || scopes.includes('mcp:read')
@@ -39,6 +42,32 @@ function hasMcpRead(scopes: string[]): boolean {
 
 function hasMcpWrite(scopes: string[]): boolean {
   return scopes.includes('mcp:write')
+}
+
+/**
+ * The repos each project is connected to (settings and project_repos): the
+ * stdio MCP server matches the editor folder's git remote against them, so
+ * an app with one needs no MUSHI_PROJECT_ID in its snippet. Best-effort: a
+ * failed read leaves a project with no repos.
+ */
+async function connectedRepoUrls(db: ReturnType<typeof getServiceClient>, projectIds: string[]): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {}
+  if (projectIds.length === 0) return out
+  const add = (pid: string, url: unknown) => {
+    if (typeof url !== 'string' || !url.trim()) return
+    const list = (out[pid] ??= [])
+    if (!list.includes(url)) list.push(url)
+  }
+  const [{ data: settingsRows }, { data: repoRows }] = await Promise.all([
+    db.from('project_settings').select('project_id, github_repo_url, codebase_repo_url').in('project_id', projectIds),
+    db.from('project_repos').select('project_id, repo_url').in('project_id', projectIds),
+  ])
+  for (const r of settingsRows ?? []) {
+    add(r.project_id as string, r.github_repo_url)
+    add(r.project_id as string, r.codebase_repo_url)
+  }
+  for (const r of repoRows ?? []) add(r.project_id as string, r.repo_url)
+  return out
 }
 
 export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
@@ -62,8 +91,11 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       expectedEndpointHost: null as string | null,
       endpointMismatch: false,
       toolCount: TOOL_COUNT,
+      coreToolCount: CORE_TOOL_COUNT,
       resourceCount: RESOURCE_COUNT,
       promptCount: PROMPT_COUNT,
+      /** A repo is connected, so the editor's MCP server finds the app from the folder's git remote. */
+      repoConnected: false,
       topPriority: 'no_project' as
         | 'no_project'
         | 'endpoint_mismatch'
@@ -81,14 +113,17 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
     if ('response' in resolvedProject) return resolvedProject.response
     const project = resolvedProject.project
 
-    const { data: keys, error } = await db
-      .from('project_api_keys')
-      .select(
-        'id, is_active, scopes, last_seen_at, last_seen_endpoint_host, created_at',
-      )
-      .eq('project_id', project.id)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
+    const [{ data: keys, error }, repoUrls] = await Promise.all([
+      db
+        .from('project_api_keys')
+        .select(
+          'id, is_active, scopes, last_seen_at, last_seen_endpoint_host, created_at',
+        )
+        .eq('project_id', project.id)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false }),
+      connectedRepoUrls(db, [project.id as string]),
+    ])
 
     if (error) {
       return c.json(
@@ -154,25 +189,26 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
 
     if (endpointMismatch) {
       topPriority = 'endpoint_mismatch'
-      topPriorityLabel = `Your IDE is hitting ${lastSeenEndpointHost} but this console expects ${expectedEndpointHost} — update the MCP snippet endpoint.`
+      topPriorityLabel = `Your editor talks to ${lastSeenEndpointHost}, but this console is ${expectedEndpointHost}. Copy the snippet again.`
       topPriorityTo = scoped('/mcp?tab=setup')
     } else if (mcpReadKeyCount === 0 && reportOnlyKeyCount > 0) {
       topPriority = 'report_only_keys'
-      topPriorityLabel = `${reportOnlyKeyCount} key${reportOnlyKeyCount === 1 ? '' : 's'} can ingest bugs but cannot expose MCP tools — mint mcp:read on Projects.`
+      topPriorityLabel = `${reportOnlyKeyCount} key${reportOnlyKeyCount === 1 ? '' : 's'} can send bug reports but cannot talk to your editor. Make an editor key on Manage apps.`
       topPriorityTo = scoped('/projects')
     } else if (mcpReadKeyCount === 0) {
       topPriority = 'no_mcp_key'
-      topPriorityLabel = 'No MCP key yet — mint mcp:read on Projects, paste the snippet, restart your IDE.'
+      topPriorityLabel = 'No editor key yet. Make one, paste the snippet into your editor, then restart it.'
       topPriorityTo = scoped('/projects')
     } else if (neverConnectedCount > 0 && connectedKeyCount === 0) {
       topPriority = 'never_connected'
-      topPriorityLabel = `${neverConnectedCount} MCP key${neverConnectedCount === 1 ? '' : 's'} minted but no heartbeat — paste .cursor/mcp.json and ask the agent to list tools.`
+      topPriorityLabel = `${neverConnectedCount} editor key${neverConnectedCount === 1 ? '' : 's'} made, but no editor has used ${neverConnectedCount === 1 ? 'it' : 'them'} yet. Paste the snippet, then ask your editor to list the Mushi tools.`
       topPriorityTo = scoped('/mcp?tab=setup')
     } else {
       topPriority = 'healthy'
-      topPriorityLabel = `${connectedKeyCount} connected · ${TOOL_COUNT} tools ready for your IDE agent.`
+      topPriorityLabel = `${connectedKeyCount} editor${connectedKeyCount === 1 ? '' : 's'} connected. ${CORE_TOOL_COUNT} tools on by default, ${TOOL_COUNT - CORE_TOOL_COUNT} more if you ask.`
       topPriorityTo = scoped('/mcp?tab=catalog')
     }
+    const repoConnected = (repoUrls[pid] ?? []).length > 0
 
     return c.json({
       ok: true,
@@ -192,8 +228,10 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         expectedEndpointHost,
         endpointMismatch,
         toolCount: TOOL_COUNT,
+        coreToolCount: CORE_TOOL_COUNT,
         resourceCount: RESOURCE_COUNT,
         promptCount: PROMPT_COUNT,
+        repoConnected,
         topPriority,
         topPriorityLabel,
         topPriorityTo,
@@ -332,22 +370,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
 
     // Connected repos per project, so the stdio MCP can pick the project for
     // the folder it runs in (ADR 0075 §8: one server for all projects).
-    // Best-effort: a failed read leaves repoUrls empty.
-    const repoUrlsByProject: Record<string, string[]> = {}
-    const addRepo = (pid: string, url: unknown) => {
-      if (typeof url !== 'string' || !url.trim()) return
-      const list = (repoUrlsByProject[pid] ??= [])
-      if (!list.includes(url)) list.push(url)
-    }
-    const [{ data: settingsRows }, { data: repoRows }] = await Promise.all([
-      db.from('project_settings').select('project_id, github_repo_url, codebase_repo_url').in('project_id', accessibleIds),
-      db.from('project_repos').select('project_id, repo_url').in('project_id', accessibleIds),
-    ])
-    for (const r of settingsRows ?? []) {
-      addRepo(r.project_id as string, r.github_repo_url)
-      addRepo(r.project_id as string, r.codebase_repo_url)
-    }
-    for (const r of repoRows ?? []) addRepo(r.project_id as string, r.repo_url)
+    const repoUrlsByProject = await connectedRepoUrls(db, accessibleIds)
 
     const projects = (projectRows ?? []).map((p) => {
       const pid = p.id as string
@@ -823,8 +846,10 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         ok: true,
         data: {
           tool_count: count,
-          expected: TOOL_COUNT,
-          healthy: count >= TOOL_COUNT,
+          // The probe names no tool set and holds a read-only key, so the
+          // server lists the core tools a read key may call, not all of them.
+          expected: MCP_TOOL_COUNTS.onByDefaultReadOnly,
+          healthy: count >= MCP_TOOL_COUNTS.onByDefaultReadOnly,
         },
       })
     } finally {

@@ -38,7 +38,7 @@ export function FixAttemptFlow({ fix, className = '' }: FixAttemptFlowProps) {
     <div
       className={`relative w-full h-[98px] rounded-sm border border-edge/40 bg-surface-raised/20 overflow-hidden ${className}`.trim()}
       role="group"
-      aria-label={`Fix attempt pipeline for ${fix.id}`}
+      aria-label={`Steps of fix attempt ${fix.id}`}
     >
       <ReactFlowProvider>
         <ReactFlow

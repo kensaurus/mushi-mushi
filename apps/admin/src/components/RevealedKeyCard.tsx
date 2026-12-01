@@ -51,6 +51,12 @@ interface Props {
   projectSlug?: string | null
   apiKey: string
   scopes: string[]
+  /**
+   * The app has a connected repo: the MCP snippets leave MUSHI_PROJECT_ID out,
+   * because the editor's Mushi server finds the app from the folder's git
+   * remote (ADR 0075 §8). Default false keeps the id in.
+   */
+  repoConnected?: boolean
   onDismiss: () => void
   /** Renders test-id attrs so Playwright can drive the component. */
   testIdPrefix?: string
@@ -62,7 +68,7 @@ interface Props {
  * globally — one less step on day one, without the supply-chain and
  * cold-start costs of `@latest` on every editor launch.
  */
-function buildCursorJson(projectId: string, projectName: string, apiKey: string): string {
+function buildCursorJson(projectId: string, projectName: string, apiKey: string, repoConnected = false): string {
   return JSON.stringify(
     {
       mcpServers: {
@@ -74,7 +80,7 @@ function buildCursorJson(projectId: string, projectName: string, apiKey: string)
             // and the admin on one host (self-hosted instances included).
             MUSHI_API_ENDPOINT: RESOLVED_EXTERNAL_API_URL,
             MUSHI_API_KEY: apiKey,
-            MUSHI_PROJECT_ID: projectId,
+            ...(repoConnected ? {} : { MUSHI_PROJECT_ID: projectId }),
           },
         },
       },
@@ -84,12 +90,14 @@ function buildCursorJson(projectId: string, projectName: string, apiKey: string)
   )
 }
 
-function buildEnvLocal(projectId: string, apiKey: string): string {
+function buildEnvLocal(projectId: string, apiKey: string, repoConnected = false): string {
   return [
     '# Mushi Mushi MCP — drop into .env.local (gitignored). The MCP binary picks these up on spawn.',
     `MUSHI_API_ENDPOINT=${RESOLVED_EXTERNAL_API_URL}`,
     `MUSHI_API_KEY=${apiKey}`,
-    `MUSHI_PROJECT_ID=${projectId}`,
+    ...(repoConnected
+      ? ["# Optional: Mushi Mushi finds this app from your repo's git remote. Set this only if it picks the wrong app.", `# MUSHI_PROJECT_ID=${projectId}`]
+      : [`MUSHI_PROJECT_ID=${projectId}`]),
     '',
   ].join('\n')
 }
@@ -180,6 +188,7 @@ export function RevealedKeyCard({
   projectName,
   apiKey,
   scopes,
+  repoConnected = false,
   onDismiss,
   testIdPrefix,
 }: Props) {
@@ -188,8 +197,8 @@ export function RevealedKeyCard({
   const mcpCapable = isMcpCapableKey(scopes)
   const toast = useToast()
 
-  const envSnippet = buildEnvLocal(projectId, apiKey)
-  const cursorSnippet = buildCursorJson(projectId, projectName, apiKey)
+  const envSnippet = buildEnvLocal(projectId, apiKey, repoConnected)
+  const cursorSnippet = buildCursorJson(projectId, projectName, apiKey, repoConnected)
   const adminSnippet = buildAdminDogfoodEnv(projectId, apiKey)
   const expoSnippet = buildExpoEnvLocal(projectId, apiKey, env)
   const githubSnippet = buildGithubCiEnv(projectId, apiKey, env)

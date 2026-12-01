@@ -62,6 +62,8 @@ export interface NeedsYouItem {
   impact: number
   text: string
   action: ConnectHint
+  /** The number in `text` (the Fixes queue row), for "+3 since you last looked". */
+  count?: number
 }
 
 /** A Health check's fix (server `_shared/health-checks.ts` HealthFix). */

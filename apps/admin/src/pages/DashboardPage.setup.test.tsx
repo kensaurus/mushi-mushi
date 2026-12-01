@@ -161,7 +161,7 @@ describe('Home while a required setup step is open', () => {
     await mount()
     const text = container.textContent ?? ''
     // The checklist's plain words for sdk_installed (lib/setupStepWords.ts, 2026-11-11).
-    expect(text).toContain('Put the report button in your app')
+    expect(text).toContain('Add the report button')
     expect(text).not.toContain('Show setup guide')
     const fixIt = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Show me how')
     expect(fixIt).toBeTruthy()
@@ -176,7 +176,7 @@ describe('Home while a required setup step is open', () => {
     // gone (owner, 2026-10-27); the checklist marks the step itself.
     expect(container.querySelector('[data-testid="dashboard-hero-setup"]')).toBeNull()
     expect(container.textContent).not.toContain('Setup 3 of 4 done')
-    expect(container.textContent).toContain('Put the report button in your app')
+    expect(container.textContent).toContain('Add the report button')
     expect(container.textContent).not.toContain('Loop is clean')
     expect(container.textContent).not.toContain('Nothing waiting on you')
   })

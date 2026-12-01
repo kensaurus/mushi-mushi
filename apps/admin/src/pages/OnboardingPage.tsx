@@ -17,6 +17,7 @@ import { apiFetch } from '../lib/supabase'
 import { testReportHref, useSendTestReport } from '../lib/useSendTestReport'
 import { usePageData } from '../lib/usePageData'
 import { buildSetupRail, formatDiagnosisDuration, type TimeToFirstDiagnosis } from '../lib/setupRail'
+import { SETUP_STEP_NAMES } from '../lib/setupStepWords'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Card, Btn, Input, ErrorAlert, ResultChip, type ResultChipTone, CopyButton, SegmentedControl, HelpBanner, Loading } from '../components/ui'
 import { SetupProgressRail } from '../components/onboarding/SetupProgressRail'
@@ -90,7 +91,7 @@ const ONBOARDING_TABS: Array<{ id: OnboardingTabId; label: string; description: 
   {
     id: 'diagnose',
     label: 'Fix a problem',
-    description: 'Something not working? Check the SDK heartbeat, version and fix dispatch for one project, with copy-paste commands.',
+    description: 'Something not working? Check that your app checks in, its SDK version, and whether fixes start, with commands to copy.',
   },
 ]
 
@@ -711,7 +712,7 @@ export function OnboardingPage() {
             Plan → Do → Check → Act (loops back)
           </span>
         </div>
-        <PdcaFlow variant="onboarding" ariaLabel="Plan-Do-Check-Act loop explainer" />
+        <PdcaFlow variant="onboarding" ariaLabel="How a reported bug gets fixed" />
 
         {/* Setup funnel panel — 7-day operator view of onboarding event counts */}
         {stats.funnelCounts && Object.keys(stats.funnelCounts).length > 0 && (
@@ -843,10 +844,10 @@ export function OnboardingPage() {
       {project && nextRequired?.id === 'api_key_generated' && (
         <Card className="p-5 space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-fg">Generate an API key</h3>
+            <h3 className="text-sm font-semibold text-fg">{SETUP_STEP_NAMES.api_key_generated}</h3>
             <ContainedBlock tone="warn" className="mt-2">
               <p className="text-xs text-fg-muted">
-                Your SDK uses this key to authenticate report submissions. The full key is shown <strong>only once</strong> — copy it before navigating away.
+                Your app sends bug reports with this key. It can only send reports. The full key is shown <strong>only once</strong>, so copy it before you leave this page.
               </p>
             </ContainedBlock>
           </div>
@@ -854,7 +855,7 @@ export function OnboardingPage() {
             <>
               <div className="inline-flex items-center gap-1">
                 <Btn onClick={generateKey} loading={generatingKey} disabled={generatingKey}>
-                  Generate API Key
+                  Make the key
                 </Btn>
                 <ConfigHelp helpId="onboarding.first_key_label" />
               </div>
@@ -869,17 +870,17 @@ export function OnboardingPage() {
       {project && !legacySetup.isStepIncomplete('api_key_generated') && legacySetup.isStepIncomplete('first_report_received') && (
         <Card className="p-5 space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-fg">Test your connection</h3>
+            <h3 className="text-sm font-semibold text-fg">{SETUP_STEP_NAMES.first_report_received}</h3>
             <ContainedBlock tone="muted" className="mt-2">
               <p className="text-xs text-fg-muted">
-                Check that Mushi Mushi is reachable, then send a test bug and watch it get a plain-English read.
+                Check that Mushi Mushi is reachable, then send a test report and watch it get a plain-English read.
               </p>
             </ContainedBlock>
           </div>
           <ConnectionStatus />
           <div className="border-t border-edge-subtle pt-3">
             <ContainedBlock tone="muted" className="mb-2">
-              <p className="text-xs text-fg-muted">Send a test bug:</p>
+              <p className="text-xs text-fg-muted">Send a test report:</p>
             </ContainedBlock>
             <div className="flex items-center gap-3 flex-wrap">
               <Btn
@@ -888,14 +889,14 @@ export function OnboardingPage() {
                 disabled={testStatus === 'running'}
                 variant={testStatus === 'pass' ? 'ghost' : 'primary'}
               >
-                {testStatus === 'pass' ? 'Send another' : 'Submit test report'}
+                {testStatus === 'pass' ? 'Send another' : 'Send a test report'}
               </Btn>
               {testStatus !== 'idle' && (
                 <ResultChip
                   tone={testTone(testStatus)}
                   at={testStatus === 'pass' || testStatus === 'fail' ? testRanAt : null}
                 >
-                  {testStatus === 'running' && 'Submitting test report…'}
+                  {testStatus === 'running' && 'Sending the test report…'}
                   {testStatus === 'pass' && 'Mushi Mushi got it. It is on the Bugs page.'}
                   {testStatus === 'fail' && (error || 'Submission failed')}
                 </ResultChip>
@@ -907,7 +908,7 @@ export function OnboardingPage() {
 
       {project && legacySetup.isStepIncomplete('api_key_generated') && (
         <Card className="p-4 border border-edge-subtle">
-          <p className="text-xs text-fg-muted">Make a key first, with the second step at the top of this page.</p>
+          <p className="text-xs text-fg-muted">Make an app key first: it is the second step at the top of this page.</p>
         </Card>
       )}
 
@@ -915,7 +916,7 @@ export function OnboardingPage() {
           offers another test, so the tab is never empty for a returning user. */}
       {project && !legacySetup.isStepIncomplete('api_key_generated') && !legacySetup.isStepIncomplete('first_report_received') && testStatus !== 'pass' && (
         <Card className="p-5 space-y-4 border border-ok/20 bg-ok/5">
-          <h3 className="text-sm font-semibold text-fg">Send another test bug</h3>
+          <h3 className="text-sm font-semibold text-fg">Send another test report</h3>
           <ConnectionStatus />
           <div className="border-t border-edge-subtle pt-3 flex items-center gap-3 flex-wrap">
             <Btn
@@ -1007,42 +1008,25 @@ export function OnboardingPage() {
         </Card>
       ) : (
         <div className="space-y-3">
-          {/* Snippet is always reachable: SdkInstallCard renders a `mushi_…`
-              placeholder when no real key is passed, so a user can see and copy
-              the install code immediately. When the key step is still
-              incomplete we offer minting inline here instead of bouncing them
-              to the Verify tab (the old ping-pong friction). */}
-          {legacySetup.isStepIncomplete('api_key_generated') && (
-            <Card className="p-4 border border-info/30 bg-info/5 space-y-3">
-              <div>
-                <h3 className="text-sm font-semibold text-fg">Mint your API key</h3>
-                <p className="mt-1 text-xs text-fg-muted">
-                  The snippet below shows a <code className="font-mono">mushi_…</code> placeholder so you can
-                  see the install code right now. Generate your real key here to drop straight in — no need to
-                  leave this tab. It is shown <strong>once</strong>; copy it before navigating away.
-                </p>
-              </div>
-              {!apiKey ? (
-                <>
-                  <div className="inline-flex items-center gap-1">
-                    <Btn onClick={generateKey} loading={generatingKey} disabled={generatingKey}>
-                      Generate API key
-                    </Btn>
-                    <ConfigHelp helpId="onboarding.first_key_label" />
-                  </div>
-                  {error && <p className="text-xs text-danger">{error}</p>}
-                </>
-              ) : (
-                <KeyReveal apiKey={apiKey} copied={keyCopied} onCopy={() => copyToClipboard(apiKey.key, setKeyCopied)} />
-              )}
-            </Card>
-          )}
+          {/* One press (owner's walk, 2026-12-01): the key panel inside
+              SdkInstallCard makes the key and fills it into the code in place.
+              A separate "Mint your API key / Generate API key" card sat above
+              it, a second button for the same thing, and the code below read
+              YOUR_SDK_KEY until a key was made; now the code waits for the key
+              (codeAfterKey), and making one reloads the steps (onKeyMade). */}
           {/* A "Go to Dashboard" button sat here over the footer's "Skip setup —
               go to dashboard": one way out, at the foot. */}
           {/* The backend-reachable check only helps before the app has checked in. Once Setup gaps
               says "All 6 checks pass", "Not checked yet · Run check" under it was a contradiction
               (round-3 review, 2026-11-19). */}
-          <SdkInstallCard projectId={project.project_id} projectSlug={project.project_slug} apiKey={createdProject?.apiKey ?? apiKey?.key} showConnectionStatus={!wiredUp} />
+          <SdkInstallCard
+            projectId={project.project_id}
+            projectSlug={project.project_slug}
+            apiKey={createdProject?.apiKey ?? apiKey?.key}
+            showConnectionStatus={!wiredUp}
+            codeAfterKey
+            onKeyMade={() => setup.reload()}
+          />
         </div>
       )}
         </>

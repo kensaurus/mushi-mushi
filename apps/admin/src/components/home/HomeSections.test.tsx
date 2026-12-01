@@ -149,6 +149,28 @@ describe('HealthStrip layout and times', () => {
 })
 
 describe('NeedsYouCard', () => {
+  it('says what changed since you last looked, from the count this browser saw (live walk 2026-12-01: 36, 35, 23)', async () => {
+    window.localStorage.setItem('mushi:active_project_id', P)
+    window.localStorage.setItem(`mushi:needs-you-seen:${P}`, '33')
+    const fixes: NeedsYouItem = { ...need('fixes_need_you', 75), count: 36 }
+    await render(createElement(NeedsYouCard, { section: ok([fixes]) }))
+    expect(byTestId('home-needs-you-since')?.textContent).toBe('+3 since you last looked')
+    expect(window.localStorage.getItem(`mushi:needs-you-seen:${P}`)).toBe('36')
+    window.localStorage.removeItem(`mushi:needs-you-seen:${P}`)
+    window.localStorage.removeItem('mushi:active_project_id')
+  })
+
+  it('a failed Fixes read is an unknown count, never "36 fewer since you last looked"', async () => {
+    window.localStorage.setItem('mushi:active_project_id', P)
+    window.localStorage.setItem(`mushi:needs-you-seen:${P}`, '36')
+    await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), partial: ['fixes'] }))
+    expect(byTestId('home-needs-you-since')).toBeNull()
+    // The stored count is left alone for the next visit.
+    expect(window.localStorage.getItem(`mushi:needs-you-seen:${P}`)).toBe('36')
+    window.localStorage.removeItem(`mushi:needs-you-seen:${P}`)
+    window.localStorage.removeItem('mushi:active_project_id')
+  })
+
   it('opens its items for the app Home shows, leaving a stored All apps (journey walk 2026-11-28)', async () => {
     window.localStorage.setItem('mushi:active_project_id', P)
     window.localStorage.setItem('mushi:project_scope', 'all')
@@ -170,10 +192,10 @@ describe('NeedsYouCard', () => {
   })
 
   it('carries a stuck local worker with the way to the Workers tab (ADR 0048 amendment 2026-10-28)', async () => {
-    const worker: NeedsYouItem = { id: 'worker_run_stuck:c1', impact: 85, text: 'Local worker: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } }
+    const worker: NeedsYouItem = { id: 'worker_run_stuck:c1', impact: 85, text: 'Worker on your computer: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } }
     await render(createElement(NeedsYouCard, { section: ok([worker, need('a', 80)]) }))
     const row = byTestId('home-needs-you-worker_run_stuck:c1')!
-    expect(row.textContent).toContain('Local worker: glot: a run has held an agent space for 4 h.')
+    expect(row.textContent).toContain('Worker on your computer: glot: a run has held an agent space for 4 h.')
     expect(row.querySelector('a')!.getAttribute('href')).toBe('/pipeline?tab=workers&project=p1')
   })
 
@@ -334,11 +356,11 @@ describe('SitemapCard', () => {
     expect(rows).toHaveLength(4)
     expect(rows[0].textContent).toContain('Home (/)')
     expect(rows[2].className).toContain('pl-8')
-    expect(rows[2].textContent).toContain('30 visits')
+    expect(rows[2].textContent).toContain('30 page views')
     expect(rows[2].textContent).toContain('3 bugs')
     expect(rows[3].textContent).toContain('Broken')
     expect(text()).toContain('4 of 9 pages')
-    expect(text()).toContain('latest 5,000 visits')
+    expect(text()).toContain('latest 5,000 page views')
   })
 
   it('says what fills the map when nothing has', async () => {

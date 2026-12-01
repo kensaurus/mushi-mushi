@@ -15,6 +15,8 @@ vi.mock('../../supabase/functions/_shared/telemetry.ts', () => ({ logAntiGamingE
 
 import {
   checkAntiGaming,
+  deviceTrusted,
+  isOwnAutomationKey,
   multiAccountReason,
   scriptedClientName,
   unreviewedTokenCount,
@@ -61,6 +63,45 @@ describe('multi-account check after an unflag', () => {
     const result = await checkAntiGaming(db as never, P, 'rk1_new', { fingerprint: FP, userAgent: ua })
     expect(result.flagged).toBe(true)
     expect(result.reason).toBe('Multi-account: 4 reporter tokens from same device')
+  })
+})
+
+// Live walk 2026-12-01: "48 reporter tokens from one scripted client (node)"
+// was the owner's own script, and it lit the console's red dot.
+describe("the owner's own client is never flagged", () => {
+  it('a device marked "This is me" is not flagged however many tokens it adds', async () => {
+    const db = deviceDb({ reporter_tokens: tokens(48), flagged_as_suspicious: false, reviewed_token_count: 0, trusted_at: '2026-12-01T00:00:00Z' })
+    const result = await checkAntiGaming(db as never, P, 'rk1_new', { fingerprint: FP, userAgent: 'node' })
+    expect(result.flagged).toBe(false)
+  })
+
+  it('a report sent with the project’s private (mcp) key skips the device checks', async () => {
+    const db = deviceDb({ reporter_tokens: tokens(48), flagged_as_suspicious: false })
+    const result = await checkAntiGaming(db as never, P, 'rk1_new', { fingerprint: FP, userAgent: 'node' }, { ownAutomationKey: true })
+    expect(result.flagged).toBe(false)
+  })
+
+  it('an untrusted scripted client is still flagged', async () => {
+    const db = deviceDb({ reporter_tokens: tokens(48), flagged_as_suspicious: false, trusted_at: null })
+    const result = await checkAntiGaming(db as never, P, 'rk1_new', { fingerprint: FP, userAgent: 'node' })
+    expect(result.flagged).toBe(true)
+  })
+
+  it('reads trust and the key kind from the server only', () => {
+    expect(deviceTrusted({ trusted_at: '2026-12-01T00:00:00Z' })).toBe(true)
+    expect(deviceTrusted({ trusted_at: null })).toBe(false)
+    expect(deviceTrusted(null)).toBe(false)
+    // The public SDK key ships inside the app: never "own automation".
+    expect(isOwnAutomationKey(['report:write'])).toBe(false)
+    expect(isOwnAutomationKey(['report:write', 'mcp:read'])).toBe(true)
+    expect(isOwnAutomationKey(['report:write', 'mcp:read', 'mcp:write'])).toBe(true)
+    expect(isOwnAutomationKey(undefined)).toBe(false)
+  })
+
+  it('the public report routes pass the key scopes from apiKeyAuth, never a header', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/public.ts'), 'utf8')
+    expect(src).toContain("isOwnAutomationKey(c.get('apiKeyScopes')")
+    expect(src).not.toMatch(/ownAutomationKey:\s*c\.req/)
   })
 })
 

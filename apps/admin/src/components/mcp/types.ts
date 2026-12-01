@@ -29,9 +29,14 @@ export interface McpStats {
   lastSeenEndpointHost: string | null
   expectedEndpointHost: string | null
   endpointMismatch: boolean
+  /** Every tool in the catalog. */
   toolCount: number
+  /** The core tool set an editor gets by default; the rest load when it asks. */
+  coreToolCount: number
   resourceCount: number
   promptCount: number
+  /** A repo is connected, so the editor finds this app from its git remote (no MUSHI_PROJECT_ID). */
+  repoConnected: boolean
   topPriority: McpTopPriority
   topPriorityLabel: string | null
   topPriorityTo: string | null
@@ -52,9 +57,12 @@ export const EMPTY_MCP_STATS: McpStats = {
   lastSeenEndpointHost: null,
   expectedEndpointHost: null,
   endpointMismatch: false,
-  toolCount: 71,
-  resourceCount: 8,
-  promptCount: 4,
+  // 0 until /v1/admin/mcp/stats answers: no made-up count while it loads.
+  toolCount: 0,
+  coreToolCount: 0,
+  resourceCount: 0,
+  promptCount: 0,
+  repoConnected: false,
   topPriority: 'no_project',
   topPriorityLabel: null,
   topPriorityTo: null,

@@ -29,6 +29,8 @@ the target score is reached or the iteration limit is hit.
 
 ## Understanding the score
 
+The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way Screens and the Timeline say it (not an average in percent).
+
 Each run produces a **final score** from 0 to 1. This is the judge model's assessment
 of the target URL against the goal you described. A score of 0.85 means the judge
 considers the URL 85% of the way to fully satisfying the goal.

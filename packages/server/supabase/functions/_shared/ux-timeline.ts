@@ -519,8 +519,4 @@ function monthSummary(
   }
 }
 
-/** Pure: a run's mean page score, one decimal, or null. */
-export function meanScore(scores: readonly number[]): number | null {
-  if (!scores.length) return null
-  return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
-}
+// A run's score is the typical score (typical-score.ts), not a mean (U4, live walk 2026-12-01).

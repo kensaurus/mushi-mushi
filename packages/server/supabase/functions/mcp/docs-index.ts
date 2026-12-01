@@ -408,7 +408,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/onboarding",
     markdown: "admin/onboarding.md",
     keywords: ["admin", "onboarding"],
-    headings: ["First run: two screens", "Name your project", "See your first diagnosis", "Full checklist", "After you create a project", "Generate an API key", "Test the connection", "Install the SDK"],
+    headings: ["First run: two screens", "Name your project", "See your first diagnosis", "Full checklist", "After you create a project", "Make an app key", "Test the connection", "Install the SDK"],
     excerpt: "Get your first bug report into Mushi Mushi with the console's Set up page, from naming your project to a report with a plain-English diagnosis.",
   },
   {

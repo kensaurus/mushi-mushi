@@ -170,12 +170,12 @@ export function IteratePage() {
     route: '/iterate',
     title: projectName ? `Improvement runs · ${projectName}` : 'Improvement runs',
     summary: statsLoading
-      ? 'Loading PDCA…'
+      ? 'Loading improvement runs…'
       : stats.running + stats.queued > 0
         ? `${stats.running + stats.queued} active run${stats.running + stats.queued === 1 ? '' : 's'}`
         : stats.total === 0
           ? 'No runs yet'
-          : `${stats.succeeded} succeeded · avg ${stats.avgFinalScorePct ?? 0}%`,
+          : `${stats.succeeded} succeeded${stats.typicalScore != null ? ` · typical score ${stats.typicalScore}/10` : ''}`,
     criticalCount: stats.running + stats.queued,
   })
 
@@ -292,7 +292,7 @@ export function IteratePage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} resource="PDCA runs" onRetry={reloadStats} />
+    return <PageLoadError error={statsError} resource="improvement runs" onRetry={reloadStats} />
   }
 
   return (
@@ -384,7 +384,7 @@ export function IteratePage() {
           variant="inline"
           requires={['project']}
           emptyTitle="Select a project"
-          emptyDescription="PDCA runs are scoped to the active project in the header."
+          emptyDescription="Improvement runs belong to the app picked at the top."
         />
       ) : (
         <>

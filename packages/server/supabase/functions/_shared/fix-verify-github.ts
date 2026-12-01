@@ -13,6 +13,7 @@
 
 import { fetchWithTimeout } from './http.ts'
 import { createPrFromFiles, ghFetch, openPullRequestForBranch } from './github-pr.ts'
+import { revertPrTitle } from './plain-title.ts'
 import type { GithubRepoRef } from './github.ts'
 import {
   revertBranchName,
@@ -169,7 +170,7 @@ export async function openRevertPr(input: {
   const commit = (await ghFetch(`${api(ref)}/git/commits`, {
     method: 'POST',
     headers: h,
-    body: JSON.stringify({ message: `Revert "${input.title}"\n\nThis reverts the files of commit ${input.mergeSha}.`, tree: tree.sha, parents: [tip.object.sha] }),
+    body: JSON.stringify({ message: `${revertPrTitle(input.title)}\n\nThis reverts the files of commit ${input.mergeSha}.`, tree: tree.sha, parents: [tip.object.sha] }),
   })) as { sha: string }
 
   const branch = revertBranchName(input.mergeSha)
@@ -186,8 +187,9 @@ export async function openRevertPr(input: {
     repo: ref.repo,
     base: input.defaultBranch,
     branch,
-    title: `Revert "${input.title.slice(0, 200)}"`,
-    body: revertPrBody({ signal: input.signal, detail: input.detail, prUrl: input.prUrl, mergeSha: input.mergeSha }),
+    // One short line (live walk 2026-12-01: nine revert PRs were titled with an agent's whole message).
+    title: revertPrTitle(input.title),
+    body: revertPrBody({ signal: input.signal, detail: input.detail, prUrl: input.prUrl, mergeSha: input.mergeSha, fixTitle: input.title }),
     labels: ['mushi-revert'],
     markReady: true,
     headSha: commit.sha,

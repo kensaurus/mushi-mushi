@@ -35,7 +35,8 @@ export function ProposedFix({ attempt, className = '' }: Props) {
                 {' '}
                 <button
                   type="button"
-                  className="whitespace-nowrap font-medium text-link hover:underline"
+                  // At least 40 px tall: a phone tap target (live walk 2026-12-01, N4).
+                  className="inline-flex min-h-10 items-center whitespace-nowrap align-middle font-medium text-link hover:underline"
                   aria-expanded={open}
                   onClick={() => setOpen((v) => !v)}
                   data-testid="proposed-fix-more"

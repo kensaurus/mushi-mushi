@@ -40,9 +40,17 @@ export const OPEN_REPORT_STATUSES = [
 
 /**
  * PostgREST `or` filter: reports from the app, not the sample bug, a test report or a marketing seed.
- * @internal Exported for unit tests only.
+ * Pipeline's own report read uses it, so its stages count the same bugs.
  */
 export const REAL_REPORT_OR_FILTER = `custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${[...NON_REAL_REPORT_SOURCES].join(',')})`
+
+/**
+ * Report statuses the Bugs page's Fixed chip lists (`?status=fixed`, with the
+ * legacy spellings). "Marked fixed, all time" on Releases counts the same
+ * rows; it read 298 (`fixed` only) beside the Bugs tab's 303 (live walk
+ * 2026-12-01).
+ */
+export const FIXED_REPORT_STATUSES = ['fixed', 'resolved', 'completed'] as const
 
 export const OPEN_BUG_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
 type OpenBugSeverity = (typeof OPEN_BUG_SEVERITIES)[number]
@@ -57,15 +65,23 @@ interface OpenBugsChain {
   is: (col: string, value: null) => OpenBugsChain
 }
 interface OpenBugsDb {
-  from: (table: string) => { select: (cols: string, opts?: { count: 'exact'; head: true }) => unknown }
+  from: (table: string) => { select: (cols: string, opts?: { count: 'exact'; head?: true }) => unknown }
 }
 
 /**
  * The open bugs of these apps, as a query to finish (`.eq('severity', …)`,
- * await for rows or a count). `count` makes it a head count.
+ * await for rows or a count). `count` makes it a head count; `rowCount`
+ * returns rows and the exact total (a paged read, e.g. the Apps page's
+ * per-app counts, which said 222 on two apps while Home said 106 on one:
+ * it counted machine guesses and test reports, live walk 2026-12-01).
  */
-export function openBugsQuery<T = OpenBugsChain>(db: OpenBugsDb, projectIds: readonly string[], opts: { columns?: string; count?: boolean } = {}): T {
-  const select = db.from('reports').select(opts.columns ?? 'id', opts.count ? { count: 'exact', head: true } : undefined) as OpenBugsChain
+export function openBugsQuery<T = OpenBugsChain>(
+  db: OpenBugsDb,
+  projectIds: readonly string[],
+  opts: { columns?: string; count?: boolean; rowCount?: 'exact' } = {},
+): T {
+  const countOpt = opts.count ? ({ count: 'exact', head: true } as const) : opts.rowCount ? ({ count: 'exact' } as const) : undefined
+  const select = db.from('reports').select(opts.columns ?? 'id', countOpt) as OpenBugsChain
   return select
     .in('project_id', projectIds)
     .eq('lane', 'bug')

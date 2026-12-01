@@ -1242,9 +1242,17 @@ export function revertBranchName(mergeSha: string): string {
   return `mushi/revert-${mergeSha.slice(0, 7).toLowerCase()}`
 }
 
-export function revertPrBody(input: { signal: RegressionSignal; detail: string | null; prUrl: string | null; mergeSha: string }): string {
+/**
+ * The revert PR's body. `fixTitle` is the fix's own summary (often an agent's
+ * whole message): the title keeps one short line (plain-title.ts revertPrTitle),
+ * so the full text goes here.
+ */
+export function revertPrBody(input: { signal: RegressionSignal; detail: string | null; prUrl: string | null; mergeSha: string; fixTitle?: string | null }): string {
+  const fixTitle = input.fixTitle?.trim().slice(0, 2000) ?? ''
   return [
     `Mushi opened this revert because ${REGRESSION_LABEL[input.signal].toLowerCase()} after it merged ${input.prUrl ?? 'a verified fix'} (commit ${input.mergeSha.slice(0, 7)}).`,
+    '',
+    fixTitle ? `The fix it reverts:\n\n${fixTitle.split('\n').map((l) => `> ${l}`).join('\n')}` : '',
     '',
     input.detail ? `Signal: ${input.detail}` : '',
     '',

@@ -203,11 +203,11 @@ describe('GeneralPanel with a legacy branch pattern', () => {
     await render()
     const headings = () => Array.from(container.querySelectorAll('h3')).map((h) => h.textContent?.trim())
     expect(headings()).toContain('AI models')
-    expect(headings()).not.toContain('Triage model')
+    expect(headings()).not.toContain('Diagnosis model')
     await act(async () => {
       buttonByText('Change models').click()
       await flush()
     })
-    expect(headings()).toEqual(expect.arrayContaining(['Triage model', 'Quick check model', 'Review model', 'Fix model']))
+    expect(headings()).toEqual(expect.arrayContaining(['Diagnosis model', 'Quick check model', 'Review model', 'Fix model']))
   })
 })

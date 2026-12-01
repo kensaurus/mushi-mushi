@@ -135,6 +135,8 @@ describe('OpsPage', () => {
   it('shows today, then which app is silent, then the feed', () => {
     render()
     expect(host.querySelector('h1')?.textContent).toBe('Ops')
+    // Account-wide, said beside the heading (the breadcrumb names the selected app; live walk 2026-12-01).
+    expect(host.textContent).toContain('All apps')
     const today = host.querySelector('[data-testid="ops-today"]')!.textContent!
     expect(today).toContain('¥12,000')
     // The deploy failure was fixed by the next deploy (a resolve in its thread): nothing is open,

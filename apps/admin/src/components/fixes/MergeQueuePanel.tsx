@@ -245,7 +245,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           />
           {batching && (
             <label className="inline-flex items-center gap-1 text-2xs text-fg-muted">
-              <span className="sr-only">How often a release train leaves</span>
+              <span className="sr-only">How often a merge batch leaves</span>
               <select
                 className={FILTER_SELECT_CLASS}
                 value={release.intervalMinutes}
@@ -290,7 +290,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           <StageTrain label="Merge queue" stages={stages} />
           <p className="text-3xs text-fg-secondary">
             {batching
-              ? `Batch: one release train ${intervalLabel(release?.intervalMinutes ?? 360)}, one CI run, one merge · security fixes and critical bugs skip the wait`
+              ? `Batch: one merge batch ${intervalLabel(release?.intervalMinutes ?? 360)}, one CI run, one merge · security fixes and critical bugs skip the wait`
               : 'Each PR: branch updated, CI and an AI review “merge” on the final commit, then merged, one per repo at a time'}{' '}
             · you can leave this page
           </p>

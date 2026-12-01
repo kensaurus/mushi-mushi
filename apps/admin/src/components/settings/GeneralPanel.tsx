@@ -50,8 +50,6 @@ import { SettingsChangeHint } from './SettingsChangeHint'
 import { StoredSecretStatus } from './StoredSecretStatus'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { changedSettings, countChangedFields, settingsFormBase } from './settingsDiff'
-import { ConsoleHelpPanel } from '../ConsoleHelpPanel'
-import { LifecycleEmailsToggle } from './LifecycleEmailsToggle'
 import { useByokPool } from './ByokPoolContext'
 import { providerStatusView } from './keyStatus'
 import { SettingsList, SettingsRow, type RowStatusValue } from './SettingsRow'
@@ -306,7 +304,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <SettingsRow
           icon={<BrandIcon brand="slack" size={18} decorative />}
           title="Slack channel"
-          purpose="Posts each new bug with Triage and Fix buttons. Fix progress replies in the same thread."
+          purpose="Posts each new bug with Review and Fix buttons. Fix progress replies in the same thread."
           status={slackStatus}
           action={
             canTestSlack ? (
@@ -519,7 +517,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           <>
             <SettingsRow
               icon={<IconJudge size={16} />}
-              title="Triage model"
+              title="Diagnosis model"
               purpose="The AI model that decides each bug's severity and category. To run on OpenAI instead, switch Run AI on under AI keys."
             >
               {/* No OpenAI ids here: a GPT id went to the Claude call, failed, and the
@@ -535,7 +533,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             <SettingsRow
               icon={<IconCost size={16} />}
               title="Quick check model"
-              purpose="The fast first pass that sorts easy bugs and filters noise before the triage model."
+              purpose="The fast first pass that sorts easy bugs and filters noise before the diagnosis model."
             >
               <ClaudeModelSelect
                 role="quick_check"
@@ -548,7 +546,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             <SettingsRow
               icon={<IconJudge size={16} />}
               title="Review model"
-              purpose="The model Review uses to double-check a sample of triage results."
+              purpose="The model Review uses to double-check a sample of diagnoses."
             >
               <ClaudeModelSelect
                 role="judge"
@@ -576,7 +574,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <SettingsRow
           icon={<IconGauge size={16} />}
           title="Quick check confidence"
-          purpose="A fast first pass sorts the easy bugs. Below this confidence, the triage model above takes a second look."
+          purpose="A fast first pass sorts the easy bugs. Below this confidence, the diagnosis model above takes a second look."
         >
           <Slider
             label="Confidence needed"
@@ -748,11 +746,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         blockedReason={branch.blocksSave ? `Fix the branch name pattern first. ${branch.error}` : null}
       />
 
-      {/* Account-scoped; saves on toggle, independent of the project form above. */}
-      <LifecycleEmailsToggle />
-      {/* Only Mushi staff can rebuild the shared help index; everyone else saw
-          a card ending "Nothing to do here" (first-time user test, 2026-10-28). */}
-      {entitlements.isSuperAdmin ? <ConsoleHelpPanel /> : null}
+      {/* Onboarding emails and the console help index are account-wide: they
+          moved to "For every app" (AccountWideSettings) on 2026-12-01. */}
     </>
   )
 }

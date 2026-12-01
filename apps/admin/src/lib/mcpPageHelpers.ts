@@ -15,17 +15,17 @@ export const MCP_PAGE_TABS: Array<{ id: McpTabId; label: string; description: st
   {
     id: 'overview',
     label: 'Overview',
-    description: 'MCP posture — key scopes, connection status, and recommended next steps for agent access.',
+    description: 'Whether your editor is connected, which keys it has, and what to do next.',
   },
   {
     id: 'setup',
     label: 'Setup',
-    description: 'Mint a key, copy the snippet, and confirm your IDE sees all Mushi Mushi tools.',
+    description: 'Make a key, copy the snippet, and check that your editor sees the Mushi Mushi tools.',
   },
   {
     id: 'catalog',
     label: 'Catalog',
-    description: 'Every tool, resource URI, and slash prompt the MCP server advertises.',
+    description: 'Every tool, resource and prompt your editor can use, and which are on by default.',
   },
   {
     id: 'examples',
@@ -90,12 +90,12 @@ export const MCP_USE_CASE_GROUPS: Array<{ label: string; tools: string[]; descri
   {
     label: 'Start my day / triage',
     tools: ['triage_next_steps', 'get_recent_reports', 'get_account_overview', 'project://dashboard'],
-    description: 'Survey the queue, understand what needs attention, check project health.',
+    description: 'See your bugs, what needs you, and how the app is doing.',
   },
   {
     label: 'Fix a bug end-to-end',
     tools: ['summarize_report_for_fix', 'get_fix_context', 'get_blast_radius', 'submit_fix_result', 'get_fix_timeline', 'explain_judge_result'],
-    description: 'Get full context on a report, dispatch a fix, track CI, and merge.',
+    description: 'Get everything about one bug, start a fix, follow its checks, and merge.',
   },
   {
     label: 'Query production data',
@@ -136,12 +136,43 @@ const mushi = Mushi.init({
 mushi.identify(user.id, { email: user.email });`
 }
 
-export function buildCursorJson(projectId: string, projectName: string): string {
+/**
+ * "12 on by default, 135 more if you ask": what an editor gets. The `core`
+ * tool set is on unless the editor asks for more (find_tools,
+ * enable_toolset). Null while the counts have not loaded. It said
+ * "147 tools available" (live walk 2026-12-01).
+ */
+export function mcpToolCountLine(counts: { toolCount: number; coreToolCount: number }): string | null {
+  const { toolCount, coreToolCount } = counts
+  if (!(coreToolCount > 0) || !(toolCount >= coreToolCount)) return null
+  const more = toolCount - coreToolCount
+  return more > 0 ? `${coreToolCount} on by default, ${more} more if you ask` : `${coreToolCount} on by default`
+}
+
+/** Snippet options: the app's id goes in only when the editor cannot find the app from its repo. */
+export interface McpSnippetOptions {
+  /**
+   * The app has a connected repo, so the editor's Mushi server picks it from
+   * the folder's git remote (ADR 0075 §8): no MUSHI_PROJECT_ID needed.
+   */
+  repoConnected?: boolean
+}
+
+/**
+ * The line under a snippet that leaves the id out: how to pin the app by
+ * hand when the folder's remote does not match. Null when the id is in the snippet.
+ */
+export function mcpProjectIdFallbackNote(projectId: string, opts: McpSnippetOptions = {}): string | null {
+  if (!opts.repoConnected) return null
+  return `Mushi Mushi finds this app from your repo's git remote. If it picks the wrong app, add "MUSHI_PROJECT_ID": "${projectId}" to env.`
+}
+
+export function buildCursorJson(projectId: string, projectName: string, opts: McpSnippetOptions = {}): string {
   const serverName = projectServerName(projectId, projectName)
   return JSON.stringify(
     {
       mcpServers: {
-        [serverName]: buildStdioConfig(projectId, 'paste-your-mushi-api-key-here', MUSHI_MCP_API),
+        [serverName]: buildStdioConfig(opts.repoConnected ? null : projectId, 'paste-your-mushi-api-key-here', MUSHI_MCP_API),
       },
     },
     null,
@@ -162,12 +193,14 @@ export function buildHttpCursorJson(projectId: string, projectName: string): str
   )
 }
 
-export function buildEnvBlock(projectId: string): string {
+export function buildEnvBlock(projectId: string, opts: McpSnippetOptions = {}): string {
   return [
     '# Mushi Mushi MCP — paste into .env.local (gitignored).',
     `MUSHI_API_ENDPOINT=${MUSHI_MCP_API}`,
     'MUSHI_API_KEY=paste-your-mushi-api-key-here',
-    `MUSHI_PROJECT_ID=${projectId}`,
+    ...(opts.repoConnected
+      ? ["# Optional: Mushi Mushi finds this app from your repo's git remote. Set this only if it picks the wrong app.", `# MUSHI_PROJECT_ID=${projectId}`]
+      : [`MUSHI_PROJECT_ID=${projectId}`]),
     '# Optional: core is the default tool set; find_tools and enable_toolset reach the rest. Set to "all" for every tool.',
     'MUSHI_FEATURES=core',
     '',
@@ -294,7 +327,7 @@ export function validateMcpJsonSyntax(raw: string): McpJsonCheck {
       details.push(`${name}: MUSHI_API_KEY should start with mushi_.`)
     }
     if (!env.MUSHI_PROJECT_ID) {
-      details.push(`${name}: no MUSHI_PROJECT_ID means account mode; use an org-scoped key or pass projectId in tool calls.`)
+      details.push(`${name}: no MUSHI_PROJECT_ID, so Mushi Mushi picks the app from this folder's git remote (or the key's own app). Add it only if it picks the wrong app.`)
     }
     if (Array.isArray(server.args) && server.args.includes('@mushi-mushi/mcp@latest')) {
       details.push(`${name}: uses npm @latest — re-pin it (run "npx mushi-mushi setup" or replace with ${MCP_PIN_SPEC}) to avoid supply-chain and cold-start surprises.`)

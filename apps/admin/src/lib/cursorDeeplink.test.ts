@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { buildCursorOrgDeeplink, buildVsCodeOrgDeeplink } from './cursorDeeplink'
+import { buildCursorOrgDeeplink, buildStdioConfig, buildVsCodeOrgDeeplink } from './cursorDeeplink'
+
+describe('buildStdioConfig', () => {
+  it('pins the app with MUSHI_PROJECT_ID when given one', () => {
+    const config = buildStdioConfig('p1', 'k', 'https://example.test/functions/v1/api')
+    expect(config.env.MUSHI_PROJECT_ID).toBe('p1')
+    expect(config.env.MUSHI_FEATURES).toBe('core')
+  })
+
+  it('leaves MUSHI_PROJECT_ID out for null, so the server reads the git remote', () => {
+    const config = buildStdioConfig(null, 'k', 'https://example.test/functions/v1/api')
+    expect('MUSHI_PROJECT_ID' in config.env).toBe(false)
+    expect(config.env.MUSHI_API_KEY).toBe('k')
+  })
+})
 
 describe('cursorDeeplink', () => {
   const accountLabel = 'My Account'

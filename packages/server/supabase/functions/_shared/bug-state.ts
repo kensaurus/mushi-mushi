@@ -50,7 +50,11 @@ type BugStateName =
 const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
   new: 'New',
   diagnosed: 'Diagnosed',
-  needs_you: 'Needs you',
+  // "Needs you" is one number: the Fixes queue section (a PR to review, a
+  // failed fix, a decision) that Home counts. The row chip for a decision
+  // has its own name, so a section never holds a chip with its own title
+  // beside "Ready to review" and "Fix failed" (live walk 2026-12-01, U1).
+  needs_you: 'Your decision',
   drafting: 'Drafting',
   ready_to_review: 'Ready to review',
   fix_failed: 'Fix failed',
@@ -288,8 +292,44 @@ function make(state: BugStateName, line: string, action: BugAction, fixOffered: 
   return { state, label: BUG_STATE_LABEL[state], line, action, fix_offered: fixOffered }
 }
 
-/** The agent's own answer when it opened no PR (cloud-agent-no-pr.ts). */
-function verdictLine(category: string): string {
+/** Agent notes that say the report is too thin to tie to code, not a choice to make. */
+const THIN_EVIDENCE =
+  /\bno concrete defect\b|\bnothing (?:in|from) the (?:evidence|report)\b|\b(?:couldn['’]t|could not|can['’]t|cannot) find (?:a|any) (?:code path|root cause|cause)\b|\bnothing (?:i could check|in the repo) (?:shows|ties|points)\b|\b(?:gives|has) an error (?:string|message) and nothing else\b|\bdoesn['’]t name (?:the|which)\b/i
+/** Agent notes that say this is a larger piece of work (a backlog item), not a bug a patch closes. */
+const LARGER_TASK = /\bbacklog (?:feature|item|tracker|row)\b|\blarge (?:cleanup|clean-up|job|task)\b|\btracker for\b|\bnot a bug\b|\bcan['’]t be patched\b|\bcannot be patched\b/i
+/** Openers that say only "I changed nothing". */
+const NOTHING_CHANGED = /^(?:i (?:didn['’]t|did not) change (?:anything|any files)|i changed nothing|i made no changes)\b[^.]*\.?$/i
+
+/**
+ * The agent's own reason, without the stored prefix and verdict line: its
+ * first sentence that says more than "I changed nothing", at most 140 chars.
+ * @internal Exported for unit tests only.
+ */
+export function agentReasonHead(error: string | null | undefined): string | null {
+  const text = (error ?? '')
+    .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
+    .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
+    .replace(/[*_`#>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return null
+  const sentences = text.match(/[^.!?]+[.!?]?/g) ?? [text]
+  const pick = sentences.map((x) => x.trim()).find((x) => x && !NOTHING_CHANGED.test(x)) ?? null
+  if (!pick) return null
+  return pick.length > 140 ? `${pick.slice(0, 139).trimEnd()}…` : pick
+}
+
+/**
+ * The agent's own answer when it opened no PR (cloud-agent-no-pr.ts).
+ *
+ * `needs_human` was one line for every case ("a person must decide this"):
+ * on glot.it 21 of the 30 rows in Needs you said it, while the agent's notes
+ * said the report was too thin to tie to code, or that the row was a backlog
+ * item, not a bug (live walk 2026-12-01). Each still waits on a person (add
+ * detail, plan it, or close it), so it stays in Needs you, but now says which.
+ * @internal Exported for unit tests only.
+ */
+export function verdictLine(category: string, error?: string | null): string {
   switch (category) {
     case 'already_fixed':
       return 'The coding agent says this is already fixed. Check it, then close the bug.'
@@ -297,8 +337,15 @@ function verdictLine(category: string): string {
       return 'The coding agent says this code lives in another repository. Pick the right one, then try again.'
     case 'not_actionable':
       return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
-    default:
-      return 'The coding agent says a person must decide this. Read its notes, then decide.'
+    default: {
+      const head = agentReasonHead(error)
+      const body = error ?? ''
+      if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
+      if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
+      return head
+        ? `The coding agent needs your decision: "${head}"`
+        : 'The coding agent says a person must decide this. Read its notes, then decide.'
+    }
   }
 }
 
@@ -427,7 +474,7 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   }
   const category = (latest.failure_category ?? '').toLowerCase()
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
-    return make('needs_you', verdictLine(category), { kind: 'triage', label: 'Read the notes' }, fixOffered)
+    return make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered)
   }
   // A closed PR is a decision someone already made (closed by hand, or by
   // the PR clean-up), not one waiting on them: the bug is back to Diagnosed,
