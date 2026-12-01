@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_121 configuration knobs across 19 sections · last regenerated 2026-11-30._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-01._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -14,7 +14,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 - [Settings → Web tools (Firecrawl)](#settings-web-tools-firecrawl-) (4)
 - [Settings → SDK & connection (debug logging)](#settings-sdk-connection-debug-logging-) (1)
 - [Projects](#projects) (8)
-- [Integrations](#integrations) (26)
+- [Integrations](#integrations) (34)
 - [Storage (BYO)](#storage-byo-) (9)
 - [Compliance](#compliance) (7)
 - [SSO](#sso) (4)
@@ -620,6 +620,134 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 **Where it lives** — table `project_settings.sentry_auto_import` · endpoint `PUT /v1/admin/integrations/platform/sentry` · read by `sentry-seer-poll edge function`
 
 **When to change** — Turn on when you have not set up a Sentry alert-rule webhook, or want new issues in Mushi Mushi without one. Leave off if every Sentry issue should not cost a triage.
+
+### File slow-page web vitals (Poor INP, LCP, CLS) as signals
+
+<a id="integrations-sentry-web-vitals-signals"></a>
+
+`integrations.sentry.web_vitals_signals`
+
+**Summary** — Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Signals, not Bugs.
+
+**How it works** — A signal is listed on the Bugs page under Signals for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.
+
+**Default** — `on`
+
+**Where it lives** — table `project_settings.sentry_signal_web_vitals` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `api edge function (Sentry webhook)`, `sentry-seer-poll edge function (auto-import)`
+
+**When to change** — Turn off when slow pages are bugs you want diagnosed one by one.
+
+### Also file as signals: titles containing
+
+<a id="integrations-sentry-signal-title-patterns"></a>
+
+`integrations.sentry.signal_title_patterns`
+
+**Summary** — Sentry issues whose title contains any of these words go to Signals, not Bugs.
+
+**How it works** — Case-insensitive text, not a regular expression; up to 20, separated by commas. Useful for errors that are not bugs in your code, such as an update download that failed on a bad connection (“Failed to download from”) or a gateway timeout.
+
+**Default** — `none`
+
+**Where it lives** — table `project_settings.sentry_signal_title_patterns (text[])` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `api edge function (Sentry webhook)`, `sentry-seer-poll edge function (auto-import)`
+
+**When to change** — Add a pattern when the same kind of noise keeps arriving as bugs.
+
+### Lowest level to file
+
+<a id="integrations-sentry-min-level"></a>
+
+`integrations.sentry.min_level`
+
+**Summary** — Sentry issues below this level are not filed at all.
+
+**How it works** — Levels from lowest: debug, info, warning, error, fatal. A skipped issue is counted on the Sentry card, so you can see what was left out. Issues you import by hand are always filed.
+
+**Default** — `every level`
+
+**Where it lives** — table `project_settings.sentry_min_level` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `api edge function (Sentry webhook)`, `sentry-seer-poll edge function (auto-import)`
+
+**When to change** — Set it to error when warnings in Sentry are mostly noise for this app.
+
+### Events or users before it is a bug
+
+<a id="integrations-sentry-min-events"></a>
+
+`integrations.sentry.min_events`
+
+**Summary** — A Sentry issue seen fewer times (or by fewer users) than this waits in Signals; it becomes a bug, and is diagnosed, once it reaches it.
+
+**How it works** — Checked each time Mushi sees the issue again: a Sentry alert carrying the counts, or the auto-import every 15 minutes. With only an alert webhook that sends no counts, an issue is filed as a bug as before. Either minimum can be empty.
+
+**Default** — `no minimum` · range `1–100000`
+
+**Where it lives** — table `project_settings.sentry_min_events / sentry_min_users` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `api edge function (Sentry webhook)`, `sentry-seer-poll edge function (auto-import)`
+
+**When to change** — Set a small minimum (for example 3 events) when one-off errors cost you diagnoses.
+
+### Only these environments
+
+<a id="integrations-sentry-environments"></a>
+
+`integrations.sentry.environments`
+
+**Summary** — Only Sentry issues from these environments are filed. Empty means every environment.
+
+**How it works** — Compared with the issue’s environment, ignoring case; up to 20, separated by commas. An issue that names no environment is filed. A skipped issue is counted on the Sentry card.
+
+**Default** — `every environment`
+
+**Where it lives** — table `project_settings.sentry_environments (text[])` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `api edge function (Sentry webhook)`, `sentry-seer-poll edge function (auto-import)`
+
+**When to change** — Set it to production when staging or local errors reach the same Sentry project.
+
+### Say why on the Sentry issue, with a link to the report
+
+<a id="integrations-sentry-verdict-comments"></a>
+
+`integrations.sentry.verdict_comments`
+
+**Summary** — When a fix agent ends without a pull request, Mushi comments on the linked Sentry issue with the agent’s reason and the report link.
+
+**How it works** — Once per Sentry issue and verdict (“needs a person”, “nothing in the code explains it”, “the code is in another repo”), whichever agent reached it: cloud agents, `mushi work` and MCP. A failed comment is tried again on the next verdict and shows on the report’s fix timeline. Needs a Sentry token with event:write.
+
+**Default** — `on`
+
+**Where it lives** — table `project_settings.sentry_verdict_comments` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `agent-status-poll / cursor-webhook (cloud agents)`, `api edge function (PATCH /v1/admin/fixes/:id)`
+
+**When to change** — Turn off when your team does not want Mushi writing in Sentry.
+
+### Archive it in Sentry when nothing in the code explains it
+
+<a id="integrations-sentry-archive-not-actionable"></a>
+
+`integrations.sentry.archive_not_actionable`
+
+**Summary** — When a fix agent finds nothing in the code it can tie the issue to, Mushi archives the Sentry issue until it escalates.
+
+**How it works** — Sentry brings an archived issue back if it gets worse. A “needs a person” or “wrong repo” verdict never archives. An issue that belongs to another app’s Sentry project is never touched.
+
+**Default** — `on`
+
+**Where it lives** — table `project_settings.sentry_archive_not_actionable` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `agent-status-poll / cursor-webhook (cloud agents)`, `api edge function (PATCH /v1/admin/fixes/:id)`
+
+**When to change** — Turn off when you want every unresolved issue to stay in Sentry’s list until a person closes it.
+
+### Assign issues that need a person to
+
+<a id="integrations-sentry-assignee"></a>
+
+`integrations.sentry.assignee`
+
+**Summary** — The Sentry user or team a “needs a person” verdict is assigned to.
+
+**How it works** — What Sentry accepts for an assignee: `user:<id>`, `team:<id>`, a username or an email. Empty means nobody is assigned; the comment still says it needs a person.
+
+**Default** — `nobody`
+
+**Where it lives** — table `project_settings.sentry_assignee` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `agent-status-poll / cursor-webhook (cloud agents)`, `api edge function (PATCH /v1/admin/fixes/:id)`
+
+**When to change** — Set it to the person or team who decides product questions for this app.
 
 ### Sentry auth token
 

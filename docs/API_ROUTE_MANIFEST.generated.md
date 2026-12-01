@@ -2,13 +2,13 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-11-30 · **878** routes.
+> Generated: 2026-12-01 · **880** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 249 |
+| `adminOrApiKey` | 251 |
 | `apiKeyAuth` | 60 |
 | `jwtAuth` | 433 |
 | `jwtOrApiKey` | 1 |
@@ -463,6 +463,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/security-workflow` | `unknown` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/sentry/import` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-import.ts` |
+| GET | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
+| PUT | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | POST | `/v1/admin/projects/:id/setup-funnel/diagnosis-viewed` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |
 | PUT | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |
