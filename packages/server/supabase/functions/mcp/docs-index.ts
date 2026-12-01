@@ -1488,7 +1488,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/plugins/sentry",
     markdown: "plugins/sentry.md",
     keywords: ["plugins", "sentry"],
-    headings: ["Route Sentry errors into Mushi Mushi (inbound)", "Copy Mushi Mushi reports into Sentry (outbound plugin)", "Package", "Events"],
+    headings: ["Route Sentry errors into Mushi Mushi (inbound)", "Only your app's issues", "Noise: signals, filters and minimums", "When a fix agent opens no pull request", "Copy Mushi Mushi reports into Sentry (outbound plugin)", "Package", "Events"],
     excerpt: "Two-way Sentry integration. Sentry errors land in the Mushi Mushi queue, merging a fix resolves the issue, and an optional plugin copies triaged reports back.",
   },
   {

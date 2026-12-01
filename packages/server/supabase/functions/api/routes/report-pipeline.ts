@@ -32,6 +32,7 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import { triggerClassification } from '../helpers.ts'
 import { applyTriageRetry, type TriggerClassification } from '../queue-actions.ts'
 import { reportLane } from '../../_shared/report-signal.ts'
+import { promoteSignalReport } from '../../_shared/signal-promote.ts'
 import {
   buildReportTrail,
   triageRetryDecision,
@@ -307,40 +308,36 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
       )
     }
 
-    const now = deps.now()
     // A guess filed before signals existed may already have its full diagnosis
     // (live walk 2026-12-01: one had a diagnosis, three fix attempts and a
     // closed PR, and Promote moved it from Classified back to New). It keeps
     // its diagnosis and becomes a Classified bug; nothing is run again.
     const diagnosed = row.stage2_analysis != null && typeof row.stage2_analysis === 'object'
-    // Compare-and-set: a double click promotes (and spends a diagnosis) once.
-    const { data: claimed, error: claimErr } = await db
-      .from('reports')
-      .update({
-        signal_promoted_at: now.toISOString(),
-        signal_promoted_by: userId,
-        status: diagnosed ? 'classified' : 'new',
-        processing_error: null,
-      })
-      .eq('id', row.id)
-      .is('signal_promoted_at', null)
-      .neq('status', 'dismissed')
-      .select('id')
-    if (claimErr) return dbError(c, claimErr)
-    if (!claimed || claimed.length === 0) {
+    // The one promotion (_shared/signal-promote.ts), shared with Sentry
+    // intake's threshold promotion (ADR 0076). Compare-and-set: a double click
+    // promotes (and spends a diagnosis) once.
+    const outcome = await promoteSignalReport(db, {
+      reportId: row.id,
+      projectId: row.project_id,
+      trigger: deps.trigger,
+      now: deps.now(),
+      promotedBy: userId,
+      diagnosed,
+    })
+    if (outcome === 'error') {
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'The promotion did not save. Try again in a moment.' } }, 500)
+    }
+    if (outcome === 'already') {
       return c.json({ ok: true, data: { outcome: 'already', message: 'Someone promoted this a moment ago.' } })
     }
 
-    if (diagnosed) {
+    if (outcome === 'kept') {
       await logAudit(db, row.project_id, userId, 'report.triaged', 'report', row.id, { kind: 'signal_promoted', source: row.source, kept_diagnosis: true }).catch(() => {})
       return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'kept', message: 'It is in Bugs now, with the diagnosis it already had.' } })
     }
 
-    const queue = await loadQueue(db, row.id)
-    const job = 'rows' in queue ? queue.rows.find((j) => j.stage === 'stage1') ?? null : null
-    const result = await applyTriageRetry(db, { report: { id: row.id, status: 'new' }, projectId: row.project_id, job }, deps.trigger, now)
     await logAudit(db, row.project_id, userId, 'report.triaged', 'report', row.id, { kind: 'signal_promoted', source: row.source }).catch(() => {})
-    if (result.outcome === 'error') {
+    if (outcome === 'promoted_not_diagnosed') {
       // The report is a bug now; only its diagnosis did not start. The page's
       // Diagnose again button (pipeline retry) can start it.
       return c.json({ ok: true, data: { outcome: 'promoted', diagnosis: 'not_started', message: 'It is in Bugs now. The diagnosis did not start; run it again from the bug page.' } })

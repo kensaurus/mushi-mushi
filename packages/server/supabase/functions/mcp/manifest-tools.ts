@@ -367,14 +367,25 @@ export function buildManifestTools(deps: {
           // the arguments to the create route, which records only reportId, so
           // branch, PR URL and file stats were silently dropped.
           const reportId = args.reportId as string;
+          // A no-PR verdict (ADR 0076): branch and file stats are not needed.
+          const verdict = typeof args.verdict === 'string' && args.verdict ? args.verdict : null;
+          if (!verdict) {
+            requireString(args.branch, 'branch');
+            for (const req of ['filesChanged', 'linesChanged']) {
+              if (args[req] === undefined || args[req] === null) {
+                throw new McpError(ERR_INVALID_PARAMS, `${req} is required for a fix (or set verdict when you opened no pull request)`);
+              }
+            }
+          }
           const idempotencyKey =
             typeof args.idempotencyKey === 'string' && args.idempotencyKey
               ? args.idempotencyKey
               : await stableUuidFrom(
                   SUBMIT_FIX_IDEMPOTENCY_NAMESPACE,
                   reportId,
-                  String(args.branch),
+                  typeof args.branch === 'string' ? args.branch : '',
                   typeof args.prUrl === 'string' ? args.prUrl : '',
+                  ...(verdict ? [verdict] : []),
                 );
           const created = (await apiCall(spec.path, {
             method: 'POST',
@@ -386,15 +397,27 @@ export function buildManifestTools(deps: {
             await apiCall(`${spec.path}/${encodeURIComponent(created.fixId)}`, {
               method: 'PATCH',
               headers: ctx.authHeaders,
-              body: JSON.stringify({
-                status: 'completed',
-                branch: args.branch,
-                pr_url: args.prUrl,
-                files_changed: args.filesChanged,
-                lines_changed: args.linesChanged,
-                summary: args.summary,
-                completed_at: new Date().toISOString(),
-              }),
+              body: JSON.stringify(
+                verdict
+                  ? {
+                      // No PR: the API writes the verdict line and acts on it.
+                      status: 'failed',
+                      verdict,
+                      verdict_reason: args.summary,
+                      summary: args.summary,
+                      ...(typeof args.branch === 'string' && args.branch ? { branch: args.branch } : {}),
+                      completed_at: new Date().toISOString(),
+                    }
+                  : {
+                      status: 'completed',
+                      branch: args.branch,
+                      pr_url: args.prUrl,
+                      files_changed: args.filesChanged,
+                      lines_changed: args.linesChanged,
+                      summary: args.summary,
+                      completed_at: new Date().toISOString(),
+                    },
+              ),
             });
           } catch (err) {
             throw new Error(

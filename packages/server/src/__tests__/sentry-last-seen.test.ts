@@ -127,6 +127,8 @@ describe('pullSentryResolves stores the lastSeen of every issue it reads', () =>
     const closed: string[] = []
     await reconcile.pullSentryResolves(stub as never, {
       credentials: async () => ({ token: 't', orgSlug: 'o' }) as never,
+      // No Sentry project slugs configured: every link is the app's own.
+      allowedSlugs: async () => [],
       getIssue: async () => ({ status: 'unresolved', lastSeen: '2026-11-22T09:30:00Z' }),
       resolveReport: async (_d, _p, id) => (closed.push(id), { outcome: 'resolved' }),
       now: () => 0,

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CLIENT_IP_HEADER,
   CLIENT_IP_SIG_HEADER,
+  forwardedClientIp,
   proxyTargetUrl,
   proxyToFunction,
   verifiedClientIp,
@@ -85,6 +86,32 @@ describe('proxyToFunction', () => {
     await proxyToFunction(again, 'api-ext', '/v1/public/scoreboard', { supabaseUrl: SUPABASE, fetchImpl })
     expect(sent?.get(CLIENT_IP_HEADER)).toBeNull()
     expect(sent?.get(CLIENT_IP_SIG_HEADER)).toBeNull()
+  })
+
+  // 2026-12-01: the public diagram moved to api-loop; its per-IP limit must not see api's address.
+  it('forwardedClientIp: a signed x-mushi-client-ip wins over cf-connecting-ip; a forged one does not', async () => {
+    let sent: Headers | undefined
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      sent = init.headers as Headers
+      return new Response('{}')
+    }) as unknown as typeof fetch
+    const req = new Request(`${SUPABASE}/functions/v1/api/v1/public/diagrams/o/r`, { headers: { 'cf-connecting-ip': '198.51.100.7' } })
+    await proxyToFunction(req, 'api-loop', '/v1/public/diagrams/o/r', { supabaseUrl: SUPABASE, fetchImpl, clientIpSecret: 'secret' })
+    // In api-loop the hop's own Cloudflare header is api's address.
+    const atLoop = (n: string) => (n === 'cf-connecting-ip' ? '34.1.1.1' : sent?.get(n))
+    expect(await forwardedClientIp(atLoop, 'secret')).toBe('198.51.100.7')
+    const forgedHeaders: Record<string, string> = { 'cf-connecting-ip': '5.5.5.5', [CLIENT_IP_HEADER]: '9.9.9.9', [CLIENT_IP_SIG_HEADER]: 'a'.repeat(64) }
+    expect(await forwardedClientIp((n) => forgedHeaders[n], 'secret')).toBe('5.5.5.5')
+    expect(await forwardedClientIp(() => undefined, 'secret')).toBeNull()
+  })
+
+  it('the public diagram route reads the forwarded IP for its limit and visitor hash', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/repo-diagram.ts'), 'utf8')
+    const route = src.slice(src.indexOf("app.get('/v1/public/diagrams/:owner/:repo'"))
+    expect(route).toContain("await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))")
+    expect(route.indexOf('forwardedClientIp(')).toBeLessThan(route.indexOf("claimIpRateLimit(db, ip, 'public-diagram'"))
   })
 
   it('sends no body for GET', async () => {

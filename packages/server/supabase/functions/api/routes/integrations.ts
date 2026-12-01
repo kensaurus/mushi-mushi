@@ -8,6 +8,7 @@ import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue, listSyncDestinations } from '../../_shared/integrations.ts';
 import { callerProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject, resolveAccessibleOrg } from '../shared.ts';
 import {
+  normalizeSentryProjectSlugField,
   parseSentryExtraProjectSlugs,
   validatePlatformBody,
   validateRoutingConfig,
@@ -613,6 +614,8 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const forbidden = requireProjectAdmin(c, project);
     if (forbidden) return forbidden;
 
+    // Sentry slugs are stored lowercase: the tenant guard compares lowercase (ADR 0076).
+    if (kind === 'sentry') normalizeSentryProjectSlugField(body);
     const invalid = validatePlatformBody(body);
     if (invalid) return c.json({ ok: false, error: invalid }, 400);
 
@@ -930,6 +933,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
       );
     }
 
+    if (kind === 'sentry') normalizeSentryProjectSlugField(body);
     const invalid = validatePlatformBody(body);
     if (invalid) return c.json({ ok: false, error: invalid }, 400);
 

@@ -513,6 +513,31 @@ describe('cross-project and URL spelling (final review of #534)', () => {
     expect(db.tables.reports[0].status).toBe('fixed')
   })
 
+  it('a declared no-PR verdict (MCP submit_fix_result, ADR 0076) is written as the verdict line and category', async () => {
+    db = makeDb({
+      fix_attempts: [attempt({ id: OTHER_FIX, agent: 'mcp', pr_url: null, pr_number: null, commit_sha: null, status: 'running' })],
+      reports: [{ id: 'rep-1', project_id: P, status: 'classified' }],
+    })
+    const res = await call('PATCH', `/v1/admin/fixes/${OTHER_FIX}`, {
+      status: 'failed',
+      verdict: 'needs_human',
+      verdict_reason: 'Needs a product decision on the paywall copy. Then the rest.',
+      summary: 'Needs a product decision on the paywall copy.',
+    })
+    expect(res.status).toBe(200)
+    expect(db.tables.fix_attempts[0]).toMatchObject({
+      status: 'failed',
+      failure_category: 'needs_human',
+      error: 'Agent says this needs a person: Needs a product decision on the paywall copy.',
+    })
+    // The report is not touched by a needs_human verdict.
+    expect(db.tables.reports[0].status).toBe('classified')
+
+    const bad = await call('PATCH', `/v1/admin/fixes/${OTHER_FIX}`, { status: 'failed', verdict: 'gave_up' })
+    expect(bad.status).toBe(400)
+    expect(bad.json.error.code).toBe('VALIDATION_ERROR')
+  })
+
   it('a fix attempt pointed at a repo the project does not have cannot merge it (403 REPO_NOT_IN_PROJECT)', async () => {
     // Project P's attempt names project X's repo o/r (the exact scenario: submit_fix_result
     // with a trailing slash, refresh_ci fills pr_number, merge_fix).

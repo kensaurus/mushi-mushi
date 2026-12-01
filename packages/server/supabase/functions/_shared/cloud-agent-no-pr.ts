@@ -163,6 +163,31 @@ export function noPrErrorText(verdict: NoPrVerdict): string {
   return 'Cloud agent finished without opening a pull request.'
 }
 
+/**
+ * A no-PR verdict an agent declares on PATCH /v1/admin/fixes/:id (`verdict`
+ * plus `verdict_reason`, else the first sentence of `summary`). MCP
+ * submit_fix_result sends it (ADR 0076). Absent: `{ ok: true, verdict: null }`.
+ */
+export function parseDeclaredVerdict(
+  body: Record<string, unknown> | null | undefined,
+):
+  | { ok: true; verdict: (typeof NO_PR_CATEGORIES)[number]; reason: string }
+  | { ok: true; verdict: null }
+  | { ok: false; message: string } {
+  const v = body?.verdict
+  if (v === undefined || v === null || v === '') return { ok: true, verdict: null }
+  if (typeof v !== 'string' || !(NO_PR_CATEGORIES as readonly string[]).includes(v)) {
+    return { ok: false, message: `verdict must be one of ${NO_PR_CATEGORIES.join(', ')}.` }
+  }
+  const raw = typeof body?.verdict_reason === 'string' && body.verdict_reason.trim()
+    ? body.verdict_reason
+    : typeof body?.summary === 'string'
+      ? body.summary
+      : ''
+  const reason = raw.trim() ? firstSentence(raw, 300) : v.replace('_', ' ')
+  return { ok: true, verdict: v as (typeof NO_PR_CATEGORIES)[number], reason }
+}
+
 /** The category in a noPrErrorText line (also `mushi work`'s, which sends only `error`). */
 export function noPrCategoryFromError(error: unknown): NonNullable<NoPrVerdict['category']> | null {
   if (typeof error !== 'string') return null

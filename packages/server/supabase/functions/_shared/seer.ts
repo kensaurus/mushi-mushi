@@ -23,6 +23,19 @@ export interface SeerIssue {
   permalink: string
   lastSeen?: string
   seerFixability?: { fixabilityScore?: number }
+  /** The issue's Sentry project, as the issues API returns it. */
+  project?: { slug?: string | null } | null
+}
+
+/**
+ * Seer poll results that belong to the polled Sentry project (ADR 0076). The
+ * request is already scoped to it; this refuses anything else the response
+ * carries, so analysis never lands on another app's reports. An issue that
+ * names no project is kept (the request scoped it).
+ */
+export function seerIssuesForProject(issues: SeerIssue[], projectSlug: string): SeerIssue[] {
+  const want = projectSlug.toLowerCase()
+  return issues.filter((i) => !i.project?.slug || i.project.slug.toLowerCase() === want)
 }
 
 export interface SeerAnalysisPayload {

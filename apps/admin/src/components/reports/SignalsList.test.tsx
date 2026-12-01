@@ -182,6 +182,15 @@ describe('signal helpers', () => {
     expect(signalOrigin({ source: 'sentry', description: 'Dead click on a' })).toBe('Dead clicks (Sentry)')
   })
 
+  // ADR 0076: Sentry intake files these here by the project's Sentry settings.
+  it("names a Sentry signal by the setting that filed it, with the Sentry card's words", () => {
+    expect(signalOrigin({ source: 'sentry', description: 'Poor INP: 624.0 on /x', signal_kind: 'web_vital' })).toBe('Slow-page web vital (Sentry)')
+    expect(signalOrigin({ source: 'sentry', description: 'Gateway Timeout', signal_kind: 'title_pattern' })).toBe('Matched your noise titles (Sentry)')
+    expect(signalOrigin({ source: 'sentry', description: 'TypeError: a', signal_kind: 'below_threshold' })).toBe('Under your event or user minimum (Sentry)')
+    // A behaviour kind reads its title, as before.
+    expect(signalOrigin({ source: 'sentry', description: 'Rage click: 3x on a', signal_kind: 'behaviour' })).toBe('Rage clicks (Sentry)')
+  })
+
   it('says when a signal leaves', () => {
     const now = Date.parse('2026-11-30T00:00:00Z')
     expect(leavesIn('2026-12-04T00:00:00Z', now)).toBe('Leaves in 4 days')

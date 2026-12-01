@@ -86,6 +86,7 @@ import {
 import { diagramBadgeMarkdown, livePublicUrl, publicPageUrls } from '../../_shared/public-diagram-page.ts'
 import { matchFramePathsToTree } from '../../_shared/sentry-frames.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
+import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
 
 const routeLog = log.child('repo-diagram')
 
@@ -775,7 +776,9 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No public diagram for this repo' } }, 404)
     }
     const db = getServiceClient()
-    const ip = extractClientIp(c)
+    // Served by api-loop behind api's forward: its own cf-connecting-ip can be
+    // api's address, so read the IP api signed (one bucket per visitor, not one for all).
+    const ip = (await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))) ?? extractClientIp(c)
     const limited = await claimIpRateLimit(db, ip, 'public-diagram', PUBLIC_VIEWS_PER_HOUR_PER_IP, '1 hour')
     if (limited) {
       c.header('Retry-After', String(limited.retryAfterSeconds))

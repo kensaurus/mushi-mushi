@@ -13,8 +13,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   MAX_SENTRY_EXTRA_PROJECT_SLUGS,
+  normalizeSentryProjectSlugField,
   parseSentryExtraProjectSlugs,
   SENTRY_PROJECT_SLUG_RE,
+  validatePlatformBody,
 } from '../../supabase/functions/_shared/integration-validation.ts'
 import {
   fieldsSharedAcrossApps,
@@ -44,15 +46,37 @@ describe('parseSentryExtraProjectSlugs', () => {
     const bad = parseSentryExtraProjectSlugs(['Has Space'])
     expect(bad.ok).toBe(false)
     if (!bad.ok) expect(bad.error.message).toContain('Has Space')
-    expect(parseSentryExtraProjectSlugs(['UPPER'])).toMatchObject({ ok: false })
+    // Sentry slugs are lowercase: an uppercase one is stored lowercase, not refused (ADR 0076 tenant guard).
+    expect(parseSentryExtraProjectSlugs(['UPPER', ' Sbc-Be '])).toEqual({ ok: true, slugs: ['upper', 'sbc-be'] })
     const eleven = Array.from({ length: MAX_SENTRY_EXTRA_PROJECT_SLUGS + 1 }, (_, i) => `p${i}`)
     expect(parseSentryExtraProjectSlugs(eleven)).toMatchObject({ ok: false })
     expect(parseSentryExtraProjectSlugs(eleven.slice(0, 10))).toMatchObject({ ok: true })
   })
 
-  it('uses the same slug rule as the import route', () => {
+  it('the primary slug is stored lowercase and validated with the same rule, on the project and org PUT', () => {
+    const body: Record<string, unknown> = { sentry_project_slug: '  My-App ' }
+    normalizeSentryProjectSlugField(body)
+    expect(body.sentry_project_slug).toBe('my-app')
+    expect(validatePlatformBody(body)).toBeNull()
+    expect(validatePlatformBody({ sentry_project_slug: 'has space' })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(validatePlatformBody({ sentry_project_slug: 7 })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    // Clearing stays allowed.
+    expect(validatePlatformBody({ sentry_project_slug: '' })).toBeNull()
+    expect(validatePlatformBody({ sentry_project_slug: null })).toBeNull()
+    const src = readFileSync(resolve(FUNCTIONS, 'api/routes/integrations.ts'), 'utf-8')
+    for (const route of ["app.put('/v1/admin/integrations/platform/:kind'", "app.put('/v1/admin/org/integrations/platform/:kind'"]) {
+      const handler = src.slice(src.indexOf(route))
+      const at = handler.indexOf("if (kind === 'sentry') normalizeSentryProjectSlugField(body);")
+      expect(at, route).toBeGreaterThan(0)
+      expect(at, route).toBeLessThan(handler.indexOf('validatePlatformBody(body)'))
+    }
+  })
+
+  it('uses the same slug rule as the import route and the tenant guard', () => {
     const importSrc = readFileSync(resolve(FUNCTIONS, '_shared/sentry-import.ts'), 'utf-8')
     expect(importSrc).toContain(`const SLUG_RE = ${SENTRY_PROJECT_SLUG_RE.toString()};`)
+    const tenantSrc = readFileSync(resolve(FUNCTIONS, '_shared/sentry-tenant.ts'), 'utf-8')
+    expect(tenantSrc).toContain(`const SLUG_RE = ${SENTRY_PROJECT_SLUG_RE.toString()};`)
   })
 })
 

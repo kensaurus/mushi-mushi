@@ -37,6 +37,7 @@ import {
 } from './sentry-api.ts';
 import { extractFramePaths } from './sentry-frames.ts';
 import { log as rootLog } from './logger.ts';
+import { allowedSentryProjectSlugs } from './sentry-tenant.ts';
 
 const importLog = rootLog.child('sentry-import');
 
@@ -121,14 +122,8 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,49}$/;
 const CURSOR_RE = /^[0-9][0-9.:-]{0,63}$/;
 
-/** Primary slug first, then the extras; trimmed, valid, deduped. */
-export function allowedSentryProjectSlugs(primary: string | null | undefined, extra: unknown): string[] {
-  const all = [primary, ...(Array.isArray(extra) ? extra : [])]
-    .filter((s): s is string => typeof s === 'string')
-    .map((s) => s.trim())
-    .filter((s) => SLUG_RE.test(s));
-  return [...new Set(all)];
-}
+/** Primary slug first, then the extras; trimmed, valid, deduped (sentry-tenant.ts). */
+export { allowedSentryProjectSlugs };
 
 /** The Sentry search a request runs: which project, with which query. */
 export function resolveSentrySearch(
@@ -313,9 +308,13 @@ export async function importSentryIssues(
           permalink: issue.permalink,
           lastSeen: issue.lastSeen,
           platform: issue.platform,
+          count: issue.count,
+          userCount: issue.userCount,
+          project: issue.project ?? null,
         },
         triggerClassification: input.triggerClassification,
         intake: request.intake ?? 'import',
+        sentryProjectSlug: issueProject,
       });
       if (result.reason === 'platform_outage' && request.intake === 'poll') {
         await archiveOutageNoise(sentry, issueId, fetchImpl);

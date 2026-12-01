@@ -13,7 +13,6 @@ import { registerAdminOpsRoutes } from './routes/admin-ops.ts';
 import { registerBillingProjectsQueueGraphRoutes } from './routes/billing-projects-queue-graph.ts';
 import { registerCodebaseRoutes } from './routes/codebase.ts';
 import { registerRepoDigestRoutes } from './routes/repo-digest.ts';
-import { registerRepoDiagramRoutes } from './routes/repo-diagram.ts';
 import {
   registerPreRegionDiscoveryRoutes,
   registerPostRegionDiscoveryRoutes,
@@ -39,7 +38,6 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 import { registerLessonsRoutes } from './routes/lessons.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerReleasesRoutes } from './routes/releases.ts';
-import { registerReporterAdminRoutes } from './routes/reporter-admin.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
@@ -618,7 +616,14 @@ forwardToApiExt([
 
 registerRepoDigestRoutes(app);
 
-registerRepoDiagramRoutes(app);
+// The codebase diagram and its public page (repo-diagram.ts): served by api-loop (api size budget, 2026-12-01).
+forwardToApiLoop([
+  '/v1/admin/projects/:id/codebase/diagram',
+  '/v1/admin/projects/:id/codebase/diagram/overlay',
+  '/v1/admin/projects/:id/codebase/diagram/publish-preview',
+  '/v1/admin/projects/:id/codebase/diagram/publish',
+  '/v1/public/diagrams/:owner/:repo',
+]);
 
 registerReportsDashboardRoutes(app);
 
@@ -724,7 +729,18 @@ registerMcpOauthRoutes(app);
 registerLessonsRoutes(app);
 registerSyncRoutes(app);
 registerReleasesRoutes(app);
-registerReporterAdminRoutes(app);
+// Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
+// (api size budget, 2026-12-01).
+forwardToApiLoop([
+  '/v1/admin/projects/:id/reporter-settings',
+  '/v1/admin/reports/:id/request-info',
+  '/v1/admin/reports/:id/reporter-view',
+  '/v1/admin/reporter-outbox',
+  '/v1/admin/reporter-outbox/:id',
+  '/v1/admin/reporter-outbox/:id/release',
+  '/v1/admin/reporter-outbox/:id/discard',
+  '/v1/admin/reporter-updates-mode',
+]);
 registerPdcaRoutes(app);
 registerMcpAdminRoutes(app);
 registerDriftRoutes(app);
@@ -927,6 +943,8 @@ registerIntakeVoiceRoutes(app);
 registerPushRoutes(app);
 // Sentry issue import (sentry-import.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop(['/v1/admin/projects/:id/sentry/import']);
+// Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-loop too.
+forwardToApiLoop(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
 registerReportFileRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
 // The runner push (about one a minute per runner) is served here, not
@@ -976,8 +994,9 @@ forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.
 forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail']);
-// journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13.
-forwardToApiExt(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);
+// journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by
+// api-loop since 2026-12-01, when api-ext neared its upload budget.
+forwardToApiLoop(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);
 // setup-gaps.ts and release-batch.ts (console ops plan P1, read-only); deploy size limit, 2026-10-27.
 forwardToApiExt(['/v1/admin/setup-gaps', '/v1/admin/release-batch']);
 // health-checks.ts: the Health check registry (plan-simplicity-2026-10 Phase 1, read-only); deploy size limit.

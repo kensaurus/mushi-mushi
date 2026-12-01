@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
@@ -87,6 +88,16 @@ async function fixEvent(db: SupabaseClient, a: AttemptRow, kind: 'merge_queue' |
 }
 
 /** The report goes back to the fix lanes, or waits for a person, once it has no live PR. */
+/**
+ * This writes pr_state = 'closed' itself (not through finalizeFixClosedUnmerged),
+ * so it finishes an "already fixed" verdict that waited for this PR here too
+ * (ADR 0076). Never throws.
+ */
+async function resolveDeferredVerdict(db: SupabaseClient, a: AttemptRow) {
+  if (!a.report_id) return
+  await applyDeferredAlreadyFixed(db, { reportId: a.report_id, projectId: a.project_id, closedAttemptId: a.id })
+}
+
 async function handBack(db: SupabaseClient, a: AttemptRow, park: boolean) {
   if (!a.report_id) return
   const { count } = await db
@@ -248,7 +259,10 @@ export async function runAutoDecide(
 
       if (decision.do === 'synced') {
         await db.from('fix_attempts').update({ pr_state: pr.merged ? 'merged' : 'closed', auto_decide_checked_at: now.toISOString() }).eq('id', a.id)
-        if (!pr.merged) await handBack(db, a, (siblings.get(a.report_id ?? '') ?? []).length >= MAX_PR_ATTEMPTS_PER_REPORT)
+        if (!pr.merged) {
+          await handBack(db, a, (siblings.get(a.report_id ?? '') ?? []).length >= MAX_PR_ATTEMPTS_PER_REPORT)
+          await resolveDeferredVerdict(db, a)
+        }
         continue
       }
       if (decision.do === 'rereview') {
@@ -288,6 +302,7 @@ export async function runAutoDecide(
           decision.do,
         )
         if (decision.do !== 'close_superseded') await handBack(db, a, decision.do === 'close_park')
+        await resolveDeferredVerdict(db, a)
         continue
       }
       await touch()

@@ -22,7 +22,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'qa-coverage', register: 'registerQaCoverageRoutes', count: 9 },
   { file: 'fullstack-audit', register: 'registerFullstackAuditRoutes', count: 2 },
   { file: 'pipeline', register: 'registerPipelineRoutes', count: 3 },
-  { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
   { file: 'landing-visits', register: 'registerLandingVisitRoutes', count: 2 },
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
   { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
@@ -52,6 +51,13 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
+  // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.
+  { file: 'sentry-policy', register: 'registerSentryPolicyRoutes', count: 2 },
+  // 2026-12-01: api over its budget once the Sentry intake guard (ADR 0076) landed.
+  { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  { file: 'reporter-admin', register: 'registerReporterAdminRoutes', count: 8 },
+  // 2026-12-01: api-ext within ~17 KB of its budget after b5; the Journey optimizer moved from it.
+  { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-loop', () => {

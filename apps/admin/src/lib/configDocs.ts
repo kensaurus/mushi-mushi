@@ -780,6 +780,130 @@ const INTEGRATIONS: ConfigDoc[] = [
       'Turn on when you have not set up a Sentry alert-rule webhook, or want new issues in Mushi Mushi without one. Leave off if every Sentry issue should not cost a triage.',
   },
   {
+    id: 'integrations.sentry.web_vitals_signals',
+    label: 'File slow-page web vitals (Poor INP, LCP, CLS) as signals',
+    summary:
+      'Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Signals, not Bugs.',
+    howItWorks:
+      'A signal is listed on the Bugs page under Signals for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.',
+    default: { value: 'on' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_signal_web_vitals',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['api edge function (Sentry webhook)', 'sentry-seer-poll edge function (auto-import)'],
+    },
+    whenToChange: 'Turn off when slow pages are bugs you want diagnosed one by one.',
+  },
+  {
+    id: 'integrations.sentry.signal_title_patterns',
+    label: 'Also file as signals: titles containing',
+    summary: 'Sentry issues whose title contains any of these words go to Signals, not Bugs.',
+    howItWorks:
+      'Case-insensitive text, not a regular expression; up to 20, separated by commas. Useful for errors that are not bugs in your code, such as an update download that failed on a bad connection (“Failed to download from”) or a gateway timeout.',
+    default: { value: 'none' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_signal_title_patterns (text[])',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['api edge function (Sentry webhook)', 'sentry-seer-poll edge function (auto-import)'],
+    },
+    whenToChange: 'Add a pattern when the same kind of noise keeps arriving as bugs.',
+  },
+  {
+    id: 'integrations.sentry.min_level',
+    label: 'Lowest level to file',
+    summary: 'Sentry issues below this level are not filed at all.',
+    howItWorks:
+      'Levels from lowest: debug, info, warning, error, fatal. A skipped issue is counted on the Sentry card, so you can see what was left out. Issues you import by hand are always filed.',
+    default: { value: 'every level' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_min_level',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['api edge function (Sentry webhook)', 'sentry-seer-poll edge function (auto-import)'],
+    },
+    whenToChange: 'Set it to error when warnings in Sentry are mostly noise for this app.',
+  },
+  {
+    id: 'integrations.sentry.min_events',
+    label: 'Events or users before it is a bug',
+    summary:
+      'A Sentry issue seen fewer times (or by fewer users) than this waits in Signals; it becomes a bug, and is diagnosed, once it reaches it.',
+    howItWorks:
+      'Only the automatic import (every 15 minutes) checks the counts again: Sentry alerts carry no counts, and issue webhooks fire once, when the issue is created. With the automatic import off, an issue under the minimum stays in Signals and leaves after 14 days unless you promote it. A delivery with no counts at all (an issue alert) is filed as a bug as before. Either minimum can be empty.',
+    default: { value: 'no minimum', range: '1–100000' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_min_events / sentry_min_users',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['api edge function (Sentry webhook)', 'sentry-seer-poll edge function (auto-import)'],
+    },
+    whenToChange: 'Set a small minimum (for example 3 events) when one-off errors cost you diagnoses.',
+  },
+  {
+    id: 'integrations.sentry.environments',
+    label: 'Only these environments',
+    summary: 'Only Sentry issues from these environments are filed. Empty means every environment.',
+    howItWorks:
+      'Compared with the issue’s environment, ignoring case; up to 20, separated by commas. An issue that names no environment is filed. A skipped issue is counted on the Sentry card.',
+    default: { value: 'every environment' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_environments (text[])',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['api edge function (Sentry webhook)', 'sentry-seer-poll edge function (auto-import)'],
+    },
+    whenToChange: 'Set it to production when staging or local errors reach the same Sentry project.',
+  },
+  {
+    id: 'integrations.sentry.verdict_comments',
+    label: 'Say why on the Sentry issue, with a link to the report',
+    summary:
+      'When a fix agent ends without a pull request, Mushi comments on the linked Sentry issue with the agent’s reason and the report link.',
+    howItWorks:
+      'Once per Sentry issue and verdict (“needs a person”, “nothing in the code explains it”, “the code is in another repo”), whichever agent reached it: cloud agents, `mushi work` and MCP. A failed comment is tried again on the next verdict and shows on the report’s fix timeline. Needs a Sentry token with event:write.',
+    default: { value: 'on' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_verdict_comments',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['agent-status-poll / cursor-webhook (cloud agents)', 'api edge function (PATCH /v1/admin/fixes/:id)'],
+    },
+    whenToChange: 'Turn off when your team does not want Mushi writing in Sentry.',
+  },
+  {
+    id: 'integrations.sentry.archive_not_actionable',
+    label: 'Archive it in Sentry when nothing in the code explains it',
+    summary:
+      'When a fix agent finds nothing in the code it can tie the issue to, Mushi archives the Sentry issue until it escalates.',
+    howItWorks:
+      'Sentry brings an archived issue back if it gets worse. A “needs a person” or “wrong repo” verdict never archives. An issue that belongs to another app’s Sentry project is never touched.',
+    default: { value: 'on' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_archive_not_actionable',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['agent-status-poll / cursor-webhook (cloud agents)', 'api edge function (PATCH /v1/admin/fixes/:id)'],
+    },
+    whenToChange: 'Turn off when you want every unresolved issue to stay in Sentry’s list until a person closes it.',
+  },
+  {
+    id: 'integrations.sentry.assignee',
+    label: 'Assign issues that need a person to',
+    summary: 'The Sentry user or team a “needs a person” verdict is assigned to.',
+    howItWorks:
+      'What Sentry accepts for an assignee: `user:<id>`, `team:<id>`, a username or an email. Empty means nobody is assigned; the comment still says it needs a person.',
+    default: { value: 'nobody' },
+    backend: {
+      table: 'project_settings',
+      column: 'sentry_assignee',
+      endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
+      readBy: ['agent-status-poll / cursor-webhook (cloud agents)', 'api edge function (PATCH /v1/admin/fixes/:id)'],
+    },
+    whenToChange: 'Set it to the person or team who decides product questions for this app.',
+  },
+  {
     id: 'integrations.sentry.auth_token',
     label: 'Sentry auth token',
     summary:

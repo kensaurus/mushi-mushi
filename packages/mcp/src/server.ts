@@ -3433,11 +3433,30 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       annotations: annotationsFor('submit_fix_result'),
       inputSchema: z.object({
         reportId: z.string().describe('Report UUID to attach this external fix attempt to'),
-        branch: z.string().describe('Git branch name where the fix was implemented'),
+        branch: z
+          .string()
+          .optional()
+          .describe('Git branch name where the fix was implemented (required unless verdict is set)'),
         prUrl: z.string().optional().describe('GitHub pull request URL, if a PR was opened'),
-        filesChanged: z.array(z.string()).describe('Repo-relative paths modified by the fix'),
-        linesChanged: z.number().describe('Total lines added + removed across filesChanged'),
-        summary: z.string().describe('One-line human summary of what the fix changed'),
+        filesChanged: z
+          .array(z.string())
+          .optional()
+          .describe('Repo-relative paths modified by the fix (required unless verdict is set)'),
+        linesChanged: z
+          .number()
+          .optional()
+          .describe('Total lines added + removed across filesChanged (required unless verdict is set)'),
+        summary: z
+          .string()
+          .describe('One-line human summary of what the fix changed; with verdict, the reason (its first sentence is posted)'),
+        verdict: z
+          .enum(['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human'])
+          .optional()
+          .describe(
+            'Set when you ended WITHOUT a pull request: already_fixed (the bug is gone), wrong_repo (the code is in ' +
+              'another repository), not_actionable (nothing in the code explains it) or needs_human (a person must ' +
+              'decide). Mushi records the attempt as that verdict and acts on it (resolve, or tell the linked Sentry issue).',
+          ),
         idempotencyKey: z
           .string()
           .uuid()
@@ -3459,9 +3478,24 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       // key and wrote a second fix_attempt row for the same fix. Deriving the
       // key from the identity of the submission makes the POST genuinely
       // idempotent — `_shared/idempotency.ts` replays the stored response.
+      if (!args.verdict && (!args.branch || !args.filesChanged || args.linesChanged === undefined)) {
+        throw new MushiApiError(
+          400,
+          'VALIDATION_ERROR',
+          'branch, filesChanged and linesChanged are required for a fix. To record that you opened no pull request, set verdict instead.',
+        );
+      }
+      // The derivation for a fix is unchanged (reportId + branch + prUrl), so a
+      // retry of an older call still dedupes; a verdict adds its category.
       const idemKey =
         args.idempotencyKey ??
-        (await stableUuidFrom(IDEMPOTENCY_NAMESPACE, args.reportId, args.branch, args.prUrl ?? ''));
+        (await stableUuidFrom(
+          IDEMPOTENCY_NAMESPACE,
+          args.reportId,
+          args.branch ?? '',
+          args.prUrl ?? '',
+          ...(args.verdict ? [args.verdict] : []),
+        ));
       const created = await apiCall<{ fixId: string }>('/v1/admin/fixes', {
         method: 'POST',
         headers: { 'Idempotency-Key': idemKey },
@@ -3474,15 +3508,27 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       try {
         await apiCall(`/v1/admin/fixes/${created.fixId}`, {
           method: 'PATCH',
-          body: JSON.stringify({
-            status: 'completed',
-            branch: args.branch,
-            pr_url: args.prUrl,
-            files_changed: args.filesChanged,
-            lines_changed: args.linesChanged,
-            summary: args.summary,
-            completed_at: new Date().toISOString(),
-          }),
+          body: JSON.stringify(
+            args.verdict
+              ? {
+                  // No PR: the server writes the verdict line and acts on it (ADR 0076).
+                  status: 'failed',
+                  verdict: args.verdict,
+                  verdict_reason: args.summary,
+                  summary: args.summary,
+                  ...(args.branch ? { branch: args.branch } : {}),
+                  completed_at: new Date().toISOString(),
+                }
+              : {
+                  status: 'completed',
+                  branch: args.branch,
+                  pr_url: args.prUrl,
+                  files_changed: args.filesChanged,
+                  lines_changed: args.linesChanged,
+                  summary: args.summary,
+                  completed_at: new Date().toISOString(),
+                },
+          ),
         });
       } catch (err) {
         const status = err instanceof MushiApiError ? err.status : 500;

@@ -442,7 +442,7 @@ export function buildMcpFixPrompt(report: Pick<ReportDetail, 'id' | 'summary' | 
     '2. If a `component` is present, call `get_blast_radius` for it so you know what else might break.',
     '3. Author the smallest patch that fixes the root cause. Run the project test suite before committing.',
     '4. Open a PR with a clear title and a body that links back to this report.',
-    `5. Call \`submit_fix_result\` with reportId="${report.id}", branch, prUrl, filesChanged, linesChanged, and a one-line summary so Mushi can mark the report fixed and award rewards points.`,
+    `5. Call \`submit_fix_result\` with reportId="${report.id}", branch, prUrl, filesChanged, linesChanged, and a one-line summary so Mushi can mark the report fixed and award rewards points. If you open no PR, call \`submit_fix_result\` with reportId="${report.id}", verdict (already_fixed, wrong_repo, not_actionable or needs_human) and the reason as summary.`,
     '',
     'If a Mushi tool returns INSUFFICIENT_SCOPE, stop and tell the human: the API key is read-only. Reconnect Mushi from the Connect page with read and write access.',
   ]

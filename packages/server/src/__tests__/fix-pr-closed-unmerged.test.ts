@@ -162,6 +162,24 @@ describe('finalizeFixClosedUnmerged', () => {
     )
   })
 
+  it('an "already fixed" verdict that waited for this PR resolves the report once it closes unmerged (ADR 0076)', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
+      if (q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in')) {
+        return { data: [{ id: 'fa-verdict', agent: 'cursor_cloud', failure_category: 'already_fixed', completed_at: '2026-12-01T10:00:00Z' }] }
+      }
+      if (q.table === 'fix_attempts' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: { created_at: '2026-12-01T09:00:00Z' } }
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+      if (q.table === 'fix_events' && q.op === 'select') return { data: [] }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixing', category: 'visual', severity: 'low' } }
+      if (q.table === 'reports' && q.op === 'update') return { data: (q.payload as { status?: string }).status === 'resolved' ? [{ id: ATTEMPT.report_id }] : { id: ATTEMPT.report_id } }
+      return { data: null }
+    })
+    const res = await finalizeFixClosedUnmerged(db, ATTEMPT, { prNumber: 424, closedAt: '2026-12-01T11:00:00Z', source: 'webhook' })
+    expect(res).toEqual({ justClosed: true, reportStatus: 'resolved' })
+    expect(findQueries(queries, 'reports', 'update').map((q) => (q.payload as { status: string }).status)).toEqual(['classified', 'resolved'])
+  })
+
   // ADR 0063: 120 rejected code-audit fixes went back to the queue as if new.
   it("a rejected fix of Mushi's own finding leaves it triaged, out of the fix queue, with the rejection counted", async () => {
     const { db, queries } = scripted({
