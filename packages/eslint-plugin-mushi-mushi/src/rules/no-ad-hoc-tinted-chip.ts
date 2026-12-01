@@ -58,7 +58,17 @@ const LITERAL_TINT = new RegExp(
 const TEXT_COLOUR = /(?:^|\s)text-(?!(?:2xs|3xs|xs|sm|base|lg|xl|\dxl|left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)(?:\s|$))[a-z][\w-]*(?:\/[\d.]+)?(?=\s|$)/
 const LABEL_SIZE = /(?:^|\s)text-(?:2xs|3xs)(?=\s|$)/
 /** A fixed square: an icon well or a step number, not a label. */
-const WELL = /(?:^|\s)(?:size-\d+(?:\.\d+)?|w-\d+(?:\.\d+)?\s(?:[^\s]+\s)*?h-\d|h-\d+(?:\.\d+)?\s(?:[^\s]+\s)*?w-\d)/
+// A fixed-size well (an icon box or avatar): `size-N`, or both `w-N` and `h-N`.
+// Token checks rather than one regex with nested repetition (CodeQL
+// js/polynomial-redos on class strings).
+const SIZE_TOKEN = /^size-\d+(?:\.\d+)?$/
+const W_TOKEN = /^w-\d/
+const H_TOKEN = /^h-\d/
+function isWell(classes: string): boolean {
+  const tokens = classes.split(/\s+/).filter(Boolean)
+  if (tokens.some((t) => SIZE_TOKEN.test(t))) return true
+  return tokens.some((t) => W_TOKEN.test(t)) && tokens.some((t) => H_TOKEN.test(t))
+}
 
 /** Visit every node under `root` (not its parent). */
 function walk(root: Node, visit: (n: Node) => boolean | void): void {
@@ -173,7 +183,7 @@ const rule: Rule.RuleModule = {
             ? (attr.value as { expression: Node }).expression
             : (attr.value as Node)
         const classes = ` ${staticClasses(expr)} `
-        if (WELL.test(classes)) return
+        if (isWell(classes)) return
         const chipShaped = ROUNDED.test(classes) && PADDED.test(classes)
         const recipe =
           paintsToneRecipe(expr) ||

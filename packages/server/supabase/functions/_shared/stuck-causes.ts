@@ -61,7 +61,8 @@ export type WaitingCause =
   | 'none'
 
 const HOOK_RE = /hook steps failed:|husky - pre-(?:commit|push)|pre-(?:commit|push) hook|git (?:commit|push) failed/i
-const STOPPED_RE = /^Reaped:|timed out|SIGTERM|SIGKILL|stopped by|index file open failed|Input\/output error|mushi work infra:|could not run/i
+const REAPED_RE = /^Reaped:/i
+const STOPPED_RE = /timed out|SIGTERM|SIGKILL|stopped by|index file open failed|Input\/output error|mushi work infra:|could not run/i
 
 /** Why a report with no fix in flight is waiting, from its newest attempt. */
 export function waitingCause(h: ReportHistory | null | undefined): WaitingCause {
@@ -76,7 +77,7 @@ export function waitingCause(h: ReportHistory | null | undefined): WaitingCause 
   const err = a.error ?? ''
   if (isAgentOutOfUsageError(err)) return 'agent_usage'
   if (HOOK_RE.test(err)) return 'repo_check'
-  if (STOPPED_RE.test(err)) return 'run_stopped'
+  if (REAPED_RE.test(err) || STOPPED_RE.test(err)) return 'run_stopped'
   return 'run_failed'
 }
 
