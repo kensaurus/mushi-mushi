@@ -7,7 +7,9 @@ import { loadConfig } from '../config.js'
 
 /** `mushi ux …` runs the `mushi-ux` bin of @mushi-mushi/ux (kept out of this CLI: it ships Playwright). MUSHI_UX_BIN = local build. */
 // The ux minor that has `upload` and plays personas (ADR 0073); a daemon that says it forwards a persona must run it.
-const UX_PACKAGE = '@mushi-mushi/ux@^0.5.0'
+// 0.5.2 is the first that reads `<dir>/build.json`: with 0.5.1 a worker's phone capture
+// recorded no app version (live run 20261201-121935-ycxp), and a cached 0.5.1 still meets ^0.5.0.
+const UX_PACKAGE = '@mushi-mushi/ux@^0.5.2'
 
 interface UxSpawn {
   cmd: string
