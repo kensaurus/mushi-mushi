@@ -5,15 +5,18 @@
  *          scripts/check-workflow-cost.mjs in his repos, applied here to the
  *          generated YAML), reaches the workflow only through checked values,
  *          and the routes refuse without a repo, GitHub access or the merged
- *          workflow.
+ *          workflow. Since ADR 0079 the Android job only builds: Capture now
+ *          queues the capture for a computer of the person's that drives an
+ *          emulator, and an old emulator workflow is updated, never run.
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import {
-  CAPTURE_ANDROID_SCRIPT_PATH,
   CAPTURE_DISPATCH_EVENT,
+  CAPTURE_WORKFLOW_MARKER,
+  captureWorkflowVersion,
   CAPTURE_IOS_SCRIPT_PATH,
   CAPTURE_WORKFLOW_PATH,
   captureSetupFiles,
@@ -77,12 +80,35 @@ describe('the capture workflow', () => {
     expect(build.indexOf('npx cap sync android')).toBeLessThan(build.indexOf('./gradlew assembleDebug'))
   })
 
-  it('stops with one plain line when the runner has no KVM for the emulator', () => {
-    const wf = parse(captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app' }))) as { jobs: Record<string, { steps: { name?: string; run?: string }[] }> }
-    const kvm = wf.jobs.android!.steps.find((s) => s.name === 'Let the emulator use hardware acceleration')!.run!
-    expect(kvm).toContain('[ ! -e /dev/kvm ]')
-    expect(kvm).toContain('cannot run an Android emulator')
-    expect(kvm).toContain('[ -d /etc/udev/rules.d ]')
+  // ADR 0079: the owner's runners have no KVM. The job builds and hands the APK over; it never starts an emulator.
+  it('builds only: uploads the APK, tells Mushi through env, and never starts an emulator', () => {
+    type Step = { name?: string; uses?: string; shell?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
+    const y = captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app' }))
+    expect(y.split('\n')[0]).toBe(CAPTURE_WORKFLOW_MARKER)
+    expect(captureWorkflowVersion(y)).toBe(2)
+    expect(y).not.toMatch(/android-emulator-runner|\/dev\/kvm|udevadm/)
+    const wf = parse(y) as { env: Record<string, string>; jobs: Record<string, { steps: Step[] }> }
+    const steps = wf.jobs.android!.steps
+    const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!
+    expect(upload.with).toMatchObject({ name: 'mushi-debug-apk', 'if-no-files-found': 'error' })
+    expect(Number(upload.with!['retention-days'])).toBeLessThanOrEqual(7)
+    const ready = steps.find((s) => s.name === 'Tell Mushi the build is ready')!
+    // The run id reaches the script through env only, and is checked there.
+    expect(ready.env!.MUSHI_RUN_ID).toBe("${{ github.event.client_payload.mushi_run || '' }}")
+    expect(ready.run).not.toContain('${{')
+    expect(ready.run).toContain('=~ ^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$')
+    expect(ready.shell).toBe('bash')
+    expect(ready.run).toContain('"$MUSHI_API_ENDPOINT/v1/ux/captures/build-ready"')
+    expect(wf.env.MUSHI_API_ENDPOINT).toBe("${{ vars.MUSHI_API_ENDPOINT || 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api' }}")
+  })
+
+  it("writes this deployment's own API address, and only a plain https one", () => {
+    const own = parse(captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app' }), { apiEndpoint: 'https://mushi.example.com/functions/v1/api/' })) as { env: Record<string, string> }
+    expect(own.env.MUSHI_API_ENDPOINT).toContain("'https://mushi.example.com/functions/v1/api'")
+    const bad = parse(captureWorkflowYaml(CaptureSetupInput.parse({ appId: 'com.example.app' }), { apiEndpoint: "https://x.example.com/'; rm -rf /" })) as { env: Record<string, string> }
+    expect(bad.env.MUSHI_API_ENDPOINT).toContain('dxptnwrhwsqckaftyymj')
+    expect(captureWorkflowVersion('name: Mushi screens\n')).toBe(1)
+    expect(captureWorkflowVersion(null)).toBe(1)
   })
 
   it('runs the macOS job only when iOS is asked for', () => {
@@ -100,12 +126,14 @@ describe('the capture workflow', () => {
 
   it('adds the scripts beside the workflow and tells the person what to do before merging', () => {
     const files = captureSetupFiles(CaptureSetupInput.parse({ appId: 'com.example.app', ios: true }))
-    expect(files.map((f) => f.path)).toEqual([CAPTURE_WORKFLOW_PATH, CAPTURE_ANDROID_SCRIPT_PATH, CAPTURE_IOS_SCRIPT_PATH])
-    const android = files[1]!.contents
-    expect(android).toContain('build.json')
-    expect(android).toContain('--score')
-    expect(android).toContain("tr -d '\\r'")
+    expect(files.map((f) => f.path)).toEqual([CAPTURE_WORKFLOW_PATH, CAPTURE_IOS_SCRIPT_PATH])
+    const ios = files[1]!.contents
+    expect(ios).toContain('build.json')
+    expect(ios).toContain('--score')
+    expect(captureSetupFiles(CaptureSetupInput.parse({ appId: 'com.example.app' })).map((f) => f.path)).toEqual([CAPTURE_WORKFLOW_PATH])
     const body = captureSetupPrBody(CaptureSetupInput.parse({ appId: 'com.example.app' }), P)
+    expect(body).toContain('Your own computer')
+    expect(body).toContain('No emulator runs on GitHub')
     expect(body).toContain('MUSHI_API_KEY')
     expect(body).toContain(P)
     expect(body).toContain('merged into the default branch')
@@ -176,6 +204,8 @@ const state = vi.hoisted(() => ({
   variableWrites: [] as string[],
   secretStatus: 201,
   prs: 0,
+  budgetOk: true,
+  released: 0,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -221,6 +251,15 @@ vi.mock('../../supabase/functions/_shared/github-pr.ts', () => ({
     return state.pr ? state.pr() : { url: 'https://github.com/acme/shop/pull/7', number: 7, branch: 'mushi/x', commitSha: 'a' }
   },
 }))
+// The AI budget is reserved through an rpc that reads the month's spend: a fixed answer here.
+vi.mock('../../supabase/functions/_shared/llm-reservations.ts', () => ({
+  reserveRunBudget: async () => (state.budgetOk ? { ok: true, reservationId: 'res1', reservedUsd: 0.5 } : { ok: false, code: 'LLM_BUDGET_EXCEEDED', message: 'This app has spent its monthly AI budget.', status: 402 }),
+  releaseRunBudget: async () => {
+    state.released += 1
+    return 0
+  },
+  scorecardReserveUsd: (n: number) => n * 0.1 + 0.1,
+}))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   jsonError: (c: { json: (b: unknown, s: number) => unknown }, code: string, message: string, status = 400) => c.json({ ok: false, error: { code, message } }, status),
   callerCanAccessProject: async () => ({ allowed: true, role: state.role }),
@@ -234,13 +273,18 @@ beforeAll(async () => {
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
 type Handler = (c: unknown) => Promise<unknown>
 
-function setup(opts: { repo?: boolean; audit?: Array<Record<string, unknown>>; keys?: Array<Record<string, unknown>> } = {}) {
+function setup(opts: { repo?: boolean; audit?: Array<Record<string, unknown>>; keys?: Array<Record<string, unknown>>; worker?: { takes: string[]; version?: string; online?: boolean } | null; runs?: Array<Record<string, unknown>>; visits?: string[] } = {}) {
+  const seen = new Date(Date.now() - (opts.worker?.online === false ? 3_600_000 : 30_000)).toISOString()
   state.db = makeFakeDb({
     project_repos: opts.repo === false ? [] : [{ project_id: P, repo_url: 'https://github.com/acme/shop', role: 'mobile', is_primary: true, default_branch: 'main', github_app_installation_id: 1 }],
     project_settings: [{ project_id: P, github_repo_url: null }],
     audit_logs: opts.audit ?? [],
     project_api_keys: opts.keys ?? [],
-    ux_runs: [],
+    ux_runs: opts.runs ?? [],
+    work_lanes: opts.worker ? [{ id: 'l1', host_id: 'h1', project_id: P, mode: 'fix', paused: false, drain: false, stop_at: null, concurrency: 1 }] : [],
+    work_hosts: opts.worker ? [{ id: 'h1', hostname: 'k', last_heartbeat_at: seen, revoked_at: null, takes: opts.worker.takes, mushi_version: opts.worker.version ?? '0.44.0' }] : [],
+    work_claims: [],
+    session_page_views: (opts.visits ?? []).map((route, i) => ({ id: `v${i}`, project_id: P, route, ts: new Date().toISOString() })),
   }, { autoId: true })
   const handlers = new Map<string, Handler>()
   const reg = (m: string) => (p: string, ...h: Handler[]) => handlers.set(`${m} ${p}`, h[h.length - 1]!)
@@ -266,6 +310,8 @@ beforeEach(() => {
   state.variableWrites = []
   state.secretStatus = 201
   state.prs = 0
+  state.budgetOk = true
+  state.released = 0
   dispatched.length = 0
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const custom = state.gh?.(String(url))
@@ -360,6 +406,8 @@ describe('the automatic-capture routes', () => {
   // The test case (the-wanting-mind): the workflow is merged and MUSHI_PROJECT_ID is set, but there is no key.
   it('shows exactly that state, and one press saves the key without a second pull request', async () => {
     state.installed = 200
+    // The build-only workflow (ADR 0079) is merged; the older emulator one gets an update (below).
+    state.gh = (u) => (u.includes('/contents/') ? new Response(`${CAPTURE_WORKFLOW_MARKER}\n`, { status: 200 }) : null)
     state.variables.set('MUSHI_PROJECT_ID', P)
     const call = setup({ audit: [auditPr('https://github.com/acme/shop/pull/483', { prNumber: 483 })] })
     const before = (await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
@@ -382,6 +430,7 @@ describe('the automatic-capture routes', () => {
 
   it('a second press rotates the key instead of adding one, and a refused save revokes the new key', async () => {
     state.installed = 200
+    state.gh = (u) => (u.includes('/contents/') ? new Response(`${CAPTURE_WORKFLOW_MARKER}\n`, { status: 200 }) : null)
     const call = setup()
     await call('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
     await call('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
@@ -417,5 +466,101 @@ describe('the automatic-capture routes', () => {
     const picked = await setup()('POST /v1/admin/projects/:pid/ux-captures/automation/setup', { appId: 'com.example.two' })
     expect(picked.body.data).toMatchObject({ done: true, prUrl: 'https://github.com/acme/shop/pull/7' })
     expect(state.prs).toBe(1)
+  })
+})
+
+// ADR 0079: Capture now on a computer of the person's, not a GitHub emulator.
+describe('Capture now on your computer', () => {
+  const v2 = (u: string) => (u.includes('/contents/') ? new Response(`${CAPTURE_WORKFLOW_MARKER}\nname: Mushi screens\n`, { status: 200 }) : null)
+  const rows = (call: unknown) => (state.db as { tables: Record<string, Array<Record<string, unknown>>> }).tables[call as string] ?? []
+
+  it('queues one capture for the computer, reserves its budget, and names it in the dispatch', async () => {
+    state.gh = v2
+    const call = setup({ worker: { takes: ['fresh_eyes', 'screens_capture'] }, visits: ['/learn', '/learn', '/settings', '/item/:id'] })
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(r.status).toBe(202)
+    expect(r.body.data).toMatchObject({ capturedOn: 'k' })
+    const runId = r.body.data!.runId as string
+    expect(runId).toMatch(/^\d{8}-\d{6}-[a-z0-9]{4}$/)
+    expect(JSON.parse(dispatched[0]!)).toEqual({ event_type: CAPTURE_DISPATCH_EVENT, client_payload: { platform: 'android', mushi_run: runId } })
+    const run = rows('ux_runs')[0]!
+    expect(run).toMatchObject({ status: 'queued', kind: 'scorecard', platform: 'android', capture_source: 'adb', local_run_id: runId })
+    // The launch screen first, then the most visited routes; a template route is never planned.
+    expect((run.current_progress as { pages: Array<{ key: string }> }).pages.map((p) => p.key)).toEqual(['/', '/learn', '/settings'])
+
+    // A second press answers the open capture: no second build.
+    const again = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(again.body.data).toMatchObject({ runId, already: true })
+    expect(dispatched).toHaveLength(1)
+
+    const data = (await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
+    expect(data).toMatchObject({ workflowVersion: 2, worker: { state: 'ready', hostname: 'k', line: 'Captures run on your computer k.' }, workerRun: { runId, step: 'building', pages: 3 } })
+  })
+
+  it('gives the budget back and says why when GitHub refuses the dispatch', async () => {
+    state.gh = (u) => v2(u) ?? (u.endsWith('/dispatches') ? new Response('{}', { status: 422 }) : null)
+    const call = setup({ worker: { takes: ['screens_capture'] } })
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(r.body.error?.code).toBe('GH_DISPATCH_FORBIDDEN')
+    expect(rows('ux_runs')[0]).toMatchObject({ status: 'failed' })
+    expect(String(rows('ux_runs')[0]!.error)).toContain('GitHub did not start the capture')
+    expect(state.released).toBe(1)
+  })
+
+  it('refuses with a plain reason when the AI budget is spent, before anything runs', async () => {
+    state.gh = v2
+    state.budgetOk = false
+    const call = setup({ worker: { takes: ['screens_capture'] } })
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(r.status).toBe(402)
+    expect(dispatched).toHaveLength(0)
+    expect(rows('ux_runs')).toHaveLength(0)
+  })
+
+  it('never runs the old emulator workflow for a computer: it asks for the update', async () => {
+    state.installed = 200
+    const call = setup({ worker: { takes: ['screens_capture'] } })
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(r.status).toBe(409)
+    expect(r.body.error?.code).toBe('WORKFLOW_OUTDATED')
+    expect(dispatched).toHaveLength(0)
+  })
+
+  it('Set it up for me updates the old workflow with the app id the first pull request used', async () => {
+    state.installed = 200
+    state.variables.set('MUSHI_PROJECT_ID', P)
+    state.gh = (u) => (u.endsWith('/pulls/483') ? new Response(JSON.stringify({ state: 'closed', merged_at: '2026-12-01T10:00:00Z' }), { status: 200 }) : null)
+    const call = setup({ audit: [{ project_id: P, action: 'settings.updated', resource_type: 'project_repo', created_at: '2026-12-01T09:00:00Z', metadata: { screensCapturePr: 'https://github.com/acme/shop/pull/483', prNumber: 483, appId: 'com.example.shop' } }] })
+    expect((await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data).toMatchObject({ installed: true, workflowVersion: 1 })
+    const r = await call('POST /v1/admin/projects/:pid/ux-captures/automation/setup', {})
+    expect(state.prs).toBe(1)
+    const wf = (r.body.data!.steps as Array<{ step: string; ok: boolean; message: string }>).find((x) => x.step === 'workflow')!
+    expect(wf).toMatchObject({ ok: true })
+    expect(wf.message).toContain('updates the workflow')
+  })
+
+  it('without a computer that can capture, fires the workflow as before and says what is missing', async () => {
+    state.gh = v2
+    const old = await setup({ worker: { takes: ['fresh_eyes'], version: '0.43.1' } })('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(old.status).toBe(202)
+    expect(old.body.data!.reason).toContain('Update the Mushi CLI on k')
+    expect(JSON.parse(dispatched[0]!)).toEqual({ event_type: CAPTURE_DISPATCH_EVENT, client_payload: { platform: 'android' } })
+    const noEmu = await setup({ worker: { takes: ['fresh_eyes'], version: '0.44.0' } })('POST /v1/admin/projects/:pid/ux-captures/automation/run', { platform: 'android' })
+    expect(noEmu.body.data!.reason).toBe("Your worker k needs Android Studio's emulator. Install it, then restart the worker.")
+    const none = await setup()('GET /v1/admin/projects/:pid/ux-captures/automation')
+    expect((none.body.data!.worker as { line: string }).line).toContain('No worker for this app')
+  })
+
+  it('a capture whose build never arrived stops with a reason and gives its budget back', async () => {
+    state.gh = v2
+    const started = new Date(Date.now() - 2 * 3_600_000).toISOString()
+    const call = setup({
+      worker: { takes: ['screens_capture'] },
+      runs: [{ id: 'run1', project_id: P, local_run_id: '20261201-080000-ab12', kind: 'scorecard', platform: 'android', status: 'queued', started_at: started, error: null, claim_id: null, current_progress: { kind: 'worker_capture', pages: [{ key: '/', path: null, label: 'Launch screen' }], appId: null, repo: 'acme/shop', hostname: 'k', githubRunId: null, artifactId: null, buildReadyAt: null } }],
+    })
+    const data = (await call('GET /v1/admin/projects/:pid/ux-captures/automation')).body.data!
+    expect(data.workerRun).toMatchObject({ step: 'failed' })
+    expect((data.workerRun as { why: string }).why).toContain('not built within 90 minutes')
+    expect(state.released).toBe(1)
   })
 })

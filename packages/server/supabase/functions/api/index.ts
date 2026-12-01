@@ -919,6 +919,7 @@ forwardToApiLoop([
 // accounts (personas.ts, ADR 0073).
 forwardToApiLoop([
   '/v1/ux/captures',
+  '/v1/ux/captures/build-ready',
   '/v1/admin/projects/:pid/personas',
   '/v1/admin/projects/:pid/personas/:id',
   '/v1/admin/projects/:pid/test-accounts',

@@ -172,9 +172,9 @@ beforeAll(async () => {
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
 type Handler = (c: unknown) => Promise<unknown>
 
-function setup(opts: { budgetFull?: boolean; failSign?: boolean } = {}): { db: FakeDb; call: (b: unknown, who?: Record<string, unknown>, headers?: Record<string, string>) => Promise<Res> } {
+function setup(opts: { budgetFull?: boolean; failSign?: boolean; seed?: Record<string, Array<Record<string, unknown>>> } = {}): { db: FakeDb; call: (b: unknown, who?: Record<string, unknown>, headers?: Record<string, string>) => Promise<Res> } {
   const db = makeFakeDb(
-    { ux_runs: [], ux_surfaces: [] },
+    { ux_runs: [], ux_surfaces: [], ...opts.seed },
     {
       autoId: true,
       rpc: (fn) => (fn === 'reserve_llm_run_budget' ? [opts.budgetFull ? { ok: false, reservation_id: null, held_elsewhere_usd: 1 } : { ok: true, reservation_id: 'res1', held_elsewhere_usd: 0 }] : fn === 'release_llm_run_reservation' ? 0.18 : null),
@@ -235,5 +235,34 @@ describe('POST /v1/ux/captures', () => {
     const r = await call(body())
     expect(r.status).toBe(402)
     expect(db.tables.ux_runs).toHaveLength(0)
+  })
+})
+
+// ADR 0079: a local worker's key uploads only into the capture its own machine claimed.
+describe('POST /v1/ux/captures with a worker key', () => {
+  const RUN = '20261201-100000-wk01'
+  const worker = { authMethod: 'apiKey', apiKeyScopes: ['worker:run'], apiKeyId: 'key1', projectId: undefined }
+  const seed = (claim: Record<string, unknown> = {}) => ({
+    ux_runs: [{ id: 'run1', project_id: P, local_run_id: RUN, kind: 'scorecard', status: 'running', platform: 'android', current_progress: { kind: 'worker_capture' } }],
+    work_hosts: [{ id: 'h1', api_key_id: 'key1', revoked_at: null }],
+    work_claims: [{ id: 'c1', host_id: 'h1', project_id: P, kind: 'capture', status: 'active', ux_run_id: 'run1', lease_until: new Date(Date.now() + 600_000).toISOString(), ...claim }],
+  })
+
+  it('binds to the claimed run without naming it, fills in the device and build, and reserves nothing again', async () => {
+    const { db, call } = setup({ seed: seed() })
+    const r = await call(body({ appVersion: '1.2.3' }), worker, { 'x-mushi-project-id': P })
+    expect(r.status).toBe(200)
+    expect(r.body.data).toMatchObject({ runId: RUN, reservedUsd: null })
+    expect((r.body.data?.uploads as unknown[]).length).toBe(3)
+    expect(db.tables.ux_runs).toHaveLength(1)
+    expect(db.tables.ux_runs![0]).toMatchObject({ status: 'running', device: 'Pixel 8', app_version: '1.2.3', capture_source: 'adb' })
+    expect(db.rpcCalls.find((c) => c.fn === 'reserve_llm_run_budget')).toBeUndefined()
+  })
+
+  it('refuses a worker with no active capture claim, another run, or a lease that ran out', async () => {
+    expect((await setup({ seed: { ...seed(), work_claims: [] } }).call(body(), worker, { 'x-mushi-project-id': P })).body.error?.code).toBe('NO_WORK_CLAIM')
+    expect((await setup({ seed: seed() }).call(body({ runId: '20261201-100000-zz99' }), worker, { 'x-mushi-project-id': P })).status).toBe(403)
+    expect((await setup({ seed: seed({ lease_until: new Date(Date.now() - 1000).toISOString() }) }).call(body(), worker, { 'x-mushi-project-id': P })).status).toBe(403)
+    expect((await setup({ seed: seed({ kind: 'fresh_eyes' }) }).call(body(), worker, { 'x-mushi-project-id': P })).status).toBe(403)
   })
 })

@@ -1,0 +1,280 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/screens-capture-queue.ts
+ * PURPOSE: Screens "Capture now" for a phone app on the owner's own computer
+ *          (ADR 0079), the parts with no I/O.
+ *
+ *          The console queues a `ux_runs` row (kind scorecard, platform
+ *          android, status queued, current_progress { kind: 'worker_capture' })
+ *          and fires the app's workflow, which only builds the debug APK and
+ *          posts "build ready" (POST /v1/ux/captures/build-ready). A local
+ *          worker (ADR 0048) whose daemon found adb and an emulator
+ *          (`work_hosts.takes` has 'screens_capture') claims it, installs the
+ *          APK, takes the screens and uploads them into that run.
+ *
+ *          Here: the plan of pages, the build-ready body, what the claim
+ *          carries, when a queued capture gives up, what the run row says when
+ *          the claim ends, and the card's line about the computer.
+ *
+ * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
+ */
+
+import type { Runner } from './fresh-eyes-queue.ts'
+
+export const CAPTURE_TAKE = 'screens_capture'
+export const CAPTURE_CLAIM_KIND = 'capture'
+export const WORKER_CAPTURE_KIND = 'worker_capture'
+/** The artifact the workflow uploads the debug APK as. */
+export const CAPTURE_APK_ARTIFACT = 'mushi-debug-apk'
+/** The first CLI that drives an emulator for Screens (its changeset is a minor bump). */
+export const CAPTURE_MIN_CLI_VERSION = '0.44.0'
+/** Screens one worker capture takes: the launch screen and the most visited pages. */
+export const CAPTURE_MAX_PAGES = 25
+/** A build that has not reached Mushi in this long will not: the run stops with a reason. */
+export const CAPTURE_BUILD_TTL_MS = 90 * 60_000
+/** A ready build no computer took in this long stops too. */
+export const CAPTURE_READY_TTL_MS = 3 * 3_600_000
+
+const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
+const APP_ID_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/
+const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
+
+type Parsed<T> = { ok: true; value: T } | { ok: false; message: string }
+
+/** One screen of the plan. `path` null = the launch screen as the app opens. */
+export interface CapturePage {
+  key: string
+  path: string | null
+  label: string
+}
+
+/** current_progress of a worker capture: its plan and where its build is. */
+export interface WorkerCaptureProgress {
+  kind: typeof WORKER_CAPTURE_KIND
+  pages: CapturePage[]
+  /** The app id the workflow built (its APP_ID); null until the build is ready. */
+  appId: string | null
+  /** owner/name the workflow runs in. */
+  repo: string
+  /** The computer the capture was queued for (it may be another one of the person's that takes it). */
+  hostname: string | null
+  githubRunId: number | null
+  artifactId: number | null
+  buildReadyAt: string | null
+}
+
+export function newWorkerCaptureProgress(input: { pages: CapturePage[]; repo: string; hostname: string | null }): WorkerCaptureProgress {
+  return { kind: WORKER_CAPTURE_KIND, pages: input.pages, appId: null, repo: input.repo, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null }
+}
+
+const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
+
+/** current_progress read back as a worker capture, or null when it is anything else. */
+export function readWorkerCaptureProgress(raw: unknown): WorkerCaptureProgress | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const p = raw as Record<string, unknown>
+  if (p.kind !== WORKER_CAPTURE_KIND || typeof p.repo !== 'string' || !REPO_RE.test(p.repo) || !Array.isArray(p.pages)) return null
+  const pages = (p.pages as Array<Record<string, unknown>>)
+    .filter((x) => x && typeof x.key === 'string' && (x.path === null || typeof x.path === 'string') && typeof x.label === 'string')
+    .map((x) => ({ key: x.key as string, path: x.path as string | null, label: x.label as string }))
+    .slice(0, CAPTURE_MAX_PAGES)
+  return {
+    kind: WORKER_CAPTURE_KIND,
+    pages,
+    appId: typeof p.appId === 'string' && APP_ID_RE.test(p.appId) ? p.appId : null,
+    repo: p.repo,
+    hostname: typeof p.hostname === 'string' ? p.hostname.slice(0, 80) : null,
+    githubRunId: isInt(p.githubRunId) ? p.githubRunId : null,
+    artifactId: isInt(p.artifactId) ? p.artifactId : null,
+    buildReadyAt: typeof p.buildReadyAt === 'string' && Number.isFinite(Date.parse(p.buildReadyAt)) ? p.buildReadyAt : null,
+  }
+}
+
+/** True when the build is recorded and a computer may claim the capture. */
+export function captureBuildReady(p: WorkerCaptureProgress | null): boolean {
+  return !!p && p.artifactId !== null && p.appId !== null
+}
+
+// ── The plan ────────────────────────────────────────────────────────────────
+
+/** A route as the app records it: a path, no template parts (`:id`, `[slug]`, `*`). */
+function plainRoute(raw: string, webBasePath: string | null): string | null {
+  const r = raw.trim()
+  if (!r.startsWith('/') || r.startsWith('//') || /[:[\]*\s]/.test(r) || r.length > 300) return null
+  // Only the path, as the scorecard keys a page: query strings and hashes differ per visit, the plan takes each screen once.
+  // (Not ux-scorecard.ts's scorecardPageKey: api-ext imports this file and has no room for the rubric.)
+  let key = r.split('#')[0]!.split('?')[0]!.replace(/\/+$/, '') || '/'
+  // The web build is served under the address's path (/glot-it); the app's WebView is not.
+  const base = webBasePath && webBasePath !== '/' ? webBasePath.replace(/\/+$/, '') : null
+  if (base && (key === base || key.startsWith(`${base}/`))) key = key.slice(base.length) || '/'
+  return key
+}
+
+/** A readable name for a path ("/learn/thai-tones" → "Learn thai tones"). */
+function routeLabel(path: string): string {
+  const words = path.split('/').filter(Boolean).join(' ').replace(/[-_]+/g, ' ').trim()
+  return words ? `${words[0]!.toUpperCase()}${words.slice(1)}`.slice(0, 120) : 'Home'
+}
+
+/**
+ * Pure: the screens a capture takes. The launch screen first (the app as it
+ * opens, which is also its home route), then the routes the app's visitors
+ * opened most in the last 7 days (session_page_views, as "Check my site"
+ * ranks them), each once, without the web build's base path, at most `max`.
+ */
+export function capturePagePlan(visits: ReadonlyArray<{ route: string | null; visits: number }>, opts: { webBasePath?: string | null; max?: number } = {}): CapturePage[] {
+  const max = Math.max(1, Math.min(opts.max ?? CAPTURE_MAX_PAGES, CAPTURE_MAX_PAGES))
+  const counts = new Map<string, number>()
+  for (const v of visits) {
+    if (!v.route || !(v.visits > 0)) continue
+    const key = plainRoute(v.route, opts.webBasePath ?? null)
+    if (!key || key === '/') continue
+    counts.set(key, (counts.get(key) ?? 0) + v.visits)
+  }
+  const ranked = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k]) => k)
+  return [{ key: '/', path: null, label: 'Launch screen' }, ...ranked.slice(0, max - 1).map((path) => ({ key: path, path, label: routeLabel(path) }))]
+}
+
+// ── Build ready ─────────────────────────────────────────────────────────────
+
+export interface BuildReady {
+  /** The queued run "Capture now" named in the dispatch; null when the workflow was started by hand. */
+  runId: string | null
+  githubRunId: number
+  appId: string
+}
+
+/** What the workflow posts once the APK is uploaded. Anything else is refused, never dropped. */
+export function parseBuildReady(raw: unknown): Parsed<BuildReady> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'Send a JSON body.' }
+  const b = raw as Record<string, unknown>
+  const unknown = Object.keys(b).find((k) => !['runId', 'githubRunId', 'artifact', 'appId'].includes(k))
+  if (unknown) return { ok: false, message: `Unknown field "${unknown.slice(0, 40)}".` }
+  const runId = b.runId == null || b.runId === '' ? null : typeof b.runId === 'string' && RUN_ID_RE.test(b.runId) ? b.runId : undefined
+  if (runId === undefined) return { ok: false, message: 'runId is the run id Mushi sent (like 20261201-101500-ab12).' }
+  const githubRunId = typeof b.githubRunId === 'string' && /^\d{1,19}$/.test(b.githubRunId) ? Number(b.githubRunId) : b.githubRunId
+  if (!isInt(githubRunId)) return { ok: false, message: "githubRunId is the workflow run's id (github.run_id)." }
+  if (b.artifact !== undefined && b.artifact !== CAPTURE_APK_ARTIFACT) return { ok: false, message: `The artifact must be named ${CAPTURE_APK_ARTIFACT}.` }
+  if (typeof b.appId !== 'string' || !APP_ID_RE.test(b.appId) || b.appId.length > 150) return { ok: false, message: 'appId is the app id the workflow built (like com.example.app).' }
+  return { ok: true, value: { runId, githubRunId, appId: b.appId } }
+}
+
+// ── Giving up while queued ──────────────────────────────────────────────────
+
+/**
+ * Pure: why a queued capture stops now, or null while it may still run. The
+ * build gets 90 minutes to reach Mushi; a ready build gets 3 hours to be taken.
+ */
+export function queuedCaptureExpiry(p: WorkerCaptureProgress | null, startedAt: string, now: Date): string | null {
+  const started = Date.parse(startedAt)
+  if (!Number.isFinite(started)) return null
+  if (!captureBuildReady(p)) {
+    return now.getTime() - started > CAPTURE_BUILD_TTL_MS
+      ? 'Your app was not built within 90 minutes, so nothing was captured. Open the last run on GitHub to see why, then press Capture now again.'
+      : null
+  }
+  const ready = Date.parse(p!.buildReadyAt ?? startedAt)
+  return now.getTime() - ready > CAPTURE_READY_TTL_MS
+    ? `Your computer${p!.hostname ? ` ${p!.hostname}` : ''} did not take the capture within 3 hours. Turn it on, or start the worker on it (mushi work --daemon), then press Capture now again.`
+    : null
+}
+
+// ── The claim ───────────────────────────────────────────────────────────────
+
+export interface CaptureClaimTarget {
+  /** The console's run id; the upload goes into that row. */
+  runId: string
+  platform: 'android'
+  appId: string
+  /** A short-lived download address of the zipped APK (GitHub's lasts about a minute). */
+  apkUrl: string
+  pages: CapturePage[]
+}
+
+export function captureClaimTarget(row: { local_run_id: string }, p: WorkerCaptureProgress, apkUrl: string): CaptureClaimTarget {
+  return { runId: row.local_run_id, platform: 'android', appId: p.appId!, apkUrl, pages: p.pages }
+}
+
+/**
+ * The ux_runs patch when a capture claim ends, or null when the run row
+ * already says how it ended (the upload closed it done). A capture the
+ * worker never finished says why.
+ */
+export function uxRunAfterCaptureClaim(outcome: string, detail: string | null, runStatus: string): Record<string, unknown> | null {
+  if (runStatus === 'done' || runStatus === 'failed' || runStatus === 'stopped') return null
+  const why = (detail ?? '').replace(/\s+/g, ' ').trim().slice(0, 600)
+  switch (outcome) {
+    case 'ran':
+      return { status: 'failed', error: why ? `The screens were taken but did not all reach Mushi: ${why}` : 'The screens were taken but did not reach Mushi.' }
+    case 'stopped':
+      return { status: 'stopped', error: why || 'The computer stopped before the capture finished.' }
+    case 'skipped':
+      return { status: 'stopped', error: why || 'The computer could not take this capture.' }
+    case 'timeout':
+      return { status: 'failed', error: why || 'The capture took too long and was stopped.' }
+    case 'lease_expired':
+      return { status: 'failed', error: 'The computer stopped answering during the capture (it was turned off, lost its network or crashed).' }
+    default:
+      return { status: 'failed', error: why || 'The capture failed on the computer.' }
+  }
+}
+
+// ── The card ────────────────────────────────────────────────────────────────
+
+const versionParts = (v: string | null | undefined) => (v ?? '').split('.').map((x) => Number.parseInt(x, 10))
+
+/** Pure: true when the CLI version is at least the one that can capture. */
+export function cliCanCapture(version: string | null | undefined): boolean {
+  const have = versionParts(version)
+  const need = versionParts(CAPTURE_MIN_CLI_VERSION)
+  if (have.some((n) => !Number.isFinite(n))) return false
+  for (let i = 0; i < need.length; i++) {
+    if ((have[i] ?? 0) !== need[i]!) return (have[i] ?? 0) > need[i]!
+  }
+  return true
+}
+
+/**
+ * Pure: the one plain line about the computer that takes captures. `ready`
+ * and `busy` say it runs there; the others say what is missing. `version` is
+ * the online host's CLI version, which tells an old CLI apart from a computer
+ * with no emulator (both send no 'screens_capture').
+ */
+export function captureRunnerLine(r: Runner, version: string | null): string {
+  const on = r.hostname ? ` ${r.hostname}` : ''
+  switch (r.state) {
+    case 'ready':
+      return `Captures run on your computer${on}.`
+    case 'busy':
+      return `Captures run on your computer${on}. It is busy now, so a capture waits its turn.`
+    case 'none':
+      return 'No worker for this app. Set one up on Pipeline, Workers, on a computer with Android Studio.'
+    case 'offline':
+      return `Your computer${on} is not online. Turn it on, or start the worker on it (mushi work --daemon).`
+    case 'paused':
+      return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on on Pipeline, Workers.`
+    case 'outdated':
+      return cliCanCapture(version)
+        ? `Your worker${on} needs Android Studio's emulator. Install it, then restart the worker.`
+        : `Update the Mushi CLI on${on || ' your computer'} (npm i -g @mushi-mushi/cli@latest), then restart the worker.`
+  }
+}
+
+/** Pure: what the card shows about the newest worker capture. */
+export function workerCaptureView(row: { local_run_id: string; status: string; started_at: string; error?: string | null; current_progress: unknown }): {
+  runId: string
+  status: string
+  step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped'
+  startedAt: string
+  pages: number
+  why: string | null
+} | null {
+  const p = readWorkerCaptureProgress(row.current_progress)
+  if (!p) return null
+  const step =
+    row.status === 'queued' ? (captureBuildReady(p) ? 'waiting' : 'building')
+      : row.status === 'running' ? 'capturing'
+      : row.status === 'done' ? 'done'
+      : row.status === 'stopped' ? 'stopped'
+      : 'failed'
+  return { runId: row.local_run_id, status: row.status, step, startedAt: row.started_at, pages: p.pages.length, why: step === 'failed' || step === 'stopped' ? (row.error ?? null) : null }
+}

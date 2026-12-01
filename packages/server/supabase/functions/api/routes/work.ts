@@ -13,6 +13,9 @@
  *                                          report (the queue first, then ranked ones for fix);
  *                                          conflicts a merge-queue conflict (ADR 0049); audit
  *                                          one audit pass (ADR 0050)
+ *                                          A Screens capture of a phone app (ADR 0079) comes right after,
+ *                                          for a daemon that drives an emulator (takes screens_capture)
+ *     POST /v1/worker/claims/:id/apk       a capture claim: a fresh download address of its APK
  *     POST /v1/worker/claims/:id/renew     extend the lease
  *     POST /v1/worker/claims/:id/done      { outcome, failureKind?, fixId?, prUrl?, detail?, headAfter? }
  *     POST /v1/worker/claims/:id/findings  an audit claim files one reproduced finding (code_audit):
@@ -59,6 +62,9 @@ import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAudi
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
 import { applyRecheck, auditFiledLastHour, codeAuditBacklog, fileAuditFinding, parseRecheckBody, recheckList } from './work-audit.ts'
 import { claimFreshEyes, endFreshEyesRun, type FreshEyesClaimDeps } from './work-fresh-eyes.ts'
+import { captureApkUrl, claimCapture, defaultCaptureClaimDeps, type CaptureClaimDeps } from './work-capture.ts'
+import { endCaptureRun } from '../../_shared/screens-capture-io.ts'
+import { CAPTURE_TAKE } from '../../_shared/screens-capture-queue.ts'
 import { mintSyntheticAccount } from '../../_shared/synthetic-accounts.ts'
 import { hookAccountFor } from '../../_shared/test-account-hook-io.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
@@ -140,6 +146,8 @@ export interface WorkRouteDeps {
   fileFinding: typeof fileAuditFinding
   /** First-time user tests (ADR 0053 amendment): who may mint test accounts, read at call time. */
   freshEyes: () => FreshEyesClaimDeps
+  /** Screens captures (ADR 0079): where the APK's download address comes from. */
+  capture?: CaptureClaimDeps
   now: () => Date
 }
 
@@ -179,11 +187,11 @@ interface ClaimRow {
   lane_id: string
   host_id: string
   project_id: string
-  /** Null for conflict, audit and fresh_eyes claims. */
+  /** Null for conflict, audit, fresh_eyes and capture claims. */
   report_id: string | null
-  kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes'
+  kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture'
   merge_queue_id: string | null
-  /** A first-time user test the console queued (fresh_eyes claims). */
+  /** A first-time user test the console queued (fresh_eyes claims), or a Screens capture (capture claims). */
   ux_run_id: string | null
   head_after: string | null
   status: string
@@ -301,6 +309,8 @@ export async function expireLeases(db: Db, projectId: string, now: Date): Promis
       await endConflictClaim(db, claim, { outcome: 'lease_expired', failureKind: 'infra', detail: 'its lease ran out', headAfter: null }, (lane as { name?: string } | null)?.name ?? 'a lane', now)
     } else if (claim.kind === 'fresh_eyes') {
       await endFreshEyesRun(db, claim.ux_run_id, 'lease_expired', null, now)
+    } else if (claim.kind === 'capture') {
+      await endCaptureRun(db, claim.ux_run_id, 'lease_expired', null, now)
     } else {
       await autoRequeue(db, claim, 'infra', 'lease_expired', now)
     }
@@ -552,6 +562,21 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: fe.claimId, kind: 'fresh_eyes', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, freshEyes: fe.target } } })
     }
   }
+  // A Screens capture someone pressed Capture now on (ADR 0079), for a daemon that drives an emulator.
+  if ((host.takes ?? []).includes(CAPTURE_TAKE)) {
+    let cap
+    try {
+      cap = await claimCapture(db, lane, host, now, leaseUntil, deps.capture ?? defaultCaptureClaimDeps)
+    } catch (e) {
+      wlog.warn('capture claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+      return err(c, 'DB_ERROR', 'Could not read the queued captures. Try again in a minute.', 503)
+    }
+    if (cap) {
+      // The answer holds the build's download address: never cached.
+      c.header('Cache-Control', 'no-store')
+      return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
+    }
+  }
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
 
@@ -687,6 +712,21 @@ async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now:
   })
 }
 
+/** A capture claim's APK, at a fresh address (GitHub's lasts about a minute). */
+async function captureApk(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
+  const denied = workerOnly(c)
+  if (denied) return denied
+  const db = deps.getServiceClient()
+  const own = await ownClaim(db, c, c.req.param('id') ?? '')
+  if (own instanceof Refusal) return own.response
+  if (own.kind !== 'capture') return err(c, 'VALIDATION_ERROR', 'Only a capture claim has a build to download.', 400)
+  if (own.status !== 'active' || Date.parse(own.lease_until) <= deps.now().getTime()) return err(c, 'LEASE_LOST', 'This claim already ended.', 409)
+  const url = await captureApkUrl(db, own, deps.capture ?? defaultCaptureClaimDeps)
+  if (!url) return err(c, 'BUILD_GONE', "GitHub did not hand over the app's build. Press Capture now again.", 409)
+  c.header('Cache-Control', 'no-store')
+  return c.json({ ok: true, data: { apkUrl: url } })
+}
+
 async function renew(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const denied = workerOnly(c)
   if (denied) return denied
@@ -750,6 +790,10 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   }
   if (own.kind === 'fresh_eyes') {
     await endFreshEyesRun(db, own.ux_run_id, d.outcome, d.detail, now)
+    return c.json({ ok: true, data: { requeued: false } })
+  }
+  if (own.kind === 'capture') {
+    await endCaptureRun(db, own.ux_run_id, d.outcome, d.detail, now)
     return c.json({ ok: true, data: { requeued: false } })
   }
   if (d.outcome === 'gone' && own.report_id) await closeGoneReport(db, own.project_id, own.report_id, d.detail ?? '', now)
@@ -945,6 +989,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     }
     if (x.kind === 'audit') return 'Code-read audit pass'
     if (x.kind === 'fresh_eyes') return 'First-time user test'
+    if (x.kind === 'capture') return 'Screens capture'
     return title(x.report_id ?? '')
   }
   const isActive = (x: ClaimRow) => x.status === 'active' && Date.parse(x.lease_until) > now.getTime()
@@ -1307,6 +1352,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   // The handler lives in work-heartbeat.ts, which `api` also imports (one edge invocation per heartbeat).
   registerWorkerHeartbeatRoute(app, deps)
   app.post('/v1/worker/claim', deps.workerAuth, (c) => claim(c as Ctx, deps))
+  app.post('/v1/worker/claims/:id/apk', deps.workerAuth, (c) => captureApk(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/renew', deps.workerAuth, (c) => renew(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/done', deps.workerAuth, (c) => done(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/findings', deps.workerAuth, (c) => finding(c as Ctx, deps))

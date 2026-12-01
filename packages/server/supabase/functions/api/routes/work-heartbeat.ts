@@ -260,12 +260,12 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     renewed = ((data ?? []) as Array<{ id: string }>).map((r) => r.id)
   }
   const lost = hb.claims.filter((id) => !renewed.includes(id))
-  // Lanes whose app has a first-time user test waiting ask for work now
+  // Lanes whose app has a first-time user test or a ready Screens capture waiting ask for work now
   // instead of after their idle wait. Lane ids only: never a command.
   // The re-check and the Cursor account come from the host row read above.
   const recheckAccount = recheckAsked(host.recheck_requested_at ?? null, hb.status, now)
   const [wake, account] = await Promise.all([
-    lanesToWake(db, lanes, hb.host.takes.includes('fresh_eyes'), now),
+    lanesToWake(db, lanes, hb.host.takes, now),
     syncCursorLogin(db, host, hb.cursorLogin, now),
   ])
   return c.json({
