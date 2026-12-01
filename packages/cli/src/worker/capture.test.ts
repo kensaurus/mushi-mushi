@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { apkFromZip, decodeWsFrames, encodeWsFrame, navigateExpression } from './capture-io.js'
 import {
+  captureBuildFile,
   captureOutcome,
   detectCaptureSetup,
   parseAdbDevices,
@@ -120,6 +121,56 @@ describe("reading adb's answers", () => {
     expect(parseDensity('nonsense')).toBeNull()
     expect(uiautomatorXml("<?xml version='1.0'?><hierarchy rotation=\"0\"><node/></hierarchy>UI hierchary dumped to: /dev/tty")).toBe("<?xml version='1.0'?><hierarchy rotation=\"0\"><node/></hierarchy>")
     expect(uiautomatorXml('ERROR: null root node')).toBeNull()
+  })
+
+  it("reads the installed app's version from a whole `dumpsys package` answer", () => {
+    // Trimmed from a real API 36 answer: resolver tables first, then the package block.
+    const dump = [
+      'Activity Resolver Table:',
+      '  Non-Data Actions:',
+      '      android.intent.action.MAIN:',
+      '        5b1c3e2 app.example.mind/.MainActivity filter 9f0e1d4',
+      '',
+      'Packages:',
+      '  Package [app.example.mind] (c0ffee1):',
+      '    appId=10213',
+      '    pkg=Package{d00d2 app.example.mind}',
+      '    versionCode=42 minSdk=24 targetSdk=35',
+      '    minExtensionVersions=[]',
+      '    versionName=2.3.1-debug',
+      '    splits=[base]',
+      '',
+      'Hidden system packages:',
+      '    versionCode=1 minSdk=24 targetSdk=35',
+      '    versionName=1.0',
+    ].join('\r\n')
+    expect(parseDumpsysVersion(dump)).toEqual({ versionName: '2.3.1-debug', versionCode: '42' })
+    // Not installed: adb prints the "Unable to find package" line and no block.
+    expect(parseDumpsysVersion('Unable to find package: app.example.gone\n')).toEqual({ versionName: null, versionCode: null })
+    expect(parseDumpsysVersion('')).toEqual({ versionName: null, versionCode: null })
+    // A name past the server's 40 characters, or with a control character, is left out.
+    expect(parseDumpsysVersion(`versionCode=7\nversionName=${'x'.repeat(41)}\n`)).toEqual({ versionName: null, versionCode: '7' })
+    expect(parseDumpsysVersion('versionCode=7\nversionName=1.0\u0007beta\n')).toEqual({ versionName: null, versionCode: '7' })
+    // A versionCode is digits only; an over-long one is left out.
+    expect(parseDumpsysVersion(`versionCode=${'9'.repeat(21)}\nversionName=1.0\n`)).toEqual({ versionName: '1.0', versionCode: null })
+  })
+})
+
+describe("the capture's build.json", () => {
+  const at = new Date('2026-12-01T12:26:59.000Z')
+
+  it('names the version, build, OS and device in the fields mushi-ux upload sends', () => {
+    // These are POST /v1/ux/captures' provenance fields (server _shared/ux-provenance.ts):
+    // the server stores them as ux_runs.app_version, build_number, os_version, device_model, captured_at.
+    const file = captureBuildFile({ versionName: '2.3.1', versionCode: '42' }, '16\r\n', at)
+    expect(file).toEqual({ capturedAt: '2026-12-01T12:26:59.000Z', appVersion: '2.3.1', buildNumber: '42', osVersion: 'Android 16', deviceModel: 'Android emulator' })
+    expect(JSON.parse(JSON.stringify(file))).toEqual(file)
+  })
+
+  it('leaves out what the device did not report, never a guess', () => {
+    expect(captureBuildFile({ versionName: null, versionCode: null }, '', at)).toEqual({ capturedAt: '2026-12-01T12:26:59.000Z', deviceModel: 'Android emulator' })
+    expect(captureBuildFile({ versionName: '1.0', versionCode: null }, 'error: device offline', at)).toEqual({ capturedAt: '2026-12-01T12:26:59.000Z', appVersion: '1.0', deviceModel: 'Android emulator' })
+    expect(captureBuildFile(parseDumpsysVersion('    versionCode=1117 minSdk=24\n    versionName=1.117.0\n'), '15', at)).toMatchObject({ appVersion: '1.117.0', buildNumber: '1117', osVersion: 'Android 15' })
   })
 })
 

@@ -204,3 +204,19 @@ describe('switching the Cursor account from the console', () => {
     expect(cleanLine(`Open a browser and navigate to this link: ${LINK}`)).toBe('Open a browser and navigate to this link: [sign-in link hidden]')
   })
 })
+
+describe('the sign-in process on Windows', () => {
+  it('starts cursor-agent through the same resolver as every other Cursor run, never by bare name', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('./cursor-login.ts', import.meta.url), 'utf8')
+    // A bare spawn('cursor-agent', …) fails with ENOENT on Windows: the CLI is a .cmd shim (k, 2026-12-01).
+    expect(src).not.toMatch(/spawn\(\s*['"]cursor-agent['"]/)
+    expect(src).toMatch(/cursorAgentCommand\(\['login'\]\)/)
+  })
+
+  it('keeps the plain name off Windows', async () => {
+    const { cursorAgentCommand } = await import('../commands/work.js')
+    expect(cursorAgentCommand(['login'], 'linux')).toEqual(['cursor-agent', ['login']])
+    expect(cursorAgentCommand(['status'], 'darwin')).toEqual(['cursor-agent', ['status']])
+  })
+})

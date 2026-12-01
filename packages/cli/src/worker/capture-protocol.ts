@@ -248,6 +248,23 @@ export function parseDumpsysVersion(out: string): { versionName: string | null; 
   return { versionName: name && name.length <= 40 && !CONTROL_RE.test(name) ? name : null, versionCode: code && code.length <= 20 ? code : null }
 }
 
+/**
+ * Pure: the `build.json` a capture folder carries, which `mushi-ux upload`
+ * (0.5.2 and later) sends as the run's app version, build number, OS and
+ * device (POST /v1/ux/captures). A field the device did not report is left
+ * out, never guessed.
+ */
+export function captureBuildFile(ver: { versionName: string | null; versionCode: string | null }, osRelease: string, now: Date): Record<string, string> {
+  const osv = osRelease.trim()
+  return {
+    capturedAt: now.toISOString(),
+    ...(ver.versionName ? { appVersion: ver.versionName } : {}),
+    ...(ver.versionCode ? { buildNumber: ver.versionCode } : {}),
+    ...(/^[0-9.]{1,10}$/.test(osv) ? { osVersion: `Android ${osv}` } : {}),
+    deviceModel: 'Android emulator',
+  }
+}
+
 /** Pure: pixels per point from `wm density` ("Physical density: 420" → 2.625; an override wins). */
 export function parseDensity(out: string): number | null {
   const override = /Override density:\s*(\d+)/.exec(out)?.[1]
