@@ -522,7 +522,8 @@ describe('PipelinePage', () => {
     const confirm = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Not a code bug' && b.hasAttribute('data-primary'))!
     await click(confirm)
     await flush()
-    expect(state.posts[0]).toEqual({ path: '/v1/admin/reports/r-f7', body: { status: 'dismissed', closed_reason: 'wont_fix' } })
+    // One report: a person's one-at-a-time dismiss (`via`, Progress's three dismissed figures).
+    expect(state.posts[0]).toEqual({ path: '/v1/admin/reports/r-f7', body: { status: 'dismissed', via: 'person', closed_reason: 'wont_fix' } })
   })
 
   it('the status line names the biggest stuck group and runs its first action that can succeed', async () => {

@@ -134,7 +134,7 @@ const COPY: CopyRegistry = {
       help: {
         title: 'About bugs',
         whatIsIt:
-          'A list of bugs your end-users flagged, automatically grouped, scored, and ranked by how many people are affected.',
+          "A list of bugs from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad they are and how many people they reach.",
         useCases: [
           'Find the worst bug today and send it to the auto-fix agent',
           'See real screenshots and reproduction steps before deciding',
@@ -374,7 +374,8 @@ const COPY: CopyRegistry = {
       sections: { snapshot: 'Summary' },
       statLabels: {
         branches: 'Branches',
-        prOpen: 'PRs open',
+        // "Fix": the list below holds every open PR (re-check 2026-12-01 night: "PRs open 2" above 15).
+        prOpen: 'Fix PRs open',
         ciPassing: 'CI passing',
         ciFailed: 'CI failing',
         merged: 'Merged',
@@ -1212,7 +1213,7 @@ const COPY: CopyRegistry = {
       help: {
         title: 'About bugs',
         whatIsIt:
-          'A list of bugs your end-users flagged, automatically grouped, scored, and ranked by how many people are affected.',
+          "A list of bugs from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad they are and how many people they reach.",
         useCases: [
           'Read the status banner — red = critical bugs waiting, green = queue current',
           'Queue tab: navigate with j/k, bulk dismiss, send to auto-fix',
@@ -1268,7 +1269,7 @@ const COPY: CopyRegistry = {
         completed: 'Fixed',
         failed: 'Failed',
         inProgress: 'In flight',
-        prsOpen: 'PRs open',
+        prsOpen: 'Fix PRs open',
         prsCiPassing: 'CI passing',
       },
       actionLabels: {

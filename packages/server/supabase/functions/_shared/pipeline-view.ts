@@ -194,6 +194,8 @@ export interface AttemptRow {
   merged_at: string | null
   /** Why the run ended without a PR (fix-worker, or a cloud agent's own verdict). */
   failure_category?: string | null
+  /** When a production deploy containing the merged fix was first seen (fix-live.ts). */
+  live_at?: string | null
 }
 
 export interface ReviewRow {
@@ -753,7 +755,10 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       const at = a.merged_at ?? a.completed_at ?? a.created_at
       if (age(now, at) > RECENT_MS) continue
       const deploys = input.deploys.filter((d) => d.project_id === a.project_id && d.ok !== false)
-      const after = deploys.filter((d) => Date.parse(d.observed_at) >= Date.parse(at)).sort((x, y) => x.observed_at.localeCompare(y.observed_at))[0]
+      // Proven live (fix-live.ts: a deploy containing the merge commit) wins;
+      // else the first deploy seen after the merge, as before.
+      const proven = a.live_at ? { observed_at: a.live_at, observed_version: null as string | null } : null
+      const after = proven ?? deploys.filter((d) => Date.parse(d.observed_at) >= Date.parse(at)).sort((x, y) => x.observed_at.localeCompare(y.observed_at))[0]
       if (after) {
         groups.add('deployed', { stage: 'deployed', tone: 'done', noun: ['fix', 'fixes'], text: 'deployed', actions: [] }, itemOf(a, after.observed_at, { lastEventAt: after.observed_at, queueDetail: after.observed_version ? `Seen live in ${after.observed_version}.` : null }))
       } else if (deploys.length > 0 && age(now, at) > DEPLOY_STUCK_MS) {

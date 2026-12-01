@@ -75,7 +75,7 @@ describe('FixesFirstView', () => {
   it('lists a PR /pipeline counts approved and green, even with a skipped check summary', async () => {
     await render([approvedSkippedSummary], pipelineWith([{ id: 'not_queued', items: ['fix-839'] }]))
     expect(container.querySelector('[data-testid="fixes-ready-fix-839"]')?.textContent).toContain('Pass rate label is wrong')
-    expect(container.textContent).toContain('Ready to merge: 1')
+    expect(container.textContent).toContain('Fixes ready to merge: 1')
     // The verdict and CI are passed marks, not words on a grey chip.
     const pills = [...container.querySelectorAll('[data-testid="fixes-ready-fix-839"] [data-testid="status-pill"]')]
     expect(pills.map((p) => [p.getAttribute('data-status'), p.textContent])).toEqual([

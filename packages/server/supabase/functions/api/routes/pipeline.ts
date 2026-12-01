@@ -129,7 +129,7 @@ const MAX_EXPIRE_ITEMS = 100;
 export type PipelineActionId = (typeof PIPELINE_ACTIONS)[number];
 
 const ATTEMPT_COLUMNS =
-  'id, project_id, report_id, status, agent, branch, branch_name, pr_url, pr_number, pr_state, commit_sha, check_run_conclusion, error, summary, created_at, completed_at, merged_at, repo_id, failure_category';
+  'id, project_id, report_id, status, agent, branch, branch_name, pr_url, pr_number, pr_state, commit_sha, check_run_conclusion, error, summary, created_at, completed_at, merged_at, repo_id, failure_category, live_at';
 
 export interface PipelineRouteDeps {
   token: (db: Db, attempt: { project_id: string; repo_id?: string | null; pr_url?: string | null }) => Promise<string | null>;

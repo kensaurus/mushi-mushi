@@ -208,7 +208,8 @@ export async function applyReportStatusTransition(
 
   const { error } = await db
     .from('reports')
-    .update({ status: storedStatus })
+    // How it was closed (Progress, R7): a Slack button is a person; a system actor (Sentry) is automatic.
+    .update(storedStatus === 'dismissed' ? { status: storedStatus, closed_via: input.actor.kind === 'system' ? 'automatic' : 'person' } : { status: storedStatus })
     .eq('id', input.reportId);
   if (error) {
     return { ok: false, code: 'DB_ERROR', message: error.message };

@@ -30,6 +30,56 @@ export interface ReportStatusStats {
  */
 export interface ReportListFacets extends ReportStatusStats {
   hiddenTest?: number
+  /** Rows under the active status, by where they came from (server reportSourceKindOf). Absent from an older API. */
+  bySourceKind?: Record<string, number>
+}
+
+/**
+ * The true line under the Bugs title, from the list's own rows under the
+ * active status: "0 from people · 2 from Sentry · 11 from checks and
+ * backlog". Re-check 2026-12-01 night: the subtitle said "Bugs your users ran
+ * into" over a list where 10 of 15 were backlog items and none came from a
+ * person. Null before the counts load (or from an older API).
+ * @internal Exported for unit tests (the page reads bugsPurpose).
+ */
+export function bugsSourceLine(bySourceKind: Record<string, number> | null | undefined): string | null {
+  if (!bySourceKind) return null
+  const n = (k: string) => bySourceKind[k] ?? 0
+  const parts = [`${n('user')} from people`, `${n('sentry')} from Sentry`, `${n('check') + n('backlog')} from checks and backlog`]
+  const other = n('alarm') + n('task')
+  if (other > 0) parts.push(`${other} from alarms and setup tasks`)
+  if (n('test') > 0) parts.push(`${n('test')} test`)
+  return parts.join(' · ')
+}
+
+/** The Bugs page's subtitle: the source line, never a claim that people ran into them. */
+export function bugsPurpose(bySourceKind: Record<string, number> | null | undefined): string {
+  const line = bugsSourceLine(bySourceKind)
+  const lead = 'Worst first. Open one to see the proof and fix it.'
+  return line ? `${line}. ${lead}` : `Bugs in your app, worst first. Open one to see the proof and fix it.`
+}
+
+/**
+ * What the Open chip adds up to, and what it leaves out. Re-check 2026-12-01
+ * night: "Classified 14 + Fixing 3 + Reopened 1 = 18, but Open shows 15".
+ * Open is every bug still waiting on a decision; a bug being fixed waits on
+ * its fix, so it is counted apart. Null when there is nothing to explain.
+ */
+export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'byStatus'> | null | undefined): string | null {
+  if (!facets || facets.openCount == null) return null
+  const by = facets.byStatus ?? {}
+  const parts = (
+    [
+      ['New', (by.new ?? 0) + (by.queued ?? 0)],
+      ['Classified', by.classified ?? 0],
+      ['Reopened', by.reopened ?? 0],
+    ] as const
+  ).filter(([, v]) => v > 0)
+  const fixing = by.fixing ?? 0
+  if (fixing === 0 && parts.length <= 1) return null
+  const sum = parts.length > 0 ? ` = ${parts.map(([l, v]) => `${l} ${v}`).join(' + ')}` : ''
+  const apart = fixing > 0 ? ` Fixing ${fixing} is not in Open: a fix is already under way.` : ''
+  return `Open ${facets.openCount}${sum}.${apart}`
 }
 
 /**

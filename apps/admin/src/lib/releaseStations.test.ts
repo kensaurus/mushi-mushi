@@ -17,6 +17,7 @@ describe('stationsFromStages', () => {
       { id: 'train', count: 4, stuck: 0 },
     ] as never)
     expect(stations.map((s) => [s.label, s.count, s.stuck])).toEqual([
+      ['Waiting for a fix', 0, 0],
       ['Being written or reviewed', 5, 3],
       ['CI', 0, 0],
       ['Waiting to merge', 4, 0],

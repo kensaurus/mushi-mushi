@@ -14,7 +14,7 @@ import { latestSeenVersion as homeLatestSeenVersion } from '../../supabase/funct
 function fakeDb(deploy: unknown, reports: unknown[] | Error) {
   const chain = (result: unknown) => {
     const c: Record<string, unknown> = {}
-    for (const m of ['select', 'eq', 'or', 'order', 'limit']) c[m] = () => c
+    for (const m of ['select', 'eq', 'not', 'or', 'order', 'limit']) c[m] = () => c
     c.maybeSingle = () => Promise.resolve(result)
     c.then = (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) =>
       (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)).then(ok, bad)

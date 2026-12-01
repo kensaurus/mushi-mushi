@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { needsYouChangeLine, readNeedsYouSeen, writeNeedsYouSeen } from './needsYouSeen'
+import { needsYouChangeLine, readNeedsYouSeen, sinceOpenedLine, writeNeedsYouSeen } from './needsYouSeen'
 
 describe('needsYouChangeLine', () => {
   it('says nothing when the last count is unknown or the same', () => {
@@ -42,5 +42,15 @@ describe('the last count this browser saw', () => {
     })
     expect(readNeedsYouSeen('app-a')).toBeNull()
     expect(() => writeNeedsYouSeen('app-a', 3)).not.toThrow()
+  })
+})
+
+// Re-check 2026-12-01 night (U1): Needs you went 13 → 14 → 15 in twenty minutes with no note.
+describe('sinceOpenedLine', () => {
+  it('says how the count moved while the page stayed open, and nothing before it moves', () => {
+    expect(sinceOpenedLine(13, 13)).toBeNull()
+    expect(sinceOpenedLine(null, 14)).toBeNull()
+    expect(sinceOpenedLine(13, 14)).toBe('+1 since you opened this page')
+    expect(sinceOpenedLine(15, 13)).toBe('2 fewer since you opened this page')
   })
 })

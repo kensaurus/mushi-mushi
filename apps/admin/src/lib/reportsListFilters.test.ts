@@ -7,6 +7,9 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  bugsPurpose,
+  bugsSourceLine,
+  openChipNote,
   DEFAULT_REPORT_STATUS,
   severityChipScope,
   resolveStatusParam,
@@ -222,5 +225,29 @@ describe('chip counts from the list (facets)', () => {
     expect(hiddenTestNote({ hiddenTest: 3 }, 'test')).toBeNull()
     expect(hiddenTestNote({ hiddenTest: 0 }, '')).toBeNull()
     expect(hiddenTestNote(null, '')).toBeNull()
+  })
+})
+
+// Re-check 2026-12-01 night (R2, R3): the subtitle said "Bugs your users ran into" over a
+// list with no person's report, and the Open tab did not add up with Fixing beside it.
+describe('the line under the Bugs title', () => {
+  it('counts where the rows came from, and never claims people ran into them', () => {
+    const live = { backlog: 10, sentry: 2, check: 1 }
+    expect(bugsSourceLine(live)).toBe('0 from people · 2 from Sentry · 11 from checks and backlog')
+    expect(bugsPurpose(live)).not.toMatch(/your users ran into/i)
+    expect(bugsPurpose(live)).toContain('0 from people')
+    expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('1 from people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
+    expect(bugsSourceLine(undefined)).toBeNull()
+    expect(bugsPurpose(undefined)).toBe('Bugs in your app, worst first. Open one to see the proof and fix it.')
+  })
+})
+
+describe('openChipNote', () => {
+  it('says what Open adds up to and what it leaves out', () => {
+    expect(openChipNote({ openCount: 13, byStatus: { classified: 12, reopened: 1, fixing: 5, fixed: 315 } })).toBe(
+      'Open 13 = Classified 12 + Reopened 1. Fixing 5 is not in Open: a fix is already under way.',
+    )
+    expect(openChipNote({ openCount: 4, byStatus: { classified: 4 } })).toBeNull()
+    expect(openChipNote(null)).toBeNull()
   })
 })

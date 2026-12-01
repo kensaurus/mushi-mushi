@@ -101,11 +101,11 @@ export function FixSummaryRow({ summary, successRate }: Props) {
         meaning="Runs going now or waiting to start. Watch for ones idle over 10 minutes."
       />
       <KpiTile
-        label="PRs open"
+        label="Fix PRs open"
         value={summary.prsOpen}
         accent={(summary.prsOpen > 0 ? 'brand' : 'muted') as Tone}
-        sublabel={summary.prsOpen > 0 ? 'fix attempts with an open PR' : 'no open PRs'}
-        meaning="Fix attempts whose GitHub PR is still open, whatever CI says: the same count as Pull requests. A red-CI PR also counts as auto-fix stopped."
+        sublabel={summary.prsOpen > 0 ? 'fixes from the last 30 days' : 'no open fix PRs'}
+        meaning="Fix attempts started in the last 30 days whose GitHub PR is still open, whatever CI says. Pull requests lists every open PR in the repo, older fixes and your own included, so it can show more. A red-CI PR also counts as auto-fix stopped."
       />
       {showSpec && (
         <KpiTile
