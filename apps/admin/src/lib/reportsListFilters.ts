@@ -54,6 +54,14 @@ export function hiddenTestNote(facets: ReportListFacets | null | undefined, sour
 }
 
 /**
+ * True when the list has no real bug in any status and left test reports out:
+ * the page then says "Only test reports so far", not "every bug is fixed".
+ */
+export function onlyTestReports(facets: ReportListFacets | null | undefined): boolean {
+  return !!facets && (facets.total ?? 0) === 0 && (facets.hiddenTest ?? 0) > 0
+}
+
+/**
  * Which rows the severity chips count, and the word that says so. Under the
  * Open chip (the list's default) they count open bugs, the rows a click
  * then lists and Home's open-bug bar counts; otherwise every status, said

@@ -103,7 +103,9 @@ describe('PR list: every PR and its CI', () => {
 
   it('the failing tile counts the listed PRs when known, else the fix PRs', () => {
     expect(failingTile({ ciFailed: 0 }, 6)).toMatchObject({ label: 'PRs failing CI', value: 6 })
-    expect(failingTile({ ciFailed: 2 }, null)).toMatchObject({ label: 'Failing CI', value: 2 })
+    expect(failingTile({ ciFailed: 2 }, null)).toMatchObject({ label: 'Failing CI', value: 2, to: '/repo?tab=branches&status=ci_failed' })
+    // Counting the list below, it links nowhere else (the fix-attempt filter is another list).
+    expect(failingTile({ ciFailed: 0 }, 6).to).toBeUndefined()
   })
 
   it('asks for 30 per repo, shows each row’s CI, and reads more on "Show more"', () => {

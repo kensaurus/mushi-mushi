@@ -25,8 +25,18 @@ import {
   statusFilterLabel,
   chipStats,
   hiddenTestNote,
+  onlyTestReports,
   shownNote,
 } from './reportsListFilters'
+
+describe('onlyTestReports (a project with only test reports is not "every bug is fixed")', () => {
+  it('is true only when no real bug exists and test reports were left out', () => {
+    expect(onlyTestReports({ total: 0, hiddenTest: 2 })).toBe(true)
+    expect(onlyTestReports({ total: 3, hiddenTest: 2 })).toBe(false)
+    expect(onlyTestReports({ total: 0, hiddenTest: 0 })).toBe(false)
+    expect(onlyTestReports(null)).toBe(false)
+  })
+})
 
 const STORED_SEVERITIES = ['critical', 'high', 'medium', 'low']
 

@@ -45,11 +45,12 @@ export function repoSentence(stats: RepoStats, readyToMerge: number | null = nul
 }
 
 /** @internal Exported for tests. The failing tile: the listed PRs when known, else the fix PRs from stats. */
-export function failingTile(stats: Pick<RepoStats, 'ciFailed'>, listCiFailing: number | null, statLabel?: string): { label: string; value: number; hint: string } {
+export function failingTile(stats: Pick<RepoStats, 'ciFailed'>, listCiFailing: number | null, statLabel?: string): { label: string; value: number; hint: string; to?: string } {
   if (listCiFailing != null) {
+    // No link: the PRs it counts are the list right below (the old link opened the fix-attempt filter, another list).
     return { label: 'PRs failing CI', value: listCiFailing, hint: 'Open pull requests listed below whose required checks fail (every check, when none are required).' }
   }
-  return { label: statLabel ?? 'Failing CI', value: stats.ciFailed, hint: COUNT_HINTS.failingCi }
+  return { label: statLabel ?? 'Failing CI', value: stats.ciFailed, hint: COUNT_HINTS.failingCi, to: repoLinks.ciFailed }
 }
 
 export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, readyToMerge = null, listCiFailing = null }: Props) {
@@ -72,7 +73,7 @@ export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, stat
           value: failing.value,
           tone: failing.value > 0 ? 'danger' : 'neutral',
           hint: failing.hint,
-          to: repoLinks.ciFailed,
+          to: failing.to,
         },
         {
           label: statLabels?.merged ?? 'Merged',

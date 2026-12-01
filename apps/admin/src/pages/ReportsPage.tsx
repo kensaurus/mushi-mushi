@@ -58,7 +58,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
-import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, resolveStatusParam, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
+import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, onlyTestReports, resolveStatusParam, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 
@@ -471,9 +471,12 @@ export function ReportsPage() {
   // third "Send test report" buttons stay out of it (re-audit 2026-11-11).
   // On the default Open list an empty page can still mean every bug is
   // closed: that is "nothing open", not "no reports yet".
+  // The list leaves test reports out: a project whose only reports are test
+  // reports is neither "every bug is fixed" nor "no reports yet".
+  const testOnly = !loading && !error && total === 0 && !hasFilters && reportsStats.totalAllTime > 0 && onlyTestReports(data?.facets)
   const noOpenButSomeClosed =
-    !loading && !error && total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStats.totalAllTime > 0
-  const emptyProject = !loading && !error && total === 0 && !hasFilters && !noOpenButSomeClosed && !(status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
+    !loading && !error && total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStats.totalAllTime > 0 && !testOnly
+  const emptyProject = !loading && !error && total === 0 && !hasFilters && !noOpenButSomeClosed && !testOnly && !(status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
 
   usePublishPageContext({
     route: '/reports',
@@ -1066,6 +1069,17 @@ export function ReportsPage() {
         <TableSkeleton rows={8} columns={6} showFilters={false} label="Loading reports" />
       ) : error ? (
         <PageLoadError error={error} resource="reports" onRetry={reload} />
+      ) : testOnly ? (
+        <EmptyState
+          icon={<HeroSearch accent="text-fg-faint" />}
+          title="Only test reports so far."
+          description="Test reports stay out of this list. Real bugs from your app appear here."
+          action={
+            <Btn size="sm" variant="ghost" onClick={() => setFilter('source', 'test')}>
+              Show test reports
+            </Btn>
+          }
+        />
       ) : noOpenButSomeClosed ? (
         <EmptyState
           icon={<HeroSearch accent="text-fg-faint" />}
