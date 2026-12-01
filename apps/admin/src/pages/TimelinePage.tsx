@@ -33,7 +33,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { apiFetchMutate } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { scoreTone } from '../lib/uxScorecard'
+import { moverAcrossVersions, scoreTone } from '../lib/uxScorecard'
 import { formatCost, judgeLine, reuseShare, scoreDelta, seriesOf, suggestVersion, type TimelineData, type TimelinePoint } from '../lib/timeline'
 
 const KEEP_OPTIONS = [12, 24, 48, 96] as const
@@ -229,7 +229,10 @@ function MonthCards({ data }: { data: TimelineData }) {
 /** "What changed for users this month": the bugs fixed and the screens whose score moved most. */
 function MonthChanges({ data }: { data: TimelineData }) {
   const m = data.month
-  if (!m.top_reports.length && !m.movers.length) return null
+  // Only moves between two app versions are changes for users. Two checks of one version
+  // differ by the review alone (live walk 2026-12-01), so those, and unmarked ones, are left out.
+  const movers = m.movers.filter((mv) => moverAcrossVersions(mv) === true)
+  if (!m.top_reports.length && !movers.length) return null
   return (
     <section aria-labelledby="tl-month" className="flex flex-col gap-2">
       <h2 id="tl-month" className="text-sm font-semibold text-fg">
@@ -251,11 +254,11 @@ function MonthChanges({ data }: { data: TimelineData }) {
             {m.reports_closed > m.top_reports.length && <p className="text-2xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
           </Card>
         )}
-        {m.movers.length > 0 && (
+        {movers.length > 0 && (
           <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Screens that moved</h3>
+            <h3 className="text-xs font-semibold text-fg">Screens that moved between versions</h3>
             <ul className="flex flex-col gap-1">
-              {m.movers.map((mv) => (
+              {movers.map((mv) => (
                 <li key={mv.key} className="flex items-center justify-between gap-2 text-xs">
                   <span className="truncate text-fg">{mv.label}</span>
                   <span className="flex shrink-0 items-center gap-1">

@@ -9,9 +9,20 @@
  *   GET  /v1/admin/projects/:pid/ux-captures/automation
  *        { repo ("owner/repo" | null), connected (Mushi can write to it),
  *          installed (the workflow is on the default branch; null = unknown),
- *          workflowPath, actionsUrl }
+ *          workflowPath, actionsUrl,
+ *          pr (the latest setup pull request: { url, number, state:
+ *            open | merged | closed | null (GitHub did not say), appId } | null),
+ *          keyPresent / variablePresent (the repo has the MUSHI_API_KEY secret /
+ *            the MUSHI_PROJECT_ID variable; null = GitHub did not say),
+ *          secretsUrl, projectId,
+ *          appIds (the app ids the repo names: Capacitor, Expo, Gradle, the
+ *            manifest, Xcode: [{ id, platform: android | ios | both, from }];
+ *            looked up only while the workflow is not installed) }
+ *        Live walk 2026-12-01: the console forgot the pull request on reload
+ *        and asked the person to type an id the repo already has.
  *   POST /v1/admin/projects/:pid/ux-captures/automation/pr { appId, ios, bundleId?, iosScheme? }
  *        Opens the pull request: { prUrl, prNumber, branch }. 5 an hour.
+ *        409 PR_OPEN while the last one is still open (no second pull request).
  *   POST /v1/admin/projects/:pid/ux-captures/automation/run { platform: android | ios }
  *        Fires `repository_dispatch` (mushi-screens-capture): 202 { actionsUrl }.
  *        6 an hour.
@@ -31,12 +42,18 @@ import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/git
 import { createPrFromFiles } from '../../_shared/github-pr.ts'
 import { pickUxRepo, type UxRepoRow } from '../../_shared/ux-cloud.ts'
 import {
+  APP_ID_FALLBACK_PATHS,
+  appIdCandidatePaths,
+  appIdsFromFile,
   CAPTURE_DISPATCH_EVENT,
   CAPTURE_WORKFLOW_PATH,
   CaptureRunInput,
   CaptureSetupInput,
   captureSetupFiles,
   captureSetupPrBody,
+  type FoundAppId,
+  mergeAppIds,
+  prNumberFromUrl,
 } from '../../_shared/ux-capture-workflow.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 
@@ -80,6 +97,76 @@ async function workflowState(r: RepoAccess & { token: string }): Promise<{ branc
   return { branch, installed: wf?.status === 404 ? false : wf?.ok ? true : null }
 }
 
+const gh = (url: string, token: string, accept?: string) =>
+  fetch(url, { headers: { ...ghHeaders(token), ...(accept ? { Accept: accept } : {}) }, signal: AbortSignal.timeout(10_000) }).catch(() => null)
+
+type PrState = 'open' | 'merged' | 'closed' | null
+
+interface CapturePr {
+  url: string
+  number: number
+  appId: string | null
+}
+
+/** The latest setup pull request for this repo, from the audit log (the PR route writes it there). */
+async function latestCapturePr(db: Db, projectId: string, r: Pick<RepoAccess, 'owner' | 'repo'>): Promise<CapturePr | null> {
+  const { data, error } = await db
+    .from('audit_logs')
+    .select('metadata, created_at')
+    .eq('project_id', projectId)
+    .eq('action', 'settings.updated')
+    .eq('resource_type', 'project_repo')
+    .not('metadata->>screensCapturePr', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error || !data) return null
+  const m = ((data as { metadata?: Record<string, unknown> | null }).metadata ?? {}) as Record<string, unknown>
+  const url = typeof m.screensCapturePr === 'string' ? m.screensCapturePr : null
+  // A pull request on a repo the app no longer uses is not this setup's.
+  if (!url || !url.toLowerCase().includes(`github.com/${r.owner}/${r.repo}/pull/`.toLowerCase())) return null
+  const number = typeof m.prNumber === 'number' ? m.prNumber : prNumberFromUrl(url)
+  if (!number) return null
+  return { url, number, appId: typeof m.appId === 'string' ? m.appId : null }
+}
+
+/** open, merged or closed, from GitHub; null when it did not answer. */
+async function prState(r: RepoAccess & { token: string }, number: number): Promise<PrState> {
+  const res = await gh(`https://api.github.com/repos/${r.owner}/${r.repo}/pulls/${number}`, r.token)
+  if (!res?.ok) return null
+  const j = (await res.json().catch(() => null)) as { state?: string; merged_at?: string | null } | null
+  if (!j?.state) return null
+  if (j.merged_at) return 'merged'
+  return j.state === 'open' ? 'open' : j.state === 'closed' ? 'closed' : null
+}
+
+/** true / false when GitHub says whether the secret or variable is set; null when it would not say. */
+async function present(url: string, token: string): Promise<boolean | null> {
+  const res = await gh(url, token)
+  return res?.status === 200 ? true : res?.status === 404 ? false : null
+}
+
+/** The app ids the repo names, read from its own files (never typed by hand). */
+async function findAppIds(r: RepoAccess & { token: string }, branch: string): Promise<FoundAppId[]> {
+  const api = `https://api.github.com/repos/${r.owner}/${r.repo}`
+  const ref = encodeURIComponent(branch)
+  let paths: string[] = [...APP_ID_FALLBACK_PATHS]
+  const tree = await gh(`${api}/git/trees/${ref}?recursive=1`, r.token)
+  if (tree?.ok) {
+    const j = (await tree.json().catch(() => null)) as { tree?: Array<{ path?: string; type?: string }> } | null
+    if (j?.tree?.length) paths = appIdCandidatePaths(j.tree.filter((t) => t.type === 'blob' && typeof t.path === 'string').map((t) => t.path!))
+  }
+  const found = await Promise.all(
+    paths.map(async (p) => {
+      const res = await gh(`${api}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`, r.token, 'application/vnd.github.raw+json')
+      if (!res?.ok) return []
+      const text = await res.text().catch(() => '')
+      return text && text.length < 2_000_000 ? appIdsFromFile(p, text) : []
+    }),
+  )
+  return mergeAppIds(found.flat())
+}
+
 export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/projects/:pid/ux-captures/automation', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
@@ -88,12 +175,36 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const r = await repoFor(db, projectId)
-    if (!r) return c.json({ ok: true, data: { repo: null, connected: false, installed: null, workflowPath: CAPTURE_WORKFLOW_PATH, actionsUrl: null } })
+    const none = { pr: null, keyPresent: null, variablePresent: null, secretsUrl: null, projectId, appIds: [] as FoundAppId[] }
+    if (!r) return c.json({ ok: true, data: { repo: null, connected: false, installed: null, workflowPath: CAPTURE_WORKFLOW_PATH, actionsUrl: null, ...none } })
     const repo = `${r.owner}/${r.repo}`
     const actionsUrl = `https://github.com/${repo}/actions/workflows/mushi-screens.yml`
-    if (!r.token) return c.json({ ok: true, data: { repo, connected: false, installed: null, workflowPath: CAPTURE_WORKFLOW_PATH, actionsUrl } })
-    const state = await workflowState({ ...r, token: r.token })
-    return c.json({ ok: true, data: { repo, connected: true, installed: state.installed, workflowPath: CAPTURE_WORKFLOW_PATH, actionsUrl } })
+    if (!r.token) return c.json({ ok: true, data: { repo, connected: false, installed: null, workflowPath: CAPTURE_WORKFLOW_PATH, actionsUrl, ...none } })
+    const withToken = { ...r, token: r.token }
+    const api = `https://api.github.com/repos/${repo}`
+    const [state, pr] = await Promise.all([workflowState(withToken), latestCapturePr(db, projectId, r).catch(() => null)])
+    const [prNow, keyPresent, variablePresent, appIds] = await Promise.all([
+      pr ? prState(withToken, pr.number) : Promise.resolve(null),
+      present(`${api}/actions/secrets/MUSHI_API_KEY`, r.token),
+      present(`${api}/actions/variables/MUSHI_PROJECT_ID`, r.token),
+      state.installed === true ? Promise.resolve([] as FoundAppId[]) : findAppIds(withToken, state.branch).catch(() => [] as FoundAppId[]),
+    ])
+    return c.json({
+      ok: true,
+      data: {
+        repo,
+        connected: true,
+        installed: state.installed,
+        workflowPath: CAPTURE_WORKFLOW_PATH,
+        actionsUrl,
+        pr: pr ? { ...pr, state: prNow } : null,
+        keyPresent,
+        variablePresent,
+        secretsUrl: `https://github.com/${repo}/settings/secrets/actions`,
+        projectId,
+        appIds,
+      },
+    })
   })
 
   app.post('/v1/admin/projects/:pid/ux-captures/automation/pr', jwtAuth, async (c) => {
@@ -110,6 +221,11 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     if (!r.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Settings, GitHub).', 409)
     const state = await workflowState({ ...r, token: r.token })
     if (state.installed === true) return jsonError(c, 'ALREADY_INSTALLED', `${CAPTURE_WORKFLOW_PATH} is already on ${state.branch}. Press Capture now.`, 409)
+    // One setup pull request at a time: a second press (or a second tab) would open another.
+    const last = await latestCapturePr(db, projectId, r).catch(() => null)
+    if (last && (await prState({ ...r, token: r.token }, last.number)) === 'open') {
+      return jsonError(c, 'PR_OPEN', `Pull request #${last.number} is still open. Merge it, or close it to start again.`, 409)
+    }
     const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup_pr`, PRS_PER_HOUR, 3600)
     if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour.`, 429)
     const now = new Date()
@@ -125,7 +241,13 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
         files: captureSetupFiles(parsed.data),
         markReady: true,
       })
-      await logAudit(db, projectId, userId, 'settings.updated', 'project_repo', `${r.owner}/${r.repo}`, { screensCapturePr: pr.url, ios: parsed.data.ios }).catch(() => null)
+      await logAudit(db, projectId, userId, 'settings.updated', 'project_repo', `${r.owner}/${r.repo}`, {
+        screensCapturePr: pr.url,
+        prNumber: pr.number,
+        appId: parsed.data.appId,
+        ...(parsed.data.bundleId ? { bundleId: parsed.data.bundleId } : {}),
+        ios: parsed.data.ios,
+      }).catch(() => null)
       return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch } }, 201)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)

@@ -8,9 +8,10 @@
  *          come from) and an owner or admin confirms it in place: "Use … as
  *          this app's address" saves it and starts the check (live walk
  *          2026-12-01: 6 of 8 apps were refused with no way to set one).
- *          The page drives the job one step at a time
- *          (POST …/ux-site-check/:runId/advance), so it shows real progress
- *          and picks a running check up again when the page is reopened.
+ *          The server runs the check (batch 4); this view also steps it
+ *          (POST …/ux-site-check/:runId/advance) to show live progress, a
+ *          harmless speed-up that the check does not need: leave the page
+ *          and Overview's "Checking now" line follows it.
  *          Signed-out pages only.
  */
 
@@ -214,6 +215,7 @@ export function ScreensSiteCheck({
             <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
           </div>
           <p className="text-xs text-fg-secondary">{siteCheckLine(progress)}{progress?.failed.length ? ` · ${progress.failed.length} not taken (${progress.failed[0]!.why})` : ''}</p>
+          <p className="text-2xs text-fg-muted">You can leave this page: the check carries on, and Overview shows how far it got.</p>
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -222,7 +224,11 @@ export function ScreensSiteCheck({
         </Btn>
         {d ? (
           <span className="text-2xs text-fg-muted">
-            {d.firecrawl ? `Costs at most ${siteCheckCap(d)} from your AI budget (up to ${d.maxPages} pages).` : 'Needs a Firecrawl key: add one in Settings, Keys.'}
+            {!d.firecrawl
+              ? 'Needs a Firecrawl key: add one in Settings, Keys.'
+              : !url.trim() && !busy
+                ? "Enter your site's address."
+                : `Costs at most ${siteCheckCap(d)} from your AI budget (up to ${d.maxPages} pages).`}
           </span>
         ) : null}
       </div>

@@ -26,7 +26,9 @@ describe('which build a check shows', () => {
   it('names a web run "Web", with its address', () => {
     expect(runPlatformLabel({ platform: 'web' })).toBe('Web')
     expect(runPlatformLabel({ platform: null })).toBe('Web')
-    expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', env_url: 'https://app.example.com/home' }, 'Shop')).toBe('Shop 3.2.0 · Web · app.example.com · captured 30 Nov')
+    expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', env_url: 'https://app.example.com/home' }, 'Shop')).toBe('Shop 3.2.0 · Web · app.example.com/home · captured 30 Nov')
+    // The address checked, in full; a version read from bug reports says so.
+    expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', app_version_source: 'reports', start_url: 'https://example.com/shop/', env_url: null }, 'Shop')).toBe('Shop 3.2.0 (from reports) · Web · example.com/shop · captured 30 Nov')
   })
 
   it('names both builds in the compare header', () => {

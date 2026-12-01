@@ -7,12 +7,13 @@
  *          compare header all use it, so they say the same thing.
  */
 
-import { runPlatformName, type UxScorecardRun } from './uxScorecard'
+import { runAddress, runPlatformName, versionFromReports, type UxScorecardRun } from './uxScorecard'
 
 type ProvenanceRun = Pick<
   UxScorecardRun,
   'platform' | 'device' | 'started_at' | 'app_version' | 'build_number' | 'ota_id' | 'commit_sha' | 'env_url' | 'captured_at' | 'os_version' | 'device_model'
->
+> &
+  Partial<Pick<UxScorecardRun, 'address' | 'start_url' | 'app_version_source'>>
 
 /** "1.117.0 (build 1117, OTA 429)", or null when the run did not say. @internal Exported for tests. */
 export function runBuildLabel(run: ProvenanceRun): string | null {
@@ -30,16 +31,6 @@ export function runBuildLabel(run: ProvenanceRun): string | null {
 function day(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-
-/** The host of a web address, or null. */
-function host(url: string | null | undefined): string | null {
-  if (!url) return null
-  try {
-    return new URL(url).host
-  } catch {
-    return null
-  }
 }
 
 /**
@@ -67,11 +58,14 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
   const labelled = !build ? versionedLabel(run.device) : null
   const device = run.device_model?.trim() || (labelled ? null : run.device?.trim()) || null
   const when = day(run.captured_at ?? run.started_at)
+  // A website check's version can come from the app's bug reports: say so (batch 4).
+  const fromReports = build && versionFromReports(run) ? ' (from reports)' : ''
   return [
-    build ? [appName, build].filter(Boolean).join(' ') : (labelled ?? 'version not recorded'),
+    build ? `${[appName, build].filter(Boolean).join(' ')}${fromReports}` : (labelled ?? 'version not recorded'),
     osPart,
     device,
-    platform === 'Web' ? host(run.env_url) : null,
+    // The full address checked ("kensaur.us/glot-it"), not just the host (live walk 2026-12-01).
+    platform === 'Web' ? runAddress({ address: run.address, start_url: run.start_url ?? null, env_url: run.env_url }) : null,
     when ? `captured ${when}` : null,
   ]
     .filter(Boolean)
