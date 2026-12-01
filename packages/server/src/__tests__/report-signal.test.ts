@@ -91,7 +91,7 @@ describe('lane', () => {
   })
 
   it("the 2026-12-01 migration's lane expression adds signal_kind and keeps every earlier rule", () => {
-    const next = readFileSync(resolve(__dirname, '../../supabase/migrations/20261201120000_sentry_tenant_guard_verdicts_noise.sql'), 'utf8')
+    const next = readFileSync(resolve(__dirname, '../../supabase/migrations/20261201160000_sentry_tenant_guard_verdicts_noise.sql'), 'utf8')
     const lane = next.slice(next.indexOf('alter column lane set expression'), next.indexOf('end\n  );'))
     expect(lane).toContain("when signal_kind is not null then 'signal'")
     for (const s of SIGNAL_SOURCES) expect(lane).toContain(`source = '${s}'`)

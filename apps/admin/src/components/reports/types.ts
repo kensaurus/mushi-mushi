@@ -39,6 +39,8 @@ export interface ReportRow {
   lane?: 'bug' | 'signal' | null
   /** When a signal leaves the Signals tab (14 days after it arrived); null on a bug. */
   signal_expires_at?: string | null
+  /** Why Sentry intake filed it as a signal (ADR 0076): behaviour, web_vital, title_pattern, below_threshold. Listed on the Signals tab only. */
+  signal_kind?: string | null
   confidence: number | null
   component: string | null
   /** Total reports filed against the same fingerprint (>=1). Lets the table

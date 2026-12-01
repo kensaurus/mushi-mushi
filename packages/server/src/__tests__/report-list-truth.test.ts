@@ -79,6 +79,14 @@ describe('platform filter (#16)', () => {
     expect(list).toContain('featureRequestDispatchBlock({')
   })
 
+  // ADR 0076: the Signals tab names why Sentry intake filed a row there.
+  it('the Signals list carries signal_kind, and lists without it before its migration', () => {
+    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 22000)
+    expect(list).toContain("kindParam === 'signals' ? ', signal_kind' : ''")
+    expect(list).toContain("platform' + signalKindColumn")
+    expect(list).toContain("listed.error?.code === '42703' && signalKindColumn")
+  })
+
   it('ANDs search and platform as one nested or= value', () => {
     expect(combineOrGroups([])).toBeNull()
     expect(combineOrGroups(['a.eq.1,b.eq.2'])).toBe('a.eq.1,b.eq.2')

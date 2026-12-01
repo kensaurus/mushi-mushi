@@ -80,13 +80,19 @@ Cloud agents (`agent-adapters.ts`) and `mushi work` / MCP (`PATCH /v1/admin/fixe
 
 Rage and dead clicks keep their 0075 §7 behaviour: always signals. The new kinds are filed in the Signals lane by intake, which sets `reports.signal_kind`. `reports.lane` reads that column too, with promotion and a fix already taken still winning.
 
+There is one Signals mechanism, not a second one for Sentry:
+
+- **One lane.** The migration rewrites the lane of `20261130200000_report_signals.sql` with every one of its rules unchanged, plus `signal_kind is not null → signal`. `_shared/report-signal.ts` mirrors it, and `report-signal.test.ts` checks both. A `signal_kind` is why a Sentry issue is a signal. It is not a new source kind: the row is still `source = 'sentry'` in every source filter (`report-source-kind.ts`).
+- **One tab.** These rows sit on the Bugs page's Signals tab beside code-audit findings and rage clicks, grouped and dismissed the same way. The row names the setting that filed it, in the Sentry card's words ("Slow-page web vital", "Matched your noise titles", "Under your event or user minimum").
+- **One promotion.** A person's "Promote to bug" and intake's promotion at the minimum both run `_shared/signal-promote.ts`: one compare-and-set, and a report that already has its diagnosis keeps it as Classified.
+
 | Kind | Default | Setting |
 | --- | --- | --- |
 | Web vitals ("Poor INP / LCP / CLS / FCP / TTFB / FID") | **signal (new)** | `sentry_signal_web_vitals` |
 | Titles containing the project's text (up to 20, case-insensitive text, never a regular expression) | none | `sentry_signal_title_patterns` |
 | Under a minimum of events or users | off | `sentry_min_events`, `sentry_min_users` |
 
-- **Under the minimum, an issue waits in Signals.** It becomes a bug, through the same compare-and-set and triage retry as a person's promotion, when a later alert or poll shows Sentry's counts reached the minimum. A delivery without counts (an issue alert) is filed as before.
+- **Under the minimum, an issue waits in Signals.** It becomes a bug, through the same promotion as a person's (`_shared/signal-promote.ts`), when a later alert or poll shows Sentry's counts reached the minimum. A delivery without counts (an issue alert) is filed as before.
 - **Two optional filters leave issues out entirely:** a lowest level (`sentry_min_level`) and an environment allowlist (`sentry_environments`). Both are off by default, so no existing customer silently loses errors.
 - **A hand import is always filed as asked.**
 - **Nothing disappears silently.** Every issue not filed as a bug is counted per day and reason in `sentry_intake_counts`. The Sentry card shows the last 30 days. The reasons are: dropped and routed issues, each signal kind, promotions, level, environment and platform outages.
@@ -115,8 +121,8 @@ Rage and dead clicks keep their 0075 §7 behaviour: always signals. The new kind
 
 ## Consequences
 
-- Migration `20261201120000_sentry_tenant_guard_verdicts_noise.sql` must be applied before `api`, `api-ext`, `api-loop`, `sentry-seer-poll` and the agent pollers deploy. The new code selects and writes its columns.
-- `reports.lane` is recomputed once (`ALTER COLUMN … SET EXPRESSION`, Postgres 17).
+- Migration `20261201160000_sentry_tenant_guard_verdicts_noise.sql` must be applied before `api`, `api-ext`, `api-loop`, `sentry-seer-poll` and the agent pollers deploy. The new code selects and writes its columns.
+- `reports.lane` is recomputed once (`ALTER COLUMN … SET EXPRESSION`, Postgres 17). The migration is dated after the other 2026-12-01 migrations (`20261201100000`, `20261201120000_site_check_tick`, `20261201140000`), none of which changes the lane.
 - Rows filed before the change keep their lane. Their web vitals stay bugs until they are closed.
 - A promoted signal spends a diagnosis, as a person's promotion does.
 - The two glot.it links misfiled on 2026-12-01 still exist; their reports are dismissed. No write back to Sentry uses them, and the backfill's `unlinkForeign` removes them (BL-267).

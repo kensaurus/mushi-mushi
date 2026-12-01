@@ -384,7 +384,7 @@ export async function ingestSentryError(
           projectId,
           trigger: input.triggerClassification,
         });
-        if (promoted === 'promoted' || promoted === 'promoted_not_diagnosed') {
+        if (promoted === 'promoted' || promoted === 'promoted_not_diagnosed' || promoted === 'kept') {
           await bumpSentryIntakeCount(db, projectId, 'promoted_threshold');
           log.info('Sentry signal reached the threshold — promoted to a bug', { reportId: linked.reportId, sentryIssueId, promoted });
           return { outcome: 'promoted', reportId: linked.reportId };

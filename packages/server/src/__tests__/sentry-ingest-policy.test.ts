@@ -209,4 +209,21 @@ describe('promoteSignalReport (the shared promotion, no person)', () => {
     expect(findQueries(fresh.queries, 'processing_queue', 'insert')[0].payload).toMatchObject({ report_id: 'r-9', stage: 'stage1', status: 'pending' })
     expect(fired).toEqual(['r-9'])
   })
+
+  // The same promotion as a person's "Promote to bug" (report-pipeline.ts).
+  it('stamps the person who promoted it, and keeps a diagnosis it already has as Classified', async () => {
+    const { promoteSignalReport } = await sp()
+    const { db, queries } = createFakeDb((q: FakeQuery) => (q.table === 'reports' && q.op === 'update' ? { data: [{ id: 'r-9' }] } : { data: [] }))
+    const fired: string[] = []
+    expect(
+      await promoteSignalReport(db, { reportId: 'r-9', projectId: PROJECT, trigger: (id) => fired.push(id), promotedBy: 'user-1', diagnosed: true }),
+    ).toBe('kept')
+    expect(findQueries(queries, 'reports', 'update')[0].payload).toMatchObject({ status: 'classified', signal_promoted_by: 'user-1' })
+    expect(findQueries(queries, 'processing_queue', 'select')).toHaveLength(0)
+    expect(fired).toEqual([])
+    // Intake promotes with no person: signal_promoted_by is not written.
+    const intake = createFakeDb((q: FakeQuery) => (q.table === 'reports' && q.op === 'update' ? { data: [{ id: 'r-9' }] } : { data: [] }))
+    await promoteSignalReport(intake.db, { reportId: 'r-9', projectId: PROJECT, trigger: () => {} })
+    expect(findQueries(intake.queries, 'reports', 'update')[0].payload).not.toHaveProperty('signal_promoted_by')
+  })
 })

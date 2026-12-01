@@ -69,11 +69,11 @@ Checked before deciding (2026-11-30, in code):
 
 ### 2026-12-01 amendment (§7, by [0076](0076-sentry-intake-tenant-guard-verdicts-and-noise.md))
 
-- Machine guesses now also include Sentry issues that intake files with a `signal_kind`:
+- Signals now also include Sentry issues that intake files with a `signal_kind`. Not all of them are guesses; they are what the project's Sentry settings keep out of Bugs:
   - web vitals ("Poor INP", "Poor LCP", "Poor CLS" and so on), on by default per project;
   - titles the project names as noise;
   - issues under the project's event or user minimum. These become bugs, and are diagnosed, once Sentry shows they reached it.
-- They behave like every signal: no Fix button, no diagnosis or plan count until promoted, gone after 14 days.
+- They behave like every signal: no Fix button, no diagnosis or plan count until promoted, gone after 14 days. They use the same lane, the same Signals tab (the row names the setting that filed it) and the same promotion (`_shared/signal-promote.ts`).
 
 ## Rejected
 

@@ -20,6 +20,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { BEHAVIOUR_GUESS_TITLE } from './report-signal.ts';
 import type { SentryIntakeReason } from './sentry-tenant.ts';
 
 export type SentrySignalKind = 'behaviour' | 'web_vital' | 'title_pattern' | 'below_threshold';
@@ -44,9 +45,6 @@ export const DEFAULT_SENTRY_NOISE_POLICY: SentryNoisePolicy = {
 
 export const SENTRY_LEVELS = ['debug', 'info', 'warning', 'error', 'fatal'] as const;
 export type SentryLevel = (typeof SENTRY_LEVELS)[number];
-
-/** The app's own tap detector. Same as report-signal.ts and the `lane` column. */
-const BEHAVIOUR_TITLE = /^(rage|dead) (click|tap)([^a-z]|$)/i;
 
 /** Sentry's web-vital issues: "Poor INP: 624.0 on /x", "Poor CLS", "Poor LCP …". */
 const WEB_VITAL_TITLE = /^poor (inp|lcp|cls|fcp|ttfb|fid)\b/i;
@@ -113,7 +111,8 @@ export function classifySentryNoise(
     if (env && !policy.environments.some((e) => e.toLowerCase() === env)) return { file: 'none', reason: 'environment_filtered' };
   }
   if (policy.minLevel && levelRank(input.level) < levelRank(policy.minLevel)) return { file: 'none', reason: 'below_min_level' };
-  if (BEHAVIOUR_TITLE.test(title)) return { file: 'signal', kind: 'behaviour', reason: 'signal_behaviour' };
+  // The app's own tap detector: the same regex as report-signal.ts and the `lane` column.
+  if (BEHAVIOUR_GUESS_TITLE.test(title)) return { file: 'signal', kind: 'behaviour', reason: 'signal_behaviour' };
   if (policy.webVitalsAsSignals && WEB_VITAL_TITLE.test(title)) return { file: 'signal', kind: 'web_vital', reason: 'signal_web_vital' };
   const lower = title.toLowerCase();
   if (policy.titlePatterns.some((p) => p && lower.includes(p.toLowerCase()))) {

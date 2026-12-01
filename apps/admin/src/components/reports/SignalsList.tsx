@@ -31,9 +31,21 @@ import type { ReportRow } from './types'
 const SIGNALS_PAGE_SIZE = 50
 const DAY_MS = 86_400_000
 
-/** Where a guess came from, in a few words. @internal Exported for tests. */
-export function signalOrigin(row: Pick<ReportRow, 'source' | 'description'>): string {
+/**
+ * Sentry issues the project's Sentry settings file here (ADR 0076), named as
+ * the Sentry card names them (lib/sentryPolicy.ts).
+ */
+const SIGNAL_KIND_ORIGIN: Readonly<Record<string, string>> = {
+  web_vital: 'Slow-page web vital (Sentry)',
+  title_pattern: 'Matched your noise titles (Sentry)',
+  below_threshold: 'Under your event or user minimum (Sentry)',
+}
+
+/** Where a signal came from, in a few words. @internal Exported for tests. */
+export function signalOrigin(row: Pick<ReportRow, 'source' | 'description' | 'signal_kind'>): string {
   if (row.source === 'code_audit') return 'Code audit'
+  const byKind = row.signal_kind ? SIGNAL_KIND_ORIGIN[row.signal_kind] : undefined
+  if (byKind) return byKind
   const head = (row.description ?? '').slice(0, 10).toLowerCase()
   if (head.startsWith('rage')) return 'Rage clicks (Sentry)'
   if (head.startsWith('dead')) return 'Dead clicks (Sentry)'
@@ -180,8 +192,9 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
   return (
     <section aria-label="Signals" data-testid="mushi-signals">
       <p className="mb-3 text-sm text-fg-secondary text-pretty">
-        Mushi Mushi guessed these on its own: code-audit findings and rage clicks. Nobody reported them. A new guess
-        is not diagnosed or counted until you promote it. Each leaves after 14 days.
+        Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings
+        keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted
+        until you promote it. Each leaves after 14 days.
       </p>
       {rows.length === 0 ? (
         <EmptyState title="No signals." description="Guesses Mushi Mushi makes on its own show up here for 14 days." />

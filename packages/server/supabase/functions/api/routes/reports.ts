@@ -729,6 +729,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return query;
     };
 
+    // The Signals tab names why Sentry intake filed a row there (ADR 0076).
+    // Before that migration the column is missing (42703): list without it.
+    let signalKindColumn = kindParam === 'signals' ? ', signal_kind' : '';
     const listQuery = () => db
       .from('reports')
       .select(
@@ -746,7 +749,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform' + signalKindColumn,
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -772,7 +775,11 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         : Promise.resolve(null),
     ]);
     type ListResult = { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
-    const listed = listRes as ListResult;
+    let listed = listRes as ListResult;
+    if (listed.error?.code === '42703' && signalKindColumn) {
+      signalKindColumn = '';
+      listed = (await applyFilters(listQuery())) as ListResult;
+    }
     if (listed.error) return dbError(c, listed.error);
     let reports = listed.data;
     let count = listed.count;
