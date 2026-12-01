@@ -229,9 +229,12 @@ export async function pullSentryResolves(
       issueId: string,
     ) => Promise<Parameters<typeof followsSentryResolve>[0] & { lastSeen?: string; project?: { slug?: string | null } | null }>;
     resolveReport?: (db: SupabaseClient, projectId: string, issueId: string) => Promise<{ outcome: string }>;
+    /** The project's own Sentry project slugs (tests). Throws when they cannot be read. */
+    allowedSlugs?: (db: SupabaseClient, projectId: string) => Promise<string[]>;
   } = {},
 ): Promise<PullSummary> {
   const batch = Math.max(1, deps.batch ?? PULL_BATCH);
+  const allowedSlugs = deps.allowedSlugs ?? loadAllowedSentrySlugs;
   const getIssue = deps.getIssue ?? ((token, org, id) => getSentryIssue(token, org, id));
   const resolveReport = deps.resolveReport ?? ((d, projectId, id) => resolveReportFromSentry(d, projectId, id, 'sentry-poll'));
 
@@ -281,7 +284,7 @@ export async function pullSentryResolves(
       if (!allowedCache.has(item.projectId)) {
         allowedCache.set(
           item.projectId,
-          loadAllowedSentrySlugs(db, item.projectId).catch((err) => {
+          allowedSlugs(db, item.projectId).catch((err) => {
             log.warn('Sentry pull skipped a project: its Sentry settings could not be read', { projectId: item.projectId, err: String(err).slice(0, 200) });
             return null;
           }),

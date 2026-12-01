@@ -121,7 +121,12 @@ promote one.
 | Rage and dead clicks or taps | always a signal | none |
 | Web vitals: "Poor INP", "Poor LCP", "Poor CLS", "Poor FCP", "Poor TTFB", "Poor FID" | signal | **File slow-page web vitals as signals** |
 | Titles containing text you name (for example `Failed to download from`, `Gateway Timeout`) | none | **Also file as signals: titles containing** (up to 20, not regular expressions) |
-| Seen fewer times, or by fewer users, than your minimum | no minimum | **Events / Users before it is a bug**. It becomes a bug, and is diagnosed, when a later alert or the 15-minute import shows it reached the minimum |
+| Seen fewer times, or by fewer users, than your minimum | no minimum | **Events / Users before it is a bug**. It becomes a bug, and is diagnosed, when the 15-minute automatic import shows it reached the minimum |
+
+Only the automatic import checks the minimum again. Sentry's alerts carry no
+event or user counts, and its issue webhooks fire once, when the issue is
+created. So with the automatic import off, an issue under your minimum stays
+in Signals and leaves after 14 days unless you promote it.
 
 Two optional filters leave issues out entirely (off by default, so every
 error is filed): **Lowest level to file** (debug, info, warning, error,
