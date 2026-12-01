@@ -23,6 +23,7 @@ import { InlineProof } from '../report-detail/ReportSurface'
 import { ClaudeCodeSetupPanel } from './ClaudeCodeSetupPanel'
 import { SentryAutoImportToggle } from './SentryAutoImportToggle'
 import { SentryImportPanel } from './SentryImportPanel'
+import { SentryIntakePanel } from './SentryIntakePanel'
 import { IntegrationSetupGuide } from './IntegrationSetupGuide'
 import { IntegrationCredentialChips } from './IntegrationCredentialChips'
 import type { FieldSource, HealthRow, PlatformDef } from './types'
@@ -638,6 +639,7 @@ export function PlatformIntegrationCard({
             enabled={config.sentry_auto_import === true || autoImportTurnedOn}
             lastRunAt={typeof config.sentry_auto_import_last_at === 'string' ? config.sentry_auto_import_last_at : null}
           />
+          <SentryIntakePanel canManage={canManage} />
           <SentryImportPanel sentryProjects={sentryProjectsFromConfig(config)} />
         </>
       )}

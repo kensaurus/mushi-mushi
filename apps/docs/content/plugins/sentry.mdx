@@ -78,9 +78,97 @@ Behavior:
 - **Fix context**: the files named in an imported issue's stack are indexed
   right away, and codebase sweeps index stack-frame files of open
   Sentry-linked reports first.
-- Your Sentry **alert rules are the noise filter**: only alerts you route at
-  the webhook are ingested. Sentry User Feedback submissions are also ingested
-  on the same endpoint.
+- Your Sentry **alert rules are the first noise filter**: only alerts you
+  route at the webhook are ingested. Sentry User Feedback submissions are also
+  ingested on the same endpoint.
+
+### Only your app's issues
+
+A Sentry internal integration sends **every** Sentry project's issues in your
+organization to its webhook URL, whichever `projectId` the URL names. Mushi
+Mushi files an issue only under the app whose Sentry project it is:
+
+- the issue's Sentry project (from `data.issue.project.slug`, the project in
+  an issue alert's `data.event.url`, or a user feedback's project) is this
+  app's **Sentry project slug**
+  or one of its **More Sentry projects**: filed here;
+- another app in the same Mushi Mushi organization with the same Sentry
+  organization lists it: filed under that app instead;
+- nobody does, or two apps both list it: not filed. Mushi Mushi answers 200
+  (so Sentry does not retry) and counts it on the Sentry card.
+
+Two cases keep working as before: a delivery that names no Sentry project,
+and an app with no Sentry project slug set (unless another app lists the
+slug). So set the Sentry project slug on every app that shares an
+integration. The same check guards writes back to Sentry: Mushi Mushi never
+resolves, archives, reopens or comments on an issue from another app's
+Sentry project. The Seer webhook and the automatic import follow the same
+rule.
+
+### Noise: signals, filters and minimums
+
+Some Sentry issues are not bugs you fix from a stack. These go to
+**Signals** on the Bugs page instead of Bugs: listed for 14 days, given the
+quick first check, never diagnosed or counted against your plan unless you
+promote one.
+
+| Kind | Default | Setting |
+| --- | --- | --- |
+| Rage and dead clicks or taps | always a signal | none |
+| Web vitals: "Poor INP", "Poor LCP", "Poor CLS", "Poor FCP", "Poor TTFB", "Poor FID" | signal | **File slow-page web vitals as signals** |
+| Titles containing text you name (for example `Failed to download from`, `Gateway Timeout`) | none | **Also file as signals: titles containing** (up to 20, not regular expressions) |
+| Seen fewer times, or by fewer users, than your minimum | no minimum | **Events / Users before it is a bug**. It becomes a bug, and is diagnosed, when a later alert or the 15-minute import shows it reached the minimum |
+
+Two optional filters leave issues out entirely (off by default, so every
+error is filed): **Lowest level to file** (debug, info, warning, error,
+fatal) and **Only these environments**. Issues you import by hand are always
+filed as asked.
+
+Nothing disappears silently: the Sentry card lists how many issues of each
+kind were not filed as bugs in the last 30 days. The settings are on the
+Sentry card under **What Mushi files from Sentry**, or
+`GET`/`PUT /v1/admin/projects/<id>/sentry/policy`:
+
+```json
+{
+  "webVitalsAsSignals": true,
+  "titlePatterns": ["Failed to download from"],
+  "minLevel": null,
+  "minEvents": 3,
+  "minUsers": null,
+  "environments": ["production"],
+  "verdictComments": true,
+  "archiveNotActionable": true,
+  "assignee": "team:12"
+}
+```
+
+### When a fix agent opens no pull request
+
+A fix agent (a cloud agent, `mushi work` or your editor through MCP) can end
+with a verdict instead of a PR. Mushi Mushi tells Sentry:
+
+| Verdict | In Mushi Mushi | On the Sentry issue |
+| --- | --- | --- |
+| Already fixed | The report is resolved. If another attempt's PR is still open, it waits, and resolves when that PR closes without a merge | Resolved, with a comment |
+| Nothing in the code explains it | The report stays as it is | Archived until it escalates (**Archive it in Sentry when nothing in the code explains it**, on by default) and a comment with the reason and the report link |
+| Needs a person | The report stays as it is | A comment with the reason and the report link, once per issue; assigned to **Assign issues that need a person to** when set (`user:<id>`, `team:<id>`, a username or an email) |
+| The code is in another repo | The report stays as it is | A comment, never archived. If the issue belongs to another app's Sentry project, it is filed under that app |
+
+Comments and archiving are on by default for every project. Turn them off
+with **Say why on the Sentry issue** and **Archive it in Sentry when nothing
+in the code explains it**. Each outcome shows on the report's fix timeline;
+a refused call is tried again on the next verdict. The token needs
+`event:write`. The reason is scrubbed of personal data before it is posted.
+
+From your editor, record a verdict with the MCP tool `submit_fix_result`:
+set `verdict` and put the reason in `summary`. Branch and file stats are not
+needed then.
+
+Mushi Mushi never writes to an issue it cannot place. When your app has a
+Sentry project slug set and Mushi Mushi cannot confirm an issue's Sentry
+project (no token, or Sentry did not answer), nothing is written; it asks
+again next time.
 
 ## Copy Mushi Mushi reports into Sentry (outbound plugin)
 

@@ -65,7 +65,8 @@ import {
 } from '../../_shared/github.ts';
 import { resolveBranchForConnect } from '../../_shared/github-branch.ts';
 import { canMergeReportGroups, mergeReportGroups } from '../../_shared/report-groups.ts';
-import { noPrCategoryFromError } from '../../_shared/cloud-agent-no-pr.ts';
+import { noPrCategoryFromError, noPrErrorText, parseDeclaredVerdict } from '../../_shared/cloud-agent-no-pr.ts';
+import type { NoPrCategory } from '../../_shared/agent-verdict.ts';
 import { dbError, ownedProjectIds, callerProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject } from '../shared.ts';
 import {
   canManageProjectSdkConfig,
@@ -1906,8 +1907,19 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     for (const [key, value] of Object.entries(body)) {
       if (allowed[key]) updates[key] = value;
     }
-    // `mushi work` sends its no-PR verdict only in `error` (2026-10-29).
-    if (updates.status === 'failed') {
+    // A no-PR verdict, declared (`verdict`, MCP submit_fix_result since ADR
+    // 0076) or read from the `error` line `mushi work` sends (2026-10-29).
+    // The server writes the line itself, so every client says it the same way.
+    const declared = parseDeclaredVerdict(body);
+    if (!declared.ok) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: declared.message } }, 400);
+    }
+    if (declared.verdict) {
+      updates.status = 'failed';
+      updates.error = noPrErrorText({ category: declared.verdict, reason: declared.reason });
+      updates.failure_category = declared.verdict;
+      updates.completed_at ??= new Date().toISOString();
+    } else if (updates.status === 'failed') {
       const category = noPrCategoryFromError(updates.error);
       if (category) updates.failure_category = category;
     }
@@ -2037,6 +2049,19 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           );
         } catch (e) {
           log.warn('Plugin dispatch failed (sync)', { event: 'fix.failed', err: String(e) });
+        }
+        // `mushi work` and MCP runs (agent `mcp`) reach the same verdict
+        // handling as cloud agents (ADR 0076): resolve on already_fixed,
+        // archive / comment / route the Sentry issue otherwise.
+        const category = updates.failure_category as NoPrCategory | undefined;
+        if (category) {
+          const { applyNoPrVerdict } = await import('../../_shared/agent-verdict.ts');
+          const errorText = typeof updates.error === 'string' ? updates.error : '';
+          await applyNoPrVerdict(
+            db,
+            { attemptId: fixId, reportId: fix.report_id as string, projectId: fix.project_id as string, agent: (fix.agent as string | null) ?? 'mcp' },
+            { category, reason: errorText.slice(errorText.indexOf(':') + 1).trim() || null },
+          );
         }
       }
     } else if (updates.status === 'proposed') {

@@ -6256,7 +6256,7 @@
     },
     "submit_fix_result": {
       "title": "Record a fix outcome",
-      "description": "Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns { fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi; use dispatch_fix to have Mushi open the PR instead, or merge_fix once CI is green.",
+      "description": "Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns { fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi; use dispatch_fix to have Mushi open the PR instead, or merge_fix once CI is green. Ended WITHOUT a PR? Set verdict (already_fixed, wrong_repo, not_actionable, needs_human) and put the reason in summary: Mushi records the attempt as that verdict, resolves an already-fixed report, and tells the linked Sentry issue.",
       "scope": "mcp:write",
       "annotations": {
         "title": "Record a fix outcome",
@@ -6273,27 +6273,37 @@
             "description": "Report UUID to attach this external fix attempt to (`report_id` is accepted too.)"
           },
           "branch": {
-            "type": "string",
-            "description": "Git branch name where the fix was implemented"
+            "description": "Git branch name where the fix was implemented (required unless verdict is set)",
+            "type": "string"
           },
           "prUrl": {
             "description": "GitHub pull request URL, if a PR was opened (`pr_url` is accepted too.)",
             "type": "string"
           },
           "filesChanged": {
+            "description": "Repo-relative paths modified by the fix (required unless verdict is set)",
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "Repo-relative paths modified by the fix"
+            }
           },
           "linesChanged": {
-            "type": "number",
-            "description": "Total lines added + removed across filesChanged"
+            "description": "Total lines added + removed across filesChanged (required unless verdict is set)",
+            "type": "number"
           },
           "summary": {
             "type": "string",
-            "description": "One-line human summary of what the fix changed"
+            "description": "One-line human summary of what the fix changed; with verdict, the reason (its first sentence is posted)"
+          },
+          "verdict": {
+            "description": "Set when you ended WITHOUT a pull request: already_fixed (the bug is gone), wrong_repo (the code is in another repository), not_actionable (nothing in the code explains it) or needs_human (a person must decide). Mushi records the attempt as that verdict and acts on it (resolve, or tell the linked Sentry issue).",
+            "type": "string",
+            "enum": [
+              "already_fixed",
+              "wrong_repo",
+              "not_actionable",
+              "needs_human"
+            ]
           },
           "idempotencyKey": {
             "description": "Optional UUID — resend the same key to safely retry without creating duplicate fix rows. Omit it and a stable key is derived from reportId + branch + prUrl, so a retried submission carries the identical key instead of a fresh random one.",
@@ -6304,9 +6314,6 @@
         },
         "required": [
           "reportId",
-          "branch",
-          "filesChanged",
-          "linesChanged",
           "summary"
         ]
       },

@@ -48,6 +48,7 @@ import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
 import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
+import { registerSentryPolicyRoutes } from '../api/routes/sentry-policy.ts'
 import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
 import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
 
@@ -84,6 +85,7 @@ registerStoreOpsRoutes(app)
 registerStoreReviewIntakeRoutes(app)
 registerConnectorRoutes(app)
 registerSentryImportRoutes(app)
+registerSentryPolicyRoutes(app)
 registerVulnerabilityRoutes(app)
 registerRepoHousekeepingRoutes(app)
 
