@@ -90,7 +90,7 @@ import {
 import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
 import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
-import { err, HOST_COLUMNS, LANE_COLUMNS, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
+import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 
@@ -207,7 +207,7 @@ const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_
 /** The worker's own lane: the lane's host sends this key and is not revoked. */
 async function ownLane(db: Db, c: Ctx, laneId: string): Promise<{ lane: LaneRow; host: HostRow } | Refusal> {
   if (!UUID_RE.test(laneId)) return new Refusal(err(c, 'VALIDATION_ERROR', 'laneId must be a lane id.', 400))
-  const { data: lane, error } = await db.from('work_lanes').select(LANE_COLUMNS).eq('id', laneId).maybeSingle()
+  const { data: lane, error } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('id', laneId).maybeSingle())
   if (error) return new Refusal(err(c, 'DB_ERROR', 'Could not read the lane.', 500))
   if (!lane) return new Refusal(err(c, 'NOT_FOUND', 'No such lane. Send a heartbeat to register it first.', 404))
   const { data: host, error: hostErr } = await db
@@ -594,7 +594,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   return c.json({
     ok: true,
     data: {
-      claim: { id: won.claimId, kind: 'fix', laneId: lane.id, projectId: lane.project_id, leaseUntil, fromQueue: won.candidate.fromQueue, model: cfg.model, ...payload },
+      // `agent`: the lane's coding agent (ADR 0080); a daemon that predates it ignores the field.
+      claim: { id: won.claimId, kind: 'fix', laneId: lane.id, projectId: lane.project_id, leaseUntil, fromQueue: won.candidate.fromQueue, model: cfg.model, agent: laneAgentOf(lane), ...payload },
     },
   })
 }
@@ -620,6 +621,7 @@ async function claimConflictMode(c: Ctx, db: Db, lane: LaneRow, now: Date, lease
         projectId: lane.project_id,
         leaseUntil,
         model: cfg.model,
+        agent: laneAgentOf(lane),
         conflict: { queueId: k.queueId, repo: k.repo, prNumber: k.prNumber, headRef: k.headRef, headSha: k.headSha, prUrl: k.prUrl },
       },
     },
@@ -674,6 +676,7 @@ async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now:
         projectId: lane.project_id,
         leaseUntil,
         model: cfg.model,
+        agent: laneAgentOf(lane),
         audit: {
           reviewModel: lane.review_model,
           findingsLeft: Math.max(0, AUDIT_FINDINGS_PER_HOUR - filed),
@@ -886,7 +889,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 
   const lanes: LaneRow[] = []
   for (const part of chunks(projectIds)) {
-    const { data, error } = await db.from('work_lanes').select(LANE_COLUMNS).in('project_id', part)
+    const { data, error } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).in('project_id', part))
     if (error) {
       if (['42P01', 'PGRST205'].includes((error as { code?: string }).code ?? '')) return c.json({ ok: true, data: empty })
       return err(c, 'DB_ERROR', 'Could not read the lanes.', 500)
@@ -982,6 +985,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         cursorAccount: accounts.get(h.id)?.cursor_account ? (h.owner_user_id === userId ? accounts.get(h.id)!.cursor_account : maskEmail(accounts.get(h.id)!.cursor_account!)) : null,
         cursorLogin: cursorLoginView(parseStoredCursorLogin(accounts.get(h.id)?.cursor_login), now, { owner: h.owner_user_id === userId, withUrl: false }),
         canSwitchAccount: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('cursor_login'),
+        // Its CLI runs the agent each app asks for (ADR 0080); an older one runs its default for every app.
+        canLaneAgent: Array.isArray((h.status ?? {}).can) && ((h.status ?? {}).can as unknown[]).includes('lane_agent'),
       })),
       lanes: lanes
         .map((l) => {
@@ -996,6 +1001,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             config: laneConfigFromRow(l),
             reviewModel: l.review_model,
             minSeverity: l.min_severity,
+            agent: laneAgentOf(l),
             repo: l.repo,
             status: l.status ?? {},
             lastSeenAt: l.last_seen_at,
@@ -1037,7 +1043,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 /** A lane the console caller may change: a non-viewer member of its app. */
 async function writableLane(c: Ctx, deps: WorkRouteDeps, db: Db, laneId: string, action: string): Promise<LaneRow | Refusal> {
   if (!UUID_RE.test(laneId)) return new Refusal(err(c, 'VALIDATION_ERROR', 'lane id must be a uuid.', 400))
-  const { data, error } = await db.from('work_lanes').select(LANE_COLUMNS).eq('id', laneId).maybeSingle()
+  const { data, error } = await readLanesWithAgent((cols) => db.from('work_lanes').select(cols).eq('id', laneId).maybeSingle())
   if (error) return new Refusal(err(c, 'DB_ERROR', 'Could not read the lane.', 500))
   if (!data) return new Refusal(err(c, 'NOT_FOUND', 'Lane not found.', 404))
   const lane = data as LaneRow
@@ -1061,9 +1067,12 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     .eq('id', lane.id)
     .select(LANE_COLUMNS)
     .single()
+  if ((error as { code?: string } | null)?.code === '42703' && 'agent' in parsed.value) {
+    return err(c, 'NOT_READY', 'Choosing the coding agent per app needs a database update that is not applied yet. Try again after the next release.', 503)
+  }
   if (error || !data) return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
   await deps.logAudit(db, lane.project_id, userId, 'settings.updated', 'work_lane', lane.id, { lane: lane.name, ...parsed.value }).catch(() => {})
-  return c.json({ ok: true, data: { id: lane.id, config: laneConfigFromRow(data as LaneRow), reviewModel: (data as LaneRow).review_model, minSeverity: (data as LaneRow).min_severity } })
+  return c.json({ ok: true, data: { id: lane.id, config: laneConfigFromRow(data as LaneRow), reviewModel: (data as LaneRow).review_model, minSeverity: (data as LaneRow).min_severity, agent: laneAgentOf('agent' in parsed.value ? parsed.value : lane) } })
 }
 
 type QueueRow = { report_id: string; position: number; source: string; added_by: string | null; created_at: string }

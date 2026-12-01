@@ -66,7 +66,12 @@ export interface WorkerHost {
   cursorLogin?: CursorLoginView | null
   /** False for a machine whose Mushi CLI predates "Switch account". */
   canSwitchAccount?: boolean
+  /** True when its Mushi CLI runs the coding agent each app asks for (ADR 0080); older ones run their default everywhere. */
+  canLaneAgent?: boolean
 }
+
+/** The coding agents a worker runs (ADR 0080). */
+export type LaneAgent = 'claude' | 'cursor'
 
 type CursorLoginState = 'requested' | 'waiting_for_runs' | 'link_ready' | 'signed_in' | 'wrong_account' | 'failed' | 'expired'
 
@@ -102,6 +107,8 @@ export interface WorkerLane {
   reviewModel?: string | null
   /** The lowest severity the lane claims on its own (a queued report always goes); null = all. */
   minSeverity?: MinSeverity | null
+  /** The coding agent set for this app on this machine (ADR 0080); null = the machine's default. */
+  agent?: LaneAgent | null
   /** owner/name of the lane's clone, as the machine reports it. */
   repo?: string | null
   /** Numbers and words, plus `runs` (RunTelemetry) from a CLI that sends them. */
@@ -309,7 +316,7 @@ export interface WriteResult {
 const fail = (res: { error?: { message?: string } | null }) => ({ ok: false, message: res.error?.message ?? 'The request failed.' })
 
 /** What the console may change on a lane: the closed settings, plus an audit lane's veto model. */
-export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: MinSeverity | null }
+export type LaneSettings = Partial<LaneConfig> & { review_model?: string | null; min_severity?: MinSeverity | null; agent?: LaneAgent | null }
 
 /** A fix lane's floor (work_lanes.min_severity), worst first. */
 export type MinSeverity = 'critical' | 'high' | 'medium'

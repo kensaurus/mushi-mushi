@@ -33,6 +33,15 @@ the Cursor account settings and Switch account do not apply. When the agent's
 plan is out of usage or signed out, every lane on the machine waits 30
 minutes before it claims again, and the run counts against no report.
 
+Each app on a machine can run another agent than the machine's default
+(ADR 0080): open the app's settings on the Workers tab and set **Coding
+agent**. Picking Cursor also picks Grok 4.7 when the machine's Cursor account
+lists it. The machine needs the agent installed and signed in; until then that
+app runs on the default, and the console says what is left (update the CLI,
+install the agent, sign Cursor in from the console). When one agent's plan is
+out of usage, only the apps on that agent wait; an app that asked for another
+agent than the default runs on the default meanwhile.
+
 ```bash
 # Review first: prints the lanes, where the key goes and the service file
 mushi worker install --lane my-app --project <projectId> --repo-dir ~/code/my-app --dry-run

@@ -116,6 +116,13 @@ interface ServerLane {
   name: string
   projectId: string
   config: LaneConfig
+  /** The coding agent the console set for this lane (ADR 0080), beside `config` so a daemon that predates it ignores it; null = the machine's default. */
+  agent: LocalAgent | null
+}
+
+/** A lane's or a claim's agent from the server: one of LOCAL_AGENTS, else null (the machine's default). */
+export function parseLaneAgent(raw: unknown): LocalAgent | null {
+  return typeof raw === 'string' && (LOCAL_AGENTS as readonly string[]).includes(raw) ? (raw as LocalAgent) : null
 }
 
 export interface HeartbeatAnswer {
@@ -156,7 +163,7 @@ export function parseHeartbeatAnswer(raw: unknown): { answer: HeartbeatAnswer; b
       bad.push(`${name ?? '?'}: ${cfg.ok ? 'bad lane id' : cfg.message}`)
       continue
     }
-    lanes.push({ id: l.id, name, projectId: l.projectId, config: cfg.value as LaneConfig })
+    lanes.push({ id: l.id, name, projectId: l.projectId, config: cfg.value as LaneConfig, agent: parseLaneAgent(l.agent) })
   }
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string' && UUID_RE.test(v)) : [])
   const refused = (Array.isArray(d.refused) ? (d.refused as Array<Record<string, unknown>>) : [])
@@ -224,11 +231,13 @@ function parsePersonaTarget(raw: unknown): Parsed<FreshEyesPersonaTarget | undef
   return { ok: true, value: { name, brief, locale: p.locale, device: p.device, needs: [...new Set(needs as string[])], steps: p.steps } }
 }
 
-type ParsedClaim =
+/** `agent`: the lane's agent when the claim was made (ADR 0080); null = the machine's default or a server that predates it. */
+type ParsedClaim = { agent: LocalAgent | null } & (
   | { kind: 'fix'; id: string; model: string | null; raw: Record<string, unknown> }
   | { kind: 'conflict'; id: string; model: string | null; conflict: ConflictTarget }
   | { kind: 'audit'; id: string; model: string | null; audit: { reviewModel: string | null; findingsLeft: number; recheck: boolean; propose: boolean } }
   | { kind: 'fresh_eyes'; id: string; model: string | null; freshEyes: FreshEyesTarget }
+)
 
 const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 const CONTROL_RE = /[\u0000-\u001f\u007f]/
@@ -283,10 +292,11 @@ export function parseClaim(raw: unknown): Parsed<ParsedClaim> {
   const model = c.model == null ? null : typeof c.model === 'string' && MODEL_RE.test(c.model) ? c.model : undefined
   if (model === undefined) return { ok: false, message: 'the claim\'s model is not a model id' }
   const kind = c.kind ?? 'fix'
+  const agent = parseLaneAgent(c.agent)
   if (kind === 'fix') {
     const report = c.report as Record<string, unknown> | undefined
     if (!report || typeof report.id !== 'string' || !UUID_RE.test(report.id)) return { ok: false, message: 'the fix claim has no report' }
-    return { ok: true, value: { kind: 'fix', id: c.id, model, raw: c } }
+    return { ok: true, value: { agent, kind: 'fix', id: c.id, model, raw: c } }
   }
   if (kind === 'conflict') {
     const t = (c.conflict ?? {}) as Record<string, unknown>
@@ -296,7 +306,7 @@ export function parseClaim(raw: unknown): Parsed<ParsedClaim> {
     if (typeof t.headRef !== 'string' || !BRANCH_RE.test(t.headRef)) return { ok: false, message: 'the conflict claim\'s branch is not a plain branch name' }
     if (typeof t.headSha !== 'string' || !SHA_RE.test(t.headSha)) return { ok: false, message: 'the conflict claim\'s head is not a commit sha' }
     const prUrl = typeof t.prUrl === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(t.prUrl) ? t.prUrl : null
-    return { ok: true, value: { kind: 'conflict', id: c.id, model, conflict: { queueId: t.queueId, repo: t.repo, prNumber: t.prNumber, headRef: t.headRef, headSha: t.headSha, prUrl } } }
+    return { ok: true, value: { agent, kind: 'conflict', id: c.id, model, conflict: { queueId: t.queueId, repo: t.repo, prNumber: t.prNumber, headRef: t.headRef, headSha: t.headSha, prUrl } } }
   }
   if (kind === 'audit') {
     const a = (c.audit ?? {}) as Record<string, unknown>
@@ -306,12 +316,12 @@ export function parseClaim(raw: unknown): Parsed<ParsedClaim> {
     // ADR 0063: a server older than the open cap sends neither: no recheck, propose as before.
     const recheck = a.recheck === true
     const propose = a.propose !== false
-    return { ok: true, value: { kind: 'audit', id: c.id, model, audit: { reviewModel, findingsLeft: left, recheck, propose } } }
+    return { ok: true, value: { agent, kind: 'audit', id: c.id, model, audit: { reviewModel, findingsLeft: left, recheck, propose } } }
   }
   if (kind === 'fresh_eyes') {
     const t = parseFreshEyesTarget(c.freshEyes)
     if (!t.ok) return t
-    return { ok: true, value: { kind: 'fresh_eyes', id: c.id, model, freshEyes: t.value } }
+    return { ok: true, value: { agent, kind: 'fresh_eyes', id: c.id, model, freshEyes: t.value } }
   }
   return { ok: false, message: `unknown claim kind "${String(kind).slice(0, 20)}"` }
 }
@@ -338,9 +348,11 @@ export interface WorkerConfig {
    */
   cursorAccount?: string
   /**
-   * The coding agent every lane runs: `cursor` (default) or `claude` (Claude
-   * Code). Local only: the server never sends or stores it. With `claude`,
-   * the Cursor account settings and "Switch account" do not apply.
+   * The machine's default coding agent: `cursor` (default) or `claude`
+   * (Claude Code). A lane runs it unless the console set that lane's own
+   * agent (ADR 0080, `work_lanes.agent`), which the heartbeat carries beside
+   * the lane's settings. Cursor's account settings and "Switch account" work
+   * whenever cursor-agent is installed, whatever the default.
    */
   agent?: LocalAgent
   lanes: LocalLane[]
