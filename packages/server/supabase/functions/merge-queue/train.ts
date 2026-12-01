@@ -63,7 +63,8 @@ export interface TrainDeps {
   /** Merge `head` (a commit) into `branch` server-side. 'conflict' when GitHub cannot. */
   mergeInto: (token: string, ref: GithubRepoRef, branch: string, head: string, message: string) => Promise<{ outcome: 'merged' | 'noop' | 'conflict' | 'error'; sha?: string; message?: string }>
   openPr: (token: string, ref: GithubRepoRef, pr: { head: string; base: string; title: string; body: string }) => Promise<{ number: number } | null>
-  closePr: (token: string, ref: GithubRepoRef, n: number, comment: string) => Promise<void>
+  /** false when GitHub refused to close it (void from callers that never say). */
+  closePr: (token: string, ref: GithubRepoRef, n: number, comment: string) => Promise<boolean | void>
   /** Re-run the failed GitHub Actions runs behind a head's red checks; how many runs were re-queued (0 = none could be). */
   rerunFailed?: (token: string, ref: GithubRepoRef, sha: string) => Promise<number>
   deleteBranch: (token: string, ref: GithubRepoRef, branch: string) => Promise<void>

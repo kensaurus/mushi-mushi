@@ -98,6 +98,13 @@ interface BugState {
   action: BugAction
   /** The bug may lead with Fix (review B1). The Bugs list's row button reads it. */
   fix_offered: boolean
+  /**
+   * The coding agent's own answer when it opened no PR (needs_human,
+   * already_fixed, not_actionable, wrong_repo). The Fixes queue offers the
+   * decision right on the row (It is fixed / Not a code bug / Send to my
+   * worker), so no one has to open the bug (live walk 2026-12-01, item 28).
+   */
+  agent_verdict?: string
 }
 
 // ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts) ────────────────────
@@ -474,7 +481,7 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   }
   const category = (latest.failure_category ?? '').toLowerCase()
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
-    return make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered)
+    return { ...make('needs_you', verdictLine(category, latest.error), { kind: 'triage', label: 'Read the notes' }, fixOffered), agent_verdict: category }
   }
   // A closed PR is a decision someone already made (closed by hand, or by
   // the PR clean-up), not one waiting on them: the bug is back to Diagnosed,

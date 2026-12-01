@@ -27,6 +27,7 @@ import { Btn, Card, EmptySectionMessage, EmptyState, FreshnessPill } from '../co
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { ProposedFix } from '../components/fixes/ProposedFix'
+import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixQueueHeadline, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
@@ -98,7 +99,7 @@ export function FixesQueuePage() {
                 ) : (
                   <ul className="space-y-2">
                     {rows.map((row) => (
-                      <QueueRow key={row.report_id} row={row} projectId={projectId} />
+                      <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} />
                     ))}
                   </ul>
                 )}
@@ -119,7 +120,7 @@ export function FixesQueuePage() {
   )
 }
 
-function QueueRow({ row, projectId }: { row: FixQueueRow; projectId: string | null }) {
+function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: string | null; onChanged: () => void }) {
   const bugPath = reportDetailPath(row.report_id, projectId)
   const state = row.bug_state
   return (
@@ -133,9 +134,11 @@ function QueueRow({ row, projectId }: { row: FixQueueRow; projectId: string | nu
           <Link to={bugPath} title={row.title ?? undefined} className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline">
             {row.title ?? 'Untitled bug'}
           </Link>
-          <MainAction state={state} bugPath={bugPath} />
+          {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
+          {state.agent_verdict ? null : <MainAction state={state} bugPath={bugPath} />}
         </div>
         <p className="text-xs text-fg-secondary text-pretty">{state.line}</p>
+        {state.agent_verdict && <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} />}
         {row.attempt ? <ProposedFix attempt={row.attempt} /> : null}
       </Card>
     </li>

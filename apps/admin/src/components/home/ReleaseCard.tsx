@@ -16,6 +16,7 @@ import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
 import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection, type SeverityKey } from '../../lib/projectHome'
 import { severityTrafficBg } from '../../lib/severityTraffic'
 import { HomeSectionBody } from './HomeSectionBody'
+import { stuckViewHref } from '../../lib/stuckView'
 
 /** The traffic-light fill for a severity ("not rated yet" is the palette's unscored grey). */
 function severityBar(s: SeverityKey): string {
@@ -43,7 +44,7 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
       <HomeSectionBody section={section} what="the release" notConnectedText="Connect your GitHub repo to see fixes move toward a release.">
         {(r) => (
           <div className="space-y-4">
-            {releaseIsEmpty(r) ? null : <ReleaseStations stations={r.stations} href={pipelineHref} />}
+            {releaseIsEmpty(r) ? null : <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />}
             <div className="grid gap-2 text-xs text-fg-secondary sm:grid-cols-2">
               <p>
                 {releaseIsEmpty(r) ? (
