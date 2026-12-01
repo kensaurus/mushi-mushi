@@ -212,7 +212,7 @@ function RelatedLinksRow({ links }: { links: PageFlowLink[] }) {
     <nav aria-label="Related pages" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-2xs text-fg-muted">
       <span>Related:</span>
       {links.map((l) => (
-        <Link key={l.to} to={l.to} title={flowLinkBlurb(l)} className="text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+        <Link key={l.to} to={l.to} title={flowLinkBlurb(l)} className="text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg max-sm:inline-flex max-sm:min-h-10 max-sm:items-center max-sm:min-w-10 max-sm:justify-center">
           {l.label}
         </Link>
       ))}

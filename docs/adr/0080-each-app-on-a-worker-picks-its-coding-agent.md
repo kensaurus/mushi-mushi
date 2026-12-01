@@ -73,10 +73,13 @@ have run anything there.
 - Older CLIs keep running their default for every app; the console says to
   update. Nothing reaches the machine but values: the agent is one of two
   words, parsed closed on both sides.
-- Windows: the daemon starts `cursor-agent` without a shell, so the Cursor
-  CLI must be on PATH as an executable the worker can start. If the console
-  still reads "not installed" after an install, run `cursor-agent --version`
-  in the shell that starts the worker.
+- Windows: the Cursor CLI installs as a `cursor-agent.cmd` shim
+  (%LOCALAPPDATA%\cursor-agent), which spawn() cannot start without a shell.
+  `runProc` runs the newest `versions\<v>
+ode.exe index.js` itself instead
+  (`windowsCursorAgent`), never through cmd.exe or PowerShell. The prompt
+  still goes on the command line for Cursor, so a prompt longer than Windows'
+  32K-character limit fails there (Claude Code reads it on stdin).
 
 ## Rejected
 

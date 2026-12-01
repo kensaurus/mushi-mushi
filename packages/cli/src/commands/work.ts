@@ -19,7 +19,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, win32 } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -29,7 +29,7 @@ import type { CliConfig } from '../config.js'
 import { MushiCliError } from '../errors.js'
 import type { WhoamiData } from '../cli-types.js'
 import { interruptedBy, onInterrupt } from '../signals.js'
-import { agentRun, agentSpec, agentUnavailable, cursorSignInState, parseLocalAgent, type AgentSignIn, type LocalAgent } from './work-agents.js'
+import { agentRun, agentSpec, agentUnavailable, cursorSignInState, parseLocalAgent, windowsCursorAgent, type AgentSignIn, type LocalAgent } from './work-agents.js'
 import { wrongRepoMessage } from './work-repo.js'
 import { capCandidates, collapseGroups, collapseRevertSql, goneNote, planBacklog, recheckReport, verdictCommits, type BacklogPlan, type BacklogRow } from './work-recheck.js'
 
@@ -480,15 +480,34 @@ function stopChildren(): void {
  */
 const CLOSE_GRACE_MS = 30_000
 
+/** Windows: the Cursor CLI is a .cmd shim spawn() cannot start; its own node.exe and index.js instead (ADR 0080). */
+function windowsCursorDirect(args: readonly string[]): [string, string[]] | null {
+  return windowsCursorAgent(args, {
+    hasFile: (p) => existsSync(p),
+    listDirs: (p) => {
+      try {
+        return readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+      } catch {
+        return []
+      }
+    },
+    pathDirs: (process.env['PATH'] ?? process.env['Path'] ?? '').split(';'),
+    localAppData: process.env['LOCALAPPDATA'],
+  })
+}
+
 /** Used by the local worker (worker/daemon.ts). */
 export function runProc(cmd: string, args: readonly string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; maxBytes?: number; signal?: AbortSignal; closeGraceMs?: number; input?: string } = {}): Promise<Proc> {
+  const direct = process.platform === 'win32' && cmd === 'cursor-agent' ? windowsCursorDirect(args) : null
+  const file = direct ? direct[0] : cmd
+  const argv: readonly string[] = direct ? direct[1] : args
   return new Promise((resolve) => {
     // With a time limit, the child leads its own process group (not on
     // Windows) so a timeout ends what it started too: on 2026-10-28 a repo's
     // commit hook (tsc, eslint) ran on for hours after its git was killed.
     const group = !!opts.timeoutMs && process.platform !== 'win32'
     const base = { cwd: opts.cwd, env: opts.env ?? process.env, detached: group, ...(opts.signal ? { signal: opts.signal } : {}) }
-    const child = opts.input === undefined ? spawn(cmd, args, { ...base, stdio: ['ignore', 'pipe', 'pipe'] }) : spawn(cmd, args, { ...base, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = opts.input === undefined ? spawn(file, argv, { ...base, stdio: ['ignore', 'pipe', 'pipe'] }) : spawn(file, argv, { ...base, stdio: ['pipe', 'pipe', 'pipe'] })
     if (group) groupLeaders.add(child)
     const stop = (sig: NodeJS.Signals) => {
       try {

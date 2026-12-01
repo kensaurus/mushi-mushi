@@ -108,7 +108,7 @@ export const LANE_COLUMNS_WITH_AGENT = `${LANE_COLUMNS}, agent`
  */
 export async function readLanesWithAgent(query: (columns: string) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>): Promise<{ data: unknown; error: { code?: string; message?: string } | null }> {
   const first = await query(LANE_COLUMNS_WITH_AGENT)
-  if (first.error && (first.error.code === '42703' || /\bagent\b.*does not exist/i.test(first.error.message ?? ''))) return query(LANE_COLUMNS)
+  if (first.error && (first.error.code === '42703' || first.error.code === 'PGRST204' || /\bagent\b.*does not exist/i.test(first.error.message ?? ''))) return query(LANE_COLUMNS)
   return first
 }
 

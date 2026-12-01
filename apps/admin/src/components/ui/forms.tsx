@@ -213,8 +213,8 @@ const BTN_BASE =
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
 // ADR 0078: a 40 px target on a phone (max-sm / coarse pointer); 28–36 px on a desktop.
 const BTN_SIZES = {
-  sm: 'px-2.5 py-1 text-xs gap-1.5 min-h-7 pointer-coarse:min-h-10 max-sm:min-h-10',
-  md: 'px-3.5 py-2 text-sm gap-2 min-h-9 max-sm:min-h-10',
+  sm: 'px-2.5 py-1 text-xs gap-1.5 min-h-7 pointer-coarse:min-h-10 max-sm:min-h-10 max-sm:min-w-10',
+  md: 'px-3.5 py-2 text-sm gap-2 min-h-9 max-sm:min-h-10 max-sm:min-w-10',
 } as const
 
 // Expressive control set (2026-07 expressive pass): the primary action is a

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentRun, agentUnavailable, claudeSignInState, isClaudeModel, parseLocalAgent } from './work-agents.js'
+import { windowsCursorAgent, agentRun, agentUnavailable, claudeSignInState, isClaudeModel, parseLocalAgent } from './work-agents.js'
 import { agentEnv, agentUnavailablePayload, branchNameFor, checkAgentSignIn, inLocalCooldown, stopLine, WORK_AGENT_KIND, WORK_INFRA_PREFIX, workOne } from './work.js'
 
 const R1 = '11111111-1111-4111-8111-111111111111'
@@ -223,4 +223,28 @@ describe('workOne with Claude Code', () => {
       },
     )
   }, 30_000)
+})
+
+describe('windowsCursorAgent (ADR 0080: the Cursor CLI is a .cmd shim on Windows)', () => {
+  const root = 'C:\Users\u\AppData\Local\cursor-agent'
+  const files = new Set([
+    `${root}\cursor-agent.cmd`,
+    `${root}\versions\2026.10.22-27dcf5f\node.exe`,
+    `${root}\versions\2026.10.22-27dcf5f\index.js`,
+    `${root}\versions\2026.11.13-eacade1\node.exe`,
+    `${root}\versions\2026.11.13-eacade1\index.js`,
+  ])
+  const o = {
+    hasFile: (p: string) => files.has(p),
+    listDirs: (p: string) => (p === `${root}\versions` ? ['2026.10.22-27dcf5f', 'pending-launchers', '2026.11.13-eacade1', '2026.9.30-aaaa111'] : []),
+    pathDirs: ['C:\Windows\System32', ''],
+    localAppData: 'C:\Users\u\AppData\Local',
+  }
+  it('runs the newest version\'s own node.exe and index.js, never a shell', () => {
+    expect(windowsCursorAgent(['status'], o)).toEqual([`${root}\versions\2026.11.13-eacade1\node.exe`, [`${root}\versions\2026.11.13-eacade1\index.js`, 'status']])
+  })
+  it('finds the shim on PATH too, and answers null where there is no Cursor CLI', () => {
+    expect(windowsCursorAgent(['models'], { ...o, pathDirs: [`"${root}"`], localAppData: undefined })?.[0]).toMatch(/2026\.11\.13-eacade1\node\.exe$/)
+    expect(windowsCursorAgent(['status'], { ...o, hasFile: () => false })).toBeNull()
+  })
 })

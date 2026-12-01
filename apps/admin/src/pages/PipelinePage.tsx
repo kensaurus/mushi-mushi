@@ -550,7 +550,7 @@ export function PipelinePage() {
                 )}
                 <p className="mb-2 text-xs text-fg-muted">
                   The server opens fixes on its own only with an active Cursor key that has spend-down on. Local lanes are your own <code>mushi work</code> runs; set them up on the{' '}
-                  <Link to="/pipeline?tab=workers" className="text-brand hover:underline">
+                  <Link to="/pipeline?tab=workers" className="text-brand hover:underline max-sm:py-3">
                     Workers
                   </Link>{' '}
                   tab.

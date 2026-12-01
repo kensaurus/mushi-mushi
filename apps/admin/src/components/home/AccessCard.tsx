@@ -59,7 +59,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
                     <Avatar key={`${m.name}-${i}`} name={m.name} url={m.avatarUrl} role={m.role} />
                   ))}
                 </span>
-                <Link to="/team?view=members" className="text-xs text-link hover:underline">
+                <Link to="/team?view=members" className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                   {a.members.total} {a.members.total === 1 ? 'person' : 'people'}
                 </Link>
               </span>
@@ -91,9 +91,9 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
             {(showFixHistory || showUserActivity || auditLog) && (
               <Row term="Logs">
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  {showFixHistory && <Link to="/fixes" className="text-link hover:underline">Fix history</Link>}
-                  {showUserActivity && <Link to="/portfolio?view=users" className="text-link hover:underline">User activity</Link>}
-                  {auditLog && <Link to="/team?view=audit" className="text-link hover:underline">Audit log</Link>}
+                  {showFixHistory && <Link to="/fixes" className="text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">Fix history</Link>}
+                  {showUserActivity && <Link to="/portfolio?view=users" className="text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">User activity</Link>}
+                  {auditLog && <Link to="/team?view=audit" className="text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">Audit log</Link>}
                 </span>
               </Row>
             )}

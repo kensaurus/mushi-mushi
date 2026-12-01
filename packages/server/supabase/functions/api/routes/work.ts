@@ -1067,7 +1067,8 @@ async function patchLane(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     .eq('id', lane.id)
     .select(LANE_COLUMNS)
     .single()
-  if ((error as { code?: string } | null)?.code === '42703' && 'agent' in parsed.value) {
+  // 42703 from Postgres, PGRST204 from PostgREST's schema cache: the column is not there yet.
+  if (['42703', 'PGRST204'].includes((error as { code?: string } | null)?.code ?? '') && 'agent' in parsed.value) {
     return err(c, 'NOT_READY', 'Choosing the coding agent per app needs a database update that is not applied yet. Try again after the next release.', 503)
   }
   if (error || !data) return err(c, 'DB_ERROR', 'The lane could not be changed.', 500)
