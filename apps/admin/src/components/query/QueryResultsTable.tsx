@@ -2,6 +2,7 @@ import { type ReactNode } from 'react'
 import { ResponsiveTable } from '../ResponsiveTable'
 import { InlineProof } from '../report-detail/ReportSurface'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { Badge } from '../ui'
 
 function asTable(rows: unknown[]): { columns: string[]; data: Record<string, unknown>[] } | null {
   if (!Array.isArray(rows) || rows.length === 0) return null
@@ -57,9 +58,9 @@ function formatDate(v: string): string {
 
 function CellBadge({ children, cls }: { children: string; cls: string }) {
   return (
-    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-micro text-2xs font-medium leading-none ${cls}`}>
+    <Badge className={`inline-flex items-center px-1.5 py-0.5 rounded-micro text-2xs font-medium leading-none ${cls}`}>
       {children}
-    </span>
+    </Badge>
   )
 }
 

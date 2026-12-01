@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react'
-import { Btn, Input, Callout } from '../ui'
+import { Badge, Btn, Input, Callout } from '../ui'
 import {
   checkEnv,
   saveAndApplyInstanceConfig,
@@ -24,7 +24,6 @@ import {
   isAcceptableSelfHostUrl,
   type InstanceMode,
 } from '../../lib/env'
-import { CHIP_TONE } from '../../lib/chipTone'
 
 export function BackendModePanel() {
   const current = checkEnv()
@@ -181,16 +180,7 @@ function ModeCard({ active, onClick, title, badge, description }: ModeCardProps)
     >
       <div className="flex items-center gap-2 mb-1">
         <span className={`text-sm font-semibold ${active ? 'text-brand' : 'text-fg'}`}>{title}</span>
-        <span
-          className={[
-            'inline-flex items-center rounded-full px-1.5 py-0.5 text-2xs font-medium',
-            badge === 'Free'
-              ? CHIP_TONE.ok
-              : 'bg-brand/12 text-brand border border-brand/28',
-          ].join(' ')}
-        >
-          {badge}
-        </span>
+        <Badge>{badge}</Badge>
         {active && (
           <span className="ml-auto inline-flex h-4 w-4 items-center justify-center rounded-full bg-brand text-brand-fg text-2xs">
             ✓

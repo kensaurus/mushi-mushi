@@ -54,6 +54,7 @@ import { failedWorkflowRunIds } from '../_shared/merge-train.ts'
 import { runMergeQueue, type MergeQueueDeps } from './worker.ts'
 import { createHealthGate } from '../_shared/health-gate.ts'
 import { runAutoDecide } from './auto-decide.ts'
+import { runAutoExpire } from '../_shared/report-expiry.ts'
 import { log } from '../_shared/logger.ts'
 
 const GH_HEADERS = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
@@ -185,9 +186,11 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
     if (res.status !== 201) return null
     return { number: ((await res.json()) as { number: number }).number }
   },
+  // True when GitHub closed it: "Decide for me" recorded a PR closed even when GitHub refused (auto-decide.ts).
   closePr: async (token, ref, n, comment) => {
     await gh(token, 'POST', `/repos/${ref.owner}/${ref.repo}/issues/${n}/comments`, { body: comment })
-    await gh(token, 'PATCH', `/repos/${ref.owner}/${ref.repo}/pulls/${n}`, { state: 'closed' })
+    const res = await gh(token, 'PATCH', `/repos/${ref.owner}/${ref.repo}/pulls/${n}`, { state: 'closed' })
+    return res.ok
   },
   rerunFailed: async (token, ref, sha) => {
     // A red train's failed Actions runs, re-run once before any member is blamed.
@@ -264,10 +267,19 @@ export async function handler(req: Request): Promise<Response> {
     log.child('merge-queue').warn('auto-decide failed', { err: err instanceof Error ? err.message : String(err) })
     return { tally: { error: 1 } as Record<string, number> }
   })
+  // Once an hour (the tick at minute 1): set aside waiting reports Mushi gave up on and that saw no
+  // fix run for 30 days (_shared/report-expiry.ts). Listed on /pipeline with Undo; never stops the tick.
+  const now = new Date()
+  const expired = now.getUTCMinutes() < 5
+    ? await runAutoExpire(db, { now, projectId }).catch((err) => {
+        log.child('merge-queue').warn('auto-expire failed', { err: err instanceof Error ? err.message : String(err) })
+        return { expired: 0, looked: 0, failed: true }
+      })
+    : null
   // The health gate reads its switch once per tick (off unless mushi_runtime_config says otherwise).
   const healthGate = await createHealthGate(db, 'merge-queue')
   const tally = await runMergeQueue(db, { ...liveDeps, healthGate }, projectId)
-  return new Response(JSON.stringify({ ok: true, data: { ...tally, autoDecide: decided.tally } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  return new Response(JSON.stringify({ ok: true, data: { ...tally, autoDecide: decided.tally, autoExpire: expired } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
 
 if (typeof Deno !== 'undefined') {

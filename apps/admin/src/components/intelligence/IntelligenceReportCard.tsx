@@ -22,7 +22,7 @@ export function IntelligenceReportCard({ report, onDownload }: Props) {
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-fg">Week of {report.week_start}</span>
-          <Badge className="bg-surface-raised text-fg-secondary">{report.generated_by}</Badge>
+          <Badge>{report.generated_by}</Badge>
           {report.benchmarks?.optedIn && (
             <Badge tone="ok">Benchmarks</Badge>
           )}

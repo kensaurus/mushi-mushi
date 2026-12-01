@@ -21,7 +21,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Card, Btn, Tooltip, CopyButton } from './ui'
+import { Card, Btn, Tooltip, CopyButton, Badge } from './ui'
 import { IconAlertTriangle, IconCheck, IconGit, IconKey, IconRefresh } from './icons'
 import { apiFetch } from '../lib/supabase'
 import { useCiSecretSync } from '../lib/useCiSecretSync'
@@ -171,13 +171,13 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
             )}
           </div>
           {!loading && diag && (
-            <span
+            <Badge
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium shrink-0 ${STATUS_CHIP_CLASS[status]}`}
               role="status"
             >
               {STATUS_ICON[status]}
               {meta.chipLabel}
-            </span>
+            </Badge>
           )}
           {loading && (
             <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted shrink-0" aria-busy="true">
@@ -199,7 +199,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
             <ul className="space-y-0.5">
               {diag.missingVars.map((v) => (
                 <li key={v}>
-                  <code className={`font-mono text-2xs ${CHIP_TONE.danger} rounded px-1 py-px`}>
+                  <code className={`font-mono text-2xs ${CHIP_TONE.neutral} text-danger-foreground rounded px-1 py-px`}>
                     {v}
                   </code>
                 </li>

@@ -48,7 +48,7 @@ export function ScreensCauses({
           {HEADING[filter]} <span className="text-2xs font-normal text-fg-muted">{causes.length}</span>
         </h2>
         {filter !== 'all' ? (
-          <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => onFilter('all')}>
+          <button type="button" className="inline-flex min-h-10 items-center text-xs font-medium text-brand hover:underline" onClick={() => onFilter('all')}>
             Show every problem
           </button>
         ) : null}
@@ -62,7 +62,7 @@ export function ScreensCauses({
             return (
               <li key={c.patternKey} className="flex flex-col gap-1 text-xs">
                 <div className="flex flex-wrap items-start gap-2">
-                  <Badge tone={serious ? 'danger' : 'neutral'}>{serious ? 'Serious' : 'Other'}</Badge>
+                  <Badge tone={serious ? 'danger' : 'neutral'} dot className="min-h-6 shrink-0">{serious ? 'Serious' : 'Other'}</Badge>
                   <span className="min-w-0 flex-1 text-fg">
                     <span className="font-semibold">{c.title}</span>
                     <span className="text-fg-secondary"> · {c.fix}</span>
@@ -81,7 +81,7 @@ export function ScreensCauses({
                   <ul className="ml-1 flex flex-wrap gap-1.5 border-l border-edge-subtle pl-3" aria-label={`Screens with: ${c.title}`} data-testid="screens-cause-screens">
                     {screens.map((s) => (
                       <li key={s.key}>
-                        <button type="button" className="rounded-sm px-1.5 py-0.5 text-xs text-brand underline-offset-2 hover:bg-surface-overlay hover:underline" onClick={() => onOpenScreen(s.key)} title={s.key}>
+                        <button type="button" className="inline-flex min-h-8 items-center rounded-sm px-1.5 text-xs text-brand underline-offset-2 pointer-coarse:min-h-10 hover:bg-surface-overlay hover:underline" onClick={() => onOpenScreen(s.key)} title={s.key}>
                           {s.label}
                         </button>
                       </li>
@@ -96,7 +96,10 @@ export function ScreensCauses({
         <p className="text-xs text-fg-muted">None in this check.</p>
       )}
       {causes.length > FIRST ? (
-        <button type="button" className="mt-2 text-xs font-medium text-brand hover:underline" onClick={() => setAll((v) => !v)} data-testid="screens-causes-all">
+        <button
+          type="button"
+          // At least 40 px tall: a phone tap target.
+          className="mt-1 inline-flex min-h-10 items-center text-xs font-medium text-brand hover:underline" onClick={() => setAll((v) => !v)} data-testid="screens-causes-all">
           {all ? `Show the first ${FIRST}` : `Show all ${causes.length}`}
         </button>
       ) : null}

@@ -24,7 +24,7 @@ import { REWARDS_TABS, rewardsTabMeta, resolveRewardsTabParam } from '../compone
 import { useRewardsUx, resolveQuickRewardsTab } from '../lib/rewardsModeUx'
 import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { Badge, Btn, Card } from '../components/ui'
-import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
+import { runStatusTone } from '../lib/chipTone'
 import { rewardsHeaderChip } from '../components/rewards/overviewHelpers'
 import { rewardsPaused } from '../components/rewards/rewardsView'
 import { IconRewards } from '../components/icons'
@@ -136,7 +136,7 @@ export function RewardsPage() {
         {/* The open app's switch, not the plan: a green "Active" sat over
             "Rewards are off" when the plan allowed rewards but the app had them off (5f2ab6c5). */}
         {showHeaderChip && (
-          <Badge className={headerChip.tone === 'active' ? runStatusChipTone('active') : CHIP_TONE.neutral}>{headerChip.label}</Badge>
+          <Badge tone={headerChip.tone === 'active' ? runStatusTone('active') : 'neutral'}>{headerChip.label}</Badge>
         )}
       </PageHeaderBar>
 

@@ -2,7 +2,22 @@ import React from 'react';
 import type { ReactNode } from 'react';
 import { ConfigHelp } from '../ConfigHelp';
 import { isDevFacingHint } from '../../lib/devHintCopy';
-import { CHIP_TONE, severityTone } from '../../lib/chipTone';
+import {
+  BADGE_DOT,
+  BADGE_DOT_LABEL,
+  BADGE_SCORE,
+  BADGE_TAG,
+  COUNT_TONE,
+  DOT_TONE,
+  GLYPH_TONE,
+  badgeVariantTone,
+  isDotTone,
+  severityTone,
+  stripRecipeColours,
+  toneFromClassName,
+  type BadgeVariant,
+  type ChipToneKey,
+} from '../../lib/chipTone';
 import { ContainedBlock } from '../report-detail/ReportSurface';
 import { InfoHint } from './fields';
 import { RelativeTime, formatRelative } from './metrics';
@@ -31,48 +46,105 @@ export function LabelHelp({ helpId, tooltip }: { helpId?: string; tooltip?: stri
 
 /* ── Badge ──────────────────────────────────────────────────────────────── */
 
-export type BadgeTone = keyof typeof CHIP_TONE
+export type BadgeTone = ChipToneKey
 
-interface BadgeProps {
+interface BadgeProps
+  extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'children' | 'className' | 'title' | 'aria-label'> {
   children: ReactNode
   className?: string
   title?: string
+  'data-testid'?: string
   /**
    * Accessible name for chips whose visible text is an abbreviation or glyph
    * ("↑ v1.33.1"). Callers passed this before it was declared, and it was
    * dropped on the floor — the chip had no accessible name at all.
    */
   'aria-label'?: string
-  /** Tone from the one scale in lib/chipTone.ts: tinted fill + ink + inset edge.
-   *  Defaults to `neutral` unless `className` brings its own `bg-*` recipe. */
+  /**
+   * One of the six variants (ADR 0077): `neutral` (an outlined tag), `info`,
+   * `success`, `warning`, `danger` (a dot + the word) or `score` (a numeric
+   * pill whose dot takes `tone`).
+   */
+  variant?: BadgeVariant
+  /** A tone from lib/chipTone.ts. `neutral` / `brand` draw the outlined tag,
+   *  every other tone a dot + word. With `variant="score"` it colours the dot. */
   tone?: BadgeTone
-  /** Leading glyph or icon (decorative; the text carries the meaning). */
+  /** Leading glyph or icon in the tone's colour; replaces the dot. */
   icon?: ReactNode
+  /** Draw a neutral or brand tone as a grey dot + word instead of a tag, so a
+   *  state list ("Serious" / "Other") keeps one shape. */
+  dot?: boolean
 }
 
 /**
- * The console's chip / tag / pill (plan tag, Beta, counts, labels, states
- * without a run glyph). Shape is fixed here — 12px semibold, 6px side
- * padding, small radius, 1px inset edge from the tone — so no call site
- * paints bare tinted text (owner 2026-11-27). A run state uses `StatusPill`,
- * a bug severity `SeverityPill`.
+ * The console's one label: plan tag, Beta, branch, platform, a state, a score.
+ *
+ * - `neutral` (default): an outlined tag on the panel colour, never a tint.
+ * - `info` / `success` / `warning` / `danger` (or a status `tone`): a coloured
+ *   dot and the word, with no box. The word carries the meaning (WCAG 1.4.1).
+ * - `score`: a clean numeric pill, opaque so it reads over a picture.
+ *
+ * 2026-12-01 (owner: "weird text floating in background color"): a tinted box
+ * hugging the word read as a highlighter mark (ADR 0077). A run state uses
+ * `StatusPill`, a bug severity `SeverityPill`, a number `CountBadge`.
  */
-export function Badge({ children, className = '', title, tone, icon, 'aria-label': ariaLabel }: BadgeProps) {
-  const toneClass = tone ? CHIP_TONE[tone] : /(?:^|\s)bg-/.test(className) ? '' : CHIP_TONE.neutral
+export function Badge({ children, className = '', title, variant, tone, icon, dot = false, 'aria-label': ariaLabel, ...rest }: BadgeProps) {
+  // A page that still passes its own recipe map through className (`className={STATUS_TONE[s]}`)
+  // gets the label shape in that tone; the recipe's fill, ink and edge are dropped (ADR 0077).
+  const legacy = toneFromClassName(className)
+  const cls = legacy ? stripRecipeColours(className) : className
+  const resolved: BadgeTone =
+    tone ?? legacy ?? (variant && variant !== 'score' ? badgeVariantTone(variant) : 'neutral')
+  const shape = variant === 'score' ? 'score' : dot || isDotTone(resolved) ? 'dot' : 'tag'
+  const base = shape === 'score' ? BADGE_SCORE : shape === 'dot' ? BADGE_DOT_LABEL : BADGE_TAG
+  const mark = icon ? (
+    // A text glyph keeps its space ("✕ Not posted" stays one phrase in textContent); flex drops it visually.
+    <span aria-hidden="true" className={`shrink-0 leading-none ${shape === 'tag' ? 'text-fg-muted' : GLYPH_TONE[resolved]}`}>
+      {icon}
+      {typeof icon === 'string' ? ' ' : null}
+    </span>
+  ) : shape === 'tag' || (shape === 'score' && !isDotTone(resolved)) ? null : (
+    <span aria-hidden="true" data-testid="badge-dot" className={`${BADGE_DOT} ${DOT_TONE[resolved]}`} />
+  )
   return (
     <span
+      {...rest}
       title={title}
       aria-label={ariaLabel}
-      className={`inline-flex items-center gap-1 px-1.5 py-px rounded-sm text-2xs leading-tight font-semibold ${toneClass} ${className}`.trim()}
+      data-badge={shape}
+      data-tone={resolved}
+      className={`${base} ${cls}`.trim()}
     >
-      {icon && <span aria-hidden="true" className="shrink-0 leading-none">{icon}</span>}
+      {mark}
       {children}
     </span>
   )
 }
 
-/** A number in a chip: sidebar counts, tab counts, "+3". Capped at 99+.
- *  Tone from the one scale; neutral for inventory, a status tone for "needs you". */
+/** A score out of `max` as the numeric pill, its band (≤ 4 poor, ≤ 6 fair, else good) as the dot. */
+export function ScoreBadge({
+  score,
+  max = 10,
+  showMax = true,
+  className = '',
+}: {
+  score: number
+  max?: number
+  /** False in a column already headed "Score": the pill shows "4", not "4/10". */
+  showMax?: boolean
+  className?: string
+}) {
+  const band = Math.round(score) / max
+  const tone: BadgeTone = band <= 0.4 ? 'danger' : band <= 0.6 ? 'warn' : 'ok'
+  return (
+    <Badge variant="score" tone={tone} className={className} role="img" aria-label={`Score ${score} out of ${max}`}>
+      {showMax ? `${score}/${max}` : score}
+    </Badge>
+  )
+}
+
+/** A number: sidebar counts, tab counts, "+3". Capped at 99+.
+ *  Neutral is plain digits (inventory); a status tone is a solid pill ("needs you"). */
 export function CountBadge({
   count,
   tone = 'neutral',
@@ -86,19 +158,22 @@ export function CountBadge({
   className?: string
 }) {
   return (
+    // mushi-mushi-allowlist: the count primitive itself (COUNT_TONE is a solid pill or plain digits, never a tint)
     <span
       role={label ? 'img' : undefined}
       aria-label={label}
       title={label}
-      className={`inline-flex min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-2xs leading-4 font-semibold tabular-nums ${CHIP_TONE[tone]} ${className}`.trim()}
+      data-tone={tone}
+      className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-2xs leading-none font-semibold tabular-nums ${COUNT_TONE[tone]} ${className}`.trim()}
     >
       {count > 99 ? '99+' : count}
     </span>
   )
 }
 
-/** A bug severity as a chip: glyph + word in the severity tone (never colour
- *  alone, WCAG 1.4.1). Crit = the Fix red, High = the Triage amber. */
+/** A bug severity: its glyph in the severity colour and the word (never colour
+ *  alone, WCAG 1.4.1), with no box (ADR 0077). Crit = the Fix red, High = the
+ *  Triage amber. */
 export function SeverityPill({
   severity,
   short = false,
@@ -118,9 +193,9 @@ export function SeverityPill({
       aria-label={`Severity ${s.label}`}
       data-severity={severity ?? 'unscored'}
       data-testid="severity-pill"
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-px rounded-sm text-2xs leading-tight font-semibold ${CHIP_TONE[s.tone]} ${className}`.trim()}
+      className={`${BADGE_DOT_LABEL} shrink-0 whitespace-nowrap ${className}`.trim()}
     >
-      <span aria-hidden="true" className="leading-none">{s.glyph}</span>
+      <span aria-hidden="true" className={`leading-none ${GLYPH_TONE[s.tone]}`}>{s.glyph}</span>
       {short ? s.short : s.label}
     </span>
   )
@@ -558,11 +633,8 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
     : channel === 'live'
     ? 'bg-ok'
     : 'bg-fg-faint'
-  const ringClass = dropped
-    ? 'ring-1 ring-danger-edge border-danger-edge'
-    : isValidating
-    ? 'border-info-edge'
-    : 'border-neutral-edge'
+  // A status line, not a box (ADR 0077): the dot carries the state, the words say it.
+  const wordClass = dropped ? 'text-danger-foreground font-medium' : 'text-fg-muted'
   const label = dropped
     ? 'Realtime channel dropped — data may be stale'
     : isValidating
@@ -576,7 +648,7 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
       aria-live={dropped ? 'assertive' : 'polite'}
       aria-label={label}
       title={label}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 py-px text-3xs leading-tight text-fg-muted ${ringClass} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap py-px text-3xs leading-tight ${wordClass} ${className}`}
     >
       <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${dotClass}`} />
       {/* The box is sized for a settled "x minutes ago" from the first paint:

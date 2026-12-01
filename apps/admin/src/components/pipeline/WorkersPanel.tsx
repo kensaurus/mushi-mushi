@@ -80,10 +80,27 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
   const testId = `worker-host-${host.id}`
   const login = host.cursorLogin
   if (workerAgentLabel(host.status) === 'Claude Code') {
+    const cursor = cursorCreditsOnWorker(host)
     return (
-      <div className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid={`${testId}-account`}>
-        <span>Lanes spend:</span>
-        <span className="text-fg">the Claude account Claude Code is signed in to on this machine</span>
+      <div className="space-y-1 text-2xs text-fg-muted" data-testid={`${testId}-account`}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>Lanes spend:</span>
+          <span className="text-fg">the Claude account Claude Code is signed in to on this machine</span>
+        </div>
+        {/* Owner, 2026-12-01: spend a Cursor account's leftover credits here. The machine signs in to Cursor once. */}
+        {cursor.offer && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-cursor-credits`}>
+            {cursor.signedInAs ? (
+              <StatusPill status="passed" label={`Cursor signed in as ${cursor.signedInAs}`} />
+            ) : (
+              <Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-use-cursor`}>
+                {login?.state === 'link_ready' ? 'Open the Cursor sign-in' : 'Use Cursor credits on this worker'}
+              </Btn>
+            )}
+            <span>{CURSOR_ON_WORKER_NOTE}</span>
+          </div>
+        )}
+        {open && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} onClose={() => setOpen(false)} onChanged={onChanged} />}
       </div>
     )
   }
@@ -100,6 +117,22 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
       {open && <SwitchCursorAccountDialog hostId={host.id} hostname={host.hostname} onClose={() => setOpen(false)} onChanged={onChanged} />}
     </div>
   )
+}
+
+/** One line under "Use Cursor credits on this worker". @internal Exported for tests. */
+export const CURSOR_ON_WORKER_NOTE = "The worker pushes with its own gh, so the Cursor account's GitHub access does not matter here."
+
+/**
+ * Pure: whether a Claude Code worker is offered "Use Cursor credits on this worker" (its owner, on
+ * a live machine whose CLI can sign in to Cursor from the console), and the Cursor account its
+ * check reports once signed in. @internal Exported for tests.
+ */
+export function cursorCreditsOnWorker(host: Pick<WorkerHost, 'mine' | 'revoked' | 'online' | 'status' | 'canSwitchAccount' | 'cursorLogin'>): { offer: boolean; signedInAs: string | null } {
+  const checks = (host.status as { checks?: { cursor?: { result?: string; account?: string | null } } }).checks
+  const cursor = checks?.cursor
+  const signedInAs = cursor && cursor.result !== 'signed_out' && cursor.result !== 'missing' && cursor.account ? cursor.account : null
+  const can = Array.isArray((host.status as { can?: unknown }).can) && ((host.status as { can: unknown[] }).can).includes('cursor_login')
+  return { offer: host.mine && !host.revoked && host.online && (host.canSwitchAccount !== false || can), signedInAs }
 }
 
 const INSTALL_ONE = 'mushi worker install --lane my-app --project <app id> --repo-dir ~/src/my-app'

@@ -355,7 +355,7 @@ export async function insertRegression(
 export async function setRevertState(
   db: SupabaseClient,
   regressionId: string,
-  state: 'none' | 'pr_opened' | 'not_safe' | 'off' | 'failed',
+  state: 'none' | 'pr_opened' | 'pr_merged' | 'pr_closed' | 'not_safe' | 'off' | 'failed',
   revertPrUrl: string | null,
   /** Why no revert PR was opened; kept beside the signal's own evidence. */
   why?: { detail: string; evidence: Record<string, unknown> | null },

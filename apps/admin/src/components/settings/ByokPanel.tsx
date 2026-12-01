@@ -19,7 +19,7 @@ import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { isByokLocked, useEntitlements } from '../../lib/useEntitlements';
 import { UpgradePrompt } from '../billing/UpgradePrompt';
-import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone';
+import { LINK_ACCENT } from '../../lib/chipTone';
 import { prepareByokSecret } from '../../lib/byokKeyRules';
 import { describeByokError, describeByokTestResult } from '../../lib/byokErrors';
 import {
@@ -52,6 +52,7 @@ import { SpendDownSection } from './SpendDownSection';
 import { ReviewFollowupsSection } from './ReviewFollowupsSection';
 import { AiProviderSection, type AiProvider } from './AiProviderSection';
 import { StatusPill } from '../signal/StatusMark';
+import { CursorReachLine } from './CursorReachLine';
 
 interface ProviderMeta {
   name: string;
@@ -583,15 +584,14 @@ export function ByokPanel() {
           <p className="flex flex-wrap items-center gap-x-2 text-sm">
             <span className="font-mono text-fg-secondary">{hint}</span>
             {poolKey && (() => {
-              const chipClass = `rounded-full px-2 py-0.5 text-2xs font-medium ${
-                keyScope === 'universal' ? CHIP_TONE.accent : keyScope === 'organization' ? CHIP_TONE.info : CHIP_TONE.neutral
-              }`;
+              // Where a key is used is a fact, not a state: one outlined tag for every scope (ADR 0077).
+              const chipClass = 'rounded-full border border-edge-subtle bg-surface-raised px-2 py-0.5 text-2xs font-medium text-fg-secondary';
               if (rowScopes.length <= 1) return <span className={chipClass}>{scopeChipLabel(poolKey, sharing)}</span>;
               const open = scopeOpen === poolKey.id;
               return (
                 <button
                   type="button"
-                  className={`${chipClass} inline-flex items-center gap-0.5 hover:underline`}
+                  className={`${chipClass} inline-flex items-center gap-0.5 hover:bg-surface-overlay hover:text-fg`}
                   aria-expanded={open}
                   aria-label={`${scopeChipLabel(poolKey, sharing)}: change where ${name} is used`}
                   data-testid="byok-scope-chip"
@@ -609,6 +609,9 @@ export function ByokPanel() {
             ) : null}
           </p>
           <RowStatus status={isReplacedKeyView(view) ? { ...view, label: view.label ?? 'Replaced', mark: 'cancelled' } : view} />
+          {poolKey?.provider_slug === 'cursor' && (
+            <CursorReachLine reach={poolKey.repoReach} checking={testPending === poolKey.id} onCheckAgain={() => void testKey(k)} />
+          )}
           {(() => {
             const first = duplicates.get(k.id);
             // A copy that is turned off asks for nothing, as summarizeKeys counts it.
@@ -659,9 +662,26 @@ export function ByokPanel() {
           {readOnly && (
             <p className="text-xs text-fg-muted">
               {keyScope === 'universal'
-                ? "Another owner's key for all of their apps. Only they can change or remove it."
+                ? poolKey?.movableByMe
+                  ? 'You added this key on a test account. Move it to this workspace to manage it here.'
+                  : "Another owner's key for all of their apps. Only they can change or remove it."
                 : 'Shared by your organization. An owner or admin can change or remove it.'}
             </p>
+          )}
+          {/* "Move to this workspace" (owner, 2026-12-01): a user-level key becomes this organization's. */}
+          {poolKey && keyScope === 'universal' && poolKey.movableByMe && sharing?.canManage && (
+            <div>
+              <Btn
+                size="sm"
+                variant={readOnly ? 'primary' : 'ghost'}
+                type="button"
+                data-testid="byok-move-to-workspace"
+                loading={scopePending === poolKey.id}
+                onClick={() => setMoveTarget({ key: poolKey, scope: 'organization' })}
+              >
+                Move to this workspace
+              </Btn>
+            </div>
           )}
           {poolKey?.scope === 'universal' && poolKey.ownedByMe && poolKey.servesThisApp === false && (
             <p className="text-xs text-fg-muted">

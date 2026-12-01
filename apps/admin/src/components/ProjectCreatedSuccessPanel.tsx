@@ -18,12 +18,11 @@
  */
 
 import { useState } from 'react'
-import { Btn, Card, CopyButton } from './ui'
+import { Btn, Card, CopyButton, Badge } from './ui'
 import { CodeInline } from './CodePanel'
 import { useToast } from '../lib/toast'
 import { buildMushiInitCommand } from '../lib/cliSetupCommands'
 import { RotateKeyDialog } from './RotateKeyDialog'
-import { CHIP_TONE } from '../lib/chipTone'
 
 export interface CreatedProjectInfo {
   id: string
@@ -131,9 +130,9 @@ function ApiKeyRevealBlock({
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
         <p className="text-2xs font-semibold text-fg-secondary">SDK API Key</p>
-        <span className={`rounded ${CHIP_TONE.warn} px-1.5 py-0.5 text-2xs font-medium`}>
+        <Badge tone="warn">
           Shown once — copy now
-        </span>
+        </Badge>
       </div>
       <div className="flex items-center gap-2 rounded-md border border-warn/40 bg-warn-muted/30 px-3 py-2.5">
         <CodeInline className="min-w-0 flex-1 break-all text-xs">

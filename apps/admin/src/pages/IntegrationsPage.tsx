@@ -25,6 +25,7 @@ import { NextStep } from '../components/NextStep'
 import { HeroPlugIntegration } from '../components/illustrations/HeroIllustrations'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
+import { GitHubShareAccess } from '../components/GitHubShareAccess'
 import { githubAccessFromPreflight } from '../lib/githubAccess'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { setActiveProjectIdSnapshot } from '../lib/activeProject'
@@ -556,6 +557,10 @@ export function IntegrationsPage() {
         // indexing (it showed three times down the page before 2026-11-18).
         return (
           <div id="platform-card-github" className="scroll-mt-chrome space-y-3">
+            {/* Not reachable yet while another app of yours can reach it: one press shares that access. */}
+            {activeProjectId && githubAccess && githubAccess.state !== 'connected' && canManage && (
+              <GitHubShareAccess projectId={activeProjectId} onShared={preflight.reload} />
+            )}
             {activeProjectId && (
               <GitHubConnectCard projectId={activeProjectId} returnTo="integrations" access={githubAccess} onConnected={preflight.reload} />
             )}

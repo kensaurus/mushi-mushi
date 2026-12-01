@@ -32,7 +32,7 @@ import {
   SegmentedControl,
   Input,
 } from '../components/ui'
-import { SELECTED_TONE, SELECTED_TONE_IDLE, runStatusChipTone } from '../lib/chipTone'
+import { SELECTED_TONE, SELECTED_TONE_IDLE, runStatusChipTone, runStatusTone, chipToneKeyOf } from '../lib/chipTone'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -260,7 +260,7 @@ function FeatureRow({
                 Shipped
               </Badge>
             )}
-            <Badge className={STATUS_BADGE[ticket.status] ?? runStatusChipTone(ticket.status)}>
+            <Badge tone={STATUS_BADGE[ticket.status] ? chipToneKeyOf(STATUS_BADGE[ticket.status]) : runStatusTone(ticket.status)}>
               {STATUS_LABEL[ticket.status] ?? ticket.status.replace(/_/g, ' ')}
             </Badge>
           </div>

@@ -271,6 +271,12 @@ export function firstCursorKeyFor(
   project: Pick<SpendDownProject, 'id' | 'organization_id' | 'has_legacy_key' | 'org_owner_ids'>,
   keys: CursorPoolKey[],
   nowMs: number = Date.now(),
+  /**
+   * False when this key's Cursor account cannot reach this app's repo
+   * (cursor-repo-reach.ts). Such a key is passed over for the app, so a key
+   * that can reach it becomes first: dropping the app instead would leave it unserved.
+   */
+  reaches: (keyId: string, projectId: string) => boolean = () => true,
 ): string | 'legacy' | 'tie' | null {
   const pick = (rows: CursorPoolKey[]): string | 'tie' | null => {
     if (rows.length === 0) return null
@@ -278,7 +284,7 @@ export function firstCursorKeyFor(
     if (sorted.length > 1 && (sorted[0].priority ?? 100) === (sorted[1].priority ?? 100)) return 'tie'
     return sorted[0].id
   }
-  const usable = keys.filter((k) => usableForResolver(k, nowMs))
+  const usable = keys.filter((k) => usableForResolver(k, nowMs) && reaches(k.id, project.id))
   const own = usable.filter((k) => k.project_id === project.id)
   if (own.length > 0) return pick(own)
   // Like the resolver, an app with pool keys of its own never falls back to
@@ -304,10 +310,11 @@ export function spendDownProjectIds(
   key: Pick<SpendDownKey, 'id'>,
   projects: SpendDownProject[],
   keys: CursorPoolKey[],
+  reaches?: (keyId: string, projectId: string) => boolean,
 ): string[] {
   return projects
     .filter((p) => p.autofix_enabled && p.has_repo)
-    .filter((p) => firstCursorKeyFor(p, keys) === key.id)
+    .filter((p) => firstCursorKeyFor(p, keys, Date.now(), reaches) === key.id)
     .map((p) => p.id)
 }
 

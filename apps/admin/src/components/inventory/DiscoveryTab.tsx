@@ -1006,11 +1006,10 @@ function LiveCrawlCard({
           <p className="text-2xs text-fg-secondary font-semibold">Recent crawls</p>
           {runs.slice(0, 5).map(run => (
             <div key={run.id} className="flex items-center gap-3 text-2xs">
-              <span className={`shrink-0 font-mono px-1.5 py-0.5 rounded-sm ${
-                run.status === 'completed' ? CHIP_TONE.ok :
-                run.status === 'failed' ? CHIP_TONE.danger :
-                CHIP_TONE.info
-              }`}>{run.status}</span>
+              <Badge
+                tone={run.status === 'completed' ? 'ok' : run.status === 'failed' ? 'danger' : 'info'}
+                className="shrink-0 font-mono"
+              >{run.status}</Badge>
               <span className="text-fg-muted truncate flex-1">{run.base_url}</span>
               {run.status === 'completed' && run.proposal_id && (
                 <Btn size="sm" variant="ghost" type="button" onClick={() => onProposalReady(run.proposal_id!)}>

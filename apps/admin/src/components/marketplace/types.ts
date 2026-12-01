@@ -4,7 +4,6 @@
  *          subcomponents. Keeps the page itself focused on data + actions.
  */
 
-import { runStatusChipTone } from '../../lib/chipTone'
 
 export type MarketplaceTabId = 'overview' | 'browse' | 'installed' | 'deliveries'
 
@@ -99,14 +98,6 @@ export const EMPTY_MARKETPLACE_STATS: MarketplaceStats = {
   topPriority: 'no_project',
   topPriorityLabel: null,
   topPriorityTo: null,
-}
-
-export const STATUS_CHIP: Record<string, string> = {
-  ok: runStatusChipTone('ok'),
-  error: runStatusChipTone('error'),
-  timeout: runStatusChipTone('timeout'),
-  skipped: runStatusChipTone('skipped'),
-  pending: runStatusChipTone('pending'),
 }
 
 export const CATEGORY_LABEL: Record<string, string> = {

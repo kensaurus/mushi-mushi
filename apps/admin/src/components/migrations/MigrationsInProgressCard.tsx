@@ -204,7 +204,6 @@ export function MigrationsInProgressCard({
                   </span>
                   {projectId && !row.is_self && (
                     <Badge
-                      className="bg-surface-raised text-fg-muted"
                       title="Progress recorded by another project member"
                     >
                       teammate

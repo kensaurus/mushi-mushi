@@ -383,10 +383,12 @@ describe('WeekCard', () => {
       }),
     )
     const rows = byTestId('home-week')!.querySelectorAll('tbody tr')
+    // The change is a dot + word label (ADR 0077): its tone is the dot's colour.
     expect(rows[0].textContent).toContain('+3')
-    expect(rows[0].querySelector('span')!.className).toContain('warn')
+    expect(rows[0].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('warn')
+    expect(rows[0].querySelector('[data-testid="badge-dot"]')!.className).toContain('bg-warn')
     expect(rows[1].textContent).toContain('−2')
-    expect(rows[1].querySelector('span')!.className).toContain('warn')
+    expect(rows[1].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('warn')
     // A row that was 0 both weeks folds to one line (round-2 sweep 2026-11-18).
     expect(rows).toHaveLength(2)
     expect(byTestId('home-week-quiet')!.textContent).toBe('None either week: critical bugs')

@@ -26,6 +26,25 @@
  *   POST /v1/admin/projects/:pid/ux-captures/automation/run { platform: android | ios }
  *        Fires `repository_dispatch` (mushi-screens-capture): 202 { actionsUrl }.
  *        6 an hour.
+ *   POST /v1/admin/projects/:pid/ux-captures/automation/setup { appId?, ios?, bundleId? }
+ *        "Set it up for me" (owner 2026-12-01: nobody copies a key). Owner or
+ *        admin. Sets MUSHI_PROJECT_ID, mints the capture key (mcp:write,
+ *        label "Screens capture (GitHub Actions)"), saves it as the
+ *        MUSHI_API_KEY secret and only then revokes the key it replaces (a
+ *        refused save revokes the new key instead: nothing unused stays
+ *        live), and opens the workflow pull request when the workflow is not
+ *        in the repo and none is open. 200 { steps: [{ step, ok, message,
+ *        permission?, fixUrl? }], prUrl?, needsAppId? }: each step says what
+ *        happened; a refused one names the GitHub permission and where to
+ *        grant it. The key is never returned or logged. 10 an hour.
+ *
+ * The GET also says, from GitHub: keyState (set | set_by_hand | stale |
+ * missing | unknown: the secret's date against the key Mushi minted),
+ * variableState (set | wrong | missing | unknown: the variable's value is
+ * this app's id), prChecks (an open setup pull request's checks, for "Merge
+ * it" through the console's merge route), lastRun (the workflow's newest
+ * run) and, from Mushi, lastCapture (the newest capture the workflow sent)
+ * and canManage.
  *
  * Console session only (jwtAuth): it writes to the app's repo and spends the
  * repo's Actions minutes. Viewers cannot. Never the platform GitHub token.
@@ -38,9 +57,29 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts'
+import { mintInstallationAccess, parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { createPrFromFiles } from '../../_shared/github-pr.ts'
+import { checkRuns, requiredChecks } from '../../_shared/github-pr-checks.ts'
+import { summarizeChecks, type PrChecks } from '../../_shared/ux-runs.ts'
 import { pickUxRepo, type UxRepoRow } from '../../_shared/ux-cloud.ts'
+import { mintProjectApiKey } from '../../_shared/api-key-mint.ts'
+import { readActionsSecret, readActionsVariable, writeActionsSecret, writeActionsVariable } from '../../_shared/github-actions-secrets.ts'
+import {
+  appMissingWrites,
+  captureRunStatus,
+  type CaptureRunSummary,
+  type FlowKeyRow,
+  type GithubAccessSource,
+  githubRefusal,
+  SCREENS_KEY_LABEL,
+  SCREENS_KEY_SCOPES,
+  SCREENS_SECRET_NAME,
+  SCREENS_VARIABLE_NAME,
+  SCREENS_WORKFLOW_SOURCES,
+  screensKeyState,
+  screensVariableState,
+  type SetupStepResult,
+} from '../../_shared/screens-setup.ts'
 import {
   APP_ID_FALLBACK_PATHS,
   appIdCandidatePaths,
@@ -60,6 +99,7 @@ import { callerCanAccessProject, jsonError } from '../shared.ts'
 const slog = log.child('ux-capture-setup')
 const PRS_PER_HOUR = 5
 const RUNS_PER_HOUR = 6
+const SETUPS_PER_HOUR = 10
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -68,6 +108,11 @@ interface RepoAccess {
   repo: string
   token: string | null
   branch: string | null
+  installationId: number | null
+  /** Which access the token is: the GitHub App installation, or a stored token. */
+  source: GithubAccessSource | null
+  /** The installation's permissions as GitHub stated them at the mint; null when unknown or a token. */
+  permissions: Record<string, string> | null
 }
 
 async function repoFor(db: Db, projectId: string): Promise<RepoAccess | null> {
@@ -78,9 +123,13 @@ async function repoFor(db: Db, projectId: string): Promise<RepoAccess | null> {
   const choice = pickUxRepo((rows ?? []) as UxRepoRow[], (settings as { github_repo_url?: string | null } | null)?.github_repo_url ?? null)
   const ref = parseGithubRepoUrl(choice?.repoUrl ?? null)
   if (!choice || !ref) return null
+  // The App installation first (its permissions say what it may write), then the stored token.
   // Never the platform token: it could reach repos this project does not own.
-  const token = await resolveProjectGithubToken(db, projectId, choice.installationId, { allowEnvFallback: false }).catch(() => null)
-  return { owner: ref.owner, repo: ref.repo, token, branch: choice.defaultBranch }
+  const installationId = choice.installationId && choice.installationId > 0 ? choice.installationId : null
+  const app = installationId ? await mintInstallationAccess(installationId).catch(() => null) : null
+  if (app) return { owner: ref.owner, repo: ref.repo, token: app.token, branch: choice.defaultBranch, installationId, source: 'app', permissions: app.permissions }
+  const token = await resolveProjectGithubToken(db, projectId, null, { allowEnvFallback: false }).catch(() => null)
+  return { owner: ref.owner, repo: ref.repo, token, branch: choice.defaultBranch, installationId, source: token ? 'token' : null, permissions: null }
 }
 
 const ghHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' })
@@ -167,6 +216,94 @@ async function findAppIds(r: RepoAccess & { token: string }, branch: string): Pr
   return mergeAppIds(found.flat())
 }
 
+/** The newest key "Set it up for me" minted for this app (active or not); null when it never ran. */
+async function latestFlowKey(db: Db, projectId: string): Promise<FlowKeyRow | null> {
+  const { data, error } = await db
+    .from('project_api_keys')
+    .select('created_at, is_active')
+    .eq('project_id', projectId)
+    .eq('label', SCREENS_KEY_LABEL)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  return error || !data ? null : (data as FlowKeyRow)
+}
+
+/** An open pull request's checks, for "Merge it" (null when GitHub did not say). */
+async function prChecksFor(r: RepoAccess & { token: string }, number: number): Promise<PrChecks | null> {
+  const res = await gh(`https://api.github.com/repos/${r.owner}/${r.repo}/pulls/${number}`, r.token)
+  if (!res?.ok) return null
+  const pull = (await res.json().catch(() => null)) as { head?: { sha?: string }; base?: { ref?: string } } | null
+  if (!pull?.head?.sha || !pull.base?.ref) return null
+  const ref = { owner: r.owner, repo: r.repo }
+  try {
+    const [req, runs] = await Promise.all([requiredChecks(r.token, ref, pull.base.ref), checkRuns(r.token, ref, pull.head.sha)])
+    return summarizeChecks(req, runs)
+  } catch {
+    return null
+  }
+}
+
+/** The newest capture the workflow sent (Maestro, adb or the iOS simulator); null when none. */
+async function lastWorkflowCapture(db: Db, projectId: string): Promise<{ at: string; platform: string | null; status: string | null } | null> {
+  const { data, error } = await db
+    .from('ux_runs')
+    .select('started_at, platform, status')
+    .eq('project_id', projectId)
+    .in('capture_source', [...SCREENS_WORKFLOW_SOURCES])
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error || !data) return null
+  const row = data as { started_at: string; platform: string | null; status: string | null }
+  return { at: row.started_at, platform: row.platform, status: row.status }
+}
+
+/** The capture workflow's newest run on GitHub (what "Capture now" started). */
+async function lastWorkflowRun(r: RepoAccess & { token: string }): Promise<CaptureRunSummary | null> {
+  const res = await gh(`https://api.github.com/repos/${r.owner}/${r.repo}/actions/workflows/mushi-screens.yml/runs?per_page=1`, r.token)
+  if (!res?.ok) return null
+  const j = (await res.json().catch(() => null)) as { workflow_runs?: Array<{ status?: string; conclusion?: string | null; html_url?: string; created_at?: string }> } | null
+  const run = j?.workflow_runs?.[0]
+  if (!run?.html_url || !run.created_at) return null
+  return { status: captureRunStatus(run), url: run.html_url, startedAt: run.created_at }
+}
+
+/** Open the setup pull request and remember it in the audit log (the GET reads it back). */
+async function openCapturePr(db: Db, projectId: string, userId: string, r: RepoAccess & { token: string }, branch: string, input: CaptureSetupInput) {
+  const now = new Date()
+  const pr = await createPrFromFiles({
+    token: r.token,
+    owner: r.owner,
+    repo: r.repo,
+    defaultBranch: branch,
+    branch: `mushi/screens-capture-${now.toISOString().slice(0, 10)}-${now.getTime().toString(36)}`,
+    title: "ci: take the app's screens for Mushi Screens",
+    body: captureSetupPrBody(input, projectId),
+    files: captureSetupFiles(input),
+    markReady: true,
+  })
+  await logAudit(db, projectId, userId, 'settings.updated', 'project_repo', `${r.owner}/${r.repo}`, {
+    screensCapturePr: pr.url,
+    prNumber: pr.number,
+    appId: input.appId,
+    ...(input.bundleId ? { bundleId: input.bundleId } : {}),
+    ios: input.ios,
+  }).catch(() => null)
+  return pr
+}
+
+/** GitHub refuses writes under .github/workflows without the workflows permission. */
+const isWorkflowRefusal = (message: string) => /→ (403|404)/.test(message)
+
+/** Pure: the app id to use without asking, or the choices when the repo names none or several. @internal Exported for tests. */
+export function pickAppId(found: readonly FoundAppId[]): { appId: string; bundleId: string | null } | null {
+  const android = [...new Set(found.filter((f) => f.platform !== 'ios').map((f) => f.id))]
+  if (android.length !== 1) return null
+  const ios = [...new Set(found.filter((f) => f.platform !== 'android').map((f) => f.id))]
+  return { appId: android[0]!, bundleId: ios.length === 1 && ios[0] !== android[0] ? ios[0]! : null }
+}
+
 export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/projects/:pid/ux-captures/automation', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
@@ -174,21 +311,38 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     const db = getServiceClient()
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
+    const canManage = access.role === 'owner' || access.role === 'admin'
     const r = await repoFor(db, projectId)
-    const none = { pr: null, keyPresent: null, variablePresent: null, secretsUrl: null, projectId, appIds: [] as FoundAppId[] }
+    const [flowKey, lastCapture] = await Promise.all([latestFlowKey(db, projectId).catch(() => null), lastWorkflowCapture(db, projectId).catch(() => null)])
+    const none = {
+      pr: null,
+      prChecks: null,
+      keyPresent: null,
+      variablePresent: null,
+      keyState: 'unknown',
+      variableState: 'unknown',
+      keySetAt: flowKey?.is_active ? flowKey.created_at : null,
+      lastRun: null,
+      lastCapture,
+      secretsUrl: null,
+      projectId,
+      appIds: [] as FoundAppId[],
+      canManage,
+    }
     if (!r) return c.json({ ok: true, data: { repo: null, connected: false, installed: null, workflowPath: CAPTURE_WORKFLOW_PATH, actionsUrl: null, ...none } })
     const repo = `${r.owner}/${r.repo}`
     const actionsUrl = `https://github.com/${repo}/actions/workflows/mushi-screens.yml`
     if (!r.token) return c.json({ ok: true, data: { repo, connected: false, installed: null, workflowPath: CAPTURE_WORKFLOW_PATH, actionsUrl, ...none } })
     const withToken = { ...r, token: r.token }
-    const api = `https://api.github.com/repos/${repo}`
     const [state, pr] = await Promise.all([workflowState(withToken), latestCapturePr(db, projectId, r).catch(() => null)])
-    const [prNow, keyPresent, variablePresent, appIds] = await Promise.all([
+    const [prNow, secret, variable, appIds, lastRun] = await Promise.all([
       pr ? prState(withToken, pr.number) : Promise.resolve(null),
-      present(`${api}/actions/secrets/MUSHI_API_KEY`, r.token),
-      present(`${api}/actions/variables/MUSHI_PROJECT_ID`, r.token),
+      readActionsSecret(r.owner, r.repo, SCREENS_SECRET_NAME, r.token).catch(() => null),
+      readActionsVariable(r.owner, r.repo, SCREENS_VARIABLE_NAME, r.token).catch(() => null),
       state.installed === true ? Promise.resolve([] as FoundAppId[]) : findAppIds(withToken, state.branch).catch(() => [] as FoundAppId[]),
+      state.installed === true ? lastWorkflowRun(withToken).catch(() => null) : Promise.resolve(null),
     ])
+    const prChecks = pr && prNow === 'open' ? await prChecksFor(withToken, pr.number).catch(() => null) : null
     return c.json({
       ok: true,
       data: {
@@ -198,11 +352,18 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
         workflowPath: CAPTURE_WORKFLOW_PATH,
         actionsUrl,
         pr: pr ? { ...pr, state: prNow } : null,
-        keyPresent,
-        variablePresent,
+        prChecks,
+        keyPresent: secret ? secret.present : null,
+        variablePresent: variable ? variable.present : null,
+        keyState: screensKeyState(secret, flowKey),
+        variableState: screensVariableState(variable, projectId),
+        keySetAt: flowKey?.is_active ? flowKey.created_at : null,
+        lastRun,
+        lastCapture,
         secretsUrl: `https://github.com/${repo}/settings/secrets/actions`,
         projectId,
         appIds,
+        canManage,
       },
     })
   })
@@ -228,32 +389,13 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     }
     const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup_pr`, PRS_PER_HOUR, 3600)
     if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour.`, 429)
-    const now = new Date()
     try {
-      const pr = await createPrFromFiles({
-        token: r.token,
-        owner: r.owner,
-        repo: r.repo,
-        defaultBranch: state.branch,
-        branch: `mushi/screens-capture-${now.toISOString().slice(0, 10)}-${now.getTime().toString(36)}`,
-        title: 'ci: take the app\'s screens for Mushi Screens',
-        body: captureSetupPrBody(parsed.data, projectId),
-        files: captureSetupFiles(parsed.data),
-        markReady: true,
-      })
-      await logAudit(db, projectId, userId, 'settings.updated', 'project_repo', `${r.owner}/${r.repo}`, {
-        screensCapturePr: pr.url,
-        prNumber: pr.number,
-        appId: parsed.data.appId,
-        ...(parsed.data.bundleId ? { bundleId: parsed.data.bundleId } : {}),
-        ios: parsed.data.ios,
-      }).catch(() => null)
+      const pr = await openCapturePr(db, projectId, userId, { ...r, token: r.token }, state.branch, parsed.data)
       return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch } }, 201)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      // GitHub refuses writes under .github/workflows without the workflows permission.
-      if (/→ (403|404)/.test(message)) {
-        return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', 'Mushi\'s GitHub access cannot add workflow files. Give the Mushi GitHub App "Workflows: Read and write", or add the files from docs/templates/ux-native/ yourself.', 403)
+      if (isWorkflowRefusal(message)) {
+        return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', `Mushi's GitHub access cannot add workflow files. Give the Mushi GitHub App "Workflows: Read and write", or add the files from docs/templates/ux-native/ yourself.`, 403)
       }
       slog.warn('screens capture PR failed', { projectId, err: message.slice(0, 200) })
       return jsonError(c, 'GITHUB_ERROR', 'GitHub did not open the pull request. Try again.', 502)
@@ -289,5 +431,131 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     }
     await logAudit(db, projectId, userId, 'ux_run.cloud_requested', 'repository', `${r.owner}/${r.repo}`, { screensCapture: parsed.data.platform }).catch(() => null)
     return c.json({ ok: true, data: { actionsUrl: `https://github.com/${r.owner}/${r.repo}/actions/workflows/mushi-screens.yml` } }, 202)
+  })
+
+  // "Set it up for me": the key, the app id and the workflow pull request in one press. Nobody copies a key.
+  app.post('/v1/admin/projects/:pid/ux-captures/automation/setup', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const projectId = c.req.param('pid')!
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
+    // It mints a key: owners and admins only, as on the Keys page.
+    if (access.role !== 'owner' && access.role !== 'admin') return jsonError(c, 'FORBIDDEN', 'Only an owner or admin of this app can set up captures.', 403)
+    const raw = (await c.req.json().catch(() => ({}))) ?? {}
+    const r = await repoFor(db, projectId)
+    if (!r) return jsonError(c, 'NO_REPO', "Link the app's GitHub repo first (Code, Repos).", 409)
+    if (!r.token || !r.source) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Integrations, GitHub).', 409)
+    const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup`, SETUPS_PER_HOUR, 3600)
+    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `Set it up runs at most ${SETUPS_PER_HOUR} times an hour.`, 429)
+    const repo = `${r.owner}/${r.repo}`
+    const withToken = { ...r, token: r.token }
+    // An organization grants the App's permissions on its own settings page, a person on theirs.
+    const ownerType = r.source === 'app'
+      ? await gh(`https://api.github.com/repos/${repo}`, r.token).then(async (res) => (res?.ok ? ((await res.json().catch(() => null)) as { owner?: { type?: string } } | null)?.owner?.type ?? null : null))
+      : null
+    const ctx = { source: r.source, repo, installationId: r.installationId, owner: r.owner, ownerIsOrg: ownerType === 'Organization' }
+    const steps: SetupStepResult[] = []
+    const refuse = (step: SetupStepResult['step'], area: Parameters<typeof githubRefusal>[0], status: number) => {
+      const why = githubRefusal(area, status, ctx)
+      steps.push({ step, ok: false, message: why.message, permission: why.permission, fixUrl: why.fixUrl })
+    }
+
+    // The App says up front what it may not write: no key is minted for a save GitHub would refuse.
+    const missing = r.source === 'app' ? appMissingWrites(r.permissions, ['variables', 'secrets']) : []
+
+    // 1. The app id, as the variable MUSHI_PROJECT_ID (left alone when it already holds this app's id).
+    const current = await readActionsVariable(r.owner, r.repo, SCREENS_VARIABLE_NAME, r.token).catch(() => null)
+    if (screensVariableState(current, projectId) === 'set') steps.push({ step: 'variable', ok: true, message: `${SCREENS_VARIABLE_NAME} was already set in ${repo}.` })
+    else if (missing.includes('variables')) refuse('variable', 'variables', 403)
+    else {
+      const v = await writeActionsVariable(r.owner, r.repo, SCREENS_VARIABLE_NAME, projectId, r.token)
+      if (v.ok) steps.push({ step: 'variable', ok: true, message: `${SCREENS_VARIABLE_NAME} is set in ${repo}.` })
+      else refuse('variable', 'variables', v.status)
+    }
+
+    // 2. The key, as the secret MUSHI_API_KEY: mint, save, and only then revoke the one it replaces.
+    let keyPrefix: string | null = null
+    if (missing.includes('secrets')) refuse('key', 'secrets', 403)
+    else {
+      const mint = await mintProjectApiKey(db, { projectId, label: SCREENS_KEY_LABEL, scopes: SCREENS_KEY_SCOPES })
+      if (!mint.ok) {
+        steps.push({ step: 'key', ok: false, message: 'Mushi could not make the capture key. Try again in a minute.' })
+      } else {
+        keyPrefix = mint.minted.prefix
+        const saved = await writeActionsSecret(r.owner, r.repo, SCREENS_SECRET_NAME, mint.minted.key, r.token).catch(() => ({ ok: false as const, status: 0 }))
+        const revokeAt = new Date().toISOString()
+        if (saved.ok) {
+          // The older capture keys stop working now that GitHub holds the new one.
+          let older = db.from('project_api_keys').update({ is_active: false, revoked_at: revokeAt }).eq('project_id', projectId).eq('label', SCREENS_KEY_LABEL).eq('is_active', true)
+          older = mint.minted.id ? older.neq('id', mint.minted.id) : older.neq('key_prefix', mint.minted.prefix)
+          const { error } = await older
+          if (error) slog.warn('older screens capture keys not revoked', { projectId, err: error.message })
+          steps.push({ step: 'key', ok: true, message: `The capture key is saved in ${repo} as ${SCREENS_SECRET_NAME}.` })
+        } else {
+          // GitHub refused: the new key was never handed to anyone, so it goes.
+          const drop = db.from('project_api_keys').update({ is_active: false, revoked_at: revokeAt }).eq('project_id', projectId)
+          await (mint.minted.id ? drop.eq('id', mint.minted.id) : drop.eq('key_prefix', mint.minted.prefix))
+          refuse('key', 'secrets', saved.status)
+        }
+      }
+    }
+
+    // 3. The workflow: already in the repo, a pull request already open, or open one now.
+    let prUrl: string | null = null
+    let needsAppId: FoundAppId[] | null = null
+    const state = await workflowState(withToken)
+    if (state.installed === true) {
+      steps.push({ step: 'workflow', ok: true, message: `The capture workflow is already in ${repo}.` })
+    } else {
+      const last = await latestCapturePr(db, projectId, r).catch(() => null)
+      const lastState = last ? await prState(withToken, last.number) : null
+      if (last && (lastState === 'open' || lastState === 'merged')) {
+        prUrl = last.url
+        steps.push({ step: 'workflow', ok: true, message: lastState === 'open' ? `Pull request #${last.number} adds the workflow: merge it.` : `Pull request #${last.number} is merged.` })
+      } else {
+        // The id the person picked, else the one id the repo names.
+        const typed = CaptureSetupInput.safeParse(raw)
+        let input: CaptureSetupInput | null = typed.success ? typed.data : null
+        if (!input) {
+          const found = await findAppIds(withToken, state.branch).catch(() => [] as FoundAppId[])
+          const picked = pickAppId(found)
+          const parsed = picked ? CaptureSetupInput.safeParse({ appId: picked.appId, ios: false }) : null
+          if (parsed?.success) input = parsed.data
+          else {
+            needsAppId = found
+            const ids = new Set(found.map((f) => f.id)).size
+            steps.push({ step: 'workflow', ok: false, message: ids > 1 ? `Your repo names ${ids} app ids. Pick the one your debug build installs.` : "Mushi did not find your app's id in the repo. Enter it once." })
+          }
+        }
+        if (input) {
+          const prRate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup_pr`, PRS_PER_HOUR, 3600)
+          if (!prRate.allowed) {
+            steps.push({ step: 'workflow', ok: false, message: `Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour. Try again later.` })
+          } else {
+            try {
+              const pr = await openCapturePr(db, projectId, userId, withToken, state.branch, input)
+              prUrl = pr.url
+              steps.push({ step: 'workflow', ok: true, message: `Pull request #${pr.number} adds the workflow: merge it.` })
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err)
+              if (isWorkflowRefusal(message)) refuse('workflow', 'workflows', 403)
+              else {
+                slog.warn('screens capture PR failed', { projectId, err: message.slice(0, 200) })
+                steps.push({ step: 'workflow', ok: false, message: 'GitHub did not open the pull request. Try again in a minute.' })
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Never the key: its prefix only.
+    await logAudit(db, projectId, userId, 'settings.updated', 'screens_capture', repo, {
+      screensSetup: steps.map((s) => ({ step: s.step, ok: s.ok })),
+      ...(keyPrefix ? { keyPrefix } : {}),
+      ...(prUrl ? { prUrl } : {}),
+    }).catch(() => null)
+    return c.json({ ok: true, data: { steps, prUrl, needsAppId, done: steps.every((s) => s.ok) } })
   })
 }

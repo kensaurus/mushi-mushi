@@ -502,7 +502,7 @@ export function ProjectsListPanel({
                           created {relativeTime(key.created_at)}
                         </InlineProof>
                         {key.revoked && (
-                          <Badge className="bg-surface-overlay text-fg-faint">revoked</Badge>
+                          <Badge>revoked</Badge>
                         )}
                       </div>
                       {!key.revoked && canManageProject(project) && (
@@ -934,18 +934,17 @@ function ProjectContextRail({ project }: { project: Project }) {
         <ContextDetailRow label="Integrations" icon={<IconIntegrations className="h-4 w-4" />}>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {paidTier && (
-              <Badge className="border border-edge-subtle bg-surface-overlay capitalize text-fg-secondary">
+              <Badge className="capitalize">
                 {paidTier}
               </Badge>
             )}
             {region && (
-              <Badge className="border border-edge-subtle bg-surface-overlay uppercase text-fg-muted">
+              <Badge className="uppercase">
                 {region}
               </Badge>
             )}
             {sentryConnected && (
-              <Badge
-                className="inline-flex items-center gap-1 border border-edge-subtle bg-surface-overlay text-fg-secondary"
+              <Badge className="inline-flex items-center gap-1"
                 title={
                   sentryReports > 0
                     ? `${sentryReports} report${sentryReports === 1 ? '' : 's'} with Sentry trace in the last 30 days`

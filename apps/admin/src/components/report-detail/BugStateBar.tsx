@@ -24,7 +24,7 @@
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
  */
 
-import { Btn } from '../ui'
+import { Btn, Badge } from '../ui'
 import { IconCopy } from '../icons'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
@@ -93,12 +93,12 @@ export function BugStateBar(props: Props) {
       data-testid="bug-state-bar"
       data-state={live ? 'drafting' : bugState.state}
     >
-      <span
+      <Badge
         className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-xs font-semibold ${tone}`}
         data-testid="bug-state-chip"
       >
         {label}
-      </span>
+      </Badge>
       <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty" data-testid="bug-state-line">
         {line}
       </p>

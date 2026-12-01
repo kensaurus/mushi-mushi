@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/PrivacyPostureBadge.tsx
- * PURPOSE: Tiny sidebar chip that says whose AI key this app's diagnoses run
+ * PURPOSE: Sidebar status line (dot + words) that says whose AI key this app's diagnoses run
  *          on, in plain words (re-audit 2026-11-11: "All LLM calls run under
  *          your own API key ... All systems BYOK" was jargon, and an account
  *          with no key of its own is the normal free state, not a warning).
@@ -20,7 +20,6 @@ import { Link } from 'react-router-dom';
 import { usePageData } from '../lib/usePageData';
 import { Tooltip } from './ui';
 import { NavRailFlyout } from './sidebar/NavRailFlyout';
-import { CHIP_TONE } from '../lib/chipTone';
 import { useActiveProjectId } from './ProjectSwitcher';
 
 interface PrivacyStatus {
@@ -85,13 +84,8 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
         : "AI runs on Mushi Mushi's key";
   // Mushi Mushi's key is the hosted default, so it is information, not a warning.
   const dotClass = error ? 'bg-danger' : unknown ? 'bg-fg-faint' : isByok ? 'bg-ok' : 'bg-info';
-  const textClass = error
-    ? CHIP_TONE.danger
-    : unknown
-      ? CHIP_TONE.neutral
-      : isByok
-        ? CHIP_TONE.ok
-        : CHIP_TONE.info;
+  // A status line (dot + words), not a highlighted chip (owner 2026-12-01, ADR 0077).
+  const textClass = error ? 'text-danger-foreground' : 'text-fg-secondary';
 
   // Base explanation, free of any click affordance — the two variants do
   // different things on click (the expanded badge opens a popover, the rail
@@ -159,9 +153,9 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
           title={labelLong}
           onClick={() => setPopoverOpen((v) => !v)}
         >
-          <span className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
+          <span aria-hidden="true" className={`inline-block size-2 rounded-full shrink-0 ${dotClass}`} />
           <span
-            className={`inline-flex min-w-0 truncate rounded-sm px-1 py-px text-2xs font-medium ${textClass}`}
+            className={`min-w-0 truncate text-2xs font-medium ${textClass}`}
           >
             {label}
           </span>

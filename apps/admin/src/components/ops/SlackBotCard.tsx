@@ -12,13 +12,13 @@
  */
 
 import { useState } from 'react'
-import { Btn, Callout, Card, CopyButton, Input, SecretInput, Toggle } from '../ui'
+import { Btn, Callout, Card, CopyButton, Input, SecretInput, Toggle, Badge } from '../ui'
 import { useActiveOrgId } from '../OrgSwitcher'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { docsUrl } from '../../lib/docsUrl'
-import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsCategory, OpsSlackSettings } from '../../lib/opsTypes'
 
 const CATEGORIES: ReadonlyArray<{ id: OpsCategory; label: string; example: string }> = [
@@ -131,9 +131,9 @@ export function SlackBotCard({ id }: { id?: string }) {
             </a>
           </p>
         </div>
-        <span className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-2xs font-semibold ${CHIP_TONE[status.tone]}`} data-testid="ops-slack-status">
-          <span aria-hidden="true">{status.glyph}</span> {status.label}
-        </span>
+        <Badge tone={status.tone} data-testid="ops-slack-status" icon={status.glyph}>
+          {status.label}
+        </Badge>
       </div>
 
       {!data.canEdit && <p className="text-xs text-fg-secondary">Only team owners and admins can change the Slack bot.</p>}
