@@ -96,7 +96,7 @@ export function ReportsStatusBanner({
         }
         subtitle={
           stats.topPriorityLabel ??
-          'Critical bugs block user workflows — confirm severity and dispatch fixes first.'
+          'Critical bugs block user workflows — confirm severity and start fixes first.'
         }
         action={
           <StatusBannerAction
@@ -146,7 +146,7 @@ export function ReportsStatusBanner({
             stats.topPriorityLabel ??
             (plainBanner
               ? 'Confirm severity before sending to auto-fix.'
-              : 'Classifier scored severity — confirm before dispatching fixes.')
+              : 'Classifier scored severity — confirm before starting fixes.')
           )
         }
         action={

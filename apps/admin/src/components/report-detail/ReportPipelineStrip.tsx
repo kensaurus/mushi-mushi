@@ -46,6 +46,7 @@ import {
   trailVerdict,
   type ReportTrail,
 } from '../../lib/reportPipelineTrail'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   reportId: string
@@ -188,8 +189,8 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
                 <ul className="mt-1 space-y-0.5 font-mono text-3xs text-fg-muted">
                   {data.jobs.map((j) => (
                     <li key={j.id} data-testid={`report-pipeline-job-${j.id}`}>
-                      {j.stage} · {j.status} · attempts {j.attempts}/{j.maxAttempts} · queued {new Date(j.createdAt).toLocaleString()}
-                      {j.completedAt ? ` · ended ${new Date(j.completedAt).toLocaleString()}` : ''}
+                      {j.stage} · {j.status} · attempts {j.attempts}/{j.maxAttempts} · queued {consoleDate(j.createdAt, { time: true })}
+                      {j.completedAt ? ` · ended ${consoleDate(j.completedAt, { time: true })}` : ''}
                     </li>
                   ))}
                 </ul>
@@ -221,7 +222,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
                 data-testid={`trail-stage-${s.id}`}
                 data-state={s.state}
                 data-skipped={s.skipped || undefined}
-                title={[s.label, s.note, s.startedAt ? `started ${new Date(s.startedAt).toLocaleString()}` : null, s.endedAt ? `ended ${new Date(s.endedAt).toLocaleString()}` : null].filter(Boolean).join(' · ')}
+                title={[s.label, s.note, s.startedAt ? `started ${consoleDate(s.startedAt, { time: true })}` : null, s.endedAt ? `ended ${consoleDate(s.endedAt, { time: true })}` : null].filter(Boolean).join(' · ')}
               >
                 <span className="flex min-w-0 items-center gap-1">
                   <StatusMark status={s.state} size={11} label={`${s.label}: ${s.state}`} />

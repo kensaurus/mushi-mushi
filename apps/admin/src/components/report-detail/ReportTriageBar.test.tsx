@@ -152,11 +152,11 @@ describe('ReportTriageBar Repo select', () => {
   it('names the chosen repo and its base branch in the confirm, then dispatches', async () => {
     const onDispatch = vi.fn()
     await render(choice([FRONTEND, BACKEND], 'repo-back'), onDispatch)
-    await act(async () => buttonByText('Dispatch fix')?.click())
+    await act(async () => buttonByText('Start a fix')?.click())
     const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
     expect(dialog?.textContent).toContain('acme/solo-boss-cloud_backend')
     expect(dialog?.textContent).toContain('the develop branch')
-    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Dispatch fix')
+    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
     await act(async () => confirm?.click())
     expect(onDispatch).toHaveBeenCalledTimes(1)
   })
@@ -176,7 +176,7 @@ describe('ReportTriageBar dispatch gate (#19)', () => {
         baseBranch: null,
       } as unknown as PreflightState,
     })
-    const btn = buttonByText('Dispatch fix')
+    const btn = buttonByText('Start a fix')
     expect(btn?.disabled).toBe(true)
     expect(btn?.title).toBe('Set up first: Autofix enabled.')
     expect(onDispatch).not.toHaveBeenCalled()
@@ -203,10 +203,10 @@ describe('ReportTriageBar dispatch gate (#19)', () => {
         reload: () => {},
       } as unknown as PreflightState,
     })
-    const btn = buttonByText('Dispatch fix')
+    const btn = buttonByText('Start a fix')
     expect(btn?.disabled).toBe(true)
     const line = container.querySelector('[data-testid="report-dispatch-setup"]')
-    expect(line?.textContent).toBe('To dispatch a fix: Connect GitHub, · Index your code, · Turn on Autofix (1 of 4 done)')
+    expect(line?.textContent).toBe('To start a fix: Connect GitHub, · Index your code, · Turn on Autofix (1 of 4 done)')
     expect(Array.from(line!.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Connect GitHub', '/integrations/config#platform-card-github'],
       ['Index your code', '/integrations/config#integrations-codebase'],
@@ -228,7 +228,7 @@ describe('ReportTriageBar dispatch gate (#19)', () => {
   it('cancel in the confirm sends nothing', async () => {
     const onDispatch = vi.fn()
     await render(choice([FRONTEND], 'repo-front'), onDispatch)
-    await act(async () => buttonByText('Dispatch fix')?.click())
+    await act(async () => buttonByText('Start a fix')?.click())
     await act(async () => buttonByText('Cancel')?.click())
     expect(onDispatch).not.toHaveBeenCalled()
   })
@@ -295,11 +295,11 @@ describe('ReportTriageBar feature-request confirmation', () => {
       stage2_analysis: { category: 'visual' },
     } as unknown as ReportDetail
     await act(async () => root.render(createElement(StatefulHarness, { initial: feature })))
-    expect(buttonByText('Dispatch fix')?.disabled).toBe(true)
+    expect(buttonByText('Start a fix')?.disabled).toBe(true)
     const confirm = buttonByText("It's a bug: confirm Visual")
     expect(confirm).toBeDefined()
     await act(async () => confirm!.click())
-    expect(buttonByText('Dispatch fix')?.disabled).toBe(false)
+    expect(buttonByText('Start a fix')?.disabled).toBe(false)
     expect(buttonByText("It's a bug: confirm Visual")).toBeUndefined()
   })
 })
@@ -382,38 +382,38 @@ describe('ReportTriageBar with no code location', () => {
     const onDispatch = vi.fn()
     await render(choice([FRONTEND], 'repo-front'), onDispatch, { hasCodeLocation: false })
     expect(isPrimary(buttonByText('Not a code bug'))).toBe(true)
-    const anyway = buttonByText('Dispatch anyway')
+    const anyway = buttonByText('Start a fix anyway')
     expect(anyway).toBeDefined()
     expect(isPrimary(anyway)).toBe(false)
-    expect(buttonByText('Dispatch fix')).toBeUndefined()
+    expect(buttonByText('Start a fix')).toBeUndefined()
     expect(container.textContent).toContain(
       "This report has no stack trace or file to change, so a fix agent usually can't act on it.",
     )
     await act(async () => anyway!.click())
     const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
-    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Dispatch fix')
+    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
     await act(async () => confirm?.click())
     expect(onDispatch).toHaveBeenCalledTimes(1)
   })
 
   // ADR 0069: Copy fix prompt (in the fix card) is the page's one primary; the bar stays secondary.
-  it('with a code location, "Dispatch fix" is a secondary button and no reason shows', async () => {
+  it('with a code location, "Start a fix" is a secondary button and no reason shows', async () => {
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { hasCodeLocation: true })
-    expect(buttonByText('Dispatch fix')).toBeDefined()
-    expect(isPrimary(buttonByText('Dispatch fix'))).toBe(false)
+    expect(buttonByText('Start a fix')).toBeDefined()
+    expect(isPrimary(buttonByText('Start a fix'))).toBe(false)
     expect(isPrimary(buttonByText('Not a code bug'))).toBe(false)
-    expect(buttonByText('Dispatch anyway')).toBeUndefined()
+    expect(buttonByText('Start a fix anyway')).toBeUndefined()
     expect(container.textContent).not.toContain('no stack trace or file to change')
   })
 })
 
-// Review B1 (2026-11-30): a machine guess under 80% does not offer "Dispatch fix".
+// Review B1 (2026-11-30): a machine guess under 80% does not offer "Start a fix".
 describe('ReportTriageBar on a machine guess', () => {
   it('offers "Dispatch anyway" and says how sure Mushi Mushi is', async () => {
     const report = { ...REPORT, source: 'sentry', confidence: 0.6 } as ReportDetail
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { report, hasCodeLocation: true, offerFix: false })
-    expect(buttonByText('Dispatch fix')).toBeUndefined()
-    expect(buttonByText('Dispatch anyway')).toBeDefined()
+    expect(buttonByText('Start a fix')).toBeUndefined()
+    expect(buttonByText('Start a fix anyway')).toBeDefined()
     expect(container.querySelector('[data-testid="triage-machine-guess"]')?.textContent).toBe(
       'No person reported this, and Mushi Mushi is only 60% sure. Read the evidence before you send a fix.',
     )
@@ -425,7 +425,7 @@ describe('ReportTriageBar before GitHub is connected', () => {
   it('leaves Dispatch out and keeps the triage controls', async () => {
     const onDispatch = vi.fn()
     await render(choice([FRONTEND], 'repo-front'), onDispatch, { showDispatch: false })
-    expect(buttonByText('Dispatch fix')).toBeUndefined()
+    expect(buttonByText('Start a fix')).toBeUndefined()
     expect(container.querySelector('[data-testid="report-dispatch-wrap"]')).toBeNull()
     expect(buttonByText('Not a code bug')).toBeDefined()
     expect(Array.from(container.querySelectorAll('label')).some((l) => l.textContent?.startsWith('Status'))).toBe(true)

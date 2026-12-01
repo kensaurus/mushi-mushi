@@ -80,7 +80,6 @@ export function McpPage() {
   // Kept with its scopes so the setup tab can show the key itself, not only
   // a clipboard toast (QA bug 127).
   const [revealedMcpKey, setRevealedMcpKey] = useState<{ key: string; scopes: string[] } | null>(null)
-  const [sdkSnippetLang, setSdkSnippetLang] = useState<'npm' | 'yarn' | 'pnpm'>('npm')
   const [mcpJsonDraft, setMcpJsonDraft] = useState('')
 
   const projectsPath = activeProjectId ? '/v1/admin/projects' : null
@@ -459,7 +458,6 @@ export function McpPage() {
             stats={stats}
             activeProjectId={activeProjectId}
             displayName={displayName}
-            projectId={projectId}
             projects={projectsQuery.data?.projects}
             hasReadKey={hasReadKey}
             hasWriteKey={hasWriteKey}
@@ -488,8 +486,6 @@ export function McpPage() {
             revealedMcpKey={revealedMcpKey}
             onDismissRevealedKey={() => setRevealedMcpKey(null)}
             onMintMcpReadKey={() => void mintMcpReadKey()}
-            sdkSnippetLang={sdkSnippetLang}
-            onSdkSnippetLangChange={setSdkSnippetLang}
             mcpJsonDraft={mcpJsonDraft}
             onMcpJsonDraftChange={setMcpJsonDraft}
             onCopySnippet={(payload, label) => void copySnippet(payload, label)}

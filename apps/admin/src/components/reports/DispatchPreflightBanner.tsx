@@ -59,7 +59,7 @@ const CHECK_FIX_LABELS: Record<string, string> = {
 const CHECK_PLAIN: Record<string, string> = {
   github: 'Your code on GitHub, so the change can be opened as a pull request.',
   codebase: 'Mushi Mushi reads your code to write a change that fits it.',
-  autofix: 'You say yes to Mushi Mushi dispatching fixes for this app.',
+  autofix: 'You say yes to Mushi Mushi starting fixes for this app.',
 }
 
 /**
@@ -90,13 +90,13 @@ export function DispatchPreflightBanner({ preflight, projectId = null, className
 
   return (
     <details
-      aria-label="Let Mushi Mushi dispatch the fix for you"
+      aria-label="Let Mushi Mushi start the fix for you"
       className={`rounded-lg border border-edge-subtle bg-surface-raised px-3 py-2 ${className}`}
       data-testid="dispatch-preflight"
       open={required}
     >
       <summary className="cursor-pointer text-xs font-semibold text-fg">
-        {required ? 'Let Mushi Mushi dispatch the fix for you' : 'Optional: let Mushi Mushi dispatch the fix for you'}{' '}
+        {required ? 'Let Mushi Mushi start the fix for you' : 'Optional: let Mushi Mushi start the fix for you'}{' '}
         <span className="font-normal text-fg-muted">
           ({failing.length === 1 ? '1 step left' : `${failing.length} steps left`})
         </span>

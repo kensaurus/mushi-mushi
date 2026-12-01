@@ -37,6 +37,19 @@ export interface BugState {
   fix_offered: boolean
   /** The coding agent's own answer (needs_human, already_fixed, …): the queue row offers the decision inline. */
   agent_verdict?: string
+  /** The agent's reason in one sentence, quoted beside the decision on the bug page (R19). */
+  agent_reason?: string | null
+}
+
+const CLOSED_STATUSES: ReadonlySet<string> = new Set(['fixed', 'verified', 'resolved', 'dismissed'])
+
+/**
+ * A closed bug offers no fix: no "Fix it with your coding agent", no "Start a fix
+ * anyway", only Reopen (re-check 2026-12-01, R18). The server's `bug_state` says
+ * Closed, Merged or Live for the same statuses (`_shared/bug-state.ts`).
+ */
+export function reportIsClosed(status: string | null | undefined): boolean {
+  return status != null && CLOSED_STATUSES.has(status)
 }
 
 /** Chip colour per state. Colour is never the only signal: the chip carries the label. */

@@ -4,7 +4,7 @@
 
 /**
  * FILE: apps/admin/src/lib/useDispatchTargetRepo.test.tsx
- * PURPOSE: The repo choice for "Dispatch fix" starts on the primary repo, is
+ * PURPOSE: The repo choice for "Start a fix" starts on the primary repo, is
  *          sent only when a project has more than one linked repo, and
  *          reaches POST /v1/admin/fixes/dispatch as `targetRepoId`.
  */

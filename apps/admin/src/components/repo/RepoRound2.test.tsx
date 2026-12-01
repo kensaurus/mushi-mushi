@@ -83,9 +83,11 @@ describe('RepoCleanup blocker', () => {
     const add = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Add token')
     expect(add?.getAttribute('href')).toBe(GITHUB_TOKEN_SETTINGS_PATH.replace(/#.*/, '') + '#platform-card-github')
     expect(text).not.toContain('Nothing changes until an owner or admin approves')
-    // Round 3: the race note sits behind the info mark with the rules, not inline.
+    // The race note sits behind "How clean-up works" with the rules, not inline (one control, U14).
     expect(text).not.toContain('A push in that second could be lost.')
-    expect(host.querySelector('[data-testid="repo-cleanup-how"] [aria-label*="A push in that second could be lost."]')).not.toBeNull()
+    const how = host.querySelector<HTMLButtonElement>('[data-testid="repo-cleanup-how"] button')!
+    act(() => how.click())
+    expect(host.querySelector('[data-testid="repo-cleanup-how-panel"]')?.textContent).toContain('A push in that second could be lost.')
   })
 
   it('keeps the rules available for the info mark', () => {

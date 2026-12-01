@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Review follow-ups (ADR 0032): the status and scoreboard lines, the latest
+ * Review changes (ADR 0032): the status and scoreboard lines, the latest
  * follow-ups, the settings form (key, model from that key's list, daily
  * limit, on/off) for an organization owner or admin, read-only for others.
  */
@@ -142,7 +142,7 @@ describe('ReviewFollowupsSection', () => {
     await render()
     const text = document.body.textContent ?? ''
     expect(text).toContain("On: up to 30 a day, on the key each app's fixes use.")
-    expect(text).toContain('Review follow-ups, last 7 days: 5 sent → 4 pushed, 1 no change → AI review after: 3 merge, 1 fix first, 0 hold (75% fix first → merge)')
+    expect(text).toContain('Review changes, last 7 days: 5 sent → 4 pushed, 1 no change → AI review after: 3 merge, 1 fix first, 0 hold (75% fix first → merge)')
     expect(text).toContain('glot.it: pushed bbbbbbb, AI review: merge')
     expect(text).toContain("yen-yen: queued, waiting: The app's auto-fix limit is reached.")
   })
@@ -150,7 +150,7 @@ describe('ReviewFollowupsSection', () => {
   it('an admin picks the hirose key, a model from its list and a limit', async () => {
     mocks.data = BASE
     await render()
-    await act(async () => button('Change review follow-ups').click())
+    await act(async () => button('Change review changes').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     // The model list is read for the chosen key.
     expect(mocks.paths).toContain(`/v1/admin/byok/cursor/models?keyId=${HIROSE}`)
@@ -159,7 +159,7 @@ describe('ReviewFollowupsSection', () => {
     // The last of a PR's two rounds can run on a stronger model (ADR 0032 amendment).
     await act(async () => change(selectByLabel('Last round model'), 'composer-2.5'))
     const limit = Array.from(document.body.querySelectorAll('label'))
-      .find((l) => l.textContent?.includes('Follow-ups per day'))
+      .find((l) => l.textContent?.includes('Review changes per day'))
     const input = (limit?.htmlFor ? document.getElementById(limit.htmlFor) : limit?.querySelector('input')) as HTMLInputElement
     await act(async () => change(input, '40'))
     await act(async () => button('Save').click())
@@ -173,13 +173,13 @@ describe('ReviewFollowupsSection', () => {
       dailyLimit: 40,
     })
     expect(mocks.reload).toHaveBeenCalled()
-    expect(document.body.textContent).toContain('Review follow-ups saved and on.')
+    expect(document.body.textContent).toContain('Review changes saved and on.')
   })
 
   it('switching the key keeps the chosen models (2026-10-31: they were cleared without a word)', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7?reasoning_effort=xhigh', escalationModel: 'claude-opus-5-5' } }
     await render()
-    await act(async () => button('Change review follow-ups').click())
+    await act(async () => button('Change review changes').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     await act(async () => button('Save').click())
     const call = mocks.apiFetch.mock.calls.find(([url]) => url === '/v1/admin/byok/review-followups')!
@@ -206,7 +206,7 @@ describe('ReviewFollowupsSection', () => {
   it('a member sees it read-only', async () => {
     mocks.data = { ...BASE, canManage: false }
     await render()
-    expect(document.body.textContent).toContain('An organization owner or admin can change review follow-ups.')
+    expect(document.body.textContent).toContain('An organization owner or admin can change review changes.')
     // No action buttons; the only button left is the (i) beside the one-line intro.
     const actions = Array.from(document.body.querySelectorAll('button')).filter(
       (b) => !(b.getAttribute('aria-label') ?? '').startsWith('The AI review checks the push'),

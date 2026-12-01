@@ -48,7 +48,7 @@ import {
   RecencyHeatLabel,
   TableSeverityCell,
 } from './ReportMetricCells'
-import { reportHeadline } from '../../lib/format'
+import { reportHeadline, trackerIdLast } from '../../lib/format'
 import { VitalText } from '../signal/VitalText'
 
 interface Props {
@@ -247,7 +247,7 @@ function ReportRowViewInner({
                     className="mt-0.5 max-w-prose truncate text-xs leading-normal text-fg-muted"
                     title={typeof summary === 'string' ? summary : undefined}
                   >
-                    {typeof summary === 'string' ? <VitalText text={summary} /> : summary}
+                    {typeof summary === 'string' ? <VitalText text={trackerIdLast(summary)} /> : summary}
                   </div>
                 )}
               </div>

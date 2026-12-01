@@ -4,7 +4,7 @@
 
 /**
  * FILE: apps/admin/src/components/pdca-flow/StageDrawerContent.test.tsx
- * PURPOSE: The Plan drawer's "Dispatch fix" goes through the same confirm and
+ * PURPOSE: The Plan drawer's "Start a fix" goes through the same confirm and
  *          prerequisites gate as the reports table.
  *
  * Why (2026-09-23): it was the one dispatch entry point that POSTed on the
@@ -103,11 +103,11 @@ describe('StageDrawerContent — Plan drawer dispatch', () => {
     await render()
 
     await act(async () => {
-      buttonByText('Dispatch fix →')?.click()
+      buttonByText('Start a fix →')?.click()
       await flush()
     })
     expect(dispatchCalls()).toHaveLength(0)
-    expect(document.body.querySelector('[role="dialog"][aria-label="Dispatch agentic fix"]')).not.toBeNull()
+    expect(document.body.querySelector('[role="dialog"][aria-label="Start a fix"]')).not.toBeNull()
 
     await act(async () => {
       buttonByText('Queue fix worker →')?.click()
@@ -135,7 +135,7 @@ describe('StageDrawerContent — Plan drawer dispatch', () => {
     await render()
 
     await act(async () => {
-      buttonByText('Dispatch fix →')?.click()
+      buttonByText('Start a fix →')?.click()
       await flush()
     })
     const confirm = buttonByText('Resolve prerequisites first')

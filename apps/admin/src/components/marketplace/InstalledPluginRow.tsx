@@ -20,6 +20,7 @@ import { pluginEventLabel, pluginWebhookUrlError, type InstalledPlugin } from '.
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ADMIN_ONLY_HINT } from '../../lib/orgPermissions'
 import { runStatusTone } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 export interface InstalledPluginRowProps {
   plugin: InstalledPlugin
@@ -132,7 +133,7 @@ export function InstalledPluginRow({
           ) : null}
           {plugin.last_delivery_at ? (
             <span className="text-2xs text-fg-muted">
-              {new Date(plugin.last_delivery_at).toLocaleString()}
+              {consoleDate(plugin.last_delivery_at, { time: true })}
             </span>
           ) : null}
         </div>

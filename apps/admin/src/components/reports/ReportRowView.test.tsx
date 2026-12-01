@@ -143,7 +143,7 @@ describe('ReportRowView dispatch gate', () => {
     })
     const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')
     await act(async () => trigger?.click())
-    const queue = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Cannot dispatch yet')
+    const queue = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Cannot start a fix yet')
     expect(queue?.disabled).toBe(true)
     expect(queue?.title).toBe('The reporter filed this as a feature request.')
   })
@@ -177,7 +177,7 @@ describe('ReportRowView dispatch gate', () => {
               onDismiss: vi.fn(),
               onDispatchFix: vi.fn(),
               preflight: preflight as never,
-              dispatchScopeNote: 'This bug is in yen-yen. Open it to dispatch a fix for that app.',
+              dispatchScopeNote: 'This bug is in yen-yen. Open it to start a fix for that app.',
             }),
           )),
         ),

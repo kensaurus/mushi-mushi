@@ -11,7 +11,7 @@ describe('heldReason', () => {
   it('maps known codes to short plain words', () => {
     expect(heldReasonLabel('key_used_up')).toBe('key used up')
     expect(heldReasonLabel('no_cursor_key')).toBe('no Cursor key')
-    expect(heldReasonLabel('max_followups')).toBe('follow-ups used up')
+    expect(heldReasonLabel('max_followups')).toBe('review changes used up')
   })
 
   it('reads an unknown code with spaces for underscores', () => {

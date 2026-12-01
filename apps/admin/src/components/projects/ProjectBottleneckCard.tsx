@@ -4,6 +4,7 @@
  */
 
 import type { PdcaStageId } from '../../lib/pdca'
+import { trackerIdLast } from '../../lib/format'
 import {
   PDCA_BOTTLENECK_TONE,
   bottleneckActionLabel,
@@ -50,7 +51,7 @@ export function ProjectBottleneckCard({
 
   const preview: HumanActionPreviewItem[] = (failedFixesPreview ?? []).slice(0, 3).map((fix) => ({
     id: fix.id,
-    title: fix.report_title?.trim() || `Report ${fix.report_id.slice(0, 8)}…`,
+    title: trackerIdLast(fix.report_title?.trim() ?? '') || `Report ${fix.report_id.slice(0, 8)}…`,
     subtitle: fix.error_head,
     href: `/fixes?project=${encodeURIComponent(projectId)}&status=failed#fix-${fix.id}`,
   }))

@@ -68,6 +68,8 @@ import { groupRecentCalls } from '../components/health/recentCalls'
 import { StatusGlyph, TONE_INK } from '../components/signal/StatusGlyph'
 import { PageLoadError } from '../components/PageLoadError'
 import { PlatformDoctorCard } from '../components/health/PlatformDoctorCard'
+import { ConsoleHelpIndex } from '../components/ConsoleHelpPanel'
+import { consoleDate } from '../lib/format'
 
 const CodeHealthPage = lazy(() => import('./CodeHealthPage').then((m) => ({ default: m.CodeHealthPage })))
 const DriftPage = lazy(() => import('./DriftPage').then((m) => ({ default: m.DriftPage })))
@@ -712,7 +714,7 @@ function HealthPageContent() {
                           </SignalChip>
                         )}
                         {f.lastFailureAt && (
-                          <span title={`Last failure ${new Date(f.lastFailureAt).toLocaleString()}`}>
+                          <span title={`Last failure ${consoleDate(f.lastFailureAt, { time: true })}`}>
                             <SignalChip tone="danger">
                               failed <RelativeTime value={f.lastFailureAt} />
                             </SignalChip>
@@ -788,7 +790,7 @@ function HealthPageContent() {
                         {s.label}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-2xs text-fg-secondary" title={j?.lastRun ? `Last run ${new Date(j.lastRun).toLocaleString()}` : undefined}>
+                    <p className="mt-0.5 text-2xs text-fg-secondary" title={j?.lastRun ? `Last run ${consoleDate(j.lastRun, { time: true })}` : undefined}>
                       {s.detail}
                     </p>
                   </div>
@@ -833,7 +835,7 @@ function HealthPageContent() {
                       </div>
                       {r && (
                         <p className="mt-0.5 text-2xs text-fg-secondary">
-                          {`${r.latencyMs}ms · last probed ${new Date(r.at).toLocaleTimeString()}${r.detail ? ` · ${r.detail.slice(0, 120)}` : ''}`}
+                          {`${r.latencyMs}ms · last probed ${consoleDate(r.at, { time: true })}${r.detail ? ` · ${r.detail.slice(0, 120)}` : ''}`}
                         </p>
                       )}
                     </div>
@@ -902,7 +904,7 @@ function HealthPageContent() {
                         const tokens = (r.input_tokens ?? 0) + (r.output_tokens ?? 0)
                         return (
                           <tr key={`${r.created_at}-${i}`} className="font-mono hover:bg-surface-overlay/40">
-                            <td className="py-0.5 pr-3 text-fg-secondary tabular-nums whitespace-nowrap">{new Date(r.created_at).toLocaleTimeString()}</td>
+                            <td className="py-0.5 pr-3 text-fg-secondary tabular-nums whitespace-nowrap">{consoleDate(r.created_at, { time: true })}</td>
                             <td className="py-0.5 pr-3 text-right text-fg tabular-nums">{r.latency_ms != null ? `${r.latency_ms}ms` : ''}</td>
                             <td className="py-0.5 pr-3 text-right text-fg tabular-nums">{tokens > 0 ? tokens.toLocaleString() : ''}</td>
                             <td className="py-0.5 whitespace-nowrap">
@@ -939,6 +941,9 @@ function HealthPageContent() {
 
       {/* Super-admins only: the server doctor with the platform secrets. */}
       <PlatformDoctorCard />
+      {/* Super-admins only: the help index every workspace's Cmd+K reads. It sat in one app's
+          Settings (re-check 2026-12-01, U13); it belongs with the other whole-platform tools. */}
+      <ConsoleHelpIndex />
     </div>
   )
 }

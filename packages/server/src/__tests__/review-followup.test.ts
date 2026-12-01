@@ -1198,7 +1198,7 @@ describe('checkAutofixBudget counts follow-ups dispatched today', () => {
     const check = await checkAutofixBudget(db as never, P1, { autofix_max_spend_usd: null, autofix_max_dispatches_per_day: 2, autofix_approval_cost_threshold_usd: null }, { trigger: 'automatic' })
     expect(check).toMatchObject({ allowed: true, dispatchesToday: 0 })
     const broken = makeFakeDb({}, { failRead: (t) => (t === 'fix_review_followups' ? 'boom' : null) })
-    await expect(checkAutofixBudget(broken as never, P1, { autofix_max_spend_usd: null, autofix_max_dispatches_per_day: 2, autofix_approval_cost_threshold_usd: null }, { trigger: 'automatic' })).rejects.toThrow('review follow-ups today')
+    await expect(checkAutofixBudget(broken as never, P1, { autofix_max_spend_usd: null, autofix_max_dispatches_per_day: 2, autofix_approval_cost_threshold_usd: null }, { trigger: 'automatic' })).rejects.toThrow('review changes today')
   })
 })
 

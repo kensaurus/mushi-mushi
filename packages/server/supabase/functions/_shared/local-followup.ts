@@ -83,8 +83,8 @@ export function localFollowupGate(input: LocalFollowupInput): LocalFollowupGate 
       status: 409,
       code: 'NOT_LOCAL',
       message: input.cloudFollowupsOn && attempt.agent != null && CLOUD_FIX_AGENTS.includes(attempt.agent)
-        ? `This fix was made by ${attempt.agent}, and review follow-ups are on for this team: Mushi's follow-up worker handles it.`
-        : `This fix was made by ${attempt.agent ?? 'an unknown agent'}; local follow-ups only work on local and cloud-agent pull requests.`,
+        ? `This fix was made by ${attempt.agent}, and review changes are on for this team: Mushi's review worker handles it.`
+        : `This fix was made by ${attempt.agent ?? 'an unknown agent'}; review changes on your computer only work on local and cloud-agent pull requests.`,
     }
   }
   if (!attempt.pr_url) return { ok: false, status: 409, code: 'NO_PR', message: 'This fix has no pull request.' }
@@ -118,7 +118,7 @@ export function localFollowupGate(input: LocalFollowupInput): LocalFollowupGate 
   if (!livePr.open) return { ok: false, status: 409, code: 'PR_NOT_OPEN', message: 'The pull request is already merged or closed.' }
   if (!livePr.headSha || !livePr.headRef) return { ok: false, status: 503, code: 'PR_UNREADABLE', message: "GitHub did not return the pull request's head." }
   if (livePr.headRepoId == null || livePr.baseRepoId == null || livePr.headRepoId !== livePr.baseRepoId) {
-    return { ok: false, status: 409, code: 'FORK', message: 'The pull request comes from a fork; follow-ups only push to branches in the base repository.' }
+    return { ok: false, status: 409, code: 'FORK', message: 'The pull request comes from a fork; review changes only push to branches in the base repository.' }
   }
   if (review.head_sha !== livePr.headSha) {
     return {
@@ -129,14 +129,14 @@ export function localFollowupGate(input: LocalFollowupInput): LocalFollowupGate 
     }
   }
   if (input.roundHeads.includes(livePr.headSha)) {
-    return { ok: false, status: 409, code: 'ALREADY_FOLLOWED_UP', message: `A follow-up already ran for ${livePr.headSha.slice(0, 7)}; the next one waits for a review of a new commit.` }
+    return { ok: false, status: 409, code: 'ALREADY_FOLLOWED_UP', message: `Review changes already ran for ${livePr.headSha.slice(0, 7)}; the next one waits for a review of a new commit.` }
   }
   if (input.roundHeads.length >= FOLLOWUP_MAX_PER_PR) {
     return {
       ok: false,
       status: 409,
       code: 'ROUNDS_USED',
-      message: `${input.roundHeads.length} follow-up rounds already ran on this pull request (the limit is ${FOLLOWUP_MAX_PER_PR}); a person decides what happens next.`,
+      message: `${input.roundHeads.length} rounds of review changes already ran on this pull request (the limit is ${FOLLOWUP_MAX_PER_PR}); a person decides what happens next.`,
     }
   }
   return { ok: true, headSha: livePr.headSha, branch: livePr.headRef, round: input.roundHeads.length + 1, kind: ciRepair ? 'ci_repair' : 'findings' }
@@ -176,9 +176,9 @@ export function localHandoff(input: LocalHandoffInput): { ok: true; headSha: str
     if (review.verdict !== 'merge') return { ok: false, message: `CI repair follows a "merge" review; this one says "${review.verdict ?? 'no verdict'}".` }
     if (input.ciCodeRed === false) return { ok: false, message: 'CI on its commit is not failing on the code (green, running, or stopped on the test machine).' }
   }
-  if (input.roundHeads.includes(review.head_sha)) return { ok: false, message: `A follow-up already ran for ${review.head_sha.slice(0, 7)}.` }
+  if (input.roundHeads.includes(review.head_sha)) return { ok: false, message: `Review changes already ran for ${review.head_sha.slice(0, 7)}.` }
   if (input.roundHeads.length >= FOLLOWUP_MAX_PER_PR) {
-    return { ok: false, message: `Both follow-up rounds were used on this pull request; a person decides what happens next.` }
+    return { ok: false, message: `Both rounds of review changes were used on this pull request; a person decides what happens next.` }
   }
   return { ok: true, headSha: review.head_sha }
 }

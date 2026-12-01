@@ -422,7 +422,8 @@ export function queueDetailKind(
   detail: string | null,
 ): 'followups_off' | 'conflict_person' | 'ci_failed' | 'own_ci_red' | 'base_red' | 'draft' | 'fix_first' | 'hold' | 'train_failed' | 'train_conflict' | 'next_train' | 'other' {
   const d = (detail ?? '').toLowerCase()
-  if (d.includes('follow-ups are off')) return 'followups_off'
+  // "review changes are off" since 2026-12-02 (R20); stored rows keep the old words.
+  if (d.includes('follow-ups are off') || d.includes('review changes are off')) return 'followups_off'
   // Conflicts no agent will take (merge-queue worker): a person resolves them.
   if ((d.startsWith('merge conflict') && !d.includes('agent is merging')) || d.includes('resolve it on github')) return 'conflict_person'
   if (d.startsWith('ci failed')) return 'ci_failed'
@@ -579,7 +580,7 @@ function followupBlock(kind: 'findings' | 'ci_repair', ctx: BlockContext): strin
     ciCodeRed: kind === 'ci_repair' ? ci?.state === 'code_failure' : undefined,
   })
   if (handoff.ok) return null
-  return localPr ? `The local mushi work lanes cannot take it: ${handoff.message}` : `${cloud.why}, and the local mushi work lanes cannot take it: ${handoff.message}`
+  return localPr ? `The apps on your own computer cannot take it: ${handoff.message}` : `${cloud.why}, and the apps on your own computer cannot take it: ${handoff.message}`
 }
 
 /** Per action of a group: the refusal the server would give for this item, from facts it already has. */
@@ -1259,7 +1260,7 @@ export function dispatcherGroup(dispatchers: DispatcherStatus[], now: Date): Pip
       d.local.lanes > 0
         ? `${plural(d.local.lanes, 'local worker lane')} registered, none taking new reports (offline, paused, draining or past its stop date).`
         : d.local.lastAt
-          ? `Local mushi work lanes opened ${d.local.runs24h} in 24h (${d.local.running} running).`
+          ? `The apps on your own computer opened ${d.local.runs24h} in 24h (${d.local.running} running).`
           : 'No local lane either: nobody opens fixes.',
   }))
   items.sort((a, b) => a.since.localeCompare(b.since))

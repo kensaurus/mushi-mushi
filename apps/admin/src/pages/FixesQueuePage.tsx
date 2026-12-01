@@ -28,6 +28,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { ProposedFix } from '../components/fixes/ProposedFix'
 import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
+import { TitleWithId } from '../components/TitleWithId'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixQueueHeadline, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
@@ -134,7 +135,7 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
           </Badge>
           {/* Two lines, never cut to ~10 characters at 390 px (live walk 2026-12-01, N4); the button wraps below. */}
           <Link to={bugPath} title={row.title ?? undefined} className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline">
-            {row.title ?? 'Untitled bug'}
+            {row.title ? <TitleWithId text={row.title} /> : 'Untitled bug'}
           </Link>
           {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
           {state.agent_verdict ? null : <MainAction state={state} bugPath={bugPath} />}

@@ -130,14 +130,14 @@ describe('DispatchPreflightBanner when dispatch waits on it', () => {
     render(preflight(checks), true)
     const details = host.querySelector('[data-testid="dispatch-preflight"]') as HTMLDetailsElement
     expect(details.open).toBe(true)
-    expect(details.querySelector('summary')?.textContent).toBe('Let Mushi Mushi dispatch the fix for you (2 steps left)')
+    expect(details.querySelector('summary')?.textContent).toBe('Let Mushi Mushi start the fix for you (2 steps left)')
   })
 
   it('stays an optional, closed card otherwise', () => {
     render(preflight(checks))
     const details = host.querySelector('[data-testid="dispatch-preflight"]') as HTMLDetailsElement
     expect(details.open).toBe(false)
-    expect(details.querySelector('summary')?.textContent).toBe('Optional: let Mushi Mushi dispatch the fix for you (2 steps left)')
+    expect(details.querySelector('summary')?.textContent).toBe('Optional: let Mushi Mushi start the fix for you (2 steps left)')
   })
 })
 

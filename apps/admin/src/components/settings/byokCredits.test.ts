@@ -1,11 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
 import { creditsLine, spendLine } from './byokCredits'
+
+// The console's date format adds the year only when it is not this one (N7): pin "this year".
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-02T09:00:00Z'))
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 describe('creditsLine', () => {
   it('shows what is left of the plan and when it resets', () => {
     expect(
       creditsLine({ kind: 'credits', remaining: 812, unit: 'credits', limit: 1000, used: 188, periodEnd: '2026-10-31T23:59:59Z', source: 's' }),
-    ).toEqual({ text: '812 credits left of 1,000 credits, resets Oct 31.', tone: 'ok' })
+    ).toEqual({ text: '812 credits left of 1,000 credits, resets 31 Oct.', tone: 'ok' })
   })
 
   it('flags a balance under 10% or used up', () => {

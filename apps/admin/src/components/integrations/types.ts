@@ -300,7 +300,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     ],
     whyItMatters: 'Mushi Mushi opens each fix as a draft pull request on this repo. Add a webhook secret and every fix shows whether its checks passed, without leaving Mushi Mushi.',
     capabilitiesOnceConnected: [
-      'Dispatch auto-fix attempts that open draft PRs on a feature branch',
+      'Start fixes that open draft PRs on a feature branch',
       'CI check-run conclusions sync back into the Fix card (PR open / CI passing / failing)',
       'Pre-emptive code-context retrieval so the fix prompt has the surrounding lines',
     ],
@@ -331,7 +331,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     ],
     whyItMatters: 'When a critical bug comes in, Mushi Mushi starts a Cursor cloud agent that writes the fix and opens a draft pull request on your repo.',
     capabilitiesOnceConnected: [
-      'Auto-dispatch a Cursor agent when severity ≥ critical',
+      'Start a Cursor agent on its own when severity ≥ critical',
       'Cursor opens a signed draft PR — visible in the Fix card timeline',
       'Agent screenshots, logs, and run artifacts surfaced directly in Mushi Mushi',
       'Use "Send to Cursor" from any report to trigger on-demand',

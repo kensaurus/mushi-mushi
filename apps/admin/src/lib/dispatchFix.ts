@@ -81,12 +81,12 @@ export function useDispatchFix(reportId: string, projectId: string) {
   const poll = useCallback(async (dispatchId: string, startedAt: number) => {
     if (cancelled.current) return
     if (Date.now() - startedAt > POLL_MAX_MS) {
-      setState(s => ({ ...s, status: 'failed', error: 'Dispatch timed out (>10 min)' }))
+      setState(s => ({ ...s, status: 'failed', error: 'The fix did not start within 10 minutes' }))
       return
     }
     const res = await apiFetch<DispatchResponse>(`/v1/admin/fixes/dispatch/${dispatchId}`)
     if (!res.ok || !res.data) {
-      setState(s => ({ ...s, status: 'failed', error: 'Failed to fetch dispatch status' }))
+      setState(s => ({ ...s, status: 'failed', error: 'Could not read whether the fix started' }))
       return
     }
     if (res.data.status === 'completed') {
@@ -101,7 +101,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
     }
     if (res.data.status === 'failed' || res.data.status === 'cancelled') {
       reachedTerminal.current = true
-      setState({ status: 'failed', dispatchId, error: res.data.error ?? `Dispatch ${res.data.status}` })
+      setState({ status: 'failed', dispatchId, error: res.data.error ?? `Fix ${res.data.status}` })
       return
     }
     if (res.data.status === 'skipped' || res.data.status === 'skipped_no_sandbox') {
@@ -109,7 +109,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
       // sandbox policy, no context). Without this branch the poll loop spun
       // for the full 10 minutes and then reported a bogus timeout.
       reachedTerminal.current = true
-      setState({ status: 'skipped', dispatchId, error: res.data.error ?? 'Dispatch skipped — see report for the reason' })
+      setState({ status: 'skipped', dispatchId, error: res.data.error ?? 'Fix skipped: the reason is on the bug' })
       return
     }
     setState(s => ({ ...s, status: res.data!.status as DispatchStatus, dispatchId }))
@@ -182,10 +182,10 @@ export function useDispatchFix(reportId: string, projectId: string) {
                   setState({ status: 'completed_no_pr', dispatchId, error: p.error ?? 'Fix generated — GitHub App not installed' })
                 } else if (p.status === 'failed' || p.status === 'cancelled') {
                   reachedTerminal.current = true
-                  setState({ status: 'failed', dispatchId, error: p.error ?? `Dispatch ${p.status}` })
+                  setState({ status: 'failed', dispatchId, error: p.error ?? `Fix ${p.status}` })
                 } else if (p.status === 'skipped' || p.status === 'skipped_no_sandbox') {
                   reachedTerminal.current = true
-                  setState({ status: 'skipped', dispatchId, error: p.error ?? 'Dispatch skipped — see report for the reason' })
+                  setState({ status: 'skipped', dispatchId, error: p.error ?? 'Fix skipped: the reason is on the bug' })
                 } else {
                   setState(s => ({ ...s, status: p.status as DispatchStatus, dispatchId }))
                 }

@@ -768,7 +768,7 @@ async function cloudReady(db: Db, projectId: string, cache: CloudReadyCache): Pr
         owner_id: string | null
       };
       const { enabled } = await followupsEnabledForProject(db, projectId);
-      if (!enabled) return { ready: false, enabled, why: 'Review follow-ups are off for this team', name: proj.name };
+      if (!enabled) return { ready: false, enabled, why: 'Review changes are off for this team', name: proj.name };
       const [{ data: keys }, { data: owners }] = await Promise.all([
         db.from('byok_keys').select('project_id, organization_id, owner_user_id, status, spend_down_enabled, exhausted_until').eq('provider_slug', 'cursor').limit(500),
         proj.organization_id
@@ -840,14 +840,14 @@ async function sendFollowup(db: Db, a: AttemptForAction, kind: LocalFollowupKind
     ciCodeRed: kind === 'ci_repair' ? ci?.state === 'code_failure' : undefined,
   });
   const why = localPr ? 'A local mushi work lane opened this pull request' : (cloud.why ?? 'No cloud agent can run');
-  if (!handoff.ok) return { id: a.id, ok: false, message: localPr ? `The local mushi work lanes cannot take it: ${handoff.message}` : `${why}, and the local mushi work lanes cannot take it: ${handoff.message}` };
+  if (!handoff.ok) return { id: a.id, ok: false, message: localPr ? `The apps on your own computer cannot take it: ${handoff.message}` : `${why}, and the apps on your own computer cannot take it: ${handoff.message}` };
   const { error: insErr } = await db.from('fix_events').insert({
     fix_attempt_id: a.id,
     project_id: a.project_id,
     kind: 'followup',
     status: 'pending',
     label: kind === 'ci_repair' ? 'CI repair handed to the local lanes' : 'Follow-up handed to the local lanes',
-    detail: `${by} handed ${handoff.headSha.slice(0, 7)} to the local mushi work lanes (${why.toLowerCase()}); mushi work --followups takes it on its next run.`,
+    detail: `${by} handed ${handoff.headSha.slice(0, 7)} to the apps on your own computer (${why.toLowerCase()}); mushi work --followups takes it on its next run.`,
     at: now.toISOString(),
     dedupe_key: kind === 'ci_repair' ? localCiRepairRequestDedupe(a.id, handoff.headSha) : `local-followup-request:${a.id}:${handoff.headSha}`,
     payload: { local: true, kind: `${kind}_request`, headSha: handoff.headSha },
@@ -856,7 +856,7 @@ async function sendFollowup(db: Db, a: AttemptForAction, kind: LocalFollowupKind
   return {
     id: a.id,
     ok: true,
-    message: `Queued for the local mushi work lanes (${cloud.name}): mushi work --followups takes it on its next run. ${why}.`,
+    message: `Queued for the apps on your own computer (${cloud.name}): mushi work --followups takes it on its next run. ${why}.`,
   };
 }
 

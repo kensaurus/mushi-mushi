@@ -18,6 +18,7 @@ import { judgeEvaluationsPath } from '../../lib/judgeFilters'
 import { AGREEMENT_TARGET_PCT } from '../../lib/judgeReview'
 import { STATUS_FILL, type RunStatus } from '../signal/StatusMark'
 import { JudgeReviewRows, type ReviewRow } from './JudgeReviewRows'
+import { consoleDate } from '../../lib/format'
 
 interface AgreementWeek {
   weekStart: string
@@ -39,10 +40,10 @@ export function agreementStatus(pct: number): RunStatus {
   return 'failed'
 }
 
-/** "2026-11-09" → "Nov 9". */
+/** "2026-11-09" → "9 Nov" (the console's date format). */
 function shortWeek(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
 function AgreementBars({ weeks }: { weeks: readonly AgreementWeek[] }) {

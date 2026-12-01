@@ -80,6 +80,27 @@ function failingTable(fake: FakeDb, table: string): FakeDb {
 const payload = { message: 'm', reportId: REPORT }
 
 describe('createNotification', () => {
+  // Re-check 2026-12-01 (R22): 2,582 updates were written to code-audit, sentry-webhook,
+  // admin-filed and cron:… reports, addressed to nobody and never read.
+  it('writes nothing for a report with no reporter to reach', async () => {
+    for (const nobody of ['code-audit', 'sentry-webhook', 'admin-filed', 'cron:vuln-watch', 'site-audit', 'console:sdk-health', 'rk1_', '']) {
+      const fake = db()
+      const res = await n.createNotification(fake as never, PROJECT, REPORT, nobody, 'fixed', payload)
+      expect(res, nobody).toMatchObject({ held: false, delivered: [], skipped: ['in_app'] })
+      expect(fake.table('reporter_notifications'), nobody).toHaveLength(0)
+      expect(fake.table('notification_deliveries'), nobody).toHaveLength(0)
+    }
+  })
+
+  it('still writes for a person: an SDK reporter, a Sentry feedback sender, a tester', async () => {
+    for (const person of [OWNER, `sentry:${'a'.repeat(64)}`, 'tester:42']) {
+      const fake = db()
+      const res = await n.createNotification(fake as never, PROJECT, REPORT, person, 'fixed', payload)
+      expect(res.delivered, person).toEqual(['in_app'])
+      expect(fake.table('reporter_notifications'), person).toHaveLength(1)
+    }
+  })
+
   it('delivers in-app and stamps the ledger after the insert', async () => {
     const fake = db()
     const res = await n.createNotification(fake as never, PROJECT, REPORT, OWNER, 'fixed', payload)

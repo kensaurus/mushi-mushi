@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/ReviewFollowupsSection.tsx
- * PURPOSE: Settings → AI keys → Cursor: "Review follow-ups" (ADR 0032). When
+ * PURPOSE: Settings → AI keys → Cursor: "Review changes" (ADR 0032). When
  *          the AI review of an agent's pull request says "fix first", Mushi
  *          sends the PR back to a new Cursor agent once, with the review's
  *          findings, and AI reviews the push. This block shows what the
@@ -93,16 +93,16 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
     setSaving(false);
     if (res.ok) {
       setDraft(null);
-      setNotice({ ok: true, message: draft.enabled ? 'Review follow-ups saved and on.' : 'Review follow-ups saved and off.' });
+      setNotice({ ok: true, message: draft.enabled ? 'Review changes saved and on.' : 'Review changes saved and off.' });
       status.reload();
     } else {
-      setNotice({ ok: false, message: describeByokError(res.error, 'Review follow-ups were not saved. Retry in a moment.').message });
+      setNotice({ ok: false, message: describeByokError(res.error, 'Review changes were not saved. Retry in a moment.').message });
     }
   }
 
   return (
-    <section id="review-followups" aria-label="Review follow-ups" className="space-y-2 scroll-mt-20 border-t border-edge-subtle pt-3">
-      <h4 className="text-sm font-medium text-fg">Review follow-ups</h4>
+    <section id="review-followups" aria-label="Review changes" className="space-y-2 scroll-mt-20 border-t border-edge-subtle pt-3">
+      <h4 className="text-sm font-medium text-fg">Review changes</h4>
       {/* One line + (i): the rules ran three lines, six at 390 px (round-3 review 2026-11-19). */}
       <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
         <span>A fix-first pull request goes back to a new Cursor agent once, with the review&apos;s findings.</span>
@@ -116,7 +116,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
       {!settings.enabled && settings.offReason && <p className="text-xs text-warn">{settings.offReason}</p>}
       {score && <p className="text-xs tabular-nums text-fg-secondary">{score}</p>}
       {recent.length > 0 && (
-        <ul className="space-y-0.5" aria-label="Latest follow-ups">
+        <ul className="space-y-0.5" aria-label="Latest review changes">
           {recent.map((r) => (
             <li key={r.id} className="flex items-start gap-1.5 text-xs text-fg-muted">
               <StatusMark status={followupRecentMark(r)} size={12} className="mt-0.5 shrink-0" />
@@ -128,7 +128,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
         </ul>
       )}
       {!data.canManage && !draft && (
-        <p className="text-xs text-fg-muted">An organization owner or admin can change review follow-ups.</p>
+        <p className="text-xs text-fg-muted">An organization owner or admin can change review changes.</p>
       )}
       {data.canManage && !draft && (
         <Btn
@@ -140,7 +140,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
             setNotice(null);
           }}
         >
-          Change review follow-ups
+          Change review changes
         </Btn>
       )}
       {draft && (
@@ -174,7 +174,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
               keyId={draft.keyId || undefined}
               label="Model"
               emptyLabel="Each app's Cursor model"
-              tooltip="Checked against this key's Cursor model list before every follow-up."
+              tooltip="Checked against this key's Cursor model list before every round of review changes."
             />
             <CursorModelPicker
               value={draft.escalationModel}
@@ -182,10 +182,10 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
               keyId={draft.keyId || undefined}
               label="Last round model"
               emptyLabel="Same as Model"
-              tooltip="A pull request gets at most two follow-ups. The second runs only after the first did not satisfy the reviewer, so a stronger model (for example Opus) can take it while the first stays on the cheaper one."
+              tooltip="A pull request gets at most two rounds of review changes. The second runs only after the first did not satisfy the reviewer, so a stronger model (for example Opus) can take it while the first stays on the cheaper one."
             />
             <Input
-              label="Follow-ups per day"
+              label="Review changes per day"
               type="number"
               min={1}
               max={200}

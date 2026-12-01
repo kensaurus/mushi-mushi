@@ -11,6 +11,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('../pipeline/SendToWorkerButton', () => ({
+  SendToWorkerButton: ({ 'data-testid': id }: { 'data-testid'?: string }) => createElement('button', { 'data-testid': id }, 'Send to my worker'),
+}))
+vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
+vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
+
 import { BugStateBar } from './BugStateBar'
 import type { BugState } from '../../lib/bugState'
 
@@ -180,5 +186,53 @@ describe('BugStateBar', () => {
     render(FAILED, { dispatchBusy: true })
     expect(q('bug-state-chip')?.textContent).toBe('Drafting')
     expect(buttons()).toHaveLength(0)
+  })
+
+  // Re-check 2026-12-01 (R19): "Your decision" had only "Read the notes"; the Queue row had the decision.
+  it('"Your decision" shows the Queue row\'s three decision buttons and quotes the agent', () => {
+    const decision: BugState = {
+      state: 'needs_you',
+      label: 'Your decision',
+      line: 'The coding agent says this is already fixed. Check it, then close the bug.',
+      action: { kind: 'triage', label: 'Read the notes' },
+      fix_offered: true,
+      agent_verdict: 'already_fixed',
+      agent_reason: 'The guard in save.ts already handles an empty list.',
+    }
+    render(decision, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-action')).toBeNull()
+    expect(container.textContent).not.toContain('Read the notes')
+    expect(q('fixes-queue-decide-fixed')?.textContent).toBe('It is fixed: close')
+    expect(q('fixes-queue-decide-dismissed')?.textContent).toBe('Not a code bug')
+    expect(q('fixes-queue-decide-worker')?.textContent).toBe('Send to my worker')
+    expect(q('bug-state-agent-reason')?.textContent).toContain('The guard in save.ts already handles an empty list.')
+  })
+
+  it('does not quote the reason twice when the line already quotes it', () => {
+    const quoted: BugState = {
+      state: 'needs_you',
+      label: 'Your decision',
+      line: 'The coding agent needs your decision: "Pick the colour first."',
+      action: { kind: 'triage', label: 'Read the notes' },
+      fix_offered: true,
+      agent_verdict: 'needs_human',
+      agent_reason: 'Pick the colour first.',
+    }
+    render(quoted, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-agent-reason')).toBeNull()
+    expect(q('fixes-queue-decide-dismissed')).not.toBeNull()
+  })
+
+  // Re-check 2026-12-01 (R18): a closed bug offered "Fix it with your coding agent" and "Dispatch anyway".
+  it('a closed bug offers Reopen, after a confirm', () => {
+    const onReopen = vi.fn()
+    const closed: BugState = { state: 'closed', label: 'Closed', line: 'Dismissed. Nothing more to do here.', action: { kind: 'none', label: '' }, fix_offered: false }
+    render(closed, { onReopen })
+    expect(buttons()).toHaveLength(1)
+    act(() => (q('bug-state-reopen') as HTMLButtonElement).click())
+    expect(onReopen).not.toHaveBeenCalled()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Reopen' && b !== q('bug-state-reopen'))!
+    act(() => confirm.click())
+    expect(onReopen).toHaveBeenCalledTimes(1)
   })
 })

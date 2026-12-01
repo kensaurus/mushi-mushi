@@ -69,7 +69,7 @@ export const PDCA_STAGES: Record<PdcaStageId, PdcaStageMeta> = {
     id: 'do',
     letter: 'D',
     label: 'Do',
-    hint: 'Dispatch the auto-fix agent: turn a classified report into a draft pull request on a feature branch.',
+    hint: 'Start the auto-fix agent: turn a classified report into a draft pull request on a feature branch.',
     badgeBg: 'bg-brand/15 border border-brand/35',
     badgeFg: 'text-brand',
     tintBg: 'bg-brand/10',

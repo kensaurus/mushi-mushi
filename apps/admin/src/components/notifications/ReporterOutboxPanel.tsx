@@ -13,6 +13,7 @@
  */
 
 import { useState } from 'react'
+import { TitleWithId } from '../TitleWithId'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetch } from '../../lib/supabase'
@@ -157,7 +158,7 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
                           to={`/reports/${msg.report_id}`}
                           className="truncate text-xs text-fg hover:text-accent underline-offset-2 hover:underline"
                         >
-                          {msg.report_title || 'Untitled report'}
+                          {msg.report_title ? <TitleWithId text={msg.report_title} /> : 'Untitled report'}
                         </Link>
                       ) : null}
                     </div>

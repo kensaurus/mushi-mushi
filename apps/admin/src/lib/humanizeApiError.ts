@@ -247,7 +247,7 @@ export function humanizeApiError(
     case 'AUTOFIX_DISABLED':
       return {
         title: 'Auto-fix is off for this project.',
-        hint: 'Turn on Auto-fix in the Codebase card on the Integrations page, then dispatch again.',
+        hint: 'Turn on Auto-fix in the Codebase card on the Integrations page, then start the fix again.',
         severity: 'hard',
         action: { label: 'Turn on Auto-fix', target: { kind: 'route', to: '/integrations/config', hash: 'integrations-codebase' } },
         code,
@@ -256,7 +256,7 @@ export function humanizeApiError(
     case 'FEATURE_REQUEST':
       return {
         title: 'This report is a feature request.',
-        hint: 'Set its category to the bug type, then dispatch a fix.',
+        hint: 'Set its category to the bug type, then start a fix.',
         severity: 'hard',
         code,
         raw,

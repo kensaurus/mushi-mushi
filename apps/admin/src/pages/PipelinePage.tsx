@@ -531,7 +531,7 @@ export function PipelinePage() {
                   <span className="font-normal text-fg-muted">
                     server {openers.server} · local {openers.local}
                     {nobodyApps > 0 ? '' : ` · nobody ${openers.nobody}`}
-                    {data.dispatchers.some((d) => d.problem) ? ' · auto-fix cannot dispatch on some apps' : ''}
+                    {data.dispatchers.some((d) => d.problem) ? ' · auto-fix cannot start on some apps' : ''}
                   </span>
                 )}
               </summary>

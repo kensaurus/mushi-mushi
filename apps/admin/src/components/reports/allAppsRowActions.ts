@@ -15,8 +15,8 @@ export const OTHER_APP_BULK_REASON =
 export function otherAppDispatchNote(projectName: string | null | undefined): string {
   const app = projectName?.trim()
   return app
-    ? `This bug is in ${app}. Open it to dispatch a fix for that app.`
-    : 'This bug is in another app. Open it to dispatch a fix for that app.'
+    ? `This bug is in ${app}. Open it to start a fix for that app.`
+    : 'This bug is in another app. Open it to start a fix for that app.'
 }
 
 /**

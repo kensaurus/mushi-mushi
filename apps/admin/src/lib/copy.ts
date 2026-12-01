@@ -140,7 +140,7 @@ const COPY: CopyRegistry = {
           'See real screenshots and reproduction steps before deciding',
           'Mute or close noisy reports so the model learns',
         ],
-        howToUse: 'Click any bug to open the full proof. Click "Dispatch fix" to draft a pull request.',
+        howToUse: 'Click any bug to open the full proof. Click "Start a fix" to draft a pull request.',
       },
     },
     '/fixes': {
@@ -426,7 +426,7 @@ const COPY: CopyRegistry = {
       description: 'Append-only record of who changed what — human, agent, and system actions with CSV export.',
       help: {
         title: 'About the audit log',
-        whatIsIt: 'Tamper-proof record of every consequential action: report reviews, key rotation, settings saves, fix dispatch, and compliance events.',
+        whatIsIt: 'Tamper-proof record of every consequential action: report reviews, key rotation, settings saves, fixes started, and compliance events.',
         useCases: [
           'Answer "who changed this setting" or "when was this key revoked"',
           'Filter failures (fix.failed) before a SOC 2 review',

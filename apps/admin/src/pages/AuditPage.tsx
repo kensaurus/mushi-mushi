@@ -62,6 +62,7 @@ import {
   groupAuditRuns,
   type AuditGroup,
 } from '../lib/auditView'
+import { consoleDate } from '../lib/format'
 
 interface AuditEntry {
   id: string
@@ -235,7 +236,7 @@ function AuditGroupDetail({ group }: { group: AuditGroup<AuditEntry> }) {
       {group.entries.map((entry) => (
         <div key={entry.id} className="space-y-1">
           {group.entries.length > 1 ? (
-            <div className="text-2xs text-fg-muted tabular-nums">{new Date(entry.created_at).toLocaleString()}</div>
+            <div className="text-2xs text-fg-muted tabular-nums">{consoleDate(entry.created_at, { time: true })}</div>
           ) : null}
           {entry.metadata && Object.keys(entry.metadata).length > 0 ? (
             <LogBlock value={JSON.stringify(entry.metadata, null, 2)} label="Metadata" />

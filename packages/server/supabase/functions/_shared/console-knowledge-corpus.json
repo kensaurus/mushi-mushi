@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T05:11:00.399Z",
+  "generatedAt": "2026-12-01T15:47:21.286Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -438,10 +438,10 @@
       "doc_path": "pages/credits.md",
       "section": "main",
       "title": "Spend credits",
-      "body": "# Spend credits\n\nExpiring Cursor and Firecrawl credits, and a switch for every way Mushi Mushi can spend them finding and fixing bugs.\n\nRoute: /credits\nSection: Workspace\n\nKeywords: credits, spend credits, spend down, spend-down, expiring credits, cursor credits, firecrawl credits, usage, site watch, follow-ups, budget\n\nUse this page when the user asks about: credits, spend credits, spend down, spend-down, expiring credits, cursor credits",
+      "body": "# Spend credits\n\nExpiring Cursor and Firecrawl credits, and a switch for every way Mushi Mushi can spend them finding and fixing bugs.\n\nRoute: /credits\nSection: Workspace\n\nKeywords: credits, spend credits, spend down, spend-down, expiring credits, cursor credits, firecrawl credits, usage, site watch, review changes, budget\n\nUse this page when the user asks about: credits, spend credits, spend down, spend-down, expiring credits, cursor credits",
       "route_path": "/credits",
       "kind": "page",
-      "content_hash": "3eb22f1030639a7b1cd61c669174ad18a9cd81fc62adf065665fd94266573f45"
+      "content_hash": "6bf09bbf17412dcd998db1190c1eba8d13d961cc9b53c27deb3e0adcd192157d"
     },
     {
       "doc_path": "pages/settings.md",

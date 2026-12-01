@@ -74,7 +74,8 @@ function project(key: boolean, sdk: boolean, report = false): SetupProject {
       step('first_report_received', report),
     ],
     required_total: 4,
-    required_complete: 1 + Number(key) + Number(sdk) + Number(report),
+    // The server counts in order (_shared/setup-steps.ts requiredStepsDone, R17).
+    required_complete: !key ? 1 : !sdk ? 2 : !report ? 3 : 4,
     total: 8,
     complete: 1,
     done: false,
@@ -138,7 +139,9 @@ describe('SetupProgressRail', () => {
     act(() => button('Make a key and show the code')!.click())
     expect(onMintKey).toHaveBeenCalled()
     expect(host.textContent).not.toMatch(/SDK tab/)
-    expect(host.querySelector('[data-testid="setup-heartbeat"]')?.textContent).toMatch(/^Load any page of your app/)
+    // Before the app checks in, the snippet section ends with what happens next (B8), said once (R17).
+    expect(host.querySelector('[data-testid="setup-heartbeat"]')).toBeNull()
+    expect(host.querySelector('[data-testid="setup-snippet-next"]')?.textContent).toMatch(/^Next: Load any page of your app/)
     // Someone who already has their key can still open the code.
     act(() => button('I have my key: show the code')!.click())
     // An app with no connected repo gets the Script tag (works on every host, Lovable first; 2026-11-11).
@@ -180,12 +183,32 @@ describe('SetupProgressRail', () => {
     expect(host.textContent).not.toMatch(/has not heard from your app/)
   })
 
-  // Owner's walk, 2026-12-01: step 4 ticked while step 3 was open.
-  it('a test report before the button: step 4 ticks, step 3 stays the next step', () => {
+  // Owner's walk, 2026-12-01: step 4 ticked while step 3 was open; the re-check that night: still.
+  it('a test report before the button: steps tick in order, step 3 is next and step 4 waits', () => {
+    state.ttfd = { keyMintedAt: null, firstDiagnosisAt: null, ms: null, testDiagnosisAt: new Date().toISOString() }
     render(project(true, false, true))
-    expect(host.textContent).toContain('3 of 4 done. Next: add the report button')
+    expect(host.textContent).toContain('2 of 4 done. Next: add the report button')
     const current = host.querySelector('[aria-current="step"]')
     expect(current?.textContent).toContain('Add the report button')
+    const marks = Array.from(host.querySelectorAll('ol > li')).map((li) => (li.textContent ?? '').trim().charAt(0))
+    expect(marks).toEqual(['✓', '✓', '3', '4'])
+    expect(host.textContent).toContain('A report arrived. This ticks once your app checks in.')
+  })
+
+  // Re-check 2026-12-01 (R17, B8): the Script tag is HTML, with no "# No install needed" inside it,
+  // "load any page" appears once, and the section ends with what happens next and how to check.
+  it('the Script tag reads as html with no install line, and the section ends with next and check', () => {
+    render(project(true, false), {}, false, 'mushi_live_abc123')
+    const step = host.querySelector('[data-testid="setup-next-step"]')?.textContent ?? ''
+    expect(step).toContain('<script async')
+    expect(step).not.toContain('No install needed')
+    expect(step).toContain('html')
+    expect(step).not.toMatch(/\btsx\b/)
+    expect((host.textContent ?? '').match(/load any page/gi)?.length).toBe(1)
+    const next = host.querySelector('[data-testid="setup-snippet-next"]')?.textContent ?? ''
+    expect(next).toMatch(/Step 3 above then ticks/)
+    expect(next).toMatch(/look for the report button/)
+    expect(next).toContain('Open Fix a problem')
   })
 
   it('once reports are wired up, names what is left before a fix can be sent (journey walk 2026-11-28)', () => {

@@ -20,6 +20,7 @@ import {
   type JourneyScan,
   type JourneysData,
 } from '../../lib/journeys'
+import { consoleDate } from '../../lib/format'
 
 export function ScanBar({
   data,
@@ -155,7 +156,7 @@ export function RecordingCard({ data, projectId, onChanged }: { data: JourneysDa
           Record visits on demand
         </span>
         {until ? (
-          <StatusPill status="running" label={`Recording until ${new Date(until).toLocaleString()}`} />
+          <StatusPill status="running" label={`Recording until ${consoleDate(until, { time: true })}`} />
         ) : (
           <StatusPill status="idle" label="Off" />
         )}
@@ -209,6 +210,6 @@ const SCAN_WORD: Record<JourneyScan['status'], string> = { running: 'Scanning', 
 function scanStatusText(scan: JourneyScan | null, mapScan: JourneyScan | null): string {
   if (!scan) return 'Reads up to 40 public pages with your Firecrawl key (about 41 credits). No AI model, nothing is changed on your site.'
   if (scan.status === 'running') return `${scan.baseUrl}; the map updates by itself.`
-  if (mapScan) return `${scan.status === 'failed' ? 'The map is from the last good scan: ' : ''}${mapScan.pageCount} pages of ${mapScan.baseUrl}, ${new Date(mapScan.finishedAt ?? mapScan.createdAt).toLocaleString()}.`
+  if (mapScan) return `${scan.status === 'failed' ? 'The map is from the last good scan: ' : ''}${mapScan.pageCount} pages of ${mapScan.baseUrl}, ${consoleDate(mapScan.finishedAt ?? mapScan.createdAt, { time: true })}.`
   return 'No finished scan yet.'
 }

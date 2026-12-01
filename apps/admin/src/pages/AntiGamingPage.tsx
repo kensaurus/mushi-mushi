@@ -41,7 +41,7 @@ import { ConfigHelp } from '../components/ConfigHelp'
 import { ConfirmDialog, PromptDialog } from '../components/ConfirmDialog'
 import { plainApiError } from '../lib/humanizeApiError'
 import { useMergedErrors } from '../lib/useMergedErrors'
-import { pluralizeWithCount } from '../lib/format'
+import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { IconEye, IconChevronUp, IconFlag, IconFlagOff, IconRewards } from '../components/icons'
 import {
   ContainedBlock,
@@ -771,7 +771,7 @@ export function AntiGamingPage() {
                     className="w-full min-w-0 flex flex-wrap items-center gap-2 justify-start px-2 py-1 text-left border-0 bg-transparent shadow-none hover:bg-transparent disabled:cursor-default"
                   >
                     {/* "10/28/2026, 2:5…" cut the time in a fixed 8rem chip; an age fits (audit 2026-11-21). */}
-                    <span title={`First: ${new Date(g.first_at).toLocaleString()}\nLast: ${new Date(g.last_at).toLocaleString()}`}>
+                    <span title={`First: ${consoleDate(g.first_at, { time: true })}\nLast: ${consoleDate(g.last_at, { time: true })}`}>
                       <SignalChip tone="neutral" className="shrink-0 tabular-nums">
                         {formatRelative(new Date(g.last_at))}
                       </SignalChip>
@@ -806,7 +806,7 @@ export function AntiGamingPage() {
                         .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
                         .map((e) => (
                           <InlineProof key={e.id} className="font-mono text-3xs border-0 bg-transparent px-0 py-0">
-                            {new Date(e.created_at).toLocaleString()} · evt:{e.id.slice(0, 8)}
+                            {consoleDate(e.created_at, { time: true })} · evt:{e.id.slice(0, 8)}
                           </InlineProof>
                         ))}
                     </ContainedBlock>
@@ -819,7 +819,7 @@ export function AntiGamingPage() {
           <div className="space-y-0.5 font-mono text-2xs">
             {visibleEvents.map(e => (
               <div key={e.id} className="flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-surface-overlay/40">
-                <span title={new Date(e.created_at).toLocaleString()}>
+                <span title={consoleDate(e.created_at, { time: true })}>
                   <SignalChip tone="neutral" className="shrink-0 tabular-nums">
                     {formatRelative(new Date(e.created_at))}
                   </SignalChip>
@@ -954,7 +954,7 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
               </ContainedBlock>
             )}
             <InlineProof className="mt-2">
-              First seen {new Date(d.created_at).toLocaleString()} · last activity {new Date(d.updated_at).toLocaleString()}
+              First seen {consoleDate(d.created_at, { time: true })} · last activity {consoleDate(d.updated_at, { time: true })}
             </InlineProof>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
@@ -1096,7 +1096,7 @@ function WithheldRedemptionRow({
           <span className="text-2xs text-fg-faint">{redemption.points_spent.toLocaleString()} pts</span>
         </div>
         <p className="text-2xs text-fg-faint">
-          Requested {new Date(redemption.requested_at).toLocaleDateString()}
+          Requested {consoleDate(redemption.requested_at)}
         </p>
       </div>
       <div className="flex gap-1.5 flex-shrink-0">

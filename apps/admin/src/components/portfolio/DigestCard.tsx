@@ -23,6 +23,7 @@ import { actionErrorText } from '../../lib/actionErrorText'
 import { ORG_ADMIN_ONLY_HINT, useOrgCanManage } from '../../lib/useOrgCanManage'
 import { PageLoadError } from '../PageLoadError'
 import type { DigestPreviewResponse, DigestSettingsView } from '../../lib/radarTypes'
+import { consoleDate } from '../../lib/format'
 
 interface ProjectOption {
   projectId: string
@@ -175,7 +176,7 @@ export function DigestCard({ orgId, projects }: { orgId: string; projects: Proje
           </fieldset>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
             <span>
-              {s.lastSentAt ? `Last sent ${new Date(s.lastSentAt).toLocaleString()} (${s.lastStatus ?? 'unknown'})` : 'Never sent yet.'}
+              {s.lastSentAt ? `Last sent ${consoleDate(s.lastSentAt, { time: true })} (${s.lastStatus ?? 'unknown'})` : 'Never sent yet.'}
               {s.lastError ? ` ${s.lastError}` : ''}
             </span>
             {canManage !== false && (
