@@ -7,7 +7,7 @@
  *          compare header all use it, so they say the same thing.
  */
 
-import { runAddress, runPlatformName, siteCheckVersionLabel, versionFromReports, type UxScorecardRun } from './uxScorecard'
+import { plainDevice, runAddress, runPlatformName, siteCheckVersionLabel, versionFromReports, type UxScorecardRun } from './uxScorecard'
 
 type ProvenanceRun = Pick<
   UxScorecardRun,
@@ -58,13 +58,17 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
   // A website check reads its version from the site or the app's bug reports, and says which (batch 4).
   const siteLabel = !build ? siteCheckVersionLabel(run) : null
   const labelled = !build && !siteLabel ? versionedLabel(run.device) : null
-  const device = run.device_model?.trim() || (labelled ? null : run.device?.trim()) || null
+  // The device in plain words ("Android 16 emulator"), never an emulator's own name (R4).
+  const rawDevice = plainDevice(run.device_model) || (labelled ? null : plainDevice(run.device)) || null
+  // "Android emulator" with the OS known reads "Android 16 emulator"; the OS is then not said twice.
+  const device = rawDevice === 'Android emulator' && /^Android \d/.test(osPart) ? `${osPart} emulator` : rawDevice
+  const osShown = device && device.toLowerCase().startsWith(osPart.toLowerCase()) ? null : osPart
   const when = day(run.captured_at ?? run.started_at)
   const fromReports = build && versionFromReports(run) ? ' (from reports)' : ''
   const version = build ? `${build}${fromReports}` : siteLabel
   return [
     version ? [appName, version].filter(Boolean).join(' ') : (labelled ?? 'version not recorded'),
-    osPart,
+    osShown,
     device,
     // The full address checked ("example.com/shop"), not just the host (live walk 2026-12-01).
     platform === 'Web' ? runAddress({ siteCheck: run.siteCheck, start_url: run.start_url ?? null, env_url: run.env_url }) : null,

@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/design/DesignActionsCard.tsx
  * PURPOSE: What the deviance score may do on its own, per project and off by
  *          default: fail `mushi recipe check --push` in the host's CI above a
- *          threshold, and dispatch a fix for new design drift above it (the
+ *          threshold, and start a fix for new design drift above it (the
  *          normal automatic dispatch, so Autofix and its caps still apply).
  *          Owners and admins change it; everyone else reads it. Owners and
  *          admins can also send the newest scan's existing findings to an
@@ -36,7 +36,7 @@ function describeFindingsDispatch(r: DesignFindingsDispatchResult): string {
   const refused = sent.filter((s) => s.refused)
   const queued = sent.length - refused.length
   const parts = [`Sent ${queued} file${queued === 1 ? '' : 's'} to the agent.`]
-  if (refused.length > 0) parts.push(`${refused.length} not dispatched: ${refused[0].refused?.message ?? 'refused'}.`)
+  if (refused.length > 0) parts.push(`${refused.length} not started: ${refused[0].refused?.message ?? 'refused'}.`)
   if (left > 0) parts.push(`${left} more file${left === 1 ? '' : 's'} left.`)
   return parts.join(' ') + skippedNote
 }
@@ -102,7 +102,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
     <Section title="When the score is too high">
       <div className="flex flex-col gap-3">
         <p className="text-xs text-fg-secondary">
-          Off by default. Above the threshold, Mushi Mushi can fail your CI check and dispatch a fix for drift that is new since the last scan.
+          Off by default. Above the threshold, Mushi Mushi can fail your CI check and start a fix for drift that is new since the last scan.
         </p>
         {error && <ErrorAlert message={error} endpoint={path} onRetry={reload} />}
         {loading && !data && <Loading text="Reading design settings…" />}
@@ -148,8 +148,8 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 onChange={(v) => void save({ failCi: v })}
               />
               <Toggle
-                label="Dispatch a fix for new drift above the threshold"
-                ariaLabel="Dispatch a fix for new design drift above the threshold"
+                label="Start a fix for new drift above the threshold"
+                ariaLabel="Start a fix for new design drift above the threshold"
                 checked={data.autofix}
                 disabled={off}
                 onChange={(v) => void save({ autofix: v })}
@@ -193,7 +193,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
         {confirmSend && (
           <ConfirmDialog
             title="Send design findings to an agent?"
-            body={`Mushi Mushi opens one report for each of up to ${FILES_PER_SEND} files from the latest scan and dispatches a fix for each. Autofix's spend and per-day caps apply.`}
+            body={`Mushi Mushi opens one report for each of up to ${FILES_PER_SEND} files from the latest scan and starts a fix for each. Autofix's spend and per-day caps apply.`}
             confirmLabel="Send findings"
             loading={busy}
             onConfirm={sendFindings}

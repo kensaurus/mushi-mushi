@@ -20,22 +20,22 @@ describe('MiniInlineBar', () => {
   })
 })
 
-// A disabled "Dispatch fix" said why only to someone who hovered it (feedback 2026-11-22).
+// A disabled "Start a fix" said why only to someone who hovered it (feedback 2026-11-22).
 describe('RecommendedAction CTA note', () => {
   it('shows the note under a disabled CTA, describes the button with it, and keeps the hover text', () => {
     const host = document.createElement('div')
     host.innerHTML = renderToStaticMarkup(
       <RecommendedAction
         title="Triage this report"
-        cta={{ label: 'Dispatch fix', onClick: () => {}, disabled: true, title: 'Set up first: Autofix enabled.' }}
-        ctaNote={<span>To dispatch a fix: Turn on Autofix (3 of 4 done)</span>}
+        cta={{ label: 'Start a fix', onClick: () => {}, disabled: true, title: 'Set up first: Autofix enabled.' }}
+        ctaNote={<span>To start a fix: Turn on Autofix (3 of 4 done)</span>}
       />,
     )
     const button = host.querySelector('button')!
     expect(button.disabled).toBe(true)
     expect(button.title).toBe('Set up first: Autofix enabled.')
     const note = host.querySelector(`[id="${button.getAttribute('aria-describedby')}"]`)
-    expect(note?.textContent).toBe('To dispatch a fix: Turn on Autofix (3 of 4 done)')
+    expect(note?.textContent).toBe('To start a fix: Turn on Autofix (3 of 4 done)')
   })
 
   it('renders the CTA alone without a note', () => {

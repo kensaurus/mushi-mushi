@@ -19,6 +19,7 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
+import { signalTrailLines, type SignalTrailHour } from '../../lib/signalTrail'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePromoteSignal } from '../../lib/promoteSignal'
@@ -149,10 +150,15 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
     deps: [scope],
     scope,
   })
+  // Where the guesses went (R8): "143 signals left on 1 Dec: 1 promoted to a bug, …". Nothing from an older API.
+  const trail = usePageData<{ hours: SignalTrailHour[] }>(enabled ? '/v1/admin/bug-trail/signals' : null, { deps: [scope], scope })
+  const trailLines = signalTrailLines(trail.data?.hours)
+  const reloadTrail = trail.reload
   const changed = useCallback(() => {
     reload()
+    reloadTrail()
     onChanged()
-  }, [reload, onChanged])
+  }, [reload, onChanged, reloadTrail])
   const { promote, busyId } = usePromoteSignal(changed)
   const [dismissingId, setDismissingId] = useState<string | null>(null)
 
@@ -196,6 +202,13 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
         keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted
         until you promote it. Each leaves after 14 days.
       </p>
+      {trailLines.length > 0 && (
+        <ul className="mb-3 space-y-0.5 text-xs text-fg-muted" aria-label="Signals that left" data-testid="mushi-signals-trail">
+          {trailLines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       {rows.length === 0 ? (
         <EmptyState title="No signals." description="Guesses Mushi Mushi makes on its own show up here for 14 days." />
       ) : (

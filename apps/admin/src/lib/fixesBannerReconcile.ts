@@ -61,7 +61,7 @@ export function reconcileFixesStats(
     ...stats,
     failed,
     topPriority: 'failed',
-    topPriorityLabel: `${stopped} dispatch${stopped === 1 ? '' : 'es'} stopped before opening a PR — read why below, then retry or close the report.`,
+    topPriorityLabel: `${stopped} fix${stopped === 1 ? '' : 'es'} stopped before opening a PR — read why below, then retry or close the report.`,
     topPriorityTo: null,
   }
 }

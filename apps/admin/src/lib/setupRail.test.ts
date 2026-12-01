@@ -36,7 +36,8 @@ function project(over: { key?: boolean; sdk?: boolean; report?: boolean; seenAt?
       step('first_report_received', over.report ?? false),
     ],
     required_total: 4,
-    required_complete: 1 + Number(over.key ?? false) + Number(over.sdk ?? false) + Number(over.report ?? false),
+    // The server counts in order (_shared/setup-steps.ts requiredStepsDone, R17).
+    required_complete: [true, over.key ?? false, over.sdk ?? false, over.report ?? false].findIndex((d) => !d) === -1 ? 4 : [true, over.key ?? false, over.sdk ?? false, over.report ?? false].findIndex((d) => !d),
     total: 8,
     complete: 1,
     done: false,
@@ -65,7 +66,7 @@ describe('buildSetupRail', () => {
       now: NOW,
     })
     expect(rail.doneCount).toBe(p.required_complete)
-    expect(rail.steps[3]).toMatchObject({ state: 'done', detail: 'A test report so far; none from your app yet' })
+    expect(rail.steps[3]).toMatchObject({ state: 'todo', detail: 'A report arrived. This ticks once your app checks in.' })
     expect(rail.testDiagnosedAt).toBe('2026-10-27T11:31:00Z')
     expect(rail.next?.id).toBe('sdk')
   })
@@ -114,17 +115,29 @@ describe('buildSetupRail', () => {
     expect(heartbeatSentence(null)).not.toMatch(/deploy|removed|cold/i)
   })
 
-  // Owner's walk, 2026-12-01: Set up ticked step 4 while step 3 was open.
-  it('a later step done before an earlier one: the later one ticks, the earlier one stays Next', () => {
+  // Owner's walk, 2026-12-01: Set up ticked step 4 while step 3 was open. Re-check the same
+  // night (R17): it still did. Steps tick in order; the report's line says it arrived.
+  it('a later step done before an earlier one waits: steps tick in order', () => {
     const rail = buildSetupRail({
       project: project({ key: true, sdk: false, report: true }),
       ttfd: { keyMintedAt: '2026-10-27T11:30:00Z', firstDiagnosisAt: null, ms: null, testDiagnosisAt: '2026-10-27T11:31:00Z' },
       now: NOW,
     })
-    expect(rail.steps.map((s) => s.state)).toEqual(['done', 'done', 'current', 'done'])
+    expect(rail.steps.map((s) => s.state)).toEqual(['done', 'done', 'current', 'todo'])
+    expect(rail.steps[3]!.detail).toBe('A report arrived. This ticks once your app checks in.')
     expect(rail.next).toMatchObject({ id: 'sdk', label: 'Add the report button', action: 'add the report button' })
-    // Step 3 is not inferred from a test report: 3 of 4, the server's count.
-    expect(rail.doneCount).toBe(3)
+    // 2 of 4: the server counts in order too, so the sidebar and Home agree.
+    expect(rail.doneCount).toBe(2)
+  })
+
+  it('a test report after the app checked in ticks step 4 and says it was a test', () => {
+    const rail = buildSetupRail({
+      project: project({ key: true, sdk: true, report: true }),
+      ttfd: { keyMintedAt: '2026-10-27T11:30:00Z', firstDiagnosisAt: null, ms: null, testDiagnosisAt: '2026-10-27T11:31:00Z' },
+      now: NOW,
+    })
+    expect(rail.steps[3]).toMatchObject({ state: 'done', detail: 'A test report so far; none from your app yet' })
+    expect(rail.doneCount).toBe(4)
   })
 })
 

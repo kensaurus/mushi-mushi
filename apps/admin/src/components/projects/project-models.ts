@@ -4,6 +4,7 @@
 
 import { CHIP_TONE } from '../../lib/chipTone'
 import type { SdkStatus } from '../SdkVersionBadge'
+import { consoleDate } from '../../lib/format'
 
 export type ScopePresetId = 'sdk' | 'mcp-read' | 'mcp-write' | 'voice' | 'runner' | 'worker' | 'ops'
 
@@ -24,7 +25,7 @@ export const SCOPE_PRESETS: Array<{ id: ScopePresetId; label: string; scopes: st
     id: 'mcp-write',
     label: 'MCP read + write',
     scopes: ['mcp:write'],
-    hint: 'Coding agent can dispatch fixes, run judge, transition status.',
+    hint: 'Coding agent can start fixes, run judge, change status.',
   },
   {
     id: 'voice',
@@ -206,7 +207,7 @@ export function relativeTime(iso: string | null): string {
   if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`
   if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h ago`
   if (ms < 30 * 86_400_000) return `${Math.floor(ms / 86_400_000)}d ago`
-  return new Date(iso).toLocaleDateString()
+  return consoleDate(iso)
 }
 
 export function shortRepoLabel(url: string | null | undefined): string | null {

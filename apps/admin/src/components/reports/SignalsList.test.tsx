@@ -23,7 +23,8 @@ vi.mock('../../lib/supabase', () => ({ apiFetch }))
 vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
-    pageData.path = path
+    // The trail (bug-trail/signals) is its own read; the list's path is the one under test.
+    if (!path?.includes('/bug-trail/')) pageData.path = path
     return {
       loading: false,
       error: null,

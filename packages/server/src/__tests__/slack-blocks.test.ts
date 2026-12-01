@@ -97,7 +97,7 @@ describe('buildReportBlocks', () => {
       autofixEnabled: true,
     })
     const actions = (blocks[3] as { elements: Array<Record<string, any>> }).elements
-    expect(labels(blocks)).toEqual(['Triage →', 'Dispatch fix', 'Resolve ✓', '⋯[Dismiss…, Open in Mushi Mushi]'])
+    expect(labels(blocks)).toEqual(['Triage →', 'Start a fix', 'Resolve ✓', '⋯[Dismiss…, Open in Mushi Mushi]'])
     expect(actions[2].action_id).toBe(`resolve_report:${SAMPLE.reportId}`)
     expect(actions[3]).toMatchObject({ type: 'overflow', action_id: `report_more:${SAMPLE.reportId}` })
     expect(actions[3].options[0].value).toBe(`dismiss_report_ask:${SAMPLE.reportId}`)

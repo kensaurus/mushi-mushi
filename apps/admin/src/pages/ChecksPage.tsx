@@ -40,7 +40,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
 import { labForPath, useLabs } from '../lib/labs'
 import { normalizeNavSlices, type WorkspaceNavMetaResponse } from '../lib/workspaceNavMetaResponse'
-import { pluralizeWithCount } from '../lib/format'
+import { pluralizeWithCount, consoleDate } from '../lib/format'
 import type { RecipeElementSummary, RecipeResponse } from '../lib/recipeTypes'
 import type { FreshEyesListData } from '../lib/freshEyes'
 import { buildCheckCardViews, type CheckCardState, type CheckCardView, type ObservedElement } from '../lib/checkCardStatus'
@@ -112,7 +112,7 @@ function RunAge({ lastRunAt, now }: { lastRunAt: string | null | undefined; now:
   const age = staleness(lastRunAt, now)
   if (!age) return null
   const words = age.short === 'now' ? 'Last run just now' : `Last run ${age.short} ago${age.stale ? ', stale' : ''}`
-  return <AgeCell age={age} words={words} title={lastRunAt ? `${words} (${new Date(lastRunAt).toLocaleString()})` : words} testId="checks-age" />
+  return <AgeCell age={age} words={words} title={lastRunAt ? `${words} (${consoleDate(lastRunAt, { time: true })})` : words} testId="checks-age" />
 }
 
 interface CheckCard {

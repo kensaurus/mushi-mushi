@@ -14,6 +14,7 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Btn, ErrorAlert } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { consoleDate } from '../../lib/format'
 
 export interface AccountKeyRow {
   id: string
@@ -38,7 +39,7 @@ export function accountKeyReach(key: Pick<AccountKeyRow, 'all_projects' | 'proje
 
 function shortDate(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return Number.isNaN(d.getTime()) ? iso : consoleDate(d)
 }
 
 export function McpAccountKeysList() {

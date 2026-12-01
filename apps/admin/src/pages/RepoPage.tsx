@@ -148,13 +148,13 @@ function resolveRepoTab(value: string | null): RepoTabId {
 type ActivityKind = RepoActivityEvent['kind']
 
 const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
-  dispatched: 'Dispatched',
+  dispatched: 'Fix started',
   branch: 'Branch',
   commit: 'Commit',
   pr_opened: 'PR opened',
   ci_resolved: 'CI result',
   reviewed: 'AI review',
-  followup: 'Review follow-up',
+  followup: 'Review changes',
   completed: 'Completed',
   failed: 'Failed',
 }
@@ -183,7 +183,7 @@ function synthesiseEvents(b: RepoBranch): FixTimelineEvent[] {
   events.push({
     kind: 'dispatched',
     at: b.created_at,
-    label: 'Dispatched',
+    label: 'Fix started',
     status: 'pending',
   })
   if (b.branch) {
@@ -488,7 +488,7 @@ export function RepoPage() {
         <div className="space-y-3 px-2 py-1">
           <EmptySectionMessage
             text="No branches in this state right now."
-            hint="Switch the filter above or dispatch a fix to open a new branch."
+            hint="Switch the filter above or start a fix to open a new branch."
           />
           <ActionPillRow>
             <ActionPill tone="neutral" onClick={() => setBucket('all')}>
@@ -517,7 +517,7 @@ export function RepoPage() {
   // under it (round 3). "Bugs", as the sidebar names them.
   const emptyBranchesRow = (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-edge-subtle pt-2 text-xs text-fg-muted" data-testid="repo-no-fix-branches">
-      No fix branches yet: dispatch a fix on a classified bug and its branch lands here.
+      No fix branches yet: start a fix on a classified bug and its branch lands here.
       <Btn to="/reports" variant="ghost" size="sm">
         Open Bugs
       </Btn>
@@ -529,7 +529,7 @@ export function RepoPage() {
       title={hasRepo ? 'No fix branches yet' : 'Connect your repo'}
       description={
         hasRepo
-          ? "Dispatch a fix on a classified report and its branch will land here the moment the agent pushes."
+          ? "Start a fix on a classified report and its branch will land here the moment the agent pushes."
           : "Install the Mushi Mushi GitHub App on the repo you want auto-fix PRs opened against."
       }
       action={
@@ -549,10 +549,10 @@ export function RepoPage() {
         helpTitle={copy?.help?.title ?? 'About pull requests'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? "A repo-level view of Mushi Mushi's fix pipeline: every draft PR, its branch, and its CI conclusion in one place. Multi-repo projects (e.g. frontend + backend) can have multiple repos linked — each gets its own fix worker run."}
         helpUseCases={copy?.help?.useCases ?? [
-          'Spot stuck PRs (dispatched but never opened) so auth or agent issues surface fast',
-          'Verify that CI is green across the board before scaling dispatch volume',
+          'Spot stuck PRs (started but never opened) so auth or agent issues surface fast',
+          'Verify that CI is green across the board before starting more fixes',
           'See rollups of activity across every branch without clicking into each fix',
-          'Multi-repo: link a backend repo so fix PRs can span both codebases in a single dispatch',
+          'Multi-repo: link a backend repo so fix PRs can span both codebases in a single fix',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? [
           'Connect your primary repo: on Connect, press Connect GitHub, sign in to GitHub and pick the repository.',

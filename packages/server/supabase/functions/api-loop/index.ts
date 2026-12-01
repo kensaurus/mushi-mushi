@@ -60,6 +60,7 @@ import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
 import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
 import { registerConnectionsRoutes } from '../api/routes/connections.ts'
 import { registerJourneyRoutes } from '../api/routes/journeys.ts'
+import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
 
 ensureSentry('api-loop')
 
@@ -104,6 +105,8 @@ registerRepoDiagramRoutes(app)
 registerReporterAdminRoutes(app)
 // The Journey optimizer (ADR 0058), moved from api-ext near its upload budget (2026-12-01).
 registerJourneyRoutes(app)
+// Where dismissed bugs and signals went: Progress's three dismissed figures and the Signals trail (2026-12-02).
+registerBugTrailRoutes(app)
 // "Use the same GitHub access as <app>" and Connections for every app (owner, 2026-12-01).
 registerGithubShareRoutes(app)
 registerConnectionsRoutes(app)

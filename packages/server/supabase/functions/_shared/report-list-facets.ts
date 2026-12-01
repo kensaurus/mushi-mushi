@@ -22,6 +22,7 @@
 import { NON_REAL_REPORT_SOURCES } from './first-report.ts'
 import { OPEN_REPORT_STATUSES } from './open-bugs.ts'
 import { NEW_BUCKET_STATUSES } from './report-list-filters.ts'
+import { reportSourceKindOf } from './report-source-kind.ts'
 
 /** Legacy stored statuses folded into the canonical chips, as /v1/admin/stats folds them. */
 const STATUS_ALIAS: Readonly<Record<string, string>> = {
@@ -65,6 +66,9 @@ export interface ListFacetRow {
   status: string | null
   severity: string | null
   metadata_source?: string | null
+  /** reports.source and environment.platform: where the row came from (report-source-kind.ts). */
+  source?: string | null
+  platform?: string | null
 }
 
 export interface ListFacets {
@@ -80,6 +84,13 @@ export interface ListFacets {
   bySeverityOpen: Record<string, number>
   /** Rows under the active status filter that are test, seed or sample reports the list leaves out. */
   hiddenTest: number
+  /**
+   * Rows under the active status filter, by where they came from
+   * (reportSourceKindOf): the line under the Bugs title, "0 from people ·
+   * 4 from Sentry · 11 from checks and backlog" (re-check 2026-12-01 night:
+   * the title said "Bugs your users ran into" over 10 backlog items).
+   */
+  bySourceKind: Record<string, number>
 }
 
 /**
@@ -88,7 +99,7 @@ export interface ListFacets {
  * hidden and the test rows count.
  */
 export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: string, includeNonReal: boolean): ListFacets {
-  const out: ListFacets = { total: 0, openCount: 0, byStatus: {}, bySeverity: {}, bySeverityOpen: {}, hiddenTest: 0 }
+  const out: ListFacets = { total: 0, openCount: 0, byStatus: {}, bySeverity: {}, bySeverityOpen: {}, hiddenTest: 0, bySourceKind: {} }
   for (const r of rows) {
     const status = r.status ?? ''
     if (!includeNonReal && isNonRealSource(r.metadata_source)) {
@@ -103,6 +114,10 @@ export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: stri
     if (OPEN.has(status)) {
       out.openCount++
       if (sev) out.bySeverityOpen[sev] = (out.bySeverityOpen[sev] ?? 0) + 1
+    }
+    if (statusFilterMatches(statusFilter, status)) {
+      const kind = reportSourceKindOf({ source: r.source ?? null, metadata_source: r.metadata_source ?? null, platform: r.platform ?? null })
+      out.bySourceKind[kind] = (out.bySourceKind[kind] ?? 0) + 1
     }
   }
   return out

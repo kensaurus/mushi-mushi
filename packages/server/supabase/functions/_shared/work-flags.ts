@@ -468,8 +468,8 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         })
         continue
       }
-      const title = `${lane.name}: a review follow-up has held an agent space for ${durationText(run.ageSec)}`
-      stuckTitles.push(`${lane.name} follow-up (${durationText(run.ageSec)}, ${run.stage})`)
+      const title = `${lane.name}: review changes have held an agent space for ${durationText(run.ageSec)}`
+      stuckTitles.push(`${lane.name} review changes (${durationText(run.ageSec)}, ${run.stage})`)
       blockers.push(title)
       flags.push({
         id: `run_stuck:${host.id}:${runId}`,
@@ -477,7 +477,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         severity: 'danger',
         ...base(host, lane),
         title,
-        cause: `It has been ${STAGE_TEXT[run.stage]} for ${durationText(run.stageSec)}. A follow-up is not a claim, so the console cannot stop it: pause the lane, and end it on the machine.`,
+        cause: `It has been ${STAGE_TEXT[run.stage]} for ${durationText(run.stageSec)}. Review changes are not a claim, so the console cannot stop them: pause the lane, and end it on the machine.`,
         sinceSec: run.ageSec,
         stage: run.stage,
         log: run.log,

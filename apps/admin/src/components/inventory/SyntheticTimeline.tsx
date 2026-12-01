@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Sparkline } from '../ui'
+import { consoleDate } from '../../lib/format'
 
 interface Run {
   ran_at: string
@@ -35,7 +36,7 @@ export function SyntheticTimeline({ runs, actionLabel }: Props) {
       <div className="flex items-end justify-between gap-2">
         <div>
           <p className="text-2xs text-fg-muted uppercase">Last run</p>
-          <p className="text-2xs font-mono">{new Date(last.ran_at).toLocaleString()}</p>
+          <p className="text-2xs font-mono">{consoleDate(last.ran_at, { time: true })}</p>
           <p className={`text-2xs ${last.status === 'passed' ? 'text-ok' : 'text-danger'}`}>{last.status}</p>
         </div>
         {latencies.length > 1 && (

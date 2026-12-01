@@ -18,6 +18,7 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { describeBillingError } from '../../lib/billingErrors'
 import { formatBillingMoney } from './billing-tokens'
+import { consoleDate } from '../../lib/format'
 
 type BillingInterval = 'monthly' | 'annual'
 
@@ -131,7 +132,7 @@ export function ChangePlanDialog({ target, onClose, onChanged }: ChangePlanDialo
                 {preview.invoice_at != null && preview.invoice_at * 1000 > Date.now() + 3_600_000 ? (
                   <>
                     Nothing is charged now. Next invoice on{' '}
-                    {new Date(preview.invoice_at * 1000).toLocaleDateString()}:{' '}
+                    {consoleDate(preview.invoice_at * 1000)}:{' '}
                     <strong>{formatBillingMoney(Math.max(0, preview.amount_due), preview.currency)}</strong>
                   </>
                 ) : preview.amount_due > 0 ? (

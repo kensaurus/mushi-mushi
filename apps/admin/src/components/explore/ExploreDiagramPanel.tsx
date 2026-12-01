@@ -13,6 +13,7 @@ import { githubPathUrl, type DiagramOverlayResponse, type DiagramResponse } from
 import { Btn, Card, ErrorAlert } from '../ui'
 import { ExploreDiagramCanvas } from './ExploreDiagramCanvas'
 import { ExploreDiagramPublishCard } from './ExploreDiagramPublishCard'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   projectId: string
@@ -142,7 +143,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
         <p className="text-xs text-fg-muted">
           {diagram.repo_owner}/{diagram.repo_name} · commit{' '}
           <span className="font-mono">{diagram.commit_sha.slice(0, 7)}</span> · drawn{' '}
-          {new Date(diagram.updated_at).toLocaleString()} · {diagram.graph.nodes.length} parts
+          {consoleDate(diagram.updated_at, { time: true })} · {diagram.graph.nodes.length} parts
           {invalid > 0 && ` · ${invalid} made-up path${invalid === 1 ? '' : 's'} removed`}
         </p>
         {canDraw ? (

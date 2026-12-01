@@ -482,7 +482,7 @@ async function finishDispatch(input: {
   // Post a threaded Slack reply via bot if we have the thread timestamp.
   if (input.slackThreadTs) {
     const threadText = result.ok
-      ? `:white_check_mark: Fix dispatched by <@${input.slackUser}>. A draft PR will appear in \`/fixes\` shortly.`
+      ? `:white_check_mark: Fix started by <@${input.slackUser}>. A draft PR will appear in \`/fixes\` shortly.`
       : `:x: Fix dispatch failed — ${result.message ?? result.code ?? 'unknown error'}`
     await sendBotMessage({
       text: threadText,
@@ -502,7 +502,7 @@ async function finishDispatch(input: {
     ? {
         response_type: 'ephemeral',
         replace_original: false,
-        text: `:white_check_mark: Fix dispatched. Watch progress at \`/fixes\`.`,
+        text: `:white_check_mark: Fix started. Watch progress at \`/fixes\`.`,
       }
     : {
         response_type: 'ephemeral',

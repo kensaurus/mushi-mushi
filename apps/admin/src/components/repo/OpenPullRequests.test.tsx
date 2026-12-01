@@ -69,6 +69,8 @@ describe('openPrMergeBlocker', () => {
     expect(openPrMergeBlocker(pr(1, [check('gate', 'failure')]))).toBe('Required check failing: gate.')
     expect(openPrMergeBlocker(pr(1, [check('gate', null)]))).toBe('Waiting for gate.')
     expect(openPrMergeBlocker(pr(1, [check('gate', 'success')]))).toBeNull()
+    // Re-check 2026-12-01 night: draft #1602 had a live Merge button.
+    expect(openPrMergeBlocker({ ...pr(1, [check('gate', 'success')]), draft: true })).toBe('Draft: mark it ready on GitHub first.')
   })
 })
 

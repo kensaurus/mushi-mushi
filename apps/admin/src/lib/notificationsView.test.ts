@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  sentCount,
   notificationsStatusAction,
   notificationsStatusSentence,
   reporterChannelBadge,
@@ -67,5 +68,21 @@ describe('reporterLabel (2026-11-19)', () => {
     expect(reporterLabel('rk1_9f3a2b1c4d5e6f70')).toBe('9f3a2b1c')
     expect(reporterLabel('cloudwatch-alarm-kensaurus')).toBe('cloudwatch')
     expect(reporterLabel('cloudwatch-alarm-kensaurus')).not.toBe('cloudwat')
+  })
+})
+
+// Re-check 2026-12-01 (R22): "Sent 1304" on the tile, "Sent 1300" on the tab (the unread count).
+describe('sentCount', () => {
+  it('is the total sent, never the unread count', () => {
+    expect(sentCount({ total: 1304 })).toBe(1304)
+  })
+
+  it('the tile and the tab both read it', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const page = readFileSync(resolve(__dirname, '../pages/NotificationsPage.tsx'), 'utf8')
+    const strip = readFileSync(resolve(__dirname, '../components/notifications/NotificationsSnapshotStrip.tsx'), 'utf8')
+    expect(page).toMatch(/id: 'inbox' as const, label: [^\n]*count: sentCount\(stats\)/)
+    expect(strip).toContain('value: sentCount(stats)')
   })
 })

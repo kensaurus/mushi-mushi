@@ -36,7 +36,8 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
 const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
-  { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 6 },
+  // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
+  { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 7 },
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },

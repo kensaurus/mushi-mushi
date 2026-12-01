@@ -10,7 +10,7 @@ import { deriveStatuses, type FixStageStatus } from './fixAttemptFlow.data'
 
 const STAGE_META = [
   { key: 'report', label: 'Report' },
-  { key: 'dispatch', label: 'Dispatch' },
+  { key: 'dispatch', label: 'Start' },
   { key: 'pr', label: 'PR' },
   { key: 'judge', label: 'Review' },
   { key: 'act', label: 'Ship' },

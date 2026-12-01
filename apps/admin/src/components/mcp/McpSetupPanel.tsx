@@ -20,7 +20,6 @@ import { docsUrl } from '../../lib/docsUrl'
 import { McpAccountKeyCard } from '../McpAccountKeyCard'
 import { McpAccountKeysList } from './McpAccountKeysList'
 import { StatusPill } from '../signal/StatusMark'
-import { buildSdkInitSnippet, buildSdkInstallSnippet } from '../../lib/mcpPageHelpers'
 import type { validateMcpJsonSyntax } from '../../lib/mcpPageHelpers'
 import { mcpKeyStep } from '../../lib/mcpSetupView'
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
@@ -31,7 +30,6 @@ export interface McpSetupPanelProps {
   stats: McpStats
   activeProjectId: string
   displayName: string
-  projectId: string
   projects: McpProjectRow[] | undefined
   hasReadKey: boolean
   hasWriteKey: boolean
@@ -63,8 +61,6 @@ export interface McpSetupPanelProps {
   revealedMcpKey: { key: string; scopes: string[] } | null
   onDismissRevealedKey?: () => void
   onMintMcpReadKey: () => void
-  sdkSnippetLang: 'npm' | 'yarn' | 'pnpm'
-  onSdkSnippetLangChange: (lang: 'npm' | 'yarn' | 'pnpm') => void
   mcpJsonDraft: string
   onMcpJsonDraftChange: (draft: string) => void
   onCopySnippet: (payload: string, label: string) => void
@@ -75,7 +71,6 @@ export function McpSetupPanel({
   stats,
   activeProjectId,
   displayName,
-  projectId,
   projects,
   hasReadKey,
   hasWriteKey,
@@ -104,8 +99,6 @@ export function McpSetupPanel({
   revealedMcpKey,
   onDismissRevealedKey,
   onMintMcpReadKey,
-  sdkSnippetLang,
-  onSdkSnippetLangChange,
   mcpJsonDraft,
   onMcpJsonDraftChange,
   onCopySnippet,
@@ -597,63 +590,15 @@ export function McpSetupPanel({
         </div>
       </Card>
 
-      {activeProjectId && (
-        <Card className="p-5 space-y-4" data-testid="mcp-sdk-install">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-semibold text-fg">Wire your app (SDK)</h3>
-              <Badge>
-                end users → Mushi Mushi
-              </Badge>
-            </div>
-            <ContainedBlock tone="muted" className="mt-2">
-              <p className="text-xs text-fg-muted leading-relaxed">
-                The editor key connects <em>your coding agent</em> to Mushi Mushi. The SDK connects
-                <em> real users in your app</em>, so their bug reports reach your Bugs page.
-                The SDK uses its own app key, which only sends reports. Never put your editor key in your app.
-              </p>
-            </ContainedBlock>
-          </div>
-          <div className="space-y-3">
-            <div>
-              <div className="flex items-center gap-1 mb-1.5">
-                <SegmentedControl
-                  value={sdkSnippetLang}
-                  onChange={onSdkSnippetLangChange}
-                  options={[
-                    { id: 'npm' as const, label: 'npm' },
-                    { id: 'yarn' as const, label: 'yarn' },
-                    { id: 'pnpm' as const, label: 'pnpm' },
-                  ]}
-                  ariaLabel="Package manager"
-                  size="sm"
-                />
-              </div>
-              <pre className="mushi-code-block mushi-code-body border border-code-surface-border rounded-sm px-3 py-2 text-2xs font-mono overflow-auto select-all">
-                {buildSdkInstallSnippet(sdkSnippetLang)}
-              </pre>
-            </div>
-            <div>
-              <p className="text-2xs text-fg-secondary font-semibold mb-1">Init snippet</p>
-              <pre className="mushi-code-block mushi-code-body border border-code-surface-border rounded-sm px-3 py-2 text-2xs font-mono overflow-auto whitespace-pre-wrap select-all max-h-52">
-                {buildSdkInitSnippet(projectId)}
-              </pre>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Btn
-              size="sm"
-              variant="ghost"
-              onClick={() => void onCopySnippet(buildSdkInstallSnippet(sdkSnippetLang), 'Install command')}
-            >
-              Copy install command
-            </Btn>
-            <Btn variant="ghost" size="sm" to={`/onboarding?tab=sdk&project=${activeProjectId}`}>
-              Open SDK wizard →
-            </Btn>
-          </div>
-        </Card>
-      )}
+      {/* The app's own report button is Set up's job: one place for the SDK snippet, not a second
+          copy here (re-check 2026-12-01, R21). */}
+      <p className="text-xs text-fg-secondary" data-testid="mcp-sdk-pointer">
+        This page connects your coding agent. To add the report button to your app, use{' '}
+        <Link to={activeProjectId ? `/onboarding?tab=sdk&project=${activeProjectId}` : '/onboarding?tab=sdk'} className="font-medium text-accent-foreground underline underline-offset-2 hover:text-accent">
+          Set up
+        </Link>
+        . The app has its own key there, which only sends reports.
+      </p>
     </div>
   )
 }

@@ -5,6 +5,9 @@
  *          second | move, the older check first. A move smaller than the
  *          review's margin reads "no change"; when both checks show the same
  *          app version, a line says the differences come from the review.
+ *          Pages are matched by their address, never their title, and each
+ *          row shows the address (owner's re-check 2026-12-01, R13: two rows
+ *          were both called "Explore").
  *
  * Data: GET /v1/admin/projects/:pid/ux-scorecard?run=<id>, once per check
  *       (no pictures).
@@ -68,7 +71,7 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
             <table className="w-full text-left text-xs">
               <thead className="text-2xs text-fg-muted">
                 <tr>
-                  <th scope="col" className="py-1 pr-2 font-medium">Page</th>
+                  <th scope="col" className="py-1 pr-2 font-medium">Page and address</th>
                   <th scope="col" className="py-1 pr-2 font-medium">First</th>
                   <th scope="col" className="py-1 pr-2 font-medium">Second</th>
                   <th scope="col" className="py-1 font-medium">Move</th>
@@ -77,7 +80,10 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.key} className="border-t border-edge-subtle">
-                    <td className="max-w-64 truncate py-1 pr-2 text-fg" title={r.key}>{r.label}</td>
+                    <td className="max-w-72 py-1 pr-2" data-testid="screens-compare-page">
+                      <span className="block truncate text-fg">{r.label}</span>
+                      <span className="block truncate font-mono text-2xs text-fg-muted" title={r.key}>{r.key}</span>
+                    </td>
                     <td className="py-1 pr-2">{r.first != null ? <ScoreBadge score={r.first} /> : <span className="text-fg-muted">—</span>}</td>
                     <td className="py-1 pr-2">{r.second != null ? <ScoreBadge score={r.second} /> : <span className="text-fg-muted">—</span>}</td>
                     <td className={`py-1 ${r.move === 'better' ? 'text-ok' : r.move === 'worse' ? 'text-danger' : 'text-fg-muted'}`}>{moveLabel(r)}</td>

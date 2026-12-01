@@ -74,7 +74,7 @@ describe('agentCreditsState', () => {
   })
   it('clears on its own once a key renews after the refusals began (nothing runs meanwhile)', () => {
     const nov20 = new Date('2026-11-20T09:00:00Z')
-    // kensaurus renewed on Nov 19; kenji.sakuramoto is still used up until Nov 21.
+    // kensaurus renewed on 19 Nov; kenji.sakuramoto is still used up until 21 Nov.
     expect(agentCreditsState({ keys, attempts: refusedRuns(53), now: nov20 }).out).toBe(false)
     // A key added after the refusals began may have credits too.
     const added = { label: 'new', status: 'active', exhaustedUntil: null, creditsExpireAt: null, createdAt: '2026-11-10T00:00:00Z' }
@@ -104,7 +104,7 @@ describe('fixAgentCheck (dispatch preflight)', () => {
   it('names Cursor out of credits with the date, and the Claude Code remedy', () => {
     const c = fixAgentCheck({ ...base, autofixAgent: 'cursor_cloud', cursorKeys: [keys[0]!] }, NOW)
     expect(c).toMatchObject({ ready: false, label: 'Cursor is out of credits', outUntil: '2026-11-21T23:59:59.000Z' })
-    expect(c.hint).toContain('Nov 21')
+    expect(c.hint).toContain('21 Nov')
     expect(c.hint).toContain(CLAUDE_WORK_COMMAND)
   })
 })
@@ -134,8 +134,8 @@ describe('worker flags and the health gap say "out of credits", with the remedy'
     const flags = deriveWorkerFlags({ hosts: [], lanes: [], claims: [], localRuns: [], credits: [], agentCredits: out, now: NOW })
     const f = flags.find((x) => x.id === CREDITS_OUT_FLAG_ID)!
     expect(f.severity).toBe('danger')
-    expect(f.title).toBe('Automatic fixes are out of credits since Nov 7')
-    expect(f.cause).toContain('Nov 19')
+    expect(f.title).toBe('Automatic fixes are out of credits since 7 Nov')
+    expect(f.cause).toContain('19 Nov')
     expect(f.title).not.toMatch(/idle/i)
     expect(f.actions.some((a) => a.kind === 'copy_command' && a.command === CLAUDE_WORK_COMMAND)).toBe(true)
     expect(flagsForProject(flags, [], 'any-app')).toContain(f)
@@ -143,7 +143,7 @@ describe('worker flags and the health gap say "out of credits", with the remedy'
   it('makes the auto-fix gap a guided fix with the commands', () => {
     const gap = autofixKeyGap({ projectId: 'p1', dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 2 } }, credits: out })
     expect(gap.status).toBe('gap')
-    expect(gap.title).toBe('Automatic fixes are out of credits since Nov 7')
+    expect(gap.title).toBe('Automatic fixes are out of credits since 7 Nov')
     // Dispatch fix still runs on the team's own AI key: the summary says so.
     expect(gap.summary).toContain("your team's own AI key")
     const check = fromSetupGap(gap, null)
@@ -151,7 +151,7 @@ describe('worker flags and the health gap say "out of credits", with the remedy'
     expect(check.fix && 'steps' in check.fix ? check.fix.steps.join(' ') : '').toContain('work --agent claude')
   })
   it('turns "follow-ups are on and their key is active" into a gap while out of credits', () => {
-    const ok = { id: 'review_followup_key', projectId: 'p1', audience: 'app_owner' as const, status: 'ok' as const, title: 'Review follow-up key', summary: 'Review follow-ups are on and their Cursor key is active.', fixHref: '/settings' }
+    const ok = { id: 'review_followup_key', projectId: 'p1', audience: 'app_owner' as const, status: 'ok' as const, title: 'Review changes key', summary: 'Review changes are on and their Cursor key is active.', fixHref: '/settings' }
     const g = withFollowupCredits(ok, out)
     expect(g.status).toBe('gap')
     expect(g.steps?.join(' ')).toContain('--followups')

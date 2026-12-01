@@ -513,7 +513,7 @@ describe('classification state agrees with the rest of the page', () => {
 })
 
 // ── One dispatch path (group B #19) ──────────────────────────────────────────
-// The card's "Dispatch fix" and "Retry dispatch" used to call dispatch
+// The card's "Start a fix" and "Retry dispatch" used to call dispatch
 // directly. They now call the page's confirm-and-preflight request, and the
 // shared gate disables them with the reason shown.
 describe('dispatch controls go through the page request and gate', () => {
@@ -523,7 +523,7 @@ describe('dispatch controls go through the page request and gate', () => {
   it('the CTA calls the request it was given, nothing else', () => {
     const request = vi.fn()
     const rec = deriveRecommendation(classifiedNew(), makeDispatchState(), 0, request)
-    expect(rec.cta?.label).toBe('Dispatch fix')
+    expect(rec.cta?.label).toBe('Start a fix')
     rec.cta?.onClick?.()
     expect(request).toHaveBeenCalledTimes(1)
     expect(rec.cta?.disabled).toBeFalsy()
@@ -537,7 +537,7 @@ describe('dispatch controls go through the page request and gate', () => {
     })
     expect(rec.cta?.disabled).toBe(true)
     expect(rec.cta?.title).toBe('Set up first: Autofix enabled.')
-    expect(rec.meta).toContainEqual({ label: 'Cannot dispatch', value: 'Set up first: Autofix enabled.', tone: 'warn' })
+    expect(rec.meta).toContainEqual({ label: 'Cannot start a fix', value: 'Set up first: Autofix enabled.', tone: 'warn' })
     expect(rec.setupSteps).toBeUndefined()
   })
 
@@ -552,7 +552,7 @@ describe('dispatch controls go through the page request and gate', () => {
     expect(rec.cta?.disabled).toBe(true)
     expect(rec.cta?.title).toBe('Set up first: Autofix enabled.')
     expect(rec.setupSteps).toBe(setup)
-    expect(rec.meta?.some((m) => m.label === 'Cannot dispatch')).not.toBe(true)
+    expect(rec.meta?.some((m) => m.label === 'Cannot start a fix')).not.toBe(true)
 
     // Only a dispatch CTA gets the line under it; a disabled "Retry dispatch" keeps the chip.
     const retryCard = deriveRecommendation(
@@ -566,7 +566,7 @@ describe('dispatch controls go through the page request and gate', () => {
     expect(retryCard.actions?.find((a) => a.label === 'Try again')?.disabled).toBe(true)
     expect(retryCard.cta?.onClick).toBeUndefined()
     expect(retryCard.setupSteps).toBeUndefined()
-    expect(retryCard.meta).toContainEqual({ label: 'Cannot dispatch', value: 'Set up first: Autofix enabled.', tone: 'warn' })
+    expect(retryCard.meta).toContainEqual({ label: 'Cannot start a fix', value: 'Set up first: Autofix enabled.', tone: 'warn' })
   })
 
   it('a blocked gate disables "Retry dispatch" and leaves links alone', () => {
@@ -583,13 +583,13 @@ describe('dispatch controls go through the page request and gate', () => {
   it('a gate with nothing to dispatch leaves the card unchanged', () => {
     const rec = deriveRecommendation(makeReport({ status: 'fixed' }), makeDispatchState(), 0, vi.fn(), Date.now(), {
       blocked: true,
-      reason: 'This report is fixed; reopen it to dispatch a fix.',
+      reason: 'This report is fixed; reopen it to start a fix.',
     })
     expect(rec.meta).toBeUndefined()
   })
 })
 
-// BL-061: with no code location the card stops leading with "Dispatch fix".
+// BL-061: with no code location the card stops leading with "Start a fix".
 describe('a report with no code location', () => {
   const triageable = [
     ['new + critical', { status: 'new', severity: 'critical', stage1_classification: { category: 'bug' } }],
@@ -603,7 +603,7 @@ describe('a report with no code location', () => {
     expect(rec.cta).toBeUndefined()
     expect(rec.description).toContain("This report has no stack trace or file to change, so a fix agent usually can't act on it.")
     expect(rec.description).toContain('Not a code bug')
-    const anyway = rec.actions?.find((a) => a.label === 'Dispatch anyway')
+    const anyway = rec.actions?.find((a) => a.label === 'Start a fix anyway')
     expect(anyway?.tone).toBe('ghost')
     anyway?.onClick?.()
     expect(request).toHaveBeenCalledTimes(1)
@@ -611,7 +611,7 @@ describe('a report with no code location', () => {
     expect(rec.repeatsTriageBar).toBe(true)
     const withCode = deriveRecommendation(makeReport(overrides), makeDispatchState(), 0, request, Date.now(), undefined, true)
     // With a code location only the urgent "Confirm priority" card adds anything; the two
-    // info cards were a second "Dispatch fix" above the bar's own (2026-11-24).
+    // info cards were a second "Start a fix" above the bar's own (2026-11-24).
     expect(withCode.repeatsTriageBar).toBe(label === 'new + critical' ? undefined : true)
   })
 
@@ -638,7 +638,7 @@ describe('a report with no code location', () => {
       { blocked: true, reason: 'Set up first: Autofix enabled.' },
       false,
     )
-    expect(rec.actions?.find((a) => a.label === 'Dispatch anyway')?.disabled).toBe(true)
+    expect(rec.actions?.find((a) => a.label === 'Start a fix anyway')?.disabled).toBe(true)
   })
 
   it('a refused attempt does not offer "Retry dispatch" as the primary', () => {
@@ -664,7 +664,7 @@ describe('a report with no code location', () => {
       undefined,
       true,
     )
-    expect(rec.cta?.label).toBe('Dispatch fix')
+    expect(rec.cta?.label).toBe('Start a fix')
     expect(rec.actions).toBeUndefined()
   })
 })
@@ -678,13 +678,13 @@ describe('a machine guess under the Fix threshold', () => {
     const rec = deriveRecommendation(guess, makeDispatchState(), 0, request, Date.now(), undefined, true, undefined, false)
     expect(rec.cta).toBeUndefined()
     expect(rec.description).toContain('No person reported this, and Mushi Mushi is only 60% sure.')
-    const anyway = rec.actions?.find((a) => a.label === 'Dispatch anyway')
+    const anyway = rec.actions?.find((a) => a.label === 'Start a fix anyway')
     expect(anyway?.tone).toBe('ghost')
     anyway?.onClick?.()
     expect(request).toHaveBeenCalledTimes(1)
     expect(rec.repeatsTriageBar).toBe(true)
     // Default (a person's report or a sure guess): unchanged.
-    expect(deriveRecommendation(guess, makeDispatchState(), 0, request, Date.now(), undefined, true).cta?.label).toBe('Dispatch fix')
+    expect(deriveRecommendation(guess, makeDispatchState(), 0, request, Date.now(), undefined, true).cta?.label).toBe('Start a fix')
   })
 })
 

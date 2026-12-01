@@ -11,6 +11,7 @@ import { EndpointCodeRow } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { SettingsStats } from './types'
 import { slackAlertsReadout } from './slackAlertStatus'
+import { consoleDate } from '../../lib/format'
 
 function sentryInboundWebhookUrl(): string {
   return `${RESOLVED_EXTERNAL_API_URL}/v1/webhooks/sentry`
@@ -55,7 +56,7 @@ export function SettingsIntegrationsReadout({
         <DetailRows items={rows} dense />
         {fetchedAt ? (
           <p className="text-xs text-fg-muted">
-            {validating ? 'Refreshing…' : `Read ${new Date(fetchedAt).toLocaleTimeString()}`}
+            {validating ? 'Refreshing…' : `Read ${consoleDate(fetchedAt, { time: true })}`}
           </p>
         ) : null}
       </div>

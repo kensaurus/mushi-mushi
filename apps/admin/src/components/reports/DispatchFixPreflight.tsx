@@ -1,7 +1,7 @@
 // mushi-ui: intentional overlay — not Modal/Drawer (reason: fixed-position preflight popover anchored to dispatch button in dense table rows)
 /**
  * FILE: apps/admin/src/components/reports/DispatchFixPreflight.tsx
- * PURPOSE: Replaces the bare "Dispatch fix" button with a confirm
+ * PURPOSE: Replaces the bare "Start a fix" button with a confirm
  *          popover that answers the user's "what does this button do?"
  *          question BEFORE we queue a worker. Inspired by Linear's
  *          create-PR confirm step and Vercel's deploy-preview dialog --
@@ -155,10 +155,10 @@ export function DispatchFixPreflight({
   const triggerLabel = busy
     ? isTable
       ? 'Sending…'
-      : 'Dispatching…'
+      : 'Starting…'
     : isTable
       ? 'Fix →'
-      : 'Dispatch fix →'
+      : 'Start a fix →'
 
   return (
     <div className={isTable ? 'inline-flex min-w-0 max-w-full shrink-0' : 'inline-flex'}>
@@ -189,7 +189,7 @@ export function DispatchFixPreflight({
           id={popoverId}
           ref={popoverRef}
           role="dialog"
-          aria-label="Dispatch agentic fix"
+          aria-label="Start a fix"
           onClick={(e) => e.stopPropagation()}
           style={popoverStyle}
           // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
@@ -197,7 +197,7 @@ export function DispatchFixPreflight({
         >
           <div className="flex items-center justify-between gap-2 mb-1">
             <div className="text-xs font-medium text-fg">
-              Dispatch agentic fix attempt
+              Start a fix
             </div>
             {repoUrl && (() => {
               // Extract owner/repo from the URL for a compact display
@@ -215,7 +215,7 @@ export function DispatchFixPreflight({
             file it thinks owns this bug, and drafts a pull request on a new
             feature branch.{' '}
             <span className="text-fg-faint">
-              You stay in control — dispatch opens a draft PR; you review and merge in the console or on GitHub.
+              You stay in control: a fix opens a draft PR; you review and merge in the console or on GitHub.
             </span>
           </p>
 
@@ -340,7 +340,7 @@ export function DispatchFixPreflight({
                       : undefined
                 }
               >
-                {blockReason ? 'Cannot dispatch yet' : preflightBlocked ? 'Resolve prerequisites first' : 'Queue fix worker →'}
+                {blockReason ? 'Cannot start a fix yet' : preflightBlocked ? 'Resolve prerequisites first' : 'Queue fix worker →'}
               </Btn>
             </div>
           </div>

@@ -92,7 +92,9 @@ export function countCiFailing(prs: ReadonlyArray<Pick<OpenPullRequest, 'checks'
  * Why Merge is off for this PR, in words for the person; null when it can merge.
  * @internal Exported for tests only.
  */
-export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review'>): string | null {
+export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review'> & { draft?: boolean }): string | null {
+  // Re-check 2026-12-01 night: draft #1602 had a live Merge button. A draft runs no required CI here.
+  if (pr.draft) return 'Draft: mark it ready on GitHub first.'
   if (pr.review?.verdict === 'hold') return 'The AI review says hold: open the fix to read the findings.'
   const checks = uxRequiredChecks(pr.checks)
   const failing = checks.filter((c) => c.result === 'fail').map((c) => c.name)
@@ -120,7 +122,8 @@ function openPrGroup(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'draft'>): 
 }
 
 const GROUPS: Array<{ id: OpenPrGroup; title: string; hint: string }> = [
-  { id: 'mergeable', title: 'Ready to merge', hint: 'Required checks passed; a Mushi Mushi fix also has an AI review "merge" on its latest commit.' },
+  // "Any PR": Fixes' Queue counts only Mushi Mushi fixes ready to merge (re-check 2026-12-01 night: 2 there, 4 here).
+  { id: 'mergeable', title: 'Ready to merge (any PR)', hint: 'Every open PR whose required checks passed, yours included; a Mushi Mushi fix also needs an AI review "merge" on its latest commit.' },
   { id: 'needs_fix', title: 'Needs a fix', hint: 'A required check fails, or the AI review said fix first. Open the fix to send it back.' },
   { id: 'hold', title: 'Hold', hint: 'The AI review said hold: a person decides. The fix page shows the findings.' },
   { id: 'waiting', title: 'Waiting', hint: 'CI or a review is still running, or the PR is a draft.' },
@@ -315,7 +318,7 @@ function OpenPullRequestRow({
         <Callout tone="warn">
           <div className="flex flex-col gap-2">
             <p className="text-xs text-fg">
-              Merge #{pr.number} into {pr.baseRef}? {pr.draft ? 'It is a draft, so it is marked ready first. ' : ''}
+              Merge #{pr.number} into {pr.baseRef}?{' '}
               {reviewPending ? 'Its AI review is still running; merging now skips it. ' : ''}Your repository’s CI runs on {pr.baseRef} after the merge; for a mobile app this can start a store release.
             </p>
             <div className="flex flex-wrap items-end gap-2">

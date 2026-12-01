@@ -15,7 +15,8 @@ describe('digestBody (round-2 sweep 2026-11-18)', () => {
 
 describe('formatDigestWeek', () => {
   it('names the calendar day of a bare date, in one format', () => {
-    expect(formatDigestWeek('2026-11-02')).toBe(new Date(2026, 10, 2).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))
+    // One format across the console (N7): "2 Nov", with the year only when it is not this one.
+    expect(formatDigestWeek('2026-11-02')).toMatch(/^2 Nov( 2026)?$/)
     expect(formatDigestWeek(null)).toBeNull()
     expect(formatDigestWeek('nope')).toBeNull()
   })

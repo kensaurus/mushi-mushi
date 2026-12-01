@@ -86,6 +86,22 @@ describe('Check my website with no address saved', () => {
     expect(startButton().className).toMatch(/border-edge/)
   })
 
+  // R12 (owner's re-check 2026-12-01): a finished check waits for a click instead of swapping the page.
+  it('a check that finishes says "New check ready" and opens only when asked', async () => {
+    const onDone = vi.fn()
+    mocks.apiFetchMutate.mockReset()
+    mocks.apiFetchMutate
+      .mockResolvedValueOnce({ ok: true, data: { runId: '20261201-142040-q6jr', pages: 2 } })
+      .mockResolvedValueOnce({ ok: true, data: { status: 'done', total: 2, captured: 2, scored: 2, failed: [], step: 'done' } })
+    mount(info({ url: 'https://glot.example', suggested: null }), { onDone })
+    await act(async () => startButton().click())
+    await act(async () => { await Promise.resolve() })
+    expect(host.querySelector('[data-testid="screens-site-check-ready"]')?.textContent).toContain('New check ready')
+    expect(onDone).not.toHaveBeenCalled()
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="screens-site-check-open"]')!.click())
+    expect(onDone).toHaveBeenCalledWith('20261201-142040-q6jr')
+  })
+
   // Live walk 2026-12-01: the field sat empty and the button disabled, with no reason given.
   it('while the address loads, or when it fails to load, says why beside the button', () => {
     mount(null, {}, { loading: true })

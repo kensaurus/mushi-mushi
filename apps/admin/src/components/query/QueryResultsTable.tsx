@@ -3,6 +3,7 @@ import { ResponsiveTable } from '../ResponsiveTable'
 import { InlineProof } from '../report-detail/ReportSurface'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { Badge } from '../ui'
+import { consoleDate } from '../../lib/format'
 
 function asTable(rows: unknown[]): { columns: string[]; data: Record<string, unknown>[] } | null {
   if (!Array.isArray(rows) || rows.length === 0) return null
@@ -50,7 +51,7 @@ function formatDate(v: string): string {
     if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`
     if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`
     if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d ago`
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: diff > 365 * 86_400_000 ? 'numeric' : undefined })
+    return consoleDate(d)
   } catch {
     return v
   }

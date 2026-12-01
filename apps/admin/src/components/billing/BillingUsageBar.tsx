@@ -5,7 +5,7 @@
 import { Link } from 'react-router-dom'
 import { Badge, Sparkline } from '../ui'
 import { SignalChip } from '../report-detail/ReportSurface'
-import { formatLlmCost } from '../../lib/format'
+import { formatLlmCost, consoleDate } from '../../lib/format'
 import { CHIP_TONE, chipToneKeyOf } from '../../lib/chipTone'
 import { appUsageFacts } from '../../lib/billingView'
 import { formatSpendUsd } from '../../lib/costView'
@@ -239,7 +239,7 @@ function formatShortDay(yyyyMmDd: string): string | null {
   const [y, m, d] = yyyyMmDd.split('-').map(Number)
   if (!y || !m || !d) return null
   const dt = new Date(Date.UTC(y, m - 1, d))
-  return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return consoleDate(dt, { timeZone: 'UTC' })
 }
 
 const SPARK_TONE: Record<UsageTone, string> = {

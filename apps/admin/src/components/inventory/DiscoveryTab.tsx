@@ -17,6 +17,7 @@ import { DiscoveryMetrics, type DiscoveryMetric } from './DiscoveryMetrics'
 import { ObservedRouteCard, type ObservedRoute } from './ObservedRouteCard'
 import { ProposalReviewModal } from './ProposalReviewModal'
 import { SiteWatchCard } from './SiteWatchCard'
+import { consoleDate } from '../../lib/format'
 
 /**
  * Mushi v2.1 Discovery tab — the home for "what has the SDK actually
@@ -562,7 +563,7 @@ function ProposalsList({
                 </span>
               </p>
               <p className="text-2xs text-fg-faint">
-                {new Date(p.created_at).toLocaleString()}
+                {consoleDate(p.created_at, { time: true })}
                 {p.decided_at && p.status !== 'draft' && (
                   <> · decided {formatRelative(p.decided_at)}</>
                 )}

@@ -48,6 +48,26 @@ describe('listFacets', () => {
   })
 })
 
+describe('the line under the Bugs title (re-check 2026-12-01 night)', () => {
+  it('counts where the rows under the active status came from: no backlog item is a person', () => {
+    const live = [
+      // glot.it's Open list on 1 Dec: 2 Sentry, 1 skill run, 10 backlog items, none from a person.
+      ...Array.from({ length: 10 }, () => ({ status: 'classified', severity: 'low', source: 'widget', platform: 'repo' })),
+      { status: 'classified', severity: 'medium', source: 'sentry', platform: 'javascript' },
+      { status: 'reopened', severity: 'medium', source: 'sentry', platform: 'javascript' },
+      { status: 'classified', severity: 'medium', source: 'skill_run', platform: null },
+      { status: 'fixing', severity: 'medium', source: 'sentry', platform: null },
+      { status: 'fixed', severity: 'low', source: 'widget', platform: 'web' },
+    ]
+    const f = listFacets(live, 'open', false)
+    expect(f.bySourceKind).toEqual({ backlog: 10, sentry: 2, check: 1 })
+    expect(f.openCount).toBe(13)
+    // Open adds up from its chips: Classified + Reopened; Fixing is counted apart.
+    expect((f.byStatus.classified ?? 0) + (f.byStatus.reopened ?? 0) + (f.byStatus.new ?? 0)).toBe(f.openCount)
+    expect(listFacets(live, '', false).bySourceKind).toEqual({ backlog: 10, sentry: 3, check: 1, user: 1 })
+  })
+})
+
 describe('an app with no real report (ADR 0075 §10)', () => {
   const sampleOnly = listFacets([{ status: 'classified', severity: 'medium', metadata_source: 'mushi_sample' }], 'open', false)
 

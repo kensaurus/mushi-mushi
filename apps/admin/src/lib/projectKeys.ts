@@ -7,6 +7,7 @@
  */
 import { apiFetch } from './supabase'
 import { describeActionError } from './actionError'
+import { consoleDate } from './format'
 
 export interface RotatableKey {
   id: string
@@ -56,7 +57,7 @@ export function rotateKeyConfirmCopy(key: RotatableKey): {
 } {
   const scopes = key.scopes?.length ? key.scopes.join(', ') : 'report:write'
   const lastUsed = key.last_seen_at
-    ? `last used ${new Date(key.last_seen_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}`
+    ? `last used ${consoleDate(key.last_seen_at)}`
     : 'never used by an app yet'
   return {
     title: `Rotate key ${key.key_prefix}…?`,

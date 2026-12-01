@@ -66,7 +66,7 @@ function PlanDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: () 
   const navigate = useNavigate()
   const toast = useToast()
   // Same confirm + prerequisites gate as the reports table. This drawer's
-  // "Dispatch fix" used to POST straight away — the one dispatch entry point
+  // "Start a fix" used to POST straight away — the one dispatch entry point
   // that skipped both, so autofix-off or a missing repo surfaced only as an
   // error toast after the request, and a click queued an LLM run and a draft
   // PR with no chance to read what would happen.
@@ -111,10 +111,10 @@ function PlanDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: () 
           body: JSON.stringify({ reportId: report.id, projectId: report.project_id ?? activeProjectId }),
         })
         if (res.ok) {
-          toast.success('Fix dispatched', 'Moved to the Do stage.')
+          toast.success('Fix started', 'Moved to the Do stage.')
           setReports((prev) => prev.filter((r) => r.id !== report.id))
         } else {
-          toast.error('Dispatch failed', actionErrorText(res.error))
+          toast.error('Could not start the fix', actionErrorText(res.error))
         }
       } finally {
         setBusyId(null)
@@ -270,9 +270,9 @@ function DoDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: () =>
           body: JSON.stringify({ reportId, projectId }),
         })
         if (res.ok) {
-          toast.success('Fix re-dispatched')
+          toast.success('Fix started again')
         } else {
-          toast.error('Re-dispatch failed', actionErrorText(res.error))
+          toast.error('Could not start the fix again', actionErrorText(res.error))
         }
       } finally {
         setBusyId(null)
@@ -289,7 +289,7 @@ function DoDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: () =>
           method: 'POST',
         })
         if (res.ok) {
-          toast.success('Dispatch cancelled')
+          toast.success('Fix cancelled')
           setDispatches((prev) =>
             prev.map((d) =>
               d.id === dispatchId ? { ...d, status: 'cancelled' } : d,
@@ -412,7 +412,7 @@ function DoDrawer({ stage, onClose }: { stage?: PdcaStage | null; onClose: () =>
           )}
 
           {dispatches.some((d) => d.status === 'queued' || d.status === 'running') && (
-            <section className="mt-3" aria-label="Queued dispatches">
+            <section className="mt-3" aria-label="Fixes waiting to start">
               <h4 className="text-3xs font-semibold text-fg-secondary mb-1.5">
                 Queue
               </h4>

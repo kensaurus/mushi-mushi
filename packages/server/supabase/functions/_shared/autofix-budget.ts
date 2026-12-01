@@ -127,7 +127,7 @@ export async function checkAutofixBudget(
   // Before the follow-up migration the table does not exist: no follow-ups.
   const followupErr = followupRes.error as { code?: string; message: string } | null
   if (followupErr && !FOLLOWUP_TABLE_MISSING.has(String(followupErr.code ?? ''))) {
-    throw new AutofixBudgetUnavailableError('review follow-ups today', followupErr.message)
+    throw new AutofixBudgetUnavailableError('review changes today', followupErr.message)
   }
 
   // Priced spend. An unpriced row (cost_usd NULL: no catalog price) adds no

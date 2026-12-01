@@ -177,7 +177,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
       </div>
 
       {dispatchState.error && (
-        <ContainedBlock tone="warn" label="Dispatch error">
+        <ContainedBlock tone="warn" label="Could not start the fix">
           <p className="text-2xs text-danger wrap-break-word text-pretty">{dispatchState.error}</p>
         </ContainedBlock>
       )}

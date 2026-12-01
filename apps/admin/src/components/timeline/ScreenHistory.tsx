@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/timeline/ScreenHistory.tsx
  * PURPOSE: One screen's history on the Timeline (ADR 0072): its pinned
  *          screenshots as a filmstrip (one per release), a before/after
- *          comparison of any two, its score across scorecard runs, and the
+ *          comparison of any two, its score across checks, and the
  *          changes the UX loop kept on it.
  *
  * Data: GET /v1/admin/projects/:pid/timeline/surfaces/:key
@@ -168,7 +168,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
       <div className="grid gap-4 @xl/history:grid-cols-2">
         <section aria-labelledby={`score-${surfaceKey}`} className="flex flex-col gap-1.5 rounded-md border border-edge-subtle p-3">
           <h4 id={`score-${surfaceKey}`} className="text-xs font-semibold text-fg">
-            Score across scorecard runs
+            Score across checks
           </h4>
           {scores.length ? (
             <>
@@ -184,7 +184,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
               </p>
             </>
           ) : (
-            <p className="text-2xs text-fg-muted">Not scored yet. Run mushi-ux scorecard --sync.</p>
+            <p className="text-2xs text-fg-muted">Not checked yet. Add its screens on Screens to check it.</p>
           )}
         </section>
         <section aria-labelledby={`changes-${surfaceKey}`} className="flex flex-col gap-1.5 rounded-md border border-edge-subtle p-3">

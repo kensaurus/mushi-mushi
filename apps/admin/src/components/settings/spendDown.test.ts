@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
 import {
   spendDownOutOfWork,
   spendDownLine,
@@ -7,6 +7,15 @@ import {
   spendDownStops,
   type SpendDownKeyStatus,
 } from './spendDown'
+
+// The console's date format adds the year only when it is not this one (N7): pin "this year".
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-02T09:00:00Z'))
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 const base: SpendDownKeyStatus = {
   id: 'k',
@@ -34,7 +43,7 @@ const base: SpendDownKeyStatus = {
 describe('spendDownLine', () => {
   it('says what it spends today, until when, and for which apps', () => {
     expect(spendDownLine(base)).toEqual({
-      text: 'Spending down: 3 of 10 fixes today, until Oct 31, 2026. Pays for tsumagoi, yen-yen.',
+      text: 'Spending down: 3 of 10 fixes today, until 31 Oct. Pays for tsumagoi, yen-yen.',
       tone: 'ok',
     })
   })
@@ -51,16 +60,16 @@ describe('spendDownLine', () => {
 
   it('counts the apps of a shared key you cannot open, without naming them', () => {
     expect(spendDownLine({ ...base, projects: [base.projects[0]], otherApps: 2 }).text).toBe(
-      'Spending down: 3 of 10 fixes today, until Oct 31, 2026. Pays for tsumagoi, 2 other apps.',
+      'Spending down: 3 of 10 fixes today, until 31 Oct. Pays for tsumagoi, 2 other apps.',
     )
     expect(spendDownLine({ ...base, projects: [], otherApps: 1 })).toMatchObject({ tone: 'ok' })
   })
 
   it('names the start date before the window, and stops after expiry', () => {
     expect(spendDownLine({ ...base, state: 'not_started', dailyLimit: 1 }).text).toBe(
-      'Starts Oct 17, 2026: up to 1 fix a day until the credits expire on Oct 31, 2026.',
+      'Starts 17 Oct: up to 1 fix a day until the credits expire on 31 Oct.',
     )
-    expect(spendDownLine({ ...base, state: 'expired' }).text).toContain('expired on Oct 31, 2026')
+    expect(spendDownLine({ ...base, state: 'expired' }).text).toContain('expired on 31 Oct')
     expect(spendDownLine({ ...base, state: 'off' }).text).toBe('Spend-down is off.')
     expect(spendDownLine({ ...base, state: 'key_unusable' }).tone).toBe('warn')
   })

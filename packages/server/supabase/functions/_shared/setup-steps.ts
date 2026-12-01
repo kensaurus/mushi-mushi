@@ -163,8 +163,8 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
   },
   {
     id: 'first_fix_dispatched',
-    label: 'Dispatch your first auto-fix',
-    description: 'Open a report, click "Dispatch fix", and watch the LLM agent.',
+    label: 'Start your first fix',
+    description: 'Open a report, press "Start a fix", and watch the coding agent.',
     required: false,
     complete: (s) => s.fixCount > 0,
     cta_to: '/reports',
@@ -219,13 +219,26 @@ export interface RequiredSetupProgress {
   next: RequiredSetupStep | null
 }
 
-export function requiredSetupProgress(s: RequiredSetupSignals): RequiredSetupProgress {
-  let requiredComplete = 0
-  let next: RequiredSetupStep | null = null
+/**
+ * The required steps that count as done, in order: a step is done only when
+ * every required step before it is (owner's re-check 2026-12-01, R17: "step 4
+ * is ticked before step 3"). A test report sent before the app checks in
+ * arrived, but it proves nothing about the app, so "first report" waits for
+ * the SDK step. Every count, tick and "setup done" reads this one set.
+ */
+export function requiredStepsDone(s: RequiredSetupSignals): ReadonlySet<SetupStepId> {
+  const done = new Set<SetupStepId>()
   for (const step of REQUIRED_SETUP_STEPS) {
-    if (step.complete(s)) requiredComplete++
-    else next ??= step
+    if (!step.complete(s)) break
+    done.add(step.id)
   }
+  return done
+}
+
+export function requiredSetupProgress(s: RequiredSetupSignals): RequiredSetupProgress {
+  const done = requiredStepsDone(s)
+  const requiredComplete = done.size
+  const next: RequiredSetupStep | null = REQUIRED_SETUP_STEPS.find((step) => !done.has(step.id)) ?? null
   return {
     requiredComplete,
     requiredTotal: SETUP_REQUIRED_TOTAL,
@@ -236,11 +249,12 @@ export function requiredSetupProgress(s: RequiredSetupSignals): RequiredSetupPro
 
 /** Every step, in order, with its completion for one project. */
 export function evaluateSetupSteps(s: SetupStepSignals): EvaluatedSetupStep[] {
+  const requiredDone = requiredStepsDone(s)
   return SETUP_STEPS.map((step) => ({
     id: step.id,
     label: step.label,
     description: step.description,
-    complete: step.complete(s),
+    complete: step.required ? requiredDone.has(step.id) : step.complete(s),
     required: step.required,
     cta_to: step.cta_to,
     cta_label: step.cta_label,

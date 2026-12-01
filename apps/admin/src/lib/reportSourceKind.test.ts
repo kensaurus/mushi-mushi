@@ -42,7 +42,7 @@ describe('reportSourceKind', () => {
 
   it('every kind has a glyph (a shape, not colour alone) and a filter option', () => {
     for (const meta of Object.values(REPORT_SOURCE_META)) expect(meta.glyph.trim()).not.toBe('')
-    expect(new Set(Object.values(REPORT_SOURCE_META).map((m) => m.glyph)).size).toBe(6)
+    expect(new Set(Object.values(REPORT_SOURCE_META).map((m) => m.glyph)).size).toBe(7)
     expect(REPORT_SOURCE_FILTER_OPTIONS.map((o) => o.value).sort()).toEqual(Object.keys(REPORT_SOURCE_META).sort())
   })
 
@@ -51,5 +51,20 @@ describe('reportSourceKind', () => {
     expect(showsSeverity('test')).toBe(false)
     expect(showsSeverity('alarm')).toBe(true)
     expect(showsSeverity('user')).toBe(true)
+  })
+})
+
+// Re-check 2026-12-01 night (R2): 10 of glot.it's 15 open bugs were BACKLOG.md rows a
+// backlog importer filed through the widget, tagged "User report" with an anonymous reporter.
+describe('a backlog item', () => {
+  it('is its own kind by its repo platform, labelled Backlog, never a user report', () => {
+    const row = { source: 'widget', environment: { platform: 'repo', url: 'https://github.com/o/r/blob/main/docs/BACKLOG.md' } }
+    expect(reportSourceKind(row)).toBe('backlog')
+    expect(reportSourceLabel(row)).toBe('Backlog')
+    expect(reportSectionTitle('backlog')).toBe('Backlog item')
+    expect(reportSourceKind({ source: 'widget', env_platform: 'repo' })).toBe('backlog')
+    // A known source or a check still wins.
+    expect(reportSourceKind({ source: 'sentry', environment: { platform: 'repo' } })).toBe('sentry')
+    expect(REPORT_SOURCE_FILTER_OPTIONS.find((o) => o.value === 'backlog')?.label).toBe('Backlog')
   })
 })

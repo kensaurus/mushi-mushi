@@ -11,7 +11,7 @@
 import { Btn, PageStatus, formatRelative, toMetrics } from '../ui'
 import type { NotificationStats, NotificationTabId } from './types'
 import { notificationsLinks } from '../../lib/statCardLinks'
-import { notificationsStatusAction, notificationsStatusSentence } from '../../lib/notificationsView'
+import { notificationsStatusAction, notificationsStatusSentence, sentCount } from '../../lib/notificationsView'
 
 interface Props {
   stats: NotificationStats
@@ -40,7 +40,7 @@ export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, sta
       metrics={toMetrics([
         {
           label: statLabels?.total ?? 'Sent',
-          value: stats.total,
+          value: sentCount(stats),
           hint: 'Updates sent to the people who reported bugs: diagnosed, fixed, shipped.',
           to: notificationsLinks.total,
         },

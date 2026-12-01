@@ -7,18 +7,21 @@
  *
  *          The server runs the check (batch 4), so nobody has to keep the
  *          page open. The line starts from the scorecard's `checking` and asks
- *          the light GET …/ux-site-check (`active`) again every few seconds;
- *          when the check is gone it tells the page to load the result.
+ *          the light GET …/ux-site-check (`active`) again every few seconds.
+ *          Its last minute reads "Writing the summary…"; when the check is
+ *          gone it tells the page which check finished, and the page offers
+ *          "New check ready: Open" instead of swapping what you are reading
+ *          (owner's re-check 2026-12-01, R12).
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { apiFetchMutate } from '../../lib/supabase'
+import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { cancelSiteCheckPath, runningCheckLine, type UxCheckingNow } from '../../lib/uxScorecard'
 
 const POLL_MS = 8000
 
-export function ScreensRunningCheck({ projectId, checking, onFinished }: { projectId: string; checking: UxCheckingNow | null; onFinished: () => void }) {
+export function ScreensRunningCheck({ projectId, checking, onFinished }: { projectId: string; checking: UxCheckingNow | null; onFinished: (runId: string, done: boolean) => void }) {
   // Asked only while a check runs: the scorecard said so, or the last answer did.
   const [watching, setWatching] = useState(!!checking)
   // Only an answer fetched after watching began counts (the hook may first show a cached one).
@@ -37,6 +40,9 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
 
   const answered = info.data != null && !!info.lastFetchedAt && Date.parse(info.lastFetchedAt) >= since.current - 1000
   const active = answered ? (info.data!.active ?? null) : checking
+  // The check this line followed, so the page can offer exactly that one when it is done.
+  const followed = useRef<string | null>(checking?.runId ?? null)
+  if (active?.runId) followed.current = active.runId
   const reload = useRef(info.reload)
   reload.current = info.reload
 
@@ -45,7 +51,13 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
     if (!watching) return
     if (answered && !active) {
       setWatching(false)
-      finish.current()
+      const id = followed.current
+      if (id) {
+        // Done, or stopped and failed: only a finished check is offered as "New check ready".
+        void apiFetch<{ run?: { status?: string } | null }>(`/v1/admin/projects/${projectId}/ux-scorecard?run=${encodeURIComponent(id)}`)
+          .then((r) => finish.current(id, r.ok && r.data?.run?.status === 'done'))
+          .catch(() => finish.current(id, false))
+      }
       return
     }
     const t = setTimeout(() => reload.current(), POLL_MS)

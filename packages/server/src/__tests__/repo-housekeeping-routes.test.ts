@@ -318,7 +318,7 @@ describe('GET /v1/admin/projects/:id/repo-cleanup', () => {
     const repo = (await s.app.call('GET', URL_BASE)).body.data.repos[0]
     const b = repo.branches.find((x: { branch: string }) => x.branch === 'mushi/fix-2')
     expect(b).toMatchObject({ prState: 'merged', shippedIn: 12, closedAt: '2026-10-21T00:00:00Z' })
-    expect(b.reason).toMatch(/^Pull request #2 shipped in #12 on 2026-10-21/)
+    expect(b.reason).toMatch(/^Pull request #2 shipped in #12 on 21 Oct/)
   })
 
   it('says plainly when no GitHub token is stored, and stops under the GitHub quota floor', async () => {

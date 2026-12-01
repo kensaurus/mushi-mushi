@@ -44,6 +44,7 @@ import { fixDeepLinkPath } from '../lib/fixDeepLink'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { SignOutAllDialog } from './SidebarUserCard'
+import { consoleDate } from '../lib/format'
 
 interface LiveReport {
   id: string
@@ -689,7 +690,7 @@ export function CommandPalette() {
                   key={`entity:${entity.kind}:${entity.id}`}
                   id={`entity:${entity.kind}:${entity.id}`}
                   label={entity.label}
-                  hint={`${entity.kind} · ${new Date(entity.at).toLocaleString()}`}
+                  hint={`${entity.kind} · ${consoleDate(entity.at, { time: true })}`}
                   keywords={[entity.kind, entity.id, entity.label]}
                   onSelect={() =>
                     handleSelect(`entity:${entity.kind}:${entity.id}`, () => navigate(entity.url))

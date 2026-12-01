@@ -66,6 +66,13 @@ describe('the live contradiction (2026-11-30)', () => {
     // A failed run that is not the agent's answer has none.
     expect(stateOf(PERSON, [attempt({ failure_category: 'cursor_api_error' })]).agent_verdict).toBeUndefined()
   })
+
+  // Re-check 2026-12-01 (R19): the bug page quotes the agent's reason beside the decision.
+  it('carries the agent\'s own reason in one sentence for the bug page to quote', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'already_fixed', error: 'agent found nothing to change: The guard already handles an empty list. No edit needed.' })])
+    expect(s.agent_reason).toBe('The guard already handles an empty list.')
+    expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: null })]).agent_reason).toBeNull()
+  })
 })
 
 describe('live numbers walk (2026-12-01): "230 bugs need you"', () => {

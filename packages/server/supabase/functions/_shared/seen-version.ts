@@ -62,11 +62,12 @@ interface SeenVersionDb {
   from: (table: string) => unknown
 }
 
+// A deploy workflow run (`workflow_run`, fix-live.ts) records a commit and no version: skip it.
 export async function loadSeenVersion(db: SeenVersionDb, projectId: string): Promise<SeenVersion | null> {
   // deno-lint-ignore no-explicit-any
   const q = (t: string) => (db.from(t) as any)
   const [deployRes, reportsRes] = await Promise.all([
-    Promise.resolve(q('deploy_observations').select('observed_at, observed_version, ok').eq('project_id', projectId).order('observed_at', { ascending: false }).limit(1).maybeSingle()).catch(() => ({ data: null })),
+    Promise.resolve(q('deploy_observations').select('observed_at, observed_version, ok').eq('project_id', projectId).not('observed_version', 'is', null).order('observed_at', { ascending: false }).limit(1).maybeSingle()).catch(() => ({ data: null })),
     Promise.resolve(
       q('reports')
         .select('created_at, app_version, sentry_release')

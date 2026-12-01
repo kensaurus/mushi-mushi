@@ -62,6 +62,7 @@ import {
 import { sdkPlatformHintFromUserAgent, sdkOriginKind } from '../lib/sdkClientPlatform'
 import { CHIP_TONE } from '../lib/chipTone'
 import { SDK_COLD_MS, SDK_HEALTHY_MS, freshestHeartbeatKey, isSdkKeyScopes } from '../lib/heartbeat'
+import { consoleDate } from '../lib/format'
 
 // Heartbeat columns mirror the server-side select in
 // routes/billing-projects-queue-graph.ts on /v1/admin/projects.
@@ -139,13 +140,13 @@ function relTime(input: string | null | undefined): string {
   if (ms < HOUR_MS) return `${Math.floor(ms / 60_000)}m ago`
   if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)}h ago`
   if (ms < 30 * DAY_MS) return `${Math.floor(ms / DAY_MS)}d ago`
-  return new Date(input).toLocaleDateString()
+  return consoleDate(input)
 }
 
 function absTime(input: string | null | undefined): string {
   if (!input) return ''
   const d = new Date(input)
-  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  return consoleDate(d, { time: true })
 }
 
 /**

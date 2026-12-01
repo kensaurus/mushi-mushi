@@ -36,6 +36,7 @@ import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
 import { Btn, Callout, CodeValue } from './ui'
 import { ConfirmDialog } from './ConfirmDialog'
+import { consoleDate } from '../lib/format'
 
 interface SecretStatus {
   configured: boolean
@@ -44,11 +45,7 @@ interface SecretStatus {
 
 function formatDate(iso: string | null): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
+  return consoleDate(iso) || '—'
 }
 
 /**

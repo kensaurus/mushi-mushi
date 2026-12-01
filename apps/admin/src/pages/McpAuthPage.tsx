@@ -131,7 +131,7 @@ function XCircleIcon() {
 
 const SCOPE_DESCRIPTIONS: Record<string, string> = {
   'mcp:read': 'Read reports, inventory, docs, and triage data',
-  'mcp:write': 'Dispatch fixes, transition reports, and run admin tools',
+  'mcp:write': 'Start fixes, change report status, and run admin tools',
   'report:write': 'Submit bug reports on your behalf',
 }
 

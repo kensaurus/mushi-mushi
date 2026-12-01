@@ -34,7 +34,7 @@ describe('localFollowupGate', () => {
 
   it('leaves cloud-agent PRs to the review-followup worker while cloud follow-ups are on', () => {
     const cloud = { agent: 'cursor_cloud', pr_url: 'https://github.com/o/r/pull/1', merged_at: null, pr_state: 'open' }
-    expect(localFollowupGate(input({ attempt: cloud, cloudFollowupsOn: true }))).toMatchObject({ ok: false, code: 'NOT_LOCAL', message: expect.stringContaining('follow-ups are on') })
+    expect(localFollowupGate(input({ attempt: cloud, cloudFollowupsOn: true }))).toMatchObject({ ok: false, code: 'NOT_LOCAL', message: expect.stringContaining('review changes are on') })
   })
 
   it('follows up cloud-agent PRs locally when cloud follow-ups are off, nothing else would', () => {
@@ -114,7 +114,7 @@ describe('localHandoff (the console hands a PR to the local lanes)', () => {
     expect(localHandoff(h({ ciCodeRed: false }))).toMatchObject({ ok: false, message: expect.stringContaining('not failing on the code') })
     expect(localHandoff(h({ review: { status: 'completed', verdict: 'hold', head_sha: HEAD, findings: 2 } }))).toMatchObject({ ok: false, message: expect.stringContaining('"hold"') })
     expect(localHandoff(h({ attempt: { ...h().attempt, commit_sha: 'b'.repeat(40) } }))).toMatchObject({ ok: false, message: expect.stringContaining('newer commit') })
-    expect(localHandoff(h({ roundHeads: ['c'.repeat(40), 'd'.repeat(40)] }))).toMatchObject({ ok: false, message: expect.stringContaining('Both follow-up rounds') })
+    expect(localHandoff(h({ roundHeads: ['c'.repeat(40), 'd'.repeat(40)] }))).toMatchObject({ ok: false, message: expect.stringContaining('Both rounds of review changes') })
     expect(localHandoff(h({ cloudFollowupsOn: true }))).toMatchObject({ ok: false, message: expect.stringContaining('cursor_cloud') })
   })
 

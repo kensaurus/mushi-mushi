@@ -400,7 +400,7 @@ function SettingsPageBody({
                     <CiPolicyCard projectId={activeProjectId} />
                   </>
                 )}
-                {/* Last, under its own label: onboarding emails, the team Slack bot and the help index reach every app. */}
+                {/* Last, under its own label: onboarding emails and the team Slack bot reach every app. */}
                 <AccountWideSettings />
               </>
             )}

@@ -53,7 +53,8 @@ export function siteCheckLine(a: Advance | null): string {
   if (!a) return 'Finding your pages'
   if (a.step === 'capture') return `Taking pictures · ${a.captured} of ${a.total}`
   if (a.step === 'score') return `Claude is reviewing each page · ${a.scored} of ${a.total - a.failed.length}`
-  if (a.step === 'group') return 'Finding the problems that repeat'
+  // R12 (owner's re-check 2026-12-01): the last minute says what it is doing.
+  if (a.step === 'group') return 'Writing the summary…'
   return 'Done'
 }
 
@@ -125,6 +126,8 @@ export function ScreensSiteCheck({
   const [progress, setProgress] = useState<Advance | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // A finished check waits for a click (R12): the page never swaps under the reader.
+  const [ready, setReady] = useState<string | null>(null)
   const stop = useRef(false)
 
   // Prefill once: the stored address, else the best one Mushi knows.
@@ -161,7 +164,7 @@ export function ScreensSiteCheck({
       setProgress(r.data)
       if (r.data.status === 'done') {
         setBusy(false)
-        onDone(id)
+        setReady(id)
         return
       }
       if (r.data.status !== 'running') {
@@ -182,6 +185,7 @@ export function ScreensSiteCheck({
 
   const start = async (target = url, size = viewport) => {
     setError(null)
+    setReady(null)
     setProgress(null)
     setBusy(true)
     const { save } = siteCheckAction(info.data, target)
@@ -240,7 +244,14 @@ export function ScreensSiteCheck({
           </select>
         </label>
       </div>
-      {busy || progress ? (
+      {ready ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-fg" role="status" data-testid="screens-site-check-ready">
+          <span className="font-medium">New check ready:</span>
+          <Btn size="sm" variant="primary" onClick={() => onDone(ready)} data-testid="screens-site-check-open">
+            Open
+          </Btn>
+        </p>
+      ) : busy || progress ? (
         <div role="status" className="flex flex-col gap-1.5">
           <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
             <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />

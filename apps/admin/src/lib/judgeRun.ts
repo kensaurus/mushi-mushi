@@ -52,7 +52,7 @@ export function describeJudgeRun(data: JudgeRunResponse | null | undefined): Jud
     kind: 'dispatched',
     title: 'Review started',
     description: `${count} project(s)${reports}. Refreshing in ~30s.`,
-    receipt: `Dispatched ${count} project${count === 1 ? '' : 's'}${reports} — refreshing in ~30s`,
+    receipt: `Started judging ${count} project${count === 1 ? '' : 's'}${reports} — refreshing in ~30s`,
   }
 }
 

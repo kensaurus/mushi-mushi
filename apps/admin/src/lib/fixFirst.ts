@@ -35,12 +35,12 @@ const SEVERITY_WEIGHT: Record<string, number> = { critical: 8, high: 4, medium: 
 
 /**
  * A finding no person ran into: a check, an alarm, a setup task, a test
- * sample or an unpromoted guess.
+ * sample, a backlog item or an unpromoted guess.
  */
 function isMachineFinding(r: ReportSourceInput & { lane?: string | null }): boolean {
   if (r.lane === 'signal') return true
   const kind = reportSourceKind(r)
-  return kind === 'check' || kind === 'alarm' || kind === 'task' || kind === 'test'
+  return kind === 'check' || kind === 'alarm' || kind === 'task' || kind === 'test' || kind === 'backlog'
 }
 
 /** What a machine finding's row says instead of a head count; null for a person's bug. */
@@ -50,6 +50,8 @@ export function machineFindingLabel(r: ReportSourceInput & { lane?: string | nul
   if (kind === 'alarm') return 'Found by an alarm'
   if (kind === 'task') return 'A setup task'
   if (kind === 'test') return 'A test sample'
+  // Re-check 2026-12-01 night: "Fix first" #5 was BL-116, shown as "1 person".
+  if (kind === 'backlog') return 'From the backlog'
   return 'Found by a check'
 }
 

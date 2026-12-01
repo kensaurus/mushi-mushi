@@ -15,6 +15,7 @@
  */
 
 import { usePageData } from './usePageData'
+import { consoleDate } from './format'
 
 export interface AgentCreditsState {
   out: boolean
@@ -45,10 +46,10 @@ export const CLAUDE_WORK_NEEDS = [
   { what: 'you signed in to Mushi Mushi', command: 'npx @mushi-mushi/cli@latest login' },
 ] as const
 
-/** "Nov 19" */
+/** "19 Nov" (the console's date format, N7). */
 function creditsDay(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
 /** "Automatic fixes are out of credits since Nov 7" (same words as the server). */

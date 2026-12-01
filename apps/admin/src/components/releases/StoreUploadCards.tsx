@@ -35,6 +35,7 @@ import {
 import { Badge, Btn, Callout, Checkbox, DisclosurePanel, Input, SelectField } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { AssetChecks } from './AssetChecks'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   projectId: string
@@ -112,8 +113,8 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
                   </div>
                 </div>
                 <p className="text-3xs text-fg-faint">
-                  Asked {new Date(a.requested_at).toLocaleString()}
-                  {a.expires_at ? ` · approval ends ${new Date(a.expires_at).toLocaleTimeString()}` : ''} · hash {a.payload_sha256.slice(0, 12)}
+                  Asked {consoleDate(a.requested_at, { time: true })}
+                  {a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}
                 </p>
                 {a.reason && <p className="text-2xs text-fg-muted">{a.reason}</p>}
                 {a.payload && (

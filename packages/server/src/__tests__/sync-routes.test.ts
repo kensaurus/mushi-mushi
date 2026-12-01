@@ -115,7 +115,9 @@ describe('GET /v1/admin/projects/:id/ingest-setup', () => {
     expect(res.status).toBe(200)
     expect(res.json.data).toMatchObject({ project_id: P, project_name: 'App', project_slug: 'app', ready: false })
     const steps = Object.fromEntries((res.json.data.steps as Array<{ id: string; complete: boolean }>).map((s) => [s.id, s.complete]))
-    expect(steps).toMatchObject({ first_report_received: true, api_key_generated: false })
+    // Steps count in order (R17, 2026-12-01): a report with no key and no SDK check-in does not tick step 4 yet.
+    expect(steps).toMatchObject({ first_report_received: false, api_key_generated: false })
+    expect(res.json.data.recent_report_count).toBe(1)
   })
 
   it('answers 404 for a project the key cannot read, and 400 for a non-UUID', async () => {

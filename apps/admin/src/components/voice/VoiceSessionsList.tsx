@@ -87,7 +87,7 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
                 <ActionPillRow className="mt-1.5">
                   {awaiting && (
                     <>
-                      <Btn variant="success" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Dispatch exactly what the transcript says">
+                      <Btn variant="success" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Start exactly what the transcript says">
                         Confirm
                       </Btn>
                       <Btn variant="cancel" size="sm" onClick={() => onCancel(s)} disabled={busy} title="Discard this request">

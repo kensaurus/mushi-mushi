@@ -17,6 +17,7 @@ import { useToast } from '../../lib/toast'
 import { siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { imageLooksBlank } from '../../lib/blankImage'
+import { consoleDate } from '../../lib/format'
 
 const PLATFORM_LABEL: Record<Platform, string> = { web: 'Web', ios: 'iOS', android: 'Android' }
 
@@ -127,7 +128,7 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
             </Badge>
           ))}
           {app.version && (
-            <Badge tone="info" title={`Seen live ${new Date(app.version.at).toLocaleString()}`}>
+            <Badge tone="info" title={`Seen live ${consoleDate(app.version.at, { time: true })}`}>
               {app.version.value}
             </Badge>
           )}

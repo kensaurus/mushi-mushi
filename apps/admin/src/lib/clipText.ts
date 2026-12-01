@@ -4,7 +4,7 @@
  * the server clip the same way.
  */
 
-import { trackerIdLast } from './format'
+import { splitTrackerId } from './format'
 
 /** Server-side cap fast-filter applied to `reports.summary` before 2026-10-02 (a hard `.slice(0, 200)`). */
 const LEGACY_SUMMARY_CAP = 200
@@ -25,6 +25,8 @@ export interface ReportHeading {
   /** The untruncated text, for the hover title and the expand toggle. */
   full: string
   truncated: boolean
+  /** A tracker id that led the title ("BL-014"), shown as small secondary text; null when none. */
+  trackerId: string | null
 }
 
 /**
@@ -37,16 +39,17 @@ export function reportHeading(report: {
   summary?: string | null
   description?: string | null
 }): ReportHeading {
-  // The plain sentence first: a leading tracker id ("BL-014: …") goes to the end (live walk 2026-12-01).
+  // The plain sentence first: a leading tracker id ("BL-014: …") becomes small secondary text (N11, 2026-12-01).
   const h = headingOf(report)
-  return { ...h, text: trackerIdLast(h.text), full: trackerIdLast(h.full) }
+  const text = splitTrackerId(h.text)
+  return { ...h, text: text.title, full: splitTrackerId(h.full).title, trackerId: text.id }
 }
 
 function headingOf(report: {
   title?: string | null
   summary?: string | null
   description?: string | null
-}): ReportHeading {
+}): Omit<ReportHeading, 'trackerId'> {
   const title = report.title?.trim()
   if (title) return { text: title, full: title, truncated: false }
 

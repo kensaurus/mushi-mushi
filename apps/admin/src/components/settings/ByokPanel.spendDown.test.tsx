@@ -3,7 +3,7 @@
  *
  * Your AI keys → Cursor: removing a key emptied the key list but left the
  * removed key listed under "Spend down expiring credits" and selectable in
- * the "Review follow-ups" key picker, both of which read from their own
+ * the "Review changes" key picker, both of which read from their own
  * endpoint. Both sections now refetch when the Cursor key list changes.
  */
 
@@ -162,7 +162,7 @@ describe('ByokPanel spend-down freshness', () => {
     expect(document.body.textContent).toContain('…a1b2')
 
     // The follow-ups key picker offers the key that is about to be removed.
-    await act(async () => button('Change review follow-ups').click())
+    await act(async () => button('Change these settings').click())
     expect(document.body.querySelector('option[value="key-1"]')).not.toBeNull()
 
     // What the server has once the delete lands: the pool's reload() returns

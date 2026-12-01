@@ -194,6 +194,8 @@ export interface AttemptRow {
   merged_at: string | null
   /** Why the run ended without a PR (fix-worker, or a cloud agent's own verdict). */
   failure_category?: string | null
+  /** When a production deploy containing the merged fix was first seen (fix-live.ts). */
+  live_at?: string | null
 }
 
 export interface ReviewRow {
@@ -422,7 +424,8 @@ export function queueDetailKind(
   detail: string | null,
 ): 'followups_off' | 'conflict_person' | 'ci_failed' | 'own_ci_red' | 'base_red' | 'draft' | 'fix_first' | 'hold' | 'train_failed' | 'train_conflict' | 'next_train' | 'other' {
   const d = (detail ?? '').toLowerCase()
-  if (d.includes('follow-ups are off')) return 'followups_off'
+  // "review changes are off" since 2026-12-02 (R20); stored rows keep the old words.
+  if (d.includes('follow-ups are off') || d.includes('review changes are off')) return 'followups_off'
   // Conflicts no agent will take (merge-queue worker): a person resolves them.
   if ((d.startsWith('merge conflict') && !d.includes('agent is merging')) || d.includes('resolve it on github')) return 'conflict_person'
   if (d.startsWith('ci failed')) return 'ci_failed'
@@ -579,7 +582,7 @@ function followupBlock(kind: 'findings' | 'ci_repair', ctx: BlockContext): strin
     ciCodeRed: kind === 'ci_repair' ? ci?.state === 'code_failure' : undefined,
   })
   if (handoff.ok) return null
-  return localPr ? `The local mushi work lanes cannot take it: ${handoff.message}` : `${cloud.why}, and the local mushi work lanes cannot take it: ${handoff.message}`
+  return localPr ? `The apps on your own computer cannot take it: ${handoff.message}` : `${cloud.why}, and the apps on your own computer cannot take it: ${handoff.message}`
 }
 
 /** Per action of a group: the refusal the server would give for this item, from facts it already has. */
@@ -753,7 +756,10 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       const at = a.merged_at ?? a.completed_at ?? a.created_at
       if (age(now, at) > RECENT_MS) continue
       const deploys = input.deploys.filter((d) => d.project_id === a.project_id && d.ok !== false)
-      const after = deploys.filter((d) => Date.parse(d.observed_at) >= Date.parse(at)).sort((x, y) => x.observed_at.localeCompare(y.observed_at))[0]
+      // Proven live (fix-live.ts: a deploy containing the merge commit) wins;
+      // else the first deploy seen after the merge, as before.
+      const proven = a.live_at ? { observed_at: a.live_at, observed_version: null as string | null } : null
+      const after = proven ?? deploys.filter((d) => Date.parse(d.observed_at) >= Date.parse(at)).sort((x, y) => x.observed_at.localeCompare(y.observed_at))[0]
       if (after) {
         groups.add('deployed', { stage: 'deployed', tone: 'done', noun: ['fix', 'fixes'], text: 'deployed', actions: [] }, itemOf(a, after.observed_at, { lastEventAt: after.observed_at, queueDetail: after.observed_version ? `Seen live in ${after.observed_version}.` : null }))
       } else if (deploys.length > 0 && age(now, at) > DEPLOY_STUCK_MS) {
@@ -1259,7 +1265,7 @@ export function dispatcherGroup(dispatchers: DispatcherStatus[], now: Date): Pip
       d.local.lanes > 0
         ? `${plural(d.local.lanes, 'local worker lane')} registered, none taking new reports (offline, paused, draining or past its stop date).`
         : d.local.lastAt
-          ? `Local mushi work lanes opened ${d.local.runs24h} in 24h (${d.local.running} running).`
+          ? `The apps on your own computer opened ${d.local.runs24h} in 24h (${d.local.running} running).`
           : 'No local lane either: nobody opens fixes.',
   }))
   items.sort((a, b) => a.since.localeCompare(b.since))

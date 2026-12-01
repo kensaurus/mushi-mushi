@@ -186,7 +186,7 @@ export function VoicePage() {
       return
     }
     if (current?.id === session.id) setCurrent({ ...session, status: 'cancelled', confirm_token: null })
-    toast.info('Cancelled', 'Nothing was dispatched.')
+    toast.info('Cancelled', 'Nothing was started.')
     reload()
   }
 
@@ -317,8 +317,8 @@ function VoiceSessionResult({ session, pending, onConfirm, onCancel }: { session
         )}
         {awaiting && (
           <div className="flex flex-wrap items-center gap-2">
-            <Btn variant="success" onClick={onConfirm} loading={pending} disabled={pending} title="Dispatch exactly what the transcript says">
-              Confirm and dispatch
+            <Btn variant="success" onClick={onConfirm} loading={pending} disabled={pending} title="Start exactly what the transcript says">
+              Confirm and start
             </Btn>
             <Btn variant="cancel" onClick={onCancel} disabled={pending} title="Discard this request">
               Cancel

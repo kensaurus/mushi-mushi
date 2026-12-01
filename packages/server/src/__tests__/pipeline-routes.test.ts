@@ -322,7 +322,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
     expect(r.ok).toBe(false)
     expect(r.message).toBe(
-      'Needs a person: resolve the conflict on GitHub (https://github.com/kensaurus/glot.it/pull/0). Review follow-ups are off for this team, so no conflict agent can run.',
+      'Needs a person: resolve the conflict on GitHub (https://github.com/kensaurus/glot.it/pull/0). Review changes are off for this team, so no conflict agent can run.',
     )
     expect(db.table('fix_merge_queue').find((q) => q.id === 'q3')).toMatchObject({ state: 'resolving', conflict_agents: 1 })
     expect(calls).toEqual([])
@@ -344,7 +344,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
     expect(r).toMatchObject({
       ok: true,
-      message: 'Queued for the local mushi work lanes (glot.it): mushi work --followups takes it on its next run. Review follow-ups are off for this team.',
+      message: 'Queued for the apps on your own computer (glot.it): mushi work --followups takes it on its next run. Review changes are off for this team.',
     })
     const req = db.table('fix_events').find((e) => e.dedupe_key === `local-ci-repair-request:${F1}:head-${F1}`)
     expect(req).toMatchObject({ fix_attempt_id: F1, kind: 'followup', status: 'pending', label: 'CI repair handed to the local lanes' })
@@ -360,7 +360,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     // With cloud follow-ups on, a cloud-agent PR is not the local lanes' either: it says why neither can.
     expect((res.body.data as { results: Array<{ ok: boolean; message: string }> }).results[0]).toMatchObject({
       ok: false,
-      message: expect.stringContaining('No Cursor key can run cloud agents for this app, and the local mushi work lanes cannot take it'),
+      message: expect.stringContaining('No Cursor key can run cloud agents for this app, and the apps on your own computer cannot take it'),
     })
   })
 
@@ -375,7 +375,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'ci_repair', fixIds: [F1] })
     expect((res.body.data as { results: Array<{ ok: boolean; message: string }> }).results[0]).toMatchObject({
       ok: true,
-      message: 'Queued for the local mushi work lanes (glot.it): mushi work --followups takes it on its next run. A local mushi work lane opened this pull request.',
+      message: 'Queued for the apps on your own computer (glot.it): mushi work --followups takes it on its next run. A local mushi work lane opened this pull request.',
     })
     expect(db.table('fix_events').find((e) => e.dedupe_key === `local-ci-repair-request:${F1}:head-${F1}`)).toMatchObject({ label: 'CI repair handed to the local lanes' })
   })
@@ -395,7 +395,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'ci_repair', fixIds: [F1] })
     expect((res.body.data as { results: Array<{ ok: boolean; message: string }> }).results[0]).toMatchObject({
       ok: false,
-      message: expect.stringContaining('Review follow-ups are off for this team, and the local mushi work lanes cannot take it: CI on its commit is not failing'),
+      message: expect.stringContaining('Review changes are off for this team, and the apps on your own computer cannot take it: CI on its commit is not failing'),
     })
   })
 
@@ -405,7 +405,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     rv.verdict = 'fix_first'
     rv.findings = [{ issue: 'Fixes one case of three.', severity: 'major' }]
     const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'followup', fixIds: [F1] })
-    expect((res.body.data as { results: Array<{ ok: boolean; message: string }> }).results[0]).toMatchObject({ ok: true, message: expect.stringContaining('Queued for the local mushi work lanes (glot.it)') })
+    expect((res.body.data as { results: Array<{ ok: boolean; message: string }> }).results[0]).toMatchObject({ ok: true, message: expect.stringContaining('Queued for the apps on your own computer (glot.it)') })
     expect(db.table('fix_events').find((e) => e.dedupe_key === `local-followup-request:${F1}:head-${F1}`)).toBeTruthy()
   })
 
@@ -478,7 +478,7 @@ describe('what /pipeline offers is what the action routes do', () => {
   it('says why CI repair cannot run when both rounds were used', async () => {
     const cases = await offered(P1, twoRounds)
     expect(cases.find((c) => c.fixId === F1 && c.action === 'ci_repair')?.blocked).toBe(
-      'Review follow-ups are off for this team, and the local mushi work lanes cannot take it: Both follow-up rounds were used on this pull request; a person decides what happens next.',
+      'Review changes are off for this team, and the apps on your own computer cannot take it: Both rounds of review changes were used on this pull request; a person decides what happens next.',
     )
   })
 

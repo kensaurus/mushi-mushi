@@ -746,7 +746,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         blockedReason={branch.blocksSave ? `Fix the branch name pattern first. ${branch.error}` : null}
       />
 
-      {/* Onboarding emails and the console help index are account-wide: they
+      {/* Onboarding emails are account-wide (the console help index is on Health): they
           moved to "For every app" (AccountWideSettings) on 2026-12-01. */}
     </>
   )

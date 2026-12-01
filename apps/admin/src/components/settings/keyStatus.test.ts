@@ -9,6 +9,7 @@ import {
   summarizeKeys,
   type LegacyKey,
 } from './keyStatus'
+import { consoleDate } from '../../lib/format'
 
 const NOW = Date.parse('2026-10-04T12:00:00Z')
 const H = 60 * 60 * 1000
@@ -95,7 +96,7 @@ describe('keyStatusView', () => {
   it('a key resting until its renewal names the date, not a clock time', () => {
     const resting = pool({ provider_slug: 'cursor', exhausted_until: iso(19 * 24 * H) })
     const detail = keyStatusView(resting, { pool: [resting], now: NOW, providerName: 'Cursor' }).detail
-    expect(detail).toContain(new Date(NOW + 19 * 24 * H).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }))
+    expect(detail).toContain(consoleDate(NOW + 19 * 24 * H))
   })
 
   it('a saved but untested key is "not checked yet", never working', () => {

@@ -235,6 +235,27 @@ export function frameworkLabel(fw: Framework): string {
   return fw.charAt(0).toUpperCase() + fw.slice(1)
 }
 
+/** The language label on the code panel for each framework's snippet ("html" for the Script tag, not "tsx"). */
+const CODE_LANG_BY_FRAMEWORK: Record<Framework, string> = {
+  loader: 'html',
+  react: 'tsx',
+  'react-native': 'tsx',
+  expo: 'tsx',
+  capacitor: 'ts',
+  vue: 'vue',
+  svelte: 'svelte',
+  vanilla: 'html',
+  // Server-side: instrument files are TypeScript.
+  node: 'ts',
+  express: 'ts',
+  fastify: 'ts',
+  hono: 'ts',
+}
+
+export function snippetLanguage(fw: Framework): string {
+  return CODE_LANG_BY_FRAMEWORK[fw]
+}
+
 /** The `npm install` command for the chosen framework.
  *  - Every web and server framework installs the one `mushi-mushi` package:
  *    the browser SDK is its root export and the framework bindings are

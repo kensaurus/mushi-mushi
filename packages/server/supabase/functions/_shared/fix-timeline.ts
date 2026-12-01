@@ -99,10 +99,10 @@ export function pendingDispatchEvents(job: TimelineDispatchRow): FixTimelineEven
   const detail = job.error ?? undefined
   switch (job.status) {
     case 'queued':
-      return [{ kind: 'dispatched', at: job.created_at, label: 'Dispatch queued — worker not started yet', status: 'pending' }]
+      return [{ kind: 'dispatched', at: job.created_at, label: 'Fix queued: the worker has not started yet', status: 'pending' }]
     case 'running':
       return [
-        { kind: 'dispatched', at: job.created_at, label: 'Dispatch requested', status: 'ok' },
+        { kind: 'dispatched', at: job.created_at, label: 'Fix requested', status: 'ok' },
         {
           kind: 'started',
           at: job.started_at ?? job.created_at,
@@ -111,17 +111,17 @@ export function pendingDispatchEvents(job: TimelineDispatchRow): FixTimelineEven
         },
       ]
     case 'failed':
-      return [{ kind: 'dispatched', at: job.created_at, label: 'Dispatch failed', detail, status: 'fail' }]
+      return [{ kind: 'dispatched', at: job.created_at, label: 'The fix did not start', detail, status: 'fail' }]
     case 'cancelled':
-      return [{ kind: 'dispatched', at: job.created_at, label: 'Dispatch cancelled', detail, status: 'fail' }]
+      return [{ kind: 'dispatched', at: job.created_at, label: 'Fix cancelled', detail, status: 'fail' }]
     case 'skipped':
     case 'skipped_no_sandbox':
-      return [{ kind: 'dispatched', at: job.created_at, label: 'Dispatch skipped — no fix attempt was made', detail, status: 'ok' }]
+      return [{ kind: 'dispatched', at: job.created_at, label: 'Fix skipped: no attempt was made', detail, status: 'ok' }]
     case 'completed':
     case 'completed_no_pr':
-      return [{ kind: 'dispatched', at: job.created_at, label: 'Dispatch finished without a fix attempt', detail, status: 'ok' }]
+      return [{ kind: 'dispatched', at: job.created_at, label: 'Fix finished without an attempt', detail, status: 'ok' }]
     default:
-      return [{ kind: 'dispatched', at: job.created_at, label: `Dispatch ${job.status}`, detail, status: 'pending' }]
+      return [{ kind: 'dispatched', at: job.created_at, label: `Fix ${job.status}`, detail, status: 'pending' }]
   }
 }
 
@@ -139,7 +139,7 @@ export function leadingFixEvents(
     out.push({
       kind: 'dispatched',
       at: dispatch.created_at,
-      label: 'Dispatch requested',
+      label: 'Fix requested',
       status: dispatchEventStatus(dispatch, fix),
     })
   } else if (fix.created_at) {

@@ -175,7 +175,7 @@ describe('buildDiagnosisGraph verdicts', () => {
       }),
     )
     expect(g.verdict).toEqual({ tone: 'ok', label: 'Diagnosis confirmed by Review' })
-    expect(g.nodes.find((n) => n.id === 'next')!.title).toBe('Fix it: dispatch or paste the prompt')
+    expect(g.nodes.find((n) => n.id === 'next')!.title).toBe('Fix it: start a fix or paste the prompt')
   })
 
   it('a judge that disagrees wins over confidence', () => {

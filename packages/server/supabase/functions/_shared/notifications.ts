@@ -1,6 +1,7 @@
 import { emailProviderConfigured, sendTransactionalEmail } from './email.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { reporterIsAddressable } from './reporter-token.ts'
 import { getVapidConfig, sendWebPushToSubscription } from './web-push.ts'
 import {
   PUSH_TYPES,
@@ -743,6 +744,12 @@ export async function createNotification(
   payload: NotificationPayload,
   options: CreateNotificationOptions = {},
 ): Promise<NotificationResult> {
+  // No reporter, no update: a machine source (code-audit, sentry-webhook,
+  // admin-filed, cron:…) has nobody to read it (re-check 2026-12-01, R22).
+  if (!reporterIsAddressable(reporterTokenHash)) {
+    notifLog.info('skipped_no_reporter', { type })
+    return { ...emptyResult(), skipped: ['in_app'] }
+  }
   const settings = await loadProjectReporterSettings(db, projectId)
   const templated = templatedMessage(type, payload, settings)
   const message = templated ?? (payload.message || buildNotificationMessage(type, payload))

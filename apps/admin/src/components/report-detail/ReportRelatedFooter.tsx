@@ -44,7 +44,7 @@ export function ReportRelatedFooter({ report, dispatchState }: { report: ReportD
     if (dispatchState.status === 'completed' && dispatchState.prUrl) {
       links.push({
         to: dispatchState.prUrl,
-        label: 'View dispatched PR',
+        label: 'View the fix PR',
         description: 'Open the auto-generated pull request in your code host.',
         external: true,
       })

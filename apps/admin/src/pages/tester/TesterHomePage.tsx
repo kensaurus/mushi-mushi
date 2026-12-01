@@ -22,6 +22,7 @@ import {
   TesterTierBadge,
 } from '../../components/tester/tester-ui'
 import { Badge, Btn } from '../../components/ui'
+import { consoleDate } from '../../lib/format'
 
 interface TesterApp {
   id: string
@@ -300,7 +301,7 @@ export function TesterHomePage() {
                   to="/tester/submissions"
                   icon="🐛"
                   label={s.title}
-                  sub={`${s.appName} · submitted ${new Date(s.submittedAt).toLocaleDateString()}`}
+                  sub={`${s.appName} · submitted ${consoleDate(s.submittedAt)}`}
                   badge="Pending review"
                   badgeTone="warn"
                 />
@@ -311,7 +312,7 @@ export function TesterHomePage() {
                   to="/tester/wallet"
                   icon={r.kind === 'mushi_pro_credit' ? '🚀' : '🎁'}
                   label={r.kind === 'mushi_pro_credit' ? 'Mushi Mushi Pro credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
-                  sub={`${r.pointsSpent.toLocaleString()} pts · ${new Date(r.requestedAt).toLocaleDateString()}`}
+                  sub={`${r.pointsSpent.toLocaleString()} pts · ${consoleDate(r.requestedAt)}`}
                   badge={r.status === 'processing' ? 'Processing' : 'Pending'}
                 />
               ))}

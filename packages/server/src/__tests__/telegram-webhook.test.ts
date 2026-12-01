@@ -67,7 +67,7 @@ function makeDeps(db: FakeDb, overrides: Partial<Handler['TelegramWebhookDeps']>
     answerCallbackQuery: vi.fn(async () => ({ ok: true })),
     editMessageText: vi.fn(async () => ({ ok: true })),
     ingestVoice: vi.fn(async () => awaitingResult),
-    confirmVoice: vi.fn(async () => ({ ok: true, status: 'dispatched', reportId: 'rep-1', dispatchId: 'd-1', message: 'Fix dispatched' })),
+    confirmVoice: vi.fn(async () => ({ ok: true, status: 'dispatched', reportId: 'rep-1', dispatchId: 'd-1', message: 'Fix started' })),
     cancelVoice: vi.fn(async () => ({ ok: true, message: 'Cancelled' })),
     waitUntil: (p: Promise<unknown>) => {
       background.push(p)
@@ -317,7 +317,7 @@ describe('callback_query confirm / cancel', () => {
     expect(chatId).toBe(String(CHAT_ID))
     expect(messageId).toBe(78)
     expect(text).toContain('🎙 I heard')
-    expect(text).toContain('✅ Confirmed — Fix dispatched')
+    expect(text).toContain('✅ Confirmed — Fix started')
     expect(text).toContain('https://console.test/reports/rep-1')
   })
 

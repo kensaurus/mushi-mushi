@@ -71,7 +71,7 @@ describe('DesignActionsCard', () => {
     render(settings())
     expect(pageData.usePageData).toHaveBeenCalledWith(PATH)
     expect(switchFor('Fail the CI check above the threshold').getAttribute('aria-checked')).toBe('false')
-    expect(switchFor('Dispatch a fix for new design drift above the threshold').getAttribute('aria-checked')).toBe('false')
+    expect(switchFor('Start a fix for new design drift above the threshold').getAttribute('aria-checked')).toBe('false')
     expect(container.textContent).toContain('Latest score 55, above the threshold')
     await act(async () => {
       switchFor('Fail the CI check above the threshold').click()
@@ -117,7 +117,7 @@ describe('DesignActionsCard', () => {
     api.apiFetchMutate.mockResolvedValue({ ok: false, error: { code: 'FORBIDDEN', message: 'Only project owners and admins can open design PRs.' } })
     render(settings())
     await act(async () => {
-      switchFor('Dispatch a fix for new design drift above the threshold').click()
+      switchFor('Start a fix for new design drift above the threshold').click()
       await flush()
     })
     expect(container.textContent).toContain('Only project owners and admins')

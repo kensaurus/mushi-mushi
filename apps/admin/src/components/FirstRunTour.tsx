@@ -62,7 +62,7 @@ const STOPS: Stop[] = [
     match: 'exact',
     anchor: '[data-tour-id="dispatch-fix-button"]',
     title: 'Open in your editor',
-    body: 'Pull the fix context into Cursor, or dispatch an agent to draft a pull request you review before merging.',
+    body: 'Pull the fix context into Cursor, or send it to a coding agent to draft a pull request you review before merging.',
     requiresReports: true,
   },
   {

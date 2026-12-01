@@ -12,6 +12,7 @@ import { canRotateKey, clientSnippetKey } from '../../lib/projectKeys'
 import { describeActionError } from '../../lib/actionError'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { staleKeysToRevoke } from '../../lib/staleKeys'
+import { newKeyLabel } from '../../lib/keyLabel'
 
 /**
  * How many keys to show before collapsing behind "Show all". Long-lived
@@ -157,11 +158,13 @@ export function SdkInstallKeyPanel({
    */
   async function mintSdkKey() {
     setMinting(true)
+    // Named "set-up, 1 Dec", not "default" (R16, 2026-12-01).
+    const label = newKeyLabel()
     const res = await apiFetch<{ id?: string | null; key: string; prefix: string; label?: string }>(
       `/v1/admin/projects/${projectId}/keys`,
       {
         method: 'POST',
-        body: JSON.stringify({ scopes: ['report:write'] }),
+        body: JSON.stringify({ scopes: ['report:write'], label }),
         idempotencyKey: crypto.randomUUID(),
       },
     )
@@ -174,7 +177,7 @@ export function SdkInstallKeyPanel({
           // The real row id (when the API sends it) lets this key be rotated later.
           id: res.data!.id ?? res.data!.prefix,
           key_prefix: res.data!.prefix,
-          label: res.data!.label ?? 'sdk-ingest',
+          label: res.data!.label ?? label,
           scopes: ['report:write'],
           is_active: true,
           created_at: new Date().toISOString(),

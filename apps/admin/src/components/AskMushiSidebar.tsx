@@ -31,7 +31,7 @@ import { apiFetch } from '../lib/supabase'
 import { Drawer } from './Drawer'
 import { Btn, Loading, Tooltip } from './ui'
 import { usePageContext, contextFilterChips, type PageContext } from '../lib/pageContext'
-import { formatLlmCost } from '../lib/format'
+import { formatLlmCost, consoleDate } from '../lib/format'
 import { langfuseTraceUrl, RESOLVED_API_URL, RESOLVED_SUPABASE_ANON_KEY } from '../lib/env'
 import { debugLog, debugError } from '../lib/debug'
 import { Sentry } from '../lib/sentry'
@@ -848,7 +848,7 @@ function EmptyPrompt({ route, ctx, onSuggest, onSend, onResumeThread, resuming }
                     {formatThreadTitle(t.title)}
                   </div>
                   <div className="ask-mushi-resume-btn__meta flex flex-wrap items-center gap-1.5 font-mono mt-1">
-                    <span>{new Date(t.lastAt).toLocaleString()}</span>
+                    <span>{consoleDate(t.lastAt, { time: true })}</span>
                     <span className="opacity-60">·</span>
                     <span>{t.messageCount} msg</span>
                     {t.totalCostUsd > 0 && (
@@ -1073,7 +1073,7 @@ function HistoryPopover({
               >
                 <div className="ask-mushi-resume-btn__title truncate">{formatThreadTitle(t.title)}</div>
                 <div className="ask-mushi-resume-btn__meta flex flex-wrap gap-1 font-mono mt-0.5">
-                  <span>{new Date(t.lastAt).toLocaleString()}</span>
+                  <span>{consoleDate(t.lastAt, { time: true })}</span>
                   <span className="opacity-60">·</span>
                   <span>{t.messageCount} msg</span>
                   {t.totalCostUsd > 0 && (

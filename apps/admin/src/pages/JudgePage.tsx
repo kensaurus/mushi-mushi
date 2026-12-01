@@ -69,6 +69,7 @@ import {
   promptGradesLinked,
   type JudgePromptRow,
 } from '../components/judge/judgePrompts'
+import { consoleDate } from '../lib/format'
 
 interface WeekData {
   week_start: string
@@ -256,10 +257,10 @@ function severityChipTone(severity: string): 'warn' | 'neutral' {
   return v === 'critical' || v === 'high' || v === 'p0' || v === 'p1' ? 'warn' : 'neutral'
 }
 
-/** "2026-11-09" → "Nov 9". */
+/** "2026-11-09" → "9 Nov" (the console's date format). */
 function shortWeek(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
 const JUDGE_RUN_BUTTON_ID = 'judge-run-now'
@@ -435,7 +436,7 @@ export function JudgePage() {
 
   async function runNow() {
     setRunning(true)
-    setRunResult({ tone: 'running', message: 'Dispatching judge batch…', at: null })
+    setRunResult({ tone: 'running', message: 'Starting the judge batch…', at: null })
     const res = await apiFetch<JudgeRunResponse>('/v1/admin/judge/run', { method: 'POST' })
     setRunning(false)
     const at = new Date().toISOString()
@@ -957,7 +958,7 @@ export function JudgePage() {
                 aria-label="Clear the date range"
               >
                 <span>
-                  {new Date(rangeFrom).toLocaleDateString()} – {new Date(rangeTo).toLocaleDateString()}
+                  {consoleDate(rangeFrom)} – {consoleDate(rangeTo)}
                 </span>
                 <span aria-hidden="true">×</span>
               </Btn>

@@ -13,7 +13,7 @@ export const FIX_LIFECYCLE_STAGES: FixLifecycleStageDefinition[] = [
   {
     id: 'dispatch',
     label: 'Start the fix',
-    plain: 'You press Dispatch fix on a bug (or Mushi Mushi does it for you). A coding agent reads your code and writes the change.',
+    plain: 'You press Start a fix on a bug (or Mushi Mushi does it for you). A coding agent reads your code and writes the change.',
     clearsWhen: 'Job moves from queued → running.',
   },
   {

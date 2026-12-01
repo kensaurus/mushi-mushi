@@ -34,10 +34,14 @@ import {
   captureBuildFile,
   captureOutcome,
   detectCaptureSetup,
+  emulatorName,
   parseAdbDevices,
   parseDensity,
   parseDumpsysVersion,
+  readSheetGuard,
   screenFolder,
+  SHEET_GUARD_EXPRESSION,
+  showsMessageKeys,
   uiautomatorXml,
   type CaptureConfig,
   type CaptureOutcome,
@@ -290,6 +294,12 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
       const pulled = await adb(['-s', dev, 'pull', '/sdcard/mushi-shot.png', file], 60_000)
       if (pulled.code !== 0 || !existsSync(file)) throw new Stop('capture', `the screenshot was not saved: ${failureTail(pulled, 200)}`)
     }
+    // Mushi's own report sheet is hidden, and the words checked, right before each picture (R1, W3).
+    const guard = async () => {
+      if (!cdp) return null
+      const r = await cdp.send<{ result?: { value?: unknown } }>('Runtime.evaluate', { expression: SHEET_GUARD_EXPRESSION, returnByValue: true }, 5000).catch(() => null)
+      return readSheetGuard(r?.result?.value)
+    }
     const settle = async () => {
       const until = Date.now() + 15_000
       while (cdp && Date.now() < until) {
@@ -298,6 +308,22 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
         await sleep(500, o.signal)
       }
       await sleep(SETTLE_MS, o.signal)
+      // Text keys where the words should be: the translations have not loaded yet. Give them up to 8 s more.
+      for (let i = 0; i < 8; i++) {
+        const g = await guard()
+        if (!g || !showsMessageKeys(g.text)) break
+        await sleep(1000, o.signal)
+      }
+    }
+    /** The picture, never with Mushi's sheet on it: hidden first; one that still shows is retaken once after a wait. */
+    const cleanShot = async (file: string) => {
+      let g = await guard()
+      if (g?.shows) {
+        await sleep(1500, o.signal)
+        g = await guard()
+      }
+      if (g?.shows) o.log("  Mushi's own report sheet stayed open over this screen")
+      await shot(file)
     }
     let source: 'adb' | 'maestro' = 'adb'
     let taken = 0
@@ -325,7 +351,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
           await sleep(6000, o.signal)
         }
         await settle()
-        await shot(join(dir, 'settled.png'))
+        await cleanShot(join(dir, 'settled.png'))
         const title = cdp ? await cdp.send<{ result?: { value?: unknown } }>('Runtime.evaluate', { expression: 'document.title', returnByValue: true }, 5000).catch(() => null) : null
         const facts = { key: p.key, path: p.path ?? '/', label: p.label, ...(typeof title?.result?.value === 'string' && title.result.value ? { title: String(title.result.value).slice(0, 200) } : {}) }
         writeFileSync(join(dir, 'facts.json'), JSON.stringify(facts))
@@ -339,9 +365,9 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     // 6. Which build these screens show, then the upload and the scores.
     const ver = parseDumpsysVersion((await adb(['-s', dev, 'shell', 'dumpsys', 'package', t.appId], 30_000)).stdout)
     const osv = (await adb(['-s', dev, 'shell', 'getprop', 'ro.build.version.release'], 10_000)).stdout
-    const api = (await adb(['-s', dev, 'shell', 'getprop', 'ro.build.version.sdk'], 10_000)).stdout.trim()
     const scale = parseDensity((await adb(['-s', dev, 'shell', 'wm', 'density'], 10_000)).stdout)
-    const device = `${s.avd ?? 'Android emulator'}${/^\d{1,3}$/.test(api) ? ` (API ${api})` : ''}`.slice(0, 120)
+    // The device in plain words ("Android 16 emulator"), never the AVD's own name.
+    const device = emulatorName(osv)
     writeFileSync(join(out, 'build.json'), JSON.stringify(captureBuildFile(ver, osv, new Date())))
     stage = 'upload'
     o.log(`  ${taken} screen(s) taken${ver.versionName ? ` of version ${ver.versionName}${ver.versionCode ? ` (${ver.versionCode})` : ''}` : ''}; sending them to Mushi`)

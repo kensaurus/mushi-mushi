@@ -14,7 +14,7 @@ export const TRIAGE_SEVERITY_DEFINITIONS: SeverityDefinition[] = [
     id: 'critical',
     label: 'Critical',
     plain: 'Users cannot complete a core workflow — treat as production outage.',
-    triageHint: 'Confirm severity, dispatch a fix immediately, and notify the team in Slack.',
+    triageHint: 'Confirm severity, start a fix immediately, and notify the team in Slack.',
   },
   {
     id: 'high',

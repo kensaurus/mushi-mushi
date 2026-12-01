@@ -11,9 +11,9 @@
  *          beside them, and the bug page said "Reporter: A user".
  */
 
-export type ReportSourceKind = 'user' | 'sentry' | 'alarm' | 'task' | 'test' | 'check'
+export type ReportSourceKind = 'user' | 'sentry' | 'alarm' | 'task' | 'test' | 'check' | 'backlog'
 
-const SOURCE_TO_KIND: Readonly<Record<string, Exclude<ReportSourceKind, 'user' | 'test'>>> = {
+const SOURCE_TO_KIND: Readonly<Record<string, Exclude<ReportSourceKind, 'user' | 'test' | 'backlog'>>> = {
   sentry: 'sentry',
   cloudwatch: 'alarm',
   sdk_health: 'task',
@@ -37,6 +37,13 @@ const CHECK_METADATA_PREFIXES: readonly string[] = ['audit-loop']
 /** environment.platform of a code-audit finding (server CHECK_PLATFORMS). */
 const CHECK_PLATFORMS: readonly string[] = ['audit', 'code_audit']
 
+/**
+ * environment.platform of an item a backlog importer filed from the repo
+ * (server BACKLOG_PLATFORM). Re-check 2026-12-01 night: 10 of glot.it's 15
+ * open bugs were BACKLOG.md rows that read "User report · 1 person".
+ */
+const BACKLOG_PLATFORM = 'repo'
+
 /** What reportSourceKind reads: the list row's fields, or the whole detail row. */
 export interface ReportSourceInput {
   source?: string | null
@@ -45,6 +52,8 @@ export interface ReportSourceInput {
   custom_metadata?: unknown
   /** The row's environment (its `platform`). */
   environment?: unknown
+  /** environment.platform as the list route selects it (`env_platform`), when environment is not read. */
+  env_platform?: string | null
 }
 
 function str(v: unknown): string | null {
@@ -64,8 +73,9 @@ export function reportSourceKind(r: ReportSourceInput): ReportSourceKind {
   const bySource = r.source ? SOURCE_TO_KIND[r.source] : undefined
   if (bySource) return bySource
   if (meta && (SOURCE_TO_KIND[meta] === 'check' || CHECK_METADATA_PREFIXES.some((p) => meta.startsWith(p)))) return 'check'
-  const platform = str((r.environment as { platform?: unknown } | null | undefined)?.platform)
-  return platform && CHECK_PLATFORMS.includes(platform) ? 'check' : 'user'
+  const platform = str((r.environment as { platform?: unknown } | null | undefined)?.platform) ?? r.env_platform ?? null
+  if (platform && CHECK_PLATFORMS.includes(platform)) return 'check'
+  return platform === BACKLOG_PLATFORM ? 'backlog' : 'user'
 }
 
 /** A code-audit finding: by `source`, the metadata source or the platform. */
@@ -101,6 +111,8 @@ export function reportSectionTitle(kind: ReportSourceKind): string {
       return 'Test report'
     case 'check':
       return 'What the check found'
+    case 'backlog':
+      return 'Backlog item'
   }
 }
 
@@ -116,11 +128,12 @@ export const REPORT_SOURCE_META: Readonly<Record<ReportSourceKind, { label: stri
   task: { label: 'Setup task', glyph: '☐', hint: 'A setup step Mushi Mushi filed for you, not a bug in the app.', tone: 'text-info-foreground' },
   test: { label: 'Test', glyph: '◇', hint: 'A test or sample report, not from someone using the app. Nothing is broken.', tone: 'text-fg-muted' },
   check: { label: 'Mushi Mushi check', glyph: '◎', hint: "One of Mushi Mushi's own checks found this (code audit, site watch, first-user test). No user reported it.", tone: 'text-fg-secondary' },
+  backlog: { label: 'Backlog', glyph: '▤', hint: "Imported from your repo's backlog (a BACKLOG.md row or a repo ticket). Planned work, not something a person ran into.", tone: 'text-fg-secondary' },
 }
 
 /** The list filter's options, in the order a person scans them. */
 export const REPORT_SOURCE_FILTER_OPTIONS: ReadonlyArray<{ value: ReportSourceKind; label: string }> = (
-  ['user', 'sentry', 'alarm', 'task', 'check', 'test'] as const
+  ['user', 'sentry', 'alarm', 'task', 'check', 'backlog', 'test'] as const
 ).map((value) => ({ value, label: REPORT_SOURCE_META[value].label }))
 
 /**

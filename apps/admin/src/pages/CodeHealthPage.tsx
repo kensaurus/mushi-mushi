@@ -47,7 +47,7 @@ import type { KnownHolesView } from '../components/code-health/KnownHolesCard'
 import { PageStatus, type PageStatusMetrics, type PageStatusTone } from '../components/ui/page-status'
 import { PageFirstStep } from '../components/ui/page-first-step'
 import { codeHealthErrorsHint, codeHealthNoDataHint, codeHealthWarningsHint } from '../lib/humanPageHints'
-import { pluralizeWithCount } from '../lib/format'
+import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
 
@@ -516,7 +516,7 @@ export function CodeHealthPage() {
                 action={
                   codeHealth.latestRunAt ? (
                     <span className="text-2xs text-fg-faint whitespace-nowrap">
-                      From push on {new Date(codeHealth.latestRunAt).toLocaleString()}
+                      From push on {consoleDate(codeHealth.latestRunAt, { time: true })}
                     </span>
                   ) : undefined
                 }

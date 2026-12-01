@@ -28,6 +28,7 @@ import type {
   ReportSentryLink,
 } from './types'
 import { sentryLastSeenAt } from './sentryLastEvent'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   /** Mushi-side breadcrumbs from `reports.breadcrumbs`. May be null/empty. */
@@ -314,7 +315,7 @@ export function SentryContextPanel({
         <p
           className="mb-2 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted"
           data-testid="sentry-last-event"
-          title={`${new Date(seenInSentryAt).toLocaleString()}. Sentry's own last event for this issue, as of the last time Mushi Mushi heard from Sentry about it.`}
+          title={`${consoleDate(seenInSentryAt, { time: true })}. Sentry's own last event for this issue, as of the last time Mushi Mushi heard from Sentry about it.`}
         >
           <IconClock className="size-3 shrink-0" aria-hidden="true" />
           <span>Last seen in Sentry:</span>
@@ -324,7 +325,7 @@ export function SentryContextPanel({
         <p
           className="mb-2 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted"
           data-testid="sentry-last-event"
-          title={`${new Date(lastEventAt).toLocaleString()}. Mushi Mushi records the event it filed this from, and a later one only when it reopens a fixed report; Sentry may have seen newer events.`}
+          title={`${consoleDate(lastEventAt, { time: true })}. Mushi Mushi records the event it filed this from, and a later one only when it reopens a fixed report; Sentry may have seen newer events.`}
         >
           <IconClock className="size-3 shrink-0" aria-hidden="true" />
           <span>Last Sentry event Mushi Mushi received:</span>
@@ -349,11 +350,11 @@ export function SentryContextPanel({
                 <span className="font-mono text-fg-secondary">{link.external_id}</span>
               )}
               {link.resolved_at ? (
-                <Badge tone="ok" title={new Date(link.resolved_at).toLocaleString()}>
+                <Badge tone="ok" title={consoleDate(link.resolved_at, { time: true })}>
                   Resolved in Sentry {formatAgo(link.resolved_at)}
                 </Badge>
               ) : link.archived_at ? (
-                <Badge tone="neutral" title={new Date(link.archived_at).toLocaleString()}>
+                <Badge tone="neutral" title={consoleDate(link.archived_at, { time: true })}>
                   Archived in Sentry {formatAgo(link.archived_at)}
                 </Badge>
               ) : closeKind ? (

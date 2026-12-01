@@ -186,6 +186,17 @@ describe('the shared setup step table', () => {
     expect(requiredSetupProgress({ hasKey: true, hasSdk: false, reportCount: 3 }).next?.id).toBe('sdk_installed')
     expect(requiredSetupProgress({ hasKey: true, hasSdk: true, reportCount: 1 }).next).toBeNull()
   })
+
+  // Re-check 2026-12-01 (R17): step 4 was ticked before step 3. A test report
+  // before the app checks in no longer counts, so the count and the ticks agree.
+  it('counts steps in order: a report before the SDK step does not count yet', () => {
+    const p = requiredSetupProgress({ hasKey: true, hasSdk: false, reportCount: 3 })
+    expect(p.requiredComplete).toBe(2)
+    expect(p.setupDone).toBe(false)
+    const steps = setupStepCounts({ hasKey: true, hasSdk: false, reportCount: 3, hasGithub: false, hasSentry: false, hasByok: false, hasSlack: false, fixCount: 0, hasQaPassing: false }).steps
+    expect(steps.filter((x) => x.required).map((x) => x.complete)).toEqual([true, true, false, false])
+    expect(requiredSetupProgress({ hasKey: true, hasSdk: true, reportCount: 3 }).requiredComplete).toBe(4)
+  })
 })
 
 describe('every setup route counts the same steps', () => {

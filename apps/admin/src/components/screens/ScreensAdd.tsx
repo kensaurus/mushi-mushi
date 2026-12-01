@@ -25,7 +25,7 @@ const STEP_LABEL: Record<UploadProgress['step'], string> = {
   sending: 'Starting',
   uploading: 'Uploading screens',
   reviewing: 'Claude is reviewing each screen',
-  grouping: 'Finding the problems that repeat',
+  grouping: 'Writing the summary…',
   done: 'Done',
 }
 

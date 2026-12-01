@@ -80,6 +80,7 @@ import {
   type PipelineCancelResult,
   type SkillsTab,
 } from '../lib/skillPipelines'
+import { consoleDate } from '../lib/format'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -457,7 +458,7 @@ function SkillDetailPanel({
           >
             <option value="handoff">Handoff — copy context packet into your local Cursor agent</option>
             <option value="cloud" disabled={!cloudReadiness?.cloudReady}>
-              Cloud — auto-dispatch each step via Cursor Cloud
+              Cloud: each step starts on Cursor Cloud on its own
             </option>
           </select>
         </div>
@@ -631,7 +632,7 @@ function CatalogTab({
       addToast({
         type: 'success',
         message: mode === 'cloud'
-          ? 'Cloud pipeline started — Cursor Cloud is dispatching step 1'
+          ? 'Cloud pipeline started — Cursor Cloud is starting step 1'
           : 'Pipeline started — copy the context packet from Pipeline Runs',
       })
       onPipelineStarted(runId)
@@ -1067,7 +1068,7 @@ function PipelinesTab({
                 <StatusDot status={run.status} />
                 <div className="flex-1 min-w-0">
                   <span className="text-xs font-semibold text-fg truncate block">{run.root_skill_slug}</span>
-                  <p className="text-2xs text-fg-muted">{run.id.slice(0, 8)} · {run.mode} · {new Date(run.created_at).toLocaleString()}</p>
+                  <p className="text-2xs text-fg-muted">{run.id.slice(0, 8)} · {run.mode} · {consoleDate(run.created_at, { time: true })}</p>
                   {run.report_id && <p className="text-2xs text-fg-muted">Report: {run.report_id.slice(0, 8)}</p>}
                 </div>
                 {loadingRunId === run.id && <span className="text-2xs text-fg-muted animate-pulse">Loading…</span>}
@@ -1230,7 +1231,7 @@ function RunDetail({
           </Btn>
           <p className="text-2xs text-fg-muted">
             {run.id.slice(0, 8)} · {run.mode}
-            {run.mode === 'cloud' && run.status === 'running' && ' · Cursor Cloud dispatching'}
+            {run.mode === 'cloud' && run.status === 'running' && ' · Cursor Cloud starting'}
           </p>
         </div>
         <div className="flex gap-1">
@@ -1364,7 +1365,7 @@ function RunDetail({
         </div>
       ) : (
         <div className="border-t border-edge-subtle px-4 py-2 bg-surface-overlay text-2xs text-fg-muted">
-          Cloud mode dispatches each step to Cursor Cloud automatically. Agents check in via MCP when done — or use the CLI checkin command above.
+          Cloud mode sends each step to Cursor Cloud on its own. Agents check in via MCP when done — or use the CLI checkin command above.
         </div>
       )}
     </>
@@ -1570,7 +1571,7 @@ function SourcesTab({
               <p className="text-2xs text-fg-muted">
                 Catalog: {src.catalog_count ?? src.last_synced_count ?? 0} active skills
                 {src.last_synced_at && (
-                  <> · Last synced {new Date(src.last_synced_at).toLocaleString()}</>
+                  <> · Last synced {consoleDate(src.last_synced_at, { time: true })}</>
                 )}
               </p>
               {src.last_sync_error && (

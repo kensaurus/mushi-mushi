@@ -3,13 +3,13 @@
  * PURPOSE: The /inbox banner must not describe failing connections as code bugs.
  *
  * Regression: four open items, two of them integration actions, still showed
- * "Read each diagnosis, then dispatch a fix or close it as not a code bug."
+ * "Read each diagnosis, then start a fix or close it as not a code bug."
  */
 
 import { describe, expect, it } from 'vitest'
 import { inboxBannerLabel, type InboxBannerFlag } from '../../supabase/functions/_shared/inbox-banner.ts'
 
-const REPORT_HINT = 'Read each diagnosis, then dispatch a fix or close it as not a code bug.'
+const REPORT_HINT = 'Read each diagnosis, then start a fix or close it as not a code bug.'
 
 function flag(stage: string, hint: string): InboxBannerFlag {
   return { stage, hint }
@@ -38,7 +38,7 @@ describe('inboxBannerLabel', () => {
       flag('ops', 'Run probes in Health — degraded tools may silently drop context.'),
     ])
     expect(label).toBe(
-      'Read each diagnosis, then dispatch a fix or close it as not a code bug. 2 of these 4 are failing connections — reconnect them instead.',
+      'Read each diagnosis, then start a fix or close it as not a code bug. 2 of these 4 are failing connections — reconnect them instead.',
     )
   })
 

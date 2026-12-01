@@ -6,6 +6,7 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePageData } from '../../lib/usePageData'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 /**
  * ProposalReviewModal — beautified, tabbed review surface for an
@@ -187,7 +188,7 @@ export function ProposalReviewModal({
       <p className="text-2xs text-fg-faint mt-0.5">
         {q.data?.llm_model ?? '—'} · {q.data?.observation_count ?? 0} observation
         {q.data?.observation_count === 1 ? '' : 's'} ·{' '}
-        {q.data ? new Date(q.data.created_at).toLocaleString() : '—'}
+        {q.data ? consoleDate(q.data.created_at, { time: true }) : '—'}
       </p>
     </div>
   )

@@ -7,7 +7,7 @@ import { repoMatchingRelease } from './useDispatchTargetRepo'
 const repo = (id: string, name: string, is_primary = false) => ({ id, repo_url: `https://github.com/kensaurus/${name}`, default_branch: 'main', is_primary })
 
 // 2026-11-24: a Solo Boss backend error (soloboss-backend@4.72.0) started on
-// the primary documentation repo, so "Dispatch fix" targeted the wrong code.
+// the primary documentation repo, so "Start a fix" targeted the wrong code.
 describe('repoMatchingRelease', () => {
   const sbc = [repo('be', 'solo-boss-cloud_backend'), repo('docs', 'solo-boss-cloud-documentation', true)]
 

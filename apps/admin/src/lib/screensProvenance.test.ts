@@ -23,6 +23,15 @@ describe('which build a check shows', () => {
     expect(versionedLabel('Pixel 8')).toBeNull()
   })
 
+  // Owner's re-check 2026-12-01: a glot.it check named another app's emulator, "twm_qa_os36".
+  it('names an emulator plainly from its Android version, never its own name, and says the OS once', () => {
+    expect(runProvenance({ ...base, device: 'twm_qa_os36 (API 36)' }, 'glot')).toBe('version not recorded · Android 16 emulator · captured 30 Nov')
+    expect(runPlatformLabel({ platform: 'android', device: 'twm_qa_os36 (API 36)' })).toBe('Android · Android 16 emulator')
+    expect(runProvenance({ ...base, app_version: '3.18.0', build_number: '318', os_version: 'Android 16', device_model: 'Android 16 emulator', device: 'Android 16 emulator' }, 'TWM')).toBe('TWM 3.18.0 (build 318) · Android 16 emulator · captured 30 Nov')
+    // A capture from before the worker named it: "Android emulator" with the OS known.
+    expect(runProvenance({ ...base, os_version: 'Android 16', device_model: 'Android emulator' }, 'glot')).toBe('version not recorded · Android 16 emulator · captured 30 Nov')
+  })
+
   it('names a web run "Web", with its address', () => {
     expect(runPlatformLabel({ platform: 'web' })).toBe('Web')
     expect(runPlatformLabel({ platform: null })).toBe('Web')

@@ -17,6 +17,7 @@ import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
 import { pullBlocker, pullSummary, ratingLabel, storeLabel, type StoreIntakeResult } from './storeReviewsView'
+import { consoleDate } from '../../lib/format'
 
 interface StoreReviewsData {
   settings: { enabled: boolean; maxRating: number; lastPulledAt: string | null; lastStatus: string | null; lastError: string | null }
@@ -135,7 +136,7 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
             ))}
           </ul>
           <p className="text-xs text-fg-muted">
-            {s.lastPulledAt ? `Last pulled ${new Date(s.lastPulledAt).toLocaleString()} (${s.lastStatus ?? 'unknown'}).` : 'Not pulled yet.'}
+            {s.lastPulledAt ? `Last pulled ${consoleDate(s.lastPulledAt, { time: true })} (${s.lastStatus ?? 'unknown'}).` : 'Not pulled yet.'}
             {s.lastError ? ` ${s.lastError}` : ''}
           </p>
           {data.recent.length > 0 && (

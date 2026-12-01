@@ -120,10 +120,44 @@ describe("Check my site's screenshot waits for the page to load (live walk 2026-
     expect(r.html).toBe('<p>Home</p>')
     await firecrawlScreenshotOwnSite(makeDb(), 'p1', 'https://app.example.com/a', site, { width: 412, height: 915, wait: 'long' })
     const [normal, long] = bodies
-    expect(normal).toMatchObject({ waitFor: SCREENSHOT_WAITS.normal.waitFor, actions: [{ type: 'wait', milliseconds: SCREENSHOT_WAITS.normal.then }], timeout: 30_000 + 4_000, mobile: true })
+    // The sheet guard runs first and last; the wait sits between them (R1, owner's re-check 2026-12-01).
+    expect(normal).toMatchObject({ waitFor: SCREENSHOT_WAITS.normal.waitFor, timeout: 30_000 + 4_000, mobile: true })
+    expect((normal!.actions as Array<{ type: string; milliseconds?: number }>).map((a) => a.type)).toEqual(['executeJavascript', 'wait', 'executeJavascript'])
+    expect((normal!.actions as Array<{ milliseconds?: number }>)[1]!.milliseconds).toBe(SCREENSHOT_WAITS.normal.then)
     expect(normal!.formats).toContain('html')
-    expect(long).toMatchObject({ waitFor: SCREENSHOT_WAITS.long.waitFor, actions: [{ type: 'wait', milliseconds: SCREENSHOT_WAITS.long.then }], timeout: 30_000 + 10_000 })
+    expect(long).toMatchObject({ waitFor: SCREENSHOT_WAITS.long.waitFor, timeout: 30_000 + 10_000 })
+    expect((long!.actions as Array<{ milliseconds?: number }>)[1]!.milliseconds).toBe(SCREENSHOT_WAITS.long.then)
     // Firecrawl allows 60 s of waits per request.
     expect(SCREENSHOT_WAITS.long.waitFor + SCREENSHOT_WAITS.long.then).toBeLessThanOrEqual(60_000)
+  })
+
+  it('reads whether Mushi’s own sheet would have been in the picture', async () => {
+    const { firecrawlScreenshotOwnSite } = await import('../../supabase/functions/_shared/firecrawl.ts')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            data: {
+              markdown: '# Home',
+              screenshot: 'https://x.test/s.png',
+              actions: { javascriptReturns: [{ type: 'string', value: '{"open":true}' }, { type: 'string', value: '{"open":true,"shows":false}' }] },
+            },
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+    const r = await firecrawlScreenshotOwnSite(makeDb(), 'p1', 'https://app.example.com/a', 'https://app.example.com/', { width: 412, height: 915 })
+    expect(r.captureGuard).toEqual({ openBefore: true, openAtShot: true, showsAtShot: false })
+  })
+})
+
+describe('scrapeActions', () => {
+  it('only waits for an unguarded scrape, and guards around the wait for a capture', async () => {
+    const { scrapeActions } = await import('../../supabase/functions/_shared/firecrawl.ts')
+    expect(scrapeActions({})).toEqual([])
+    expect(scrapeActions({ waitAfter: 500 })).toEqual([{ type: 'wait', milliseconds: 500 }])
+    expect(scrapeActions({ guard: true }).map((a) => a.type)).toEqual(['executeJavascript', 'executeJavascript'])
   })
 })

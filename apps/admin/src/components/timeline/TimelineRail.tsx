@@ -22,6 +22,11 @@ const DOT_TONE: Record<string, string> = {
   neutral: 'bg-fg-muted',
 }
 
+/** The period a stop's counts cover: one release, one run, or the work since the last release. */
+function pointSpan(kind: TimelinePoint['kind']): string {
+  return kind === 'run' ? 'in this run' : kind === 'unreleased' ? 'since the last release' : 'in this release'
+}
+
 export function TimelineRail({ points, selected, onSelect }: { points: TimelinePoint[]; selected: number; onSelect: (i: number) => void }) {
   const listRef = useRef<HTMLOListElement>(null)
   useEffect(() => {
@@ -64,8 +69,9 @@ export function TimelineRail({ points, selected, onSelect }: { points: TimelineP
                   <span className="w-full truncate text-xs font-semibold text-fg">{p.label}</span>
                   <span className="text-2xs text-fg-muted">{formatRelative(p.at)}</span>
                   <span className="flex flex-wrap gap-x-2 text-2xs text-fg-secondary">
-                    {p.reports_closed > 0 && <span>{p.reports_closed} fixed</span>}
-                    {p.improved_screens > 0 && <span>{p.improved_screens} improved</span>}
+                    {/* Each count says its period (#11: "21 improved" sat beside "0 improved, 30 days"). */}
+                    {p.reports_closed > 0 && <span>{p.reports_closed} fixed {pointSpan(p.kind)}</span>}
+                    {p.improved_screens > 0 && <span>{p.improved_screens} improved {pointSpan(p.kind)}</span>}
                     {p.score != null && <span>{p.score}/10</span>}
                     {p.cost_usd != null && <span>{formatCost(p.cost_usd)}</span>}
                   </span>

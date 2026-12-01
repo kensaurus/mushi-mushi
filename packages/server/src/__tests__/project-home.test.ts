@@ -167,6 +167,7 @@ describe('release', () => {
   it('adds pipeline stages into five stations in pipeline order', () => {
     const stations = buildStations([stage('reported', 9, 0), stage('pr', 2, 1), stage('review', 3, 2), stage('ci', 1, 0), stage('train', 4, 0), stage('merged', 5, 0), stage('deployed', 6, 0)])
     expect(stations.map((s) => [s.id, s.count, s.stuck])).toEqual([
+      ['waiting', 9, 0],
       ['fix', 5, 3],
       ['ci', 1, 0],
       ['train', 4, 0],
@@ -180,7 +181,13 @@ describe('release', () => {
     // and "In train" was internal jargon. "47 Fixes, all stuck" sat beside
     // "3 fix PRs open" (live walk 2026-12-01): the station says what it counts.
     const labels = buildStations([stage('pr', 1, 0)]).map((s) => s.label)
-    expect(labels).toEqual(['Being written or reviewed', 'CI', 'Waiting to merge', 'Merged', 'Deployed'])
+    expect(labels).toEqual(['Waiting for a fix', 'Being written or reviewed', 'CI', 'Waiting to merge', 'Merged', 'Deployed'])
+  })
+
+  it("adds up to Progress's Stuck: the stuck before a fix starts sit in Waiting for a fix (re-check 2026-12-01 night)", () => {
+    const stages = [stage('reported', 2, 0), stage('triaged', 12, 1), stage('pr', 13, 13), stage('review', 3, 3), stage('train', 2, 2)]
+    const stationStuck = buildStations(stages).reduce((n, s) => n + s.stuck, 0)
+    expect(stationStuck).toBe(stages.reduce((n, s) => n + s.stuck, 0))
   })
 
   it('prefers the train on the tracks, else the latest', () => {

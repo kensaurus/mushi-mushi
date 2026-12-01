@@ -82,7 +82,7 @@ export function RepoStatusBanner({
         title={
           plainBanner
             ? `${stats.failedToOpen} fix${stats.failedToOpen === 1 ? '' : 'es'} stuck without a PR`
-            : `${stats.failedToOpen} stuck dispatch${stats.failedToOpen === 1 ? '' : 'es'} on ${projectLabel}`
+            : `${stats.failedToOpen} stuck fix${stats.failedToOpen === 1 ? '' : 'es'} on ${projectLabel}`
         }
         subtitle={stats.topPriorityLabel}
         action={

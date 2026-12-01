@@ -44,6 +44,7 @@ import { SitemapCard, SitemapSkeleton } from '../components/home/SitemapCard'
 import { WeekCard, WeekSkeleton } from '../components/home/WeekCard'
 import { ActivityCard, ActivitySkeleton } from '../components/home/ActivityCard'
 import { AccessCard, AccessSkeleton } from '../components/home/AccessCard'
+import { ScreensCard } from '../components/home/ScreensCard'
 import { HowThisWorks } from '../components/home/HowThisWorks'
 import { ActivationChecklist } from '../components/home/ActivationChecklist'
 import { activationChecklist } from '../lib/activationChecklist'
@@ -282,6 +283,8 @@ function HomeToday() {
                 sdkLinkElsewhere={(needsYou?.data ?? []).some((n) => ctaTarget(n.action.to) === '/connect')}
               />
               {cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
+              {/* The last Screens check in one line, with a link (re-check 2026-12-01, N12). No check yet: nothing. */}
+              <ScreensCard projectId={activeProjectId} />
             </div>
           </div>
 

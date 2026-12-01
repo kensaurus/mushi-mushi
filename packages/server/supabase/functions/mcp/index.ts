@@ -1066,6 +1066,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
           note: args.reason,
           closed_reason: args.closedReason,
           reporter_message: args.reporterMessage,
+          // A dismiss through an agent counts apart from a person's (Progress, R7).
+          via: 'agent',
         }),
       })
     },

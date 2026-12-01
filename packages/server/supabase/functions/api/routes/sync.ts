@@ -37,7 +37,7 @@ import { pgSafeSlice, pgSafeText } from '../../_shared/pg-text.ts'
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts'
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
-import { REQUIRED_SETUP_STEPS, requiredSetupProgress } from '../../_shared/setup-steps.ts'
+import { REQUIRED_SETUP_STEPS, requiredSetupProgress, requiredStepsDone } from '../../_shared/setup-steps.ts'
 
 // ─── Zod schemas ──────────────────────────────────────────────────────────────
 
@@ -688,8 +688,9 @@ async function ingestSetup(c: Context<{ Variables: Variables }>, projectId: stri
     // wording the CLI and MCP print. Only the required steps: this view is the
     // ingest path, and its count is the one /v1/admin/setup shows.
     const signals = { hasKey, hasSdk, reportCount }
+    const done = requiredStepsDone(signals)
     const steps = REQUIRED_SETUP_STEPS.map((step) => {
-      const complete = step.complete(signals)
+      const complete = done.has(step.id)
       return {
         id: step.id,
         label: step.ingest.label,

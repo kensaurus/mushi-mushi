@@ -119,7 +119,7 @@ describe('pendingDispatchEvents (job id polled before the attempt exists)', () =
 
   it('reads queued as pending, before any worker', () => {
     expect(pendingDispatchEvents(job('queued'))).toEqual([
-      { kind: 'dispatched', at: '2026-10-02T01:40:40Z', label: 'Dispatch queued — worker not started yet', status: 'pending' },
+      { kind: 'dispatched', at: '2026-10-02T01:40:40Z', label: 'Fix queued: the worker has not started yet', status: 'pending' },
     ])
   })
 

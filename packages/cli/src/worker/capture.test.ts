@@ -6,11 +6,15 @@ import {
   captureBuildFile,
   captureOutcome,
   detectCaptureSetup,
+  emulatorName,
   parseAdbDevices,
   parseCaptureTarget,
   parseDensity,
   parseDumpsysVersion,
+  readSheetGuard,
   screenFolder,
+  SHEET_GUARD_EXPRESSION,
+  showsMessageKeys,
   uiautomatorXml,
   validateCaptureConfig,
 } from './capture-protocol.js'
@@ -163,7 +167,7 @@ describe("the capture's build.json", () => {
     // These are POST /v1/ux/captures' provenance fields (server _shared/ux-provenance.ts):
     // the server stores them as ux_runs.app_version, build_number, os_version, device_model, captured_at.
     const file = captureBuildFile({ versionName: '2.3.1', versionCode: '42' }, '16\r\n', at)
-    expect(file).toEqual({ capturedAt: '2026-12-01T12:26:59.000Z', appVersion: '2.3.1', buildNumber: '42', osVersion: 'Android 16', deviceModel: 'Android emulator' })
+    expect(file).toEqual({ capturedAt: '2026-12-01T12:26:59.000Z', appVersion: '2.3.1', buildNumber: '42', osVersion: 'Android 16', deviceModel: 'Android 16 emulator' })
     expect(JSON.parse(JSON.stringify(file))).toEqual(file)
   })
 
@@ -171,6 +175,30 @@ describe("the capture's build.json", () => {
     expect(captureBuildFile({ versionName: null, versionCode: null }, '', at)).toEqual({ capturedAt: '2026-12-01T12:26:59.000Z', deviceModel: 'Android emulator' })
     expect(captureBuildFile({ versionName: '1.0', versionCode: null }, 'error: device offline', at)).toEqual({ capturedAt: '2026-12-01T12:26:59.000Z', appVersion: '1.0', deviceModel: 'Android emulator' })
     expect(captureBuildFile(parseDumpsysVersion('    versionCode=1117 minSdk=24\n    versionName=1.117.0\n'), '15', at)).toMatchObject({ appVersion: '1.117.0', buildNumber: '1117', osVersion: 'Android 15' })
+  })
+
+  it('names the device in plain words, never the AVD name (owner re-check 2026-12-01: "twm_qa_os36" on a glot.it check)', () => {
+    expect(emulatorName('16\r\n')).toBe('Android 16 emulator')
+    expect(emulatorName('')).toBe('Android emulator')
+    expect(emulatorName('error: device offline')).toBe('Android emulator')
+  })
+})
+
+describe("Mushi's own report sheet and unloaded words before each picture", () => {
+  it('the guard sets the capture switch, hides the widget root and reads the sheet and the text', () => {
+    expect(SHEET_GUARD_EXPRESSION).toContain('__MUSHI_CAPTURE__')
+    expect(SHEET_GUARD_EXPRESSION).toContain('#mushi-mushi-widget{display:none!important')
+    expect(() => new Function(`return ${SHEET_GUARD_EXPRESSION}`)).not.toThrow()
+    expect(readSheetGuard('{"open":true,"shows":false,"text":"Home"}')).toEqual({ open: true, shows: false, text: 'Home' })
+    expect(readSheetGuard(undefined)).toBeNull()
+    expect(readSheetGuard('nope')).toBeNull()
+  })
+
+  it('text keys in place of words mean the translations have not loaded; a product name or a long developer page does not', () => {
+    expect(showsMessageKeys('Wealth Divergence 1 lessonStepStory 2 lessonStepPredict 3 lessonStepPlay categories.economics · difficulty.beginner')).toBe(true)
+    expect(showsMessageKeys('Wealth Divergence 1 Story 2 Predict 3 Play Economics · Beginner')).toBe(false)
+    expect(showsMessageKeys('Read it on your iPhone at example.com')).toBe(false)
+    expect(showsMessageKeys(`${'A long page of plain words about the app. '.repeat(40)} useState useEffect getElementById`)).toBe(false)
   })
 })
 

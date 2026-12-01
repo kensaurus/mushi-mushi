@@ -43,13 +43,23 @@ export function PinButton({ label, canEdit, busy, disabled, onPin }: { label: st
   )
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "20261127-091500-ab3d" → "27 Nov": the day a run's id starts with. */
+function runDay(localRunId: string): string {
+  const m = /^(\d{4})(\d{2})(\d{2})/.exec(localRunId)
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined
+  return m && month ? `${Number(m[3])} ${month}` : localRunId.slice(0, 8)
+}
+
 /** The runs behind a stop: links for an operator, the run's screens on this page for a builder. */
 export function RunLinks({ runs, isOperator, onShowScreens }: { runs: TimelinePoint['runs']; isOperator: boolean; onShowScreens: () => void }) {
   if (!runs.length) return <span className="text-xs text-fg-secondary">No UX run in this window</span>
   return (
     <ul className="flex flex-col gap-0.5">
       {runs.slice(0, 4).map((r) => {
-        const label = `${r.kind === 'scorecard' ? 'Scorecard' : 'UX run'} ${r.local_run_id.slice(0, 8)}`
+        // Plain words (owner's re-check 2026-12-01, U4): "Check of 27 Nov", never "Scorecard 20261127".
+        const label = `${r.kind === 'scorecard' ? 'Check' : 'UX run'} of ${runDay(r.local_run_id)}`
         return (
           <li key={r.id} className="text-xs">
             {isOperator ? (

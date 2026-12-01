@@ -157,7 +157,7 @@ const DAV_MANIFEST: Record<string, DavScopeManifest> = {
     },
     act: {
       configIds: [],
-      tileMeaning: 'Dispatch a fix batch for fragile components, or trigger the repo indexer to populate missing nodes.',
+      tileMeaning: 'Start a fix batch for fragile components, or trigger the repo indexer to populate missing nodes.',
     },
     verify: {
       configIds: [],

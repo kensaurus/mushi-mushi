@@ -46,7 +46,7 @@ const FIX_NODE_H = 88
 
 const STAGE_ORDER: Array<{ key: string; pdca: PdcaStageId; letter: string; label: string }> = [
   { key: 'report', pdca: 'plan', letter: 'P', label: 'Report' },
-  { key: 'dispatch', pdca: 'do', letter: 'D', label: 'Dispatch' },
+  { key: 'dispatch', pdca: 'do', letter: 'D', label: 'Start' },
   { key: 'pr', pdca: 'do', letter: 'D', label: 'Draft PR' },
   { key: 'judge', pdca: 'check', letter: 'C', label: 'Review' },
   { key: 'act', pdca: 'act', letter: 'A', label: 'Ship' },

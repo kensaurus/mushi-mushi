@@ -88,6 +88,12 @@ export function ReportDetailHeader({
           data-testid="report-detail-title"
         >
           {heading.text}
+          {/* The tracker id that led the title, small and after it (N11, 2026-12-01). */}
+          {heading.trackerId ? (
+            <span className="ml-2 whitespace-nowrap text-xs font-normal text-fg-muted" data-testid="title-tracker-id">
+              {heading.trackerId}
+            </span>
+          ) : null}
         </h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <MetaChip label="Reported">

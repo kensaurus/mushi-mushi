@@ -77,7 +77,7 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   ],
   voice: [
     { to: '/reports', label: 'Bugs', blurb: 'Reports filed by voice' },
-    { to: '/fixes', label: 'Fixes', blurb: 'Fixes dispatched by voice' },
+    { to: '/fixes', label: 'Fixes', blurb: 'Fixes started by voice' },
   ],
   'anti-gaming': [
     { to: '/reports', label: 'Bugs', blurb: 'Reports from flagged devices' },

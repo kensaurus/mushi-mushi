@@ -5,6 +5,7 @@
 
 import { Card, Toggle } from '../ui'
 import type { BenchmarkSettings } from './types'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   benchmark: BenchmarkSettings
@@ -28,7 +29,7 @@ export function BenchmarkOptInCard({ benchmark, onToggle }: Props) {
           </p>
           {benchmark.optInAt && benchmark.optIn && (
             <p className="mt-1 text-2xs text-fg-faint">
-              Opted in {new Date(benchmark.optInAt).toLocaleString()}.
+              Opted in {consoleDate(benchmark.optInAt, { time: true })}.
             </p>
           )}
         </div>

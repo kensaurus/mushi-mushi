@@ -43,3 +43,14 @@ export function needsYouChangeLine(previous: number | null, current: number): st
   const d = current - previous
   return d > 0 ? `+${d} since you last looked` : `${-d} fewer since you last looked`
 }
+
+/**
+ * "+1 since you opened this page": the count moved while the page stayed open
+ * (re-check 2026-12-01 night, U1: Needs you went 13 → 14 → 15 in twenty
+ * minutes with no note). Null until it moves.
+ */
+export function sinceOpenedLine(first: number | null, current: number | null): string | null {
+  if (first == null || current == null || first === current) return null
+  const d = current - first
+  return d > 0 ? `+${d} since you opened this page` : `${-d} fewer since you opened this page`
+}

@@ -90,7 +90,7 @@ export function computeNextAction(setup: NbaSetup, work: NbaWork, pathname: stri
       return {
         tone: 'plan',
         title: `${n} critical or high ${plural(n, 'report is', 'reports are')} still unfixed`,
-        why: 'These hurt the most users. Read the diagnosis, then dispatch a fix or dismiss.',
+        why: 'These hurt the most users. Read the diagnosis, then start a fix or dismiss.',
         cta: { kind: 'link', to: '/reports?status=open', label: 'Open unfixed reports' },
       }
     }
@@ -149,7 +149,7 @@ export function computeNextAction(setup: NbaSetup, work: NbaWork, pathname: stri
   if (project.fix_count === 0) {
     return {
       tone: 'do',
-      title: `Dispatch a fix on your ${project.report_count} waiting ${plural(project.report_count, 'report', 'reports')}`,
+      title: `Start a fix on your ${project.report_count} waiting ${plural(project.report_count, 'report', 'reports')}`,
       why: 'Mushi Mushi opens a draft PR with rationale. You review the diff, not the ticket.',
       cta: { kind: 'link', to: '/reports', label: 'Open Reports' },
     }

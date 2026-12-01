@@ -19,6 +19,15 @@ export type ChannelBadge =
   | { kind: 'ready'; label: 'Ready to send' }
 
 /** The badge beside an email / push switch: server first, then the switch. */
+/**
+ * The one "Sent" number: the Overview tile and the Sent tab both read it
+ * (re-check 2026-12-01, R22: the tile said 1304 and the tab 1300, because the
+ * tab showed the unread count under the word "Sent").
+ */
+export function sentCount(stats: Pick<NotificationStats, 'total'>): number {
+  return stats.total
+}
+
 export function reporterChannelBadge(enabled: boolean, provider: 'configured' | 'not_configured'): ChannelBadge {
   if (provider === 'not_configured') return { kind: 'server_missing', label: 'Not set up on the server' }
   if (!enabled) return { kind: 'off', label: 'Off' }

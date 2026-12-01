@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/report-detail/DispatchSetupLine.tsx
- * PURPOSE: The visible reason under a disabled "Dispatch fix": each step left
+ * PURPOSE: The visible reason under a disabled "Start a fix": each step left
  *          as a link to where it is done, and how many are done
- *          ("To dispatch a fix: Connect GitHub · Index your code · Turn on
+ *          ("To start a fix: Connect GitHub · Index your code · Turn on
  *          Autofix (1 of 4 done)"). Model: lib/dispatchSetupSteps.
  *
  *          A disabled button with only a tooltip said nothing on touch and
@@ -24,7 +24,7 @@ interface Props {
 
 const LINK_CLASS = 'font-medium text-accent-foreground underline underline-offset-2 hover:text-accent'
 
-export function DispatchSetupLine({ setup, id, lead = 'To dispatch a fix:', className = '', 'data-testid': testId = 'dispatch-setup-line' }: Props) {
+export function DispatchSetupLine({ setup, id, lead = 'To start a fix:', className = '', 'data-testid': testId = 'dispatch-setup-line' }: Props) {
   const inRouter = useInRouterContext()
   return (
     <p id={id} className={`text-2xs leading-snug text-fg-muted ${className}`} data-testid={testId}>

@@ -53,7 +53,7 @@ const ctx = (over: Partial<Parameters<typeof conflictClaimBlock>[1]> = {}) => ({
 describe('conflicts: which rows a lane may claim', () => {
   it('a resolving row with no agent waits; so does a row a cloud agent could not take', () => {
     expect(conflictWaiting(row())).toBe(true)
-    expect(conflictWaiting(row({ state: 'blocked', detail: 'Merge conflict. Review follow-ups are off.' }))).toBe(true)
+    expect(conflictWaiting(row({ state: 'blocked', detail: 'Merge conflict. Review changes are off.' }))).toBe(true)
     expect(conflictWaiting(row({ state: 'blocked', detail: 'CI failed: "build".' }))).toBe(false)
     expect(conflictWaiting(row({ cursor_agent_id: 'bc-1' }))).toBe(false)
     expect(conflictWaiting(row({ local_claim_id: 'c1' }))).toBe(false)

@@ -120,7 +120,7 @@ async function followupCursorKey(db: SupabaseClient, projectId: string) {
   if (!org) return { ok: false as const, reason: 'This app has no organization.' }
   const settings = await loadFollowupSettings(db, org)
   if (!settings.enabled) {
-    return { ok: false as const, reason: 'Review follow-ups are off, so no agent may push to the branch. Resolve it on GitHub, or turn them on in Settings → AI keys.' }
+    return { ok: false as const, reason: 'Review changes are off, so no agent may push to the branch. Resolve it on GitHub, or turn them on in Settings → AI keys.' }
   }
   let apiKey: string
   let cacheKey: string

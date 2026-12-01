@@ -258,16 +258,16 @@ export interface FollowupKeyInput {
 }
 
 export function followupKeyGap(input: FollowupKeyInput): SetupGap {
-  const base = { id: 'review_followup_key', projectId: input.projectId, audience: 'app_owner' as const, title: 'Review follow-up key', fixHref: FIX_HREFS.followups }
+  const base = { id: 'review_followup_key', projectId: input.projectId, audience: 'app_owner' as const, title: 'Review changes key', fixHref: FIX_HREFS.followups }
   const s = input.settings
-  if (!s) return { ...base, status: 'unknown', summary: 'Mushi could not read the review follow-up settings.' }
-  if (!s.enabled && s.offReason) return { ...base, status: 'gap', summary: `Mushi turned review follow-ups off: ${s.offReason} Pick another Cursor key to turn them back on.` }
-  if (!s.enabled) return { ...base, status: 'ok', summary: 'Review follow-ups are off (your choice). Your local mushi work lanes can take them.' }
-  if (s.keyId && input.keyStatus === null) return { ...base, status: 'gap', summary: 'Review follow-ups are on, but the Cursor key they use was deleted. Follow-ups will not start.' }
+  if (!s) return { ...base, status: 'unknown', summary: 'Mushi could not read the review changes settings.' }
+  if (!s.enabled && s.offReason) return { ...base, status: 'gap', summary: `Mushi turned review changes off: ${s.offReason} Pick another Cursor key to turn them back on.` }
+  if (!s.enabled) return { ...base, status: 'ok', summary: 'Review changes are off (your choice). The apps on your own computer can take them.' }
+  if (s.keyId && input.keyStatus === null) return { ...base, status: 'gap', summary: 'Review changes are on, but the Cursor key they use was deleted. They will not start.' }
   if (s.keyId && input.keyStatus && input.keyStatus !== 'active') {
-    return { ...base, status: 'gap', summary: `Review follow-ups are on, but the Cursor key they use is ${input.keyStatus.replace(/_/g, ' ')}. Follow-ups will not start.` }
+    return { ...base, status: 'gap', summary: `Review changes are on, but the Cursor key they use is ${input.keyStatus.replace(/_/g, ' ')}. They will not start.` }
   }
-  return { ...base, status: 'ok', summary: 'Review follow-ups are on and their Cursor key is active.' }
+  return { ...base, status: 'ok', summary: 'Review changes are on and their Cursor key is active.' }
 }
 
 /**
@@ -280,7 +280,7 @@ export function withFollowupCredits(gap: SetupGap, credits: AgentCreditsState | 
   return {
     ...gap,
     status: 'gap',
-    summary: `Review follow-ups are on, but the coding agent's account is out of credits, so they do not start. ${agentCreditsSummary(credits)}`,
+    summary: `Review changes are on, but the coding agent's account is out of credits, so they do not start. ${agentCreditsSummary(credits)}`,
     fixHref: '/credits#agent-credits',
     steps: [`For the pull requests waiting on review fixes, run in your app's folder: ${CLAUDE_FOLLOWUPS_COMMAND}`],
   }

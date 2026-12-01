@@ -76,7 +76,7 @@ export function humanizeFixError(
   if (category === 'needs_human' || m.startsWith('agent says this needs a person')) {
     return {
       title: 'The agent needs a decision from you.',
-      hint: 'It stopped at a product, design or account question it should not answer alone. Read its notes on the attempt, decide, add the answer to the report, then dispatch again.',
+      hint: 'It stopped at a product, design or account question it should not answer alone. Read its notes on the attempt, decide, add the answer to the report, then start the fix again.',
       severity: 'hard',
       raw,
     };
@@ -84,7 +84,7 @@ export function humanizeFixError(
   if (category === 'wrong_repo' || m.startsWith('agent says the code is in another repo')) {
     return {
       title: 'The fix belongs in another repo.',
-      hint: 'The agent looked in the project\'s primary repo and found the code elsewhere. Link that repo to the project, then dispatch the fix against it.',
+      hint: 'The agent looked in the project\'s primary repo and found the code elsewhere. Link that repo to the project, then start the fix against it.',
       severity: 'hard',
       action: { label: 'Open repos', target: { kind: 'route', to: '/repo' } },
       raw,

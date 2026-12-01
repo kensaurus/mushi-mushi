@@ -364,6 +364,26 @@ function addRun(p: TimelinePoint, r: TimelineRunRow, newestScorecard: { at: numb
  * screen and the last 30 days. `releases`, `runs`, `reports`, `baselines`
  * and `pageScores` may come in any order.
  */
+/** A release row older than this with nothing behind it is a placeholder, never a stop on the rail. */
+const STALE_RELEASE_MS = 60 * 86_400_000
+
+/**
+ * Releases worth a stop on the rail. Re-check 2026-12-01 night (#17): glot.it's
+ * Timeline led with 1.0.1, 1.2.3 and 1.3.0 "7 months ago", three hand-typed
+ * rows from one day in May with no report and no screenshot behind them (1.2.3
+ * a draft), while the app ships 1.117.0. A release older than 60 days that
+ * lists no fixed report and pins no screenshot is left out; with none left,
+ * the rail shows the app's runs instead.
+ * @internal Exported for unit tests.
+ */
+export function railReleases(releases: readonly TimelineReleaseRow[], baselines: readonly Pick<TimelineBaselineRow, 'release_id' | 'version'>[], now: Date): TimelineReleaseRow[] {
+  return releases.filter((rel) => {
+    if ((rel.fixed_report_ids ?? []).length > 0) return true
+    if (baselines.some((b) => b.release_id === rel.id || b.version === rel.version)) return true
+    return now.getTime() - ms(rel.published_at ?? rel.created_at) <= STALE_RELEASE_MS
+  })
+}
+
 export function buildTimeline(input: {
   releases: readonly TimelineReleaseRow[]
   runs: readonly TimelineRunRow[]
@@ -372,7 +392,7 @@ export function buildTimeline(input: {
   pageScores: readonly PageScoreRow[]
   now: Date
 }): Timeline {
-  const releases = [...input.releases]
+  const releases = railReleases(input.releases, input.baselines, input.now)
     .map((r) => ({ ...r, at: r.published_at ?? r.created_at }))
     .sort((a, b) => ms(a.at) - ms(b.at))
   const runs = [...input.runs].filter((r) => r.status !== 'running' && r.status !== 'queued').sort((a, b) => ms(a.started_at) - ms(b.started_at))
@@ -413,7 +433,7 @@ export function buildTimeline(input: {
     let prev = -Infinity
     for (const r of runs) {
       const at = ms(r.started_at)
-      const p = emptyPoint({ id: `run:${r.id}`, kind: 'run', at: r.started_at, label: r.started_at.slice(0, 10), title: r.kind === 'scorecard' ? 'Scorecard run' : r.kind === 'fresh_eyes' ? 'First-time user test' : 'UX run', status: r.status, version: null })
+      const p = emptyPoint({ id: `run:${r.id}`, kind: 'run', at: r.started_at, label: r.started_at.slice(0, 10), title: r.kind === 'scorecard' ? 'Screens check' : r.kind === 'fresh_eyes' ? 'First-time user test' : 'UX run', status: r.status, version: null })
       addRun(p, r, { at: -Infinity })
       const fixed = reports.filter((x) => ms(x.fixed_at) > prev && ms(x.fixed_at) <= at)
       p.reports_closed = fixed.length

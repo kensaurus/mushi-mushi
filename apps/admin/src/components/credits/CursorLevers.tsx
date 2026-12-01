@@ -128,7 +128,7 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
       {fu && (
         <div className="space-y-1 border-t border-edge-subtle pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-fg">Review follow-ups</p>
+            <p className="text-sm text-fg">Review changes</p>
             <Toggle
               label="Send fix-first pull requests back to an agent"
               checked={fu.enabled}
@@ -137,7 +137,7 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
                 void save(
                   'followups',
                   () => apiFetch('/v1/admin/byok/review-followups', { method: 'PATCH', body: JSON.stringify({ enabled: v }) }),
-                  v ? 'Review follow-ups on.' : 'Review follow-ups off.',
+                  v ? 'Review changes on.' : 'Review changes off.',
                 )
               }
             />

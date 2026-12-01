@@ -58,7 +58,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
-import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
+import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 
@@ -455,8 +455,11 @@ export function ReportsPage() {
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
-  const chipNote = shown || hiddenTest ? (
+  // Under the Open chip: what it adds up to and what it leaves out (Fixing).
+  const openNote = status === 'open' && !shown ? openChipNote(data?.facets) : null
+  const chipNote = shown || hiddenTest || openNote ? (
     <span className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="reports-chip-note">
+      {openNote && <span className="tabular-nums" data-testid="reports-open-note">{openNote}</span>}
       {shown && <span className="tabular-nums">{shown}</span>}
       {hiddenTest && (
         <>
@@ -477,10 +480,18 @@ export function ReportsPage() {
     !loading && !error && total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStats.totalAllTime > 0
   const emptyProject = !loading && !error && total === 0 && !hasFilters && !noOpenButSomeClosed && !(status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
 
+  // The Signals tab names itself in the browser tab (re-check 2026-12-01, N6: it read "Bugs · glot.it · No reports yet").
+  const pageWord = view === 'signals' ? 'Signals' : 'Bugs'
   usePublishPageContext({
     route: '/reports',
-    title: allApps ? 'Bugs · All apps' : projectName ? `Bugs · ${projectName}` : 'Bugs',
-    summary: loading
+    title: allApps ? `${pageWord} · All apps` : projectName ? `${pageWord} · ${projectName}` : pageWord,
+    summary: view === 'signals'
+      ? reportsStatsLoading
+        ? undefined
+        : (reportsStats.openSignals ?? 0) > 0
+          ? pluralizeWithCount(reportsStats.openSignals ?? 0, 'open signal')
+          : 'No open signals'
+      : loading
       ? 'Loading reports…'
       : total === 0
         ? hasFilters
@@ -526,7 +537,7 @@ export function ReportsPage() {
     ],
     questions: [
       status === 'new'
-        ? 'Which of these new reports should I dispatch first?'
+        ? 'Which of these new reports should I fix first?'
         : severity === 'critical'
           ? 'Summarize the critical bugs in this view'
           : 'What is the oldest unresolved report here?',
@@ -729,7 +740,7 @@ export function ReportsPage() {
       return {
         title: `${pluralizeWithCount(criticalQueuedCount, 'critical report')} ${pluralize(criticalQueuedCount, 'needs', 'need')} triage`,
         description:
-          'High-severity reports are still pending. Open them to confirm classification and dispatch a fix.',
+          'High-severity reports are still pending. Open them to confirm classification and start a fix.',
         cta: {
           label: 'Show critical untriaged',
           onClick: () => {
@@ -787,7 +798,7 @@ export function ReportsPage() {
       // be wasteful when the user can already babysit one job at a time on
       // the Fixes page; here we just queue the work and confirm it landed.
       if (allApps && r.project_id !== activeProjectId) {
-        toast.error('Open this bug to dispatch', otherAppDispatchNote(r.project_name))
+        toast.error('Open this bug to start a fix', otherAppDispatchNote(r.project_name))
         return
       }
       setDispatching(prev => new Set(prev).add(r.id))
@@ -813,7 +824,7 @@ export function ReportsPage() {
         return
       }
       // This row does not stream progress; the Fixes page does.
-      toast.success('Fix dispatched', 'The agent usually opens a draft PR in 2 to 6 minutes.', {
+      toast.success('Fix started', 'The agent usually opens a draft PR in 2 to 6 minutes.', {
         label: 'Watch on Fixes',
         onClick: () => navigate('/fixes?tab=attempts'),
       })
@@ -867,10 +878,10 @@ export function ReportsPage() {
         title={copy?.title ?? 'Bugs'}
         icon={<IconReports />}
         projectScope={allApps ? 'All apps' : projectName}
-        description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, dispatch fixes, or dismiss noise.'}
-        purpose="Bugs your users ran into, worst first. Open one to see the proof and fix it."
+        description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, start fixes, or dismiss noise.'}
+        purpose={bugsPurpose(data?.facets?.bySourceKind)}
         helpTitle={copy?.help?.title ?? 'About bugs'}
-        helpWhatIsIt={copy?.help?.whatIsIt ?? 'Every bug your end-users flagged, grouped and ranked by how many people are affected. Confirm severity, then send to auto-fix or dismiss noise.'}
+        helpWhatIsIt={copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}
         helpUseCases={[
           ...(copy?.help?.useCases ?? [
             'Review incoming reports — sort by severity, filter by status',

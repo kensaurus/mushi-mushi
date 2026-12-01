@@ -17,7 +17,7 @@ import { useAnomaliesUx, resolveQuickAnomaliesTab } from '../lib/anomaliesModeUx
 import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { useToast } from '../lib/toast'
 import { describeApiError } from '../lib/humanizeApiError'
-import { parseBoundedInt, utcInputToIso } from '../lib/format'
+import { parseBoundedInt, utcInputToIso, consoleDate } from '../lib/format'
 import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -629,7 +629,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                       xLabels={pts.map((p) =>
                         new Date(p.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
                       )}
-                      barTitles={pts.map((p) => `${new Date(p.ts).toLocaleString()}: ${p.value}`)}
+                      barTitles={pts.map((p) => `${consoleDate(p.ts, { time: true })}: ${p.value}`)}
                       accent="bg-brand"
                       height={80}
                       showAxes

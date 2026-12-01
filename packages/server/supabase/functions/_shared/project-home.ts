@@ -294,7 +294,7 @@ export { latestSeenVersion, releaseVersion } from './seen-version.ts'
 
 // ── Stations ────────────────────────────────────────────────────────────────
 
-export type StationId = 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
+export type StationId = 'waiting' | 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
 
 export interface Station {
   id: StationId
@@ -306,6 +306,10 @@ export interface Station {
 
 /** The pipeline stages each station adds up, in the pipeline's own order. */
 const STATION_STAGES: Array<{ id: StationId; label: string; stages: string[] }> = [
+  // Bugs before a fix starts, and the ones whose earlier fixes stopped: their stuck items are
+  // Progress's too, so the stations' stuck add up to its "Stuck" (re-check 2026-12-01 night:
+  // Home 14 stuck, Progress 15).
+  { id: 'waiting', label: 'Waiting for a fix', stages: ['reported', 'triaged'] },
   // Fix attempts before tests, not open PRs: "47 Fixes" sat beside "3 fix PRs open" (live walk 2026-12-01).
   { id: 'fix', label: 'Being written or reviewed', stages: ['pr', 'review'] },
   { id: 'ci', label: 'CI', stages: ['ci'] },

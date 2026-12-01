@@ -24,9 +24,12 @@
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
  */
 
+import { useState } from 'react'
 import { Btn, Badge } from '../ui'
 import { IconCopy } from '../icons'
-import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
+import { ConfirmDialog } from '../ConfirmDialog'
+import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
+import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 
 interface Props {
@@ -51,6 +54,13 @@ interface Props {
   onPromote?: () => void
   /** A promote from this page is running. */
   promoteBusy?: boolean
+  /**
+   * The coding agent answered instead of opening a PR (`agent_verdict`): the
+   * Queue row's three decision buttons sit here too (R19), for this report.
+   */
+  decide?: { reportId: string; projectId: string | null; onDone: () => void }
+  /** The bug is closed: Reopen is its one button (R18). Reopening tells the reporter, so it asks first. */
+  onReopen?: () => void
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -76,7 +86,7 @@ export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
-  const label = live ? 'Drafting' : bugState.label
+  const label = live ? 'Drafting' : bugStateLabel(bugState)
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a
@@ -84,6 +94,8 @@ export function BugStateBar(props: Props) {
   // With nothing to change, its first sentence stays and the reason follows
   // instead of the server's "Copy the fix prompt" advice.
   const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : bugState.line
+  const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
+  const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 
   return (
     <section
@@ -102,8 +114,43 @@ export function BugStateBar(props: Props) {
       <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty" data-testid="bug-state-line">
         {line}
       </p>
-      {live ? null : <MainAction {...props} noCode={noCode} />}
+      {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
+      {verdict ? (
+        // "Your decision" carries the decision itself, the same three buttons as the Queue row (R19),
+        // with the agent's reason quoted when the line above does not already quote it.
+        <div className="basis-full space-y-2" data-testid="bug-state-decide">
+          {reason ? (
+            <blockquote className="border-l-2 border-edge pl-2 text-xs text-fg-secondary" data-testid="bug-state-agent-reason">
+              The coding agent: “{reason}”
+            </blockquote>
+          ) : null}
+          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} />
+        </div>
+      ) : null}
     </section>
+  )
+}
+
+function ReopenButton({ onReopen }: { onReopen: () => void }) {
+  const [asking, setAsking] = useState(false)
+  return (
+    <>
+      <Btn size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-reopen">
+        Reopen
+      </Btn>
+      {asking ? (
+        <ConfirmDialog
+          title="Reopen this bug?"
+          body="It goes back on the open list, and its reporter is told it is being looked at again."
+          confirmLabel="Reopen"
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false)
+            onReopen()
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 

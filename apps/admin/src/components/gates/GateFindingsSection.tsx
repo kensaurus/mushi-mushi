@@ -40,6 +40,7 @@ import {
   type GateFindingsPayload,
 } from '../../lib/gateFindings'
 import { gateInfo, gateLabel, ruleLabel, type GateId } from '../../lib/gateLabels'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   projectId: string
@@ -263,7 +264,7 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
         </span>
       </div>
       <p className="text-2xs text-fg-muted">
-        Last run {g.ranAt ? <span title={new Date(g.ranAt).toLocaleString()}>{formatRelative(g.ranAt)}</span> : 'at an unknown time'}
+        Last run {g.ranAt ? <span title={consoleDate(g.ranAt, { time: true })}>{formatRelative(g.ranAt)}</span> : 'at an unknown time'}
         {g.commitSha ? <> on commit <code className="font-mono">{g.commitSha.slice(0, 7)}</code></> : null}
         {g.stale && days != null && (
           <span className="text-warn"> · {days} days old: run it again before acting on it</span>
@@ -327,7 +328,7 @@ function QuietCheckRow({ group: g }: { group: CheckGroup }) {
         {gateLabel(g.gate)}
       </span>
       <span className="text-2xs text-fg-muted">
-        {g.ranAt ? <span title={new Date(g.ranAt).toLocaleString()}>{formatRelative(g.ranAt)}</span> : 'Unknown run time'}
+        {g.ranAt ? <span title={consoleDate(g.ranAt, { time: true })}>{formatRelative(g.ranAt)}</span> : 'Unknown run time'}
       </span>
     </li>
   )

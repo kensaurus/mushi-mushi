@@ -11,6 +11,7 @@
  */
 
 import type { IntelligenceStats } from '../components/intelligence/IntelligenceStatsTypes'
+import { consoleDate } from './format'
 
 /** A digest is stale after a week, the same rule the server's banner uses. */
 const DIGEST_STALE_DAYS = 7
@@ -20,7 +21,7 @@ export function formatDigestWeek(iso: string | null | undefined): string | null 
   if (!iso) return null
   // A bare YYYY-MM-DD parses as UTC midnight; read it as that calendar day.
   const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return Number.isNaN(d.getTime()) ? null : consoleDate(d)
 }
 
 /**

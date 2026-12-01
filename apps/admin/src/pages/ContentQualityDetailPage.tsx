@@ -24,6 +24,7 @@ import {
   ActionPill,
   ActionPillRow,
 } from '../components/report-detail/ReportSurface'
+import { consoleDate } from '../lib/format'
 
 interface FeedbackSummary {
   avg_star: number | null
@@ -336,7 +337,7 @@ export function ContentQualityDetailPage() {
             </SignalChip>
           )}
           {issue.source && <InlineProof>{issue.source}</InlineProof>}
-          <InlineProof>flagged {new Date(issue.created_at).toLocaleDateString()}</InlineProof>
+          <InlineProof>flagged {consoleDate(issue.created_at)}</InlineProof>
         </div>
       </div>
 
@@ -447,7 +448,7 @@ export function ContentQualityDetailPage() {
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs">{c.body}</p>
-                    <p className="text-2xs text-fg-muted mt-0.5">{new Date(c.created_at).toLocaleDateString()}</p>
+                    <p className="text-2xs text-fg-muted mt-0.5">{consoleDate(c.created_at)}</p>
                   </div>
                 </div>
               ))}
@@ -495,10 +496,10 @@ export function ContentQualityDetailPage() {
             {(issue.regen_requested_at || issue.regen_completed_at) && (
               <div className="flex gap-4 pt-1 border-t border-edge mt-1">
                 {issue.regen_requested_at && (
-                  <span className="text-2xs text-fg-muted">Requested: {new Date(issue.regen_requested_at).toLocaleString()}</span>
+                  <span className="text-2xs text-fg-muted">Requested: {consoleDate(issue.regen_requested_at, { time: true })}</span>
                 )}
                 {issue.regen_completed_at && (
-                  <span className="text-2xs text-fg-muted">Completed: {new Date(issue.regen_completed_at).toLocaleString()}</span>
+                  <span className="text-2xs text-fg-muted">Completed: {consoleDate(issue.regen_completed_at, { time: true })}</span>
                 )}
               </div>
             )}

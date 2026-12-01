@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { Btn, Callout, Card, ErrorAlert, Toggle } from '../ui'
+import { consoleDate } from '../../lib/format'
 
 interface AutoReleaseSettings {
   auto_release_enabled?: boolean
@@ -127,7 +128,7 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
         >
           <p className="text-2xs text-fg-secondary leading-snug">
             The automatic release <span className="font-mono">{blocking.version}</span> has been a draft since{' '}
-            {new Date(blocking.createdAt).toLocaleString()} because its publish did not finish. Mushi Mushi releases nothing
+            {consoleDate(blocking.createdAt, { time: true })} because its publish did not finish. Mushi Mushi releases nothing
             else automatically until you publish or delete it under Drafts.
           </p>
         </Callout>

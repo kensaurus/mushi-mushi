@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-01 · **891** routes.
+> Generated: 2026-12-01 · **895** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 248 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 441 |
+| `jwtAuth` | 445 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
 | `unknown` | 70 |
@@ -59,6 +59,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/billing/spend-cap` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/billing.ts` |
 | GET | `/v1/admin/billing/stats` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/billing.ts` |
 | POST | `/v1/admin/bootstrap` | `public` | `packages/server/supabase/functions/api/routes/bootstrap.ts` |
+| GET | `/v1/admin/bug-trail/dismissals` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-trail.ts` |
+| GET | `/v1/admin/bug-trail/signals` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-trail.ts` |
 | GET | `/v1/admin/byok` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | DELETE | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PUT | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
@@ -553,6 +555,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/ux-runs/cloud` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-cloud.ts` |
 | GET | `/v1/admin/projects/:pid/ux-scorecard` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | PATCH | `/v1/admin/projects/:pid/ux-scorecard` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| DELETE | `/v1/admin/projects/:pid/ux-scorecard-marks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| PUT | `/v1/admin/projects/:pid/ux-scorecard-marks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | PUT | `/v1/admin/projects/:pid/ux-scorecard/:runId` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/file` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |

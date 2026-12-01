@@ -25,6 +25,15 @@ describe('reportSourceKindOf', () => {
     expect(reportSourceKindOf({ source: 'widget', metadata_source: 'admin_file', platform: 'web' })).toBe('user')
     expect(reportSourceKindOf({})).toBe('user')
   })
+
+  // Re-check 2026-12-01 night: 10 of glot.it's 15 open bugs were BACKLOG.md rows a
+  // backlog importer filed through the widget (platform 'repo'); they read "User report · 1 person".
+  it('a backlog item is its own kind, by its repo platform, under any check or known source', () => {
+    expect(reportSourceKindOf({ source: 'widget', platform: 'repo' })).toBe('backlog')
+    expect(reportSourceKindOf({ source: 'sentry', platform: 'repo' })).toBe('sentry')
+    expect(reportSourceKindOf({ source: 'widget', metadata_source: 'audit-loop-1', platform: 'repo' })).toBe('check')
+    expect(reportSourceKindOf({ source: 'widget', platform: 'web' })).toBe('user')
+  })
 })
 
 describe('reportSourceKindFilter', () => {
@@ -57,9 +66,17 @@ describe('reportSourceKindFilter', () => {
     for (const v of ['cloudwatch', 'sentry', 'sdk_health', 'site_watch']) expect(f.groups[0]).toContain(v)
     expect(f.groups[1]).toContain('custom_metadata->>source.not.in.(admin_test_report,')
     expect(f.groups[1]).toContain('custom_metadata->>source.not.like.audit-loop*')
-    expect(f.groups[2]).toBe('environment->>platform.is.null,environment->>platform.not.in.(audit,code_audit)')
+    expect(f.groups[2]).toBe('environment->>platform.is.null,environment->>platform.not.in.(audit,code_audit,repo)')
     // ANDed with a search group as one or= value, the PostgREST form.
     expect(combineOrGroups(['summary.ilike.%x%', ...f.groups])).toMatch(/^and\(or\(summary/)
+  })
+
+  it('backlog is the repo platform, under no other kind', () => {
+    const f = reportSourceKindFilter('backlog')
+    if (f.kind !== 'or') throw new Error('expected or groups')
+    expect(f.groups[0]).toContain('source.not.in.(sentry,cloudwatch,sdk_health,site_watch')
+    expect(f.groups[1]).toContain('custom_metadata->>source.not.like.audit-loop*')
+    expect(f.groups[2]).toBe('environment->>platform.eq.repo')
   })
 
   it('accepts only the known kinds', () => {

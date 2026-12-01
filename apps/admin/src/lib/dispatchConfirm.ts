@@ -1,7 +1,7 @@
 import { humanizeApiError, type HumanizedApiError } from './humanizeApiError'
 
 /**
- * Copy for the report-detail "Dispatch fix" confirm. One click used to spend
+ * Copy for the report-detail "Start a fix" confirm. One click used to spend
  * LLM budget and open a PR with no pause; the MCP tools already require the
  * agent to confirm first, so the console does too.
  */
@@ -23,7 +23,7 @@ function storedCategory(value: unknown): string | null {
 }
 
 /**
- * Why the console must not dispatch a fix for this report, or null. Mirrors
+ * Why the console must not start a fix for this report, or null. Mirrors
  * `featureRequestDispatchBlock` in packages/server/supabase/functions/_shared/report-category.ts,
  * which the dispatch route, the shared dispatch helper and fix-worker enforce:
  * a reporter's feature request (user_category 'feature' or the widget's
@@ -45,7 +45,7 @@ export function featureRequestDispatchBlock(report: {
   if (report.category_confirmed_at && report.category && report.category !== 'other') return null
   const classifierCategory = storedCategory(report.stage2_analysis) ?? storedCategory(report.stage1_classification)
   if (report.category && report.category !== 'other' && report.category !== classifierCategory) return null
-  return 'Feature request: set its Category in triage to dispatch a fix.'
+  return 'Feature request: set its Category in triage to start a fix.'
 }
 
 export function dispatchConfirmBody(input: { repoUrl: string | null | undefined; baseBranch: string | null | undefined }): string {
@@ -59,7 +59,7 @@ export function dispatchConfirmBody(input: { repoUrl: string | null | undefined;
 
 /**
  * Why a fix cannot be dispatched for this report right now, or null when it
- * can. The one gate every "Dispatch fix" / "Retry dispatch" control uses
+ * can. The one gate every "Start a fix" / "Retry dispatch" control uses
  * (triage bar, recommendation card, /reports row): the recommendation card
  * used to call dispatch directly, skipping the confirm and this check.
  * `busy` (a dispatch already in flight) blocks without a reason to show.
@@ -76,7 +76,7 @@ export function dispatchBlock(input: {
 }): { blocked: boolean; reason: string | null } {
   const { report, preflight, busy, openPr } = input
   if (report.status === 'fixed' || report.status === 'dismissed') {
-    return { blocked: true, reason: `This report is ${report.status === 'fixed' ? 'fixed' : 'dismissed'}; reopen it to dispatch a fix.` }
+    return { blocked: true, reason: `This report is ${report.status === 'fixed' ? 'fixed' : 'dismissed'}; reopen it to start a fix.` }
   }
   if (openPr) {
     const pr = openPr.number ? `#${openPr.number}` : 'for this report'
@@ -88,7 +88,7 @@ export function dispatchBlock(input: {
   if (feature) return { blocked: true, reason: feature }
   if (preflight && !preflight.loading && !preflight.ready) {
     const missing = preflight.failing.map((c) => c.label).join(', ')
-    return { blocked: true, reason: missing ? `Set up first: ${missing}.` : 'Finish the dispatch setup first.' }
+    return { blocked: true, reason: missing ? `Set up first: ${missing}.` : 'Finish the fix setup first.' }
   }
   if (busy) return { blocked: true, reason: null }
   return { blocked: false, reason: null }

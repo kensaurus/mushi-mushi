@@ -32,7 +32,7 @@ export const ORG_ROLE_DEFINITIONS: OrgRoleDefinition[] = [
     canDo: [
       'Invite, remove, and change roles for teammates',
       'Create and configure projects, API keys, and integrations',
-      'Triage bugs, dispatch fixes, and merge PRs',
+      'Triage bugs, start fixes, and merge PRs',
     ],
     cannotDo: [
       'Change subscription or payment details',
@@ -61,7 +61,7 @@ export const ORG_ROLE_DEFINITIONS: OrgRoleDefinition[] = [
       'Browse project settings without saving changes',
     ],
     cannotDo: [
-      'Triage, dispatch fixes, edit settings, or invite anyone',
+      'Triage, start fixes, edit settings, or invite anyone',
     ],
   },
 ]

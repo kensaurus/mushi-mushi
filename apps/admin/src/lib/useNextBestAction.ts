@@ -374,7 +374,7 @@ export function computeNextBestAction(input: Input): PageAction | null {
         return {
           tone: 'do',
           title: `${input.disconnectedCount} ${input.disconnectedCount === 1 ? 'integration is' : 'integrations are'} disconnected`,
-          reason: 'Reconnect the OAuth link so notifications and fix dispatch keep flowing.',
+          reason: 'Reconnect the OAuth link so notifications and fixes keep flowing.',
           primary: { kind: 'link', to: '/integrations/config', label: 'Reconnect' },
         }
       }

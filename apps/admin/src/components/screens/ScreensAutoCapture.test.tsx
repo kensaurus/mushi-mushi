@@ -23,8 +23,17 @@ describe('Automatic captures', () => {
     const v = screensCard({ ...base, installed: true, pr: pr('merged'), keyState: 'missing', variableState: 'set' })
     expect(v.line).toBe('The capture workflow has no key, so captures cannot upload.')
     expect(v.primary).toEqual({ action: 'setup', label: 'Set it up for me' })
-    expect(v.ticks.map((t) => t.done)).toEqual([false, true, false])
+    // Ticks follow their order (R14): the merged workflow says "Merged." but waits for step 1's tick.
+    expect(v.ticks.map((t) => t.done)).toEqual([false, false, false])
+    expect(v.ticks[1]!.detail).toBe('Merged.')
     expect(v.ticks[2]!.fix).toBeNull()
+  })
+
+  // Re-check 2026-12-01 (R14): lets-talk ticked "✓ Last capture" while "Workflow merged" failed.
+  it('never ticks a later step while an earlier one is not done', () => {
+    const v = screensCard({ ...base, installed: false, pr: null, keyState: 'set', variableState: 'set', lastCapture: { at: '2026-11-20T10:00:00Z', platform: 'android', status: 'done' } })
+    expect(v.ticks.map((t) => [t.id, t.done])).toEqual([['key', true], ['workflow', false], ['capture', false]])
+    expect(v.ticks[2]!.detail).not.toBe('None yet.')
   })
 
   it('offers "Merge it" only when the pull request checks passed; otherwise it links to it', () => {

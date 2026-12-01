@@ -60,10 +60,12 @@ export interface WorkerCaptureProgress {
   githubRunId: number | null
   artifactId: number | null
   buildReadyAt: string | null
+  /** Screens the app has that the plan knew of (the launch screen and every visited route), the "M" of "N of M screens"; null on a capture queued before 2026-12-02. */
+  known: number | null
 }
 
-export function newWorkerCaptureProgress(input: { pages: CapturePage[]; repo: string; hostname: string | null }): WorkerCaptureProgress {
-  return { kind: WORKER_CAPTURE_KIND, pages: input.pages, appId: null, repo: input.repo, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null }
+export function newWorkerCaptureProgress(input: { pages: CapturePage[]; repo: string; hostname: string | null; known?: number | null }): WorkerCaptureProgress {
+  return { kind: WORKER_CAPTURE_KIND, pages: input.pages, appId: null, repo: input.repo, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null }
 }
 
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
@@ -86,6 +88,7 @@ export function readWorkerCaptureProgress(raw: unknown): WorkerCaptureProgress |
     githubRunId: isInt(p.githubRunId) ? p.githubRunId : null,
     artifactId: isInt(p.artifactId) ? p.artifactId : null,
     buildReadyAt: typeof p.buildReadyAt === 'string' && Number.isFinite(Date.parse(p.buildReadyAt)) ? p.buildReadyAt : null,
+    known: isInt(p.known) ? p.known : null,
   }
 }
 
@@ -123,15 +126,25 @@ function routeLabel(path: string): string {
  */
 export function capturePagePlan(visits: ReadonlyArray<{ route: string | null; visits: number }>, opts: { webBasePath?: string | null; max?: number } = {}): CapturePage[] {
   const max = Math.max(1, Math.min(opts.max ?? CAPTURE_MAX_PAGES, CAPTURE_MAX_PAGES))
+  const ranked = rankedRoutes(visits, opts.webBasePath ?? null)
+  return [{ key: '/', path: null, label: 'Launch screen' }, ...ranked.slice(0, max - 1).map((path) => ({ key: path, path, label: routeLabel(path) }))]
+}
+
+/** Pure: every screen the plan could have taken: the launch screen and each visited route, once. The "M" of "N of M screens". */
+export function captureScreensKnown(visits: ReadonlyArray<{ route: string | null; visits: number }>, opts: { webBasePath?: string | null } = {}): number {
+  return 1 + rankedRoutes(visits, opts.webBasePath ?? null).length
+}
+
+/** The visited routes, each once, most visited first. */
+function rankedRoutes(visits: ReadonlyArray<{ route: string | null; visits: number }>, webBasePath: string | null): string[] {
   const counts = new Map<string, number>()
   for (const v of visits) {
     if (!v.route || !(v.visits > 0)) continue
-    const key = plainRoute(v.route, opts.webBasePath ?? null)
+    const key = plainRoute(v.route, webBasePath)
     if (!key || key === '/') continue
     counts.set(key, (counts.get(key) ?? 0) + v.visits)
   }
-  const ranked = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k]) => k)
-  return [{ key: '/', path: null, label: 'Launch screen' }, ...ranked.slice(0, max - 1).map((path) => ({ key: path, path, label: routeLabel(path) }))]
+  return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k]) => k)
 }
 
 // ── Build ready ─────────────────────────────────────────────────────────────

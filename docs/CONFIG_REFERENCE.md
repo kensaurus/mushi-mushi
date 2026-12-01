@@ -41,7 +41,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Optional Slack channel ID (e.g. C01234ABCDE) for direct @mention routing alongside the webhook.
 
-**How it works** — The classify-report and fast-filter edge functions read this channel ID and pass it to chat.postMessage (bot token path) so notifications land in your chosen channel. The Slack bot must be invited to the channel first (/invite @mushi in Slack). Pairs with the bot token (SLACK_BOT_TOKEN env secret) — set both for threaded replies when you dispatch a fix from Slack.
+**How it works** — The classify-report and fast-filter edge functions read this channel ID and pass it to chat.postMessage (bot token path) so notifications land in your chosen channel. The Slack bot must be invited to the channel first (/invite @mushi in Slack). Pairs with the bot token (SLACK_BOT_TOKEN env secret) — set both for threaded replies when you start a fix from Slack.
 
 **Default** — `unset`
 
@@ -411,7 +411,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Off by default. When on, Mushi Mushi sends the error message from each error report to Firecrawl to search GitHub and Stack Overflow for known fixes.
 
-**How it works** — After a report is classified, Mushi Mushi takes its error message (the Sentry error line or the first console error), removes IDs, URLs and long numbers, and sends what is left (plus the runtime name, such as node) to Firecrawl: its developer index of GitHub issues, pull requests, READMEs and docs first, then a search limited to github.com and stackoverflow.com. The top results appear on the report as "Others who hit this". It runs once per report and again when someone presses Search again, only for reports with a real exception, and needs a Firecrawl key (yours, or Mushi Mushi's shared one). The same setting lets a fix dispatch with little code context send the report summary (or the first 200 characters of its description) to find related fixes. About 2-5 Firecrawl credits per lookup.
+**How it works** — After a report is classified, Mushi Mushi takes its error message (the Sentry error line or the first console error), removes IDs, URLs and long numbers, and sends what is left (plus the runtime name, such as node) to Firecrawl: its developer index of GitHub issues, pull requests, READMEs and docs first, then a search limited to github.com and stackoverflow.com. The top results appear on the report as "Others who hit this". It runs once per report and again when someone presses Search again, only for reports with a real exception, and needs a Firecrawl key (yours, or Mushi Mushi's shared one). The same setting lets a fix started with little code context send the report summary (or the first 200 characters of its description) to find related fixes. About 2-5 Firecrawl credits per lookup.
 
 **Default** — `false (nothing is sent)`
 
@@ -495,7 +495,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Chooses what a new API key can do — send bugs from your app, read reports in your editor, or both read and write.
 
-**How it works** — Each preset maps to scopes stored on the key — edge functions check scope before serving the call, so a leaked SDK key can't mutate state. SDK send-only = report submission. MCP read = browse reports in Cursor. MCP read + write = dispatch fixes from the editor.
+**How it works** — Each preset maps to scopes stored on the key — edge functions check scope before serving the call, so a leaked SDK key can't mutate state. SDK send-only = report submission. MCP read = browse reports in Cursor. MCP read + write = start fixes from the editor.
 
 **Default** — `SDK send-only (report:write only)`
 
@@ -543,13 +543,13 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `projects.key_scope.mcp_write`
 
-**Summary** — Allows MCP tool calls to mutate state — transition report status, dispatch fixes, merge PRs, post replies.
+**Summary** — Allows MCP tool calls to mutate state — transition report status, start fixes, merge PRs, post replies.
 
 **How it works** — Mutating MCP tools (`dispatch_fix`, `transition_status`, `merge_fix`, `reopen_report`, etc.) gate on this scope. Add it sparingly — anything an LLM can call from a paste-able key, an attacker with the same key can call too.
 
 **Default** — `disabled by default`
 
-**Recommended** — `off unless the agent must change things`. Least privilege: an editor agent that only reads bugs needs mcp:read; add mcp:write when it should triage, dispatch or merge. Sources: [NIST CSRC glossary: least privilege (SP 800-53 Rev. 5)](https://csrc.nist.gov/glossary/term/least_privilege) (read 2026-10-22).
+**Recommended** — `off unless the agent must change things`. Least privilege: an editor agent that only reads bugs needs mcp:read; add mcp:write when it should triage, start fixes or merge. Sources: [NIST CSRC glossary: least privilege (SP 800-53 Rev. 5)](https://csrc.nist.gov/glossary/term/least_privilege) (read 2026-10-22).
 
 **Where it lives** — table `project_api_keys.scopes (text[])` · endpoint `POST /v1/admin/projects/{id}/keys` · read by `mcp server (@mushi-mushi/mcp)`
 
@@ -885,9 +885,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Cursor API key Mushi Mushi uses to start Cursor Cloud Agent runs that draft a fix PR.
 
-**How it works** — Stored in Vault. When a fix is dispatched to the `cursor_cloud` agent, the fix-worker starts a Cursor Cloud Agent run with this key against the repo from the GitHub card, and the status poller uses it to follow the run. Skill-pipeline steps in cloud mode use it too. Connect GitHub first: Cursor needs the repo URL and token.
+**How it works** — Stored in Vault. When a fix is sent to the `cursor_cloud` agent, the fix-worker starts a Cursor Cloud Agent run with this key against the repo from the GitHub card, and the status poller uses it to follow the run. Skill-pipeline steps in cloud mode use it too. Connect GitHub first: Cursor needs the repo URL and token.
 
-**Default** — `unset (Cursor dispatch unavailable)`
+**Default** — `unset (Cursor fixes unavailable)`
 
 **Where it lives** — table `project_settings.cursor_api_key_ref (Vault)` · endpoint `PUT /v1/admin/integrations/platform/cursor_cloud` · read by `fix-worker edge function (via _shared/agent-adapters.ts)`, `agent-status-poll edge function`, `api edge function (skill pipeline steps, via _shared/plugins.ts)`, `integration-health-probe edge function`
 
@@ -901,7 +901,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Cursor model slug for agent runs Mushi Mushi starts.
 
-**How it works** — Passed as the model on each Cursor Cloud Agent run. When empty, fix dispatches let Cursor use your account default, skill-pipeline steps use `composer-2.5`, and the story mapper sends `default`.
+**How it works** — Passed as the model on each Cursor Cloud Agent run. When empty, fixes let Cursor use your account default, skill-pipeline steps use `composer-2.5`, and the story mapper sends `default`.
 
 **Default** — `composer-2.5 (database default)`
 
@@ -917,7 +917,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Whether a Cursor agent run opens a draft PR by itself when it finishes.
 
-**How it works** — Only skill-pipeline steps sent to Cursor read this setting. Fix dispatches from a report always ask Cursor to open the PR, because Mushi Mushi tracks the fix through that PR.
+**How it works** — Only skill-pipeline steps sent to Cursor read this setting. Fixes started from a report always ask Cursor to open the PR, because Mushi Mushi tracks the fix through that PR.
 
 **Default** — `true`
 
@@ -2067,7 +2067,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Before a Cursor key's credits expire, Mushi Mushi sends open bugs to Cursor on its own so the credits fix something instead of lapsing.
 
-**How it works** — From the start date (the expiry minus the days you pick) until the expiry, the spend-down worker runs every 10 minutes. It picks the apps this key already pays for (its own app, or for a shared key every app without a Cursor key of its own), takes the open reports not tried in the last week, best first by severity, judge score and a named component, and dispatches them as automatic Cursor fixes. It stops at your fixes-per-day number, at three fixes running per app, and at each app's auto-fix limits. It also pauses an app whose spend reliably is not producing mergeable work: looking at its spend-down runs of the last 14 days, with at least 20 to go on, its Opus "merge" rate is clearly under 20%, its "hold" rate clearly over 35%, or clearly over half its runs end without a pull request. A paused app still gets one fix a day as a probe. It resumes when newer runs bring it back above 25% merge, under 30% hold and under 45% without a pull request, when two probes in a row get "merge", when the old runs pass 14 days, or when an owner or admin presses Resume. Every fix opens a draft pull request; nothing merges. The section shows what the last 7 days bought: runs, pull requests, mergeable, merged, and the Opus review cost (the latest review of each pull request). When every app has nothing left to send (each open report was tried in the last week or the agent said it needs a person), the section says so and links to the reports, the live-site watch and QA stories, where new work comes from.
+**How it works** — From the start date (the expiry minus the days you pick) until the expiry, the spend-down worker runs every 10 minutes. It picks the apps this key already pays for (its own app, or for a shared key every app without a Cursor key of its own), takes the open reports not tried in the last week, best first by severity, judge score and a named component, and starts them as automatic Cursor fixes. It stops at your fixes-per-day number, at three fixes running per app, and at each app's auto-fix limits. It also pauses an app whose spend reliably is not producing mergeable work: looking at its spend-down runs of the last 14 days, with at least 20 to go on, its Opus "merge" rate is clearly under 20%, its "hold" rate clearly over 35%, or clearly over half its runs end without a pull request. A paused app still gets one fix a day as a probe. It resumes when newer runs bring it back above 25% merge, under 30% hold and under 45% without a pull request, when two probes in a row get "merge", when the old runs pass 14 days, or when an owner or admin presses Resume. Every fix opens a draft pull request; nothing merges. The section shows what the last 7 days bought: runs, pull requests, mergeable, merged, and the Opus review cost (the latest review of each pull request). When every app has nothing left to send (each open report was tried in the last week or the agent said it needs a person), the section says so and links to the reports, the live-site watch and QA stories, where new work comes from.
 
 **Default** — `off; 10 fixes a day; starts 14 days before expiry`
 
@@ -2077,7 +2077,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Learn more** — [ADR 0028](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0028-spend-down-expiring-agent-credits.md)
 
-### Review follow-ups
+### Review changes
 
 <a id="byok-review-followups"></a>
 
@@ -2085,13 +2085,13 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — When the AI review of an agent's pull request says "fix first", Mushi Mushi sends it back to a new Cursor agent once with the review's findings, and the AI review checks the push.
 
-**How it works** — Off until an organization owner or admin turns it on; turning it on also picks up the last 3 days of "fix first" reviews. Every 10 minutes the review-followup worker looks for "fix first" reviews of the latest commit of pull requests a Mushi Mushi cloud agent opened (never a person's pull request, a fork, or a branch the agent did not create). For each, it starts a new Cursor agent on that pull request's branch with the report's summary and diagnosis and every finding about a file the pull request changed (findings that read as instructions to the agent, or whose fix carries a foreign URL or a shell command, are never sent), asking it to fix exactly those, add or adjust tests, run them and push to the same branch, or to explain why a finding is wrong. One follow-up per reviewed commit and two per pull request; never on a "hold" (that needs a person) or a "merge"; never on a closed or merged pull request; never when the app's auto-fix is off. Each follow-up counts against the app's auto-fix daily limit and the organization's follow-ups per day. Before each one, the model is checked against the Cursor key's model list (read at most once an hour); a model the key cannot run waits instead of dispatching. "Last round model" (optional) runs a pull request's second follow-up, the one that happens only after the first did not satisfy the reviewer, on a stronger model such as Opus while the first stays on the cheaper one. When the agent pushes, Opus reviews the new commit, and the scoreboard shows the verdict after.
+**How it works** — Off until an organization owner or admin turns it on; turning it on also picks up the last 3 days of "fix first" reviews. Every 10 minutes the review worker looks for "fix first" reviews of the latest commit of pull requests a Mushi Mushi cloud agent opened (never a person's pull request, a fork, or a branch the agent did not create). For each, it starts a new Cursor agent on that pull request's branch with the report's summary and diagnosis and every finding about a file the pull request changed (findings that read as instructions to the agent, or whose fix carries a foreign URL or a shell command, are never sent), asking it to fix exactly those, add or adjust tests, run them and push to the same branch, or to explain why a finding is wrong. One round of review changes per reviewed commit and two per pull request; never on a "hold" (that needs a person) or a "merge"; never on a closed or merged pull request; never when the app's auto-fix is off. Each round of review changes counts against the app's auto-fix daily limit and the organization's review changes per day. Before each one, the model is checked against the Cursor key's model list (read at most once an hour); a model the key cannot run waits instead of starting. "Last round model" (optional) runs a pull request's second round of review changes, the one that happens only after the first did not satisfy the reviewer, on a stronger model such as Opus while the first stays on the cheaper one. When the agent pushes, Opus reviews the new commit, and the scoreboard shows the verdict after.
 
 **Default** — `off; the key and model each app's fixes use; 30 a day` · range `1-200 a day`
 
 **Where it lives** — table `organizations.review_followup_enabled, review_followup_key_id, review_followup_model, review_followup_escalation_model, review_followup_daily_limit` · endpoint `PATCH /v1/admin/byok/review-followups` · read by `review-followup edge function (cron every 10 minutes, :06 to :56)`, `GET /v1/admin/byok/review-followups`, `GET /v1/admin/byok/spend-down (reviewFollowups)`, `MCP get_spend_down_status`
 
-**When to change** — Pick a key when one Cursor account's credits should pay for every app's follow-ups (for example credits about to expire). Pick a model the reviews say writes mergeable fixes. Turn it off if follow-ups keep ending with no change pushed.
+**When to change** — Pick a key when one Cursor account's credits should pay for every app's review changes (for example credits about to expire). Pick a model the reviews say writes mergeable fixes. Turn it off if review changes keep ending with no change pushed.
 
 **Learn more** — [ADR 0032](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0032-review-follow-ups-send-fix-first-prs-back-once.md)
 
@@ -2103,7 +2103,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Picks which framework's install snippet you copy — React, Vue, Svelte, React Native, Expo, Capacitor, or Vanilla.
 
-**How it works** — Pure UI toggle. Web frameworks (React/Vue/Svelte/Vanilla) wire up `Mushi.init()` from the one `mushi-mushi` package (framework adapters at `mushi-mushi/react`, `/vue`, `/svelte`) via the right adapter so framework error boundaries get hooked. Mobile frameworks (React Native / Expo) ship their own `<MushiProvider>` from `@mushi-mushi/react-native`. Capacitor uses the dedicated `@mushi-mushi/capacitor` plugin with `Mushi.configure(...)` and a follow-up `npx cap sync`.
+**How it works** — Pure UI toggle. Web frameworks (React/Vue/Svelte/Vanilla) wire up `Mushi.init()` from the one `mushi-mushi` package (framework adapters at `mushi-mushi/react`, `/vue`, `/svelte`) via the right adapter so framework error boundaries get hooked. Mobile frameworks (React Native / Expo) ship their own `<MushiProvider>` from `@mushi-mushi/react-native`. Capacitor uses the dedicated `@mushi-mushi/capacitor` plugin with `Mushi.configure(...)` and then `npx cap sync`.
 
 **Default** — `react`
 

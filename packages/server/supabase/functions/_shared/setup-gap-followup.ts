@@ -45,6 +45,6 @@ export async function readFollowupKeyGap(db: SupabaseClient, project: FollowupGa
     }
     return followupKeyGap({ projectId: project.id, settings, keyStatus })
   } catch (err) {
-    return { ...followupKeyGap({ projectId: project.id, settings: null }), summary: `Mushi could not read the review follow-up settings (${why(err)}).` }
+    return { ...followupKeyGap({ projectId: project.id, settings: null }), summary: `Mushi could not read the review changes settings (${why(err)}).` }
   }
 }

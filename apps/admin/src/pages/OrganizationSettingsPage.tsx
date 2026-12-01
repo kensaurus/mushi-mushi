@@ -47,6 +47,7 @@ import {
   type MembersStats,
   type MembersTabId,
 } from '../components/members/types'
+import { consoleDate } from '../lib/format'
 
 // Undo window for soft-delete operations on this page. Long enough for the
 // "wait, that wasn't who I meant" reaction (Nielsen reports ~5-10 s for
@@ -1035,7 +1036,7 @@ export function OrganizationSettingsPage() {
                         )}
                         <span
                           className={`inline-flex items-center gap-1 ${expired ? 'text-danger' : expiresSoon ? 'text-warn' : 'text-fg-faint'}`}
-                          title={`Expires ${new Date(invite.expires_at).toLocaleString()}`}
+                          title={`Expires ${consoleDate(invite.expires_at, { time: true })}`}
                         >
                           <IconClock className="size-3" />
                           {expired ? 'expired' : 'expires'}{' '}
@@ -1045,12 +1046,12 @@ export function OrganizationSettingsPage() {
                           />
                         </span>
                         {invite.last_seen_at ? (
-                          <span className="text-fg-faint" title={`Opened ${new Date(invite.last_seen_at).toLocaleString()}`}>
+                          <span className="text-fg-faint" title={`Opened ${consoleDate(invite.last_seen_at, { time: true })}`}>
                             · opened <RelativeTime value={invite.last_seen_at} className="text-fg-muted" />
                           </span>
                         ) : null}
                         {resendCount > 0 && invite.last_resent_at && (
-                          <span className="text-fg-faint" title={`Last resent ${new Date(invite.last_resent_at).toLocaleString()}`}>
+                          <span className="text-fg-faint" title={`Last resent ${consoleDate(invite.last_resent_at, { time: true })}`}>
                             · resent {resendCount}× (last{' '}
                             <RelativeTime value={invite.last_resent_at} className="text-fg-muted" />)
                           </span>

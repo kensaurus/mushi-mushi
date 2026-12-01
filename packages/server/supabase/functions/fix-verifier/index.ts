@@ -127,6 +127,7 @@ import {
   openRevertPr,
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
+import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
 
 const log = rootLog.child('fix-verifier')
 
@@ -1005,6 +1006,127 @@ export async function runFixVerifier(db: SupabaseClient, opts: VerifierRunOption
   return summary
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Merged → Live (fix-live.ts): a cron tick proves merged fixes live
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The PR a fix landed through: its release batch PR when it merged through one. */
+function landedPr(a: MergedAttemptRow): { ref: GithubRepoRef; number: number } | null {
+  const pr = parsePullRequestUrl(canonicalPrUrl(a.pr_url) ?? '')
+  if (!pr) return null
+  return { ref: { owner: pr.owner, repo: pr.repo }, number: a.merged_via_pr_number ?? pr.number }
+}
+
+function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
+  const tokens = new Map<string, Promise<string | null>>()
+  const tokenFor = (a: MergedAttemptRow) => {
+    if (!tokens.has(a.id)) tokens.set(a.id, defaultResolveGithubToken(db, { project_id: a.project_id, pr_url: a.pr_url } as AttemptRow).catch(() => null))
+    return tokens.get(a.id)!
+  }
+  return {
+    now,
+    readDeployJobs: async (since) => {
+      const { data, error } = await db
+        .from('ci_jobs')
+        .select('project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at')
+        .ilike('workflow_name', '%deploy%')
+        .gte('completed_at', since)
+        .limit(2000)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as never
+    },
+    readMirroredCommits: async (projectIds, since) => {
+      const { data, error } = await db
+        .from('deploy_observations')
+        .select('project_id, observed_commit')
+        .in('project_id', projectIds)
+        .eq('source', 'workflow_run')
+        .gte('observed_at', since)
+        .limit(2000)
+      if (error) throw new Error(error.message)
+      return ((data ?? []) as Array<{ project_id: string; observed_commit: string | null }>).filter((r) => !!r.observed_commit) as never
+    },
+    insertObservations: async (rows) => {
+      const { error } = await db.from('deploy_observations').insert(rows)
+      if (error) throw new Error(error.message)
+    },
+    readMergedAttempts: async (since, recheckBefore, limit) => {
+      const { data, error } = await db
+        .from('fix_attempts')
+        .select('id, project_id, pr_url, merged_at, merged_via_pr_number, merge_commit_sha')
+        .not('merged_at', 'is', null)
+        .is('live_at', null)
+        .gte('merged_at', since)
+        .or(`live_checked_at.is.null,live_checked_at.lt.${recheckBefore}`)
+        // Least recently checked first, so every merged fix of the 30 days gets its turn:
+        // newest-first starved everything below the first two batches.
+        .order('live_checked_at', { ascending: true, nullsFirst: true })
+        .order('merged_at', { ascending: false })
+        .limit(limit)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as MergedAttemptRow[]
+    },
+    readDeploys: async (projectId, since) => {
+      const { data, error } = await db
+        .from('deploy_observations')
+        .select('observed_at, observed_commit, source, environment, ok')
+        .eq('project_id', projectId)
+        .eq('ok', true)
+        .not('observed_commit', 'is', null)
+        .gte('observed_at', since)
+        .order('observed_at', { ascending: true })
+        .limit(1000)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as never
+    },
+    storedMergeSha: async (a) => {
+      const train = async (n: number | null | undefined) => {
+        if (!n) return null
+        const { data } = await db.from('release_trains').select('merge_sha').eq('project_id', a.project_id).eq('pr_number', n).not('merge_sha', 'is', null).limit(1).maybeSingle()
+        return (data as { merge_sha?: string | null } | null)?.merge_sha ?? null
+      }
+      if (a.merged_via_pr_number) return train(a.merged_via_pr_number)
+      const { data } = await db.from('fix_merge_gates').select('merge_sha').eq('fix_attempt_id', a.id).not('merge_sha', 'is', null).limit(1).maybeSingle()
+      return (data as { merge_sha?: string | null } | null)?.merge_sha ?? (await train(landedPr(a)?.number))
+    },
+    githubMergeSha: async (a) => {
+      const landed = landedPr(a)
+      const token = landed ? await tokenFor(a) : null
+      if (!landed || !token) return null
+      const res = await fetch(`https://api.github.com/repos/${landed.ref.owner}/${landed.ref.repo}/pulls/${landed.number}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!res.ok) return null
+      const body = (await res.json().catch(() => null)) as { merged?: boolean; merge_commit_sha?: string | null } | null
+      return body?.merged && typeof body.merge_commit_sha === 'string' ? body.merge_commit_sha : null
+    },
+    githubContains: async (a, base, head) => {
+      const landed = landedPr(a)
+      const token = landed ? await tokenFor(a) : null
+      if (!landed || !token) return null
+      const cmp = await compareCommits(token, landed.ref, base, head)
+      if (!cmp) return null
+      return cmp.status === 'ahead' || cmp.status === 'identical'
+    },
+    updateAttempt: async (id, patch) => {
+      const { error } = await db.from('fix_attempts').update(patch).eq('id', id)
+      if (error) throw new Error(error.message)
+    },
+  }
+}
+
+/** Cron only: mirror deploy runs and prove merged fixes live. Never fails the tick. */
+async function runFixLive(db: SupabaseClient): Promise<FixLiveSummary | { error: string }> {
+  try {
+    return await sweepFixLive(liveDeps(db, new Date()))
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err)
+    log.warn('fix-live sweep failed (retried next tick)', { err: error })
+    return { error }
+  }
+}
+
 const bodySchema = z
   .object({
     trigger: z.string().max(40).optional(),
@@ -1034,11 +1156,13 @@ export async function handler(req: Request): Promise<Response> {
   const cronRun = await startCronRun(db, 'fix-verifier', trigger)
   try {
     const summary = await runFixVerifier(db, body)
+    // Merged → Live, on the cron tick only (a single fix's re-check skips it).
+    const live = body.fixAttemptId ? null : await runFixLive(db)
     await cronRun.finish({
       rowsAffected: summary.checked + summary.regressions,
-      metadata: { ...summary, results: summary.results.slice(0, 20) },
+      metadata: { ...summary, results: summary.results.slice(0, 20), live },
     })
-    return new Response(JSON.stringify({ ok: true, data: summary }), {
+    return new Response(JSON.stringify({ ok: true, data: { ...summary, live } }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     })

@@ -315,14 +315,14 @@ interface ActionMeta {
 export const ACTION_META: Record<PipelineAction, ActionMeta> = {
   ci_repair: {
     label: 'Send to CI repair',
-    confirm: 'Sends each PR to an agent that makes its CI green without weakening tests: Mushi Mushi’s cloud agent when review follow-ups can run, otherwise your local mushi work lanes on their next mushi work --followups run.',
+    confirm: 'Sends each PR to an agent that makes its CI green without weakening tests: Mushi Mushi’s cloud agent when review changes can run, otherwise your own computer, on its next `mushi work --followups` run.',
     needsConfirm: true,
     needsReason: false,
     variant: 'ghost',
   },
   followup: {
-    label: 'Send to follow-up',
-    confirm: 'Sends each PR’s AI review findings to an agent that fixes them on the same branch: Mushi Mushi’s cloud agent when review follow-ups can run, otherwise your local mushi work lanes on their next mushi work --followups run.',
+    label: 'Send for review changes',
+    confirm: 'Sends each PR’s AI review findings to an agent that fixes them on the same branch: Mushi Mushi’s cloud agent when review changes can run, otherwise your own computer, on its next `mushi work --followups` run.',
     needsConfirm: true,
     needsReason: false,
     variant: 'ghost',
@@ -494,7 +494,8 @@ async function dismissReports(fixIds: string[], reportIds: Array<string | null>,
     const res = await apiFetch<unknown>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, {
       method: 'PATCH',
       scope: 'enumeration',
-      body: JSON.stringify(status === 'fixed' ? { status } : { status, ...(reason ? { closed_reason: reason } : {}) }),
+      // `via: 'bulk'`: a group button closes many; Progress counts it apart from a person's one-at-a-time dismiss.
+      body: JSON.stringify(status === 'fixed' ? { status } : { status, via: fixIds.length > 1 ? 'bulk' : 'person', ...(reason ? { closed_reason: reason } : {}) }),
     })
     out.push(res.ok ? { id: fixIds[i], ok: true, message: 'Report closed; its reporter is told.' } : { id: fixIds[i], ok: false, message: res.error?.message ?? 'The report was not closed.' })
   }

@@ -122,10 +122,13 @@ export function ReportRowMeta({ row }: Props) {
   const who = reporterWho(row)
   // An anonymous reporter whose key only names the source ("anon·sentry" beside "sentry")
   // says the same thing twice: keep the source chip, carry the reporter in its tooltip.
-  const whoRepeatsSource = !who.verified && who.label.toLowerCase().includes(capture.label.toLowerCase())
-  const captureTooltip = whoRepeatsSource ? `${capture.tooltip} · ${who.tooltip}` : capture.tooltip
-  // The source tag before the title already says "Sentry" / "User report".
-  const showCapture = !captureRestatesSource(capture.label, reportSourceKind(row))
+  // A backlog item has no person behind it: the importer gave each row its own
+  // anonymous key, so "anon·7ecd5c" read as a reporter (re-check 2026-12-01 night).
+  const kind = reportSourceKind(row)
+  const whoRepeatsSource = kind === 'backlog' || (!who.verified && who.label.toLowerCase().includes(capture.label.toLowerCase()))
+  const captureTooltip = whoRepeatsSource && kind !== 'backlog' ? `${capture.tooltip} · ${who.tooltip}` : capture.tooltip
+  // The source tag before the title already says "Sentry" / "User report" / "Backlog".
+  const showCapture = kind !== 'backlog' && !captureRestatesSource(capture.label, kind)
   const { path, fullTitle } = resolveReportPath(row)
   const traceShort = row.sentry_trace_id ? `${row.sentry_trace_id.slice(0, 7)}…` : null
   const sdkDetail = row.sdk_package

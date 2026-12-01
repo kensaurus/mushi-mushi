@@ -161,7 +161,7 @@ export function groupItemsByApp(
 
 function blockedFixLink(reason: string): { label: string; to: string } | null {
   if (/GitHub token/i.test(reason)) return { label: 'GitHub connection', to: '/integrations/config#platform-card-github' }
-  if (/follow-ups are off|Cursor key/i.test(reason)) return { label: 'Setting: let agents make review changes', to: '/settings?tab=byok#review-followups' }
+  if (/follow-ups are off|review changes are off|Cursor key/i.test(reason)) return { label: 'Setting: let agents make review changes', to: '/settings?tab=byok#review-followups' }
   return null
 }
 

@@ -36,7 +36,7 @@ import { sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
 import { bottleneckDeepLink, bottleneckHumanHeadline } from '../../lib/pdcaBottleneck'
 import { plainIndexError } from '../../lib/githubAccess'
 import { repoFullName } from '../../lib/githubConnect'
-import { pluralize } from '../../lib/format'
+import { pluralize, consoleDate } from '../../lib/format'
 import { useToast } from '../../lib/toast'
 import { HeroPlugIntegration } from '../illustrations/HeroIllustrations'
 import {
@@ -655,13 +655,13 @@ function ProjectMetricsRail({ project }: { project: Project }) {
           icon={<IconClock className="h-3.5 w-3.5" />}
           label="Last report"
           value={relativeTime(project.last_report_at)}
-          title={project.last_report_at ? new Date(project.last_report_at).toLocaleString() : 'No reports yet'}
+          title={project.last_report_at ? consoleDate(project.last_report_at, { time: true }) : 'No reports yet'}
         />
         <MetricTile
           tone="created"
           icon={<IconClock className="h-3.5 w-3.5" />}
           label="Created"
-          value={new Date(project.created_at).toLocaleDateString()}
+          value={consoleDate(project.created_at)}
         />
         {hasSdk && (
           <MetricTile

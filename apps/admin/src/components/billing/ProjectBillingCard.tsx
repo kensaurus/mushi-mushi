@@ -23,6 +23,7 @@ import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
 import type { BillingProject, Invoice, PlanCatalog } from './types'
 import { BILLING_STATUS_TONE as STATUS_TONE, BILLING_TIER_TONE as TIER_TONE, formatBillingMoney as formatMoney } from './billing-tokens'
 import { chipToneKeyOf } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 export interface ProjectBillingCardProps {
   project: BillingProject
@@ -467,7 +468,7 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
             <tr key={inv.id} className="border-t border-edge-subtle">
               <td className="py-1 font-mono text-fg-secondary">{inv.number ?? inv.id.slice(0, 12)}</td>
               <td className="py-1 text-fg-muted">
-                {new Date(inv.period_start * 1000).toLocaleDateString()} → {new Date(inv.period_end * 1000).toLocaleDateString()}
+                {consoleDate(inv.period_start * 1000)} → {consoleDate(inv.period_end * 1000)}
               </td>
               <td className="py-1 text-right font-mono text-fg">
                 {formatMoney(inv.amount_paid > 0 ? inv.amount_paid : inv.amount_due, inv.currency)}

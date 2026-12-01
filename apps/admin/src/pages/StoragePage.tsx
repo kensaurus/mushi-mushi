@@ -35,6 +35,7 @@ import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
 import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
+import { consoleDate } from '../lib/format'
 
 type Provider = 'supabase' | 's3' | 'r2' | 'gcs' | 'minio'
 
@@ -410,8 +411,8 @@ export function StoragePage() {
                     <td className="text-right font-mono tabular-nums">{r.objects.toLocaleString()}</td>
                     <td className="pl-3 whitespace-nowrap">
                       {r.lastWrite ? (
-                        <time dateTime={r.lastWrite} title={new Date(r.lastWrite).toLocaleString()} className="text-fg-muted">
-                          {relativeTime(r.lastWrite) ?? new Date(r.lastWrite).toLocaleDateString()}
+                        <time dateTime={r.lastWrite} title={consoleDate(r.lastWrite, { time: true })} className="text-fg-muted">
+                          {relativeTime(r.lastWrite) ?? consoleDate(r.lastWrite)}
                         </time>
                       ) : (
                         <span>—</span>
@@ -454,7 +455,7 @@ export function StoragePage() {
               {pr.checkedAt ? (
                 // Wraps: a nowrap run here pushed under the Fix button at 390 (2026-11-19).
                 <span className={`ml-1 text-2xs ${isStaleCheck(pr.checkedAt) ? 'text-warn-foreground' : 'text-fg-muted'}`}>
-                  · checked {relativeTime(pr.checkedAt) ?? new Date(pr.checkedAt).toLocaleDateString()}
+                  · checked {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}
                 </span>
               ) : null}
             </span>
@@ -736,7 +737,7 @@ export function StoragePage() {
                   {m.bucket}
                   {card.existing && st.last_health_check_at ? (
                     <span className={`ml-2 font-sans whitespace-nowrap ${stale ? 'text-warn-foreground' : ''}`}>
-                      checked {relativeTime(st.last_health_check_at) ?? new Date(st.last_health_check_at).toLocaleDateString()}
+                      checked {relativeTime(st.last_health_check_at) ?? consoleDate(st.last_health_check_at)}
                     </span>
                   ) : null}
                 </span>

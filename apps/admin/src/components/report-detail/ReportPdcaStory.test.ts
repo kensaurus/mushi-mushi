@@ -42,7 +42,7 @@ describe('ReportPdcaStory plan stage', () => {
     const outside = buildStoryNodes(r, idle)
     expect(outside.plan.details).toContain('Sample explanation (written in advance)')
     expect(outside.plan.details?.join(' ')).not.toMatch(/precomputed|0ms/)
-    expect(outside.check.headline).toBe('Not checked yet. The checks run once a fix is dispatched.')
+    expect(outside.check.headline).toBe('Not checked yet. The checks run once a fix starts.')
     const real = report({ status: 'classified', stage1_classification: { category: 'bug' }, stage1_model: 'claude-haiku-5-5', stage1_latency_ms: 812 })
     expect(buildStoryNodes(real, idle).plan.details?.join(' ')).not.toMatch(/claude-haiku|812ms/)
     const operator = buildStoryNodes(real, idle, true)
@@ -84,16 +84,16 @@ describe('ReportPdcaStory fix step while the dispatch setup is unfinished', () =
   it('says what to set up first instead of "click Dispatch fix", and shows it inline', () => {
     const doNode = buildStoryNodes(withCode, idle, false, setup).do
     expect(doNode.state).toBe('idle')
-    expect(doNode.headline).toBe('No fix yet. To dispatch one: Connect GitHub · Turn on Autofix (2 of 4 done)')
+    expect(doNode.headline).toBe('No fix yet. To start one: Connect GitHub · Turn on Autofix (2 of 4 done)')
     expect(doNode.headline).not.toContain('click')
     expect(doNode.setup).toBe(setup)
   })
 
   it('keeps "click Dispatch fix" when nothing is missing, and the no-code reason when there is no code', () => {
-    expect(buildStoryNodes(withCode, idle).do.headline).toBe('No fix dispatched yet — click "Dispatch fix" to start')
+    expect(buildStoryNodes(withCode, idle).do.headline).toBe('No fix started yet. Press "Start a fix" to begin')
     expect(buildStoryNodes(withCode, idle).do.setup).toBeUndefined()
     const noCode = buildStoryNodes(report({ status: 'classified' }), idle, false, setup).do
-    expect(noCode.headline).toBe('No fix dispatched yet — no stack trace or file for an agent to change')
+    expect(noCode.headline).toBe('No fix started yet: no stack trace or file for an agent to change')
     expect(noCode.setup).toBeUndefined()
   })
 })

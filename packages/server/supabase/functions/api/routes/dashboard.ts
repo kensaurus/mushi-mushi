@@ -516,7 +516,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           : {
               stage: 'plan',
               title: `${urgentOpenReports} critical or high report${urgentOpenReports === 1 ? ' is' : 's are'} still unfixed`,
-              hint: 'Read each diagnosis, then dispatch a fix or close it as not a code bug.',
+              hint: 'Read each diagnosis, then start a fix or close it as not a code bug.',
               // Same list the "do this next" line opens for this count.
               to: scoped('/reports?status=open'),
             }

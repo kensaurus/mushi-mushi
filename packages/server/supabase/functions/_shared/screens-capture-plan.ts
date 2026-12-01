@@ -16,7 +16,7 @@ import { log } from './logger.ts'
 import { newLocalRunId } from './fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
-import { capturePagePlan, newWorkerCaptureProgress, type WorkerCaptureProgress } from './screens-capture-queue.ts'
+import { capturePagePlan, captureScreensKnown, newWorkerCaptureProgress, type WorkerCaptureProgress } from './screens-capture-queue.ts'
 import { expireQueuedCaptures, openWorkerCapture, type CaptureRunRow } from './screens-capture-io.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -82,7 +82,8 @@ export async function queueWorkerCapture(
   const held = await reserveRunBudget(db, { projectId: input.projectId, uxRunId: id, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: input.userId, now: input.now })
   if (!held.ok) return { ok: false, code: held.code, message: held.message, status: held.status === 402 ? 402 : 503 }
   const at = input.now.toISOString()
-  const progress: WorkerCaptureProgress = newWorkerCaptureProgress({ pages, repo: input.repo, hostname: input.hostname })
+  const known = captureScreensKnown(visits, { webBasePath: base })
+  const progress: WorkerCaptureProgress = newWorkerCaptureProgress({ pages, repo: input.repo, hostname: input.hostname, known })
   const row = {
     id,
     project_id: input.projectId,

@@ -57,6 +57,23 @@ export async function reporterKeyOrNull(presented: string | null | undefined): P
 }
 
 /**
+ * A reporter someone can reach: a person who reported through the SDK
+ * (`rk1_…`, read in the widget), a Sentry user-feedback sender (`sentry:<hash>`,
+ * a person with an address), or a tester (`tester:<id>`). Every other stored
+ * value is a sentinel for a machine source (`code-audit`, `sentry-webhook`,
+ * `admin-filed`, `cron:…`, `site-audit`, …): an update to it is addressed to
+ * nobody. On 2026-12-01 those were 2,582 of 3,801 rows, none ever read
+ * (re-check R22). An allowlist, because new sentinels keep being added.
+ * The SQL twin is public.mushi_reporter_is_addressable(text).
+ */
+export function reporterIsAddressable(key: string | null | undefined): boolean {
+  if (typeof key !== 'string') return false
+  return (key.startsWith(REPORTER_KEY_PREFIX) && key.length > REPORTER_KEY_PREFIX.length) ||
+    /^sentry:[0-9a-f]{64}$/.test(key) ||
+    /^tester:\S+$/.test(key)
+}
+
+/**
  * Reporter key for a Sentry user-feedback report (api/routes/public.ts).
  *
  * Until 2026-09-22 this column held the reporter's raw email address: PII in a

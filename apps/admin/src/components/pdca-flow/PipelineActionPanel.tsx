@@ -56,7 +56,7 @@ export function PipelineActionPanel({
       </ActionBtn>
       {flow.onTogglePause && (
         <ActionBtn
-          label={flow.paused ? 'Resume auto-dispatch' : 'Pause auto-dispatch'}
+          label={flow.paused ? 'Resume automatic fixes' : 'Pause automatic fixes'}
           onClick={flow.onTogglePause}
         >
           {flow.paused ? (

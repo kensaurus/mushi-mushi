@@ -16,6 +16,7 @@
  */
 
 import { ChartAccessibleSummary } from './ChartAccessibleSummary'
+import { consoleDate } from '../../lib/format'
 
 interface TimelinePoint {
   ts: string
@@ -167,9 +168,9 @@ export function MetricTimeline({ points, markers = [], dots = [], title, formatV
           { key: 'value', label: 'Value' },
         ]}
         rows={[
-          ...sorted.map((p) => ({ when: new Date(time(p.ts)).toLocaleString(), what: 'Value', value: formatValue(p.value) })),
-          ...shownMarkers.map((m) => ({ when: new Date(time(m.ts)).toLocaleString(), what: `Release ${m.label}`, value: '—' })),
-          ...shownDots.map((d) => ({ when: new Date(time(d.ts)).toLocaleString(), what: d.label, value: formatValue(d.value) })),
+          ...sorted.map((p) => ({ when: consoleDate(time(p.ts), { time: true }), what: 'Value', value: formatValue(p.value) })),
+          ...shownMarkers.map((m) => ({ when: consoleDate(time(m.ts), { time: true }), what: `Release ${m.label}`, value: '—' })),
+          ...shownDots.map((d) => ({ when: consoleDate(time(d.ts), { time: true }), what: d.label, value: formatValue(d.value) })),
         ]}
       />
       </div>

@@ -82,7 +82,7 @@ describe('run links', () => {
     const onShowScreens = vi.fn()
     await render(createElement(RunLinks, { runs, isOperator: false, onShowScreens }))
     expect(host.querySelectorAll('a[href^="/ux-runs"]')).toHaveLength(0)
-    expect(host.textContent).toContain('Scorecard 20261127')
+    expect(host.textContent).toContain('Check of 27 Nov')
     expect(host.textContent).toContain('$0.12')
     const btn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('See their screens'))!
     await act(async () => btn.click())

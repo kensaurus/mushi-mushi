@@ -36,7 +36,7 @@ import { KnownHolesCard } from '../components/code-health/KnownHolesCard'
 import { DatabaseHealthCard } from '../components/fullstack-audit/DatabaseHealthCard'
 import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
 import { latestOpenFindings, latestRunPerGate, type GateFindingsPayload } from '../lib/gateFindings'
-import { pluralizeWithCount } from '../lib/format'
+import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../components/signal/StatusGlyph'
 
 // ─── Local type definitions (mirrors fullstack-audit.ts response shapes) ─────
@@ -92,7 +92,7 @@ function AuditResultCard({ result }: { result: AuditResult }) {
       <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-4 py-3 ${tone}`}>
         <p className="text-sm font-semibold">{label}</p>
         <p className="text-xs text-fg-faint">
-          Audited {new Date(result.audit_at).toLocaleString()} ·{' '}
+          Audited {consoleDate(result.audit_at, { time: true })} ·{' '}
           {result.backend_linked === null
             ? 'Backend link unknown'
             : result.backend_linked

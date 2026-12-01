@@ -19,7 +19,7 @@ import {
 } from '../ui'
 import { IconCheck, IconClose, IconCopy, IconEdit } from '../icons'
 import { apiFetch } from '../../lib/supabase'
-import { formatLlmCost } from '../../lib/format'
+import { formatLlmCost, consoleDate } from '../../lib/format'
 import { useTheme } from '../../lib/useTheme'
 import { openCodebaseChatStream, type CodebaseChatMessage } from '../../lib/exploreCodebaseStream'
 import { applyAskError, askErrorMessage } from '../../lib/exploreChatErrors'
@@ -374,7 +374,7 @@ export function ExploreChatPanel({
                 key={t.id}
                 active={threadId === t.id}
                 title={t.title ?? t.preview ?? 'Untitled chat'}
-                meta={new Date(t.updated_at).toLocaleDateString()}
+                meta={consoleDate(t.updated_at)}
                 onClick={() => void loadThreadMessages(t.id)}
                 actions={
                   <div className="absolute top-1 right-1 flex items-center gap-0.5 action-reveal opacity-100">

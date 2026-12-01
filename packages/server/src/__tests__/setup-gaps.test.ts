@@ -188,11 +188,11 @@ describe('autofixKeyGap', () => {
     expect(gap.title).toBe('No Cursor key can start fixes')
     expect(gap.summary).toContain('so automatic fixes are stopped.')
     expect(gap.summary).not.toContain('will')
-    expect(gap.summary).toContain('Key "main" is used up until Nov 22.')
+    expect(gap.summary).toContain('Key "main" is used up until 22 Nov.')
     expect(gap.summary).toContain('Key "backup" has spend-down off.')
     expect(gap.summary).toContain('A key without a name is turned off.')
     expect(gap.steps).toEqual([
-      'Key "main": wait until Nov 22, or add another Cursor key.',
+      'Key "main": wait until 22 Nov, or add another Cursor key.',
       'Key "backup": turn on spend-down for it.',
       'A key without a name: turn it back on, or add a new Cursor key.',
     ])

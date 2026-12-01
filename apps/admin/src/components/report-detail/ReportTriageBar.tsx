@@ -133,8 +133,8 @@ export function ReportTriageBar({
   const failure = dispatchState.status === 'failed' ? humanizeFixError(dispatchState.error) : null
   const retryHelps = !failure || failure.action?.target.kind === 'retry' || failure.known === false
   const dispatchLabel =
-    dispatchState.status === 'idle' ? (hasCodeLocation && offerFix ? 'Dispatch fix' : 'Dispatch anyway') :
-    dispatchState.status === 'queueing' ? 'Dispatching…' :
+    dispatchState.status === 'idle' ? (hasCodeLocation && offerFix ? 'Start a fix' : 'Start a fix anyway') :
+    dispatchState.status === 'queueing' ? 'Starting…' :
     dispatchState.status === 'queued' ? 'Queued…' :
     dispatchState.status === 'running' ? 'Agent running…' :
     dispatchState.status === 'completed' ? 'PR ready' :
@@ -145,7 +145,7 @@ export function ReportTriageBar({
     // so it is not a GitHub setup gap (2026-10-20).
     dispatchState.status === 'completed_no_pr' ? 'Finished without a PR' :
     dispatchState.status === 'skipped' ? 'Skipped — see reason' :
-    retryHelps ? 'Failed — retry' : 'Dispatch again'
+    retryHelps ? 'Failed — retry' : 'Start a fix again'
 
   // A dispatch that already started (or ended) belongs on screen whatever the gate says.
   const dispatchVisible = showDispatch || dispatchState.status !== 'idle'
@@ -274,7 +274,7 @@ export function ReportTriageBar({
           variant="ghost"
           onClick={() => void onTriage({ category: report.category, category_confirmed_at: new Date().toISOString() })}
           disabled={saving}
-          title="The reporter filed this as a feature request. Confirming the category lets you dispatch a fix for it like any bug."
+          title="The reporter filed this as a feature request. Confirming the category lets you start a fix for it like any bug."
         >
           It&apos;s a bug: confirm {CATEGORY_LABELS[report.category] ?? report.category}
         </Btn>

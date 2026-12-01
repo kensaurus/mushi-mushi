@@ -15,7 +15,7 @@
  *            3. The last check-in: when, which key, from where.
  *            4. Once reports are wired up, what is left before a fix can be
  *               sent: the same preflight checks the report page's disabled
- *               "Dispatch fix" reads. Set up said "All 6 checks pass" while
+ *               "Start a fix" reads. Set up said "All 6 checks pass" while
  *               the report said "Set up first: Codebase indexed" (journey
  *               walk, 2026-11-28); now both read one list.
  *
@@ -29,7 +29,7 @@ import { CodePanel } from '../CodePanel'
 import { Btn } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { buildSetupRail, heartbeatSentence, type SetupRail, type SetupRailStep, type TimeToFirstDiagnosis } from '../../lib/setupRail'
-import { DEFAULT_SDK_CONFIG, installCommand, renderSnippet } from '../../lib/sdkSnippets'
+import { DEFAULT_SDK_CONFIG, installCommand, renderSnippet, snippetLanguage } from '../../lib/sdkSnippets'
 import { detectWebBundler, resolveDefaultSdkFramework, snippetBundler } from '../../lib/sdkInstallDefaults'
 import type { SetupProject } from '../../lib/useSetupStatus'
 import type { OnboardingTabId } from './types'
@@ -102,8 +102,9 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
             testing={testing}
             onTab={onTab}
           />
-          {/* Only while the button is the next step, or once the app has checked in. */}
-          {(rail.heartbeat || rail.next?.id === 'sdk') && heartbeatSentence(rail.heartbeat) ? (
+          {/* Once the app has checked in: which key, from where. Before that, the snippet's own
+              ending says what happens next (R17: the "load any page" sentence showed twice). */}
+          {rail.heartbeat && heartbeatSentence(rail.heartbeat) ? (
             <p className="mt-3 flex min-w-0 items-start gap-2 text-2xs text-fg-muted" data-testid="setup-heartbeat">
               <span
                 aria-hidden="true"
@@ -282,7 +283,10 @@ function SnippetStep({
   const framework = resolveDefaultSdkFramework(project.project_slug, packageJson)
   // Only what the repo says: an unknown React setup keeps the inline snippet.
   const bundler = snippetBundler(framework, detectWebBundler(packageJson))
-  const code = `${installCommand(framework)}\n\n${renderSnippet(framework, project.project_id, apiKey, DEFAULT_SDK_CONFIG, project.project_slug, bundler)}`
+  // The Script tag installs nothing: no "# No install needed" line inside the HTML (R17).
+  const install = framework === 'loader' ? null : installCommand(framework)
+  const snippet = renderSnippet(framework, project.project_id, apiKey, DEFAULT_SDK_CONFIG, project.project_slug, bundler)
+  const code = install ? `${install}\n\n${snippet}` : snippet
   const copy = () => {
     void navigator.clipboard.writeText(code).then(
       () => {
@@ -298,7 +302,7 @@ function SnippetStep({
           once, so a key made earlier is not here to fill in (2026-10-28). */}
       <p className="text-xs text-fg-secondary">
         {apiKey
-          ? 'Paste this into your app and load any page. Mushi Mushi hears from your app here within a minute.'
+          ? 'Paste this into your app, in every page or in its layout.'
           : 'The code for your app needs a key, and a key is shown only once. One press makes a new one and shows the code with it filled in. Your other keys keep working.'}
       </p>
       {apiKey ? null : (
@@ -323,7 +327,9 @@ function SnippetStep({
           {bundler ? ': the key is read from .env.local.' : '.'}
         </p>
       )}
-      {showCode ? <CodePanel label="Install and start the SDK" language="tsx" code={code} onCopy={copy} copied={copied} maxHeight="max-h-56" /> : null}
+      {showCode ? (
+        <CodePanel label={install ? 'Install and start the SDK' : 'Add the report button'} language={snippetLanguage(framework)} code={code} onCopy={copy} copied={copied} maxHeight="max-h-56" />
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         {showCode ? (
           <Btn size="sm" variant={apiKey ? 'primary' : 'ghost'} onClick={copy}>
@@ -340,6 +346,27 @@ function SnippetStep({
         >
           Other frameworks and widget options →
         </Link>
+      </div>
+      {/* B8: the section ends with what happens next and how to check it, said once. */}
+      <div className="space-y-1 text-xs text-fg-secondary" data-testid="setup-snippet-next">
+        <p>
+          <span className="font-medium text-fg">Next: </span>
+          {heartbeatSentence(null)} Step 3 above then ticks and says when it last heard from your app.
+        </p>
+        <p>
+          To check it yourself, open your app and look for the report button in a corner. Nothing after a few minutes?{' '}
+          <Link
+            to="/onboarding?tab=diagnose"
+            onClick={(e) => {
+              e.preventDefault()
+              onTab('diagnose')
+            }}
+            className="font-medium text-accent-foreground underline underline-offset-2 hover:text-accent"
+          >
+            Open Fix a problem
+          </Link>
+          .
+        </p>
       </div>
     </div>
   )

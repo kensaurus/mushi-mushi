@@ -176,7 +176,23 @@ export const branchKey = (branch: string) => `branch:${branch}`
 export const prKey = (n: number) => `pr:${n}`
 export const SETTING_KEY = 'setting:delete_branch_on_merge'
 
-const day = (iso: string | null) => (iso ? iso.slice(0, 10) : 'an unknown date')
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+/**
+ * The console's date format in a reason: "9 Nov", or "9 Nov 2025" in another
+ * year (re-check 2026-12-01, N7: Clean up said "2026-11-09" beside Screens'
+ * "1 Dec 22:07"). UTC: the reason is written on the server, before anyone
+ * reads it in their own time zone.
+ * @internal Exported for tests.
+ */
+export function reasonDay(iso: string | null, now: Date = new Date()): string {
+  const d = iso ? new Date(iso) : null
+  if (!d || Number.isNaN(d.getTime())) return 'an unknown date'
+  const year = d.getUTCFullYear() === now.getUTCFullYear() ? '' : ` ${d.getUTCFullYear()}`
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year}`
+}
+
+const day = (iso: string | null) => reasonDay(iso)
 
 /** Repo-qualified head check: a fork's PR with the same branch name is not this branch's PR. */
 export function isHeadOf(pull: GhPull, repo: string, branch: string): boolean {

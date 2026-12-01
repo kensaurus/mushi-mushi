@@ -7,6 +7,7 @@
  */
 
 import type { ReviewFollowupScoreboard } from './reviewFollowups'
+import { consoleDate } from '../../lib/format'
 
 type SpendDownState = 'off' | 'not_started' | 'active' | 'expired' | 'key_unusable'
 
@@ -80,13 +81,13 @@ export interface SpendDownKeyStatus {
 export interface SpendDownResponse {
   projectId: string
   keys: SpendDownKeyStatus[]
-  /** Review follow-ups (ADR 0032), last 7 days, over the apps you can access; null when unreadable. */
+  /** Review changes (ADR 0032), last 7 days, over the apps you can access; null when unreadable. */
   reviewFollowups?: ReviewFollowupScoreboard | null
 }
 
 function day(iso: string | null): string {
   if (!iso) return 'an unknown date'
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  return consoleDate(iso, { timeZone: 'UTC' }) || 'an unknown date'
 }
 
 function fixes(n: number): string {

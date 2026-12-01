@@ -9,6 +9,7 @@ import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
 import { actBlocker, verdictFromError } from '../../lib/pdcaAct'
 import { isAgentOutOfUsageError } from '../../lib/agentOutOfUsage'
 import type { DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
+import { consoleDate } from '../../lib/format'
 
 /** The opt-in's name as the fix worker quotes it in a skip reason. */
 const WEB_SEARCH_SETTING_NAME = 'Search the web for known fixes'
@@ -158,7 +159,7 @@ function mergeReadyRecommendation(
 /**
  * The recommendation card for a report. `onRequestDispatch` must be the
  * page's confirm-and-preflight path (useConfirmedDispatch().request), never
- * a raw dispatch: every "Dispatch fix" / "Retry dispatch" here goes through
+ * a raw dispatch: every "Start a fix" / "Retry dispatch" here goes through
  * it. `block` is the same gate the triage bar uses; while it blocks, those
  * controls render disabled and the reason shows as a chip.
  * `hasCodeLocation` is reportHasCodeLocation(report): when false, no card
@@ -192,7 +193,7 @@ export function deriveRecommendation(
     cta: rec.cta && ctaIsDispatch ? { ...rec.cta, disabled: true, title } : rec.cta,
     actions: rec.actions?.map((a) => (isDispatch(a.onClick) ? { ...a, disabled: true } : a)),
     meta: !setupSteps && block.reason
-      ? [...(rec.meta ?? []), { label: 'Cannot dispatch', value: block.reason, tone: 'warn' as const }]
+      ? [...(rec.meta ?? []), { label: 'Cannot start a fix', value: block.reason, tone: 'warn' as const }]
       : rec.meta,
     ...(setupSteps ? { setupSteps } : {}),
   }
@@ -290,7 +291,7 @@ function recommendationFor(
         title: rec.title,
         description: `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`,
         tone: rec.tone,
-        actions: [{ label: 'Dispatch anyway', onClick: onDispatch, tone: 'ghost' }],
+        actions: [{ label: 'Start a fix anyway', onClick: onDispatch, tone: 'ghost' }],
         repeatsTriageBar: true,
       }
     }
@@ -299,7 +300,7 @@ function recommendationFor(
         title: rec.title,
         description: `${machineGuessReason(reportPageFixOffer(report).confidence)} If it is not a real bug, close it with Not a code bug below.`,
         tone: rec.tone,
-        actions: [{ label: 'Dispatch anyway', onClick: onDispatch, tone: 'ghost' }],
+        actions: [{ label: 'Start a fix anyway', onClick: onDispatch, tone: 'ghost' }],
         repeatsTriageBar: true,
       }
     }
@@ -347,7 +348,7 @@ function recommendationFor(
     }
   }
 
-  if (report.status === 'fixed') {
+  if (report.status === 'fixed' || report.status === 'verified' || report.status === 'resolved') {
     return {
       title: 'Verify the fix and close out',
       description: 'Confirm the PR is merged and the report no longer reproduces.',
@@ -413,7 +414,7 @@ function recommendationFor(
       ? [
           {
             label: 'Last attempt',
-            value: new Date(latest.started_at).toLocaleString(),
+            value: consoleDate(latest.started_at, { time: true }),
             tone: 'neutral' as const,
           },
         ]
@@ -528,7 +529,7 @@ function recommendationFor(
         title: isRateLimit ? 'Fix failed — Anthropic rate limit hit' : 'Fix failed — LLM response error',
         description: isRateLimit
           ? 'Your Anthropic account hit its rate limit. Wait a few minutes and retry, or upgrade your Anthropic plan.'
-          : 'The LLM returned an unexpected response. This is usually transient — retry the dispatch.',
+          : 'The LLM returned an unexpected response. This is usually transient — try the fix again.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
@@ -630,8 +631,8 @@ function recommendationFor(
   if (report.status === 'new' && (report.severity === 'critical' || report.severity === 'high')) {
     return triage({
       title: `Confirm priority for this ${severityLabel(report.severity).toLowerCase()} bug`,
-      description: 'Set the status to Classified, then dispatch a fix or hand off to engineering.',
-      cta: { label: 'Dispatch fix', onClick: onDispatch },
+      description: 'Set the status to Classified, then start a fix or hand off to engineering.',
+      cta: { label: 'Start a fix', onClick: onDispatch },
       tone: 'urgent',
     })
   }
@@ -639,10 +640,10 @@ function recommendationFor(
   if (report.status === 'classified' && commentCount === 0) {
     return triage({
       title: 'Triage this report',
-      description: 'Add a triage note for context, or dispatch a fix.',
-      cta: { label: 'Dispatch fix', onClick: onDispatch },
+      description: 'Add a triage note for context, or start a fix.',
+      cta: { label: 'Start a fix', onClick: onDispatch },
       tone: 'info',
-      // Only repeats the triage bar right below it ("Dispatch fix" twice in a row, 2026-11-24).
+      // Only repeats the triage bar right below it ("Start a fix" twice in a row, 2026-11-24).
       repeatsTriageBar: true,
     })
   }
@@ -650,10 +651,10 @@ function recommendationFor(
   if (report.status === 'new') {
     return triage({
       title: 'Start triage',
-      description: 'Set the severity and update status, or dispatch a fix if confidence is high.',
-      cta: { label: 'Dispatch fix', onClick: onDispatch },
+      description: 'Set the severity and update status, or start a fix if confidence is high.',
+      cta: { label: 'Start a fix', onClick: onDispatch },
       tone: 'info',
-      // Only repeats the triage bar right below it ("Dispatch fix" twice in a row, 2026-11-24).
+      // Only repeats the triage bar right below it ("Start a fix" twice in a row, 2026-11-24).
       repeatsTriageBar: true,
     })
   }

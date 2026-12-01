@@ -185,7 +185,7 @@ function StoryRow({ node, isLast }: { node: StoryNode; isLast: boolean }) {
         </details>
       )}
       {/* Blocked on setup is not "not started yet": say what to do, in the open (feedback 2026-11-22). */}
-      {node.setup && <DispatchSetupLine setup={node.setup} lead="No fix yet. To dispatch one:" className="mt-0.5" data-testid="story-dispatch-setup" />}
+      {node.setup && <DispatchSetupLine setup={node.setup} lead="No fix yet. To start one:" className="mt-0.5" data-testid="story-dispatch-setup" />}
       {(detailsClean.length > 0 || node.thumbnail || node.link) && (
         <div className="mt-1.5 flex items-center gap-2 flex-wrap">
           {node.thumbnail && (
@@ -324,10 +324,10 @@ export function buildStoryNodes(
     if (fix?.pr_url) {
       const fileCount = fix.files_changed?.length ?? 0
       return fileCount > 0
-        ? `Fix dispatched — ${fileCount} file${fileCount === 1 ? '' : 's'} changed, draft PR opened`
-        : 'Fix dispatched — draft PR opened'
+        ? `Fix started: ${fileCount} file${fileCount === 1 ? '' : 's'} changed, draft PR opened`
+        : 'Fix started: draft PR opened'
     }
-    if (liveStatus === 'completed' && dispatchState.prUrl) return 'Fix dispatched — PR opened just now'
+    if (liveStatus === 'completed' && dispatchState.prUrl) return 'Fix started: PR opened just now'
     if (inFlight) return 'The fix agent is drafting the PR right now'
     if (fixStatus === 'failed') {
       // One plain line; the raw error (often a Node stack) only under "Technical details".
@@ -335,10 +335,10 @@ export function buildStoryNodes(
       return human && human.known !== false ? human.title : 'The last fix attempt stopped without a pull request.'
     }
     if (dispatched) return 'Fix attempt recorded'
-    if (!reportHasCodeLocation(report)) return 'No fix dispatched yet — no stack trace or file for an agent to change'
+    if (!reportHasCodeLocation(report)) return 'No fix started yet: no stack trace or file for an agent to change'
     return setup
-      ? dispatchSetupSentence(setup, 'No fix yet. To dispatch one:')
-      : 'No fix dispatched yet — click "Dispatch fix" to start'
+      ? dispatchSetupSentence(setup, 'No fix yet. To start one:')
+      : 'No fix started yet. Press "Start a fix" to begin'
   })()
   const doSetup = doState === 'idle' && setup && reportHasCodeLocation(report) ? setup : undefined
   const doLink = fix?.pr_url
@@ -375,7 +375,7 @@ export function buildStoryNodes(
     if (fixStatus === 'failed') return 'Nothing to check: the last attempt opened no pull request.'
     return showInternals
       ? 'No CI signal yet — runs once a fix opens a pull request'
-      : 'Not checked yet. The checks run once a fix is dispatched.'
+      : 'Not checked yet. The checks run once a fix starts.'
   })()
   const check: StoryNode = {
     id: 'check',

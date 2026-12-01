@@ -282,7 +282,7 @@ describe('merge-queue tick under the gate', () => {
     expect(enforce.calls.some((c) => c.startsWith('agent '))).toBe(false)
     const q2 = enforce.db.table('fix_merge_queue').find((r) => r.id === 'q2')!
     expect(q2.state).toBe('queued')
-    expect(String(q2.detail)).toContain('Paused until this is fixed: Review follow-up key')
+    expect(String(q2.detail)).toContain('Paused until this is fixed: Review changes key')
     expect(enforce.tally).toMatchObject({ conflict_health_paused: 1, merged: 2 })
     expect(enforce.tally.health_paused).toBeUndefined()
   })

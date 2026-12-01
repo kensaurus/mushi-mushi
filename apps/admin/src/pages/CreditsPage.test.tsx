@@ -230,7 +230,7 @@ describe('CreditsPage', () => {
     await render()
     // The page opens with the one thing to do: a key with an expiry date is not spending down.
     expect(host.textContent).toContain('1 Cursor key has an expiry date but spend-down is off.')
-    expect(host.textContent).toContain('expires Oct 28 (6 days)')
+    expect(host.textContent).toContain('expires 28 Oct (6 days)')
     expect(host.textContent).toContain("Runs on each app's Cursor model")
     // 2026-11-19: off is an "Off" pill on the key row, not a fourth "Spend-down is off" sentence.
     const keyRow = [...host.querySelectorAll('li')].find((li) => li.textContent?.includes('crsr_…c203') && li.textContent?.includes('Runs on'))!
@@ -246,8 +246,8 @@ describe('CreditsPage', () => {
     // The balance is the countdown card's number; the Firecrawl section does not say it again (round-2 review).
     expect(host.textContent!.split('64,175').length - 1).toBe(1)
     expect(host.textContent).not.toContain('64,175 of 100,000 credits left')
-    expect(host.textContent).toContain('Resets Nov 3 (11 days); unused credits do not roll over.')
-    expect(host.textContent).toContain('Watches, audits and rank checks use about 272 a day · about 2,994 before Nov 3 · about 61,181 would go unused.')
+    expect(host.textContent).toContain('Resets 3 Nov (11 days); unused credits do not roll over.')
+    expect(host.textContent).toContain('Watches, audits and rank checks use about 272 a day · about 2,994 before 3 Nov · about 61,181 would go unused.')
     const rows = host.querySelectorAll('[aria-label="Site watch per app"] > li')
     expect(rows).toHaveLength(3)
   })
@@ -310,7 +310,7 @@ describe('expiry countdown on /credits', () => {
       expect.stringContaining('Cursor · hirose'),
       expect.stringContaining('Firecrawl'),
     ])
-    expect(cards[0].textContent).toContain('Expires Oct 28')
+    expect(cards[0].textContent).toContain('Expires 28 Oct')
     expect(cards[0].textContent).not.toContain('Spend-down is off')
     expect(cards[1].textContent).toContain('64,175 credits left until the reset.')
     expect(cards[1].textContent).not.toContain('credits used')

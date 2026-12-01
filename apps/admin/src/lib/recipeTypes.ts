@@ -376,7 +376,7 @@ export interface DesignActionSettingsView {
   threshold: number
   /** `mushi recipe check --push` exits non-zero above the threshold. */
   failCi: boolean
-  /** New warn/error findings above the threshold dispatch a fix (automatic trigger, capped). */
+  /** New warn/error findings above the threshold start a fix (automatic trigger, capped). */
   autofix: boolean
   /** The project's auto-fix switch; the design auto-fix does nothing while it is off. */
   autofixEnabled: boolean

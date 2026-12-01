@@ -123,11 +123,14 @@ export function agentCreditsState(input: { keys: readonly CreditKeyRow[]; attemp
   return { out, since: refused > 0 ? since : null, refused, backAt: backMs === null ? null : new Date(backMs).toISOString(), backLabel }
 }
 
-/** "Nov 19" */
+/** "19 Nov": the console's date format (re-check 2026-12-01, N7), in UTC. */
 export function shortDay(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return Number.isNaN(d.getTime()) ? iso : `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`
 }
+
+// Spelled out: ICU's en-GB says "Sept", the console says "Sep".
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 
 /**
  * "Automatic fixes are out of credits since Nov 7" (the one title every
@@ -146,7 +149,7 @@ export function agentCreditsSummary(s: AgentCreditsState): string {
   const back = s.backAt
     ? ` Cursor's credits come back on ${shortDay(s.backAt)}${s.backLabel ? ` (key "${s.backLabel}")` : ''}.`
     : ''
-  return `${why}${back} Until then, run the fixes with Claude Code on your own computer. Dispatch fix on a bug page still works where it says the AI key for writing fixes is ready: that uses your team's own AI key, not these credits.`
+  return `${why}${back} Until then, run the fixes with Claude Code on your own computer. Start a fix on a bug page still works where it says the AI key for writing fixes is ready: that uses your team's own AI key, not these credits.`
 }
 
 // ── Dispatch preflight: the agent line ─────────────────────────────────────
