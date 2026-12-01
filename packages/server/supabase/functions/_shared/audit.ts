@@ -33,6 +33,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'persona.archived'
   | 'ux_captures.uploaded'
   | 'ux_scorecard.viewport_set'
+  | 'ux_scorecard.cause_marked'
+  | 'ux_scorecard.cause_unmarked'
   | 'ux_timeline.pinned'
   | 'ux_timeline.retention'
   | 'worker.cursor_account_switch'

@@ -32,11 +32,11 @@ import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-de
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
-import { CLOSED_REASONS, bulkClosedReason, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
+import { CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { isSdkKey } from '../../_shared/setup-signals.ts';
 import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
-import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter } from '../../_shared/report-source-kind.ts';
+import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter, reportSourceKindOf } from '../../_shared/report-source-kind.ts';
 import {
   REPORT_KINDS,
   isReportKind,
@@ -763,7 +763,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       wantFacets
         ? loadListFacets((range) =>
           applyFilters(
-            db.from('reports').select('status, severity, metadata_source:custom_metadata->>source', { count: 'exact' })
+            db.from('reports').select('status, severity, metadata_source:custom_metadata->>source, source, platform:environment->>platform', { count: 'exact' })
               .in('project_id', projectIds)
               .eq('lane', laneForKind(kindParam))
               .order('id', { ascending: true }),
@@ -890,6 +890,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           stage2_analysis: cats.stage2_category ? { category: cats.stage2_category } : null,
         });
       const rid = (r as { id: string }).id;
+      const src = r as { source?: string | null; metadata_source?: string | null; env_platform?: string | null };
+      const backlogRow = reportSourceKindOf({ source: src.source ?? null, metadata_source: src.metadata_source ?? null, platform: src.env_platform ?? null }) === 'backlog';
       const bug_state = deriveBugState({
         report: bugStateReportInput(r as Record<string, unknown>),
         truth: fixTruths?.truths.get(rid) ?? null,
@@ -908,8 +910,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
             : null,
         signal_kind: signalKinds.get(rid) ?? null,
         dedup_count: stats?.reports ?? 1,
-        unique_users: stats?.users ?? 0,
-        unique_sessions: stats?.sessions ?? 0,
+        // A backlog item reached nobody: the importer gave each row its own
+        // anonymous key, so every one read "1 person" (re-check 2026-12-01 night).
+        unique_users: backlogRow ? 0 : (stats?.users ?? 0),
+        unique_sessions: backlogRow ? 0 : (stats?.sessions ?? 0),
         reporter_display_name: identity?.display_name ?? null,
         reporter_jwt_verified: Boolean(identity?.jwt_verified_at),
       };
@@ -1642,6 +1646,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (typeof updates.status === 'string' && updates.status !== 'dismissed' && updates.closed_reason === undefined) {
       updates.closed_reason = null;
     }
+    // How it was closed: one at a time by a person, or a bulk button or an agent looping here.
+    if (updates.status === 'dismissed') updates.closed_via = closeVia(body.via);
     // Reopening by hand records when, as an alert or a reporter reply does;
     // the console's regression chain reads it.
     if (updates.status === 'reopened') {
@@ -1846,6 +1852,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: reasonVerdict.message } }, 400);
     }
     if (reasonVerdict.value !== undefined) updates.closed_reason = reasonVerdict.value;
+    // Progress counts a bulk dismiss apart from one a person made one at a time.
+    if (updates.status === 'dismissed') updates.closed_via = 'bulk';
 
     // Snapshot pre-update rows so we can fan out reputation events for status
     // transitions, identical to the per-row PATCH path. We also capture

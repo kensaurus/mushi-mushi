@@ -260,12 +260,12 @@ export function IntelligencePage() {
         const n = res.data?.findingIds?.length ?? 1
         toast.push({
           tone: 'success',
-          message: group ? `${n} minor upgrade${n === 1 ? '' : 's'} dispatched as one fix. Track on Fixes` : 'Modernization fix dispatched. Track on Fixes',
+          message: group ? `${n} minor upgrade${n === 1 ? '' : 's'} started as one fix. Track on Fixes` : 'Modernization fix started. Track on Fixes',
         })
         reloadFindings()
         reloadStats()
       } else {
-        const e = describeApiError(res.error, 'Could not dispatch the upgrade')
+        const e = describeApiError(res.error, 'Could not start the upgrade fix')
         toast.error(e.title, e.hint)
       }
     } finally {
@@ -563,7 +563,7 @@ export function IntelligencePage() {
                 <RecommendedAction
                   tone="info"
                   title="Triage modernization findings"
-                  description={stats.topPriorityLabel ?? 'Dispatch dependency upgrades or dismiss false positives.'}
+                  description={stats.topPriorityLabel ?? 'Start dependency upgrades or dismiss false positives.'}
                   cta={{ label: 'Open Pipeline', to: '/intelligence?tab=pipeline' }}
                 />
               )}

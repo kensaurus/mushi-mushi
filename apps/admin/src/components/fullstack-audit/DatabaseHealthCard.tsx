@@ -16,6 +16,7 @@ import { Badge, Callout, Section, type BadgeTone } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { LINK_ACCENT } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 type Grade = 'good' | 'watch' | 'act'
 
@@ -179,7 +180,7 @@ function HealthBody({ payload }: { payload: DbHealthPayload }) {
       )}
       {h.hotspots && <HotspotLists hotspots={h.hotspots} />}
       {h.statsReset && (
-        <p className="text-2xs text-fg-faint">Read-rate counted since {new Date(h.statsReset).toLocaleDateString()} (the database last restarted then).</p>
+        <p className="text-2xs text-fg-faint">Read-rate counted since {consoleDate(h.statsReset)} (the database last restarted then).</p>
       )}
     </div>
   )
@@ -197,7 +198,7 @@ function HotspotLists({ hotspots }: { hotspots: Hotspots }) {
       <details>
         <summary className="cursor-pointer text-fg-secondary">
           Where database time goes
-          {hotspots.slowSince ? <span className="text-xs text-fg-muted"> · since {new Date(hotspots.slowSince).toLocaleString()}</span> : null}
+          {hotspots.slowSince ? <span className="text-xs text-fg-muted"> · since {consoleDate(hotspots.slowSince, { time: true })}</span> : null}
         </summary>
         {hotspots.slow == null ? (
           <p className="py-1 text-xs text-fg-muted">Query timings could not be read (pg_stat_statements is off or not readable with this token).</p>

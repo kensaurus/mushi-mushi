@@ -49,6 +49,7 @@ import {
   EMPTY_CONTENT_QUALITY_STATS,
   type ContentQualityStats,
 } from '../components/content-quality/ContentQualityStatsTypes'
+import { consoleDate } from '../lib/format'
 
 interface ContentQualityIssue {
   id: string
@@ -592,7 +593,7 @@ export function ContentQualityPage() {
 
                         {/* Date */}
                         <td className="px-3 py-3 text-fg-muted whitespace-nowrap">
-                          {new Date(item.created_at).toLocaleDateString()}
+                          {consoleDate(item.created_at)}
                         </td>
 
                         {/* Chevron — Btn so keyboard and screen-reader users can

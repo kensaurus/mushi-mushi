@@ -14,6 +14,7 @@ import { TESTER_API_OPTS, normalizeListItems } from '../../lib/tester-page-data'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { Btn, Badge } from '../../components/ui'
+import { consoleDate } from '../../lib/format'
 
 interface TesterSubmission {
   id: string
@@ -245,7 +246,7 @@ export function TesterSubmissionsPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-fg">{sub.title}</p>
                     <p className="mt-0.5 text-2xs text-fg-muted">
-                      {sub.appName} · {new Date(sub.submittedAt).toLocaleDateString()}
+                      {sub.appName} · {consoleDate(sub.submittedAt)}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -270,7 +271,7 @@ export function TesterSubmissionsPage() {
                     )}
                     {sub.reviewedAt && (
                       <p className="text-2xs text-fg-faint">
-                        Reviewed {new Date(sub.reviewedAt).toLocaleDateString()}
+                        Reviewed {consoleDate(sub.reviewedAt)}
                       </p>
                     )}
                   </div>

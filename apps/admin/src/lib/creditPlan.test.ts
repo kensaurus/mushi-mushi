@@ -1,17 +1,26 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
 import { creditCountdowns, cursorCreditsEndedNote, expiryLabel, firecrawlPace, paceLine, shortKeyHint, type CountdownCursorKey } from './creditPlan'
+
+// The console's date format adds the year only when it is not this one (N7): pin "this year".
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-02T09:00:00Z'))
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 const NOW = new Date('2026-10-23T02:00:00Z')
 
 describe('expiryLabel', () => {
   it('rounds days up, says expired once past, and is null without a usable date', () => {
-    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires Oct 28 (6 days)')
-    expect(expiryLabel('2026-10-23T05:00:00Z', NOW)).toBe('expires Oct 23 (1 day)')
+    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires 28 Oct (6 days)')
+    expect(expiryLabel('2026-10-23T05:00:00Z', NOW)).toBe('expires 23 Oct (1 day)')
     expect(expiryLabel('not a date', NOW)).toBeNull()
   })
   it('reads as a short phrase', () => {
-    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires Oct 28 (6 days)')
-    expect(expiryLabel('2026-11-03T00:25:32Z', NOW, 'resets')).toBe('resets Nov 3 (11 days)')
+    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires 28 Oct (6 days)')
+    expect(expiryLabel('2026-11-03T00:25:32Z', NOW, 'resets')).toBe('resets 3 Nov (11 days)')
     expect(expiryLabel('2026-10-01T00:00:00Z', NOW)).toBe('expired')
     expect(expiryLabel(null, NOW)).toBeNull()
   })
@@ -30,7 +39,7 @@ describe('firecrawlPace', () => {
     const pace = firecrawlPace({ remaining: 64175, periodEnd: '2026-11-03T00:25:32Z', watches, now: NOW })
     expect(pace).toEqual({ perDay: 260, days: 11, projected: 2860, unused: 61315 })
     expect(paceLine(pace, '2026-11-03T00:25:32Z')).toBe(
-      'Watches, audits and rank checks use about 260 a day · about 2,860 before Nov 3 · about 61,315 would go unused.',
+      'Watches, audits and rank checks use about 260 a day · about 2,860 before 3 Nov · about 61,315 would go unused.',
     )
   })
   it('says when nothing is watched, or when the balance runs out first', () => {

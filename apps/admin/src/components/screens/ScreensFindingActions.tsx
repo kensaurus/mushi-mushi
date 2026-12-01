@@ -1,0 +1,200 @@
+/**
+ * FILE: apps/admin/src/components/screens/ScreensFindingActions.tsx
+ * PURPOSE: What you can do with a finding on Screens (owner's re-check
+ *          2026-12-01, R5: "the only action is Open the picture in a new
+ *          tab"): Confirm, Not a problem (pick a reason, "capture fault"
+ *          among them, with an optional note), Make it a bug, and copy its
+ *          address. The verdict is kept per cause, so the same cause on a
+ *          later check shows it ("Marked not a problem on 1 Dec") and a "not
+ *          a problem" is not counted.
+ *
+ * Data: PUT/DELETE /v1/admin/projects/:pid/ux-scorecard-marks; "Make it a
+ *       bug" files the one cause through POST …/ux-scorecard/:runId/file
+ *       ({ causes: [cause], cap: 1, chosen: true }), which keeps the verdict.
+ */
+
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Btn } from '../ui'
+import { apiFetchMutate } from '../../lib/supabase'
+import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScorecardCause } from '../../lib/uxScorecard'
+
+/** Pure: the line a marked finding shows. */
+export function markLine(mark: NonNullable<UxScorecardCause['mark']>): string {
+  const on = screensDate(mark.at)
+  if (mark.verdict === 'confirmed') return `Confirmed${on ? ` on ${on}` : ''}`
+  if (mark.verdict === 'bug') return `Made a bug${on ? ` on ${on}` : ''}`
+  const why = NOT_A_PROBLEM_REASONS.find((r) => r.id === mark.reason)?.label.split(':')[0]?.toLowerCase()
+  return `Marked not a problem${on ? ` on ${on}` : ''}${why ? ` (${why})` : ''}`
+}
+
+/** Pure: the address that opens this finding again: its check, its screen, the finding. @internal Exported for tests. */
+export function findingAddress(href: string, at: { check: string; screen?: string | null; finding: string }): string {
+  const u = new URL(href)
+  for (const k of ['run', 'causes', 'view']) u.searchParams.delete(k)
+  u.searchParams.set('check', at.check)
+  if (at.screen) u.searchParams.set('screen', at.screen)
+  else u.searchParams.delete('screen')
+  u.searchParams.set('finding', at.finding)
+  return u.toString()
+}
+
+export function ScreensFindingActions({
+  projectId,
+  runId,
+  cause,
+  screenKey,
+  onChanged,
+}: {
+  projectId: string
+  /** The check this finding is shown in. */
+  runId: string
+  cause: UxScorecardCause
+  /** The screen it is shown on, when it is opened from one. */
+  screenKey?: string | null
+  /** A verdict was saved or taken back: read the check again. */
+  onChanged: () => void
+}) {
+  const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState<NotAProblemReason>('capture_fault')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const mark = cause.mark ?? null
+  const path = `/v1/admin/projects/${projectId}/ux-scorecard-marks`
+  const id = `finding-${cause.patternKey.replace(/[^a-z0-9_-]/gi, '-')}`
+
+  const save = async (verdict: 'confirmed' | 'not_a_problem') => {
+    setBusy(verdict)
+    setError(null)
+    const r = await apiFetchMutate(path, {
+      method: 'PUT',
+      body: JSON.stringify({
+        patternKey: cause.patternKey,
+        dimension: cause.dimension,
+        title: cause.title.slice(0, 300),
+        verdict,
+        ...(verdict === 'not_a_problem' ? { reason, ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}) } : {}),
+        run: runId,
+        ...(screenKey ? { screen: screenKey } : {}),
+      }),
+    })
+    setBusy(null)
+    if (!r.ok) {
+      setError(r.error?.message ?? 'Your verdict was not saved. Try again.')
+      return
+    }
+    setAsking(false)
+    onChanged()
+  }
+
+  const undo = async () => {
+    setBusy('undo')
+    setError(null)
+    const r = await apiFetchMutate(path, { method: 'DELETE', body: JSON.stringify({ patternKey: cause.patternKey }) })
+    setBusy(null)
+    if (!r.ok) setError(r.error?.message ?? 'It was not taken back. Try again.')
+    else onChanged()
+  }
+
+  const makeBug = async () => {
+    setBusy('bug')
+    setError(null)
+    const r = await apiFetchMutate<{ filed?: Array<{ reportId: string }>; updated?: Array<{ reportId: string }>; skipped?: Array<{ reason: string }> }>(
+      `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(runId)}/file`,
+      { method: 'POST', body: JSON.stringify({ causes: [cause], cap: 1, chosen: true }) },
+    )
+    setBusy(null)
+    const made = r.ok ? (r.data?.filed?.[0] ?? r.data?.updated?.[0]) : null
+    if (!made) {
+      setError(r.ok ? `No bug was made: ${r.data?.skipped?.[0]?.reason ?? 'Mushi did not say why'}.` : (r.error?.message ?? 'No bug was made. Try again.'))
+      return
+    }
+    onChanged()
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(findingAddress(window.location.href, { check: runId, screen: screenKey, finding: cause.patternKey }))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('The address could not be copied. Copy it from the address bar.')
+    }
+  }
+
+  const link = 'inline-flex min-h-8 items-center rounded-md px-2 text-xs font-medium text-brand hover:bg-surface-overlay hover:underline disabled:opacity-50 max-sm:min-h-10'
+  return (
+    <div className="flex flex-col gap-2" data-testid="finding-actions">
+      {mark ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="finding-mark">
+          <span className="font-medium text-fg">{markLine(mark)}</span>
+          {mark.note ? <span>“{mark.note}”</span> : null}
+          {mark.verdict === 'bug' && mark.reportId ? (
+            <Link className="font-medium text-brand hover:underline" to={`/reports/${mark.reportId}`}>
+              Open the bug
+            </Link>
+          ) : null}
+          {mark.verdict !== 'bug' ? (
+            <button type="button" className={link} onClick={() => void undo()} disabled={busy != null}>
+              {busy === 'undo' ? 'Taking it back…' : 'Undo'}
+            </button>
+          ) : null}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Btn size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
+            Confirm
+          </Btn>
+          <Btn size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
+            Not a problem
+          </Btn>
+          <Btn size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
+            Make it a bug
+          </Btn>
+          <button type="button" className={link} onClick={() => void copy()} data-testid="finding-copy-link">
+            {copied ? 'Address copied' : 'Copy its address'}
+          </button>
+        </div>
+      )}
+      {asking && !mark ? (
+        <div id={`${id}-why`} className="flex max-w-reading flex-col gap-2 rounded-md border border-edge-subtle bg-surface p-3" data-testid="finding-why">
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1 text-sm font-medium text-fg">Why is it not a problem?</legend>
+            {NOT_A_PROBLEM_REASONS.map((r) => (
+              <label key={r.id} className="flex min-h-8 items-center gap-2 text-sm text-fg-secondary max-sm:min-h-10">
+                <input type="radio" name={`${id}-reason`} value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} />
+                {r.label}
+              </label>
+            ))}
+          </fieldset>
+          <label className="flex flex-col gap-1 text-sm font-medium text-fg">
+            A note (optional)
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg"
+              data-testid="finding-note"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Btn size="sm" onClick={() => void save('not_a_problem')} loading={busy === 'not_a_problem'} disabled={busy != null} data-testid="finding-save-not-a-problem">
+              Save
+            </Btn>
+            <Btn size="sm" variant="ghost" onClick={() => setAsking(false)}>
+              Cancel
+            </Btn>
+            <span className="text-xs text-fg-muted">The same problem on later checks stays marked and is not counted.</span>
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <p className="text-xs text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}

@@ -14,7 +14,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ent = vi.hoisted(() => ({ isSuperAdmin: false }))
 vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ent }))
-vi.mock('../ConsoleHelpPanel', () => ({ ConsoleHelpPanel: () => createElement('p', null, 'help-index-card') }))
 vi.mock('../ops/SlackBotCard', () => ({ SlackBotCard: ({ id }: { id?: string }) => createElement('p', { id }, 'slack-bot-card') }))
 vi.mock('./LifecycleEmailsToggle', () => ({ LifecycleEmailsToggle: () => createElement('p', null, 'onboarding-emails') }))
 
@@ -44,13 +43,17 @@ describe('AccountWideSettings', () => {
     expect(host.textContent).toContain('not only the app you have open')
     expect(host.textContent).toContain('onboarding-emails')
     expect(host.textContent).toContain('slack-bot-card')
-    expect(host.textContent).not.toContain('help-index-card')
   })
 
-  it('shows the help index only to Mushi staff', () => {
+  // Re-check 2026-12-01 (U13): the help index serves every workspace, so it left one app's Settings.
+  it('no longer holds the console help index, even for Mushi staff', () => {
     ent.isSuperAdmin = true
     act(() => root.render(createElement(AccountWideSettings)))
-    expect(host.textContent).toContain('help-index-card')
+    expect(host.textContent).not.toMatch(/help index/i)
+    const src = readFileSync(resolve(__dirname, 'AccountWideSettings.tsx'), 'utf8')
+    expect(src).not.toContain('<ConsoleHelp')
+    const health = readFileSync(resolve(__dirname, '../../pages/HealthPage.tsx'), 'utf8')
+    expect(health).toContain('<ConsoleHelpIndex />')
   })
 
   it('the app-level General panel no longer holds account-wide tools', () => {

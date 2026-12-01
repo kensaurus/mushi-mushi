@@ -113,29 +113,6 @@ export function isCatalogTabId(v: string | null): v is CatalogTabId {
   return MCP_CATALOG_TABS.some((t) => t.id === v)
 }
 
-export function buildSdkInstallSnippet(pkgManager: 'npm' | 'yarn' | 'pnpm'): string {
-  const cmds: Record<'npm' | 'yarn' | 'pnpm', string> = {
-    npm: 'npm install mushi-mushi',
-    yarn: 'yarn add mushi-mushi',
-    pnpm: 'pnpm add mushi-mushi',
-  }
-  return cmds[pkgManager]
-}
-
-export function buildSdkInitSnippet(projectId: string): string {
-  return `import { Mushi } from 'mushi-mushi';
-
-// Call once at app startup (e.g. in _app.tsx / main.tsx).
-// Use a report:write key — NOT your MCP key.
-const mushi = Mushi.init({
-  apiKey: 'mushi_<your-report-write-key>',
-  projectId: '${projectId}',
-});
-
-// Identify users so reports are tied to real people:
-mushi.identify(user.id, { email: user.email });`
-}
-
 /**
  * "12 on by default, 135 more if you ask": what an editor gets. The `core`
  * tool set is on unless the editor asks for more (find_tools,

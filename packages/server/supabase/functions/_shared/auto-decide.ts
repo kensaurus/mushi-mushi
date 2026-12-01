@@ -110,8 +110,8 @@ export function decideFix(input: DecideInput): Decision {
     return closeOrPark('The AI review approved it, but its CI stayed red after the repair window.', input.prAttempts)
   }
   if (review.verdict === 'fix_first') {
-    if (input.repairActive || reviewAge < REPAIR_GRACE_MS) return { do: 'wait', reason: 'The AI review asked for changes; a follow-up agent gets its turn first.' }
-    return closeOrPark('The AI review still asks for changes after the follow-up window.', input.prAttempts)
+    if (input.repairActive || reviewAge < REPAIR_GRACE_MS) return { do: 'wait', reason: 'The AI review asked for changes; an agent making the review changes gets its turn first.' }
+    return closeOrPark('The AI review still asks for changes after the window for review changes.', input.prAttempts)
   }
   // hold
   if (reviewAge < HOLD_GRACE_MS) return { do: 'wait', reason: 'The AI review says do not merge; Mushi acts on it a few hours after the review.' }

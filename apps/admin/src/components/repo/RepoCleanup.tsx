@@ -25,7 +25,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Badge, Btn, Callout, Card, Checkbox, DisclosurePanel, InfoHint, Loading } from '../ui'
+import { Badge, Btn, Callout, Card, Checkbox, DisclosurePanel, Loading } from '../ui'
+import { IconInfo } from '../icons'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
 import { formatRelative } from '../ui/metrics'
@@ -51,6 +52,7 @@ import {
   type CleanupRepo,
   type CleanupView,
 } from '../../lib/repoCleanup'
+import { consoleDate } from '../../lib/format'
 
 type Notice = { tone: 'info' | 'danger'; text: string } | null
 type ListAction = 'delete_branches' | 'close_prs'
@@ -264,16 +266,24 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           <span className="text-xs" data-testid="repo-cleanup-blocker">{b.message}</span>
         </Callout>
       ))}
-      {/* How it works and the race note: behind the info mark, and the words open them (they did nothing). */}
+      {/* How it works and the race note, behind ONE control: the info mark only showed a hover
+          tooltip and the words beside it opened a panel, two controls for one thing that read as
+          "does nothing" (re-check 2026-12-01, U14). The whole line is the button, and it looks like one. */}
       <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-1.5 text-2xs text-fg-muted" data-testid="repo-cleanup-how">
-          <InfoHint content={`${howCleanupWorks(data.limits)} ${data.raceNote}`} />
-          <button type="button" className="text-left hover:underline" aria-expanded={showHow} onClick={() => setShowHow((v) => !v)}>
-            How clean-up works
+        <div className="text-2xs" data-testid="repo-cleanup-how">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 text-left font-medium text-accent-foreground underline underline-offset-2 hover:text-accent"
+            aria-expanded={showHow}
+            aria-controls="repo-cleanup-how-panel"
+            onClick={() => setShowHow((v) => !v)}
+          >
+            <IconInfo className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {showHow ? 'Hide how clean-up works' : 'How clean-up works'}
           </button>
         </div>
         {showHow && (
-          <p className="max-w-prose text-2xs text-fg-muted" data-testid="repo-cleanup-how-panel">
+          <p id="repo-cleanup-how-panel" className="max-w-prose text-2xs text-fg-muted" data-testid="repo-cleanup-how-panel">
             {howCleanupWorks(data.limits)} {data.raceNote}
           </p>
         )}
@@ -435,7 +445,7 @@ function ActionRow({ action, children }: { action: CleanupAction; children?: Rea
       </div>
       <p className="text-2xs text-fg-faint">
         Asked {formatRelative(action.requestedAt)}
-        {action.expiresAt && action.status === 'approved' ? ` · approval ends ${new Date(action.expiresAt).toLocaleTimeString()}` : ''}
+        {action.expiresAt && action.status === 'approved' ? ` · approval ends ${consoleDate(action.expiresAt, { time: true })}` : ''}
         {action.reason ? ` · ${action.reason}` : ''}
       </p>
       {results.length === 0 && action.status !== 'executed' && <ItemList action={action} />}

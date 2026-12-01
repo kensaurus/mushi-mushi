@@ -53,6 +53,7 @@ import { ReviewFollowupsSection } from './ReviewFollowupsSection';
 import { AiProviderSection, type AiProvider } from './AiProviderSection';
 import { StatusPill } from '../signal/StatusMark';
 import { CursorReachLine } from './CursorReachLine';
+import { consoleDate } from '../../lib/format';
 
 interface ProviderMeta {
   name: string;
@@ -229,7 +230,7 @@ function formatDay(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const at = Date.parse(iso);
   if (!Number.isFinite(at)) return null;
-  return new Date(at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+  return consoleDate(at);
 }
 
 /** The provider row's main button, from what its status asks for. */

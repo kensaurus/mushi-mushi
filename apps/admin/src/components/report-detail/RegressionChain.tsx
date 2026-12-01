@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Card } from '../../components/ui'
 import { IconLink } from '../icons'
 import type { ReportDetail } from './types'
+import { consoleDate } from '../../lib/format'
 
 interface RegressionChainProps {
   report: ReportDetail
@@ -32,7 +33,7 @@ export function RegressionChain({ report, className = '' }: RegressionChainProps
               parent report
             </Link>
             {report.reopened_at && (
-              <span className="text-fg-muted"> · {new Date(report.reopened_at).toLocaleString()}</span>
+              <span className="text-fg-muted"> · {consoleDate(report.reopened_at, { time: true })}</span>
             )}
           </li>
         )}
@@ -43,7 +44,7 @@ export function RegressionChain({ report, className = '' }: RegressionChainProps
         )}
         {report.verified_at && (
           <li className="text-fg-muted">
-            Reporter verified: <span className="text-fg-secondary">{new Date(report.verified_at).toLocaleString()}</span>
+            Reporter verified: <span className="text-fg-secondary">{consoleDate(report.verified_at, { time: true })}</span>
           </li>
         )}
         {childIds.length > 0 && (

@@ -27,6 +27,7 @@
 import { EXPIRY_WARNING_DAYS, type ConnectionState } from '../ui/ConnectionStatus'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { isRuntimeEligiblePoolKey, type PoolKey, type PoolKeyStatus, type PoolTestStatus } from './byokPool'
+import { consoleDate } from '../../lib/format'
 
 /** A key from the old one-key-per-provider columns, as GET /v1/admin/byok/keys lists it. */
 export interface LegacyKey {
@@ -75,7 +76,7 @@ function formatUntil(iso: string, now: number): string {
 }
 
 function formatDay(iso: string): string {
-  return new Date(iso).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })
+  return consoleDate(iso)
 }
 
 /** A pooled key of this provider is the one the runtime will actually use. */

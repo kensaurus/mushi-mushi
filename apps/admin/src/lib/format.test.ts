@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reportHeadline, roundLongDecimals, trackerIdLast } from './format'
+import { consoleDate, reportHeadline, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
 
 describe('roundLongDecimals', () => {
   // Owner's walkthrough, 2026-11-17: "The alarm recorded 15.341893476 GB".
@@ -21,5 +21,31 @@ describe('trackerIdLast', () => {
   it('leaves a title with no separated id as it is', () => {
     expect(trackerIdLast('UTF-8 encoding breaks the export')).toBe('UTF-8 encoding breaks the export')
     expect(trackerIdLast('Save fails after BL-014 landed')).toBe('Save fails after BL-014 landed')
+  })
+
+  // Re-check 2026-12-01 (N11): the plain title leads; the id is small secondary text.
+  it('splits the title from its id for <TitleWithId>', () => {
+    expect(splitTrackerId('BL-014: e2e specs sentinel-number-parity')).toEqual({ title: 'e2e specs sentinel-number-parity', id: 'BL-014' })
+    expect(splitTrackerId('Save fails after BL-014 landed')).toEqual({ title: 'Save fails after BL-014 landed', id: null })
+    // The live titles of 2026-12-01: a summary led by the id, and the backlog import's "Backlog item BL-014: …".
+    expect(trackerIdLast('BL-014: e2e specs sentinel-number-parity and banner-race are not referenced')).toBe('e2e specs sentinel-number-parity and banner-race are not referenced (BL-014)')
+    expect(splitTrackerId('Backlog item BL-014: decide what to do with 34 unused exports')).toEqual({ title: 'decide what to do with 34 unused exports', id: 'BL-014' })
+  })
+})
+
+// Re-check 2026-12-01 (N7): "2026-11-09" and "4/18/2026" sat beside Screens' "1 Dec 22:07".
+describe('consoleDate', () => {
+  const now = new Date('2026-12-02T10:00:00Z')
+  it('reads "1 Dec", with the time "1 Dec 22:07", and adds the year only when it is not this one', () => {
+    expect(consoleDate('2026-12-01T22:07:00Z', { now, timeZone: 'UTC' })).toBe('1 Dec')
+    expect(consoleDate('2026-12-01T22:07:00Z', { now, timeZone: 'UTC', time: true })).toBe('1 Dec 22:07')
+    expect(consoleDate('2026-11-09T03:04:00Z', { now, timeZone: 'UTC' })).toBe('9 Nov')
+    expect(consoleDate('2025-04-18T09:05:00Z', { now, timeZone: 'UTC', time: true })).toBe('18 Apr 2025 09:05')
+  })
+
+  it('is empty for a missing or unreadable date', () => {
+    expect(consoleDate(null)).toBe('')
+    expect(consoleDate('')).toBe('')
+    expect(consoleDate('not a date')).toBe('')
   })
 })

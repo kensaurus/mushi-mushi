@@ -31,7 +31,7 @@ import {
 } from '../components/ui'
 import { ActionPill } from '../components/report-detail/ReportSurface'
 import { StatusPill } from '../components/signal/StatusMark'
-import { reporterLabel, reporterSetupChecks, sentRowTitle } from '../lib/notificationsView'
+import { reporterLabel, reporterSetupChecks, sentRowTitle, sentCount } from '../lib/notificationsView'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -185,7 +185,8 @@ export function NotificationsPage() {
   const tabOptions = useMemo(
     () => [
       { id: 'overview' as const, label: copy?.tabLabels?.overview ?? 'Overview' },
-      { id: 'inbox' as const, label: copy?.tabLabels?.inbox ?? 'Sent', count: stats.unread > 0 ? stats.unread : undefined },
+      // The tab and the "Sent" tile read one number, stats.total (R22: the tab showed the unread count, 1300 beside 1304).
+      { id: 'inbox' as const, label: copy?.tabLabels?.inbox ?? 'Sent', count: sentCount(stats) > 0 ? sentCount(stats) : undefined },
       { id: 'outbox' as const, label: copy?.tabLabels?.outbox ?? 'How they hear back' },
       { id: 'setup' as const, label: copy?.tabLabels?.setup ?? 'Setup' },
     ],

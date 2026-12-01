@@ -134,13 +134,13 @@ const COPY: CopyRegistry = {
       help: {
         title: 'About bugs',
         whatIsIt:
-          'A list of bugs your end-users flagged, automatically grouped, scored, and ranked by how many people are affected.',
+          "A list of bugs from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad they are and how many people they reach.",
         useCases: [
           'Find the worst bug today and send it to the auto-fix agent',
           'See real screenshots and reproduction steps before deciding',
           'Mute or close noisy reports so the model learns',
         ],
-        howToUse: 'Click any bug to open the full proof. Click "Dispatch fix" to draft a pull request.',
+        howToUse: 'Click any bug to open the full proof. Click "Start a fix" to draft a pull request.',
       },
     },
     '/fixes': {
@@ -374,7 +374,8 @@ const COPY: CopyRegistry = {
       sections: { snapshot: 'Summary' },
       statLabels: {
         branches: 'Branches',
-        prOpen: 'PRs open',
+        // "Fix": the list below holds every open PR (re-check 2026-12-01 night: "PRs open 2" above 15).
+        prOpen: 'Fix PRs open',
         ciPassing: 'CI passing',
         ciFailed: 'CI failing',
         merged: 'Merged',
@@ -426,7 +427,7 @@ const COPY: CopyRegistry = {
       description: 'Append-only record of who changed what — human, agent, and system actions with CSV export.',
       help: {
         title: 'About the audit log',
-        whatIsIt: 'Tamper-proof record of every consequential action: report reviews, key rotation, settings saves, fix dispatch, and compliance events.',
+        whatIsIt: 'Tamper-proof record of every consequential action: report reviews, key rotation, settings saves, fixes started, and compliance events.',
         useCases: [
           'Answer "who changed this setting" or "when was this key revoked"',
           'Filter failures (fix.failed) before a SOC 2 review',
@@ -1212,7 +1213,7 @@ const COPY: CopyRegistry = {
       help: {
         title: 'About bugs',
         whatIsIt:
-          'A list of bugs your end-users flagged, automatically grouped, scored, and ranked by how many people are affected.',
+          "A list of bugs from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad they are and how many people they reach.",
         useCases: [
           'Read the status banner — red = critical bugs waiting, green = queue current',
           'Queue tab: navigate with j/k, bulk dismiss, send to auto-fix',
@@ -1268,7 +1269,7 @@ const COPY: CopyRegistry = {
         completed: 'Fixed',
         failed: 'Failed',
         inProgress: 'In flight',
-        prsOpen: 'PRs open',
+        prsOpen: 'Fix PRs open',
         prsCiPassing: 'CI passing',
       },
       actionLabels: {

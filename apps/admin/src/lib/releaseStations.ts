@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/releaseStations.ts
- * PURPOSE: The five release stations and the train on the tracks, from the
+ * PURPOSE: The six release stations and the train on the tracks, from the
  *          /pipeline read (GET /v1/admin/pipeline). Home gets the same shape
  *          from its own call; this is the server's `buildStations` and
  *          `currentTrain` (_shared/project-home.ts) applied to the pipeline
@@ -9,7 +9,7 @@
 
 import type { PipelineStage, TrainSummary } from './pipeline'
 
-type ReleaseStationId = 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
+type ReleaseStationId = 'waiting' | 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
 
 export interface ReleaseStation {
   id: ReleaseStationId
@@ -30,6 +30,8 @@ export interface ReleaseTrainNow {
 
 /** The pipeline stages each station adds up (server: STATION_STAGES). */
 const STATION_STAGES: Array<{ id: ReleaseStationId; label: string; stages: string[] }> = [
+  // Its stuck items are Progress's too: the stations' stuck add up to its "Stuck".
+  { id: 'waiting', label: 'Waiting for a fix', stages: ['reported', 'triaged'] },
   { id: 'fix', label: 'Being written or reviewed', stages: ['pr', 'review'] },
   { id: 'ci', label: 'CI', stages: ['ci'] },
   { id: 'train', label: 'Waiting to merge', stages: ['train'] },

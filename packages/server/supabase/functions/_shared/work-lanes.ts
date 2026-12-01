@@ -353,7 +353,7 @@ export function laneClaimBlock(cfg: LaneConfig, activeClaims: number, now: Date)
   if (cfg.paused) return 'The lane is paused.'
   if (cfg.drain) return 'The lane is draining: it finishes what runs and takes nothing new.'
   if (cfg.stop_at && Date.parse(cfg.stop_at) <= now.getTime()) return `The lane stopped at ${cfg.stop_at} (its stop date).`
-  if (cfg.mode === 'followups') return 'The lane only works review follow-ups.'
+  if (cfg.mode === 'followups') return 'The lane only works on review changes.'
   // conflicts, audit and skill claim through the same route; what they may take is decided there.
   if (activeClaims >= cfg.concurrency) return `The lane already runs ${activeClaims} of ${cfg.concurrency}.`
   return null

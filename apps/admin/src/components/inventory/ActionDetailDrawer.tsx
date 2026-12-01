@@ -3,6 +3,7 @@ import { Badge } from '../ui'
 import { InventoryStatusPill } from './InventoryStatusPill'
 import { Btn } from '../ui'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 /**
  * Action drawer — replaces the previous JSON.stringify dumps with proper
@@ -180,7 +181,7 @@ export function ActionDetailDrawer({
           )}
           {lastVerified && (
             <p className="text-2xs text-fg-faint mt-1.5">
-              Last verified: {new Date(lastVerified).toLocaleString()}
+              Last verified: {consoleDate(lastVerified, { time: true })}
             </p>
           )}
         </section>
@@ -191,7 +192,7 @@ export function ActionDetailDrawer({
             <ul className="space-y-1 max-h-48 overflow-auto text-2xs">
               {transitions.slice(0, 50).map((t) => (
                 <li key={t.id} className="border-l-2 border-edge-subtle pl-2">
-                  <span className="text-fg-muted">{new Date(t.changed_at).toLocaleString()}</span>
+                  <span className="text-fg-muted">{consoleDate(t.changed_at, { time: true })}</span>
                   <br />
                   {t.from_status ?? '∅'} → <strong>{t.to_status}</strong>
                   <span className="text-fg-faint"> — {t.trigger}</span>

@@ -45,7 +45,7 @@ const group: PipelineGroup = {
   count: 2,
   oldestAt: '2026-11-01T12:00:00Z',
   actions: ['re_review', 'close'],
-  settings: { label: 'Review follow-ups setting', to: '/settings' },
+  settings: { label: 'Review changes setting', to: '/settings' },
   items: [item('a'), item('b')],
 }
 

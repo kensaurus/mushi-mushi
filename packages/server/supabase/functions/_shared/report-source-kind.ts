@@ -15,11 +15,18 @@
  * They topped "Fix first" as "High · 4 people". The metadata source and the
  * platform now mark a check too, here and in every filter.
  *
+ * Re-check, 2026-12-01 night: 10 of glot.it's 15 open bugs were repo backlog
+ * items ("Backlog item BL-164 …") a backlog importer filed through the widget
+ * (`source = 'widget'`, `environment.platform = 'repo'`, user agent
+ * mushi-backlog-import or mushi-opus-tickets). Each import made its own
+ * anonymous reporter, so they read "User report · 1 person". They are their
+ * own kind now, `backlog`: no person, no head count, no reporter.
+ *
  * Pure: no Deno or database imports. Mirrored by the console's
  * `apps/admin/src/lib/reportSourceKind.ts`; keep the two lists in step.
  */
 
-export const REPORT_SOURCE_KINDS = ['user', 'sentry', 'alarm', 'task', 'test', 'check'] as const
+export const REPORT_SOURCE_KINDS = ['user', 'sentry', 'alarm', 'task', 'test', 'check', 'backlog'] as const
 type ReportSourceKind = (typeof REPORT_SOURCE_KINDS)[number]
 
 /** `reports.source` values for each kind except `user` and `test`. */
@@ -42,12 +49,15 @@ const CHECK_METADATA_PREFIXES: readonly string[] = ['audit-loop']
 /** environment.platform of a code-audit finding. */
 const CHECK_PLATFORMS: readonly string[] = ['audit', 'code_audit']
 
+/** environment.platform of an item a backlog importer filed from the repo (BACKLOG.md rows, repo tickets). */
+const BACKLOG_PLATFORM = 'repo'
+
 const NOT_USER = [...SOURCE_VALUES_BY_KIND.sentry, ...SOURCE_VALUES_BY_KIND.alarm, ...SOURCE_VALUES_BY_KIND.task, ...SOURCE_VALUES_BY_KIND.check]
 
 /** Groups a row must pass to be no check by its metadata source or platform (ANDed). */
 const NOT_CHECK_BY_METADATA: readonly string[] = [
   `custom_metadata->>source.is.null,and(custom_metadata->>source.not.in.(${[TEST_REPORT_METADATA_SOURCE, ...SOURCE_VALUES_BY_KIND.check].join(',')}),${CHECK_METADATA_PREFIXES.map((p) => `custom_metadata->>source.not.like.${p}*`).join(',')})`,
-  `environment->>platform.is.null,environment->>platform.not.in.(${CHECK_PLATFORMS.join(',')})`,
+  `environment->>platform.is.null,environment->>platform.not.in.(${[...CHECK_PLATFORMS, BACKLOG_PLATFORM].join(',')})`,
 ]
 
 /**
@@ -58,6 +68,13 @@ export function reportSourceKindFilter(
   kind: ReportSourceKind,
 ): { kind: 'in'; values: readonly string[] } | { kind: 'eq_meta'; value: string } | { kind: 'or'; groups: string[] } {
   if (kind === 'test') return { kind: 'eq_meta', value: TEST_REPORT_METADATA_SOURCE }
+  if (kind === 'backlog') {
+    // reportSourceKindOf's order: no known source and no check metadata, then the repo platform.
+    return {
+      kind: 'or',
+      groups: [`source.is.null,source.not.in.(${NOT_USER.join(',')})`, NOT_CHECK_BY_METADATA[0], `environment->>platform.eq.${BACKLOG_PLATFORM}`],
+    }
+  }
   if (kind === 'user') {
     return {
       kind: 'or',
@@ -102,7 +119,8 @@ function checkByMetadata(row: { metadata_source?: string | null; platform?: stri
 /**
  * One row's kind, the same answer as the console's `reportSourceKind`. A test
  * sample wins; then a known `source`; then a check's metadata source or
- * platform; anything else is a user's report.
+ * platform; then a backlog item by its repo platform; anything else is a
+ * user's report.
  */
 export function reportSourceKindOf(row: {
   source?: string | null
@@ -113,7 +131,8 @@ export function reportSourceKindOf(row: {
   if (row.metadata_source === TEST_REPORT_METADATA_SOURCE) return 'test'
   const bySource = row.source ? KIND_OF_SOURCE.get(row.source) : undefined
   if (bySource) return bySource
-  return checkByMetadata(row) ? 'check' : 'user'
+  if (checkByMetadata(row)) return 'check'
+  return row.platform === BACKLOG_PLATFORM ? 'backlog' : 'user'
 }
 
 export function isReportSourceKind(v: string): v is ReportSourceKind {

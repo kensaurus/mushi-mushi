@@ -107,7 +107,16 @@ async function readTimeline(db: Db, projectId: string) {
   const runs = (runsRes.data ?? []) as Array<Omit<TimelineRunRow, 'mean_score' | 'improved'> & Parameters<typeof runBuild>[0]>
   const scorecardIds = runs.filter((r) => r.kind === 'scorecard').slice(0, SCORECARD_RUNS_READ).map((r) => r.id)
   const loopIds = runs.filter((r) => r.kind === 'loop').map((r) => r.id)
-  const releases = (rel.data ?? []) as TimelineReleaseRow[]
+  // A release's listed reports that still exist: glot.it's three May rows each listed one deleted
+  // demo report, which kept them on the rail as if they shipped a fix (re-check 2026-12-01 night, #17).
+  const listedIds = [...new Set(((rel.data ?? []) as TimelineReleaseRow[]).flatMap((r) => r.fixed_report_ids ?? []))]
+  const existing = new Set<string>()
+  for (let i = 0; i < listedIds.length; i += 200) {
+    const { data, error } = await db.from('reports').select('id').eq('project_id', projectId).in('id', listedIds.slice(i, i + 200))
+    if (error) return { error }
+    for (const r of (data ?? []) as Array<{ id: string }>) existing.add(r.id)
+  }
+  const releases = ((rel.data ?? []) as TimelineReleaseRow[]).map((r) => ({ ...r, fixed_report_ids: (r.fixed_report_ids ?? []).filter((id) => existing.has(id)) }))
   const oldest = [...runs.map((r) => r.started_at), ...releases.map((r) => r.created_at)].sort()[0] ?? new Date(Date.now() - 90 * 864e5).toISOString()
   const [pages, kept, fixed] = await Promise.all([
     scorecardIds.length

@@ -113,3 +113,14 @@ describe('bugQuestions', () => {
     ])
   })
 })
+
+// Re-check 2026-12-01 night (R2): Fix first #5 was BL-116, a backlog item, shown as "1 person".
+describe('a backlog item in Fix first', () => {
+  const bl = { id: 'bl', status: 'classified', severity: 'medium', created_at: '2026-10-20T00:00:00Z', unique_users: 1, source: 'widget', environment: { platform: 'repo' } }
+  it('reached nobody, says where it came from, and ranks after bugs people ran into', () => {
+    expect(peopleHit(bl)).toBe(0)
+    expect(machineFindingLabel(bl)).toBe('From the backlog')
+    const person = { id: 'p', status: 'classified', severity: 'low', created_at: '2026-10-01T00:00:00Z', source: 'widget', environment: { platform: 'web' } }
+    expect(fixFirstOrder([bl, person]).map((r) => r.id)).toEqual(['p', 'bl'])
+  })
+})

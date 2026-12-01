@@ -1,3 +1,4 @@
+import { consoleDate } from './format'
 /**
  * FILE: apps/admin/src/lib/creditPlan.ts
  * PURPOSE: The arithmetic behind /credits ("Spend credits"): how many days a
@@ -113,7 +114,7 @@ export function paceLine(pace: FirecrawlPace, periodEnd: string | null): string 
 
 function shortDate(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
 /** The Cursor key fields the countdown reads (a subset of SpendDownKeyStatus). */

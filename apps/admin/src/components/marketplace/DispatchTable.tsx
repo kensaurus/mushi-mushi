@@ -9,6 +9,7 @@ import { Fragment, useState } from 'react'
 import { EmptyState, FilterSelect, Badge } from '../ui'
 import { STATUS_FILTER_OPTIONS, type DispatchEntry } from './types'
 import { runStatusTone } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   entries: DispatchEntry[]
@@ -76,7 +77,7 @@ export function DispatchTable({
                         hasResponse && setExpandedDelivery(isExpanded ? null : d.id)
                       }
                     >
-                      <td className="px-2 py-1.5">{new Date(d.created_at).toLocaleString()}</td>
+                      <td className="px-2 py-1.5">{consoleDate(d.created_at, { time: true })}</td>
                       <td className="px-2 py-1.5">
                         <code className="bg-surface-raised px-1 py-0.5 rounded">{d.plugin_slug}</code>
                       </td>

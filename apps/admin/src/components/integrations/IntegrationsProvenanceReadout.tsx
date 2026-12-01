@@ -9,6 +9,7 @@ import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { IntegrationStats } from './types'
 import { IconGit, IconGlobe, IconHealth } from '../icons'
+import { consoleDate } from '../../lib/format'
 
 export interface IntegrationsProvenanceReadoutProps {
   stats: IntegrationStats
@@ -53,7 +54,7 @@ export function IntegrationsProvenanceReadout({
     },
     {
       label: 'Last probe',
-      value: stats.lastProbeAt ? new Date(stats.lastProbeAt).toLocaleString() : 'Never',
+      value: stats.lastProbeAt ? consoleDate(stats.lastProbeAt, { time: true }) : 'Never',
       tone: stats.lastProbeAt ? 'info' : 'muted',
     },
     {

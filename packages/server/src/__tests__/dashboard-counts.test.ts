@@ -214,7 +214,7 @@ describe('inbox/stats', () => {
     expect(body.data.openPlan).toBe(true)
     expect(body.data.openActions).toBeGreaterThanOrEqual(1)
     expect(body.data.topPriorityLabel).toBe(
-      'Read each diagnosis, then dispatch a fix or close it as not a code bug.',
+      'Read each diagnosis, then start a fix or close it as not a code bug.',
     )
   })
 
@@ -235,7 +235,7 @@ describe('inbox/stats', () => {
     expect(body.data.openOps).toBe(true)
     expect(body.data.openActions).toBe(3)
     expect(body.data.topPriorityLabel).toBe(
-      'Read each diagnosis, then dispatch a fix or close it as not a code bug. 2 of these 3 are failing connections — reconnect them instead.',
+      'Read each diagnosis, then start a fix or close it as not a code bug. 2 of these 3 are failing connections — reconnect them instead.',
     )
   })
 })

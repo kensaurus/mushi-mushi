@@ -8,25 +8,9 @@ import {
   frameworkLabel,
   isMobileFramework,
   isServerFramework,
+  snippetLanguage,
   type Framework,
 } from '../../lib/sdkSnippets'
-
-/** Maps each framework tab to the language label on the code-panel chrome. */
-const CODE_LANG_BY_FRAMEWORK: Record<Framework, string> = {
-  loader: 'html',
-  react: 'tsx',
-  'react-native': 'tsx',
-  expo: 'tsx',
-  capacitor: 'ts',
-  vue: 'vue',
-  svelte: 'svelte',
-  vanilla: 'html',
-  // Server-side: instrument files are TypeScript.
-  node: 'ts',
-  express: 'ts',
-  fastify: 'ts',
-  hono: 'ts',
-}
 
 export function SdkInstallSnippetColumn({
   framework,
@@ -112,7 +96,7 @@ export function SdkInstallSnippetColumn({
 
       <CodePanel
         label="Code"
-        language={CODE_LANG_BY_FRAMEWORK[framework]}
+        language={snippetLanguage(framework)}
         code={code}
         onCopy={() => copy(code, setSnippetCopied)}
         copied={snippetCopied}

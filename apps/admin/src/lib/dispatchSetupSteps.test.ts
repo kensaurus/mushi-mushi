@@ -21,7 +21,7 @@ describe('dispatchSetupSteps', () => {
       done: 1,
       total: 4,
     })
-    expect(dispatchSetupSentence(setup!)).toBe('To dispatch a fix: Connect GitHub · Index your code · Turn on Autofix (1 of 4 done)')
+    expect(dispatchSetupSentence(setup!)).toBe('To start a fix: Connect GitHub · Index your code · Turn on Autofix (1 of 4 done)')
   })
 
   it('names the agent step after the agent that writes the fix', () => {

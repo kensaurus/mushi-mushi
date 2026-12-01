@@ -104,7 +104,7 @@ export function nextQueueStep(pr: PullView, checks: ChecksView): QueueStep {
   if (s === 'behind') return { do: 'update' }
   if (pr.mergeable == null || s === 'unknown') return { do: 'wait', reason: 'GitHub is still working out whether it can merge.' }
   if (checks.failed.length) {
-    return { do: 'blocked', reason: `CI failed: ${checkNameList(checks.failed)}. A CI-repair agent may fix it (review follow-ups); the queue looks again after each push.` }
+    return { do: 'blocked', reason: `CI failed: ${checkNameList(checks.failed)}. A CI-repair agent may fix it (review changes); the queue looks again after each push.` }
   }
   if (checks.pending > 0) return { do: 'wait', reason: `CI is running (${checks.pending} check${checks.pending === 1 ? '' : 's'} left).` }
   if (s === 'clean' || s === 'unstable' || s === 'has_hooks') return { do: 'merge' }

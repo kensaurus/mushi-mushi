@@ -37,6 +37,33 @@ export interface BugState {
   fix_offered: boolean
   /** The coding agent's own answer (needs_human, already_fixed, …): the queue row offers the decision inline. */
   agent_verdict?: string
+  /** `live`: when the first production deploy containing the fix ran (ISO), from fix-live.ts. */
+  live_since?: string
+  /** The agent's reason in one sentence, quoted beside the decision on the bug page (R19). */
+  agent_reason?: string | null
+}
+
+/**
+ * The chip's words: "Live since 22 Nov" in the viewer's own day once a deploy
+ * proved the fix live (re-check 2026-12-01 night, R10: a fix shipped on 22 Nov
+ * still said "not seen in production" on 1 Dec), else the server's label.
+ */
+export function bugStateLabel(state: Pick<BugState, 'state' | 'label' | 'live_since'>, timeZone?: string): string {
+  if (state.state !== 'live' || !state.live_since) return state.label
+  const d = new Date(state.live_since)
+  if (Number.isNaN(d.getTime())) return state.label
+  return `Live since ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })}`
+}
+
+const CLOSED_STATUSES: ReadonlySet<string> = new Set(['fixed', 'verified', 'resolved', 'dismissed'])
+
+/**
+ * A closed bug offers no fix: no "Fix it with your coding agent", no "Start a fix
+ * anyway", only Reopen (re-check 2026-12-01, R18). The server's `bug_state` says
+ * Closed, Merged or Live for the same statuses (`_shared/bug-state.ts`).
+ */
+export function reportIsClosed(status: string | null | undefined): boolean {
+  return status != null && CLOSED_STATUSES.has(status)
 }
 
 /** Chip colour per state. Colour is never the only signal: the chip carries the label. */

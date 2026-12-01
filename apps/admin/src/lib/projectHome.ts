@@ -85,7 +85,7 @@ export interface FixFirstItem {
   fix: HealthFix | null
 }
 
-type StationId = 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
+type StationId = 'waiting' | 'fix' | 'ci' | 'train' | 'merged' | 'deployed'
 
 interface Station {
   id: StationId

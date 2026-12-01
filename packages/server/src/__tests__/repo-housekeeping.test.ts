@@ -76,7 +76,7 @@ describe('branchCandidates', () => {
     const r = branchCandidates(facts(), [rec('mushi/fix-1', 1)], new Set())
     expect(r.candidates).toHaveLength(1)
     expect(r.candidates[0]).toMatchObject({ key: 'branch:mushi/fix-1', headSha: A, prNumber: 1, prState: 'merged' })
-    expect(r.candidates[0].reason).toMatch(/#1 was merged on 2026-10-20/)
+    expect(r.candidates[0].reason).toMatch(/#1 was merged on 20 Oct/)
   })
 
   it('never lists a branch Mushi did not record, whatever its name', () => {
@@ -130,7 +130,7 @@ describe('branchCandidates', () => {
     const f = facts({ branches: [{ name: 'mushi/fix-1214', sha: A, protected: false }], closedPulls: new Map([[1214, pull(1214, { merged: false, mergedAt: null, closedAt: '2026-11-21T08:00:00Z' })]]) })
     const r = branchCandidates(f, [rec('mushi/fix-1214', 1214, { shippedIn: 1217, shippedAt: '2026-11-22T10:00:00Z' })], new Set())
     expect(r.candidates[0]).toMatchObject({ prState: 'merged', shippedIn: 1217, closedAt: '2026-11-22T10:00:00Z' })
-    expect(r.candidates[0].reason).toBe('Pull request #1214 shipped in #1217 on 2026-11-22; the branch still points at its last commit.')
+    expect(r.candidates[0].reason).toBe('Pull request #1214 shipped in #1217 on 22 Nov; the branch still points at its last commit.')
     expect(r.candidates[0].reason).not.toMatch(/without merging/)
   })
 
@@ -174,7 +174,7 @@ describe('prCandidates', () => {
     const f = facts({ openPulls: [open(5)], headCommitAt: new Map([[5, '2026-10-01T00:00:00Z']]) })
     const r = prCandidates(f, [attempt('f5', 5)], [], base)
     expect(r.candidates[0].why).toEqual(['stale'])
-    expect(r.candidates[0].reason).toMatch(/no new commit since 2026-10-01/)
+    expect(r.candidates[0].reason).toMatch(/no new commit since 1 Oct/)
     const fresh = facts({ openPulls: [open(5)], headCommitAt: new Map([[5, '2026-10-20T00:00:00Z']]) })
     expect(prCandidates(fresh, [attempt('f5', 5)], [], base).candidates).toEqual([])
   })
@@ -270,5 +270,16 @@ describe('helpers', () => {
   it('isHeadOf compares the head repo too', () => {
     expect(isHeadOf(pull(1), REPO, 'mushi/fix-1')).toBe(true)
     expect(isHeadOf(pull(1, { headRepo: null }), REPO, 'mushi/fix-1')).toBe(false)
+  })
+})
+
+// Re-check 2026-12-01 (N7): reasons said "2026-11-09"; the console reads "9 Nov".
+describe('reasonDay', () => {
+  it('reads like the console: the day and month, and the year only when it is not this one', async () => {
+    const { reasonDay } = await import('../../supabase/functions/_shared/repo-housekeeping.ts')
+    const now = new Date('2026-12-02T00:00:00Z')
+    expect(reasonDay('2026-11-09T23:30:00Z', now)).toBe('9 Nov')
+    expect(reasonDay('2025-04-18T10:00:00Z', now)).toBe('18 Apr 2025')
+    expect(reasonDay(null, now)).toBe('an unknown date')
   })
 })

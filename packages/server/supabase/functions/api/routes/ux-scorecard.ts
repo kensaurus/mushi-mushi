@@ -10,6 +10,8 @@
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/file       — CLI: file the top root causes as `ux_scorecard` reports
  *   GET  /v1/admin/projects/:pid/ux-scorecard[?run=<id>]        — console: pages worst first with their trend, the causes, the runs
  *   PATCH /v1/admin/projects/:pid/ux-scorecard  { viewport }     — console: the viewport this app is scored at ("1440x900")
+ *   PUT    /v1/admin/projects/:pid/ux-scorecard-marks             — console: Confirm or Not a problem on a cause, kept across checks (R5)
+ *   DELETE /v1/admin/projects/:pid/ux-scorecard-marks { patternKey } — console: take a verdict back
  *
  * The CLI authenticates with an mcp:write key; the console with its JWT. A
  * local worker's key (worker:run, ADR 0079) reaches PUT, uploads, score and
@@ -27,7 +29,7 @@
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { adminOrApiKey } from '../../_shared/auth.ts'
+import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
@@ -101,6 +103,9 @@ import { readSiteCheckProgress, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, sit
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, RUN_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
+import { isMushiOwnUiCause, isMushiOwnUiIssue } from '../../_shared/mushi-capture-guard.ts'
+import { readWorkerCaptureProgress } from '../../_shared/screens-capture-queue.ts'
+import { CauseMarkBody, chosenFiling, loadCauseMarks, markAccuracy, markForCause, markView, reuseKeys, saveCauseMark } from '../../_shared/ux-cause-marks.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -191,7 +196,17 @@ async function scoredPages(db: Db, runRowId: string): Promise<{ pages: ScoredPag
   const { data, error } = await db.from('ux_surfaces').select('path, label, scorecard, facts').eq('run_id', runRowId).not('score', 'is', null).order('path').limit(200)
   if (error) return { error }
   const pages = ((data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p)
-  return { pages }
+  return { pages: withoutMushiUi(pages) }
+}
+
+/**
+ * A page's findings without the ones about Mushi's own report sheet (R1,
+ * owner's re-check 2026-12-01): a sheet the capture caught open is never the
+ * app's problem. Applied wherever scored pages are read, so pictures taken
+ * before the capture hid the sheet stop reporting it too.
+ */
+function withoutMushiUi<T extends ScoredPage>(pages: readonly T[]): T[] {
+  return pages.map((p) => (p.score.issues.some(isMushiOwnUiIssue) ? { ...p, score: { ...p.score, issues: p.score.issues.filter((i) => !isMushiOwnUiIssue(i)) } } : p))
 }
 
 /**
@@ -221,6 +236,16 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   // A worker's capture (ADR 0079) syncs, uploads and scores its own run; writeAccess checks its claim.
   const adminOrWorker = () => opts.auth ?? adminOrApiKey({ scope: ['mcp:write', 'worker:run'] })
   const adminOrApiKeyRead = () => opts.auth ?? adminOrApiKey({ scope: 'mcp:read' })
+  /** A member who is not a viewer, marking a finding of this app. */
+  const markAccess = async (c: Ctx): Promise<{ db: Db; projectId: string; userId: string } | Response> => {
+    const userId = c.get('userId') as string
+    const projectId = c.req.param('pid')!
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
+    if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot mark findings.', 403)
+    return { db, projectId, userId }
+  }
   // ── CLI: upsert a run and its pages ───────────────────────────────────────
   app.put('/v1/admin/projects/:pid/ux-scorecard/:runId', adminOrWorker(), async (c) => {
     const db = getServiceClient()
@@ -411,10 +436,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (a instanceof Response) return a
     const run = await scorecardRun(c, db, a.projectId, a.localRunId)
     if (run instanceof Response) return run
-    const [read, open] = await Promise.all([scoredPages(db, run.id), openPatternKeys(db, a.projectId)])
+    const [read, open, marks] = await Promise.all([scoredPages(db, run.id), openPatternKeys(db, a.projectId), loadCauseMarks(db, a.projectId)])
     if ('error' in read) return dbError(c, read.error)
     if ('error' in open) return dbError(c, open.error)
-    const prior = [...open.keys.keys()]
+    // A cause you marked keeps its key on this check, so your verdict still covers it (R5).
+    const prior = reuseKeys([...open.keys.keys()], marks.values())
     const base = groupCauses(read.pages, prior)
     let causes: UxCause[] = base
     let modelUsed: string | null = null
@@ -463,7 +489,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
-    const body = (await c.req.json().catch(() => null)) as { causes?: unknown; dry_run?: unknown; cap?: unknown } | null
+    const body = (await c.req.json().catch(() => null)) as { causes?: unknown; dry_run?: unknown; cap?: unknown; chosen?: unknown } | null
     const run = await scorecardRun(c, db, a.projectId, a.localRunId)
     if (run instanceof Response) return run
     // The causes the CLI grouped (a local transport), else the ones the group route stored.
@@ -476,7 +502,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const room = Math.max(0, UX_SCORECARD_OPEN_CAP - open.keys.size)
     const asked = Number(body?.cap)
     const cap = Math.min(UX_SCORECARD_LIMITS.filePerRun, room, Number.isFinite(asked) && asked >= 0 ? asked : UX_SCORECARD_LIMITS.filePerRun)
-    const plan = planFiling(causes, [...open.keys.keys()], cap)
+    // "Make it a bug" on Screens (R5): a person chose this one cause, so it is filed whatever its confidence.
+    const chosen = body?.chosen === true && causes.length === 1 && c.get('authMethod') !== 'apiKey'
+    const plan = chosen ? chosenFiling(causes[0]!, new Set(open.keys.keys())) : planFiling(causes, [...open.keys.keys()], cap)
     const pageScores = Object.fromEntries(read.pages.map((p) => [p.key, p.score.overall]))
     const baseUrl = run.start_url ?? ''
     const result = {
@@ -524,6 +552,15 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       await logAudit(db, a.projectId, a.userId, 'report.created', 'report', reportId, { source: 'ux_scorecard', run: a.localRunId, pattern_key: cause.patternKey }, { actorType: c.get('authMethod') === 'apiKey' ? 'api_key' : 'user' })
       result.filed.push({ reportId, patternKey: cause.patternKey, title: cause.title })
     }
+    // The cause a person made a bug keeps that verdict on later checks.
+    if (chosen) {
+      const made = result.filed[0] ?? result.updated[0]
+      const cause = causes[0]!
+      if (made) {
+        const saved = await saveCauseMark(db, { projectId: a.projectId, patternKey: cause.patternKey, dimension: cause.dimension, title: cause.title, verdict: 'bug', reportId: made.reportId, run: a.localRunId, userId: a.userId, now })
+        if (saved.error) slog.warn('bug verdict not kept', { projectId: a.projectId, err: saved.error.message })
+      }
+    }
     return c.json({ ok: true, data: result })
   })
 
@@ -544,6 +581,33 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (!saved || (saved as unknown[]).length === 0) return jsonError(c, 'NOT_FOUND', 'This app has no settings row yet. Open its settings once, then retry.', 404)
     await logAudit(db, projectId, userId, 'ux_scorecard.viewport_set', 'project', projectId, { viewport }, { actorType: c.get('authMethod') === 'apiKey' ? 'api_key' : 'user' })
     return c.json({ ok: true, data: { viewport } })
+  })
+
+  // ── Console: your verdict on a cause (R5) ─────────────────────────────────
+  // A verdict is a person's: the console session only (an API key cannot mark findings).
+  app.put('/v1/admin/projects/:pid/ux-scorecard-marks', opts.auth ?? jwtAuth, async (c) => {
+    const a = await markAccess(c)
+    if (a instanceof Response) return a
+    const parsed = CauseMarkBody.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '))
+    const b = parsed.data
+    const now = new Date()
+    const { error } = await saveCauseMark(a.db, { projectId: a.projectId, patternKey: b.patternKey, dimension: b.dimension, title: b.title, verdict: b.verdict, reason: b.reason ?? null, note: b.note ?? null, run: b.run ?? null, screen: b.screen ?? null, userId: a.userId, now })
+    if (error) return dbError(c, error)
+    await logAudit(a.db, a.projectId, a.userId, 'ux_scorecard.cause_marked', 'project', a.projectId, { pattern_key: b.patternKey, verdict: b.verdict, reason: b.reason ?? null }, { actorType: 'user' })
+    return c.json({ ok: true, data: { patternKey: b.patternKey, mark: { verdict: b.verdict, reason: b.reason ?? null, note: b.note?.trim() || null, at: now.toISOString(), reportId: null } } })
+  })
+
+  app.delete('/v1/admin/projects/:pid/ux-scorecard-marks', opts.auth ?? jwtAuth, async (c) => {
+    const a = await markAccess(c)
+    if (a instanceof Response) return a
+    const body = (await c.req.json().catch(() => null)) as { patternKey?: unknown } | null
+    const key = typeof body?.patternKey === 'string' ? body.patternKey.trim() : ''
+    if (!/^ux:[a-z]+:/.test(key) || key.length > 400) return jsonError(c, 'VALIDATION_ERROR', 'Send { patternKey: "ux:<dimension>:<slug>" }.')
+    const { error } = await a.db.from('ux_cause_marks').delete().eq('project_id', a.projectId).eq('pattern_key', key)
+    if (error) return dbError(c, error)
+    await logAudit(a.db, a.projectId, a.userId, 'ux_scorecard.cause_unmarked', 'project', a.projectId, { pattern_key: key }, { actorType: 'user' })
+    return c.json({ ok: true, data: { patternKey: key, mark: null } })
   })
 
   // ── Console: the scorecard ────────────────────────────────────────────────
@@ -584,7 +648,10 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
             versionLabel: siteCheckVersionLabel(p.version),
           }
         : null
-      return { ...rest, saved: saved.get(r.id) ?? null, siteCheck }
+      // A phone capture's coverage (R4): the screens it planned, of the screens the app is known to have.
+      const w = p ? null : readWorkerCaptureProgress(progress)
+      const appCapture = w ? { planned: w.pages.length, known: w.known } : null
+      return { ...rest, saved: saved.get(r.id) ?? null, siteCheck, appCapture }
     }
     // A website check still running is one line ("Checking now: 6 of 25 · Cancel"), never the overview.
     const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))
@@ -609,7 +676,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (reportsRes.error) return dbError(c, reportsRes.error)
     const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null }>
     // Every number is derived again from the stored per-dimension scores under today's rules (ADR 0067 corrections).
-    const scored = rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), run.platform as string | null | undefined)
+    const scored = withoutMushiUi(rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), run.platform as string | null | undefined))
     const startedAt = new Map(list.map((r) => [r.id, r.started_at]))
     const platformOf = new Map(list.map((r) => [r.id, (r.platform as string | null | undefined) ?? null]))
     // A trend compares scores of one rubric version only (docs/ux-scorecard-rubric.md); older versions are left out.
@@ -621,7 +688,15 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const sameAs = findDuplicates(scored.map((p) => ({ key: p.key, facts: p.facts })))
     // Read whatever the run stored (a blob over the limit reads as its top causes). One severity per cause,
     // counted only on the screens that carry it, every screen listed; serious first, then by rank.
-    const causes = consolidateCauses(parseCauses(run.findings), scored.map((p) => ({ key: p.key, label: p.label, issues: p.score.issues })), sameAs)
+    const marks = await loadCauseMarks(db, projectId)
+    // Each cause carries your verdict (R5); one you marked "not a problem" is shown greyed and never counted.
+    const causes = consolidateCauses(
+      parseCauses(run.findings).filter((c) => !isMushiOwnUiCause(c)),
+      scored.map((p) => ({ key: p.key, label: p.label, issues: p.score.issues, facts: p.facts })),
+      sameAs,
+    ).map((cause) => ({ ...cause, mark: markView(markForCause(cause, marks)) }))
+    const dismissed = new Set(causes.filter((cause) => cause.mark?.verdict === 'not_a_problem').map((cause) => cause.patternKey))
+    const countedCauses = causes.filter((cause) => !dismissed.has(cause.patternKey))
     const byIssue = issueCauseIndex(causes)
     const rows = scorecardRows(scored, history).map((r) => {
       const page = scored.find((p) => p.key === r.key)
@@ -630,7 +705,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       // Each issue reads with its cause's one severity and says which cause it is.
       const issues = r.issues.map((i) => {
         const cause = byIssue.get(`${r.key}|${i.title}`)
-        return cause ? { ...i, severity: cause.severity, causeKey: cause.causeKey, serious: cause.serious } : { ...i, causeKey: null, serious: isSerious(i) }
+        return cause ? { ...i, severity: cause.severity, causeKey: cause.causeKey, serious: cause.serious, ...(dismissed.has(cause.causeKey) ? { dismissed: true } : {}) } : { ...i, causeKey: null, serious: isSerious(i) }
       })
       return {
         ...r,
@@ -639,7 +714,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         why: page?.score.why ?? {},
         // A score can move this much between two reviews of the same build.
         margin: SCORE_MARGIN,
-        ...issueCounts(issues),
+        // A finding marked "not a problem" is shown, never counted.
+        ...issueCounts(issues.filter((i) => !(i as { dismissed?: boolean }).dismissed)),
         sameAs: sameAs.get(r.key) ?? null,
         notCounted: UX_DIMENSIONS.filter((d) => !counted.includes(d)),
       }
@@ -648,7 +724,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const unscored = pageRows
       .filter((p) => !scored.some((s) => s.key === p.path))
       .map((p) => ({ key: p.path, label: p.label, status: p.status, note: p.note, notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE) }))
-    const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), causes, sameAs)
+    const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.
     const oldRule = scored.some((p) => !p.rescored)
     // Compared only with the latest earlier check of the same platform, viewport and rubric (and model, when both say).
@@ -714,6 +790,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         viewport,
         rubricVersion: version,
         checking,
+        // The share of marked findings that were real, every check (R6).
+        accuracy: markAccuracy(marks.values()),
         ...(shots ? { shots } : {}),
       },
     })

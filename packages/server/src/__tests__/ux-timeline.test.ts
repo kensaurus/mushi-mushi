@@ -16,6 +16,7 @@ import {
   buildTimeline,
   captureFor,
   pickBaselineCaptures,
+  railReleases,
   timelineSurfaceKey,
   validVersion,
   type CaptureSourceRow,
@@ -154,7 +155,8 @@ describe('buildTimeline', () => {
       reports: [],
       baselines: [],
       pageScores: [],
-      now,
+      // Read the week they were made: older than 60 days, rows with nothing behind them leave the rail (below).
+      now: new Date('2026-05-21T00:00:00Z'),
     })
     expect(tl.points.map((p) => [p.label, p.runs.map((r) => r.id)])).toEqual([
       ['1.0.1', ['a']],
@@ -162,6 +164,21 @@ describe('buildTimeline', () => {
       ['1.3.0', []],
       ['Unreleased', ['b']],
     ])
+  })
+
+  it('leaves out old releases with nothing behind them, and shows the runs instead (re-check 2026-12-01 night, #17)', () => {
+    // glot.it on 2 Dec: the same three May rows, no report and no screenshot behind any, while the app ships 1.117.0.
+    const may = [
+      { id: 'r130', version: '1.3.0', title: 'UI improvements', status: 'published', published_at: '2026-05-19T02:32:56Z', created_at: '2026-05-19T02:32:44Z', fixed_report_ids: [] },
+      { id: 'r101', version: '1.0.1', title: null, status: 'published', published_at: '2026-05-19T08:28:39Z', created_at: '2026-05-19T04:06:36Z', fixed_report_ids: [] },
+      { id: 'r123', version: '1.2.3', title: null, status: 'draft', published_at: null, created_at: '2026-05-19T08:31:01Z', fixed_report_ids: [] },
+    ]
+    const tl = buildTimeline({ releases: may, runs: [run({ id: 'n1', started_at: '2026-11-30T00:00:00Z' })], reports: [], baselines: [], pageScores: [], now: new Date('2026-12-02T00:00:00Z') })
+    expect(tl.rail).toBe('runs')
+    expect(tl.points.map((p) => p.id)).toEqual(['run:n1'])
+    // A release that lists a fixed report, or pins a screenshot, keeps its stop at any age.
+    expect(railReleases([{ ...may[0], fixed_report_ids: ['b1'] }], [], new Date('2026-12-02T00:00:00Z'))).toHaveLength(1)
+    expect(railReleases([may[1]], [{ release_id: null, version: '1.0.1' }], new Date('2026-12-02T00:00:00Z'))).toHaveLength(1)
   })
 
   it('keeps date order when any release version is not semver', () => {
@@ -175,7 +192,7 @@ describe('buildTimeline', () => {
       reports: [],
       baselines: [],
       pageScores: [],
-      now,
+      now: new Date('2026-05-03T00:00:00Z'),
     })
     expect(tl.points.map((p) => p.label)).toEqual(['9.0.0', 'spring launch', '2026.05'])
   })

@@ -76,6 +76,7 @@ import { IconProjects } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { projectsHeaderStatus } from '../lib/newApps'
+import { newKeyLabel } from '../lib/keyLabel'
 
 const UNDO_WINDOW_MS = 8000
 
@@ -331,7 +332,8 @@ export function ProjectsPage() {
         `/v1/admin/projects/${projectId}/keys`,
         {
           method: 'POST',
-          body: JSON.stringify({ scopes: preset.scopes }),
+          // An app key is named "set-up, 1 Dec", not "default" (R16); editor keys keep "mcp-…".
+          body: JSON.stringify(preset.scopes.some((s) => s.startsWith('mcp:')) ? { scopes: preset.scopes } : { scopes: preset.scopes, label: newKeyLabel() }),
         },
       )
       if (!res.ok) throw new Error(res.error?.message ?? 'Failed to generate key')

@@ -12,6 +12,7 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsApp, OpsCoverageResponse } from '../../lib/opsTypes'
 import { OPS_COLUMNS, buildCoverageRows, opsAppName, paymentsToday, splitOpsColumns } from '../../lib/opsView'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { consoleDate } from '../../lib/format'
 
 export function OpsAppIcon({ app, size = 'sm' }: { app: OpsApp | undefined; size?: 'sm' | 'md' }) {
   const box = size === 'md' ? 'h-6 w-6 text-xs' : 'h-4 w-4 text-3xs'
@@ -143,7 +144,7 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
                   <OpsAppIcon app={r.app} />
                   <span className="truncate">{opsAppName(r.app)}</span>
                   {r.mutedUntil && (
-                    <span className="text-2xs font-semibold text-fg-secondary" title={`Slack messages muted until ${new Date(r.mutedUntil).toLocaleString()}`}>
+                    <span className="text-2xs font-semibold text-fg-secondary" title={`Slack messages muted until ${consoleDate(r.mutedUntil, { time: true })}`}>
                       🔕 muted
                     </span>
                   )}

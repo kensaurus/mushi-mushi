@@ -840,6 +840,8 @@ forwardToApiExt([
 registerRecipeChangeRoutes(app);
 // Store review (store-ops.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop(['/v1/admin/projects/:id/store', '/v1/admin/projects/:id/store/review']);
+// Where dismissed bugs and signals went (bug-trail.ts): served by api-loop (api size budget, 2026-12-02).
+forwardToApiLoop(['/v1/admin/bug-trail/dismissals', '/v1/admin/bug-trail/signals']);
 registerFindingExplainRoutes(app);
 registerGateFindingDismissRoutes(app);
 registerPortfolioFunnelRoutes(app);
@@ -889,6 +891,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-scorecard/:runId/score',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/group',
   '/v1/admin/projects/:pid/ux-scorecard/:runId/file',
+  // Screens: your verdict on a finding, kept across checks (R5).
+  '/v1/admin/projects/:pid/ux-scorecard-marks',
   // Screens' "Check my site" (ux-site-check.ts): it calls the scorecard routes in api-loop.
   '/v1/admin/projects/:pid/ux-site-check',
   '/v1/admin/projects/:pid/ux-site-check/:runId/advance',

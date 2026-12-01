@@ -17,7 +17,7 @@ export function OrgRoleGuideCard() {
   return (
     <FeatureExplainPanel
       title="What each role can do"
-      summary="Roles control invites, billing, triage, and fix dispatch. Assign the smallest role that still lets someone do their job."
+      summary="Roles control invites, billing, triage, and starting fixes. Assign the smallest role that still lets someone do their job."
       category="roles"
       variant="inset"
     >

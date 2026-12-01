@@ -1804,7 +1804,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         ...base,
         at: f.created_at,
         kind: 'dispatched',
-        label: 'Fix dispatched',
+        label: 'Fix started',
         status: 'pending',
       });
       if (f.branch && f.started_at) {
