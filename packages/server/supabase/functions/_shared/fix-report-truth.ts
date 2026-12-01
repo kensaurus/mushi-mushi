@@ -53,6 +53,8 @@ export interface TruthAttempt {
   error?: string | null
   created_at?: string | null
   started_at?: string | null
+  /** When a production deploy containing the merged fix was first seen (fix-live.ts); null until proven. */
+  live_at?: string | null
 }
 
 export interface TruthReport {

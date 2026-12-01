@@ -494,7 +494,8 @@ async function dismissReports(fixIds: string[], reportIds: Array<string | null>,
     const res = await apiFetch<unknown>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, {
       method: 'PATCH',
       scope: 'enumeration',
-      body: JSON.stringify(status === 'fixed' ? { status } : { status, ...(reason ? { closed_reason: reason } : {}) }),
+      // `via: 'bulk'`: a group button closes many; Progress counts it apart from a person's one-at-a-time dismiss.
+      body: JSON.stringify(status === 'fixed' ? { status } : { status, via: fixIds.length > 1 ? 'bulk' : 'person', ...(reason ? { closed_reason: reason } : {}) }),
     })
     out.push(res.ok ? { id: fixIds[i], ok: true, message: 'Report closed; its reporter is told.' } : { id: fixIds[i], ok: false, message: res.error?.message ?? 'The report was not closed.' })
   }

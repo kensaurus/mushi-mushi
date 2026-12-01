@@ -105,6 +105,12 @@ interface BugState {
    * worker), so no one has to open the bug (live walk 2026-12-01, item 28).
    */
   agent_verdict?: string
+  /**
+   * `live`: when the first production deploy containing the fix ran (ISO).
+   * The console says "Live since 22 Nov" in the viewer's own day: the
+   * server cannot know it (re-check 2026-12-01 night, R10).
+   */
+  live_since?: string
 }
 
 // ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts) ────────────────────
@@ -362,7 +368,11 @@ interface DeriveBugStateInput {
   truth: ReportFixTruth | null | undefined
   /** Every attempt on the report (any order), for PR numbers and links. */
   attempts?: TruthAttempt[]
-  /** The detail route's deploy check. The list never passes it, so the list says Merged, never Live. */
+  /**
+   * The detail route's recipe deploy check (report-deploy-live.ts). A fix
+   * proven live by fix-live.ts (an attempt's `live_at`) is Live on the list
+   * and the bug page alike, without it.
+   */
   deployLive?: { state: 'live' | 'not_live' | 'unknown' } | null
   /**
    * The latest AI review verdict per attempt id (fix_reviews.verdict:
@@ -387,6 +397,12 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (truth?.state === 'resolved' || status === 'fixed' || status === 'resolved' || status === 'verified') {
     const merged = attempts.find(isAttemptMerged) ?? null
     if (!merged) return make('closed', 'Marked as fixed. No fix PR was merged from Mushi Mushi.', NONE, false)
+    // A production deploy containing the merge commit was seen (fix-live.ts):
+    // the list and the bug page say Live from the same stored column.
+    const liveAt = attempts.filter((a) => isAttemptMerged(a) && a.live_at).map((a) => a.live_at as string).sort()[0]
+    if (liveAt) {
+      return { ...make('live', `The fix in ${prName(merged)} is merged and running in production.`, NONE, false), live_since: liveAt }
+    }
     if (deployLive?.state === 'live') {
       return make('live', `The fix in ${prName(merged)} is merged and running in production.`, NONE, false)
     }

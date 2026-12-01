@@ -58,7 +58,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
-import { bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
+import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 
@@ -455,8 +455,11 @@ export function ReportsPage() {
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
-  const chipNote = shown || hiddenTest ? (
+  // Under the Open chip: what it adds up to and what it leaves out (Fixing).
+  const openNote = status === 'open' && !shown ? openChipNote(data?.facets) : null
+  const chipNote = shown || hiddenTest || openNote ? (
     <span className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="reports-chip-note">
+      {openNote && <span className="tabular-nums" data-testid="reports-open-note">{openNote}</span>}
       {shown && <span className="tabular-nums">{shown}</span>}
       {hiddenTest && (
         <>
@@ -868,9 +871,9 @@ export function ReportsPage() {
         icon={<IconReports />}
         projectScope={allApps ? 'All apps' : projectName}
         description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, dispatch fixes, or dismiss noise.'}
-        purpose="Bugs your users ran into, worst first. Open one to see the proof and fix it."
+        purpose={bugsPurpose(data?.facets?.bySourceKind)}
         helpTitle={copy?.help?.title ?? 'About bugs'}
-        helpWhatIsIt={copy?.help?.whatIsIt ?? 'Every bug your end-users flagged, grouped and ranked by how many people are affected. Confirm severity, then send to auto-fix or dismiss noise.'}
+        helpWhatIsIt={copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}
         helpUseCases={[
           ...(copy?.help?.useCases ?? [
             'Review incoming reports — sort by severity, filter by status',

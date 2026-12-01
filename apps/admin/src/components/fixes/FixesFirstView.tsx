@@ -145,7 +145,8 @@ export function FixesReadyToMerge({ fixes, pipeline, busy, onQueue }: ReadyProps
   const toQueue = ready.filter((f) => !queued.has(f.id))
   return (
     <Section
-      title={`Ready to merge: ${ready.length}`}
+      // "Fixes": Pull requests' "Ready to merge (any PR)" also counts PRs that are not fixes.
+      title={`Fixes ready to merge: ${ready.length}`}
       id="fixes-ready"
       icon={<IconCheck />}
       action={

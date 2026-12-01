@@ -284,6 +284,9 @@ describe('buildPipeline', () => {
     expect(group(seen, 'deployed')?.stage.id).toBe('deployed')
     const before = run({ attempts: [merged], deploys: [{ project_id: P, observed_version: '1.1.0', ok: true, observed_at: '2026-10-20T00:00:00Z' }] })
     expect(group(before, 'not_deployed')?.group.tone).toBe('stuck')
+    // Proven live (fix-live.ts: a deploy containing the merge commit) is Deployed with no deploy row read.
+    const proven = run({ attempts: [{ ...merged, live_at: '2026-10-25T00:02:00Z' }] })
+    expect(group(proven, 'deployed')?.stage.id).toBe('deployed')
   })
 
   // Report f5575c9e: "43 agent failed" counted attempts, and dismissed and

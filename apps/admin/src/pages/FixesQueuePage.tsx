@@ -15,6 +15,7 @@
  *          the same one Home and the sidebar badge show.
  */
 
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
@@ -32,6 +33,7 @@ import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixQueueHeadline, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES } from '../lib/numberNames'
+import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
 
 const SECTIONS = [
@@ -53,6 +55,10 @@ export function FixesQueuePage() {
   })
 
   const headline = data ? fixQueueHeadline(data.counts) : null
+  // The first Needs you count this page showed for this app; a realtime reload that moves it says so (U1).
+  const [firstNeedsYou, setFirstNeedsYou] = useState<{ projectId: string | null; n: number } | null>(null)
+  if (data && firstNeedsYou?.projectId !== projectId) setFirstNeedsYou({ projectId, n: data.counts.needs_you })
+  const needsYouSince = sinceOpenedLine(firstNeedsYou?.projectId === projectId ? firstNeedsYou.n : null, data?.counts.needs_you ?? null)
   usePublishPageContext({
     route: '/fixes',
     title: projectName ? `Fixes · ${projectName}` : 'Fixes',
@@ -92,9 +98,14 @@ export function FixesQueuePage() {
             if (count === 0 && !s.empty) return null
             return (
               <section key={s.id} aria-label={s.title} className="space-y-2" data-testid={`fixes-queue-${s.id}`}>
-                <h2 className="flex items-baseline gap-2 text-sm font-semibold text-fg">
+                <h2 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-fg">
                   {s.title}
                   <span className="text-xs font-normal tabular-nums text-fg-muted">{count}</span>
+                  {s.id === 'needs_you' && needsYouSince && (
+                    <span className="text-2xs font-normal text-fg-muted" data-testid="fixes-needs-you-since">
+                      {needsYouSince}
+                    </span>
+                  )}
                 </h2>
                 {count === 0 ? (
                   <EmptySectionMessage text={s.empty ?? ''} />

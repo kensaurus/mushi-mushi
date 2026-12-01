@@ -65,7 +65,7 @@ export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, stat
         {
           label: statLabels?.prOpen ?? 'Fix PRs open',
           value: stats.prOpen,
-          hint: 'Open fix pull requests, whatever their CI says.',
+          hint: 'Open pull requests Mushi Mushi opened for a fix, whatever their CI says. The list below shows every open pull request in the repo, yours included.',
           to: repoLinks.prOpen,
         },
         {

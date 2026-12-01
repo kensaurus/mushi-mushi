@@ -840,6 +840,8 @@ forwardToApiExt([
 registerRecipeChangeRoutes(app);
 // Store review (store-ops.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop(['/v1/admin/projects/:id/store', '/v1/admin/projects/:id/store/review']);
+// Where dismissed bugs and signals went (bug-trail.ts): served by api-loop (api size budget, 2026-12-02).
+forwardToApiLoop(['/v1/admin/bug-trail/dismissals', '/v1/admin/bug-trail/signals']);
 registerFindingExplainRoutes(app);
 registerGateFindingDismissRoutes(app);
 registerPortfolioFunnelRoutes(app);

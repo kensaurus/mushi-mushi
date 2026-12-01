@@ -56,6 +56,7 @@ import { LANES_PATH, type WorkLanesData } from '../lib/workers'
 import { groupPrimary, needYouAges, needsYouCount, stuckAges } from '../lib/pipelineSignals'
 import { StuckAgeBar } from '../components/signal/StuckAgeBar'
 import { StuckCausesPanel } from '../components/pipeline/StuckCausesPanel'
+import { DismissedMeasure } from '../components/pipeline/DismissedMeasure'
 import { panelButtonGroupIds, stuckCauses } from '../lib/stuckCauses'
 import {
   ACTION_META,
@@ -559,6 +560,9 @@ export function PipelinePage() {
               </div>
             </details>
           )}
+
+          {/* Dismissed bugs as three figures; the goal counts only a person's one-at-a-time dismissals (R7). */}
+          <DismissedMeasure projectId={scope === 'project' ? projectId : null} />
 
           <Section title="Incoming reports and deploys" id="pipeline-intake" icon={<IconShieldCheck />}>
             <ul className="space-y-1.5 text-xs" data-testid="pipeline-intake">

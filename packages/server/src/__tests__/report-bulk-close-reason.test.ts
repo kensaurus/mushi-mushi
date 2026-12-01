@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BULK_CLOSED_REASONS, bulkClosedReason } from '../../supabase/functions/_shared/report-close-reasons.ts'
+import { BULK_CLOSED_REASONS, bulkClosedReason, closeVia } from '../../supabase/functions/_shared/report-close-reasons.ts'
 
 const REPORTS = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/reports.ts'), 'utf8')
 const routeBody = (marker: string, length: number) => {
@@ -71,5 +71,21 @@ describe('single-report reopen', () => {
     expect(whitelist).toBeGreaterThan(0)
     expect(stamp).toBeGreaterThan(whitelist)
     expect(patch.slice(stamp, stamp + 120)).toContain('updates.reopened_at = new Date().toISOString()')
+  })
+})
+
+// Re-check 2026-12-01 night (R7): "dismissed 131 (28%)" mixed a person's dismissals
+// with bulk clears and expiries. Each dismiss now records how it happened.
+describe('how a dismiss happened (reports.closed_via)', () => {
+  it('a person unless the caller says bulk or agent', () => {
+    expect(closeVia(undefined)).toBe('person')
+    expect(closeVia('bulk')).toBe('bulk')
+    expect(closeVia('agent')).toBe('agent')
+    expect(closeVia('expiry')).toBe('person')
+  })
+
+  it('the PATCH route records it on a dismiss, the bulk route always says bulk', () => {
+    expect(REPORTS).toContain("if (updates.status === 'dismissed') updates.closed_via = closeVia(body.via);")
+    expect(routeBody("app.post('/v1/admin/reports/bulk'", 12000)).toContain("if (updates.status === 'dismissed') updates.closed_via = 'bulk';")
   })
 })

@@ -26,7 +26,7 @@
 
 import { Btn, Badge } from '../ui'
 import { IconCopy } from '../icons'
-import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
+import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 
 interface Props {
@@ -76,7 +76,7 @@ export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
-  const label = live ? 'Drafting' : bugState.label
+  const label = live ? 'Drafting' : bugStateLabel(bugState)
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a

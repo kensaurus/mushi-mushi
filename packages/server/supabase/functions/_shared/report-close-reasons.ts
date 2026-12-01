@@ -95,3 +95,15 @@ export function bulkClosedReason(
   }
   return { ok: true, value: reason }
 }
+
+/**
+ * How a dismiss happened (`reports.closed_via`, migration 20261202110000):
+ * Progress counts "dismissed by a person, one at a time" apart from "cleared
+ * in bulk" and "set aside" (re-check 2026-12-01 night, R7). The single-report
+ * PATCH is a person unless its caller says `via: 'bulk'` (the What's stuck
+ * buttons and the Fix progress group buttons close each report through it)
+ * or `via: 'agent'` (MCP). Anything else is a person.
+ */
+export function closeVia(via: unknown): 'person' | 'bulk' | 'agent' {
+  return via === 'bulk' || via === 'agent' ? via : 'person'
+}
