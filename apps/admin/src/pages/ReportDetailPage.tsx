@@ -18,7 +18,7 @@
  * "let Mushi Mushi dispatch the fix" card says how to turn it on.
  */
 import { roundLongDecimals } from '../lib/format'
-import { reportSourceKind } from '../lib/reportSourceKind'
+import { reportSectionTitle, reportSourceKind } from '../lib/reportSourceKind'
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { buildDiagnosisGraph } from '../lib/reportDiagnosisGraph'
 import { useNow } from '../lib/useNow'
@@ -110,7 +110,7 @@ import { ReportReplayPlayer } from '../components/report-detail/ReportReplayPlay
 import { AgentTracePanel } from '../components/report-detail/AgentTracePanel'
 import { TraceWaterfall } from '../components/report-detail/TraceWaterfall'
 import { CodeFramePanel } from '../components/report-detail/CodeFramePanel'
-import { deriveRecommendation } from '../components/report-detail/deriveRecommendation'
+import { attemptEnded, deriveRecommendation, mergeHoldReason, type Recommendation } from '../components/report-detail/deriveRecommendation'
 import type { ReportDetail } from '../components/report-detail/types'
 import { DispatchPreflightBanner } from '../components/reports/DispatchPreflightBanner'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
@@ -136,6 +136,9 @@ import { isReporterKeyHash, reportHasReporter } from '../components/report-detai
 
 // Same shape the API accepts (api/ids.ts isUuid): RFC 4122, version 1-5.
 const REPORT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+/** The short id a tab title shows ("2ce67a45"): resolved to the report (GET /v1/admin/report-id/:prefix). */
+const SHORT_REPORT_ID_RE = /^[0-9a-f]{8,31}$/i
 
 export function ReportDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -290,6 +293,8 @@ export function ReportDetailPage() {
     )
   }
 
+  // A short id from a tab title opens its report (live walk 2026-12-01, N1).
+  if (!idIsValid && SHORT_REPORT_ID_RE.test(id)) return <ShortIdRedirect shortId={id} />
   if (!idIsValid) return <ReportNotFound id={id} />
 
   if (loading) return <DetailSkeleton label="Loading report" />
@@ -312,17 +317,39 @@ export function ReportDetailPage() {
   return <ReportDetailView report={report} onTriage={handleTriage} saving={saving} savedAt={savedAt} onReload={reload} />
 }
 
-/** The editorial 404 for a report id that does not resolve (missing, swept or malformed). */
+/** Opens the one report a short id names in the person's apps, or says plainly that none does. */
+function ShortIdRedirect({ shortId }: { shortId: string }) {
+  const navigate = useNavigate()
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    let live = true
+    void apiFetch<{ id: string; project_id: string }>(`/v1/admin/report-id/${encodeURIComponent(shortId)}`).then((res) => {
+      if (!live) return
+      if (res.ok && res.data?.id) navigate(reportDetailPath(res.data.id, res.data.project_id), { replace: true })
+      else setMissing(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [shortId, navigate])
+  return missing ? <ReportNotFound id={shortId} /> : <DetailSkeleton label="Opening report" />
+}
+
+/**
+ * The plain not-found for a report id that does not resolve. Live walk
+ * 2026-12-01 (N1): it read "404 · REPORT … retention-swept … add
+ * ?project=<uuid>", internals a person cannot act on.
+ */
 function ReportNotFound({ id }: { id: string }) {
   return (
     <EditorialErrorState
-      eyebrow="404 · report"
+      eyebrow="Not found"
       headline={
         <>
           We can't find <em>that report</em>.
         </>
       }
-      lead="It may have been deleted, retention-swept, or it never existed under this id. If you use multiple projects, switch the project switcher at the top to the report's project (or add ?project=<uuid> to the URL) — a mismatched active project is the most common cause of this 404."
+      lead="It may have been deleted, or it belongs to an app you can't open. Open it from the Bugs list instead."
       detail={
         <code className="break-all rounded bg-editorial-paper-wash px-2 py-0.5">
           {id}
@@ -518,7 +545,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
     dispatchState.status === 'queueing' ||
     dispatchState.status === 'queued' ||
     dispatchState.status === 'running' ||
-    report.status === 'fixing'
+    (report.status === 'fixing' && !attemptEnded(latestFix))
   const nowMs = useNow(1000, isInFlight)
 
   const preflight = useDispatchPreflight(report.project_id)
@@ -560,6 +587,14 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
     if (busy(was) && !busy(dispatchState.status)) onReload()
   }, [dispatchState.status, onReload])
 
+  // U3 (live walk 2026-12-01): a green "Merge PR in console" sat inside a red
+  // "Stuck · Failing: gate" block. With the server's status, Merge shows only
+  // when the PR is ready; otherwise it is disabled and says why.
+  const mergeHold = bugState ? mergeHoldReason(bugState.state) : null
+  // U9: one retry button. When the header's main button is "Try again", the
+  // triage bar's Dispatch would be a second one for the same action.
+  const headerRetries = bugState?.action.kind === 'retry'
+
   // Autofix opens a PR, so its Dispatch shows once GitHub is connected (ADR 0069). Hidden only
   // when the preflight says so: a slow or failed preflight never hides it for good.
   const githubConnected = preflight.checks.find((c) => c.key === 'github')?.ready !== false
@@ -597,6 +632,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
     dispatchState.status !== 'completed'
 
   const reporterShort = report.reporter_token_hash ? shortReporterKey(report.reporter_token_hash) : 'unknown'
+  const sourceKind = reportSourceKind({ source: report.source ?? null, custom_metadata: report.custom_metadata, environment: report.environment })
   // Evidence panels with nothing in them collapse into one "Not captured" line.
   const missing = missingCaptures(report)
   // Pipeline internals (model names, latency, stored field names, reporter
@@ -695,8 +731,10 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           Merge further down the page and "Review & merge" linking out to GitHub (owner, 2026-10-30). */}
       {latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed' ? (
         <div className="mb-3 scroll-mt-20" id="report-fix-actions">
-          <ReportFixActions fixId={latestFix.id} onChanged={onReload}>
-            {mergeTarget ? (
+          <ReportFixActions fixId={latestFix.id} onChanged={onReload} statusInHeader={Boolean(bugState)}>
+            {mergeTarget && mergeHold ? (
+              <MergeHoldNote reason={mergeHold} />
+            ) : mergeTarget ? (
           <MergeFixPreflight
             fixId={mergeTarget.id}
             prUrl={mergeTarget.pr_url!}
@@ -730,9 +768,12 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         <AgentCreditsOutCard state={agentCredits.state} withFollowups={false} className="mb-3" />
       ) : null}
 
-      {/* The next step for this report's state (a PR ready, a fix running, a failed attempt). It is
-          left out when it only repeats the triage row below (repeatsTriageBar). */}
-      {recommendation.repeatsTriageBar ? null : (
+      {/* With the server's status (bug_state) on top, the card's own title and buttons would be a
+          second status and more buttons for the same action (live walk 2026-12-01: "Fix failed",
+          "A fix is in progress" and three retry buttons on one page). Its details fold here. */}
+      {bugState ? (
+        <RecommendationDetails recommendation={recommendation} dispatchAction={requestDispatch} />
+      ) : recommendation.repeatsTriageBar ? null : (
       <div id="report-next-step" className="scroll-mt-20">
       <RecommendedAction
         title={recommendation.title}
@@ -777,7 +818,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         repoChoice={repoChoice}
         hasCodeLocation={hasCodeLocation}
         offerFix={offerFix}
-        showDispatch={githubConnected}
+        showDispatch={githubConnected && !headerRetries}
         reasonInHeader={Boolean(bugState)}
       />
       {confirmed.dialog}
@@ -864,7 +905,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           row's tallest card, the LLM classification and timeline cards were
           mostly empty boxes (R2 sweep 2026-11-18). */}
       <div className="grid grid-cols-1 items-start lg:grid-cols-2 gap-3">
-        <Section id="report-user-report" title="User report" icon={<IconUser />}>
+        {/* The title follows where it came from: a code-audit finding read "User report" (live walk 2026-12-01). */}
+        <Section id="report-user-report" title={reportSectionTitle(sourceKind)} icon={<IconUser />}>
           {report.user_category && (
             <div className="mb-2.5">
               <div className="flex items-center gap-1 text-xs text-fg-muted font-medium">
@@ -881,7 +923,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           {/* Machine text (an alarm, a check) is rounded; a person's own words are shown as written. */}
           <Field
             label="Description"
-            value={report.description && ['alarm', 'check'].includes(reportSourceKind({ source: report.source ?? null })) ? roundLongDecimals(report.description) : report.description}
+            value={report.description && ['alarm', 'check'].includes(sourceKind) ? roundLongDecimals(report.description) : report.description}
             longForm
           />
           {report.user_intent && (
@@ -1160,5 +1202,50 @@ function DeviceAndBuildPanel({
         />
       )}
     </div>
+  )
+}
+
+function MergeHoldNote({ reason }: { reason: string }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2" data-testid="report-merge-held">
+      <Btn size="sm" variant="ghost" disabled title={reason}>
+        Merge PR
+      </Btn>
+      <span className="text-2xs text-fg-muted">{reason}</span>
+    </span>
+  )
+}
+
+/**
+ * The recommendation's detail, closed under "Details", when the bug's status
+ * bar owns the status and the main button. No title (that is a status) and no
+ * dispatch buttons (the bar has the one); the raw text and the quiet links
+ * stay. Keeps the #report-next-step anchor the bar's "See why" jumps to.
+ */
+function RecommendationDetails({ recommendation, dispatchAction }: { recommendation: Recommendation; dispatchAction: () => void }) {
+  // A card that only repeats the triage row (or the bar's own no-code line) adds nothing here either.
+  if (recommendation.repeatsTriageBar) return null
+  const actions = (recommendation.actions ?? []).filter((a) => a.onClick !== dispatchAction)
+  if (!recommendation.description && actions.length === 0) return null
+  return (
+    <details id="report-next-step" className="group/next mb-3 scroll-mt-20 text-xs" data-testid="report-next-step-details">
+      <summary className="cursor-pointer list-none font-medium text-fg-secondary hover:text-fg">
+        <span className="inline-block transition-transform group-open/next:rotate-90" aria-hidden="true">▸</span> Details
+      </summary>
+      {recommendation.description ? (
+        <p className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-fg-secondary wrap-anywhere" data-testid="report-next-step-detail-text">
+          {recommendation.description}
+        </p>
+      ) : null}
+      {actions.length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {actions.map((a) => (
+            <Btn key={a.label} size="sm" variant="ghost" to={a.to} href={a.href} onClick={a.onClick} disabled={a.disabled}>
+              {a.label}
+            </Btn>
+          ))}
+        </div>
+      ) : null}
+    </details>
   )
 }

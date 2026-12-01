@@ -71,6 +71,20 @@ export function formatElapsed(ms: number): string {
   return r === 0 ? `${m}m` : `${m}m ${r}s`
 }
 
+/**
+ * The attempt finished one way or another (failed, completed, skipped,
+ * cancelled, or it has an end time). Live walk 2026-12-01: a report left in
+ * status `fixing` after its attempt failed read "A fix is in progress ·
+ * 2326m 38s elapsed · Typical ETA 2-6 min".
+ * @internal Exported for tests only.
+ */
+export function attemptEnded(a: Pick<ReportFixAttempt, 'status'> & { completed_at?: string | null } | null | undefined): boolean {
+  if (!a) return true
+  const status = (a.status ?? '').toLowerCase()
+  if (status === 'failed' || status === 'completed' || status === 'cancelled' || status === 'canceled' || status.startsWith('skipped')) return true
+  return Boolean(a.completed_at)
+}
+
 /** Pull "started 47s ago" + agent + model + files into chip metadata.
  *  The `nowMs` parameter is injected by the caller (typically from useNow())
  *  so elapsed time can be live-ticked without re-mounting. */
@@ -81,7 +95,9 @@ function buildFixingMeta(
 ): RecommendationMeta[] {
   const meta: RecommendationMeta[] = []
   const latest = pickPrimaryFixAttempt(report.fix_attempts)
-  const startedAtIso = latest?.started_at ?? null
+  // Elapsed and ETA only while the attempt runs: after it ended they count forever.
+  const running = !attemptEnded(latest)
+  const startedAtIso = running ? (latest?.started_at ?? null) : null
   if (startedAtIso) {
     const startedAt = new Date(startedAtIso)
     const elapsed = nowMs - startedAt.getTime()
@@ -105,7 +121,7 @@ function buildFixingMeta(
   // Typical PDCA loop is 2-6 min; show an ETA chip so first-time users
   // know whether to refresh in 30s or come back in 5 min. Suppressed once
   // we have a PR URL because the work is functionally done.
-  if (!dispatchState.prUrl) {
+  if (!dispatchState.prUrl && (running || dispatchState.status === 'queueing' || dispatchState.status === 'queued' || dispatchState.status === 'running')) {
     meta.push({ label: 'Typical ETA', value: '2-6 min', tone: 'neutral' })
   }
   return meta
@@ -349,7 +365,8 @@ function recommendationFor(
     }
   }
 
-  if (report.status === 'fixing') {
+  const fixingLatest = pickPrimaryFixAttempt(report.fix_attempts)
+  if (report.status === 'fixing' && fixingLatest && !attemptEnded(fixingLatest)) {
     const meta = buildFixingMeta(report, dispatchState, nowMs)
     return {
       title: 'A fix is in progress',
@@ -358,6 +375,24 @@ function recommendationFor(
       tone: 'info',
       meta: meta.length > 0 ? meta : undefined,
       actions: [{ label: 'Open Fixes pipeline \u2192', to: '/fixes', tone: 'ghost' }],
+    }
+  }
+
+  // A PR is open but not ready (red checks, or the review asked for changes):
+  // say so plainly instead of "in progress".
+  if (
+    report.status === 'fixing' &&
+    fixingLatest?.pr_url &&
+    fixingLatest.status === 'completed' &&
+    fixingLatest.pr_state !== 'merged' &&
+    fixingLatest.pr_state !== 'closed' &&
+    !prReady
+  ) {
+    return {
+      title: 'The fix PR needs a look',
+      description: 'Its checks failed or the review asked for changes. Open it to see why, then decide.',
+      tone: 'urgent',
+      cta: { label: fixingLatest.pr_number ? `Open PR #${fixingLatest.pr_number}` : 'Open the PR', href: fixingLatest.pr_url },
     }
   }
 
@@ -630,5 +665,24 @@ function recommendationFor(
     tone: 'neutral',
     // A card that says "nothing to suggest" only points at the triage row: leave it out (ADR 0069).
     repeatsTriageBar: true,
+  }
+}
+
+/**
+ * Why Merge is held while the server's status says the PR is not ready, or
+ * null when it may merge. @internal Exported for tests.
+ */
+export function mergeHoldReason(state: string): string | null {
+  switch (state) {
+    case 'ready_to_review':
+      return null
+    case 'fix_failed':
+      return 'Merge is off: the checks on this PR failed. Fix them first.'
+    case 'needs_you':
+      return 'Merge is off: the review asked for changes. Make them, or decide to close the PR.'
+    case 'drafting':
+      return 'Merge is off: the fix is still being written.'
+    default:
+      return 'Merge is off for this PR.'
   }
 }

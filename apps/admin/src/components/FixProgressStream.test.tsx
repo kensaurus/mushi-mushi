@@ -53,10 +53,10 @@ describe('FixProgressStream', () => {
 
   it('does not repeat an agent verdict as an "Attempt error"', async () => {
     await renderWith({ status: 'failed', error: 'Agent found nothing to change: the guard is already in place.' })
-    expect(container.textContent).not.toContain('Attempt error')
+    expect(container.querySelector('[data-testid="fix-progress-attempt-error"]')).toBeNull()
     await renderWith({ status: 'failed', failure_category: 'not_actionable', error: 'No code to tie this to.' })
     expect(api.fetch).toHaveBeenLastCalledWith(expect.stringContaining('report_id=r'))
-    expect(container.textContent).not.toContain('Attempt error')
+    expect(container.querySelector('[data-testid="fix-progress-attempt-error"]')).toBeNull()
     expect(container.textContent).not.toContain('No code to tie this to.')
   })
 
@@ -87,9 +87,14 @@ describe('FixProgressStream', () => {
     expect(log.textContent).toContain('Long details follow.')
   })
 
-  it('still shows a real error', async () => {
+  // Live walk 2026-12-01 (U9): the raw error showed three times on one page. A real error
+  // stays reachable, as a plain line with the raw text behind Details.
+  it('still shows a real error, its raw text behind Details', async () => {
     await renderWith({ status: 'failed', error: 'GitHub API 502 while pushing the branch' })
-    expect(container.textContent).toContain('Attempt error')
-    expect(container.textContent).toContain('GitHub API 502')
+    const fold = container.querySelector('[data-testid="fix-progress-attempt-error"]') as HTMLDetailsElement
+    expect(fold).not.toBeNull()
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')?.textContent).toContain('The last attempt stopped with an error')
+    expect(fold.textContent).toContain('GitHub API 502')
   })
 })

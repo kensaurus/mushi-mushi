@@ -116,6 +116,11 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
   const callout = calloutStage(data)
   const anyButton = callout ? retryButtonFor(callout, { dispatchBlocked: dispatchBlock.blocked, dispatchReason: dispatchBlock.reason, hasFixActions }) : null
   const button = stateInHeader && anyButton && anyButton.kind !== 'triage' ? null : anyButton
+  // With the bug's status in the header, a fix, CI or review callout is a
+  // second status line ("CI: The fix PR's CI checks failed" under "Fix
+  // failed", live walk 2026-12-01): it moves under "Show each step". A failed
+  // triage stays: the header's "Diagnose again" points here.
+  const calloutInFold = Boolean(callout) && stateInHeader && button?.kind !== 'triage' && callout?.id !== 'triage' && callout?.id !== 'diagnosis'
 
   const runTriage = async (stage: 'triage' | 'diagnosis') => {
     setBusy(true)
@@ -130,14 +135,8 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
     }
   }
 
-  return (
-    <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
-      <div className="flex flex-wrap items-center gap-2" data-failing={data.failing ?? undefined}>
-        <h3 className="text-2xs font-semibold text-fg-secondary">Progress</h3>
-        {stateInHeader ? null : <StatusPill status={verdict.status} label={verdict.label} />}
-      </div>
-
-      {callout && (
+  const calloutBlock = () =>
+    callout ? (
         <div className={`mt-2 border-l-2 pl-2 ${callout.state === 'failed' ? 'border-st-failed' : 'border-st-slow'}`} data-testid="report-pipeline-callout" data-stage={callout.id}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <StatusMark status={callout.state} />
@@ -198,9 +197,19 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
             </details>
           )}
         </div>
-      )}
+    ) : null
+
+  return (
+    <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
+      <div className="flex flex-wrap items-center gap-2" data-failing={data.failing ?? undefined}>
+        <h3 className="text-2xs font-semibold text-fg-secondary">Progress</h3>
+        {stateInHeader ? null : <StatusPill status={verdict.status} label={verdict.label} />}
+      </div>
+
+      {callout && !calloutInFold && calloutBlock()}
 
       <StepsFold>
+        {calloutInFold ? calloutBlock() : null}
         <ol className="grid grid-cols-4 gap-x-2 gap-y-2 sm:grid-cols-8" aria-label="Pipeline stages of this report">
           {data.stages.map((s, i) => {
             const dur = durationWords(s.durationMs)

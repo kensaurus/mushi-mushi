@@ -13,7 +13,8 @@ import { useToast } from './toast'
 
 interface PromoteResult {
   outcome: 'promoted' | 'already'
-  diagnosis?: 'started' | 'not_started'
+  /** 'kept': it already had a diagnosis (a guess filed before signals existed). */
+  diagnosis?: 'started' | 'not_started' | 'kept'
   message: string
 }
 
@@ -31,7 +32,8 @@ export function usePromoteSignal(onDone: () => void) {
         toast.error('Could not promote it', res.error?.message ?? 'Nothing was changed. Try again in a moment.')
         return
       }
-      toast.success(res.data?.outcome === 'already' ? 'Already a bug' : 'Promoted to a bug', res.data?.message)
+      // The toast says where it went (live walk 2026-12-01: Promote showed no confirmation).
+      toast.success(res.data?.outcome === 'already' ? 'Already in Bugs' : 'Now in Bugs', res.data?.message)
       onDone()
     },
     [toast, onDone],

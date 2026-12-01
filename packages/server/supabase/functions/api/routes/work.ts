@@ -92,6 +92,7 @@ import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
 import { err, HOST_COLUMNS, LANE_COLUMNS, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
+import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 
 const wlog = log.child('work-routes')
 
@@ -315,9 +316,13 @@ interface CandidateReport {
   source: string | null
   created_at: string
   report_group_id: string | null
+  /** 'signal': a machine guess no person promoted (ADR 0075 §7). */
+  lane?: string | null
+  description?: string | null
+  signal_promoted_at?: string | null
 }
 
-const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at, report_group_id'
+const CANDIDATE_COLUMNS = 'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at'
 
 /**
  * The reports a lane may claim now, in order: its queue (a person's order;
@@ -350,13 +355,19 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
         .select(CANDIDATE_COLUMNS)
         .eq('project_id', lane.project_id)
         .eq('status', status)
+        // A machine guess is never sent to a coding agent until a person
+        // promotes it (ADR 0075 §7). Before 2026-12-01 a fix lane took
+        // classified code-audit guesses like any bug.
+        .neq('lane', 'signal')
         .order('created_at', { ascending: false })
         .limit(CANDIDATES_PER_STATUS),
     ),
   )
   for (const l of lists) if (l.error) throw new Error(`reports read failed: ${l.error.message}`)
   const floor = (MIN_SEVERITIES as readonly string[]).includes(lane.min_severity ?? '') ? (lane.min_severity as MinSeverity) : null
-  const ranked = rankWorkCandidates(lists.flatMap((l) => (l.data ?? []) as CandidateReport[])).filter((r) => meetsSeverityFloor(r.severity, floor))
+  const ranked = rankWorkCandidates(lists.flatMap((l) => (l.data ?? []) as CandidateReport[]))
+    .filter((r) => meetsSeverityFloor(r.severity, floor))
+    .filter((r) => signalDispatchBlock(r) == null)
 
   let queuedReports: CandidateReport[] = []
   if (queued.length) {
@@ -367,6 +378,8 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date): Promise
     for (const id of queued) {
       const r = byId.get(id)
       if (!r || r.project_id !== lane.project_id || CLOSED_STATUSES.has(r.status)) stale.push(id)
+      // A queued guess waits in the queue: once a person promotes it, the lane takes it.
+      else if (signalDispatchBlock(r) != null) continue
       // A skill lane leaves a bug report someone queued in it where it is.
       else if (!skillOnly || r.source === 'skill_run') queuedReports.push(r)
     }
