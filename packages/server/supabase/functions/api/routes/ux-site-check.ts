@@ -343,7 +343,12 @@ export async function driveSiteCheck(db: Db, runRowId: string, deps: SiteCheckDe
       if (p) await failRun(db, run, p, 'The person who started this check is no longer a member. Start it again.')
       return
     }
-    const r = await advanceOnce(db, run, deps.ownAs(run.created_by), { ownedUpdatedAt: owned, keep: true })
+    // Each save hands the lease back (keep: false). Edge workers are often shut
+    // down after one step (seen 2026-12-01: one step, then the job sat under a
+    // 3-minute lease nobody held), so a kept lease turned a 25-page check into
+    // more than an hour. Saves are compare-and-set on updated_at, so the tick
+    // or a tab taking the next step can never repeat one.
+    const r = await advanceOnce(db, run, deps.ownAs(run.created_by), { ownedUpdatedAt: owned, keep: false })
     if (r.outcome !== 'stepped' || r.status !== 'running' || !r.updatedAt) return
     owned = r.updatedAt
     last = r.progress

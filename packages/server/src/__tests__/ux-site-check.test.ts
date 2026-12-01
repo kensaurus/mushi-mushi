@@ -474,6 +474,33 @@ describe('the server runs the check by itself', () => {
     expect(p).toMatchObject({ grouped: true, leaseUntil: null, scored: ['/', '/pricing'] })
   })
 
+  it('the loop hands the lease back at every save, so a worker shut down between steps costs one tick, not the lease', async () => {
+    state.scrape = { markdown: '# Home', screenshot: 'https://firecrawl.test/shot.png', html: '<body><p>Welcome to the example app, where things happen.</p></body>' }
+    const { db } = setup({ runs: [run()] })
+    const leases: Array<string | null> = []
+    const from = (db as unknown as { from: (t: string) => Record<string, unknown> }).from.bind(db)
+    ;(db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+      const q = from(t)
+      if (t !== 'ux_runs') return q
+      const update = (q.update as (v: Record<string, unknown>) => unknown).bind(q)
+      q.update = (v: Record<string, unknown>) => {
+        const cp = v.current_progress as { leaseUntil?: string | null } | undefined
+        if (cp && 'leaseUntil' in cp) leases.push(cp.leaseUntil ?? null)
+        return update(v)
+      }
+      return q
+    }
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
+    try {
+      await routes.driveSiteCheck(db as never, 'run1', { ownAs: () => async () => ({ ok: true, data: {} }), background: () => null, versionTxt: async () => null })
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    // claim (lease set), save (lease free), for the capture and the score steps.
+    expect(leases.slice(0, 4).map((l) => l !== null)).toEqual([true, false, true, false])
+  })
+
   it('the tick stops a check older than 3 hours, picks up one no loop holds, and leaves a held one', async () => {
     const loops: Array<Promise<unknown>> = []
     const old = new Date(Date.now() - 4 * 3600_000).toISOString()
