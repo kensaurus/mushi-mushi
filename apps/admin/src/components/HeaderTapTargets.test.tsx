@@ -64,6 +64,9 @@ describe('phone header tap targets', () => {
     expectPhoneFloor(chip, 'team chip')
     // The compact desktop chip is still there from sm up.
     expect((chip as HTMLElement).className).toMatch(/(^|\s)min-h-6(\s|$)/)
+    // A bare touch rule would race the phone floor on a real phone (coarse and under sm at once).
+    expect((chip as HTMLElement).className.split(/\s+/)).not.toContain('pointer-coarse:min-h-8')
+    expect((chip as HTMLElement).className.split(/\s+/)).toContain('sm:pointer-coarse:min-h-8')
     expectPhoneFloor(container.querySelector('a[href="/projects?tab=create"]'), 'no-apps link')
     expectPhoneFloor(container.querySelector('[aria-busy="true"]'), 'loading chip')
   })
