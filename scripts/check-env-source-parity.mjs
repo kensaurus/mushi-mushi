@@ -43,6 +43,7 @@ const BUILTIN_ALLOWLIST = new Set([
   'XDG_CONFIG_HOME',
   'HOME',
   'PATH',
+  'Path', // Windows spells PATH this way in process.env
   'SUPABASE_URL',
   'SUPABASE_ANON_KEY',
   'SUPABASE_SERVICE_ROLE_KEY',
