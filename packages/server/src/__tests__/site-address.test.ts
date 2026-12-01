@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isOwnSiteUrl,
+  isThirdPartyHost,
   knownSiteHosts,
   parseSiteAddressSetting,
   reportBaseUrl,
@@ -49,12 +50,45 @@ describe('the app’s own hosts', () => {
 })
 
 describe('the address to offer', () => {
-  it('prefers the stored address, then what the app set up, then its reports, then its SDK', () => {
+  it('prefers the stored address, then what the app set up, then its SDK origin, then its reports', () => {
     expect(suggestSiteUrl({ ...none, stored: 'https://a.example' })).toBe('https://a.example')
     expect(suggestSiteUrl({ ...none, configured: ['https://kensaur.us/yen-yen'], reportUrls: ['https://b.example/x', 'https://b.example/y'] })).toBe('https://kensaur.us/yen-yen')
     expect(suggestSiteUrl({ ...none, reportUrls: ['https://kensaur.us/yen-yen/home', 'https://kensaur.us/yen-yen/receipts?id=1'], sdkOrigins: ['https://kensaur.us'] })).toBe('https://kensaur.us/yen-yen')
     expect(suggestSiteUrl({ ...none, sdkOrigins: ['http://localhost:3000', 'https://app.example'] })).toBe('https://app.example')
     expect(suggestSiteUrl(none)).toBeNull()
+  })
+
+  // Live 2026-12-01: an app with SDK origin https://kensaur.us suggested its reports' AWS console page.
+  it('never offers a console, a dashboard or a code host, and its SDK origin outranks report hosts', () => {
+    const consolePage = 'https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#alarms'
+    expect(suggestSiteUrl({ ...none, sdkOrigins: ['https://apps.example'], reportUrls: [consolePage, consolePage] })).toBe('https://apps.example')
+    expect(suggestSiteUrl({ ...none, reportUrls: [consolePage, consolePage] })).toBeNull()
+    expect(knownSiteHosts({ ...none, reportUrls: [consolePage, consolePage] }).size).toBe(0)
+    // Reports from the code host and the error tracker outnumber the app's own pages.
+    const reports = [
+      ...Array.from({ length: 10 }, (_, i) => `https://github.com/acme/shop/issues/${i}`),
+      ...Array.from({ length: 6 }, (_, i) => `https://acme.sentry.io/issues/${i}`),
+      'https://apps.example/shop/cart',
+      'https://apps.example/shop/home',
+      'https://apps.example/shop/pay',
+    ]
+    expect(suggestSiteUrl({ ...none, sdkOrigins: ['https://apps.example', 'https://apps.example'], reportUrls: reports })).toBe('https://apps.example/shop')
+    expect(suggestSiteUrl({ ...none, reportUrls: reports })).toBe('https://apps.example/shop')
+    expect([...knownSiteHosts({ ...none, reportUrls: reports })]).toEqual(['apps.example'])
+    // Of two SDK origins, the one the reports come from.
+    expect(suggestSiteUrl({ ...none, sdkOrigins: ['https://apps.example', 'https://talk.apps.example'], reportUrls: ['https://talk.apps.example/notes', 'https://talk.apps.example/settings'] })).toBe('https://talk.apps.example')
+    // A Capacitor origin and an API endpoint are never a site.
+    expect(suggestSiteUrl({ ...none, reportUrls: ['https://android.shop-native.invalid/practice', 'https://android.shop-native.invalid/words'] })).toBeNull()
+    expect(knownSiteHosts({ ...none, reportUrls: Array(3).fill('https://abc123.lambda-url.ap-northeast-1.on.aws/api/x') }).size).toBe(0)
+  })
+
+  it('names third-party hosts by host and subdomain, never by a look-alike', () => {
+    for (const h of ['us-east-1.console.aws.amazon.com', 'console.cloud.google.com', 'vercel.com', 'supabase.com', 'abc.supabase.co', 'github.com', 'gitlab.com', 'acme.sentry.io', 'localhost', 'printer.local', 'android.app.invalid']) {
+      expect(isThirdPartyHost(h)).toBe(true)
+    }
+    for (const h of ['shop.vercel.app', 'apps.example', 'notgithub.com', 'github.com.apps.example', 'my-app.netlify.app']) {
+      expect(isThirdPartyHost(h)).toBe(false)
+    }
   })
 
   it('keeps the shared first path segment only when most reports have it', () => {
