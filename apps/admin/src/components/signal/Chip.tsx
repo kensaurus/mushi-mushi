@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 
 export type ChipTone = 'neutral' | 'strong' | 'danger'
 
-// An outlined tag on the panel colour, never a tint (ADR 0076). Danger is its ink and edge, not a wash.
+// An outlined tag on the panel colour, never a tint (ADR 0077). Danger is its ink and edge, not a wash.
 const TONE: Record<ChipTone, string> = {
   neutral: 'border-edge-subtle text-fg-secondary',
   strong: 'border-edge text-fg',

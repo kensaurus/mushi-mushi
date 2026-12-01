@@ -12,7 +12,7 @@ Authoritative catalog for Design System v2 primitives used in the operator conso
 
 **Rule of thumb:** never hand-roll `bg-*-muted text-*`, opacity chips (`bg-ok/15 text-ok`) or a grey `bg-surface-overlay` chip. Use a tone from `CHIP_TONE` (`ok · warn · danger · info · accent · brand · medium · neutral`) through a primitive below. Each tone is a tinted fill + its `*-foreground` ink + `inset-ring inset-ring-<tone>-edge`. The ring is inset, so chips never grow. For soft selected/pressed chips use `SELECTED_TONE` / `SELECTED_TONE_IDLE`. Prefer `editorial-*` utilities over raw `var(--mushi-*)` in operator TSX.
 
-### Label, count, banner and action primitives (2026-12-01, ADR 0076; actions ADR 0071)
+### Label, count, banner and action primitives (2026-12-01, ADR 0077; actions ADR 0071)
 
 | You need | Use | Not |
 |----------|-----|-----|
@@ -83,7 +83,7 @@ Primary work UI
 - ESLint `mushi-mushi/no-redundant-border-on-chip-tone` — warn when appending `border` / `ring-1` onto CHIP_TONE recipes (they carry their inset ring edge)
 - `node scripts/audit-tinted-text.mjs --strict` — CI gate: no text on a tinted fill without an edge (`pnpm check:tinted-text`)
 - ESLint `mushi-mushi/no-text-3xs-on-interactive` — error (12px floor on buttons/links)
-- ESLint `mushi-mushi/no-ad-hoc-tinted-chip` — error: a hand-rolled label `<span>`/`<code>` that paints a tone recipe, a page tone map or a tinted wash (ADR 0076)
+- ESLint `mushi-mushi/no-ad-hoc-tinted-chip` — error: a hand-rolled label `<span>`/`<code>` that paints a tone recipe, a page tone map or a tinted wash (ADR 0077)
 - ESLint `mushi-mushi/no-allowlist-jsx-textnode` — error (`// mushi-mushi-allowlist` as JSX child text; use `{/* … */}` or attribute-line `//`)
 - `node scripts/audit-chip-contrast.mjs --strict` — CI gate for muted **and** opacity chip contrast drift
 - `node scripts/check-design-tokens.mjs` — unknown roots, hex, raw `var(--mushi-*)` in operator TSX, theme pairs, and retired forms (`err`, `warning`, `warning-foreground`, `*-subtle`, `surface-2/3`, `fg-primary`, `duration-micro`, `text-label/body/title/heading/display`, the old `--z-*` names, bracketed z-index literals and bare z-index utilities above 50, hand-written keycap / overlay shadows; decision log in [`docs/design/housekeep-design-state-2026-10-16.md`](../../../../docs/design/housekeep-design-state-2026-10-16.md))

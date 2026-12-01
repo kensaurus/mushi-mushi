@@ -65,7 +65,7 @@ async function render(props: Record<string, unknown>) {
 }
 
 const box = () => host.querySelector('[data-testid="fix-ci-feedback"]') as HTMLElement
-// The CI state is a dot + word Badge (ADR 0076): its tone is data-tone, not a tinted class.
+// The CI state is a dot + word Badge (ADR 0077): its tone is data-tone, not a tinted class.
 const chip = () => box().querySelector('[data-testid="fix-ci-chip"]') as HTMLElement
 const tone = () => chip().getAttribute('data-tone')
 const button = (text: string) => Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.startsWith(text)) as HTMLButtonElement | undefined

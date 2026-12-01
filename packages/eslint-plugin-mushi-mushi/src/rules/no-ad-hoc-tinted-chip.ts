@@ -4,7 +4,7 @@
  * A label in the console (a state, a severity, a tag, a count, a score) is
  * `<Badge>`, `<SeverityPill>`, `<StatusPill>`, `<CountBadge>` or
  * `<ScoreBadge>`, never a hand-rolled inline element that paints a tone
- * (ADR 0076, owner 2026-12-01: "weird text floating in background color").
+ * (ADR 0077, owner 2026-12-01: "weird text floating in background color").
  * The primitives draw a dot + word, an outlined tag or a numeric pill with
  * fixed padding; a hand-rolled tinted `<span>` hugs its text and reads as a
  * highlighter mark.
@@ -142,11 +142,11 @@ const rule: Rule.RuleModule = {
     type: 'suggestion',
     docs: {
       description:
-        'Disallow hand-rolled tinted label chips; use Badge, SeverityPill, StatusPill, CountBadge or ScoreBadge (ADR 0076).',
+        'Disallow hand-rolled tinted label chips; use Badge, SeverityPill, StatusPill, CountBadge or ScoreBadge (ADR 0077).',
     },
     messages: {
       adHocTintedChip:
-        'A label is <Badge tone>, <SeverityPill>, <StatusPill>, <CountBadge> or <ScoreBadge> (ADR 0076), not a tinted <{{tag}}>: a tint hugging its text reads as a highlighter mark.',
+        'A label is <Badge tone>, <SeverityPill>, <StatusPill>, <CountBadge> or <ScoreBadge> (ADR 0077), not a tinted <{{tag}}>: a tint hugging its text reads as a highlighter mark.',
     },
     schema: [],
   },

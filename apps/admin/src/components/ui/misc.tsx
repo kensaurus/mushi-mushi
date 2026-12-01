@@ -209,7 +209,7 @@ interface ResultChipProps {
   className?: string
 }
 
-// A result is a status line: the glyph in its tone and the words, no tinted box (ADR 0076).
+// A result is a status line: the glyph in its tone and the words, no tinted box (ADR 0077).
 // An error keeps its red ink so it is read first.
 const RESULT_CHIP_CLS: Record<ResultChipTone, string> = {
   idle: 'text-fg-muted',

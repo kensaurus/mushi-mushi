@@ -93,7 +93,7 @@ export function HeaderContextChip({
             // on the element, inline-flex won and the badge never hid below
             // xl (it took header width at 390px).
             // Secondary words after a hairline, not a tag inside the chip's own
-            // border: a box in a box read as a highlighter (ADR 0076). Sentence
+            // border: a box in a box read as a highlighter (ADR 0077). Sentence
             // case: the uppercase "STUDIO · FREE" shouted.
             data-tone={badgeTone ?? 'neutral'}
             className={`${badgeHiddenBelowXl ? 'hidden xl:inline-flex' : 'inline-flex'} h-4 max-w-[5rem] xl:max-w-[6.5rem] items-center truncate border-l border-edge-subtle pl-1.5 text-2xs font-medium text-fg-muted shrink-0`}

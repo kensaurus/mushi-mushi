@@ -383,7 +383,7 @@ describe('WeekCard', () => {
       }),
     )
     const rows = byTestId('home-week')!.querySelectorAll('tbody tr')
-    // The change is a dot + word label (ADR 0076): its tone is the dot's colour.
+    // The change is a dot + word label (ADR 0077): its tone is the dot's colour.
     expect(rows[0].textContent).toContain('+3')
     expect(rows[0].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('warn')
     expect(rows[0].querySelector('[data-testid="badge-dot"]')!.className).toContain('bg-warn')

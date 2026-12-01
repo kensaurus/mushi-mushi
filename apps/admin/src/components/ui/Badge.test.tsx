@@ -3,7 +3,7 @@
  */
 
 /**
- * The console's one label (ADR 0076, owner 2026-12-01: "weird text floating
+ * The console's one label (ADR 0077, owner 2026-12-01: "weird text floating
  * in background color"). A label is never a tinted box hugging its words:
  * a state is a dot + word, a tag is outlined on the panel colour, a score is
  * a numeric pill, a count is plain digits or a solid pill.

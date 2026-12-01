@@ -1,7 +1,7 @@
 /**
  * Canonical async job / upgrade PR status — shared across Connect,
  * Projects bulk upgrade, and SdkUpgradeCTA surfaces. A mark (spinner, tick,
- * dot) and the words, no tinted pill (ADR 0076).
+ * dot) and the words, no tinted pill (ADR 0077).
  */
 
 import { IconCheck, IconExternalLink } from '../icons'

@@ -16,7 +16,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { Badge } from './ui/layout'
 
 // A plan is a tag, not a state: every tier is the outlined neutral tag and the
-// glyph tells them apart (ADR 0076). A green "Studio" read as "healthy".
+// glyph tells them apart (ADR 0077). A green "Studio" read as "healthy".
 const TONE: Record<string, string> = {
   hobby: CHIP_TONE.neutral,
   starter: CHIP_TONE.neutral,

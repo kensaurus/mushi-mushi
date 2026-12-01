@@ -216,7 +216,7 @@ function DetailColumn({
           {items.map((item) => (
             <code
               key={item}
-              // Test IDs and API paths are code facts: neutral code tags, not tinted (ADR 0076).
+              // Test IDs and API paths are code facts: neutral code tags, not tinted (ADR 0077).
               className={`inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-mono ${CHIP_TONE.neutral}`}
             >
               {item}

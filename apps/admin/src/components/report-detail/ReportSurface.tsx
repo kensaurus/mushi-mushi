@@ -75,7 +75,7 @@ interface SignalChipProps {
   title?: string
 }
 
-/** A short signal label in the Badge's shapes (ADR 0076), truncating its words.
+/** A short signal label in the Badge's shapes (ADR 0077), truncating its words.
  *  Composes the recipes rather than importing Badge: ui/layout imports this file. */
 export function SignalChip({ children, tone = 'neutral', className = '', title }: SignalChipProps) {
   const dot = isDotTone(tone)
@@ -114,7 +114,7 @@ export function InlineProof({ children, className = '' }: InlineProofProps) {
 type PillTone = 'neutral' | 'brand' | 'ok' | 'danger' | 'warn'
 
 // An action pill is outlined on the panel colour; its tone is the edge and the
-// ink, never a wash behind the words (ADR 0076). The tint shows on hover only.
+// ink, never a wash behind the words (ADR 0077). The tint shows on hover only.
 const PILL_TONE: Record<PillTone, string> = {
   neutral: 'border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg',
   brand:   'border-edge bg-surface-raised text-fg hover:bg-surface-overlay',

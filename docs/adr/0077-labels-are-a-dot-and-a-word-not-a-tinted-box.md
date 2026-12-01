@@ -1,6 +1,6 @@
-# 0076. Console labels are a dot and a word, not a tinted box
+# 0077. Console labels are a dot and a word, not a tinted box
 
-Status: Proposed 2026-12-01, in response to the owner's report ("all the mushi
+Status: Accepted 2026-12-01 at the owner's request, in response to the owner's report ("all the mushi
 console has weird text floating in background color … the uiux and design
 system of mushi console is broken … please fix thoroughly"). The owner reviews
 it after deploy. Supersedes decision 1 of

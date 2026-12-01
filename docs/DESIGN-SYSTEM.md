@@ -193,7 +193,7 @@ Rules:
   `accent`, as an edge, not a wash. Vermillion stays the docs, marketing and widget colour.
   The Fix action is the Critical red (`Btn intent="fix"`); any other red element is a bug.
 - **A label is never a tinted box (2026-12-01,
-  [ADR 0076](./adr/0076-labels-are-a-dot-and-a-word-not-a-tinted-box.md)).** A tint hugging
+  [ADR 0077](./adr/0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md)).** A tint hugging
   12px words read as a highlighter mark, with or without its edge. A state or severity is a
   coloured dot (or glyph) and the word; a tag is outlined on the panel colour; a score is a
   numeric pill; a count is plain digits, or a solid pill when it needs you. Use `Badge`,

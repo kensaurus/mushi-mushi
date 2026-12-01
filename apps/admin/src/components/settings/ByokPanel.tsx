@@ -584,7 +584,7 @@ export function ByokPanel() {
           <p className="flex flex-wrap items-center gap-x-2 text-sm">
             <span className="font-mono text-fg-secondary">{hint}</span>
             {poolKey && (() => {
-              // Where a key is used is a fact, not a state: one outlined tag for every scope (ADR 0076).
+              // Where a key is used is a fact, not a state: one outlined tag for every scope (ADR 0077).
               const chipClass = 'rounded-full border border-edge-subtle bg-surface-raised px-2 py-0.5 text-2xs font-medium text-fg-secondary';
               if (rowScopes.length <= 1) return <span className={chipClass}>{scopeChipLabel(poolKey, sharing)}</span>;
               const open = scopeOpen === poolKey.id;

@@ -25,7 +25,7 @@ export default [
       'mushi-mushi/prefer-card-primitive': 'error',
       'mushi-mushi/no-allowlist-jsx-textnode': 'error',
       // A label is a Badge / SeverityPill / StatusPill / CountBadge / ScoreBadge,
-      // never a hand-rolled tinted span (ADR 0076, owner 2026-12-01).
+      // never a hand-rolled tinted span (ADR 0077, owner 2026-12-01).
       'mushi-mushi/no-ad-hoc-tinted-chip': 'error',
       'mushi-mushi/no-card-elevated-outside-allowlist': [
         'warn',

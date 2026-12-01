@@ -62,7 +62,7 @@ describe('StatusPill', () => {
     const host = mount(createElement('div', null, createElement(StatusPill, { status: 'failed', label: '2 failed' }), createElement(StatusPill, { status: 'cancelled' })))
     const [failed, cancelled] = [...host.querySelectorAll('[data-testid="status-pill"]')]
     expect(failed!.textContent).toBe('2 failed')
-    // The mark carries the state's colour; the words sit on no tinted box (ADR 0076).
+    // The mark carries the state's colour; the words sit on no tinted box (ADR 0077).
     expect(failed!.querySelector('[data-testid="status-mark"]')!.className).toContain('text-st-failed')
     expect(failed!.className).not.toMatch(/bg-st-|border-st-/)
     expect(cancelled!.querySelector('.line-through')!.textContent).toBe('Cancelled')

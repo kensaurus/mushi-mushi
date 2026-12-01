@@ -3,7 +3,7 @@
  * (Badge, SeverityPill, StatusPill, CountBadge).
  *
  * CHIP_TONE is a tinted fill, its `*-foreground` ink and a 1px inset edge in
- * the same hue (`inset-ring inset-ring-<tone>-edge`, ADR 0071). Since ADR 0076
+ * the same hue (`inset-ring inset-ring-<tone>-edge`, ADR 0071). Since ADR 0077
  * (2026-12-01) it is for SURFACES only: banners, icon wells, buttons, selected
  * tiles. A label (a state, a severity, a tag, a count, a score) is never a
  * tinted box hugging its text: it uses the label recipes below through
@@ -31,13 +31,13 @@ export const CHIP_TONE = {
   brand: 'bg-brand-subtle text-brand-foreground inset-ring inset-ring-brand-edge',
   /** Medium severity (yellow), between High's warn and Low's ok. */
   medium: 'bg-sev-medium-muted text-sev-medium-foreground inset-ring inset-ring-sev-medium-edge',
-  /** An outlined tag on the panel colour, not a grey wash (ADR 0076). */
+  /** An outlined tag on the panel colour, not a grey wash (ADR 0077). */
   neutral: 'bg-surface-raised text-fg-secondary inset-ring inset-ring-edge-subtle',
 } as const
 
 export type ChipToneKey = keyof typeof CHIP_TONE
 
-/* ── Labels: Badge, SeverityPill, StatusPill, CountBadge (ADR 0076) ──────────
+/* ── Labels: Badge, SeverityPill, StatusPill, CountBadge (ADR 0077) ──────────
  *
  * 2026-12-01 (owner: "weird text floating in background color … the design
  * system of mushi console is broken"): a tinted box hugging 12px text read as
@@ -128,7 +128,7 @@ const SOFT_RUN_TONE: Record<string, ChipToneKey> = {
  * The tone a legacy recipe in a `className` paints (`CHIP_TONE.*`, a
  * `bg-<tone>-muted` / `bg-st-*-soft` / `bg-<tone>/N` wash), or null when the
  * class string paints none. Lets `Badge` keep the label shapes when a page
- * still passes its own map through `className` (ADR 0076).
+ * still passes its own map through `className` (ADR 0077).
  */
 export function toneFromClassName(cls: string): ChipToneKey | null {
   const at = ` ${cls} `
@@ -154,7 +154,7 @@ export function stripRecipeColours(cls: string): string {
     .join(' ')
 }
 
-/** The six Badge variants (ADR 0076). Legacy `tone` keys map onto them. */
+/** The six Badge variants (ADR 0077). Legacy `tone` keys map onto them. */
 export type BadgeVariant = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'score'
 
 const VARIANT_TONE: Record<Exclude<BadgeVariant, 'score'>, ChipToneKey> = {

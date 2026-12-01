@@ -121,7 +121,7 @@ const internalRules: Linter.RulesRecord = {
   [`${PLUGIN_NAME}/no-arbitrary-length-value`]: 'error',
   [`${PLUGIN_NAME}/prefer-card-primitive`]: 'error',
   [`${PLUGIN_NAME}/no-allowlist-jsx-textnode`]: 'error',
-  // A label is a Badge / SeverityPill / StatusPill / CountBadge, never a tinted span (ADR 0076).
+  // A label is a Badge / SeverityPill / StatusPill / CountBadge, never a tinted span (ADR 0077).
   [`${PLUGIN_NAME}/no-ad-hoc-tinted-chip`]: 'error',
 }
 

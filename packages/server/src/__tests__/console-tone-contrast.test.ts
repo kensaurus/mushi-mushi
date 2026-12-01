@@ -8,7 +8,7 @@
  *
  * 2026-11-27 (owner: "bare background colour text … really bad"): every chip
  * got an edge in its own hue, and Fix / Triage became solid intent colours.
- * 2026-12-01 (ADR 0076): labels are no longer tinted boxes. A state is a dot
+ * 2026-12-01 (ADR 0077): labels are no longer tinted boxes. A state is a dot
  * and a word, a tag an outlined panel-colour box, a count a solid pill or
  * plain digits. The label recipes (DOT_TONE, COUNT_TONE) are measured below;
  * CHIP_TONE stays for surfaces, and its neutral tone is the outlined tag.
@@ -97,7 +97,7 @@ describe('console tone scale (CHIP_TONE)', () => {
     for (const r of recipes) expect(r.edge).toMatch(r.name === 'neutral' ? /^edge-subtle$/ : /-edge$/)
   })
 
-  it('neutral is an outlined tag on the panel colour, not a grey wash (ADR 0076)', () => {
+  it('neutral is an outlined tag on the panel colour, not a grey wash (ADR 0077)', () => {
     const neutral = recipes.find((r) => r.name === 'neutral')!
     expect(neutral.bg).toBe('surface-raised')
     expect(neutral.text).toBe('fg-secondary')
@@ -179,7 +179,7 @@ function toneMap(name: string): Map<string, string> {
   return new Map([...body.matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => [m[1], m[2]]))
 }
 
-describe('labels (ADR 0076): dot + word, outlined tag, count pill', () => {
+describe('labels (ADR 0077): dot + word, outlined tag, count pill', () => {
   const dots = toneMap('DOT_TONE')
   const counts = toneMap('COUNT_TONE')
 

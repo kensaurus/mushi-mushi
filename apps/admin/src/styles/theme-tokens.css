@@ -107,7 +107,7 @@
   --color-sev-medium-muted: oklch(0.30 0.06 100);
   --color-sev-medium-foreground: oklch(0.86 0.13 100);
   --color-sev-medium-edge: oklch(0.56 0.11 100);
-  /* Medium severity's dot beside its word (Badge / SeverityPill, ADR 0076). */
+  /* Medium severity's dot beside its word (Badge / SeverityPill, ADR 0077). */
   --color-sev-medium-dot: oklch(0.88 0.17 100);
   /* SegmentedControl: the selected segment is a raised tile on a sunken
      track (surface + edge + accent ring), never a tinted word. */

@@ -238,7 +238,7 @@ describe('ThresholdBar and Chip', () => {
     expect(bar.textContent).toBe('85% used')
   })
 
-  it('draws a problem chip as an outlined tag in the danger ink, not a tint (ADR 0076)', () => {
+  it('draws a problem chip as an outlined tag in the danger ink, not a tint (ADR 0077)', () => {
     const host = mount(createElement(Chip, { tone: 'danger', children: 'tried last' }))
     const cls = host.querySelector('span')!.className
     expect(cls).toContain('text-danger-foreground')

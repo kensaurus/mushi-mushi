@@ -202,7 +202,7 @@ export function KpiTile({
         )}
       </div>
       {sublabel && (
-        // A caption, not a tag: "2 filed · 2 closed" in a box read as a highlighter (ADR 0076).
+        // A caption, not a tag: "2 filed · 2 closed" in a box read as a highlighter (ADR 0077).
         <span className="mt-0.5 block truncate text-2xs font-medium text-fg-muted" data-testid="kpi-sublabel">
           {sublabel}
         </span>

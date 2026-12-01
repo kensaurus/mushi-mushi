@@ -84,7 +84,7 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
         : "AI runs on Mushi Mushi's key";
   // Mushi Mushi's key is the hosted default, so it is information, not a warning.
   const dotClass = error ? 'bg-danger' : unknown ? 'bg-fg-faint' : isByok ? 'bg-ok' : 'bg-info';
-  // A status line (dot + words), not a highlighted chip (owner 2026-12-01, ADR 0076).
+  // A status line (dot + words), not a highlighted chip (owner 2026-12-01, ADR 0077).
   const textClass = error ? 'text-danger-foreground' : 'text-fg-secondary';
 
   // Base explanation, free of any click affordance — the two variants do

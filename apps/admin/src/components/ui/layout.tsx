@@ -61,7 +61,7 @@ interface BadgeProps
    */
   'aria-label'?: string
   /**
-   * One of the six variants (ADR 0076): `neutral` (an outlined tag), `info`,
+   * One of the six variants (ADR 0077): `neutral` (an outlined tag), `info`,
    * `success`, `warning`, `danger` (a dot + the word) or `score` (a numeric
    * pill whose dot takes `tone`).
    */
@@ -85,12 +85,12 @@ interface BadgeProps
  * - `score`: a clean numeric pill, opaque so it reads over a picture.
  *
  * 2026-12-01 (owner: "weird text floating in background color"): a tinted box
- * hugging the word read as a highlighter mark (ADR 0076). A run state uses
+ * hugging the word read as a highlighter mark (ADR 0077). A run state uses
  * `StatusPill`, a bug severity `SeverityPill`, a number `CountBadge`.
  */
 export function Badge({ children, className = '', title, variant, tone, icon, dot = false, 'aria-label': ariaLabel, ...rest }: BadgeProps) {
   // A page that still passes its own recipe map through className (`className={STATUS_TONE[s]}`)
-  // gets the label shape in that tone; the recipe's fill, ink and edge are dropped (ADR 0076).
+  // gets the label shape in that tone; the recipe's fill, ink and edge are dropped (ADR 0077).
   const legacy = toneFromClassName(className)
   const cls = legacy ? stripRecipeColours(className) : className
   const resolved: BadgeTone =
@@ -172,7 +172,7 @@ export function CountBadge({
 }
 
 /** A bug severity: its glyph in the severity colour and the word (never colour
- *  alone, WCAG 1.4.1), with no box (ADR 0076). Crit = the Fix red, High = the
+ *  alone, WCAG 1.4.1), with no box (ADR 0077). Crit = the Fix red, High = the
  *  Triage amber. */
 export function SeverityPill({
   severity,
@@ -633,7 +633,7 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
     : channel === 'live'
     ? 'bg-ok'
     : 'bg-fg-faint'
-  // A status line, not a box (ADR 0076): the dot carries the state, the words say it.
+  // A status line, not a box (ADR 0077): the dot carries the state, the words say it.
   const wordClass = dropped ? 'text-danger-foreground font-medium' : 'text-fg-muted'
   const label = dropped
     ? 'Realtime channel dropped — data may be stale'
