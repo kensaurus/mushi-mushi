@@ -7,6 +7,11 @@
  * "fix first" lists its findings, a "hold" needs "Merge anyway" ticked
  * (the server refuses a hold without `override: true`), and a PR with no
  * review says "Not reviewed".
+ *
+ * The server runs every merge gate on the PR's head (ADR 0088): a finished
+ * review of that commit, CI that passed, no weakened tests. When it refuses,
+ * the popover lists each gate; an owner or admin can merge anyway with a
+ * reason, anyone else is told who can.
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -17,6 +22,8 @@ import { CHIP_TONE } from '../../lib/chipTone'
 import { FixCiFeedback } from './FixCiFeedback'
 import { FixReviewSummary } from './FixReviewSummary'
 import { FixGateChecklist } from './FixGateChecklist'
+import { MergeGateRefusal } from './MergeGateRefusal'
+import type { MergeRefusal } from '../../lib/mergeGates'
 import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import type { CiInfraVerdict } from '../../lib/ciTypes'
 
@@ -66,6 +73,7 @@ export function MergeFixPreflight({
   const [rerunning, setRerunning] = useState(false)
   const [overrideHold, setOverrideHold] = useState(false)
   const [overrideReason, setOverrideReason] = useState('')
+  const [refusal, setRefusal] = useState<MergeRefusal | null>(null)
   const popoverId = useId()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
@@ -109,6 +117,7 @@ export function MergeFixPreflight({
     if (!open) return
     setOverrideHold(false)
     setOverrideReason('')
+    setRefusal(null)
     void loadReview()
   }, [open, loadReview])
 
@@ -125,7 +134,9 @@ export function MergeFixPreflight({
   }
 
   // A hold needs "Merge anyway" ticked AND a reason: the server refuses either missing.
-  const holdBlocks = reviewBlocksMerge(review) && (!overrideHold || !overrideReason.trim())
+  // Any "Merge anyway" needs a reason (the audit log keeps it).
+  const holdBlocks =
+    (reviewBlocksMerge(review) && (!overrideHold || !overrideReason.trim())) || (overrideHold && !overrideReason.trim())
   const reviewPending = review?.state === 'queued' && !review.verdict
 
   const ciFailed = liveCiConclusion === 'failure' || liveCiConclusion === 'cancelled' || liveCiConclusion === 'timed_out'
@@ -136,12 +147,11 @@ export function MergeFixPreflight({
     setError(null)
     const result = await mergeFixAttempt(fixId, method, {
       ...(overrideHold ? { override: true, overrideReason: overrideReason.trim() } : {}),
-      // The first review is still running: this click is the person's confirmation (ADR 0030).
-      ...(reviewPending ? { confirmPendingReview: true } : {}),
     })
     setMerging(false)
     if (!result.ok) {
       setError(result.error ?? 'Merge failed')
+      setRefusal(result.refusal && result.refusal.gates.length > 0 ? result.refusal : null)
       // A review finished while the popover was open: show it.
       if (result.code === 'REVIEW_HOLD') void loadReview()
       return
@@ -224,15 +234,15 @@ export function MergeFixPreflight({
 
           {reviewPending && (
             <p className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.warn}`}>
-              The AI review is still running. Merging now skips it; wait a few minutes to see what it finds.
+              The AI review is still running. Wait a few minutes for it; an owner or admin can merge anyway with a reason.
             </p>
           )}
 
-          {reviewBlocksMerge(review) && (
+          {reviewBlocksMerge(review) && !refusal && (
             <div className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.danger}`}>
               <p className="mb-1">
-                The review says hold: Mushi Mushi will not merge this until you override it. Fix the findings and re-run the
-                review, or merge anyway if you have checked them yourself.
+                The review says hold: Mushi Mushi will not merge this until an owner or admin overrides it. Fix the findings
+                and re-run the review, or merge anyway if you have checked them yourself.
               </p>
               <Checkbox label="Merge anyway (override the hold)" checked={overrideHold} onChange={setOverrideHold} />
               {overrideHold && (
@@ -246,6 +256,18 @@ export function MergeFixPreflight({
                   />
                 </div>
               )}
+            </div>
+          )}
+
+          {refusal && (
+            <div className="mt-2">
+              <MergeGateRefusal
+                refusal={refusal}
+                override={overrideHold}
+                reason={overrideReason}
+                onOverrideChange={setOverrideHold}
+                onReasonChange={setOverrideReason}
+              />
             </div>
           )}
 
@@ -288,8 +310,8 @@ export function MergeFixPreflight({
               <li className="flex items-start gap-1 text-warn">
                 <span aria-hidden="true" className="mt-0.5">!</span>
                 <span>
-                  CI is failing. GitHub may block the merge if branch protection requires green
-                  checks — fix CI first or merge on GitHub with override.
+                  CI is failing. Mushi will not merge until it passes; an owner or admin can merge
+                  anyway with a reason.
                 </span>
               </li>
             )}
@@ -310,7 +332,7 @@ export function MergeFixPreflight({
             )}
           </ul>
 
-          {error && (
+          {error && !refusal && (
             <p className={`mt-2 rounded-sm px-2 py-1 text-2xs ${CHIP_TONE.danger}`}>
               {error}
             </p>
