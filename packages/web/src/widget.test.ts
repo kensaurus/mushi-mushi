@@ -1504,6 +1504,8 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    // The Ask tests here save a transcript the next widget would resume.
+    sessionStorage.clear();
     document.querySelectorAll('[data-mushi-test-suppress]').forEach((el) => el.remove());
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
