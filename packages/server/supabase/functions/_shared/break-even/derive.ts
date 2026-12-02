@@ -108,6 +108,9 @@ export function billLineVendor(vendor: string, service: string): string {
   return m ? m[1].toLowerCase() : 'other'
 }
 
+/** How a vendor id reads in a line label. */
+const VENDOR_NAMES: Record<string, string> = { github: 'GitHub', aws: 'AWS', supabase: 'Supabase', sentry: 'Sentry', vercel: 'Vercel', anthropic: 'Anthropic', openai: 'OpenAI', apple: 'Apple', google: 'Google', revenuecat: 'RevenueCat', stripe: 'Stripe', cloudflare: 'Cloudflare' }
+
 export const COMPONENT_LABELS: Record<string, string> = {
   'llm.mushi': 'Mushi AI on this app',
   'llm.provider': 'Your AI provider spend',
@@ -185,7 +188,7 @@ export async function buildBreakEven(
   if (led) {
     for (const a of led.apps) {
       if (a.mushiLlm.state === 'ok' && (a.mushiLlm.usd ?? 0) > 0) {
-        candidates.push(line({ projectId: a.projectId, component: 'llm.mushi', vendor: 'mushi', monthlyUsd: a.mushiLlm.usd ?? 0, formula: `Σ metered cost of ${a.mushiLlm.calls} Mushi AI calls, ${LEDGER_NOTE}`, inputs: { calls: a.mushiLlm.calls }, source: 'measured', confidence: 'high', asOf: nowIso, origin: 'estimator' }))
+        candidates.push(line({ projectId: a.projectId, component: 'llm.mushi', vendor: 'mushi', monthlyUsd: a.mushiLlm.usd ?? 0, formula: `Σ metered cost of ${a.mushiLlm.calls} Mushi AI call${a.mushiLlm.calls === 1 ? '' : 's'}, ${LEDGER_NOTE}`, inputs: { calls: a.mushiLlm.calls }, source: 'measured', confidence: 'high', asOf: nowIso, origin: 'estimator' }))
       }
       if (a.providerLlm.state === 'ok' && (a.providerLlm.usd ?? 0) > 0) {
         candidates.push(line({ projectId: a.projectId, component: 'llm.provider', vendor: 'llm_provider', monthlyUsd: a.providerLlm.usd ?? 0, formula: `Provider cost report for this app's bound project, ${LEDGER_NOTE}`, source: 'measured', confidence: 'high', asOf: nowIso, origin: 'estimator' }))
@@ -209,7 +212,7 @@ export async function buildBreakEven(
     billSum.set(k, cur)
   }
   for (const b of billSum.values()) {
-    candidates.push(line({ projectId: b.projectId, component: `bill.${b.vendor}`, vendor: b.vendor, label: `${b.vendor} bill (imported)`, monthlyUsd: b.usd, formula: `Σ imported ${b.vendor} bill rows, ${LEDGER_NOTE}${b.services.size ? ` (${[...b.services].slice(0, 4).join(', ')})` : ''}`, source: 'bill', confidence: 'high', asOf: `${b.lastDay}T00:00:00Z`, origin: 'bill' }))
+    candidates.push(line({ projectId: b.projectId, component: `bill.${b.vendor}`, vendor: b.vendor, label: `${VENDOR_NAMES[b.vendor] ?? b.vendor} bill (imported)`, monthlyUsd: b.usd, formula: `Σ imported ${b.vendor} bill rows, ${LEDGER_NOTE}${b.services.size ? ` (${[...b.services].slice(0, 4).join(', ')})` : ''}`, source: 'bill', confidence: 'high', asOf: `${b.lastDay}T00:00:00Z`, origin: 'bill' }))
   }
 
   // 3. Supabase projects: list-price assumption (Pro plan + Micro compute) split across the apps on each project.

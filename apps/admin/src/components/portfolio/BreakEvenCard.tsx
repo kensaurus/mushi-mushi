@@ -32,7 +32,7 @@ import { formatUsd } from './portfolioView'
 import { CATEGORY_LABEL, costCell, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, pct, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
 const TD = 'px-2 py-1.5 text-right font-mono tabular-nums'
-const TH = 'px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
+const TH = 'whitespace-nowrap px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
 const INPUT = 'w-24 rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm'
 
 function ValueCell({ cell, testId }: { cell: Cell; testId?: string }) {
@@ -47,6 +47,11 @@ function ValueCell({ cell, testId }: { cell: Cell; testId?: string }) {
     )
   }
   return <td className={`${TD} text-fg`} title={cell.title} data-testid={testId}>{cell.text}</td>
+}
+
+/** A fee or other deduction reads as −$0.75, never $-0.75. */
+function signedUsd(n: number): string {
+  return n < 0 ? `−${formatUsd(-n)}` : formatUsd(n)
 }
 
 function SourceMark({ line }: { line: CostLine }) {
@@ -75,7 +80,7 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
       <td className="px-2 py-1.5 text-xs text-fg-secondary">{line.formula}</td>
       <td className="px-2 py-1.5"><SourceMark line={line} /></td>
       <td className="px-2 py-1.5 text-xs text-fg-secondary">{line.confidence}</td>
-      <td className="px-2 py-1.5 text-2xs text-fg-muted">{shortDate(line.asOf)}</td>
+      <td className="whitespace-nowrap px-2 py-1.5 text-2xs text-fg-muted">{shortDate(line.asOf)}</td>
       <td className={`${TD} text-fg`}>
         {editing ? (
           <span className="inline-flex items-center gap-1">
@@ -86,7 +91,7 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
           <>{formatUsd(line.monthlyUsd)}{variable ? '/payer' : ''}</>
         )}
       </td>
-      <td className="px-2 py-1.5 text-right">
+      <td className="whitespace-nowrap px-2 py-1.5 text-right">
         {canEdit && !editing && line.origin !== 'override' && <Btn size="sm" variant="ghost" onClick={() => setEditing(true)}>Use my figure</Btn>}
         {canEdit && line.origin === 'override' && <Btn size="sm" variant="ghost" onClick={() => onOverride(line, null)}>Clear my figure</Btn>}
       </td>
@@ -178,7 +183,7 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
           <p className="text-sm font-medium text-fg">The arithmetic</p>
           <ul className="flex flex-col gap-0.5 text-sm" data-testid="break-even-arithmetic">
             {r.lines.map((f) => (
-              <li key={f.label} className="flex flex-wrap justify-between gap-2"><span className="text-fg-secondary">{f.label}: {f.formula}</span><span className="font-mono tabular-nums text-fg">{f.label === 'Target payers' ? f.usd : formatUsd(f.usd)}</span></li>
+              <li key={f.label} className="flex flex-wrap justify-between gap-2"><span className="text-fg-secondary">{f.label}: {f.formula}</span><span className="font-mono tabular-nums text-fg">{f.label === 'Target payers' ? f.usd : signedUsd(f.usd)}</span></li>
             ))}
           </ul>
         </div>

@@ -191,6 +191,19 @@ describe('BreakEvenCard', () => {
     expect(hints[0].querySelector('a')!.getAttribute('href')).toBe(`/settings?project=${P1}&tab=general`)
   })
 
+  it('writes a deduction in the arithmetic as −$0.75, not $-0.75', async () => {
+    const lines = [{ label: 'Store and payment fees', formula: 'App Store 100% × 15% = 15%', usd: -0.75 }, ...ALPHA.result.lines]
+    mocks.data.value = { ...DATA, apps: [{ ...ALPHA, result: { ...ALPHA.result, lines } }, BETA] }
+    await render()
+    await act(async () => {
+      button('How?', rowOf('Alpha'))!.click()
+      await flush()
+    })
+    const arithmetic = container.querySelector('[data-testid="break-even-arithmetic"]')!.textContent
+    expect(arithmetic).toContain('−$0.75')
+    expect(arithmetic).not.toContain('$-')
+  })
+
   it('shows what no line explains against the known monthly total', async () => {
     await render()
     expect(container.querySelector('[data-testid="break-even-calibration"]')!.textContent).toContain('$55.00 unattributed')
