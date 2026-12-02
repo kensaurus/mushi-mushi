@@ -53,6 +53,9 @@ export interface SignalAlert {
   action?: SignalAlertAction
 }
 
+/** A one-letter unit ("14d") sits tight to its number; a word unit ("4 hits") is spaced. */
+const metricUnitSpaced = (unit: string) => unit.trim().length > 1
+
 /** Cards on a narrow screen before "Show more". */
 const SHOWN_NARROW = 3
 /** "Show 2 more problems": the visible words lead the name (WCAG 2.5.3), the noun says what. */
@@ -144,7 +147,10 @@ function AlertCard({
       <span className="mt-auto flex items-end justify-between gap-2 pt-1">
         <span className="leading-none">
           <span className="font-mono text-lg font-bold text-fg tabular-nums">{alert.metric.value}</span>
-          <span className="ml-0.5 text-2xs font-semibold text-fg-secondary">{alert.metric.unit}</span>
+          {/* A word unit is its own word ("4 hits"); a margin alone read "4hits" to a screen reader. */}
+          <span className={`${metricUnitSpaced(alert.metric.unit) ? '' : 'ml-0.5 '}text-2xs font-semibold text-fg-secondary`}>
+            {metricUnitSpaced(alert.metric.unit) ? ` ${alert.metric.unit}` : alert.metric.unit}
+          </span>
         </span>
         <span className="flex gap-1" onClick={(e) => e.stopPropagation()}>
           {alert.action && <ActionLink action={alert.action} />}
