@@ -71,6 +71,8 @@ interface Props {
    * the rows as drawn. Fingerprint collapse then works inside each app.
    */
   groupedByApp?: boolean
+  /** Drawn inside the page's list surface, under its filter bar (ADR 0081): no border of its own. */
+  bare?: boolean
 }
 
 export function ReportsTable({
@@ -100,6 +102,7 @@ export function ReportsTable({
   preflight,
   preflightProjectId = null,
   groupedByApp = false,
+  bare = false,
 }: Props) {
   const [tbodyParent] = useAutoAnimate({
     duration: 220,
@@ -265,17 +268,8 @@ export function ReportsTable({
   )
 
   return (
-    <div className="border border-edge-subtle rounded-md overflow-hidden bg-surface-raised">
-      <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised">
-        <span className="block text-2xs text-fg-muted min-w-0 truncate">
-          {/* The count is on the Open chip and in the pager (round-3 sweep 2026-11-19).
-              "scroll for status & actions" hid the actions behind a scroll
-              that does not happen at desktop width (console UX pass 2026-11-22):
-              the row's own action is always shown, and its More menu (copy link,
-              new tab, dismiss) appears on hover or keyboard focus (always on touch). */}
-          Click a row to open it<span className="hidden sm:inline">. Hover a row or tab to it for More: copy link, new tab, dismiss.</span>
-        </span>
-      </div>
+    // Bare: one surface with the page's filter bar as its header and the pager as its footer (ADR 0081).
+    <div className={bare ? '' : 'overflow-hidden rounded-card border border-edge-subtle bg-surface-raised'}>
       {blocks ? (
         // All apps: one block per app, worst app first, with its counts and "Open →" (2026-11-19).
         <div className="px-2" data-testid="reports-app-groups">
@@ -313,6 +307,10 @@ export function ReportsTable({
           {groupCollapse && visibleGroupCount !== reports.length && (
             <span className="ml-2 text-fg-faint">· grouped into {visibleGroupCount} fingerprint{visibleGroupCount === 1 ? '' : 's'}</span>
           )}
+          {/* The hint had a bar of its own above the rows (ADR 0081: one line, here).
+              The row's own action is always shown; its More menu (copy link, new tab,
+              dismiss) appears on hover or keyboard focus, always on touch (2026-11-22). */}
+          <span> · Click a row to open it<span className="hidden sm:inline">. Hover a row or tab to it for More: copy link, new tab, dismiss.</span></span>
         </span>
         {/* The pager stays on one line: "1 / 43" wrapped to three at 390px. */}
         <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap" data-testid="reports-pager">

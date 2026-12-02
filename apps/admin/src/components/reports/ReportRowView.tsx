@@ -181,7 +181,7 @@ function ReportRowViewInner({
           aria-hidden="true"
         />
       </td>
-      <td className={`${REPORTS_TABLE_COL.checkbox} ${TABLE_CELL.pxLead} py-2.5 align-top pl-3`}>
+      <td className={`${REPORTS_TABLE_COL.checkbox} ${TABLE_CELL.pxLead} py-2 align-top pl-3`}>
         <input
           type="checkbox"
           checked={isSelected}
@@ -191,9 +191,9 @@ function ReportRowViewInner({
           className="h-3.5 w-3.5 accent-brand"
         />
       </td>
-      <td className={`${REPORTS_TABLE_COL.summary} ${TABLE_CELL.pxLead} py-2.5 align-top min-w-0 overflow-hidden ${isVariant ? 'pl-7' : ''}`}>
-        {/* One unit per row (Gestalt proximity, 2026-11-27): summary, then the
-            meta line (source · app · path) 4px under it, 10px row padding. */}
+      <td className={`${REPORTS_TABLE_COL.summary} ${TABLE_CELL.pxLead} py-2 align-top min-w-0 overflow-hidden ${isVariant ? 'pl-7' : ''}`}>
+        {/* One unit per row (Gestalt proximity, 2026-11-27): the title, then the
+            summary and meta line (source · app · path) 4px under it, 8px row padding. */}
         <div className="min-w-0 space-y-1">
           <div className="flex items-start gap-1 min-w-0">
             {onToggleGroup && (
@@ -225,11 +225,11 @@ function ReportRowViewInner({
             >
               <div className="w-full min-w-0 flex-1 min-w-0">
                 {/* Primary display: friendly title (non-engineer headline) */}
-                {/* Two lines, then clipped: one line cut titles mid-word
-                    ("…projects-to-organizations relatio…", R2 sweep 2026-11-18). */}
+                {/* One line, the whole title on hover (ADR 0081, owner 2026-12-02: rows as tight
+                    as an issue list). It was two lines after R2 (2026-11-18); opening the row
+                    or its preview shows it whole. */}
                 <div
-                  // ≤ 65ch a line (≤ 80 Latin / ≈ 36 CJK characters), two lines, full text on hover.
-                  className="line-clamp-2 max-w-prose break-words text-sm font-medium leading-normal text-fg"
+                  className="line-clamp-1 break-words text-sm font-medium leading-normal text-fg"
                   title={typeof displayTitle === 'string' ? displayTitle : undefined}
                 >
                   {/* Where it came from: a user, Sentry, an alarm, a setup task, a test or a check. */}
@@ -241,15 +241,6 @@ function ReportRowViewInner({
                   )}
                   {typeof displayTitle === 'string' ? <VitalText text={reportHeadline(displayTitle)} /> : displayTitle}
                 </div>
-                {/* Subtext: technical summary, only when title differs (i.e. title exists) */}
-                {row.title && summary && row.title !== summary && (
-                  <div
-                    className="mt-0.5 max-w-prose truncate text-xs leading-normal text-fg-muted"
-                    title={typeof summary === 'string' ? summary : undefined}
-                  >
-                    {typeof summary === 'string' ? <VitalText text={trackerIdLast(summary)} /> : summary}
-                  </div>
-                )}
               </div>
             </BreadcrumbPeek>
             <div className="shrink-0 flex items-center gap-1 pt-px">
@@ -280,7 +271,22 @@ function ReportRowViewInner({
               <ReportRowLayerPill row={row} />
             </div>
           </div>
-          <ReportRowMeta row={row} />
+          {/* The technical summary (only when it differs from the title) and the meta share one
+              line (ADR 0081): it had a line of its own. Shown, not only on hover, for touch and keys. */}
+          <div className="flex min-w-0 items-center gap-x-2">
+            {row.title && summary && row.title !== summary ? (
+              <span
+                className="min-w-0 flex-1 truncate text-xs leading-normal text-fg-muted"
+                title={typeof summary === 'string' ? summary : undefined}
+                data-testid="report-row-summary"
+              >
+                {typeof summary === 'string' ? <VitalText text={trackerIdLast(summary)} /> : summary}
+              </span>
+            ) : null}
+            <div className={row.title && summary && row.title !== summary ? 'min-w-0 max-w-3/5 shrink-0' : 'min-w-0 flex-1'}>
+              <ReportRowMeta row={row} />
+            </div>
+          </div>
           <ReportTagChips row={row} className="mt-1" />
         </div>
       </td>
