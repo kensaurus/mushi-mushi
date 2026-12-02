@@ -441,6 +441,7 @@ export interface LlmBudgetInput {
   /** The part of spendUsd estimated for calls the price book could not price. */
   unpricedEstimateUsd?: number
   unpricedCalls?: number
+  unestimatedCalls?: number
 }
 
 /**
