@@ -189,6 +189,33 @@ export interface ServedKeyHit {
   fingerprint: string
 }
 
+/** The project's public auth settings (GET /auth/v1/settings). */
+export interface AuthSettings {
+  /** Anyone can get a signed-in session without an email. */
+  anonymousSignIns: boolean | null
+  /** New accounts can be made at all. */
+  signupOpen: boolean | null
+}
+
+export const ANON_SIGN_IN_WHY = 'Anyone can get a signed-in session without an email on this app, so this is readable by anyone.'
+
+/**
+ * With anonymous sign-ins on (and sign-up not turned off), "any signed-in
+ * user" is anyone: a signed-in-read-all finding is scored like a public read
+ * of user data (high) and says why. Read from the auth settings, never
+ * guessed: unknown settings change nothing.
+ */
+export function applyAuthSettings(findings: readonly SecFinding[], auth: AuthSettings | null): SecFinding[] {
+  if (!auth || auth.anonymousSignIns !== true || auth.signupOpen === false) return [...findings]
+  return findings.map((f) => f.ruleId !== 'policy_signed_in_read_all' ? f : {
+    ...f,
+    baseSeverity: capAt(SECURITY_RULES.policy_public_read_user_data.severity, 'high'),
+    severity: capAt(SECURITY_RULES.policy_public_read_user_data.severity, 'high'),
+    message: `${f.message} ${ANON_SIGN_IN_WHY}`,
+    facts: { ...f.facts, anonymousSignIns: true },
+  })
+}
+
 export interface SecuritySnapshot {
   relations: RelationRow[] | null
   policies: PolicyRow[] | null

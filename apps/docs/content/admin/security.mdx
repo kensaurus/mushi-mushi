@@ -26,7 +26,7 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 | --- | --- | --- | --- |
 | Table open to the internet | A table with row level security off that the public or signed-in role can reach | High | Critical |
 | Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical (High when it only has a user column) |
-| Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium | High, with two test logins |
+| Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium (High when your app allows anonymous sign-ins) | High, with two test logins |
 | Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
 | View skips row level security | A view that runs as its owner and that a client role can read | High | Critical |
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
@@ -46,6 +46,7 @@ Live tests run only against the Supabase project you connected (`https://<ref>.s
 | Read with the public key | `GET /rest/v1/<table>?select=*&limit=1` with only the public key | The status, an estimated row count, the column names and a SHA-256 of the response. Never a row's values. On a large table the count is Postgres's estimate, so a test never forces a full count |
 | List files with the public key | A list request for one file name | How many names came back. Never the names |
 | One user reads another (opt-in) | Signs in as your two test accounts and asks, as account A, for account B's rows by B's id | The counts. Never the rows, emails or tokens |
+| Anonymous sign-ins | `GET /auth/v1/settings` with only the public key, and only when a signed-in finding depends on it | Whether anonymous sign-ins and sign-up are on. If both are, anyone can get a signed-in session without an email, so a signed-in finding is scored like a public read and says so |
 | Secret keys in your live site | Reads your site's page and its own scripts: the `deploy.targets` URLs in `mushi.recipe.json`, else the site you set up for Site watch | The file, the line and a fingerprint of the key. Never the key |
 
 Turn live tests off under **Security › Live tests**. Findings then come from

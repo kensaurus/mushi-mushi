@@ -30,6 +30,7 @@ import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import {
+  applyAuthSettings,
   emptyResultSentence,
   evaluateServedKeys,
   evaluateSnapshot,
@@ -53,7 +54,7 @@ import {
   type SecuritySnapshot,
   type StoragePolicyRow,
 } from './check.ts'
-import { anonListProbe, anonReadProbe, assertPublicKey, crossUserProbe, MAX_PROBES, scanServedKeys, type ProbeFetch, type ProbeTarget, type TestLogin } from './probe.ts'
+import { anonListProbe, anonReadProbe, assertPublicKey, crossUserProbe, MAX_PROBES, readAuthSettings, scanServedKeys, type ProbeFetch, type ProbeTarget, type TestLogin } from './probe.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -337,6 +338,13 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     }
     if (key) target = { ref, publicKey: key }
     else for (const c of ['anon_read', 'anon_list', 'cross_user_read'] as const) notChecked.push({ check: c, reason: 'Mushi has no publishable key for this project. Add it under Security › Live tests.' })
+  }
+
+  // Anonymous sign-ins make "any signed-in user" mean anyone (read only when it matters).
+  if (target && findings.some((f) => f.ruleId === 'policy_signed_in_read_all')) {
+    const auth = await readAuthSettings(target, deps.probeFetch)
+    if (auth) findings = applyAuthSettings(findings, auth)
+    else warnings.push('Mushi could not read whether this app allows anonymous sign-ins, so signed-in findings are scored as signed-in only.')
   }
 
   // What each relation's anon read test selects (column grants respected).

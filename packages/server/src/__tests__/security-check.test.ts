@@ -541,6 +541,45 @@ const k = "${leaked}"
     expect(parseOverrides({ accepted: [{ target: 'view:x', reason: 'r', at: '02/12/2026' }] }).accepted).toEqual([{ target: 'view:x', reason: 'r', at: null }])
   })
 
+  describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
+    // Every signed-in user reads every row of a table that has an owner; anon has no grant.
+    const progress = () => rel('progress', { anon_select: false, columns: ['id', 'user_id', 'xp'], owner_columns: ['user_id'] })
+    const signedInRead = () => pol('progress', { roles: ['authenticated'] })
+    const settingsFetch = (settings: unknown, status = 200) => async (url: string) =>
+      url.endsWith('/auth/v1/settings') ? new Response(JSON.stringify(settings), { status }) : new Response('[]', { status: 200, headers: { 'content-range': '*/0' } })
+
+    it('scored like a public read, and says why, when the auth settings have anonymous sign-ins on', async () => {
+      const urls: string[] = []
+      const fetcher = settingsFetch({ external: { anonymous_users: true, email: true }, disable_signup: false })
+      const { d } = deps({ relations: [progress()], policies: [signedInRead()], anonRows: {} }, { probeFetch: async (url, init) => (urls.push(url), fetcher(url, init)) })
+      const s = await run.runSecurityCheck(seed() as never, P, d, 'manual')
+      const f = s.findings.find((x) => x.ruleId === 'policy_signed_in_read_all')!
+      expect(f.severity).toBe('high')
+      expect(f.message).toContain('Anyone can get a signed-in session without an email on this app, so this is readable by anyone.')
+      expect(urls).toContain(`https://${REF}.supabase.co/auth/v1/settings`)
+    })
+
+    it('stays a signed-in finding when anonymous sign-ins are off, sign-up is off, or the settings cannot be read', async () => {
+      for (const [settings, status] of [
+        [{ external: { anonymous_users: false }, disable_signup: false }, 200],
+        [{ external: { anonymous_users: true }, disable_signup: true }, 200],
+        [{ external: { anonymous_users: true } }, 500],
+      ] as const) {
+        const { d } = deps({ relations: [progress()], policies: [signedInRead()], anonRows: {} }, { probeFetch: settingsFetch(settings, status) })
+        const s = await run.runSecurityCheck(seed() as never, P, d, 'manual')
+        const f = s.findings.find((x) => x.ruleId === 'policy_signed_in_read_all')!
+        expect(f.severity, JSON.stringify(settings)).toBe('medium')
+        expect(f.message).not.toContain('without an email')
+      }
+    })
+
+    it('never reads the auth settings when no finding depends on them', async () => {
+      const { d, probed } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 0 } })
+      await run.runSecurityCheck(seed() as never, P, d, 'manual')
+      expect(probed.some((p) => p.includes('/auth/v1/settings'))).toBe(false)
+    })
+  })
+
   it('an empty result never says "secure"', async () => {
     const db = seed()
     const { d } = deps({ relations: [rel('notes', { columns: ['id'] })], policies: [], anonRows: {} })

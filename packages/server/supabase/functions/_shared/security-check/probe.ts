@@ -12,6 +12,9 @@
  *                    Kept: the counts. Never the rows, emails or tokens.
  *   anon_list        POST /storage/v1/object/list/<bucket> (limit 1) with
  *                    only the public key. Kept: how many names came back.
+ *   auth_settings    GET /auth/v1/settings with the public key: whether anyone
+ *                    can get a signed-in session without an email (anonymous
+ *                    sign-ins). The same public settings every app reads.
  *   served_bundle    The live site's own scripts, scanned for a Supabase
  *                    secret key (secret-patterns.ts). Kept: path, line and a
  *                    fingerprint of the key. Never the key.
@@ -26,7 +29,7 @@
  */
 
 import { findSecrets, isSupabaseSecretKey } from '../secret-patterns.ts'
-import type { ProbeEvidence, ServedKeyHit } from './check.ts'
+import type { AuthSettings, ProbeEvidence, ServedKeyHit } from './check.ts'
 
 export type ProbeFetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -47,6 +50,24 @@ export const MAX_PROBES = 25
 export function baseUrlOf(ref: string): string {
   if (!REF_RE.test(ref)) throw new Error('not a Supabase project ref')
   return `https://${ref}.supabase.co`
+}
+
+/**
+ * The project's public auth settings, read with the public key. null when
+ * they cannot be read, so nothing is scored on a guess.
+ */
+export async function readAuthSettings(target: ProbeTarget, fetcher: ProbeFetch): Promise<AuthSettings | null> {
+  try {
+    const res = await timed(fetcher, `${baseUrlOf(target.ref)}/auth/v1/settings`, { method: 'GET', headers: { ...keyHeaders(target.publicKey), Accept: 'application/json' } })
+    if (res.status !== 200) return null
+    const v = (await res.json()) as { external?: { anonymous_users?: unknown }; disable_signup?: unknown } | null
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+    const anon = v.external?.anonymous_users
+    const disabled = v.disable_signup
+    return { anonymousSignIns: typeof anon === 'boolean' ? anon : null, signupOpen: typeof disabled === 'boolean' ? !disabled : null }
+  } catch {
+    return null
+  }
 }
 
 /** Refuse a key that would skip row level security: the live tests must see what the public sees. */
