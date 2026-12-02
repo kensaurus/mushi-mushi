@@ -9,7 +9,8 @@
  *          (no match) replaced the whole tab, input included. The same input
  *          element must stay mounted and focused through both, and stay
  *          editable after a no-match query. Also QA 245: `?tab=foo` renders
- *          the catalog instead of crashing.
+ *          the catalog instead of crashing. The Sources form keeps a visible
+ *          Repository and Branch label after the placeholders are covered.
  */
 
 import { act, createElement } from 'react'
@@ -194,6 +195,34 @@ describe('SkillPipelinesPage tab guard (QA 245)', () => {
     render('/skills?tab=foo')
     expect(searchBox()).not.toBeNull()
     expect(host.textContent).toContain('Audit UX')
+  })
+})
+
+/** Visible label text for an input, excluding the value the label wraps. */
+function visibleFieldLabel(input: HTMLInputElement): string {
+  const label = (input.id ? host.querySelector(`label[for="${input.id}"]`) : null) ?? input.closest('label')
+  const caption = label?.querySelector('span')
+  return (caption?.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+describe('SkillPipelinesPage sources form', () => {
+  it('keeps visible Repository and Branch labels after the fields have values', () => {
+    render('/skills?tab=sources')
+    const repo = host.querySelector<HTMLInputElement>('input[placeholder="owner/repo"]')
+    const branch = host.querySelector<HTMLInputElement>('input[placeholder="main"]')
+    expect(repo).not.toBeNull()
+    expect(branch).not.toBeNull()
+    expect(visibleFieldLabel(repo!)).toBe('Repository')
+    expect(visibleFieldLabel(branch!)).toBe('Branch')
+    expect(repo!.closest('label')?.querySelector('span')?.className ?? '').not.toMatch(/sr-only/)
+    expect(branch!.closest('label')?.querySelector('span')?.className ?? '').not.toMatch(/sr-only/)
+
+    type(repo!, 'kensaurus/skills')
+    type(branch!, 'develop')
+    expect(repo!.value).toBe('kensaurus/skills')
+    expect(branch!.value).toBe('develop')
+    expect(visibleFieldLabel(repo!)).toBe('Repository')
+    expect(visibleFieldLabel(branch!)).toBe('Branch')
   })
 })
 

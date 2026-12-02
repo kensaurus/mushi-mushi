@@ -1536,7 +1536,7 @@ function SourcesTab({
           <div className="min-w-0 flex-1 basis-48">
             <Input
               type="text"
-              aria-label="GitHub repo (owner/repo)"
+              label="Repository"
               placeholder="owner/repo"
               value={repoSlug}
               onChange={(e) => setRepoSlug(e.target.value)}
@@ -1545,14 +1545,14 @@ function SourcesTab({
           <div className="w-24 shrink-0">
             <Input
               type="text"
+              label="Branch"
               placeholder="main"
               title="Git branch or tag (default: main)"
-              aria-label="Git branch or tag"
               value={ref}
               onChange={(e) => setRef(e.target.value)}
             />
           </div>
-          <Btn type="button" variant="primary" size="md" className="shrink-0 whitespace-nowrap" onClick={addSource} disabled={adding || !repoSlug}>
+          <Btn type="button" variant="primary" size="md" className="shrink-0 self-end whitespace-nowrap" onClick={addSource} disabled={adding || !repoSlug}>
             {adding ? 'Adding…' : 'Add source'}
           </Btn>
         </div>
