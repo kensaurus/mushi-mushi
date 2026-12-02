@@ -238,7 +238,15 @@ describe('the line under the Bugs title', () => {
     expect(bugsPurpose(live)).toContain('0 from people')
     expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('1 from people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
     expect(bugsSourceLine(undefined)).toBeNull()
-    expect(bugsPurpose(undefined)).toBe('Bugs in your app, worst first. Open one to see the proof and fix it.')
+    expect(bugsPurpose(undefined)).toBe('Bugs in your app. Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.')
+  })
+
+  // Scorecard 2026-12-02: "Worst first" over a Fix first card that (by design) leads with a
+  // person's Medium bug ahead of a High check finding. The subtitle says the real order.
+  it('names the order Fix first uses: people before checks, then severity', () => {
+    const purpose = bugsPurpose({ user: 3, sentry: 1, check: 48 })
+    expect(purpose).toContain('bugs people ran into before check findings')
+    expect(purpose).not.toMatch(/(^|\. )Worst first\./)
   })
 })
 

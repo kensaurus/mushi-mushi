@@ -55,8 +55,11 @@ export function bugsSourceLine(bySourceKind: Record<string, number> | null | und
 /** The Bugs page's subtitle: the source line, never a claim that people ran into them. */
 export function bugsPurpose(bySourceKind: Record<string, number> | null | undefined): string {
   const line = bugsSourceLine(bySourceKind)
-  const lead = 'Worst first. Open one to see the proof and fix it.'
-  return line ? `${line}. ${lead}` : `Bugs in your app, worst first. Open one to see the proof and fix it.`
+  // Fix first ranks bugs people ran into before check findings, then by severity
+  // (lib/fixFirst.ts). "Worst first" alone sent readers looking for the one High
+  // check finding at the top (scorecard 2026-12-02).
+  const lead = 'Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.'
+  return line ? `${line}. ${lead}` : `Bugs in your app. ${lead}`
 }
 
 /**
