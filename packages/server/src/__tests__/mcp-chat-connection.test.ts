@@ -12,12 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import {
-  SHARED_EGRESS_MULTIPLIER,
-  ipv4InCidr,
-  isSharedAiEgress,
-  oauthRateBudget,
-} from '../../supabase/functions/_shared/mcp-oauth-egress.ts'
+import { ipv4InCidr, isSharedAiEgress } from '../../supabase/functions/_shared/mcp-oauth-egress.ts'
 
 const FN = resolve(__dirname, '../../supabase/functions')
 const MCP = readFileSync(resolve(FN, 'mcp/index.ts'), 'utf8')
@@ -73,18 +68,5 @@ describe('OAuth budget for a shared AI egress', () => {
     expect(ipv4InCidr('10.0.0.1', 'bad')).toBe(false)
   })
 
-  it('gives the range its own, larger bucket and leaves every other caller as before', () => {
-    expect(oauthRateBudget('203.0.113.9', 'mcp_oauth_register', 20)).toEqual({ scope: 'mcp_oauth_register', maxPerWindow: 20 })
-    expect(oauthRateBudget('160.79.104.20', 'mcp_oauth_register', 20)).toEqual({
-      scope: 'mcp_oauth_register:shared_egress',
-      maxPerWindow: 20 * SHARED_EGRESS_MULTIPLIER,
-    })
-  })
-
-  it('every MCP OAuth endpoint claims its limit through the budget', () => {
-    for (const scope of ['mcp_oauth_register', 'mcp_oauth_authorize', 'mcp_oauth_token']) {
-      expect(OAUTH).toContain(`oauthRateBudget(ip, '${scope}',`)
-      expect(OAUTH).not.toContain(`claimIpRateLimit(db, ip, '${scope}'`)
-    }
-  })
+  // Per-client / per-user keys and the range ceiling: mcp-oauth-egress.test.ts.
 })

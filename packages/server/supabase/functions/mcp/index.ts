@@ -165,6 +165,7 @@ import {
   isSmitheryRedirectUri,
 } from '../_shared/mcp-oauth-smithery-stub.ts'
 import { readOAuthParams } from '../_shared/mcp-oauth-helpers.ts'
+import { FORWARDED_IP_HEADER, FORWARDED_IP_SIG_HEADER, signForwardedIp } from '../_shared/mcp-oauth-egress.ts'
 import {
   applyPinnedProject,
   instructionsForConnection,
@@ -2757,6 +2758,19 @@ class ConnectionConfigError extends McpError {
   }
 }
 
+/**
+ * The presented key is unknown, revoked or expired: the 401 carries
+ * error="invalid_token" so an OAuth client refreshes (RFC 6750 §3.1). Not
+ * used for an outage or a key without MCP scope, where refreshing would not
+ * help (ADR 0097).
+ */
+class InvalidTokenError extends McpError {
+  constructor(message: string) {
+    super(ERR_INVALID_REQUEST, message)
+    this.name = 'InvalidTokenError'
+  }
+}
+
 /** `?project=<uuid>` (mcp-connection-scope.ts), or a ConnectionConfigError. */
 function pinnedProjectFromUrl(url: URL): string | null {
   const pin = parsePinnedProject(url)
@@ -2773,7 +2787,7 @@ function authFailureResponse(req: Request, err: unknown): Response {
     )
   }
   const e = err as McpError
-  return unauthorizedJsonRpc(req, e.message, e.code)
+  return unauthorizedJsonRpc(req, e.message, e.code, err instanceof InvalidTokenError)
 }
 
 const PIN_CHECK_TTL_MS = 60_000
@@ -2839,16 +2853,22 @@ async function resolveAuth(
     // Minimal direct PostgREST query against project_api_keys. We don't
     // import @supabase/supabase-js here to keep the bundle tiny — the
     // table query is a single REST call.
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/project_api_keys?key_hash=eq.${encodeURIComponent(keyHash)}&is_active=eq.true&select=project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids`,
-      {
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          Accept: 'application/json',
+    const readKey = (columns: string) =>
+      fetch(
+        `${supabaseUrl}/rest/v1/project_api_keys?key_hash=eq.${encodeURIComponent(keyHash)}&is_active=eq.true&select=${columns}`,
+        {
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            Accept: 'application/json',
+          },
         },
-      },
-    )
+      )
+    let res = await readKey('project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids,expires_at')
+    // Before migration 20261202280000 there is no expires_at column (42703).
+    if (res.status === 400 && (await res.clone().text()).includes('42703')) {
+      res = await readKey('project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids')
+    }
     if (!res.ok) throw new McpError(ERR_INVALID_REQUEST, 'API key lookup failed')
     const rows = (await res.json()) as Array<{
       project_id: string | null
@@ -2857,9 +2877,15 @@ async function resolveAuth(
       id: string
       is_org_scoped?: boolean
       allowed_project_ids?: string[] | null
+      expires_at?: string | null
     }>
     const row = rows[0]
-    if (!row) throw new McpError(ERR_INVALID_REQUEST, 'Invalid or revoked API key')
+    if (!row) throw new InvalidTokenError('Invalid or revoked API key')
+    // MCP OAuth access tokens last one hour (ADR 0097); the 401 tells the
+    // client to use its refresh token.
+    if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) {
+      throw new InvalidTokenError('Access token expired: refresh it or sign in again')
+    }
     const scopes = row.scopes ?? []
     const scope: 'mcp:read' | 'mcp:write' | null = scopes.includes('mcp:write')
       ? 'mcp:write'
@@ -3103,6 +3129,14 @@ async function proxyMcpOauthPost(
   const xff = req.headers.get('x-forwarded-for')?.split(',').map((s) => s.trim()).filter(Boolean)
   const callerIp = req.headers.get('cf-connecting-ip') ?? (xff && xff[xff.length - 1])
   if (callerIp) headers['X-Forwarded-For'] = callerIp
+  // On this hop the api's cf-connecting-ip is this function's own outbound
+  // address, so the caller's IP goes in a header the api trusts only with a
+  // valid HMAC under the service-role key both functions hold (ADR 0097).
+  const signingKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (callerIp && signingKey) {
+    headers[FORWARDED_IP_HEADER] = callerIp
+    headers[FORWARDED_IP_SIG_HEADER] = await signForwardedIp(callerIp, signingKey)
+  }
   try {
     const res = await fetch(`${supabaseOrigin}/functions/v1/api/v1/mcp-oauth/${endpoint}`, {
       method: 'POST',
@@ -3126,7 +3160,7 @@ async function proxyMcpOauthPost(
   }
 }
 
-function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_REQUEST): Response {
+function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_REQUEST, invalidToken = false): Response {
   const metadataUrl = mcpProtectedResourceMetadataUrl(new URL(req.url), req.headers)
   return new Response(
     JSON.stringify({ jsonrpc: '2.0', id: null, error: { code, message } }),
@@ -3134,7 +3168,7 @@ function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_R
       status: 401,
       headers: {
         'Content-Type': 'application/json',
-        'WWW-Authenticate': bearerWwwAuthenticateResourceMetadata(metadataUrl),
+        'WWW-Authenticate': bearerWwwAuthenticateResourceMetadata(metadataUrl, { invalidToken }),
         ...CORS_HEADERS,
       },
     },
