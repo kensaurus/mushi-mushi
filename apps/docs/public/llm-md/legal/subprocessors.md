@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/legal/subprocessors
 
 ---
 title: Sub-processors
-description: The companies Mushi Mushi Cloud uses to process customer data, what each receives, where, the transfer safeguard, and each one's own security certifications. Annex III of the DPA.
+description: Who processes Mushi Mushi customer data, what each receives, where, on what transfer safeguard, and their own certifications. DPA Annex III.
 ---
 
 # Sub-processors

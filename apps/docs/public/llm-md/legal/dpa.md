@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/legal/dpa
 
 ---
 title: Data Processing Addendum
-description: The Mushi Mushi Cloud Data Processing Addendum (DPA). Part of the Terms, accepted by using the service, no signature needed. GDPR Art. 28, EU SCCs, UK Addendum, Swiss FADP, Japan APPI and CCPA terms.
+description: Mushi Mushi's self-serve Data Processing Addendum: part of the Terms, no signature needed. GDPR Art. 28, EU SCCs, UK, Swiss, Japan APPI and CCPA terms.
 ---
 
 # Data Processing Addendum (DPA)

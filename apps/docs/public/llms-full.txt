@@ -18866,7 +18866,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/trust
 
 ---
 title: Trust
-description: Mushi Mushi's security and compliance status in one page. Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. Controls in place, sub-processors, the self-serve DPA, and what is not done yet.
+description: Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. The controls in place, sub-processors, the DPA, and what is not done yet.
 ---
 
 # Trust
@@ -19086,7 +19086,7 @@ Source: https://kensaur.us/mushi-mushi/docs/legal/dpa
 
 ---
 title: Data Processing Addendum
-description: The Mushi Mushi Cloud Data Processing Addendum (DPA). Part of the Terms, accepted by using the service, no signature needed. GDPR Art. 28, EU SCCs, UK Addendum, Swiss FADP, Japan APPI and CCPA terms.
+description: Mushi Mushi's self-serve Data Processing Addendum: part of the Terms, no signature needed. GDPR Art. 28, EU SCCs, UK, Swiss, Japan APPI and CCPA terms.
 ---
 
 # Data Processing Addendum (DPA)
@@ -20064,7 +20064,7 @@ Source: https://kensaur.us/mushi-mushi/docs/legal/subprocessors
 
 ---
 title: Sub-processors
-description: The companies Mushi Mushi Cloud uses to process customer data, what each receives, where, the transfer safeguard, and each one's own security certifications. Annex III of the DPA.
+description: Who processes Mushi Mushi customer data, what each receives, where, on what transfer safeguard, and their own certifications. DPA Annex III.
 ---
 
 # Sub-processors

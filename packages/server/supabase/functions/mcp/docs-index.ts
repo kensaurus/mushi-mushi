@@ -1147,7 +1147,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "legal/dpa.md",
     keywords: ["legal", "dpa", "data", "processing", "addendum"],
     headings: ["How this DPA works", "Parties", "1. Scope, roles and precedence", "2. Details of the processing", "3. Instructions (GDPR Art. 28(3)(a))", "4. Your obligations", "5. Confidentiality (Art. 28(3)(b))", "6. Security (Art. 28(3)(c), Art. 32)"],
-    excerpt: "The Mushi Mushi Cloud Data Processing Addendum (DPA). Part of the Terms, accepted by using the service, no signature needed. GDPR Art. 28, EU SCCs, UK Addendum, Swiss FADP, Japan…",
+    excerpt: "Mushi Mushi's self-serve Data Processing Addendum: part of the Terms, no signature needed. GDPR Art. 28, EU SCCs, UK, Swiss, Japan APPI and CCPA terms.",
   },
   {
     title: "Privacy Policy",
@@ -1165,7 +1165,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "legal/subprocessors.md",
     keywords: ["legal", "subprocessors", "sub-processors"],
     headings: ["Sub-processors of your data", "Services you connect yourself", "Where Mushi Mushi is the controller"],
-    excerpt: "The companies Mushi Mushi Cloud uses to process customer data, what each receives, where, the transfer safeguard, and each one's own security certifications. Annex III of the DPA.",
+    excerpt: "Who processes Mushi Mushi customer data, what each receives, where, on what transfer safeguard, and their own certifications. DPA Annex III.",
   },
   {
     title: "Terms of Service",
@@ -2119,7 +2119,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "security/trust.md",
     keywords: ["security", "trust"],
     headings: ["Not done yet", "Legal documents", "Controls in place", "Sub-processors and their certifications", "Policies", "Security questionnaires"],
-    excerpt: "Mushi Mushi's security and compliance status in one page. Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. Controls in place, sub-processors, the…",
+    excerpt: "Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. The controls in place, sub-processors, the DPA, and what is not done yet.",
   },
   {
     title: "What leaves the browser",

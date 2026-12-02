@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/trust
 
 ---
 title: Trust
-description: Mushi Mushi's security and compliance status in one page. Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. Controls in place, sub-processors, the self-serve DPA, and what is not done yet.
+description: Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. The controls in place, sub-processors, the DPA, and what is not done yet.
 ---
 
 # Trust
