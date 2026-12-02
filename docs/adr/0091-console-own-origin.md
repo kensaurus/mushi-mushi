@@ -60,7 +60,14 @@ the console's own access token to the docs site.
    until they are forwarded. The old path's CSP also drops inline script
    (`script-src 'self'`): neither the console build nor the forwarding page has
    an inline script or event handler, and `scripts/cloudfront-functions.test.mjs`
-   fails if one is added.
+   fails if one is added. The docs site (a Next.js static export whose page
+   data is inline script that differs per page) gets a per-page
+   `<meta http-equiv="Content-Security-Policy">` from
+   `scripts/docs-csp-hashes.mjs` in the docs build: `script-src 'self'` plus
+   the sha256 of each inline script on that page. Its CloudFront header keeps
+   `'unsafe-inline'`, but browsers enforce both policies, so only the build's
+   own inline scripts run. The build fails if a page ships an inline script
+   without its hash, an inline event handler or a `javascript:` URL.
 4. **Cookies are site-wide, not origin-wide.** `mushi.kensaur.us` and
    `kensaur.us` are the same site, so a cookie with `Domain=kensaur.us` would be
    shared again. The console keeps its sign-in in its origin's storage and sets
