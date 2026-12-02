@@ -7,7 +7,7 @@
  *          too: the guard below reads every edge source file.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -42,7 +42,7 @@ describe('OpenAI keeps no completions', () => {
     const missing: string[] = []
     for (const file of sources(FUNCTIONS)) {
       const text = readFileSync(file, 'utf8')
-      const rel = relative(FUNCTIONS, file).replace(/\/g, '/')
+      const rel = relative(FUNCTIONS, file).split(sep).join('/')
       // The fetch wrappers that only inspect the path, never call it.
       if (rel === '_shared/openai-compat.ts' || rel === '_shared/route-request-params.ts' || rel === '_shared/vendor-cost.ts') continue
       const callsResponses = /['"`][^'"`]*\/responses['"`]|\.responses\.create\(|openai\.responses\(/.test(text)

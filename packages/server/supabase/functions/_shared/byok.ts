@@ -38,6 +38,8 @@ import {
 } from './byok-scope.ts';
 import { assertLlmBudget, isBudgetedProvider, LlmBudgetUnavailableError } from './llm-budget.ts';
 import { aiProviderForProject } from './ai-provider.ts';
+import { isOpenRouterBaseUrl } from './openai-model-id.ts';
+import { parseOpenRouterPrivacy, type OpenRouterPrivacy } from './openrouter-privacy.ts';
 
 const log = rootLog.child('byok');
 
@@ -96,6 +98,52 @@ export interface ResolvedKey {
   model?: string;
   routePriority?: number;
   routeParams?: Record<string, unknown>;
+  /**
+   * The project's OpenRouter data policy (openrouter-privacy.ts), set on the
+   * app's own keys whose host is OpenRouter. Callers that run a key outside
+   * withLlmFailover wrap the call in `runWithKeyPrivacy(key, …)`.
+   */
+  openRouterPrivacy?: OpenRouterPrivacy;
+}
+
+/** project id → its OpenRouter data policy, for 30 s per isolate. */
+const PRIVACY_TTL_MS = 30_000;
+const privacyByProject = new Map<string, { level: OpenRouterPrivacy; expiresAt: number }>();
+
+/**
+ * The project's AI privacy setting for OpenRouter (`project_settings.openrouter_privacy`,
+ * ADR 0097): 'off' unless the project chose a level. A failed read is logged
+ * as an error and reads as 'off' for this call only (not cached).
+ */
+export async function projectOpenRouterPrivacy(db: SupabaseClient, projectId: string): Promise<OpenRouterPrivacy> {
+  const hit = privacyByProject.get(projectId);
+  if (hit && hit.expiresAt > Date.now()) return hit.level;
+  try {
+    const { data, error } = await db
+      .from('project_settings')
+      .select('openrouter_privacy')
+      .eq('project_id', projectId)
+      .maybeSingle();
+    // Before migration 20261202270000 the column is missing: nothing was set.
+    if (error && error.code !== '42703') throw new Error(error.message);
+    const level = error ? 'off' : parseOpenRouterPrivacy((data as { openrouter_privacy?: unknown } | null)?.openrouter_privacy);
+    privacyByProject.set(projectId, { level, expiresAt: Date.now() + PRIVACY_TTL_MS });
+    return level;
+  } catch (err) {
+    log.error('Could not read the AI privacy setting', { projectId, err: String(err).slice(0, 200) });
+    return 'off';
+  }
+}
+
+/** Forget cached privacy settings (tests, and after the setting changes in this isolate). */
+export function clearOpenRouterPrivacyCache(projectId?: string): void {
+  if (projectId) privacyByProject.delete(projectId);
+  else privacyByProject.clear();
+}
+
+/** True for a key whose calls go to OpenRouter (an OpenRouter key, or an OpenAI key pointed there). */
+function onOpenRouter(k: ResolvedKey): boolean {
+  return k.provider === 'openrouter' || isOpenRouterBaseUrl(k.baseUrl);
 }
 
 /**
@@ -259,12 +307,19 @@ export async function resolveLlmKeys(
     shared.push(...router.shared.map((c) => ({ ...c, provider: 'openrouter' as const })));
     universal.push(...router.universal.map((c) => ({ ...c, provider: 'openrouter' as const })));
   }
+  const legacy = own.length > 0 ? [] : await legacyCandidates(db, projectId, provider);
+  const appKeys = [...(own.length > 0 ? own : legacy), ...shared, ...universal];
+  // The AI privacy setting (ADR 0097): it rides on the app's own OpenRouter
+  // keys, and 'zero_retention' leaves Mushi's own keys out entirely.
+  const mayUseEnv = appKeys.length === 0 && !opts.ownOnly && (provider === 'openai' || provider === 'openrouter');
+  const privacy = appKeys.some(onOpenRouter) || mayUseEnv ? await projectOpenRouterPrivacy(db, projectId) : 'off';
+  const tag = (k: ResolvedKey): ResolvedKey => (privacy !== 'off' && onOpenRouter(k) ? { ...k, openRouterPrivacy: privacy } : k);
   return orderCandidates({
-    own,
-    legacy: own.length > 0 ? [] : await legacyCandidates(db, projectId, provider),
-    shared,
-    universal,
-    env: () => (opts.ownOnly ? [] : envCandidates(projectId, provider)),
+    own: own.map(tag),
+    legacy: legacy.map(tag),
+    shared: shared.map(tag),
+    universal: universal.map(tag),
+    env: () => (opts.ownOnly || (privacy === 'zero_retention' && mayUseEnv) ? [] : envCandidates(projectId, provider)),
   });
 }
 

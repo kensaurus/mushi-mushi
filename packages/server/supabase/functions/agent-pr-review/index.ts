@@ -67,6 +67,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveLlmKey, type ResolvedKey } from '../_shared/byok.ts'
+import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { isClaudeRefusal, resolveClaudeModel } from '../_shared/claude-request.ts'
 import { isQuotaMessage } from '../_shared/llm-quota.ts'
@@ -825,7 +826,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   } as const
   let result: ModelCallResult
   try {
-    result = await (deps.callModel ?? defaultCallModel)({
+    // An OpenRouter key runs under the project's AI privacy setting (ADR 0097).
+    const call = deps.callModel ?? defaultCallModel
+    result = await runWithKeyPrivacy(key, () => call({
       apiKey: key.key,
       provider: key.reviewProvider,
       ...(key.baseUrl ? { baseUrl: key.baseUrl } : {}),
@@ -833,7 +836,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT),
       prompt,
       abortSignal: AbortSignal.timeout(REVIEW_CALL_TIMEOUT_MS + 5_000),
-    })
+    }))
   } catch (err) {
     // A failed call can still have spent tokens (a schema-invalid answer):
     // record it before anything else.

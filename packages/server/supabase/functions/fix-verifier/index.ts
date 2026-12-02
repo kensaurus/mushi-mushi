@@ -138,6 +138,7 @@ import {
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
+import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
 
 const log = rootLog.child('fix-verifier')
 
@@ -486,7 +487,9 @@ async function runSecondJudge(
   let result: JudgeCallResult
   try {
     if (resolved.key) {
-      result = await judgeOn(resolved.key, resolved.model)
+      // An OpenRouter key runs under the project's AI privacy setting (ADR 0097).
+      const ownKey = resolved.key
+      result = await runWithKeyPrivacy(ownKey, () => judgeOn(ownKey, resolved.model))
     } else {
       const { withPlatformRoute } = await import('../_shared/llm-failover.ts')
       const routed = await withPlatformRoute(ctx.db, attempt.project_id, { feature: 'fix-verifier-judge', tier: 'standard' }, {

@@ -14,11 +14,18 @@
  *   - `body`: extra chat-completions fields from the row, merged in.
  * Claude calls read the same params in claude-messages.ts (`thinking`,
  * `effort`, `max_output_tokens`, `temperature`).
- * A field the caller already set wins. Only route calls carry params, so an
- * app's own key (BYOK) is never changed. Plain module (no npm), so the api
- * function's static graph stays small.
+ * A field the caller already set wins. Only route calls carry route params,
+ * so an app's own key (BYOK) gets none of them.
+ *
+ * One exception, by policy (openrouter-privacy.ts, ADR 0097): `openrouter_privacy`
+ * adds OpenRouter's `provider` data-policy fields, on OpenRouter's host only.
+ * Every platform OpenRouter candidate runs with 'no_training'; an app's own
+ * OpenRouter key runs with its project's setting (`runWithOpenRouterPrivacy`).
+ * Fields the row or caller set in `provider` win, field by field.
+ * Plain module (no npm), so the api function's static graph stays small.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { openRouterPrivacyFields, parseOpenRouterPrivacy, rewritePrivacy404, type OpenRouterPrivacy } from './openrouter-privacy.ts'
 
 const active = new AsyncLocalStorage<Record<string, unknown>>()
 
@@ -28,6 +35,18 @@ export function runWithRouteParams<T>(params: Record<string, unknown> | undefine
 }
 
 /**
+ * Run `fn` with an OpenRouter data policy active for its requests (an app's
+ * own OpenRouter key, under its project's setting). 'off' adds nothing.
+ */
+export function runWithOpenRouterPrivacy<T>(level: OpenRouterPrivacy | undefined, fn: () => Promise<T>): Promise<T> {
+  return level && level !== 'off' ? active.run({ openrouter_privacy: level }, fn) : fn()
+}
+
+/** Run `fn` under the data policy a resolved key carries (`ResolvedKey.openRouterPrivacy`). */
+export function runWithKeyPrivacy<T>(key: { openRouterPrivacy?: OpenRouterPrivacy } | null | undefined, fn: () => Promise<T>): Promise<T> {
+  return runWithOpenRouterPrivacy(key?.openRouterPrivacy, fn)
+}
+
 /** The active route candidate's params, or undefined outside a route call. */
 export function activeRouteParams(): Record<string, unknown> | undefined {
   return active.getStore()
@@ -64,7 +83,19 @@ export function applyRouteParams(body: Record<string, unknown>, url: string): Re
       out.reasoning_effort = effort
     }
   }
+  const privacy = onOpenRouter ? openRouterPrivacyFields(parseOpenRouterPrivacy(params.openrouter_privacy)) : null
+  if (privacy) {
+    const own = out.provider && typeof out.provider === 'object' && !Array.isArray(out.provider) ? out.provider as Record<string, unknown> : {}
+    out.provider = { ...privacy, ...own }
+  }
   return out
+}
+
+/** The active OpenRouter data policy for a request to `url`, or 'off'. */
+function activePrivacy(url: string): OpenRouterPrivacy {
+  const host = hostOf(url)
+  if (host !== 'openrouter.ai' && !host.endsWith('.openrouter.ai')) return 'off'
+  return parseOpenRouterPrivacy(active.getStore()?.openrouter_privacy)
 }
 
 /** The request's hostname, lower-cased ('' when the URL does not parse). */
@@ -83,11 +114,13 @@ export function withRouteParamsFetch(inner: typeof fetch): typeof fetch {
     if (!active.getStore() || !init?.body || typeof init.body !== 'string' || !url.endsWith('/chat/completions')) {
       return inner(input, init)
     }
+    let body: Record<string, unknown>
     try {
-      const body = applyRouteParams(JSON.parse(init.body) as Record<string, unknown>, url)
-      return inner(input, { ...init, body: JSON.stringify(body) })
+      body = applyRouteParams(JSON.parse(init.body) as Record<string, unknown>, url)
     } catch {
       return inner(input, init)
     }
+    // No provider met the data policy: say so plainly (openrouter-privacy.ts).
+    return rewritePrivacy404(await inner(input, { ...init, body: JSON.stringify(body) }), activePrivacy(url))
   }) as typeof fetch
 }

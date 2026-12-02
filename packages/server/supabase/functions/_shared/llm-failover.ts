@@ -56,9 +56,10 @@ import {
   type RoutesConfig,
   type Tier,
 } from './kensaurus-ai-routes-client.ts';
-import { platformRouteKey } from './byok.ts';
+import { platformRouteKey, projectOpenRouterPrivacy } from './byok.ts';
 import { aiProviderForProject } from './ai-provider.ts';
-import { runWithRouteParams } from './route-request-params.ts';
+import { runWithOpenRouterPrivacy, runWithRouteParams } from './route-request-params.ts';
+import { isPrivacyNoProviderError } from './openrouter-privacy.ts';
 
 const log = rootLog.child('llm-failover');
 
@@ -365,7 +366,13 @@ export async function withLlmFailover<T>(
 
   for (const candidate of candidates) {
     attempts++;
-    const outcome = await callWithTransientRetry(fn, candidate, provider);
+    // An app's own OpenRouter key runs under its project's data policy
+    // (openrouter-privacy.ts); a call no provider can take under it is fatal
+    // here, never retried on another, less private key.
+    const run = candidate.openRouterPrivacy && candidate.openRouterPrivacy !== 'off'
+      ? (k: ResolvedKey) => runWithOpenRouterPrivacy(candidate.openRouterPrivacy, () => fn(k))
+      : fn;
+    const outcome = await callWithTransientRetry(run, candidate, provider);
 
     if (outcome.ok) {
       if (candidate.source === 'byok') {
@@ -569,6 +576,16 @@ export async function withPlatformRoute<T>(
   fns: { anthropic?: ((key: ResolvedKey) => Promise<T>) | null; openai?: ((key: ResolvedKey) => Promise<T>) | null },
 ): Promise<RoutedLlmResult<T>> {
   if (projectId) await enforceLlmBudget(db, projectId, 'openai');
+  // Mushi's own keys cannot promise zero data retention (ADR 0097), so a
+  // project that asks for it never runs on them.
+  if (projectId && (await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
+    throw new LlmFailoverError({
+      code: 'NO_KEYS_CONFIGURED',
+      provider: 'openai',
+      attempts: 0,
+      lastError: "This project's AI privacy setting is zero data retention, and Mushi's own AI keys can't promise that. Add the project's own AI key in Settings → AI keys, or change the setting.",
+    });
+  }
   const cfg = routesConfig();
   const { candidates, source } = await getRouteCandidates(cfg, ROUTES_APP, route.feature, route.tier);
   noteRouteSource(cfg, source, route.feature);
@@ -606,10 +623,13 @@ export async function withPlatformRoute<T>(
     const drill = drilled(c.provider, route);
     // The route row's params reach the request of the candidate that runs
     // (route-request-params.ts): OpenAI-family through the openai-compat fetch,
-    // Claude through claude-messages.ts.
+    // Claude through claude-messages.ts. Every OpenRouter candidate asks for
+    // providers that don't train on the data (openrouter-privacy.ts); the
+    // row's own `openrouter_privacy` or `body.provider` fields win.
+    const params = c.provider === 'openrouter' ? { openrouter_privacy: 'no_training', ...(c.params ?? {}) } : c.params;
     const call = drill
       ? () => Promise.reject(Object.assign(new Error(`${drill.status} ${drill.body}`), { status: drill.status }))
-      : (key: ResolvedKey) => runWithRouteParams(c.params, () => fn(key));
+      : (key: ResolvedKey) => runWithRouteParams(params, () => fn(key));
     const outcome = await callWithTransientRetry(call, k, k.provider);
     if (outcome.ok) {
       noteOutcome(c.provider, 'ok');
@@ -625,6 +645,12 @@ export async function withPlatformRoute<T>(
     }
     lastError = outcome.lastError;
     tried.push(`${c.provider}/${c.model}: ${outcome.kind}`);
+    // No OpenRouter provider for this model that doesn't train: the next
+    // candidate (OpenAI or Anthropic direct, which don't train either) runs.
+    if (outcome.kind === 'fatal' && isPrivacyNoProviderError(outcome.error)) {
+      log.warn('Route candidate has no no-training provider; trying the next', { feature: route.feature, provider: c.provider, model: c.model });
+      continue;
+    }
     if (outcome.kind === 'fatal') {
       if (!(await nextCanCover(outcome.error))) throw outcome.error;
       log.warn('Route candidate could not answer; trying the next', { feature: route.feature, provider: c.provider, model: c.model });
@@ -659,6 +685,9 @@ export async function withPlatformRoute<T>(
  * An app's own key keeps the caller's model; a platform call gets the route's
  * model in `key.model`, so callers send `key.model ?? <their default>`.
  * Pass `anthropicFn: null` for a feature only OpenAI-compatible models serve.
+ * `platform: false` stops at step 2: no key of the app's own (or none that
+ * answered) throws LlmFailoverError (NO_KEYS_CONFIGURED, or ALL_KEYS_EXHAUSTED
+ * after an own key failed) instead of using Mushi's key.
  */
 export async function withAnthropicOrOpenAi<T>(
   db: SupabaseClient,
@@ -666,8 +695,10 @@ export async function withAnthropicOrOpenAi<T>(
   anthropicFn: ((key: ResolvedKey) => Promise<T>) | null,
   openAiFn: (key: ResolvedKey) => Promise<T>,
   route: LlmRoute,
+  opts: { platform?: boolean } = {},
 ): Promise<RoutedLlmResult<T>> {
   let ownKeyFailed = false;
+  let ownError = '';
   if (anthropicFn) {
     try {
       const result = await withLlmFailover(db, projectId, 'anthropic', anthropicFn, undefined, { ownOnly: true });
@@ -679,6 +710,7 @@ export async function withAnthropicOrOpenAi<T>(
       if (!reason) throw err;
       if (reason !== 'NO_KEYS_CONFIGURED') {
         ownKeyFailed = true;
+        ownError = err instanceof Error ? err.message : String(err);
         log.warn("The app's Claude key could not answer; trying its OpenAI key", { projectId, reason });
       }
     }
@@ -690,7 +722,18 @@ export async function withAnthropicOrOpenAi<T>(
     if (err instanceof LlmBudgetExceededError) throw err;
     const reason = await nextCanCover(err);
     if (!reason) throw err;
-    if (reason !== 'NO_KEYS_CONFIGURED') ownKeyFailed = true;
+    if (reason !== 'NO_KEYS_CONFIGURED') {
+      ownKeyFailed = true;
+      ownError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  if (opts.platform === false) {
+    throw new LlmFailoverError({
+      code: ownKeyFailed ? 'ALL_KEYS_EXHAUSTED' : 'NO_KEYS_CONFIGURED',
+      provider: 'openai',
+      attempts: ownKeyFailed ? 1 : 0,
+      lastError: ownKeyFailed ? ownError : "This feature runs only on the project's own AI key, and none is set.",
+    });
   }
   const routed = await withPlatformRoute(db, projectId, route, { anthropic: anthropicFn, openai: openAiFn });
   return { ...routed, fallbackUsed: routed.fallbackUsed || ownKeyFailed };
