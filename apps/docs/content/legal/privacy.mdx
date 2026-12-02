@@ -164,7 +164,7 @@ Dedicated US and EU clusters are planned, not live. See
 
 | Data | Kept for | Mechanism |
 | --- | --- | --- |
-| End-user reports and everything attached to them | The retention window of your plan: **Free 30 days · Builder 90 days · Studio 180 days · Enterprise as agreed**, or a shorter per-project policy you set in **Compliance → Data retention**. On the Free plan, a project's first report is kept up to 90 days after it was filed, so a new project is not empty; after that it is deleted like the others | A daily `retention-sweep` job hard-deletes rows past the window. Legal-hold rows are skipped |
+| End-user reports and everything attached to them | The retention window of your plan: **Free 30 days · Builder 90 days · Studio 180 days · Enterprise as agreed**, or a shorter per-project policy you set in **Compliance → Data retention**. On the Free plan, a project's first report is kept up to 90 days after it was filed, so a new project is not empty; after that it is deleted like the others | A daily `retention-sweep` job hard-deletes rows past the window. A report's session replay is deleted with the report, here and when a project is deleted or a person's data is erased. Legal-hold rows are skipped |
 | Model-call records and fix-progress events | 400 days, unless you set a shorter window or a legal hold applies | Daily `retention-sweep`. The audit log is not trimmed by this window |
 | Voice-inbox transcripts not attached to a report | 30 days | Daily `retention-sweep` |
 | Product usage events (Mushi Mushi's own console analytics) | **730 days (2 years)** | Nightly `prune_product_events` job, using the 730-day retention set on Mushi Mushi's own analytics project |
