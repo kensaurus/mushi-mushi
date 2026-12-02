@@ -6,6 +6,7 @@ import { authRedirectUrl, detectRecoveryFromUrl } from './authRedirect'
 import { notifySignOut, subscribeAuthBroadcast } from './authBroadcast'
 import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
 import { upsertAccount } from './accountSessions'
+import { syncSignedInHint } from './signedInHint'
 import { syncLabsFromAccount } from './labs'
 import {
   completeSignupAttribution,
@@ -113,6 +114,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session)
       syncSentryUser(session)
+      // Tell the public site whether to show "Open console" (non-secret hint cookie).
+      syncSignedInHint(event, session)
       // Keep the multi-account switcher store in sync: a real sign-in (or the
       // initial restored session) records + activates that account; a silent
       // token refresh only updates the stored tokens so a background account's
