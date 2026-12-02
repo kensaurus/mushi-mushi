@@ -121,7 +121,7 @@ async function collectControlsForProject(
     .maybeSingle()
   results.push({
     control: 'CC6.7',
-    control_label: 'Data retention windows',
+    control_label: 'Data retention windows (relates to C1.2 disposal)',
     status: retentionRow ? 'pass' : 'warn',
     payload: retentionRow
       ? { ...retentionRow, default_used: false }
@@ -154,7 +154,7 @@ async function collectControlsForProject(
     .lt('created_at', dsarSince)
   results.push({
     control: 'CC8.1',
-    control_label: 'DSAR fulfilment lag (>30 days)',
+    control_label: 'DSAR fulfilment lag (>30 days; Privacy category)',
     status: (stalDsars ?? []).length === 0 ? 'pass' : 'fail',
     payload: { overdue_dsars: (stalDsars ?? []).length, ids: (stalDsars ?? []).map((d) => d.id) },
   })
@@ -227,7 +227,7 @@ async function collectControlsForProject(
   else availabilityStatus = 'warn'
   results.push({
     control: 'A1.2',
-    control_label: 'Availability — 7d probe uptime',
+    control_label: 'Integration health — 7d probe success (not service uptime)',
     status: availabilityStatus,
     payload: {
       uptime_ratio: uptime,

@@ -18809,7 +18809,7 @@ Other controls rely on the platform rather than on Mushi Mushi code:
 
 | Control | Mechanism |
 | --- | --- |
-| Encryption in transit | TLS on every Supabase endpoint |
+| Encryption in transit | TLS on the HTTPS API, edge functions and console |
 | Encryption at rest | Supabase disk encryption; model and storage credentials in Supabase Vault |
 | Backups | Supabase daily physical backups of the database, kept 7 days (Pro plan). Point-in-time recovery is not enabled, so a restore can lose up to a day of changes. Files in Storage (screenshots, replays) are not in these backups. No restore test has been recorded yet |
 
