@@ -293,10 +293,11 @@ export const RESOLVED_PUBLIC_ORIGIN =
   originOf(MUSHI_CANONICAL_URLS.home)
 
 // Langfuse host used to build click-through URLs from fix attempts and LLM
-// invocation rows. Defaults to the public cloud — self-hosted Langfuse users
-// can override via VITE_LANGFUSE_HOST (e.g. https://langfuse.example.com).
+// invocation rows. Defaults to Langfuse Cloud Japan, the server's default
+// region (langfuse-host.ts). Other regions and self-hosted Langfuse set
+// VITE_LANGFUSE_HOST (e.g. https://cloud.langfuse.com for EU).
 const RESOLVED_LANGFUSE_HOST = stripTrailingSlash(
-  (import.meta.env.VITE_LANGFUSE_HOST ?? '').trim() || 'https://cloud.langfuse.com',
+  (import.meta.env.VITE_LANGFUSE_HOST ?? '').trim() || 'https://jp.cloud.langfuse.com',
 )
 
 /**
