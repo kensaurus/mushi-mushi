@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plainTitle, plainTitleOr } from './plainTitle'
+import { bugTitle, plainTitle, plainTitleOr } from './plainTitle'
 
 const PLAIN_TITLE_MAX = 80
 
@@ -36,12 +36,11 @@ describe('plainTitle', () => {
   })
 
   // Scorecard 2026-12-02: Fixes rows showed "Title. — Description…" as one clipped line.
-  it('keeps only the title of a "title — description" summary', () => {
-    expect(plainTitle('Small icon-only controls are hard to identify across pages — The controls are small icons without labels')).toBe(
-      'Small icon-only controls are hard to identify across pages',
-    )
-    expect(plainTitle('Across 12 pages, the copy control is an icon only. — The control appears as an icon')).toBe('Across 12 pages, the copy control is an icon only')
-    expect(plainTitle('A — b')).toBe('A — b')
+  it('cuts a bug summary at the dash, and leaves a PR title with a dash whole', () => {
+    expect(bugTitle('Small icon-only controls are hard to identify — The controls are small icons')).toBe('Small icon-only controls are hard to identify')
+    expect(bugTitle('Across 12 pages, the copy control is an icon only. — The control is an icon')).toBe('Across 12 pages, the copy control is an icon only')
+    expect(bugTitle('A — b')).toBe('A — b')
+    expect(plainTitle('release: b10 — density, Cursor lanes')).toBe('release: b10 — density, Cursor lanes')
   })
 
   it('honours a smaller cap', () => {

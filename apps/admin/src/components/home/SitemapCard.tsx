@@ -51,27 +51,17 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
   )
 }
 
-/**
- * @internal Exported for tests.
- * Pages with their own counts. The tree adds the Home row and a row per
- * section head even when nothing was seen there; counting those gave
- * "4 of 3 pages" (2026-11-13).
- */
-export function shownPages(map: HomeSitemap): number {
-  const n = map.pages.filter(hasOwnSignal).length
-  return Math.min(n, map.totalPages)
-}
-
 function hasOwnSignal(p: SitemapNode): boolean {
   return p.views > 0 || p.bugs > 0 || p.broken
 }
 
 /**
+ * @internal Exported for tests.
  * The rows the card lists are the rows its footer counts (scorecard 2026-12-02: five rows
  * over "3 of 3 pages"). Tree heads with nothing of their own are left out, and depth is
  * kept relative to the shallowest row that remains so the indent still reads as a tree.
  */
-function countedPages(map: HomeSitemap): SitemapNode[] {
+export function countedPages(map: HomeSitemap): SitemapNode[] {
   const rows = map.pages.filter(hasOwnSignal)
   const top = rows.reduce((min, p) => Math.min(min, p.depth), Number.POSITIVE_INFINITY)
   return rows.map((p) => ({ ...p, depth: p.depth - (Number.isFinite(top) ? top : 0) }))

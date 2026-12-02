@@ -34,7 +34,7 @@ import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix'
 import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
 import { TitleWithId } from '../components/TitleWithId'
-import { plainTitleOr } from '../lib/plainTitle'
+import { bugTitle } from '../lib/plainTitle'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixQueueHeadline, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
@@ -172,7 +172,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
           className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline sm:line-clamp-1"
         >
           {/* One plain line (lib/plainTitle): the bug's own long description stays on hover and in the bug. */}
-          {row.title ? <TitleWithId text={plainTitleOr(row.title, row.title, 90)} /> : 'Untitled bug'}
+          {row.title ? <TitleWithId text={bugTitle(row.title, 90)} /> : 'Untitled bug'}
         </Link>
         {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
         <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full">
