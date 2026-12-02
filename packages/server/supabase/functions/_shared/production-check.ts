@@ -46,7 +46,7 @@
  * No Deno globals; fetch and DNS are injected.
  */
 
-import { errorPageReason } from './home-thumbnail.ts'
+import { crawlerAntibotError, errorPageReason } from './home-thumbnail.ts'
 import { monitorScrapeBody, untagMonitorUrl } from './monitor-url.ts'
 import { BlockedUrlError, checkPublicUrl, guardedFetch, type DnsResolver } from './public-url-guard.ts'
 import { htmlImageSrcs, isBrokenStatus, isUnreadableRender } from './site-audit.ts'
@@ -413,10 +413,21 @@ export function isHandoffPage(html: string | undefined): boolean {
   return HANDOFF_MARKERS.some((re) => re.test(head))
 }
 
+/**
+ * The crawl was blocked and the page did not answer with its own error
+ * status. Nothing in the scrape is evidence about what a visitor sees.
+ */
+function crawlerBlockedPage(p: PageResult): boolean {
+  return crawlerAntibotError(p.loadError) && !(typeof p.statusCode === 'number' && p.statusCode >= 400)
+}
+
 /** Status codes, error screens and page metadata of the scraped pages. */
 export function pageFindings(pages: readonly PageResult[]): Finding[] {
   const out: Finding[] = []
-  const errorStatus = pages.filter((p) => typeof p.statusCode === 'number' && p.statusCode >= 400)
+  // An antibot error is the crawler being blocked. It is not an error screen,
+  // a blank page, or missing metadata.
+  const seen = pages.filter((p) => !crawlerBlockedPage(p))
+  const errorStatus = seen.filter((p) => typeof p.statusCode === 'number' && p.statusCode >= 400)
   if (errorStatus.length) {
     out.push({
       rule: 'page_error_status',
@@ -441,7 +452,7 @@ export function pageFindings(pages: readonly PageResult[]): Finding[] {
       where: list(screens.map((p) => pathOf(p.url))),
     })
   }
-  const notFound = answered.filter((p) => p.rendered && !screens.includes(p) && notFoundScreen(p.markdown))
+  const notFound = answered.filter((p) => !crawlerBlockedPage(p) && p.rendered && !screens.includes(p) && notFoundScreen(p.markdown))
   if (notFound.length) {
     out.push({
       rule: 'page_not_found_screen',
@@ -457,7 +468,13 @@ export function pageFindings(pages: readonly PageResult[]): Finding[] {
   // is empty in the server's HTML. A render with no title, description or
   // lang is a render Firecrawl failed to read (site audit, 2026-10-23).
   const blank = answered.filter(
-    (p) => p.rendered && !p.renderUnreadable && !screens.includes(p) && !notFound.includes(p) && visibleText(p.markdown).length < BLANK_TEXT_CHARS,
+    (p) =>
+      !crawlerBlockedPage(p) &&
+      p.rendered &&
+      !p.renderUnreadable &&
+      !screens.includes(p) &&
+      !notFound.includes(p) &&
+      visibleText(p.markdown).length < BLANK_TEXT_CHARS,
   )
   // Only the home page is "fix first" (2026-11-12): a nearly empty page deeper
   // in the site is often empty on purpose. An app-link handoff page (/open,
@@ -489,7 +506,7 @@ export function pageFindings(pages: readonly PageResult[]): Finding[] {
       where: list(nearlyEmpty.map((p) => pathOf(p.url))),
     })
   }
-  const readable = answered.filter((p) => !p.error)
+  const readable = answered.filter((p) => !p.error && !crawlerBlockedPage(p))
   const placeholders = readable.flatMap((p) => {
     const parts = placeholderParts(p)
     return parts.length ? [{ page: p, parts }] : []

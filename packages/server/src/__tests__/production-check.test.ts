@@ -102,6 +102,19 @@ describe('pageFindings', () => {
     }
   })
 
+  it('an antibot block is not an error screen or a blank page', () => {
+    const findings = pageFindings([
+      page({ url: 'https://acme.app/', rendered: true, markdown: '', loadError: 'PDF scrape was prevented by anti-bot' }),
+      page({
+        url: 'https://acme.app/docs',
+        rendered: true,
+        markdown: 'A real page that loaded. '.repeat(20),
+        loadError: 'Document scrape was prevented by anti-bot',
+      }),
+    ])
+    expect(findings.map((f) => f.rule)).toEqual([])
+  })
+
   it('a long page that merely mentions an error is not an error screen', () => {
     const long = `${'Docs about handling errors. '.repeat(40)} Internal server error means the server crashed.`
     expect(pageFindings([page({ url: 'https://acme.app/docs', markdown: long })])).toEqual([])

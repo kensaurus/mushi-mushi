@@ -15,7 +15,9 @@
  *          whose text is an error message such as "This page couldn't
  *          load") is refused: the last good picture stays and the reason is
  *          recorded. On 2026-10-28 Mushi's own card showed a captured error
- *          screen as if it were the app.
+ *          screen as if it were the app. A Firecrawl antibot error is the
+ *          crawl being blocked, not the page failing to load, so it is not
+ *          a reason to refuse the picture or to file the page as broken.
  *
  *          One capture per app at a time: `claimCapture` is a conditional
  *          update on `last_attempt_at`, so two tabs (or a Refresh and a view)
@@ -131,8 +133,24 @@ const ERROR_PAGE_TEXT = new RegExp(
 const ERROR_TITLE = /^\s*(?:error\s*)?(?:404|500|502|503|504)(?:\s*[:|–—-]\s*.{0,40}|\s+(?:not found|error|bad gateway|service unavailable|gateway time-?out|internal server error))?\s*$|^\s*(?:404[:\s-]*)?(?:page )?not found\s*$|^\s*something went wrong[.!]?\s*$/i
 
 /**
+ * Firecrawl stopped because a bot wall blocked the crawl, not because the
+ * page failed for a visitor. Messages from Firecrawl's scrapeURL/error.ts:
+ * `SCRAPE_PDF_ANTIBOT_ERROR` ("prevented by anti-bot"), the document twin,
+ * the prefetch failures ("anti-bot protection blocked"), and
+ * `SCRAPE_ALL_ENGINES_FAILED` ("blocking automated access"), which ADR 0029
+ * already refuses to treat as the site being down.
+ */
+const CRAWLER_ANTIBOT = /anti-?bot|SCRAPE_(?:PDF|DOCUMENT)_ANTIBOT_ERROR|SCRAPE_ALL_ENGINES_FAILED|blocking automated access/i
+
+/** True when `error` is Firecrawl saying the crawl was blocked, not that the page failed. */
+export function crawlerAntibotError(error: string | null | undefined): boolean {
+  return CRAWLER_ANTIBOT.test(error ?? '')
+}
+
+/**
  * Why a scraped page is an error screen rather than the app, or null.
- * Signals, strongest first: the HTTP status, Firecrawl's `metadata.error`,
+ * Signals, strongest first: the HTTP status, Firecrawl's `metadata.error`
+ * (an antibot block is the crawl, not the page, so it is skipped),
  * an error title (any page length), then error wording in a short page.
  * Long pages that merely mention an error (docs, FAQs) are not refused by
  * their text. Also used by the free Production Check
@@ -144,7 +162,9 @@ export function errorPageReason(
   meta: { title?: unknown; error?: unknown } = {},
 ): string | null {
   if (typeof statusCode === 'number' && statusCode >= 400) return `The page answered ${statusCode}.`
-  if (typeof meta.error === 'string' && meta.error.trim()) return `The page failed to load (${meta.error.trim().slice(0, 120)}).`
+  if (typeof meta.error === 'string' && meta.error.trim() && !crawlerAntibotError(meta.error)) {
+    return `The page failed to load (${meta.error.trim().slice(0, 120)}).`
+  }
   const title = typeof meta.title === 'string' ? meta.title.trim() : ''
   const titleHit = title.match(ERROR_PAGE_TEXT) ?? title.match(ERROR_TITLE)
   if (titleHit) return `The page showed an error ("${title.slice(0, 80)}").`
@@ -196,6 +216,13 @@ export async function captureThumbnail(
     const meta = json.data?.metadata
     const broken = errorPageReason(meta?.statusCode, json.data?.markdown, { title: meta?.title, error: meta?.error })
     if (broken) throw new ThumbnailError('ERROR_PAGE', `${broken} The last good picture was kept.`)
+    // An antibot error is the crawl, not the page. With no real page text, keep the last picture
+    // instead of storing the wall. A page that did come back is kept.
+    const crawlError = typeof meta?.error === 'string' ? meta.error : null
+    const pageText = typeof json.data?.markdown === 'string' ? json.data.markdown.trim() : ''
+    if (crawlerAntibotError(crawlError) && pageText.length < 200) {
+      throw new ThumbnailError('CRAWL_BLOCKED', 'The crawler was blocked before it could read the page. The last good picture was kept.')
+    }
     const shot = json.data?.screenshot
     if (typeof shot !== 'string' || !/^https:\/\//i.test(shot)) throw new ThumbnailError('NO_SCREENSHOT', 'Firecrawl returned no screenshot.')
 
