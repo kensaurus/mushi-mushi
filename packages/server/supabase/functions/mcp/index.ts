@@ -162,12 +162,12 @@ import {
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
-import { buildMcpServerCard, MCP_DISCOVERY, MCP_SERVER_CARD_HEADERS } from '../_shared/mcp-server-card.ts'
+import { MCP_DISCOVERY } from '../_shared/mcp-server-card.ts'
+import { mcpServerCardResponse } from '../_shared/mcp-server-card-response.ts'
 import {
   buildOAuthProtectedResourceMetadata,
   bearerWwwAuthenticateResourceMetadata,
   mcpOAuthDiscoveryDocument,
-  mcpOAuthIssuer,
   mcpProtectedResourceMetadataUrl,
   MCP_OAUTH_METADATA_HEADERS,
 } from '../_shared/mcp-oauth-metadata.ts'
@@ -3365,20 +3365,7 @@ async function handler(req: Request): Promise<Response> {
   if (req.method === 'GET' || req.method === 'HEAD') {
     const url = new URL(req.url)
     if (url.pathname.includes('server-card.json')) {
-      const card = JSON.stringify(
-        buildMcpServerCard({
-          authorizationServer: mcpOAuthIssuer(url, req.headers),
-          resourceMetadata: mcpProtectedResourceMetadataUrl(url, req.headers),
-        }),
-        null,
-        2,
-      )
-      return jsonResponse(
-        card,
-        200,
-        { ...MCP_SERVER_CARD_HEADERS, ...CORS_HEADERS },
-        req.method,
-      )
+      return mcpServerCardResponse(req, CORS_HEADERS)
     }
     // PRM, AS metadata, OpenID discovery and the (empty) JWKS. Each document
     // describes the URL this request came in on — see
