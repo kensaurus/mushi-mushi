@@ -109,6 +109,35 @@ describe('API key expiry', () => {
     expect(state.selects[0]).toContain('expires_at')
     expect(state.selects[1]).not.toContain('expires_at')
   })
+
+  it('a worker key (worker:run) past its expires_at is refused with 401 on the worker routes, as a header or a bearer', async () => {
+    const worker = (expiresAt: string | null) => ({
+      ...row(expiresAt),
+      project_id: null,
+      is_org_scoped: true,
+      allowed_project_ids: ['p1'],
+      scopes: ['worker:run'],
+      projects: null,
+    })
+    const gate = auth.adminOrApiKey({ scope: 'worker:run' })
+    const call = async (key: string, as: 'header' | 'bearer') => {
+      const c = ctx(as === 'header' ? key : '')
+      if (as === 'bearer') c.req.header = (k: string) => (k.toLowerCase() === 'authorization' ? `Bearer ${key}` : undefined)
+      let reached = false
+      const res = (await gate(c as never, async () => { reached = true })) as unknown as Res
+      return { res, reached }
+    }
+    for (const as of ['header', 'bearer'] as const) {
+      state.replies = [{ data: worker(new Date(Date.now() - 1000).toISOString()), error: null }]
+      const expired = await call(`mushi_worker_expired_${as}`, as)
+      expect(expired.reached).toBe(false)
+      expect(expired.res?.status).toBe(401)
+      expect(expired.res?.body.error.code).toBe('INVALID_API_KEY')
+      state.replies = [{ data: worker(new Date(Date.now() + 86_400_000).toISOString()), error: null }]
+      const live = await call(`mushi_worker_live_${as}`, as)
+      expect(live.res?.status).not.toBe(401)
+    }
+  })
 })
 
 describe('hosted mcp function', () => {

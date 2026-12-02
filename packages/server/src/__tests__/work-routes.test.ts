@@ -639,6 +639,23 @@ describe('console routes', () => {
     expect(ok.body.data.key).toMatch(/^mushi_/)
     expect(s.db.table('project_api_keys')[0]!.key_hash).not.toBe(ok.body.data.key)
   })
+
+  it('a worker key may be given a lifetime from the fixed choices; left out, it has none', async () => {
+    const s = setup()
+    const week = await s.app.call('POST', '/v1/admin/work/key', { body: { projectIds: [P1], label: 'a', expiresInDays: 7 }, vars: { authMethod: 'jwt' } })
+    expect(week.status).toBe(201)
+    const at = new Date(NOW.getTime() + 7 * 86_400_000).toISOString()
+    expect(week.body.data.expiresAt).toBe(at)
+    expect(s.db.table('project_api_keys')[0]).toMatchObject({ expires_at: at })
+    const forever = await s.app.call('POST', '/v1/admin/work/key', { body: { projectIds: [P1], label: 'b' }, vars: { authMethod: 'jwt' } })
+    expect(forever.body.data.expiresAt).toBeNull()
+    expect(s.db.table('project_api_keys')[1]).not.toHaveProperty('expires_at')
+    for (const bad of [0, 3, -7, '7', 365]) {
+      const refused = await s.app.call('POST', '/v1/admin/work/key', { body: { projectIds: [P1], expiresInDays: bad }, vars: { authMethod: 'jwt' } })
+      expect(refused.status).toBe(400)
+    }
+    expect(s.db.table('project_api_keys')).toHaveLength(2)
+  })
 })
 
 describe('the coding agent per app (ADR 0080)', () => {

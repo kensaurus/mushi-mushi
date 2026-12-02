@@ -36,7 +36,7 @@
  *                                          one or two rows; answers the fresh queue
  *     PATCH  /v1/admin/work/hosts/:id      host guards (console session, the host's owner)
  *     DELETE /v1/admin/work/hosts/:id      revoke a host and its key (console session, the owner)
- *     POST   /v1/admin/work/key            { projectIds, label? } mint a worker:run key (mcp:write)
+ *     POST   /v1/admin/work/key            { projectIds, label?, expiresInDays? } mint a worker:run key (mcp:write)
  *     GET    /v1/admin/work/code-audit/backlog, POST …/code-audit/collapse: work-collapse.ts
  *            (`mushi work --collapse-backlog`, ADR 0065)
  *     GET    /v1/admin/work/stats, POST …/claims/:id/stop, POST …/hosts/:id/recheck: work-status.ts
@@ -127,6 +127,8 @@ type QueueMove = (typeof QUEUE_MOVES)[number]
 const CLOSED_STATUSES = new Set(['fixed', 'verified', 'dismissed'])
 export const WORKER_KEY_SCOPES = ['worker:run'] as const
 export const WORKER_KEY_MINTS_PER_HOUR = 10
+/** How long a worker key may live, in days; left out, the key lasts until it is revoked. */
+export const WORKER_KEY_EXPIRY_DAYS = [1, 7, 30, 90] as const
 const CLAIMS_PER_MINUTE = 30
 const RECENT_DAYS = 7
 
@@ -1371,9 +1373,15 @@ async function deleteHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const userId = c.get('userId') as string
-  const body = (await c.req.json().catch(() => ({}))) as { projectIds?: unknown; label?: unknown }
+  const body = (await c.req.json().catch(() => ({}))) as { projectIds?: unknown; label?: unknown; expiresInDays?: unknown }
   const projectIds = Array.isArray(body.projectIds) ? [...new Set(body.projectIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)).map((x) => x.toLowerCase()))] : []
   if (projectIds.length === 0 || projectIds.length > 50) return err(c, 'VALIDATION_ERROR', 'projectIds must list 1 to 50 app ids the worker may serve.', 400)
+  const days = body.expiresInDays
+  if (days != null && !(WORKER_KEY_EXPIRY_DAYS as readonly unknown[]).includes(days)) {
+    return err(c, 'VALIDATION_ERROR', `expiresInDays must be one of ${WORKER_KEY_EXPIRY_DAYS.join(', ')}, or left out for a key that lasts until it is revoked.`, 400)
+  }
+  // Auth refuses the key after this time like a revoked one (_shared/auth.ts keyRowExpired).
+  const expiresAt = typeof days === 'number' ? new Date(deps.now().getTime() + days * 86_400_000).toISOString() : null
   for (const projectId of projectIds) {
     const access = await deps.access(c, db, userId, projectId)
     if (!access.allowed) return err(c, 'FORBIDDEN', `This caller cannot reach app ${projectId}, so a worker key for it cannot be made here.`, 403)
@@ -1393,7 +1401,7 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     action: 'api_key.created' as const,
     resourceType: 'project_api_key',
     resourceId: keyId,
-    metadata: { source: 'worker_key', scopes: [...WORKER_KEY_SCOPES], key_prefix: prefix, label, projects: projectIds.length },
+    metadata: { source: 'worker_key', scopes: [...WORKER_KEY_SCOPES], key_prefix: prefix, label, projects: projectIds.length, expires_at: expiresAt },
   })))
   if (refused) return refused
   const { data, error } = await db
@@ -1408,6 +1416,8 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       is_org_scoped: true,
       owner_user_id: userId,
       allowed_project_ids: projectIds,
+      // Only when chosen: a key without expiry is written as before.
+      ...(expiresAt ? { expires_at: expiresAt } : {}),
     })
     .select('id')
     .single()
@@ -1417,7 +1427,7 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   }
   const id = (data as { id?: string } | null)?.id ?? keyId
   // Shown once; Mushi keeps only its hash.
-  return c.json({ ok: true, data: { id, key, prefix, scopes: [...WORKER_KEY_SCOPES], label, projectIds } }, 201)
+  return c.json({ ok: true, data: { id, key, prefix, scopes: [...WORKER_KEY_SCOPES], label, projectIds, expiresAt } }, 201)
 }
 
 export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: WorkRouteDeps = defaultWorkRouteDeps): void {
