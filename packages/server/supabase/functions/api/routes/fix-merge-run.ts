@@ -18,6 +18,7 @@
 import type { Context } from 'npm:hono@4'
 import type { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
@@ -112,6 +113,33 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
   // the same gates first and stops before the merge, so a request a gate
   // already refuses (a hold, red CI, a review still running) is answered now
   // instead of waiting for a person.
+  // Audit first (ADR 0090): a merge runs only once its record is written.
+  // A key's request ('ask') merges nothing; the merge it leads to, run by the
+  // person who approves it, writes this row then.
+  const mergeAudit = {
+    pr_number: attempt.pr_number,
+    method: req.mergeMethod ?? 'squash',
+    override: req.override === true,
+    ...(req.approvalId ? { approval_id: req.approvalId } : {}),
+    ...(req.confirmedVia ? { confirmed_via: req.confirmedVia } : {}),
+  }
+  if (req.mode === 'act') {
+    const refused = await requireAudit(c, db, {
+      projectId: attempt.project_id,
+      actorId: req.userId,
+      action: 'fix.merge',
+      resourceType: 'fix_attempt',
+      resourceId: attempt.id,
+      metadata: { stage: 'requested', ...mergeAudit },
+    })
+    // requireAudit answers 503 AUDIT_UNAVAILABLE; nothing merges.
+    if (refused) return { status: 503, body: (await refused.json()) as Record<string, unknown> }
+  }
+  const auditFailed = (code: string) =>
+    req.mode === 'act'
+      ? logAudit(db, attempt.project_id, req.userId, 'fix.merge', 'fix_attempt', attempt.id, { stage: 'failed', outcome: 'failed', code, ...mergeAudit }).catch(() => null)
+      : null
+
   let outcome: Awaited<ReturnType<typeof gatedMergePullRequest>>
   try {
     outcome = await gatedMergePullRequest(db, {
@@ -134,9 +162,11 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
+    await auditFailed('GITHUB_MERGE_FAILED')
     return { status: 502, body: { ok: false, error: { code: 'GITHUB_MERGE_FAILED', message: msg } } }
   }
   if (!outcome.ok) {
+    await auditFailed(outcome.code)
     return {
       status: outcome.status === 404 ? 404 : outcome.status,
       body: {
@@ -178,6 +208,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
   const review = gate.review
 
   if (!mergeResult.merged && !mergeResult.alreadyMerged) {
+    await auditFailed(mergeResult.headMoved ? 'HEAD_MOVED' : 'NOT_MERGEABLE')
     return {
       status: 409,
       body: { ok: false, error: { code: mergeResult.headMoved ? 'HEAD_MOVED' : 'NOT_MERGEABLE', message: mergeResult.message ?? 'GitHub rejected the merge' } },
@@ -194,6 +225,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
   })
 
   await logAudit(db, attempt.project_id, req.userId, 'fix.merge', 'fix_attempt', attempt.id, {
+    stage: 'merged',
     report_id: attempt.report_id,
     pr_number: attempt.pr_number,
     review_state: review.state,

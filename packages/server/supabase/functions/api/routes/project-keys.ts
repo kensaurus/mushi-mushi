@@ -4,6 +4,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { emitProductEvent } from '../../_shared/product-events.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { dbError, callerCanAccessProject } from '../shared.ts';
@@ -504,6 +505,22 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
     if (next.scopes.join(',') === before.join(',')) {
       return c.json({ ok: true, data: { id: keyId, scopes: before } });
     }
+    // Audit first (ADR 0090): a key's scopes change only once the record is written.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'api_key.scopes_changed',
+      resourceType: 'api_key',
+      resourceId: keyId,
+      metadata: {
+        key_prefix: (row as { key_prefix?: string | null }).key_prefix ?? null,
+        added: change.add,
+        removed: change.remove,
+        scopes_before: before,
+        scopes: next.scopes,
+      },
+    });
+    if (refused) return refused;
     const { data: saved, error: saveErr } = await db
       .from('project_api_keys')
       .update({ scopes: next.scopes })
@@ -518,12 +535,6 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
         404,
       );
     }
-    await logAudit(db, projectId, userId, 'api_key.scopes_changed', 'api_key', keyId, {
-      key_prefix: (row as { key_prefix?: string | null }).key_prefix ?? null,
-      added: change.add,
-      removed: change.remove,
-      scopes: next.scopes,
-    }).catch(() => null);
     return c.json({ ok: true, data: { id: keyId, scopes: next.scopes } });
   });
 

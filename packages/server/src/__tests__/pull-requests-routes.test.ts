@@ -76,7 +76,7 @@ class FakeApp {
     if (!route) throw new Error(`no route ${method} ${path}`)
     const all: Record<string, string> = { pid: P, ...params }
     const c = {
-      req: { json: async () => body, param: (k: string) => all[k], query: () => undefined },
+      req: { json: async () => body, param: (k: string) => all[k], query: () => undefined, header: () => undefined },
       get: (k: string) => ({ userId: 'u1', authMethod: state.authMethod } as Record<string, string>)[k],
       json: (b: unknown, status = 200) => ({ body: b, status }),
     }
@@ -230,6 +230,24 @@ describe('a Mushi fix PR on the Pull requests page (ADR 0030)', () => {
     expect(pr.review).toEqual({ state: 'hold', label: 'AI review: hold', fixId: 'fa-7', verdict: 'hold', pending: false })
   })
 
+  it('writes the audit row before merging, and merges nothing when it cannot (ADR 0090)', async () => {
+    const app = setup(repos, null, { fix_attempts: [], fix_reviews: [] })
+    state.tokens.set(111, 'ghs_111')
+    stubGithub()
+    state.merge.mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'm1' })
+    const db = state.db as { table: (n: string) => Array<Record<string, unknown>>; from: (n: string) => unknown }
+    const ok = await app.call('POST', MERGE, { owner: 'kensaurus', repo: 'sbc-docs', number: '7' }, {})
+    expect(ok.status).toBe(200)
+    expect(db.table('audit_logs')).toEqual([expect.objectContaining({ action: 'pull_request.merged', resource_id: 'kensaurus/sbc-docs#7', metadata: expect.objectContaining({ stage: 'requested' }) })])
+    const from = db.from.bind(db)
+    db.from = (n: string) => (n === 'audit_logs' ? { insert: async () => ({ data: null, error: { code: 'XX000', message: 'down' } }) } : from(n))
+    state.merge.mockClear()
+    const refused = await app.call('POST', MERGE, { owner: 'kensaurus', repo: 'sbc-docs', number: '7' }, {})
+    expect(refused.status).toBe(503)
+    expect(refused.body.error?.code).toBe('AUDIT_UNAVAILABLE')
+    expect(state.merge).not.toHaveBeenCalled()
+  })
+
   it('refuses to merge a held fix PR, and never reaches GitHub', async () => {
     const app = setup(repos, null, { fix_attempts: [fixAttempt], fix_reviews: [hold] })
     state.tokens.set(111, 'ghs_111')
@@ -252,7 +270,10 @@ describe('a Mushi fix PR on the Pull requests page (ADR 0030)', () => {
     const res = await app.call('POST', MERGE, { owner: 'kensaurus', repo: 'sbc-docs', number: '7' }, { override: true, overrideReason: 'Checked by hand' })
     expect(res.status).toBe(200)
     expect(state.merge.mock.calls[0][3]).toMatchObject({ sha: 'abc' })
-    expect(state.audit.mock.calls[0][6]).toMatchObject({ fix_attempt_ids: ['fa-7'], review_state: 'hold', review_override: true, override_reason: 'Checked by hand', merged_head_sha: 'abc' })
+    const merged = state.audit.mock.calls.find((call) => (call[6] as { stage?: string })?.stage === 'merged')
+    expect(merged?.[6]).toMatchObject({ fix_attempt_ids: ['fa-7'], review_state: 'hold', review_override: true, override_reason: 'Checked by hand', merged_head_sha: 'abc' })
+    // The refused tries left a failed row each (ADR 0090).
+    expect(state.audit.mock.calls.filter((call) => (call[6] as { stage?: string })?.stage === 'failed')).toHaveLength(2)
   })
 
   it('a PR that is not a Mushi fix needs no AI review; CI and tests are still checked, and the merge is pinned to that head (ADR 0088)', async () => {

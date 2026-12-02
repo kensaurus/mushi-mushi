@@ -228,6 +228,23 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
+  it('writes its audit row before merging, and merges nothing when the row cannot be written (ADR 0090)', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    const ok = await call('POST', MERGE, {})
+    expect(ok.status).toBe(200)
+    expect(db.table('audit_logs')).toEqual([
+      expect.objectContaining({ action: 'fix.merge', resource_id: FIX, actor_type: 'user', metadata: expect.objectContaining({ stage: 'requested' }) }),
+    ])
+    const from = db.from.bind(db)
+    ;(db as unknown as { from: (n: string) => unknown }).from = (n: string) =>
+      n === 'audit_logs' ? { insert: async () => ({ data: null, error: { code: 'XX000', message: 'down' } }) } : from(n)
+    mocks.merge.mockClear()
+    const refused = await call('POST', MERGE, {})
+    expect(refused.status).toBe(503)
+    expect(refused.json.error.code).toBe('AUDIT_UNAVAILABLE')
+    expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
   it('a console owner or admin overrides a hold with a reason: merged at the reviewed commit, audited', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
     mocks.role.value = 'owner'
@@ -235,7 +252,7 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(res.status).toBe(200)
     expect(res.json.data.review).toEqual({ state: 'hold', label: 'AI review: hold', overridden: true })
     expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'sha1' })
-    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge' && (c[6] as { stage?: string })?.stage === 'merged')?.[6]
     expect(meta).toMatchObject({ review_state: 'hold', review_override: true, override_reason: 'Checked by hand', merged_head_sha: 'sha1' })
   })
 
@@ -293,7 +310,7 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(res.status).toBe(200)
     expect(res.json.data.review.state).toBe('stale')
     expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'new' })
-    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge' && (c[6] as { stage?: string })?.stage === 'merged')?.[6]
     expect(meta).toMatchObject({ gate_overrides: ['REVIEW_STALE'], override_reason: 'Read the new commit myself', merged_head_sha: 'new' })
   })
 
@@ -317,7 +334,7 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     const res = await call('POST', MERGE, { override: true, overrideReason: 'Reviewed by hand' })
     expect(res.status).toBe(200)
     expect(res.json.data.review).toEqual({ state: 'not_reviewed', label: 'Not reviewed', overridden: false })
-    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge' && (c[6] as { stage?: string })?.stage === 'merged')?.[6]
     expect(meta).toMatchObject({ gate_overrides: ['REVIEW_MISSING'], override_reason: 'Reviewed by hand' })
   })
 
@@ -500,7 +517,7 @@ describe('a hold cannot be unlinked, re-rolled or merged before the review (seco
     const confirmed = await call('POST', MERGE, { override: true, overrideReason: 'Outage, merging now' })
     expect(confirmed.status).toBe(200)
     expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'sha1' })
-    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge' && (c[6] as { stage?: string })?.stage === 'merged')?.[6]
     expect(meta).toMatchObject({ merged_before_review: true, override_reason: 'Outage, merging now' })
   })
 
@@ -857,7 +874,7 @@ describe('a service merge of a commit no CI tested (ADR 0083)', () => {
     mocks.role.value = 'owner'
     const res = await call('POST', MERGE, { override: true, overrideReason: 'Flaky test, fixed upstream' })
     expect(res.status).toBe(200)
-    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge' && (c[6] as { stage?: string })?.stage === 'merged')?.[6]
     expect(meta).toMatchObject({ gate_overrides: ['CI_FAILED'] })
   })
 })
