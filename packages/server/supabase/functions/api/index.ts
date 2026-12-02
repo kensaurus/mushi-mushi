@@ -26,9 +26,7 @@ import { registerQueryFixesRepoRoutes } from './routes/query-fixes-repo.ts';
 import { registerReportsDashboardRoutes } from './routes/reports-dashboard.ts';
 import { registerSettingsResearchRoutes } from './routes/settings-research.ts';
 import { registerA2ATaskRoutes } from './routes/a2a-tasks.ts';
-import { registerOpenApiRoute } from './routes/openapi.ts';
 import { registerSchemaRoutes } from './routes/schemas.ts';
-import { registerRewardsRoutes } from './routes/rewards.ts';
 import { registerEraseSubjectRoutes } from './routes/erase-subject.ts';
 import { registerCliAuthRoutes } from './routes/cli-auth.ts';
 import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
@@ -37,7 +35,6 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 // middleware/ and _shared/auth.getOrgIdFromContext now exist — safe to import.
 import { registerLessonsRoutes } from './routes/lessons.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
-import { registerReleasesRoutes } from './routes/releases.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerSafetyRoutes } from './routes/safety.ts';
 import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
@@ -710,7 +707,43 @@ forwardToApiExt([
   '/v1/admin/projects/:pid/qa-stories/:sid/runs/:rid/evidence',
 ]);
 
-registerRewardsRoutes(app);
+// rewards.ts (contributor rewards, the SDK's points, payouts and privacy routes): served by api-loop
+// (api size budget, 2026-12-02). Exact paths: other /v1/sdk/* routes stay here.
+forwardToApiLoop([
+  '/v1/sdk/activity',
+  '/v1/sdk/me/consent',
+  '/v1/sdk/me/points',
+  '/v1/sdk/me/tier',
+  '/v1/sdk/me/history',
+  '/v1/sdk/me/export',
+  '/v1/sdk/me',
+  '/v1/sdk/me/payout/onboard',
+  '/v1/sdk/me/payout/status',
+  '/v1/admin/rewards/stats',
+  '/v1/admin/rewards/project-status',
+  '/v1/admin/rewards/overview',
+  '/v1/admin/rewards/rules',
+  '/v1/admin/rewards/tiers',
+  '/v1/admin/rewards/presets/apply',
+  '/v1/sdk/hall-of-fame',
+  '/v1/admin/rewards/activity',
+  '/v1/admin/rewards/leaderboard',
+  '/v1/admin/rewards/contributors/:id',
+  '/v1/admin/rewards/webhooks',
+  '/v1/admin/rewards/webhooks/:id',
+  '/v1/admin/rewards/webhooks/test',
+  '/v1/admin/rewards/quests',
+  '/v1/admin/rewards/quests/:id',
+  '/v1/admin/rewards/payouts',
+  '/v1/admin/rewards/identity-providers',
+  '/v1/admin/rewards/identity-providers/:id',
+  '/v1/admin/rewards/bonus-points',
+  '/v1/admin/rewards/set-tier',
+  '/v1/admin/rewards/retention-impact',
+  '/v1/admin/rewards/simulate',
+  '/v1/admin/rewards/disputes',
+  '/v1/admin/rewards/disputes/:id/resolve',
+]);
 
 // Host-backend account deletion: erase one end user's reports + reporter data.
 // Erase-token auth (identity secret), not the SDK key. The /v1/sdk/* CORS
@@ -729,7 +762,16 @@ registerMcpOauthRoutes(app);
 // Closed-loop evolution + experiment routes.
 registerLessonsRoutes(app);
 registerSyncRoutes(app);
-registerReleasesRoutes(app);
+// releases.ts (release notes and the SDK's credits): served by api-loop (api size budget, 2026-12-02).
+forwardToApiLoop([
+  '/v1/admin/releases/stats',
+  '/v1/admin/releases',
+  '/v1/admin/releases/auto-release',
+  '/v1/admin/releases/draft',
+  '/v1/admin/releases/:id',
+  '/v1/admin/releases/:id/publish',
+  '/v1/sdk/me/credits',
+]);
 // Reporter settings, info requests and the reporter outbox (reporter-admin.ts): served by api-loop
 // (api size budget, 2026-12-01).
 forwardToApiLoop([
@@ -1013,14 +1055,19 @@ forwardToApiExt(['/v1/admin/health-checks']);
 // The heartbeat (once a minute per daemon) is served here and registered
 // before the /v1/worker/* forward, so it costs one edge invocation, not two.
 registerWorkerHeartbeatRoute(app);
-forwardToApiExt(['/v1/worker/*', '/v1/admin/work/*']);
+// api-loop since 2026-12-02: work.ts pulls in the native config checks (ADR 0086), past api-ext's upload budget.
+forwardToApiLoop(['/v1/worker/*', '/v1/admin/work/*']);
 // repo-housekeeping.ts (ADR 0051, console ops plan P4): repo clean-up from /repo; deploy size limit, 2026-10-27;
 // api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id/repo-cleanup/*']);
 
 registerA2ATaskRoutes(app);
 
-registerOpenApiRoute(app);
+// openapi.ts (the static OpenAPI document): served by api-loop (api size budget, 2026-12-02).
+forwardToApiLoop([
+  '/openapi.json',
+  '/v1/openapi.json',
+]);
 
 registerSchemaRoutes(app);
 
