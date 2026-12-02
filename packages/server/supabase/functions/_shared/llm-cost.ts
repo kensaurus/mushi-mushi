@@ -12,7 +12,9 @@
  * A call the book cannot price is `unpriced`: costUsd is null and
  * `unpricedReason` says why. It is never $0 and never a fallback rate. A
  * self-hosted install without the bridge has no price source, so its calls
- * are unpriced with that reason, and the Costs page says so.
+ * are unpriced with that reason, and the Costs page says so. The monthly
+ * budget alone charges such a call a conservative figure read from the same
+ * book (`budgetEstimateUsd`); the stored cost stays null.
  *
  * Zero usage (a failed call, the heuristic Stage 1 path) is $0 with source
  * `no_usage`: no rate is involved, so nothing is invented.
@@ -216,6 +218,40 @@ export const KNOWN_MODEL_IDS: ReadonlySet<string> = new Set([
   'text-embedding-3-small',
   'text-embedding-3-large',
 ])
+
+/**
+ * A conservative dollar figure for a call the book could not price, for
+ * budget enforcement only (owner, 2026-12-02: the monthly AI budget must hold
+ * for every app and for model ids the book does not have yet). Never stored
+ * as the call's cost: the row stays unpriced.
+ *
+ * 1. The call's own model, priced now (the lookup may have failed only for a
+ *    moment when the call ran).
+ * 2. Else, when the book answered but has no price for that model, the
+ *    highest price the book gives the same usage on any model Mushi knows
+ *    from the same provider; for an unknown provider, or none priced, on any
+ *    model Mushi knows.
+ * 3. Else null: the book cannot be reached (or a self-hosted install has no
+ *    price source), and no figure exists to charge.
+ *
+ * Every number comes from the book; nothing here is a price.
+ */
+export async function budgetEstimateUsd(input: LlmCostInput): Promise<number | null> {
+  const own = await priceLlmCall(input)
+  if (own.costUsd !== null) return own.costUsd
+  // Unreachable book, or no price source configured (also "price lookup failed").
+  if (isTransientUnpriced(own.unpricedReason)) return null
+  const usage = { ...input, provider: undefined, units: undefined }
+  const maxOver = async (models: string[]): Promise<number | null> => {
+    const priced = (await Promise.all(models.map((model) => priceLlmCall({ ...usage, model }))))
+      .map((c) => c.costUsd)
+      .filter((c): c is number => c !== null)
+    return priced.length > 0 ? Math.max(...priced) : null
+  }
+  const all = [...KNOWN_MODEL_IDS]
+  const peers = all.filter((m) => providerForModel(m) === own.provider)
+  return (peers.length > 0 ? await maxOver(peers) : null) ?? (await maxOver(all))
+}
 
 /** True when `model` (with or without a vendor prefix) is a model Mushi knows. */
 export function isKnownModel(model: string): boolean {

@@ -338,7 +338,8 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
       // Every row of the last 30 days, page by page. `.limit(10000)` returned
       // at most PostgREST's 1,000 rows, so a busy project's spend was cut off
       // silently. A row's cost is its stored cost_usd (resolveCostUsd), the
-      // same rule the LLM budget enforces; NULL is unpriced and counted apart.
+      // same rule the LLM budget reads; NULL is unpriced and counted apart
+      // here (the budget alone charges it a conservative estimate, llm-budget.ts).
       ;[invRows, ledgerRows] = await Promise.all([
         readAllPages<InvRow>('llm_invocations', (from, to) =>
           db()

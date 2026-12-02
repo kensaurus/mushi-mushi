@@ -21,6 +21,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth, keyGrantsAnyScope, keyHasAgentScope, mcpKeyBrowserExposure } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -292,7 +293,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
     const db = deps.getServiceClient()
     const limited = await rateLimited(c, db, projectId)
     if (limited) return limited
-    const parsed = z.object({ events: z.array(eventSchema).min(1).max(50) }).strict().safeParse(await c.req.json().catch(() => null))
+    const parsed = z.object({ events: boundedArray(eventSchema, 50, { min: 1 }) }).strict().safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 500), 400)
     const now = deps.now().toISOString()
     let stored = 0

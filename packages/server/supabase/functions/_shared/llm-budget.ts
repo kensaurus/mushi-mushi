@@ -26,15 +26,23 @@
  * The shared path logs it to Sentry and lets the call proceed — one failed
  * read must not take triage dark — so the failure is loud, not silent.
  *
- * Unpriced calls (cost_usd NULL: the catalog had no price in force) add no
- * dollars, because no dollar figure exists for them. They are counted, with
- * their tokens, in `unpricedCalls` / `unpricedTokens`, which the Costs page
- * and the over-budget message show. There is no token cap to enforce.
+ * Unpriced calls (cost_usd NULL: the book had no price in force, or could
+ * not be reached) stay unpriced on their rows, but the budget does not let
+ * them through for free (owner, 2026-12-02: it must hold for every app and
+ * for model ids the book does not have yet). Their tokens, summed per model,
+ * count at `budgetEstimateUsd` (_shared/llm-cost.ts): the model's own price
+ * if the book has it now, else the highest price the book gives that usage
+ * on any model Mushi knows from the same provider. That estimate is part of
+ * `spendUsd`, so headroom, alerts and `over` all include it, and
+ * `unpricedEstimateUsd` says how much. Calls no figure exists for (the book
+ * unreachable, a self-hosted install without a price source) are counted in
+ * `unestimatedCalls` and add no dollars.
  *
- * Pure apart from the injected client; no Deno globals.
+ * Pure apart from the injected client and estimator; no Deno globals.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { budgetEstimateUsd, type LlmCostInput } from './llm-cost.ts'
 
 /**
  * Same rule as the Costs page: the stored cost, or null when the row is
@@ -50,6 +58,18 @@ export function utcMonthStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
 }
 
+/**
+ * The sentence every budget message adds when part of the spend is the
+ * estimate for unpriced calls, so "$5.00 of $5.00" can be squared with a
+ * Costs page that shows less. Empty when nothing was estimated.
+ */
+export function unpricedEstimateNote(s: { unpricedEstimateUsd?: number; unpricedCalls?: number }): string {
+  const usd = s.unpricedEstimateUsd ?? 0
+  if (!(usd > 0)) return ''
+  const calls = s.unpricedCalls ?? 0
+  return ` That includes an estimated $${usd.toFixed(2)} for ${calls} call${calls === 1 ? '' : 's'} not yet priced, counted at the most they could cost by the price book.`
+}
+
 export class LlmBudgetExceededError extends Error {
   readonly code = 'LLM_BUDGET_EXCEEDED'
   constructor(
@@ -57,11 +77,12 @@ export class LlmBudgetExceededError extends Error {
     readonly spendUsd: number,
     readonly budgetUsd: number,
     readonly resetsAt: string,
+    note = '',
   ) {
     super(
       `llm_budget_exceeded: this project has spent $${spendUsd.toFixed(2)} of its $${budgetUsd.toFixed(2)} ` +
         `monthly LLM budget, so Mushi stopped calling the model. Raise the budget on the Costs page, ` +
-        `or it resets on ${resetsAt.slice(0, 10)}.`,
+        `or it resets on ${resetsAt.slice(0, 10)}.${note}`,
     )
     this.name = 'LlmBudgetExceededError'
   }
@@ -76,12 +97,20 @@ export class LlmBudgetUnavailableError extends Error {
 
 export interface LlmBudgetState {
   budgetUsd: number | null
-  /** Priced spend this UTC month. Counting stops once it reaches the budget. */
+  /**
+   * Spend counted against the budget this UTC month: priced calls plus the
+   * conservative estimate for unpriced ones. Counting stops once priced
+   * spend reaches the budget.
+   */
   spendUsd: number
-  /** Calls this month the catalog could not price (counted up to where spend counting stopped). */
+  /** Calls this month the book could not price (counted up to where spend counting stopped). */
   unpricedCalls: number
   /** Input + output tokens of those calls. */
   unpricedTokens: number
+  /** The part of spendUsd that is an estimate for unpriced calls. */
+  unpricedEstimateUsd: number
+  /** Unpriced calls no estimate exists for; they add no dollars. */
+  unestimatedCalls: number
   over: boolean
   resetsAt: string
 }
@@ -96,6 +125,7 @@ export async function readLlmBudgetState(
   db: SupabaseClient,
   projectId: string,
   now: Date = new Date(),
+  estimate: (call: LlmCostInput) => Promise<number | null> = budgetEstimateUsd,
 ): Promise<LlmBudgetState> {
   const monthStart = utcMonthStart(now)
   const resetsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString()
@@ -109,17 +139,19 @@ export async function readLlmBudgetState(
   const raw = (settings as { monthly_llm_budget_usd?: unknown } | null)?.monthly_llm_budget_usd
   const budgetUsd = raw == null ? null : Number(raw)
   if (budgetUsd == null || !Number.isFinite(budgetUsd)) {
-    return { budgetUsd: null, spendUsd: 0, unpricedCalls: 0, unpricedTokens: 0, over: false, resetsAt }
+    return { budgetUsd: null, spendUsd: 0, unpricedCalls: 0, unpricedTokens: 0, unpricedEstimateUsd: 0, unestimatedCalls: 0, over: false, resetsAt }
   }
 
   const since = monthStart.toISOString()
   let spendUsd = 0
   let unpricedCalls = 0
   let unpricedTokens = 0
+  // Unpriced usage summed per model: one estimate per model, not per row.
+  const unpriced = new Map<string, LlmCostInput & { calls: number }>()
   for (let from = 0; spendUsd < budgetUsd; from += PAGE) {
     const { data, error } = await db
       .from('llm_invocations')
-      .select('used_model, input_tokens, output_tokens, cost_usd')
+      .select('used_model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cost_usd')
       .eq('project_id', projectId)
       .gte('created_at', since)
       .order('created_at', { ascending: true })
@@ -129,6 +161,8 @@ export async function readLlmBudgetState(
       used_model: string | null
       input_tokens: number | null
       output_tokens: number | null
+      cache_read_input_tokens?: number | null
+      cache_creation_input_tokens?: number | null
       cost_usd: number | null
     }>
     for (const r of rows) {
@@ -136,6 +170,14 @@ export async function readLlmBudgetState(
       if (cost === null) {
         unpricedCalls++
         unpricedTokens += (r.input_tokens ?? 0) + (r.output_tokens ?? 0)
+        const model = r.used_model ?? ''
+        const u = unpriced.get(model) ?? { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, calls: 0, at: now }
+        u.inputTokens! += r.input_tokens ?? 0
+        u.outputTokens! += r.output_tokens ?? 0
+        u.cacheReadTokens! += r.cache_read_input_tokens ?? 0
+        u.cacheWriteTokens! += r.cache_creation_input_tokens ?? 0
+        u.calls++
+        unpriced.set(model, u)
       } else {
         spendUsd += cost
       }
@@ -152,7 +194,20 @@ export async function readLlmBudgetState(
     for (const r of (data ?? []) as Array<{ cost_usd: number | null }>) spendUsd += Number(r.cost_usd ?? 0)
   }
 
-  return { budgetUsd, spendUsd, unpricedCalls, unpricedTokens, over: spendUsd >= budgetUsd, resetsAt }
+  let unpricedEstimateUsd = 0
+  let unestimatedCalls = 0
+  if (spendUsd < budgetUsd) {
+    const groups = [...unpriced.values()]
+    const estimates = await Promise.all(groups.map(({ calls: _calls, ...call }) => estimate(call).catch(() => null)))
+    groups.forEach((g, i) => {
+      const usd = estimates[i]
+      if (usd === null || usd === undefined || !Number.isFinite(usd)) unestimatedCalls += g.calls
+      else unpricedEstimateUsd += usd
+    })
+    spendUsd += unpricedEstimateUsd
+  }
+
+  return { budgetUsd, spendUsd, unpricedCalls, unpricedTokens, unpricedEstimateUsd, unestimatedCalls, over: spendUsd >= budgetUsd, resetsAt }
 }
 
 /** Per-isolate cache: the hot path (fast-filter, every report) reads at most once a minute per project. */
@@ -178,7 +233,7 @@ export async function assertLlmBudget(
     cache.set(projectId, { state, at: now.getTime() })
   }
   if (state.over && state.budgetUsd != null) {
-    throw new LlmBudgetExceededError(projectId, state.spendUsd, state.budgetUsd, state.resetsAt)
+    throw new LlmBudgetExceededError(projectId, state.spendUsd, state.budgetUsd, state.resetsAt, unpricedEstimateNote(state))
   }
   return state
 }

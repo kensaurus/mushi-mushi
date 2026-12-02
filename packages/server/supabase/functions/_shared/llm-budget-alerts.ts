@@ -11,7 +11,7 @@
  * `project_settings.llm_budget_alert_state` = `{ month: 'YYYY-MM', tier }`.
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { readLlmBudgetState } from './llm-budget.ts'
+import { readLlmBudgetState, unpricedEstimateNote } from './llm-budget.ts'
 
 export type BudgetTier = 0 | 50 | 80 | 100
 
@@ -37,6 +37,9 @@ export interface BudgetAlert {
   budgetUsd: number
   resetsAt: string
   consoleUrl: string
+  /** The part of spendUsd estimated for unpriced calls (llm-budget.ts). */
+  unpricedEstimateUsd?: number
+  unpricedCalls?: number
 }
 
 /** One sentence that says what happens next. */
@@ -44,9 +47,9 @@ export function budgetAlertText(a: BudgetAlert): string {
   const spent = `$${a.spendUsd.toFixed(2)} of the $${a.budgetUsd.toFixed(0)} monthly AI budget`
   const reset = a.resetsAt.slice(0, 10)
   if (a.tier === 100) {
-    return `${a.projectName} has used ${spent}. Mushi has stopped AI triage, fixes and chat for this app until ${reset} (UTC). Fixes you start yourself still run. Raise the budget in Settings to resume now.`
+    return `${a.projectName} has used ${spent}. Mushi has stopped AI triage, fixes and chat for this app until ${reset} (UTC). Fixes you start yourself still run. Raise the budget in Settings to resume now.${unpricedEstimateNote(a)}`
   }
-  return `${a.projectName} has used ${spent} (${a.tier}%). At 100% Mushi stops AI triage, fixes and chat until ${reset} (UTC).`
+  return `${a.projectName} has used ${spent} (${a.tier}%). At 100% Mushi stops AI triage, fixes and chat until ${reset} (UTC).${unpricedEstimateNote(a)}`
 }
 
 export interface BudgetAlertDeps {
@@ -97,6 +100,8 @@ export async function runLlmBudgetAlerts(
         spendUsd: state.spendUsd,
         budgetUsd: state.budgetUsd,
         resetsAt: state.resetsAt,
+        unpricedEstimateUsd: state.unpricedEstimateUsd,
+        unpricedCalls: state.unpricedCalls,
         consoleUrl: `${opts.consoleUrl}/settings?project=${row.project_id}`,
       }
       const text = budgetAlertText(alert)

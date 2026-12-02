@@ -29,6 +29,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Context } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { apiKeyAuth, jwtAuth, adminOrApiKey } from '../../_shared/auth.ts'
 import { jsonError, resolveAccessibleOrg } from '../shared.ts'
@@ -65,7 +66,13 @@ const activityEventSchema = z.object({
   occurred_at: z.string().optional(),
 })
 
-const activityBatchSchema = z.object({
+/**
+ * POST /v1/sdk/activity body. The SDK key ships in apps, so `events` uses
+ * boundedArray: zod 3 keeps one issue per bad element past `.max()`
+ * (GHSA-mrhx-c7xc-m3w5, no patched 3.x).
+ * @internal Exported for tests.
+ */
+export const activityBatchSchema = z.object({
   user_id: z.string().min(1).max(512),
   user_traits: z.object({
     email: z.string().email().optional(),
@@ -77,7 +84,7 @@ const activityBatchSchema = z.object({
   /** P2: host-app JWT for monetary verification. Optional — if present,
    *  server calls verifyHostJwt and updates end_users.jwt_verified_at. */
   host_jwt: z.string().optional(),
-  events: z.array(activityEventSchema).min(1).max(100),
+  events: boundedArray(activityEventSchema, 100, { min: 1 }),
 })
 
 const rewardRuleUpsertSchema = z.object({
