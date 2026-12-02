@@ -116,13 +116,32 @@ patchedDependencies:
 auditConfig:
   ignoreGhsas:
     # zod <4.6.6 (GHSA-mrhx-c7xc-m3w5, high): memory exhaustion validating an
-    # oversized constrained collection. Every zod 4 copy is overridden to
-    # >=4.6.6 and the admin app moved to zod 4. The one left is zod 3.25.76 at
-    # apps__docs > @react-three/fiber > expo > @expo/cli > zod: there is no
-    # patched 3.x, @expo/cli needs the zod 3 API, and it only runs in the docs
-    # build; it never validates untrusted input.
-    # Remove when apps/docs drops @react-three/fiber or @expo/cli moves to zod 4.
+    # oversized constrained collection (zod 3 keeps one issue per bad element
+    # even after .max() fails). There is no patched 3.x. Every zod 4 copy is
+    # overridden to >=4.6.6 and the admin app is on zod 4. zod 3.25.76 is left:
+    #   - packages/server (direct, and npm:zod@3 in the edge functions).
+    #     PARTLY MITIGATED: these request bodies length-check every list and map
+    #     before its elements (_shared/bounded-array.ts boundedArray /
+    #     boundedRecord; tests untrusted-array-bounds.test.ts and
+    #     sdk-activity-array-bounds.test.ts): /v1/sdk/events, /v1/sdk/activity,
+    #     recipe ingest events, radar CI push, CI cost settings, releases and
+    #     rewards. NOT yet: the other api/routes schemas that still use a bare
+    #     z.array / z.record (ci-bill, ci-placement, connectors, recipe,
+    #     recipe-changes, ux-runs, published-apps and others, 2026-12-02), most
+    #     reachable with an SDK key, and the _shared schemas they use.
+    #   - ai@4 > @ai-sdk/provider-utils@2 / @ai-sdk/ui-utils@1 and
+    #     zod-to-json-schema: they validate model responses from the allowlisted
+    #     AI hosts, not user input. NOT mitigated; leaves with the ai@5 move.
+    #   - @cursor/sdk 1.0.28 (optional peer of packages/agents): zod used inside
+    #     the SDK, never on Mushi request bodies. NOT mitigated; leaves when it
+    #     moves to zod 4.
+    #   - apps__docs > @react-three/fiber > expo > @expo/cli: docs build only,
+    #     never untrusted input.
+    # Remove when packages/server and the edge functions move to zod 4 (with
+    # ai@5 / @ai-sdk/*@2), @cursor/sdk moves to zod 4, and @expo/cli leaves docs.
     - 'GHSA-mrhx-c7xc-m3w5'
+    # react-router RSC-mode CSRF (GHSA-qwww-vcr4-c8h2): see the react-router
+    # note under minimumReleaseAgeExclude. Admin uses BrowserRouter, not RSC.
     - 'GHSA-qwww-vcr4-c8h2'
     # braces <=3.0.3 (GHSA-vfj7-8cjw-p6xm, high): no fixed release exists.
     # Reachability: only via @changesets/cli > @changesets/config > micromatch,

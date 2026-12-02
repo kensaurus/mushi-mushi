@@ -32,7 +32,9 @@
  */
 
 import type { Hono } from 'npm:hono@4';
-import { z } from 'https://deno.land/x/zod@v3.23.8/mod.ts';
+// The same zod as every other route (npm:zod@3), so boundedArray's schemas compose.
+import { z } from 'npm:zod@3';
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts';
 import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -162,12 +164,14 @@ const eventSchema = z.object({
   ts: z.string().datetime({ offset: true }).optional(),
   // The SDK never sends more than maxKeys; a larger record is a hand-rolled
   // client, refused before any per-key work.
-  properties: z
-    .record(propertyValue)
-    .refine((o) => Object.keys(o).length <= EVENT_PROPERTY_LIMITS.maxKeys, {
-      message: `at most ${EVENT_PROPERTY_LIMITS.maxKeys} properties per event`,
-    })
-    .optional(),
+  // The count is checked before any key or value (boundedRecord): a refine
+  // after z.record ran only once every entry had been validated.
+  properties: boundedRecord(
+    z.string(),
+    propertyValue,
+    EVENT_PROPERTY_LIMITS.maxKeys,
+    `at most ${EVENT_PROPERTY_LIMITS.maxKeys} properties per event`,
+  ).optional(),
   dedup_key: z.string().min(1).max(128).optional(),
 });
 
@@ -185,7 +189,8 @@ export const batchSchema = z.object({
   session_id: z.string().max(128).optional().nullable(),
   sdk_version: z.string().max(32).optional().nullable(),
   surface: z.enum(MUSHI_SURFACES).optional(),
-  events: z.array(eventSchema).min(1).max(EVENT_PROPERTY_LIMITS.maxServerBatch),
+  // Length before elements (GHSA-mrhx-c7xc-m3w5): see _shared/bounded-array.ts.
+  events: boundedArray(eventSchema, EVENT_PROPERTY_LIMITS.maxServerBatch, { min: 1 }),
 });
 
 type EventBatch = z.infer<typeof batchSchema>;
