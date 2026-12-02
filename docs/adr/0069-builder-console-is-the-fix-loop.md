@@ -100,3 +100,10 @@ add an app's screenshots (drop a folder; the console session uploads them,
 as ADR 0073 allows), see every screen laid out by section with Claude's
 review beside the picture, download them all as a zip, and open any past
 check. It reads the UX scorecard (ADR 0067) and adds no new rubric.
+
+## Amendment 2026-12-02: Security joins the sidebar
+
+ADR [0095](0095-security-check-for-supabase-apps.md) (owner-approved): the
+builder sidebar becomes Home, Bugs, Screens, Fixes, **Security**, Connect,
+Settings. `/security` is one page for one job: find what the app's Supabase
+data leaves open, fix it, and prove it closed.

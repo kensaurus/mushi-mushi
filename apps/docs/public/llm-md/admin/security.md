@@ -1,0 +1,110 @@
+# Security check
+
+Source: https://kensaur.us/mushi-mushi/docs/admin/security
+
+---
+title: Security check
+description: Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.
+---
+
+# Security check
+
+**Route:** `/security` (sidebar: **Security**, between Fixes and Connect)
+
+> **Scenario:** You built your app with an AI coding tool on Supabase. You want
+> to know whether anyone with your app's public key can read your users' data,
+> fix it, and know for sure that the fix worked.
+
+- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token.
+- Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
+- Fix the open findings from the top with **Fix it**. A coding agent opens a pull request with the migration.
+- After the pull request merges and you apply the migration, Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
+
+## What it checks
+
+Mushi's own rules, kept in the open in `security-rules.json`. No third-party rule packs.
+
+| Rule | What it finds | Severity before a live test | Severity a live test can prove |
+| --- | --- | --- | --- |
+| Table open to the internet | A table with row level security off that the public or signed-in role can reach | High | Critical |
+| Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical |
+| Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium | Critical, with two test logins |
+| Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
+| View skips row level security | A view that runs as its owner and that a client role can read | High | Critical |
+| Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
+| Secret key shipped to browsers | A `service_role` or `sb_secret_` key in your live site's JavaScript | Critical when seen on the live site | Critical |
+| Anyone can list your files | A public bucket with a policy that lets anyone list its files | Medium | High |
+
+**Critical always means a live test proved it.** A finding from your settings
+alone is at most High. No AI decides severity.
+
+## Live tests
+
+Live tests run only against the Supabase project you connected (`https://.supabase.co`), never against an address someone typed. Each test only reads.
+
+| Test | What Mushi sends | What Mushi keeps |
+| --- | --- | --- |
+| Read with the public key | `GET /rest/v1/?select=*&limit=1` with only the public key | The status, the row count, the column names and a SHA-256 of the response. Never a row's values |
+| List files with the public key | A list request for one file name | How many names came back. Never the names |
+| One user reads another (opt-in) | Signs in as your two test accounts and asks, as account A, for account B's rows by B's id | The counts. Never the rows, emails or tokens |
+| Secret keys in your live site | Reads your site's page and its own scripts (the `deploy.targets` URLs in `mushi.recipe.json`) | The file, the line and a fingerprint of the key. Never the key |
+
+Turn live tests off under **Security › Live tests**. Findings then come from
+your settings only, can't be proven critical, and can't be closed by a live
+test.
+
+### Two test logins
+
+To test whether one signed-in user can read another user's rows, add two
+**test** accounts (never real ones) under **Security › Live tests**. Account B
+needs at least one row of its own in each table you want tested. Mushi stores
+the logins in Vault and keeps only references to them.
+
+## What "nothing found" means
+
+It means nothing was found in the checks that ran. It does not mean your app
+is secure. The page lists every check that did not run and why, for example
+"No live site URL in mushi.recipe.json".
+
+## Fixing a finding
+
+**Fix it** sends the finding to your coding agent through the normal fix
+pipeline. The finding carries a proposed migration:
+
+- For a table with a user column, it turns on row level security and adds policies that check `auth.uid()` against that column, in one migration, so your app keeps working.
+- For a table with no user column, it does not guess. Turning on row level security without a policy blocks every request from your app, so a person writes that policy.
+
+## Proving it closed
+
+| State | What it means | What to do |
+| --- | --- | --- |
+| Open | Found and not fixed | **Fix it** |
+| Fix in progress | A coding agent is writing the fix | Wait for the pull request |
+| Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
+| Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
+| Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
+
+A coding agent saying "already fixed" never closes a security finding. Only
+the security check's own re-test does.
+
+## Turning a rule off
+
+A person in a console session can turn a rule off for an app or accept one
+table as meant to be public (for example a public catalog). Each change is in
+the audit log and shown on the page. A rule turned off never closes a finding;
+it only stops new reports. API keys and editor agents cannot change this.
+
+## From your editor (MCP)
+
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `run_security_check` | `mcp:write` | Starts a check now (at most 6 an hour per app) |
+| `list_security_findings` | `mcp:read` | The findings, their states, evidence and proposed migrations |
+| `verify_fix` | `mcp:write` | Re-tests one finding after its fix merged |
+
+## What Mushi needs
+
+The Supabase access token the app already connected with (one project;
+Database and Advisors at Read). Mushi reads the publishable key with it. If
+the token can't read the key, save your publishable key under
+**Security › Live tests**. Mushi refuses a secret key there.

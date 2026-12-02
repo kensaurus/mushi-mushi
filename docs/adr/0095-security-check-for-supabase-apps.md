@@ -1,0 +1,130 @@
+# 0095. A security check for Supabase apps: prove it's open, fix it, prove it's closed
+
+Status: Accepted (2026-12-02). The owner approved Mushi becoming a security
+checker for vibe-coded apps, Supabase first ("please proceed ... complete
+everything thoroughly ... test on our own projects thoroughly"), through the
+team lead of the 2026-12-02 security release.
+Date: 2026-12-02
+
+Supersedes:
+
+- ADR [0038](0038-known-vulnerability-findings-are-bugs.md) decision 1, the
+  part that says "security scanner" never becomes the category word and that
+  there is no top-level Security page. Known holes in dependencies stay as 0038
+  decided (bugs in the normal queue, the card on Full-stack audit).
+- ADR [0074](0074-security-proof-release-kits-and-store-media.md) decision 1,
+  the part that says Mushi never runs a scanner. Mushi now runs its own
+  security check. The rest of that sentence stands: Mushi never bundles or
+  hosts Semgrep registry rules or opengrep rules, and the host's CI still runs
+  OSV-Scanner, Gitleaks, ZAP and Nuclei.
+
+Amends ADR [0069](0069-builder-console-is-the-fix-loop.md): the builder
+sidebar becomes Home, Bugs, Screens, Fixes, **Security**, Connect, Settings.
+
+## Context
+
+Apps built with AI coding tools on Supabase ship with their data open. The
+public key is in every copy of the app; row level security decides what it can
+read. CVE-2025-48757 (Lovable, 2025) was exactly this: tables with row level
+security off or with `USING (true)` policies, readable by anyone with the
+public key. Escape's study of about 5,600 vibe-coded apps found the same
+pattern at scale, plus secret keys shipped in client bundles. Supabase is
+replacing `service_role` with `sb_secret_` keys (early 2027); both skip row
+level security and both end up in bundles.
+
+Mushi already held most of the parts: the Supabase connector's read-only
+snapshot, the radar's Supabase detectors, the advisor card on database health,
+one secret-pattern list shared by the server and the CLI, vuln-watch's run
+lease, the native config check's way of turning a deterministic check into
+reports (ADR 0086), JSON rule packs with per-app overrides (design.rules), and
+ADR 0082's rule that "fixed" needs proof.
+
+A founder does not want another dashboard of warnings. They want three
+answers: is it open, fix it, and is it closed now.
+
+## Decision
+
+1. **The wedge is narrow: prove it's open, fix it, prove it's closed.**
+   Supabase first. One page, **Security**, in the builder sidebar. One status
+   line, one main action (**Scan now**).
+2. **Proof of ownership before any live test.** A live test runs only against
+   `https://<ref>.supabase.co` for the project the app connected with its own
+   Supabase access token. Never against a URL a caller typed. No connection, no
+   check.
+3. **Read-only, always.** The catalog is read through the hosted Supabase MCP
+   with `read_only=true` (relations and grants, policies, buckets, storage
+   policies, the security advisor). Live tests only read, list or sign in:
+   - anon read: one row with only the public key; kept: status, count, column
+     names, SHA-256 of the response; never row values;
+   - anon list: one file name of a public bucket; kept: the count;
+   - opt-in two-account read: the customer saves two test logins (Vault refs
+     only); account A asks for account B's rows by B's id; kept: counts;
+   - the live site's own scripts, for a `service_role` JWT or `sb_secret_` key
+     (the role is decoded by `jwtRole` in both secret-pattern twins); kept:
+     path, line, a fingerprint.
+   Mushi never tests a write. A finding that needs a write to prove stays High.
+4. **Critical only with probe evidence.** `decideSeverity` is the one place
+   severity is decided: a finding from settings alone is at most High, whatever
+   the rule pack or an override says. Critical needs the rule's own live test
+   to have reproduced it: a reproduced finding goes up one step (capped by the
+   rule's proven severity), so a public table with only a user column read
+   live is High, and personal data or row level security off read live is
+   Critical. No model judges severity.
+5. **Our own rules only.** `_shared/security-check/security-rules.json`: each
+   rule is a check, a severity, a proven severity, a plain-words why, a fix and
+   how the re-test closes it. No Semgrep registry rules, no CodeQL, no hosted
+   third-party pack. Supabase's own advisor lints are filed as findings (not
+   only a card); a lint about a table Mushi's rule already flagged joins that
+   finding, so there is one report per table.
+6. **Findings are reports.** Source `security_check`, one open report per rule
+   and target (`pattern_key`), `classified`, so the normal fix pipeline takes
+   them. Each report carries a proposed migration. For a table with an owner
+   column the migration turns row level security on and adds owner policies in
+   the same file. For a table with no owner column it does not guess: turning
+   row level security on without a policy turns the app off, so a person writes
+   it.
+7. **Closed means proven.** A report closes (`verified`,
+   `custom_metadata.resolution.kind = 'security_recheck'`, with what proved it)
+   only when the check that found it ran again and it no longer reproduces: a
+   live test reads no rows, or the settings no longer show it. A merged fix
+   re-tests at once and daily; while the live project still shows the problem
+   the report stays "Merged, not live yet: apply the migration". An agent's
+   "already fixed" never closes a security finding (ADR 0082's commit proof
+   does not apply to this source). A proven-closed finding that comes back
+   reopens.
+8. **"Secure" is never said.** An empty result reads "Nothing found in the
+   checks that ran" and lists every check that did not run, with why.
+9. **Overrides are a person's, visible and audited.** Per app, in a console
+   session only (`jwtAuth`): turn a rule off, lower a severity (never to or
+   from Critical), accept a target as meant to be public. Each change is in the
+   audit log and on the page. A rule turned off stops new reports and never
+   closes one.
+10. **Scan now** takes the app's lease (`security_check_claim`, the
+    vuln-watch pattern), 6 runs an app an hour. MCP: `run_security_check`
+    (write), `list_security_findings` (read, untrusted-wrapped),
+    `verify_fix` (write).
+
+## Rejected
+
+- **Running Semgrep or CodeQL with registry rules.** Their licences forbid
+  offering those rules as a service, and the hole this wedge closes is in the
+  database settings, not the code.
+- **Letting an AI decide severity or closure.** A model can be wrong in a
+  confident voice; a probe cannot.
+- **Write probes** (insert a row to prove an open write policy). They change
+  the customer's live data.
+- **A score or grade.** A grade says "secure" by another name.
+- **Filing per app when several apps share one Supabase project.** For now
+  each app runs its own check, so a shared project's findings are filed in
+  each app. Folding them per database is a follow-up.
+
+## Consequences
+
+- Mushi now runs a security check and has a Security page; positioning work
+  may use "security check" as a category word for this wedge.
+- A new edge function, `security-check`, and migration `20261202250000`
+  (reports source, open-report index, lease, runs, settings, daily re-test).
+- The scoped Supabase token may not read the publishable key; the page then
+  asks for it and refuses a secret key.
+- Rollback: unschedule `mushi-security-check`, remove the nav entry; the
+  reports stay in the normal queue.
