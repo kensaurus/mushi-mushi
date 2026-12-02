@@ -64,6 +64,8 @@ export const HEALTH_HUB: PageHub = {
     { id: 'code', label: 'Code size', legacyPath: '/code-health' },
     { id: 'schema', label: 'Schema changes', legacyPath: '/drift' },
     { id: 'spikes', label: 'Unusual spikes', legacyPath: '/anomalies' },
+    // ADR 0092: automatic safety stops, kill switches and the behaviour trend.
+    { id: 'safety', label: 'Safety stops', legacyPath: null },
   ],
 }
 
