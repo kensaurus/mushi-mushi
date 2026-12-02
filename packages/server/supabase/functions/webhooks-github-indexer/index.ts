@@ -568,11 +568,13 @@ async function handlePullRequestState(
   else if (payload.pull_request?.draft) newState = 'draft';
   else newState = 'open';
 
+  // The attempt as the folded-PR check below reads it (a closure loses the narrowing).
+  const closing = attempt;
+
   // Closed without merge: shared bookkeeping (pr_state, one "PR closed
   // without merge" event, report back out of 'fixing') so ci-sync and this
   // webhook agree and never double-emit.
   if (newState === 'closed') {
-    const closing = attempt;
     const closed = await finalizeFixClosedUnmerged(db, attempt, {
       prNumber: payload.pull_request?.number ?? null,
       closedAt: payload.pull_request?.closed_at ?? null,
