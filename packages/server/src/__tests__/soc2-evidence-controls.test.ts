@@ -8,7 +8,8 @@
  *   - a table with RLS on and no policy is a warn, RLS off is a fail;
  *   - until the policy-aware function is deployed, CC6.1 says so (warn), it
  *     never reads as a pass;
- *   - the Compliance overview ignores the retired ids.
+ *   - stored rows are not rewritten: readers map an old id onto its new id,
+ *     so an old row and a new row form one history per control.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
@@ -25,7 +26,7 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ withSentry: (_n: 
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
 
 const { collectControlsForProject } = await import('../../supabase/functions/soc2-evidence/index.ts')
-const { isRetiredSoc2Control, SOC2_CONTROL } = await import('../../supabase/functions/_shared/soc2-controls.ts')
+const { canonicalSoc2Control, latestEvidenceByControl, SOC2_CONTROL } = await import('../../supabase/functions/_shared/soc2-controls.ts')
 
 const P = '44444444-4444-4444-8444-444444444444'
 let coverage: Array<{ table_name: string; rls_enabled: boolean; policy_count?: number }>
@@ -54,9 +55,20 @@ describe('SOC 2 evidence control ids', () => {
   it('writes C1.2, CC6.1, CC7.2, P5.1 and INTEGRATIONS, and none of the retired ids', async () => {
     const controls = Object.keys(await byControl()).sort()
     expect(controls).toEqual(['C1.2', 'CC6.1', 'CC7.2', 'INTEGRATIONS', 'P5.1'])
-    expect(controls.some(isRetiredSoc2Control)).toBe(false)
+    expect(controls.some((c) => c !== canonicalSoc2Control(c))).toBe(false)
     expect(SOC2_CONTROL.disposal).toBe('C1.2')
-    expect(['CC6.7', 'CC8.1', 'A1.2'].every(isRetiredSoc2Control)).toBe(true)
+    expect(['CC6.7', 'CC8.1', 'A1.2'].map(canonicalSoc2Control)).toEqual(['C1.2', 'P5.1', 'INTEGRATIONS'])
+  })
+
+  it('reads an old row and a new row as one control, newest first', () => {
+    const latest = latestEvidenceByControl([
+      { project_id: P, control: 'CC6.7', status: 'warn', generated_at: '2026-12-01T04:30:00Z' },
+      { project_id: P, control: 'C1.2', status: 'pass', generated_at: '2026-12-02T04:30:00Z' },
+      { project_id: P, control: 'CC8.1', status: 'fail', generated_at: '2026-12-01T04:30:00Z' },
+    ])
+    expect(latest.map((r) => r.control).sort()).toEqual(['C1.2', 'P5.1'])
+    expect(latest.find((r) => r.control === 'C1.2')).toMatchObject({ status: 'pass' })
+    expect(latest.find((r) => r.control === 'P5.1')).toMatchObject({ status: 'fail', generated_at: '2026-12-01T04:30:00Z' })
   })
 
   it('says the integration ratio is not Mushi uptime', async () => {

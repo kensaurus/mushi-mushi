@@ -154,8 +154,9 @@ matter cannot happen without it. Before this ADR:
 - **Control ids match the criteria.** `soc2-evidence` writes C1.2 (disposal,
   was CC6.7), P5.1 (data subject requests, was CC8.1) and `INTEGRATIONS` (the
   customer's integration probe ratio, was A1.2; it is not Mushi's
-  availability). Old rows keep their ids; the Compliance overview skips the
-  retired ids (`_shared/soc2-controls.ts`). CC6.1 reads
+  availability). Stored rows are never rewritten: readers map an old id onto
+  its new one (`_shared/soc2-controls.ts`, console `lib/soc2Controls.ts`), so
+  each control keeps one continuous history. CC6.1 reads
   `mushi_rls_policy_coverage_snapshot()` and warns on a table with RLS on and
   no policy.
 - **Control-job history kept 400 days.** Migration 20261202220100 keeps

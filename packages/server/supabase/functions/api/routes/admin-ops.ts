@@ -38,7 +38,7 @@ import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { resolveActiveEntitlement } from '../../_shared/entitlements.ts';
 import { resolveProjectRetention } from '../../_shared/retention-policy.ts';
-import { isRetiredSoc2Control } from '../../_shared/soc2-controls.ts';
+import { latestEvidenceByControl } from '../../_shared/soc2-controls.ts';
 import { antiGamingListScope, requestedOwnedProject } from '../../_shared/anti-gaming-scope.ts';
 import { canManageDataGovernance, manageableProjectIds } from '../../_shared/data-governance-role.ts';
 import { readReporterUpdateFunnel, type FunnelNotificationRow, type ReporterUpdateFunnel } from '../../_shared/reporter-update-funnel.ts';
@@ -695,25 +695,17 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
           .maybeSingle(),
       ]);
 
-    const latestByControl = new Map<string, { status: string; generated_at: string }>();
-    for (const row of evidenceRows ?? []) {
-      // Ids relabelled on 2026-12-02 stay in history but no longer count.
-      if (isRetiredSoc2Control(row.control as string)) continue;
-      const key = `${row.project_id}:${row.control}`;
-      const existing = latestByControl.get(key);
-      if (!existing || existing.generated_at < row.generated_at) {
-        latestByControl.set(key, {
-          status: row.status as string,
-          generated_at: row.generated_at as string,
-        });
-      }
-    }
+    // Ids relabelled on 2026-12-02 map onto their new id, so old and new rows
+    // form one history per control.
+    const latestByControl = latestEvidenceByControl(
+      (evidenceRows ?? []) as Array<{ project_id: string; control: string; status: string; generated_at: string }>,
+    );
 
     let controlsPass = 0;
     let controlsWarn = 0;
     let controlsFail = 0;
     let latestEvidenceAt: string | null = null;
-    for (const ev of latestByControl.values()) {
+    for (const ev of latestByControl) {
       if (ev.status === 'pass') controlsPass += 1;
       else if (ev.status === 'warn') controlsWarn += 1;
       else if (ev.status === 'fail') controlsFail += 1;
@@ -758,7 +750,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       topPriority = 'dsar_overdue';
       topPriorityLabel = `${overdueDsars} DSAR${overdueDsars === 1 ? '' : 's'} past the 30-day SLA — assign owners on the DSARs tab.`;
       topPriorityTo = '/compliance?tab=dsars';
-    } else if (latestByControl.size === 0) {
+    } else if (latestByControl.length === 0) {
       topPriority = 'no_evidence';
       topPriorityLabel = 'No SOC 2 evidence generated yet — click Refresh evidence to run the nightly sweep.';
       topPriorityTo = '/compliance?tab=evidence';
@@ -768,7 +760,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       topPriorityTo = controlsWarn > 0 ? '/compliance?tab=evidence' : '/compliance?tab=dsars';
     } else {
       topPriority = 'healthy';
-      topPriorityLabel = `${controlsPass}/${latestByControl.size} controls passing · ${openDsars} open DSAR${openDsars === 1 ? '' : 's'} on ${projectName}.`;
+      topPriorityLabel = `${controlsPass}/${latestByControl.length} controls passing · ${openDsars} open DSAR${openDsars === 1 ? '' : 's'} on ${projectName}.`;
       topPriorityTo = '/compliance?tab=overview';
     }
 
@@ -781,7 +773,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         planId: plan?.id ?? 'hobby',
         planDisplayName: plan?.display_name ?? 'Hobby',
         projectCount: projectIds.length,
-        controlsTotal: latestByControl.size,
+        controlsTotal: latestByControl.length,
         controlsPass,
         controlsWarn,
         controlsFail,
@@ -791,7 +783,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         legalHoldCount,
         policiesCount: policies.length,
         latestEvidenceAt,
-        evidenceNeverGenerated: latestByControl.size === 0,
+        evidenceNeverGenerated: latestByControl.length === 0,
         currentRegion: currentRegion(),
         activeProjectRegion: (residencyRow?.data_residency_region as string | null) ?? null,
         topPriority,

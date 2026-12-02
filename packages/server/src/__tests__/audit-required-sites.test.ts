@@ -8,6 +8,16 @@
  * a reason in the ADR. Each entry names the handler (a route string or a
  * function) and the first statement that changes something; the required
  * audit call must come before it inside that handler.
+ *
+ * Audited in SQL instead (no requireAudit, which would write a second row):
+ *   - prompt promote / activate: PATCH /v1/admin/prompt-lab/prompts/:id and
+ *     POST /v1/admin/prompt-lab/prompts/:id/approve go through
+ *     _shared/prompt-rollout.ts to the approve_prompt_rollout RPC, which
+ *     updates prompt_versions and inserts the audit_logs row in one
+ *     transaction (prompts track, migration 20261202210000), and a guard
+ *     trigger refuses any other write that raises traffic or activates.
+ *   - safety-stop resets and switches go through requireAudit in the breakers
+ *     track's api/routes/safety.ts.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
