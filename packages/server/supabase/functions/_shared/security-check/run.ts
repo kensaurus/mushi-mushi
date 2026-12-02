@@ -104,7 +104,7 @@ export interface SummaryFinding {
   probe: SecFinding['probe']
   advisors: string[]
   migration: string | null
-  accepted: { reason: string | null } | null
+  accepted: { reason: string | null; at?: string | null } | null
   reportId: string | null
   /** filed | open | reopened | merged_still_open | dismissed | accepted | capped */
   state: string

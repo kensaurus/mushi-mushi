@@ -161,7 +161,7 @@ const settingsSchema = z.object({
   publicKey: z.string().trim().max(2000).nullable().optional(),
   overrides: z.object({
     rules: z.record(z.object({ enabled: z.boolean().optional(), severity: z.enum(['high', 'medium', 'low']).optional(), reason: z.string().max(300).optional() })).optional(),
-    accepted: z.array(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional() })).max(200).optional(),
+    accepted: z.array(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })).max(200).optional(),
   }).optional(),
   // null removes both logins.
   testLogins: z.object({ a: loginSchema, b: loginSchema }).nullable().optional(),

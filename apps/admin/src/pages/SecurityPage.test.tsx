@@ -150,8 +150,10 @@ describe('accepting a finding', () => {
   it('needs a reason, keeps the other overrides, records the target, then dismisses the report as works-as-intended', async () => {
     state.data = response({
       findings: [finding({ target: { kind: 'table', name: 'catalog' } })],
-      settings: { liveTests: true, publicKeySet: false, testLoginsSet: false, rulesOff: [{ ruleId: 'supabase_advisor', reason: 'noisy' }], severityOverrides: [], accepted: [{ target: 'bucket:logos', reason: 'brand assets' }], updatedAt: null },
+      settings: { liveTests: true, publicKeySet: false, testLoginsSet: false, rulesOff: [{ ruleId: 'supabase_advisor', reason: 'noisy' }], severityOverrides: [], accepted: [{ target: 'bucket:logos', reason: 'brand assets', at: '2026-11-30' }], updatedAt: null },
     })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-02T03:00:00Z'))
     render()
     const box = host.querySelector('[data-testid="security-accept"]')!
     const accept = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Accept for this app')!
@@ -166,10 +168,11 @@ describe('accepting a finding', () => {
     expect(state.mutations).toEqual([
       {
         path: '/v1/admin/projects/p1/security-check/settings',
-        body: JSON.stringify({ overrides: { rules: { supabase_advisor: { enabled: false, reason: 'noisy' } }, accepted: [{ target: 'bucket:logos', reason: 'brand assets' }, { target: 'table:catalog', reason: 'A public product catalog' }] } }),
+        body: JSON.stringify({ overrides: { rules: { supabase_advisor: { enabled: false, reason: 'noisy' } }, accepted: [{ target: 'bucket:logos', reason: 'brand assets', at: '2026-11-30' }, { target: 'table:catalog', reason: 'A public product catalog', at: '2026-12-02' }] } }),
       },
       { path: '/v1/admin/reports/r1', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) },
     ])
+    vi.useRealTimers()
   })
 
   it('is offered only on open findings', () => {

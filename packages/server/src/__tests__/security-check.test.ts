@@ -526,6 +526,21 @@ const k = "${leaked}"
     expect((db.tables.reports as Array<Record<string, unknown>>)[0]!.status).toBe('classified')
   })
 
+  it('an accepted target keeps its reason and the day it was accepted, and files nothing', async () => {
+    // A public leaderboard matview read through column grants (the id column not granted), accepted on purpose.
+    const board = rel('leaderboard_30d', { kind: 'matview', rls_enabled: false, columns: ['tester_id', 'public_handle', 'rank'], anon_columns: ['public_handle', 'rank'] })
+    const reason = 'Public leaderboard of opted-in testers with public handles only; tester_id is not granted.'
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'view:leaderboard_30d', reason, at: '2026-12-02' }] } }] })
+    const { d } = deps({ relations: [board], policies: [], anonRows: { leaderboard_30d: 0 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    const f = s.findings.find((x) => x.ruleId === 'view_bypasses_rls')!
+    expect(f.state).toBe('accepted')
+    expect(f.accepted).toEqual({ reason, at: '2026-12-02' })
+    expect(s.filed).toBe(0)
+    expect(db.tables.reports ?? []).toHaveLength(0)
+    expect(parseOverrides({ accepted: [{ target: 'view:x', reason: 'r', at: '02/12/2026' }] }).accepted).toEqual([{ target: 'view:x', reason: 'r', at: null }])
+  })
+
   it('an empty result never says "secure"', async () => {
     const db = seed()
     const { d } = deps({ relations: [rel('notes', { columns: ['id'] })], policies: [], anonRows: {} })

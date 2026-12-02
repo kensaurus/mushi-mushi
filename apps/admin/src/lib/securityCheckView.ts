@@ -46,7 +46,7 @@ export interface SecRunSummary {
   notChecked?: Array<{ check: string; reason: string }>
   sentence?: string
   warnings?: string[]
-  findings?: Array<{ key: string; title: string; severity: SecSeverity; state: string; accepted: { reason: string | null } | null }>
+  findings?: Array<{ key: string; title: string; severity: SecSeverity; state: string; accepted: { reason: string | null; at?: string | null } | null }>
 }
 
 export interface SecurityCheckResponse {
@@ -61,7 +61,7 @@ export interface SecurityCheckResponse {
     testLoginsSet: boolean
     rulesOff: Array<{ ruleId: string; reason: string | null }>
     severityOverrides: Array<{ ruleId: string; severity: string }>
-    accepted: Array<{ target: string; reason?: string | null }>
+    accepted: Array<{ target: string; reason?: string | null; at?: string | null }>
     updatedAt: string | null
   }
 }
@@ -137,12 +137,14 @@ export function findingAction(f: Pick<SecFindingView, 'state'>): 'fix' | 'retest
   return null
 }
 
-/** The app's overrides with one more accepted target; the rest kept as they are. */
-export function withAccepted(settings: NonNullable<SecurityCheckResponse['settings']>, target: string, reason: string): Record<string, unknown> {
+/** The app's overrides with one more accepted target, dated `today` (YYYY-MM-DD); the rest kept as they are. */
+export function withAccepted(settings: NonNullable<SecurityCheckResponse['settings']>, target: string, reason: string, today: string): Record<string, unknown> {
   const rules: Record<string, { enabled?: boolean; severity?: string; reason?: string }> = {}
   for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
   for (const r of settings.severityOverrides) rules[r.ruleId] = { ...rules[r.ruleId], severity: r.severity }
-  const accepted = settings.accepted.filter((a) => a.target !== target).map((a) => ({ target: a.target, ...(a.reason ? { reason: a.reason } : {}) }))
-  accepted.push({ target, reason })
+  const accepted: Array<{ target: string; reason?: string; at?: string }> = settings.accepted
+    .filter((a) => a.target !== target)
+    .map((a) => ({ target: a.target, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
+  accepted.push({ target, reason, at: today })
   return { rules, accepted }
 }

@@ -86,7 +86,7 @@ export function SecurityPage() {
   const accept = async (f: SecFindingView, reason: string) => {
     if (!path || !projectId || !data?.settings || !f.target) return
     setBusy(f.reportId)
-    const overrides = withAccepted(data.settings, `${f.target.kind}:${f.target.name}`, reason)
+    const overrides = withAccepted(data.settings, `${f.target.kind}:${f.target.name}`, reason, new Date().toISOString().slice(0, 10))
     const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides }) })
     if (!saved.ok) {
       setBusy(null)
@@ -169,7 +169,7 @@ export function SecurityPage() {
           )}
           {accepted.length > 0 && (
             <p className="mt-2 text-sm text-fg-secondary" data-testid="security-accepted">
-              Turned off or accepted for this app, so not filed: {accepted.map((a) => a.title).join('; ')}.
+              Turned off or accepted for this app, so not filed: {accepted.map((a) => (a.accepted?.at ? `${a.title} (since ${a.accepted.at})` : a.title)).join('; ')}.
             </p>
           )}
         </Section>

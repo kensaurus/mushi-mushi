@@ -235,8 +235,8 @@ export interface SecFinding {
   migration: string | null
   /** Advisor lints that point at the same thing. */
   advisors: string[]
-  /** Set when a per-app override accepted it: listed, never filed. */
-  accepted?: { reason: string | null } | null
+  /** Set when a per-app override accepted it: listed, never filed. `at` is the day it was accepted. */
+  accepted?: { reason: string | null; at?: string | null } | null
 }
 
 /** The checks one run tried, for "what was not checked". */
@@ -624,7 +624,7 @@ export function evaluateSnapshot(s: SecuritySnapshot): SecFinding[] {
 export interface SecurityOverrides {
   rules?: Partial<Record<SecRuleId, { enabled?: boolean; severity?: SecSeverity; reason?: string | null }>>
   /** Targets a person accepted as meant to be this way: "table:x", "bucket:y", "advisor:z". */
-  accepted?: Array<{ target: string; reason?: string | null }>
+  accepted?: Array<{ target: string; reason?: string | null; at?: string | null }>
 }
 
 /** Parse untrusted JSON into overrides; unknown rules and "critical" are dropped. */
@@ -644,7 +644,15 @@ export function parseOverrides(raw: unknown): SecurityOverrides {
   }
   for (const a of Array.isArray(o.accepted) ? o.accepted.slice(0, 200) : []) {
     const t = (a as Record<string, unknown>)?.target
-    if (typeof t === 'string' && /^(table|view|bucket|site|advisor):.{1,200}$/.test(t)) out.accepted!.push({ target: t, reason: typeof (a as Record<string, unknown>).reason === 'string' ? String((a as Record<string, unknown>).reason).slice(0, 300) : null })
+    const at = (a as Record<string, unknown>)?.at
+    if (typeof t === 'string' && /^(table|view|bucket|site|advisor):.{1,200}$/.test(t)) {
+      out.accepted!.push({
+        target: t,
+        reason: typeof (a as Record<string, unknown>).reason === 'string' ? String((a as Record<string, unknown>).reason).slice(0, 300) : null,
+        // The day a person accepted it (YYYY-MM-DD), so the console can show how old the choice is.
+        at: typeof at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : null,
+      })
+    }
   }
   return out
 }
@@ -661,7 +669,7 @@ export function finalizeFindings(findings: readonly SecFinding[], overrides: Sec
     const severity = decideSeverity(rule, f.baseSeverity, f.evidence, ov)
     const tableOf = f.ruleId === 'policy_open_write' ? `table:${String(f.facts.table ?? f.target.name)}` : null
     const acc = overrides.accepted?.find((a) => a.target === `${f.target.kind}:${f.target.name}` || (tableOf && a.target === tableOf))
-    const accepted = ov?.enabled === false ? { reason: ov.reason ?? 'Rule turned off for this app.' } : acc ? { reason: acc.reason ?? 'Accepted for this app.' } : null
+    const accepted = ov?.enabled === false ? { reason: ov.reason ?? 'Rule turned off for this app.' } : acc ? { reason: acc.reason ?? 'Accepted for this app.', at: acc.at ?? null } : null
     return { ...f, severity, accepted }
   }).sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || a.key.localeCompare(b.key))
 }
