@@ -15,6 +15,7 @@ import { log as rootLog } from '../_shared/logger.ts';
 import { getAvailableTags, formatTagsForPrompt, applyTags } from '../_shared/ontology.ts';
 import { getRelevantCodeWithReason, formatCodeContext, rerankCodeContext } from '../_shared/rag.ts';
 import { getPromptForStage } from '../_shared/prompt-ab.ts';
+import { buildStage2UserPrompt, stage2SentryContext } from '../_shared/stage2-prompt.ts';
 import { logLlmInvocation } from '../_shared/telemetry.ts';
 import { withLlmUsage } from '../_shared/llm-usage.ts';
 import { withSentry, tagLangfuseTrace, reportError } from '../_shared/sentry.ts';
@@ -62,8 +63,9 @@ import { linearSearchIssues } from '../_shared/linear-mcp-client.ts'
 import { isLinearConnected } from '../_shared/linear.ts';
 import { findActiveSkillBySlug } from '../_shared/skill-catalog.ts';
 import { clipAtWord } from '../_shared/text-clip.ts';
+import { AI_PART } from '../_shared/ai-text-mark.ts';
 import { lookupKnownIssues } from '../_shared/known-issues.ts';
-import { isFeatureRequest, reporterCategoryHint, respectReporterCategory } from '../_shared/report-category.ts';
+import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts';
 import {
   stage2Schema,
   STAGE2_AREA_MAX,
@@ -449,53 +451,7 @@ Deno.serve(
 
       const env = scrubbedReport.environment ?? {};
 
-      const sentryContext = report.sentry_event_id
-        ? `\n## Sentry Context\n- Event ID: ${report.sentry_event_id}\n- Replay ID: ${report.sentry_replay_id ?? 'none'}${
-            (() => {
-              // Stage-2 Sentry breadcrumb injection (P1):
-              // `reports.breadcrumbs` is populated by the @mushi-mushi/web SDK
-              // forwarder, which proxies `Sentry.addBreadcrumb` and stamps the
-              // last ~50 events onto every classified report. We feed the most
-              // recent 10 *relevant* crumbs to the Stage-2 LLM so the
-              // classifier can correlate "user clicked X then saw error Y"
-              // without re-fetching from the Sentry API.
-              const crumbs = (report as { breadcrumbs?: unknown }).breadcrumbs
-              if (!Array.isArray(crumbs) || crumbs.length === 0) return ''
-              const relevant = (crumbs as Array<Record<string, unknown>>)
-                .filter((b) => {
-                  const lvl = String(b.level ?? '').toLowerCase()
-                  const cat = String(b.category ?? '').toLowerCase()
-                  return (
-                    lvl === 'error' ||
-                    lvl === 'warning' ||
-                    cat === 'navigation' ||
-                    cat === 'ui.click' ||
-                    cat === 'ui.tap' ||
-                    cat === 'fetch' ||
-                    cat === 'network'
-                  )
-                })
-                .slice(-10)
-                .map((b) => {
-                  // Sentry stamps `timestamp` as seconds-since-epoch (number);
-                  // tolerate both the number form and the ISO-string form some
-                  // SDK transports re-serialize to.
-                  const tsRaw = b.timestamp
-                  const ts = typeof tsRaw === 'number'
-                    ? new Date(tsRaw * 1000).toISOString()
-                    : typeof tsRaw === 'string'
-                      ? tsRaw
-                      : ''
-                  const msg = b.message ? String(b.message).slice(0, 120) : ''
-                  return `  [${b.level ?? '?'}][${b.category ?? '?'}] ${ts} ${msg}`
-                })
-                .join('\n')
-              return relevant
-                ? `\n- Recent breadcrumbs (filtered — last 10 errors/navigation/clicks/fetch):\n${relevant}`
-                : ''
-            })()
-          }`
-        : '';
+      const sentryContext = stage2SentryContext(report);
 
       // Wave S3 (PERF): fan out the two independent pre-prompt fetches.
       // `getRelevantCode` is an embedding similarity query (300-600ms); the
@@ -540,42 +496,11 @@ Deno.serve(
       const inventoryContext = formatCandidatesForPrompt(inventoryCandidates);
       const mcpContextSection = formatMcpTriageContextForPrompt(mcpTriageContext);
 
-      const evidenceSection = evidence
-        ? `\n## Sanitized Evidence (Stage 1 air-gap output)
-- Console errors: ${evidence.console?.errorCount ?? 0}
-- Console warnings: ${evidence.console?.warnCount ?? 0}
-- Top error types: ${(evidence.console?.topErrorTypes ?? []).join(', ') || 'none'}
-- Network failures: ${evidence.network?.failureCount ?? 0}
-- Status buckets: ${JSON.stringify(evidence.network?.statusBuckets ?? {})}
-- Failed methods: ${(evidence.network?.topMethods ?? []).join(', ') || 'none'}
-- Performance: LCP ${evidence.perf?.lcp ?? '?'}ms · FCP ${evidence.perf?.fcp ?? '?'}ms · CLS ${evidence.perf?.cls ?? '?'} · INP ${evidence.perf?.inp ?? '?'}ms · TTFB ${evidence.perf?.ttfb ?? '?'}ms · LongTasks ${evidence.perf?.longTasks ?? 0}
-- Replay: ${evidence.replay ? `${evidence.replay.eventCount} events · ${evidence.replay.clickCount} clicks · ${evidence.replay.rageClickClusters} rage-click clusters · ${evidence.replay.deadTapCount} dead taps` : 'none'}
-- App diagnostics: ${evidence.appDiagnostics ? `${evidence.appDiagnostics.lineCount} lines · ${evidence.appDiagnostics.slowCount} at 1.5 s or more · slowest ${evidence.appDiagnostics.maxMs ?? '?'}ms` : 'none'}`
-        : '\n## Sanitized Evidence: not yet computed';
-
       // A known native SDK error (ADR 0086): Mushi's own text only (the
       // section quotes nothing from the report), so the air gap holds.
       const nativePlaybook = await nativePlaybookForReport(db, { ...scrubbedReport, project_id: projectId }, { quoteEvidence: false });
 
-      const prompt = `## Stage 1 Extraction (structured, trusted)
-- Symptom: ${extraction?.symptom ?? 'unknown'}
-- Action: ${extraction?.action ?? 'unknown'}
-- Expected: ${extraction?.expected ?? 'unknown'}
-- Actual: ${extraction?.actual ?? 'unknown'}
-- Emotion: ${extraction?.emotion || 'not captured'}
-- Stage 1 Category: ${extraction?.category ?? scrubbedReport.user_category}
-${reporterCategoryHint(scrubbedReport, { trusted: true })}
-- Stage 1 Severity: ${extraction?.severity ?? 'unknown'}
-- Stage 1 Confidence: ${extraction?.confidence ?? 'unknown'}
-
-## Trusted Environment Metadata
-- Page URL: ${env.url || 'unknown'}
-- Viewport: ${env.viewport?.width ?? '?'}x${env.viewport?.height ?? '?'}
-- Platform: ${env.platform || 'unknown'}
-${evidenceSection}
-${sentryContext}${nativePlaybook}
-${codeContext ? `\n## Relevant Code Files\n${codeContext}` : `\n## Relevant Code Files\nCode context unavailable (${ragResult.reason}${ragResult.detail ? `: ${ragResult.detail}` : ''}). Do not speculate about specific file names or code you cannot see.`}
-${ontologyContext}${inventoryContext}${mcpContextSection}`;
+      const prompt = buildStage2UserPrompt({ extraction, scrubbedReport, env, evidence, sentryContext, nativePlaybook, codeContext, ragResult, ontologyContext, inventoryContext, mcpContextSection });
 
       const startTime = Date.now();
       const modelId = resolveClaudeModel(settings?.stage2_model, STAGE2_MODEL);
@@ -1415,6 +1340,7 @@ CRITICAL SECURITY RULES (immutable):
           severity: classification.severity,
           summary: classification.summary,
           reportId,
+          ai: AI_PART.summary,
         }).catch((e) => log.error('Discord notification failed', { err: String(e) }));
       }
 
@@ -1426,6 +1352,7 @@ CRITICAL SECURITY RULES (immutable):
           summary: classification.summary,
           reportId,
           projectId,
+          ai: AI_PART.summary,
         }).catch((e) => log.error('Teams notification failed', { err: String(e) }));
       }
 

@@ -24,6 +24,8 @@
  * model, labelled as such; nothing in it is an instruction from the report.
  */
 
+import { fenceUntrustedText } from './untrusted-fence.ts'
+
 export const NATIVE_ERROR_PLAYBOOK_VERSION = '2026-12-02.1'
 
 export type PlaybookPlatform = 'android' | 'ios' | 'any'
@@ -364,7 +366,7 @@ export function nativeErrorPlaybookSection(input: { text: string; nativeConfigFi
   for (const { entry, evidence, strength } of matches) {
     lines.push(`### ${entry.title}`)
     const how = strength === 'weak' ? 'a bare code or a generic name beside related words: likely, not certain' : "the SDK's own error text"
-    lines.push(input.quoteEvidence ? `Matched: "${evidence.replace(/\s+/g, ' ').replace(/"/g, "'")}" (${how}).` : `Matched by ${how}.`)
+    lines.push(input.quoteEvidence ? `Matched: "${fenceUntrustedText(evidence.replace(/\s+/g, ' ').replace(/"/g, "'"), { max: 120 })}" (${how}).` : `Matched by ${how}.`)
     lines.push(`Meaning: ${entry.meaning}`)
     if (entry.notABug) lines.push(`Not a bug in the app: ${entry.notABug}`)
     const related = (input.nativeConfigFindings ?? []).filter(

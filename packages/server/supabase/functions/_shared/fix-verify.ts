@@ -321,6 +321,32 @@ export function touchesTestHarness(file: Pick<PrFile, 'filename' | 'patch'>): bo
   return false
 }
 
+/**
+ * Git hooks and the files that make a package manager run code at install:
+ * a PR that edits one runs its own code on the next commit, push or install,
+ * on a developer's machine or in CI. Hook folders at any depth (a monorepo
+ * package can carry its own), and hook or install config by name.
+ */
+const HOOK_DIR_RE = /(?:^|\/)(?:\.husky|\.githooks|\.git-hooks|\.git\/hooks)\//
+const HOOK_NAME_RE =
+  /^(?:\.?lefthook(?:-local)?\.(?:ya?ml|json|toml)|\.pre-commit-config\.ya?ml|\.pre-commit-hooks\.ya?ml|\.simple-git-hooks(?:\.[a-z]+)?|simple-git-hooks\.[a-z]+|\.huskyrc(?:\.[a-z]+)?|\.lintstagedrc(?:\.[a-z]+)?|lint-staged\.config\.[^/]+|\.pnpmfile\.c?js|\.npmrc|\.yarnrc(?:\.yml)?)$/i
+/** `package.json` lines that run code on install or on a git hook. */
+const PACKAGE_JSON_HOOK_RE = /^\s*"(?:preinstall|install|postinstall|prepare|prepublish|preprepare|postprepare|simple-git-hooks|husky|lint-staged|pre-commit|pre-push|gitHooks|ghooks)"\s*:/
+
+/** A git hook or install-config file by its path alone. */
+export function isGitHookPath(path: string): boolean {
+  const p = norm(path)
+  return HOOK_DIR_RE.test(p) || HOOK_NAME_RE.test(baseName(p))
+}
+
+/** Whether one changed file touches git hooks or install-time scripts (isGitHookPath, or those `package.json` keys). */
+export function touchesGitHooks(file: Pick<PrFile, 'filename' | 'patch'>): boolean {
+  if (isGitHookPath(file.filename)) return true
+  if (baseName(file.filename) !== 'package.json') return false
+  const { added, removed } = changedLines(file.patch ?? '')
+  return [...added, ...removed].some((l) => PACKAGE_JSON_HOOK_RE.test(l))
+}
+
 /** Images, fonts, media, archives and prose: not counted in the diff budget. `.mdx` is code. */
 const NON_CODE_RE = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|pdf|woff2?|ttf|otf|eot|mp3|mp4|mov|webm|wav|zip|gz|tgz|md|markdown|rst|txt)$/i
 
@@ -420,6 +446,8 @@ export interface DiffAnalysis {
   ciConfigTouched: string[]
   /** Test-runner config, setup files and test scripts the PR changed (touchesTestHarness). */
   harnessTouched: string[]
+  /** Git hooks, hook config and install-time scripts the PR changed (touchesGitHooks). */
+  hooksTouched: string[]
   lockfilesTouched: string[]
   snapshotFiles: string[]
   snapshotLines: number
@@ -462,6 +490,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
     markersAdded: [],
     ciConfigTouched: [],
     harnessTouched: [],
+    hooksTouched: [],
     lockfilesTouched: [],
     snapshotFiles: [],
     snapshotLines: 0,
@@ -480,6 +509,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
     }
     if (paths.some(isCiConfigPath)) out.ciConfigTouched.push(path)
     if (touchesTestHarness(f) || (previous && isTestHarnessPath(previous))) out.harnessTouched.push(path)
+    if (touchesGitHooks(f) || (previous && isGitHookPath(previous))) out.hooksTouched.push(path)
     if (paths.some(isLockFile)) {
       out.lockfilesTouched.push(path)
       continue
@@ -631,6 +661,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
   if (a.ciConfigTouched.length > 0) problems.push(`changes CI config ${listOf(a.ciConfigTouched)}`)
   // Older stored analyses have no harnessTouched.
   if ((a.harnessTouched ?? []).length > 0) problems.push(`changes how tests run (${listOf(a.harnessTouched)})`)
+  if ((a.hooksTouched ?? []).length > 0) problems.push(`changes git hooks or install scripts (${listOf(a.hooksTouched)})`)
   if (a.lockfilesTouched.length > 0 && !opts.allowLockfiles) problems.push(opts.lockfileReason ?? `changes lockfile ${listOf(a.lockfilesTouched)}`)
   if (a.snapshotLines > SNAPSHOT_LINE_LIMIT) problems.push(`updates ${a.snapshotLines} snapshot lines (limit ${SNAPSHOT_LINE_LIMIT})`)
   if (a.protectedTouched.length > 0) problems.push(`touches protected path ${listOf([...new Set(a.protectedTouched.map((p) => p.file))])}`)
@@ -641,6 +672,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     markersAdded: a.markersAdded.slice(0, 20),
     ciConfigTouched: a.ciConfigTouched.slice(0, 20),
     harnessTouched: (a.harnessTouched ?? []).slice(0, 20),
+    hooksTouched: (a.hooksTouched ?? []).slice(0, 20),
     lockfilesTouched: a.lockfilesTouched.slice(0, 20),
     snapshotLines: a.snapshotLines,
     protectedTouched: a.protectedTouched.slice(0, 20),
@@ -648,7 +680,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     complete: a.complete,
   }
   if (problems.length === 0) {
-    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, test-runner setup, lockfile or protected path changed.', evidence }
+    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, test-runner setup, git hook, install script, lockfile or protected path changed.', evidence }
   }
   return {
     id: 'protected',

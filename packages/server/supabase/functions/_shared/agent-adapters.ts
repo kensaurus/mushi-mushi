@@ -43,6 +43,7 @@ import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
 import { applyNoPrVerdict } from './agent-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
+import { AI_GENERATED_LABEL, withAiGeneratedLine } from './ai-disclosure.ts'
 import {
   CursorApiError,
   buildV0WebhookSecret,
@@ -847,6 +848,8 @@ export interface CloudAgentOutcomeDeps {
   takeOverPr?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
   /** Closes the report's older open PRs; injectable for tests. */
   supersede?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
+  /** Marks the PR AI-generated (label and first line); injectable for tests. */
+  disclose?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
 }
 
 /**
@@ -875,19 +878,24 @@ export async function takeOverPrFromSameReport(db: SupabaseClient, target: Cloud
   if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: moved.error })
 }
 
-/** supersedeOlderFixPrs with the project's GitHub token for the PR's repo (inspectCloudAgentPr's order). */
-async function supersedeAfterCloudPr(db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string): Promise<void> {
-  const pr = parsePullRequestUrl(prUrl)
-  if (!pr) return
+/** The project's GitHub token for a PR's repo (inspectCloudAgentPr's order). */
+async function cloudPrToken(db: SupabaseClient, projectId: string, pr: { owner: string; repo: string }): Promise<string | null> {
   const { data: repoRow } = await db
     .from('project_repos')
     .select('github_app_installation_id')
-    .eq('project_id', target.projectId)
+    .eq('project_id', projectId)
     .eq('repo_url', `https://github.com/${pr.owner}/${pr.repo}`)
     .limit(1)
     .maybeSingle()
   const installationId = (repoRow as { github_app_installation_id?: number | null } | null)?.github_app_installation_id ?? null
-  const token = await resolveProjectGithubToken(db, target.projectId, installationId)
+  return await resolveProjectGithubToken(db, projectId, installationId)
+}
+
+/** supersedeOlderFixPrs with the project's GitHub token for the PR's repo (inspectCloudAgentPr's order). */
+async function supersedeAfterCloudPr(db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string): Promise<void> {
+  const pr = parsePullRequestUrl(prUrl)
+  if (!pr) return
+  const token = await cloudPrToken(db, target.projectId, pr)
   if (!token) return
   // Loaded on use: fix-supersede pulls in fix-merge, whose imports read Deno
   // at load time, and this file is imported by unit tests that run in Node.
@@ -938,6 +946,39 @@ const OPEN_ATTEMPT_STATUSES = ['running', 'queued', 'dispatched', 'pending']
 function failureCategoryFor(agent: string, explicit?: string | null): string {
   if (explicit) return explicit
   return agent === 'github_cloud_agent' ? 'github_other_error' : 'cursor_api_error'
+}
+
+/**
+ * A cloud agent opens its PR in its vendor's or the user's name. Mushi marks
+ * it AI-generated (ai-disclosure.ts): the `ai-generated` label, and the
+ * disclosure line first in its description unless the agent already wrote
+ * it. Uses the project's GitHub token; a PR that token cannot edit keeps the
+ * vendor's text.
+ * @internal Exported for unit tests; applyCloudAgentOutcome calls it.
+ */
+export async function discloseCloudPr(
+  db: SupabaseClient,
+  target: Pick<CloudAgentOutcomeTarget, 'projectId'>,
+  prUrl: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const pr = parsePullRequestUrl(prUrl)
+  if (!pr) return
+  const token = await cloudPrToken(db, target.projectId, pr)
+  if (!token) return
+  const api = `https://api.github.com/repos/${pr.owner}/${pr.repo}`
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json',
+  }
+  await fetchImpl(`${api}/issues/${pr.number}/labels`, { method: 'POST', headers, body: JSON.stringify({ labels: [AI_GENERATED_LABEL] }) })
+  const res = await fetchImpl(`${api}/pulls/${pr.number}`, { headers })
+  if (!res.ok) return
+  const body = ((await res.json()) as { body?: string | null }).body ?? ''
+  const next = withAiGeneratedLine(body)
+  if (next !== body) await fetchImpl(`${api}/pulls/${pr.number}`, { method: 'PATCH', headers, body: JSON.stringify({ body: next }) })
 }
 
 /**
@@ -1081,6 +1122,10 @@ export async function applyCloudAgentOutcome(
     // with a link to this one. Never throws.
     await (deps.supersede ?? supersedeAfterCloudPr)(db, target, outcome.prUrl).catch((err) =>
       alog.warn('supersede after a cloud PR failed', { attemptId: target.attemptId, err: String(err).slice(0, 200) }),
+    )
+    // Marked AI-generated (EU AI Act Art. 50). Never throws.
+    await (deps.disclose ?? discloseCloudPr)(db, target, outcome.prUrl).catch((err) =>
+      alog.warn('AI-generated label on a cloud PR failed', { attemptId: target.attemptId, err: String(err).slice(0, 200) }),
     )
 
     // Mirror onto the report exactly like the in-edge success path and

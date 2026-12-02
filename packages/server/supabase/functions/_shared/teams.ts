@@ -14,6 +14,7 @@
  *   await sendTeamsNotification(webhookUrl, { projectName, category, severity, summary, reportId })
  */
 
+import { aiNamedField, type AiPart } from './ai-text-mark.ts'
 import { log } from './logger.ts'
 
 const teamsLog = log.child('teams')
@@ -35,6 +36,8 @@ export interface TeamsPayload {
   /** Project UUID — scopes the console deep link (`?project=`). */
   projectId?: string | null
   reportUrl?: string
+  /** The part an AI wrote (the summary); adds the AI-generated fact (EU AI Act Art. 50). */
+  ai?: AiPart
 }
 
 /**
@@ -73,6 +76,7 @@ export async function sendTeamsNotification(
           { name: 'Severity', value: payload.severity ?? 'unset' },
           { name: 'Component', value: payload.component ?? 'unknown' },
           { name: 'Report ID', value: payload.reportId.slice(0, 8) },
+          ...(payload.ai ? [aiNamedField(payload.ai)] : []),
         ],
       },
     ],
@@ -112,6 +116,8 @@ export async function sendTeamsText(
   webhookUrl: string,
   title: string,
   text: string,
+  /** The part an AI wrote; adds the AI-generated fact. */
+  ai?: AiPart,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!webhookUrl) return { ok: false, error: 'no_webhook_url' }
   const card = {
@@ -119,7 +125,7 @@ export async function sendTeamsText(
     '@context': 'https://schema.org/extensions',
     themeColor: '7C3AED',
     summary: title.slice(0, 200),
-    sections: [{ activityTitle: title.slice(0, 200), text: text.slice(0, 20_000).replace(/\n/g, '\n\n') }],
+    sections: [{ activityTitle: title.slice(0, 200), text: text.slice(0, 20_000).replace(/\n/g, '\n\n'), ...(ai ? { facts: [aiNamedField(ai)] } : {}) }],
   }
   try {
     const res = await fetch(webhookUrl, {

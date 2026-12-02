@@ -67,6 +67,10 @@ export interface AskMushiMessage extends AskMushiMessageMeta {
   /** True while a streamed message is still arriving; the UI keeps the
    *  caret blinking and skips the meta strip. */
   streaming?: boolean
+  /** True only when a model wrote `content` (a reply, a stream, a stored
+   *  assistant turn). Error and help bubbles are templates and stay unset,
+   *  so they never carry the AI-generated mark (EU AI Act Art. 50(2)). */
+  aiGenerated?: boolean
 }
 
 /** Wire payload posted to /v1/admin/ask-mushi/messages. Kept narrow on
