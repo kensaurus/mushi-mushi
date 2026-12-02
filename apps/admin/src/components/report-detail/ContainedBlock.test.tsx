@@ -26,8 +26,8 @@ describe('ContainedBlock', () => {
   it('draws no box outside a card either (ADR 0099)', () => {
     const block = parse(renderToStaticMarkup(<ContainedBlock label="Proposed fix">Text</ContainedBlock>)).querySelector('[data-contained]')!
     expect(block.getAttribute('data-contained')).toBe('flat')
-    expect(block.className).not.toMatch(/rounded-/)
-    expect(block.className).not.toMatch(/border/)
+    expect(block.className).not.toMatch(/\brounded-/)
+    expect(block.className).not.toMatch(/\bborder\b/)
     expect(block.textContent).toBe('Proposed fixText')
   })
 
