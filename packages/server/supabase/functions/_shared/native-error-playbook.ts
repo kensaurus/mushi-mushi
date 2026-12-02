@@ -350,7 +350,7 @@ const UUID = /^[0-9a-f-]{36}$/i
  * The playbook section for a prompt: '' when nothing matches. `text` is what
  * the report carries (description, Sentry title and extra, console logs,
  * stack); `nativeConfigFindings` are the app's open native_config reports
- * (native-config-db.ts openNativeConfigFindings).
+ * (native-playbook.ts openNativeConfigFindings).
  *
  * Safe for Stage 2's air gap by default: the section is Mushi's own text.
  * Nothing from the report is quoted unless `quoteEvidence` (Stage 1 and the
