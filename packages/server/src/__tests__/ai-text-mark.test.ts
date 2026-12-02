@@ -330,7 +330,7 @@ describe('every place that sends AI text to a person marks it', () => {
     // The SDK assistant answer: header and field.
     const assistant = text('api/routes/sdk-assistant.ts')
     expect(assistant).toContain('c.header(AI_HEADER, aiHeaderValue(AI_PART.answer))')
-    expect(assistant).toContain('data: { ...reply, threadId, ai_generated: true }')
+    expect(assistant).toContain('data: { ...reply, threadId, ai_generated: true, model: usedModel }')
     expect(text('api/routes/reporter-inbox.ts')).toContain('title_ai_generated: reporterTitleByAi(own)')
   })
 

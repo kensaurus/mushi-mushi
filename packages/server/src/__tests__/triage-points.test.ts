@@ -56,8 +56,9 @@ describe('awardTriagedPoints', () => {
     expect(awardPointsForEndUser).toHaveBeenCalledTimes(2)
     expect(awardArgs(0)).toEqual(awardArgs(1))
     expect(awardArgs(0)).toMatchObject({ action: 'report.triaged', endUserId: EU, organizationId: 'org-1', projectId: P })
-    // Nothing the model produced is passed on.
-    const sent = JSON.stringify(awardPointsForEndUser.mock.calls)
+    // Nothing the model produced is passed on in the award (the first
+    // argument is the database handle, which holds the report row itself).
+    const sent = JSON.stringify(awardPointsForEndUser.mock.calls.map((call) => (call as unknown[])[1]))
     for (const modelOutput of ['critical', 'low', '0.97', '0.31', '"bug"', '"other"']) expect(sent).not.toContain(modelOutput)
   })
 
