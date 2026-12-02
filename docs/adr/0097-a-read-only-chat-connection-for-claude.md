@@ -66,8 +66,11 @@ the mobile apps alike, with OAuth and dynamic client registration
    only the ceiling; CIMD (8) takes Claude off /register. /authorize comes
    from the user's browser and stays per-IP. The api sees register and token
    through the mcp function's proxy, where cf-connecting-ip is the proxy's
-   own address: the proxy forwards the caller IP with an HMAC under the
-   service-role key, and the api trusts it only when it verifies.
+   own address: the proxy forwards the caller IP the way api forwards to
+   api-ext (`_shared/edge-proxy.ts`: `x-mushi-client-ip` and its signature),
+   and the api trusts it only when it verifies. That one mechanism now signs
+   with HMAC(service-role key, `mushi-client-ip-v1`), not the raw key, so
+   api, api-ext, api-loop and mcp deploy together.
 6. **Connect surfaces** list "Claude (web, Desktop, mobile)" as a keyless
    client with the chat URL and connector steps; the local Claude Desktop
    config stays as its own entry.

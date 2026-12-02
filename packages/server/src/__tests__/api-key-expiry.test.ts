@@ -129,7 +129,7 @@ describe('hosted mcp function', () => {
 
   it('signs the caller IP it forwards to the OAuth endpoints', () => {
     const proxy = src.split('async function proxyMcpOauthPost(')[1]!.split('\nfunction ')[0]!
-    expect(proxy).toContain('headers[FORWARDED_IP_SIG_HEADER] = await signForwardedIp(callerIp, signingKey)')
+    expect(proxy).toContain('headers[CLIENT_IP_SIG_HEADER] = await signClientIp(signingKey, callerIp)')
   })
 })
 

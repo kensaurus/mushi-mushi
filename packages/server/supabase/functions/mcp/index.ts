@@ -171,7 +171,7 @@ import {
   isSmitheryRedirectUri,
 } from '../_shared/mcp-oauth-smithery-stub.ts'
 import { readOAuthParams } from '../_shared/mcp-oauth-helpers.ts'
-import { FORWARDED_IP_HEADER, FORWARDED_IP_SIG_HEADER, signForwardedIp } from '../_shared/mcp-oauth-egress.ts'
+import { CLIENT_IP_HEADER, CLIENT_IP_SIG_HEADER, signClientIp } from '../_shared/edge-proxy.ts'
 import {
   applyPinnedProject,
   instructionsForConnection,
@@ -3192,12 +3192,12 @@ async function proxyMcpOauthPost(
   const callerIp = req.headers.get('cf-connecting-ip') ?? (xff && xff[xff.length - 1])
   if (callerIp) headers['X-Forwarded-For'] = callerIp
   // On this hop the api's cf-connecting-ip is this function's own outbound
-  // address, so the caller's IP goes in a header the api trusts only with a
-  // valid HMAC under the service-role key both functions hold (ADR 0097).
+  // address, so the caller's IP goes in the header api uses on its own
+  // forwards (edge-proxy.ts), trusted only with a valid signature (ADR 0097).
   const signingKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   if (callerIp && signingKey) {
-    headers[FORWARDED_IP_HEADER] = callerIp
-    headers[FORWARDED_IP_SIG_HEADER] = await signForwardedIp(callerIp, signingKey)
+    headers[CLIENT_IP_HEADER] = callerIp
+    headers[CLIENT_IP_SIG_HEADER] = await signClientIp(signingKey, callerIp)
   }
   try {
     const res = await fetch(`${supabaseOrigin}/functions/v1/api/v1/mcp-oauth/${endpoint}`, {

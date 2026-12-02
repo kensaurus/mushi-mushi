@@ -65,13 +65,11 @@ import { log } from '../../_shared/logger.ts'
 import { accessibleProjectIds, callerCanAccessProject, userCanAccessProject } from '../shared.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
 import {
-  FORWARDED_IP_HEADER,
-  FORWARDED_IP_SIG_HEADER,
   type OAuthRateClaim,
   oauthRateClaims,
   oauthSubjectClaimFor,
-  verifiedForwardedIp,
 } from '../../_shared/mcp-oauth-egress.ts'
+import { verifiedClientIp } from '../../_shared/edge-proxy.ts'
 import {
   accessExpiresAtIso,
   expiresInSeconds,
@@ -199,11 +197,7 @@ function consentPageUrl(txnId: string): string {
  * forwards the caller's IP with an HMAC, trusted only when it verifies.
  */
 async function oauthCallerIp(c: { req: { header: (name: string) => string | undefined } }): Promise<string> {
-  const forwarded = await verifiedForwardedIp(
-    c.req.header(FORWARDED_IP_HEADER),
-    c.req.header(FORWARDED_IP_SIG_HEADER),
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
-  )
+  const forwarded = await verifiedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))
   return forwarded ?? extractClientIp(c as never)
 }
 

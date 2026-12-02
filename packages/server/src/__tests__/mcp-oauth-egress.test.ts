@@ -7,21 +7,28 @@
  *              /token against the user behind the grant under that ceiling,
  *              so one Claude user cannot use up everyone's budget;
  *            - the caller IP the mcp proxy forwards is trusted only with a
- *              valid HMAC, so nobody can move into the range by a header.
+ *              valid signature (edge-proxy.ts, the one mechanism api uses on
+ *              its own forwards), so nobody can move into the range by a
+ *              header; the signing key is derived, never the raw secret.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
-  FORWARDED_IP_HEADER,
-  FORWARDED_IP_SIG_HEADER,
   SHARED_EGRESS_CEILING_MULTIPLIER,
   oauthRateClaims,
   oauthSubjectClaimFor,
-  signForwardedIp,
-  verifiedForwardedIp,
 } from '../../supabase/functions/_shared/mcp-oauth-egress.ts'
+import {
+  CLIENT_IP_HEADER as FORWARDED_IP_HEADER,
+  CLIENT_IP_SIG_HEADER as FORWARDED_IP_SIG_HEADER,
+  clientIpKey,
+  signClientIp,
+  verifiedClientIp,
+} from '../../supabase/functions/_shared/edge-proxy.ts'
 import { REFRESH_TOKEN_PREFIX } from '../../supabase/functions/_shared/mcp-oauth-tokens.ts'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
+
+const createHmacHex = (key: string, message: string) => createHmac('sha256', key).update(message).digest('hex')
 
 const state = vi.hoisted(() => ({
   db: null as unknown,
@@ -171,14 +178,37 @@ describe('POST /v1/mcp-oauth/token inside the range', () => {
 })
 
 describe('caller IP forwarded by the mcp proxy', () => {
+  const verify = (ip: string, sig: string, secret: string | undefined) =>
+    verifiedClientIp((n) => ({ [FORWARDED_IP_HEADER]: ip, [FORWARDED_IP_SIG_HEADER]: sig } as Record<string, string>)[n], secret)
+
   it('is trusted only with a valid signature', async () => {
-    const sig = await signForwardedIp(CLAUDE_IP, SERVICE_KEY)
-    expect(await verifiedForwardedIp(CLAUDE_IP, sig, SERVICE_KEY)).toBe(CLAUDE_IP)
-    expect(await verifiedForwardedIp(CLAUDE_IP, sig, 'another-key')).toBeNull()
-    expect(await verifiedForwardedIp('160.79.104.21', sig, SERVICE_KEY)).toBeNull()
-    expect(await verifiedForwardedIp(CLAUDE_IP, 'f'.repeat(64), SERVICE_KEY)).toBeNull()
-    expect(await verifiedForwardedIp(CLAUDE_IP, sig, undefined)).toBeNull()
-    expect(await verifiedForwardedIp('1.2.3.4; drop', sig, SERVICE_KEY)).toBeNull()
+    const sig = await signClientIp(SERVICE_KEY, CLAUDE_IP)
+    expect(await verify(CLAUDE_IP, sig, SERVICE_KEY)).toBe(CLAUDE_IP)
+    expect(await verify(CLAUDE_IP, sig, 'another-key')).toBeNull()
+    expect(await verify('160.79.104.21', sig, SERVICE_KEY)).toBeNull()
+    expect(await verify(CLAUDE_IP, 'f'.repeat(64), SERVICE_KEY)).toBeNull()
+    expect(await verify(CLAUDE_IP, sig, undefined)).toBeNull()
+  })
+
+  it('signs with a key derived from the service-role key, never the raw key', async () => {
+    const raw = createHmacHex(SERVICE_KEY, `client-ip:${CLAUDE_IP}`)
+    const derivedKey = createHmacHex(SERVICE_KEY, 'mushi-client-ip-v1')
+    expect(await clientIpKey(SERVICE_KEY)).toBe(derivedKey)
+    expect(await signClientIp(SERVICE_KEY, CLAUDE_IP)).toBe(createHmacHex(derivedKey, `client-ip:${CLAUDE_IP}`))
+    expect(await verify(CLAUDE_IP, raw, SERVICE_KEY)).toBeNull()
+  })
+
+  it('the mcp proxy and the api use the edge-proxy mechanism, and the old scheme is gone', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve, dirname } = await import('node:path')
+    const { fileURLToPath } = await import('node:url')
+    const fns = resolve(dirname(fileURLToPath(import.meta.url)), '../../supabase/functions')
+    const mcp = readFileSync(`${fns}/mcp/index.ts`, 'utf8')
+    const route = readFileSync(`${fns}/api/routes/mcp-oauth.ts`, 'utf8')
+    const egress = readFileSync(`${fns}/_shared/mcp-oauth-egress.ts`, 'utf8')
+    expect(mcp).toContain("from '../_shared/edge-proxy.ts'")
+    expect(route).toContain('verifiedClientIp(')
+    expect(egress).not.toMatch(/crypto\.subtle|signForwardedIp|X-Mushi-Client-Ip/)
   })
 
   it('a forged header cannot move a caller into the range; a signed one is used', async () => {
@@ -187,7 +217,7 @@ describe('caller IP forwarded by the mcp proxy', () => {
     await call('/v1/mcp-oauth/register', { json: claudeRegistration, headers: { [FORWARDED_IP_HEADER]: CLAUDE_IP, [FORWARDED_IP_SIG_HEADER]: 'f'.repeat(64) } })
     expect(state.claims.at(-1)).toEqual({ key: '198.51.100.7', scope: 'mcp_oauth_register', max: 20 })
 
-    const sig = await signForwardedIp('192.0.2.44', SERVICE_KEY)
+    const sig = await signClientIp(SERVICE_KEY, '192.0.2.44')
     await call('/v1/mcp-oauth/register', { json: claudeRegistration, headers: { [FORWARDED_IP_HEADER]: '192.0.2.44', [FORWARDED_IP_SIG_HEADER]: sig } })
     expect(state.claims.at(-1)).toEqual({ key: '192.0.2.44', scope: 'mcp_oauth_register', max: 20 })
   })

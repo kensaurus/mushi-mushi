@@ -19,9 +19,10 @@
  *
  * The caller IP: the mcp function proxies /oauth/register and /oauth/token to
  * the api. On that hop the api's cf-connecting-ip is the mcp function's own
- * outbound address, so the proxy forwards the caller's IP with an HMAC under
- * the service-role key both functions hold. The api trusts the forwarded IP
- * only when the HMAC verifies; anything else falls back to extractClientIp.
+ * outbound address, so the proxy forwards the caller's IP the way api
+ * forwards to api-ext (edge-proxy.ts: x-mushi-client-ip plus an HMAC under a
+ * key derived from the service-role key). The api trusts it only when
+ * verifiedClientIp says so; anything else falls back to extractClientIp.
  *
  * Kept free of imports: the api and mcp functions both import it.
  */
@@ -35,8 +36,6 @@ export const SHARED_EGRESS_CIDRS: readonly string[] = ['160.79.104.0/21']
 /** The range-wide ceiling, as a multiple of the per-IP budget. */
 export const SHARED_EGRESS_CEILING_MULTIPLIER = 50
 
-export const FORWARDED_IP_HEADER = 'X-Mushi-Client-Ip'
-export const FORWARDED_IP_SIG_HEADER = 'X-Mushi-Client-Ip-Sig'
 
 function ipv4ToInt(ip: string): number | null {
   const parts = ip.trim().split('.')
@@ -91,29 +90,4 @@ export function oauthRateClaims(ip: string, scope: string, perIpMax: number): OA
 export function oauthSubjectClaimFor(ip: string, scope: string, perIpMax: number, subject: string): OAuthRateClaim | null {
   if (!isSharedAiEgress(ip)) return null
   return { key: `subject:${subject}`, scope: `${scope}:egress_subject`, maxPerWindow: perIpMax }
-}
-
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message))
-  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-/** Signature the mcp proxy sends with the caller IP it saw. */
-export function signForwardedIp(ip: string, secret: string): Promise<string> {
-  return hmacHex(secret, `mcp-oauth-client-ip:${ip}`)
-}
-
-/** The forwarded caller IP when its signature verifies under `secret`, else null. */
-export async function verifiedForwardedIp(
-  ip: string | null | undefined,
-  sig: string | null | undefined,
-  secret: string | null | undefined,
-): Promise<string | null> {
-  if (!ip || !sig || !secret || ip.length > 64 || !/^[0-9a-fA-F:.]+$/.test(ip)) return null
-  const expected = await signForwardedIp(ip, secret)
-  if (expected.length !== sig.length) return null
-  let diff = 0
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i)
-  return diff === 0 ? ip : null
 }
