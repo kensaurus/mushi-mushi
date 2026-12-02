@@ -174,10 +174,11 @@ export function SlackBotCard({ id }: { id?: string }) {
             onChange={(e) => setBotToken(e.target.value)}
             disabled={disabled}
           />
-          {/* The workspace id is setup detail: on hover, not as row text (scorecard 2026-12-02). */}
+          {/* The workspace id is setup detail: behind a copy button, not row text (scorecard 2026-12-02). */}
           {data.teamId && (
-            <p className="mt-0.5 text-2xs text-fg-secondary" title={`Slack workspace id ${data.teamId}`} data-testid="ops-slack-workspace">
+            <p className="mt-0.5 flex items-center gap-1 text-2xs text-fg-secondary" data-testid="ops-slack-workspace">
               Installed in your Slack workspace
+              <CopyButton value={data.teamId} size="sm" label="Copy Slack workspace id" />
             </p>
           )}
         </div>

@@ -88,6 +88,16 @@ export function resolveReportPath(row: ReportRow): { path: string | null; fullTi
   return { path: null, fullTitle: null }
 }
 
+/**
+ * The Sentry issue id when a "page" is really a Sentry issue address ("/issues/7877967514/"),
+ * else null. Rows showed that path as if it were a page in the app (scorecard 2026-12-02); it
+ * reads "Sentry issue" with the id behind a copy button.
+ */
+export function sentryIssueIdFromPath(path: string | null | undefined): string | null {
+  const m = /^\/(?:organizations\/[^/]+\/)?issues\/(\d+)\/?$/.exec(path ?? '')
+  return m ? m[1] : null
+}
+
 export type CaptureMode = { label: string; tone: string; tooltip: string }
 
 /** What a scheduled Mushi job that files its own reports does, in plain words. */

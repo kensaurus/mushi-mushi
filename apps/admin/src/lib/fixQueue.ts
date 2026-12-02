@@ -55,7 +55,7 @@ export function fixQueueHeadline(counts: FixQueueCounts): string {
 }
 
 /** Fixed rows shown before "Show all": done work is proof, not a to-do list. */
-export const DONE_PREVIEW = 3
+const DONE_PREVIEW = 3
 
 /**
  * The rows a Queue section lists. Fixed bugs show the newest three until opened: twelve

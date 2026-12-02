@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { captureMode, captureRestatesSource, reporterWho, routePathname, showCaptureChip } from './reportRowAttribution'
+import { captureMode, captureRestatesSource, reporterWho, routePathname, sentryIssueIdFromPath, showCaptureChip } from './reportRowAttribution'
 import type { ReportRow } from './types'
 
 const row = (reporter_token_hash: string | null) => ({ reporter_token_hash }) as unknown as ReportRow
@@ -78,5 +78,15 @@ describe('showCaptureChip', () => {
     expect(showCaptureChip('user', 'user')).toBe(false)
     expect(showCaptureChip('auto', 'user')).toBe(true)
     expect(showCaptureChip('server', 'check')).toBe(true)
+  })
+})
+
+// Scorecard 2026-12-02: a Sentry row showed "/issues/7877967514/" as if it were a page of the app.
+describe('sentryIssueIdFromPath', () => {
+  it('reads a Sentry issue address as an issue id, and leaves app pages alone', () => {
+    expect(sentryIssueIdFromPath('/issues/7877967514/')).toBe('7877967514')
+    expect(sentryIssueIdFromPath('/organizations/acme/issues/42')).toBe('42')
+    expect(sentryIssueIdFromPath('/settings/issues')).toBeNull()
+    expect(sentryIssueIdFromPath(null)).toBeNull()
   })
 })

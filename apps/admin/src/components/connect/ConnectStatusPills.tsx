@@ -84,7 +84,7 @@ export function connectPills(input: ConnectPillsInput): ConnectPill[] {
 }
 
 /** A done step's state as the row shows it: done, or done once but silent for over a week. */
-export type ConnectStepState = 'done' | 'silent' | 'open'
+type ConnectStepState = 'done' | 'silent' | 'open'
 
 /**
  * Whether a connected step is still in use, from its own last call: a step that has not called
