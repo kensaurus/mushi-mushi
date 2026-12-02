@@ -71,7 +71,7 @@ describe('sanitizeReleaseLine / deterministicReleaseBody', () => {
 describe('handleReleaseBuilder', () => {
   it('an automatic draft never calls the LLM and stores the escaped deterministic body with its auto_source', async () => {
     const { db, queries } = builderDb()
-    const writeBody = vi.fn(async () => 'LLM body')
+    const writeBody = vi.fn(async () => ({ body: 'LLM body', aiModel: 'm' }))
     const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0', auto_source: 'recipe_event' }), {
       db: () => db,
       authorize: () => null,
@@ -79,6 +79,8 @@ describe('handleReleaseBuilder', () => {
     })
     expect(res.status).toBe(200)
     expect(writeBody).not.toHaveBeenCalled()
+    // No model wrote it, so no AI mark.
+    expect(findQueries(queries, 'releases', 'update')).toHaveLength(0)
     const insert = findQueries(queries, 'releases', 'insert')[0].payload as Record<string, unknown>
     expect(insert).toMatchObject({ auto_source: 'recipe_event', status: 'draft', fixed_report_ids: ['r1'] })
     expect(insert.body_md).toBe(deterministicReleaseBody([HOSTILE]))
@@ -91,7 +93,7 @@ describe('handleReleaseBuilder', () => {
     const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0', auto_source: 'github_release' }), {
       db: () => db,
       authorize: () => null,
-      writeBody: vi.fn(async () => ''),
+      writeBody: vi.fn(async () => ({ body: '', aiModel: null })),
     })
     expect(res.status).toBe(409)
     expect(await res.json()).toMatchObject({ ok: false, code: 'AUTO_DRAFT_EXISTS' })
@@ -99,16 +101,29 @@ describe('handleReleaseBuilder', () => {
 
   it('a manual draft (a person reviews it) still gets the LLM body, and a unique hit there is a plain 500', async () => {
     const { db, queries } = builderDb()
-    const writeBody = vi.fn(async () => 'Warm LLM changelog')
+    const writeBody = vi.fn(async () => ({ body: 'Warm LLM changelog', aiModel: 'claude-test-model' }))
     const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0' }), { db: () => db, authorize: () => null, writeBody })
     expect(res.status).toBe(200)
     expect(writeBody).toHaveBeenCalledTimes(1)
     expect(findQueries(queries, 'releases', 'insert')[0].payload).toMatchObject({ body_md: 'Warm LLM changelog' })
     expect(findQueries(queries, 'releases', 'insert')[0].payload).not.toHaveProperty('auto_source')
+    // The AI mark (Art. 50(2)) is stored with the model that wrote the body.
+    expect(findQueries(queries, 'releases', 'update').map((u) => u.payload)).toEqual([{ ai_generated: true, ai_model: 'claude-test-model' }])
 
     const dup = builderDb({ insertError: { code: '23505', message: 'dup' } })
     const res2 = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0' }), { db: () => dup.db, authorize: () => null, writeBody })
     expect(res2.status).toBe(500)
+  })
+
+  it('a manual draft whose LLM call failed keeps the plain list and carries no AI mark', async () => {
+    const { db, queries } = builderDb()
+    const plain = deterministicReleaseBody([HOSTILE])
+    const writeBody = vi.fn(async () => ({ body: plain, aiModel: null }))
+    const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0' }), { db: () => db, authorize: () => null, writeBody })
+    expect(res.status).toBe(200)
+    expect(findQueries(queries, 'releases', 'insert')[0].payload).toMatchObject({ body_md: plain })
+    expect(findQueries(queries, 'releases', 'update')).toHaveLength(0)
+    expect(((await res.json()) as { data: { release: Record<string, unknown> } }).data.release.ai_generated).toBeUndefined()
   })
 
   it('a failed report read is a 500, never an empty release', async () => {
@@ -116,7 +131,7 @@ describe('handleReleaseBuilder', () => {
     const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0', auto_source: 'recipe_event' }), {
       db: () => db,
       authorize: () => null,
-      writeBody: vi.fn(async () => ''),
+      writeBody: vi.fn(async () => ({ body: '', aiModel: null })),
     })
     expect(res.status).toBe(500)
     expect(findQueries(queries, 'releases', 'insert')).toHaveLength(0)
@@ -124,7 +139,7 @@ describe('handleReleaseBuilder', () => {
 
   it('refuses callers without the service role, bad bodies and other methods', async () => {
     const { db } = builderDb()
-    const deps = { db: () => db, authorize: () => new Response('no', { status: 401 }), writeBody: vi.fn(async () => '') }
+    const deps = { db: () => db, authorize: () => new Response('no', { status: 401 }), writeBody: vi.fn(async () => ({ body: '', aiModel: null })) }
     expect((await handleReleaseBuilder(post({ project_id: PROJECT, version: '1' }), deps)).status).toBe(401)
     const open = { ...deps, authorize: () => null }
     expect((await handleReleaseBuilder(post({ project_id: 'nope', version: '1' }), open)).status).toBe(400)

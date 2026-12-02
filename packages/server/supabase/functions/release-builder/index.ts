@@ -57,7 +57,18 @@ export interface ReleaseBuilderDeps {
   db: () => SupabaseClient
   authorize: (req: Request) => Response | null
   /** The LLM changelog for a release a person reviews; never called for an automatic draft. */
-  writeBody: (input: { version: string; reportSummaries: string; reports: ReleaseReportRow[]; db: SupabaseClient; projectId: string }) => Promise<string>
+  writeBody: (input: { version: string; reportSummaries: string; reports: ReleaseReportRow[]; db: SupabaseClient; projectId: string }) => Promise<DraftBody>
+}
+
+/**
+ * A draft body and, when an AI model wrote it, that model. `aiModel` null means
+ * a deterministic body (no model involved). Stored as releases.ai_generated +
+ * ai_model so the notes carry an AI mark (EU AI Act Art. 50(2)) until a person
+ * edits them.
+ */
+export interface DraftBody {
+  body: string
+  aiModel: string | null
 }
 
 /**
@@ -137,6 +148,7 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
   )
 
   let bodyMd: string
+  let aiModel: string | null = null
   if (auto_source) {
     bodyMd = deterministicReleaseBody(reports)
   } else {
@@ -148,7 +160,9 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
         return `- [${r.severity}] ${r.summary ?? r.description?.slice(0, 80) ?? 'Untitled report'} (reported by ${by})`
       })
       .join('\n')
-    bodyMd = await deps.writeBody({ version, reportSummaries, reports, db, projectId: project_id })
+    const drafted = await deps.writeBody({ version, reportSummaries, reports, db, projectId: project_id })
+    bodyMd = drafted.body
+    aiModel = drafted.aiModel
   }
 
   // Create the release row
@@ -175,6 +189,18 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
   }
   const releaseId = (release as { id: string }).id
 
+  // AI mark, written apart from the insert so a release still drafts before
+  // migration 20261202290000 is applied (the commit_sha pattern). An
+  // automatic draft and the deterministic fallback stay ai_generated=false.
+  let marked: Record<string, unknown> = {}
+  if (aiModel) {
+    const { error: markErr } = await Promise.resolve(
+      db.from('releases').update({ ai_generated: true, ai_model: aiModel }).eq('id', releaseId),
+    ).catch((e: unknown) => ({ error: { message: String(e) } }))
+    if (markErr) console.warn('release-builder: ai mark not stored', { releaseId, error: markErr.message })
+    else marked = { ai_generated: true, ai_model: aiModel }
+  }
+
   // Create release_credits rows
   const creditRows = reports
     .filter((r) => r.end_user_id && userById.has(r.end_user_id))
@@ -193,7 +219,7 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
     await db.from('release_credits').insert(creditRows)
   }
 
-  return json({ ok: true, data: { release, creditCount: creditRows.length, reportCount: reports.length } })
+  return json({ ok: true, data: { release: { ...(release as object), ...marked }, creditCount: creditRows.length, reportCount: reports.length } })
 }
 
 /** LLM changelog: the project's own keys, then the release-builder route, then the deterministic list. */
@@ -203,8 +229,9 @@ async function llmReleaseBody(input: {
   reports: ReleaseReportRow[]
   db: SupabaseClient
   projectId: string
-}): Promise<string> {
+}): Promise<DraftBody> {
   const { version, reportSummaries, reports, db, projectId } = input
+  let usedModel: string | null = null
   const usageCtx = {
     functionName: 'release-builder',
     stage: 'release-notes',
@@ -216,6 +243,7 @@ async function llmReleaseBody(input: {
     try {
       const result = await call()
       void recordLlmUsage(db, ctx, { result: result as never })
+      usedModel = model
       return result.text.trim()
     } catch (err) {
       void recordLlmUsage(db, ctx, { error: err })
@@ -261,10 +289,10 @@ Keep it warm, human, and specific. Avoid developer jargon. Max 400 words.`,
       },
       { feature: 'release-builder', tier: 'fast' },
     )
-    return routed.result
+    return { body: routed.result, aiModel: usedModel ?? RELEASE_NOTES_MODEL }
   } catch {
-    // No key, over budget, or every candidate failed: the plain list still ships.
-    return deterministicReleaseBody(reports)
+    // No key, over budget, or every candidate failed: the plain list still ships, unmarked.
+    return { body: deterministicReleaseBody(reports), aiModel: null }
   }
 }
 

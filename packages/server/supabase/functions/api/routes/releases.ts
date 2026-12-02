@@ -243,6 +243,53 @@ async function loadReleaseStatsCounts(db: ReleaseStatsDb, pid: string): Promise<
   return out
 }
 
+/** The visible label on release notes an AI model drafted and no person has edited since. */
+export const AI_DRAFTED_LABEL = 'Drafted with AI'
+
+/**
+ * @internal Exported for tests. A release as end users get it, with its AI
+ * mark (EU AI Act Art. 50(2)): `ai_generated` + `ai_model` are provenance and
+ * stay true after an edit; `ai_label` is "Drafted with AI" until a person
+ * edits the notes. Who edited is never sent to end users.
+ */
+export function withAiDisclosure(release: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!release || typeof release !== 'object' || Array.isArray(release)) return release
+  const { body_edited_at, ...rest } = release
+  const aiGenerated = release.ai_generated === true
+  const humanEdited = typeof body_edited_at === 'string' && body_edited_at.length > 0
+  return {
+    ...rest,
+    ai_generated: aiGenerated,
+    ai_model: aiGenerated ? (release.ai_model as string | null | undefined) ?? null : null,
+    human_edited: humanEdited,
+    ai_label: aiGenerated && !humanEdited ? AI_DRAFTED_LABEL : null,
+  }
+}
+
+/**
+ * @internal Exported for tests. Record that a person (a console user, signed
+ * in with a JWT) changed the notes' body; that clears the "Drafted with AI"
+ * label. An API key or MCP client is not a person, an unchanged body is not an
+ * edit, and an unread "before" never counts (the label stays on). Best effort:
+ * before migration 20261202290000 the columns are missing and nothing is
+ * recorded, so the label stays on.
+ */
+export async function recordPersonBodyEdit(
+  db: ReturnType<typeof getServiceClient>,
+  authMethod: string | undefined,
+  userId: string,
+  releaseId: string,
+  bodyBefore: string | null,
+  bodyAfter: string | undefined,
+): Promise<Record<string, unknown>> {
+  if (authMethod !== 'jwt' || bodyAfter === undefined || bodyBefore === null || bodyBefore === bodyAfter) return {}
+  const stamp = { body_edited_by: userId, body_edited_at: new Date().toISOString() }
+  const { error } = await Promise.resolve(
+    db.from('releases').update(stamp).eq('id', releaseId).eq('status', 'draft'),
+  ).catch((e: unknown) => ({ error: { message: String(e) } }))
+  return error ? {} : stamp
+}
+
 export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
   const readAuth = adminOrApiKey({ scope: 'mcp:read' })
   const writeAuth = adminOrApiKey({ scope: 'mcp:write' })
@@ -543,6 +590,14 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'That change is not valid. Refresh the draft and try again.' } }, 400)
     }
 
+    // The console sends body_md on every save, so only a changed body counts
+    // as an edit. Read it before the write.
+    let bodyBefore: string | null = null
+    if (body.data.body_md !== undefined) {
+      const { data: before } = await db.from('releases').select('body_md').eq('id', idParsed.value).maybeSingle()
+      bodyBefore = (before as { body_md?: string } | null)?.body_md ?? null
+    }
+
     const { data, error } = await db
       .from('releases')
       .update(body.data)
@@ -555,7 +610,8 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
     if (!data) {
       return c.json({ ok: false, error: { code: 'NOT_A_DRAFT', message: 'This release is already published, so it can no longer be edited.' } }, 409)
     }
-    return c.json({ ok: true, data })
+    const edited = await recordPersonBodyEdit(db, c.get('authMethod') as string | undefined, userId, idParsed.value, bodyBefore, body.data.body_md)
+    return c.json({ ok: true, data: { ...data, ...edited } })
   })
 
   // ─── Delete draft release ─────────────────────────────────────────────────
@@ -665,14 +721,24 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
 
     if (!endUserId) return c.json({ ok: true, data: [] })
 
-    // Unread credits from this project's published releases
-    const { data } = await db
-      .from('release_credits')
-      .select('id, contribution_type, display_name_at_time, releases!inner(id, version, title, body_md, published_at)')
-      .eq('end_user_id', endUserId)
-      .eq('releases.project_id', projectId)
-      .is('notified_at', null) // unread only for the "new" toast
+    // Unread credits from this project's published releases, with the AI
+    // mark on each release (Art. 50(2)). Until migration 20261202290000 is
+    // applied the mark columns are missing; read without them then.
+    const unread = (releaseCols: string) =>
+      db
+        .from('release_credits')
+        .select(`id, contribution_type, display_name_at_time, releases!inner(${releaseCols})`)
+        .eq('end_user_id', endUserId)
+        .eq('releases.project_id', projectId)
+        .is('notified_at', null) // unread only for the "new" toast
+    const BASE = 'id, version, title, body_md, published_at'
+    let res = await unread(`${BASE}, ai_generated, ai_model, body_edited_at`)
+    if (res.error) res = await unread(BASE)
 
-    return c.json({ ok: true, data: data ?? [] })
+    const data = ((res.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      ...row,
+      releases: withAiDisclosure(row.releases as Record<string, unknown> | null),
+    }))
+    return c.json({ ok: true, data })
   })
 }
