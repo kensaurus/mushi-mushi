@@ -60,6 +60,19 @@ describe('classifyPage', () => {
     expect(sw.classifyPage({ url: 'https://kensaur.us/yen-yen/feedback', status: 'error', statusCode: null, error })).toBeNull()
   })
 
+  it('a crawler antibot block is not the page failing to load', () => {
+    // Firecrawl's own messages (scrapeURL/error.ts): the crawl was blocked, the page was not shown to fail.
+    const errors = [
+      'PDF scrape was prevented by anti-bot',
+      'Document scrape was prevented by anti-bot',
+      "Failed to prefetch the PDF file because the website's anti-bot protection blocked the initial download attempt.",
+      'SCRAPE_ALL_ENGINES_FAILED: All scraping engines failed. The website is blocking automated access.',
+    ]
+    for (const error of errors) {
+      expect(sw.classifyPage({ url: `${BASE}/x`, status: 'error', statusCode: null, error })).toBeNull()
+    }
+  })
+
   it('a page that fails to load, or a change the judge calls broken', () => {
     expect(sw.classifyPage({ url: `${BASE}/x`, status: 'error', statusCode: null, error: 'timeout' })).toMatchObject({
       problem: 'load_error',
@@ -439,6 +452,26 @@ describe('processCheck records suspects, files nothing', () => {
     h.confirm.mockResolvedValue(loaded('', 500))
     expect(await h.settle()).toMatchObject({ scrapes: 0, filed: 0 })
     expect(h.reports).toHaveLength(0)
+  })
+
+  it('two checks blocked by an antibot error do not file that the page does not load', async () => {
+    const h = harness()
+    const blocked = { url: `${BASE}/x`, status: 'error' as const, statusCode: null, error: 'PDF scrape was prevented by anti-bot' }
+    await h.check([blocked], 'c1')
+    h.later()
+    await h.check([blocked], 'c2')
+    expect(await h.settle()).toMatchObject({ filed: 0 })
+    expect(h.reports).toHaveLength(0)
+  })
+
+  it('an antibot error does not close a page that was really failing', async () => {
+    const h = harness([filedRow('f1', '/pair')])
+    const r = await h.check(
+      [{ url: `${BASE}/pair`, status: 'error', statusCode: null, error: 'PDF scrape was prevented by anti-bot' }],
+      'c1',
+    )
+    expect(r.resolved).toBe(0)
+    expect(h.pages[0]?.resolved_at).toBeNull()
   })
 
   it('resolves a page removed from the site or now skipped on purpose', async () => {
