@@ -203,7 +203,7 @@ const BUILDERS: Builder[] = [
     maxLen: 90_000,
     tail: 'Never merge, never force-push',
   },
-  { name: 'PR reviewer', build: reviewPrompt, maxLen: 80_000, tail: 'Review the pull request above' },
+  { name: 'PR reviewer', build: reviewPrompt, maxLen: 140_000, tail: 'Review the pull request above' },
   { name: 'nightly judge', build: judgePrompt, maxLen: 30_000, tail: 'Score each dimension' },
   { name: 'hosted MCP wrapUntrusted', build: (t) => wrapUntrusted(t, 'report body'), maxLen: 600_000 },
   { name: 'hosted MCP wrapUntrustedJson', build: (t) => wrapUntrustedJson({ description: t, console_logs: [{ message: t }] }, 'report body'), maxLen: 1_300_000 },
