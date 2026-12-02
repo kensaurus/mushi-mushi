@@ -195,13 +195,39 @@ describe('GateFindingsSection', () => {
     expect(container.textContent).toContain('Never ran. This is not a pass.')
   })
 
-  it('never says nothing is open when the route returned its 50-run cap', async () => {
-    const runs = Array.from({ length: 50 }, (_, i) => ({ id: `c${i}`, gate: 'code_health', status: 'pass' }))
+  it('does not warn that a check is missing when an older check is included past the newest 50 runs', async () => {
+    const runs = [
+      ...Array.from({ length: 50 }, (_, i) => ({ id: `schema-${i}`, gate: 'schema_drift', status: 'pass', started_at: '2026-12-01T00:00:00Z' })),
+      { id: 'design-1', gate: 'design_drift', status: 'pass', summary: { phase: 'scan' }, started_at: '2026-10-01T00:00:00Z' },
+    ]
     apiFetch.mockResolvedValue({ ok: true, data: { runs, findings: [] } })
     render()
     await flush()
-    expect(container.textContent).toContain('Only the newest 50 runs were read')
-    expect(container.textContent).not.toContain('found nothing open')
+    const text = container.textContent ?? ''
+    expect(text).not.toContain('Only the newest 50 runs were read')
+    expect(text).not.toContain('not shown here')
+    expect(text).toContain('The newest run of each check found nothing open.')
+    expect(text).toContain('Code off the design tokens')
+  })
+
+  it('says findings are a floor at the 500 cap, without claiming a check is missing', async () => {
+    const findings = Array.from({ length: 500 }, (_, i) => ({
+      id: `f-${i}`, gate_run_id: 'design-1', severity: 'error' as const, rule_id: 'off_token_color', message: `Hex ${i}`, allowlisted: false,
+    }))
+    apiFetch.mockResolvedValue({
+      ok: true,
+      data: {
+        runs: [{ id: 'design-1', gate: 'design_drift', status: 'fail', summary: { phase: 'scan' }, started_at: '2026-12-01T00:00:00Z' }],
+        findings,
+      },
+    })
+    render()
+    await flush()
+    const text = container.textContent ?? ''
+    expect(text).toContain('At least ')
+    expect(text).toContain('only the newest 500 findings were read, so there may be more')
+    expect(text).not.toContain('Only the newest 50 runs were read')
+    expect(text).not.toContain('in 1 check')
   })
 
   /** Route the section's findings read and the button's settings reads. */
