@@ -11,14 +11,16 @@
 --    server-only.
 --
 -- 2. Supabase's default grants give anon and authenticated TRUNCATE,
---    REFERENCES and TRIGGER on every public table. TRUNCATE ignores RLS;
---    REFERENCES and TRIGGER only matter for DDL, which clients cannot run
---    (no CREATE on the schema). PostgREST exposes none of the three. Revoke
---    them on every table and view, and from the default privileges so new
---    tables do not get them.
+--    REFERENCES, TRIGGER and (Postgres 17+) MAINTAIN on every public table.
+--    TRUNCATE ignores RLS. MAINTAIN allows VACUUM, ANALYZE, CLUSTER, REINDEX,
+--    REFRESH MATERIALIZED VIEW and LOCK TABLE in any mode. REFERENCES and
+--    TRIGGER only matter for DDL, which clients cannot run (no CREATE on the
+--    schema). PostgREST exposes none of them. Revoke them on every table and
+--    view, and from the default privileges so new tables do not get them.
 --
 -- service_role is untouched. Every statement is idempotent, and each is
--- reversible with the matching GRANT.
+-- reversible with the matching GRANT. MAINTAIN is skipped before Postgres 17,
+-- where the privilege does not exist.
 -- ============================================================================
 
 do $$
@@ -33,41 +35,57 @@ begin
 end
 $$;
 
-revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
-
-alter default privileges for role postgres in schema public
-  revoke truncate, references, trigger on tables from anon, authenticated;
-
--- Tables created by supabase_admin get its default privileges. Only a member
--- of that role may change them; on hosted Supabase postgres is not one.
 do $$
+declare
+  privs text := case when current_setting('server_version_num')::int >= 170000
+                     then 'truncate, references, trigger, maintain'
+                     else 'truncate, references, trigger' end;
 begin
+  execute format('revoke %s on all tables in schema public from anon, authenticated', privs);
+  execute format('alter default privileges for role postgres in schema public revoke %s on tables from anon, authenticated', privs);
+  -- Tables created by supabase_admin get its default privileges. Only a
+  -- member of that role may change them; on hosted Supabase postgres is not.
   if exists (select 1 from pg_catalog.pg_roles where rolname = 'supabase_admin')
      and pg_catalog.pg_has_role(current_user, 'supabase_admin', 'member') then
-    execute 'alter default privileges for role supabase_admin in schema public '
-         || 'revoke truncate, references, trigger on tables from anon, authenticated';
+    execute format('alter default privileges for role supabase_admin in schema public revoke %s on tables from anon, authenticated', privs);
   else
     raise notice 'supabase_admin default privileges left as they are (current role is not a member)';
   end if;
 end
 $$;
 
--- Verify: no client role keeps TRUNCATE, REFERENCES or TRIGGER on a public
--- table, and service_role still has full access to the three tables.
+-- Verify: no client role keeps TRUNCATE, REFERENCES, TRIGGER or MAINTAIN on
+-- a public table or view, no new table would get them, no client privilege
+-- is left on the three tables, and service_role still has full access there.
 do $$
 declare
+  has_maintain boolean := current_setting('server_version_num')::int >= 170000;
   leftover integer;
 begin
   select count(*) into leftover
     from pg_catalog.pg_class c
     join pg_catalog.pg_namespace n on n.oid = c.relnamespace
    cross join (values ('anon'), ('authenticated')) as r(rolname)
-   cross join (values ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) as v(priv)
+   cross join (values ('TRUNCATE'), ('REFERENCES'), ('TRIGGER'), ('MAINTAIN')) as v(priv)
    where n.nspname = 'public'
      and c.relkind in ('r', 'p', 'v', 'm', 'f')
-     and pg_catalog.has_table_privilege(r.rolname, c.oid, v.priv);
+     and case when v.priv = 'MAINTAIN' and not has_maintain then false
+              else pg_catalog.has_table_privilege(r.rolname, c.oid, v.priv) end;
   if leftover > 0 then
-    raise exception 'client_table_grants: % client TRUNCATE/REFERENCES/TRIGGER grants remain', leftover;
+    raise exception 'client_table_grants: % client TRUNCATE/REFERENCES/TRIGGER/MAINTAIN grants remain', leftover;
+  end if;
+  -- Default privileges: postgres's entry for tables in public must not hand a
+  -- client role D (TRUNCATE), x (REFERENCES), t (TRIGGER) or m (MAINTAIN).
+  select count(*) into leftover
+    from pg_catalog.pg_default_acl d
+   cross join lateral aclexplode(d.defaclacl) a
+   where d.defaclnamespace = 'public'::regnamespace
+     and d.defaclrole = 'postgres'::regrole
+     and d.defaclobjtype = 'r'
+     and a.grantee in (select oid from pg_catalog.pg_roles where rolname in ('anon', 'authenticated'))
+     and a.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN');
+  if leftover > 0 then
+    raise exception 'client_table_grants: postgres default privileges still give a client role % such grants', leftover;
   end if;
   select count(*) into leftover
     from unnest(array['console_knowledge_chunks', 'linear_oauth_states', 'wallet_debit_dead_letters']) as t(name)

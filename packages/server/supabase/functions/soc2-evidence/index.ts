@@ -21,7 +21,8 @@ declare const Deno: { serve(handler: (req: Request) => Response | Promise<Respon
  *                                     not). RLS on with no policy passes when
  *                                     anon/authenticated hold no table
  *                                     privilege on it (server-only; TRUNCATE,
- *                                     REFERENCES and TRIGGER count) and warns
+ *                                     REFERENCES, TRIGGER and MAINTAIN count)
+ *                                     and warns
  *                                     when a client role still holds one.
  *   C1.2         Disposal           — the project has an explicit retention policy
  *   CC7.2        Monitoring         — recent audit_log volume

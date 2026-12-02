@@ -120,6 +120,14 @@ describe('CC6.1 RLS coverage', () => {
     })
   })
 
+  it('warns on a client MAINTAIN alone: it allows LOCK TABLE in any mode', async () => {
+    coverage.push({ table_name: 'lockable_cache', rls_enabled: true, policy_count: 0, client_privileges: ['authenticated:MAINTAIN'] })
+    expect((await byControl())['CC6.1']).toMatchObject({
+      status: 'warn',
+      payload: { tables_client_grant_without_policy: [{ table: 'lockable_cache', client_privileges: ['authenticated:MAINTAIN'] }] },
+    })
+  })
+
   it('never reads an unmeasured client grant as server-only', async () => {
     coverage.push({ table_name: 'unknown_cache', rls_enabled: true, policy_count: 0 })
     expect((await byControl())['CC6.1']).toMatchObject({

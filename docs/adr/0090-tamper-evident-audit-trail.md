@@ -162,16 +162,17 @@ matter cannot happen without it. Before this ADR:
   count and the privileges anon and authenticated hold on it. RLS off fails.
   RLS on with no policy passes as server-only when no client role holds a
   table privilege, and warns when one does (a grant to open with a policy or
-  revoke). TRUNCATE, REFERENCES and TRIGGER count as client privileges:
-  TRUNCATE ignores RLS. The rule reads the catalogue; there is no hand-kept
-  allowlist.
+  revoke). TRUNCATE, REFERENCES, TRIGGER and MAINTAIN count as client
+  privileges: TRUNCATE ignores RLS, and MAINTAIN allows LOCK TABLE in any
+  mode. The rule reads the catalogue; there is no hand-kept allowlist.
 - **Client table grants trimmed.** Migration 20261202220200 revokes every
   client privilege on the RLS-on tables that had no policy but still carried
-  Supabase's default client grants, and revokes TRUNCATE, REFERENCES and
-  TRIGGER from anon and authenticated on every public table, including the
-  default privileges for tables created later. RLS already denied those
-  rows to clients and clients cannot run DDL, so no client request changes
-  outcome; service_role keeps all its privileges.
+  Supabase's default client grants. It also revokes TRUNCATE, REFERENCES,
+  TRIGGER and MAINTAIN (Postgres 17+) from anon and authenticated on every
+  public table, including the default privileges for tables created later.
+  RLS already denied those rows to clients, and the API exposes no DDL or
+  maintenance command, so no client request changes outcome; service_role
+  keeps all its privileges.
 - **Control-job history kept 400 days.** Migration 20261202220100 keeps
   `cron.job_run_details` for the jobs in `cron_history_control_jobs()`
   (retention, evidence, alerting, safety stops) for 400 days; other jobs keep

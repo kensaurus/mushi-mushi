@@ -7,7 +7,7 @@
 --    mushi_rls_coverage_snapshot() reports only the RLS flag. The
 --    soc2-evidence collector now reads this function: a table with RLS on,
 --    no policy and no anon/authenticated table privilege (SELECT, INSERT,
---    UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER) is server-only by design
+--    UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER or MAINTAIN) is server-only by design
 --    (pass); one where a client role still holds a privilege is reported
 --    (warn), since that grant was meant to be opened by a policy or revoked.
 --    The old function stays: the collector falls back to it until this
@@ -28,8 +28,9 @@
 -- 1. RLS coverage with policy counts ------------------------------------------
 
 -- client_privileges: the table privileges anon or authenticated hold, as
--- 'role:PRIVILEGE'. TRUNCATE, REFERENCES and TRIGGER count too: TRUNCATE
--- ignores RLS. RLS on, no policy and no client privilege is server-only
+-- 'role:PRIVILEGE'. TRUNCATE, REFERENCES, TRIGGER and (Postgres 17+)
+-- MAINTAIN count too: TRUNCATE ignores RLS, MAINTAIN allows LOCK TABLE in any
+-- mode. RLS on, no policy and no client privilege is server-only
 -- by design; RLS on, no policy and a client privilege is a grant someone
 -- meant to open or forgot to revoke, which the collector reports.
 drop function if exists public.mushi_rls_policy_coverage_snapshot();
@@ -46,9 +47,11 @@ as $$
          coalesce((select array_agg(r.rolname || ':' || v.priv order by r.rolname, v.priv)
                      from (values ('anon'), ('authenticated')) as r(rolname)
                     cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'),
-                                      ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) as v(priv)
+                                      ('TRUNCATE'), ('REFERENCES'), ('TRIGGER'), ('MAINTAIN')) as v(priv)
                     where exists (select 1 from pg_catalog.pg_roles x where x.rolname = r.rolname)
-                      and pg_catalog.has_table_privilege(r.rolname, c.oid, v.priv)), '{}'::text[])
+                      -- MAINTAIN exists from Postgres 17; asking an older server errors.
+                      and case when v.priv = 'MAINTAIN' and current_setting('server_version_num')::int < 170000 then false
+                               else pg_catalog.has_table_privilege(r.rolname, c.oid, v.priv) end), '{}'::text[])
     from pg_catalog.pg_class c
     join pg_catalog.pg_namespace n on n.oid = c.relnamespace
    where c.relkind = 'r'

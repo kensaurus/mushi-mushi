@@ -73,6 +73,15 @@ ALTER TABLE public.cevh_rls_truncate ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.cevh_no_rls, public.cevh_rls_no_policy, public.cevh_rls_policy, public.cevh_rls_client_grant,
   public.cevh_rls_truncate FROM PUBLIC, anon, authenticated;
 GRANT TRUNCATE ON public.cevh_rls_truncate TO anon;
+-- MAINTAIN (Postgres 17+) allows LOCK TABLE in any mode: a client privilege too.
+CREATE TABLE public.cevh_rls_maintain (id int);
+ALTER TABLE public.cevh_rls_maintain ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.cevh_rls_maintain FROM PUBLIC, anon, authenticated;
+DO $g$ BEGIN
+  IF current_setting('server_version_num')::int >= 170000 THEN
+    EXECUTE 'GRANT MAINTAIN ON public.cevh_rls_maintain TO authenticated';
+  END IF;
+END $g$;
 GRANT SELECT ON public.cevh_rls_policy TO authenticated;
 GRANT SELECT, DELETE ON public.cevh_rls_client_grant TO authenticated;
 
@@ -88,11 +97,14 @@ BEGIN
        OR (r.table_name = 'cevh_rls_client_grant' AND (NOT r.rls_enabled OR r.policy_count <> 0
                                                        OR r.client_privileges <> '{authenticated:DELETE,authenticated:SELECT}'::text[]))
        OR (r.table_name = 'cevh_rls_truncate' AND (NOT r.rls_enabled OR r.policy_count <> 0
-                                                   OR r.client_privileges <> '{anon:TRUNCATE}'::text[])) THEN
+                                                   OR r.client_privileges <> '{anon:TRUNCATE}'::text[]))
+       OR (r.table_name = 'cevh_rls_maintain' AND (NOT r.rls_enabled OR r.policy_count <> 0
+                                                   OR r.client_privileges <> CASE WHEN current_setting('server_version_num')::int >= 170000
+                                                                                  THEN '{authenticated:MAINTAIN}'::text[] ELSE '{}'::text[] END)) THEN
       RAISE EXCEPTION 'FAIL 2a: wrong coverage row %', row_to_json(r);
     END IF;
   END LOOP;
-  IF (SELECT count(*) FROM public.mushi_rls_policy_coverage_snapshot() WHERE table_name LIKE 'cevh\_%') <> 5 THEN
+  IF (SELECT count(*) FROM public.mushi_rls_policy_coverage_snapshot() WHERE table_name LIKE 'cevh\_%') <> 6 THEN
     RAISE EXCEPTION 'FAIL 2b: test tables missing from the snapshot';
   END IF;
   IF has_function_privilege('anon', 'public.mushi_rls_policy_coverage_snapshot()', 'execute')
