@@ -111,7 +111,8 @@ function isOAuthClient(id: string): id is McpOAuthClientId {
 function McpLane({ client, input, isDemo }: { client: McpClientDef; input: McpBuildInput; isDemo: boolean }) {
   // Your own project: clients that speak remote MCP get the URL-only install,
   // so their OAuth sign-in runs on first use (a static key header turns it
-  // off). Stdio-only clients (Cline, Claude Desktop, Zed) still need a key.
+  // off). Keyless clients (Claude, Lovable) build a URL with no key at all;
+  // stdio-only clients (Cline, Claude Desktop local, Zed) still need a key.
   const oauth = !isDemo && isOAuthClient(client.id)
   let result: McpBuildResult
   try {
@@ -198,6 +199,13 @@ function McpLane({ client, input, isDemo }: { client: McpClientDef; input: McpBu
       {result.kind === 'remote-url' && (
         <div className="space-y-3">
           <CopyBlock label="MCP endpoint URL" text={result.url} />
+          {result.steps && result.steps.length > 0 && (
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--mushi-ink-muted)]">
+              {result.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
           {result.headerSnippet ? (
             <CopyBlock label="Required headers" text={result.headerSnippet} />
           ) : (
@@ -336,6 +344,13 @@ export default function ConnectPage() {
               className="underline decoration-[var(--mushi-rule)] underline-offset-2 hover:text-[var(--mushi-ink)]"
             >
               Add Mushi Mushi with one prompt instead
+            </a>
+            . Asking from Claude on the web, Desktop or mobile?{' '}
+            <a
+              href="https://kensaur.us/mushi-mushi/docs/quickstart/claude"
+              className="underline decoration-[var(--mushi-rule)] underline-offset-2 hover:text-[var(--mushi-ink)]"
+            >
+              Add it as a Claude connector
             </a>
             .
           </p>
