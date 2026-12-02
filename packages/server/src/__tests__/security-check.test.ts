@@ -19,6 +19,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
+  applyAuthSettings,
   decideSeverity,
   evaluateSnapshot,
   finalizeFindings,
@@ -440,6 +441,56 @@ const k = "${leaked}"
     const f = s.findings.find((x) => x.ruleId === 'policy_public_read_user_data')!
     expect(f.evidence).toMatchObject({ reproduced: true, count: 7, columns: ['id', 'user_id'] })
     expect(f.severity).toBe('high')
+  })
+
+  it('a public table with user_id revoked from anon reads as public by design: low, the reason, no live test', async () => {
+    // Every row is public on purpose; the column grant hides who owns it.
+    const folders = rel('public_folders', { columns: ['id', 'user_id', 'title', 'created_at'], anon_columns: ['id', 'title', 'created_at'], owner_columns: ['user_id'] })
+    const fs = evaluateSnapshot({ relations: [folders], policies: [pol('public_folders')], buckets: [], storagePolicies: [], advisors: [] })
+    expect(fs.map((f) => [f.ruleId, f.baseSeverity, f.probe, f.migration])).toEqual([['policy_public_read_user_data', 'low', null, null]])
+    expect(fs[0]!.facts).toMatchObject({ intendedPublic: true, hiddenOwnerColumn: 'user_id', ownerColumn: null, sensitiveColumns: [] })
+    expect(fs[0]!.message).toContain('the owner column user_id is not granted to the public key')
+    expect(fs[0]!.message).toContain('public by design')
+
+    // A live read that would succeed cannot raise it: no test runs.
+    const db = seed()
+    const urls: string[] = []
+    const { d } = deps({ relations: [folders], policies: [pol('public_folders')], anonRows: {} }, {
+      probeFetch: async (url) => {
+        urls.push(url)
+        return new Response(JSON.stringify([{ id: 1 }]), { status: 200, headers: { 'content-range': '0-0/10' } })
+      },
+    })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(urls.filter((u) => u.includes('/rest/v1/public_folders'))).toEqual([])
+    expect(s.findings.find((x) => x.ruleId === 'policy_public_read_user_data')!.severity).toBe('low')
+
+    // Granting user_id back makes it a user-data read again (medium, live-tested on the granted columns only).
+    const exposed = evaluateSnapshot({ relations: [rel('public_folders', { ...folders, anon_columns: ['id', 'user_id', 'title'] })], policies: [pol('public_folders')], buckets: [], storagePolicies: [], advisors: [] })
+    expect(exposed.map((f) => [f.baseSeverity, f.probe, f.facts.ownerColumn])).toEqual([['medium', 'anon_read', 'user_id']])
+    expect(probeSelectOf({ ...folders, anon_columns: ['id', 'user_id', 'title'] })).toBe('id,user_id,title')
+    // A granted personal-looking column still counts with the owner hidden.
+    const withEmail = evaluateSnapshot({ relations: [rel('public_folders', { ...folders, columns: [...folders.columns, 'email'], anon_columns: ['id', 'title', 'email'] })], policies: [pol('public_folders')], buckets: [], storagePolicies: [], advisors: [] })
+    expect(withEmail.map((f) => [f.baseSeverity, f.facts.sensitiveColumns])).toEqual([['high', ['email']]])
+  })
+
+  it('signed-in read-all with the owner column withheld from authenticated is public by design, even with anonymous sign-ins on', () => {
+    const t = rel('shared_decks', { anon_select: false, columns: ['id', 'user_id', 'title'], anon_columns: [], auth_columns: ['id', 'title'], owner_columns: ['user_id'] })
+    const fs = evaluateSnapshot({ relations: [t], policies: [pol('shared_decks', { roles: ['authenticated'] })], buckets: [], storagePolicies: [], advisors: [] })
+    expect(fs.map((f) => [f.ruleId, f.baseSeverity, f.probe])).toEqual([['policy_signed_in_read_all', 'low', null]])
+    expect(fs[0]!.message).toContain('not granted to signed-in users')
+    const scored = applyAuthSettings(fs, { anonymousSignIns: true, signupOpen: true })
+    expect(scored[0]!.severity).toBe('low')
+    expect(scored[0]!.message).not.toContain('without an email')
+    // Owner granted to authenticated: the usual medium finding, cross-user tested by user_id.
+    const open = evaluateSnapshot({ relations: [rel('shared_decks', { ...t, auth_columns: ['id', 'user_id', 'title'] })], policies: [pol('shared_decks', { roles: ['authenticated'] })], buckets: [], storagePolicies: [], advisors: [] })
+    expect(open.map((f) => [f.baseSeverity, f.probe, f.ownerColumn])).toEqual([['medium', 'cross_user_read', 'user_id']])
+  })
+
+  it('a FOR ALL USING (true) policy on a public-by-design table is still flagged for its open writes', () => {
+    const folders = rel('public_folders', { columns: ['id', 'user_id', 'title'], anon_columns: ['id', 'title'], owner_columns: ['user_id'] })
+    const fs = evaluateSnapshot({ relations: [folders], policies: [pol('public_folders', { cmd: 'ALL', with_check: 'true' })], buckets: [], storagePolicies: [], advisors: [] })
+    expect(fs.map((f) => [f.ruleId, f.baseSeverity]).sort()).toEqual([['policy_open_write', 'high'], ['policy_public_read_user_data', 'low']])
   })
 
   it('site URLs: recipe deploy targets first, then the configured sites; https only, no duplicates', () => {

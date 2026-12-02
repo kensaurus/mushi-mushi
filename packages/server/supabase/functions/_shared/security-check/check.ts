@@ -82,6 +82,10 @@ select c.relname as name,
                    from pg_attribute a
                   where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
                     and has_column_privilege('anon', c.oid, a.attnum, 'SELECT')), '{}') as anon_columns,
+       coalesce((select array_agg(a.attname::text order by a.attnum)
+                   from pg_attribute a
+                  where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                    and has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')), '{}') as auth_columns,
        coalesce((select array_agg(distinct a.attname::text)
                    from pg_constraint k
                    join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any (k.conkey)
@@ -141,6 +145,8 @@ export interface RelationRow {
   columns: string[]
   /** Columns the anon role may read (column grants included). */
   anon_columns?: string[]
+  /** Columns the authenticated role may read (column grants included). */
+  auth_columns?: string[]
   owner_columns: string[]
 }
 
@@ -209,7 +215,8 @@ const ANON_SIGN_IN_WHY = 'Anyone can get a signed-in session without an email on
 export function applyAuthSettings(findings: readonly SecFinding[], auth: AuthSettings | null): SecFinding[] {
   if (!auth || auth.anonymousSignIns !== true || auth.signupOpen === false) return [...findings]
   return findings.map((f) => {
-    if (f.ruleId !== 'policy_signed_in_read_all') return f
+    // Public by design (owner and personal columns not granted) stays low: anyone reading it is the intent.
+    if (f.ruleId !== 'policy_signed_in_read_all' || f.facts.intendedPublic === true) return f
     // The same rule as evaluatePolicies' public read: personal-looking columns make it high.
     const sev: SecSeverity = Array.isArray(f.facts.sensitiveColumns) && f.facts.sensitiveColumns.length > 0 ? 'high' : 'medium'
     return {
@@ -396,6 +403,22 @@ function baseFinding(ruleId: SecRuleId, kind: SecFinding['target']['kind'], name
   }
 }
 
+/**
+ * A read-all policy on a table whose owner column, and every personal-looking
+ * column, is withheld from the role by column grants: public by design. Low,
+ * with the reason, no live test (nothing to raise it) and no migration.
+ */
+function intendedPublic(ruleId: 'policy_public_read_user_data' | 'policy_signed_in_read_all', rel: RelationRow, p: PolicyRow, cmd: string, roles: readonly string[], owner: string, who: 'the public key' | 'signed-in users'): SecFinding {
+  const f = baseFinding(
+    ruleId, 'table', rel.name, 'low',
+    `Policy "${p.name}" lets ${who === 'the public key' ? 'anyone with your public key' : 'every signed-in user'} read every row of public.${rel.name}, but the owner column ${owner} is not granted to ${who} and no granted column looks personal, so this reads as public by design.`,
+    { policy: p.name, cmd, roles, ownerColumn: null, hiddenOwnerColumn: owner, sensitiveColumns: [], intendedPublic: true, rowEstimate: rel.row_estimate },
+    null,
+  )
+  f.probe = null
+  return f
+}
+
 // ── Draft migrations ─────────────────────────────────────────────────────────
 
 function ownerPolicies(table: string, owner: string, cmds: ReadonlyArray<'select' | 'insert' | 'update' | 'delete'>): string[] {
@@ -474,27 +497,38 @@ export function evaluatePolicies(relations: readonly RelationRow[], policies: re
     const roles = p.roles ?? []
     const cmd = String(p.cmd).toUpperCase()
     const owner = ownerColumnOf(rel)
-    const sensitive = sensitiveColumns(rel.columns)
-    // What the public key can actually read: a column anon is not granted is not exposed.
-    const anonSensitive = rel.anon_columns ? sensitiveColumns(rel.anon_columns) : sensitive
+    // Only what a role can actually SELECT counts: a column it is not granted is not exposed,
+    // whether it holds personal data or names the row's owner.
+    const anonColumns = rel.anon_columns ?? rel.columns
+    const authColumns = rel.auth_columns ?? rel.columns
+    const anonSensitive = sensitiveColumns(anonColumns)
+    const authSensitive = sensitiveColumns(authColumns)
+    const anonOwner = owner && anonColumns.includes(owner) ? owner : null
+    const authOwner = owner && authColumns.includes(owner) ? owner : null
     const readsAll = (cmd === 'SELECT' || cmd === 'ALL') && isTrueExpr(p.qual)
 
     if (readsAll && coversAnon(roles) && rel.anon_select && (owner || anonSensitive.length)) {
-      const f = baseFinding(
+      if (!anonOwner && !anonSensitive.length) push(intendedPublic('policy_public_read_user_data', rel, p, cmd, roles, owner!, 'the public key'))
+      else push(baseFinding(
         'policy_public_read_user_data', 'table', rel.name, anonSensitive.length ? 'high' : 'medium',
         `Policy "${p.name}" lets anyone with your public key read every row of public.${rel.name}${anonSensitive.length ? `, including ${anonSensitive.slice(0, 4).join(', ')}` : ', and its rows belong to users'}.`,
-        { policy: p.name, cmd, roles, ownerColumn: owner, sensitiveColumns: anonSensitive, rowEstimate: rel.row_estimate },
+        { policy: p.name, cmd, roles, ownerColumn: anonOwner, sensitiveColumns: anonSensitive, rowEstimate: rel.row_estimate },
         migrationForPolicy(rel, { name: p.name, cmd: 'SELECT' }),
-      )
-      push(f)
+      ))
+    } else if (readsAll && coversSignedIn(roles) && rel.auth_select && owner && !authOwner && !authSensitive.length) {
+      push(intendedPublic('policy_signed_in_read_all', rel, p, cmd, roles, owner, 'signed-in users'))
     } else if (readsAll && coversSignedIn(roles) && rel.auth_select && owner) {
       const f = baseFinding(
         'policy_signed_in_read_all', 'table', rel.name, ruleOf('policy_signed_in_read_all').severity,
-        `Policy "${p.name}" lets every signed-in user read every row of public.${rel.name}, including other users' rows (owner column ${owner}).`,
-        { policy: p.name, cmd, roles, ownerColumn: owner, sensitiveColumns: sensitive },
+        authOwner
+          ? `Policy "${p.name}" lets every signed-in user read every row of public.${rel.name}, including other users' rows (owner column ${authOwner}).`
+          : `Policy "${p.name}" lets every signed-in user read every row of public.${rel.name}, including ${authSensitive.slice(0, 4).join(', ')}.`,
+        { policy: p.name, cmd, roles, ownerColumn: authOwner, sensitiveColumns: authSensitive },
         migrationForPolicy(rel, { name: p.name, cmd: 'SELECT' }),
       )
-      f.ownerColumn = owner
+      f.ownerColumn = authOwner
+      // The cross-user test filters by the owner column, which this role cannot read.
+      if (!authOwner) f.probe = null
       push(f)
     }
 

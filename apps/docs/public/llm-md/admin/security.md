@@ -39,6 +39,13 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 alone is at most High. A live test that reproduces a finding raises it one
 step, so only a High finding can become Critical. No AI decides severity.
 
+**Only columns the role can read count.** Mushi reads your column grants. A
+user column or personal-looking column that the role is not granted is not
+exposed. A table that everyone can read, with the user column hidden and no
+personal-looking column granted, is public by design. It shows as Low, with
+that reason, and gets no live test. The live read test selects only the
+granted columns.
+
 ## Live tests
 
 Live tests run only against the Supabase project you connected (`https://.supabase.co`), never against an address someone typed. Each test only reads.
