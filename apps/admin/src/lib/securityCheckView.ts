@@ -136,3 +136,13 @@ export function findingAction(f: Pick<SecFindingView, 'state'>): 'fix' | 'retest
   if (f.state === 'merged_not_live' || f.state === 'merged_retest_pending') return 'retest'
   return null
 }
+
+/** The app's overrides with one more accepted target; the rest kept as they are. */
+export function withAccepted(settings: NonNullable<SecurityCheckResponse['settings']>, target: string, reason: string): Record<string, unknown> {
+  const rules: Record<string, { enabled?: boolean; severity?: string; reason?: string }> = {}
+  for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
+  for (const r of settings.severityOverrides) rules[r.ruleId] = { ...rules[r.ruleId], severity: r.severity }
+  const accepted = settings.accepted.filter((a) => a.target !== target).map((a) => ({ target: a.target, ...(a.reason ? { reason: a.reason } : {}) }))
+  accepted.push({ target, reason })
+  return { rules, accepted }
+}

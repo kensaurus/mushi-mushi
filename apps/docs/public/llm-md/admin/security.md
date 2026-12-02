@@ -27,8 +27,8 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 | Rule | What it finds | Severity before a live test | Severity a live test can prove |
 | --- | --- | --- | --- |
 | Table open to the internet | A table with row level security off that the public or signed-in role can reach | High | Critical |
-| Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical |
-| Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium | Critical, with two test logins |
+| Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical (High when it only has a user column) |
+| Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium | High, with two test logins |
 | Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
 | View skips row level security | A view that runs as its owner and that a client role can read | High | Critical |
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
@@ -36,7 +36,8 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 | Anyone can list your files | A public bucket with a policy that lets anyone list its files | Medium | High |
 
 **Critical always means a live test proved it.** A finding from your settings
-alone is at most High. No AI decides severity.
+alone is at most High. A live test that reproduces a finding raises it one
+step, so only a High finding can become Critical. No AI decides severity.
 
 ## Live tests
 
@@ -44,7 +45,7 @@ Live tests run only against the Supabase project you connected (`https://.supaba
 
 | Test | What Mushi sends | What Mushi keeps |
 | --- | --- | --- |
-| Read with the public key | `GET /rest/v1/?select=*&limit=1` with only the public key | The status, the row count, the column names and a SHA-256 of the response. Never a row's values |
+| Read with the public key | `GET /rest/v1/?select=*&limit=1` with only the public key | The status, an estimated row count, the column names and a SHA-256 of the response. Never a row's values. On a large table the count is Postgres's estimate, so a test never forces a full count |
 | List files with the public key | A list request for one file name | How many names came back. Never the names |
 | One user reads another (opt-in) | Signs in as your two test accounts and asks, as account A, for account B's rows by B's id | The counts. Never the rows, emails or tokens |
 | Secret keys in your live site | Reads your site's page and its own scripts (the `deploy.targets` URLs in `mushi.recipe.json`) | The file, the line and a fingerprint of the key. Never the key |
@@ -87,12 +88,17 @@ pipeline. The finding carries a proposed migration:
 A coding agent saying "already fixed" never closes a security finding. Only
 the security check's own re-test does.
 
-## Turning a rule off
+## When it's meant to be this way
 
-A person in a console session can turn a rule off for an app or accept one
-table as meant to be public (for example a public catalog). Each change is in
-the audit log and shown on the page. A rule turned off never closes a finding;
-it only stops new reports. API keys and editor agents cannot change this.
+Some tables are public on purpose, for example a product catalog. On an open
+finding, open **Meant to be this way?**, say why, and press **Accept for this
+app**. Mushi records the table, view or bucket as accepted for this app, with
+your reason, in the audit log, and dismisses the report as "works as
+intended". Later runs list it on the page and file no report for it.
+
+Accepting is a person's choice, so it never shows as **Closed, proven**. Only
+a person in a console session can accept a finding or turn a rule off; API
+keys and editor agents cannot.
 
 ## From your editor (MCP)
 

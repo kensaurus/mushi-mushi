@@ -39,6 +39,7 @@ import {
   statusLine,
   type SecFindingView,
   type SecurityCheckResponse,
+  withAccepted,
 } from '../lib/securityCheckView'
 
 export function SecurityPage() {
@@ -76,6 +77,27 @@ export function SecurityPage() {
     setBusy(null)
     if (res.ok) toast.success('Fix started', 'A pull request with the migration opens on Fixes.')
     else toast.error(res.error?.message ?? 'The fix could not start.')
+    reload()
+  }
+
+  // A person accepts one target as meant to be this way: audited in the
+  // settings, and the open report is dismissed as "works as intended". It is
+  // never shown as "Closed, proven" (ADR 0095 §9).
+  const accept = async (f: SecFindingView, reason: string) => {
+    if (!path || !projectId || !data?.settings || !f.target) return
+    setBusy(f.reportId)
+    const overrides = withAccepted(data.settings, `${f.target.kind}:${f.target.name}`, reason)
+    const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides }) })
+    if (!saved.ok) {
+      setBusy(null)
+      toast.error(saved.error?.message ?? 'Could not accept it.')
+      reload()
+      return
+    }
+    const res = await apiFetchMutate(`/v1/admin/reports/${encodeURIComponent(f.reportId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) })
+    setBusy(null)
+    if (res.ok) toast.success('Accepted for this app', 'Mushi lists it on this page and files no report for it.')
+    else toast.error(res.error?.message ?? 'Accepted, but the report could not be dismissed. Dismiss it on the report.')
     reload()
   }
 
@@ -125,7 +147,7 @@ export function SecurityPage() {
         <Section title="Open findings">
           <ul className="flex flex-col gap-3" data-testid="security-findings">
             {active.map((f) => (
-              <FindingRow key={f.reportId} f={f} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => retest(f)} />
+              <FindingRow key={f.reportId} f={f} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => retest(f)} onAccept={(reason) => accept(f, reason)} />
             ))}
           </ul>
         </Section>
@@ -177,8 +199,9 @@ export function SecurityPage() {
   )
 }
 
-function FindingRow({ f, busy, onFix, onRetest }: { f: SecFindingView; busy: boolean; onFix: () => void; onRetest: () => void }) {
+function FindingRow({ f, busy, onFix, onRetest, onAccept }: { f: SecFindingView; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void }) {
   const action = findingAction(f)
+  const [reason, setReason] = useState('')
   const sev = f.severity ? SEVERITY_LABEL[f.severity] : null
   return (
     <li className="rounded-md border border-edge-subtle p-3" data-testid="security-finding">
@@ -201,6 +224,17 @@ function FindingRow({ f, busy, onFix, onRetest }: { f: SecFindingView; busy: boo
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         </div>
+      )}
+      {f.state === 'open' && f.target && (
+        <details className="mt-2 text-sm" data-testid="security-accept">
+          <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="A public product catalog" />
+            <Btn size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => onAccept(reason.trim())}>
+              Accept for this app
+            </Btn>
+          </div>
+        </details>
       )}
     </li>
   )
