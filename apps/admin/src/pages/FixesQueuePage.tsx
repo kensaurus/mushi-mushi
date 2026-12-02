@@ -181,7 +181,8 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
             aria-expanded={open}
             aria-controls={detailId}
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10"
+            // A 32 px target that does not grow the line (-my-1.5); 40 px on a phone.
+            className="-my-1.5 inline-flex min-h-8 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:my-0 max-sm:min-h-10"
             data-testid="fixes-queue-fix-toggle"
           >
             <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>

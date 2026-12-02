@@ -136,6 +136,7 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
     )
   }
 
+  const scoped = data?.openBySeverity != null
   // Only the two problem severities colour their number, and only when it is not zero.
   const VALUE_INK = { danger: 'text-danger-foreground', warn: 'text-warn-foreground' } as const
   const DOT = { critical: 'danger', high: 'warn', medium: 'medium', low: 'ok' } as const

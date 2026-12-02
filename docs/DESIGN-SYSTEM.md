@@ -133,9 +133,30 @@ seconds, what each thing is, whether it works, and what to do next. Settings
 - A card is `Card`: raised surface, `rounded-card`, 16–20 px padding, a soft shadow, one title.
   Its title is separated from its content by space, not a rule.
 - Standard pages cap at 80 rem; side panels use `w-panel` (30 rem).
-- Buttons and tabs are at least 40 px tall on a phone (`Btn` and `SegmentedControl` do this).
-- A number is a `StatCard`: big value, short caption. A linked tile passes `linkText`
-  ("Show the serious problems") so its accessible name says where it goes.
+- Buttons and tabs are at least 40 px tall on a phone and 32 px on a desktop (`Btn`,
+  `SegmentedControl` and `MoreActionsMenu` do this).
+- A page's few numbers are one `StatLine` (ADR 0081): label and value at body size, a dot
+  for the tone, the old tile's sub-line as `detail` (hover text, and spoken). A number
+  that filters is a toggle (`onClick`, `active`); one that opens a list is a link (`to`,
+  `linkText`). `StatCard` tiles are for dashboards that chart many numbers.
+
+### Lists and numbers are dense (ADR 0081)
+
+The owner, 2026-12-02: "so much wastes space, so much floating elements and containers
+and texts … not minimally dense". Density comes from removing boxes, not from smaller type.
+
+- A list is one `Card` of rows split by `divide-y` hairlines. No card per row and no box
+  inside a row (`ProposedFix bare`, `ScreensFindingActions compact`).
+- A row: the state (dot and word) in a fixed column, the title on one line from `sm` up
+  with the whole title on hover (two lines on a phone), the one next step at the row's end.
+  A muted second line holds the reason or the fix, cut to one line until the row opens.
+- Say a thing once: a sentence that repeats the section counts is `sr-only`; a short list
+  the table below also shows is one line with the next ones behind a disclosure; a hint
+  joins the pager line instead of taking a bar.
+- Filters are the list's header, inside its surface (`ReportsFilterBar embedded`); rarely
+  used selects sit behind "More filters", which stays open while one of them is set.
+- Secondary actions (copy an address, open in a new tab) go under `MoreActionsMenu`, with
+  their test ids kept.
 
 ### One level of card
 
@@ -240,6 +261,9 @@ Rules:
   This replaced "Stay dense". The console is read by people who are not experts.
   Hierarchy, size and white space make a page readable. Labels stay small (ADR 0077),
   but the words around them do not.
+- **Readable and dense (2026-12-02, [ADR 0081](./adr/0081-lists-are-rows-and-numbers-are-one-line.md)).**
+  The type stays at 0078's sizes; the space goes. Lists are rows on one surface, a page's
+  numbers are one line, and nothing is said twice.
 
 ```tsx
 <HighlightProvider>
