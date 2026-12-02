@@ -10,10 +10,12 @@
  *
  * Here a cheap `z.unknown()` array checks the length first. `.pipe()` stops
  * at that first failure, so an oversized body costs one issue. Arrays within
- * the cap get the usual per-element issues.
+ * the cap get the usual per-element issues. `min` is checked in the same
+ * cheap first step.
  */
 import { z } from 'npm:zod@3'
 
-export function boundedArray<T extends z.ZodTypeAny>(item: T, max: number) {
-  return z.array(z.unknown()).max(max).pipe(z.array(item))
+export function boundedArray<T extends z.ZodTypeAny>(item: T, max: number, opts: { min?: number } = {}) {
+  const outer = opts.min === undefined ? z.array(z.unknown()) : z.array(z.unknown()).min(opts.min)
+  return outer.max(max).pipe(z.array(item))
 }
