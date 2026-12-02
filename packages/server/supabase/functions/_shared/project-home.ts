@@ -76,6 +76,10 @@ const HOUR = 3600_000
 const DAY = 24 * HOUR
 
 export const SITE_STALE_MS = 3 * DAY
+/** A passing site check older than this reads "Up at last check", not "Up" (the watch runs daily by default). */
+export const SITE_FRESH_MS = 2 * HOUR
+/** An unfinished CI job that started longer ago than this is no longer read as running (the collector refreshes live jobs every 10 min). */
+export const CI_RUNNING_STALE_MS = 2 * HOUR
 /** Synthetic checks slower than this read "slow". */
 export const SLOW_MS = 3000
 export const SDK_QUIET_MS = DAY
@@ -124,7 +128,8 @@ export function siteSignal(input: SiteInput): HealthSignal {
   if (input.medianLatencyMs != null && input.medianLatencyMs > SLOW_MS) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Up, but slow', detail: speed, at, connect: null }
   }
-  return { ...base, status: 'ok', light: 'good', headline: 'Up', detail: speed ?? `No broken pages on ${hostOf(w.base_url)}.`, at, connect: null }
+  const headline = input.now.getTime() - Date.parse(at) > SITE_FRESH_MS ? 'Up at last check' : 'Up'
+  return { ...base, status: 'ok', light: 'good', headline, detail: speed ?? `No broken pages on ${hostOf(w.base_url)}.`, at, connect: null }
 }
 
 /**
@@ -224,6 +229,8 @@ export interface CiInput {
   branch: string | null
   /** Jobs on the default branch, any order. */
   jobs: CiJobRow[]
+  /** Without it, an unfinished job always reads "Running". */
+  now?: Date
 }
 
 const CI_FAIL = new Set(['failure', 'timed_out', 'startup_failure', 'action_required'])
@@ -254,7 +261,14 @@ export function ciSignal(input: CiInput): HealthSignal {
   if (red.length > 0) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Machine stopped', detail: 'The test machine stopped; the code was not tested.', at, connect: null }
   }
-  if (jobs.some((j) => j.status !== 'completed')) {
+  const live = jobs.filter((j) => j.status !== 'completed')
+  if (live.length > 0) {
+    const startedMs = Math.min(...live.map((j) => Date.parse(j.gh_created_at)))
+    const age = input.now ? input.now.getTime() - startedMs : 0
+    if (age > CI_RUNNING_STALE_MS) {
+      const ago = age < DAY ? `${Math.floor(age / HOUR)} h` : `${Math.floor(age / DAY)} d`
+      return { ...base, status: 'ok', light: 'warn', headline: 'No result yet', detail: `The latest run started ${ago} ago and has not reported a result since.`, at, connect: null }
+    }
     return { ...base, status: 'ok', light: 'busy', headline: 'Running', detail: `${plural(jobs.length, 'check')} on the latest commit.`, at, connect: null }
   }
   return { ...base, status: 'ok', light: 'good', headline: 'Passing', detail: `${plural(jobs.length, 'check')} green on the latest commit.`, at, connect: null }
