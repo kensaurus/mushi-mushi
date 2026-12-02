@@ -28,6 +28,7 @@
 
 import { agentCreditsSummary, agentCreditsTitle, CLAUDE_FOLLOWUPS_COMMAND, CLAUDE_WORK_COMMAND, shortDay, type AgentCreditsState } from './agent-credits.ts'
 import type { OffKey } from './pipeline-view.ts'
+import { unpricedEstimateNote } from './llm-budget.ts'
 import { createTtlCache } from './ttl-cache.ts'
 
 export type GapAudience = 'app_owner' | 'platform'
@@ -452,10 +453,7 @@ export function llmBudgetGap(projectId: string, state: LlmBudgetInput | undefine
   if (!state) return { ...base, status: 'unknown', summary: 'Mushi could not read this month\'s AI spend.' }
   if (state.budgetUsd == null) return { ...base, status: 'ok', summary: 'No monthly AI budget is set.' }
   const money = (n: number) => `$${n.toFixed(2)}`
-  const calls = state.unpricedCalls ?? 0
-  const estimated = (state.unpricedEstimateUsd ?? 0) > 0
-    ? ` That includes an estimated ${money(state.unpricedEstimateUsd ?? 0)} for ${calls} call${calls === 1 ? '' : 's'} not yet priced, counted at the most they could cost by the price book.`
-    : ''
+  const estimated = unpricedEstimateNote(state)
   if (state.over) {
     return {
       ...base,

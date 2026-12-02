@@ -58,6 +58,18 @@ export function utcMonthStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
 }
 
+/**
+ * The sentence every budget message adds when part of the spend is the
+ * estimate for unpriced calls, so "$5.00 of $5.00" can be squared with a
+ * Costs page that shows less. Empty when nothing was estimated.
+ */
+export function unpricedEstimateNote(s: { unpricedEstimateUsd?: number; unpricedCalls?: number }): string {
+  const usd = s.unpricedEstimateUsd ?? 0
+  if (!(usd > 0)) return ''
+  const calls = s.unpricedCalls ?? 0
+  return ` That includes an estimated $${usd.toFixed(2)} for ${calls} call${calls === 1 ? '' : 's'} not yet priced, counted at the most they could cost by the price book.`
+}
+
 export class LlmBudgetExceededError extends Error {
   readonly code = 'LLM_BUDGET_EXCEEDED'
   constructor(
@@ -65,11 +77,12 @@ export class LlmBudgetExceededError extends Error {
     readonly spendUsd: number,
     readonly budgetUsd: number,
     readonly resetsAt: string,
+    note = '',
   ) {
     super(
       `llm_budget_exceeded: this project has spent $${spendUsd.toFixed(2)} of its $${budgetUsd.toFixed(2)} ` +
         `monthly LLM budget, so Mushi stopped calling the model. Raise the budget on the Costs page, ` +
-        `or it resets on ${resetsAt.slice(0, 10)}.`,
+        `or it resets on ${resetsAt.slice(0, 10)}.${note}`,
     )
     this.name = 'LlmBudgetExceededError'
   }
@@ -220,7 +233,7 @@ export async function assertLlmBudget(
     cache.set(projectId, { state, at: now.getTime() })
   }
   if (state.over && state.budgetUsd != null) {
-    throw new LlmBudgetExceededError(projectId, state.spendUsd, state.budgetUsd, state.resetsAt)
+    throw new LlmBudgetExceededError(projectId, state.spendUsd, state.budgetUsd, state.resetsAt, unpricedEstimateNote(state))
   }
   return state
 }
