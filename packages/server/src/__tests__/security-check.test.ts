@@ -538,7 +538,7 @@ const k = "${leaked}"
     expect(f.accepted).toEqual({ reason, at: '2026-12-02' })
     expect(s.filed).toBe(0)
     expect(db.tables.reports ?? []).toHaveLength(0)
-    expect(parseOverrides({ accepted: [{ target: 'view:x', reason: 'r', at: '02/12/2026' }] }).accepted).toEqual([{ target: 'view:x', reason: 'r', at: null }])
+    expect(parseOverrides({ accepted: [{ target: 'view:x', reason: 'r', at: '02/12/2026' }] }).accepted).toEqual([{ target: 'view:x', reason: 'r', at: null, only: null }])
   })
 
   describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
