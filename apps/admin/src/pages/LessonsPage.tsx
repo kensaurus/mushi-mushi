@@ -134,7 +134,7 @@ function explicitLessonsTab(value: string | null): LessonsTabId | null {
 
 // ─── Lessons tab ─────────────────────────────────────────────
 
-function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canEditProject: boolean }) {
+function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChanged: () => void; canEditProject: boolean; canApproveLessons: boolean }) {
   const { data, loading, error, reload } = usePageData<{ data: Lesson[]; meta: { total: number } }>(
     '/v1/admin/lessons?limit=100',
   )
@@ -236,6 +236,7 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
           onOpen={setSelectedLesson}
           approving={approving}
           onApprove={(l) => handleApprove(l.id)}
+          canApprove={canApproveLessons}
         />
       )}
 
@@ -281,8 +282,8 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
               {!selectedLesson.retired_at && !selectedLesson.approved_at ? (
                 <Btn
                   size="sm"
-                  disabled={!canEditProject || approving === selectedLesson.id}
-                  title={canEditProject ? 'Let agents read this lesson. Only owners and admins can approve.' : 'Viewers can read lessons but cannot change them.'}
+                  disabled={!canApproveLessons || approving === selectedLesson.id}
+                  title={canApproveLessons ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
                   onClick={() => {
                     handleApprove(selectedLesson.id)
                     setSelectedLesson(null)
@@ -595,7 +596,8 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
 export function LessonsPage() {
   const copy = usePageCopy('/lessons')
   const ux = useLessonsUx()
-  const { canEditProject } = useEntitlements()
+  const { canEditProject, projectRole } = useEntitlements()
+  const canApproveLessons = projectRole === 'owner' || projectRole === 'admin'
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
   const projectName = setup.activeProject?.project_name ?? null
@@ -707,8 +709,9 @@ export function LessonsPage() {
           {
             priority: POSTURE_PRIORITY.status,
             // The status sentence below says how things stand; the banner is
-            // only for a workspace with no project yet.
-            show: !stats.hasAnyProject,
+            // for a workspace with no project yet, and for lessons waiting for
+            // approval (ADR 0089 §11: agents read none of them until then).
+            show: !stats.hasAnyProject || stats.topPriority === 'lessons_waiting',
             children: (
               <LessonsStatusBanner
                 stats={stats}
@@ -716,6 +719,7 @@ export function LessonsPage() {
                 onRefresh={reloadStats}
                 refreshing={statsValidating}
                 plainBanner={ux.plainBanner}
+                canApprove={canApproveLessons}
               />
             ),
           },
@@ -747,7 +751,7 @@ export function LessonsPage() {
       />
       )}
 
-      {activeTab === 'lessons' && <LessonsTab onChanged={onLessonsChanged} canEditProject={canEditProject} />}
+      {activeTab === 'lessons' && <LessonsTab onChanged={onLessonsChanged} canEditProject={canEditProject} canApproveLessons={canApproveLessons} />}
       {activeTab === 'clusters' && <ClustersTab onChanged={onLessonsChanged} canEditProject={canEditProject} />}
       {activeTab === 'query' && <QuerySimTab lessonCount={stats.activeLessons} />}
 

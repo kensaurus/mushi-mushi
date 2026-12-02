@@ -186,7 +186,9 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
 
     if (waitingApproval > 0) {
       topPriority = 'lessons_waiting';
-      topPriorityLabel = `${waitingApproval} lesson${waitingApproval === 1 ? '' : 's'} waiting for approval. Agents don't see a lesson until an owner or admin approves it.`;
+      // Every member reads the stats, so the sentence names who approves. Home's
+      // Needs you tells owners and admins themselves (lessonsWaitingSentence).
+      topPriorityLabel = `${waitingApproval} lesson${waitingApproval === 1 ? ' is' : 's are'} waiting for an owner or admin to approve ${waitingApproval === 1 ? 'it' : 'them'} before agents can use ${waitingApproval === 1 ? 'it' : 'them'}.`;
       topPriorityTo = '/lessons?tab=lessons';
     } else if (highCoherenceCandidates > 0 || readyToPromote > 0) {
       topPriority = 'candidates_ready';

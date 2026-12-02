@@ -409,6 +409,16 @@ export interface NeedsYouInput {
    * Home, Fixes and To-do (outside review §4.11, ADR 0075 batch 2).
    */
   fixQueue?: { needs_you: number } | null
+  /**
+   * Active lessons no owner or admin has approved yet (ADR 0089 §11); agents
+   * read none of them. Counted only for owners and admins, who can approve.
+   */
+  lessonsWaiting?: number | null
+}
+
+/** One sentence for lessons waiting, the same on Home and the Lessons page. */
+export function lessonsWaitingSentence(n: number): string {
+  return `${plural(n, 'lesson')} ${n === 1 ? 'is' : 'are'} waiting for your approval before agents can use ${n === 1 ? 'it' : 'them'}.`
 }
 
 /**
@@ -471,6 +481,15 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
     items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Worker on your computer: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+  }
+  if (input.lessonsWaiting && input.lessonsWaiting > 0) {
+    items.push({
+      id: 'lessons_waiting',
+      impact: 60,
+      count: input.lessonsWaiting,
+      text: lessonsWaitingSentence(input.lessonsWaiting),
+      action: { label: 'Review lessons', to: `/lessons?tab=lessons&project=${encodeURIComponent(input.projectId)}` },
+    })
   }
   if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {
     const range = input.sdk.version && input.sdk.latest ? ` from ${input.sdk.version} to ${input.sdk.latest}` : ''

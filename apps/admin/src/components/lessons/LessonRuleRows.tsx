@@ -54,6 +54,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   onOpen,
   approving = null,
   onApprove,
+  canApprove = canEdit,
 }: {
   rows: readonly T[]
   retiring: string | null
@@ -62,6 +63,8 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   onOpen: (row: T) => void
   approving?: string | null
   onApprove?: (row: T) => void
+  /** Owners and admins only; members and viewers see the label but cannot approve. */
+  canApprove?: boolean
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const max = seenScale(rows)
@@ -116,9 +119,9 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               <Btn
                 size="sm"
                 className="shrink-0"
-                disabled={approving === r.id || !canEdit}
+                disabled={approving === r.id || !canApprove}
                 loading={approving === r.id}
-                title={canEdit ? 'Let agents read this lesson. Only owners and admins can approve.' : 'Viewers can read lessons but cannot change them.'}
+                title={canApprove ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
                 onClick={() => onApprove(r)}
               >
                 Approve
