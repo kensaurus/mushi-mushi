@@ -17,9 +17,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
     data: path?.startsWith('/v1/admin/explore/stats')
-      ? { indexedFiles: 12, withEmbeddings: 12, repoUrl: 'https://github.com/acme/shop' }
+      ? {
+          hasAnyProject: true,
+          projectId: 'p1',
+          topPriority: 'ready',
+          topPriorityLabel: 'Partly indexed: 12 of 40 files',
+          codebaseIndexEnabled: true,
+          indexedFiles: 12,
+          withEmbeddings: 12,
+          repoUrl: 'https://github.com/acme/shop',
+          layers: { ui: 4, lib: 3, backend: 2, test: 1, config: 1, other: 1 },
+        }
       : path
-        ? { nodes: [], edges: [] }
+        ? { nodes: [], edges: [], layers: { ui: 4, lib: 3, backend: 2, test: 1, config: 1, other: 1 }, total_files: 12 }
         : null,
     loading: false,
     error: null,
@@ -77,5 +87,77 @@ describe('Explore map views', () => {
     await renderAt(`/explore?tab=${tab}&project=p1`)
     expect(container.querySelector('[data-testid="explore-map-controls"]')).not.toBeNull()
     expect(container.querySelector(`[data-testid="${testId}"]`)?.textContent).toBe('p1')
+  })
+})
+
+/**
+ * At 390 px the canvas sat below the fold (before-shots 2026-12-02): a five-line
+ * banner, the readout, open folders, two rows of layer chips, a filename box and
+ * Diff impact all stacked above it. On a phone they fold into one Filters row.
+ */
+describe('Explore map controls on a phone', () => {
+  const realMatchMedia = window.matchMedia
+  afterEach(() => {
+    window.matchMedia = realMatchMedia
+  })
+  function setWidth(phone: boolean) {
+    window.matchMedia = ((query: string) => ({
+      matches: phone && query === '(max-width: 640px)',
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+  }
+  const filtersButton = () =>
+    [...container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find((b) =>
+      b.textContent?.startsWith('Filters'),
+    )
+  const filenameBox = () => container.querySelector('input[aria-label="Filter files by name"]')
+  const chip = (label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find((b) => b.textContent?.endsWith(label))
+
+  it('folds chips, filename box and Diff impact into one closed Filters row', async () => {
+    setWidth(true)
+    await renderAt('/explore?tab=layers&project=p1')
+    expect(container.querySelector('[data-testid="explore-map-controls-compact"]')).not.toBeNull()
+    expect(filenameBox()).toBeNull()
+    expect(chip('UI')).toBeUndefined()
+    expect(container.textContent).not.toContain('Diff impact')
+    // The readout rides in the row itself.
+    expect(filtersButton()?.textContent).toContain('nodes')
+
+    await act(async () => filtersButton()!.click())
+    expect(filenameBox()).not.toBeNull()
+    expect(chip('UI')).toBeDefined()
+  })
+
+  it('marks the closed row while a filter narrows the map', async () => {
+    setWidth(true)
+    await renderAt('/explore?tab=layers&project=p1')
+    await act(async () => filtersButton()!.click())
+    await act(async () => chip('UI')!.click())
+    await act(async () => filtersButton()!.click())
+    expect(filenameBox()).toBeNull()
+    expect(filtersButton()?.textContent).toMatch(/on$/)
+  })
+
+  it('shortens the status banner on a phone map view', async () => {
+    setWidth(true)
+    await renderAt('/explore?tab=layers&project=p1')
+    expect(container.textContent).not.toContain('Partly indexed: 12 of 40 files')
+  })
+
+  it('keeps the full controls and banner on a wide screen', async () => {
+    setWidth(false)
+    await renderAt('/explore?tab=layers&project=p1')
+    expect(container.querySelector('[data-testid="explore-map-controls-compact"]')).toBeNull()
+    expect(filenameBox()).not.toBeNull()
+    expect(chip('UI')).toBeDefined()
+    expect(container.textContent).toContain('Diff impact')
+    expect(container.textContent).toContain('Partly indexed: 12 of 40 files')
   })
 })
