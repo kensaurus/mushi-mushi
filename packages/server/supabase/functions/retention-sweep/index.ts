@@ -34,8 +34,12 @@
 //   4. Deletes free Production Check reports (`production_checks`)
 //      older than 90 days (sweepProductionChecks).
 //   5. Writes ONE audit_logs row per project per sweep with
-//      { deleted_count, retention_days, plan_id, source }, so the
+//      { deleted_count, retention_days, plan_id, source, outcome }, so the
 //      operator UI can render "last sweep on X projects, deleted N rows".
+//      Every project gets its row, a day with nothing to delete, a legal
+//      hold and a skipped project included: the row is the evidence that
+//      the disposal control ran (SOC 2 C1.2). A failed write goes to
+//      Sentry and a counter (logAudit).
 //
 // Why batches of 1000: Supabase's PostgREST blocks DELETE with no
 // limit on tables larger than ~10MB. We bracket each project's delete
@@ -56,6 +60,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { listPlans, type PricingPlan } from '../_shared/plans.ts'
 import { resolveProjectRetention } from '../_shared/retention-policy.ts'
+import { logAudit } from '../_shared/audit.ts'
 import { firstRealReportId, type OldestReportRow } from '../_shared/first-report.ts'
 import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cleanup.ts'
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
@@ -156,7 +161,42 @@ const handler = async (req: Request): Promise<Response> => {
   }
 }
 
-async function runSweep(db: ReturnType<typeof getServiceClient>): Promise<SweepStat[]> {
+const SWEEP_ACTOR = '00000000-0000-0000-0000-000000000000'
+
+/** Why a project's row says what it says. 'partial' = a delete batch failed after some or no rows. */
+export type SweepOutcome = 'swept' | 'legal_hold' | 'skipped' | 'partial'
+
+/**
+ * The project's audit row for this run. Written for every project, also when
+ * nothing expired, so each day leaves evidence that the disposal control ran.
+ */
+export async function recordSweep(
+  db: ReturnType<typeof getServiceClient>,
+  stat: SweepStat,
+  detail: { cutoff: string | null; outcome: SweepOutcome; error?: string },
+): Promise<void> {
+  await logAudit(
+    db as never,
+    stat.project_id,
+    SWEEP_ACTOR,
+    'retention.sweep',
+    'reports',
+    undefined,
+    {
+      deleted_count: stat.deleted_count,
+      retention_days: stat.retention_days,
+      plan_id: stat.plan_id,
+      source: stat.source,
+      legal_hold: stat.legal_hold,
+      cutoff: detail.cutoff,
+      outcome: detail.outcome,
+      ...(detail.error ? { error: detail.error.slice(0, 300) } : {}),
+    },
+    { email: 'retention-sweep@mushi-mushi', actorType: 'system' },
+  )
+}
+
+export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise<SweepStat[]> {
   // Hot-load the plans cache once so per-project resolution is in-memory
   // after the first call. listPlans() is the canonical warmer.
   const plans: PricingPlan[] = await listPlans()
@@ -181,14 +221,9 @@ async function runSweep(db: ReturnType<typeof getServiceClient>): Promise<SweepS
     )
 
     if (legal_hold) {
-      stats.push({
-        project_id: proj.id,
-        retention_days,
-        plan_id,
-        source,
-        deleted_count: 0,
-        legal_hold: true,
-      })
+      const held: SweepStat = { project_id: proj.id, retention_days, plan_id, source, deleted_count: 0, legal_hold: true }
+      stats.push(held)
+      await recordSweep(db, held, { cutoff: null, outcome: 'legal_hold' })
       continue
     }
 
@@ -211,12 +246,18 @@ async function runSweep(db: ReturnType<typeof getServiceClient>): Promise<SweepS
         .returns<OldestReportRow[]>()
       if (oldestErr) {
         rlog.error('first_report_lookup_failed', { project_id: proj.id, err: oldestErr.message })
+        await recordSweep(
+          db,
+          { project_id: proj.id, retention_days, plan_id, source, deleted_count: 0, legal_hold: false },
+          { cutoff, outcome: 'skipped', error: oldestErr.message },
+        )
         continue
       }
       keepReportId = firstRealReportId(oldest ?? [])
     }
 
     let totalDeleted = 0
+    let batchError: string | null = null
     // Iterate batches until we drain the over-cutoff backlog. Bound the
     // outer loop at 50 batches (50,000 rows / project / day) so a
     // pathological backlog can't burn a function execution budget.
@@ -227,6 +268,7 @@ async function runSweep(db: ReturnType<typeof getServiceClient>): Promise<SweepS
           project_id: proj.id,
           err: delErr,
         })
+        batchError = delErr
         break
       }
       const batchSize = deleted
@@ -234,39 +276,9 @@ async function runSweep(db: ReturnType<typeof getServiceClient>): Promise<SweepS
       if (batchSize < BATCH_SIZE) break
     }
 
-    if (totalDeleted > 0) {
-      const { error: auditErr } = await db.from('audit_logs').insert({
-        project_id: proj.id,
-        actor_id: '00000000-0000-0000-0000-000000000000',
-        actor_email: 'retention-sweep@mushi-mushi',
-        actor_type: 'system',
-        action: 'retention.sweep',
-        resource_type: 'reports',
-        resource_id: null,
-        metadata: {
-          deleted_count: totalDeleted,
-          retention_days,
-          plan_id,
-          source,
-          cutoff,
-        },
-      })
-      if (auditErr) {
-        rlog.warn('audit_insert_failed', {
-          project_id: proj.id,
-          err: auditErr.message,
-        })
-      }
-    }
-
-    stats.push({
-      project_id: proj.id,
-      retention_days,
-      plan_id,
-      source,
-      deleted_count: totalDeleted,
-      legal_hold: false,
-    })
+    const stat: SweepStat = { project_id: proj.id, retention_days, plan_id, source, deleted_count: totalDeleted, legal_hold: false }
+    await recordSweep(db, stat, batchError ? { cutoff, outcome: 'partial', error: batchError } : { cutoff, outcome: 'swept' })
+    stats.push(stat)
   }
 
   return stats

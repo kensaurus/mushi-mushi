@@ -12,6 +12,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'billing.checkout_started' | 'billing.plan_changed' | 'billing.subscription_changed' | 'billing.payment_failed'
   | 'support.ticket_created' | 'support.ticket_status_changed' | 'support.ticket_cancelled'
   | 'compliance.retention.updated'
+  // Written by the daily retention-sweep, one row per project per run (zero deletions included).
+  | 'retention.sweep'
   | 'compliance.dsar.created' | 'compliance.dsar.updated'
   | 'compliance.soc2.evidence_refreshed'
   // v2 inventory + gates audit actions (whitepaper §4.1, §5)

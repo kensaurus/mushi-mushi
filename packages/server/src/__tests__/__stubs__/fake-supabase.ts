@@ -121,6 +121,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     if (opts?.head) this._head = true
     return this
   }
+
+  /** supabase-js `.returns<T>()`: a type cast only, no runtime effect. */
+  returns(): this {
+    return this
+  }
   insert(payload: Row | Row[]): this {
     this.op = 'insert'
     this.payload = payload
