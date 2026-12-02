@@ -81,15 +81,16 @@ export function DogfoodNarrativeBanner({ inline = false }: { inline?: boolean } 
   const seeItsBugs = `/reports?component=${encodeURIComponent(top.component)}&status=new&sort=severity&dir=desc`
   if (inline) {
     return (
-      <div role="note" aria-label="Where most bugs come from" className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-fg-muted">
-        <p className="min-w-0 leading-snug" data-testid="narrative-sentence">
+      // One line from sm up: the sentence is cut at the edge (whole on hover), the link stays.
+      <div role="note" aria-label="Where most bugs come from" className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-fg-muted sm:flex-nowrap">
+        <p className="min-w-0 leading-snug sm:truncate" title={`${narrative.lead} ${narrative.component}: ${narrative.rest}`} data-testid="narrative-sentence">
           {narrative.lead}{' '}
           <code className="font-mono text-2xs font-semibold text-fg-secondary">{narrative.component}</code>
           : {narrative.rest}
         </p>
         <Link
           to={seeItsBugs}
-          className="inline-flex min-h-8 shrink-0 items-center font-medium text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10"
+          className="inline-flex min-h-8 shrink-0 items-center gap-1 font-medium text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10"
         >
           See its bugs <span aria-hidden="true">→</span>
         </Link>

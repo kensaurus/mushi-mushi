@@ -235,7 +235,7 @@ export function PageHeaderBar({
           // Phone (2026-11-18 fresh-eyes): the actions take the full row, left to right, with
           // help and the link pinned to its end, instead of a right-aligned stack that wrapped
           // into ragged rows ("now" alone, then ?/link on a third line).
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0 sm:justify-end">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 max-sm:order-2 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0 sm:justify-end">
             {children}
             <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 sm:ml-0">
               {hasHelp && helpTitle && helpWhatIsIt ? (
@@ -251,14 +251,15 @@ export function PageHeaderBar({
             </span>
           </div>
         )}
-      </div>
 
-      {/* Row two: the purpose across the full width, one line where it fits. */}
-      {subtitle && (
-        <p className="mt-1 text-sm leading-relaxed text-fg-secondary text-pretty" data-testid="page-header-description">
-          {subtitle}
-        </p>
-      )}
+        {/* Row two: the purpose across the full width, one line where it fits. On a phone it
+            comes straight under the title, before the actions that wrap there. */}
+        {subtitle && (
+          <p className="-mt-1 basis-full text-sm leading-relaxed text-fg-secondary text-pretty max-sm:order-1 max-sm:mt-0" data-testid="page-header-description">
+            {subtitle}
+          </p>
+        )}
+      </div>
 
       {hubTabs ? (
         <div className="mt-3 min-w-0" data-testid="page-header-hub-tabs">

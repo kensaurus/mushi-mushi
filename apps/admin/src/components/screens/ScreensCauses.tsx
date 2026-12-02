@@ -176,7 +176,8 @@ function CauseRow({
         <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${serious ? DOT_TONE.danger : DOT_TONE.neutral}`} />
         <p className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-sm font-semibold text-fg">
           <span className="sr-only">{serious ? 'Serious: ' : 'Other: '}</span>
-          <span className="min-w-0 truncate" title={short}>
+          {/* One line from sm up (whole on hover); two on a phone, where one line is a few words. */}
+          <span className="min-w-0 wrap-break-word max-sm:line-clamp-2 sm:truncate" title={short}>
             {short}
           </span>
           {disagree ? <Badge className="shrink-0">Screens disagree</Badge> : null}

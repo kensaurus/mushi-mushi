@@ -363,6 +363,11 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               label="This check in numbers"
               // How it compares is a muted note after the numbers, not a paragraph of its own (ADR 0081).
               // The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's.
+              suffixTitle={
+                compare && compared && compare.compared > 0
+                  ? `Compared ${compare.compared} ${compare.compared === 1 ? 'screen' : 'screens'} with the check on ${screensDate(compare.at, { time: true })}. ${compared.text}.`
+                  : undefined
+              }
               suffix={
                 compare && compared && compare.compared > 0 ? (
                   <span data-testid="screens-compare">

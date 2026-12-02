@@ -138,7 +138,11 @@ seconds, what each thing is, whether it works, and what to do next. Settings
 - A page's few numbers are one `StatLine` (ADR 0081): label and value at body size, a dot
   for the tone, the old tile's sub-line as `detail` (hover text, and spoken). A number
   that filters is a toggle (`onClick`, `active`); one that opens a list is a link (`to`,
-  `linkText`). `StatCard` tiles are for dashboards that chart many numbers.
+  `linkText`). `StatCard` tiles are for dashboards that chart many numbers. A snapshot with
+  a name and a freshness pill is a `StatLineSection`; `useStatLineItems` turns a page's old
+  tile props into its items (accent → dot, sub-line and ⓘ → hover).
+- The page header is two lines: the title with its actions, then the purpose across the
+  full width (on a phone the purpose comes before the actions). It sits 12 px over its tabs.
 
 ### Lists and numbers are dense (ADR 0081)
 
@@ -170,6 +174,10 @@ and texts … not minimally dense". Density comes from removing boxes, not from 
   `components/settings/SettingsRow.tsx`.
 - No card inside a card. Don't wrap text in `ContainedBlock`, callout boxes or
   `SettingsCard`-style frames to "group" it. Use a row, a divider or white space.
+  `Card` enforces it for `ContainedBlock`: inside a card the block draws no box (a tinted
+  one keeps a 2 px rule in its hue); `boxed` is for a code well that must read as one.
+- A row's next step is a quiet `sm` button with a dot in its intent's hue (`IntentDot`),
+  the same weight on every row; the dot carries the urgency, not a filled block.
 - Selectable option tiles (radio cards) and pop-over dialogs are controls, not
   wrappers, so they may sit inside a row.
 - Endpoints, ids, raw counts and other developer-only values go in the collapsed

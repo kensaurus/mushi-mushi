@@ -15,8 +15,11 @@
  */
 
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { DOT_TONE } from '../../lib/chipTone'
+import { statLinkLabel } from '../../lib/statCardLinks'
+import { FreshnessPill, type SectionFreshness } from './layout'
+import type { MetricTooltipData } from './metrics'
 
 export interface StatLineItem {
   key: string
@@ -50,6 +53,7 @@ export function StatLine({
   label,
   lead,
   suffix,
+  suffixTitle,
   className = '',
   'data-testid': testId,
 }: {
@@ -58,8 +62,11 @@ export function StatLine({
   label: string
   /** A short caption before the numbers ("Last 14 days, not fixed:"). */
   lead?: ReactNode
-  /** A muted note after the numbers ("vs 1 Dec 16:28: same version"), instead of a paragraph of its own. */
+  /** A muted note after the numbers ("vs 1 Dec 16:28: same version"), instead of a paragraph of its own.
+   *  It takes the rest of the line, cut at the edge with `suffixTitle` on hover; on a narrow screen it wraps under. */
   suffix?: ReactNode
+  /** The suffix's whole text, for hover when it is cut. */
+  suffixTitle?: string
   className?: string
   'data-testid'?: string
 }) {
@@ -82,7 +89,11 @@ export function StatLine({
           </li>
         ))}
       </ul>
-      {suffix ? <span className="ml-1 min-w-0 text-xs text-fg-muted">{suffix}</span> : null}
+      {suffix ? (
+        <span className="ml-1 min-w-48 flex-1 truncate text-xs text-fg-muted" title={suffixTitle}>
+          {suffix}
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -128,3 +139,84 @@ function StatLineEntry({ item }: { item: StatLineItem }) {
     </span>
   )
 }
+
+/* ── From tiles to a line ──────────────────────────────────────────────── */
+
+/** What a `StatCard` was given, so a page moves from tiles to a line without restating it. */
+export interface StatTileLike {
+  key: string
+  label: string
+  value: ReactNode
+  /** The tile's value ink (`text-danger`, `text-warn`, `text-ok`, `text-info`): becomes the item's dot. */
+  accent?: string
+  detail?: string
+  tooltip?: string | MetricTooltipData
+  to?: string
+}
+
+const ACCENT_DOT: Record<string, keyof typeof DOT_TONE> = {
+  'text-danger': 'danger',
+  'text-warn': 'warn',
+  'text-ok': 'ok',
+  'text-info': 'info',
+}
+
+/** A structured tile tooltip as one plain sentence for hover and screen readers. */
+export function metricTooltipText(tooltip: string | MetricTooltipData | undefined): string | undefined {
+  if (!tooltip) return undefined
+  if (typeof tooltip === 'string') return tooltip
+  return [...tooltip.sections.map((s) => `${s.label}: ${s.body}`), tooltip.callout?.text].filter(Boolean).join(' ')
+}
+
+/**
+ * Tiles' props as StatLine items: the accent is a dot (the value stays body ink,
+ * readable at 14 px), the sub-line and the tooltip are the hover and spoken
+ * text, and a linked tile is a link that says where it goes, as StatCard did.
+ */
+export function useStatLineItems(tiles: readonly StatTileLike[]): StatLineItem[] {
+  const { pathname, search } = useLocation()
+  return tiles.map((t) => ({
+    key: t.key,
+    label: t.label,
+    value: t.value,
+    dot: t.accent ? ACCENT_DOT[t.accent] : undefined,
+    detail: [t.detail, metricTooltipText(t.tooltip)].filter(Boolean).join(' — ') || undefined,
+    to: t.to,
+    linkText: t.to ? statLinkLabel(t.to, `${pathname}${search}`) : undefined,
+    testId: `stat-${t.key}`,
+  }))
+}
+
+/**
+ * A page's snapshot as one line: its name, its numbers and how fresh they are,
+ * with no card around them (ADR 0081). It replaces `Section` + `MetricStrip` +
+ * `StatCard` tiles on pages that only state a few numbers.
+ */
+export function StatLineSection({
+  title,
+  items,
+  freshness,
+  className = '',
+  'data-testid': testId,
+}: {
+  title: string
+  items: readonly StatLineItem[]
+  freshness?: SectionFreshness
+  className?: string
+  'data-testid'?: string
+}) {
+  if (items.length === 0) return null
+  return (
+    // Top-aligned: when the numbers wrap to a second line, the name and the pill stay on the first.
+    <section aria-label={title} className={`flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 ${className}`} data-testid={testId}>
+      <h2 className="inline-flex min-h-8 items-center text-sm font-semibold text-fg max-sm:min-h-10">{title}</h2>
+      <StatLine label={title} items={items} className="min-w-0 flex-1 max-sm:basis-full max-sm:order-last" />
+      {freshness ? (
+        <span className="inline-flex min-h-8 items-center max-sm:min-h-10 sm:ml-auto">
+          <FreshnessPill {...freshness} />
+        </span>
+      ) : null}
+    </section>
+  )
+}
+

@@ -88,13 +88,35 @@ The screenshots showed that the space went to boxes, not to type:
   because one line cut titles mid-word; the whole title is on hover, in the
   row's preview and on the bug page. Phones keep two lines.
 - Pages that still use `StatCard` tiles for three to five numbers should move
-  to `StatLine` when someone next touches them.
+  to `StatLine` (or `StatLineSection`) when someone next touches them.
 - Every `Btn size="sm"` on the console grows 4 px.
 - The primitives hold for any project (owner, 2026-12-02: "work for every Mushi
   user and project"): checked on an app with no fixes and no Screens check, a
   one-screen check, All apps with eight apps, phone width and dark mode.
   `AppGroupSection` (every All apps page) now wraps instead of cutting the app's
   name, and its toggle and "Open →" meet the 32 px target.
+
+### Amendments, 2026-12-02 (second pass)
+
+- Page header: the title and its actions share line one; the purpose takes the
+  full width under it, so it no longer wraps to three lines beside the buttons.
+  The header sits 12 px over its tabs (it was 40 px). On a phone the purpose
+  comes before the actions.
+- Bug rows are two lines: the title with its source chip, then one cut line of
+  path and chips. The summary moves to hover and the screen reader. Triage →
+  and Fix → are the same quiet `sm` button on every row, with a dot in the
+  intent's hue; the dot, not a filled block, says how urgent it is. The bug
+  page keeps its filled Fix button.
+- "Most bugs come from …" is a muted line inside Fix first, not its own card.
+- Screens: the comparison with the last check is a muted end to the numbers
+  line, the check's details one muted line, and Confirm / Not a problem / Make
+  it a bug one small segmented control.
+- (a) A `ContainedBlock` inside a `Card` draws no box of its own (no
+  card-in-card): a muted one is plain content, a tinted one keeps a 2 px rule in
+  its hue. Outside a card it keeps its box; `boxed` keeps it inside one.
+- (b) The Compliance, Spend, SSO and Users snapshots are a `StatLineSection`
+  (the section's name, its numbers on one line, how fresh they are), not tiles
+  in a card. Accents become dots; the tiles' sub-lines and ⓘ become hover text.
 
 ## Rejected
 

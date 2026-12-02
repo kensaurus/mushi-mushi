@@ -104,7 +104,7 @@ export function FixFirstQueue({ scope, narrative }: { scope: 'project' | 'enumer
             ) : onTheWayText ? (
               <span className="inline-flex min-h-8 shrink-0 items-center text-xs text-fg-secondary">{onTheWayText}</span>
             ) : null}
-            {narrative ? <div className="min-w-0 flex-1">{narrative}</div> : null}
+            {narrative ? <div className="min-w-0 flex-1 max-sm:basis-full">{narrative}</div> : null}
           </div>
         ) : null}
         {rest.length > 0 ? (
