@@ -155,6 +155,16 @@ describe('what the bubblewrap sandbox shows', () => {
     expect(last(target.git!.adminDir)).toBe('ro')
   })
 
+  it("shows the run's own hooks copy writable over the clone's hooks folder, and none to a read-only target", () => {
+    const hooks = '/home/u/src/clone/.git/hooks'
+    const withCopy = (t: BoxTarget) =>
+      boxMounts({ home: '/home/u', sandboxHome: '/s/home', runDir: '/s/rt-1', tools: [], target: t, sanitizedConfig: null, exists: () => true, hooksCopy: '/s/hooks-1/1' })
+    expect(withCopy(target).filter((x) => x.dest === hooks).at(-1)).toEqual({ op: 'rw', src: '/s/hooks-1/1', dest: hooks })
+    // Without a copy the folder stays under the read-only .git mount: nothing mounts it writable.
+    expect(mounts().some((x) => x.dest === hooks)).toBe(false)
+    expect(withCopy({ ...target, readOnly: true }).some((x) => x.dest === hooks)).toBe(false)
+  })
+
   it('a clone outside home is hidden too', () => {
     const m = mounts({ ...target, repoDir: '/srv/clone', git: { commonDir: '/srv/clone/.git', adminDir: '/srv/clone/.git/worktrees/x' } })
     expect(m.find((x) => x.dest === '/srv/clone')?.op).toBe('tmpfs')
@@ -430,6 +440,52 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
       // A branch the run made is taken away again, without failing the run.
       expect((await box('git', ['branch', 'scratch'], { cwd: wt })).code).toBe(0)
       expect(sh(clone, 'branch', '--list', 'scratch')).toBe('')
+    } finally {
+      await opened.sandbox.close()
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 120_000)
+
+  it("lets an install write the repo's hooks for its own run; the clone's hooks and the next run never see them", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
+    const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
+    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
+    const clone = join(home, 'clone')
+    mkdirSync(clone)
+    sh(clone, 'init', '-q', '-b', 'main')
+    sh(clone, 'config', 'user.email', 'w@example.com')
+    sh(clone, 'config', 'user.name', 'worker')
+    sh(clone, 'commit', '-q', '--allow-empty', '-m', 'first')
+    // An older hook an earlier install left in the clone (a `prepare` script rewrites it).
+    const cloneHook = join(clone, '.git', 'hooks', 'pre-commit')
+    writeFileSync(cloneHook, '#!/bin/sh\necho old-hook > old-hook-ran.txt\n', { mode: 0o755 })
+    const wt1 = join(home, '.cache', 'mushi', 'work', 'clone', 'run4')
+    const wt2 = join(home, '.cache', 'mushi', 'work', 'clone', 'run5')
+    sh(clone, 'worktree', 'add', '-q', '-b', 'fix4', wt1)
+    sh(clone, 'worktree', 'add', '-q', '-b', 'fix5', wt2)
+    const opened = await openSandbox({ setting: 'auto', run, home, base: { ...process.env, HOME: home } })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    try {
+      const { prepareTarget } = await import('./sandbox.js')
+      const box = opened.sandbox.repo(await prepareTarget(run, clone, wt1))
+      // What the install's prepare script does: write the hook where git says hooks live.
+      const install = await box('sh', ['-c', 'printf "#!/bin/sh\\necho new-hook > new-hook-ran.txt\\n" > "$(git rev-parse --git-path hooks)/pre-commit" && echo WROTE'], { cwd: wt1 })
+      expect(install.stdout, install.stderr).toContain('WROTE')
+      // The run's commit runs the hook its install wrote.
+      writeFileSync(join(wt1, 'a.txt'), 'a\n')
+      expect((await box('git', ['add', 'a.txt'], { cwd: wt1 })).code).toBe(0)
+      const c = await box('git', ['commit', '-q', '-m', 'fix: a'], { cwd: wt1 })
+      expect(c.code, c.stderr).toBe(0)
+      expect(existsSync(join(wt1, 'new-hook-ran.txt'))).toBe(true)
+      // The clone's hook is untouched, and another run's commit runs the clone's hook, not the one run4 wrote.
+      expect(readFileSync(cloneHook, 'utf8')).toContain('old-hook')
+      const box2 = opened.sandbox.repo(await prepareTarget(run, clone, wt2))
+      writeFileSync(join(wt2, 'b.txt'), 'b\n')
+      expect((await box2('git', ['add', 'b.txt'], { cwd: wt2 })).code).toBe(0)
+      const c2 = await box2('git', ['commit', '-q', '-m', 'fix: b'], { cwd: wt2 })
+      expect(c2.code, c2.stderr).toBe(0)
+      expect(existsSync(join(wt2, 'old-hook-ran.txt'))).toBe(true)
+      expect(existsSync(join(wt2, 'new-hook-ran.txt'))).toBe(false)
     } finally {
       await opened.sandbox.close()
       rmSync(home, { recursive: true, force: true })

@@ -11,9 +11,11 @@
  *              with the home folder, the clone's checkout, /tmp, /run (the
  *              ssh agent, the keyring, WSL's Windows bridge) and /mnt hidden;
  *              the worktree writable; the repo's git objects and refs
- *              writable but its config, hooks folder and worktree links
- *              read-only (the config is replaced by a short copy with no
- *              remote credential); its own process list (no reading another
+ *              writable but its config and worktree links read-only (the
+ *              config is replaced by a short copy with no remote
+ *              credential); its hooks folder a writable copy of the run's
+ *              own, so an install can write hooks and no run's hooks reach
+ *              another run; its own process list (no reading another
  *              process's environment); no network but an HTTPS proxy that
  *              allows only a list of hosts (egress-proxy.ts). The agent's
  *              sign-in lives in a home folder of its own, never the
@@ -339,6 +341,13 @@ export function boxMounts(o: {
   target: BoxTarget
   sanitizedConfig: string | null
   exists: (p: string) => boolean
+  /**
+   * This run's own copy of the repo's hooks folder, shown in its place and
+   * writable: an install that writes hooks (a `prepare` script) works, and
+   * the clone's own hooks folder stays read-only, so nothing one run writes
+   * there runs in another. Null keeps the clone's folder read-only.
+   */
+  hooksCopy?: string | null
 }): Mount[] {
   const m: Mount[] = [{ op: 'ro', src: '/', dest: '/' }]
   for (const d of ['/tmp', '/var/tmp', '/run']) m.push({ op: 'tmpfs', dest: d })
@@ -352,6 +361,8 @@ export function boxMounts(o: {
   const g = o.target.git
   if (g) {
     m.push({ op: 'ro', src: g.commonDir, dest: g.commonDir })
+    // Hooks: the run's own copy, never the clone's folder (a read-only target gets none).
+    if (o.hooksCopy && !o.target.readOnly && o.exists(join(g.commonDir, 'hooks'))) m.push({ op: 'rw', src: o.hooksCopy, dest: join(g.commonDir, 'hooks') })
     // Objects and refs: a commit and the repo's hooks (lint-staged's stash) write them. The host
     // only ever reads object ids from them.
     // A read-only target (the code-read audit) writes none of them.
@@ -700,6 +711,8 @@ export async function prepareTarget(run: RunFn, repoDir: string, wt: string, o: 
   const adminDir = await ask(wt, ['--absolute-git-dir'])
   // Made here, on the host, so the sandbox gets it read-only (boxMounts) and cannot create it.
   mkdirSync(join(commonDir, 'objects', 'info'), { recursive: true })
+  // The hooks folder too: a run's copy is mounted over it, and a read-only parent cannot take a new mount point.
+  mkdirSync(join(commonDir, 'hooks'), { recursive: true })
   const gitFile = existsSync(join(wt, '.git')) && statSync(join(wt, '.git')).isFile() ? readFileSync(join(wt, '.git'), 'utf8') : null
   const head = await run('git', ['symbolic-ref', '-q', 'HEAD'], { cwd: wt, timeoutMs: 30_000 })
   const branchRef = head.code === 0 && head.stdout.trim().startsWith('refs/heads/') ? head.stdout.trim() : null
@@ -856,9 +869,39 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     return file
   }
   const exists = (p: string) => existsSync(p)
+  /**
+   * One copy of the clone's hooks folder per run (per target: install, agent,
+   * commit and tests of one worktree see the same copy). Outside runDir, which
+   * every sandbox sees read-only. Copies older than any run can last are
+   * removed as new ones are made, and all of them on close.
+   */
+  const hooksRoot = join(root, `hooks-${process.pid}`)
+  const hookCopies = new WeakMap<BoxTarget, string>()
+  const hookAges = new Map<string, number>()
+  let hookSeq = 0
+  const hooksFor = (t: BoxTarget): string | null => {
+    if (!t.git || t.readOnly) return null
+    const src = join(t.git.commonDir, 'hooks')
+    if (!existsSync(src)) return null
+    const had = hookCopies.get(t)
+    if (had && existsSync(had)) return had
+    const now = Date.now()
+    for (const [d, at] of hookAges) {
+      if (now - at > RUN_HOME_TTL_MS) {
+        rmSync(d, { recursive: true, force: true })
+        hookAges.delete(d)
+      }
+    }
+    const d = join(hooksRoot, String(++hookSeq))
+    rmSync(d, { recursive: true, force: true })
+    cpSync(src, d, { recursive: true })
+    hookCopies.set(t, d)
+    hookAges.set(d, now)
+    return d
+  }
   const boxed = (sandboxHome: string, env: NodeJS.ProcessEnv, t: BoxTarget): RunFn => async (cmd, args, opts = {}) => {
     restoreGitFile(t)
-    const mounts = boxMounts({ home, sandboxHome, runDir, tools, target: t, sanitizedConfig: await sanitizedFor(t), exists })
+    const mounts = boxMounts({ home, sandboxHome, runDir, tools, target: t, sanitizedConfig: await sanitizedFor(t), exists, hooksCopy: hooksFor(t) })
     // The clone's refs are writable (a commit moves the run's branch): checked on the host after every run.
     const guard = t.git && t.repoDir && !t.readOnly ? t.git.commonDir : null
     if (t.branchRef) runBranches.add(t.branchRef)
@@ -925,6 +968,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     close: async () => {
       await proxy.close()
       rmSync(runDir, { recursive: true, force: true })
+      rmSync(hooksRoot, { recursive: true, force: true })
     },
   }
 
