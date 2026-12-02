@@ -28,4 +28,14 @@ describe('the PR mushi work opens', () => {
     expect(src).not.toMatch(/const last = run\.stdout\.trim\(\)\.split\('\\n'\)[^\n]*\n\s*await commitWithHooks\(wt, \['--quiet', '-m', prTitle/)
     expect(src).not.toContain("Mushi's AI review decides whether it merges.`")
   })
+
+  // ADR 0083: the red-green check runs before the commit and is said in the commit and the PR.
+  it('runs the red-green check before the commit and says it in both', () => {
+    const body = src.slice(src.indexOf('export async function workOne('), src.indexOf('export interface LocalFollowupCandidate'))
+    expect(body.indexOf('await localRedGreen(wt')).toBeGreaterThan(0)
+    expect(body.indexOf('await localRedGreen(wt')).toBeLessThan(body.indexOf('await commitWithHooks('))
+    expect(body).toMatch(/commitBody\([^\n]*redGreenSaid/)
+    expect(body).toContain('checkedBy: [redGreenSaid,')
+    expect(body).toContain('needsReview: redGreenConcern(redGreen)')
+  })
 })

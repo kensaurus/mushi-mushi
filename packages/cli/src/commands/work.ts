@@ -34,6 +34,10 @@ import { wrongRepoMessage } from './work-repo.js'
 import { capCandidates, collapseGroups, collapseRevertSql, goneNote, planBacklog, recheckReport, verdictCommits, type BacklogPlan, type BacklogRow } from './work-recheck.js'
 import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
 import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection, type FixEvidence } from './fix-agent-contract.js'
+import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
+
+/** Each run of the red-green check (with the fix, then without) stops after this long. */
+const RED_GREEN_TIMEOUT_MS = 5 * 60_000
 
 export { cursorSignInState }
 
@@ -1136,9 +1140,17 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     // the last lines of its chat (plan Q7).
     const evidence = parseEvidence(run.stdout)
     const whatChanged = changeSummary(run.stdout)
+    // The red-green check (ADR 0083): the agent's test, with and without the
+    // fix. Advisory: it is said in the commit and the PR, never stops the push.
+    const redGreen = await localRedGreen(wt, {
+      git: (args) => git(wt, args),
+      run: (cmd, args, cwd) => runProc(cmd, args, { cwd, timeoutMs: RED_GREEN_TIMEOUT_MS }),
+    })
+    const redGreenSaid = redGreenLine(redGreen)
+    o.log(`  red-green: ${redGreenSaid}`)
     await commitWithHooks(
       wt,
-      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)],
+      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)],
       o.log,
     )
     const sha = await git(wt, ['rev-parse', 'HEAD'])
@@ -1166,7 +1178,8 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       whatChanged,
       files: files.map((path) => ({ path })),
       evidence,
-      checkedBy: [`Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`.`],
+      checkedBy: [redGreenSaid, `Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`.`],
+      needsReview: redGreenConcern(redGreen),
     })
     const pr = await runProc('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', prTitle(detail.summary, detail.id), '--body', body], { cwd: wt })
     const prUrl = pr.stdout.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0] ?? null
