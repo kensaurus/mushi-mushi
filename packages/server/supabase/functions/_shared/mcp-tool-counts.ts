@@ -16,13 +16,13 @@
 
 export const MCP_TOOL_COUNTS = {
   /** Every tool in the catalog (TOOL_CATALOG + TDD_TOOL_CATALOG + CODEBASE_TOOL_CATALOG). */
-  total: 147,
+  total: 148,
   /** The `core` preset (PRESET_TOOLS.core): what an editor gets when it names no tool set. */
   onByDefault: 12,
   /** The `core` tools a read-only key sees (the connection probe mints one). */
   onByDefaultReadOnly: 9,
   resources: 8,
-  prompts: 4,
+  prompts: 6,
 } as const
 
 /** Tools an editor can turn on when it asks (find_tools, enable_toolset, or MUSHI_FEATURES=all). */

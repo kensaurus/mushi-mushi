@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 251 pages, generated from llms.txt. @internal Exported for tests. */
+/** 252 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -1562,6 +1562,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["quickstart", "capacitor", "bug", "report", "widget", "ionic"],
     headings: ["Get your project ID and API key", "1. Install", "2. Configure", "3. Submit a report"],
     excerpt: "Free, open-source bug report widget for Capacitor and Ionic apps: install @mushi-mushi/capacitor for shake-to-report and screenshots on iOS, Android and web.",
+  },
+  {
+    title: "Use Mushi Mushi in Claude (web, Desktop and mobile)",
+    url: docUrl("/quickstart/claude"),
+    route: "/quickstart/claude",
+    markdown: "quickstart/claude.md",
+    keywords: ["quickstart", "claude", "use", "web", "desktop", "mobile"],
+    headings: ["Add the connector [#add-the-connector]", "Open the connector form", "Fill in the form", "Sign in and approve", "Ask Claude", "What the chat connection can do", "Run checks from Claude", "Report text is data"],
+    excerpt: "Add Mushi Mushi to Claude as a custom connector and ask \"what's broken in my app?\" from claude.ai, Claude Desktop or the Claude mobile app. Sign in once, no key, read-only by…",
   },
   {
     title: "CLI ↔ console setup loop",

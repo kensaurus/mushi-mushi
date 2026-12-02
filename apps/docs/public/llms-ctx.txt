@@ -293,6 +293,11 @@ On Mushi Mushi Cloud, leave it out.
 
 ## Manual setup: Claude Desktop
 
+Asking from Claude rather than coding? Add Mushi Mushi as a custom connector
+instead: no key, and it works in claude.ai and the mobile app too
+([Use Mushi Mushi in Claude](/quickstart/claude)). The config below runs the
+server on your computer with a key.
+
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
 (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
 
