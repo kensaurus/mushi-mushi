@@ -564,7 +564,9 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(q('worker-host-h1-slots')!.textContent).not.toContain('coding agent at work')
     // The account check's age counts from now, not from the last heartbeat.
     expect(q('worker-host-h1-checks')!.textContent).toContain('checked 35 h ago')
-    expect(pills(q('worker-host-h1-checks')!)).toEqual(['idle', 'idle'])
+    // Account, gh and (ADR 0087) the sandbox line: all idle on a machine that is offline.
+    expect(pills(q('worker-host-h1-checks')!)).toEqual(['idle', 'idle', 'idle'])
+    expect(pills(q('worker-host-h1-sandbox')!)).toEqual(['idle'])
     // The lane: its last heartbeat, never "Working on now" with a pulsing pill.
     expect(q('worker-lane-l1-now-heading')!.textContent).toContain('At its last heartbeat')
     const detail = q('worker-lane-l1-run-c9-detail')!
