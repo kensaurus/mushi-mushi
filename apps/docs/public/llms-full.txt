@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 251
+Pages: 252
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -18609,6 +18609,72 @@ If you self-host on your own Supabase project, you control the region entirely �
 
 ---
 
+## Sign-in and roles
+
+Source: https://kensaur.us/mushi-mushi/docs/security/identity
+
+---
+title: Sign-in and roles
+description: How Mushi Mushi controls who can sign in and who can change setup. Two-step sign-in a team can require, single sign-on on verified domains, owner and admin roles, and how agent commits are labelled.
+---
+
+# Sign-in and roles
+
+This page lists the identity controls Mushi Mushi enforces on the server, and what each one means for your team. The decision record is ADR 0093.
+
+## Two-step sign-in
+
+Anyone can add an authenticator app (1Password, Google Authenticator, Authy and others) in **Settings → General → For every app → Two-step sign-in**. After that, signing in asks for the 6-digit code.
+
+An owner or admin can turn on **Team → Setup → Sign-in rules → Require two-step sign-in**. From then on:
+
+- The API refuses every console request from a session that has not passed the second step. The answer is `403` with code `MFA_REQUIRED`.
+- The console shows one dialog: enter the code, or set up the app first. Nothing else in the console works until then.
+- This holds for single sign-on users too. Mushi Mushi cannot see whether your identity provider asked for a second factor.
+
+To change the rule you must be an owner or admin **and** signed in with two steps yourself. The card shows how many members have not set it up yet, so you can warn them first.
+
+API keys are not sessions, so the rule does not apply to them. Only owners and admins can create keys, and in a team that requires two-step sign-in they must be signed in with two steps to do it.
+
+## Single sign-on on verified domains
+
+A SAML provider routes sign-in only for email domains your team has proved it owns. See [Single sign-on](/admin/sso) for the steps. In short:
+
+1. Add the domain. Mushi Mushi shows a TXT record: name `_mushi-verification.`, value `mushi-domain-verification=`.
+2. Add the record to your DNS and press **Check**.
+3. Only then is the domain sent to the sign-in service. People sign in from **Sign in with SSO** on the sign-in page.
+
+A domain can be verified by one team only. Mushi Mushi checks every verified record again each day. If it is missing three days in a row, the domain stops routing sign-in until you check it again.
+
+Mushi Mushi does **not** offer SCIM provisioning. Invite and remove people from **Team**. Removing someone in your identity provider does not remove them from Mushi Mushi.
+
+## Who can change setup
+
+| Change | Owner | Admin | Member | Viewer |
+|--------|:-----:|:-----:|:------:|:------:|
+| Project settings | yes | yes | no | no |
+| Prompt Lab (add, edit, activate, delete) | yes | yes | no | no |
+| API keys (create, rotate, revoke) | yes | yes | no | no |
+| Integrations, GitHub connect, Telegram | yes | yes | no | no |
+| Single sign-on and its domains | yes | yes | no | no |
+| Team sign-in rules | yes | yes | no | no |
+| Read all of the above | yes | yes | yes | yes |
+
+A refused change answers `403` with code `ROLE_REQUIRED` and a sentence naming what was refused.
+
+## How agent commits are labelled
+
+Commits made by a local agent (`mushi work`) carry their own identity:
+
+- **Author:** `Mushi local agent () <local-agent@mushi-mushi.invalid>`. The person who runs the worker stays the **committer**, so their signing key still signs and they stay accountable.
+- **Trailers:** `Mushi-Report: `, `Mushi-Agent: `, and from the worker `Mushi-Host: ` and `Mushi-Lane: `. The host name never leaves your machine.
+
+If your repository's CLA check or author rules refuse an unknown address, set `MUSHI_AGENT_AUTHOR=operator` on the worker. You stay the author; the trailers stay.
+
+Cloud fix agents commit as their vendor's bot (for example the Cursor or GitHub App bot) and put `Mushi report: ` in the pull request.
+
+---
+
 ## No client data leakage: what we promise and how we enforce it
 
 Source: https://kensaur.us/mushi-mushi/docs/security/no-leakage-claim
@@ -29256,6 +29322,8 @@ evaluation mode, which is licensed for development and testing only.
 5. Enter the **Email domains** that belong to this provider
    (e.g. `acme.com, acme.io`).
 6. Click **Add Provider**.
+7. Prove each domain (next section). Until a domain is verified it does not
+   send anyone to your provider.
 
 For SAML, Mushi Mushi saves the row as `pending`, calls the Supabase Auth Admin API, and
 on success shows:
@@ -29267,6 +29335,33 @@ dashboard to complete the configuration.
 
 ---
 
+## Verifying a domain
+
+Mushi Mushi sends a domain to Supabase Auth only after your team proves it owns
+it. Every domain you enter gets a DNS record to add, shown under
+**Sign-in domains**:
+
+| Record | Value |
+|--------|-------|
+| Name | `_mushi-verification.` |
+| Type | `TXT` |
+| Value | `mushi-domain-verification=` |
+
+Add the record at your DNS host, then press **Check**. DNS changes can take up
+to an hour to show. Once the record is found the domain shows **Verified** and
+routes sign-in to your provider.
+
+- A domain can be verified by one team only. If another team verified it
+  first, adding it answers `DOMAIN_CLAIMED`; contact support if you own it.
+- Mushi Mushi reads every verified record again each day. If it is missing
+  three days in a row the domain shows **Record missing** and stops routing
+  sign-in until you press **Check** again.
+- Domains entered before verification existed start as **Not verified**.
+- Members see each domain's status; only owners and admins see the token and
+  can add, check or remove domains.
+
+---
+
 ## Providers table
 
 The table shows all registered providers with:
@@ -29275,7 +29370,7 @@ The table shows all registered providers with:
 |--------|-------------|
 | **Provider** | Label you set at registration |
 | **Type** | SAML or OIDC |
-| **Domains** | The email domains you entered |
+| **Domains** | The email domains you entered (only verified ones route sign-in) |
 | **Status** | `registered`, `pending`, `failed`, `manual_required` or `disabled` |
 | **Provider ID** | The Supabase Auth provider ID, for support reference |
 
@@ -29292,8 +29387,16 @@ Supabase Auth and marks the row `disabled`; the row stays for the audit trail.
 
 ## Signing in
 
-The console's sign-in page does not detect SSO domains and has no SSO button today. A
-registered provider exists in Supabase Auth; the console does not yet send people to it.
+On the console sign-in page, type your work email and press **Sign in with SSO**.
+Mushi Mushi sends the email's domain to Supabase Auth, which opens your identity
+provider. A domain with no verified provider answers "Single sign-on is not set
+up for" that domain.
+
+If your team requires two-step sign-in, SSO users also enter a code from an
+authenticator app (see [Sign-in and roles](/security/identity)).
+
+Mushi Mushi does not offer SCIM provisioning. Invite and remove people from
+**Team**.
 
 ---
 
@@ -29304,12 +29407,17 @@ GET    /v1/admin/sso
 GET    /v1/admin/sso/stats
 POST   /v1/admin/sso   { providerType, providerName, metadataUrl, entityId, domains, issuerUrl, clientId }
 DELETE /v1/admin/sso/:id
+GET    /v1/admin/sso/domains
+POST   /v1/admin/sso/domains          { domain }
+POST   /v1/admin/sso/domains/verify   { domain }
+DELETE /v1/admin/sso/domains/:domain
 ```
 
 ---
 
 ## Related pages
 
+- [Sign-in and roles](/security/identity): two-step sign-in and who can change setup
 - [Organization members](/admin/teams): manage roles
 - [Settings](/admin/settings): other project configuration
 - [Billing](/admin/billing): upgrade to Enterprise to enable SSO

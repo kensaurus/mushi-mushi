@@ -63,9 +63,12 @@ A security review of Mushi's identity story found:
 5. **No SCIM.** Mushi does not offer SCIM provisioning. The claim is gone from
    the console, the docs and the Enterprise plan's flags. People are invited
    and removed from Team.
-6. **Approvals are tied to people.** Slack clicks map to a linked Mushi member
-   and the action records that member. See the Slack section below for what
-   shipped.
+6. **Approvals are tied to people.** A Slack approval click must map to a
+   Mushi member who linked their Slack user through a signed link, and the
+   action records that member. Unlinked or unauthorised clicks are refused
+   with a message. This builds on the approvals table and lands in a
+   follow-up commit; until then Slack actions keep today's system-actor
+   attribution.
 7. **Agent identity on commits.** A local agent's commit is authored by
    `Mushi local agent (<agent>) <local-agent@mushi-mushi.invalid>`; the
    person who runs the worker stays committer (their signing key and
