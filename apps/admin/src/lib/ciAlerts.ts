@@ -17,8 +17,10 @@
  *
  * One cause, one card (2026-11-18; the owner: "you expect us to read a bunch of text wall?").
  * Four "Slow to start · 1 job in 20 waits N min" cards were the same sentence four times: every
- * app that waits long now shares ONE "Queue wait" card, drawn as a bar per app. Apps failing
- * often share one card per severity the same way. A different cause keeps its own card.
+ * app whose 1-in-20 wait this week is long shares ONE "Queue wait" card, drawn as a bar per app.
+ * The title names that 1-in-20 figure. "N apps wait for a machine" read as the live queue
+ * (report a44c6697: 39 min and 25 min were the week's p95, not how long a job is waiting now).
+ * Apps failing often share one card per severity the same way. A different cause keeps its own card.
  *
  * 2026-11-19: a job that keeps failing in two or more apps (the same job name, e.g. "Check Mushi
  * SDK freshness") is ONE card with a bar per app, not a card per app. Every card carries the app's
@@ -363,8 +365,8 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       app: slowStart.length === 1 ? appOf(overview, slowStart[0]!.repo) : null,
       projectId: slowStart.length === 1 ? slowStart[0]!.projectId : null,
       debugJobId: null,
-      title: slowStart.length === 1 ? `1 job in 20 waits ${minWords(worstS)}` : `${slowStart.length} apps wait for a machine`,
-      detail: 'Too few machines take their jobs at busy times (1 job in 20 waits this long).',
+      title: slowStart.length === 1 ? `1 job in 20 waits ${minWords(worstS)}` : `${slowStart.length} apps: 1 job in 20 waits ${minWords(worstS)}`,
+      detail: `Over the last ${overview.window.days} ${overview.window.days === 1 ? 'day' : 'days'}, 1 job in 20 waits this long for a machine.`,
       metric: mins(worstS),
       keys: slowStart.map((r) => ciRepoKey(r.repo)),
       href: null,

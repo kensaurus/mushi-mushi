@@ -77,6 +77,8 @@ function AlertDetail({ alert }: { alert: CiAlert }) {
     const max = Math.max(...alert.bars.map((b) => b.value))
     return (
       <span className="flex flex-col gap-1">
+        {/* The shared sentence stays: the bars replaced it, so "39 min" read as a live queue wait. */}
+        <span>{alert.detail}</span>
         <ul
           // mushi-mushi-allowlist: app name / bar / value columns shared by every row (subgrid)
           className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)_auto] gap-x-1.5 gap-y-0.5"

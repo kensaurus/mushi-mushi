@@ -22,7 +22,9 @@
  *          CiJobDebug.tsx). With All apps and two or more apps, "Running now" and "What broke"
  *          become one section per app (AppGroupSection, lib/ciDebug buildCiAppGroups): worst app
  *          first, its cards, live jobs and failures under it, healthy apps collapsed. Causes and
- *          cards that span apps are said once, above the apps.
+ *          cards that span apps are said once, above the apps. An app header's wait reads
+ *          "1 in 20: 30 min": that figure is the week's p95, and the live queue is the
+ *          "N waiting" pill.
  */
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -539,8 +541,8 @@ function AppGroupSummary({ g, onOpenApp }: { g: CiAppGroup; onOpenApp?: (id: str
     <span className="flex items-center gap-2">
       {pass != null && <BarCell value={pass} max={100} tone={pass < 80 ? 'danger' : 'ok'} text={nw(`${pass}% pass`)} widthClass="w-14" />}
       {g.waitP95S != null && g.waitP95S >= 60 && (
-        <span className="font-mono text-2xs font-bold text-fg-secondary tabular-nums" title="1 job in 20 waits this long for a machine">
-          wait {durationWords(g.waitP95S)}
+        <span className="font-mono text-2xs font-bold text-fg-secondary tabular-nums" title="1 job in 20 waits this long for a machine this week">
+          1 in 20: {durationWords(g.waitP95S)}
         </span>
       )}
       {onOpenApp && (
