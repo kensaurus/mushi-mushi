@@ -134,7 +134,7 @@ mushi reports file --title "…" --description "…" [--severity high] [--compon
 
 mushi lessons list
 mushi lessons show <id>
-mushi sync-lessons              # pull promoted rules → .mushi/lessons.json
+mushi sync-lessons              # pull approved rules → .mushi/lessons.json (fenced as data)
 ```
 
 ### Sentry issues already open
