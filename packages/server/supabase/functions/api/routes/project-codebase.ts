@@ -38,6 +38,8 @@ const HEAT_MAX_STACK_TEXT = 100
 const HEAT_MAX_FIXES = 1000
 const HEAT_MAX_FINDINGS = 2000
 const HEAT_WINDOW_DAYS = 90
+/** 100 UUIDs per `in.()` filter keeps the URL near 4 KB. */
+const HEAT_ID_CHUNK = 100
 import { projectOrgRow } from '../../_shared/project-org.ts';
 
 /** The project_repos columns the codebase stats read. */
@@ -906,18 +908,28 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     const since = new Date(Date.now() - HEAT_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString()
     const { data: fixRows, error: fixErr } = await db
       .from('fix_attempts')
-      .select('report_id, files_changed')
+      .select('files_changed')
       .eq('project_id', projectId)
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(HEAT_MAX_FIXES)
     if (fixErr) return dbError(c, fixErr)
+    // Placement uses every fix of an open report, however old, the same as
+    // the diagram overlay; the window above only bounds the `fixes` counts.
     const fixFilesByReport = new Map<string, string[]>()
-    for (const f of fixRows ?? []) {
-      if (!f.report_id) continue
-      const list = fixFilesByReport.get(f.report_id as string) ?? []
-      list.push(...(((f.files_changed ?? []) as string[]).filter(Boolean)))
-      fixFilesByReport.set(f.report_id as string, list)
+    const openIds = (reportRows ?? []).map((r) => r.id as string)
+    for (let i = 0; i < openIds.length; i += HEAT_ID_CHUNK) {
+      const { data: placed, error: placedErr } = await db
+        .from('fix_attempts')
+        .select('report_id, files_changed')
+        .eq('project_id', projectId)
+        .in('report_id', openIds.slice(i, i + HEAT_ID_CHUNK))
+      if (placedErr) return dbError(c, placedErr)
+      for (const f of placed ?? []) {
+        const list = fixFilesByReport.get(f.report_id as string) ?? []
+        list.push(...(((f.files_changed ?? []) as string[]).filter(Boolean)))
+        fixFilesByReport.set(f.report_id as string, list)
+      }
     }
 
     const { data: findingRows, error: findingErr } = await db
