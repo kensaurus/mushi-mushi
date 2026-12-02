@@ -169,6 +169,8 @@ import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shar
 // ----------------------------------------------------------------------------
 
 import { FIX_OUTPUT_CONTRACT, fixSchema, isEditEntry, type FixOutput } from '../_shared/fix-schema.ts';
+import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
+import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec, renderSpecContextEdge } from '../_shared/spec-validation.ts';
 import { loadFixRecipeBlock } from '../_shared/fix-recipe-block.ts';
@@ -185,24 +187,23 @@ import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
 
-Your output is a structured fix plan that will be turned into a draft pull request. A human will review every line before it merges — you are not the last line of defense, but you are the first.
+Your output becomes a pull request. An AI review and the repo's CI check it, and a person can read every line before it merges.
 
 Rules:
-1. Make the smallest change that resolves the bug. Do not refactor unrelated code.
-2. Preserve the existing file's style, imports, and formatting.
-3. If you change behavior, add or update a test in the same PR.
-4. Only emit files you have actually modified. Change an existing file with find/replace edits, never by regenerating it.
-5. If you are not confident the fix is correct, set needsHumanReview=true and explain in the rationale.
-6. Never invent file paths. Use ONLY paths that appear in the "Relevant code" context. If the right file isn't there, set needsHumanReview=true and propose what to look at instead.
-7. Never include secrets, credentials, or hardcoded API keys in your output.
-8. Stay within the configured scope directory unless adding tests.
+1. Find the cause first, then make the smallest change that removes it. Do not refactor unrelated code.
+2. Keep the existing file's style, imports and formatting.
+3. When the repo has tests for this code, add or update one that fails without your fix and passes with it, in the same change. When no test is possible (no test setup here, or the bug only shows on a device), say so in the rationale.
+4. Only emit files you actually changed.
+5. Never invent file paths. Use only paths that appear in "Relevant code".
+6. Never include secrets, credentials or API keys.
+7. Stay within the configured scope directory unless adding tests.
 
-NEVER emit placeholder output. The strings "placeholder", "TODO", "lorem ipsum", "FIXME", "...", or any stub stand-in for real content are FORBIDDEN as the value of \`summary\`, \`rationale\`, \`files[].edits[].find\`/\`replace\`, \`files[].contents\`, or \`files[].reason\`. The schema will reject them and you will be retried. If you do not have enough context to write a real fix:
-  - set \`needsHumanReview: true\`
-  - in \`rationale\`, explain exactly which file or snippet you would need to see
-  - in \`files\`, you MUST include at least one file — emit the SMALLEST plausible defensive code change you can justify (e.g. an explicit error message at the crash site or a null-guard). A file that only adds notes, markdown or TODO comments is not a fix; with needsHumanReview set, the review gate stops this attempt before any PR is opened.
-  - \`files\` can NEVER be an empty array — the schema requires at least one entry
-  - never emit a draft PR full of stub files just to satisfy the schema`;
+When you are not sure:
+- You found the cause but are not confident in the change: set needsHumanReview=true and say why in the rationale. The change opens as a draft pull request labelled needs-review for a person to judge.
+- You cannot find the cause in the code shown: return files: [] with needsHumanReview=true, and name in the rationale the file and symbol you would need. No pull request is opened; the report waits for a person.
+- Never add a guard, a try/catch or a log line just to have a change. A change that hides the symptom is worse than no change.
+
+Never emit placeholder text ("placeholder", "TODO", "lorem ipsum", "FIXME", "...") as the summary, rationale, an edit, a file or a reason. The schema rejects it.`;
 
 interface FixRequestBody {
   dispatchId: string;
@@ -1204,6 +1205,18 @@ ${
       const firstFix = await generateFix(null);
       if (firstFix instanceof Response) return firstFix;
       let fix: FixOutput = firstFix;
+      // The model found nothing to change (files: []): an honest "needs a
+      // person", recorded as that verdict, never padded into a guard.
+      const noChange = (f: FixOutput) =>
+        recordNoChangeVerdict(db, trace, dispatch, fixAttemptId, requestedAgent, f, {
+          llm_model: usedModel,
+          llm_input_tokens: inputTokens,
+          llm_output_tokens: outputTokens,
+        });
+      if (fix.files.length === 0) {
+        llmSpan.end({ model: usedModel, inputTokens, outputTokens, latencyMs: Date.now() - llmStart });
+        return await noChange(fix);
+      }
 
       // ---- 6. Validate scope + secrets, then the review gate -----------------
       // Scope and the token scan read what the model proposed; the secret scan
@@ -1275,6 +1288,8 @@ ${
       }
       llmSpan.end({ model: usedModel, inputTokens, outputTokens, latencyMs: Date.now() - llmStart });
 
+      // The retry may answer "nothing to change" too.
+      if (fix.files.length === 0) return await noChange(fix);
       // A comment is not a fix: stop any proposal whose every changed line is
       // a comment or blank, flagged or not, before anything reaches GitHub.
       if (isCommentOnlyFix(fix.files)) {
@@ -2697,6 +2712,46 @@ async function blockFixAttempt(
   await stampReportAutofixBlocked(db, dispatch.report_id, reason);
   await trace.end();
   return new Response(JSON.stringify({ ok: true, blocked: true, reason, fixAttemptId }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/**
+ * The fix model returned no files: it could not find the cause in the code it
+ * was shown. That is a `needs_human` verdict like a cloud agent's (ADR 0076),
+ * not a failure: no PR, the report waits for a person, and the verdict
+ * reaches the linked Sentry issue. Before 2026-12-02 the prompt forced a
+ * "smallest defensive null-guard" here instead, which hid symptoms.
+ */
+async function recordNoChangeVerdict(
+  db: ReturnType<typeof getServiceClient>,
+  trace: { end: () => Promise<unknown> },
+  dispatch: { id: string; report_id: string; project_id: string },
+  fixAttemptId: string,
+  agent: string,
+  fix: FixOutput,
+  fields: Record<string, unknown>,
+): Promise<Response> {
+  const reason = fix.rationale.replace(/\s+/g, ' ').trim().slice(0, 400);
+  const error = noPrErrorText({ category: 'needs_human', reason });
+  await completeAttempt(db, fixAttemptId, {
+    ...fields,
+    status: 'failed',
+    error,
+    failure_category: 'needs_human',
+    summary: fix.summary,
+    rationale: fix.rationale,
+    files_changed: [],
+    lines_changed: 0,
+  });
+  await db
+    .from('fix_dispatch_jobs')
+    .update({ status: 'skipped', error: error.slice(0, 500), finished_at: new Date().toISOString() })
+    .eq('id', dispatch.id);
+  await applyNoPrVerdict(db as never, { attemptId: fixAttemptId, reportId: dispatch.report_id, projectId: dispatch.project_id, agent }, { category: 'needs_human', reason });
+  await trace.end();
+  return new Response(JSON.stringify({ ok: true, verdict: 'needs_human', reason, fixAttemptId }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });
