@@ -155,6 +155,11 @@ export interface MushiLocale {
     fileReportCta: string;
     /** Softer footer escape when the thread already has turns. */
     stillStuckCta: string;
+    /**
+     * Always shown above the conversation: the person is talking to an AI
+     * (EU AI Act Art. 50(1)). Optional for custom locales; English is the fallback.
+     */
+    aiNotice?: string;
     errors: {
       noResponse: string;
       generic: string;
@@ -175,6 +180,8 @@ export interface MushiLocale {
     reports: {
       title: string;
       loading: string;
+      /** Under the list when an AI wrote a row's title (EU AI Act Art. 50(2)). English is the fallback. */
+      aiTitlesNote?: string;
       /** @deprecated Unused since 1.30 — core `ui.empty`. */
       empty?: string;
       /** @deprecated Unused since 1.30. */
