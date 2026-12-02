@@ -401,7 +401,7 @@ export async function readProjectHome(
               .limit(200),
           )
         : []
-      return ciSignal({ repo: slug, branch, jobs })
+      return ciSignal({ repo: slug, branch, jobs, now })
     })().catch((e) => errorSignal('ci', 'CI on main', '/ci', e)),
   ]))
   // First-time setup, only for apps with a finished fresh-eyes run (ADR 0053).

@@ -71,6 +71,14 @@ describe('siteSignal', () => {
     expect(ok.light).toBe('good')
     expect(ok.detail).toContain('820 ms')
   })
+
+  // Report e25f588f: "Up" beside "Updated now" on an 11-hour-old check read as current.
+  it('says the site was up at the last check when that check is hours old', () => {
+    const old = siteSignal({ watch: { ...watch, last_checked_at: ago(11 * H) }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(old.light).toBe('good')
+    expect(old.headline).toBe('Up at last check')
+    expect(siteSignal({ watch, brokenPages: 0, medianLatencyMs: null, now: NOW }).headline).toBe('Up')
+  })
 })
 
 describe('errorsSignal', () => {
@@ -155,6 +163,14 @@ describe('ciSignal', () => {
 
   it('is busy while a job runs', () => {
     expect(ciSignal({ repo: 'o/r', branch: 'main', jobs: [job({ status: 'in_progress', conclusion: null })] }).light).toBe('busy')
+  })
+
+  // Report e25f588f: "Running" from a job that started hours ago and never reported back.
+  it('is amber, not running, when an unfinished job started hours ago', () => {
+    const s = ciSignal({ repo: 'o/r', branch: 'main', now: NOW, jobs: [job({ status: 'in_progress', conclusion: null, gh_created_at: ago(3 * H), completed_at: null })] })
+    expect(s.light).toBe('warn')
+    expect(s.headline).toBe('No result yet')
+    expect(s.detail).toContain('3 h ago')
   })
 })
 
