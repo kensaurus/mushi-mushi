@@ -19,6 +19,7 @@ import {
 } from './routes/discovery.ts';
 import { registerEnterpriseIntegrationsRoutes } from './routes/enterprise-integrations.ts';
 import { registerFixDispatchRoutes } from './routes/fix-dispatch.ts';
+import { registerApprovalsRoutes } from './routes/approvals.ts';
 import { registerMigrationProgressRoutes } from './routes/migration-progress.ts';
 import { registerOrganizationRoutes } from './routes/organizations.ts';
 import { registerPublicRoutes } from './routes/public.ts';
@@ -659,6 +660,9 @@ registerConsoleKnowledgeRoutes(app);
 registerSdkAssistantRoutes(app);
 
 registerQueryFixesRepoRoutes(app);
+
+// "Waiting for your OK": merges and fix dispatches a key asked for (ADR 0088).
+registerApprovalsRoutes(app);
 
 registerOrganizationRoutes(app);
 

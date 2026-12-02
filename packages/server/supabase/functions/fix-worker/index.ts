@@ -169,7 +169,8 @@ import {
 } from '../_shared/agent-adapters.ts';
 import { cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef } from '../_shared/github-branch.ts';
-import { platformGithubTokenFor } from '../_shared/github.ts';
+import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
+import { githubJobScope } from '../_shared/github-job-scope.ts';
 import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shared/spend-down.ts';
 
 // ----------------------------------------------------------------------------
@@ -801,7 +802,7 @@ Deno.serve(
       // The GitHub token and the base commit are resolved BEFORE the model
       // runs: the model sees whole files read at that commit, the edits are
       // applied to those same bytes, and the PR branches from that commit.
-      const ghToken = await resolveGithubToken(db, project.owner_id ?? null, dispatch.project_id);
+      const ghToken = await resolveGithubToken(db, project.owner_id ?? null, dispatch.project_id, repo);
       let base: { branch: string; sha: string } | null = null;
       if (ghToken) {
         try {
@@ -3243,7 +3244,22 @@ async function resolveGithubToken(
   db: ReturnType<typeof getServiceClient>,
   ownerUserId: string | null,
   projectId: string,
+  /**
+   * The repo the fix writes to. When it has a GitHub App installation, the
+   * token is minted for that repo only, with Contents and Pull requests write
+   * (github-job-scope.ts, ADR 0088); a mint the installation cannot grant
+   * throws rather than using a stored token. Without an installation, the
+   * stored token below (a personal access token cannot be narrowed per call).
+   */
+  repo?: { owner: string; repo: string },
 ): Promise<string | null> {
+  if (repo) {
+    const fullName = `${repo.owner}/${repo.repo}`;
+    const installationId = await installationIdForRepo(db, projectId, fullName);
+    if (installationId) {
+      return resolveProjectGithubToken(db, projectId, installationId, { scope: githubJobScope('fix_worker', fullName) });
+    }
+  }
   // Resolution order: project-level vault ref → org-default vault ref →
   // raw value in either column → env fallback (self-host / founder dogfood).
   // Never log the token.

@@ -15,6 +15,12 @@ import type { getServiceClient } from './db.ts'
 import { isOperatorProject } from './operator-gate.ts'
 import { createTtlCache } from './ttl-cache.ts'
 import { projectOrgRow } from './project-org.ts'
+import {
+  GithubAppScopeError,
+  githubPermissionLabel,
+  type GithubPermissionLevel,
+  type GithubTokenScope,
+} from './github-job-scope.ts'
 
 async function importPkcs8(pem: string): Promise<CryptoKey> {
   const stripped = pem
@@ -33,51 +39,86 @@ async function importPkcs8(pem: string): Promise<CryptoKey> {
 
 /**
  * Mint a short-lived installation access token for the given GitHub App
- * installation. Tokens are valid for ~60 min per GitHub's contract; we
- * never cache them because each edge invocation is cheap and re-minting
- * is the simplest way to avoid "token expired mid-run" flakes.
+ * installation (valid ~60 min; reused per worker, see mintInstallationAccess).
+ *
+ * `scope` (github-job-scope.ts) limits the token to the named repos and
+ * permissions. Without it the token carries the installation's full access,
+ * as before; write-capable jobs pass one (ADR 0088).
  *
  * @throws if GITHUB_APP_ID or GITHUB_APP_PRIVATE_KEY are unset, or if
- *         GitHub returns non-2xx (caller should fall back to PAT).
+ *         GitHub returns non-2xx. With a scope, GithubAppScopeError names the
+ *         permission or repo the installation does not grant.
  */
-export async function mintInstallationToken(installationId: number): Promise<string> {
-  return (await mintInstallationAccess(installationId)).token
+export async function mintInstallationToken(installationId: number, scope?: GithubTokenScope): Promise<string> {
+  return (await mintInstallationAccess(installationId, scope)).token
 }
 
 /**
- * The same mint, also returning the installation's permissions as GitHub
- * states them in the answer (`{ contents: 'write', actions: 'read', … }`).
- * Setup gaps read them to say what the App can do before anything needs it.
+ * The same mint, also returning the token's permissions as GitHub states
+ * them in the answer (`{ contents: 'write', actions: 'read', … }`). Unscoped,
+ * those are the installation's; setup gaps read them to say what the App can
+ * do before anything needs it.
  */
-export async function mintInstallationAccess(installationId: number): Promise<{ token: string; permissions: Record<string, string> | null }> {
+export async function mintInstallationAccess(
+  installationId: number,
+  scope?: GithubTokenScope,
+): Promise<{ token: string; permissions: Record<string, string> | null }> {
   // An installation token lives an hour. Reuse it until 5 minutes before it
   // expires, and share one mint between concurrent callers: the Apps page
   // composed 10 cards on one installation and minted 10 tokens per view
   // (2026-10-31, 13.9 s against the console's 15 s limit).
+  // The key includes the scope: a token limited to one repo and job is never
+  // handed to a caller asking for another scope, or for the full one.
+  const key = installationTokenKey(installationId, scope)
   const now = Date.now()
-  const hit = installationTokenCache.get(installationId)
+  const hit = installationTokenCache.get(key)
   if (hit && hit.expiresMs - now > INSTALLATION_TOKEN_REUSE_MARGIN_MS) return hit.access
-  const pending = installationTokenInflight.get(installationId)
+  const pending = installationTokenInflight.get(key)
   if (pending) return pending
-  const minting = mintInstallationAccessUncached(installationId)
+  const minting = mintInstallationAccessUncached(installationId, hasScope(scope) ? scope : undefined)
     .then(({ access, expiresMs }) => {
-      installationTokenCache.set(installationId, { access, expiresMs })
+      installationTokenCache.set(key, { access, expiresMs })
       return access
     })
-    .finally(() => installationTokenInflight.delete(installationId))
-  installationTokenInflight.set(installationId, minting)
+    .finally(() => installationTokenInflight.delete(key))
+  installationTokenInflight.set(key, minting)
   return minting
 }
 
 type InstallationAccess = { token: string; permissions: Record<string, string> | null }
 const INSTALLATION_TOKEN_REUSE_MARGIN_MS = 5 * 60_000
-const installationTokenCache = new Map<number, { access: InstallationAccess; expiresMs: number }>()
-const installationTokenInflight = new Map<number, Promise<InstallationAccess>>()
+const installationTokenCache = new Map<string, { access: InstallationAccess; expiresMs: number }>()
+const installationTokenInflight = new Map<string, Promise<InstallationAccess>>()
+/** What each installation grants (GET /app/installations/{id}), read for scoped mints only. */
+const INSTALLATION_GRANTS_CACHE_MS = 5 * 60_000
+const installationGrantsCache = new Map<number, { permissions: Record<string, string>; expiresMs: number }>()
+
+function hasScope(scope: GithubTokenScope | undefined): scope is GithubTokenScope {
+  return Boolean(
+    scope &&
+      ((scope.repositories?.length ?? 0) > 0 ||
+        Object.keys(scope.permissions ?? {}).length > 0 ||
+        Object.keys(scope.optionalPermissions ?? {}).length > 0),
+  )
+}
+
+/**
+ * `id` unscoped; `id|r=…|p=…|o=…` (sorted, repos lowercased) scoped.
+ * @internal Exported for tests only.
+ */
+export function installationTokenKey(installationId: number, scope?: GithubTokenScope): string {
+  if (!hasScope(scope)) return String(installationId)
+  const perms = (p: Record<string, string> | undefined) =>
+    Object.entries(p ?? {}).map(([k, v]) => `${k}:${v}`).sort().join(',')
+  const repos = (scope.repositories ?? []).map((r) => r.toLowerCase()).sort().join(',')
+  return `${installationId}|r=${repos}|p=${perms(scope.permissions)}|o=${perms(scope.optionalPermissions)}`
+}
 
 /** Forget cached installation tokens, stored tokens and repo rows (tests). */
 export function clearInstallationTokenCache(): void {
   installationTokenCache.clear()
   installationTokenInflight.clear()
+  installationGrantsCache.clear()
   storedTokenCache.clear()
   projectReposCache.clear()
 }
@@ -124,7 +165,7 @@ export async function projectReposWithInstallation(
   return rows
 }
 
-async function mintInstallationAccessUncached(installationId: number): Promise<{ access: InstallationAccess; expiresMs: number }> {
+async function appJwt(): Promise<string> {
   const appId = Deno.env.get('GITHUB_APP_ID')
   const pem = Deno.env.get('GITHUB_APP_PRIVATE_KEY')
   if (!appId || !pem) throw new Error('GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY required')
@@ -140,19 +181,94 @@ async function mintInstallationAccessUncached(installationId: number): Promise<{
   const sig = await crypto.subtle.sign({ name: 'RSASSA-PKCS1-v1_5' }, key, new TextEncoder().encode(data))
   const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sig)))
     .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-  const jwt = `${data}.${sigB64}`
+  return `${data}.${sigB64}`
+}
 
+const appHeaders = (jwt: string) => ({
+  Authorization: `Bearer ${jwt}`,
+  Accept: 'application/vnd.github+json',
+  'X-GitHub-Api-Version': '2022-11-28',
+})
+
+/** Whether a granted level covers a requested one (admin ⊇ write ⊇ read). */
+function grantCovers(granted: string | undefined, wanted: string): boolean {
+  if (granted === 'admin' || granted === 'write') return true
+  return granted === 'read' && wanted === 'read'
+}
+
+/** The installation's granted permissions (GET /app/installations/{id}), cached a few minutes. */
+async function installationGrants(installationId: number, jwt: string): Promise<Record<string, string>> {
+  const hit = installationGrantsCache.get(installationId)
+  if (hit && hit.expiresMs > Date.now()) return hit.permissions
+  const res = await fetchWithTimeout(`https://api.github.com/app/installations/${installationId}`, { headers: appHeaders(jwt) })
+  if (res.status === 404) {
+    throw new GithubAppScopeError(`GitHub App installation ${installationId} was not found; reconnect the GitHub App.`, {
+      installationId,
+      status: 404,
+    })
+  }
+  if (!res.ok) throw new Error(`installation read failed: ${res.status}`)
+  const body = (await res.json().catch(() => null)) as { permissions?: Record<string, string> } | null
+  const permissions = body?.permissions && typeof body.permissions === 'object' ? body.permissions : {}
+  installationGrantsCache.set(installationId, { permissions, expiresMs: Date.now() + INSTALLATION_GRANTS_CACHE_MS })
+  return permissions
+}
+
+/**
+ * The access_tokens body for a scope: the required permissions (refused with
+ * GithubAppScopeError when the installation lacks one) plus the optional ones
+ * it grants. Read the installation only when permissions are asked for.
+ */
+async function scopedTokenBody(
+  installationId: number,
+  jwt: string,
+  scope: GithubTokenScope,
+): Promise<{ repositories?: string[]; permissions?: Record<string, string> }> {
+  const required = scope.permissions ?? {}
+  const optional = scope.optionalPermissions ?? {}
+  const body: { repositories?: string[]; permissions?: Record<string, string> } = {}
+  if (scope.repositories?.length) body.repositories = [...scope.repositories]
+  if (Object.keys(required).length === 0 && Object.keys(optional).length === 0) return body
+  const grants = await installationGrants(installationId, jwt)
+  const missing = Object.entries(required).filter(([k, v]) => !grantCovers(grants[k], v))
+  if (missing.length > 0) {
+    const names = missing.map(([k, v]) => githubPermissionLabel(k, v))
+    throw new GithubAppScopeError(
+      `The GitHub App installation does not grant ${names.join(', ')}. Add ${missing.length === 1 ? 'it' : 'them'} in the App's settings on GitHub, then try again.`,
+      { installationId, missing: missing.map(([k, v]) => `${k}:${v}`), repositories: scope.repositories },
+    )
+  }
+  const permissions: Record<string, string> = { ...required }
+  for (const [k, v] of Object.entries(optional)) {
+    if (!(k in permissions) && grantCovers(grants[k], v)) permissions[k] = v
+  }
+  body.permissions = permissions
+  return body
+}
+
+async function mintInstallationAccessUncached(
+  installationId: number,
+  scope?: GithubTokenScope,
+): Promise<{ access: InstallationAccess; expiresMs: number }> {
+  const jwt = await appJwt()
+  // Unscoped: no body, the installation's full access (unchanged request).
+  const scopedBody = scope ? await scopedTokenBody(installationId, jwt, scope) : null
   const res = await fetchWithTimeout(
     `https://api.github.com/app/installations/${installationId}/access_tokens`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${jwt}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-    },
+    scopedBody
+      ? { method: 'POST', headers: { ...appHeaders(jwt), 'Content-Type': 'application/json' }, body: JSON.stringify(scopedBody) }
+      : { method: 'POST', headers: appHeaders(jwt) },
   )
+  if (scopedBody && res.status === 422) {
+    // Permissions were checked above, so GitHub is refusing the repo (not in
+    // the installation's selected repos) or the grants changed since the read.
+    installationGrantsCache.delete(installationId)
+    const repos = scopedBody.repositories?.join(', ') ?? 'the repository'
+    throw new GithubAppScopeError(
+      `GitHub refused a token limited to ${repos}${scopedBody.permissions ? ` with ${Object.entries(scopedBody.permissions).map(([k, v]) => githubPermissionLabel(k, v as GithubPermissionLevel)).join(', ')}` : ''}: the repository is not in the GitHub App installation, or the installation's permissions changed.`,
+      { installationId, repositories: scopedBody.repositories, status: 422 },
+    )
+  }
   if (!res.ok) throw new Error(`installation token mint failed: ${res.status}`)
   const body = await res.json() as { token: string; expires_at?: string; permissions?: Record<string, string> }
   // GitHub states the expiry; without a readable one, assume the shortest
@@ -167,7 +283,8 @@ async function mintInstallationAccessUncached(installationId: number): Promise<{
 /**
  * Resolve a GitHub token for a project, preferring the App installation if
  * the caller provides one. Order:
- *   1. `installationId` (when present, try App mint; on failure fall through)
+ *   1. `installationId` (when present, try App mint; on failure fall through,
+ *      except with `opts.scope`, where a failed mint throws)
  *   2. `project_settings.github_installation_token_ref` — PAT stored in vault
  *   3. `organization_integration_settings.github_installation_token_ref` — org default
  *   4. `GITHUB_TOKEN` env fallback (self-host / founder dogfood)
@@ -258,9 +375,21 @@ export async function resolveProjectGithubToken(
      * project could point repo_url at a repo only the platform token can read.
      */
     allowEnvFallback?: boolean
+    /**
+     * Limit the App token to one repo and a job's permissions
+     * (githubJobScope, github-job-scope.ts; ADR 0088). With a scope and an
+     * installation, a failed mint throws (GithubAppScopeError names what the
+     * installation lacks): it never falls through to the stored or platform
+     * token, which would carry more access than the job asked for. With no
+     * installation at all, the stored token is used as before; a personal
+     * access token cannot be narrowed per call, so it keeps whatever access
+     * its owner gave it.
+     */
+    scope?: GithubTokenScope
   } = {},
 ): Promise<string | null> {
   if (installationId && installationId > 0) {
+    if (opts.scope) return await mintInstallationToken(installationId, opts.scope)
     try {
       return await mintInstallationToken(installationId)
     } catch {
@@ -375,6 +504,8 @@ export interface PullRequestSnapshot {
    */
   baseRepoId?: number | null
   baseRepoFullName?: string | null
+  /** The branch the PR merges into (`base.ref`); the merge gate reads its required checks. */
+  baseRef?: string | null
 }
 
 export interface PullRequestDetails extends PullRequestSnapshot {
@@ -457,6 +588,7 @@ export async function fetchPullRequest(
     headSha: body.head?.sha ?? null,
     mergeableState: body.mergeable_state ?? null,
     ...baseRepoOf(body.base),
+    baseRef: typeof body.base?.ref === 'string' && body.base.ref ? body.base.ref : null,
   }
 }
 
@@ -985,6 +1117,42 @@ async function listCommitStatuses(token: string, ref: GithubRepoRef, gitRef: str
     return Array.isArray(body?.statuses) ? commitStatusesAsCheckRuns(body.statuses) : []
   } catch {
     return []
+  }
+}
+
+/**
+ * The check runs and finished commit statuses of one commit, for the merge
+ * gate (ADR 0088). Null when GitHub could not be read: the gate then refuses
+ * with GITHUB_READ_FAILED, never reads it as "nothing ran".
+ */
+export async function readCommitChecks(
+  token: string,
+  ref: GithubRepoRef,
+  sha: string,
+): Promise<{ runs: Array<{ id?: number; name?: string; status?: string; conclusion?: string | null; started_at?: string | null }>; statuses: Array<{ context?: string | null; state?: string | null }> } | null> {
+  try {
+    const base = `https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${encodeURIComponent(sha)}`
+    const [runsRes, statusRes] = await Promise.all([
+      fetchWithTimeout(`${base}/check-runs?per_page=100`, { headers: githubAuthHeaders(token) }),
+      fetchWithTimeout(`${base}/status?per_page=100`, { headers: githubAuthHeaders(token) }),
+    ])
+    if (!runsRes.ok) return null
+    // Commit statuses is an optional permission (github-job-scope.ts): a token
+    // without it gets 403/404 here, read as "no statuses" (as
+    // listCommitStatuses does). Any other failure is a failed read.
+    const statusesRefused = statusRes.status === 403 || statusRes.status === 404
+    if (!statusRes.ok && !statusesRefused) return null
+    const runs = (await runsRes.json().catch(() => null)) as { check_runs?: unknown } | null
+    const statuses = statusesRefused
+      ? { statuses: [] }
+      : ((await statusRes.json().catch(() => null)) as { statuses?: unknown } | null)
+    if (!runs || !statuses) return null
+    return {
+      runs: Array.isArray(runs.check_runs) ? (runs.check_runs as Array<{ id?: number; name?: string; status?: string; conclusion?: string | null; started_at?: string | null }>) : [],
+      statuses: Array.isArray(statuses.statuses) ? (statuses.statuses as Array<{ context?: string | null; state?: string | null }>) : [],
+    }
+  } catch {
+    return null
   }
 }
 

@@ -26,6 +26,7 @@ import type { Variables } from '../types.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
+import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -655,7 +656,8 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         400,
       )
     }
-    const scopes = rawScopes as typeof allowedScopes[number][]
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088).
+    const scopes = withDispatchScope(rawScopes as typeof allowedScopes[number][])
 
     // Sanity guard: no orphan account keys. "Has a project" means any project
     // the user can reach (direct owner, org member, project member) — the

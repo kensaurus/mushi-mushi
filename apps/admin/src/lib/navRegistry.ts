@@ -323,6 +323,20 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Do',
   },
   {
+    // ADR 0088: merges and fixes an API key asked for wait here for a person.
+    // The server links here (approvals?id=…); searchable, not a sidebar entry.
+    id: 'nav:approvals',
+    path: '/approvals',
+    label: 'Waiting for your OK',
+    inSidebar: false,
+    sectionId: 'do',
+    pdcaStage: 'do',
+    iconKey: 'fixes',
+    paletteDescription: 'Merges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.',
+    paletteKeywords: ['approvals', 'approve', 'decline', 'waiting', 'ok', 'confirm', 'agent asked', 'mcp', 'merge request', 'human in the loop'],
+    paletteGroup: 'Do',
+  },
+  {
     id: 'nav:pipeline',
     path: '/fixes?view=pipeline',
     label: 'Fix progress',

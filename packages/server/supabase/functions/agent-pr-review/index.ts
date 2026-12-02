@@ -88,6 +88,7 @@ import {
   type PullRequestFile,
 } from '../_shared/github.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
+import { githubJobScope } from '../_shared/github-job-scope.ts'
 import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
 import { AGENT_PR_REVIEW_EFFORT, AGENT_PR_REVIEW_MODEL, OPENAI_PRIMARY } from '../_shared/models.ts'
 import { enqueueFixReview } from '../_shared/fix-review-db.ts'
@@ -265,9 +266,12 @@ export interface ReviewRunOptions {
 // Default I/O
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** A token limited to the PR's repo and the review's permissions (github-job-scope.ts, ADR 0088). */
 async function defaultResolveGithubToken(db: SupabaseClient, attempt: AttemptRow): Promise<string | null> {
+  const pr = parsePullRequestUrl(canonicalPrUrl(attempt.pr_url) ?? '')
+  if (!pr) return null
   const installationId = await installationIdForAttempt(db, attempt)
-  return resolveProjectGithubToken(db, attempt.project_id, installationId)
+  return resolveProjectGithubToken(db, attempt.project_id, installationId, { scope: githubJobScope('pr_review', `${pr.owner}/${pr.repo}`) })
 }
 
 /**

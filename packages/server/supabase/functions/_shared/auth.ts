@@ -562,15 +562,30 @@ function recordOrgMemberActivity(opts: {
 const API_KEY_CACHE_MS = 30_000
 const apiKeyRows = createTtlCache<ApiKeyRow>(API_KEY_CACHE_MS, 2_000)
 
+/**
+ * A call that needs a write scope (merge, dispatch, change settings, run a
+ * worker) uses a key row read at most this long ago (ADR 0088), so a revoked
+ * or narrowed key stops writing within 2 s instead of 30 s. Read-only calls
+ * and SDK ingest keep API_KEY_CACHE_MS.
+ */
+export const WRITE_KEY_MAX_AGE_MS = 2_000
+const WRITE_SCOPES: ReadonlySet<string> = new Set(['mcp:write', 'fixes:merge', 'fixes:dispatch', 'worker:run', 'ops:write', 'runner:write', 'voice:write'])
+
+/** Whether a route's accepted scopes include a write scope (the key row must then be fresh). */
+export function needsFreshKeyRow(accepted: readonly string[]): boolean {
+  return accepted.some((s) => WRITE_SCOPES.has(s))
+}
+
 // One select for both middlewares, so one cached row serves either. A
 // left-join (`projects(name)` not `projects!inner(name)`) keeps org-scoped
 // keys (project_id = NULL).
 const API_KEY_COLUMNS =
   'id, key_prefix, project_id, is_org_scoped, allowed_project_ids, is_active, scopes, owner_user_id, last_seen_origin, browser_seen_at, projects(name)'
 
-async function lookupActiveKeyRow(keyHash: string): Promise<ApiKeyRow | null | 'unavailable'> {
-  const hit = apiKeyRows.get(keyHash)
-  if (hit) return hit.value
+async function lookupActiveKeyRow(keyHash: string, opts: { maxAgeMs?: number } = {}): Promise<ApiKeyRow | null | 'unavailable'> {
+  const now = Date.now()
+  const hit = apiKeyRows.get(keyHash, now)
+  if (hit && (opts.maxAgeMs === undefined || now - hit.at <= opts.maxAgeMs)) return hit.value
   const { data, error } = await getServiceClient()
     .from('project_api_keys')
     .select(API_KEY_COLUMNS)
@@ -578,17 +593,26 @@ async function lookupActiveKeyRow(keyHash: string): Promise<ApiKeyRow | null | '
     .eq('is_active', true)
     .single()
   if (error && !isNoRow(error)) return 'unavailable'
-  if (!data) return null
+  if (!data) {
+    // Revoked since it was cached: read-only calls on this worker see it too.
+    apiKeyRows.delete(keyHash)
+    return null
+  }
   const row = data as unknown as ApiKeyRow
   apiKeyRows.set(keyHash, row)
   return row
 }
 
-async function lookupActiveApiKey(apiKey: string): Promise<ApiKeyRow | null | 'unavailable'> {
-  return lookupActiveKeyRow(await hashApiKey(apiKey))
+async function lookupActiveApiKey(apiKey: string, opts: { maxAgeMs?: number } = {}): Promise<ApiKeyRow | null | 'unavailable'> {
+  return lookupActiveKeyRow(await hashApiKey(apiKey), opts)
 }
 
-const isAgentScope = (scope: McpScope): boolean => scope === 'mcp:read' || scope === 'mcp:write'
+/**
+ * Scopes an agent holds (the CLI, MCP): refused when the key has been seen in
+ * a browser. fixes:merge and fixes:dispatch are agent scopes too (ADR 0088).
+ */
+const isAgentScope = (scope: McpScope): boolean =>
+  scope === 'mcp:read' || scope === 'mcp:write' || scope === 'fixes:merge' || scope === 'fixes:dispatch'
 
 /** True iff the key's scopes satisfy ANY of the accepted scopes (mcp:write implies mcp:read). */
 export function keyGrantsAnyScope(scopes: string[], accepted: readonly McpScope[]): boolean {
@@ -605,28 +629,44 @@ export function keyHasAgentScope(scopes: readonly string[]): boolean {
   return keyGrantsAnyScope([...scopes], ['mcp:read'])
 }
 
+/**
+ * The 403 text for a key without the scope a route needs. fixes:merge and
+ * fixes:dispatch (ADR 0088) say exactly where an owner turns them on.
+ */
+export function insufficientScopeMessage(scopes: readonly string[], accepted: readonly string[]): string {
+  const have = scopes.length ? scopes.map((s) => `"${s}"`).join(', ') : 'no scopes'
+  const wanted = accepted.length === 1 ? `"${accepted[0]}"` : `one of ${accepted.map((s) => `"${s}"`).join(', ')}`
+  if (accepted.includes('fixes:merge') || accepted.includes('fixes:dispatch')) {
+    const merge = accepted.includes('fixes:merge')
+    const toggle = merge ? 'Can ask to merge' : 'Can ask to start fixes'
+    return (
+      `This API key has ${have} but ${merge ? 'merging a fix' : 'starting a fix agent'} needs ${wanted}, which mcp:write does not include. ` +
+      `A project owner or admin can turn it on: console → Projects → your app → Keys → "${toggle}" on this key` +
+      (merge ? '. ' : ' (or run `mushi login --upgrade-scope` for a new CLI key that has it). ') +
+      `A person still approves each ${merge ? 'merge' : 'fix'} in the console.`
+    )
+  }
+  return (
+    `This API key has ${have} but this needs ${wanted}. ` +
+    'From the CLI, run `mushi login --upgrade-scope` (add `--project-id <id>` for another app); in the console, create a key with that scope on Connect.'
+  )
+}
+
 async function authenticateApiKey(
   c: Context,
   apiKey: string,
   requiredScope: McpScope | readonly McpScope[],
 ): Promise<Response | null> {
-  const keyRow = await lookupActiveApiKey(apiKey)
+  const accepted: readonly McpScope[] = Array.isArray(requiredScope) ? requiredScope : [requiredScope as McpScope]
+  const keyRow = await lookupActiveApiKey(apiKey, needsFreshKeyRow(accepted) ? { maxAgeMs: WRITE_KEY_MAX_AGE_MS } : {})
   if (keyRow === 'unavailable') return authError(c, 'AUTH_UNAVAILABLE', KEY_CHECK_UNAVAILABLE, 503)
   if (!keyRow) {
     return authError(c, 'INVALID_API_KEY', 'Invalid or revoked API key')
   }
 
-  const accepted: readonly McpScope[] = Array.isArray(requiredScope) ? requiredScope : [requiredScope as McpScope]
   const scopes = keyRow.scopes ?? []
   if (!keyGrantsAnyScope(scopes, accepted)) {
-    const wanted = accepted.length === 1 ? `"${accepted[0]}"` : `one of ${accepted.map((s) => `"${s}"`).join(', ')}`
-    return authError(
-      c,
-      'INSUFFICIENT_SCOPE',
-      `This API key has ${scopes.length ? scopes.map((s) => `"${s}"`).join(', ') : 'no scopes'} but this needs ${wanted}. ` +
-        'From the CLI, run `mushi login --upgrade-scope` (add `--project-id <id>` for another app); in the console, create a key with that scope on Connect.',
-      403,
-    )
+    return authError(c, 'INSUFFICIENT_SCOPE', insufficientScopeMessage(scopes, accepted), 403)
   }
 
   if (accepted.some(isAgentScope)) {
@@ -939,7 +979,9 @@ export async function jwtAuth(c: Context, next: Next) {
  * app server's key for its operational events (POST /v1/ops/events, the Ops
  * hub): that route only, refused from a browser, implied by nothing.
  */
-export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write'
+// fixes:merge / fixes:dispatch (ADR 0088): ask Mushi to merge a fix PR / start
+// a fix agent. Not implied by mcp:write; a person approves each one.
+export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write' | 'fixes:merge' | 'fixes:dispatch'
 
 interface AdminOrApiKeyOptions {
   /**

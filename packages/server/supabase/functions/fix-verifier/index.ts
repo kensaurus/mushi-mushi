@@ -69,6 +69,7 @@ import {
   type PullRequestFile,
 } from '../_shared/github.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
+import { githubJobScope } from '../_shared/github-job-scope.ts'
 import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
 
 /**
@@ -261,9 +262,17 @@ export interface VerifierRunOptions {
 // Default I/O
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A token limited to the fix PR's repo and the verifier's permissions: merge,
+ * revert PR, checks (github-job-scope.ts, ADR 0088).
+ */
 async function defaultResolveGithubToken(db: SupabaseClient, attempt: AttemptRow): Promise<string | null> {
+  const pr = parsePullRequestUrl(canonicalPrUrl(attempt.pr_url) ?? '')
+  if (!pr) return null
   const installationId = await installationIdForAttempt(db as never, attempt)
-  return resolveProjectGithubToken(db as never, attempt.project_id, installationId)
+  return resolveProjectGithubToken(db as never, attempt.project_id, installationId, {
+    scope: githubJobScope('fix_verifier', `${pr.owner}/${pr.repo}`),
+  })
 }
 
 async function defaultCallJudge(input: JudgeCallInput): Promise<JudgeCallResult> {

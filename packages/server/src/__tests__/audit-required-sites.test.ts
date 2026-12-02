@@ -18,11 +18,6 @@
  *     trigger refuses any other write that raises traffic or activates.
  *   - safety-stop resets and switches go through requireAudit in the breakers
  *     track's api/routes/safety.ts.
- * Merge-track sites to add to SITES at integration (their files differ on
- * this branch): fix-merge-run.ts runFixMerge ('fix.merge' before
- * gatedMergePullRequest), pull-requests.ts POST
- * .../pull-requests/:owner/:repo/:number/merge ('pull_request.merged'), and
- * project-keys.ts PATCH .../keys/:keyId/scopes ('api_key.scopes_changed').
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -67,7 +62,12 @@ const SITES: Site[] = [
   { file: 'settings-research.ts', handler: "app.patch('/v1/admin/settings'", change: ".from('project_settings')\n      .upsert(" },
   { file: 'admin-ops.ts', handler: "app.put('/v1/admin/compliance/retention/:projectId'", change: ".from('project_retention_policies')\n      .upsert(" },
   { file: 'queue.ts', handler: "app.post('/v1/admin/queue/flush-queued'", change: ".update({ status: 'new' })" },
-  // Merges this track owns (the fix merge routes are sec-merge's; see ADR 0090).
+  // Key scope changes (ADR 0088).
+  { file: 'project-keys.ts', handler: "app.patch('/v1/admin/projects/:id/keys/:keyId/scopes'", change: '.update({ scopes: next.scopes })' },
+  // Merges: every caller goes through the one gated merge (ADR 0088).
+  { file: 'fix-merge-run.ts', handler: 'export async function runFixMerge', change: 'gatedMergePullRequest(db, {' },
+  { file: 'pull-requests.ts', handler: "app.post('/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge'", change: 'gatedMergePullRequest(db, {' },
+  // Merges this track owns.
   { file: 'ux-runs.ts', handler: "app.post('/v1/admin/projects/:pid/ux-runs/:runId/merge'", change: 'gatedMergePullRequest(' },
   { file: 'sdk-upgrade.ts', handler: "app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge'", change: ".update({ release_status: 'merging' })" },
   // A person approves an AI-written lesson before agents read it (ADR 0089 §11).

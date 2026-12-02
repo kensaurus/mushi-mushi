@@ -23,12 +23,14 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { baseRepoOf, type GithubRepoRef } from '../../_shared/github.ts'
 import { checkRuns, connectedRepoRefs, githubJsonHeaders, repoTokenResolver, requiredChecks, sameRepo, stripCiSkips } from '../../_shared/github-pr-checks.ts'
 import { summarizeChecks, type PrChecks } from '../../_shared/ux-runs.ts'
 import { reviewStatesForPrs } from '../../_shared/fix-review-db.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import type { ReviewState, ReviewVerdict } from '../../_shared/fix-review.ts'
+import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/
 /**
@@ -184,7 +186,9 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
     if (!(await connectedRepoRefs(db, projectId)).some((r) => sameRepo(r, ref))) {
       return jsonError(c, 'FORBIDDEN', `${owner}/${repo} is not connected to this project.`, 403)
     }
-    const token = await (await repoTokenResolver(db, projectId))(ref)
+    // A token limited to this repo and the merge's permissions (ADR 0088).
+    const token = await (await repoTokenResolver(db, projectId, { job: 'merge' }))(ref).catch((err) => err instanceof GithubAppScopeError ? err : Promise.reject(err))
+    if (token instanceof GithubAppScopeError) return jsonError(c, token.code, token.message, 409)
     if (!token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this project (App or token) to merge its pull requests.', 409)
     const pull = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, { headers: githubJsonHeaders(token), signal: AbortSignal.timeout(10_000) })
       .then(async (r) => (r.ok ? ((await r.json()) as { title?: string; state?: string; head?: { sha?: string }; base?: Parameters<typeof baseRepoOf>[0] }) : null))
@@ -192,8 +196,22 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
     if (!pull) return jsonError(c, 'NOT_FOUND', `Pull request #${number} was not found in ${owner}/${repo}.`, 404)
     if (pull.state !== 'open') return jsonError(c, 'NOT_OPEN', `Pull request #${number} is not open.`, 409)
 
-    // ADR 0030: the one gated merge (_shared/gated-merge.ts). A PR linked to
-    // a Mushi fix review goes through the review gate; any other PR merges as before.
+    // Audit first (ADR 0090): a merge runs only once its record is written.
+    const resourceId = `${owner}/${repo}#${number}`
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'pull_request.merged',
+      resourceType: 'pull_request',
+      resourceId,
+      metadata: { stage: 'requested', method: body.data.method, override: body.data.override === true },
+    })
+    if (refused) return refused
+    const auditFailed = (code: string) =>
+      logAudit(db, projectId, userId, 'pull_request.merged', 'pull_request', resourceId, { stage: 'failed', outcome: 'failed', code, method: body.data.method }).catch(() => null)
+
+    // ADR 0030 / 0088: the one gated merge (_shared/gated-merge.ts): the
+    // review gate for a fix PR, CI and the test checks for every PR.
     let outcome
     try {
       outcome = await gatedMergePullRequest(db, {
@@ -201,7 +219,8 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         token,
         ref,
         number,
-        pull: { headSha: pull.head?.sha ?? null, ...baseRepoOf(pull.base) },
+        // base.ref: the merge gate reads that branch's required checks (ADR 0088).
+        pull: { headSha: pull.head?.sha ?? null, ...baseRepoOf(pull.base), baseRef: typeof pull.base?.ref === 'string' ? pull.base.ref : null },
         override: body.data.override === true,
         overrideReason: body.data.overrideReason?.trim() || null,
         confirmPendingReview: body.data.confirmPendingReview === true,
@@ -218,14 +237,21 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         },
       })
     } catch (err) {
+      await auditFailed('UPSTREAM_ERROR')
       return jsonError(c, 'UPSTREAM_ERROR', `GitHub did not merge: ${(err as Error).message.slice(0, 200)}`, 502)
     }
     if (!outcome.ok) {
-      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message }, data: { review: outcome.review } }, outcome.status)
+      await auditFailed(outcome.code)
+      // Every gate that refused, and whether this person may merge anyway (ADR 0088).
+      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message }, data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true } }, outcome.status)
     }
     const result = outcome.result
-    if (!result.merged) return jsonError(c, result.headMoved ? 'HEAD_MOVED' : 'MERGE_REJECTED', result.message ?? 'GitHub refused the merge.', 409)
-    await logAudit(db, projectId, userId, 'pull_request.merged', 'pull_request', `${owner}/${repo}#${number}`, {
+    if (!result.merged) {
+      await auditFailed(result.headMoved ? 'HEAD_MOVED' : 'MERGE_REJECTED')
+      return jsonError(c, result.headMoved ? 'HEAD_MOVED' : 'MERGE_REJECTED', result.message ?? 'GitHub refused the merge.', 409)
+    }
+    await logAudit(db, projectId, userId, 'pull_request.merged', 'pull_request', resourceId, {
+      stage: 'merged',
       method: body.data.method,
       already_merged: result.alreadyMerged,
       sha: result.sha ?? null,

@@ -30,6 +30,7 @@ export default {
   fixes: 'Fixes',
   pipeline: 'Pipeline',
   'verified-merge': 'Verified merge',
+  approvals: 'Waiting for your OK',
   repo: 'Pull requests',
   explore: 'Code map',
   'ux-runs': 'UX runs',

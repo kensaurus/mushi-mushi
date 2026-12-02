@@ -110,9 +110,12 @@ describe('mcp http edge function — tasks extension + MRTR voice gate', () => {
 
   it('runs the voice confirmation gate before dispatching and outside the tool-error try block', () => {
     expect(SOURCE).toMatch(/const gated = await applyVoiceGate\(args, params, ctx\)/)
-    expect(SOURCE.indexOf('const gated = await applyVoiceGate')).toBeLessThan(
-      SOURCE.indexOf('const result = await invokeToolAsResult(name, args, ctx, recordOutcome)'),
-    )
+    // The person gate for merge_fix / dispatch_fix (ADR 0088) runs after it,
+    // and the tool runs with the context it returns.
+    const invoke = SOURCE.indexOf('const result = await invokeToolAsResult(name, args, callCtx, recordOutcome)')
+    expect(invoke).toBeGreaterThan(0)
+    expect(SOURCE.indexOf('const gated = await applyVoiceGate')).toBeLessThan(invoke)
+    expect(SOURCE.indexOf('const personGate = await applyPersonGate(name, args, params, ctx)')).toBeLessThan(invoke)
     expect(SOURCE).toMatch(/evaluateVoiceGate\(\{/)
     expect(SOURCE).toMatch(/if \(ctx\.era\.era !== 'modern'\) return legacyVoiceGateResult\(session, reportId\)/)
   })

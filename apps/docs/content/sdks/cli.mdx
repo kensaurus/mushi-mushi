@@ -28,7 +28,7 @@ mushi connect --project-id <uuid> --endpoint <url> --wait
 mushi doctor --qa-stories
 mushi reports list --status new
 mushi fix <reportId> --agent cursor_cloud --wait
-mushi fixes merge <fixId>          # squash-merge the PR + mark report Fixed
+mushi fixes merge <fixId>          # ask to merge; a person approves it in the console
 ```
 
 <Callout type="info">
@@ -225,8 +225,11 @@ mushi fixes tail --report-id <reportId>
 mushi fixes refresh-ci <fixId>
 mushi fixes refresh-ci <fixId> --json
 
-# Squash-merge the draft PR and mark the report Fixed
+# Ask to merge the PR: a person approves it under Waiting for your OK, then
+# Mushi merges (every check runs again) and marks the report Fixed.
+# Exit status 4 means "waiting, nothing ran". Needs a key with fixes:merge.
 mushi fixes merge <fixId>
+mushi fixes merge <fixId> --wait          # wait up to 30 minutes for the answer
 mushi fixes merge <fixId> --method squash   # default
 mushi fixes merge <fixId> --method merge
 mushi fixes merge <fixId> --json

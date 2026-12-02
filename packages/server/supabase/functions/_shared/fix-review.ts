@@ -893,23 +893,24 @@ export interface OverrideCaller {
 }
 
 /**
- * Who may override a hold: a person in the console. An API key (the CLI,
- * MCP, CI) cannot, viewers cannot, and the reason is required so the audit
- * log says why. Null when the override may proceed.
+ * Who may merge past a failed gate (a hold, a missing or stale review, CI,
+ * weakened tests; ADR 0030, 0088): a project owner or admin in the console,
+ * with a reason the audit log keeps. An API key (the CLI, MCP, CI) never
+ * can; members and viewers cannot. Null when the override may proceed.
  */
 export function overrideRefusal(caller: OverrideCaller): { status: 400 | 403; code: string; message: string } | null {
   if (caller.authMethod !== 'jwt') {
     return {
       status: 403,
       code: 'OVERRIDE_NEEDS_CONSOLE',
-      message: 'Only a person can override a hold: open the fix in the Mushi console, read the findings, and choose Merge anyway with a reason. API keys, the CLI and MCP cannot override.',
+      message: 'Only a person can merge past a failed check: open the fix in the Mushi console, read why, and choose Merge anyway with a reason. API keys, the CLI and MCP cannot.',
     }
   }
-  if (caller.role === 'viewer') {
-    return { status: 403, code: 'FORBIDDEN', message: 'Viewers cannot override a hold.' }
+  if (caller.role !== 'owner' && caller.role !== 'admin') {
+    return { status: 403, code: 'FORBIDDEN', message: 'Only a project owner or admin can merge past a failed check. Ask one of them.' }
   }
   if (!caller.reason || !caller.reason.trim()) {
-    return { status: 400, code: 'OVERRIDE_REASON_REQUIRED', message: 'Say why you are overriding the hold (overrideReason); it is kept in the audit log.' }
+    return { status: 400, code: 'OVERRIDE_REASON_REQUIRED', message: 'Say why you are merging anyway (overrideReason); it is kept in the audit log.' }
   }
   return null
 }

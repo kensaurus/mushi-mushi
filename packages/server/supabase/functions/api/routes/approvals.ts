@@ -1,0 +1,302 @@
+/**
+ * FILE: packages/server/supabase/functions/api/routes/approvals.ts
+ * PURPOSE: "Waiting for your OK" (ADR 0088). A key asked to merge a fix or to
+ *          start a fix agent; a project member reads the request here and
+ *          approves or declines it. Approving runs the action as that person
+ *          through the same code the console uses (fix-merge-run.ts,
+ *          fix-dispatch.ts), so every gate runs again.
+ *
+ *   GET  /v1/admin/approvals              list (status=pending|all, projectId)
+ *   GET  /v1/admin/approvals/:id          one request (a key polls this)
+ *   POST /v1/admin/approvals/:id/approve  console only; runs the action
+ *   POST /v1/admin/approvals/:id/decline  console only
+ *   POST /v1/internal/approvals/:id/approve service role only: Slack's
+ *        handler (slack-interactions) after it checked the Slack user is a
+ *        linked Mushi member; body { approverUserId, decidedVia: 'slack',
+ *        reason? }. The member's role is checked again here.
+ *
+ * Reading is open to a key with mcp:read on the project, so the agent that
+ * asked can see whether a person said yes. Deciding needs a console session:
+ * a key can never approve its own request.
+ */
+
+import type { Context, Hono } from 'npm:hono@4'
+import type { Variables } from '../types.ts'
+import { adminOrApiKey, jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
+import { getServiceClient } from '../../_shared/db.ts'
+import { logAudit } from '../../_shared/audit.ts'
+import { log } from '../../_shared/logger.ts'
+import {
+  ApprovalsUnavailable,
+  approvalView,
+  canApprove,
+  claimApproval,
+  declineApproval,
+  finishApproval,
+  listApprovals,
+  loadApproval,
+  type ApprovalRow,
+  type ApprovalStatus,
+  type FixDispatchTarget,
+  type FixMergeTarget,
+} from '../../_shared/approvals.ts'
+import { callerCanAccessProject, callerProjectIds } from '../shared.ts'
+import { runFixMerge } from './fix-merge-run.ts'
+import { runFixDispatch } from './fix-dispatch.ts'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const STATUSES: ReadonlySet<string> = new Set(['pending', 'approved', 'declined', 'expired', 'failed', 'all'])
+
+const unavailable = (c: Context) =>
+  c.json({ ok: false, error: { code: 'APPROVALS_UNAVAILABLE', message: 'Requests waiting for an OK could not be read. Try again in a minute.' } }, 503)
+
+/** What the API returns for one approval (camelCase, never the key hash). */
+export function toPublicApproval(row: ApprovalRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    kind: row.kind,
+    target: row.target,
+    summary: row.summary,
+    status: row.status,
+    requestedBy: {
+      keyPrefix: row.requested_by_key_prefix,
+      userId: row.requested_by_user_id,
+      via: row.requested_via,
+    },
+    approverUserId: row.approver_user_id,
+    decidedVia: row.decided_via,
+    reason: row.reason,
+    result: row.result,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    decidedAt: row.decided_at,
+  }
+}
+
+/** Load an approval the caller may see; a Response when not. */
+async function approvalForCaller(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  id: string,
+): Promise<{ row: ApprovalRow; role: string | null } | Response> {
+  if (!UUID_RE.test(id)) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Approval not found' } }, 404)
+  let row: ApprovalRow | null
+  try {
+    row = await loadApproval(db, id)
+  } catch (err) {
+    if (err instanceof ApprovalsUnavailable) return unavailable(c)
+    throw err
+  }
+  if (!row) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Approval not found' } }, 404)
+  const access = await callerCanAccessProject(c, db, userId, row.project_id)
+  // Same answer as a missing row: do not confirm another project's ids.
+  if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Approval not found' } }, 404)
+  return { row, role: access.role ?? null }
+}
+
+/** Run an approved action as the approver; record what happened on the row. */
+async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow, approverUserId: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  let status: number
+  let body: Record<string, unknown>
+  try {
+    if (row.kind === 'fix_merge') {
+      const t = row.target as unknown as FixMergeTarget
+      const answer = await runFixMerge(c, db, {
+        fixId: t.fixAttemptId,
+        userId: approverUserId,
+        authMethod: 'jwt',
+        mergeMethod: t.mergeMethod ?? 'squash',
+        // A person approved THIS head: GitHub refuses if commits were pushed since.
+        expectedHeadSha: t.headSha,
+        approvalId: row.id,
+        mode: 'act',
+      })
+      status = answer.status
+      body = answer.body
+    } else {
+      const t = row.target as unknown as FixDispatchTarget
+      const res = await runFixDispatch(c, {
+        userId: approverUserId,
+        body: {
+          reportId: t.reportId,
+          projectId: row.project_id,
+          agent: t.agent ?? undefined,
+          targetRepoId: t.targetRepoId ?? null,
+          cursorModel: t.cursorModel ?? null,
+          inventoryActionNodeId: t.inventoryActionNodeId ?? undefined,
+        },
+        mode: 'act',
+        approvalId: row.id,
+      })
+      status = res.status
+      body = ((await res.json().catch(() => null)) as Record<string, unknown> | null) ?? {}
+    }
+  } catch (err) {
+    log.error('approval action failed', { approvalId: row.id, kind: row.kind, err: String(err) })
+    status = 500
+    body = { ok: false, error: { code: 'INTERNAL', message: 'The action failed. Nothing was merged or started.' } }
+  }
+  const ok = status >= 200 && status < 300 && body.ok === true
+  const data = (body.data ?? {}) as Record<string, unknown>
+  const error = (body.error ?? {}) as { code?: string; message?: string }
+  await finishApproval(
+    db,
+    row.id,
+    ok
+      ? {
+          ok: true,
+          result: row.kind === 'fix_merge'
+            ? { merged: data.merged === true || data.alreadyMerged === true, sha: data.sha ?? null }
+            : { dispatchId: data.dispatchId ?? null },
+        }
+      : { ok: false, code: String(error.code ?? 'FAILED'), message: String(error.message ?? 'The action was refused.') },
+  ).catch((err) => log.warn('approval outcome not stored', { approvalId: row.id, err: String(err) }))
+  return { status, body }
+}
+
+/**
+ * Approve as `userId` (already checked: a member of the row's project who may
+ * approve): claim the row once, audit it, run the action as that person, and
+ * answer as the console approve route does.
+ */
+async function approveAs(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  row: ApprovalRow,
+  userId: string,
+  decidedVia: 'console' | 'slack',
+  reason: string | null,
+): Promise<Response> {
+  let claimed: ApprovalRow | null
+  try {
+    claimed = await claimApproval(db, row.id, { approverUserId: userId, decidedVia, reason })
+  } catch (err) {
+    if (err instanceof ApprovalsUnavailable) return unavailable(c)
+    throw err
+  }
+  if (!claimed) {
+    const now = approvalView(row)
+    return c.json(
+      { ok: false, error: { code: 'APPROVAL_NOT_PENDING', message: `This request is ${now.status === 'pending' ? 'no longer waiting' : now.status}. Nothing was run.` } },
+      409,
+    )
+  }
+  await logAudit(db, claimed.project_id, userId, 'approval.approved', 'approval', claimed.id, {
+    kind: claimed.kind,
+    target: claimed.target,
+    requested_by_key_prefix: claimed.requested_by_key_prefix,
+    decided_via: decidedVia,
+    reason,
+  }).catch(() => null)
+  const ran = await runApproved(c, db, claimed, userId)
+  const after = await loadApproval(db, claimed.id).catch(() => null)
+  return c.json(
+    {
+      ok: ran.body.ok === true,
+      ...(ran.body.ok === true ? {} : { error: ran.body.error }),
+      data: { approval: after ? toPublicApproval(after) : toPublicApproval(claimed), outcome: ran.body.data ?? null },
+    },
+    ran.body.ok === true ? 200 : 409,
+  )
+}
+
+const reasonOf = (body: { reason?: unknown }): string | null =>
+  typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) || null : null
+
+export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): void {
+  app.get('/v1/admin/approvals', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const statusParam = c.req.query('status') ?? 'pending'
+    if (!STATUSES.has(statusParam)) {
+      return c.json({ ok: false, error: { code: 'INVALID_STATUS', message: 'status must be pending, approved, declined, expired, failed or all' } }, 400)
+    }
+    const projectIds = await callerProjectIds(c, db, userId)
+    try {
+      const rows = await listApprovals(db, projectIds, {
+        status: statusParam as ApprovalStatus | 'all',
+        limit: Number(c.req.query('limit') ?? 50) || 50,
+      })
+      return c.json({ ok: true, data: { approvals: rows.map(toPublicApproval) } })
+    } catch (err) {
+      if (err instanceof ApprovalsUnavailable) return unavailable(c)
+      throw err
+    }
+  })
+
+  app.get('/v1/admin/approvals/:id', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
+    if (found instanceof Response) return found
+    return c.json({ ok: true, data: { approval: toPublicApproval(approvalView(found.row)) } })
+  })
+
+  app.post('/v1/admin/approvals/:id/approve', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
+    if (found instanceof Response) return found
+    if (!canApprove(found.role)) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot approve. Ask a project member.' } }, 403)
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown }
+    return await approveAs(c, db, found.row, userId, 'console', reasonOf(body))
+  })
+
+  // Slack (ADR 0093) approves through the service role, naming the linked
+  // Mushi member. The member's access and role are checked again here, and
+  // the action runs as that member, through the same code as the console.
+  app.post('/v1/internal/approvals/:id/approve', async (c) => {
+    const denied = requireServiceRoleAuth(c.req.raw)
+    if (denied) return denied
+    const body = (await c.req.json().catch(() => ({}))) as { approverUserId?: unknown; decidedVia?: unknown; reason?: unknown }
+    if (typeof body.approverUserId !== 'string' || !UUID_RE.test(body.approverUserId)) {
+      return c.json({ ok: false, error: { code: 'INVALID_APPROVER', message: 'approverUserId must be a Mushi user id.' } }, 400)
+    }
+    if (body.decidedVia !== 'slack') {
+      return c.json({ ok: false, error: { code: 'INVALID_DECIDED_VIA', message: "decidedVia must be 'slack'." } }, 400)
+    }
+    const userId = body.approverUserId
+    c.set('userId', userId)
+    c.set('authMethod', 'jwt')
+    const db = getServiceClient()
+    const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
+    if (found instanceof Response) return found
+    if (!canApprove(found.role)) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'This member cannot approve: viewers cannot.' } }, 403)
+    }
+    return await approveAs(c, db, found.row, userId, 'slack', reasonOf(body))
+  })
+
+  app.post('/v1/admin/approvals/:id/decline', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
+    if (found instanceof Response) return found
+    if (!canApprove(found.role)) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot decline. Ask a project member.' } }, 403)
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown }
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) || null : null
+    let declined: boolean
+    try {
+      declined = await declineApproval(db, found.row.id, { approverUserId: userId, decidedVia: 'console', reason })
+    } catch (err) {
+      if (err instanceof ApprovalsUnavailable) return unavailable(c)
+      throw err
+    }
+    if (!declined) {
+      return c.json({ ok: false, error: { code: 'APPROVAL_NOT_PENDING', message: 'This request is no longer waiting.' } }, 409)
+    }
+    await logAudit(db, found.row.project_id, userId, 'approval.declined', 'approval', found.row.id, {
+      kind: found.row.kind,
+      target: found.row.target,
+      requested_by_key_prefix: found.row.requested_by_key_prefix,
+      reason,
+    }).catch(() => null)
+    return c.json({ ok: true, data: { id: found.row.id, status: 'declined' } })
+  })
+}

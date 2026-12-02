@@ -10,6 +10,7 @@ import { withIdempotency } from '../../_shared/idempotency.ts';
 import { dbError, callerCanAccessProject } from '../shared.ts';
 import { parseRotateBody, pickRotationTarget, type RotatableKeyRow } from '../../_shared/api-key-rotation.ts';
 import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts';
+import { applyKeyScopeChange, parseKeyScopeChange, withDispatchScope } from '../../_shared/key-action-scopes.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,8 +25,10 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
   // host (migration 20261021111344, Plan 022). `worker:run` is a local
   // worker's key (`mushi work --daemon`, migration 20261027150000, ADR 0048).
   // `ops:write` is an app server's key for POST /v1/ops/events (the Ops hub,
-  // migration 20261117120000).
-  const ALLOWED_KEY_SCOPES = ['report:write', 'mcp:read', 'mcp:write', 'voice:write', 'runner:write', 'worker:run', 'ops:write'] as const;
+  // migration 20261117120000). `fixes:merge` / `fixes:dispatch` let a
+  // coding-agent key ASK to merge a fix / start a fix agent; a person approves
+  // each one (ADR 0088, migration 20261202200000).
+  const ALLOWED_KEY_SCOPES = ['report:write', 'mcp:read', 'mcp:write', 'voice:write', 'runner:write', 'worker:run', 'ops:write', 'fixes:merge', 'fixes:dispatch'] as const;
   type AllowedScope = (typeof ALLOWED_KEY_SCOPES)[number];
 
   function normaliseScopes(input: unknown): AllowedScope[] | { error: string } {
@@ -234,6 +237,8 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
             ? 'mcp-readonly'
             : 'default';
 
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088).
+    const keyScopes = withDispatchScope(scopes);
     // Audit first (ADR 0090): no key exists without its record.
     const prepared = prepareApiKey();
     const refused = await requireAudit(c, db, {
@@ -242,12 +247,12 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       action: 'api_key.created',
       resourceType: 'project_api_key',
       resourceId: prepared.id,
-      metadata: { source: 'console', key_prefix: prepared.prefix, scopes: [...scopes], label },
+      metadata: { source: 'console', key_prefix: prepared.prefix, scopes: [...keyScopes], label },
       email: (c.get('userEmail') as string | undefined) ?? null,
     });
     if (refused) return refused;
 
-    const mint = await mintProjectApiKey(db, { projectId, label, scopes, prepared });
+    const mint = await mintProjectApiKey(db, { projectId, label, scopes: keyScopes, prepared });
     if (!mint.ok) return dbError(c, mint.error);
     const { key: rawKey, prefix } = mint.minted;
     const inserted = { id: mint.minted.id };
@@ -257,11 +262,11 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       userId,
       eventName: 'key_minted',
       surface: 'server',
-      properties: { project_id: projectId, label, scopes: scopes.join(',') },
+      properties: { project_id: projectId, label, scopes: keyScopes.join(',') },
       dedupKey: `key_minted:${prefix}`,
     });
     // `id` lets the console rotate or revoke exactly this key later.
-    return c.json({ ok: true, data: { id: inserted?.id ?? null, key: rawKey, prefix, scopes, label } }, 201);
+    return c.json({ ok: true, data: { id: inserted?.id ?? null, key: rawKey, prefix, scopes: keyScopes, label } }, 201);
   });
 
   // Rotation endpoint advertised by the auth manifest.: previously a
@@ -466,6 +471,92 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       201,
     );
     }); // withIdempotency
+  });
+
+  // PATCH /v1/admin/projects/:id/keys/:keyId/scopes { add?, remove? }
+  //
+  // The console's "Can ask to merge" / "Can ask to start fixes" switches on a
+  // coding-agent key (ADR 0088). Only fixes:merge and fixes:dispatch can be
+  // switched here; neither is part of mcp:write, and a key holding one can
+  // only ASK (a person approves each request). Owner/admin only, audited.
+  app.patch('/v1/admin/projects/:id/keys/:keyId/scopes', jwtAuth, async (c) => {
+    const projectId = c.req.param('id')!;
+    const keyId = c.req.param('keyId')!;
+    const userId = c.get('userId') as string;
+    const db = getServiceClient();
+
+    const access = await callerCanAccessProject(c, db, userId, projectId);
+    if (!access.allowed) {
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404);
+    }
+    if (access.role !== 'owner' && access.role !== 'admin') {
+      return c.json(
+        { ok: false, error: { code: 'FORBIDDEN', message: 'Only a project owner or admin can change what a key may ask for.' } },
+        403,
+      );
+    }
+    if (!UUID_RE.test(keyId)) {
+      return c.json({ ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key does not exist.' } }, 404);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { add?: unknown; remove?: unknown };
+    const change = parseKeyScopeChange(body);
+    if ('error' in change) {
+      return c.json({ ok: false, error: { code: 'INVALID_SCOPES', message: change.error } }, 400);
+    }
+
+    const { data: row, error: readErr } = await db
+      .from('project_api_keys')
+      .select('id, scopes, key_prefix')
+      .eq('id', keyId)
+      .eq('project_id', projectId)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (readErr) return dbError(c, readErr);
+    if (!row) {
+      return c.json(
+        { ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key is revoked or belongs to another project. Refresh the key list.' } },
+        404,
+      );
+    }
+    const before = ((row as { scopes?: string[] | null }).scopes ?? []).map(String);
+    const next = applyKeyScopeChange(before, change);
+    if ('error' in next) {
+      return c.json({ ok: false, error: { code: 'INVALID_SCOPES', message: next.error } }, 400);
+    }
+    if (next.scopes.join(',') === before.join(',')) {
+      return c.json({ ok: true, data: { id: keyId, scopes: before } });
+    }
+    // Audit first (ADR 0090): a key's scopes change only once the record is written.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'api_key.scopes_changed',
+      resourceType: 'api_key',
+      resourceId: keyId,
+      metadata: {
+        key_prefix: (row as { key_prefix?: string | null }).key_prefix ?? null,
+        added: change.add,
+        removed: change.remove,
+        scopes_before: before,
+        scopes: next.scopes,
+      },
+    });
+    if (refused) return refused;
+    const { data: saved, error: saveErr } = await db
+      .from('project_api_keys')
+      .update({ scopes: next.scopes })
+      .eq('id', keyId)
+      .eq('project_id', projectId)
+      .eq('is_active', true)
+      .select('id, scopes');
+    if (saveErr) return dbError(c, saveErr);
+    if (!saved || saved.length === 0) {
+      return c.json(
+        { ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key was revoked meanwhile. Refresh the key list.' } },
+        404,
+      );
+    }
+    return c.json({ ok: true, data: { id: keyId, scopes: next.scopes } });
   });
 
   app.delete('/v1/admin/projects/:id/keys/:keyId', jwtAuth, async (c) => {

@@ -51,6 +51,7 @@ import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.j
 import { installStdoutGuard } from './stdout-guard.js';
 import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
 import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
+import { approvalFromErrorData, approvalOutputFields, approvalRequiredData } from './approvals.js';
 import { changedWidgetKeys, WIDGET_LAUNCHERS, WIDGET_POSITIONS, WIDGET_THEMES, widgetSettingsBody, widgetSettingsView } from './widget-settings.js';
 import { normalizeArgAliases, snakeAliasOf } from './arg-aliases.js';
 import {
@@ -234,6 +235,8 @@ export class MushiApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    /** The error body's `data` (409 APPROVAL_REQUIRED carries the approval there). */
+    public readonly details?: unknown,
   ) {
     // Embed the code in the message so the default MCP error formatter,
     // which only surfaces `error.message`, still carries enough signal
@@ -621,7 +624,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const message =
         envelope?.error?.message ?? text.slice(0, 500) ?? `Request failed with ${res.status}`;
       apiLog.warn('api.failed', { path, requestId, status: res.status, durationMs, code });
-      throw new MushiApiError(res.status, code, message);
+      throw new MushiApiError(res.status, code, message, envelope?.data);
     }
 
     const envelope = body as ApiEnvelope<T>;
@@ -3724,8 +3727,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           ),
       }),
       outputSchema: z.object({
-        fixId: z.string(),
-        status: z.string(),
+        fixId: z
+          .string()
+          .optional()
+          .describe('The dispatch id (get_fix_timeline accepts it). Absent while the dispatch waits for a person'),
+        ...approvalOutputFields,
+        status: z.string().describe('queued, running, … or "approval_required" (a person must approve it first)'),
       }),
     },
     async (args, ctx) => {
@@ -3749,21 +3756,29 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }
       const pid = args.projectId ? await resolveProjectId(args.projectId) : projectId;
       // apiCall unwraps the { ok, data } envelope — this is the inner payload.
-      const dispatch = await apiCall<{
-        dispatchId?: string;
-        status?: string;
-        createdAt?: string;
-      }>('/v1/admin/fixes/dispatch', {
-        method: 'POST',
-        headers: args.idempotencyKey ? { 'Idempotency-Key': args.idempotencyKey } : undefined,
-        body: JSON.stringify({
-          reportId: args.reportId,
-          agent: args.agent,
-          inventoryActionNodeId: args.inventoryActionNodeId,
-          ...(args.targetRepoId ? { targetRepoId: args.targetRepoId } : {}),
-          ...(pid ? { projectId: pid } : {}),
-        }),
-      });
+      let dispatch: { dispatchId?: string; status?: string; createdAt?: string };
+      try {
+        dispatch = await apiCall<{ dispatchId?: string; status?: string; createdAt?: string }>(
+          '/v1/admin/fixes/dispatch',
+          {
+            method: 'POST',
+            headers: args.idempotencyKey ? { 'Idempotency-Key': args.idempotencyKey } : undefined,
+            body: JSON.stringify({
+              reportId: args.reportId,
+              agent: args.agent,
+              inventoryActionNodeId: args.inventoryActionNodeId,
+              ...(args.targetRepoId ? { targetRepoId: args.targetRepoId } : {}),
+              ...(pid ? { projectId: pid } : {}),
+            }),
+          },
+        );
+      } catch (err) {
+        // An API key only asks: a person approves the dispatch in the console
+        // (ADR 0088). Not an error — nothing ran.
+        const approval = err instanceof MushiApiError && err.code === 'APPROVAL_REQUIRED' ? approvalFromErrorData(err.details) : null;
+        if (approval) return jsonResult(approvalRequiredData('dispatch_fix', approval));
+        throw err;
+      }
       // The API's inner payload is { dispatchId, status, createdAt }. The
       // declared outputSchema is { fixId, status } — return exactly that, or
       // clients (Claude Code, Cursor) fail output validation AFTER the
@@ -3866,8 +3881,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         // client from rejecting a merge that already happened.
         justMerged: z.boolean().optional().describe('True when this call performed the merge'),
         sha: z.string().nullable().optional().describe('Merge commit SHA, when GitHub reported one'),
-        reportId: z.string().describe('Report UUID linked to this fix attempt'),
-        reportStatus: z.string().describe('Report workflow status after merge bookkeeping'),
+        reportId: z.string().optional().describe('Report UUID linked to this fix attempt (absent while the merge waits for a person)'),
+        reportStatus: z.string().optional().describe('Report workflow status after merge bookkeeping (absent while the merge waits for a person)'),
+        ...approvalOutputFields,
         review: z
           .object({
             state: z.string().describe('merge | fix_first | stale | queued | skipped | failed | not_reviewed (a hold never merges here)'),
@@ -3879,16 +3895,39 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }),
     },
     async (args) => {
-      const data = await apiCall<{
-        merged?: boolean;
-        alreadyMerged?: boolean;
-        reportId: string;
-        reportStatus: string;
-      }>(`/v1/admin/fixes/${args.fixId}/merge`, {
-        method: 'POST',
-        body: JSON.stringify({ mergeMethod: args.mergeMethod ?? 'squash' }),
-      });
-      return jsonResult(data);
+      try {
+        const data = await apiCall<{
+          merged?: boolean;
+          alreadyMerged?: boolean;
+          reportId: string;
+          reportStatus: string;
+        }>(`/v1/admin/fixes/${args.fixId}/merge`, {
+          method: 'POST',
+          body: JSON.stringify({ mergeMethod: args.mergeMethod ?? 'squash' }),
+        });
+        return jsonResult(data);
+      } catch (err) {
+        // An API key only asks: a person approves the merge in the console
+        // (ADR 0088). Not an error — nothing merged.
+        const approval = err instanceof MushiApiError && err.code === 'APPROVAL_REQUIRED' ? approvalFromErrorData(err.details) : null;
+        if (approval) return jsonResult(approvalRequiredData('merge_fix', approval));
+        throw err;
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_approval',
+    {
+      title: titleOf('get_approval'),
+      description: descOf('get_approval'),
+      annotations: annotationsFor('get_approval'),
+      inputSchema: z.object({
+        approvalId: z.string().describe('The approval id merge_fix or dispatch_fix returned'),
+      }),
+    },
+    async (args) => {
+      return jsonText(await apiCall(`/v1/admin/approvals/${encodeURIComponent(args.approvalId)}`));
     },
   );
 

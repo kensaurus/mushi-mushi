@@ -78,6 +78,7 @@ import {
   type ScopePresetId,
 } from './project-models'
 import { OpsKeyRow } from '../ops/OpsKeyRow'
+import { KeyActionScopes, isAgentKey } from './KeyActionScopes'
 import { CHIP_TONE } from '../../lib/chipTone'
 
 export interface ProjectsListPanelProps {
@@ -482,8 +483,8 @@ export function ProjectsListPanel({
                 </summary>
                 <div className="mt-2 space-y-1">
                   {visibleKeys.map((key) => (
+                    <div key={key.id} className="flex flex-col gap-1">
                     <div
-                      key={key.id}
                       className="flex items-center justify-between text-2xs gap-2"
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-wrap">
@@ -517,6 +518,16 @@ export function ProjectsListPanel({
                           <IconTrash />
                         </Btn>
                       )}
+                    </div>
+                    {/* ADR 0088: merging and starting fixes are separate from mcp:write; each request waits for a person. */}
+                    {!key.revoked && canManageProject(project) && isAgentKey(key.scopes ?? []) && (
+                      <KeyActionScopes
+                        projectId={project.id}
+                        keyId={key.id}
+                        keyPrefix={key.key_prefix}
+                        scopes={key.scopes ?? []}
+                      />
+                    )}
                     </div>
                   ))}
                 </div>

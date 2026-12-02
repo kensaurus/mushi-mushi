@@ -73,6 +73,12 @@
  *   confirmed + normal dispatch; decline ⇒ session cancelled + isError.
  *   Legacy clients get an isError result explaining the pending
  *   confirmation (they have no MRTR / tasks to answer with).
+ * - `merge_fix` / `dispatch_fix` from an API key need a person's OK
+ *   (ADR 0088, person-gate.ts). A 2026-07-28 client that declares
+ *   `elicitation` is asked in place (input_required); on accept the api call
+ *   carries a signed X-Mushi-Person-Confirmed for exactly that target and
+ *   key. Every other client gets the api's APPROVAL_REQUIRED as a normal
+ *   result with the console link; get_approval reads it back.
  *
  * What it does NOT implement
  * ──────────────────────────
@@ -221,6 +227,15 @@ import {
   type TaskHandlerDeps,
   type VoiceGatePayload,
 } from '../_shared/mcp-tasks.ts'
+import { PERSON_CONFIRMED_HEADER, signPersonConfirmation } from '../_shared/person-confirmation.ts'
+import {
+  approvalFromErrorData,
+  approvalRequiredData,
+  clientDeclaresElicitation,
+  evaluatePersonGate,
+  personGateTarget,
+  type PersonGatePayload,
+} from './person-gate.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -2148,6 +2163,68 @@ async function applyVoiceGate(
   }
 }
 
+let personGateCodecCache: RequestStateCodec<PersonGatePayload> | null | undefined
+
+function personGateCodec(): RequestStateCodec<PersonGatePayload> | null {
+  if (personGateCodecCache !== undefined) return personGateCodecCache
+  const secret = resolveRequestStateSecret(Deno.env)
+  personGateCodecCache = secret ? createRequestStateCodec<PersonGatePayload>({ secret }) : null
+  return personGateCodecCache
+}
+
+/**
+ * merge_fix / dispatch_fix from an API key (ADR 0088). A 2026-07-28 client
+ * that declared elicitation is asked in the client (input_required); on yes
+ * the api call carries a signed X-Mushi-Person-Confirmed for exactly this
+ * target and key. Every other caller goes on unchanged and, for a key, the
+ * api answers APPROVAL_REQUIRED (a normal result with the console link).
+ * A console JWT is a person already: no gate. Throws McpError for a bad
+ * requestState, like the voice gate.
+ */
+async function applyPersonGate(
+  name: string,
+  args: Record<string, unknown>,
+  params: Record<string, unknown>,
+  ctx: CallContext,
+): Promise<{ respond: Record<string, unknown> | null; ctx: CallContext }> {
+  const tool = DEPRECATED_TOOL_ALIASES[name] ?? name
+  const gate = personGateTarget(tool, args)
+  if (!gate) return { respond: null, ctx }
+  // The api records which client asked (shown on the approval).
+  const tagged: CallContext = { ...ctx, authHeaders: { ...ctx.authHeaders, 'X-Mushi-Client': 'mcp-hosted' } }
+  if (!ctx.apiKeyId || ctx.era.era !== 'modern' || !clientDeclaresElicitation(ctx.meta?.clientCapabilities)) {
+    return { respond: null, ctx: tagged }
+  }
+  const codec = personGateCodec()
+  if (!codec) return { respond: null, ctx: tagged }
+  const keyId = ctx.apiKeyId
+  const outcome = await evaluatePersonGate({
+    gate,
+    keyId,
+    params,
+    codec,
+    sign: (input) => signPersonConfirmation(input),
+  })
+  switch (outcome.kind) {
+    case 'ask':
+      return { respond: outcome.result, ctx: tagged }
+    case 'declined':
+      return {
+        respond: {
+          content: [{ type: 'text', text: JSON.stringify(outcome.result, null, 2) }],
+          ...(TOOLS[tool]?.outputSchema ? { structuredContent: outcome.result } : {}),
+        },
+        ctx: tagged,
+      }
+    case 'confirmed':
+      return { respond: null, ctx: { ...tagged, authHeaders: { ...tagged.authHeaders, [PERSON_CONFIRMED_HEADER]: outcome.confirmation } } }
+    case 'unavailable':
+      return { respond: null, ctx: tagged }
+    case 'error':
+      throw new McpError(outcome.code, outcome.message)
+  }
+}
+
 async function handleTasksMethod(
   method: 'tasks/get' | 'tasks/update' | 'tasks/cancel',
   params: Record<string, unknown>,
@@ -2308,7 +2385,16 @@ async function handleToolsCall(
     }
   }
 
-  const result = await invokeToolAsResult(name, args, ctx, recordOutcome)
+  // A person's OK for merge_fix / dispatch_fix (ADR 0088, person-gate.ts).
+  // A key's request otherwise waits for an approval in the console.
+  const personGate = await applyPersonGate(name, args, params, ctx)
+  if (personGate.respond) {
+    recordOutcome('ok')
+    return personGate.respond
+  }
+  const callCtx = personGate.ctx
+
+  const result = await invokeToolAsResult(name, args, callCtx, recordOutcome)
 
   // Tasks extension: a client that declared io.modelcontextprotocol/tasks
   // gets the dispatch back as a task once the fix_dispatch_jobs row exists.
@@ -2434,6 +2520,19 @@ async function invokeToolAsResult(
     }
     return result
   } catch (err) {
+    // A request that waits for a person's OK (ADR 0088) is not a failure:
+    // nothing ran, and the agent gets the link to hand to the user.
+    const pending = err instanceof McpError && (err.data as { code?: string } | undefined)?.code === 'APPROVAL_REQUIRED'
+      ? approvalFromErrorData(err.data)
+      : null
+    if (pending) {
+      recordOutcome('ok')
+      const data = approvalRequiredData(DEPRECATED_TOOL_ALIASES[name] ?? name, pending)
+      return {
+        content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+        ...(def.outputSchema ? { structuredContent: data } : {}),
+      }
+    }
     const errorCode =
       err instanceof McpError ? String(err.code)
       : err instanceof Error && err.message ? err.message.slice(0, 120)
@@ -2564,11 +2663,14 @@ async function apiCall<T = unknown>(
     }
   }
   if (!res.ok) {
-    const env = body as { error?: { code?: string; message?: string } } | null
+    const env = body as { error?: { code?: string; message?: string }; data?: { approval?: unknown } } | null
+    // 409 APPROVAL_REQUIRED (ADR 0088) carries the approval the agent must
+    // point the person at; invokeToolAsResult turns it into a normal result.
+    const approval = env?.error?.code === 'APPROVAL_REQUIRED' ? env?.data?.approval : undefined
     throw new McpError(
       ERR_UPSTREAM_HTTP,
       env?.error?.message ?? `Upstream ${res.status}`,
-      { http: res.status, code: env?.error?.code ?? `HTTP_${res.status}` },
+      { http: res.status, code: env?.error?.code ?? `HTTP_${res.status}`, ...(approval ? { approval } : {}) },
     )
   }
   const env = body as { ok?: boolean; data?: T; error?: { code?: string; message?: string } } | null

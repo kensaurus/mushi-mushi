@@ -48,7 +48,8 @@ import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import type { MergeMethod } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
-import { resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
+import { installationIdForRepo, resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
+import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
 import { syncSdkReleaseJob, type SdkReleaseJob } from '../../_shared/sdk-release-sync.ts'
 
 function scheduleSdkUpgradeRun(jobId: string): void {
@@ -427,7 +428,9 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
   // -------------------------------------------------------------------------
   // POST /:id/merge — merge the upgrade PR on GitHub and record the lifecycle
   // -------------------------------------------------------------------------
-  app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  // A person in the console merges (ADR 0088): an API key asks to merge only
+  // through POST /v1/admin/fixes/:id/merge, where a person approves it.
+  app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
     const jobId = c.req.param('id')!
@@ -435,6 +438,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
 
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
+    if (access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot merge.' } }, 403)
 
     const body = await c.req.json().catch(() => ({} as Record<string, unknown>))
     const mergeMethod: MergeMethod = (['squash', 'merge', 'rebase'].includes(body.method as string)
@@ -460,7 +464,14 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       return c.json({ ok: true, alreadyMerged: true, sha: commitSha ?? null })
     }
 
-    const token = await resolveProjectGithubToken(db, projectId)
+    // The PR repo's App installation mints a token limited to that repo and the
+    // merge's permissions (ADR 0088); without an installation, the stored token as before.
+    const prRepo = parseGithubRepoUrl(prUrl.split('/pull/')[0])
+    const prRepoName = prRepo ? `${prRepo.owner}/${prRepo.repo}` : null
+    const prInstallationId = prRepoName ? await installationIdForRepo(db, projectId, prRepoName) : null
+    const token = await resolveProjectGithubToken(db, projectId, prInstallationId, prRepoName ? { scope: githubJobScope('merge', prRepoName) } : {})
+      .catch((err) => (err instanceof GithubAppScopeError ? err : Promise.reject(err)))
+    if (token instanceof GithubAppScopeError) return c.json({ ok: false, error: { code: token.code, message: token.message } }, 409)
     if (!token) return c.json({ ok: false, error: { code: 'GH_NOT_CONNECTED', message: 'GitHub is not connected for this project' } }, 422)
 
     // Parse PR URL: https://github.com/owner/repo/pull/123

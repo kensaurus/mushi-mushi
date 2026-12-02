@@ -132,8 +132,9 @@ See the admin **Catalog** tab for the full list. Names below match `tools/call` 
 
 | Tool | Description |
 |------|-------------|
-| `dispatch_fix` | Dispatch a triaged report to the fix-worker (opens draft PR when configured) |
-| `merge_fix` | Squash-merge the fix PR and mark report Fixed |
+| `dispatch_fix` | Ask to dispatch a triaged report to the fix-worker; a person approves it first (`fixes:dispatch`) |
+| `merge_fix` | Ask to squash-merge the fix PR; a person approves it first (`fixes:merge`) |
+| `get_approval` | Read a request that waits for a person's OK ([Waiting for your OK](/admin/approvals)) |
 | `transition_status` | Move a report through triage states |
 | `run_qa_story` | Trigger a QA Coverage story run |
 | `start_skill_pipeline` | Attach a skill pipeline to a report |
@@ -172,7 +173,7 @@ MCP prompts orchestrate multiple tools into a single agent turn:
 2. **Morning triage** — `get_recent_reports` + `triage_next_steps`
 3. **PR-time lessons** — `query_lessons` before touching files
 4. **Setup unblock** — `diagnose_setup` when reports don't appear
-5. **Automated dispatch** — CI calls `dispatch_fix` on critical reports (requires `mcp:write`)
+5. **Automated dispatch** — CI calls `dispatch_fix` on critical reports (requires `fixes:dispatch`; a person approves each dispatch)
 
 ---
 

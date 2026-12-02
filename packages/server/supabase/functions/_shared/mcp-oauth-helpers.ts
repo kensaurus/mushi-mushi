@@ -68,7 +68,8 @@ export function isAllowedRedirectUri(uri: string): boolean {
  */
 export function mapOAuthScopeToKeyScopes(scope: string | null | undefined): string[] {
   const parts = (scope ?? '').split(/[\s+]+/).filter(Boolean)
-  if (parts.includes('mcp:write')) return ['report:write', 'mcp:read', 'mcp:write']
+  // fixes:dispatch rides along with mcp:write, spelled out on the key (ADR 0088).
+  if (parts.includes('mcp:write')) return ['report:write', 'mcp:read', 'mcp:write', 'fixes:dispatch']
   return ['mcp:read']
 }
 

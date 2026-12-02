@@ -71,7 +71,11 @@ The full catalog has 147 tools, plus 8 resources (`project://dashboard`, `projec
 | --- | --- | --- |
 | `report:write` | Send reports only. No admin access | Your app's SDK. Never an MCP client |
 | `mcp:read` | Every read tool and resource | Most agent loops |
-| `mcp:write` | Reads plus `dispatch_fix`, `merge_fix`, `transition_status` and other changes | Agents that should act on bugs |
+| `mcp:write` | Reads plus `transition_status` and other changes | Agents that should act on bugs |
+| `fixes:dispatch` | Ask to start a fix agent (`dispatch_fix`) | Agents that start fixes |
+| `fixes:merge` | Ask to merge a fix's PR (`merge_fix`). Not included in `mcp:write` | Agents that may propose merges |
+
+**A person approves every merge and fix an agent asks for.** With a key, `merge_fix` and `dispatch_fix` answer `approval_required` with a console link, and nothing runs until someone on the project approves it under *Waiting for your OK*; `get_approval` tells the agent what happened. On the hosted server, a client that supports MCP elicitation asks you in place instead. Mushi still checks CI and the AI review on the latest commit before any merge, and only a project owner or admin in the console can merge past a failed check. A project owner turns the `fixes:*` scopes on per key in the console (Projects → your app → Keys).
 
 A key without the needed scope gets a clear `INSUFFICIENT_SCOPE` error, never a silent failure. Your SDK key ships in your app's bundle, so it must never carry `mcp:write`; the console mints MCP keys separately. Never use a Supabase service-role key. If a laptop is lost, rotate the key in the console.
 
