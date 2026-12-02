@@ -52,6 +52,7 @@ import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../l
 import { ExploreCanvas } from '../components/explore/ExploreCanvas'
 import { ExploreLayerLane } from '../components/explore/ExploreLayerLane'
 import { ExploreDiagramPanel } from '../components/explore/ExploreDiagramPanel'
+import { ExploreHeatPanel } from '../components/explore/ExploreHeatPanel'
 import { CopyRepoDigestButton } from '../components/explore/CopyRepoDigestButton'
 import { ExploreSymbolPanel } from '../components/explore/ExploreSymbolPanel'
 import { ExploreChatPanel } from '../components/explore/ExploreChatPanel'
@@ -124,6 +125,7 @@ const EXPLORE_TAB_META: Record<ExploreTabId, { label: string; description: strin
   graph: { label: 'Graph', description: 'ReactFlow canvas — nodes coloured by architectural layer.' },
   layers: { label: 'Layers', description: 'Horizontal Sankey lane (UI → Library → Backend → …).' },
   diagram: { label: 'Diagram', description: 'AI architecture diagram of the connected repo, every path checked against GitHub.' },
+  heat: { label: 'Heat', description: 'Where the bugs are: folders and files sized by lines, coloured by the open bug reports that point at them.' },
   search: { label: 'Search', description: 'Semantic search via embeddings — plain English queries.' },
   index: { label: 'Index', description: 'Indexer debug — repo, webhook, last error, embedding coverage.' },
 }
@@ -669,6 +671,7 @@ export function ExplorePage() {
     activeTab === 'graph' ||
     activeTab === 'layers' ||
     activeTab === 'diagram' ||
+    activeTab === 'heat' ||
     activeTab === 'search'
 
   const uiTile = layerTileText(stats.layers?.ui, stats.indexedFiles, uiLayerDetail())
@@ -900,6 +903,12 @@ export function ExplorePage() {
       <ExploreDiagramPanel projectId={projectId} />
     ) : (
       <EmptySectionMessage text="Pick a project first" hint="The diagram is drawn from the project's connected GitHub repo." />
+    )
+  ) : activeTab === 'heat' ? (
+    projectId ? (
+      <ExploreHeatPanel projectId={projectId} repoUrl={stats.repoUrl} />
+    ) : (
+      <EmptySectionMessage text="Pick a project first" hint="The heat map covers the project's indexed files." />
     )
   ) : loading ? (
     <GraphSkeleton />
