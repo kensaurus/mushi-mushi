@@ -283,17 +283,22 @@ export interface NeedsLookView {
   failures: FeedThreadItem[]
   /** Unacknowledged warnings: their own group, never inside the red failures box. */
   warnings: FeedThreadItem[]
-  /** The one count the page shows for "needs a look": exactly the rows listed, follow-ups included. */
+  /** The one count the page shows for "needs a look": open events under each heading. A follow-up counts only when its own severity matches that heading and it is still unacknowledged. */
   count: number
 }
 
 /**
- * Rows the Needs a look list draws: the opening event plus each follow-up under it.
- * A second failed build in the same thread is its own row with its own acknowledge,
- * so the heading counts it too.
+ * Rows under this heading that still need someone. The heading is the opening
+ * event's severity. A follow-up counts only when it has that severity and is
+ * still unacknowledged: a second failed build counts, and a recovery or an
+ * already acknowledged reply stays in the thread without adding to the number.
  */
 export function lookRowCount(items: readonly FeedThreadItem[]): number {
-  return items.reduce((n, item) => n + 1 + item.thread.replies.length, 0)
+  return items.reduce((n, item) => {
+    const heading = item.thread.event.severity
+    const rows = [item.thread.event, ...item.thread.replies]
+    return n + rows.filter((row) => row.severity === heading && needsAck(row)).length
+  }, 0)
 }
 
 /** The "Needs a look" list and its count, from one source (arrangeFeed's pinned rows). */
