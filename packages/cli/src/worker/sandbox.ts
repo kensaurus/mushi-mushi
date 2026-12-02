@@ -240,13 +240,18 @@ function within(parent: string, child: string): boolean {
   return r === '' || (!!r && !r.startsWith('..') && !isAbsolute(r))
 }
 
+/** Install folders inside a key folder that hold only a program (Claude Code's old local install). */
+const TOOL_IN_SECRET_ENTRIES = ['.claude/local']
+
 /**
  * @internal Exported for tests. A host folder under the home folder that may
- * be shown read-only: below home, and not above any key or token folder.
+ * be shown read-only: below home, neither above nor inside any key or token
+ * folder (`~/.config/gh` holds a token), except a known install folder.
  */
 export function safeHomeBind(home: string, dir: string): boolean {
   if (!within(home, dir) || resolve(dir) === resolve(home)) return false
-  return !SECRET_HOME_ENTRIES.some((s) => within(dir, join(home, s)))
+  if (TOOL_IN_SECRET_ENTRIES.some((t) => within(join(home, t), dir))) return true
+  return !SECRET_HOME_ENTRIES.some((s) => within(dir, join(home, s)) || within(join(home, s), dir))
 }
 
 /** The folder a package's binary belongs to: `…/node_modules/<pkg>` (or `@scope/pkg`) when it is one, else the binary's folder. */
@@ -337,6 +342,8 @@ export function boxMounts(o: {
     // A read-only target (the code-read audit) writes none of them.
     const rw = o.target.readOnly ? 'ro' : 'rw'
     for (const sub of ['objects', 'refs', 'logs']) if (o.exists(join(g.commonDir, sub))) m.push({ op: rw, src: join(g.commonDir, sub), dest: join(g.commonDir, sub) })
+    // objects/info names other object stores (alternates) the host's push mirror reads through: never the sandbox's to write.
+    if (o.exists(join(g.commonDir, 'objects', 'info'))) m.push({ op: 'ro', src: join(g.commonDir, 'objects', 'info'), dest: join(g.commonDir, 'objects', 'info') })
     // Other runs' worktrees on the same clone are not this run's business.
     if (o.exists(join(g.commonDir, 'worktrees'))) m.push({ op: 'tmpfs', dest: join(g.commonDir, 'worktrees') })
     m.push({ op: rw, src: g.adminDir, dest: g.adminDir })
@@ -589,6 +596,8 @@ export async function prepareTarget(run: RunFn, repoDir: string, wt: string, o: 
   }
   const commonDir = await ask(repoDir, ['--git-common-dir'])
   const adminDir = await ask(wt, ['--absolute-git-dir'])
+  // Made here, on the host, so the sandbox gets it read-only (boxMounts) and cannot create it.
+  mkdirSync(join(commonDir, 'objects', 'info'), { recursive: true })
   const gitFile = existsSync(join(wt, '.git')) && statSync(join(wt, '.git')).isFile() ? readFileSync(join(wt, '.git'), 'utf8') : null
   return { wt, repoDir, git: { commonDir, adminDir }, gitFile, ...(o.readOnly ? { readOnly: true } : {}) }
 }

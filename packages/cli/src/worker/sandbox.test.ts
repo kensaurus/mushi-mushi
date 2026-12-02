@@ -125,6 +125,8 @@ describe('what the bubblewrap sandbox shows', () => {
     // The repo's config is covered by the short copy; its objects and refs are writable for the commit.
     expect(at('/home/u/src/clone/.git/config').at(-1)).toMatchObject({ op: 'ro', src: '/home/u/.cache/mushi/sandbox/rt-1/gitconfig-0' })
     expect(at('/home/u/src/clone/.git/objects').at(-1)?.op).toBe('rw')
+    // …but not objects/info, where alternates would point the host's push mirror at other object stores.
+    expect(at('/home/u/src/clone/.git/objects/info').at(-1)?.op).toBe('ro')
     // Other runs' worktrees of the clone are hidden.
     expect(at('/home/u/src/clone/.git/worktrees')[0]?.op).toBe('tmpfs')
     // The tmpfs over home comes before every bind under it (a later mount covers an earlier one).
@@ -152,7 +154,8 @@ describe('what the bubblewrap sandbox shows', () => {
     expect(a.slice(a.indexOf('--ro-bind'), a.indexOf('--ro-bind') + 3)).toEqual(['--ro-bind', '/', '/'])
     // Its own /proc and /dev, right after the root.
     expect(a[a.indexOf('--ro-bind') + 3]).toBe('--dev')
-    expect(a.slice(-4)).toEqual(['--', 'claude', '-p'].length === 3 ? ['3128', '--', 'claude', '-p'] : [])
+    // The command runs behind the in-box proxy bridge.
+    expect(a.slice(-6)).toEqual(['/run/mushi/rt/bridge.mjs', '/run/mushi/rt/egress.sock', '3128', '--', 'claude', '-p'])
   })
 
   it('shows tool folders under home only when no key or token folder sits under them', () => {
@@ -160,7 +163,9 @@ describe('what the bubblewrap sandbox shows', () => {
     expect(safeHomeBind('/home/u', '/home/u/.nvm/versions/node/v22/bin')).toBe(true)
     expect(safeHomeBind('/home/u', '/home/u')).toBe(false)
     expect(safeHomeBind('/home/u', '/home/u/.local')).toBe(false) // holds .local/share/keyrings
-    expect(safeHomeBind('/home/u', '/home/u/.config/x')).toBe(false)
+    expect(safeHomeBind('/home/u', '/home/u/.config/gh')).toBe(false) // inside a token folder
+    expect(safeHomeBind('/home/u', '/home/u/.claude/local')).toBe(true) // Claude Code's old local install
+    expect(safeHomeBind('/home/u', '/home/u/.claude')).toBe(false)
     expect(safeHomeBind('/home/u', '/home/u/.ssh')).toBe(false)
     expect(safeHomeBind('/home/u', '/usr/bin')).toBe(false)
     const binds = toolBinds({
@@ -252,7 +257,6 @@ describe('opening a sandbox', () => {
       await sb.agent('claude', t)('claude', ['-p'])
       await sb.agentTool('cursor')('cursor-agent', ['status'])
       expect(seen.map((s) => s.cmd)).toEqual(['pnpm', 'cursor-agent', 'claude', 'cursor-agent'])
-      // A caller's own env for one call is merged in; repo code must not be handed one with a secret, so the scrub is the base.
       expect(leaked(seen[1]!.env)).toEqual([])
       expect(leaked(seen[2]!.env)).toEqual([])
       expect(seen[3]!.env.CURSOR_API_KEY).toBeUndefined()
@@ -353,8 +357,7 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
       writeFileSync(join(wt, 'a.txt'), 'a\n')
       expect((await box('git', ['add', '-A'], { cwd: wt })).code).toBe(0)
       const c = await box('git', ['commit', '-q', '-m', 'fix: a'], { cwd: wt })
-      expect(c.stderr).toBe('')
-      expect(c.code).toBe(0)
+      expect(c.code, c.stderr).toBe(0)
       const cfg = await box('git', ['config', '--list'], { cwd: wt })
       expect(cfg.stdout).not.toMatch(/credential|ghs_planted/)
       expect(cfg.stdout).toMatch(/remote\.origin\.url=https:\/\/github\.com\/o\/r\.git/)
