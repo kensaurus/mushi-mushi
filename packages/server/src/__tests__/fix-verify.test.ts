@@ -24,6 +24,7 @@ import {
   parseVerifyResult,
   pickVerificationRow,
   pickVerifyBatch,
+  proofStateOf,
   protectedGate,
   readGates,
   readSecondJudge,
@@ -781,5 +782,17 @@ describe('pickVerifyBatch', () => {
     const batch = pickVerifyBatch(rows)
     expect(batch).toHaveLength(10)
     expect(batch.filter((r) => r.project_id === 'p1')).toHaveLength(3)
+  })
+})
+
+describe('proofStateOf: the proof line on a merge-queue row (ADR 0083)', () => {
+  const gate = (status: string, verdict?: string) => [{ id: 'fail_to_pass', status, label: 'Tests pass without the fix', detail: '', ...(verdict ? { evidence: { verdict } } : {}) }]
+  it('reads proven, no test, failed and not run', () => {
+    expect(proofStateOf(gate('pass', 'fail_to_pass')).state).toBe('proven')
+    expect(proofStateOf(gate('fail', 'no_test'))).toEqual({ state: 'no_test', label: 'Proof: no test added or changed' })
+    expect(proofStateOf(gate('fail', 'passes_without_fix'))).toEqual({ state: 'failed', label: 'Proof: Tests pass without the fix' })
+    expect(proofStateOf(gate('pending')).state).toBe('not_run')
+    expect(proofStateOf(gate('not_set_up')).label).toBe('Proof: Mushi verify is not set up')
+    expect(proofStateOf(null).state).toBe('not_run')
   })
 })

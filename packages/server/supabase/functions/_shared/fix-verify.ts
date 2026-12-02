@@ -1145,6 +1145,24 @@ export function readGates(value: unknown): VerifyGate[] {
   return out
 }
 
+export type ProofState = 'proven' | 'no_test' | 'failed' | 'not_run'
+
+/**
+ * The proof line a merge-queue row shows (ADR 0083): the fail-to-pass gate
+ * stored for the row's head. Show-only: a missing or failed proof does not
+ * hold the queue ("no test" is a valid state for a repo with few tests);
+ * a weakened test does (the protected-paths gate, checked at merge time).
+ */
+export function proofStateOf(gates: unknown): { state: ProofState; label: string } {
+  const g = readGates(gates).find((x) => x.id === 'fail_to_pass')
+  if (!g || g.status === 'pending' || g.status === 'not_set_up' || g.status === 'unavailable') {
+    return { state: 'not_run', label: g?.status === 'not_set_up' ? 'Proof: Mushi verify is not set up' : 'Proof: not run' }
+  }
+  if (g.status === 'pass') return { state: 'proven', label: 'Proof: a test fails without the fix and passes with it' }
+  if (g.evidence?.verdict === 'no_test') return { state: 'no_test', label: 'Proof: no test added or changed' }
+  return { state: 'failed', label: `Proof: ${g.label}` }
+}
+
 /**
  * Is this head's verification settled, so the 10-minute re-check can skip
  * it? A gate that is deterministic for the commit failed (review verdict,

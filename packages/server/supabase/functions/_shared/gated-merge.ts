@@ -24,12 +24,14 @@
  *          verified merge, ADR 0035) can never override a hold or merge past
  *          a pending review, whatever else it passes; it merges only a PR
  *          whose current Opus verdict on this exact head is "merge", and only
- *          the head it names (`expectedHeadSha`).
+ *          the head it names (`expectedHeadSha`), and only a commit some
+ *          CI tested, unless the app allows merging without CI (ADR 0083).
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { mergeGithubPullRequest, type MergeMethod } from './fix-merge.ts'
-import { fetchPullRequest, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { commitWasTested, fetchPullRequest, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { NO_CI_DETAIL } from './merge-queue.ts'
 import { connectedRepoRefs, sameRepo } from './github-pr-checks.ts'
 import { decidePrGate, loadReviewsForPr, type GateCaller, type GateEvaluation } from './fix-review-db.ts'
 import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
@@ -53,6 +55,34 @@ export interface GatedMergeInput extends GateCaller {
   reason?: string
   /** The head the caller checked; any other head is refused (409 HEAD_MOVED) and GitHub merges only this one. */
   expectedHeadSha?: string | null
+}
+
+/**
+ * Whether the app lets Mushi merge a PR no CI tested
+ * (`project_settings.merge_without_ci`, off by default, ADR 0083). A failed
+ * read, or a database without the column yet, is "no": the safe answer.
+ */
+export async function mergeWithoutCiAllowed(db: SupabaseClient, projectId: string): Promise<boolean> {
+  try {
+    const { data, error } = await db.from('project_settings').select('merge_without_ci').eq('project_id', projectId).maybeSingle()
+    if (error) return false
+    return (data as { merge_without_ci?: boolean | null } | null)?.merge_without_ci === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A service merge's last check (ADR 0083): something tested this head, or the
+ * app allows a merge without CI. The queue and the trains check first and say
+ * why on the row; this holds every service path to the same rule.
+ */
+async function untestedRefusal(db: SupabaseClient, token: string, ref: GithubRepoRef, projectId: string, sha: string): Promise<{ code: 'NO_CI' | 'GITHUB_READ_FAILED'; message: string } | null> {
+  const tested = await commitWasTested(token, ref, sha)
+  if (tested === true) return null
+  if (await mergeWithoutCiAllowed(db, projectId)) return null
+  if (tested === null) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the checks on this commit; it tries again.' }
+  return { code: 'NO_CI', message: NO_CI_DETAIL }
 }
 
 /** What a service caller is held to: no override, no merge past a pending review, never a console session. */
@@ -149,6 +179,10 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       review: gate.review,
     }
   }
+  if (service && currentHead) {
+    const untested = await untestedRefusal(db, input.token, ref, input.projectId, currentHead)
+    if (untested) return { ok: false, status: untested.code === 'NO_CI' ? 409 : 502, code: untested.code, message: untested.message, review: gate.review }
+  }
 
   const linked = gate.reviewIds.length > 0
   const result = await mergeGithubPullRequest(input.token, ref, input.number, {
@@ -201,7 +235,7 @@ export interface TrainMember {
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE'; message: string; refused: Array<{ prNumber: number; reason: string }> }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED'; message: string; refused: Array<{ prNumber: number; reason: string }> }
   | { ok: true; result: MergeResult }
 
 /**
@@ -244,6 +278,8 @@ export async function gatedTrainMerge(
   if (refused.length) {
     return { ok: false, code: 'MEMBER_REFUSED', message: `${refused.length} pull request${refused.length === 1 ? '' : 's'} in the train no longer pass the review gate.`, refused }
   }
+  const untested = await untestedRefusal(db, input.token, input.ref, input.projectId, input.trainHeadSha)
+  if (untested) return { ok: false, code: untested.code, message: untested.message, refused: [] }
   const result = await mergeGithubPullRequest(input.token, input.ref, input.trainPr, {
     // A merge commit lets GitHub mark every member merged; a linear-history repo takes a squash (the caller closes the members).
     mergeMethod: input.mergeMethod ?? 'merge',

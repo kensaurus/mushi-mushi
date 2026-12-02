@@ -31,6 +31,8 @@ const FIX = '3000000f-0000-4000-8000-0000000000aa'
 
 const mocks = vi.hoisted(() => ({
   merge: vi.fn(),
+  /** commitWasTested: did any CI run on the head (ADR 0083). */
+  tested: vi.fn(),
   finalize: vi.fn(),
   audit: vi.fn(),
   background: vi.fn(),
@@ -83,6 +85,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => 
     ...actual,
     installationIdForAttempt: async () => null,
     resolveProjectGithubToken: async () => 'gh-token',
+    commitWasTested: (...a: unknown[]) => mocks.tested(...a),
     fetchPullRequest: async () => ({
       number: 195,
       draft: false,
@@ -188,6 +191,7 @@ const RERUN = `/v1/admin/fixes/${FIX}/review`
 
 beforeEach(() => {
   mocks.merge.mockReset().mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'mergesha' })
+  mocks.tested.mockReset().mockResolvedValue(true)
   mocks.finalize.mockReset().mockResolvedValue({ justMerged: true, reportStatus: 'fixed' })
   mocks.audit.mockReset().mockResolvedValue(undefined)
   mocks.background.mockReset()
@@ -709,6 +713,49 @@ describe('a service caller (the fix-verifier\'s verified merge, ADR 0035)', () =
     expect(db.table('fix_merge_gates')).toEqual([
       expect.objectContaining({ fix_attempt_id: FIX, head_sha: 'sha1', merge_sha: 'mergesha', repo: 'acme/app', pr_number: 195 }),
     ])
+  })
+})
+
+describe('a service merge of a commit no CI tested (ADR 0083)', () => {
+  async function serviceMerge() {
+    const { gatedMergePullRequest } = await import('../../supabase/functions/_shared/gated-merge.ts')
+    return gatedMergePullRequest(db as never, {
+      projectId: P,
+      token: 'gh-token',
+      ref: { owner: 'acme', repo: 'app' },
+      number: 195,
+      fixAttemptId: FIX,
+      caller: 'service',
+      reason: 'merge_queue',
+      expectedHeadSha: 'sha1',
+      merge: { mergeMethod: 'squash' },
+    } as never)
+  }
+
+  it('refuses when no check run or status reported on the head, and never asks GitHub to merge', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    mocks.tested.mockResolvedValue(false)
+    expect(await serviceMerge()).toMatchObject({ ok: false, status: 409, code: 'NO_CI' })
+    expect(mocks.tested).toHaveBeenCalledWith('gh-token', { owner: 'acme', repo: 'app' }, 'sha1')
+    expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
+  it('merges it when the app turned on "Merge without CI"', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: [{ project_id: P, merge_without_ci: true }] })
+    mocks.tested.mockResolvedValue(false)
+    expect((await serviceMerge()).ok).toBe(true)
+    expect(mocks.merge).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits when the checks cannot be read, and leaves a console merge alone', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    mocks.tested.mockResolvedValue(null)
+    expect(await serviceMerge()).toMatchObject({ ok: false, code: 'GITHUB_READ_FAILED' })
+    expect(mocks.merge).not.toHaveBeenCalled()
+    mocks.tested.mockResolvedValue(false)
+    const res = await call('POST', MERGE, {})
+    expect(res.status).toBe(200)
+    expect(mocks.merge).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -37,9 +37,28 @@ export interface ChecksView {
   pending: number
   /** Names of check runs that failed on the head. */
   failed: string[]
-  /** Names of check runs that finished and were not skipped. Absent: not read. */
+  /**
+   * Names of check runs that finished and were not skipped, and of commit
+   * statuses that reported a result. Absent: not read (no head). Empty: read,
+   * and nothing tested this commit.
+   */
   ran?: string[]
 }
+
+/**
+ * Whether the checks were read and nothing ran on the head: no check run
+ * finished unskipped, none is running, no commit status reported. A repo
+ * with no CI used to merge on the AI review alone; now it merges only when
+ * the app allows it (`project_settings.merge_without_ci`, ADR 0083). `ran`
+ * absent means the checks were not read, which is not "none ran".
+ */
+export function nothingTested(checks: ChecksView): boolean {
+  return Array.isArray(checks.ran) && checks.ran.length === 0 && checks.pending === 0 && checks.failed.length === 0
+}
+
+/** Why a queued PR or a train waits when nothing tested it. */
+export const NO_CI_DETAIL =
+  'No CI check ran on this commit, so nothing tested the fix. Merge it yourself, or turn on "Merge without CI" for this app on the Fixes page.'
 
 /**
  * Checks that report on a repo and never on a PR. They stay visible on GitHub
@@ -95,7 +114,7 @@ export type QueueStep =
  * superseded; failed checks block (a CI-repair follow-up may fix them, and
  * the queue looks again on every tick).
  */
-export function nextQueueStep(pr: PullView, checks: ChecksView): QueueStep {
+export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWithoutCi?: boolean } = {}): QueueStep {
   if (pr.merged) return { do: 'done' }
   if (pr.state && pr.state !== 'open') return { do: 'drop', reason: 'The pull request was closed without merging.' }
   if (pr.draft) return { do: 'ready' }
@@ -107,6 +126,7 @@ export function nextQueueStep(pr: PullView, checks: ChecksView): QueueStep {
     return { do: 'blocked', reason: `CI failed: ${checkNameList(checks.failed)}. A CI-repair agent may fix it (review changes); the queue looks again after each push.` }
   }
   if (checks.pending > 0) return { do: 'wait', reason: `CI is running (${checks.pending} check${checks.pending === 1 ? '' : 's'} left).` }
+  if (!opts.mergeWithoutCi && nothingTested(checks)) return { do: 'blocked', reason: NO_CI_DETAIL }
   if (s === 'clean' || s === 'unstable' || s === 'has_hooks') return { do: 'merge' }
   if (s === 'blocked') return { do: 'blocked', reason: 'Branch protection blocks it (a required review or check is missing).' }
   return { do: 'wait', reason: `GitHub says "${s}".` }
@@ -124,6 +144,8 @@ export function reviewRefusal(
   review: { verdict?: string | null; stale?: boolean; rerunning?: boolean } | null,
 ): { state: 'waiting' | 'blocked'; detail: string; requeueReview: boolean } {
   if (code === 'HEAD_MOVED' || code === 'REVIEW_PENDING') return { state: 'waiting', detail: message, requeueReview: false }
+  if (code === 'GITHUB_READ_FAILED') return { state: 'waiting', detail: message, requeueReview: false }
+  if (code === 'NO_CI') return { state: 'blocked', detail: message, requeueReview: false }
   const verdict = review?.verdict ?? null
   if (verdict === 'merge' && (review?.stale || review?.rerunning)) {
     return { state: 'waiting', detail: 'The AI review is checking the updated commit; it merges once the review says merge.', requeueReview: !review?.rerunning }
@@ -157,6 +179,7 @@ export function reviewRefusal(
 export function checksView(
   runs: Array<{ id?: number; name?: string; status?: string; conclusion?: string | null; started_at?: string | null }>,
   required: ReadonlySet<string> = new Set(),
+  statuses: ReadonlyArray<{ context?: string | null; state?: string | null }> = [],
 ): ChecksView {
   const newest = new Map<string, (typeof runs)[number]>()
   runs.forEach((r, i) => {
@@ -177,6 +200,13 @@ export function checksView(
       if (!advisory && r.conclusion && ['failure', 'timed_out', 'action_required', 'startup_failure'].includes(r.conclusion)) failed.push(r.name ?? 'a check')
       if (r.conclusion !== 'skipped') ran.push(r.name ?? 'a check')
     }
+  }
+  // A commit status (Vercel, Netlify, an old CI) that reported a result is
+  // evidence that something tested the commit. Its result is left to branch
+  // protection, as before: a status never waits or fails a PR here.
+  for (const st of statuses) {
+    const state = (st.state ?? '').toLowerCase()
+    if ((state === 'success' || state === 'failure' || state === 'error') && !ran.includes(st.context ?? 'a status')) ran.push(st.context ?? 'a status')
   }
   return { pending, failed, ran }
 }

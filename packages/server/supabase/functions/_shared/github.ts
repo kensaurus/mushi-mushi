@@ -988,6 +988,28 @@ async function listCommitStatuses(token: string, ref: GithubRepoRef, gitRef: str
   }
 }
 
+/**
+ * Whether anything tested a commit: a check run that is not skipped (running
+ * or finished), or a commit status that reported a result. Null when GitHub
+ * could not be read. The merge path refuses a commit nothing tested unless
+ * the app allows it (ADR 0083).
+ */
+export async function commitWasTested(token: string, ref: GithubRepoRef, sha: string): Promise<boolean | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`,
+      { headers: githubAuthHeaders(token) },
+    )
+    if (!res.ok) return null
+    const body = (await res.json().catch(() => null)) as { check_runs?: Array<{ status?: string; conclusion?: string | null }> } | null
+    if (!body) return null
+    if ((body.check_runs ?? []).some((r) => !(r.status === 'completed' && r.conclusion === 'skipped'))) return true
+    return (await listCommitStatuses(token, ref, sha)).length > 0
+  } catch {
+    return null
+  }
+}
+
 export interface WorkflowRunSnapshot {
   id: number
   name: string | null
