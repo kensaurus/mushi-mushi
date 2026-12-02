@@ -16,8 +16,7 @@ const define = {
  * bundled into both dist/index.js and the library chunks.
  */
 const BIN = 'dist/index.js'
-const SHEBANG = '#!/usr/bin/env node
-'
+const SHEBANG = `#!/usr/bin/env node${String.fromCharCode(10)}`
 
 export default defineConfig({
   entry: {
