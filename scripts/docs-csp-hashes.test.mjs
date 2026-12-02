@@ -5,11 +5,12 @@
  */
 
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
-import { applyPolicy, checkPage, inlineScripts, run, scriptHash } from './docs-csp-hashes.mjs'
+import { applyPolicy, checkPage, docsImgSources, imgAllowed, inlineScripts, run, scriptHash } from './docs-csp-hashes.mjs'
 
 // Shaped like a Next.js static-export page: charset first, a script file,
 // a theme script, page data pushes and JSON-LD.
@@ -94,5 +95,56 @@ describe('run over an export folder', () => {
     const web = readFileSync(join(dir, 'sdks', 'web.html'), 'utf8')
     assert.ok(web.includes(scriptHash('(self.__next_f=self.__next_f||[]).push([2])')))
     assert.ok(!web.includes(scriptHash('(self.__next_f=self.__next_f||[]).push([0])')))
+  })
+})
+
+describe('images on a docs page must be allowed by the docs img-src', () => {
+  const sources = docsImgSources()
+  const page = (img) => applyPolicy(PAGE.replace('<div id="r">', `<div id="r">${img}`))
+
+  it('reads img-src from the docs CloudFront header', () => {
+    assert.ok(sources.includes("'self'"))
+    assert.ok(!sources.some((s) => /cursor\.com|shields\.io/.test(s)))
+  })
+
+  it('allows images served by the docs site and listed hosts', () => {
+    for (const src of [
+      '/mushi-mushi/docs/badges/vscode-mcp-install.svg',
+      'https://kensaur.us/favicon.svg',
+      'https://tsumagoi.kensaur.us/apple-touch-icon.png',
+      'https://github.com/kensaurus.png',
+      'data:image/png;base64,AA==',
+    ]) assert.ok(imgAllowed(src, sources), src)
+  })
+
+  it('refuses hosts the policy does not list, look-alikes and plain http', () => {
+    for (const src of [
+      'https://cursor.com/deeplink/mcp-install-dark.svg',
+      'https://img.shields.io/badge/VS_Code-Add-0098FF',
+      'https://kensaur.us.example.com/x.png',
+      'http://github.com/kensaurus.png',
+    ]) assert.ok(!imgAllowed(src, sources), src)
+  })
+
+  it('fails a page that shows a blocked badge, in src or srcset', () => {
+    const blocked = page('<img alt="Add to Cursor" src="https://cursor.com/deeplink/mcp-install-dark.svg"/>')
+    assert.ok(checkPage(blocked, { imgSources: sources }).some((p) => p.includes('image blocked by the docs img-src: https://cursor.com/')))
+    const srcset = page('<img alt="" src="/a.png" srcset="/a.png 1x, https://img.shields.io/b.svg?x=1&amp;y=2 2x"/>')
+    assert.ok(checkPage(srcset, { imgSources: sources }).some((p) => p.includes('https://img.shields.io/b.svg?x=1&y=2')))
+  })
+
+  it('passes the same page with the badge served locally', () => {
+    const local = page('<img alt="Add to Cursor" src="/mushi-mushi/docs/badges/cursor-mcp-install-dark.png"/>')
+    assert.deepEqual(checkPage(local, { imgSources: sources }), [])
+  })
+
+  it('the MCP quickstart serves its install badges from the docs site', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'docs')
+    const mdx = readFileSync(join(root, 'content', 'quickstart', 'mcp.mdx'), 'utf8')
+    assert.ok(!/cursor\.com\/deeplink\/[\w-]+\.svg|img\.shields\.io/.test(mdx))
+    const component = readFileSync(join(root, 'components', 'McpInstallBadges.tsx'), 'utf8')
+    for (const [, file] of component.matchAll(/publicAssetPath\('(\/badges\/[^']+)'\)/g)) {
+      assert.ok(existsSync(join(root, 'public', file)), `public${file} is missing`)
+    }
   })
 })

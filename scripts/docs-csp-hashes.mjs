@@ -21,13 +21,21 @@
  * not in its page's policy, 'unsafe-inline' in the page policy, an inline
  * event handler (onclick=…) or a javascript: URL. Hashes cannot allow the
  * last two, so the page must not have them.
+ *
+ * It also fails when a page shows an image (<img src>, srcset, <source
+ * srcset>) that the docs header's img-src would block, read from
+ * cloudfront-mushi-docs-response.js; 'self' is the production docs origin.
+ * Images a page adds at run time are not in the static HTML and are not
+ * checked here.
  */
 
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+/** The docs site's origin in production ('self' in its policy). */
+export const DOCS_ORIGIN = 'https://kensaur.us'
 /** Kept in the page policy: Pagefind search compiles WebAssembly. */
 export const BASE_SCRIPT_SRC = ["'self'", "'wasm-unsafe-eval'"]
 const META_RE = /<meta\s+http-equiv=["']content-security-policy["'][^>]*>/gi
@@ -70,8 +78,69 @@ export function applyPolicy(html) {
   return clean.slice(0, at) + meta + clean.slice(at)
 }
 
+/** img-src of the CSP header the docs CloudFront function sends for a page. */
+export function docsImgSources() {
+  const dir = dirname(fileURLToPath(import.meta.url))
+  const src = readFileSync(join(dir, 'cloudfront-mushi-docs-response.js'), 'utf8')
+  // A CloudFront Function is a plain script with a top-level handler.
+  // eslint-disable-next-line no-new-func
+  const handler = new Function('event', `${src}\nreturn handler(event);`)
+  const out = handler({ request: { uri: '/mushi-mushi/docs/index.html', headers: {} }, response: { statusCode: 200, headers: {} } })
+  const csp = out.headers['content-security-policy'].value
+  const d = csp.split(';').map((x) => x.trim())
+  const img = d.find((x) => x.startsWith('img-src ')) ?? d.find((x) => x.startsWith('default-src ')) ?? ''
+  return img.split(/\s+/).slice(1)
+}
+
+/** Does one CSP source expression allow this (absolute) URL? */
+function sourceAllows(source, url, origin) {
+  if (source === "'self'") return url.origin === new URL(origin).origin
+  if (source.startsWith("'")) return false
+  if (/^[a-z][a-z0-9+.-]*:$/i.test(source)) return url.protocol === source.toLowerCase()
+  const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.)?([^/:]+)(?::(\d+|\*))?(\/.*)?$/i.exec(source)
+  if (!m) return false
+  const [, scheme, wild, host, port, path] = m
+  if (scheme && url.protocol !== `${scheme.toLowerCase()}:`) return false
+  // A host with no scheme matches the page's scheme (https here) only.
+  if (!scheme && url.protocol !== new URL(origin).protocol) return false
+  const h = url.hostname.toLowerCase()
+  const want = host.toLowerCase()
+  if (wild ? !h.endsWith(`.${want}`) : h !== want) return false
+  if (port && port !== '*' && (url.port || (url.protocol === 'https:' ? '443' : '80')) !== port) return false
+  if (path) return path.endsWith('/') ? url.pathname.startsWith(path) : url.pathname === path
+  return true
+}
+
+export function imgAllowed(src, sources, origin = DOCS_ORIGIN) {
+  let url
+  try {
+    url = new URL(src, `${origin}/mushi-mushi/docs/`)
+  } catch {
+    return false
+  }
+  return sources.some((s) => sourceAllows(s, url, origin))
+}
+
+const decodeAttr = (v) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
+
+/** Every image URL the static HTML asks the browser to load. */
+export function pageImages(html) {
+  const markup = html.replace(SCRIPT_RE, '')
+  const urls = []
+  for (const [tag] of markup.matchAll(/<(?:img|source)\b[^>]*>/gi)) {
+    const src = /\ssrc\s*=\s*"([^"]*)"/i.exec(tag)?.[1]
+    if (src && /^<img/i.test(tag)) urls.push(decodeAttr(src))
+    const srcset = /\ssrcset\s*=\s*"([^"]*)"/i.exec(tag)?.[1]
+    if (srcset) for (const part of decodeAttr(srcset).split(',')) {
+      const u = part.trim().split(/\s+/)[0]
+      if (u) urls.push(u)
+    }
+  }
+  return urls
+}
+
 /** Problems with one page; [] when the page is safe under its policy. */
-export function checkPage(html) {
+export function checkPage(html, { imgSources = null, origin = DOCS_ORIGIN } = {}) {
   const problems = []
   const metas = [...html.matchAll(META_RE)]
   if (metas.length !== 1) {
@@ -95,6 +164,11 @@ export function checkPage(html) {
       problems.push(`javascript: URL: ${tag.slice(0, 80)}`)
     }
   }
+  if (imgSources) {
+    for (const src of pageImages(html)) {
+      if (!imgAllowed(src, imgSources, origin)) problems.push(`image blocked by the docs img-src: ${src.slice(0, 120)}`)
+    }
+  }
   return problems
 }
 
@@ -106,7 +180,7 @@ function* htmlFiles(dir) {
   }
 }
 
-export function run(outDir, { check = false } = {}) {
+export function run(outDir, { check = false, imgSources = docsImgSources() } = {}) {
   let pages = 0
   let scripts = 0
   const failures = []
@@ -123,7 +197,7 @@ export function run(outDir, { check = false } = {}) {
       html = next
     }
     scripts += inlineScripts(html).length
-    for (const p of checkPage(html)) failures.push(`${relative(outDir, file)}: ${p}`)
+    for (const p of checkPage(html, { imgSources })) failures.push(`${relative(outDir, file)}: ${p}`)
   }
   return { pages, scripts, failures }
 }
