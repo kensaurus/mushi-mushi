@@ -36,6 +36,7 @@ import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { isEarlyRealReport, type OldestReportRow } from '../_shared/first-report.ts'
 import { isFirstActivationCandidate, type ActivationCandidateRow } from '../_shared/activation.ts'
 import { clipAtWord } from '../_shared/text-clip.ts'
+import { AI_PART } from '../_shared/ai-text-mark.ts'
 import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts'
 import { isQuotaCheckDeferral } from '../_shared/quota-deferral.ts'
 
@@ -554,6 +555,8 @@ Deno.serve(withSentry('fast-filter', async (req) => {
               githubAppInstalled: hasGithubApp,
               // No Dispatch button on a feature request (featureRequestDispatchBlock).
               autofixEnabled: (psRes.data?.autofix_enabled ?? false) && !isFeatureRequest(report),
+              // A heuristic classification has no model-written summary.
+              aiWritten: !usedHeuristic,
             },
             {
               channelId: settings?.slack_channel_id ?? undefined,
@@ -578,6 +581,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           severity: classification.severity,
           summary,
           reportId,
+          ai: usedHeuristic ? undefined : AI_PART.summary,
         }).catch(e => log.error('Discord notification failed', { err: String(e) }))
       }
 
@@ -588,6 +592,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           severity: classification.severity,
           summary,
           reportId,
+          ai: usedHeuristic ? undefined : AI_PART.summary,
         }).catch(e => log.error('Teams notification failed', { err: String(e) }))
       }
 
@@ -616,6 +621,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
             category: classification.category,
             projectName,
             summary,
+            aiWritten: !usedHeuristic,
             // Stage 1 never resolves a component — that is Stage 2's job.
             component: null,
             reportId,

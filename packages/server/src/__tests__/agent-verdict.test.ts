@@ -216,6 +216,12 @@ describe('verdictReasonText', () => {
     expect(v.verdictReasonText('x'.repeat(400)).length).toBe(300)
     expect(v.verdictReasonText(null)).toBe('')
   })
+
+  it("the Sentry comment marks the agent's quoted words as AI-generated, and only when it quotes them (EU AI Act Art. 50(2))", () => {
+    const quoted = v.verdictCommentText('needs_human', 'The fix needs a product call.', 'https://console.test/r/1', false)
+    expect(quoted.split('\n')).toContain("AI-generated: Mushi Mushi's AI wrote the reason quoted here.")
+    expect(v.verdictCommentText('needs_human', '', 'https://console.test/r/1', false)).not.toContain('AI-generated:')
+  })
 })
 
 describe('deferred already_fixed', () => {

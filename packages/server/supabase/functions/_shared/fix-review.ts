@@ -26,6 +26,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { AI_MARKDOWN_MARKER, AI_PART, aiNotice } from './ai-text-mark.ts'
 import { describeCiInfra, readFixCiInfra } from './ci-infra.ts'
 import { capUntrusted, neutralizeFenceTags, redactSecrets } from './untrusted-fence.ts'
 
@@ -637,12 +638,16 @@ export function formatReviewComment(
   const coverage = meta.diff.truncated
     ? `${meta.diff.shownFiles} of ${meta.diff.totalFiles} files reviewed (the rest was too large)`
     : `${meta.diff.totalFiles} file${meta.diff.totalFiles === 1 ? '' : 's'} reviewed`
+  // The review is model-written (EU AI Act Art. 50(2)): the line, then the
+  // machine-readable marker, then the upsert marker, which stays last.
+  const aiMark = `<sub>${aiNotice(AI_PART.review)}</sub>\n${AI_MARKDOWN_MARKER}`
   lines.push(
     `<sub>Reviewed by ${modelDisplayName(meta.model)} · commit ${meta.headSha ? meta.headSha.slice(0, 7) : 'unknown'} · ${coverage}. "Hold" means Mushi will not merge this until someone overrides it.</sub>`,
+    aiMark,
     REVIEW_COMMENT_MARKER,
   )
   const body = lines.join('\n')
-  return body.length > 60_000 ? `${body.slice(0, 59_000)}\n\n[comment cut at GitHub's size limit]\n${REVIEW_COMMENT_MARKER}` : body
+  return body.length > 60_000 ? `${body.slice(0, 59_000)}\n\n[comment cut at GitHub's size limit]\n${aiMark}\n${REVIEW_COMMENT_MARKER}` : body
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

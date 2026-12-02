@@ -189,6 +189,7 @@ interface PushPayload {
   url?: string
   tag?: string
   icon?: string
+  aiGenerated?: boolean
 }
 
 function parsePushPayload(event: PushEvent): PushPayload {
@@ -230,7 +231,8 @@ self.addEventListener('push', (event) => {
     // only. The colour app icon there rendered as a filled square, so the
     // badge is the mark as a white silhouette on transparent.
     badge: `${base}icons/badge-96.png`,
-    data: { url: resolveNotificationUrl(payload.url) },
+    // ai_generated: the server marked part of the body as AI-written (EU AI Act Art. 50(2)).
+    data: { url: resolveNotificationUrl(payload.url), ai_generated: payload.aiGenerated === true },
     renotify: Boolean(payload.tag),
   }
   event.waitUntil(self.registration.showNotification(title, options))
