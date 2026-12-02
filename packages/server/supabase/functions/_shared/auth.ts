@@ -641,8 +641,9 @@ export function insufficientScopeMessage(scopes: readonly string[], accepted: re
     const toggle = merge ? 'Can ask to merge' : 'Can ask to start fixes'
     return (
       `This API key has ${have} but ${merge ? 'merging a fix' : 'starting a fix agent'} needs ${wanted}, which mcp:write does not include. ` +
-      `A project owner or admin can turn it on: console → Projects → your app → Keys → "${toggle}" on this key, ` +
-      `or run \`mushi login --upgrade-scope${merge ? ' --allow-merge' : ''}\`. A person still approves each ${merge ? 'merge' : 'fix'} in the console.`
+      `A project owner or admin can turn it on: console → Projects → your app → Keys → "${toggle}" on this key` +
+      (merge ? '. ' : ' (or run `mushi login --upgrade-scope` for a new CLI key that has it). ') +
+      `A person still approves each ${merge ? 'merge' : 'fix'} in the console.`
     )
   }
   return (
@@ -978,17 +979,9 @@ export async function jwtAuth(c: Context, next: Next) {
  * app server's key for its operational events (POST /v1/ops/events, the Ops
  * hub): that route only, refused from a browser, implied by nothing.
  */
-export type McpScope =
-  | 'mcp:read'
-  | 'mcp:write'
-  | 'voice:write'
-  | 'runner:write'
-  | 'worker:run'
-  | 'ops:write'
-  /** Ask Mushi to merge a fix PR (ADR 0088). Not implied by mcp:write; a person approves each merge. */
-  | 'fixes:merge'
-  /** Ask Mushi to start a fix agent (ADR 0088). Not implied by mcp:write; a person approves each dispatch. */
-  | 'fixes:dispatch'
+// fixes:merge / fixes:dispatch (ADR 0088): ask Mushi to merge a fix PR / start
+// a fix agent. Not implied by mcp:write; a person approves each one.
+export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write' | 'fixes:merge' | 'fixes:dispatch'
 
 interface AdminOrApiKeyOptions {
   /**
