@@ -54,6 +54,7 @@ function buildSecurityHeaders() {
 var NOINDEX_TWINS = {
   'operating': 1,
   'operating/ci-runners': 1,
+  'operating/cost-importer': 1,
   'operating/deployment': 1,
   'operating/status': 1,
   'admin/ci': 1,
