@@ -1168,7 +1168,7 @@ export function OrganizationSettingsPage() {
                 </Tooltip>
               </th>
               <th className="w-24 px-1 py-2 sm:w-32 sm:px-3">Active</th>
-              <th className="w-16 px-1 py-2 text-right sm:w-24 sm:px-3">Actions</th>
+              <th className="w-24 px-1 py-2 text-right sm:w-28 sm:px-2">Actions</th>
             </tr>
           </thead>
           <tbody className="block divide-y divide-edge-subtle min-[480px]:table-row-group">
@@ -1262,7 +1262,7 @@ export function OrganizationSettingsPage() {
                       </span>
                     )}
                   </td>
-                  <td className="ml-auto block text-right min-[480px]:table-cell min-[480px]:px-1 min-[480px]:py-2 sm:px-3">
+                  <td className="ml-auto block text-right min-[480px]:table-cell min-[480px]:px-1 min-[480px]:py-2 sm:px-2">
                     {perms.removeAction === 'leave' ? (
                       <Btn
                         size="sm"
@@ -1281,9 +1281,9 @@ export function OrganizationSettingsPage() {
                         onClick={() => setPendingRemove(member)}
                         aria-label={`Remove ${memberLabel}`}
                         title={`Remove ${memberLabel}`}
-                        className="px-2 text-fg-secondary hover:text-danger hover:bg-danger-muted/15"
+                        className="text-fg-secondary hover:text-danger hover:bg-danger-muted/15"
                       >
-                        <IconTrash />
+                        Remove
                       </Btn>
                     ) : isSelf ? (
                       // Your own row: the reason in words, not a dead trash button whose reason
@@ -1294,8 +1294,8 @@ export function OrganizationSettingsPage() {
                     ) : (
                       <Tooltip content={perms.removeLockedReason ?? 'You cannot remove this person.'}>
                         <span className="inline-flex">
-                          <Btn size="sm" variant="ghost" disabled aria-label={`Remove ${memberLabel}`} className="px-2 text-fg-faint">
-                            <IconTrash />
+                          <Btn size="sm" variant="ghost" disabled aria-label={`Remove ${memberLabel}`} className="text-fg-faint">
+                            Remove
                           </Btn>
                         </span>
                       </Tooltip>
