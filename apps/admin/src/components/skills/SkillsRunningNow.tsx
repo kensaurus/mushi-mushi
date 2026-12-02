@@ -10,10 +10,12 @@
  *            - skill pipelines on a bug: the step it is on.
  *          With nothing running it shows the last run instead. A finished
  *          skill run is titled "Last skill run". On the Pipeline Runs tab
- *          the card says that run is not a pipeline run, so the empty
- *          pipeline list does not read as missing history. The one action
- *          is "Run a skill on a bug", which opens the catalog on the bug-fix
- *          skill, where the bug is picked by title.
+ *          (`pipelineTab`) the card says the skill runs it shows are not
+ *          pipeline runs, so the empty pipeline list does not read as
+ *          missing history. `hideWhenEmpty` only hides the card when
+ *          nothing has run. The one action is "Run a skill on a bug", which
+ *          opens the catalog on the bug-fix skill, where the bug is picked
+ *          by title.
  */
 
 import { useEffect, useState } from 'react'
@@ -110,9 +112,17 @@ interface Props {
    * own empty state, and the card said it a second time (round-3 review 2026-11-19).
    */
   hideWhenEmpty?: boolean
+  /**
+   * Pipeline Runs tab, where the list under this card is pipeline runs only.
+   * The skill-run note uses this prop. `hideWhenEmpty` only controls visibility.
+   */
+  pipelineTab?: boolean
 }
 
-export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false }: Props) {
+/** One line for every skill run in the card, whether the card shows one or several. */
+const SKILL_RUNS_NOT_PIPELINES = 'Skill runs shown here are not pipeline runs, so the list below does not include them.'
+
+export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false, pipelineTab = false }: Props) {
   const [skillRuns, setSkillRuns] = useState<SkillRun[] | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -173,14 +183,8 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
           ))}
         </ul>
       )}
-      {hideWhenEmpty && skillRunOnly ? (
-        <p className="border-t border-edge-subtle px-3 py-2 text-2xs text-fg-muted">
-          This is a skill run from{' '}
-          <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
-            Spend credits
-          </Link>
-          . It is not a pipeline run, so the list below does not include it.
-        </p>
+      {pipelineTab && skillRunOnly ? (
+        <p className="border-t border-edge-subtle px-3 py-2 text-2xs text-fg-muted">{SKILL_RUNS_NOT_PIPELINES}</p>
       ) : null}
     </Card>
   )

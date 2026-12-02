@@ -291,6 +291,7 @@ export function SkillPipelinesPage() {
         <SkillsRunningNow
           projectId={projectId}
           hideWhenEmpty={tab === 'pipelines'}
+          pipelineTab={tab === 'pipelines'}
           onRunOnBug={() => setTab('catalog', { skill: 'workflow-fix-and-ship' })}
         />
       ) : null}

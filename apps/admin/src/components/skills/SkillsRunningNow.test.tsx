@@ -4,7 +4,8 @@
  * Agent skills opens on what is running on this app (console journeys
  * 2026-10-27): skill runs (ADR 0042) with their round and bug, pipelines
  * with their step; with nothing running, the last run. The one action is
- * "Run a skill on a bug".
+ * "Run a skill on a bug". On the Pipeline Runs tab the card says the skill
+ * runs it shows are not pipeline runs.
  */
 
 import { act, createElement } from 'react'
@@ -139,13 +140,55 @@ describe('SkillsRunningNow', () => {
     state.pipelines = []
     await act(async () => {
       root.render(
-        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, hideWhenEmpty: true })),
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, hideWhenEmpty: true, pipelineTab: true }),
+        ),
       )
     })
     const heading = host.querySelector('[data-testid="skills-running-now"] h2')
     expect(heading?.textContent).toBe('Last skill run')
     expect(host.textContent).toContain('audit-ui-states')
-    expect(host.textContent).toContain('not a pipeline run')
+    expect(host.textContent).toContain('Skill runs shown here are not pipeline runs, so the list below does not include them.')
     expect(heading?.textContent).not.toBe('Last run')
+    expect(Array.from(host.querySelectorAll('a')).map((a) => a.textContent)).not.toContain('Spend credits')
+  })
+
+  it('uses the same note when several skill runs are active and none is a pipeline', async () => {
+    state.runs = [
+      run({ id: 'r1', skill_slug: 'audit-ui-states' }),
+      run({ id: 'r2', skill_slug: 'audit-accessibility', updated_at: '2026-10-27T02:00:00Z' }),
+    ]
+    state.pipelines = []
+    await act(async () => {
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, pipelineTab: true }),
+        ),
+      )
+    })
+    expect(host.textContent).toContain('Running now')
+    expect(host.textContent).toContain('audit-ui-states')
+    expect(host.textContent).toContain('audit-accessibility')
+    const note = host.querySelector('[data-testid="skills-running-now"] p')
+    expect(note?.textContent).toBe('Skill runs shown here are not pipeline runs, so the list below does not include them.')
+    expect(note?.textContent).not.toContain('This is a skill run')
+    expect(note?.querySelector('a')).toBeNull()
+  })
+
+  it('does not infer a pipeline list from hideWhenEmpty', async () => {
+    state.runs = [run({ status: 'done', skill_slug: 'audit-ui-states', stop_reason: 'Finished.' })]
+    state.pipelines = []
+    await act(async () => {
+      root.render(
+        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, hideWhenEmpty: true })),
+      )
+    })
+    expect(host.querySelector('[data-testid="skills-running-now"]')).not.toBeNull()
+    expect(host.textContent).not.toContain('not pipeline runs')
+    expect(host.textContent).not.toContain('This is a skill run')
   })
 })

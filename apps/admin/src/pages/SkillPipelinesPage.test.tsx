@@ -25,12 +25,24 @@ const SKILLS = [
 
 const state = vi.hoisted(() => ({
   catalog: (_path: string): PageDataState => ({ data: null, loading: true, error: null, isValidating: true }),
+  skillRuns: null as { runs: unknown[]; skills: unknown[] } | null,
+  pipelines: null as { data: unknown[]; total: number } | null,
 }))
 
-vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: null })) }))
+vi.mock('../lib/supabase', () => ({
+  apiFetch: vi.fn(async (path: string) => {
+    if (typeof path === 'string' && path.startsWith('/v1/admin/skill-runs') && state.skillRuns) {
+      return { ok: true, data: state.skillRuns }
+    }
+    return { ok: true, data: null }
+  }),
+}))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     const base = { reload: vi.fn(), lastFetchedAt: null }
+    if (path && path.startsWith('/v1/admin/skills/pipelines') && state.pipelines) {
+      return { ...base, data: state.pipelines, loading: false, error: null, isValidating: false }
+    }
     if (path && path.startsWith('/v1/admin/skills?')) return { ...base, ...state.catalog(path) }
     return { ...base, data: null, loading: false, error: null, isValidating: false }
   },
@@ -59,6 +71,8 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  state.skillRuns = null
+  state.pipelines = null
   vi.useFakeTimers()
   window.matchMedia = ((q: string) => ({
     matches: false,
@@ -194,6 +208,46 @@ describe('SkillPipelinesPage tab guard (QA 245)', () => {
     render('/skills?tab=foo')
     expect(searchBox()).not.toBeNull()
     expect(host.textContent).toContain('Audit UX')
+  })
+})
+
+describe('SkillPipelinesPage pipeline list beside a skill run', () => {
+  it('shows a finished skill run and an empty pipeline list as two scopes', async () => {
+    state.catalog = () => ({ data: { data: [], grouped: {}, total: 0 }, loading: false, error: null, isValidating: false })
+    state.skillRuns = {
+      runs: [
+        {
+          id: 'r1',
+          project_id: 'p1',
+          skill_slug: 'audit-ui-states',
+          scope: 'the booking flow',
+          rounds_max: 3,
+          round: 1,
+          auto_merge: true,
+          status: 'done',
+          stop_reason: 'Finished.',
+          current_report_id: null,
+          history: [],
+          created_at: '2026-10-26T00:00:00Z',
+          updated_at: '2026-10-27T01:00:00Z',
+        },
+      ],
+      skills: [],
+    }
+    state.pipelines = { data: [], total: 0 }
+    await act(async () => {
+      root.render(
+        createElement(MemoryRouter, { initialEntries: ['/skills?tab=pipelines'] }, createElement(SkillPipelinesPage)),
+      )
+    })
+    const card = host.querySelector('[data-testid="skills-running-now"]')
+    const empty = host.querySelector('[data-testid="pipeline-runs-empty"]')
+    expect(card?.textContent).toContain('Last skill run')
+    expect(card?.textContent).toContain('audit-ui-states')
+    expect(card?.textContent).toContain('Skill runs shown here are not pipeline runs, so the list below does not include them.')
+    expect(card?.textContent).not.toContain('No pipeline runs')
+    expect(empty?.textContent).toContain('No pipeline runs on this app')
+    expect(empty?.textContent).not.toContain('audit-ui-states')
   })
 })
 
