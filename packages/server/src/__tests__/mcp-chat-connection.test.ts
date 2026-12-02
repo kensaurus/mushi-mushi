@@ -72,6 +72,10 @@ describe('chat directory requirements on the hosted server', () => {
     expect(invoke).toMatch(/if \(oversized\) \{\s*recordOutcome\('error', 'RESULT_TOO_LARGE'\)\s*return \{ content: \[\{ type: 'text', text: oversized \}\], isError: true \}/)
   })
 
+  it('tools/list passes a tool\'s _meta through (get_repo_digest declares its result size)', () => {
+    expect(MCP).toContain('...(def._meta ? { _meta: def._meta } : {})')
+  })
+
   it('accepts the ChatGPT connector redirect URIs', () => {
     expect(isAllowedRedirectUri('https://chatgpt.com/connector_platform_oauth_redirect')).toBe(true)
     expect(isAllowedRedirectUri('https://chatgpt.com/connector/oauth/abc123')).toBe(true)

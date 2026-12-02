@@ -204,9 +204,9 @@ Deno.test('get_repo_digest declares anthropic/maxResultSizeChars in tools/list a
   const page = (await tools.get_repo_digest.handler({ pageChars: 150_000 }, CTX)) as { text: string };
   const size = JSON.stringify(page, null, 2).length;
   if (size > 150_000 || size < 100_000) throw new Error(`page of ${size} characters`);
-  // The hosted tools/list passes a tool's _meta through.
-  const index = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
-  if (!index.includes('...(def._meta ? { _meta: def._meta } : {})')) throw new Error('tools/list drops _meta');
+  // That the hosted tools/list passes a tool's _meta through is asserted on
+  // mcp/index.ts in packages/server/src/__tests__/mcp-chat-connection.test.ts
+  // (deno test runs without read permission).
 });
 
 Deno.test('run-now tools POST to their run routes for the hinted project', async () => {
