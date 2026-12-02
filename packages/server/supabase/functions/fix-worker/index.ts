@@ -152,7 +152,7 @@ import { fixModelFor } from '../_shared/project-models.ts';
 import { claudeGenerateObject } from '../_shared/claude-messages.ts';
 import { getPromptForStage } from '../_shared/prompt-ab.ts'
 import { budgetSnapshot, checkAutofixBudget, dispatchTrigger, fixCostReserve, isSiblingDispatch } from '../_shared/autofix-budget.ts';
-import { logLlmInvocation } from '../_shared/telemetry.ts';
+import { type AnthropicCacheUsage, extractCacheUsage, logLlmInvocation } from '../_shared/telemetry.ts';
 import { siblingDispatchRow } from '../_shared/sibling-dispatch.ts';
 import { dispatchPluginEventDetached } from '../_shared/plugins.ts';
 import { notifyTeamFixEvent } from '../_shared/team-notify.ts';
@@ -1101,6 +1101,9 @@ ${
           const callStart = Date.now();
           let callInputTokens = 0;
           let callOutputTokens = 0;
+          // Prompt-cache reads and writes: the system prompt carries a cache
+          // marker, so its write (1.25x) and later reads (0.1x) are real spend.
+          let callCache: AnthropicCacheUsage = { cacheCreationInputTokens: null, cacheReadInputTokens: null };
           try {
             const { result, usedProvider, fallbackUsed: routeFallback } = await withAnthropicOrOpenAi(
               db,
@@ -1108,7 +1111,7 @@ ${
               async (anthropicResolved) => {
                 usedModel = anthropicResolved.model ?? DEFAULT_ANTHROPIC_MODEL;
                 usedKeySource = anthropicResolved.source;
-                const { object, usage } = await claudeGenerateObject({
+                const { object, usage, providerMetadata } = await claudeGenerateObject({
                   apiKey: anthropicResolved.key,
                   model: usedModel,
                   schema: fixSchema,
@@ -1132,6 +1135,7 @@ ${
                 });
                 callInputTokens = usage?.promptTokens ?? 0;
                 callOutputTokens = usage?.completionTokens ?? 0;
+                callCache = extractCacheUsage(providerMetadata);
                 return object;
               },
               async (openaiResolved) => {
@@ -1144,7 +1148,7 @@ ${
                   apiKey: openaiKey,
                   ...(openaiBaseUrl ? { baseURL: openaiBaseUrl } : {}),
                 });
-                const { object, usage } = await generateObject({
+                const { object, usage, experimental_providerMetadata } = await generateObject({
                   model: openai(usedModel),
                   schema: fixSchema,
                   temperature: 0,
@@ -1154,6 +1158,8 @@ ${
                 });
                 callInputTokens = usage?.promptTokens ?? 0;
                 callOutputTokens = usage?.completionTokens ?? 0;
+                // OpenAI / OpenRouter cached prompt tokens (inside promptTokens).
+                callCache = extractCacheUsage(experimental_providerMetadata);
                 return object;
               },
               { feature: 'fix-worker', tier: 'premium' },
@@ -1174,6 +1180,8 @@ ${
               latencyMs: Date.now() - callStart,
               inputTokens: callInputTokens,
               outputTokens: callOutputTokens,
+              cacheCreationInputTokens: callCache.cacheCreationInputTokens,
+              cacheReadInputTokens: callCache.cacheReadInputTokens,
               promptVersion: fixPromptVersion ?? null,
               keySource: usedKeySource,
               langfuseTraceId: trace.id,
