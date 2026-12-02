@@ -26,8 +26,8 @@
   --color-edge-subtle: oklch(0.40 0.005 285);
   /* ADR 0099: the rules that structure a flat page. `rule` sits on top of a
      section, `rule-subtle` between rows and grid cells. */
-  --color-rule: oklch(0.42 0.005 285);
-  --color-rule-subtle: oklch(0.30 0.005 285);
+  --color-rule: oklch(0.48 0.005 285);
+  --color-rule-subtle: oklch(0.38 0.005 285);
 
   /* ── Foreground (text) ───────────────────────────────────────────────
      2026-05-07 contrast pass: bumped fg-faint from L=0.42 (~2.4:1, fails

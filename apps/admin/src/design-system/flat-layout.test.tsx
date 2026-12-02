@@ -96,7 +96,14 @@ describe('flat layout primitives (ADR 0099)', () => {
   it('flattenLayoutClasses drops box utilities and keeps layout', () => {
     expect(flattenLayoutClasses('rounded-card border border-edge-subtle bg-surface-raised p-4 sm:p-5 flex gap-3 hover:bg-surface-hover'))
       .toBe('py-4 sm:py-5 flex gap-3 hover:bg-surface-hover')
-    expect(flattenLayoutClasses('border-t border-l-2 border-danger bg-danger-muted px-3')).toBe('border-t border-l-2 border-danger bg-danger-muted')
+    expect(flattenLayoutClasses('border-t border-l-2 border-danger bg-danger-muted px-3')).toBe('border-l-2 border-t border-danger bg-danger-muted')
+  })
+
+  it('a tinted card keeps its colour as a leading rule, not a frame', () => {
+    const out = flattenLayoutClasses('p-2 border border-warn-edge rounded-card')
+    expect(out.split(' ')).toEqual(expect.arrayContaining(['border-l-2', 'border-warn-edge', 'py-2']))
+    expect(out).not.toMatch(/(^|\s)border(\s|$)/)
+    expect(out).not.toMatch(/rounded/)
   })
 })
 

@@ -14,14 +14,18 @@ import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
 import { healthDisplayTone } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
 import { homeConnectHref } from '../../lib/homeConnectHref'
+import { DayBars } from '../charts/DayBars'
 
 export function HealthStrip({
   section,
   hideSetupConnect = false,
+  reportsDaily,
 }: {
   section: HomeSection<HealthSignal[]>
   /** The setup checklist shows the report-button step: tiles keep their status, not a second button for it. */
   hideSetupConnect?: boolean
+  /** Bug reports per day, oldest first, ending today (Home's week series): drawn beside "Bugs today". */
+  reportsDaily?: readonly number[] | null
 }) {
   return (
     // ADR 0099: the lights are rows of one ruled table (label, mark and value,
@@ -33,7 +37,10 @@ export function HealthStrip({
           <ul className="divide-y divide-rule-subtle">
             {signals.map((s) => (
               <li key={s.id} className="min-w-0">
-                <HealthTile signal={hideSetupConnect && isSdkSetupHref(s.connect?.to) ? { ...s, connect: null } : s} />
+                <HealthTile
+                  signal={hideSetupConnect && isSdkSetupHref(s.connect?.to) ? { ...s, connect: null } : s}
+                  daily={s.id === 'errors' && reportsDaily && reportsDaily.length > 1 ? reportsDaily : null}
+                />
               </li>
             ))}
           </ul>
@@ -87,7 +94,7 @@ export function showHealthDetail(s: Pick<HealthSignal, 'light' | 'detail'>): boo
   return !!s.detail && (s.light === 'bad' || s.light === 'warn')
 }
 
-function HealthTile({ signal: server }: { signal: HealthSignal }) {
+function HealthTile({ signal: server, daily }: { signal: HealthSignal; daily: readonly number[] | null }) {
   const s: HealthSignal = {
     ...server,
     label: PLAIN_LABEL[server.id] ?? server.label,
@@ -111,8 +118,14 @@ function HealthTile({ signal: server }: { signal: HealthSignal }) {
           <StatusGlyph tone={tone} label={s.status === 'error' ? 'Unknown' : LIGHT_WORD[s.light]} />
           <span className="min-w-0 truncate">{s.headline}</span>
         </Link>
-        {showHealthDetail(s) && <p className="line-clamp-1 text-xs leading-snug text-fg-muted">{s.detail}</p>}
+        {showHealthDetail(s) && !daily && <p className="line-clamp-1 text-xs leading-snug text-fg-muted">{s.detail}</p>}
       </div>
+      {/* ADR 0099: "55 new, rising" is drawn, not only said: reports per day, today in full ink. */}
+      {daily ? (
+        <span className={`hidden shrink-0 sm:inline-flex ${TONE_INK[tone]}`} title={s.detail ?? undefined}>
+          <DayBars values={daily} label="Bug reports" data-testid="home-health-errors-days" />
+        </span>
+      ) : null}
       <div className="flex shrink-0 items-center justify-end gap-2 whitespace-nowrap">
         {s.at && (
           <span className="text-2xs tabular-nums text-fg-faint">

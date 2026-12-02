@@ -43,12 +43,19 @@ function keepVertical(base: string, prefix: string): string | null {
  */
 export function flattenLayoutClasses(className: string | undefined): string {
   if (!className) return ''
-  const out: string[] = []
+  // A tinted card (`border border-warn-edge`) is a callout: its colour is the message, so it
+  // keeps a 2 px leading rule in that colour instead of losing its edge.
+  const toned = /(^|\s)border-(warn|danger|info|ok|brand|accent)/.test(className)
+  const out: string[] = toned ? ['border-l-2'] : []
   for (const token of className.split(/\s+/)) {
     if (!token) continue
     const cut = token.lastIndexOf(':')
     const prefix = cut >= 0 ? token.slice(0, cut + 1) : ''
     const base = cut >= 0 ? token.slice(cut + 1) : token
+    if (toned && /^border-(warn|danger|info|ok|brand|accent)/.test(base)) {
+      out.push(token)
+      continue
+    }
     if (!BOX_UTILITY.some((re) => re.test(base))) {
       out.push(token)
       continue
@@ -61,5 +68,5 @@ export function flattenLayoutClasses(className: string | undefined): string {
     const vertical = keepVertical(base, prefix)
     if (vertical) out.push(vertical)
   }
-  return out.join(' ')
+  return [...new Set(out)].join(' ')
 }

@@ -208,7 +208,7 @@ const BTN_BASE =
   'inline-flex items-center justify-center font-medium rounded-md ' +
   'disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ' +
-  'motion-safe:transition-[background-color,color,opacity] motion-safe:duration-150'
+  'motion-safe:transition-opacity motion-safe:duration-150'
 
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
 // ADR 0078: a 40 px target on a phone (max-sm / coarse pointer). ADR 0081: at least 32 px on a desktop.

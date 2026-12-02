@@ -259,7 +259,11 @@ function HomeToday() {
               <AppCard section={data.app} projectId={activeProjectId} canEdit={ent.canEditProject} onRefreshed={() => void reload()} />
             </div>
             <div className="lg:col-span-7">
-              <HealthStrip section={health ?? data.health} hideSetupConnect={sdkStepOpen} />
+              <HealthStrip
+                section={health ?? data.health}
+                hideSetupConnect={sdkStepOpen}
+                reportsDaily={data.week?.status === 'ok' ? (data.week.data ?? []).find((r) => r.id === 'reports')?.daily ?? null : null}
+              />
             </div>
           </div>
 

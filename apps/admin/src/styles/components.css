@@ -504,7 +504,7 @@
     [class~='rounded-3xl'],
     [class~='rounded-card'],
     [class~='rounded-md']
-  ):not([class*='border-warn']):not([class*='border-danger']):not([class*='border-info']):not([class*='border-ok']):not([class*='border-brand']):not([class*='border-dashed']):not([data-keep-frame]) {
+  ):not([class*='border-warn']):not([class*='border-danger']):not([class*='border-info']):not([class*='border-ok']):not([class*='border-brand']):not([class*='border-dashed']):not([data-keep-frame]):not([class~='inline-flex']) {
   border-width: 1px 0 0 0;
   border-color: var(--color-rule-subtle);
   border-radius: 0;
@@ -517,7 +517,7 @@
     [class~='rounded-3xl'],
     [class~='rounded-card'],
     [class~='rounded-md']
-  ):is([class~='bg-surface-raised'], [class~='bg-surface-overlay'], [class~='bg-surface'], [class~='bg-panel']):not([data-keep-frame]) {
+  ):is([class~='bg-surface-raised'], [class~='bg-surface-overlay'], [class~='bg-surface'], [class~='bg-panel']):not([data-keep-frame]):not([class~='inline-flex']) {
   background-color: transparent;
 }
 
