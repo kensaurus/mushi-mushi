@@ -81,7 +81,7 @@ describe('StorePanel finding copy control', () => {
     const copy = copies[0]!
     expect(copy.textContent).toBe('Copy fix prompt')
     expect(copy.getAttribute('aria-label')).toBeNull()
-    expect(copy.className).toContain('min-h-7')
+    expect(copy.className).toContain('min-h-8')
     expect(copy.className).toContain('max-sm:min-h-10')
     expect(copy.className).not.toMatch(/(?:^|\s)h-6(?:\s|$)/)
     expect(copy.className).not.toMatch(/(?:^|\s)w-6(?:\s|$)/)
