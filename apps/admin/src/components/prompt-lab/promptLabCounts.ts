@@ -27,19 +27,29 @@ export interface StepTest {
  * said "A/B running". A test that gets traffic now wins the pick, so the row and the counts
  * describe the same version.
  */
+/**
+ * The share a test really gets. Since ADR 0089 a test serves only after an owner or admin
+ * approved it; an unapproved row with a share set gets no reports. (`undefined` means an older
+ * API that did not send the field.)
+ */
+export function servingShare(p: Pick<PromptVersion, 'traffic_percentage' | 'rollout_approved_at'>): number {
+  if (p.rollout_approved_at === null) return 0
+  return Math.max(0, p.traffic_percentage)
+}
+
 export function stepTest(versions: readonly PromptVersion[]): StepTest {
   const active = versions.find((p) => p.is_active) ?? null
   const tests = versions.filter((p) => !p.is_active && p.is_candidate)
   const candidate =
     [...tests].sort(
       (a, b) =>
-        Number(b.traffic_percentage > 0) - Number(a.traffic_percentage > 0) ||
+        Number(servingShare(b) > 0) - Number(servingShare(a) > 0) ||
         (b.avg_judge_score ?? -1) - (a.avg_judge_score ?? -1) ||
         b.total_evaluations - a.total_evaluations,
     )[0] ?? null
   const state: StepTestState = !candidate
     ? 'none'
-    : !(candidate.traffic_percentage > 0)
+    : !(servingShare(candidate) > 0)
       ? 'not_started'
       : candidate.avg_judge_score == null
         ? 'running_ungraded'
@@ -52,13 +62,13 @@ export function stepTest(versions: readonly PromptVersion[]): StepTest {
  * the rest: Diagnosis printed "100%" for the version in use beside a test at 50%, which reads
  * as 150% (round-2 review, 2026-11-18).
  */
-type TrafficFields = Pick<PromptVersion, 'is_active' | 'is_candidate' | 'traffic_percentage'>
+type TrafficFields = Pick<PromptVersion, 'is_active' | 'is_candidate' | 'traffic_percentage' | 'rollout_approved_at'>
 
 export function effectiveTraffic(p: TrafficFields, stepVersions: readonly TrafficFields[]): number {
-  if (!p.is_active) return p.traffic_percentage
+  if (!p.is_active) return servingShare(p)
   const tested = stepVersions
     .filter((v) => !v.is_active && v.is_candidate)
-    .reduce((sum, v) => sum + Math.max(0, v.traffic_percentage), 0)
+    .reduce((sum, v) => sum + servingShare(v), 0)
   return Math.max(0, Math.min(100, 100 - tested))
 }
 

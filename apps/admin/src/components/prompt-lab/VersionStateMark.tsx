@@ -9,11 +9,13 @@
 
 import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
 
-type VersionFields = { is_active: boolean; is_candidate: boolean; traffic_percentage: number }
+type VersionFields = { is_active: boolean; is_candidate: boolean; traffic_percentage: number; rollout_approved_at?: string | null }
 
 /** @internal Exported for tests. */
 export function versionState(p: VersionFields): { label: string; tone: SignalTone } {
   if (p.is_active) return { label: 'In use', tone: 'ok' }
+  // ADR 0089: a share set without an owner/admin approval serves no reports.
+  if (p.is_candidate && p.traffic_percentage > 0 && p.rollout_approved_at === null) return { label: 'Waiting for approval', tone: 'warn' }
   if (p.is_candidate) return p.traffic_percentage > 0 ? { label: 'Testing', tone: 'info' } : { label: 'Not started', tone: 'warn' }
   return { label: 'Idle', tone: 'off' }
 }

@@ -34,7 +34,7 @@ describe('promptRecommendation', () => {
     expect(rec.tone).toBe('ok')
   })
 
-  it('matches the nightly auto-promotion: 30 grades and more than 5% better', () => {
+  it('matches the nightly proposal rule: 30 grades and more than 5% better', () => {
     expect(MIN_GRADES_TO_SWITCH).toBe(30)
     const close = promptRecommendation([inUse('stage2', 0.8), v('stage2', 'v2', { is_candidate: true, traffic_percentage: 50, avg_judge_score: 0.82, total_evaluations: 40 })])
     expect(close.action).toEqual({ kind: 'open', stage: 'stage2' })
