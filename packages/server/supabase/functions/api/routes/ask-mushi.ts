@@ -1,3 +1,4 @@
+import { withPlainWriting } from '../../_shared/plain-writing.ts';
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts'
 import { streamSSE } from 'npm:hono@4/streaming';
@@ -674,7 +675,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       consoleChunks = retrieved.chunks;
     }
 
-    const systemPrompt = navigateMode
+    const systemPrompt = withPlainWriting(navigateMode
       ? buildConsoleAssistSystemPrompt({
           route,
           pageContext: ctx,
@@ -689,7 +690,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
           recentReportsBlock,
           resolvedMentions,
           intent,
-        });
+        }));
 
     // Persist the user turn BEFORE calling the LLM. Two reasons:
     //  1. If the LLM call crashes we still have the prompt for replay.
@@ -930,7 +931,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
     const resolvedMentions = lastUser
       ? await resolveMentions(db, userProjectIds, lastUser.content)
       : [];
-    const systemPrompt = buildAskMushiSystemPrompt({
+    const systemPrompt = withPlainWriting(buildAskMushiSystemPrompt({
       route,
       ctx,
       activeProjectName: activeProject?.name ?? null,
@@ -938,7 +939,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       recentReportsBlock,
       resolvedMentions,
       intent,
-    });
+    }));
 
     // Persist user turn first, same reasoning as the non-stream endpoint.
     if (lastUser) {

@@ -69,6 +69,7 @@ import { firecrawlMapOwnSite, firecrawlScreenshotOwnSite, resolveFirecrawl, type
 import { MONITOR_USER_AGENT, tagMonitorUrl } from '../../_shared/monitor-url.ts'
 import { scorecardShotPath, scorecardSurfaceKey, scorecardSurfaceRow } from '../../_shared/ux-scorecard-io.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from '../../_shared/ux-scorecard.ts'
+import { shotHashOfBytes } from '../../_shared/ux-score-cache.ts'
 import {
   allowedSiteUrl,
   canStartStep,
@@ -422,11 +423,14 @@ async function advanceOnce(db: Db, run: RunRow, own: OwnCall, opts: { ownedUpdat
             next.failed.push({ page: u, why: 'Not captured.' })
             return
           }
+          // The stored picture's hash: an unchanged page keeps its score from the cache (ADR 0072) instead of a new sample.
+          const shotHash = await storedShotHash(db, projectId, run.id, row.shots)
           const r = await own(`/v1/admin/projects/${projectId}/ux-scorecard/${localRunId}/score`, {
             facts: row.facts,
             shots: row.shots,
             app: appName,
             other_pages: labels.filter((l) => l !== row.label),
+            ...(shotHash ? { shot_hash: shotHash } : {}),
           })
           if (r.ok) next.scored.push(key)
           else next.failed.push({ page: u, why: (r.message ?? 'Not reviewed.').slice(0, 300) })
@@ -676,6 +680,25 @@ async function capturePage(
     if (m === 'FIRECRAWL_RATE_LIMITED') return { why: 'Firecrawl is busy. Try again in a minute.' }
     if (m === 'FIRECRAWL_AUTH_FAILED') return { why: 'The Firecrawl key was refused.' }
     return { why: `Not captured: ${m.slice(0, 200)}` }
+  }
+}
+
+/**
+ * The shot hash of a page's stored settled picture, or null when it cannot be
+ * read (the page is then scored without the cache, as before). Best effort:
+ * a failed read costs one model call, never the page.
+ */
+async function storedShotHash(db: Db, projectId: string, runRowId: string, shots: readonly string[]): Promise<string | null> {
+  const name = shots.find((n) => /\/settled\.(png|jpg)$/.test(n))
+  const path = name ? scorecardShotPath(projectId, runRowId, name) : null
+  if (!path) return null
+  try {
+    const { data, error } = await db.storage.from(UX_CAPTURES_BUCKET).download(path)
+    if (error || !data) return null
+    return await shotHashOfBytes(new Uint8Array(await data.arrayBuffer()))
+  } catch (err) {
+    slog.warn('stored picture unreadable; scored without the cache', { path: path.slice(0, 200), err: String(err).slice(0, 200) })
+    return null
   }
 }
 

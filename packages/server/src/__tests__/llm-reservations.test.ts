@@ -27,7 +27,7 @@ const P = '1a000000-0000-4000-8000-000000000000'
 const RUN = '2a000000-0000-4000-8000-000000000001'
 const NOW = new Date('2026-11-27T10:00:00Z')
 
-const state = (over: Partial<LlmBudgetState> = {}): LlmBudgetState => ({ budgetUsd: 10, spendUsd: 4, unpricedCalls: 0, unpricedTokens: 0, over: false, resetsAt: '2026-12-01T00:00:00.000Z', ...over })
+const state = (over: Partial<LlmBudgetState> = {}): LlmBudgetState => ({ budgetUsd: 10, spendUsd: 4, unpricedCalls: 0, unpricedTokens: 0, unpricedEstimateUsd: 0, unestimatedCalls: 0, over: false, resetsAt: '2026-12-01T00:00:00.000Z', ...over })
 
 describe('the size of a reservation', () => {
   it('a scorecard: one call a page plus the grouping, capped', () => {

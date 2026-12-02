@@ -9,7 +9,7 @@ import { relative, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type Row } from './__stubs__/fake-supabase.ts'
 import { listIndexedFilePaths, listIndexedFileRows, pruneGraphToLivePaths, writeCodebaseGraph } from '../../supabase/functions/_shared/codebase-graph-write.ts'
-import { buildGraphFromIndex, fingerprintFile } from '../../supabase/functions/_shared/codebase-graph-build.ts'
+import { buildGraphFromIndex, fingerprintFile, CODEBASE_GRAPH_VERSION } from '../../supabase/functions/_shared/codebase-graph-build.ts'
 import type { IndexedFileRow, KnowledgeGraph } from '../../supabase/functions/_shared/codebase-graph-build.ts'
 vi.mock('../../supabase/functions/_shared/wiki-ingest.ts', () => ({
   runWikiIngestForProject: vi.fn(async () => ({ processed: 0, ready: 0, failed: 0 })),
@@ -271,12 +271,26 @@ describe('runCodebaseAnalyzeJob graph write', () => {
 
   it('skips the upsert when the stored fingerprint still matches the index', async () => {
     const db = dbWith({
-      project_codebase_graph: [{ project_id: P, index_fingerprint: '1:2026-10-07T00:00:00Z', graph: graph([]) }],
+      // `graph_version` is what PostgREST returns for the `graph_version:graph->>version` select.
+      project_codebase_graph: [{ project_id: P, index_fingerprint: '1:2026-10-07T00:00:00Z', graph_version: CODEBASE_GRAPH_VERSION, graph: graph([]) }],
     })
     const result = await runner.runCodebaseAnalyzeJob(db as never, 'job-1')
     expect(result).toMatchObject({ ok: true, status: 'completed', pathsAnalyzed: 0 })
     expect(db.rpcCalls.filter((c) => c.fn === 'write_codebase_graph')).toHaveLength(0)
     expect(db.tables.codebase_analyze_jobs[0]).toMatchObject({ status: 'completed', plan: { unchanged: true } })
+  })
+
+  it('rebuilds once when the stored graph came from an older builder, even with the same fingerprint', async () => {
+    const db = dbWith({
+      project_codebase_graph: [{ project_id: P, index_fingerprint: '1:2026-10-07T00:00:00Z', graph_version: '1.0.0', graph: graph([]) }],
+    })
+    const result = await runner.runCodebaseAnalyzeJob(db as never, 'job-1')
+    expect(result).toMatchObject({ ok: true, status: 'completed' })
+    const writes = db.rpcCalls.filter((c) => c.fn === 'write_codebase_graph')
+    expect(writes).toHaveLength(1)
+    const written = writes[0].args.p_graph as KnowledgeGraph
+    expect(written.version).toBe(CODEBASE_GRAPH_VERSION)
+    expect(written.fileGraph?.v).toBe(1)
   })
 
   it('writes every indexed file, not the first max_rows page', async () => {

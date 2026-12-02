@@ -64,6 +64,21 @@ export async function scoreCacheKey(facts: UxPageFacts, shotHash: unknown, promp
 }
 
 /**
+ * The shot hash of a picture's bytes: the first 16 hex of its sha256, the
+ * same as the MCP upload sends. The website check computes it from the
+ * picture it stored, so an unchanged page keeps its score instead of drawing
+ * a second, different sample (two checks of one build, 2026-12-01: the same
+ * screen moved 4 → 7 because nothing was reused).
+ */
+export async function shotHashOfBytes(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
+  return [...new Uint8Array(digest)]
+    .slice(0, 8)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+}
+
+/**
  * Pure: an earlier verdict for the same capture, re-read against today's
  * facts. The model's own numbers (`capped[d]` where a fact had capped it)
  * are capped again by today's settle time and axe results; evidence is
@@ -80,8 +95,9 @@ export function reuseScore(cached: unknown, facts: UxPageFacts, promptVersion = 
     if (!Number.isFinite(n)) return null
     raw[d] = Math.max(1, Math.min(10, Math.round(n)))
   }
-  const { scores, capped, overall } = applyFacts(raw, facts)
   const issues = (Array.isArray(c.issues) ? c.issues : []).map((i) => ({ ...i, evidenceSeen: evidenceSeenIn(String(i.evidence ?? ''), facts) }))
+  // Evidence is re-checked against today's text first: a finding whose quote is gone no longer drags the page.
+  const { scores, capped, overall } = applyFacts(raw, facts, issues)
   return {
     key: facts.key,
     page: typeof c.page === 'string' ? c.page : '',

@@ -42,6 +42,13 @@ describe('default map view', () => {
   })
 })
 
+describe('heat view', () => {
+  it('is a Map view reachable by URL', () => {
+    expect(resolveExploreTab('heat')).toBe('heat')
+    expect(primaryTabOf('heat')).toBe('map')
+  })
+})
+
 describe('primary groups', () => {
   it('resolves knowledge as understand primary', () => {
     expect(resolveExploreTab('knowledge')).toBe('knowledge')

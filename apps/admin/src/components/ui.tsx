@@ -36,3 +36,5 @@ export * from './ui/page-first-step';
 export * from './ui/help-popover';
 /** @public */
 export * from './ui/anchored-popover';
+/** @public */
+export * from './ui/stat-line';

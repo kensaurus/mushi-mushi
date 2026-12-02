@@ -17,7 +17,7 @@
 
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn } from '../ui'
+import { Btn, IntentDot } from '../ui'
 import { StatusStepper } from './StatusStepper'
 import { ReportRowMeta } from './ReportRowSummaryMeta'
 import { ReportSourceTag } from './ReportSourceTag'
@@ -101,7 +101,9 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
               <TableSeverityCell severity={showsSeverity(reportSourceKind(row)) ? row.severity : null} />
             </div>
           </div>
-          <div className="flex min-w-0 items-center gap-2">
+          {/* Wraps: the age, a low-confidence chip and the action outgrow 390 px; the
+              action used to run 9 px past the edge, hidden only by a clipping wrapper. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0 whitespace-nowrap text-2xs tabular-nums text-fg-muted">{formatRelative(row.created_at)}</span>
             <LowConfidenceChip confidence={row.confidence} />
             <span className="ml-auto inline-flex shrink-0">
@@ -121,7 +123,8 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
               ) : (
                 <Btn
                   to={detailPath}
-                  intent={reportRowIntent(row.status)}
+                  variant="ghost"
+                  leadingIcon={<IntentDot intent={closedAction ? closedAction.intent : reportRowIntent(row.status)} />}
                   onClick={(e) => e.stopPropagation()}
                   className="min-h-11 whitespace-nowrap"
                 >

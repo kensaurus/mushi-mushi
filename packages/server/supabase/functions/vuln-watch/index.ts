@@ -11,10 +11,12 @@
 // runVulnWatch reads the lockfiles and runtime pins at the default-branch
 // head, matches exact versions on OSV.dev, enriches with CISA KEV and EPSS,
 // files grouped `security_advisory` reports under the app's daily limit, and
-// records a `portfolio_radar_vulns` gate run. One failing project never stops
+// records a `portfolio_radar_vulns` gate run. The same pass runs the native
+// config check (ADR 0086): Capacitor config keys the installed native plugin
+// never reads become `native_config` reports. One failing project never stops
 // the others; its failure is recorded as an errored run, never skipped.
 // Outbound hosts: api.osv.dev, www.cisa.gov, api.first.org, endoflife.date,
-// api.github.com. Only package names and versions leave Mushi.
+// api.github.com, registry.npmjs.org. Only package names and versions leave Mushi.
 // ============================================================
 
 import { getServiceClient } from '../_shared/db.ts'
@@ -81,8 +83,8 @@ async function handler(req: Request): Promise<Response> {
   }
   const batch = ids.sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0)).slice(0, MAX_PROJECTS)
 
-  // One release-line read per runtime for the whole invocation.
-  const deps = { ...defaultVulnWatchDeps, releaseLineCache: new Map() }
+  // One release-line read per runtime, and one facts read per native plugin version, for the whole invocation.
+  const deps = { ...defaultVulnWatchDeps, releaseLineCache: new Map(), nativeConfig: { factsCache: new Map() } }
   const results: Array<Record<string, unknown>> = []
   const t0 = Date.now()
   for (const projectId of batch) {

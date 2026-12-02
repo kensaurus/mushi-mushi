@@ -10,11 +10,16 @@
  * Token budget:
  *   - 2-line one-shot:   ~40 tokens output
  *   - paragraph:        ~120 tokens output
- *   - full essay:       ~800 tokens output (only generated on demand)
+ *   - full essay:       a short guide, at most ESSAY_MAX_WORDS words (~500
+ *                       tokens), only generated on demand. It was a
+ *                       400-600 word essay until 2026-12-02; long model
+ *                       prose padded itself.
  *
  * POST body: { lesson_id: string, views?: ('rule'|'paragraph'|'essay')[] }
  */
 
+import { withPlainWriting } from '../_shared/plain-writing.ts'
+import { guardProse } from '../_shared/prose-guard.ts'
 import { createAnthropic } from 'npm:@ai-sdk/anthropic@1'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { generateText } from 'npm:ai@4'
@@ -26,6 +31,9 @@ import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { UsageByModel } from '../_shared/llm-cost.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
+
+/** The essay view's cap: a short guide, not an essay (2026-12-02). */
+const ESSAY_MAX_WORDS = 300
 
 Deno.serve(
   withSentry(async (req: Request) => {
@@ -102,10 +110,17 @@ ${reportContext || '(none available)'}`
     // the app's own key still takes the AI SDK v4 call shape; every 5.x model
     // (Sonnet 5.5 rejects temperature and forced tools) goes through
     // claude-messages.ts.
-    async function callLlm(model: 'fast' | 'sonnet', prompt: string): Promise<string> {
+    async function callLlm(
+      model: 'fast' | 'sonnet',
+      task: string,
+      opts: { stage?: string; maxTokens?: number } = {},
+    ): Promise<string> {
+      // Every view here is prose for people: the writing rules ride on each
+      // call in code (_shared/plain-writing.ts).
+      const prompt = withPlainWriting(task)
       const claudeDefault = model === 'fast' ? ANTHROPIC_HAIKU : MISTAKE_MODEL
-      const stage = model === 'fast' ? 'lesson-summarise' : 'lesson-essay'
-      const maxTokens = model === 'fast' ? 200 : 1200
+      const stage = opts.stage ?? (model === 'fast' ? 'lesson-summarise' : 'lesson-essay')
+      const maxTokens = opts.maxTokens ?? (model === 'fast' ? 200 : 900)
       const timed = async (
         usedModel: string,
         keySource: 'byok' | 'env',
@@ -135,7 +150,7 @@ ${reportContext || '(none available)'}`
             model: usedModel,
             effort: MISTAKE_EFFORT,
             prompt,
-            // The essay is ~800 output tokens; adaptive thinking counts toward the cap.
+            // The essay is ~500 output tokens; adaptive thinking counts toward the cap.
             maxTokens: maxTokens + THINKING_HEADROOM_TOKENS,
           }))
         },
@@ -152,6 +167,11 @@ ${reportContext || '(none available)'}`
       return routed.result
     }
 
+    // At most one rewrite per view, on the fast model, only when AI tells
+    // cluster (_shared/prose-guard.ts). Its cost lands in the same ledger.
+    const cheapRewrite = (maxTokens: number) => (prompt: string) =>
+      callLlm('fast', prompt, { stage: 'lesson-rewrite', maxTokens })
+
     if (views.includes('rule')) {
       const ruleText = await callLlm(
         'fast',
@@ -163,7 +183,7 @@ Line 2: What TO do instead
 
 Keep it concrete and actionable.`,
       )
-      updates.rule_text = ruleText
+      updates.rule_text = (await guardProse(ruleText, { surface: 'lesson_rule' })).text
     }
 
     if (views.includes('paragraph')) {
@@ -178,7 +198,7 @@ Write a 3-sentence paragraph suitable for a .mushi/lessons.json file. Describe:
 
 Be specific to the actual reports above.`,
       )
-      updates.summary_paragraph = paragraph
+      updates.summary_paragraph = (await guardProse(paragraph, { surface: 'lesson_paragraph', rewrite: cheapRewrite(300) })).text
     }
 
     if (views.includes('essay')) {
@@ -186,16 +206,16 @@ Be specific to the actual reports above.`,
         'sonnet',
         `${baseContext}
 
-Write a full 400-600 word essay for developers that explains:
+Write a short guide for developers, at most ${ESSAY_MAX_WORDS} words, that covers:
 1. The root cause of this class of bug
 2. How to recognise it early
-3. The recommended fix pattern with a concrete code example (pseudo-code is fine)
-4. Common edge cases to watch for
-5. How to write a test that would catch it
+3. The fix pattern, with one concrete code example (pseudo-code is fine)
+4. The edge cases that matter for these reports
+5. A test that would catch it
 
-Use clear headings. Be opinionated and specific.`,
+Use a short heading per part. Name files, functions and values from the reports above; skip any part they give you nothing to say about.`,
       )
-      updates.full_essay = essay
+      updates.full_essay = (await guardProse(essay, { surface: 'lesson_essay', rewrite: cheapRewrite(900) })).text
     }
 
     if (Object.keys(updates).length > 0) {

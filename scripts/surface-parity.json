@@ -296,6 +296,7 @@
     "GET /v1/admin/projects/:id/codebase/diagram/publish-preview": {"cli": ["repo diagram publish"]},
     "GET /v1/admin/projects/:id/codebase/digest": {"mcp": ["get_repo_digest"], "cli": ["repo digest"]},
     "GET /v1/admin/projects/:id/codebase/domains": {"mcp": ["get_codebase_domains"]},
+    "GET /v1/admin/projects/:id/codebase/heat": {"allow": "jwt-only"},
     "GET /v1/admin/projects/:id/codebase/explore": {"allow": "jwt-only"},
     "GET /v1/admin/projects/:id/codebase/impact": {"mcp": ["analyze_codebase_impact"]},
     "GET /v1/admin/projects/:id/codebase/knowledge/graph": {"mcp": ["analyze_wiki_knowledge"]},

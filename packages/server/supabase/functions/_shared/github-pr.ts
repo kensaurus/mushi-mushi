@@ -870,6 +870,8 @@ export function formatFixCommitMessage(
   reportId?: string,
   category?: string | null,
   trailers: readonly string[] = [],
+  /** What changed and why (plan Q7): a body paragraph, wrapped at 72. */
+  body?: string | null,
 ): string {
   // Host repos run commitlint (config-conventional): a standard type, a
   // lower-case scope and subject, a header within 100 characters. The branch
@@ -882,7 +884,26 @@ export function formatFixCommitMessage(
   const room = 72 - head.length
   if (subject.length > room) subject = subject.slice(0, room).replace(/\s+\S*$/, '') || subject.slice(0, room)
   const footer = [...trailers, ...(reportId ? [`Mushi-Report: ${reportId}`] : [])]
-  return footer.length > 0 ? `${head}${subject}\n\n${footer.join('\n')}` : `${head}${subject}`
+  const paragraph = wrapCommitBody(body ?? '')
+  return [`${head}${subject}`, paragraph, footer.join('\n')].filter(Boolean).join('\n\n')
+}
+
+/** One plain paragraph wrapped at 72, capped at 12 lines; no line looks like a trailer. */
+function wrapCommitBody(text: string): string {
+  const words = text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const lines: string[] = []
+  let line = ''
+  for (const w of words) {
+    if (line && line.length + 1 + w.length > 72) {
+      lines.push(line)
+      line = ''
+    }
+    line = line ? `${line} ${w}` : w.slice(0, 72)
+  }
+  if (line) lines.push(line)
+  const kept = lines.slice(0, 12).map((l) => (/^[A-Za-z-]+: /.test(l) ? ` ${l}` : l))
+  if (lines.length > 12) kept[11] = `${kept[11]!.slice(0, 70)}…`
+  return kept.join('\n')
 }
 
 /** The conventional-commit type for a report category (what commitlint accepts). */

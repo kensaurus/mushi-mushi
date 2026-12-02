@@ -1,6 +1,6 @@
 /**
  * Grouped navigation for /explore — reduces 8 flat tabs to 5 primary groups
- * with optional secondary segments (Understand: Ask/Tour/Domains, Map: Graph/Layers/Diagram).
+ * with optional secondary segments (Understand: Ask/Tour/Domains, Map: Graph/Layers/Diagram/Heat).
  * URL params stay backward-compatible (`?tab=ask` still works).
  */
 
@@ -9,16 +9,17 @@ import type { ExploreTabId } from '../components/explore/ExploreStatsTypes'
 export type ExplorePrimaryTabId = 'overview' | 'understand' | 'map' | 'search' | 'index'
 
 export type ExploreUnderstandView = 'ask' | 'tour' | 'domains' | 'knowledge'
-export type ExploreMapView = 'graph' | 'layers' | 'diagram'
+export type ExploreMapView = 'graph' | 'layers' | 'diagram' | 'heat'
 
 const UNDERSTAND_VIEWS: ExploreUnderstandView[] = ['ask', 'tour', 'domains', 'knowledge']
-const MAP_VIEWS: ExploreMapView[] = ['graph', 'layers', 'diagram']
+const MAP_VIEWS: ExploreMapView[] = ['graph', 'layers', 'diagram', 'heat']
 
 export function resolveExploreTab(value: string | null): ExploreTabId {
   if (
     value === 'overview' ||
     value === 'graph' ||
     value === 'diagram' ||
+    value === 'heat' ||
     value === 'search' ||
     value === 'index' ||
     value === 'ask' ||
@@ -116,7 +117,7 @@ export const EXPLORE_PRIMARY_TABS: Array<{
   {
     id: 'map',
     label: 'Map',
-    description: 'Interactive graph, layer lane, or an AI architecture diagram — click nodes for plain-English summaries.',
+    description: 'Interactive graph, layer lane, an AI architecture diagram, or a heat map of where the open bugs are.',
   },
   {
     id: 'search',
@@ -141,4 +142,5 @@ export const EXPLORE_MAP_VIEWS: Array<{ id: ExploreMapView; label: string }> = [
   { id: 'layers', label: 'Layers' },
   { id: 'graph', label: 'Graph' },
   { id: 'diagram', label: 'Diagram' },
+  { id: 'heat', label: 'Heat' },
 ]

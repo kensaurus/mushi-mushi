@@ -77,6 +77,18 @@ describe('fixSchema', () => {
     expect(fixSchema.safeParse(validFix).success).toBe(true)
   })
 
+  // ADR 0083 / Q5: "no cause found" is an answer, not a forced null-guard.
+  it('accepts no files only when the model asks for a person', () => {
+    expect(fixSchema.safeParse({ ...validFix, files: [], needsHumanReview: true }).success).toBe(true)
+    const r = fixSchema.safeParse({ ...validFix, files: [], needsHumanReview: false })
+    expect(r.success).toBe(false)
+  })
+
+  it('the output contract says how to answer "no cause found", and never asks for a guard', () => {
+    expect(FIX_OUTPUT_CONTRACT).toContain('files: [] with needsHumanReview=true')
+    expect(FIX_OUTPUT_CONTRACT).toMatch(/Never add a guard/)
+  })
+
   it.each([
     ['summary', 'placeholder'],
     ['rationale', 'TODO'],

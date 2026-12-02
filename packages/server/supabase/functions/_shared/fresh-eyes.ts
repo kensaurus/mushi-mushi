@@ -12,6 +12,7 @@
 
 import { z } from 'npm:zod@3'
 
+import { boundedArray } from './bounded-array.ts'
 export const FRESH_EYES_RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 /** `s<session>-step<nn>.png`, as the CLI names its screenshots. */
 export const FRESH_EYES_SHOT_RE = /^s(?:[1-9]|10)-step[0-9]{2,3}\.png$/
@@ -39,8 +40,8 @@ const Step = z.object({
   opinion: z.object({ category: z.enum(OPINIONS), why: z.string().max(200) }).nullable(),
   backtrack: z.boolean(),
   dead_end: z.boolean(),
-  requirements: z.array(z.enum(['inbox', 'api_key', 'terminal', 'third_party_account'])).max(4),
-  signals: z.array(z.enum(['console-error', 'page-error', 'server-error', 'blank-screen'])).max(20),
+  requirements: boundedArray(z.enum(['inbox', 'api_key', 'terminal', 'third_party_account']), 4),
+  signals: boundedArray(z.enum(['console-error', 'page-error', 'server-error', 'blank-screen']), 20),
   shot: z.string().regex(FRESH_EYES_SHOT_RE).nullable(),
   /** The page kept a loading sign up to the wait's cap: app_ms is the cap, not the app's real wait. */
   capped: z.boolean().optional(),
@@ -61,12 +62,8 @@ export const FreshEyesSnapshot = z.object({
   steps: z.number().int().min(0).max(1000),
   reached: z.number().int().min(0).max(10),
   stalled_at: z.object({ screen: z.string().max(300), reason: z.enum(STALL_REASONS), sessions: z.number().int().min(0).max(10) }).nullable(),
-  findings: z
-    .array(z.object({ fingerprint: z.string().regex(/^[0-9a-f]{16}$/), severity: z.enum(['high', 'medium', 'low']), basis: z.enum(['measured', 'opinion']), summary: z.string().max(300), sessions: z.array(z.number().int().min(1).max(10)).max(10) }))
-    .max(50),
-  sessions: z
-    .array(
-      z.object({
+  findings: boundedArray(z.object({ fingerprint: z.string().regex(/^[0-9a-f]{16}$/), severity: z.enum(['high', 'medium', 'low']), basis: z.enum(['measured', 'opinion']), summary: z.string().max(300), sessions: boundedArray(z.number().int().min(1).max(10), 10) }), 50),
+  sessions: boundedArray(z.object({
         index: z.number().int().min(1).max(10),
         outcome: z.enum(['reached', 'stalled']),
         stall: Stall.nullable(),
@@ -75,10 +72,8 @@ export const FreshEyesSnapshot = z.object({
         read_seconds: z.number().min(0),
         model_seconds: z.number().min(0),
         backtracks: z.number().int().min(0),
-        steps: z.array(Step).max(120),
-      }),
-    )
-    .max(10),
+        steps: boundedArray(Step, 120),
+      }), 10),
   cli_version: z.string().max(40).nullable(),
 })
 export type FreshEyesSnapshot = z.infer<typeof FreshEyesSnapshot>

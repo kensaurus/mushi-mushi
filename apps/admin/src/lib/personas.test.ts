@@ -209,4 +209,9 @@ describe('a persona’s tests', () => {
     expect(budgetLine({ monthlyUsd: null, spentUsd: 0, heldUsd: null, resetsAt: '' })).toContain('No monthly AI budget')
     expect(budgetLine({ monthlyUsd: 20, spentUsd: 3.5, heldUsd: 1, resetsAt: '' })).toBe('This month: $3.50 of $20 · $1 held by running tests')
   })
+
+  it("says when the month's figure includes an estimate for calls not yet priced", () => {
+    expect(budgetLine({ monthlyUsd: 20, spentUsd: 3.5, estimatedUsd: 1.2, estimatedCalls: 2, heldUsd: null, resetsAt: '' }))
+      .toBe('This month: $3.50 of $20, including an estimate for 2 calls not yet priced')
+  })
 })
