@@ -19,3 +19,21 @@ export function boundedArray<T extends z.ZodTypeAny>(item: T, max: number, opts:
   const outer = opts.min === undefined ? z.array(z.unknown()) : z.array(z.unknown()).min(opts.min)
   return outer.max(max).pipe(z.array(item))
 }
+
+/**
+ * The same for an object used as a map: `z.record(key, value)` checks every
+ * key and value (one issue each) before any `.refine()` on the count runs.
+ * Here the key count is checked first, on a `z.unknown()` record that cannot
+ * fail per entry, and `.pipe()` stops there when it is over.
+ */
+export function boundedRecord<K extends z.ZodType<string, z.ZodTypeDef, string>, V extends z.ZodTypeAny>(
+  key: K,
+  value: V,
+  maxKeys: number,
+  message = `at most ${maxKeys} keys`,
+) {
+  return z
+    .record(z.unknown())
+    .refine((o) => Object.keys(o).length <= maxKeys, { message })
+    .pipe(z.record(key, value))
+}
