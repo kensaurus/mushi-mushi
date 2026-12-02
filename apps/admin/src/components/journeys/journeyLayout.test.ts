@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildJourneyLayout, edgeWidth, JOURNEY_NODE_SIZE, SITEMAP_MAX_ROWS, sitemapParents } from './journeyLayout'
+import { buildJourneyLayout, edgeWidth, JOURNEY_LABEL_CLASS, JOURNEY_LABEL_FONT_PX, JOURNEY_MIN_ZOOM, JOURNEY_NODE_SIZE, journeyRoute, SITEMAP_MAX_ROWS, showJourneyEdge, sitemapParents } from './journeyLayout'
 import { allFindingsPrompt, nodeSeverity, type JourneyFinding, type JourneyMap, type JourneyNode } from '../../lib/journeys'
 
 const node = (path: string, over: Partial<JourneyNode> = {}): JourneyNode => ({
@@ -99,6 +99,57 @@ describe('buildJourneyLayout', () => {
 
   it('handles an empty map', () => {
     expect(buildJourneyLayout(map({ nodes: [], edges: [], findings: [] }), false)).toEqual({ mode: 'flow', nodes: [], edges: [], width: 0, height: 0 })
+  })
+
+  it('keeps node labels and edge counts at 14px, and routes moves so their lines do not pile up', () => {
+    // Fit used to drop to 0.5 (and pinch to 0.3), so 12px type rendered at 4–6px.
+    expect(JOURNEY_LABEL_CLASS).toContain('text-sm')
+    expect(JOURNEY_MIN_ZOOM * JOURNEY_LABEL_FONT_PX).toBeGreaterThanOrEqual(14)
+
+    const l = buildJourneyLayout(
+      map({
+        nodes: [node('/'), node('/a'), node('/b'), node('/c'), node('/d')],
+        edges: [
+          { from: '/', to: '/a', moves: 8, linked: true },
+          { from: '/', to: '/b', moves: 5, linked: true },
+          { from: '/a', to: '/c', moves: 4, linked: true },
+          { from: '/b', to: '/d', moves: 3, linked: true },
+          { from: '/a', to: '/d', moves: 2, linked: false },
+          { from: '/b', to: '/c', moves: 2, linked: true },
+          { from: '/', to: '/c', moves: 0, linked: true },
+        ],
+        findings: [],
+      }),
+      true,
+    )
+    const handle = (id: string, side: 'source' | 'target') => {
+      const n = l.nodes.find((x) => x.id === id)!
+      return {
+        x: n.position.x + (side === 'source' ? JOURNEY_NODE_SIZE.width : 0),
+        y: n.position.y + JOURNEY_NODE_SIZE.height / 2,
+      }
+    }
+    const used = l.edges.filter((e) => (e.data?.moves ?? 0) > 0)
+    const routes = used.map((e) => journeyRoute(e.data?.points, handle(e.source, 'source'), handle(e.target, 'target')))
+    // Each move keeps a point in the gutter. A straight line between the handles has none.
+    for (const route of routes) {
+      const gutter = route.slice(1, -1)
+      expect(gutter.length).toBeGreaterThan(0)
+    }
+    // Lines that leave the same page split in the gutter instead of sharing one stroke.
+    const fromRoot = used.filter((e) => e.source === '/')
+    const rootGutters = fromRoot.map((e) => journeyRoute(e.data?.points, handle('/', 'source'), handle(e.target, 'target')).slice(1, -1))
+    for (let i = 0; i < rootGutters.length; i++) {
+      for (let j = i + 1; j < rootGutters.length; j++) {
+        const gap = Math.min(...rootGutters[i].flatMap((p) => rootGutters[j].map((q) => Math.hypot(p.x - q.x, p.y - q.y))))
+        expect(gap).toBeGreaterThanOrEqual(24)
+      }
+    }
+    // A link nobody used is kept for the selected page, and stays off the default map.
+    const unused = l.edges.find((e) => e.id === '/->/c')!
+    expect(showJourneyEdge(unused.data!, null, '/', '/c')).toBe(false)
+    expect(showJourneyEdge(unused.data!, '/', '/', '/c')).toBe(true)
+    expect(showJourneyEdge(used[0].data!, null, used[0].source, used[0].target)).toBe(true)
   })
 })
 
