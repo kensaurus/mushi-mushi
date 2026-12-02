@@ -7,7 +7,7 @@
  *
  * OVERVIEW:
  * - Story card grid: pass rate bar, last-run status chip, provider badge,
- *   "Run now" action (the words, with the play icon) that is disabled while a run is pending/queued.
+ *   "Run now" action (the words, with the play icon, at least 32 x 32 px) that is disabled while a run is pending/queued.
  *   Open and Run are sibling buttons: the card is not a button wrapped
  *   around Run (axe nested-interactive).
  * - Story drawer: auto-opens after "Run now" and auto-polls every 3 s
@@ -212,7 +212,7 @@ export function StoryCard({
             <Btn
               size="sm"
               variant="ghost"
-              className="pointer-events-auto shrink-0"
+              className="pointer-events-auto shrink-0 min-h-8 min-w-8"
               loading={isQueued}
               disabled={disabled}
               type="button"
