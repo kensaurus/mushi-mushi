@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { budgetForecast } from './budgetForecast'
+import { budgetForecast, monthSoFar } from './budgetForecast'
 
 const fmt = (usd: number) => `$${usd.toFixed(2)}`
 
@@ -30,5 +30,26 @@ describe('budgetForecast', () => {
   it('says nothing without a budget', () => {
     expect(budgetForecast({ budgetUsd: null, forecastUsd: 500, fmt })).toEqual({ tone: 'ok', alert: null })
     expect(budgetForecast({ budgetUsd: 0, forecastUsd: 500, fmt })).toEqual({ tone: 'ok', alert: null })
+  })
+})
+
+describe('monthSoFar', () => {
+  it('counts December as 31 days and November as 30 when the clock is east of UTC', () => {
+    const previous = process.env.TZ
+    process.env.TZ = 'Asia/Tokyo'
+    try {
+      // 2026-12-02 15:00 UTC is still December 2 in Tokyo. The offset is this
+      // date's, so a runner whose "today" is in another offset cannot skip it.
+      const december = new Date(Date.UTC(2026, 11, 2, 15))
+      expect(december.getTimezoneOffset()).toBeLessThan(0)
+      expect(monthSoFar(december)).toEqual({ daysElapsed: 2, daysInMonth: 31 })
+
+      const november = new Date(Date.UTC(2026, 10, 21, 15))
+      expect(november.getTimezoneOffset()).toBeLessThan(0)
+      expect(monthSoFar(november)).toEqual({ daysElapsed: 21, daysInMonth: 30 })
+    } finally {
+      if (previous === undefined) delete process.env.TZ
+      else process.env.TZ = previous
+    }
   })
 })
