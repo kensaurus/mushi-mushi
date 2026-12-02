@@ -3,7 +3,7 @@
  * byte-for-byte with the CLI's bundle scan, and `scanForSecrets` on top of it.
  */
 import { describe, expect, it } from 'vitest'
-import { findSecrets, SECRET_LABELS, SECRET_PATTERNS } from '../../supabase/functions/_shared/secret-patterns.ts'
+import { findSecrets, isSupabaseSecretKey, jwtRole, SECRET_LABELS, SECRET_PATTERNS } from '../../supabase/functions/_shared/secret-patterns.ts'
 import { scanForSecrets } from '../../supabase/functions/_shared/secret-scan.ts'
 
 const OPENAI = 'sk-' + 'A'.repeat(24)
@@ -74,5 +74,25 @@ describe('secret-patterns is shared with the CLI', () => {
     const server = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/secret-patterns.ts'), 'utf8')
     const cli = readFileSync(resolve(__dirname, '../../../cli/src/radar/secret-patterns.ts'), 'utf8')
     expect(cli).toBe(server)
+  })
+})
+
+describe('jwtRole / isSupabaseSecretKey (ADR 0095)', () => {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const jwt = (payload: unknown) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}.${'s'.repeat(43)}`
+
+  it('reads the role claim, or null for anything else', () => {
+    expect(jwtRole(jwt({ role: 'service_role', iss: 'supabase' }))).toBe('service_role')
+    expect(jwtRole(jwt({ role: 'anon' }))).toBe('anon')
+    expect(jwtRole(jwt({ sub: 'x' }))).toBeNull()
+    expect(jwtRole('not.a-jwt')).toBeNull()
+    expect(jwtRole('nodots')).toBeNull()
+  })
+
+  it('flags service_role JWTs and sb_secret_ keys, never the public keys', () => {
+    const text = [`a="${jwt({ role: 'service_role' })}"`, `b="${jwt({ role: 'anon' })}"`, `c="sb_secret_${'N7UND0UgjKTVK'}${'-Uodkm0Hg_xSvEMPvz'}"`, `d="sb_publishable_${'x'.repeat(30)}"`].join('
+')
+    const hits = findSecrets(text).filter(isSupabaseSecretKey).map((m) => m.line)
+    expect(hits).toEqual([1, 3])
   })
 })
