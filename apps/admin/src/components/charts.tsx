@@ -143,7 +143,8 @@ export function KpiTile({
   // The card root is the real grid item, so column-span + any parent-injected
   // entrance class/style must live here — not on the inner padding wrapper
   // (where `lg:col-span-2` is inert because it isn't a grid child).
-  const cardClassName = [isPrimary ? 'ring-1 ring-brand/25' : '', wide ? 'lg:col-span-2' : '', className ?? '']
+  // ADR 0099: the lead tile is marked by a brand rule on top, not a ring around a box.
+  const cardClassName = [isPrimary ? 'border-t-2 border-t-brand' : '', wide ? 'lg:col-span-2' : '', className ?? '']
     .filter(Boolean)
     .join(' ')
     .trim()

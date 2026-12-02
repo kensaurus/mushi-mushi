@@ -2,9 +2,11 @@
  * @vitest-environment jsdom
  *
  * FILE: apps/admin/src/components/report-detail/ContainedBlock.test.tsx
- * PURPOSE: No card-in-card (ADR 0081, owner 2026-12-02): a ContainedBlock
- *          inside a Card draws no box of its own; a tinted one keeps its hue
- *          as a left rule; outside a card (a drawer, a modal) it keeps its box.
+ * PURPOSE: No card-in-card (ADR 0081) and no boxes at all (ADR 0099, owner
+ *          2026-12-02: "stop using rounded container and nested container
+ *          everywhere"): a ContainedBlock draws no box, inside a card, outside
+ *          one or in a modal; a tinted one keeps its hue as a left rule; only
+ *          `boxed` (a code well) draws a frame.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -21,11 +23,12 @@ const parse = (html: string) => {
 }
 
 describe('ContainedBlock', () => {
-  it('keeps its box outside a card', () => {
+  it('draws no box outside a card either (ADR 0099)', () => {
     const block = parse(renderToStaticMarkup(<ContainedBlock label="Proposed fix">Text</ContainedBlock>)).querySelector('[data-contained]')!
-    expect(block.getAttribute('data-contained')).toBe('box')
-    expect(block.className).toContain('rounded-lg')
-    expect(block.className).toContain('border')
+    expect(block.getAttribute('data-contained')).toBe('flat')
+    expect(block.className).not.toMatch(/rounded-/)
+    expect(block.className).not.toMatch(/border/)
+    expect(block.textContent).toBe('Proposed fixText')
   })
 
   it('draws no box inside a card, and keeps its label and content', () => {
@@ -50,7 +53,7 @@ describe('ContainedBlock', () => {
     expect(block.getAttribute('data-contained')).toBe('box')
   })
 
-  it('keeps its box in a modal opened from inside a card: an overlay is not in the card', async () => {
+  it('draws no box in a modal either; only `boxed` frames a well (ADR 0099)', async () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -68,7 +71,7 @@ describe('ContainedBlock', () => {
     const blocks = [...document.body.querySelectorAll('[data-contained]')]
     const byText = (t: string) => blocks.find((b) => b.textContent === t)!
     expect(byText('In the card').getAttribute('data-contained')).toBe('flat')
-    expect(byText('In the modal').getAttribute('data-contained')).toBe('box')
+    expect(byText('In the modal').getAttribute('data-contained')).toBe('flat')
     await act(async () => root.unmount())
     host.remove()
   })

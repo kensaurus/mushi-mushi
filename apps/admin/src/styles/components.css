@@ -449,6 +449,8 @@
    CARD DEPTH
 --------------------------------------------------------------------------- */
 
+/* In @layer components so a page's utilities (border-t-2, pt-0) still win. */
+@layer components {
 /* ADR 0099 (2026-12-02): the console is flat and ruled. A section is a
    heading over a hairline; it has no fill, no side borders, no radius and no
    shadow, and a section inside a section draws nothing of its own. The old
@@ -487,6 +489,7 @@
 .layout-grid > *:first-child {
   padding-left: 0;
   border-left: 0;
+}
 }
 
 /* Transitional net (ADR 0099, burned down by the mushi-mushi/no-layout-box

@@ -19,7 +19,7 @@ import { flattenLayoutClasses } from '../lib/flatLayout'
 import { findLayoutBoxes, findNestedSections, isExemptFile } from './flat-layout-scan'
 
 /** Hand-rolled neutral boxes (`border` + `rounded-md` or larger) outside the primitives. */
-const MAX_LAYOUT_BOXES = 153
+const MAX_LAYOUT_BOXES = 215
 /** `<Card>` / `<Section>` written inside another one in the same file. */
 const MAX_NESTED_SECTIONS = 12
 

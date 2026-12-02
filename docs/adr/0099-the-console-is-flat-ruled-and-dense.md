@@ -60,7 +60,7 @@ The console's own Screens review scored most of its pages 3–6 out of 10.
 
 Counted on the base (b10, 2026-12-02), not counting tests:
 - 322 `<Card>` uses in 184 files, 198 `<Section>`s and 105 `ContainedBlock`s.
-- About 153 hand-rolled blocks with a `border` and a `rounded-md` or larger radius.
+- About 217 hand-rolled blocks with a `border` and a `rounded-md` or larger radius.
 - 12 Card or Section elements written inside another one.
 
 ## Decision
@@ -107,7 +107,7 @@ Counted on the base (b10, 2026-12-02), not counting tests:
 9. **The guard is a ratchet.** `flat-layout.test.tsx` checks the primitives
    render flat and nested sections draw nothing. It also counts hand-rolled
    rounded boxes and nested `Card`/`Section` against ceilings that only go down
-   (153 and 12 on the base). A transitional CSS net in `components.css` draws a
+   (217 and 12 on the base; 215 after this sweep). A transitional CSS net in `components.css` draws a
    leftover neutral box in page content as a ruled block, until the sweep removes
    it from source. Tinted callouts (`border-warn`, `-danger`, `-info`, `-ok`,
    `-brand`), dashed drop zones and `data-keep-frame` keep their frame.
@@ -130,7 +130,7 @@ Counted on the base (b10, 2026-12-02), not counting tests:
 
 - **Keeping cards and only lowering the radius.** That still leaves a box per
   topic and a box in a box, and those were the complaint.
-- **An ESLint error on day one.** About 150 existing boxes would turn lint red on
+- **An ESLint error on day one.** About 215 existing boxes would turn lint red on
   every branch, including the security branches that touch admin pages. A
   ratchet in a test does the same job, and its ceiling only falls.
 - **Making the dark tokens light at the root.** The light theme is an override

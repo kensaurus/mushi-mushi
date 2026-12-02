@@ -14,9 +14,9 @@
 const BLOCK_TAGS = 'div|section|article|li|ul|ol|aside|details|figure|header|footer|nav|form|fieldset'
 
 /** Opening tags of block elements, with their attributes (multi-line). */
-const BLOCK_OPEN = new RegExp(`<(${BLOCK_TAGS})\\b((?:[^>"'{}]|"[^"]*"|'[^']*'|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)>`, 'g')
+const BLOCK_OPEN = new RegExp(`<(${BLOCK_TAGS})\\b((?:[^>"'{}/]|\\/(?!>)|"[^"]*"|'[^']*'|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)\\/?>`, 'g')
 
-const LARGE_RADIUS = /(^|\s|:)rounded-(md|lg|xl|2xl|3xl|card)(\s|$|["'`])/
+const LARGE_RADIUS = /(^|[\s:"'`{])rounded-(md|lg|xl|2xl|3xl|card)(\s|$|["'`}])/
 const ALL_ROUND_BORDER = /(^|\s|["'`])border(\s|$|["'`])/
 const TONE_EDGE = /border-(warn|danger|info|ok|brand|accent)|border-dashed|data-keep-frame/
 
@@ -57,7 +57,7 @@ export function findLayoutBoxes(source: string): LayoutBoxHit[] {
  */
 export function findNestedSections(source: string): LayoutBoxHit[] {
   const hits: LayoutBoxHit[] = []
-  const tag = /<(\/)?(Card|Section)\b((?:[^>"'{}]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)(\/)?>/g
+  const tag = /<(\/)?(Card|Section)\b((?:[^>"'{}/]|\/(?!>)|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)(\/)?>/g
   let depth = 0
   for (const m of source.matchAll(tag)) {
     const closing = !!m[1]

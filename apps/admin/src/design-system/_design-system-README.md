@@ -23,7 +23,7 @@ Authoritative catalog for Design System v2 primitives used in the operator conso
 | A secondary action | `<Btn variant="ghost">` on a row, `<Btn variant="link">` for text | a second primary in the section |
 | A distribution or trend | `ScoreHistogram`, `StackedShareBar`, a chart with an axis tick and baseline | "11 need work · 31 OK · 31 good" prose |
 
-Radius is for controls only (≤ 6 px). Guard: `src/design-system/flat-layout.test.tsx` (render checks plus a ratchet on hand-rolled boxes and nested sections; lower `MAX_LAYOUT_BOXES` / `MAX_NESTED_SECTIONS` when you remove some, never raise them). A neutral leftover box in page content is drawn flat by the transitional net in `styles/components.css`; tinted callouts and `data-keep-frame` keep their frame.
+Radius is for controls only (≤ 6 px). Guard: `src/design-system/flat-layout.test.tsx` (render checks plus a ratchet on hand-rolled boxes and nested sections; lower `MAX_LAYOUT_BOXES` (215) / `MAX_NESTED_SECTIONS` when you remove some, never raise them). A neutral leftover box in page content is drawn flat by the transitional net in `styles/components.css`; tinted callouts and `data-keep-frame` keep their frame.
 
 ### Label, count, banner and action primitives (2026-12-01, ADR 0077; actions ADR 0071)
 
