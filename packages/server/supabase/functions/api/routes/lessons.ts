@@ -5,14 +5,19 @@
 //   GET  /v1/admin/lessons               — list lessons for a project
 //   GET  /v1/admin/lessons/:id           — lesson detail + source reports
 //   PATCH /v1/admin/lessons/:id          — retire a lesson or update fields
+//   POST /v1/admin/lessons/:id/approve   — owner/admin approves a lesson (ADR 0089 §11)
 //   GET  /v1/admin/lessons/:id/reports   — sample reports for a cluster
 //   GET  /v1/admin/clusters              — list mistake clusters
 //   GET  /v1/admin/clusters/:id          — cluster detail
 //   POST /v1/admin/clusters/:id/promote  — manually promote to lesson
 //   POST /v1/admin/lessons/query         — token-budget retrieval (lessons.query)
 //
+// A lesson is written by a model (mistake-clusterer, mistake-summarizer) and is
+// served to agents only after an owner or admin approves it: API-key callers,
+// lessons.query and /v1/sync/lessons see approved lessons only.
+//
 // SDK / CI (API-key-authenticated, read-only):
-//   GET  /v1/sync/lessons                — pull promoted lessons for CLI sync
+//   GET  /v1/sync/lessons                — pull approved lessons for CLI sync
 //                                          Accepts X-Mushi-Api-Key. Used by
 //                                          `npx @mushi-mushi/cli sync-lessons`
 //                                          and mushi-mcp lessons.query.
@@ -25,6 +30,8 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { recordLlmUsage } from '../../_shared/llm-usage.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { projectConfigDenied } from '../helpers.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { retirePromotedCluster, type ClusterRetireDb } from '../../_shared/lesson-cluster-retire.ts'
 import { jwtAuth, apiKeyAuth, adminOrApiKey, requireApiKeyScope } from '../../_shared/auth.ts'
 import {
@@ -96,8 +103,10 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       highCoherenceCandidates: 0,
       totalClusterReports: 0,
       lastLessonReinforcedAt: null as string | null,
+      waitingApproval: 0,
       topPriority: 'no_project' as
         | 'no_project'
+        | 'lessons_waiting'
         | 'candidates_ready'
         | 'critical_lessons'
         | 'no_data'
@@ -123,7 +132,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     const activeProject = resolvedProject.project;
     const pid = activeProject.id;
 
-    const [activeRes, retiredRes, criticalRes, clustersRes, lastLessonRes] = await Promise.all([
+    const [activeRes, retiredRes, criticalRes, clustersRes, lastLessonRes, waitingRes] = await Promise.all([
       db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', pid).is('retired_at', null),
       db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', pid).not('retired_at', 'is', null),
       db
@@ -144,6 +153,12 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
         .order('last_reinforced_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      db
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('project_id', pid)
+        .is('retired_at', null)
+        .is('approved_at', null),
     ]);
 
     const clusters = clustersRes.data ?? [];
@@ -163,12 +178,19 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     const activeLessons = activeRes.count ?? 0;
     const retiredLessons = retiredRes.count ?? 0;
     const criticalLessons = criticalRes.count ?? 0;
+    const waitingApproval = waitingRes.count ?? 0;
 
     let topPriority = empty.topPriority;
     let topPriorityLabel: string | null = null;
     let topPriorityTo: string | null = null;
 
-    if (highCoherenceCandidates > 0 || readyToPromote > 0) {
+    if (waitingApproval > 0) {
+      topPriority = 'lessons_waiting';
+      // Every member reads the stats, so the sentence names who approves. Home's
+      // Needs you tells owners and admins themselves (lessonsWaitingSentence).
+      topPriorityLabel = `${waitingApproval} lesson${waitingApproval === 1 ? ' is' : 's are'} waiting for an owner or admin to approve ${waitingApproval === 1 ? 'it' : 'them'} before agents can use ${waitingApproval === 1 ? 'it' : 'them'}.`;
+      topPriorityTo = '/lessons?tab=lessons';
+    } else if (highCoherenceCandidates > 0 || readyToPromote > 0) {
       topPriority = 'candidates_ready';
       topPriorityLabel = `${readyToPromote} cluster${readyToPromote === 1 ? '' : 's'} ready to promote${highCoherenceCandidates > 0 ? ` · ${highCoherenceCandidates} above coherence threshold` : ''}.`;
       topPriorityTo = '/lessons?tab=clusters';
@@ -200,6 +222,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
         activeLessons,
         retiredLessons,
         criticalLessons,
+        waitingApproval,
         candidateClusters,
         promotedClusters,
         readyToPromote,
@@ -237,7 +260,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
 
     let query = db
       .from('lessons')
-      .select('id, rule_text, anti_pattern, summary_paragraph, severity, frequency, last_reinforced_at, promoted_at, retired_at, cluster_id, mistake_clusters(name, status, judge_coherence_score, cluster_size)', { count: 'exact' })
+      .select('id, rule_text, anti_pattern, summary_paragraph, severity, frequency, last_reinforced_at, promoted_at, retired_at, approved_at, cluster_id, mistake_clusters(name, status, judge_coherence_score, cluster_size)', { count: 'exact' })
       .in('project_id', projectIds)
       .order('frequency', { ascending: false })
       .order('last_reinforced_at', { ascending: false })
@@ -250,6 +273,11 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     }
 
     if (severity) query = query.eq('severity', severity)
+    // Agents read approved lessons only: every API key, and the MCP tools
+    // even when the hosted server passes a person's session through
+    // (?approved=only). The console (a signed-in person) also sees the ones
+    // waiting for approval.
+    if (authMethod !== 'jwt' || c.req.query('approved') === 'only') query = query.not('approved_at', 'is', null)
 
     const { data, count, error } = await query
     if (error) return c.json({ ok: false, error: error.message }, 500)
@@ -325,6 +353,53 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       )
       if (cluster.error) return dbError(c, { message: cluster.error })
     }
+    return c.json({ ok: true, data })
+  })
+
+  // ─── Approve a lesson (ADR 0089 §11) ──────────────────────────────────────
+  // A lesson is a model's text; agents read it as advice. An owner or admin
+  // approves it, the audit row is written first (no row, no approval), and a
+  // later change to its text clears the approval (lessons_approval_guard).
+  app.post('/v1/admin/lessons/:id/approve', jwtAuth, async (c) => {
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const idParsed = parseUuidParam(c, 'id')
+    if (!idParsed.ok) return idParsed.error
+    const rowAccess = await assertLessonRowAccess(c, db, userId, idParsed.value)
+    if (!rowAccess.ok) return rowAccess.response
+    const denied = await projectConfigDenied(c, db, rowAccess.projectId, userId, 'approve lessons')
+    if (denied) return denied
+
+    const { data: lesson, error: readErr } = await db
+      .from('lessons')
+      .select('id, rule_text, severity, approved_at, retired_at, cluster_id')
+      .eq('id', idParsed.value)
+      .maybeSingle()
+    if (readErr) return dbError(c, readErr)
+    if (!lesson) return jsonNotFound(c, 'Lesson not found')
+    if (lesson.retired_at) {
+      return c.json({ ok: false, error: { code: 'RETIRED', message: 'This lesson is retired. Restore it first, then approve it.' } }, 409)
+    }
+    if (lesson.approved_at) return c.json({ ok: true, data: lesson })
+
+    const refused = await requireAudit(c, db, {
+      projectId: rowAccess.projectId,
+      actorId: userId,
+      action: 'lesson.approved',
+      resourceType: 'lesson',
+      resourceId: idParsed.value,
+      metadata: { rule_text: String(lesson.rule_text ?? '').slice(0, 200), severity: lesson.severity, cluster_id: lesson.cluster_id ?? null },
+    })
+    if (refused) return refused
+
+    const { data, error } = await db
+      .from('lessons')
+      .update({ approved_at: new Date().toISOString(), approved_by: userId })
+      .eq('id', idParsed.value)
+      .is('approved_at', null)
+      .select('id, rule_text, severity, approved_at, approved_by')
+      .maybeSingle()
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -608,6 +683,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       .select('id, rule_text, anti_pattern, severity, frequency, last_reinforced_at, cluster_id')
       .eq('project_id', projectId)
       .is('retired_at', null)
+      .not('approved_at', 'is', null)
       .order('frequency', { ascending: false })
       .order('last_reinforced_at', { ascending: false })
       .limit(limit)

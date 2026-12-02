@@ -72,7 +72,9 @@ The lights sit under Needs you: they are the app's live status.
 At most five things, most costly first, each one sentence and one button: a broken
 live site, open critical bugs, CI failing on main, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
-for reviews, no coding agent, a red base branch), and an SDK update. Bugs take one
+for reviews, no coding agent, a red base branch), lessons waiting for your approval
+before agents can use them (owners and admins only; see [Lessons](/admin/lessons)),
+and an SDK update. Bugs take one
 row, "N bugs need you", with the same number as the **Needs you** section of
 [Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, or
 a decision. A machine guess, a PR someone already closed and a bug that only waits

@@ -4,23 +4,20 @@
 // Stage 1 (fast-filter) faces untrusted user input directly. Stage 2
 // (classify-report) must NEVER see raw `console_logs`, `network_logs`,
 // or `description` strings — only the structured `evidence` summary
-// produced by Stage 1. This test re-implements the prompt-builder
-// contract from `classify-report/index.ts` (Deno) using the same
-// shape, then asserts that hostile strings hidden in raw fields are
-// invisible to the rendered Stage 2 prompt.
+// produced by Stage 1. This test renders the prompt with the real
+// builder (`_shared/stage2-prompt.ts`, which classify-report calls),
+// behind the same evidence precedence classify-report uses, then
+// asserts that hostile strings hidden in raw fields are invisible to
+// the rendered Stage 2 prompt.
 // ============================================================
 import { describe, expect, it } from 'vitest'
+import { buildStage2UserPrompt } from '../../supabase/functions/_shared/stage2-prompt.ts'
 
-// Mirrors the prompt builder in
-// packages/server/supabase/functions/classify-report/index.ts. Kept in
-// sync via the contract assertions below; if the real builder grows a
-// new field, add it here too.
 interface Stage1Extraction {
   symptom?: string
   action?: string
   expected?: string
   actual?: string
-  emotion?: string | null
   category?: string
   severity?: string
   confidence?: number | string
@@ -58,35 +55,19 @@ function buildStage2Prompt(args: {
   const evidence: EvidenceSummary | null =
     args.callerEvidence ?? args.scrubbedReport.extracted_symptoms?.evidence ?? null
 
-  const env = args.scrubbedReport.environment ?? {}
-  const extraction = args.extraction ?? {}
-
-  const evidenceSection = evidence
-    ? `\n## Sanitized Evidence (Stage 1 air-gap output)
-- Console errors: ${evidence.console?.errorCount ?? 0}
-- Console warnings: ${evidence.console?.warnCount ?? 0}
-- Top error types: ${(evidence.console?.topErrorTypes ?? []).join(', ') || 'none'}
-- Network failures: ${evidence.network?.failureCount ?? 0}
-- Status buckets: ${JSON.stringify(evidence.network?.statusBuckets ?? {})}
-- Failed methods: ${(evidence.network?.topMethods ?? []).join(', ') || 'none'}
-- Performance: LCP ${evidence.perf?.lcp ?? '?'}ms · FCP ${evidence.perf?.fcp ?? '?'}ms · CLS ${evidence.perf?.cls ?? '?'} · INP ${evidence.perf?.inp ?? '?'}ms · TTFB ${evidence.perf?.ttfb ?? '?'}ms · LongTasks ${evidence.perf?.longTasks ?? 0}`
-    : '\n## Sanitized Evidence: not yet computed'
-
-  return `## Stage 1 Extraction (structured, trusted)
-- Symptom: ${extraction.symptom ?? 'unknown'}
-- Action: ${extraction.action ?? 'unknown'}
-- Expected: ${extraction.expected ?? 'unknown'}
-- Actual: ${extraction.actual ?? 'unknown'}
-- Emotion: ${extraction.emotion ?? 'not captured'}
-- Stage 1 Category: ${extraction.category ?? args.scrubbedReport.user_category}
-- Stage 1 Severity: ${extraction.severity ?? 'unknown'}
-- Stage 1 Confidence: ${extraction.confidence ?? 'unknown'}
-
-## Trusted Environment Metadata
-- Page URL: ${env.url || 'unknown'}
-- Viewport: ${env.viewport?.width ?? '?'}x${env.viewport?.height ?? '?'}
-- Platform: ${env.platform || 'unknown'}
-${evidenceSection}`
+  return buildStage2UserPrompt({
+    extraction: args.extraction ?? {},
+    scrubbedReport: args.scrubbedReport,
+    env: args.scrubbedReport.environment ?? {},
+    evidence,
+    sentryContext: '',
+    nativePlaybook: '',
+    codeContext: '',
+    ragResult: { reason: 'test' },
+    ontologyContext: '',
+    inventoryContext: '',
+    mcpContextSection: '',
+  })
 }
 
 // Opaque hostile tokens — never read literally as instructions.

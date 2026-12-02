@@ -24,7 +24,6 @@ const MOCK_STAGE1_EXTRACTION = {
   action: 'Clicking the checkout button',
   expected: 'Navigate to payment page',
   actual: 'Nothing happens',
-  emotion: 'frustrated',
   category: 'bug',
   severity: 'critical',
   confidence: 0.7,

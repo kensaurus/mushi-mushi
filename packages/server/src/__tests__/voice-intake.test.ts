@@ -335,6 +335,34 @@ describe('ingestVoice', () => {
       expect(db.table('reports')[0]).toMatchObject({ voice_audio_path: null, voice_language: 'en', voice_audio_sha256: session.audio_sha256 })
     })
 
+    // AG-F3: no model infers anything from the voice itself (EU AI Act Art.
+    // 5(1)(f), emotion recognition from biometric data). Speech-to-text is
+    // the only consumer of the audio; everything after it gets the transcript.
+    it('only speech-to-text receives the audio; the intent model and the report get text', async () => {
+      transcribeAudio.mockResolvedValueOnce({ text: 'The login button does nothing', language: 'en', durationSec: 12, model: 'gpt-transcribe', costUsd: 0.0009 })
+      const db = seededDb()
+      await intake.ingestVoice(asDb(db), {
+        projectId: PROJECT,
+        source: 'telegram',
+        externalId: 'telegram:stt-only',
+        audio: { bytes, mime: 'audio/ogg', filename: 'voice.oga', durationSec: 12 },
+      })
+      const carriesAudio = (v: unknown, seen = new Set<unknown>()): boolean => {
+        if (v instanceof Uint8Array || v instanceof ArrayBuffer || (typeof Blob !== 'undefined' && v instanceof Blob)) return true
+        if (!v || typeof v !== 'object' || seen.has(v)) return false
+        seen.add(v)
+        return Object.values(v as Record<string, unknown>).some((x) => carriesAudio(x, seen))
+      }
+      expect((transcribeAudio.mock.calls[0]![2] as { bytes: Uint8Array }).bytes).toEqual(bytes)
+      expect(classifyVoiceIntent).toHaveBeenCalled()
+      for (const call of classifyVoiceIntent.mock.calls) {
+        // Argument 0 is the database client; the rest is what the model sees.
+        expect(carriesAudio(call.slice(1))).toBe(false)
+        expect(JSON.stringify(call.slice(1))).toContain('login button')
+      }
+      expect(carriesAudio(db.table('reports'))).toBe(false)
+    })
+
     it('retains inline audio in the bucket when the project sets a retention window', async () => {
       transcribeAudio.mockResolvedValueOnce({ text: 'The login button does nothing', durationSec: 5, model: 'gpt-transcribe' })
       const db = seededDb({ voice_audio_retention_days: 7 })

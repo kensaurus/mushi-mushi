@@ -50,7 +50,9 @@ describe('PLAIN_WRITING_RULES', () => {
  */
 const SITES: Array<[file: string, composed: RegExp]> = [
   ['classify-report/index.ts', /withPlainWriting\(promptSelection\.promptTemplate \?\? SYSTEM_PROMPT\)/],
-  ['judge-batch/index.ts', /withPlainWriting\(judgePromptSelection\.promptTemplate\s*\?\?/],
+  // ADR 0089: the judge prompt is composed in _shared/judge-prompt.ts (with
+  // the untrusted-data rule); judge-batch passes the managed row into it.
+  ['_shared/judge-prompt.ts', /withPlainWriting\(template \?\? JUDGE_DEFAULT_PROMPT\)/],
   ['intelligence-report/index.ts', /withPlainWriting\(\s*intelSelection\.promptTemplate \?\?/],
   ['sentinel-audit/index.ts', /withPlainWriting\(managedSystemPrompt \?\? SENTINEL_SYSTEM_PROMPT\)/],
   ['_shared/nl-query.ts', /withPlainWriting\(nlSummarySelection\.promptTemplate\s*\?\?/],
@@ -71,6 +73,10 @@ describe('every prose-writing prompt carries the block, composed in code', () =>
       expect(s).toMatch(composed)
     })
   }
+
+  it('judge-batch sends the managed judge row through judgeSystemPrompt', () => {
+    expect(src('judge-batch/index.ts')).toMatch(/judgeSystemPrompt\(judgePromptSelection\.promptTemplate\s*\?\?/)
+  })
 
   it('the codebase chat and explain prompts end with it, after the retrieved code', () => {
     const chat = buildCodebaseChatSystemPrompt({ projectName: 'demo', codeContext: 'export const x = 1', citations: [] })

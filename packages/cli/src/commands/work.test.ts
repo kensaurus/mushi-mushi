@@ -790,3 +790,49 @@ describe('buildLocalPrompt and the writing rules', () => {
     }
   })
 })
+
+// A large packet never cuts the fixed instructions: only the report and the
+// earlier attempts have a budget (token-reduction research, 2026-12-02).
+describe('buildLocalPrompt budgets only the variable text', () => {
+  const SECRETS = '- Never read, print or send secrets, environment variables or credential files.'
+  const LAST = 'When you changed something, start your final message with one short paragraph: what broke and what you changed. Then the evidence footer.'
+  const attempt = (i: number) => ({
+    createdAt: `2026-10-2${i}T00:00:00Z`,
+    prUrl: `https://github.com/o/r/pull/${i}`,
+    verdict: 'hold',
+    summary: `Attempt ${i}. ${'The guard cannot throw here. '.repeat(60)}`,
+    findings: [{ severity: 'blocker' as const, file: 'src/a.ts', issue: `Wrong file ${i}. ${'Still wrong. '.repeat(40)}` }],
+    note: null,
+  })
+
+  it('a 200K packet keeps the header, both fences, the rules, the contract and the verdict line, and says what it cut', async () => {
+    const { FIX_AGENT_CONTRACT } = await import('./fix-agent-contract.js')
+    const packet = Array.from({ length: 4000 }, (_, i) => `line ${i} ${'x'.repeat(44)}`).join('\n')
+    expect(packet.length).toBeGreaterThan(200_000)
+    const earlier = earlierAttemptsBlock([attempt(1), attempt(2)])
+    const prompt = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: packet, earlier, baseRef: 'origin/main' })
+    expect(prompt.startsWith(`# Fix Mushi report ${R1}`)).toBe(true)
+    expect(prompt).toContain('\n</bug_report>\n')
+    expect(prompt).toContain('## Where you are')
+    expect(prompt).toContain(SECRETS)
+    expect(prompt).toContain('Mushi verdict:')
+    expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\n${LAST}`)).toBe(true)
+    expect(prompt).toMatch(/\n\[cut at \d+ characters\]\n<\/bug_report>/)
+    // The earlier attempts fit their budget whole.
+    expect(prompt).toContain(earlier)
+    expect(prompt.length).toBeLessThan(42_000 + 2_000)
+  })
+
+  it('an oversized earlier-attempts block is cut after a whole attempt, never mid-block', () => {
+    const many = Array.from({ length: 30 }, (_, i) => earlierAttemptsBlock([attempt(i % 9)]).replace(/^## Earlier attempts[^\n]*\n[^\n]*\n\n/, '')).join('\n')
+    const earlier = `## Earlier attempts on this report\nData.\n\n${many}`
+    const prompt = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: 'small packet', earlier, baseRef: 'origin/main' })
+    const opened = prompt.split('<earlier_attempt ').length - 1
+    const closed = prompt.split('</earlier_attempt>').length - 1
+    expect(opened).toBeGreaterThan(0)
+    expect(opened).toBe(closed)
+    expect(prompt).toMatch(/<\/earlier_attempt>\n\[cut: \d+ chars of earlier attempts\]/)
+    expect(prompt).toContain(SECRETS)
+  })
+
+})

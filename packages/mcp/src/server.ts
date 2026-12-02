@@ -4186,6 +4186,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       if (args.severity) params.set('severity', args.severity);
       params.set('limit', String(Math.min(args.limit ?? 50, 200)));
       if (pid) params.set('projectId', pid);
+      // Agents get approved lessons only, whatever credential this server holds (ADR 0089 §11).
+      params.set('approved', 'only');
       const lessons = await apiCall<unknown[]>(`/v1/admin/lessons?${params}`);
       // Lesson text is user-authored/AI-generated — wrap with anti-injection delimiters.
       return wrappedJsonResult({ lessons }, 'lesson text');

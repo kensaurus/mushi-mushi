@@ -10,10 +10,10 @@
  *            3. grade   — a test runs but has too few grades to judge ("N more needed")
  *            4. behind  — a test grades lower than the one in use
  *
- *          The thresholds are the nightly auto-promotion's (_shared/prompt-ab.ts
- *          checkPromotionEligibility): 30 grades, and more than 5% better than the one in use (any
- *          positive grade when the one in use has none). The page only suggests what the nightly
- *          run would do anyway, a step sooner.
+ *          The thresholds are the nightly proposal rule's (_shared/prompt-governance.ts
+ *          promotionProposalVerdict): 30 grades, and more than 5% better than the one in use. The
+ *          nightly run never switches on its own (ADR 0089): it files a suggestion, and every
+ *          button here opens the approval dialog (golden-set check, then an owner or admin approves).
  */
 
 import { stepTest } from './promptLabCounts'

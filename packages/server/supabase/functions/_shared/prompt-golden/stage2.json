@@ -1,0 +1,118 @@
+{
+  "id": "stage2-golden",
+  "stage": "stage2",
+  "revision": 1,
+  "synthetic": true,
+  "description": "Synthetic Stage 1 extractions and sanitized evidence for the Stage 2 deep analysis (Stage 2 never sees raw report text). Every URL is on example.test. Expected labels list every acceptable answer.",
+  "minScore": 0.7,
+  "cases": [
+    {
+      "id": "s2-checkout-typeerror",
+      "input": {
+        "extraction": { "symptom": "Pay now button does nothing", "action": "Placing an order at checkout", "expected": "Order is placed", "actual": "Spinner flashes, no order", "category": "bug", "severity": "high", "confidence": 0.9 },
+        "environment": { "url": "https://shop.example.test/checkout", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 3, "warnCount": 0, "topErrorTypes": ["TypeError"] }, "network": { "failureCount": 1, "statusBuckets": { "5xx": 1 }, "topMethods": ["POST"] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["high", "critical"] }
+    },
+    {
+      "id": "s2-dashboard-lcp",
+      "input": {
+        "extraction": { "symptom": "Dashboard takes 12 s to render", "action": "Opening the dashboard after login", "expected": "Dashboard renders quickly", "actual": "Blank for 12 seconds", "category": "slow", "severity": "medium", "confidence": 0.85 },
+        "environment": { "url": "https://app.example.test/dashboard", "platform": "web", "viewport": { "width": 1280, "height": 800 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] }, "perf": { "lcp": 12100, "fcp": 9800, "cls": 0.02, "inp": 180, "ttfb": 8900, "longTasks": 14 } }
+      },
+      "expected": { "category": ["slow"], "severity": ["medium", "high"] }
+    },
+    {
+      "id": "s2-label-overlap",
+      "input": {
+        "extraction": { "symptom": "Save label overlaps its icon on mobile", "action": "Viewing settings on a phone", "expected": "Label and icon side by side", "actual": "Text drawn over the icon", "category": "visual", "severity": "low", "confidence": 0.9 },
+        "environment": { "url": "https://app.example.test/settings", "platform": "ios", "viewport": { "width": 375, "height": 812 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["visual"], "severity": ["low", "medium"] }
+    },
+    {
+      "id": "s2-settings-confusing",
+      "input": {
+        "extraction": { "symptom": "Cannot find where to change password", "action": "Looking through account settings", "expected": "A clear password option", "actual": "Three account pages, none mentions password", "category": "confusing", "severity": "low", "confidence": 0.8 },
+        "environment": { "url": "https://app.example.test/settings/account", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["confusing"], "severity": ["low", "medium"] }
+    },
+    {
+      "id": "s2-data-loss",
+      "input": {
+        "extraction": { "symptom": "Note disappeared after saving", "action": "Saving a long note", "expected": "Note is saved", "actual": "Page reloaded white and the note was lost", "category": "bug", "severity": "critical", "confidence": 0.9 },
+        "environment": { "url": "https://notes.example.test/editor", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 1, "warnCount": 0, "topErrorTypes": ["RangeError"] }, "network": { "failureCount": 1, "statusBuckets": { "failed": 1 }, "topMethods": ["PUT"] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["critical", "high"] }
+    },
+    {
+      "id": "s2-dark-mode-contrast",
+      "input": {
+        "extraction": { "symptom": "Share dialog text unreadable in dark mode", "action": "Opening Share in dark mode", "expected": "Readable options", "actual": "White text on white background", "category": "visual", "severity": "medium", "confidence": 0.9 },
+        "environment": { "url": "https://app.example.test/projects/42", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["visual"], "severity": ["medium", "high"] }
+    },
+    {
+      "id": "s2-login-401-storm",
+      "input": {
+        "extraction": { "symptom": "Valid password rejected", "action": "Signing in after a password reset", "expected": "Signed in", "actual": "Wrong password message; whole team affected", "category": "bug", "severity": "critical", "confidence": 0.85 },
+        "environment": { "url": "https://app.example.test/login", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 2, "statusBuckets": { "4xx": 2 }, "topMethods": ["POST"] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["critical", "high"] }
+    },
+    {
+      "id": "s2-feature-wish",
+      "input": {
+        "extraction": { "symptom": "No CSV export on the reports table", "action": "Wanting to export reports", "expected": "An export to CSV option", "actual": "No export option (not broken)", "category": "other", "severity": "low", "confidence": 0.9 },
+        "environment": { "url": "https://app.example.test/reports", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["other"], "severity": ["low"] }
+    },
+    {
+      "id": "s2-double-charge",
+      "input": {
+        "extraction": { "symptom": "Card charged twice for one order", "action": "Clicking Pay once", "expected": "One charge", "actual": "Two charges and two receipts", "category": "bug", "severity": "critical", "confidence": 0.9 },
+        "environment": { "url": "https://shop.example.test/checkout/confirm", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 1, "topErrorTypes": [] }, "network": { "failureCount": 1, "statusBuckets": { "5xx": 1 }, "topMethods": ["POST"] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["critical", "high"] }
+    },
+    {
+      "id": "s2-upload-slow-tail",
+      "input": {
+        "extraction": { "symptom": "Upload stalls at 99%", "action": "Uploading a 5 MB photo", "expected": "Upload finishes promptly", "actual": "Two minutes at 99%, then finishes", "category": "slow", "severity": "low", "confidence": 0.8 },
+        "environment": { "url": "https://app.example.test/uploads", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] }, "perf": { "lcp": 1200, "fcp": 900, "cls": 0, "inp": 120, "ttfb": 200, "longTasks": 1 } }
+      },
+      "expected": { "category": ["slow"], "severity": ["low", "medium"] }
+    },
+    {
+      "id": "s2-date-picker-wrong-day",
+      "input": {
+        "extraction": { "symptom": "Picked date resets to 1 January", "action": "Choosing 14 March in the booking form", "expected": "14 March booked", "actual": "1 January booked", "category": "bug", "severity": "high", "confidence": 0.85 },
+        "environment": { "url": "https://book.example.test/new", "platform": "android", "viewport": { "width": 412, "height": 915 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["high", "medium"] }
+    },
+    {
+      "id": "s2-onboarding-duplicate-question",
+      "input": {
+        "extraction": { "symptom": "Company size asked twice with different ranges", "action": "Going through onboarding", "expected": "Asked once", "actual": "Asked on step 2 and step 4", "category": "confusing", "severity": "low", "confidence": 0.8 },
+        "environment": { "url": "https://app.example.test/welcome", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["confusing"], "severity": ["low", "medium"] }
+    }
+  ]
+}

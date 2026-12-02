@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **896** routes.
+> Generated: 2026-12-02 · **902** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 248 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 446 |
+| `jwtAuth` | 452 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
 | `unknown` | 70 |
@@ -272,6 +272,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/lessons` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | PATCH | `/v1/admin/lessons/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
+| POST | `/v1/admin/lessons/:id/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id/reports` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
@@ -570,9 +571,14 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:projectId/support-tickets/linkable` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/projects/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/prompt-lab` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
+| GET | `/v1/admin/prompt-lab/drift` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
+| GET | `/v1/admin/prompt-lab/governance` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
 | POST | `/v1/admin/prompt-lab/prompts` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
 | DELETE | `/v1/admin/prompt-lab/prompts/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
 | PATCH | `/v1/admin/prompt-lab/prompts/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
+| POST | `/v1/admin/prompt-lab/prompts/:id/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
+| POST | `/v1/admin/prompt-lab/prompts/:id/eval` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
+| POST | `/v1/admin/prompt-lab/proposals/:id/dismiss` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
 | GET | `/v1/admin/prompt-lab/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
 | GET | `/v1/admin/published-apps/:projectId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | PUT | `/v1/admin/published-apps/:projectId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |

@@ -1116,6 +1116,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       params.set('limit', String(Math.min((args.limit as number) ?? 50, 200)))
       if (typeof args.projectId === 'string') params.set('projectId', args.projectId)
       else if (ctx.projectIdHint) params.set('projectId', ctx.projectIdHint)
+      // Agents get approved lessons only, even over a passed-through console session (ADR 0089 §11).
+      params.set('approved', 'only')
       const lessons = await apiCall<unknown[]>(`/v1/admin/lessons?${params}`, { headers: ctx.authHeaders })
       return { lessons: Array.isArray(lessons) ? lessons : [] }
     },

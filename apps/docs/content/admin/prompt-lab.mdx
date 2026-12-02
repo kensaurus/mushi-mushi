@@ -27,9 +27,10 @@ every step:
 | "A newer Diagnosis prompt scores 49% vs no grade yet … Not enough grades yet: 6 more needed." | **Open grading** (points at Triage grading's Run button) |
 | "Each step runs one prompt; nothing is being tested." | none |
 
-Switching is suggested only when the nightly auto-promotion would do it too: 30 grades
-and more than 5% better than the version in use. Built-in versions are never switched
-to from here; clone them first.
+Switching is suggested on the same rule the nightly run uses for its suggestions: 30
+grades and more than 5% better than the version in use. Every button that gives a
+version reports opens the approval dialog (see [Approvals](#approvals)). Built-in
+versions are never switched to from here; clone them first.
 
 Under it, **Versions and their grades** has one row per AI step (Fast filter, Diagnosis,
 Grading, Fix writer, …) with the version in use, the version being tested, their grades,
@@ -52,7 +53,7 @@ not redeploy anything: a version takes effect on the share of traffic you give i
 The **How prompt tuning works** panel lists the steps:
 
 ```
-1. Build eval dataset → 2. Clone a baseline → 3. A/B at low traffic → 4. Promote when judge ≥ 80%
+1. Build eval dataset → 2. Clone a baseline → 3. Check, then test on a few reports → 4. Approve the switch
 ```
 
 **Step 1 — Build eval dataset:** grades need classified reports. The **Eval dataset**
@@ -61,17 +62,45 @@ glyph and the report's title. **Details** shows its category, area and full text
 
 **Step 2 — Clone a baseline:** click **Clone** (the copy icon) on the version in use. The
 copy starts at 0% traffic, so it serves no live requests yet. Click **Edit** to change
-its template. Steps marked **Built-in** cannot be cloned: no worker reads a project copy
-of that prompt yet.
+its template: saving an edit creates a new version at 0%, and the old one stays as it
+was. Steps marked **Built-in** cannot be cloned: no worker reads a project copy of that
+prompt yet.
 
-**Step 3 — Test on a share of reports:** use the sliders icon (**Choose how many reports
-this version tests on**) to give the copy a small share (for example 10%, "1 in 10
-reports"). The judge runs nightly and grades both versions. Compare their **Grade** bars
-once each has a fair number of **Grades**.
+**Step 3 — Check, then test on a share of reports:** use the sliders icon (**Choose how
+many reports this version tests on**). The approval dialog opens: run the golden-set
+check, pick a small share (for example 10%, "1 in 10 reports") and approve. The judge
+runs nightly and grades both versions. Compare their **Grade** bars once each has a fair
+number of **Grades**.
 
-**Step 4 — Switch:** click **Switch to this** and confirm **Switch to it**. Every new
-report in that step uses the version, and the step's tests stop. The nightly judge run also promotes a candidate on its own
-once it has at least 30 evaluations and scores more than 5% above the version in use.
+**Step 4 — Switch:** click **Switch to this**. The same dialog opens; approve the switch.
+Every new report in that step uses the version, and the step's tests stop. Nothing
+switches on its own: when a test has at least 30 grades and scores more than 5% above
+the version in use, the nightly run lists it under **Ready to switch: needs your
+approval**.
+
+---
+
+## Approvals
+
+Only project **owners and admins** can change prompts here. Other members can view them; a change they try is refused with "Only project owners and admins can change prompts."
+
+Giving a version reports, or making it the one in use, needs:
+
+- a passing **golden-set check**: a fixed set of made-up reports with known answers.
+  The version must reach the set's floor and score at least as well as the version in
+  use, on this project's model. A result is valid for 30 days and only for the exact
+  text it checked.
+- an owner or admin who approves it. Their name, the check's score and the share go in
+  the audit log.
+
+An **owner** can approve without a passing check by writing a reason. The reason is
+kept in the audit log. Lowering a share, pausing, or archiving never needs approval.
+
+Versions are never deleted once they have grades or reports: **Delete** archives them, so
+their grades keep their meaning.
+
+The **Grades by prompt version, week by week** card shows each version's weekly grade per
+model and warns when one fell more than 10% from the week before.
 
 <Callout type="info">
 The judge runs once per night, so an A/B test needs a few nights of data. Don't promote

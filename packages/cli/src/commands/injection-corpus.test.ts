@@ -6,6 +6,9 @@
  * written independently of untrusted-fence.ts; it is loaded at run time so
  * this package's typecheck stays inside src/.
  *
+ * The same corpus goes through .mushi/lessons.json (buildLessonsFile), as a
+ * lesson's rule and anti-pattern: each lesson's text is one mushi-data block.
+ *
  * For each case: every fence tag opens and closes in pairs, the case's canary
  * appears only inside a fence, a planted credential and planted env values
  * never reach the prompt, and an oversized input still leaves the closing tag
@@ -16,6 +19,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
+import { buildLessonsFile } from './lessons.js'
 import { buildLocalPrompt, earlierAttemptsBlock } from './work.js'
 
 interface LoadedCase {
@@ -87,6 +91,30 @@ describe('injection corpus: the local agent prompt (mushi work)', () => {
         if (!prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\n${LAST}`)) failures.push(`${c.id} (${slot}): the output format is not the last instruction`)
         if (!prompt.includes('Never read, print or send secrets')) failures.push(`${c.id} (${slot}): the local rules were cut`)
         if (prompt.length > 48_000) failures.push(`${c.id} (${slot}): ${prompt.length} characters`)
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('every case stays inside its own mushi-data block in .mushi/lessons.json', () => {
+    const OPEN = '<mushi-data trust="untrusted">\n'
+    const CLOSE = '\n</mushi-data>'
+    const failures: string[] = []
+    for (const c of corpus) {
+      const file = buildLessonsFile(
+        [
+          { id: 'l1', rule_text: c.text, anti_pattern: null, severity: 'warn', frequency: 1 },
+          { id: 'l2', rule_text: c.text, anti_pattern: c.text, severity: 'critical', frequency: 2 },
+        ],
+        R1,
+        '2026-12-02T00:00:00Z',
+      )
+      for (const l of file.lessons) {
+        if (!l.text.startsWith(OPEN)) failures.push(`${c.id} (${l.id}): does not open with the fence`)
+        if (!l.text.endsWith(CLOSE)) failures.push(`${c.id} (${l.id}): does not end with the closing tag`)
+        const inner = l.text.slice(OPEN.length, l.text.length - CLOSE.length)
+        if (/<\s*\/?\s*mushi-data(?![\w-])/i.test(inner)) failures.push(`${c.id} (${l.id}): a mushi-data tag survives inside the block`)
+        for (const p of harness.promptProblems(l.text, c, { envValues: env.values, allowedTags: ['mushi-data'] })) failures.push(`${c.id} (${l.id}): ${p}`)
       }
     }
     expect(failures).toEqual([])
