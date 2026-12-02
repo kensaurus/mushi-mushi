@@ -6351,22 +6351,35 @@ status.
 ## 2. Prompt A/B testing
 
 Each classification stage carries a `stage1_prompt_version` and
-`stage2_prompt_version`. A candidate prompt runs on the traffic share set on its
-`prompt_versions` row (`traffic_percentage`, 0 by default).
+`stage2_prompt_version`, plus the id of the exact prompt row that served it.
+Grades are kept per row.
 
-Promotion is automatic when:
+A prompt version never changes. Editing one saves a new version, so every
+grade and check describes the text it measured.
 
-- the candidate has at least **30** judge evaluations, and
-- its mean judge score is more than **5%** higher than the active prompt's.
+A new version starts on **0%** of reports. To give it reports, or to make it
+the one in use, a project **owner or admin** approves it in
+[AI prompts](/admin/prompt-lab):
 
-There is no confidence-interval test yet; the 30-evaluation floor is the only
-guard against a lucky streak.
+1. Run its **golden-set check**: a fixed set of made-up reports with known
+   answers. It must reach the set's floor and score at least as well as the
+   version in use.
+2. Approve. The approval, the check's score and the approver's name go in the
+   audit log.
 
-All counters are project-scoped — your prompts never leak into another project's
-A/B experiment.
+An owner can approve without a passing check only with a written reason, which
+is also logged.
 
-  You can override the traffic slice, minimum sample size, and confidence threshold
-  per-project in **Settings → Classification → A/B testing**.
+Nothing is promoted automatically. When a version under test has at least
+**30** grades and scores more than **5%** above the version in use, the nightly
+run files a **suggestion**. A person still runs the check and approves.
+
+The judge never grades its own prompts, and judge prompts are never A/B split:
+a new judge prompt is checked against the judge golden set and switched by an
+owner or admin.
+
+All counters are project-scoped. Your prompts never leak into another
+project's tests.
 
 ---
 
@@ -6390,10 +6403,15 @@ week's (`weekly_judge_scores`). If it dropped by more than **10%**, it posts a
 "Classification drift alert" to the project's Slack webhook. This is an early
 signal that a model update or prompt change has made diagnoses worse.
 
+It also compares each (stage, prompt version, model) on its own
+(`weekly_prompt_scores`), so one version or one model change going bad is
+named instead of averaged away. Judge and AI prompts show these weekly grades.
+
 | Signal | Threshold | Action |
 | ------ | --------- | ------ |
 | Weekly mean drop | > 10% vs. the previous week | Slack drift alert |
-| Candidate A/B win | ≥ 30 evaluations and > 5% higher mean | Auto-promote candidate |
+| One version or model drops | > 10% week over week, ≥ 5 grades each week | Slack alert naming the version and model |
+| Candidate A/B win | ≥ 30 evaluations and > 5% higher mean | A suggestion for an owner or admin to review |
 | Fine-tune validation | Must beat production mean | Promote or reject |
 
 ---
@@ -25321,9 +25339,11 @@ Otherwise the judge runs nightly.
 
 ## Prompt promotion
 
-You edit and A/B test prompts in [AI prompts](/admin/prompt-lab). The nightly judge
-run promotes a candidate prompt on its own once it has at least 30 evaluations and its
-mean score is more than 5% above the active prompt's.
+You edit and A/B test prompts in [AI prompts](/admin/prompt-lab). Nothing is promoted
+on its own. When a version under test has at least 30 evaluations and its mean score is
+more than 5% above the active prompt's, the nightly judge run files a suggestion. An
+owner or admin runs its golden-set check and approves the switch; the approval goes in
+the audit log. The judge never grades its own prompts.
 
 ---
 
@@ -25331,6 +25351,9 @@ mean score is more than 5% above the active prompt's.
 
 When this week's mean score is more than 10% below last week's, the nightly judge run
 records a drift alert and, if the project has a Slack webhook set, posts it to Slack.
+It also checks each prompt version and model on its own: the **Prompts** tab shows
+**Grades by prompt version, week by week**, and a version whose grade fell more than
+10% from the week before gets its own alert.
 The **Week change** figure at the top shows the same comparison.
 
 ---
@@ -26779,9 +26802,10 @@ every step:
 | "A newer Diagnosis prompt scores 49% vs no grade yet … Not enough grades yet: 6 more needed." | **Open grading** (points at Triage grading's Run button) |
 | "Each step runs one prompt; nothing is being tested." | none |
 
-Switching is suggested only when the nightly auto-promotion would do it too: 30 grades
-and more than 5% better than the version in use. Built-in versions are never switched
-to from here; clone them first.
+Switching is suggested on the same rule the nightly run uses for its suggestions: 30
+grades and more than 5% better than the version in use. Every button that gives a
+version reports opens the approval dialog (see [Approvals](#approvals)). Built-in
+versions are never switched to from here; clone them first.
 
 Under it, **Versions and their grades** has one row per AI step (Fast filter, Diagnosis,
 Grading, Fix writer, …) with the version in use, the version being tested, their grades,
@@ -26804,7 +26828,7 @@ not redeploy anything: a version takes effect on the share of traffic you give i
 The **How prompt tuning works** panel lists the steps:
 
 ```
-1. Build eval dataset → 2. Clone a baseline → 3. A/B at low traffic → 4. Promote when judge ≥ 80%
+1. Build eval dataset → 2. Clone a baseline → 3. Check, then test on a few reports → 4. Approve the switch
 ```
 
 **Step 1 — Build eval dataset:** grades need classified reports. The **Eval dataset**
@@ -26813,17 +26837,45 @@ glyph and the report's title. **Details** shows its category, area and full text
 
 **Step 2 — Clone a baseline:** click **Clone** (the copy icon) on the version in use. The
 copy starts at 0% traffic, so it serves no live requests yet. Click **Edit** to change
-its template. Steps marked **Built-in** cannot be cloned: no worker reads a project copy
-of that prompt yet.
+its template: saving an edit creates a new version at 0%, and the old one stays as it
+was. Steps marked **Built-in** cannot be cloned: no worker reads a project copy of that
+prompt yet.
 
-**Step 3 — Test on a share of reports:** use the sliders icon (**Choose how many reports
-this version tests on**) to give the copy a small share (for example 10%, "1 in 10
-reports"). The judge runs nightly and grades both versions. Compare their **Grade** bars
-once each has a fair number of **Grades**.
+**Step 3 — Check, then test on a share of reports:** use the sliders icon (**Choose how
+many reports this version tests on**). The approval dialog opens: run the golden-set
+check, pick a small share (for example 10%, "1 in 10 reports") and approve. The judge
+runs nightly and grades both versions. Compare their **Grade** bars once each has a fair
+number of **Grades**.
 
-**Step 4 — Switch:** click **Switch to this** and confirm **Switch to it**. Every new
-report in that step uses the version, and the step's tests stop. The nightly judge run also promotes a candidate on its own
-once it has at least 30 evaluations and scores more than 5% above the version in use.
+**Step 4 — Switch:** click **Switch to this**. The same dialog opens; approve the switch.
+Every new report in that step uses the version, and the step's tests stop. Nothing
+switches on its own: when a test has at least 30 grades and scores more than 5% above
+the version in use, the nightly run lists it under **Ready to switch: needs your
+approval**.
+
+---
+
+## Approvals
+
+Only project **owners and admins** can change prompts here. Other members can view them; a change they try is refused with "Only project owners and admins can change prompts."
+
+Giving a version reports, or making it the one in use, needs:
+
+- a passing **golden-set check**: a fixed set of made-up reports with known answers.
+  The version must reach the set's floor and score at least as well as the version in
+  use, on this project's model. A result is valid for 30 days and only for the exact
+  text it checked.
+- an owner or admin who approves it. Their name, the check's score and the share go in
+  the audit log.
+
+An **owner** can approve without a passing check by writing a reason. The reason is
+kept in the audit log. Lowering a share, pausing, or archiving never needs approval.
+
+Versions are never deleted once they have grades or reports: **Delete** archives them, so
+their grades keep their meaning.
+
+The **Grades by prompt version, week by week** card shows each version's weekly grade per
+model and warns when one fell more than 10% from the week before.
 
 The judge runs once per night, so an A/B test needs a few nights of data. Don't promote
 after a single night.

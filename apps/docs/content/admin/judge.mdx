@@ -69,9 +69,11 @@ Otherwise the judge runs nightly.
 
 ## Prompt promotion
 
-You edit and A/B test prompts in [AI prompts](/admin/prompt-lab). The nightly judge
-run promotes a candidate prompt on its own once it has at least 30 evaluations and its
-mean score is more than 5% above the active prompt's.
+You edit and A/B test prompts in [AI prompts](/admin/prompt-lab). Nothing is promoted
+on its own. When a version under test has at least 30 evaluations and its mean score is
+more than 5% above the active prompt's, the nightly judge run files a suggestion. An
+owner or admin runs its golden-set check and approves the switch; the approval goes in
+the audit log. The judge never grades its own prompts.
 
 ---
 
@@ -79,6 +81,9 @@ mean score is more than 5% above the active prompt's.
 
 When this week's mean score is more than 10% below last week's, the nightly judge run
 records a drift alert and, if the project has a Slack webhook set, posts it to Slack.
+It also checks each prompt version and model on its own: the **Prompts** tab shows
+**Grades by prompt version, week by week**, and a version whose grade fell more than
+10% from the week before gets its own alert.
 The **Week change** figure at the top shows the same comparison.
 
 ---
