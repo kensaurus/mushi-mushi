@@ -34,6 +34,7 @@ import { QueueStageBreakdown } from '../components/dlq/QueueStageBreakdown'
 import { QueueItemCard } from '../components/dlq/QueueItemCard'
 import {
   STATUS_OPTIONS,
+  queueEmptyLine,
   queueStageLabel,
   queueStatusLabel,
   type QueueItem,
@@ -376,9 +377,9 @@ export function DLQPage() {
       ) : error ? (
         <ErrorAlert message="Failed to load queue items." onRetry={loadAll} />
       ) : items.length === 0 ? (
-        // One line: the quiet line above already says 0 dead letter; the 3-line card said it again (round 3).
+        // One line: the quiet line above already says the count; the 3-line card said it again (round 3).
         <p className="text-xs text-fg-muted" data-testid="queue-empty-line">
-          Nothing in {filter.replace(/_/g, ' ')} right now.
+          {queueEmptyLine(filter)}
         </p>
       ) : (
         <>
