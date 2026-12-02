@@ -1,0 +1,218 @@
+/**
+ * FILE: packages/server/supabase/functions/api/routes/fix-merge-run.ts
+ * PURPOSE: Merge one fix attempt's pull request (POST /v1/admin/fixes/:id/merge),
+ *          shared by the route and by an approved approval (ADR 0088).
+ *
+ * `mode: 'act'` merges through the one gated merge (_shared/gated-merge.ts),
+ * then runs the post-merge bookkeeping the pull_request.merged webhook runs
+ * (merged_at, report → fixed, reporter notification, fix.applied plugins).
+ *
+ * `mode: 'ask'` is an API key's request: it reads the PR's head, stores an
+ * approval pinned to that head (_shared/approvals.ts) and answers 409
+ * APPROVAL_REQUIRED with the console link. Nothing merges until a person
+ * approves; the approval then calls this with `mode: 'act'`, the approver's
+ * session and `expectedHeadSha`, so every gate runs again on that head.
+ */
+
+import type { Context } from 'npm:hono@4'
+import type { getServiceClient } from '../../_shared/db.ts'
+import { logAudit } from '../../_shared/audit.ts'
+import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
+import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
+import { fetchPullRequest, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
+import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
+import { ApprovalsUnavailable, approvalPagePath, approvalRequiredBody, requestApproval } from '../../_shared/approvals.ts'
+import { consolePageUrl } from '../../_shared/console-page-url.ts'
+import { callerCanAccessProject } from '../shared.ts'
+
+type Db = ReturnType<typeof getServiceClient>
+
+export interface FixMergeRequest {
+  fixId: string
+  /** The person (or the key's owner) the merge is done for. */
+  userId: string
+  authMethod: string | null | undefined
+  mergeMethod?: MergeMethod
+  override?: boolean
+  overrideReason?: string | null
+  /** An approval pins the merge to the head the key asked about. */
+  expectedHeadSha?: string | null
+  /** The approval this merge runs for (audited). */
+  approvalId?: string | null
+  /** How a person confirmed a key's merge without the console (audited). */
+  confirmedVia?: 'mcp_elicitation' | null
+  mode: 'act' | 'ask'
+  /** For 'ask': the key that asked. */
+  key?: { id: string | null; prefix: string | null; via: string | null }
+}
+
+export interface RouteAnswer {
+  status: 200 | 400 | 403 | 404 | 409 | 502 | 503
+  body: Record<string, unknown>
+}
+
+const MERGE_METHODS: ReadonlySet<string> = new Set(['merge', 'squash', 'rebase'])
+
+export function mergeMethodOf(v: unknown): MergeMethod {
+  return typeof v === 'string' && MERGE_METHODS.has(v) ? (v as MergeMethod) : 'squash'
+}
+
+export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Promise<RouteAnswer> {
+  const { data: attempt, error: fetchErr } = await db
+    .from('fix_attempts')
+    .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state, repo_id, summary')
+    .eq('id', req.fixId)
+    .maybeSingle()
+  if (fetchErr) return { status: 503, body: { ok: false, error: { code: 'DB_ERROR', message: 'Could not read the fix. Try again.' } } }
+  if (!attempt) return { status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: 'Fix not found' } } }
+
+  const access = await callerCanAccessProject(c, db, req.userId, attempt.project_id)
+  if (!access.allowed) return { status: 403, body: { ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } } }
+  if (access.role === 'viewer') {
+    return { status: 403, body: { ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot merge.' } } }
+  }
+
+  if (attempt.merged_at || attempt.pr_state === 'merged') {
+    // Asking to merge a merged PR is not a request a person needs to approve.
+    const { reportStatus } = await finalizeFixMerge(db, attempt, {
+      prUrl: attempt.pr_url!,
+      prNumber: attempt.pr_number,
+      actorUserId: req.userId,
+    })
+    return { status: 200, body: { ok: true, data: { alreadyMerged: true, reportId: attempt.report_id, reportStatus } } }
+  }
+
+  if (!attempt.pr_url || !attempt.pr_number) {
+    return { status: 409, body: { ok: false, error: { code: 'NO_PR', message: 'This fix has no open pull request to merge' } } }
+  }
+  const ref = parsePrRepoRef(attempt.pr_url)
+  if (!ref) {
+    return { status: 400, body: { ok: false, error: { code: 'INVALID_PR_URL', message: 'Could not parse GitHub repo from PR URL' } } }
+  }
+
+  const installationId = await installationIdForAttempt(db, attempt)
+  // A token limited to the PR's repo and the merge's permissions (ADR 0088).
+  const token = await resolveProjectGithubToken(db, attempt.project_id, installationId, {
+    scope: githubJobScope('merge', `${ref.owner}/${ref.repo}`),
+  }).catch((err) => (err instanceof GithubAppScopeError ? err : Promise.reject(err)))
+  if (token instanceof GithubAppScopeError) {
+    return { status: 409, body: { ok: false, error: { code: token.code, message: token.message } } }
+  }
+  if (!token) {
+    return {
+      status: 409,
+      body: { ok: false, error: { code: 'GITHUB_NOT_CONNECTED', message: 'Connect GitHub (App or PAT) before merging from the console' } },
+    }
+  }
+
+  if (req.mode === 'ask') {
+    // Pin the approval to the head the key saw: a person approves THAT code.
+    let headSha: string | null = null
+    try {
+      headSha = (await fetchPullRequest(token, ref, attempt.pr_number))?.headSha ?? null
+    } catch {
+      headSha = null
+    }
+    if (!headSha) {
+      return { status: 502, body: { ok: false, error: { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the pull request on GitHub. Try again in a minute.' } } }
+    }
+    try {
+      const { approval } = await requestApproval(db, {
+        projectId: attempt.project_id,
+        kind: 'fix_merge',
+        target: { fixAttemptId: attempt.id, prNumber: attempt.pr_number, repo: `${ref.owner}/${ref.repo}`, headSha, mergeMethod: req.mergeMethod ?? 'squash' },
+        summary: `Merge PR #${attempt.pr_number} in ${ref.owner}/${ref.repo}${attempt.summary ? `: ${String(attempt.summary).slice(0, 160)}` : ''}`,
+        keyId: req.key?.id ?? null,
+        keyPrefix: req.key?.prefix ?? null,
+        userId: req.userId,
+        via: req.key?.via ?? null,
+      })
+      return { status: 409, body: approvalRequiredBody(approval, consolePageUrl(approvalPagePath(approval.id)), 'merge this pull request') }
+    } catch (err) {
+      if (err instanceof ApprovalsUnavailable) {
+        return { status: 503, body: { ok: false, error: { code: 'APPROVALS_UNAVAILABLE', message: 'Mushi could not store the request for approval, so it did not merge. Try again in a minute.' } } }
+      }
+      throw err
+    }
+  }
+
+  // ADR 0030 / 0088: every gate, through the one gated merge every merge
+  // route uses: reviews, CI on the head, tests, the override rules, and a
+  // merge pinned to the head the gates saw.
+  let outcome: Awaited<ReturnType<typeof gatedMergePullRequest>>
+  try {
+    outcome = await gatedMergePullRequest(db, {
+      projectId: attempt.project_id,
+      token,
+      ref,
+      number: attempt.pr_number,
+      fixAttemptId: attempt.id,
+      override: req.override === true,
+      overrideReason: req.overrideReason ?? null,
+      confirmPendingReview: false,
+      authMethod: req.authMethod,
+      role: access.role,
+      expectedHeadSha: req.expectedHeadSha ?? null,
+      merge: {
+        mergeMethod: req.mergeMethod ?? 'squash',
+        commitTitle: attempt.summary ? `fix: ${String(attempt.summary).slice(0, 72)}` : undefined,
+      },
+    })
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return { status: 502, body: { ok: false, error: { code: 'GITHUB_MERGE_FAILED', message: msg } } }
+  }
+  if (!outcome.ok) {
+    return {
+      status: outcome.status === 404 ? 404 : outcome.status,
+      body: {
+        ok: false,
+        error: { code: outcome.code, message: outcome.message },
+        data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true },
+      },
+    }
+  }
+  const { result: mergeResult, gate } = outcome
+  const review = gate.review
+
+  if (!mergeResult.merged && !mergeResult.alreadyMerged) {
+    return {
+      status: 409,
+      body: { ok: false, error: { code: mergeResult.headMoved ? 'HEAD_MOVED' : 'NOT_MERGEABLE', message: mergeResult.message ?? 'GitHub rejected the merge' } },
+    }
+  }
+
+  const { justMerged, reportStatus } = await finalizeFixMerge(db, attempt, {
+    prUrl: attempt.pr_url,
+    prNumber: attempt.pr_number,
+    repository: `${ref.owner}/${ref.repo}`,
+    actorUserId: req.userId,
+    // A fresh merge happened just now; an already-merged PR keeps GitHub's time.
+    mergedAt: mergeResult.alreadyMerged ? mergeResult.mergedAt ?? null : null,
+  })
+
+  await logAudit(db, attempt.project_id, req.userId, 'fix.merge', 'fix_attempt', attempt.id, {
+    report_id: attempt.report_id,
+    pr_number: attempt.pr_number,
+    review_state: review.state,
+    ...outcome.audit,
+    ...(req.approvalId ? { approval_id: req.approvalId } : {}),
+    ...(req.confirmedVia ? { confirmed_via: req.confirmedVia } : {}),
+  }).catch(() => null)
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      data: {
+        merged: true,
+        alreadyMerged: mergeResult.alreadyMerged,
+        justMerged,
+        reportId: attempt.report_id,
+        reportStatus,
+        sha: mergeResult.sha ?? null,
+        review: { state: review.state, label: review.label, overridden: gate.overridden },
+      },
+    },
+  }
+}
