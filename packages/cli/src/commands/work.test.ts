@@ -776,12 +776,17 @@ describe('a corrupt clone heals on fetch', () => {
 
 // ADR 0084: the local fix prompt ends with the shared writing rules, after any cut.
 describe('buildLocalPrompt and the writing rules', () => {
-  it('ends with them once, even when the packet is cut', async () => {
+  // The output format stays the last instruction; the rules go right before the contract, and a cut reaches neither.
+  it('carries them once before the contract, and ends with the final-message format, even when the packet is cut', async () => {
     const { PLAIN_WRITING_RULES } = await import('../lib/plain-writing.js')
-    const short = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: 'packet', earlier: '', baseRef: 'origin/main' })
-    expect(short.endsWith(PLAIN_WRITING_RULES)).toBe(true)
-    expect(short.split(PLAIN_WRITING_RULES)).toHaveLength(2)
-    const long = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: 'x'.repeat(200_000), earlier: '', baseRef: 'origin/main' })
-    expect(long.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+    const { FIX_AGENT_CONTRACT } = await import('./fix-agent-contract.js')
+    const last = 'When you changed something, start your final message with one short paragraph: what broke and what you changed. Then the evidence footer.'
+    for (const fixPacket of ['packet', 'x'.repeat(200_000)]) {
+      const prompt = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket, earlier: '', baseRef: 'origin/main' })
+      expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\n${last}`)).toBe(true)
+      expect(prompt.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+      expect(prompt.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(prompt.indexOf(FIX_AGENT_CONTRACT))
+      expect(prompt.length).toBeLessThan(42_000 + PLAIN_WRITING_RULES.length)
+    }
   })
 })

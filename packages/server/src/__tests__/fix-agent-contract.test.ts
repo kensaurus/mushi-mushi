@@ -48,13 +48,17 @@ describe('every fix agent gets the same task, once', () => {
 
   // ADR 0084: the fix prompts this file's owner composes carry the shared
   // writing rules once, at the very end, after any cut.
-  it('a handed-off packet ends with the writing rules, even when cut to its budget', () => {
-    const packet = composeFixPacket(ctx as never)
-    expect(packet.endsWith(PLAIN_WRITING_RULES)).toBe(true)
-    expect(packet.split(PLAIN_WRITING_RULES)).toHaveLength(2)
-    const cut = composeFixPacket(ctx as never, { maxTotalChars: 200 })
-    expect(cut).toContain('_[fix packet truncated at budget limit]_')
-    expect(cut.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+  // The output format stays the last instruction: the rules go right before
+  // the task (the contract and the PR format), and a cut never reaches it.
+  it('a handed-off packet ends with its task, the writing rules right before it, even when cut', () => {
+    const lastLine = 'then say what broke, what you changed, and the evidence footer.'
+    for (const packet of [composeFixPacket(ctx as never), composeFixPacket(ctx as never, { maxTotalChars: 200 })]) {
+      expect(packet.endsWith(lastLine)).toBe(true)
+      expect(packet.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+      expect(packet.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(packet.indexOf('## Your task'))
+      expect(packet).toContain(FIX_AGENT_CONTRACT)
+    }
+    expect(composeFixPacket(ctx as never, { maxTotalChars: 200 })).toContain('_[fix packet truncated at budget limit]_')
   })
 
   it('a local claim gets the packet with no task: its own prompt has one', () => {
@@ -150,6 +154,12 @@ describe('the LLM fix path composes the writing rules after the output contract 
   it('wraps the system prompt it sends, managed prompt rows included', () => {
     const fw = readSrc(resolvePath(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
     expect(fw).toContain("import { withPlainWriting } from '../_shared/plain-writing.ts'")
-    expect(fw).toMatch(/const activeFixSystemPrompt = withPlainWriting\(`\$\{fixPromptSelection\.promptTemplate \?\? SYSTEM_PROMPT\}\\n\\n\$\{FIX_OUTPUT_CONTRACT\}`\)/)
+    // The strict output format stays last: the rules wrap the prompt, then the contract follows.
+    // The rationale is measured (never rewritten) before it reaches the PR, the commit and the fix row.
+    const guard = fw.indexOf("guardProse(fix.rationale, { surface: 'fix_rationale', model: usedModel, promptVersion: fixPromptVersion, trace })")
+    expect(guard).toBeGreaterThan(0)
+    expect(guard).toBeLessThan(fw.indexOf('const prBody = buildPrBody('))
+    expect(fw).not.toMatch(/guardProse\([^)]*rewrite/)
+    expect(fw).toMatch(/const activeFixSystemPrompt = `\$\{withPlainWriting\(fixPromptSelection\.promptTemplate \?\? SYSTEM_PROMPT\)\}\\n\\n\$\{FIX_OUTPUT_CONTRACT\}`;/)
   })
 })

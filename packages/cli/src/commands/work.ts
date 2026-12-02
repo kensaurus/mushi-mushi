@@ -296,14 +296,20 @@ You are in a git worktree of the repository, branched from \`${p.baseRef}\`. Rea
 - Only edit files in this worktree. Do NOT commit, push, open a pull request, or run git or gh commands that change anything; Mushi commits, checks the test you name fails without your change, and opens the pull request for you.
 - Never read, print or send secrets, environment variables or credential files.
 - You have about ${Math.round(WORK_AGENT_TIMEOUT_MS / 60_000) - 5} minutes. If the report names several pages, screens or causes, fix the first one completely and list the others in your final message; a focused, finished fix beats an unfinished broad one.
-- If a check you ran fails, fix it, or say so in your final message.
+- If a check you ran fails, fix it, or say so in your final message.`
+  // Only the context is cut, so a long packet never drops the rules or the
+  // contract. The output format (the contract's evidence footer and verdict
+  // line, then the final-message line) stays the last instruction; the
+  // shared writing rules go right before it (ADR 0084).
+  const room = Math.max(0, PROMPT_MAX_CHARS - LOCAL_PROMPT_TAIL.length)
+  const context = body.length > room ? `${body.slice(0, room)}\n[cut]` : body
+  return `${withPlainWriting(context)}\n\n${LOCAL_PROMPT_TAIL}`
+}
 
-${FIX_AGENT_CONTRACT}
+/** The local prompt's last instructions: the shared contract, then the final-message format. */
+const LOCAL_PROMPT_TAIL = `${FIX_AGENT_CONTRACT}
 
 When you changed something, start your final message with one short paragraph: what broke and what you changed. Then the evidence footer.`
-  // The shared writing rules go after the cut, so a long packet never drops them (ADR 0084).
-  return withPlainWriting(body.length > PROMPT_MAX_CHARS ? `${body.slice(0, PROMPT_MAX_CHARS)}\n[cut]` : body)
-}
 
 /** @internal Exported for tests only. `Mushi verdict: already_fixed …` on one of the first lines of the agent's output. */
 export function parseVerdict(output: string): { verdict: string | null; reason: string } {

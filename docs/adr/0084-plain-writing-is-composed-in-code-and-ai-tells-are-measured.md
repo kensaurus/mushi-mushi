@@ -76,8 +76,10 @@ replaces the constant, so the rule disappears with it.
   prompt version, and the rewrite stops being asked for (ADR 0039).
 - Adding a banned marketing word is a one-line JSON change that both CI checks
   and the runtime counter pick up.
-- Pending, not yet done (2026-12-02): the fix prompts (fix-worker, the cloud
-  adapters, the fix packet and `mushi work`) are to compose the same block,
-  and the fix rationale is to go through `guardProse`, in a separate change
-  by the owner of those files. Until it lands, fix prompts do not carry the
-  block.
+- The fix prompts compose the same block (2026-12-02, e6e1e90fd, order fixed
+  on wip/b10-pipe2): fix-worker, the cloud adapters, a handed-off fix packet
+  and `mushi work`. In each the block goes right before the output format
+  (fix-worker's `FIX_OUTPUT_CONTRACT`; the fix-agent contract's evidence
+  footer and verdict line), which stays the last instruction, and a length
+  cut reaches neither. The fix rationale goes through `guardProse`
+  (`fix_rationale`, measure only) before it becomes the PR and commit text.

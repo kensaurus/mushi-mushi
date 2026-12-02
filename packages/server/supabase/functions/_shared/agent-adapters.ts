@@ -508,8 +508,10 @@ export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptC
     : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\`. In the description put the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
   // The LLM fix path's own task ("output a structured fix plan") is not this
   // agent's: it gets the shared contract instead (fix-agent-contract.ts).
-  // The shared writing rules close the prompt (ADR 0084).
-  return withPlainWriting(`${stripTaskSection(basePrompt)}
+  // The output format (the contract's evidence footer and verdict line)
+  // stays the last instruction; the shared writing rules go right before
+  // it (ADR 0084).
+  return `${withPlainWriting(`${stripTaskSection(basePrompt)}
 
 ## Cloud agent instructions (${agentLabel})
 You have the full repository \`${ctx.repoOwner}/${ctx.repoName}\` checked out. The "Relevant Code" above is a retrieval hint, not a boundary: read whatever you need.
@@ -518,11 +520,11 @@ ${step1}
 2. Fix it as described under "How to fix it" below.
 ${step3}
 4. Never merge, never force-push, never touch secrets or CI credentials. A person can read every line before it merges.
-5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.
+5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.`)}
 
 ${FIX_AGENT_CONTRACT}
 
-Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)
+Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`
 }
 
 /** Branch the agent is asked to use; the Cursor helper owns the prefix/validation rules. */

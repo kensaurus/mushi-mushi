@@ -143,8 +143,10 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
   // One contract for every fix agent (fix-agent-contract.ts). Before
   // 2026-12-02 this said "run the project test suite before committing",
   // which contradicted the local worker's own prompt.
-  if ((options.task ?? 'hand_off') === 'hand_off') {
-    sections.push(
+  const handOff = (options.task ?? 'hand_off') === 'hand_off'
+  let task = ''
+  if (handOff) {
+    task =
       [
         `## Your task`,
         `Fix this bug in the repository, following the steps below. If the diagnosis above looks wrong, say what you checked and why.`,
@@ -153,16 +155,17 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
         ``,
         `## The pull request`,
         `Open one pull request. Put the line \`Mushi report: ${ctx.id}\` in its description, then say what broke, what you changed, and the evidence footer.`,
-      ].join('\n'),
-    )
+      ].join('\n')
   }
 
+  // Only the context is cut, so the task is never truncated. A handed-off
+  // packet ends with its task (the contract and the PR format), with the
+  // shared writing rules right before it (ADR 0084). One embedded in another
+  // prompt (`task: 'none'`) carries neither: that prompt adds them once.
   const packet = sections.join('\n\n')
-  const fitted = packet.length > maxTotal ? packet.slice(0, maxTotal) + '\n\n_[fix packet truncated at budget limit]_' : packet
-  // A packet handed to an agent carries the shared writing rules, after the
-  // cut (ADR 0084). One embedded in another prompt (`task: 'none'`) does not:
-  // that prompt appends them once, at its own end.
-  return (options.task ?? 'hand_off') === 'hand_off' ? withPlainWriting(fitted) : fitted
+  const room = handOff ? Math.max(0, maxTotal - task.length) : maxTotal
+  const fitted = packet.length > room ? packet.slice(0, room) + '\n\n_[fix packet truncated at budget limit]_' : packet
+  return handOff ? `${withPlainWriting(fitted)}\n\n${task}` : fitted
 }
 
 /**
