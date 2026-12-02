@@ -20,6 +20,8 @@ const CASES: Array<{ model: string; input: number | null; read: number | null; w
   { model: 'o1-mini', input: 300, read: 256, write: null },
   { model: 'anthropic/claude-sonnet-5-5', input: 1_000, read: 600, write: 300 },
   { model: 'openai/gpt-6', input: 50, read: null, write: null },
+  // A vendor-prefixed id is OpenRouter even when it starts like a bare Claude id (providerForModel checks '/' first).
+  { model: 'claude-sonnet-5-5/router', input: 900, read: 400, write: 100 },
   { model: 'scribe_v2', input: 0, read: null, write: null },
   { model: 'claude-sonnet-5-5', input: 2_000_000_000, read: 2_000_000_000, write: 2_000_000_000 },
 ]
