@@ -27,7 +27,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import type { PreflightCheck, PreflightState } from '../../lib/useDispatchPreflight'
 import { CHIP_TONE } from '../../lib/chipTone'
-import { Badge, Btn, btnClassName } from '../ui'
+import { Badge, Btn, btnClassName, IntentDot } from '../ui'
 
 interface Props {
   busy: boolean
@@ -174,13 +174,16 @@ export function DispatchFixPreflight({
           setOpen((v) => !v)
         }}
         disabled={busy}
-        // Fix is the red intent (lib/actionIntent.ts): the same hue as a Critical chip.
+        // Fix is the red intent (lib/actionIntent.ts): the same hue as a Critical chip. In a row
+        // (table, card) it is the quiet button every row has, with a red dot (ADR 0081); the
+        // bug page keeps the red fill.
         className={btnClassName({
-          intent: 'fix',
+          ...(isTable ? { variant: 'ghost' as const } : { intent: 'fix' as const }),
           size: isCard ? 'md' : 'sm',
           className: `shrink-0 disabled:cursor-wait ${isCard ? 'min-h-11 px-3' : isTable ? 'max-w-full truncate' : ''}`,
         })}
       >
+        {isTable ? <IntentDot intent="fix" /> : null}
         <span className="truncate">{triggerLabel}</span>
       </button>
 

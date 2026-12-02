@@ -13,6 +13,12 @@
  *          the fix on one line. The technical name, the whole problem and the
  *          whole fix sit behind "Show more".
  *
+ *          ADR 0081 (owner 2026-12-02: "not minimally dense"): one row per
+ *          cause. Line one: Show more, the severity dot, the title, then
+ *          Confirm / Not a problem / Make it a bug as small buttons and "Copy
+ *          its address" under More. Line two: the fix, cut to one line until
+ *          the row is opened, and the screens it was seen on.
+ *
  *          Owner's re-check 2026-12-01: each cause takes a verdict (Confirm,
  *          Not a problem, Make it a bug; R5), and one marked "not a problem"
  *          is shown greyed at the end with its date, never counted. A cause
@@ -21,7 +27,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Btn, Card } from '../ui'
+import { Badge, Card } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { causeDismissed, causeIsSerious, causeScreenList, splitCauseTitle, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
@@ -70,15 +76,15 @@ export function ScreensCauses({
   if (!causes.length && filter === 'all') return null
   const shown = all ? live : live.slice(0, FIRST)
   return (
-    <Card className="p-4 sm:p-5" data-testid="screens-causes">
+    <Card className="px-4 py-3 sm:px-5" data-testid="screens-causes">
       <section aria-label={HEADING[filter]}>
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0">
+        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <h2 className="flex items-baseline gap-2 text-base font-semibold text-fg">
               {HEADING[filter]}
               <span className="text-sm font-normal text-fg-muted tabular-nums">{live.length}</span>
             </h2>
-            <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">{SUBHEADING[filter]}</p>
+            <p className="text-xs text-fg-secondary">{SUBHEADING[filter]}</p>
           </div>
           {filter !== 'all' ? (
             <button type="button" className="inline-flex min-h-10 items-center text-sm font-medium text-brand hover:underline" onClick={() => onFilter('all')}>
@@ -120,6 +126,10 @@ export function ScreensCauses({
   )
 }
 
+/** "Seen on 6 screens": a link-weight button at the end of the fix line, 32 px tall without growing it. */
+const SEEN_ON =
+  '-my-1.5 inline-flex min-h-8 max-w-56 shrink-0 items-center rounded-md px-1.5 text-xs font-medium text-link hover:bg-surface-overlay hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:my-0 max-sm:min-h-10'
+
 function CauseRow({
   cause: c,
   rows,
@@ -144,65 +154,71 @@ function CauseRow({
   const disagree = c.kind === 'contradiction'
   const { short, detail } = splitCauseTitle(c.title)
   const id = `cause-${c.patternKey.replace(/[^a-z0-9_-]/gi, '-')}`
+  // Line two and the opened parts start under the title: the toggle (32 px), the dot (10 px) and their gaps.
+  const indent = 'sm:pl-12'
   return (
-    <li ref={ref} id={id} className={`flex flex-col gap-2 py-3 first:pt-0 last:pb-0 ${focused ? 'rounded-md ring-2 ring-brand/40' : ''}`} data-testid="screens-cause" data-finding={c.patternKey}>
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 sm:flex-nowrap">
-        <span aria-hidden="true" className={`mt-1.5 size-2.5 shrink-0 rounded-full ${serious ? DOT_TONE.danger : DOT_TONE.neutral}`} />
-        <div className="min-w-0 flex-1 basis-56">
-          <p className="text-sm font-semibold text-fg">
-            <span className="sr-only">{serious ? 'Serious: ' : 'Other: '}</span>
+    <li ref={ref} id={id} className={`flex flex-col gap-0.5 py-1.5 ${focused ? 'rounded-md ring-2 ring-brand/40' : ''}`} data-testid="screens-cause" data-finding={c.patternKey}>
+      {/* The title never pushes the buttons off the line (basis-40); on a phone they wrap under it. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <button
+          type="button"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
+          aria-expanded={more}
+          aria-controls={`${id}-fix`}
+          aria-label={more ? `Show less: ${short}` : `Show more: ${short}`}
+          title={more ? 'Show less' : 'Show more'}
+          onClick={() => setMore((v) => !v)}
+        >
+          <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${more ? 'rotate-90' : ''}`}>
+            ▸
+          </span>
+        </button>
+        <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${serious ? DOT_TONE.danger : DOT_TONE.neutral}`} />
+        <p className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-sm font-semibold text-fg">
+          <span className="sr-only">{serious ? 'Serious: ' : 'Other: '}</span>
+          {/* One line from sm up (whole on hover); two on a phone, where one line is a few words. */}
+          <span className="min-w-0 wrap-break-word max-sm:line-clamp-2 sm:truncate" title={short}>
             {short}
-            {disagree ? <Badge className="ml-2">Screens disagree</Badge> : null}
-          </p>
-          {c.mark && causeDismissed(c) ? <p className="text-xs text-fg-muted">{markLine(c.mark)}</p> : null}
-          <p className={`mt-0.5 text-sm text-fg-secondary ${more ? 'max-w-reading' : 'line-clamp-1'}`} id={`${id}-fix`}>
-            <span className="font-medium text-fg">Fix: </span>
-            {c.fix}
-          </p>
-          {more ? (
-            <div className="mt-2 flex max-w-reading flex-col gap-1.5 text-sm text-fg-secondary" id={`${id}-more`}>
-              {c.problem ? (
-                <p>
-                  <span className="font-medium text-fg">What is wrong: </span>
-                  {c.problem}
-                </p>
-              ) : null}
-              {detail ? <p className="text-xs text-fg-muted">Where: {detail}</p> : null}
-            </div>
-          ) : null}
-          {verdicts ? (
-            <div className="mt-2">
-              <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} />
-            </div>
-          ) : null}
-        </div>
-        {/* The row's actions, side by side: read more, and the screens it was seen on. */}
-        <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:pl-5">
-          <button
-            type="button"
-            className="inline-flex min-h-7 items-center rounded-md px-2 text-xs font-medium text-brand hover:bg-surface-overlay hover:underline max-sm:min-h-10"
-            aria-expanded={more}
-            aria-controls={`${id}-fix`}
-            onClick={() => setMore((v) => !v)}
-          >
-            {more ? 'Show less' : 'Show more'}
-          </button>
-          {screens.length === 1 ? (
-            <Btn variant="ghost" size="sm" onClick={() => onOpenScreen(screens[0]!.key)}>
-              {disagree ? 'On' : 'Seen on'} {screens[0]!.label}
-            </Btn>
-          ) : screens.length > 1 ? (
-            <Btn variant="ghost" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
-              {disagree ? `Compares ${screens.length} screens` : `Seen on ${screens.length} screens`}
-            </Btn>
-          ) : null}
-        </div>
+          </span>
+          {disagree ? <Badge className="shrink-0">Screens disagree</Badge> : null}
+        </p>
+        {verdicts ? <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} compact /> : null}
       </div>
+      {c.mark && causeDismissed(c) ? <p className={`${indent} text-xs text-fg-muted`}>{markLine(c.mark)}</p> : null}
+      {/* Line two: the fix, then where it was seen (the title keeps line one's room). */}
+      <div className={`${indent} flex min-w-0 flex-wrap items-start gap-x-3 sm:flex-nowrap`}>
+        <p className={`min-w-0 flex-1 wrap-break-word text-sm text-fg-secondary max-sm:basis-full ${more ? 'max-w-reading' : 'line-clamp-1'}`} id={`${id}-fix`}>
+          <span className="font-medium text-fg">Fix: </span>
+          {c.fix}
+        </p>
+        {screens.length === 1 ? (
+          <button type="button" className={SEEN_ON} title={screens[0]!.label} onClick={() => onOpenScreen(screens[0]!.key)}>
+            <span className="truncate">
+              {disagree ? 'On' : 'Seen on'} {screens[0]!.label}
+            </span>
+          </button>
+        ) : screens.length > 1 ? (
+          <button type="button" className={SEEN_ON} aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
+            {disagree ? `Compares ${screens.length} screens` : `Seen on ${screens.length} screens`}
+          </button>
+        ) : null}
+      </div>
+      {more ? (
+        <div className={`${indent} mt-1 flex max-w-reading flex-col gap-1.5 text-sm text-fg-secondary`} id={`${id}-more`}>
+          {c.problem ? (
+            <p>
+              <span className="font-medium text-fg">What is wrong: </span>
+              {c.problem}
+            </p>
+          ) : null}
+          {detail ? <p className="text-xs text-fg-muted">Where: {detail}</p> : null}
+        </div>
+      ) : null}
       {listOpen && disagree ? (
-        <p className="ml-5 text-xs text-fg-muted">These screens say different things about the same subject. The problem may show on only one of them.</p>
+        <p className={`${indent} text-xs text-fg-muted`}>These screens say different things about the same subject. The problem may show on only one of them.</p>
       ) : null}
       {listOpen ? (
-        <ul className="ml-5 flex flex-wrap gap-1.5" aria-label={`${disagree ? 'Screens compared' : 'Screens with'}: ${short}`} data-testid="screens-cause-screens">
+        <ul className={`${indent} flex flex-wrap gap-1.5 pt-1`} aria-label={`${disagree ? 'Screens compared' : 'Screens with'}: ${short}`} data-testid="screens-cause-screens">
           {screens.map((s) => (
             <li key={s.key}>
               <button type="button" className="inline-flex min-h-8 items-center rounded-md border border-edge-subtle bg-surface-raised px-2.5 text-xs font-medium text-fg hover:border-edge hover:bg-surface-hover max-sm:min-h-10" onClick={() => onOpenScreen(s.key)} title={s.key}>
