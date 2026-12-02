@@ -2984,7 +2984,7 @@
     },
     "get_repo_digest": {
       "title": "Repo digest (paste-ready code)",
-      "description": "Return the connected GitHub repo as one paste-ready text digest at a pinned commit: a directory tree plus file contents, ranked README → manifests → entry points → source → tests and cut to a token budget (budgetTokens, default 50,000, max 200,000; counts are estimates). Scope it to a folder (path) or to one bug (reportId: the report's stack-frame files, fix files and related code first, then the files that import them). Sensitive files (.env, keys) are never included, and a file that looks like it holds a secret is replaced with a notice. Returns { sha, ref, total_tokens, budget_tokens, files: [{ path, tokens, truncated }], dropped_counts, redacted, scope, text }. Works without codebase indexing. Read-only. Use to hand yourself the code around a bug before fixing it; use get_fix_context for the diagnosis, or search_codebase to find one thing.",
+      "description": "Return the connected GitHub repo as one paste-ready text digest at a pinned commit: a directory tree plus file contents, ranked README → manifests → entry points → source → tests and cut to a token budget (budgetTokens, default 50,000, max 200,000; counts are estimates). Scope it to a folder (path) or to one bug (reportId: the report's stack-frame files, fix files and related code first, then the files that import them). Sensitive files (.env, keys) are never included, and a file that looks like it holds a secret is replaced with a notice. Returns { sha, ref, total_tokens, budget_tokens, files: [{ path, tokens, truncated }], dropped_counts, redacted, scope, page, text }. One result holds at most 40,000 characters of it (pageChars up to 150,000 for fewer calls): when page.next_cursor is set, call again with the same arguments and cursor to read on (files is listed on the first page). Works without codebase indexing. Read-only. Use to hand yourself the code around a bug before fixing it; use get_fix_context for the diagnosis, or search_codebase to find one thing.",
       "scope": "mcp:read",
       "annotations": {
         "title": "Repo digest (paste-ready code)",
@@ -3032,6 +3032,17 @@
           "ref": {
             "description": "Branch, tag or commit SHA (default: the repo default branch)",
             "type": "string"
+          },
+          "cursor": {
+            "description": "page.next_cursor from the previous page; send the same other arguments",
+            "type": "string",
+            "maxLength": 80
+          },
+          "pageChars": {
+            "description": "Characters per page (default 40,000, max 150,000); larger pages mean fewer calls",
+            "type": "integer",
+            "minimum": 10000,
+            "maximum": 150000
           }
         }
       },

@@ -16,7 +16,7 @@ your agent can read reports, pull fix context, and optionally dispatch fixes —
 without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
-**Catalog** tab lists every tool the server has (**148 tools**, 8 resources, 4 prompts).
+**Catalog** tab lists every tool the server has (**150 tools**, 8 resources, 6 prompts).
 An editor gets twelve of them by default (the `core` set) and turns on the rest when it
 asks, so the page says "12 on by default, 135 more if you ask". The numbers come from the
 catalog itself (`_shared/mcp-tool-counts.ts`, checked by a test against `catalog.ts`).
@@ -90,7 +90,7 @@ a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
 Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
-uses `?features=chat`: seventeen tools that only read, and the connection stays read-only whatever
+uses `?features=chat`: nineteen tools that only read, and the connection stays read-only whatever
 the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).
 Before 2026-11-30 the default was
 `triage,fixes,inventory,setup,docs`; that value still works.

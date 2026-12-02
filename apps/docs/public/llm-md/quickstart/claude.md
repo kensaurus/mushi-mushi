@@ -49,6 +49,8 @@ Leave **Request headers** empty and click **Add**.
 A Mushi Mushi page opens. Sign in, choose which projects Claude may see, and
 click **Approve**. You never copy a key: the sign-in makes one for this
 connection, and you can revoke it in the Mushi Mushi console at any time.
+Claude renews the connection by itself; you sign in again only after revoking
+it, or if it goes unused for 30 days.
 
 **You'll see:** Mushi Mushi in your list of connectors, marked connected.
 
@@ -78,7 +80,7 @@ or in Desktop: the connection lives in your Claude account.
 
 ## What the chat connection can do
 
-`?features=chat` lists seventeen tools that only read. Claude can run them without
+`?features=chat` lists nineteen tools that only read. Claude can run them without
 changing anything in Mushi Mushi:
 
 | Tool | What it answers |
