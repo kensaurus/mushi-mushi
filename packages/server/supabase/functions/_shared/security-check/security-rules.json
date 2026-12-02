@@ -70,7 +70,7 @@
       "probe": "served_bundle",
       "why": "A secret key skips every row level security policy. Anyone who opens your site can copy it and read or delete all your data.",
       "fix": "Rotate the key in the Supabase dashboard now: it has already shipped. Then move the code that needs it into an edge function or server route, and keep the key out of any NEXT_PUBLIC_, VITE_ or EXPO_PUBLIC_ variable.",
-      "retest": "Closed, proven, when the live site's JavaScript no longer contains the key."
+      "retest": "Closed, proven, when the live site's JavaScript no longer contains the key. Mushi cannot see whether the old key still works, so rotate it as well."
     },
     "bucket_public_listing": {
       "title": "Anyone can list your files",

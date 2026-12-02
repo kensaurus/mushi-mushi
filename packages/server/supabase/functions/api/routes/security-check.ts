@@ -25,6 +25,7 @@ import { z } from 'npm:zod@3'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
 import { invokeSecurityCheck, type SecurityCheckTrigger } from '../../_shared/security-check/invoke.ts'
@@ -218,6 +219,9 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
   }
   const { data, error } = await db.from('security_check_settings').upsert(patch, { onConflict: 'project_id' }).select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').maybeSingle()
   if (error) return jsonError(c, 'DB_ERROR', 'Could not save the security check settings.', 500)
-  await deps.logAudit(db as never, access.projectId, c.get('userId') as string, 'settings.updated', 'security_check_settings', access.projectId, audit).catch(() => null)
+  await deps.logAudit(db as never, access.projectId, c.get('userId') as string, 'settings.updated', 'security_check_settings', access.projectId, audit).catch((e) => {
+    // The change is saved; say loudly that its audit row is missing.
+    log.child('security-check').error('security check settings changed without an audit row', { projectId: access.projectId, err: String((e as Error)?.message ?? e).slice(0, 200) })
+  })
   return c.json({ ok: true, data: settingsView(data as Record<string, unknown> | null) })
 }

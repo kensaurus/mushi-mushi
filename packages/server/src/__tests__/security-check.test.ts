@@ -225,6 +225,16 @@ describe('live tests keep no row data', () => {
     expect(weird.reproduced).toBeNull()
   })
 
+  it('an estimated count above zero with no rows returned does not reproduce, and the count is never forced exact', async () => {
+    let prefer: string | null = null
+    const hidden = await anonReadProbe(target, 'profiles', async (_url, init) => {
+      prefer = new Headers(init?.headers).get('Prefer')
+      return new Response('[]', { status: 200, headers: { 'content-range': '*/5000' } })
+    }, () => NOW)
+    expect(prefer).toBe('count=estimated')
+    expect(hidden).toMatchObject({ reproduced: false, count: 0 })
+  })
+
   it('anon list keeps only how many names came back', async () => {
     const ev = await anonListProbe(target, 'avatars', async () => new Response(JSON.stringify([{ name: 'person-a.png' }]), { status: 200 }), () => NOW)
     expect(ev).toMatchObject({ kind: 'anon_list', reproduced: true, count: 1 })

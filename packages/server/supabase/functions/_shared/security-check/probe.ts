@@ -96,7 +96,9 @@ export async function anonReadProbe(target: ProbeTarget, table: string, fetcher:
   const url = `${baseUrlOf(target.ref)}/rest/v1/${encodeURIComponent(table)}?select=*&limit=1`
   let res: Response
   try {
-    res = await timed(fetcher, url, { method: 'GET', headers: { ...keyHeaders(target.publicKey), Accept: 'application/json', 'Accept-Profile': 'public', Prefer: 'count=exact' } })
+    // count=estimated: exact on small tables, the planner's figure on large ones, so a
+    // probe never forces a full count over a customer's big table.
+    res = await timed(fetcher, url, { method: 'GET', headers: { ...keyHeaders(target.publicKey), Accept: 'application/json', 'Accept-Profile': 'public', Prefer: 'count=estimated' } })
   } catch (e) {
     return { kind: 'anon_read', at, reproduced: null, detail: `The test request failed: ${String((e as Error)?.message ?? e).slice(0, 120)}` }
   }
@@ -116,14 +118,17 @@ export async function anonReadProbe(target: ProbeTarget, table: string, fetcher:
     rows = null
   }
   if (!rows) return { kind: 'anon_read', at, reproduced: null, status: res.status, evidenceHash, detail: 'The response was not a list of rows, so the test cannot say.' }
-  const count = countFromContentRange(res.headers.get('content-range')) ?? rows.length
+  // Reproduced only when a row actually came back: an estimated count can be
+  // above zero while row level security hides every row.
+  const got = rows.length
   const first = rows[0]
   const columns = first && typeof first === 'object' ? Object.keys(first as Record<string, unknown>).sort().slice(0, 60) : []
   rows = null
-  if (count === 0) return { kind: 'anon_read', at, reproduced: false, status: res.status, count: 0, columns: [], evidenceHash, detail: 'A request with only the public key read no rows.' }
+  if (got === 0) return { kind: 'anon_read', at, reproduced: false, status: res.status, count: 0, columns: [], evidenceHash, detail: 'A request with only the public key read no rows.' }
+  const count = Math.max(got, countFromContentRange(res.headers.get('content-range')) ?? got)
   return {
     kind: 'anon_read', at, reproduced: true, status: res.status, count, columns, evidenceHash,
-    detail: `A request with only the public key can read ${count === 1 ? '1 row' : `${count} rows`} (columns: ${columns.slice(0, 8).join(', ')}${columns.length > 8 ? ', …' : ''}). Mushi kept no row data.`,
+    detail: `A request with only the public key can read ${count === 1 ? '1 row' : `about ${count} rows`} (columns: ${columns.slice(0, 8).join(', ')}${columns.length > 8 ? ', …' : ''}). Mushi kept no row data.`,
   }
 }
 
