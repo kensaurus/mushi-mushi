@@ -36,25 +36,28 @@ export function McpOverviewPanel({
   keyMixShown = false,
 }: McpOverviewPanelProps) {
   const editors = connectedEditors(keys ?? [])
+  const anyConnected = editors.some((e) => e.connected)
   const showEditors = !(hideEmptyEditors && keys != null && editors.length === 0)
   return (
     <div className="space-y-4">
       {showEditors && (
       <Card className="p-0" data-testid="mcp-connected-editors">
-        <h3 className="border-b border-edge-subtle px-3 py-2 text-xs font-semibold text-fg">Connected editors</h3>
+        <h3 className="border-b border-edge-subtle px-3 py-2 text-xs font-semibold text-fg">{anyConnected || editors.length === 0 ? 'Connected editors' : 'Editors'}</h3>
         {keys == null ? (
           <p className="px-3 py-3 text-xs text-fg-muted">Reading your keys…</p>
         ) : editors.length === 0 ? (
           // The page header carries the one "Connect an editor" button.
           <p className="px-3 py-3 text-xs text-fg-muted">No editor has called Mushi Mushi from this app yet.</p>
         ) : (
-          <ul aria-label="Connected editors" className="divide-y divide-edge-subtle">
+          <ul aria-label={anyConnected ? 'Connected editors' : 'Editors'} className="divide-y divide-edge-subtle">
             {editors.map((e) => (
               <li key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
-                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-ok" />
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${e.connected ? 'bg-ok' : 'bg-fg-faint'}`} />
                 <span className="min-w-0 flex-1 truncate text-sm text-fg">{e.name}</span>
                 <span className="shrink-0 text-2xs text-fg-muted">{e.canWrite ? 'Reads and fixes' : 'Reads only'}</span>
-                <span className="shrink-0 text-2xs text-fg-secondary">Last call {formatRelative(e.lastCallAt)}</span>
+                <span className="shrink-0 text-2xs text-fg-secondary">
+                  {e.connected ? 'Last call' : 'Not connected, last call'} {formatRelative(e.lastCallAt)}
+                </span>
               </li>
             ))}
           </ul>

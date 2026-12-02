@@ -25,6 +25,7 @@ import {
 import type { Variables } from '../types.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
+import { editorAgentsPriority, editorCallIsConnected, tallyEditorKeys } from '../../_shared/mcp-editor-connection.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -38,10 +39,6 @@ const PROMPT_COUNT = MCP_TOOL_COUNTS.prompts
 
 function hasMcpRead(scopes: string[]): boolean {
   return scopes.includes('mcp:write') || scopes.includes('mcp:read')
-}
-
-function hasMcpWrite(scopes: string[]): boolean {
-  return scopes.includes('mcp:write')
 }
 
 /**
@@ -102,6 +99,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         | 'report_only_keys'
         | 'no_mcp_key'
         | 'never_connected'
+        | 'quiet'
         | 'healthy',
       topPriorityLabel: null as string | null,
       topPriorityTo: null as string | null,
@@ -133,36 +131,17 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
     }
 
     const liveKeys = keys ?? []
-    let mcpReadKeyCount = 0
-    let mcpWriteKeyCount = 0
-    let connectedKeyCount = 0
-    let neverConnectedCount = 0
-    let reportOnlyKeyCount = 0
-    let lastSeenAt: string | null = null
-    let lastSeenEndpointHost: string | null = null
-
-    for (const k of liveKeys) {
-      const scopes = (k.scopes as string[] | null) ?? []
-      const mcpRead = hasMcpRead(scopes)
-      const mcpWrite = hasMcpWrite(scopes)
-      if (mcpRead) mcpReadKeyCount++
-      if (mcpWrite) mcpWriteKeyCount++
-      if (!mcpRead && !mcpWrite) reportOnlyKeyCount++
-
-      const seenAt = (k as { last_seen_at?: string | null }).last_seen_at ?? null
-      if (mcpRead) {
-        if (seenAt) {
-          connectedKeyCount++
-          if (!lastSeenAt || seenAt > lastSeenAt) {
-            lastSeenAt = seenAt
-            lastSeenEndpointHost =
-              (k as { last_seen_endpoint_host?: string | null }).last_seen_endpoint_host ?? null
-          }
-        } else {
-          neverConnectedCount++
-        }
-      }
-    }
+    const tally = tallyEditorKeys(liveKeys)
+    const {
+      mcpReadKeyCount,
+      mcpWriteKeyCount,
+      connectedKeyCount,
+      neverConnectedCount,
+      reportOnlyKeyCount,
+      lastSeenAt,
+      daysSinceLastSeen,
+      lastSeenEndpointHost,
+    } = tally
 
     const expectedEndpointHost = (() => {
       try {
@@ -176,38 +155,25 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       !!expectedEndpointHost &&
       lastSeenEndpointHost !== expectedEndpointHost
 
-    const daysSinceLastSeen = lastSeenAt
-      ? Math.floor((Date.now() - new Date(lastSeenAt).getTime()) / (24 * 60 * 60 * 1000))
-      : null
-
-    let topPriority = empty.topPriority
-    let topPriorityLabel: string | null = null
-    let topPriorityTo: string | null = null
     const pid = project.id as string
     const scoped = (path: string) =>
       `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(pid)}`
 
-    if (endpointMismatch) {
-      topPriority = 'endpoint_mismatch'
-      topPriorityLabel = `Your editor talks to ${lastSeenEndpointHost}, but this console is ${expectedEndpointHost}. Copy the snippet again.`
-      topPriorityTo = scoped('/mcp?tab=setup')
-    } else if (mcpReadKeyCount === 0 && reportOnlyKeyCount > 0) {
-      topPriority = 'report_only_keys'
-      topPriorityLabel = `${reportOnlyKeyCount} key${reportOnlyKeyCount === 1 ? '' : 's'} can send bug reports but cannot talk to your editor. Make an editor key on Manage apps.`
-      topPriorityTo = scoped('/projects')
-    } else if (mcpReadKeyCount === 0) {
-      topPriority = 'no_mcp_key'
-      topPriorityLabel = 'No editor key yet. Make one, paste the snippet into your editor, then restart it.'
-      topPriorityTo = scoped('/projects')
-    } else if (neverConnectedCount > 0 && connectedKeyCount === 0) {
-      topPriority = 'never_connected'
-      topPriorityLabel = `${neverConnectedCount} editor key${neverConnectedCount === 1 ? '' : 's'} made, but no editor has used ${neverConnectedCount === 1 ? 'it' : 'them'} yet. Paste the snippet, then ask your editor to list the Mushi tools.`
-      topPriorityTo = scoped('/mcp?tab=setup')
-    } else {
-      topPriority = 'healthy'
-      topPriorityLabel = `${connectedKeyCount} editor${connectedKeyCount === 1 ? '' : 's'} connected. ${CORE_TOOL_COUNT} tools on by default, ${TOOL_COUNT - CORE_TOOL_COUNT} more if you ask.`
-      topPriorityTo = scoped('/mcp?tab=catalog')
-    }
+    const { topPriority, topPriorityLabel } = editorAgentsPriority({
+      ...tally,
+      endpointMismatch,
+      expectedEndpointHost,
+      coreToolCount: CORE_TOOL_COUNT,
+      toolCount: TOOL_COUNT,
+    })
+    const topPriorityTo =
+      topPriority === 'endpoint_mismatch' || topPriority === 'never_connected' || topPriority === 'quiet'
+        ? scoped('/mcp?tab=setup')
+        : topPriority === 'report_only_keys' || topPriority === 'no_mcp_key'
+          ? scoped('/projects')
+          : topPriority === 'healthy'
+            ? scoped('/mcp?tab=catalog')
+            : null
     const repoConnected = (repoUrls[pid] ?? []).length > 0
 
     return c.json({
@@ -355,6 +321,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       .in('project_id', accessibleIds)
       .eq('is_active', true)
     const mcpStatsByProject: Record<string, { connectedKeyCount: number; lastSeenAt: string | null }> = {}
+    const seenNow = Date.now()
     for (const k of keyRows ?? []) {
       const pid = k.project_id as string
       const scopes = (k.scopes as string[] | null) ?? []
@@ -362,7 +329,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       if (!mcpStatsByProject[pid]) mcpStatsByProject[pid] = { connectedKeyCount: 0, lastSeenAt: null }
       const seenAt = (k as { last_seen_at?: string | null }).last_seen_at ?? null
       if (seenAt) {
-        mcpStatsByProject[pid].connectedKeyCount++
+        if (editorCallIsConnected(seenAt, seenNow)) mcpStatsByProject[pid].connectedKeyCount++
         const cur = mcpStatsByProject[pid].lastSeenAt
         if (!cur || seenAt > cur) mcpStatsByProject[pid].lastSeenAt = seenAt
       }

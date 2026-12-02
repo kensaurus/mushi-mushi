@@ -320,7 +320,7 @@ export function McpPage() {
   }
 
   const bannerSeverity: 'ok' | 'warn' | 'danger' | 'brand' | 'info' | 'neutral' =
-    stats.topPriority === 'endpoint_mismatch' || stats.topPriority === 'never_connected'
+    stats.topPriority === 'endpoint_mismatch' || stats.topPriority === 'never_connected' || stats.topPriority === 'quiet'
       ? 'warn'
       : stats.topPriority === 'healthy'
         ? 'ok'
@@ -335,6 +335,8 @@ export function McpPage() {
         ? 'WRONG SERVER'
         : stats.topPriority === 'never_connected'
           ? 'NOT USED YET'
+          : stats.topPriority === 'quiet'
+            ? 'QUIET'
           : stats.topPriority === 'report_only_keys'
             ? 'APP KEYS ONLY'
             : stats.topPriority === 'no_mcp_key'

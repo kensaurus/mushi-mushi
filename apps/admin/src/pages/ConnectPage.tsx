@@ -370,7 +370,7 @@ export function ConnectPage() {
           {
             id: 'connect-mcp-problem',
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: mcpStats.topPriority === 'endpoint_mismatch' || mcpStats.topPriority === 'never_connected',
+            show: mcpStats.topPriority === 'endpoint_mismatch' || mcpStats.topPriority === 'never_connected' || mcpStats.topPriority === 'quiet',
             children: <McpStatusBanner stats={mcpStats} plainBanner />,
           },
         ]}

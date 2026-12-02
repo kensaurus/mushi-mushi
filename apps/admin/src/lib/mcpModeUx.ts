@@ -34,6 +34,7 @@ export function resolveQuickMcpTab(stats: McpStats): McpTabId {
   if (
     stats.topPriority === 'endpoint_mismatch' ||
     stats.topPriority === 'never_connected' ||
+    stats.topPriority === 'quiet' ||
     stats.topPriority === 'no_mcp_key' ||
     stats.topPriority === 'report_only_keys'
   ) {

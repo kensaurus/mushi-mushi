@@ -19,8 +19,16 @@ interface Props {
   statLabels?: Record<string, string>
 }
 
-function mcpSentence(stats: McpStats): string {
-  if (stats.connectedKeyCount === 0) {
+/** Keys whose newest call is a day or more old are not connected, even if the count still includes every past call. */
+export function liveEditorCount(stats: Pick<McpStats, 'connectedKeyCount' | 'daysSinceLastSeen'>): number {
+  if (stats.daysSinceLastSeen != null && stats.daysSinceLastSeen >= 1) return 0
+  return stats.connectedKeyCount
+}
+
+export function mcpSentence(stats: McpStats): string {
+  const connected = liveEditorCount(stats)
+  if (connected === 0) {
+    if (stats.lastSeenAt) return `No editor is connected right now. Last call ${formatRelative(stats.lastSeenAt)}.`
     return stats.activeKeyCount > 0
       ? 'No editor has called Mushi Mushi yet.'
       : 'No editor is connected yet.'
@@ -29,7 +37,7 @@ function mcpSentence(stats: McpStats): string {
   const mismatch = stats.endpointMismatch ? ' Your editor is calling a different Mushi Mushi address than this console.' : ''
   // "147 tools available" while an editor gets the 12 core tools (live walk 2026-12-01).
   const tools = mcpToolCountLine(stats)
-  return `${pluralizeWithCount(stats.connectedKeyCount, 'editor')} connected${last}${tools ? `; tools: ${tools}` : ''}.${mismatch}`
+  return `${pluralizeWithCount(connected, 'editor')} connected${last}${tools ? `; tools: ${tools}` : ''}.${mismatch}`
 }
 
 /** @internal Exported for tests: the tiles, without any that would read 0. */
@@ -44,15 +52,16 @@ export function McpSnapshotStrip({ stats, statsFetchedAt, statsValidating, statL
     hint: 'Editor keys you created that no editor has called with.',
     to: mcpLinks.activeKeys,
   }
-  // At 0 the sentence already says no editor has called: no "0 Connected",
+  // At 0 the sentence already says no editor is connected: no "0 Connected",
   // and no "0 Keys idle" tile either (round-2 review 2026-11-18).
+  const connectedCount = liveEditorCount(stats)
   const connected: PageStatusMetric | null =
-    stats.connectedKeyCount > 0
+    connectedCount > 0
       ? {
           label: statLabels?.connected ?? 'Editors connected',
-          value: stats.connectedKeyCount,
+          value: connectedCount,
           tone: 'ok',
-          hint: 'Editor keys that have called Mushi Mushi at least once.',
+          hint: 'Editor keys that called Mushi Mushi in the last 24 hours.',
           to: mcpLinks.connected,
         }
       : null
@@ -61,7 +70,7 @@ export function McpSnapshotStrip({ stats, statsFetchedAt, statsValidating, statL
   return (
     <PageStatus
       ariaLabel="Editor agents status"
-      tone={stats.endpointMismatch ? 'warn' : stats.connectedKeyCount > 0 ? 'ok' : 'neutral'}
+      tone={stats.endpointMismatch ? 'warn' : connectedCount > 0 ? 'ok' : 'neutral'}
       sentence={mcpSentence(stats)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       metrics={metrics}

@@ -47,13 +47,14 @@ export const MCP_SETUP_STEPS = [
   'Open Connect, pick your editor and press Connect. It makes the key and adds it to your editor. Choose "Read and change" if the agent should start fixes.',
   'Or copy the snippet from the Setup tab into .cursor/mcp.json in your repo.',
   'Restart your editor, then ask it: "list mushi tools".',
-  'A green Connected label means your editor reached Mushi Mushi.',
+  'A green Connected label means your editor called Mushi Mushi in the last day.',
 ]
 
 export function isMcpGuideExpanded(topPriority: string | undefined): boolean {
   return (
     topPriority === 'no_mcp_key' ||
     topPriority === 'never_connected' ||
+    topPriority === 'quiet' ||
     topPriority === 'endpoint_mismatch' ||
     topPriority === 'report_only_keys' ||
     topPriority === 'no_project'

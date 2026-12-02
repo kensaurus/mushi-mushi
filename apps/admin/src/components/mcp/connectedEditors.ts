@@ -3,10 +3,22 @@
  * PURPOSE: The editors that actually talk to Mushi, for the top of Editor
  *          agents (console journeys 2026-10-27): every live key with an MCP
  *          scope that has called at least once, newest call first. SDK-only
- *          keys (report:write) are never an editor.
+ *          keys (report:write) are never an editor. `connected` is a call in
+ *          the last 24 hours, the same window as the server tally
+ *          (_shared/mcp-editor-connection.ts) and a fresh heartbeat.
  */
 
 import type { McpKeyRow, McpStats } from './types'
+
+/** A call newer than this is a live editor connection. */
+export const EDITOR_CONNECTED_MS = 24 * 60 * 60 * 1000
+
+export function editorCallIsConnected(lastSeenAt: string | null | undefined, now = Date.now()): boolean {
+  if (!lastSeenAt) return false
+  const seen = Date.parse(lastSeenAt)
+  if (!Number.isFinite(seen)) return false
+  return Math.max(0, now - seen) < EDITOR_CONNECTED_MS
+}
 
 export interface ConnectedEditor {
   id: string
@@ -14,6 +26,8 @@ export interface ConnectedEditor {
   lastCallAt: string
   host: string | null
   canWrite: boolean
+  /** False when the last call was a day or more ago. */
+  connected: boolean
 }
 
 /** The server's rule (mcp-admin.ts hasMcpRead): mcp:read or mcp:write. */
@@ -22,7 +36,7 @@ function isEditorKey(k: McpKeyRow): boolean {
   return scopes.includes('mcp:read') || scopes.includes('mcp:write')
 }
 
-export function connectedEditors(keys: readonly McpKeyRow[]): ConnectedEditor[] {
+export function connectedEditors(keys: readonly McpKeyRow[], now = Date.now()): ConnectedEditor[] {
   return keys
     .filter((k) => k.is_active && !k.revoked && isEditorKey(k) && k.last_seen_at)
     .map((k) => ({
@@ -31,6 +45,7 @@ export function connectedEditors(keys: readonly McpKeyRow[]): ConnectedEditor[] 
       lastCallAt: k.last_seen_at as string,
       host: k.last_seen_endpoint_host ?? null,
       canWrite: (k.scopes ?? []).includes('mcp:write'),
+      connected: editorCallIsConnected(k.last_seen_at, now),
     }))
     .sort((a, b) => b.lastCallAt.localeCompare(a.lastCallAt))
 }
