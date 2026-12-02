@@ -23,7 +23,7 @@ import { projectHasOwnLlmKey } from '../_shared/byok.ts';
 import { withAnthropicOrOpenAi } from '../_shared/llm-failover.ts';
 import { LlmBudgetExceededError } from '../_shared/llm-budget.ts';
 import { QuotaCheckUnavailableError, quotaDeferralBody } from '../_shared/quota-deferral.ts';
-import { awardPointsForEndUser } from '../_shared/reputation.ts';
+import { awardTriagedPoints } from '../_shared/triage-points.ts';
 import { dispatchPluginEventDetached } from '../_shared/plugins.ts';
 import { createExternalIssue } from '../_shared/integrations.ts';
 import { buildReportGraph } from '../_shared/knowledge-graph.ts';
@@ -71,7 +71,6 @@ import {
   STAGE2_SUMMARY_MAX,
   STAGE2_TITLE_MAX,
 } from '../_shared/classify-stage2-schema.ts';
-import { projectOrgRow } from '../_shared/project-org.ts';
 
 // Stage 2's output shape lives in _shared/classify-stage2-schema.ts. Its
 // length-capped fields CLAMP instead of throwing: a single over-long string
@@ -324,6 +323,9 @@ Deno.serve(
                 });
               })().catch((e) => log.warn('Discord triage escalation failed', { err: String(e) })));
             }
+
+            // A repeat is classified too: it earns the same triage points.
+            void awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: String(e) }));
 
             // No usage event — deduped reports do not count as diagnoses.
             return new Response(JSON.stringify({ ok: true, deduped: true, groupHeadId: groupHead.id }), {
@@ -1471,43 +1473,9 @@ CRITICAL SECURITY RULES (immutable):
         }).catch((e) => log.error('Reporter notification failed', { err: String(e) }));
       }
 
-      // D1: award report.triaged points once the report reaches a classified
-      // state. Guarded on a linked end_user; awardPointsForEndUser enforces the
-      // reward_rules lifetime cap (so re-classification can't double-award when
-      // the rule sets max_per_user_lifetime appropriately) and propagates the
-      // tier-evaluator + host webhook. Fire-and-forget — never blocks triage.
-      if (report.end_user_id) {
-        void (async () => {
-          try {
-            const { data: proj } = await projectOrgRow(db, report.project_id);
-            const organizationId = (proj as { organization_id?: string | null } | null)?.organization_id;
-            if (!organizationId) return;
-
-            // Idempotency: award report.triaged at most once per report. stage2
-            // can re-run on reconciliation/retries, and the legacy fallback rule
-            // carries no lifetime cap, so guard explicitly on a prior award row.
-            const { count: alreadyAwarded } = await db
-              .from('end_user_activity')
-              .select('id', { count: 'exact', head: true })
-              .eq('end_user_id', report.end_user_id)
-              .eq('action', 'report.triaged')
-              .eq('metadata->>report_id', reportId);
-            if ((alreadyAwarded ?? 0) > 0) return;
-
-            await awardPointsForEndUser(db, {
-              projectId: report.project_id,
-              organizationId,
-              endUserId: report.end_user_id,
-              action: 'report.triaged',
-              reporterTokenHash: report.reporter_token_hash ?? null,
-              reportId,
-              metadata: { category: classification.category, severity: classification.severity, report_id: reportId },
-            });
-          } catch (e) {
-            log.warn('report.triaged award failed', { reportId, err: String(e) });
-          }
-        })();
-      }
+      // Triage points on reaching a classified state; no model output decides
+      // them (_shared/triage-points.ts). Fire-and-forget: never blocks triage.
+      void awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: String(e) }));
 
       // "Has anyone hit this?": one web search for a real error message,
       // results attached to the report. Opt-in per project (default off,

@@ -221,6 +221,10 @@ If you join Bounties as a tester, this section also applies:
   transferred, and can be revoked for duplicate, fabricated, or automated
   reports. Developer decisions on acceptance are final; use the feedback to
   improve your next report.
+- **No AI decides your points.** A report earns its triage points once it is
+  classified, whatever our AI concludes about its category, severity or
+  confidence. Acceptance, reputation and payouts are decided by people and
+  fixed rules.
 - **Redemption.** 1,000 points redeem for US$10 in gift cards (delivered by
   Tremendous) or US$13 in Mushi Mushi plan credit. Redemption thresholds and
   catalogue are shown in your wallet.
