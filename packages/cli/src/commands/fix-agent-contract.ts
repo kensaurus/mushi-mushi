@@ -84,3 +84,75 @@ export function parseEvidence(text: string | null | undefined): FixEvidence | nu
 function clip(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s
 }
+
+/**
+ * The agent's own one-paragraph account of the change: the last prose
+ * paragraph before its evidence footer (the contract asks for it there), or
+ * of the whole message when there is no footer. Verdict lines and lists are
+ * skipped. Null when there is none.
+ */
+export function changeSummary(text: string | null | undefined): string | null {
+  const src = String(text ?? '')
+  const heads = [...src.matchAll(/(^|\n)[ \t>*_#]*Evidence[*_]*[ \t]*:[*_]*[ \t]*(?=\r?\n|$)/gi)]
+  const last = heads[heads.length - 1]
+  const before = last ? src.slice(0, last.index ?? 0) : src
+  const paragraphs = before
+    .split(/\r?\n\s*\r?\n/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^[-*•]\s|^\d+\.\s|^#|^```/.test(p) && !/^[\s>*_#-]*mushi verdict/i.test(p))
+  const pick = paragraphs[paragraphs.length - 1]
+  return pick ? clip(pick.replace(/\s+/g, ' '), 800) : null
+}
+
+export interface FixPrBodyInput {
+  reportId: string
+  /** What the report says broke (its summary). */
+  whatBroke: string | null
+  /** What the agent changed and why, in its own words. */
+  whatChanged: string | null
+  /** Changed files, each with the agent's reason when it gave one. */
+  files: ReadonlyArray<{ path: string; reason?: string | null }>
+  /** The agent's evidence footer (parseEvidence). */
+  evidence: FixEvidence | null
+  /** Checks Mushi itself ran or will run, one line each. */
+  checkedBy?: readonly string[]
+  /** Set when the change needs a careful read: why. */
+  needsReview?: string | null
+}
+
+/**
+ * The pull request body every fix agent's PR gets (plan Q7): what broke,
+ * what changed, how it was checked. No banner, no footer, no pasted chat.
+ * The `Mushi report: <id>` line stays first: the indexer and the console
+ * read it. Personal data and token-shaped strings are masked and every part
+ * is capped, so the body fits in a PR on a public repo.
+ */
+export function fixPrBody(input: FixPrBodyInput): string {
+  const out: string[] = [`Mushi report: ${input.reportId}`]
+  if (input.needsReview) out.push(`**Needs a careful review:** ${safe(input.needsReview, 300)}`)
+  out.push(`## What broke\n${safe(input.whatBroke, 600) || 'The report gives no summary; see the report.'}`)
+  const files = input.files.slice(0, 20).map((f) => `- \`${safe(f.path, 200)}\`${f.reason ? `: ${safe(f.reason, 200)}` : ''}`)
+  const more = input.files.length > 20 ? [`- and ${input.files.length - 20} more`] : []
+  out.push(`## What changed\n${[safe(input.whatChanged, 1500), [...files, ...more].join('\n')].filter(Boolean).join('\n\n') || 'See the diff.'}`)
+  const checks: string[] = []
+  const ev = input.evidence
+  if (ev?.test) checks.push(`- Test that fails without the fix: \`${safe(ev.test, 200)}\``)
+  if (ev?.noTest) checks.push(`- No test: ${safe(ev.noTest, 200)}`)
+  for (const c of ev?.checks ?? []) checks.push(`- \`${safe(c.command, 160)}\`: ${safe(c.result, 160)}`)
+  for (const line of input.checkedBy ?? []) checks.push(`- ${safe(line, 300)}`)
+  out.push(`## How it was checked\n${checks.join('\n') || '- Nothing was run before this pull request opened. CI checks it.'}`)
+  return out.join('\n\n')
+}
+
+const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
+const TOKEN_RE = /\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|AKIA)[-_]?[A-Za-z0-9_-]{12,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g
+
+/** One line of PR text: control characters out, emails and token-shaped strings masked, capped. */
+function safe(text: string | null | undefined, n: number): string {
+  const flat = String(text ?? '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(EMAIL_RE, '[email]')
+    .replace(TOKEN_RE, '[secret]')
+    .trim()
+  return clip(flat, n)
+}

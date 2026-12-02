@@ -33,7 +33,7 @@ import { agentRun, agentSpec, agentUnavailable, cursorSignInState, parseLocalAge
 import { wrongRepoMessage } from './work-repo.js'
 import { capCandidates, collapseGroups, collapseRevertSql, goneNote, planBacklog, recheckReport, verdictCommits, type BacklogPlan, type BacklogRow } from './work-recheck.js'
 import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
-import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.js'
+import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection, type FixEvidence } from './fix-agent-contract.js'
 
 export { cursorSignInState }
 
@@ -663,6 +663,17 @@ export async function namedCommitProof(
   return { ok: false, reason }
 }
 
+/** @internal Exported for tests only. The "how it was checked" line of a fix commit, from the agent's evidence footer. */
+export function checkedLine(evidence: FixEvidence | null): string {
+  if (!evidence) return 'Checked: the agent listed no checks.'
+  const parts = [
+    evidence.test ? `test ${evidence.test} fails without the fix and passes with it` : null,
+    evidence.noTest ? `no test (${evidence.noTest})` : null,
+    ...evidence.checks.map((c) => `${c.command}: ${c.result}`),
+  ].filter((x): x is string => Boolean(x))
+  return cap(`Checked: ${parts.join('; ')}.`, 600)
+}
+
 /** Used by the local worker (worker/conflicts.ts, worker/audit.ts). */
 export async function git(cwd: string, args: string[], run: typeof runProc = runProc): Promise<string> {
   const hooks = args[0] === 'commit' || args[0] === 'push'
@@ -1120,8 +1131,16 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     stage = 'commit'
     o.onStage?.(stage)
     await git(wt, ['add', '-A'])
-    const last = run.stdout.trim().split('\n').filter((l) => l.trim()).slice(-6).join(' ')
-    await commitWithHooks(wt, ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(`Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)], o.log)
+    // What the agent said it changed and how it checked it (its evidence
+    // footer, fix-agent-contract.ts): the commit and the PR say that, never
+    // the last lines of its chat (plan Q7).
+    const evidence = parseEvidence(run.stdout)
+    const whatChanged = changeSummary(run.stdout)
+    await commitWithHooks(
+      wt,
+      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)],
+      o.log,
+    )
     const sha = await git(wt, ['rev-parse', 'HEAD'])
     const numstat = await git(wt, ['diff', '--numstat', `origin/${base}`, 'HEAD'])
     const files: string[] = []
@@ -1141,11 +1160,18 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     await pushWithHooks(wt, ['--quiet', '-u', 'origin', branch], o.log)
     stage = 'pr'
     o.onStage?.(stage)
-    const body = `Mushi report: ${detail.id}\n\n${cap(last, 1500) || 'See the commits.'}\n\nOpened by \`mushi work\` with a local ${spec.label} agent; Mushi's AI review decides whether it merges.`
+    const body = fixPrBody({
+      reportId: detail.id,
+      whatBroke: detail.summary,
+      whatChanged,
+      files: files.map((path) => ({ path })),
+      evidence,
+      checkedBy: [`Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`.`],
+    })
     const pr = await runProc('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', prTitle(detail.summary, detail.id), '--body', body], { cwd: wt })
     const prUrl = pr.stdout.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0] ?? null
     if (!prUrl) throw new MushiCliError('E_INTERNAL', `gh pr create failed: ${failureTail(pr)}`)
-    await close(submitPayload({ branch, prUrl, commitSha: sha, filesChanged: files, linesChanged: lines, summary: last || prTitle(detail.summary, detail.id) }))
+    await close(submitPayload({ branch, prUrl, commitSha: sha, filesChanged: files, linesChanged: lines, summary: whatChanged || prTitle(detail.summary, detail.id) }))
     // The AI review gate (ADR 0030) only queues cloud agents' PRs by itself.
     await api(`/v1/admin/fixes/${fixId}/review`, { method: 'POST', body: '{}' }).catch((err: unknown) =>
       o.log(`  review: not queued (${err instanceof Error ? err.message : String(err)})`),
@@ -1250,7 +1276,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'])
-    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(cap(last, 1500) || 'See the diff.', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`)], o.log)
+    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`)], o.log)
     const sha = await git(wt, ['rev-parse', 'HEAD'])
     // Fast-forward only: a push rejected because the branch moved fails loudly.
     o.onStage?.('push')

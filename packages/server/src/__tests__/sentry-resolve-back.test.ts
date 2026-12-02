@@ -88,6 +88,18 @@ describe('formatFixCommitMessage trailers', () => {
   })
 })
 
+describe('formatFixCommitMessage body (plan Q7)', () => {
+  it('puts what changed between the header and the trailers, wrapped at 72', () => {
+    const why = 'The price came back from the API as a string, so the cart summed "12" + "3" into "123". It is parsed as a number before the sum. Root: cause wording.'
+    const msg = gh.formatFixCommitMessage('sum prices as numbers', 'abc', 'bug', ['Fixes WEB-12'], why)
+    const [header, body, trailers] = msg.split('\n\n')
+    expect(header).toBe('fix(mushi): sum prices as numbers')
+    expect(body!.split('\n').every((l) => l.length <= 73)).toBe(true)
+    expect(body).toContain('parsed as a number')
+    expect(trailers).toBe('Fixes WEB-12\nMushi-Report: abc')
+  })
+})
+
 describe('formatFixCommitMessage passes config-conventional commitlint', () => {
   // glot.it rejected `bugfix(mushi): Serialize …` (2026-10-03): wrong type,
   // sentence-case subject, header over the limit.
