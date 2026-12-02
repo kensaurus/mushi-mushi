@@ -36,7 +36,7 @@ describe('design refresh runs and the route caps', () => {
     expect(out.map((f) => f.id)).toEqual(['f'])
   })
 
-  it('does not treat a full page of runs as a missing check; a full page of findings still is', () => {
+  it('a full page of runs never makes the read incomplete; a full page of findings still does', () => {
     // The route appends every check's latest run, so 50 (or more) runs still
     // show each check. Only the 500-finding cap cuts the list short.
     const runs = Array.from({ length: 50 }, (_, i) => ({ id: `r${i}`, gate: 'code_health', status: 'pass' }))
