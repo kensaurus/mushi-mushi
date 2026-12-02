@@ -62,8 +62,10 @@ describe('mcp http edge function — 2026-07-28 modern era', () => {
   it('implements server/discover and envelopes every result with resultType + serverInfo', () => {
     expect(SOURCE).toMatch(/case 'server\/discover':/)
     // Instructions are per connection: an account connection adds the
-    // list_projects step (mcp-connection-scope.ts).
-    expect(SOURCE).toMatch(/buildServerDiscoverResult\(\{ serverInfo: SERVER_INFO, instructions: instructionsForConnection\(SERVER_INSTRUCTIONS, ctx\) \}\)/)
+    // list_projects step (mcp-connection-scope.ts), and a chat connection
+    // gets the chat wording (serverInstructionsFor, ADR 0097).
+    expect(SOURCE).toMatch(/buildServerDiscoverResult\(\{ serverInfo: SERVER_INFO, instructions: serverInstructionsFor\(ctx\) \}\)/)
+    expect(SOURCE).toMatch(/return instructionsForConnection\(isChatConnection\(ctx\) \? CHAT_SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS, ctx\)/)
     expect(SOURCE).toMatch(/result: withModernResultEnvelope\(result, SERVER_INFO\)/)
   })
 
