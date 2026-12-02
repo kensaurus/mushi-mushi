@@ -334,10 +334,12 @@ export function boxMounts(o: {
     m.push({ op: 'ro', src: g.commonDir, dest: g.commonDir })
     // Objects and refs: a commit and the repo's hooks (lint-staged's stash) write them. The host
     // only ever reads object ids from them.
-    for (const sub of ['objects', 'refs', 'logs']) if (o.exists(join(g.commonDir, sub))) m.push({ op: 'rw', src: join(g.commonDir, sub), dest: join(g.commonDir, sub) })
+    // A read-only target (the code-read audit) writes none of them.
+    const rw = o.target.readOnly ? 'ro' : 'rw'
+    for (const sub of ['objects', 'refs', 'logs']) if (o.exists(join(g.commonDir, sub))) m.push({ op: rw, src: join(g.commonDir, sub), dest: join(g.commonDir, sub) })
     // Other runs' worktrees on the same clone are not this run's business.
     if (o.exists(join(g.commonDir, 'worktrees'))) m.push({ op: 'tmpfs', dest: join(g.commonDir, 'worktrees') })
-    m.push({ op: 'rw', src: g.adminDir, dest: g.adminDir })
+    m.push({ op: rw, src: g.adminDir, dest: g.adminDir })
     // The links git follows from a worktree to the repo, and a worktree's own config: read-only.
     for (const f of ['commondir', 'gitdir', 'config.worktree']) if (o.exists(join(g.adminDir, f))) m.push({ op: 'ro', src: join(g.adminDir, f), dest: join(g.adminDir, f) })
     if (o.sanitizedConfig) m.push({ op: 'ro', src: o.sanitizedConfig, dest: join(g.commonDir, 'config') })
@@ -501,8 +503,10 @@ export interface Sandbox {
   agentTool(agent: LocalAgent): RunFn
   /** The program, arguments and environment to spawn an agent's own command directly (a sign-in that streams its link). */
   agentSpawn(agent: LocalAgent, cmd: string, args: readonly string[]): { file: string; args: string[]; env: NodeJS.ProcessEnv }
-  /** Hosts the proxy refused lately, newest last. */
+  /** Hosts the proxy refused lately ("host: why"), newest last. */
   refused(): string[]
+  /** How many connections the proxy refused since it started. */
+  refusedCount(): number
   close(): Promise<void>
 }
 
@@ -546,11 +550,12 @@ function readClaudeToken(root: string): string | null {
 }
 
 function restoreGitFile(t: BoxTarget): void {
-  if (!t.gitFile) return
+  if (!t.gitFile || t.readOnly) return
   const p = join(t.wt, '.git')
   try {
-    if (existsSync(p) && statSync(p).isDirectory()) rmSync(p, { recursive: true, force: true })
-    writeFileSync(p, t.gitFile)
+    // Removed first (a folder, or a link the code left there), then written fresh: never through a link.
+    rmSync(p, { recursive: true, force: true })
+    writeFileSync(p, t.gitFile, { flag: 'wx' })
   } catch {
     // The worktree is gone; the run that follows fails on its own.
   }
@@ -612,6 +617,7 @@ function offSandbox(o: SandboxOptions, root: string): Sandbox {
     agentTool: (agent) => (cmd, args, opts = {}) => o.run(cmd, args, { ...opts, env: { ...base, ...(agent === 'cursor' && !o.cursorApiKey ? { CURSOR_API_KEY: undefined } : {}) } }),
     agentSpawn: (agent, cmd, args) => ({ file: cmd, args: [...args], env: { ...base, NO_OPEN_BROWSER: '1', ...(agent === 'cursor' && !o.cursorApiKey ? { CURSOR_API_KEY: undefined } : {}) } }),
     refused: () => [],
+    refusedCount: () => 0,
     close: async () => undefined,
   }
 }
@@ -688,6 +694,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
       return { file: bwrap, args: bwrapArgs(mounts, BOX_HOME, nodeExec, [cmd, ...args]), env: agentEnvFor(agent) }
     },
     refused: () => proxy.refused(),
+    refusedCount: () => proxy.refusedCount(),
     close: async () => {
       await proxy.close()
       rmSync(runDir, { recursive: true, force: true })

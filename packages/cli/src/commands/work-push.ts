@@ -21,11 +21,11 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { MushiCliError } from '../errors.js'
-import type { RunFn } from '../worker/sandbox.js'
+import { stripUserinfo, type RunFn } from '../worker/sandbox.js'
 
 const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const PUSH_TIMEOUT_MS = 10 * 60_000
@@ -75,6 +75,12 @@ export async function ensureMirror(o: { repoDir: string; commonDir: string; noHo
   mkdirSync(join(dir, 'objects', 'info'), { recursive: true })
   writeFileSync(join(dir, 'objects', 'info', 'alternates'), `${join(o.commonDir, 'objects')}\n`)
   return dir
+}
+
+/** owner/name of a GitHub remote address (https or ssh, with or without a user in it), or null. */
+export function githubRepo(url: string): string | null {
+  const m = stripUserinfo(url.trim()).match(/github\.com[:/]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/)
+  return m ? `${m[1]}/${m[2]}` : null
 }
 
 /** Host git without credentials: what reads the mirror. */
@@ -132,7 +138,9 @@ export async function runPrePushHook(
   o: { wt: string; adminDir: string; url: string; lines: string; log: (line: string) => void; detail?: (r: { stdout: string; stderr: string }) => string | null },
 ): Promise<void> {
   const stdinFile = join(o.adminDir, 'MUSHI_PRE_PUSH')
-  writeFileSync(stdinFile, o.lines)
+  // A fresh file, never through a link the sandbox may have left at that name.
+  rmSync(stdinFile, { force: true })
+  writeFileSync(stdinFile, o.lines, { flag: 'wx' })
   const args = ['hook', 'run', '--ignore-missing', `--to-stdin=${stdinFile}`, 'pre-push', '--', 'origin', o.url]
   const once = () => box('git', args, { cwd: o.wt, timeoutMs: HOOK_TIMEOUT_MS })
   let r = await once()

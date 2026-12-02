@@ -108,6 +108,8 @@ export interface EgressProxy {
   socket: string
   /** The last refusals, newest last: "host: why". */
   refused: () => string[]
+  /** How many connections it refused since it started. */
+  refusedCount: () => number
   close: () => Promise<void>
 }
 
@@ -123,7 +125,9 @@ export function startEgressProxy(o: {
 }): Promise<EgressProxy> {
   const resolveHost = o.resolve ?? (async (h: string) => (await lookup(h, { all: true, verbatim: true })).map((a) => a.address))
   const refused: string[] = []
+  let refusedTotal = 0
   const refuse = (sock: Socket, host: string, why: string) => {
+    refusedTotal++
     refused.push(`${host}: ${why}`)
     if (refused.length > REFUSED_KEEP) refused.shift()
     o.log?.(`sandbox: blocked a connection to ${host} (${why})`)
@@ -175,6 +179,7 @@ export function startEgressProxy(o: {
       resolveStart({
         socket: o.socket,
         refused: () => [...refused],
+        refusedCount: () => refusedTotal,
         close: () =>
           new Promise<void>((done) => {
             server.close(() => done())
