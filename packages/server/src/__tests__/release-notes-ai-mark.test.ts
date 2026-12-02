@@ -98,11 +98,13 @@ describe('withAiDisclosure (what end users get from /v1/sdk/me/credits)', () => 
   it('labels unedited AI notes, keeps the model, and never sends who edited', () => {
     const out = mod.withAiDisclosure({ id: REL, body_md: 'x', ai_generated: true, ai_model: 'm', body_edited_at: null })!
     expect(out).toMatchObject({ ai_generated: true, ai_model: 'm', human_edited: false, ai_label: 'Drafted with AI' })
+    // The shared visible line (_shared/ai-text-mark.ts), so a parser finds `AI-generated:` everywhere.
+    expect(out.ai_notice).toBe("AI-generated: Mushi Mushi's AI wrote these release notes.")
     expect(out).not.toHaveProperty('body_edited_at')
     expect(out).not.toHaveProperty('body_edited_by')
 
     const edited = mod.withAiDisclosure({ id: REL, ai_generated: true, ai_model: 'm', body_edited_at: '2026-12-02T00:00:00Z' })!
-    expect(edited).toMatchObject({ ai_generated: true, human_edited: true, ai_label: null })
+    expect(edited).toMatchObject({ ai_generated: true, human_edited: true, ai_label: null, ai_notice: null })
   })
 
   it('notes no model wrote, or rows read before the migration, carry no mark', () => {
@@ -121,5 +123,6 @@ describe('/v1/sdk/me/credits wiring', () => {
     expect(route).toContain('ai_generated, ai_model, body_edited_at')
     expect(route).toContain('withAiDisclosure(')
     expect(route).not.toContain('body_edited_by')
+    expect(route).toContain('aiHeaderValue(AI_PART.release_notes)')
   })
 })

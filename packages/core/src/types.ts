@@ -2094,6 +2094,11 @@ export interface MushiReporterReport {
   severity?: string | null;
   /** Reporter-safe title (the summary, or the first line of the description). */
   title?: string | null;
+  /**
+   * True when an AI wrote `title` (the classifier's summary), not the
+   * reporter. Widgets mark it (EU AI Act Art. 50(2)). Absent from older servers.
+   */
+  title_ai_generated?: boolean;
   /** The type the reporter picked (`user_category`), if any. */
   user_category?: string | null;
   /** Page path the report was filed on. */

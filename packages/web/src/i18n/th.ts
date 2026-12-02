@@ -95,13 +95,13 @@ export const th: MushiLocale = {
   assistant: {
     defaultLabel: 'ถาม',
     defaultGreeting: 'ถามเกี่ยวกับหน้านี้ — ใช้เฉพาะสิ่งที่คุณเห็นบนหน้าจอ',
-    aiNotice: 'ผู้ช่วย AI · คำตอบอาจผิดพลาดได้',
     inputPlaceholder: 'พิมพ์คำถามของคุณ…',
     sendAriaLabel: 'ส่ง',
     hubDescription: 'ขอความช่วยเหลือในการใช้แอป',
     thinking: 'กำลังคิด…',
     fileReportCta: 'ส่งรายงานแทน',
     stillStuckCta: 'ยังแก้ไม่ได้? ส่งรายงาน',
+    aiNotice: 'คุณกำลังคุยกับ AI ไม่ใช่คน คำตอบอาจผิดพลาดได้',
     errors: {
       noResponse: 'ไม่มีการตอบกลับ — ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
       generic: 'เชื่อมต่อผู้ช่วยไม่ได้ ลองอีกครั้งในอีกสักครู่',
@@ -111,6 +111,7 @@ export const th: MushiLocale = {
     reports: {
       title: 'รายงานของคุณ',
       loading: 'กำลังโหลดรายงาน…',
+      aiTitlesNote: 'ชื่อรายงานเขียนโดย AI',
     },
     roadmap: {
       title: 'ไอเดียจากชุมชน',

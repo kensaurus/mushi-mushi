@@ -35,6 +35,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { AI_PART, aiNotice } from './ai-text-mark.ts';
 import { log as rootLog } from './logger.ts';
 import {
   archiveSentryIssue,
@@ -141,7 +142,9 @@ export function verdictCommentText(category: NoPrCategory, reason: string, repor
         ? `Mushi's fix agent stopped: this needs a person to decide or check.${said}`
         : `Mushi's fix agent says the code for this issue is in another repository.${said}`;
   const tail = archived ? ' Archived until it escalates: Sentry brings it back if it gets worse.' : '';
-  return `${head}${tail}\nMushi report: ${reportUrl}`;
+  // The quoted reason is the agent's own words (EU AI Act Art. 50(2)).
+  const ai = reason ? `\n${aiNotice(AI_PART.reason)}` : '';
+  return `${head}${tail}\nMushi report: ${reportUrl}${ai}`;
 }
 
 interface VerdictSettings {

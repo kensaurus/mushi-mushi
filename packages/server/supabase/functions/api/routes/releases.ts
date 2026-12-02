@@ -45,6 +45,7 @@ import { projectOrgRow } from '../../_shared/project-org.ts'
 import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts'
 import { loadSeenVersion } from '../../_shared/seen-version.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
+import { AI_HEADER, AI_PART, aiHeaderValue, aiNotice } from '../../_shared/ai-text-mark.ts'
 
 /**
  * @internal Exported for tests. A release's fulfilled tickets: at most 1,000
@@ -249,20 +250,23 @@ export const AI_DRAFTED_LABEL = 'Drafted with AI'
 /**
  * @internal Exported for tests. A release as end users get it, with its AI
  * mark (EU AI Act Art. 50(2)): `ai_generated` + `ai_model` are provenance and
- * stay true after an edit; `ai_label` is "Drafted with AI" until a person
- * edits the notes. Who edited is never sent to end users.
+ * stay true after an edit; `ai_label` ("Drafted with AI") and `ai_notice`
+ * (the shared `AI-generated:` line, _shared/ai-text-mark.ts) are set until a
+ * person edits the notes. Who edited is never sent to end users.
  */
 export function withAiDisclosure(release: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!release || typeof release !== 'object' || Array.isArray(release)) return release
   const { body_edited_at, ...rest } = release
   const aiGenerated = release.ai_generated === true
   const humanEdited = typeof body_edited_at === 'string' && body_edited_at.length > 0
+  const labelled = aiGenerated && !humanEdited
   return {
     ...rest,
     ai_generated: aiGenerated,
     ai_model: aiGenerated ? (release.ai_model as string | null | undefined) ?? null : null,
     human_edited: humanEdited,
-    ai_label: aiGenerated && !humanEdited ? AI_DRAFTED_LABEL : null,
+    ai_label: labelled ? AI_DRAFTED_LABEL : null,
+    ai_notice: labelled ? aiNotice(AI_PART.release_notes) : null,
   }
 }
 
@@ -739,6 +743,10 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
       ...row,
       releases: withAiDisclosure(row.releases as Record<string, unknown> | null),
     }))
+    // Machine-readable mark on the response when any notes carry the label.
+    if (data.some((row) => (row.releases as Record<string, unknown> | null)?.ai_label)) {
+      c.header(AI_HEADER, aiHeaderValue(AI_PART.release_notes))
+    }
     return c.json({ ok: true, data })
   })
 }

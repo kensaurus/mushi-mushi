@@ -126,15 +126,20 @@ describe('the diagnosis and fix-worker prompts pass it in', () => {
   it('fast-filter (Stage 1) quotes; classify-report (Stage 2) does not', () => {
     const ff = src('fast-filter/index.ts')
     expect(ff).toMatch(/const nativePlaybook = await nativePlaybookForReport\(db, \{ \.\.\.scrubbedReport, project_id: projectId \}, \{ quoteEvidence: true \}\)/)
-    expect(ff).toMatch(/appDiagnosticsSection\(scrubbedReport\.custom_metadata\)\}\$\{nativePlaybook\}`/)
+    // The prompts are built in _shared since the prompt builders moved there.
+    expect(ff).toContain('buildStage1UserPrompt(scrubbedReport, nativePlaybook)')
+    const s1 = src('_shared/stage1-prompt.ts')
+    expect(s1).toContain('appDiagnosticsSection(scrubbedReport.custom_metadata)')
+    expect(s1).toMatch(/untrustedBlock\('bug_report', report, [^\n]*\)\}\$\{nativePlaybook\}`/)
     const cr = src('classify-report/index.ts')
     expect(cr).toMatch(/const nativePlaybook = await nativePlaybookForReport\(db, \{ \.\.\.scrubbedReport, project_id: projectId \}, \{ quoteEvidence: false \}\)/)
-    expect(cr).toMatch(/\$\{sentryContext\}\$\{nativePlaybook\}/)
+    expect(cr).toMatch(/buildStage2UserPrompt\(\{[^}]*nativePlaybook/)
+    expect(src('_shared/stage2-prompt.ts')).toMatch(/\$\{sentryContext\}\$\{nativePlaybook\}/)
   })
 
   it('fix-worker: the LLM path and the cloud-agent prompt both get it, in the user prompt', () => {
     const fw = src('fix-worker/index.ts')
     expect(fw.match(/await nativePlaybookForReport\(db, report, \{ quoteEvidence: true \}\)/g)).toHaveLength(2)
-    expect(fw).toMatch(/\$\{nativePlaybook \? `\\n\$\{nativePlaybook\.trim\(\)\}\\n` : ''\}\n## Your Task/)
+    expect(src('_shared/fix-worker-prompt.ts')).toMatch(/\$\{nativePlaybook \? `\\n\$\{nativePlaybook\.trim\(\)\}\\n` : ''\}\n## Your Task/)
   })
 })

@@ -352,8 +352,14 @@ CRITICAL SECURITY RULES (immutable):
       expect(src).toContain('code_context: codeContextStatus')
     })
 
-    it('tells the model when code context is unavailable instead of omitting the section', () => {
-      expect(src).toContain('Code context unavailable')
+    it('tells the model when code context is unavailable instead of omitting the section', async () => {
+      // The Stage 2 prompt is built in _shared/stage2-prompt.ts since the prompt builders moved there.
+      const { readFile } = await import('node:fs/promises')
+      const { fileURLToPath } = await import('node:url')
+      const prompt = await readFile(fileURLToPath(new URL('../../supabase/functions/_shared/stage2-prompt.ts', import.meta.url)), 'utf8')
+      expect(src).toContain('buildStage2UserPrompt({')
+      expect(src).toMatch(/buildStage2UserPrompt\(\{[^}]*codeContext[^}]*ragResult/)
+      expect(prompt).toContain('Code context unavailable (${ragResult.reason}')
     })
   })
 })

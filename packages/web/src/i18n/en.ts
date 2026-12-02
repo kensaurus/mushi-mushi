@@ -95,13 +95,13 @@ export const en: MushiLocale = {
   assistant: {
     defaultLabel: 'Ask',
     defaultGreeting: 'Ask about this page — I only use what you see here.',
-    aiNotice: 'AI assistant · answers can be wrong',
     inputPlaceholder: 'Type your question…',
     sendAriaLabel: 'Send',
     hubDescription: 'Get help using this app',
     thinking: 'Thinking…',
     fileReportCta: 'File a report instead',
     stillStuckCta: 'Still stuck? File a report',
+    aiNotice: "You're chatting with an AI, not a person. Answers can be wrong.",
     errors: {
       noResponse: 'No response — check your connection and try again.',
       generic: 'Could not reach the assistant. Try again in a moment.',
@@ -111,6 +111,7 @@ export const en: MushiLocale = {
     reports: {
       title: 'Your reports',
       loading: 'Loading reports…',
+      aiTitlesNote: 'Titles are written by AI.',
     },
     roadmap: {
       title: 'Community ideas',

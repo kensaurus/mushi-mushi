@@ -1728,6 +1728,40 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     w.destroy();
   });
 
+  it('the assistant says it is an AI, even when the host sets its own greeting (EU AI Act Art. 50(1))', () => {
+    const w = new MushiWidget({}, { ...noopCallbacks, assistantEnabled: true, assistantGreeting: 'Hi! Ask me anything.' });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="toggle-more-nav"]')!.click();
+    q<HTMLButtonElement>(w, '[role="menuitem"][data-action="assistant"]')!.click();
+    expect(q(w, '[data-ai-interaction-notice]')!.textContent).toBe("You're chatting with an AI, not a person. Answers can be wrong.");
+    expect(q(w, '.mushi-assistant-greeting')!.textContent).toBe('Hi! Ask me anything.');
+    w.destroy();
+  });
+
+  it('marks titles an AI wrote, and says so once under the list (EU AI Act Art. 50(2))', async () => {
+    const rows = [
+      { id: 'r-ai', status: 'classified', title: 'Checkout button does nothing', title_ai_generated: true, created_at: '2026-10-01T00:00:00Z' },
+      { id: 'r-own', status: 'classified', title: 'my words', title_ai_generated: false, created_at: '2026-09-01T00:00:00Z' },
+    ];
+    const w = new MushiWidget({}, { ...noopCallbacks, onReporterReportsRequest: () => Promise.resolve(rows as never) });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="reports"]')!.click();
+    await vi.waitFor(() => expect(qa(w, '.mushi-report-row').length).toBe(2));
+    expect(qa(w, '.mushi-row-title').map((t) => t.dataset.aiGenerated ?? null)).toEqual(['true', null]);
+    expect(qa(w, '.mushi-report-list > p[data-ai-generated]').map((p) => p.textContent)).toEqual(['Titles are written by AI.']);
+    w.destroy();
+
+    const own = new MushiWidget({}, { ...noopCallbacks, onReporterReportsRequest: () => Promise.resolve([rows[1]] as never) });
+    own.mount();
+    own.open();
+    q<HTMLButtonElement>(own, '[data-action="reports"]')!.click();
+    await vi.waitFor(() => expect(qa(own, '.mushi-report-row').length).toBe(1));
+    expect(q(own, '[data-ai-generated]')).toBeNull();
+    own.destroy();
+  });
+
   it('a toast near the launcher opens the thread, and is suppressed with the launcher', async () => {
     const onReporterCommentsRequest = vi.fn().mockResolvedValue([]);
     const w = new MushiWidget({}, {
@@ -2029,7 +2063,10 @@ describe('Ask tab AI disclosure', () => {
     w.mount();
     w.openAssistantTab();
     const notice = q(w, '.mushi-ai-notice');
-    expect(notice?.textContent).toBe('AI assistant · answers can be wrong');
+    expect(notice?.textContent).toBe("You're chatting with an AI, not a person. Answers can be wrong.");
+    expect(notice?.hasAttribute('data-ai-interaction-notice')).toBe(true);
+    // One notice only, outside the scrolling log.
+    expect((w as unknown as { shadow: ShadowRoot }).shadow.querySelectorAll('[data-ai-interaction-notice]')).toHaveLength(1);
     expect(notice?.getAttribute('role')).toBe('note');
     expect(q(w, '.mushi-title')?.textContent).toBe('Help');
     expect(q(w, '.mushi-assistant-greeting')?.textContent).toBe('Hi! I am Sam from support.');

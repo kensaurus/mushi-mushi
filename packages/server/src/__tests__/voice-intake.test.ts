@@ -186,6 +186,9 @@ describe('ingestVoice', () => {
     expect(result.reportId).toBeDefined()
     expect(result.confirmToken).toBeUndefined()
     expect(result.message).toContain('Filed report')
+    // Art. 50(1) first line; Art. 50(2) line for the model-written summary.
+    expect(result.message.startsWith("You're talking to Mushi Mushi's AI, not a person.\n\n")).toBe(true)
+    expect(result.message).toContain("AI-generated: Mushi Mushi's AI wrote the report summary.")
 
     const report = db.table('reports')[0]!
     expect(report).toMatchObject({
@@ -224,6 +227,8 @@ describe('ingestVoice', () => {
     expect(result.status).toBe('failed')
     expect(intake.voiceFailureCode(result.message)).toBe('rate_limited')
     expect(result.message).toContain('42')
+    // A failure keeps its leading reason code (routes parse it).
+    expect(result.message).not.toContain("You're talking to")
     expect(claimTenantRateLimit).toHaveBeenCalledWith(expect.anything(), `project:${PROJECT}:voice`, 30, 60)
     expect(db.table('voice_intake_sessions')).toHaveLength(0)
   })
@@ -234,6 +239,7 @@ describe('ingestVoice', () => {
     expect(result.status).toBe('refused')
     expect(result.message).toContain('I heard: "please deploy the fix to production"')
     expect(result.message).toContain('deploy')
+    expect(result.message.startsWith("You're talking to Mushi Mushi's AI, not a person.")).toBe(true)
     expect(db.table('reports')).toHaveLength(0)
     expect(db.table('voice_intake_sessions')[0]).toMatchObject({ status: 'refused', refusal_reason: expect.stringContaining('deploy') })
     expect(classifyVoiceIntent).not.toHaveBeenCalled()
@@ -254,7 +260,8 @@ describe('ingestVoice', () => {
     expect(result.action).toBe('open_draft_pr')
     expect(result.confirmToken?.startsWith('vc_')).toBe(true)
     expect(result.reportId).toBeDefined()
-    expect(result.message).toBe('Voice request (verbatim): fix the footer alignment on checkout\n\nAction: open a draft PR. Reply confirm to proceed.')
+    // EU AI Act Art. 50(1): the reply first says an AI is answering.
+    expect(result.message).toBe("You're talking to Mushi Mushi's AI, not a person.\n\nVoice request (verbatim): fix the footer alignment on checkout\n\nAction: open a draft PR. Reply confirm to proceed.")
 
     const session = db.table('voice_intake_sessions')[0]!
     expect(session.status).toBe('awaiting_confirm')

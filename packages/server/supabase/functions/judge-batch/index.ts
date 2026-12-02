@@ -7,6 +7,7 @@ import { createTrace } from '../_shared/observability.ts'
 import { sendSlackNotification } from '../_shared/slack.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { recordPromptResult, checkPromotionEligibility, promoteCandidate, getPromptForStage, resolveJudgeWeights } from '../_shared/prompt-ab.ts'
+import { buildJudgeUserPrompt } from '../_shared/judge-prompt.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -202,27 +203,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
         const start = Date.now()
 
         try {
-          const USER_PROMPT = `Evaluate this classification:
-
-**Original Report:**
-Description: ${report.description}
-User Category: ${report.user_category}
-Console Errors: ${JSON.stringify(report.console_logs ?? []).slice(0, 500)}
-
-**LLM Classification:**
-Category: ${report.category}
-Severity: ${report.severity ?? 'unset'}
-Summary: ${report.summary ?? 'none'}
-Component: ${report.component ?? 'none'}
-Confidence: ${report.confidence ?? 'unknown'}
-
-**Stage 2 Analysis:**
-${JSON.stringify(report.stage2_analysis ?? {}).slice(0, 1000)}
-
-**Reproduction Steps:**
-${JSON.stringify(report.reproduction_steps ?? []).slice(0, 500)}
-
-Score each dimension 0-1. Be critical of vague components, miscalibrated severity, and non-actionable repro steps.`
+          const USER_PROMPT = buildJudgeUserPrompt(report)
 
           // The app's own Claude key first, then its OpenAI key (judge_fallback_provider
           // 'none' turns that leg off), then the platform keys through the

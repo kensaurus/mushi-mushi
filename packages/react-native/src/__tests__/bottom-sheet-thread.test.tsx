@@ -392,3 +392,30 @@ describe('MushiBottomSheet Ask tab AI notice', () => {
     expect(textOf(notice())).toBe(t.assistant.aiNotice)
   })
 })
+
+describe('MushiBottomSheet AI notices (EU AI Act Art. 50)', () => {
+  const byTestId = (id: string) => [...walk(tree)].find((el) => el.props.testID === id)
+
+  it('says once under the list that an AI wrote the titles, only when one did', async () => {
+    mushi.listMyReports = vi.fn(async () => [{ ...REPORT, title_ai_generated: true }])
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox' }
+    renderOnce()
+    await flush()
+    expect(textOf(byTestId('mushi-ai-titles'))).toBe('Titles are written by AI.')
+
+    rt.slots = []
+    mushi = makeClient()
+    renderOnce()
+    await flush()
+    expect(screenText()).toContain(REPORT.title as string)
+    expect(byTestId('mushi-ai-titles')).toBeUndefined()
+  })
+
+  it('the assistant says it is an AI, even with a host greeting', async () => {
+    props = { visible: true, onClose: () => undefined, preferredTab: 'assistant', assistantEnabled: true, assistantGreeting: 'Hi! Ask me anything.' }
+    renderOnce()
+    await flush()
+    expect(textOf(byTestId('mushi-ai-notice'))).toBe("You're chatting with an AI, not a person. Answers can be wrong.")
+    expect(screenText()).toContain('Hi! Ask me anything.')
+  })
+})

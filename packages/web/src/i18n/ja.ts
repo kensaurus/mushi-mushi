@@ -95,13 +95,13 @@ export const ja: MushiLocale = {
   assistant: {
     defaultLabel: '質問',
     defaultGreeting: 'このページについて質問できます。回答には、いま表示されている内容だけを使います。',
-    aiNotice: 'AIアシスタント · 回答がまちがっていることがあります',
     inputPlaceholder: '質問を入力…',
     sendAriaLabel: '送信',
     hubDescription: 'このアプリの使い方を質問する',
     thinking: '考え中…',
     fileReportCta: '不具合として報告する',
     stillStuckCta: '解決しない場合は報告する',
+    aiNotice: 'AI と会話しています（人ではありません）。回答が間違っていることがあります。',
     errors: {
       noResponse: '応答がありません。接続を確認して、もう一度お試しください。',
       generic: 'アシスタントに接続できませんでした。しばらくしてから、もう一度お試しください。',
@@ -111,6 +111,7 @@ export const ja: MushiLocale = {
     reports: {
       title: 'あなたの報告',
       loading: '報告を読み込み中…',
+      aiTitlesNote: 'タイトルは AI が書いています。',
     },
     roadmap: {
       title: 'コミュニティのアイデア',

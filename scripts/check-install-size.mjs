@@ -135,7 +135,11 @@ export const BUDGETS = [
   // remote, the upload_ux_captures build fields and typical-score summary, their catalog
   // text in every built entry, and the docs index's Signals, Fixes queue and Screens
   // pages. No new dependencies; measured 293.1 kB packed, 1,140.0 kB unpacked in CI (#1276).
-  { name: '@mushi-mushi/mcp', dir: 'packages/mcp', packed: 300_000, unpacked: 1_150_000 },
+  // 2026-12-02: unpacked 1,150 → 1,165 kB: every stdio tool result goes through the
+  // shared untrusted-text fence (untrusted-fence.ts, a byte copy of the server's), and
+  // the docs index's threat-model and Security for teams pages. No new dependencies;
+  // measured 298.2 kB packed, 1,152.6 kB unpacked before the docs index grew.
+  { name: '@mushi-mushi/mcp', dir: 'packages/mcp', packed: 300_000, unpacked: 1_165_000 },
   // 2026-10-28: packed 262 → 270 kB: release 5's version bump adds its CHANGELOG
   // entries (the changelog ships in the tarball), measured 265.4 kB packed.
   // 2026-10-29: 990 → 995 kB unpacked: `mushi doctor` reads the Health check
@@ -178,8 +182,11 @@ export const BUDGETS = [
   // measured 312.3 kB packed, 1,162.0 kB unpacked (56 files).
   // 2026-12-02: packed 320 → 330 kB, unpacked 1,180 → 1,220 kB: `mushi work` checks each
   // fix with its own tests (commands/red-green.ts, ADR 0083: fails without the fix, passes
-  // with it) and writes plain PR bodies (lib/plain-writing.ts). No new dependencies; measured 320.4 kB packed,
-  // 1,193.6 kB unpacked (59 files).
+  // with it) and writes plain PR bodies (lib/plain-writing.ts); it also fences the report in
+  // the local agent prompt (untrusted-fence.ts) and marks its PRs and commits as
+  // AI-generated (ai-disclosure.ts, EU AI Act Art. 50(2)). No new dependencies; measured
+  // 320.4 kB packed, 1,193.6 kB unpacked (59 files) before the fence and the mark
+  // (+1.7 kB packed alone); re-measure on the integrated branch.
   { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 330_000, unpacked: 1_220_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin

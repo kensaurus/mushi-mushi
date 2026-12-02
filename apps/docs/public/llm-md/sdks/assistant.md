@@ -31,8 +31,8 @@ in the monorepo.
 The EU AI Act (Art. 50) requires people to know when they talk to an AI, and AI
 text to be marked. The SDK does both for you:
 
-- The Ask tab always shows "AI assistant · answers can be wrong" above the
-  thread, in every SDK language, on web and React Native. Your label and
+- The Ask tab always shows "You're chatting with an AI, not a person. Answers can be wrong."
+  above the thread, in every SDK language, on web and React Native. Your label and
   greeting are still yours; they cannot replace or hide this notice.
 - Each reply from `POST /v1/sdk/assistant` carries `ai_generated: true` and the
   `model` that wrote it. The web widget marks each AI reply with

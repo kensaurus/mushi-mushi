@@ -73,7 +73,7 @@ include are in
 - Prompt-injection defences reduce risk; they do not make model output safe to
   merge unreviewed. Keep the fix agent on draft PRs.
 
-The deeper pages: [BYOK](/security/byok) · [Data residency](/security/data-residency) ·
+The deeper pages: [Security for teams](/security/for-teams) · [BYOK](/security/byok) · [Data residency](/security/data-residency) ·
 [BYO storage](/security/byo-storage) · [SOC 2 readiness](/security/soc2) ·
 [Prompt-injection defence](/security/prompt-injection) ·
 [No client data leakage](/security/no-leakage-claim)

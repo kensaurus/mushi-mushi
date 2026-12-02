@@ -95,13 +95,13 @@ export const es: MushiLocale = {
   assistant: {
     defaultLabel: 'Preguntar',
     defaultGreeting: 'Pregunta sobre esta página — solo uso lo que ves aquí.',
-    aiNotice: 'Asistente de IA · las respuestas pueden tener errores',
     inputPlaceholder: 'Escribe tu pregunta…',
     sendAriaLabel: 'Enviar',
     hubDescription: 'Obtén ayuda para usar esta app',
     thinking: 'Pensando…',
     fileReportCta: 'Enviar un informe en su lugar',
     stillStuckCta: '¿Sigues atascado? Envía un informe',
+    aiNotice: 'Estás hablando con una IA, no con una persona. Las respuestas pueden tener errores.',
     errors: {
       noResponse: 'Sin respuesta — revisa tu conexión e inténtalo de nuevo.',
       generic: 'No se pudo contactar al asistente. Inténtalo en un momento.',
@@ -111,6 +111,7 @@ export const es: MushiLocale = {
     reports: {
       title: 'Tus reportes',
       loading: 'Cargando reportes…',
+      aiTitlesNote: 'Los títulos los escribe una IA.',
     },
     roadmap: {
       title: 'Ideas de la comunidad',
