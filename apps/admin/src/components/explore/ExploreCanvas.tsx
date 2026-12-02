@@ -196,50 +196,6 @@ function FolderNodeChip({
   )
 }
 
-/** Open folders, outermost first; the cross closes one (and everything inside it). */
-function OpenFolderCrumbs({
-  open,
-  onClose,
-  onReset,
-}: {
-  open: string[]
-  onClose?: (dir: string) => void
-  onReset?: () => void
-}) {
-  const shown = open.slice(-4)
-  const hidden = open.length - shown.length
-  return (
-    <div
-      className="flex max-w-[min(36rem,calc(100vw-6rem))] flex-wrap items-center gap-1 rounded-md border border-edge-subtle bg-surface-raised/90 backdrop-blur px-1.5 py-1 text-3xs text-fg-secondary shadow-raised"
-      data-testid="explore-open-folders"
-    >
-      <span className="px-1 text-fg-faint">Open</span>
-      {hidden > 0 && <span className="px-1 text-fg-faint tabular-nums">+{hidden}</span>}
-      {shown.map((dir) => (
-        <span key={dir} className="inline-flex items-center gap-0.5 font-mono">
-          <span className="max-w-[14rem] truncate" title={dir}>{dir}/</span>
-          {onClose && (
-            <button
-              type="button"
-              onClick={() => onClose(dir)}
-              className="rounded-sm px-1 text-fg-faint hover:bg-surface-overlay hover:text-fg"
-              aria-label={`Close ${dir}`}
-              title={`Close ${dir}/`}
-            >
-              ×
-            </button>
-          )}
-        </span>
-      ))}
-      {onReset && (
-        <button type="button" onClick={onReset} className="ml-1 rounded-sm px-1 text-fg-muted underline hover:text-fg">
-          Reset
-        </button>
-      )}
-    </div>
-  )
-}
-
 const EXPLORE_NODE_TYPES = {
   default: ExploreNodeChip,
   layerHeader: LayerHeaderNode,
@@ -367,11 +323,10 @@ interface Props {
   onNodeClick: NodeMouseHandler
   onPaneClick: () => void
   layerCounts?: Record<string, number>
-  /** Folder view: boxes on the canvas (folders and files), and the open folders. */
+  /** Folder view: boxes on the canvas (folders and files). */
   boxCount?: number
-  openFolders?: string[]
-  onCloseFolder?: (dir: string) => void
-  onResetFolders?: () => void
+  /** Changes whenever the picture changes shape (a folder opened or closed): refit. */
+  layoutKey?: string
 }
 
 function FitViewOnLoad({ nodeCount, layoutKey }: { nodeCount: number; layoutKey: string }) {
@@ -398,9 +353,7 @@ function InnerCanvas({
   onPaneClick,
   layerCounts,
   boxCount,
-  openFolders,
-  onCloseFolder,
-  onResetFolders,
+  layoutKey,
 }: Props) {
   const [hintDismissed, setHintDismissed] = useState(false)
   const { resolved } = useTheme()
@@ -434,7 +387,7 @@ function InnerCanvas({
       onlyRenderVisibleElements
       style={{ background: CANVAS_BG[resolved] }}
     >
-      <FitViewOnLoad nodeCount={nodeCount} layoutKey={`${boxCount ?? nodeCount}:${(openFolders ?? []).join('|')}`} />
+      <FitViewOnLoad nodeCount={nodeCount} layoutKey={layoutKey ?? String(nodeCount)} />
       <Background gap={24} color={dotGrid} />
       <MiniMap
         nodeColor={(node) => {
@@ -462,7 +415,6 @@ function InnerCanvas({
       </Panel>
 
       <Panel position="top-left">
-        <div className="flex flex-col items-start gap-1">
         <div className="flex items-center gap-1.5 rounded-md border border-edge-subtle bg-surface-raised/90 backdrop-blur px-2.5 py-1 text-3xs text-fg-faint shadow-raised tabular-nums">
           <span>{nodeCount.toLocaleString()} files</span>
           {boxCount != null && boxCount !== nodeCount && (
@@ -485,10 +437,6 @@ function InnerCanvas({
               </>
             )
           }
-        </div>
-        {openFolders && openFolders.length > 0 && (
-          <OpenFolderCrumbs open={openFolders} onClose={onCloseFolder} onReset={onResetFolders} />
-        )}
         </div>
       </Panel>
 

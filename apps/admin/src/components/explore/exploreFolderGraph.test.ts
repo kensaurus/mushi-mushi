@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AUTO_OPEN_HARD_CAP,
   AUTO_OPEN_TARGET,
+  AUTO_OPEN_TARGET_NARROW,
   autoOpenFolders,
   closeFolder,
   foldersToReveal,
@@ -101,6 +102,18 @@ describe('autoOpenFolders', () => {
     // packages/ alone would be one box, so it opens to its 50 packages (hard cap), and stops there.
     expect(view.boxes.length).toBe(50)
     expect(view.boxes.length).toBeLessThanOrEqual(AUTO_OPEN_HARD_CAP)
+  })
+})
+
+describe('autoOpenFolders on a phone', () => {
+  it('aims for about a dozen boxes', () => {
+    const nodes: ExploreNode[] = []
+    for (let d = 0; d < 6; d++) for (let f = 0; f < 30; f++) nodes.push(file(`src/d${d}/sub${f % 5}/f${f}.ts`))
+    const view = rollUpGraph(nodes, [], autoOpenFolders(nodes, AUTO_OPEN_TARGET_NARROW))
+    expect(view.boxes.length).toBeLessThanOrEqual(AUTO_OPEN_TARGET_NARROW)
+    expect(view.boxes.length).toBeGreaterThan(3)
+    const wide = rollUpGraph(nodes, [], autoOpenFolders(nodes))
+    expect(wide.boxes.length).toBeGreaterThan(view.boxes.length)
   })
 })
 

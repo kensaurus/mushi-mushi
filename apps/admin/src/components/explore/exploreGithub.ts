@@ -4,7 +4,7 @@
  */
 
 /** `owner/repo` from a GitHub URL (https, ssh or `owner/repo`), or null. */
-export function parseGithubRepo(repoUrl: string | null | undefined): { owner: string; repo: string } | null {
+function parseGithubRepo(repoUrl: string | null | undefined): { owner: string; repo: string } | null {
   if (!repoUrl) return null
   const s = repoUrl.trim()
   const m =

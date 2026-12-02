@@ -23,7 +23,7 @@
  * analyze worker already stores (`project_codebase_graph.graph.fileGraph`).
  */
 
-import { isTestOrDocPath, type ContextCandidate, type RepoAttribution } from './fix-context.ts'
+import { isTestOrDocPath, TEST_OR_DOC_PENALTY, type ContextCandidate, type RepoAttribution } from './fix-context.ts'
 
 /** The stored compact file graph (codebase-graph-build.ts `CompactFileGraph`). */
 export interface RepoGraph {
@@ -48,14 +48,14 @@ export const REPO_MAP_LIMITS = {
  * hit (3), above the best RAG similarity (at most 1): a file the stack
  * file imports is better evidence than one that only reads similar.
  */
-export const NEIGHBOUR_WEIGHT = 1.5
+const NEIGHBOUR_WEIGHT = 1.5
 const DAMPING = 0.85
 const ITERATIONS = 40
 /** Walking back to a file's importers counts half as much as following its imports. */
 const BACK_WEIGHT = 0.5
 
 /** How strongly a candidate's own evidence points at it (0 = none to seed from). */
-export function evidenceWeight(c: ContextCandidate): number {
+function evidenceWeight(c: ContextCandidate): number {
   const w = 3 * Math.min(c.literals.length, 3) + (c.inStack ? 2 : 0)
   return isTestOrDocPath(c.path) ? w / 4 : w
 }
@@ -133,6 +133,12 @@ export function personalizedPageRank(graph: RepoGraph, seeds: ReadonlyMap<string
 export interface RepoMapRanking {
   /** Non-seed paths, best connected first, with their PageRank. */
   ranked: Array<{ path: string; score: number }>
+  /**
+   * The most a neighbour may score. NEIGHBOUR_WEIGHT when literal or stack
+   * evidence seeded the walk; with only RAG hits to start from, just under
+   * the best hit's similarity, so neighbours never push real matches out.
+   */
+  maxBoost: number
   /** For each ranked path, the evidence file it connects to most directly, and how. */
   via: Map<string, { path: string; relation: 'imported by' | 'imports' }>
 }
@@ -149,8 +155,16 @@ export function rankRepoMap(
     if (w > 0) seeds.set(c.path, (seeds.get(c.path) ?? 0) + w)
   }
   // No literal or stack evidence: the RAG hits are all there is to start from.
+  let maxBoost = NEIGHBOUR_WEIGHT
   if (seeds.size === 0) {
-    for (const c of candidates) if (c.ragSimilarity != null && c.ragSimilarity > 0) seeds.set(c.path, c.ragSimilarity)
+    let best = 0
+    for (const c of candidates) {
+      if (c.ragSimilarity != null && c.ragSimilarity > 0) {
+        seeds.set(c.path, c.ragSimilarity)
+        best = Math.max(best, c.ragSimilarity)
+      }
+    }
+    maxBoost = Math.min(NEIGHBOUR_WEIGHT, best * 0.9)
   }
   const pr = personalizedPageRank(graph, seeds)
   const ranked = [...pr.entries()]
@@ -175,7 +189,7 @@ export function rankRepoMap(
     consider(b, a, 'imported by') // seed a imports b
     consider(a, b, 'imports') // a imports seed b
   }
-  return { ranked, via }
+  return { ranked, via, maxBoost }
 }
 
 /**
@@ -191,7 +205,7 @@ export function withRepoMapNeighbours(
 ): ContextCandidate[] {
   if (ranking.ranked.length === 0) return [...candidates]
   const top = ranking.ranked[0].score
-  const boost = new Map(ranking.ranked.map((r) => [r.path, (NEIGHBOUR_WEIGHT * r.score) / top]))
+  const boost = new Map(ranking.ranked.map((r) => [r.path, (ranking.maxBoost * r.score) / top]))
   const present = new Set(candidates.map((c) => c.path))
   const out: ContextCandidate[] = candidates.map((c) =>
     boost.has(c.path) ? { ...c, repoMapScore: boost.get(c.path)!, neighbourOf: ranking.via.get(c.path) } : c,
@@ -218,10 +232,10 @@ export function withRepoMapNeighbours(
 }
 
 /** The same score rankContextCandidates sorts by, plus the repo-map boost. */
-export function candidateScore(c: ContextCandidate): number {
+function candidateScore(c: ContextCandidate): number {
   return (
     3 * Math.min(c.literals.length, 3) + (c.inStack ? 2 : 0) + (c.ragSimilarity ?? 0) + (c.repoMapScore ?? 0) -
-    (isTestOrDocPath(c.path) ? 2.5 : 0)
+    (isTestOrDocPath(c.path) ? TEST_OR_DOC_PENALTY : 0)
   )
 }
 

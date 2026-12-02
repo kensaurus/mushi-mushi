@@ -85,7 +85,11 @@ import {
   type ExploreTabId,
 } from '../components/explore/ExploreStatsTypes'
 import { expandFileGraph, type ExploreEdge, type ExploreLayer, type ExploreNode, type ExplorePayload, type ExploreSearchHit } from '../components/explore/exploreTypes'
+import { ExploreOpenFolders } from '../components/explore/ExploreOpenFolders'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import {
+  AUTO_OPEN_TARGET,
+  AUTO_OPEN_TARGET_NARROW,
   autoOpenFolders,
   closeFolder,
   foldersToReveal,
@@ -333,7 +337,12 @@ export function ExplorePage() {
   // Files mode draws folders that open (exploreFolderGraph.ts): about 40
   // boxes first, laid out along the imports. Symbols keep the layer columns.
   const folderMode = density === 'files'
-  const autoOpen = useMemo(() => (folderMode ? autoOpenFolders(nodes) : new Set<string>()), [folderMode, nodes])
+  // A phone fits about a dozen readable boxes, a desktop about forty.
+  const narrow = useMediaQuery('(max-width: 640px)')
+  const autoOpen = useMemo(
+    () => (folderMode ? autoOpenFolders(nodes, narrow ? AUTO_OPEN_TARGET_NARROW : AUTO_OPEN_TARGET) : new Set<string>()),
+    [folderMode, nodes, narrow],
+  )
   const [openOverride, setOpenOverride] = useState<{ base: Set<string>; open: Set<string> } | null>(null)
   // A new node set (filter, project, density) starts from its own automatic opening.
   const openFolders = openOverride && openOverride.base === autoOpen ? openOverride.open : autoOpen
@@ -802,6 +811,14 @@ export function ExplorePage() {
           </InlineProof>
         </div>
 
+        {activeTab === 'graph' && folderView && (
+          <ExploreOpenFolders
+            open={folderView.open}
+            onClose={(dir) => setOpenFolders(closeFolder(openFolders, dir))}
+            onReset={() => setOpenOverride(null)}
+          />
+        )}
+
         {layerEntries.length > 0 && !loading && (
           <div className="flex items-center gap-2 flex-wrap">
             <SignalChip tone="neutral" className="uppercase tracking-wider shrink-0">
@@ -913,9 +930,7 @@ export function ExplorePage() {
         onPaneClick={handlePaneClick}
         layerCounts={payload?.layers}
         boxCount={folderView?.boxes.length}
-        openFolders={folderView?.open}
-        onCloseFolder={(dir) => setOpenFolders(closeFolder(openFolders, dir))}
-        onResetFolders={() => setOpenOverride(null)}
+        layoutKey={folderView ? `${folderView.boxes.length}:${folderView.open.join('|')}` : undefined}
       />
       {selectedNode && (
         <ExploreSymbolPanel

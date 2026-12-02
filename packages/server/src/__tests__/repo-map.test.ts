@@ -129,6 +129,22 @@ describe('repo map ranking (fixture measurement)', () => {
   })
 })
 
+describe('repo map with only RAG hits', () => {
+  it('keeps every neighbour below the best RAG match', () => {
+    const { graph } = shopFixture()
+    const rag = checkoutEvidence().rag
+    const evidence = rankContextCandidates({ literalHits: new Map(), framePaths: [], rag })
+    const ranking = rankRepoMap(graph, evidence)
+    expect(ranking.ranked.length).toBeGreaterThan(0)
+    const withMap = withRepoMapNeighbours(evidence, ranking)
+    // The best RAG hit stays first; no neighbour outranks it.
+    expect(withMap[0].path).toBe(rag[0].filePath)
+    for (const c of withMap) {
+      if (c.ragSimilarity == null) expect(c.repoMapScore!).toBeLessThan(rag[0].similarity)
+    }
+  })
+})
+
 describe('personalizedPageRank', () => {
   it('is empty without seeds in the graph, and sums to about one with them', () => {
     const graph: RepoGraph = { paths: ['a', 'b', 'c'], edges: [0, 1, 1, 2] }
@@ -162,7 +178,7 @@ describe('repo map section', () => {
     expect(text).toContain('  export function computeTotal(items: Item[], discount: number): number')
     expect(renderRepoMap(ranking, sigs, new Set([bug]))).not.toContain(bug)
     expect(new TextEncoder().encode(renderRepoMap(ranking, sigs, new Set(), 400)).length).toBeLessThanOrEqual(400)
-    expect(renderRepoMap({ ranked: [], via: new Map() }, sigs, new Set())).toBe('')
+    expect(renderRepoMap({ ranked: [], via: new Map(), maxBoost: 1.5 }, sigs, new Set())).toBe('')
   })
 
   it('comes out of the full-file budget and is appended to the context', async () => {

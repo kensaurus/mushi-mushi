@@ -19,7 +19,7 @@
 import dagre from '@dagrejs/dagre'
 import type { ExploreEdge, ExploreLayer, ExploreNode } from './exploreTypes'
 
-export interface FolderBox {
+interface FolderBox {
   /** `dir:<path>` for a folder, the file node's id for a file. */
   id: string
   kind: 'folder' | 'file'
@@ -33,7 +33,7 @@ export interface FolderBox {
   node?: ExploreNode
 }
 
-export interface FolderEdge {
+interface FolderEdge {
   id: string
   source: string
   target: string
@@ -41,7 +41,7 @@ export interface FolderEdge {
   count: number
 }
 
-export interface FolderView {
+interface FolderView {
   boxes: FolderBox[]
   edges: FolderEdge[]
   /** Folders that are open, outermost first (what the breadcrumbs show). */
@@ -50,13 +50,15 @@ export interface FolderView {
 
 /** Boxes the automatic opening aims for. */
 export const AUTO_OPEN_TARGET = 40
-/** The most boxes it opens to when the first picture would be one to three boxes. */
+/** The same on a phone (390 px): about a dozen boxes stay readable. */
+export const AUTO_OPEN_TARGET_NARROW = 12
+/** @internal Exported for tests. The most boxes it opens to when the first picture would be one to three boxes. */
 export const AUTO_OPEN_HARD_CAP = 80
 /** Above this many boxes the layout skips dagre and uses a grid. */
-export const DAGRE_MAX_BOXES = 400
+const DAGRE_MAX_BOXES = 400
 
-export const FOLDER_BOX = { width: 200, height: 48 } as const
-export const FILE_BOX = { width: 210, height: 44 } as const
+const FOLDER_BOX = { width: 200, height: 48 } as const
+const FILE_BOX = { width: 210, height: 44 } as const
 
 interface FolderInfo {
   path: string
@@ -71,7 +73,7 @@ function parentOf(path: string): string {
 }
 
 /** Every folder with its direct children. The root folder is ''. */
-export function folderTree(nodes: readonly ExploreNode[]): Map<string, FolderInfo> {
+function folderTree(nodes: readonly ExploreNode[]): Map<string, FolderInfo> {
   const tree = new Map<string, FolderInfo>()
   const get = (path: string): FolderInfo => {
     let f = tree.get(path)
@@ -156,7 +158,7 @@ export function autoOpenFolders(
       const delta = info.childFolders.size + info.childFiles - 1
       // A picture of one to three boxes says nothing: a top folder with
       // many children (packages/ in a big monorepo) opens up to the hard cap.
-      const limit = boxes <= 3 ? AUTO_OPEN_HARD_CAP : target
+      const limit = boxes <= 3 ? Math.max(target, Math.min(AUTO_OPEN_HARD_CAP, target * 2)) : target
       if (boxes + delta > limit) continue
       open.add(dir)
       closed.delete(dir)

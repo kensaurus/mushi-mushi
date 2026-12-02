@@ -359,7 +359,7 @@ export interface CandidateSources {
  * lost its context slot to a unit test, a Playwright spec and a README that
  * contain "Read on the app". They rank below source with the same evidence.
  */
-const TEST_OR_DOC_PENALTY = 2.5
+export const TEST_OR_DOC_PENALTY = 2.5
 const TEST_OR_DOC = /(^|\/)(__tests__|__mocks__|tests?|e2e|specs?|docs?)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$|\.(md|mdx)$/i
 
 export function isTestOrDocPath(path: string): boolean {

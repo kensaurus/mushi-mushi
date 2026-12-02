@@ -43,7 +43,7 @@ export interface ExploreEdge {
  * Files mode from the stored graph: every indexed file and its resolved
  * imports, compact. `edges` are index pairs into `paths`.
  */
-export interface ExploreFileGraph {
+interface ExploreFileGraph {
   paths: string[]
   /** Lines per path; 0 when unknown. */
   lines: number[]

@@ -23559,6 +23559,24 @@ Returns the full graph payload.
 }
 ```
 
+Once the analyze worker has stored a file graph (graph version 1.1.0 or later), file mode (no `symbols=1`) returns every indexed file in a compact form instead. `nodes` and `edges` are then empty, and file node ids are paths:
+
+```jsonc
+{
+  "nodes": [],
+  "edges": [],
+  "file_graph": {
+    "paths": ["components/auth-guard.tsx", "lib/session.ts"],
+    "lines": [142, 60],
+    "edges": [0, 1],            // index pairs into paths: importer, imported
+    "layer": ["ui", "lib"]
+  },
+  "layers": { "ui": 1, "lib": 1 },
+  "total_files": 2,
+  "graph_source": "file_graph"
+}
+```
+
 ### `POST /v1/admin/projects/:id/codebase/search`
 
 Semantic search over vector embeddings.

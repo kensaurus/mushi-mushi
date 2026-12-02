@@ -23,7 +23,7 @@
  */
 
 /** Specifiers kept per file at index time. */
-export const MAX_STORED_IMPORTS = 120
+const MAX_STORED_IMPORTS = 120
 
 function isSpace(ch: string | undefined): boolean {
   return ch !== undefined && /\s/.test(ch)
