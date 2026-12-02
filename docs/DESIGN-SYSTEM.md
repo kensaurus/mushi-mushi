@@ -117,21 +117,46 @@ The bar for every console page: someone who isn't an expert can tell, in a few
 seconds, what each thing is, whether it works, and what to do next. Settings
 (`apps/admin/src/pages/SettingsPage.tsx`) is the reference build.
 
+### Flat, ruled and dense (ADR 0099)
+
+The owner, 2026-12-02: "stop using rounded container and nested container everywhere …
+dense and layout with proper lining and visual and graphical representation … not this
+kind of ai slop". This overrides the card rules below where they disagree.
+
+- A section is its heading on a 1 px rule (`Card`, `Section`, `.layout-section`): no
+  fill, no frame, no radius, no shadow. `Card` strips box classes passed in `className`.
+- No container in a container: a nested `Card`/`Section` draws nothing; `ContainedBlock`
+  is never a box (a tinted one keeps a 2 px left rule; `boxed` only for a code well).
+- Rows and cells are split by hairlines (`divide-rule-subtle`); a grid of tiles becomes
+  a ruled table or rows.
+- Radius only on small controls, 4–6 px. `rounded-lg` and larger are capped at 6 px;
+  `rounded-card` is 0. Never put `border` + `rounded-*` on a layout `div`: the
+  `flat-layout.test.tsx` ratchet counts them and only goes down.
+- Controls are flat: no glow, gradient, hover lift or press scale. One primary action per
+  section; other row actions are `ghost`, or `Btn variant="link"` for text actions.
+- Dense: 14 px section titles, 32–36 px one-line rows, 32 px page gutters, Settings rows
+  in two columns from `lg`.
+- Data as graphics: a trend has an axis (a max tick, a baseline, a period divider); a
+  distribution is a chart (`components/charts/ScoreHistogram.tsx`, `StackedShareBar`);
+  table numbers are right-aligned, tabular, with units and deltas.
+- Light is the default: the light page is white, the first paint is light
+  (`index.html`), and only an explicit theme choice is stored.
+
 ### Type, hierarchy and space (ADR 0078)
 
 | Role | Use |
 | --- | --- |
 | Page title | `PageHeaderBar title`: 20–24 px. Give it a `purpose` (one plain line, always shown) and put the page's actions in its children, with one primary |
-| Section title | `text-base font-semibold text-fg` (`Section`, `PanelHeader level="section"`) |
-| Card title | `text-sm font-semibold text-fg` (`PanelHeader`, `.panel-section-label`) |
+| Section title | `text-sm font-semibold text-fg` on the section's rule (`Section`, `PanelHeader level="section"`; ADR 0099) |
+| Tile title | `text-xs font-medium text-fg-secondary` (`PanelHeader` inside a section; ADR 0099) |
 | Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary` |
 | Caption, hint | `text-xs` (13 px) |
 | Metadata | `text-2xs` (12 px): times, ids, counts |
 | Prose | `max-w-reading` (70ch) |
 
 - Sections sit 24 px apart (`PAGE_CONTENT_STACK` is `gap-6`). Group with space, not borders.
-- A card is `Card`: raised surface, `rounded-card`, 16–20 px padding, a soft shadow, one title.
-  Its title is separated from its content by space, not a rule.
+- A card is `Card`: since ADR 0099 a ruled section (a top hairline and its title), with no
+  surface, radius, padding box or shadow.
 - Standard pages cap at 80 rem; side panels use `w-panel` (30 rem).
 - Buttons and tabs are at least 40 px tall on a phone and 32 px on a desktop (`Btn`,
   `SegmentedControl` and `MoreActionsMenu` do this).
@@ -149,8 +174,8 @@ seconds, what each thing is, whether it works, and what to do next. Settings
 The owner, 2026-12-02: "so much wastes space, so much floating elements and containers
 and texts … not minimally dense". Density comes from removing boxes, not from smaller type.
 
-- A list is one `Card` of rows split by `divide-y` hairlines. No card per row and no box
-  inside a row (`ProposedFix bare`, `ScreensFindingActions compact`).
+- A list is rows split by `divide-y` hairlines under the section's rule (ADR 0099: no
+  surface around the list). No card per row and no box inside a row (`ProposedFix bare`, `ScreensFindingActions compact`).
 - A row: the state (dot and word) in a fixed column, the title on one line from `sm` up
   with the whole title on hover (two lines on a phone), the one next step at the row's end.
   A muted second line holds the reason or the fix, cut to one line until the row opens.
