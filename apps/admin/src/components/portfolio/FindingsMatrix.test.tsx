@@ -4,7 +4,7 @@
 
 /**
  * Fix once as findings × apps (2026-11-18): rows serious first, then by apps; a dot only in
- * the cells of the apps a problem is open in; an icon per app column with its name; the
+ * the cells of the apps a problem is open in; an icon and the full app name per column; the
  * explanation only after the row is opened; and the Across rows grouped with icons, never
  * a comma list of app names.
  */
@@ -72,15 +72,26 @@ describe('FindingsMatrix', () => {
     expect([...budget.querySelectorAll('button')].map((b) => b.textContent)).toContain('Set budget')
   })
 
-  it('has an icon column per affected app, in page order, named for screen readers', async () => {
+  it('has an icon column per affected app, in page order, with the app name visible', async () => {
     await render(createElement(FindingsMatrix, { rows: fixOnceRows(GROUPS, (g) => g.sampleMessage), appOrder: ['d', 'c', 'b', 'a'], iconFor }))
     const cols = [...container.querySelectorAll('[data-testid^="fix-once-col-"]')]
     expect(cols.map((c) => c.getAttribute('data-testid'))).toEqual(['fix-once-col-d', 'fix-once-col-c', 'fix-once-col-b', 'fix-once-col-a'])
     expect(cols[0]!.getAttribute('title')).toBe('calm-app')
-    // Each column head is the icon; the name is its tooltip and screen-reader text, never a rotated, cut label.
-    expect(cols[0]!.querySelector('[data-testid="fix-once-app-name"]')!.className).toContain('sr-only')
-    expect(cols[0]!.querySelector('[data-testid="fix-once-app-name"]')!.textContent).toBe('calm-app')
+    const name = cols[0]!.querySelector('[data-testid="fix-once-app-name"]')!
+    expect(name.className).not.toContain('sr-only')
+    expect(name.textContent).toBe('calm-app')
     expect(cols.map((c) => c.textContent)).toEqual(expect.arrayContaining(['calm-app', 'twm', 'yen-yen', 'glot.it'].map((n) => expect.stringContaining(n))))
+  })
+
+  it('shows each app name in the column heading, in full, not only as an icon', async () => {
+    const names: Record<string, string> = { ...NAMES, d: 'the-wanting-mind' }
+    const icons = (id: string) => ({ project_id: id, project_name: names[id] ?? id, project_slug: id })
+    await render(createElement(FindingsMatrix, { rows: fixOnceRows(GROUPS, (g) => g.sampleMessage), appOrder: ['d', 'c', 'b', 'a'], iconFor: icons }))
+    const heading = container.querySelector('[data-testid="fix-once-col-d"] [data-testid="fix-once-app-name"]')!
+    expect(heading.textContent).toBe('the-wanting-mind')
+    // A screen-reader-only or clipped label ("the-wanting-mi…") does not say which app the column is.
+    expect(heading.className).not.toContain('sr-only')
+    expect(heading.className).not.toMatch(/truncate|line-clamp|overflow-hidden/)
   })
 
   it('leads each problem with its open/close chevron, not a column of its own at the far end', async () => {
