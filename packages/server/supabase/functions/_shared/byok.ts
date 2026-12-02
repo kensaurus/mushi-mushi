@@ -355,7 +355,7 @@ export async function resolveLlmKeySources(
     if (sourceFlags.organization) return 'organization';
     if (sourceFlags.universal) return 'owner_universal';
     // Same answer as resolveLlmKeys: no platform Claude key outside a route.
-    if (provider !== 'anthropic' && Deno.env.get(ENV_VAR[provider])) return 'env';
+    if (provider !== 'anthropic' && provider !== 'cursor' && Deno.env.get(ENV_VAR[provider])) return 'env';
     return null;
   });
 }
@@ -668,6 +668,10 @@ function envCandidates(projectId: string, provider: LlmProvider): ResolvedKey[] 
   // (platformRouteKey), so which vendor and model a platform call uses is the
   // route row's choice, never a caller's (CONTRACT, 2026-11-21).
   if (provider === 'anthropic') return [];
+  // A Cursor job runs as the account that owns the key: a platform
+  // CURSOR_API_KEY would run a customer's agent on the operator's account
+  // and repo access. Cursor always needs the app's own key (DPA review SP-6).
+  if (provider === 'cursor') return [];
   const env = Deno.env.get(ENV_VAR[provider]);
   if (env) {
     log.warn('BYOK call using platform env key — BYOK not configured for this project', {
@@ -686,6 +690,29 @@ function envCandidates(projectId: string, provider: LlmProvider): ResolvedKey[] 
 
 /** Together's OpenAI-compatible API root, for a route row that names provider 'together'. */
 const TOGETHER_BASE_URL = 'https://api.together.xyz/v1';
+
+/**
+ * Model vendors the privacy policy names as subprocessors for platform-key
+ * calls (DPA review SP-2/SP-3/G-16). A KENSAURUS AI route row is edited on
+ * another service, so a row naming any other vendor is dropped here, on the
+ * server, before a report reaches it. A vendor joins this list only together
+ * with the privacy policy; MUSHI_EXTRA_ROUTE_PROVIDERS (comma-separated) is
+ * the switch for a self-host or for that same release.
+ */
+export const PUBLISHED_ROUTE_PROVIDERS: readonly string[] = ['openai', 'openrouter', 'anthropic'];
+
+export function routeProviderAllowed(
+  provider: string,
+  get: (name: string) => string | undefined = (n) => Deno.env.get(n),
+): boolean {
+  const p = provider.trim().toLowerCase();
+  if (PUBLISHED_ROUTE_PROVIDERS.includes(p)) return true;
+  const extra = (get('MUSHI_EXTRA_ROUTE_PROVIDERS') ?? '')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(p);
+}
 
 /** Route providers mushi can run on the platform key, and their secrets. */
 const ROUTE_PROVIDER_SECRET: Record<string, string> = {
@@ -707,6 +734,7 @@ export function platformRouteKey(
   projectId: string,
   candidate: { provider: string; model: string; priority: number; params?: Record<string, unknown> },
 ): (ResolvedKey & { provider: LlmProvider }) | null {
+  if (!routeProviderAllowed(candidate.provider)) return null;
   const secretOverride = candidate.params?.secret_name;
   const secret = typeof secretOverride === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(secretOverride)
     ? secretOverride

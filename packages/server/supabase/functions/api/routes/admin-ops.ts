@@ -2126,7 +2126,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         { label: 'Plan', value: planId ?? 'free' },
       ],
       footer: `ticket: ${ticket.id}`,
-      // Slack gets no sender and no ticket text (a shared workspace keeps 90 days); Discord keeps both.
+      // Slack gets no sender and no ticket text (a shared workspace keeps 90 days); Discord gets the title and ticket id only.
       category: 'alerts',
       slack: {
         body: `${planId ? 'A paying customer' : 'Someone'} opened a support ticket about *${category}*. Read and answer it in the console.`,
