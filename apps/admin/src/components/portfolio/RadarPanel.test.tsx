@@ -26,8 +26,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RadarView } from '../../lib/radarTypes'
 import { RadarPanel } from './RadarPanel'
 
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
 const RADAR: RadarView = {
   projectId: 'p1',
   checkedAt: '2026-12-01T00:00:00.000Z',
@@ -70,17 +68,24 @@ const RADAR: RadarView = {
 
 let host: HTMLDivElement
 let root: Root
+let originalClipboard: Navigator['clipboard']
+let originalActFlag: boolean | undefined
 
 beforeEach(() => {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
+  originalClipboard = navigator.clipboard
   Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } })
+  originalActFlag = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  Object.assign(navigator, { clipboard: originalClipboard })
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = originalActFlag
 })
 
 describe('RadarPanel finding copy control', () => {
