@@ -24,6 +24,9 @@
 --      domains from Supabase Auth on its first run.
 --   5. The Enterprise plan no longer lists SCIM: Mushi does not offer it.
 --   6. Daily cron: mushi-sso-domain-check (04:52 UTC).
+--   7. slack_user_links + slack_link_requests: a Slack button acts only for a
+--      Slack user linked to a Mushi member (one-time link confirmed in the
+--      console), and runs as that member. Service role only.
 -- ============================================================================
 
 set lock_timeout = '5s';
@@ -190,3 +193,51 @@ begin
     $cron$select mushi.cron_http_post('sso-domain-check', jsonb_build_object('trigger', 'cron'));$cron$
   );
 end $$;
+
+-- ── 7. Slack users linked to Mushi members ─────────────────────────────────
+-- A button in Slack (Dispatch fix, Resolve, Dismiss, Approve, …) acts only
+-- for a Slack user linked to a Mushi member, and runs as that member.
+-- The Slack user starts the link: an unlinked click answers with a one-time
+-- link (15 minutes, shown only to them); a signed-in member opens it in the
+-- console and confirms. Only a hash of the link's token is stored.
+create table if not exists public.slack_user_links (
+  id            uuid primary key default gen_random_uuid(),
+  slack_team_id text not null check (slack_team_id ~ '^[A-Z][A-Z0-9]{2,30}$'),
+  slack_user_id text not null check (slack_user_id ~ '^[A-Z][A-Z0-9]{2,30}$'),
+  user_id       uuid not null references auth.users(id) on delete cascade,
+  linked_at     timestamptz not null default now(),
+  constraint slack_user_links_one_member unique (slack_team_id, slack_user_id)
+);
+
+create index if not exists slack_user_links_user on public.slack_user_links (user_id);
+
+comment on table public.slack_user_links is
+  'ADR 0093: which Mushi member a Slack user acts as. One member per Slack user and workspace. Written only by the API after the member confirmed a one-time link in the console. Service role only.';
+
+alter table public.slack_user_links enable row level security;
+revoke all on table public.slack_user_links from anon, authenticated;
+grant all on table public.slack_user_links to service_role;
+
+create table if not exists public.slack_link_requests (
+  id            uuid primary key default gen_random_uuid(),
+  token_hash    text not null check (token_hash ~ '^[0-9a-f]{64}$'),
+  slack_team_id text not null check (slack_team_id ~ '^[A-Z][A-Z0-9]{2,30}$'),
+  slack_user_id text not null check (slack_user_id ~ '^[A-Z][A-Z0-9]{2,30}$'),
+  created_at    timestamptz not null default now(),
+  expires_at    timestamptz not null,
+  used_at       timestamptz,
+  used_by       uuid references auth.users(id) on delete set null,
+  constraint slack_link_requests_token unique (token_hash),
+  constraint slack_link_requests_expiry check (expires_at > created_at),
+  constraint slack_link_requests_used check (used_by is null or used_at is not null)
+);
+
+create index if not exists slack_link_requests_slack_user
+  on public.slack_link_requests (slack_team_id, slack_user_id, created_at desc);
+
+comment on table public.slack_link_requests is
+  'ADR 0093: one-time links that let a Slack user link to a Mushi member. sha256 of the token only; used once; expire after 15 minutes. Service role only.';
+
+alter table public.slack_link_requests enable row level security;
+revoke all on table public.slack_link_requests from anon, authenticated;
+grant all on table public.slack_link_requests to service_role;

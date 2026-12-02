@@ -61,6 +61,7 @@ import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
 import { registerConnectionsRoutes } from '../api/routes/connections.ts'
 import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
+import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 
 ensureSentry('api-loop')
 
@@ -110,6 +111,8 @@ registerBugTrailRoutes(app)
 // "Use the same GitHub access as <app>" and Connections for every app (owner, 2026-12-01).
 registerGithubShareRoutes(app)
 registerConnectionsRoutes(app)
+// ADR 0093: link a Slack user to your Mushi account.
+registerSlackLinkRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

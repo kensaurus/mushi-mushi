@@ -59,6 +59,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'reporter-admin', register: 'registerReporterAdminRoutes', count: 8 },
   // 2026-12-01: api-ext within ~17 KB of its budget after b5; the Journey optimizer moved from it.
   { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
+  // ADR 0093: link a Slack user to your Mushi account (GET/POST …/link, GET …/links, DELETE …/links/:id).
+  { file: 'slack-link', register: 'registerSlackLinkRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-loop', () => {

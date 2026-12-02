@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **902** routes.
+> Generated: 2026-12-02 · **906** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 248 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 452 |
+| `jwtAuth` | 456 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
 | `unknown` | 70 |
@@ -690,6 +690,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/setup` | `jwtAuth` | `packages/server/supabase/functions/api/routes/onboarding-setup.ts` |
 | GET | `/v1/admin/setup-gaps` | `jwtAuth` | `packages/server/supabase/functions/api/routes/setup-gaps.ts` |
 | GET | `/v1/admin/skill-runs` | `jwtAuth` | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
+| GET | `/v1/admin/slack/link` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
+| POST | `/v1/admin/slack/link` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
+| GET | `/v1/admin/slack/links` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
+| DELETE | `/v1/admin/slack/links/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
 | GET | `/v1/admin/sso` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | POST | `/v1/admin/sso` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | DELETE | `/v1/admin/sso/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
