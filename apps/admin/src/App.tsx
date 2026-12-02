@@ -60,6 +60,7 @@ const ResearchPage = lazy(() => import('./pages/ResearchPage').then(m => ({ defa
 // Timeline are its views now, and /pipeline, /repo, /timeline redirect there.
 const FixesHubPage = lazy(() => import('./pages/FixesHubPage').then(m => ({ default: m.FixesHubPage })))
 const VoicePage = lazy(() => import('./pages/VoicePage').then(m => ({ default: m.VoicePage })))
+const SlackLinkPage = lazy(() => import('./pages/SlackLinkPage').then(m => ({ default: m.SlackLinkPage })))
 const FullStackAuditPage = lazy(() => import('./pages/FullStackAuditPage').then(m => ({ default: m.FullStackAuditPage })))
 const ChecksPage = lazy(() => import('./pages/ChecksPage').then(m => ({ default: m.ChecksPage })))
 const RecipePage = lazy(() => import('./pages/RecipePage').then(m => ({ default: m.RecipePage })))
@@ -469,6 +470,8 @@ export function App() {
                   <Route path="/skills" element={<SkillPipelinesPage />} />
                   <Route path="/experiments" element={<ExperimentsPage />} />
                   <Route path="/notifications" element={<NotificationsPage />} />
+                  {/* ADR 0093: finish linking a Slack user to your account (one-time link from a Slack button). */}
+                  <Route path="/slack/link" element={<SlackLinkPage />} />
                   <Route path="/org/:slug/settings/*" element={<OrganizationSettingsPage />} />
                   {/* To-do (/inbox, /todo) retired into the Fixes queue (ADR 0075 batch 2): legacyHubRoutes redirects them with the query kept. */}
                   <Route path="/explore" element={<ExplorePage />} />
