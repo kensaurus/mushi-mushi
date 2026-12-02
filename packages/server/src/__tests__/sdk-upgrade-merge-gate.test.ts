@@ -106,7 +106,8 @@ describe('POST /v1/admin/projects/:pid/sdk-upgrade/:id/merge — gated', () => {
     expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'head42' })
     expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'merged' })
     expect(db.tables.audit_logs).toEqual([
-      expect.objectContaining({ action: 'pull_request.merged', resource_id: JOB, actor_type: 'api_key', metadata: expect.objectContaining({ stage: 'requested' }) }),
+      // The route takes a console session only (jwtAuth, ADR 0088), so the row names the person.
+      expect.objectContaining({ action: 'pull_request.merged', resource_id: JOB, actor_id: USER, actor_type: 'user', metadata: expect.objectContaining({ stage: 'requested' }) }),
     ])
   })
 

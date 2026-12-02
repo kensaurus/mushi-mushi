@@ -259,6 +259,7 @@ const NO_AI_TEXT: Record<string, string> = {
   '_shared/ops-events.ts': 'ops events (payments, releases, alerts) are templates',
   '_shared/reporter-optin.ts': 'the double opt-in mail is a template',
   '_shared/reporter-reply-signals.ts': "a push quoting the reporter's own reply",
+  '_shared/safety-notify.ts': 'safety stop and drift notices are templates (safety-sweep.ts; stop messages are built in SQL from counts)',
   '_shared/sentry-import.ts': 'a fixed "archived: platform outage" comment',
   '_shared/sentry-resolve-back.ts': 'fixed "resolved / archived by Mushi" comments',
   'api/helpers.ts': 'the "classification paused" notice is a template',

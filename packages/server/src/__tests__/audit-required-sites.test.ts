@@ -41,7 +41,7 @@ const SITES: Site[] = [
   { file: 'project-keys.ts', handler: "app.delete('/v1/admin/projects/:id/keys/:keyId'", change: '.update({\n        is_active: false' },
   { file: 'cli-auth.ts', handler: "app.post('/v1/cli/projects/:id/keys'", change: ".from('project_api_keys').insert(" },
   { file: 'cli-auth.ts', handler: "app.delete('/v1/cli/projects/:id/keys/:keyPrefix/revoke'", change: '.update({ is_active: false' },
-  { file: 'mcp-oauth.ts', handler: 'const oauthKeyScopes = mapOAuthScopeToKeyScopes', change: ".from('project_api_keys').insert(" },
+  { file: 'mcp-oauth.ts', handler: 'const oauthKeyScopes = approvedKeyScopes(', change: ".from('project_api_keys').insert(" },
   { file: 'mcp-admin.ts', handler: "parent.delete('/v1/admin/mcp/account-keys/:keyId'", change: '.update({ is_active: false' },
   { file: 'ci.ts', handler: 'async function mintRunnerKey', change: 'deps.mintKey(' },
   { file: 'ops.ts', handler: 'async function mintOpsKey', change: 'deps.mintKey(' },

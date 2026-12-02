@@ -18,7 +18,8 @@
  *     to the Kensaurus Bot channels (2026-11-17): SLACK_PAYMENTS_WEBHOOK_URL (#payments) or
  *     SLACK_ALERTS_WEBHOOK_URL (#alerts); OPERATOR_SLACK_WEBHOOK_URL stays as the fallback.
  *     Every Slack message starts with the app name, then one plain line, then the facts.
- *   - Discord incoming webhook (rich embeds, https://discord.com/api/webhooks/...)
+ *   - Discord incoming webhook (rich embeds, https://discord.com/api/webhooks/...). A notice
+ *     that carries personal data (a `slack` override) sends Discord the title and a pointer only.
  *   - Both auto-detected by URL host. Ship to whichever (or both) are set.
  *
  * GUARANTEES:
