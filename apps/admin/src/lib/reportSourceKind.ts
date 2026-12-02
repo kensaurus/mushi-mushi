@@ -28,6 +28,7 @@ const SOURCE_TO_KIND: Readonly<Record<string, Exclude<ReportSourceKind, 'user' |
   ux_loop: 'check',
   ux_scorecard: 'check',
   native_config: 'check',
+  security_check: 'check',
 }
 
 const TEST_SOURCES: ReadonlySet<string> = new Set(['admin_test_report', 'mushi_sample', 'mushi-marketing-seed'])

@@ -1,0 +1,155 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * /security (ADR 0095): one status line, open findings ranked with what the
+ * live test showed, "Fix it" through the normal fix pipeline, "Re-test" on a
+ * merged fix, the checks that did not run, and never the word "secure".
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
+import { statusLine } from '../lib/securityCheckView'
+
+const state = vi.hoisted(() => ({
+  data: null as unknown,
+  mutations: [] as Array<{ path: string; body: string | undefined }>,
+}))
+
+vi.mock('../lib/supabase', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  apiFetchMutate: async (path: string, init?: { body?: string }) => {
+    state.mutations.push({ path, body: init?.body })
+    return { ok: true, data: {} }
+  },
+}))
+vi.mock('../lib/usePageData', () => ({
+  usePageData: () => ({ data: state.data, loading: false, error: null, errorCode: null, isValidating: false, reload: () => {}, lastFetchedAt: null }),
+}))
+vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
+vi.mock('../components/PageHeaderBar', async () => {
+  const { createElement: h } = await import('react')
+  return {
+    PageHeaderBar: ({ title, children }: { title: string; children?: unknown }) => h('header', null, h('h1', null, title), children as never),
+  }
+})
+
+import { SecurityPage } from './SecurityPage'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const finding = (over: Partial<SecFindingView>): SecFindingView => ({
+  reportId: 'r1',
+  title: 'Table open to the internet: notes',
+  severity: 'critical',
+  state: 'open',
+  ruleId: 'rls_off_exposed',
+  target: { kind: 'table', name: 'notes' },
+  evidence: { kind: 'anon_read', reproduced: true, count: 3, columns: ['body', 'id'], detail: 'A request with only the public key can read 3 rows (columns: body, id). Mushi kept no row data.' },
+  advisors: [],
+  migration: 'alter table public.notes enable row level security;',
+  proof: null,
+  fixPrUrl: null,
+  firstSeenAt: '2026-12-02T00:00:00Z',
+  updatedAt: null,
+  ...over,
+})
+
+function response(over: Partial<SecurityCheckResponse> = {}): SecurityCheckResponse {
+  return {
+    available: true,
+    supabaseConnected: true,
+    running: false,
+    lastRun: { id: 'run1', status: 'done', trigger: 'manual', started_at: '2026-12-02T05:40:00Z', finished_at: '2026-12-02T05:41:00Z', summary: { status: 'done', checked: ['tables', 'policies', 'anon_read'], notChecked: [{ check: 'cross_user_read', reason: 'Add two test logins.' }], findings: [] } },
+    findings: [],
+    settings: { liveTests: true, publicKeySet: false, testLoginsSet: false, rulesOff: [], severityOverrides: [], accepted: [], updatedAt: null },
+    ...over,
+  }
+}
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  state.mutations = []
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+function render() {
+  act(() => {
+    root.render(createElement(MemoryRouter, { initialEntries: ['/security'] }, createElement(SecurityPage)))
+  })
+}
+
+describe('SecurityPage', () => {
+  it('ranks open findings with their live evidence and starts a fix through the fix pipeline', async () => {
+    state.data = response({
+      findings: [
+        finding({}),
+        finding({ reportId: 'r2', title: 'Anyone can change rows: posts.update', severity: 'high', evidence: null, migration: null }),
+        finding({ reportId: 'r3', title: 'Closed one', state: 'closed_proven', proof: 'Live test: read no rows.' }),
+      ],
+    })
+    render()
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toBe('2 open findings, 1 proven by a live test.')
+    const rows = [...host.querySelectorAll('[data-testid="security-finding"]')]
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.textContent).toContain('Critical')
+    expect(rows[0]!.textContent).toContain('Mushi kept no row data')
+    expect(rows[1]!.textContent).toContain('No live test ran for this one')
+    const fix = [...rows[0]!.querySelectorAll('button')].find((b) => b.textContent === 'Fix it')!
+    await act(async () => fix.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'r1', projectId: 'p1' }) }])
+  })
+
+  it('a merged fix the live project still shows says so and offers a re-test', async () => {
+    state.data = response({ findings: [finding({ state: 'merged_not_live' })] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    expect(row.textContent).toContain('Merged, not live yet')
+    expect(row.textContent).toContain('Apply the migration, then re-test')
+    const retest = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Re-test')!
+    await act(async () => retest.click())
+    expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/security-check/verify', body: JSON.stringify({ reportId: 'r1' }) }])
+  })
+
+  it('with nothing found it lists what was not checked and never says "secure"', () => {
+    state.data = response()
+    render()
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toBe('Nothing found in the checks that ran. 1 check was not run.')
+    expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Live test: one user reads another')
+    expect(host.textContent!.toLowerCase()).not.toMatch(/\bsecure\b/)
+  })
+
+  it('Scan now starts a check; without Supabase connected it asks to connect instead', async () => {
+    state.data = response()
+    render()
+    const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
+    await act(async () => scan.click())
+    expect(state.mutations[0]!.path).toBe('/v1/admin/projects/p1/security-check/scan')
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    state.data = response({ supabaseConnected: false })
+    render()
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Scan now')).toBe(false)
+    expect(host.textContent).toContain('Connect Supabase first')
+  })
+})
+
+describe('statusLine', () => {
+  it('never claims the app is secure', () => {
+    for (const d of [null, response(), response({ lastRun: null }), response({ available: false }), response({ running: true })]) {
+      expect(statusLine(d).text.toLowerCase()).not.toMatch(/\bsecure\b/)
+    }
+  })
+})
