@@ -8,6 +8,7 @@ import { RelativeTime } from './metrics';
 import { shouldTooltipNowrap, tooltipLayoutClasses } from './tooltip-layout';
 import { TOOLTIP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces';
 import { CHIP_TONE, GLYPH_TONE } from '../../lib/chipTone'
+import { InsideCardContext } from '../../lib/insideCard'
 
 
 /* ── FilterChip ─────────────────────────────────────────────────────────── */
@@ -175,7 +176,10 @@ export function DisclosurePanel({
         </span>
       </button>
       {open && (
-        <div className="border-t border-edge-subtle px-4 pb-4 pt-3">{children}</div>
+        // The panel is the surface: a readout's rows and blocks inside it draw no box of their own (ADR 0081).
+        <div className="border-t border-edge-subtle px-4 pb-4 pt-3">
+          <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
+        </div>
       )}
     </div>
   )
