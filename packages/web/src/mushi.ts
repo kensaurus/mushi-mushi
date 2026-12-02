@@ -71,6 +71,7 @@ import {
 } from './capture';
 import { createReplayCapture, type ReplayCapture } from './capture/replay';
 import { ALWAYS_REDACT_SELECTORS, type ScreenshotFailureReason } from './capture/screenshot';
+import { FORM_VALUE_SELECTOR } from './capture/mask-inputs';
 // Rare paths load on demand (code-split in the ESM build): markup and tab
 // share only cost bytes for reporters who use them. Compression stays static —
 // it runs at submit, where an offline chunk fetch would drop the screenshot.
@@ -1015,6 +1016,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
                 ...(p?.redactSelectors ?? []),
                 ...(p?.maskSelectors ?? []),
                 ...(p?.blockSelectors ?? []),
+                // A tab share is pixels: typed form values are painted over too (G-10).
+                ...(p?.unmaskInputs === true ? [] : [FORM_VALUE_SELECTOR]),
               ]),
               (err: unknown) => {
                 // Module failed to load: never leave a granted share running.
