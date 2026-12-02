@@ -12,9 +12,10 @@
  * A month-end figure below money already logged is impossible, so the rate
  * is never applied to days that have already happened. The card says so:
  * both rates start from logged UTC month-to-date spend and are applied to
- * the full UTC days after today. Month length is the UTC month (Date.UTC):
- * a local midnight read back with getUTCDate() made November 29 days in
- * timezones ahead of UTC.
+ * the full UTC days after today.
+ * The day count and the days still left come from one UTC instant
+ * (monthSoFar). A local midnight read back with getUTCDate() made November
+ * 29 days in timezones ahead of UTC.
  *
  * When a monthly_llm_budget_usd is set for the project and the linear
  * forecast reaches 80% of it, says so in words (budgetForecast) so the user
@@ -35,7 +36,7 @@ import { describeApiError } from '../../lib/humanizeApiError'
 import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { parseBudgetInput } from './budgetInput'
-import { budgetForecast } from './budgetForecast'
+import { budgetForecast, monthSoFar } from './budgetForecast'
 import type { DailySpendSeries } from './dailySpendSeries'
 
 interface Props {
@@ -51,17 +52,14 @@ interface Props {
   spendMonthUsd: number
 }
 
-/** Days in the UTC month that contains `now`. Independent of the host timezone. */
-function daysInUtcMonth(now: Date): number {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
-}
-
 /**
  * Month-end dollars: logged spend plus `dailyUsd` for each UTC day still left.
  * Today is already inside the logged total, so it is not projected again.
+ * The calendar is monthSoFar, the same instant as the "Month so far" line.
  */
 function monthEndUsd(spendMonthUsd: number, dailyUsd: number, now: Date): number {
-  const daysLeft = Math.max(0, daysInUtcMonth(now) - now.getUTCDate())
+  const { daysElapsed, daysInMonth } = monthSoFar(now)
+  const daysLeft = Math.max(0, daysInMonth - daysElapsed)
   const logged = Number.isFinite(spendMonthUsd) && spendMonthUsd > 0 ? spendMonthUsd : 0
   const rate = Number.isFinite(dailyUsd) && dailyUsd > 0 ? dailyUsd : 0
   return logged + rate * daysLeft
@@ -156,11 +154,11 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
     void saveBudget(parsed.value)
   }, [budgetInput, budget, saveBudget])
 
-  // Compute forecasts from one UTC instant so the day count and the
-  // dollars cannot describe two different months.
+  // One UTC instant (monthSoFar) so the day count and both forecasts cannot
+  // describe two different months. Each forecast is logged spend plus the
+  // daily rate for the UTC days still left.
   const now = new Date()
-  const daysTotal = daysInUtcMonth(now)
-  const daysElapsed = now.getUTCDate()
+  const { daysElapsed, daysInMonth } = monthSoFar(now)
 
   const avg14dDaily = series.activeDays > 0 ? series.totalUsd / 14 : 0
   const linearForecast = monthEndUsd(spendMonthUsd, avg14dDaily, now)
@@ -251,7 +249,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
             into the month the forecast starts (2026-11-19: the same $0.0190 twice). */}
         <ForecastCell
           label="Month so far"
-          value={`${daysElapsed} of ${daysTotal} days`}
+          value={`${daysElapsed} of ${daysInMonth} days`}
           hint="UTC"
         />
         <ForecastCell

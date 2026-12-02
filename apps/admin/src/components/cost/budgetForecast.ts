@@ -8,6 +8,10 @@
  * number (_shared/llm-budget.ts, the one that stops AI calls); the forecast
  * is said as a forecast and never as a percent of the budget.
  *
+ * monthSoFar is the other number on that card: the UTC day and the length of
+ * that UTC month, taken from one instant. The forecast adds the daily rate
+ * for each full UTC day still left in that month (today is already logged).
+ *
  * The budget also charges calls the price book has not priced yet, at a
  * conservative estimate (server _shared/llm-budget.ts). That estimate is
  * added to the forecast, and the stop line says the figure includes it.
@@ -23,6 +27,23 @@ interface BudgetForecast {
 
 /** At 80% of the budget, the forecast starts to warn. */
 const WARN_SHARE = 0.8
+
+/**
+ * Day of the UTC month and how many days that month has, from one instant.
+ * Both fields are read in UTC so the "2 of 31 days" line and the month-end
+ * forecast stay on the same calendar the spend cap uses (the 1st, UTC).
+ */
+export function monthSoFar(now: Date): { daysElapsed: number; daysInMonth: number } {
+  const year = now.getUTCFullYear()
+  const month = now.getUTCMonth()
+  return {
+    daysElapsed: now.getUTCDate(),
+    // Date.UTC, not `new Date(year, month + 1, 0)`. That constructor is
+    // local midnight, so getUTCDate() is the previous day east of UTC
+    // (December showed 30 days, November 29).
+    daysInMonth: new Date(Date.UTC(year, month + 1, 0)).getUTCDate(),
+  }
+}
 
 /** The words for the estimate, e.g. "an estimate for 3 calls not yet priced"; null when there is none. */
 function unpricedEstimatePhrase(estimate: { usd: number; calls: number } | null | undefined): string | null {
