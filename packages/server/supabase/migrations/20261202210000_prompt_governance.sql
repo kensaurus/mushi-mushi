@@ -726,3 +726,91 @@ $reconcile$;
 
 revoke all on function public.reconcile_prompt_version_scores() from public, anon, authenticated;
 grant execute on function public.reconcile_prompt_version_scores() to service_role, postgres;
+
+-- ─── Lessons need a person's approval before they are served (ADR 0089 §11) ───
+-- mistake-clusterer turned a cluster into a lesson on its own LLM coherence
+-- score (≥ 0.75), and every lesson was served to agents (lessons.query,
+-- /v1/sync/lessons, .mushi/lessons.json, MCP) at once. A lesson is now served
+-- only after an owner or admin approves it (POST /v1/admin/lessons/:id/approve,
+-- audited before the write). Existing lessons wait for approval too: nothing
+-- is deleted, and the console lists them as "Waiting for approval".
+alter table public.lessons
+  add column if not exists approved_at timestamptz,
+  add column if not exists approved_by uuid;
+
+do $lap$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'lessons_approval_pair' and conrelid = 'public.lessons'::regclass) then
+    alter table public.lessons add constraint lessons_approval_pair
+      check ((approved_at is null) = (approved_by is null));
+  end if;
+end
+$lap$;
+
+comment on column public.lessons.approved_at is
+  'When an owner or admin approved this lesson text (ADR 0089). Null: not served to agents.';
+
+-- New text is unapproved text. A change to what agents read (the rule, the
+-- anti-pattern, the summary) clears the approval unless the same write sets a
+-- new one, whoever makes it: mistake-summarizer, a Prompt Lab edit, SQL.
+create or replace function public.lessons_approval_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $lag$
+begin
+  if (new.rule_text is distinct from old.rule_text
+      or new.anti_pattern is distinct from old.anti_pattern
+      or new.summary_paragraph is distinct from old.summary_paragraph)
+     and new.approved_at is not distinct from old.approved_at then
+    new.approved_at := null;
+    new.approved_by := null;
+  end if;
+  return new;
+end
+$lag$;
+
+revoke all on function public.lessons_approval_guard() from public, anon, authenticated;
+
+create or replace trigger trg_lessons_approval_guard
+  before update on public.lessons
+  for each row execute function public.lessons_approval_guard();
+
+create index if not exists idx_lessons_project_approved
+  on public.lessons (project_id)
+  where approved_at is not null and retired_at is null;
+
+-- Retrieval for lessons.query (MCP, PR review context, the console's search):
+-- approved lessons only. Same signature, body and grants as before plus the
+-- approval filter.
+create or replace function public.match_lessons(
+  query_embedding vector,
+  match_threshold double precision default 0.70,
+  match_count integer default 50,
+  p_project_id uuid default null
+)
+returns table(
+  id uuid, rule_text text, anti_pattern text, summary_paragraph text,
+  severity lesson_severity, frequency integer, last_reinforced_at timestamptz,
+  cluster_id uuid, similarity double precision
+)
+language sql
+stable security definer
+set search_path to 'public', 'private', 'extensions'
+as $ml$
+  select
+    l.id, l.rule_text, l.anti_pattern, l.summary_paragraph,
+    l.severity, l.frequency, l.last_reinforced_at, l.cluster_id,
+    1 - (l.embedding <=> query_embedding) as similarity
+  from lessons l
+  where l.retired_at is null
+    and l.approved_at is not null
+    and l.embedding is not null
+    and (p_project_id is null or l.project_id = p_project_id)
+    and 1 - (l.embedding <=> query_embedding) > match_threshold
+  order by l.embedding <=> query_embedding
+  limit match_count;
+$ml$;
+
+revoke all on function public.match_lessons(vector, double precision, integer, uuid) from public, anon, authenticated;
+grant execute on function public.match_lessons(vector, double precision, integer, uuid) to service_role, postgres;

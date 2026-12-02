@@ -57,6 +57,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'prompt.archived'
   | 'prompt.eval_run'
   | 'prompt.proposal_dismissed'
+  // A person approves an AI-written lesson before it is served (ADR 0089 §11).
+  | 'lesson.approved'
 
 export async function logAudit(
   db: SupabaseClient,
