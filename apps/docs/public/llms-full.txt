@@ -23498,6 +23498,8 @@ The **Filter:** row above Map views lets you narrow Graph, Layers, and Search si
 
 Click the chip again (or **Clear**) to restore the full view.
 
+On a phone, the chips, the filename box and **Diff impact** sit under one **Filters** row above the map, next to the node and edge counts, so the map starts higher on the screen. The row shows **on** while a filter narrows the map.
+
 ---
 
 ## Node and edge counter

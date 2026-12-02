@@ -228,7 +228,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/explore",
     markdown: "admin/explore.md",
     keywords: ["admin", "explore", "code", "map"],
-    headings: ["Tab groups", "Copy digest", "Map views", "Diagram", "Graph", "Layers", "Search", "The detail panel"],
+    headings: ["Tab groups", "Copy digest", "Map views", "Diagram", "Heat", "Graph", "Layers", "Search"],
     excerpt: "The Code map page in the Mushi Mushi console is a visual, searchable map of your indexed source files, with architectural layers, imports and search by meaning.",
   },
   {

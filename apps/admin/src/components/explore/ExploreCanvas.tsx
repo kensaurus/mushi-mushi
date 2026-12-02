@@ -184,7 +184,7 @@ function FolderNodeChip({
           target="_blank"
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="nodrag shrink-0 rounded-sm px-1 text-3xs hover:underline"
+          className="nodrag shrink-0 rounded-sm px-1 text-2xs hover:underline"
           style={{ color: chrome.subTextColor }}
           aria-label={`Open ${data.path} on GitHub`}
           title="Open on GitHub"
