@@ -69,6 +69,7 @@ import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
+import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-loop')
 
@@ -124,6 +125,8 @@ registerWorkRoutes(app)
 registerRewardsRoutes(app)
 registerReleasesRoutes(app)
 registerOpenApiRoute(app)
+// DSAR export and erase buttons in Compliance (G-14), added 2026-12-02 with api near its budget.
+registerDsarActionRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

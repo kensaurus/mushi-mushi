@@ -48,6 +48,8 @@ let calls: string[];
 let targets: { screenshot_path: string | null }[];
 let rateError: { message: string; code?: string } | null;
 let eraseResult: Record<string, unknown>;
+let extras: { voice_audio_paths?: string[]; langfuse_trace_ids?: string[] };
+let audioRemoveError: { message: string } | null;
 
 function fakeDb() {
   return {
@@ -57,11 +59,20 @@ function fakeDb() {
         return { data: null, error: rateError };
       }
       if (name === 'erase_subject_targets') return { data: targets, error: null };
+      if (name === 'erase_subject_extras') return { data: extras, error: null };
       if (name === 'erase_subject') {
         calls.push(`erase_identity=${String(args.p_erase_identity)}`);
         return { data: eraseResult, error: null };
       }
       return { data: null, error: { message: 'unexpected' } };
+    },
+    storage: {
+      from: (bucket: string) => ({
+        remove: async (keys: string[]) => {
+          calls.push(`remove:${bucket}:${keys.join(',')}`);
+          return { error: audioRemoveError };
+        },
+      }),
     },
   };
 }
@@ -82,6 +93,10 @@ function deps(over: Partial<Parameters<typeof eraseSubject>[1]> = {}) {
     deleteObject: async (_db: unknown, _p: string, path: string) => {
       calls.push(`delete:${path}`);
     },
+    deleteTraces: async (ids: readonly string[]) => {
+      calls.push(`traces:${ids.join(',')}`);
+      return { submitted: ids.length, status: ids.length ? ('deleted' as const) : ('nothing_to_delete' as const) };
+    },
     ...over,
   };
 }
@@ -91,6 +106,8 @@ beforeEach(() => {
   targets = [];
   rateError = null;
   eraseResult = { reports: 0, identity: null, subject_known: false };
+  extras = {};
+  audioRemoveError = null;
 });
 
 describe('eraseSubject auth', () => {
@@ -144,6 +161,8 @@ describe('eraseSubject behaviour', () => {
         data: {
           erased: { reports: 0, identity: null, subject_known: false },
           screenshots_deleted: 0,
+          voice_audio_deleted: 0,
+          traces: { submitted: 0, status: 'nothing_to_delete' },
         },
       },
     });
@@ -181,6 +200,35 @@ describe('eraseSubject behaviour', () => {
       }),
     );
     expect(r).toMatchObject({ status: 502, body: { error: { code: 'STORAGE_DELETE_FAILED' } } });
+    expect(calls).not.toContain('rpc:erase_subject');
+  });
+
+  it('deletes voice-inbox audio and Langfuse traces before the rows (G-13)', async () => {
+    extras = { voice_audio_paths: ['p/v1.m4a', 'p/v2.m4a'], langfuse_trace_ids: ['t1', 't2'] };
+    eraseResult = { reports: 1, voice_sessions: 2, subject_known: true };
+    const r = await eraseSubject(tokenFor(eraseClaims), deps());
+    expect(r).toMatchObject({ status: 200, body: { data: { voice_audio_deleted: 2, traces: { submitted: 2, status: 'deleted' } } } });
+    const rows = calls.indexOf('rpc:erase_subject');
+    expect(calls.indexOf('remove:voice-intake:p/v1.m4a,p/v2.m4a')).toBeGreaterThan(-1);
+    expect(calls.indexOf('remove:voice-intake:p/v1.m4a,p/v2.m4a')).toBeLessThan(rows);
+    expect(calls.indexOf('traces:t1,t2')).toBeLessThan(rows);
+  });
+
+  it('a voice-audio delete failure stops before any row is deleted', async () => {
+    extras = { voice_audio_paths: ['p/v1.m4a'] };
+    audioRemoveError = { message: 'down' };
+    const r = await eraseSubject(tokenFor(eraseClaims), deps());
+    expect(r).toMatchObject({ status: 502, body: { error: { code: 'STORAGE_DELETE_FAILED' } } });
+    expect(calls).not.toContain('rpc:erase_subject');
+  });
+
+  it('a Langfuse delete failure stops before any row is deleted, so a retry finds the trace ids', async () => {
+    extras = { langfuse_trace_ids: ['t1'] };
+    const r = await eraseSubject(
+      tokenFor(eraseClaims),
+      deps({ deleteTraces: async () => { throw new Error('Langfuse trace delete failed: 503'); } }),
+    );
+    expect(r).toMatchObject({ status: 502, body: { error: { code: 'TRACE_DELETE_FAILED' } } });
     expect(calls).not.toContain('rpc:erase_subject');
   });
 

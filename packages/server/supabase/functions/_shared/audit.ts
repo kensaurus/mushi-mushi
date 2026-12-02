@@ -15,6 +15,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   // Written by the daily retention-sweep, one row per project per run (zero deletions included).
   | 'retention.sweep'
   | 'compliance.dsar.created' | 'compliance.dsar.updated'
+  // Console DSAR buttons (dsar-actions.ts); written before the action runs.
+  | 'compliance.dsar.exported' | 'compliance.dsar.erased'
   | 'compliance.soc2.evidence_refreshed'
   // v2 inventory + gates audit actions (whitepaper §4.1, §5)
   | 'inventory.ingest' | 'inventory.reconcile' | 'inventory.gates_run'

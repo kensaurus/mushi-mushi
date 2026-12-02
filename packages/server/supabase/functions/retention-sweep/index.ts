@@ -27,7 +27,8 @@
 //      automatically (report_events, dispatch_jobs); no need to walk
 //      them manually. On free plans (no explicit override) the project's
 //      first real report is kept, so a returning new user still sees
-//      their first diagnosis (keepsFirstReport / firstRealReportId).
+//      their first diagnosis (keepsFirstReport / firstRealReportId), but
+//      only until it is FIRST_REPORT_KEEP_DAYS old (DPA review G-03).
 //   3. Deletes synthetic fresh-eyes accounts past their 24 h, with the
 //      projects and organizations they alone own (ADR 0053,
 //      _shared/fresh-eyes-cleanup.ts).
@@ -115,6 +116,8 @@ const handler = async (req: Request): Promise<Response> => {
     const skippedLegalHold = stats.filter((s) => s.legal_hold).length
     const voice = await sweepVoiceIntake(db)
     const traces = await sweepLlmTraces(db)
+    // Default windows for logs with no saved policy, and orphan voice transcripts.
+    const opsLogs = await sweepOperationalLogs(db)
     const uxCaptures = await sweepUxCaptures(db)
     // Timeline baselines past each screen's newest N releases, pinned ones kept (ADR 0072).
     const uxBaselines = await sweepUxBaselines(db)
@@ -125,9 +128,12 @@ const handler = async (req: Request): Promise<Response> => {
     const productionChecks = await sweepProductionChecks(db, new Date())
 
     await cron.finish({
-      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted,
+      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted,
       metadata: {
         llm_traces_deleted: traces.deleted,
+        llm_invocations_default_deleted: opsLogs.llm_invocations,
+        fix_events_deleted: opsLogs.fix_events,
+        voice_transcripts_cleared: opsLogs.voice_transcripts_cleared,
         projects_swept: stats.length,
         total_deleted: totalDeleted,
         skipped_legal_hold: skippedLegalHold,
@@ -151,6 +157,7 @@ const handler = async (req: Request): Promise<Response> => {
         per_project: stats,
         voice,
         llm_traces: traces,
+        operational_logs: opsLogs,
         ux_captures: uxCaptures,
         ux_baselines: uxBaselines,
         fresh_eyes_shots: freshEyesShots,
@@ -246,7 +253,7 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
     if (keepsFirstReport(source, plan_id, plans)) {
       const { data: oldest, error: oldestErr } = await db
         .from('reports')
-        .select('id, custom_metadata')
+        .select('id, custom_metadata, created_at')
         .eq('project_id', proj.id)
         .order('created_at', { ascending: true })
         .order('id', { ascending: true })
@@ -262,6 +269,10 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
         continue
       }
       keepReportId = firstRealReportId(oldest ?? [])
+      // Not forever: once the first report is FIRST_REPORT_KEEP_DAYS old it
+      // follows the plan's window like every other report.
+      const first = (oldest ?? []).find((r) => r.id === keepReportId) as { created_at?: string } | undefined
+      if (keepReportId && firstReportKeepExpired(first?.created_at, new Date())) keepReportId = null
     }
 
     let totalDeleted = 0
@@ -305,6 +316,19 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
   }
 
   return stats
+}
+
+/** How long a free project's first real report outlives the plan window (G-03). */
+export const FIRST_REPORT_KEEP_DAYS = 90
+
+/**
+ * True once the kept first report is past FIRST_REPORT_KEEP_DAYS, or its age
+ * is unknown: then it is swept like any other report.
+ */
+export function firstReportKeepExpired(createdAt: string | null | undefined, now: Date): boolean {
+  const t = createdAt ? Date.parse(createdAt) : NaN
+  if (!Number.isFinite(t)) return true
+  return now.getTime() - t > FIRST_REPORT_KEEP_DAYS * 86_400_000
 }
 
 /**
@@ -508,6 +532,110 @@ export async function sweepLlmTraces(
   }
   if (deleted > 0) rlog.info('llm_traces_swept', { projects, deleted })
   return { projects, deleted, errors }
+}
+
+// ── Operational logs with no saved policy (DPA review G-12, G-13) ───────────
+//
+// llm_invocations is swept above only for projects that saved a policy, and
+// fix_events had no window at all, so both grew forever. Defaults:
+//   - llm_invocations: DEFAULT_LOG_RETENTION_DAYS for a project with no saved
+//     policy (a saved setting keeps winning, through sweepLlmTraces);
+//   - fix_events: DEFAULT_LOG_RETENTION_DAYS for every project.
+// A legal hold keeps both. audit_logs is never swept here: it is the
+// append-only audit trail.
+// Voice-inbox transcripts with no report (never filed, or the report was
+// deleted and report_id cleared) are blanked after
+// VOICE_TRANSCRIPT_ORPHAN_DAYS.
+
+export const DEFAULT_LOG_RETENTION_DAYS = 400
+export const VOICE_TRANSCRIPT_ORPHAN_DAYS = 30
+const OPS_LOG_BATCH = 1000
+const OPS_LOG_MAX_BATCHES = 50
+
+type OpsDb = ReturnType<typeof getServiceClient>
+
+async function deleteOlderThan(
+  db: OpsDb,
+  table: 'llm_invocations' | 'fix_events',
+  projectId: string,
+  cutoff: string,
+): Promise<{ deleted: number; error: string | null }> {
+  let deleted = 0
+  for (let i = 0; i < OPS_LOG_MAX_BATCHES; i++) {
+    const { data: rows, error: selErr } = await db
+      .from(table)
+      .select('id')
+      .eq('project_id', projectId)
+      .lt('created_at', cutoff)
+      .order('created_at', { ascending: true })
+      .limit(OPS_LOG_BATCH)
+      .returns<Array<{ id: string }>>()
+    if (selErr) return { deleted, error: selErr.message }
+    const ids = (rows ?? []).map((r) => r.id)
+    if (ids.length === 0) break
+    const { error: delErr } = await db.from(table).delete().in('id', ids)
+    if (delErr) return { deleted, error: delErr.message }
+    deleted += ids.length
+    if (ids.length < OPS_LOG_BATCH) break
+  }
+  return { deleted, error: null }
+}
+
+export async function sweepOperationalLogs(
+  db: OpsDb,
+  now = new Date(),
+): Promise<{ llm_invocations: number; fix_events: number; voice_transcripts_cleared: number; errors: number }> {
+  const out = { llm_invocations: 0, fix_events: 0, voice_transcripts_cleared: 0, errors: 0 }
+  const [{ data: projects, error: projErr }, { data: policies, error: polErr }] = await Promise.all([
+    db.from('projects').select('id').returns<Array<{ id: string }>>(),
+    db
+      .from('project_retention_policies')
+      .select('project_id, legal_hold')
+      .returns<Array<{ project_id: string; legal_hold: boolean | null }>>(),
+  ])
+  if (projErr || polErr) {
+    rlog.error('ops_log_sweep_list_failed', { err: (projErr ?? polErr)?.message })
+    return { ...out, errors: 1 }
+  }
+  const policy = new Map((policies ?? []).map((p) => [p.project_id, p]))
+  const cutoff = new Date(now.getTime() - DEFAULT_LOG_RETENTION_DAYS * 86_400_000).toISOString()
+  for (const { id } of projects ?? []) {
+    const p = policy.get(id)
+    if (p?.legal_hold) continue
+    if (!p) {
+      const r = await deleteOlderThan(db, 'llm_invocations', id, cutoff)
+      out.llm_invocations += r.deleted
+      if (r.error) {
+        out.errors++
+        rlog.error('llm_invocations_default_sweep_failed', { project_id: id, err: r.error })
+      }
+    }
+    const f = await deleteOlderThan(db, 'fix_events', id, cutoff)
+    out.fix_events += f.deleted
+    if (f.error) {
+      out.errors++
+      rlog.error('fix_events_sweep_failed', { project_id: id, err: f.error })
+    }
+  }
+
+  const held = (policies ?? []).filter((p) => p.legal_hold).map((p) => p.project_id)
+  const orphanCutoff = new Date(now.getTime() - VOICE_TRANSCRIPT_ORPHAN_DAYS * 86_400_000).toISOString()
+  let q = db
+    .from('voice_intake_sessions')
+    .update({ transcript: null, summary: null })
+    .is('report_id', null)
+    .not('transcript', 'is', null)
+    .lt('created_at', orphanCutoff)
+  if (held.length) q = q.not('project_id', 'in', `(${held.join(',')})`)
+  const { data: cleared, error: vErr } = await q.select('id').returns<Array<{ id: string }>>()
+  if (vErr) {
+    out.errors++
+    rlog.warn('voice_transcript_clear_failed', { err: vErr.message })
+  } else {
+    out.voice_transcripts_cleared = cleared?.length ?? 0
+  }
+  if (out.llm_invocations + out.fix_events + out.voice_transcripts_cleared > 0) rlog.info('ops_logs_swept', { ...out })
+  return out
 }
 
 // ── Voice intake (plan C6) ─────────────────────────────────────────────────

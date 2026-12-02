@@ -91,3 +91,44 @@ export async function deleteProjectScreenshots(
   }
   return { deleted, failed }
 }
+
+/** How long a subject-export screenshot link works. */
+export const EXPORT_LINK_TTL_SECS = 3600
+
+/**
+ * Short-lived download links for a subject export (G-07). Supabase objects
+ * get a signed URL; BYO objects are listed by path only, because only the
+ * customer's bucket can sign them. A failed signature is reported, not hidden.
+ */
+export async function signScreenshotLinks(
+  db: Db,
+  rows: ReadonlyArray<{ report_id: string; path: string }>,
+): Promise<Array<{ report_id: string; url: string | null; expires_in: number | null; note?: string }>> {
+  const out: Array<{ report_id: string; url: string | null; expires_in: number | null; note?: string }> = []
+  for (const row of rows) {
+    const parsed = parseStoragePath(row.path)
+    if (!parsed || parsed.provider !== 'supabase') {
+      out.push({ report_id: row.report_id, url: null, expires_in: null, note: 'Stored in the app owner\'s own bucket; ask them for a copy.' })
+      continue
+    }
+    const { data, error } = await db.storage.from(parsed.bucket).createSignedUrl(parsed.key, EXPORT_LINK_TTL_SECS)
+    out.push(error || !data?.signedUrl
+      ? { report_id: row.report_id, url: null, expires_in: null, note: 'Link could not be created; retry the export.' }
+      : { report_id: row.report_id, url: data.signedUrl, expires_in: EXPORT_LINK_TTL_SECS })
+  }
+  return out
+}
+
+/**
+ * Everything one project holds about one end user (export_subject), with
+ * screenshot links. Throws when the export cannot be read.
+ */
+export async function exportSubjectData(db: Db, projectId: string, externalUserId: string): Promise<Record<string, unknown>> {
+  const { data, error } = await db.rpc('export_subject', { p_project_id: projectId, p_external_user_id: externalUserId })
+  if (error) throw new Error(`export_subject failed: ${error.message}`)
+  const out = { ...((data ?? {}) as Record<string, unknown>) }
+  const paths = Array.isArray(out.screenshot_paths) ? (out.screenshot_paths as Array<{ report_id: string; path: string }>) : []
+  delete out.screenshot_paths
+  out.screenshots = await signScreenshotLinks(db, paths)
+  return out
+}

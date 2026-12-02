@@ -65,6 +65,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
   { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
+  // 2026-12-02: DSAR export/erase (G-14) added with api ~8 KB under its budget.
+  { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]
 
 describe('route groups that run in api-loop', () => {
