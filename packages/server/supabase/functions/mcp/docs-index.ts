@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 258 pages, generated from llms.txt. @internal Exported for tests. */
+/** 259 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -453,7 +453,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/portfolio",
     markdown: "admin/portfolio.md",
     keywords: ["admin", "portfolio", "apps", "all"],
-    headings: ["What you see", "When something could not be read", "Spend per app", "Daily digest", "Accounts and resilience", "From your editor", "Who can see it"],
+    headings: ["What you see", "When something could not be read", "Spend per app", "Break-even per app", "Where the cost comes from", "Price per payer", "Calibration", "A Supabase project shared by several apps"],
     excerpt: "The Apps page in Mushi Mushi shows every app in a team, with each app's worst recipe state, hole checks and SDK version, plus fixes that apply across apps.",
   },
   {
@@ -1373,6 +1373,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["operating", "ci-runners", "runners", "ci"],
     headings: ["Your fix failed, or the test machine stopped", "The CI view", "GitHub permissions", "What CI costs, and where it should run", "Why it costs what it costs", "Your figures", "Advice", "Change where CI runs"],
     excerpt: "See where your tests run and why a Mushi Mushi fix waits. Tell a broken fix from a stopped test machine, and add your own machine as a runner safely.",
+  },
+  {
+    title: "Cost importer",
+    url: docUrl("/operating/cost-importer"),
+    route: "/operating/cost-importer",
+    markdown: "operating/cost-importer.md",
+    keywords: ["operating", "cost-importer", "cost", "importer"],
+    headings: ["What it reads", "Run it", "Your config", "Keep it private"],
+    excerpt: "Measure what each app really costs with your own Supabase, GitHub, Sentry and AWS credentials, on your machine or in your CI, and send it to the break-even card. Mushi Mushi never…",
   },
   {
     title: "Deployment & releases",
