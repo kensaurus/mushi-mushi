@@ -52,6 +52,7 @@ import {
   causeDismissed,
   causeIsSerious,
   compareSummary,
+  downloadAllLabel,
   isNotLoaded,
   manyScreenCauses,
   PAGES_KNOWN_HINT,
@@ -326,7 +327,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {header(
         <>
           <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
-            {zipping ? `Zipping ${zipping}` : shotsWithUrl.length ? `Download all ${shotsWithUrl.length}` : 'Download all'}
+            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens)}
           </Btn>
           <Btn size="sm" variant={failedLine || readyLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
         </>,
