@@ -113,7 +113,9 @@ The screenshots showed that the space went to boxes, not to type:
   it a bug one small segmented control.
 - (a) A `ContainedBlock` inside a `Card` draws no box of its own (no
   card-in-card): a muted one is plain content, a tinted one keeps a 2 px rule in
-  its hue. Outside a card it keeps its box; `boxed` keeps it inside one.
+  its hue. Outside a card it keeps its box; `boxed` keeps it inside one. A
+  modal, drawer or popover is never inside a card, even when its trigger is
+  (`toBody` and `AnchoredPopover` reset it).
 - (b) The Compliance, Spend, SSO and Users snapshots are a `StatLineSection`
   (the section's name, its numbers on one line, how fresh they are), not tiles
   in a card. Accents become dots; the tiles' sub-lines and ⓘ become hover text.
