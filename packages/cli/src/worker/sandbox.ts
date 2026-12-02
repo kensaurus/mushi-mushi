@@ -539,14 +539,33 @@ export function emptyDir(home = homedir()): string {
   return d
 }
 
-/** The Claude Code token from `claude setup-token`, if the worker keeps one (worker sandbox login). */
+const CLAUDE_TOKEN_RE = /^[\w.-]{20,400}$/
+
+/** The Claude Code token from `claude setup-token`, if the worker keeps one (`mushi worker sandbox-login --agent claude`). */
 function readClaudeToken(root: string): string | null {
   try {
     const t = readFileSync(join(root, 'claude.token'), 'utf8').trim()
-    return /^[\w.-]{20,400}$/.test(t) ? t : null
+    return CLAUDE_TOKEN_RE.test(t) ? t : null
   } catch {
     return null
   }
+}
+
+/**
+ * Keep the token `claude setup-token` printed, for Claude Code runs in the
+ * sandbox (mode 0600, outside every folder the sandbox shows). Claude Code
+ * gets it as CLAUDE_CODE_OAUTH_TOKEN; the person's own ~/.claude is never
+ * shown to it.
+ */
+export function saveClaudeToken(token: string, home = homedir()): string {
+  const t = token.trim()
+  if (!CLAUDE_TOKEN_RE.test(t)) throw new MushiCliError('E_INVALID_INPUT', 'That does not look like a token from `claude setup-token`.', 'Run claude setup-token, then paste the token it prints.')
+  const root = sandboxRoot(home)
+  mkdirSync(root, { recursive: true })
+  const file = join(root, 'claude.token')
+  rmSync(file, { force: true })
+  writeFileSync(file, `${t}\n`, { mode: 0o600, flag: 'wx' })
+  return file
 }
 
 function restoreGitFile(t: BoxTarget): void {

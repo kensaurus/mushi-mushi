@@ -224,7 +224,21 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
   if (Object.keys(agentChecks).length) out.agentChecks = agentChecks
   const models = cleanAgentModels(s.models)
   if (Object.keys(models).length) out.models = models
+  const sandbox = cleanSandbox(s.sandbox)
+  if (sandbox) out.sandbox = sandbox
   return out
+}
+
+/** Where a machine's coding agents run (ADR 0087): the bubblewrap sandbox, off on purpose, or none (its lanes take no work). */
+export const SANDBOX_STATES = ['bwrap', 'off', 'none'] as const
+
+/** The heartbeat's `status.sandbox`: a closed word and one cleaned line; null when missing or malformed (an older worker). */
+export function cleanSandbox(raw: unknown): { state: (typeof SANDBOX_STATES)[number]; detail: string } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const v = raw as Record<string, unknown>
+  const state = oneOf(SANDBOX_STATES, v.state)
+  if (!state) return null
+  return { state, detail: cleanLogLine(v.detail) ?? '' }
 }
 
 const AGENTS = ['cursor', 'claude'] as const

@@ -177,6 +177,19 @@ interface HostTelemetry {
   waitWhy?: string
 }
 
+/**
+ * Pure: the machine's sandbox in plain words (ADR 0087): a mark and one
+ * sentence with the one thing to do. @internal Exported for tests.
+ */
+export function sandboxLine(status: unknown): { status: RunStatus; label: string; text: string } {
+  const sb = (status as { sandbox?: { state?: unknown; detail?: unknown } } | null)?.sandbox
+  const detail = typeof sb?.detail === 'string' ? sb.detail : ''
+  if (sb?.state === 'bwrap') return { status: 'passed', label: 'on', text: 'Coding agents run in a sandbox: they cannot read your files or keys, and reach only allowed hosts.' }
+  if (sb?.state === 'off') return { status: 'failed', label: 'off', text: 'Coding agents run with no sandbox and can read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.' }
+  if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `No sandbox, so no lane takes work.${detail ? ` ${detail}` : ''}` }
+  return { status: 'idle', label: 'not reported', text: "This machine's CLI does not say where its agents run. Update it there (npm i -g @mushi-mushi/cli)." }
+}
+
 /** Seconds since the machine's last heartbeat. */
 const heartbeatAgeSec = (host: Pick<WorkerHost, 'lastHeartbeatAt'>, now: number) => Math.max(0, Math.round((now - Date.parse(host.lastHeartbeatAt)) / 1000))
 
@@ -214,6 +227,7 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
         <span className="ml-2">GitHub (gh):</span>
         {gh ? <StatusPill status={stale ? 'idle' : signInRunStatus(gh.result)} label={gh.result.replace('_', ' ')} /> : <StatusPill status="idle" label="not checked yet" />}
       </p>
+      <SandboxRow status={host.status} stale={stale} testId={testId} />
       {!stale && t.waitWhy && <p data-testid={`${testId}-wait`}>Waiting: {t.waitWhy}.</p>}
       {t.slots &&
         (stale ? (
@@ -230,6 +244,17 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
           </p>
         ))}
     </div>
+  )
+}
+
+function SandboxRow({ status, stale, testId }: { status: unknown; stale: boolean; testId: string }) {
+  const sb = sandboxLine(status)
+  return (
+    <p className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-sandbox`}>
+      <span>Sandbox:</span>
+      <StatusPill status={stale ? 'idle' : sb.status} label={sb.label} />
+      <span>{sb.text}</span>
+    </p>
   )
 }
 
