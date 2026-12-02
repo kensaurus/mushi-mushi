@@ -37,7 +37,7 @@ this page is the Mushi-aware companion to it.
   for Android ([environment setup](https://capacitorjs.com/docs/getting-started/environment-setup)).
 - A Mushi Mushi project. If you already use the web SDK (`mushi-mushi` or
   `@mushi-mushi/web`) in the Cordova app, keep the same `projectId` and `apiKey`. If not,
-  [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=migration-cordova-to-capacitor) (no card) and a
+  [create a free account](https://mushi.kensaur.us/signup?src=migration-cordova-to-capacitor) (no card) and a
   project; the [Capacitor quickstart](/quickstart/capacitor#get-your-project-id-and-api-key)
   shows where the two values come from.
 

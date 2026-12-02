@@ -8,7 +8,8 @@
     "credentials": "Enters, replaces or revokes a stored secret or OAuth grant. It stays in the console, where the secret is typed once and never echoed.",
     "editor-equivalent": "The editor reaches the same capability through a different route, named in \"note\".",
     "ci-ingest": "Written by the host app's CI or SDK with an ingest key (apiKeyAuth), not by an operator. The console only shows the URL so CI can be pointed at it; the data it stores is read back through the mapped admin route.",
-    "parity-debt": "Accepts an API key but has no MCP tool or CLI command yet. Listed so the debt is visible and can only shrink: add the surface, then replace this entry."
+    "parity-debt": "Accepts an API key but has no MCP tool or CLI command yet. Listed so the debt is visible and can only shrink: add the surface, then replace this entry.",
+    "docs-sync": "The console, or the docs site with a one-hour docs token minted from a console session (_shared/docs-sync-token.ts, ADR 0091), syncs migration checklists here. MCP tools and the CLI use API keys, which these routes refuse."
   },
   "routes": {
     "DELETE /v1/admin/ask-mushi/threads/:id": {"allow": "jwt-only"},
@@ -282,7 +283,7 @@
     "GET /v1/admin/mcp/test-connection": {"allow": "jwt-only"},
     "GET /v1/admin/me/lifecycle-emails": {"allow": "jwt-only"},
     "GET /v1/admin/metric-series": {"allow": "jwt-only"},
-    "GET /v1/admin/migrations/progress": {"allow": "jwt-only"},
+    "GET /v1/admin/migrations/progress": {"allow": "docs-sync"},
     "GET /v1/admin/modernization": {"allow": "jwt-only"},
     "GET /v1/admin/notifications": {"allow": "jwt-only"},
     "GET /v1/admin/notifications/stats": {"allow": "jwt-only"},
@@ -599,6 +600,7 @@
     "POST /v1/admin/lessons/query": {"mcp": ["query_lessons"]},
     "POST /v1/admin/mcp/mint-org-key": {"allow": "jwt-only"},
     "POST /v1/admin/metric-series": {"allow": "jwt-only"},
+    "POST /v1/admin/migrations/docs-token": {"allow": "jwt-only"},
     "POST /v1/admin/modernization/:id/dismiss": {"allow": "jwt-only"},
     "POST /v1/admin/modernization/:id/dispatch": {"allow": "jwt-only"},
     "POST /v1/admin/notifications/:id/read": {"allow": "jwt-only"},

@@ -22,7 +22,7 @@ report. Mushi Mushi diagnoses it like a report from the widget.
 Run `npx mushi-mushi` in your app's folder. It signs you in through your
 browser and writes both values to `.env.local` (`*_MUSHI_PROJECT_ID` and
 `*_MUSHI_API_KEY`). No app folder? Open **Manage apps** in the
-[console](https://kensaur.us/mushi-mushi/admin), pick your project and click
+[console](https://mushi.kensaur.us), pick your project and click
 **Generate API key**.
 
 This key can only send reports. It cannot read them, so it is safe in a page
@@ -34,7 +34,7 @@ or a public script.
 curl -sS https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/v1/reports -H "Content-Type: application/json" -H "X-Mushi-Api-Key: $MUSHI_API_KEY" -d '{"projectId":"'"$MUSHI_PROJECT_ID"'","category":"bug","description":"The Save button on the settings page does nothing.","reporterToken":"curl-test-1","createdAt":"2026-11-18T09:00:00Z","environment":{"url":"https://example.com/settings","userAgent":"curl","platform":"server","language":"en","viewport":{"width":0,"height":0},"referrer":"","timestamp":"2026-11-18T09:00:00Z","timezone":"UTC"}}'
 ```
 
-**You'll see:** `{"ok":true,"data":{"reportId":"…","status":"submitted"}}`, then the report in the [console](https://kensaur.us/mushi-mushi/admin/reports) with a title, how serious it is and the likely cause, usually within a minute.
+**You'll see:** `{"ok":true,"data":{"reportId":"…","status":"submitted"}}`, then the report in the [console](https://mushi.kensaur.us/reports) with a title, how serious it is and the likely cause, usually within a minute.
 
 ### Check it
 

@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **937** routes.
+> Generated: 2026-12-02 · **938** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 252 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 480 |
+| `docsTokenOrJwt` | 3 |
+| `jwtAuth` | 478 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -295,9 +296,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | POST | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | DELETE | `/v1/admin/merge-queue/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
-| GET | `/v1/admin/migrations/progress` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
-| DELETE | `/v1/admin/migrations/progress/:guide_slug` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
-| PUT | `/v1/admin/migrations/progress/:guide_slug` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| POST | `/v1/admin/migrations/docs-token` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| GET | `/v1/admin/migrations/progress` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| DELETE | `/v1/admin/migrations/progress/:guide_slug` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| PUT | `/v1/admin/migrations/progress/:guide_slug` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
 | GET | `/v1/admin/modernization` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
 | POST | `/v1/admin/modernization/:id/dismiss` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
 | POST | `/v1/admin/modernization/:id/dispatch` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |

@@ -188,9 +188,6 @@ description: Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read 
 
 One click:
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](cursor://anysphere.cursor-deeplink/mcp/install?name=mushi&config=eyJ1cmwiOiJodHRwczovL2tlbnNhdXIudXMvbXVzaGktbXVzaGkvaG9zdGVkLW1jcC8ifQ%3D%3D)
-[![Add to VS Code](https://img.shields.io/badge/VS_Code-Add_Mushi_Mushi-0098FF?logo=visualstudiocode&logoColor=white)](vscode:mcp/install?%7B%22name%22%3A%22mushi%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fkensaur.us%2Fmushi-mushi%2Fhosted-mcp%2F%22%7D)
-
 Other editors: pick yours on the [Connect page](https://kensaur.us/mushi-mushi/docs/connect).
 No signup needed for the read-only demo. Or run one command:
 
@@ -481,7 +478,7 @@ your browser, installs the SDK and writes your settings to `.env.local`.
 npx mushi-mushi
 ```
 
-**You'll see:** a report button in your app, and a new project in the [console](https://kensaur.us/mushi-mushi/admin).
+**You'll see:** a report button in your app, and a new project in the [console](https://mushi.kensaur.us).
 
 Prefer your AI editor to run it? Paste this into Cursor or Claude Code:
 
@@ -643,7 +640,7 @@ detection, and an optional Sentry bridge.
 
 The SDK needs two values from a Mushi Mushi project.
 
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-android)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-android)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -774,7 +771,7 @@ and the start-up call differ.
 
 The SDK needs two values from a Mushi Mushi project.
 
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-angular)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-angular)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -983,7 +980,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
   both values to `.env.local`.
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-capacitor)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-capacitor)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -1170,7 +1167,7 @@ When the wizard starts the browser sign-in step, you will see a box like this:
   └──────────────────────────────────────────────────────────┘
 
   If the browser didn't open, visit this URL and approve:
-    https://kensaur.us/mushi-mushi/admin/cli-auth?code=TGKX-PBXP
+    https://mushi.kensaur.us/cli-auth?code=TGKX-PBXP
 
   ⏳ Waiting for browser approval… (Ctrl+C to cancel)
 ```
@@ -1229,7 +1226,7 @@ them with `GET /v1/sync/whoami` before reinstalling anything.
 
 | Environment | Admin console | Notes |
 | --- | --- | --- |
-| **Hosted (production)** | [kensaur.us/mushi-mushi/admin](https://kensaur.us/mushi-mushi/admin) | Default for external apps |
+| **Hosted (production)** | [mushi.kensaur.us](https://mushi.kensaur.us) | Default for external apps |
 | **Local monorepo dev** | `http://localhost:6464` | Run `pnpm dev` from the mushi-mushi repo |
 | **Override** | Set `MUSHI_CONSOLE_URL` | CLI hints + browser opens use this base when set |
 
@@ -1250,8 +1247,8 @@ To get the values manually:
 
 | Value | Where to find it |
 |---|---|
-| `projectId` | The app's UUID on [Manage apps](https://kensaur.us/mushi-mushi/admin/projects), or on the success panel shown after you create a project |
-| `apiKey` | [Set up → Test it](https://kensaur.us/mushi-mushi/admin/onboarding?tab=verify) → **Generate API key**, or **Manage apps → Generate API key** with the **SDK ingest** preset (scope: `report:write`) |
+| `projectId` | The app's UUID on [Manage apps](https://mushi.kensaur.us/projects), or on the success panel shown after you create a project |
+| `apiKey` | [Set up → Test it](https://mushi.kensaur.us/onboarding?tab=verify) → **Generate API key**, or **Manage apps → Generate API key** with the **SDK ingest** preset (scope: `report:write`) |
 
   **Settings → AI keys** is for your own LLM and Firecrawl keys, not SDK ingest
   keys. Make `report:write` project keys on **Set up → Test it** or **Manage apps**.
@@ -1285,7 +1282,7 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 | Terminal exits immediately after showing code | Browser tab didn't open; terminal was closed | Keep the terminal open. Open the URL from the banner manually if the tab didn't open. |
 | "Wizard opens wrong console URL" | Hosted default while you meant local dev | Run `pnpm dev`, or set `MUSHI_CONSOLE_URL=http://localhost:6464` |
 | "Invalid project ID" | Pasted name instead of UUID | Copy the app's UUID from **Manage apps** |
-| 401 / whoami failure | Wrong key or revoked key | Mint a new key on [Set up → Test it](https://kensaur.us/mushi-mushi/admin/onboarding?tab=verify) |
+| 401 / whoami failure | Wrong key or revoked key | Mint a new key on [Set up → Test it](https://mushi.kensaur.us/onboarding?tab=verify) |
 | "Browser sign-in timed out" | 10-minute code expired before approval | Run `npx mushi-mushi` again; a new code is generated |
 | `--write-env` unknown or ignored | An older global CLI | Upgrade: `npm i -g @mushi-mushi/cli@latest`, or use `npx mushi-mushi connect` |
 | Non-interactive hang in CI | TTY prompts with partial flags | Pass `--yes --project-id  --api-key mushi_xxx` |
@@ -1328,7 +1325,7 @@ for iOS and Android.
 
 The SDK needs two values from a Mushi Mushi project.
 
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-flutter)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-flutter)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -1440,7 +1437,7 @@ report. Mushi Mushi diagnoses it like a report from the widget.
 Run `npx mushi-mushi` in your app's folder. It signs you in through your
 browser and writes both values to `.env.local` (`*_MUSHI_PROJECT_ID` and
 `*_MUSHI_API_KEY`). No app folder? Open **Manage apps** in the
-[console](https://kensaur.us/mushi-mushi/admin), pick your project and click
+[console](https://mushi.kensaur.us), pick your project and click
 **Generate API key**.
 
 This key can only send reports. It cannot read them, so it is safe in a page
@@ -1452,7 +1449,7 @@ or a public script.
 curl -sS https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/v1/reports -H "Content-Type: application/json" -H "X-Mushi-Api-Key: $MUSHI_API_KEY" -d '{"projectId":"'"$MUSHI_PROJECT_ID"'","category":"bug","description":"The Save button on the settings page does nothing.","reporterToken":"curl-test-1","createdAt":"2026-11-18T09:00:00Z","environment":{"url":"https://example.com/settings","userAgent":"curl","platform":"server","language":"en","viewport":{"width":0,"height":0},"referrer":"","timestamp":"2026-11-18T09:00:00Z","timezone":"UTC"}}'
 ```
 
-**You'll see:** `{"ok":true,"data":{"reportId":"…","status":"submitted"}}`, then the report in the [console](https://kensaur.us/mushi-mushi/admin/reports) with a title, how serious it is and the likely cause, usually within a minute.
+**You'll see:** `{"ok":true,"data":{"reportId":"…","status":"submitted"}}`, then the report in the [console](https://mushi.kensaur.us/reports) with a title, how serious it is and the likely cause, usually within a minute.
 
 ### Check it
 
@@ -1554,7 +1551,7 @@ queue, automatic device context, a breadcrumb ring buffer and PII scrubbing.
 
 The SDK needs two values from a Mushi Mushi project.
 
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-ios)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-ios)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -1659,7 +1656,7 @@ a prompt. There is nothing to download. It takes about five minutes.
 
 ### Copy your line
 
-1. [Sign up free](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-lovable-bolt) and create a project. Name it after your app.
+1. [Sign up free](https://mushi.kensaur.us/signup?src=quickstart-lovable-bolt) and create a project. Name it after your app.
 2. Click **Set up** in the sidebar.
 3. Open the **Install widget** tab.
 4. Pick the **Script tag** tab.
@@ -1689,7 +1686,7 @@ the capital letters are.
 3. Tap the report button.
 4. Type one sentence, for example "Testing Mushi Mushi", and send it.
 
-**You'll see:** the report in your [Mushi Mushi console](https://kensaur.us/mushi-mushi/admin/reports) within seconds, with a title, how serious it is and the likely cause.
+**You'll see:** the report in your [Mushi Mushi console](https://mushi.kensaur.us/reports) within seconds, with a title, how serious it is and the likely cause.
 
 ### Fix a real bug
 
@@ -2053,7 +2050,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
   both values to `.env.local`.
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-react)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-react)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -2178,7 +2175,7 @@ soon as `` initialises.
 
 ## 4. Verify
 
-Tap the report button in your app and write one sentence. Then open the console at [kensaur.us/mushi-mushi/admin](https://kensaur.us/mushi-mushi/admin) (or your self-hosted
+Tap the report button in your app and write one sentence. Then open the console at [mushi.kensaur.us](https://mushi.kensaur.us) (or your self-hosted
 instance).
 
 **You'll see:** your report on the **Bugs** page within seconds, and its plain-English diagnosis shortly after.
@@ -2222,7 +2219,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
   both values to `.env.local`.
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-react-native)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-react-native)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -2366,7 +2363,7 @@ broke and have it fix the code.
 
 ## Add the report button
 
-1. [Sign up free](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-replit) and create a project.
+1. [Sign up free](https://mushi.kensaur.us/signup?src=quickstart-replit) and create a project.
 2. In the console, open **Set up** → **Install widget** → **Script tag** and copy the line.
 3. Send this to Replit Agent, with your line in place of the example:
 
@@ -2377,7 +2374,7 @@ Add this script tag inside the <head> of the app's main HTML page exactly as wri
 
 4. Open the app, tap the report button and send one sentence.
 
-**You'll see:** the report in your [Mushi Mushi console](https://kensaur.us/mushi-mushi/admin/reports) with a title, how serious it is and the likely cause.
+**You'll see:** the report in your [Mushi Mushi console](https://mushi.kensaur.us/reports) with a title, how serious it is and the likely cause.
 
 What your users see, what it collects and how to remove it: the same as in
 [Lovable or Bolt](/quickstart/lovable-bolt#what-your-users-will-see).
@@ -2460,7 +2457,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
   both values to `.env.local`.
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-svelte)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-svelte)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -2486,7 +2483,7 @@ initMushi({
 
 Call `initMushi` from `hooks.client.ts` or a top-level `+layout.svelte` `onMount`.
 
-**You'll see:** a small report button in the corner of your app. Tap it, send one sentence, and the report shows in the [console](https://kensaur.us/mushi-mushi/admin) within seconds.
+**You'll see:** a small report button in the corner of your app. Tap it, send one sentence, and the report shows in the [console](https://mushi.kensaur.us) within seconds.
 
 Starting a new Svelte app? `npx mushi-mushi --template svelte my-app` makes one
 with Mushi Mushi already in it ([how](/sdks/launcher#start-a-new-app-with-mushi-mushi-in-it)).
@@ -2826,7 +2823,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
   both values to `.env.local`.
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-vue)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-vue)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -2854,7 +2851,7 @@ createApp(App)
   .mount('#app')
 ```
 
-**You'll see:** a small report button in the corner of your app. Tap it, send one sentence, and the report shows in the [console](https://kensaur.us/mushi-mushi/admin) within seconds.
+**You'll see:** a small report button in the corner of your app. Tap it, send one sentence, and the report shows in the [console](https://mushi.kensaur.us) within seconds.
 
 Starting a new Vue app? `npx mushi-mushi --template vue my-app` makes one with
 Mushi Mushi already in it ([how](/sdks/launcher#start-a-new-app-with-mushi-mushi-in-it)).
@@ -2894,7 +2891,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
   both values to `.env.local`.
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-web)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-web)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -2937,7 +2934,7 @@ document.querySelector('#report-bug')?.addEventListener('click', async () => {
 `captureEvent` files the report without opening any UI. To open the widget
 instead, call `mushi.report()`.
 
-**You'll see:** the report in the [console](https://kensaur.us/mushi-mushi/admin) within seconds, with a title, how serious it is and the likely cause.
+**You'll see:** the report in the [console](https://mushi.kensaur.us) within seconds, with a title, how serious it is and the likely cause.
 
 The report button shows automatically after `Mushi.init`. Set
 `widget: { trigger: 'hidden' }` to keep it out of sight and open it only
@@ -3171,7 +3168,7 @@ Use the interactive estimator above, or run `mushi billing status` after wiring 
 
 ## Start free
 
-Prefer the terminal? `npx mushi-mushi` runs the wizard: detect framework, install the SDK, write env vars, connect MCP. See the [incident loop quickstart](/quickstart/incident-loop), or [create your free account in the console](https://kensaur.us/mushi-mushi/admin/signup?src=pricing-text).
+Prefer the terminal? `npx mushi-mushi` runs the wizard: detect framework, install the SDK, write env vars, connect MCP. See the [incident loop quickstart](/quickstart/incident-loop), or [create your free account in the console](https://mushi.kensaur.us/signup?src=pricing-text).
 
 ---
 
@@ -8121,7 +8118,7 @@ pseudo-event itself is never stored.
 ## The console: Users & Funnels
 
 Every project gets a **Users & Funnels** page at `/analytics` in the console
-([kensaur.us/mushi-mushi/admin/analytics](https://kensaur.us/mushi-mushi/admin/analytics)):
+([mushi.kensaur.us/analytics](https://mushi.kensaur.us/analytics)):
 
 | Tab | What it shows |
 |---|---|
@@ -9570,7 +9567,7 @@ pnpm add mushi-mushi
 ```
 
 Every SDK needs a project ID and an API key.
-[Create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=sdk-core)
+[Create a free account](https://mushi.kensaur.us/signup?src=sdk-core)
 (no card) and create a project to get both; [Project ID & API keys](/concepts/credentials)
 explains each one.
 
@@ -9593,7 +9590,7 @@ interface MushiConfig {
 ```
 
 Get both values in one step by running `mushi login` or by creating a project in
-the [Mushi Mushi console](https://kensaur.us/mushi-mushi/admin/projects). The ID and
+the [Mushi Mushi console](https://mushi.kensaur.us/projects). The ID and
 key are shown together on the success screen after project creation.
 
 Sampling + `beforeSend` examples: [`mushi-mushi`](/sdks/web#sampling--beforesend).
@@ -10361,7 +10358,7 @@ without installing it for good.
 3. **Installs `mushi-mushi`** with the package manager your lockfile uses. React Native and Capacitor apps get their own package, `@mushi-mushi/react-native` or `@mushi-mushi/capacitor`.
 4. **Writes two settings** (your project ID and key) to `.env.local`, or to `.env` if you already have one. Each name gets the prefix your framework needs, such as `VITE_` or `NEXT_PUBLIC_`.
 5. **Shows the code to add.** For a plain JavaScript app it offers to add it for you and asks first (with `--yes` it adds it). For React, Next.js, Vue and the others it prints the code and one line naming the file to paste it into, because that code has to wrap your app and a wizard that rewrites your components can break them.
-6. **Offers to send a test report**, so you see your first report in the [console](https://kensaur.us/mushi-mushi/admin).
+6. **Offers to send a test report**, so you see your first report in the [console](https://mushi.kensaur.us).
 
 Apart from that offer, it doesn't change your app's code. It warns you if
 the env file is not in `.gitignore`. Run again, it asks before replacing a
@@ -12857,7 +12854,7 @@ report widget in a Shadow DOM so your CSS never leaks in or out.
 
 See [Quickstart → Vanilla JS](/quickstart/web) for setup. The project ID and
 API key come from a Mushi Mushi project:
-[create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=sdk-web)
+[create a free account](https://mushi.kensaur.us/signup?src=sdk-web)
 (no card) to get both. Notable extras:
 
 - **XHR + fetch network capture.** The SDK patches both `XMLHttpRequest` and
@@ -13524,7 +13521,7 @@ this page is the Mushi-aware companion to it.
   for Android ([environment setup](https://capacitorjs.com/docs/getting-started/environment-setup)).
 - A Mushi Mushi project. If you already use the web SDK (`mushi-mushi` or
   `@mushi-mushi/web`) in the Cordova app, keep the same `projectId` and `apiKey`. If not,
-  [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=migration-cordova-to-capacitor) (no card) and a
+  [create a free account](https://mushi.kensaur.us/signup?src=migration-cordova-to-capacitor) (no card) and a
   project; the [Capacitor quickstart](/quickstart/capacitor#get-your-project-id-and-api-key)
   shows where the two values come from.
 
@@ -13752,7 +13749,7 @@ You'll touch the Mushi Mushi SDK exactly once per hop:
   [`@mushi-mushi/react-native`](/sdks/react-native) and mount
   `` at the app root.
 
-No Mushi Mushi project yet? [Create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=migration-cordova-to-react-native)
+No Mushi Mushi project yet? [Create a free account](https://mushi.kensaur.us/signup?src=migration-cordova-to-react-native)
 (no card) and a project before hop 1, so both builds report to it from the
 start. The [Capacitor quickstart](/quickstart/capacitor#get-your-project-id-and-api-key)
 shows where the project ID and API key come from.
@@ -14753,7 +14750,7 @@ After either direction, smoke-test:
 3. Native modules (camera, secure storage, etc.) work on a real device.
 
 **Next step:** no Mushi Mushi project yet?
-[Create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=migration-react-native-cli-to-expo) (no card), then
+[Create a free account](https://mushi.kensaur.us/signup?src=migration-react-native-cli-to-expo) (no card), then
 follow the [React Native and Expo quickstart](/quickstart/react-native) to add
 the widget.
 
@@ -17081,7 +17078,7 @@ invites need Studio. Full details are on [pricing](/pricing).
 
 ## Sign-up flow
 
-1. `kensaur.us/mushi-mushi/admin`: email and password, or a GitHub account when that sign-in is offered.
+1. `mushi.kensaur.us`: email and password, or a GitHub account when that sign-in is offered.
 2. Email confirmation (for email sign-up) → sign in → `/onboarding` wizard.
 3. Create your first app, then run `npx mushi-mushi` in its folder to install the SDK. The wizard makes the key for you.
 4. The Billing page in the console shows your team's diagnoses used / limit, with an **Upgrade team** button
@@ -17275,7 +17272,7 @@ nginx serves it on port 3000 with the SPA fallback. Built without `VITE_SUPABASE
 ## After it is up
 
 1. Point the CLI at it, so `mushi login` signs in on your console, not Mushi Mushi Cloud: `npx mushi-mushi config consoleUrl https://mushi.example.com` (or pass `--console-url` to `selfhost up`).
-2. Set the function secrets `ADMIN_BASE_URL` to the same address (links in Slack, Discord and email, and the `mushi login` approval page, open it) and `MUSHI_ADMIN_ORIGIN_ALLOWLIST` to its origin (without it, the browser blocks the console's calls to the API, except on `localhost` dev ports). `selfhost up --console-url` does all three. Compose needs none of this: the console and the API share one origin.
+2. Set the function secrets `ADMIN_BASE_URL` to the same address (links in Slack, Discord and email, and the `mushi login` approval page, open it) and `MUSHI_ADMIN_ORIGIN_ALLOWLIST` to its origin (without it, the browser blocks the console's calls to the API). `localhost` dev servers are refused too unless you set `MUSHI_ALLOW_LOCALHOST_ORIGINS=1`, which is for local development only. `selfhost up --console-url` does all three. Compose needs none of this: the console and the API share one origin.
 3. Run `npx mushi-mushi selfhost doctor`: its **Console answers** line checks the address responds with the console page.
 
 Every `VITE_*` value is listed on [Environment variables](/self-hosting/environment#console-build-vite_). The console's own Sentry DSN is `VITE_SENTRY_DSN`; see [Observability](/self-hosting/observability).
@@ -17785,7 +17782,10 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `SITE_URL` | Optional | — | — |
 | `APP_URL` | Optional | — | — |
 | `MUSHI_API_PUBLIC_URL` | Optional | — | — |
-| `MUSHI_ADMIN_ORIGIN_ALLOWLIST` | Optional | — | First origin is the CLI device-auth approval page. |
+| `MUSHI_ADMIN_ORIGIN_ALLOWLIST` | Optional | — | Extra origins (comma-separated) the API accepts console calls from, on top of the hosted console https://mushi.kensaur.us. Add your own console origin when you self-host it on another host. "\*" is ignored. |
+| `MUSHI_DOCS_ORIGIN_ALLOWLIST` | Optional | — | Extra origins for the docs site's migration-progress calls, on top of https://kensaur.us. "\*" is ignored. |
+| `MUSHI_ALLOW_LOCALHOST_ORIGINS` | Optional | — | Local development only: 1 lets http://localhost and http://127.0.0.1 dev servers (console ports 5173, 5180, 6464-6466; docs ports 3000-3001) call the API. Off unless set; never set it on a production project. |
+| `MUSHI_DOCS_SYNC_SECRET` | Optional | — | Key that signs the short-lived docs sign-in tokens (mdt_...) the console gives the docs site. Unset: derived from SUPABASE_SERVICE_ROLE_KEY. |
 | `DEFAULT_BASE_URL` | Optional | — | — |
 | `MCP_PUBLIC_BASE_URL` | Optional | — | — |
 | `TELEGRAM_WEBHOOK_BASE_URL` | Optional | — | — |
@@ -17945,7 +17945,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `MUSHI_INSTANCE_MODE` | Optional | — | hosted \| self-hosted. Unset: self-hosted unless SUPABASE_URL is Mushi Mushi Cloud's project. GET /health reports it; `mushi selfhost up` and Compose set self-hosted. |
-| `MUSHI_CONSOLE_URL` | Optional | `https://kensaur` | Console address in key-created and usage-alert emails. Default: https://kensaur.us/mushi-mushi/admin |
+| `MUSHI_CONSOLE_URL` | Optional | `https://mushi` | Console address in key-created and usage-alert emails. Default: https://mushi.kensaur.us |
 | `MUSHI_API_ENDPOINT` | Optional | — | API address the console shows for SDK setup. Default: &lt;SUPABASE_URL&gt;/functions/v1/api |
 | `SUPPORT_EMAIL` | Optional | — | — |
 | `SUPPORT_URL` | Optional | — | — |
@@ -18332,7 +18332,7 @@ EOF
 supabase secrets set --env-file mushi-secrets.env && rm mushi-secrets.env
 ```
 
-`ADMIN_BASE_URL` is your console's address: links in Slack, Discord and email, and the `mushi login` approval page, open it. `MUSHI_ADMIN_ORIGIN_ALLOWLIST` lets the console's browser calls through (CORS); the built-in list covers only Mushi Mushi Cloud and `http://localhost:6464`-style dev ports. The AI key is optional; `OPENAI_API_KEY` works instead. Every other secret is on [Environment variables](/self-hosting/environment).
+`ADMIN_BASE_URL` is your console's address: links in Slack, Discord and email, and the `mushi login` approval page, open it. `MUSHI_ADMIN_ORIGIN_ALLOWLIST` lets the console's browser calls through (CORS); the built-in list covers only the Mushi Mushi Cloud console, `https://mushi.kensaur.us`. Local dev servers (`http://localhost:6464` and the like) need `MUSHI_ALLOW_LOCALHOST_ORIGINS=1`; leave it unset in production. The AI key is optional; `OPENAI_API_KEY` works instead. Every other secret is on [Environment variables](/self-hosting/environment).
 
 ## 3. Point cron at your project
 
@@ -20492,7 +20492,7 @@ date: 2026-06-17
   are in [9 signups in 5 months](/blog/nine-signups-what-the-data-said).
   Correction, 2026-10-29: the Friday item named `mushimushi.dev`, a domain this
   project never owned. `mushi login` opens the console at
-  `kensaur.us/mushi-mushi/admin` and you approve a code there; no key paste.
+  `mushi.kensaur.us` and you approve a code there; no key paste.
 
 Mushi Mushi has been shipping quietly for a year. This week we stop doing that.
 
@@ -21328,7 +21328,7 @@ when the endpoint answers and its TLS certificate is valid.
 |-------|---------------|
 | **Mushi Mushi API (ingest edge function)** | The Supabase edge function that receives reports |
 | **Mushi Mushi hosted MCP** | The hosted MCP endpoint your editor connects to |
-| **Mushi Mushi console** | The admin console at `kensaur.us/mushi-mushi/admin` |
+| **Mushi Mushi console** | The admin console at `mushi.kensaur.us` |
 | **Mushi Mushi docs** | This docs site |
 
 The status page does not measure queue depth, latency percentiles, the
@@ -21605,7 +21605,7 @@ AI の診断は間違うことがあります。変更内容は、公開する�
 
 ターミナルは使いません。5 分ほどで終わります。
 
-1. **無料登録して、スクリプトタグをコピーする。** [無料登録](https://kensaur.us/mushi-mushi/admin/signup?src=ja-page)してプロジェクトを作ります。サイドバーの **Set up** を開き、**Install widget** タブの **Script tag** を選びます。プロジェクト ID は最初から入っています。キーが `YOUR_SDK_KEY` のままなら、**Generate API key** を押すと本物のキーが入ります。
+1. **無料登録して、スクリプトタグをコピーする。** [無料登録](https://mushi.kensaur.us/signup?src=ja-page)してプロジェクトを作ります。サイドバーの **Set up** を開き、**Install widget** タブの **Script tag** を選びます。プロジェクト ID は最初から入っています。キーが `YOUR_SDK_KEY` のままなら、**Generate API key** を押すと本物のキーが入ります。
 2. **Lovable または Bolt のチャットに送る。** 次の文に続けて、コピーした自分のタグをそのまま貼ってください。
 
    ```text
@@ -23777,16 +23777,16 @@ you confirm, the bridge posts a short-lived token back, and the popup closes.
 
 ## How it works
 
-1. The docs site opens `kensaur.us/mushi-mushi/admin/docs-bridge?nonce=<one-time-nonce>&returnOrigin=<docs-origin>` as a popup.
+1. The docs site opens `mushi.kensaur.us/docs-bridge?nonce=<one-time-nonce>&returnOrigin=<docs-origin>` as a popup.
 2. If you are not signed in to the console, you go through the login page first and
    come back here.
 3. The bridge checks that `nonce` is present and that `returnOrigin` is on the allowlist.
 4. It asks: **Sign in to the docs as** *your email*? Nothing is sent until you click
    **Allow**. **Cancel** sends nothing.
-5. After **Allow**, it reads your current session and posts a message to the opener at the
-   exact `returnOrigin` (never `*`). The message holds the short-lived access token (never
-   the refresh token), its expiry, your email, the active project and organization, and the
-   API URL.
+5. After **Allow**, it asks the API for a docs sign-in token and posts a message to the
+   opener at the exact `returnOrigin` (never `*`). The message holds that token, its
+   expiry, your email, the active project and organization, and the API URL. Your
+   console session itself (access and refresh tokens) never leaves the console.
 6. The popup closes itself 500 ms later. The docs site checks the origin, nonce and
    message type, then keeps the token in `sessionStorage`, so the docs session ends with
    the tab.
@@ -23801,6 +23801,7 @@ you confirm, the bridge posts a short-lived token back, and the popup closes.
 | **Docs sign-in** | Waiting for you to click **Allow** or **Cancel** |
 | **Cancelled** | You clicked Cancel; the docs did not get your sign-in |
 | **Docs sync connected** | Token posted; your checklist progress will sync |
+| Docs sign-in could not be made | The API did not issue a docs token; try again from the docs in a minute |
 | Sign in first | No session in this browser; sign in to the console, then reopen from the docs |
 | Missing nonce | The `?nonce=` parameter was absent; close the window and try again from the docs |
 | Not on the allowlist | `returnOrigin` is not an allowed docs origin; this is a safety check |
@@ -23815,7 +23816,12 @@ you confirm, the bridge posts a short-lived token back, and the popup closes.
 - Nothing is posted without an explicit **Allow** click.
 - The `nonce` is a one-time value from the docs site, sent back unchanged so the docs can
   match the reply to its request.
-- Only the short-lived access token is forwarded, never the refresh token.
+- The docs get a docs sign-in token (`mdt_…`), not your console session. It lasts one
+  hour and works only for the migration-checklist calls (`/v1/admin/migrations/progress`);
+  every other API route refuses it. Self-hosters can set `MUSHI_DOCS_SYNC_SECRET` to sign
+  it with its own key.
+- The console runs on its own origin (`mushi.kensaur.us`), so pages on the docs origin
+  cannot read the console's sign-in storage.
 
 ---
 
@@ -30248,7 +30254,7 @@ Manage the GitHub repos whose SKILL.md files are synced into your project's cata
 Share a pre-loaded review link with any team member:
 
 ```
-https://kensaur.us/mushi-mushi/admin/reports/<report-id>?skill=workflow-fix-and-ship
+https://mushi.kensaur.us/reports/<report-id>?skill=workflow-fix-and-ship
 ```
 
 When opened, the report detail page pre-selects the skill and prompts to start the pipeline. Useful for PMs handing off to devs, or for embedding in Slack/Linear notifications.

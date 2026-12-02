@@ -109,6 +109,17 @@ describe('PublishingTab form inputs', () => {
     expect(inputByPlaceholder('0 = no cap').value).toBe('50')
   })
 
+  // ADR 0091: the console runs on its own origin, so the public listing lives on
+  // the public site (MUSHI_PUBLIC_ORIGIN), never under the console's origin.
+  it('links a live listing on the public site, not the console origin', async () => {
+    server.data['proj-1'] = { ...(server.data['proj-1'] as object), visibility: 'public' }
+    await render()
+    const link = Array.from(container.querySelectorAll<HTMLAnchorElement>('a')).find((a) =>
+      a.href.includes('/mushi-mushi/testers/apps/demo/'),
+    )
+    expect(link?.href).toBe('https://kensaur.us/mushi-mushi/testers/apps/demo/')
+  })
+
   // Review §4.11: three bare "testers" numbers (75 / 500 / 909). Each says its scope.
   it('names the listing tester count and cap by scope, never a bare "Testers"', async () => {
     await render()

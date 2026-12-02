@@ -649,7 +649,7 @@ async function keyMintRefusalDetails(
   email: string | undefined,
   role: string | null,
 ): Promise<KeyMintRefusal> {
-  const consoleBase = (Deno.env.get('MUSHI_CONSOLE_URL') ?? 'https://kensaur.us/mushi-mushi/admin').replace(/\/$/, '');
+  const consoleBase = (Deno.env.get('MUSHI_CONSOLE_URL') ?? 'https://mushi.kensaur.us').replace(/\/$/, '');
   const out: KeyMintRefusal = { signedInAs: email ?? null, role, organization: null, canPromote: [], teamUrl: `${consoleBase}/team` };
   try {
     const { data: project } = await db.from('projects').select('organization_id, organizations!projects_organization_id_fkey(name)').eq('id', projectId).maybeSingle();

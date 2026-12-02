@@ -54,7 +54,7 @@ const ENV: Record<string, string> = {
   GITHUB_APP_CLIENT_SECRET: 'shh',
   SUPABASE_URL: 'https://proj.supabase.co',
   MUSHI_GITHUB_CONNECT_SECRET: SECRET,
-  ADMIN_BASE_URL: 'https://kensaur.us/mushi-mushi/admin',
+  ADMIN_BASE_URL: 'https://mushi.kensaur.us',
 }
 
 let connect: typeof import('../../supabase/functions/_shared/github-connect.ts')
@@ -220,7 +220,7 @@ describe('GET /v1/webhooks/github/app-authorize', () => {
 
   it('returns a grant for the installations the person can reach', async () => {
     const loc = await callback({ code: 'abc', state: await goodState() })
-    expect(loc.pathname).toBe('/mushi-mushi/admin/onboarding')
+    expect(loc.pathname).toBe('/onboarding')
     expect(loc.searchParams.get('project')).toBe(P)
     const grant = decodeURIComponent(loc.hash.replace('#gh_grant=', ''))
     expect(await connect.openConnectGrant(SECRET, grant, NOW)).toMatchObject({ ok: true, grant: { p: P, u: USER, i: [7], r: [101, 102], g: 'kensaurus' } })

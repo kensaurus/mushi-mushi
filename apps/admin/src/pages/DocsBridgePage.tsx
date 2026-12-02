@@ -8,9 +8,10 @@
  *      visitors are bounced to /login first; on return Supabase restores
  *      the session and we land back here.
  *   3. We ask the user to confirm ("Sign in to the docs as <email>?").
- *      Only after Allow do we read the live Supabase session, capture the
- *      access token + active project + active org, and post a structured
- *      message back to the opener at the EXACT requested origin (never `*`).
+ *      Only after Allow do we ask the API for a docs sync token
+ *      (POST /v1/admin/migrations/docs-token) and post it, with the active
+ *      project + org, back to the opener at the EXACT requested origin
+ *      (never `*`).
  *   4. The opener verifies origin + nonce + message type before trusting
  *      the token and storing it in sessionStorage.
  *
@@ -22,15 +23,17 @@
  *     pin the response to the request it initiated.
  *   - We refuse to post when window.opener is missing or cross-origin
  *     navigation has stripped it.
- *   - The token we forward is the SHORT-LIVED Supabase access token, never
- *     the refresh token. Docs sessions expire with the tab.
+ *   - The docs live on kensaur.us, an origin shared with other apps, so the
+ *     console's own session never goes there (ADR 0091). We forward a docs
+ *     sync token instead: it expires within an hour and only the migration
+ *     checklist routes accept it (server: _shared/docs-sync-token.ts).
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../lib/auth'
-import { supabase } from '../lib/supabase'
+import { apiFetch } from '../lib/supabase'
 import { RESOLVED_API_URL } from '../lib/env'
 import { getActiveProjectIdSnapshot } from '../lib/activeProject'
 import { getActiveOrgIdSnapshot } from '../lib/activeOrg'
@@ -49,6 +52,7 @@ type BridgeStatus =
   | 'missing_opener'
   | 'no_session'
   | 'no_nonce'
+  | 'mint_failed'
 
 /* Allowed docs origins: the hosted docs, plus local docs dev servers only
  * when this console is itself running locally (see lib/docsBridgeOrigins).
@@ -99,23 +103,26 @@ export function DocsBridgePage() {
       setStatus('missing_opener')
       return
     }
-    // Read the session at click time so the docs get the freshest token.
-    const { data } = await supabase.auth.getSession()
-    const current = data.session ?? session
-    if (!current?.access_token) {
-      setStatus('no_session')
+    sentRef.current = true
+    // A docs-only token, never this console's session (see the header).
+    const minted = await apiFetch<{ token: string; expiresAt: number }>('/v1/admin/migrations/docs-token', {
+      method: 'POST',
+      cache: 'no-store',
+      scope: 'none',
+    })
+    if (!minted.ok || !minted.data?.token) {
+      sentRef.current = false
+      setStatus(minted.ok ? 'no_session' : 'mint_failed')
       return
     }
-
-    sentRef.current = true
     const payload = {
       type: 'mushi:docs-bridge:token' as const,
       nonce,
-      accessToken: current.access_token,
-      // Supabase exposes expires_at as a unix-seconds number; we forward
-      // unchanged so the docs side can refresh-on-expiry without rederiving.
-      expiresAt: current.expires_at ?? Math.floor(Date.now() / 1000) + 60 * 60,
-      email: current.user?.email ?? null,
+      // Field name kept for docs builds that predate the docs sync token.
+      accessToken: minted.data.token,
+      // Unix seconds; the docs ask again after this.
+      expiresAt: minted.data.expiresAt,
+      email: session?.user?.email ?? null,
       projectId: getActiveProjectIdSnapshot(),
       organizationId: getActiveOrgIdSnapshot(),
       apiUrl: RESOLVED_API_URL,
@@ -147,48 +154,9 @@ export function DocsBridgePage() {
     }
   }
 
-  // Keep the access token fresh in case it was about to expire when the
-  // popup opened, so the docs side gets a token that survives at least the
-  // next PUT round-trip.
-  //
-  // CRITICAL — DO NOT remove the ref guard or the expiry threshold below.
-  // `supabase.auth.refreshSession()` is NOT a no-op: it always hits
-  // `/token?grant_type=refresh_token` and emits a TOKEN_REFRESHED event,
-  // which `useAuth()` translates into a brand-new `session` object. With
-  // a naive `[session]` dep, that new session re-runs this effect, which
-  // calls `refreshSession()` again, which emits another session, etc. —
-  // an unbounded loop against Supabase's auth endpoint.
-  //
-  // In the happy path (status === 'sent') the popup auto-closes after
-  // 500ms, masking the loop to 2–3 wasted /token calls. But in error
-  // states (`missing_opener`, `invalid_origin`, `no_nonce`, `no_session`)
-  // the popup stays open until the user notices, and the loop runs
-  // indefinitely — burning Supabase API quota and racking up rate-limit
-  // 429s on the user's project.
-  //
-  // Fix: pin the refresh to AT MOST ONCE per popup mount via
-  // `refreshedOnceRef`, and only fire it when the access token is within
-  // the refresh window. Nothing is sent from an effect: `allow()` reads
-  // `supabase.auth.getSession()` when the user presses Allow, so a click
-  // after this refresh has finished sends the refreshed token. A token with
-  // more than 5min left is never refreshed here and is sent as is.
   // Back to the docs that opened this window when that site is allowed;
   // otherwise the hosted docs home (never an unvetted origin).
   const backToDocsHref = returnOrigin && ALLOWED_DOCS_ORIGINS.has(returnOrigin) ? returnOrigin : docsUrl()
-
-  const refreshedOnceRef = useRef(false)
-  useEffect(() => {
-    if (refreshedOnceRef.current) return
-    if (loading || !session) return
-    refreshedOnceRef.current = true
-
-    const expiresAtSec = session.expires_at ?? 0
-    const nowSec = Math.floor(Date.now() / 1000)
-    const REFRESH_THRESHOLD_SEC = 5 * 60
-    if (expiresAtSec - nowSec > REFRESH_THRESHOLD_SEC) return
-
-    void supabase.auth.refreshSession().catch(() => null)
-  }, [loading, session])
 
   return (
     <div className="space-y-4">
@@ -196,7 +164,7 @@ export function DocsBridgePage() {
         title="Docs bridge"
 
         helpTitle="About the docs bridge"
-        helpWhatIsIt="Sign-in bridge opened by the docs Migration Hub. After you press Allow, it hands your current sign-in to the docs site that asked."
+        helpWhatIsIt="Sign-in bridge opened by the docs Migration Hub. After you press Allow, the docs site that asked gets a short pass that only syncs your migration checklist."
         helpUseCases={[
           'Sync migration checklist progress from docs to admin',
           'Authenticate the docs site without re-entering credentials',
@@ -262,6 +230,11 @@ export function DocsBridgePage() {
         {status === 'invalid_origin' && (
           <BridgeDeadEnd backHref={backToDocsHref}>
             This sign-in came from a site Mushi Mushi doesn't recognise, so it was blocked.
+          </BridgeDeadEnd>
+        )}
+        {status === 'mint_failed' && (
+          <BridgeDeadEnd backHref={backToDocsHref}>
+            The docs sign-in could not be made right now. Try again from the docs in a minute.
           </BridgeDeadEnd>
         )}
         {status === 'missing_opener' && (

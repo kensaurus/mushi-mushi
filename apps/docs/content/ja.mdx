@@ -58,7 +58,7 @@ AI の診断は間違うことがあります。変更内容は、公開する�
 
 ターミナルは使いません。5 分ほどで終わります。
 
-1. **無料登録して、スクリプトタグをコピーする。** [無料登録](https://kensaur.us/mushi-mushi/admin/signup?src=ja-page)してプロジェクトを作ります。サイドバーの **Set up** を開き、**Install widget** タブの **Script tag** を選びます。プロジェクト ID は最初から入っています。キーが `YOUR_SDK_KEY` のままなら、**Generate API key** を押すと本物のキーが入ります。
+1. **無料登録して、スクリプトタグをコピーする。** [無料登録](https://mushi.kensaur.us/signup?src=ja-page)してプロジェクトを作ります。サイドバーの **Set up** を開き、**Install widget** タブの **Script tag** を選びます。プロジェクト ID は最初から入っています。キーが `YOUR_SDK_KEY` のままなら、**Generate API key** を押すと本物のキーが入ります。
 2. **Lovable または Bolt のチャットに送る。** 次の文に続けて、コピーした自分のタグをそのまま貼ってください。
 
    ```text

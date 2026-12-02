@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const CONTENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'content')
-const SIGNUP = 'https://kensaur.us/mushi-mushi/admin/signup?src='
+const SIGNUP = 'https://mushi.kensaur.us/signup?src='
 const KEY_STEP = '## Get your project ID and API key'
 
 /** Pages whose code needs a project ID and an API key. */

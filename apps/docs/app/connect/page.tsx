@@ -26,9 +26,9 @@ import {
 // drift from what's actually callable — see packages/mcp/src/catalog.ts.
 const MCP_TOOL_COUNT = TOOL_CATALOG.length + TDD_TOOL_CATALOG.length + CODEBASE_TOOL_CATALOG.length
 
-const CONSOLE_CONNECT_URL = 'https://kensaur.us/mushi-mushi/admin/connect'
+const CONSOLE_CONNECT_URL = 'https://mushi.kensaur.us/connect'
 /** Signup for demo visitors with no account; `src` is read by the console's signup attribution. */
-const SIGNUP_URL = 'https://kensaur.us/mushi-mushi/admin/signup?src=connect-demo'
+const SIGNUP_URL = 'https://mushi.kensaur.us/signup?src=connect-demo'
 const PLACEHOLDER_KEY = '<your-mushi-api-key>'
 const PLACEHOLDER_ENDPOINT = 'https://YOUR-PROJECT.supabase.co/functions/v1/api'
 const PLACEHOLDER_MCP_HTTP = 'https://YOUR-PROJECT.supabase.co/functions/v1/mcp'

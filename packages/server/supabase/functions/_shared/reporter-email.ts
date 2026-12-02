@@ -123,7 +123,7 @@ export function reporterEmailApiBase(): string {
  */
 export function reporterEmailPageBase(): string {
   const env = (globalThis as { Deno?: { env: { get(key: string): string | undefined } } }).Deno?.env
-  const base = env?.get('MUSHI_ADMIN_URL') ?? env?.get('SITE_URL') ?? 'https://kensaur.us/mushi-mushi/admin'
+  const base = env?.get('MUSHI_ADMIN_URL') ?? env?.get('SITE_URL') ?? 'https://mushi.kensaur.us'
   return base.replace(/\/+$/, '')
 }
 

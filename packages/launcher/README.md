@@ -34,7 +34,7 @@ Run it in your app's folder. No terminal? [Use Lovable or Bolt instead](https://
 1. **You sign in through your browser.** The command opens a page. You approve it, and Mushi Mushi makes your free project and key. There is nothing to copy.
 2. **It installs Mushi Mushi and shows you a few lines of code.** Add them to your app (or ask your AI editor to). They show a small report button.
 3. **Your users tap the button when something is wrong.** They write one sentence. Mushi Mushi adds a screenshot and what the app was doing.
-4. **You get the cause in plain English, and a fix your AI editor can apply.** Open the report in the [console](https://kensaur.us/mushi-mushi/admin), or ask your editor for it.
+4. **You get the cause in plain English, and a fix your AI editor can apply.** Open the report in the [console](https://mushi.kensaur.us), or ask your editor for it.
 
 The setup adds `mushi-mushi` to your `package.json` and writes your two settings to `.env.local`. It doesn't change your app's code (for a plain JavaScript app it offers to, and asks first). It warns you if `.env.local` is not in `.gitignore`. To see this list for your own app first, run `npx mushi-mushi --dry-run`: it changes nothing.
 

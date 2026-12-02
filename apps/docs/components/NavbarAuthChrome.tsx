@@ -12,8 +12,10 @@
  * unnecessarily (see apps/docs/lib/migrationProgress.ts §SECURITY POSTURE).
  * Instead, auth flows through the existing postMessage bridge
  * (`openAdminAuthBridge`, started from the migration checklist): a minimal
- * popup at `/mushi-mushi/admin/docs-bridge` posts a short-lived *access
- * token* back. Signed out, the navbar links straight to the console's
+ * popup at `https://mushi.kensaur.us/docs-bridge` (the console's own origin,
+ * ADR 0091) posts a one-hour docs sign-in token (`mdt_…`) back. Only the
+ * migration-progress API accepts it; the console session never leaves the
+ * console. Signed out, the navbar links straight to the console's
  * sign-up and login (BL-173). We store it in
  * tab-scoped `sessionStorage` and listen to `mushi:docs:auth-change` events
  * so every component that needs the session stays in sync.
@@ -22,7 +24,7 @@
  * ---------------
  * • `session.email`  — Supabase `user.email` forwarded verbatim by DocsBridgePage
  *   (apps/admin/src/pages/DocsBridgePage.tsx line 122)
- * • `session.expiresAt` — Supabase `session.expires_at` (Unix seconds, line 121)
+ * • `session.expiresAt` — the docs token's expiry (Unix seconds)
  * • Token lives in sessionStorage key `mushi:docs:auth` (see SESSION_KEY in
  *   migrationProgress.ts); expires with the browser tab.
  * • No `full_name` / `user_metadata` forwarded by bridge — only email is

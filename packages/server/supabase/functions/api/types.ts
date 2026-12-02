@@ -16,7 +16,9 @@ export interface Variables {
   // Must match the literal set in _shared/auth.ts (`c.set('authMethod', 'apiKey')`).
   // Previously declared as 'api_key', which type-checked but never matched the
   // runtime value, silently disabling any `authMethod === 'apiKey'` branch.
-  authMethod: 'jwt' | 'apiKey'
+  // 'docsToken': the docs site's migration-checklist token (_shared/docs-sync-token.ts),
+  // accepted only by /v1/admin/migrations/progress*.
+  authMethod: 'jwt' | 'apiKey' | 'docsToken'
   /** Console session assurance level from the token ('aal1' | 'aal2'); JWT only (ADR 0093). */
   authAal?: string
   projectId?: string

@@ -67,7 +67,7 @@ describe('canvasSize', () => {
 
 describe('links', () => {
   it('tags the sign-up with the page and repo', () => {
-    expect(diagramSignupHref('acme', 'shop')).toBe('https://kensaur.us/mushi-mushi/admin/signup?src=diagram%3Aacme%2Fshop')
+    expect(diagramSignupHref('acme', 'shop')).toBe('https://mushi.kensaur.us/signup?src=diagram%3Aacme%2Fshop')
   })
 })
 

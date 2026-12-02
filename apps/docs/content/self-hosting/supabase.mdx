@@ -43,7 +43,7 @@ EOF
 supabase secrets set --env-file mushi-secrets.env && rm mushi-secrets.env
 ```
 
-`ADMIN_BASE_URL` is your console's address: links in Slack, Discord and email, and the `mushi login` approval page, open it. `MUSHI_ADMIN_ORIGIN_ALLOWLIST` lets the console's browser calls through (CORS); the built-in list covers only Mushi Mushi Cloud and `http://localhost:6464`-style dev ports. The AI key is optional; `OPENAI_API_KEY` works instead. Every other secret is on [Environment variables](/self-hosting/environment).
+`ADMIN_BASE_URL` is your console's address: links in Slack, Discord and email, and the `mushi login` approval page, open it. `MUSHI_ADMIN_ORIGIN_ALLOWLIST` lets the console's browser calls through (CORS); the built-in list covers only the Mushi Mushi Cloud console, `https://mushi.kensaur.us`. Local dev servers (`http://localhost:6464` and the like) need `MUSHI_ALLOW_LOCALHOST_ORIGINS=1`; leave it unset in production. The AI key is optional; `OPENAI_API_KEY` works instead. Every other secret is on [Environment variables](/self-hosting/environment).
 
 ## 3. Point cron at your project
 

@@ -49,7 +49,7 @@ env:
   S3_PREFIX: mushi-mushi/testers
   MUSHI_BASE_PATH: /mushi-mushi/testers
   NEXT_PUBLIC_API_URL: https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api
-  NEXT_PUBLIC_ADMIN_URL: https://kensaur.us/mushi-mushi/admin
+  NEXT_PUBLIC_ADMIN_URL: https://mushi.kensaur.us
 
 jobs:
   deploy:
