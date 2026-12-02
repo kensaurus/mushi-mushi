@@ -409,6 +409,12 @@ verify_jwt = false
 [functions.vuln-watch]
 verify_jwt = false
 
+# sso-domain-check is invoked by pg_cron (mushi-sso-domain-check, 04:52 UTC):
+# re-reads SSO domain TXT proofs and sets Supabase Auth domains to the
+# verified ones (ADR 0093). requireServiceRoleAuth inside.
+[functions.sso-domain-check]
+verify_jwt = false
+
 # 2026-09-22: the thirteen internal functions below were still deployed with
 # the platform default verify_jwt = true, so the gateway rejected the internal
 # caller token before requireServiceRoleAuth ran: anomaly-detector 401'd on

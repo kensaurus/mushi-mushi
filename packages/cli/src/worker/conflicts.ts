@@ -31,6 +31,7 @@ import { basename, join } from 'node:path'
 import { blockedNote, clearWorktree, commitWithHooks, failureTail, git, hostGitRun, installDeps, pushChecked, runProc, type WorkStage, classifyFailure } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { ensureMirror, verifyCommit } from '../commands/work-push.js'
+import { agentAuthorArg } from '../commands/agent-identity.js'
 import type { ConflictTarget } from './protocol.js'
 import { emptyDir, prepareTarget, type RunFn, type Sandbox } from './sandbox.js'
 
@@ -220,7 +221,9 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     }
 
     stage = 'commit'
-    await commitWithHooks(wt, ['--no-edit', '--quiet'], o.log, box)
+    // The merge keeps git's own message; the agent identity is its author (ADR 0093).
+    const author = agentAuthorArg(agentSpec(o.agent ?? 'cursor').label)
+    await commitWithHooks(wt, ['--no-edit', '--quiet', ...(author ? [author] : [])], o.log, box)
     // The host takes only the commit id, and checks its parents in Mushi's own mirror.
     const sha = await git(wt, ['rev-parse', 'HEAD'], box)
     const mirror = await ensureMirror({ repoDir: o.repoDir, commonDir: target.git!.commonDir, noHooksDir: emptyDir(), run: runProc })

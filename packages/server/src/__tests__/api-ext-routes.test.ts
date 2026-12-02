@@ -69,6 +69,10 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'prompt-lab-governance', register: 'registerPromptGovernanceRoutes', count: 5 },
   // 2026-12-02: DSAR export/erase (G-14) added with api ~8 KB under its budget.
   { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
+  // ADR 0093: link a Slack user to your Mushi account (GET/POST …/link, GET …/links, DELETE …/links/:id).
+  { file: 'slack-link', register: 'registerSlackLinkRoutes', count: 3 },
+  // ADR 0093: GET/PATCH /v1/org/:id/security and the three SSO domain paths (api size budget).
+  { file: 'identity', register: 'registerIdentityRoutes', count: 4 },
 ]
 
 describe('route groups that run in api-loop', () => {

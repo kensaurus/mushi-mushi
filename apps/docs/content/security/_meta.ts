@@ -2,6 +2,7 @@ export default {
   index: 'Overview',
   'for-teams': 'Security for teams',
   'what-leaves-the-browser': 'What leaves the browser',
+  identity: 'Sign-in and roles',
   byok: 'Bring-your-own-key',
   'data-residency': 'Data residency',
   'byo-storage': 'BYO storage',

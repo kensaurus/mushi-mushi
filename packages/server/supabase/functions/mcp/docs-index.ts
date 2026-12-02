@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 253 pages, generated from llms.txt. @internal Exported for tests. */
+/** 255 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -77,6 +77,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "anti-gaming", "anti", "gaming", "spam", "abuse"],
     headings: ["How detection works", "The page", "Actions", "API", "Related pages"],
     excerpt: "The Spam & abuse page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.",
+  },
+  {
+    title: "Waiting for your OK",
+    url: docUrl("/admin/approvals"),
+    route: "/admin/approvals",
+    markdown: "admin/approvals.md",
+    keywords: ["admin", "approvals", "waiting", "ok"],
+    headings: ["What you see", "The checks every merge passes", "Key switches", "From an agent or the terminal", "GitHub access per job"],
+    excerpt: "When a coding agent or the CLI asks Mushi Mushi to merge a fix or start a fix agent, a person on the project approves it first. Every merge also passes the same checks.",
   },
   {
     title: "Activity log",
@@ -642,7 +651,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/sso",
     markdown: "admin/sso.md",
     keywords: ["admin", "sso", "single", "sign-on"],
-    headings: ["Supported protocols", "Registering an identity provider", "Providers table", "Disconnecting a provider", "Signing in", "API", "Related pages"],
+    headings: ["Supported protocols", "Registering an identity provider", "Verifying a domain", "Providers table", "Disconnecting a provider", "Signing in", "API", "Related pages"],
     excerpt: "Register a SAML 2.0 identity provider for Mushi Mushi in Supabase Auth, and record OIDC provider details, from the Single sign-on view of the console.",
   },
   {
@@ -1497,7 +1506,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/plugins/slack",
     markdown: "plugins/slack.md",
     keywords: ["plugins", "slack", "app"],
-    headings: ["Setup", "What's on the card", "Acting from the channel", "Slash commands", "Package", "What gets posted", "Troubleshooting"],
+    headings: ["Setup", "What's on the card", "Acting from the channel", "Buttons act as your Mushi account", "Slash commands", "Package", "What gets posted", "Troubleshooting"],
     excerpt: "Triage Mushi Mushi bug reports from Slack. Add the app from the Integrations page, and each report posts as a card with buttons to fix, resolve or dismiss.",
   },
   {
@@ -2075,6 +2084,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["security", "for-teams", "teams"],
     headings: ["Where your data goes", "How the AI agents are controlled", "Untrusted text stays data", "Agent code is checked by code, not only by models", "One merge gate for everyone", "Local agents run in a sandbox", "Prompts change only with a named approver", "Brakes that trip on their own"],
     excerpt: "For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet.",
+  },
+  {
+    title: "Sign-in and roles",
+    url: docUrl("/security/identity"),
+    route: "/security/identity",
+    markdown: "security/identity.md",
+    keywords: ["security", "identity", "sign-in", "roles"],
+    headings: ["Two-step sign-in", "Single sign-on on verified domains", "Who can change setup", "Slack buttons act as a person", "How agent commits are labelled"],
+    excerpt: "Who can sign in and who can change setup. Required two-step sign-in, single sign-on on verified domains, owner and admin roles, labelled agent commits.",
   },
   {
     title: "How local agents are isolated",

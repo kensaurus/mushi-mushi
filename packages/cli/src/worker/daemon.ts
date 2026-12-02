@@ -483,6 +483,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           signal: ac.signal,
           onStage: (stage) => setStage(track, stage, deps.now()),
           sandbox: box(),
+          identity: { hostId: deps.host.hostId, laneId: claim.laneId },
         })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -600,6 +601,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           },
           onStage: (stage) => setStage(track, stage, deps.now()),
           sandbox: box(),
+          identity: { hostId: deps.host.hostId, laneId: lane.serverId },
         }),
       )
       .then((r) => {

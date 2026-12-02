@@ -23,6 +23,9 @@ import {
 } from '../../_shared/audit-signals.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { oidcRecordFields } from '../../_shared/sso-oidc-record.ts';
+import { requireOrgRole } from '../../_shared/org-role.ts';
+import { domainChallenge, normalizeSsoDomain, routableDomains, verifiedDomainsForOrg } from '../../_shared/sso-domains.ts';
+import { ensureDomainChallenge } from '../../_shared/sso-domain-challenge.ts';
 
 export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
@@ -48,6 +51,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       disabledCount: 0,
       activeCount: 0,
       domainCount: 0,
+      unverifiedDomainCount: 0,
       lastRegisteredAt: null as string | null,
       defaultAcsUrl: null as string | null,
       latestFailure: null as string | null,
@@ -57,6 +61,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         | 'upgrade_required'
         | 'registration_failed'
         | 'pending_setup'
+        | 'domains_unverified'
         | 'no_providers'
         | 'healthy',
       topPriorityLabel: null as string | null,
@@ -114,6 +119,18 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     }
 
+    // Requested domains without a TXT proof do not route sign-in yet.
+    let unverifiedDomainCount = 0;
+    if (project.organization_id) {
+      const { data: proofs, error: proofsErr } = await db
+        .from('sso_domain_verifications')
+        .select('status')
+        .eq('organization_id', project.organization_id);
+      if (!proofsErr) {
+        unverifiedDomainCount = ((proofs ?? []) as Array<{ status: string }>).filter((p) => p.status !== 'verified').length;
+      }
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? null;
     const defaultAcsUrl =
       acsFromConfig ?? (supabaseUrl ? `${supabaseUrl}/auth/v1/sso/saml/acs` : null);
@@ -135,6 +152,9 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     } else if (pendingCount > 0 || manualRequiredCount > 0) {
       topPriority = 'pending_setup';
       topPriorityLabel = `${pendingCount + manualRequiredCount} provider${pendingCount + manualRequiredCount === 1 ? '' : 's'} waiting — paste ACS URL + Entity ID into your IdP and test login.`;
+    } else if (unverifiedDomainCount > 0) {
+      topPriority = 'domains_unverified';
+      topPriorityLabel = `${unverifiedDomainCount} sign-in domain${unverifiedDomainCount === 1 ? '' : 's'} not verified. Add the DNS TXT record shown below, then press Check.`;
     } else if (registeredCount === 0) {
       topPriority = 'no_providers';
       topPriorityLabel = 'Add your first SAML metadata URL below — OIDC can be saved for audit but needs support to go live.';
@@ -160,6 +180,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         disabledCount,
         activeCount,
         domainCount,
+        unverifiedDomainCount,
         lastRegisteredAt,
         defaultAcsUrl,
         latestFailure,
@@ -219,6 +240,8 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
+    const roleDenied = requireOrgRole(c, project.organization_role, 'set up single sign-on');
+    if (roleDenied) return roleDenied;
 
     if (!['saml', 'oidc'].includes(body.providerType)) {
       return c.json(
@@ -235,6 +258,36 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         400,
       );
     }
+
+    // Email domains route sign-in only once the team proves it controls them
+    // with a DNS TXT record (ADR 0093). Every requested domain gets a
+    // challenge; only verified ones go to Supabase Auth.
+    const requestedDomains: string[] = [];
+    for (const raw of Array.isArray(body.domains) ? body.domains : []) {
+      const d = normalizeSsoDomain(raw);
+      if (!d) {
+        return c.json(
+          { ok: false, error: { code: 'BAD_DOMAIN', message: `${String(raw).slice(0, 80)} is not a domain. Enter domains like example.com.` } },
+          400,
+        );
+      }
+      if (!requestedDomains.includes(d)) requestedDomains.push(d);
+    }
+    const orgId = project.organization_id ?? null;
+    if (requestedDomains.length > 0 && !orgId) {
+      return c.json({ ok: false, error: { code: 'NO_TEAM', message: 'This app is not in a team yet.' } }, 409);
+    }
+    const domainChallenges: Array<ReturnType<typeof domainChallenge> & { domain: string; status: string }> = [];
+    for (const d of requestedDomains) {
+      const challenge = await ensureDomainChallenge(db, orgId as string, d, userId);
+      if (!challenge.ok) {
+        const status = challenge.code === 'DOMAIN_CLAIMED' ? 409 : challenge.code === 'NOT_SET_UP' ? 503 : 500;
+        return c.json({ ok: false, error: { code: challenge.code, message: challenge.message } }, status);
+      }
+      domainChallenges.push({ domain: d, status: challenge.row.status, ...domainChallenge(d, challenge.row.token) });
+    }
+    const verified = orgId ? await verifiedDomainsForOrg(db, orgId) : new Set<string>();
+    const routedDomains = routableDomains(requestedDomains, verified);
 
     // OIDC keeps the issuer and client ID the admin typed (never the secret).
     let oidc: { metadata_url: string; entity_id: string } | null = null;
@@ -276,7 +329,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         metadata_url: oidc ? oidc.metadata_url : body.metadataUrl ?? null,
         entity_id: oidc ? oidc.entity_id : body.entityId ?? null,
         acs_url: body.acsUrl ?? null,
-        domains: body.domains ?? [],
+        domains: requestedDomains,
         registration_status: 'pending',
       })
       .select('id')
@@ -327,7 +380,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
             type: 'saml',
             metadata_url: body.metadataUrl,
             metadata_xml: body.metadataXml,
-            domains: body.domains ?? [],
+            domains: routedDomains,
             attribute_mapping: {
               keys: {
                 email: { name: 'email' },
@@ -386,6 +439,8 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
             acsUrl: `${supabaseUrl}/auth/v1/sso/saml/acs`,
             entityId: provider.saml?.entity_id,
             status: 'registered',
+            // Domains wait for their TXT record before they route sign-in.
+            domains: domainChallenges,
           },
         });
       } catch (err) {
@@ -435,6 +490,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         data: {
           id: configRow.id,
           status: 'manual_required',
+          domains: domainChallenges,
           hint: 'OIDC config saved for audit. Mushi cannot auto-register OIDC providers — open a Supabase support ticket and reference this config id, or switch to SAML 2.0 for self-service.',
         },
       },
@@ -452,6 +508,8 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
+    const deleteDenied = requireOrgRole(c, project.organization_role, 'turn off single sign-on');
+    if (deleteDenied) return deleteDenied;
 
     const { data: config } = await db
       .from('enterprise_sso_configs')

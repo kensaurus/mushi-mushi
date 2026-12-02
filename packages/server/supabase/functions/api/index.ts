@@ -665,6 +665,8 @@ registerQueryFixesRepoRoutes(app);
 registerApprovalsRoutes(app);
 
 registerOrganizationRoutes(app);
+// identity.ts (ADR 0093): team sign-in rules and SSO domain proof; api-loop (api size budget).
+forwardToApiLoop(['/v1/org/:id/security', '/v1/admin/sso/domains', '/v1/admin/sso/domains/verify', '/v1/admin/sso/domains/:domain']);
 
 registerEnterpriseIntegrationsRoutes(app);
 
@@ -1073,6 +1075,8 @@ forwardToApiLoop(['/v1/worker/*', '/v1/admin/work/*']);
 // repo-housekeeping.ts (ADR 0051, console ops plan P4): repo clean-up from /repo; deploy size limit, 2026-10-27;
 // api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id/repo-cleanup/*']);
+// slack-link.ts (ADR 0093): link a Slack user to your Mushi account; api-loop (api size budget).
+forwardToApiLoop(['/v1/admin/slack/link', '/v1/admin/slack/links', '/v1/admin/slack/links/:id']);
 
 registerA2ATaskRoutes(app);
 

@@ -42,6 +42,8 @@ evaluation mode, which is licensed for development and testing only.
 5. Enter the **Email domains** that belong to this provider
    (e.g. `acme.com, acme.io`).
 6. Click **Add Provider**.
+7. Prove each domain (next section). Until a domain is verified it does not
+   send anyone to your provider.
 
 For SAML, Mushi Mushi saves the row as `pending`, calls the Supabase Auth Admin API, and
 on success shows:
@@ -55,6 +57,33 @@ dashboard to complete the configuration.
 
 ---
 
+## Verifying a domain
+
+Mushi Mushi sends a domain to Supabase Auth only after your team proves it owns
+it. Every domain you enter gets a DNS record to add, shown under
+**Sign-in domains**:
+
+| Record | Value |
+|--------|-------|
+| Name | `_mushi-verification.<your domain>` |
+| Type | `TXT` |
+| Value | `mushi-domain-verification=<token>` |
+
+Add the record at your DNS host, then press **Check**. DNS changes can take up
+to an hour to show. Once the record is found the domain shows **Verified** and
+routes sign-in to your provider.
+
+- A domain can be verified by one team only. If another team verified it
+  first, adding it answers `DOMAIN_CLAIMED`; contact support if you own it.
+- Mushi Mushi reads every verified record again each day. If it is missing
+  three days in a row the domain shows **Record missing** and stops routing
+  sign-in until you press **Check** again.
+- Domains entered before verification existed start as **Not verified**.
+- Members see each domain's status; only owners and admins see the token and
+  can add, check or remove domains.
+
+---
+
 ## Providers table
 
 The table shows all registered providers with:
@@ -63,7 +92,7 @@ The table shows all registered providers with:
 |--------|-------------|
 | **Provider** | Label you set at registration |
 | **Type** | SAML or OIDC |
-| **Domains** | The email domains you entered |
+| **Domains** | The email domains you entered (only verified ones route sign-in) |
 | **Status** | `registered`, `pending`, `failed`, `manual_required` or `disabled` |
 | **Provider ID** | The Supabase Auth provider ID, for support reference |
 
@@ -80,8 +109,18 @@ Supabase Auth and marks the row `disabled`; the row stays for the audit trail.
 
 ## Signing in
 
-The console's sign-in page does not detect SSO domains and has no SSO button today. A
-registered provider exists in Supabase Auth; the console does not yet send people to it.
+On the console sign-in page, type your work email and press **Sign in with SSO**.
+Mushi Mushi sends the email's domain to Supabase Auth, which opens your identity
+provider. A domain with no verified provider answers "Single sign-on is not set
+up for" that domain.
+
+If your team requires two-step sign-in, SSO users also enter a code from an
+authenticator app (see [Sign-in and roles](/security/identity)).
+
+<Callout type="info">
+Mushi Mushi does not offer SCIM provisioning. Invite and remove people from
+**Team**.
+</Callout>
 
 ---
 
@@ -92,12 +131,17 @@ GET    /v1/admin/sso
 GET    /v1/admin/sso/stats
 POST   /v1/admin/sso   { providerType, providerName, metadataUrl, entityId, domains, issuerUrl, clientId }
 DELETE /v1/admin/sso/:id
+GET    /v1/admin/sso/domains
+POST   /v1/admin/sso/domains          { domain }
+POST   /v1/admin/sso/domains/verify   { domain }
+DELETE /v1/admin/sso/domains/:domain
 ```
 
 ---
 
 ## Related pages
 
+- [Sign-in and roles](/security/identity): two-step sign-in and who can change setup
 - [Organization members](/admin/teams): manage roles
 - [Settings](/admin/settings): other project configuration
 - [Billing](/admin/billing): upgrade to Enterprise to enable SSO

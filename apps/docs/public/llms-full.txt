@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 253
+Pages: 255
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -4538,7 +4538,9 @@ against your own account.
 | Scope | What it grants |
 |-------|---------------|
 | `mcp:read` | All read tools and resources including `privacy://status`, `evolution://history` |
-| `mcp:write` | Everything in `mcp:read` plus `submit_fix_result`, `dispatch_fix` |
+| `mcp:write` | Everything in `mcp:read` plus `submit_fix_result` and status changes |
+| `fixes:dispatch` | Ask to start a fix agent (`dispatch_fix`); a person approves it ([Waiting for your OK](/admin/approvals)) |
+| `fixes:merge` | Ask to merge a fix (`merge_fix`); a person approves it. Not implied by `mcp:write` |
 
 Mint keys in Admin console → Settings → API Keys. Pick the smallest scope
 that works — `mcp:read` is enough for agents that only read context.
@@ -5727,7 +5729,11 @@ Keys are scoped at mint time. Use separate keys for SDK ingest vs IDE/MCP — ne
 | --- | --- | --- |
 | **`report:write`** | Web/React/RN SDK, CI ingest | Submit bug reports, SDK heartbeat |
 | **`mcp:read`** | Cursor MCP (read-only) | List reports, `get_fix_context`, lessons, docs search |
-| **`mcp:write`** | Cursor MCP (full), CLI fix dispatch | Everything in read + `dispatch_fix`, `merge_fix`, QA triggers |
+| **`mcp:write`** | Cursor MCP (full), the CLI | Everything in read + status changes, QA triggers. Not merges |
+| **`fixes:dispatch`** | The CLI, MCP | Ask to start a fix agent (`dispatch_fix`, `mushi fix`). A person approves each one. On by default for `mcp:write` keys |
+| **`fixes:merge`** | The CLI, MCP | Ask to merge a fix (`merge_fix`, `mushi fixes merge`). A person approves each one. Off until an owner turns it on per key |
+
+See [Waiting for your OK](/admin/approvals).
 
   MCP brings its own intelligence — you do **not** need a separate OpenAI or Anthropic key for Mushi Mushi MCP tools. You still need a Mushi Mushi project + MCP-scoped API key.
 
@@ -8675,7 +8681,7 @@ mushi connect --project-id <uuid> --endpoint <url> --wait
 mushi doctor --qa-stories
 mushi reports list --status new
 mushi fix <reportId> --agent cursor_cloud --wait
-mushi fixes merge <fixId>          # squash-merge the PR + mark report Fixed
+mushi fixes merge <fixId>          # ask to merge; a person approves it in the console
 ```
 
   **Two key types:** SDK ingest keys (`report:write`) are minted in the console on
@@ -8870,8 +8876,11 @@ mushi fixes tail --report-id <reportId>
 mushi fixes refresh-ci <fixId>
 mushi fixes refresh-ci <fixId> --json
 
-# Squash-merge the draft PR and mark the report Fixed
+# Ask to merge the PR: a person approves it under Waiting for your OK, then
+# Mushi merges (every check runs again) and marks the report Fixed.
+# Exit status 4 means "waiting, nothing ran". Needs a key with fixes:merge.
 mushi fixes merge <fixId>
+mushi fixes merge <fixId> --wait          # wait up to 30 minutes for the answer
 mushi fixes merge <fixId> --method squash   # default
 mushi fixes merge <fixId> --method merge
 mushi fixes merge <fixId> --json
@@ -16406,6 +16415,23 @@ small card.
 | **Dismiss** | Marks it dismissed (noise, duplicate, won't fix), behind a confirm dialog |
 | **Reply to reporter** | Opens a box for a message the person who reported the bug sees word for word in "Your reports" in your app. Only shown when the report came from your app's widget |
 
+### Buttons act as your Mushi account
+
+Every button that changes something (Dispatch fix, Resolve, Dismiss, Reply to
+reporter, Approve, Decline, the QA story and voice buttons) acts as the Mushi
+member who pressed it, never as an anonymous Slack user:
+
+- The first time you press one, Mushi answers only to you with a one-time link
+  (it works once, for 15 minutes). Open it, check the Slack user it names, and
+  press **Link my Slack account**. Then press the button again.
+- The button runs as you, on apps where your role allows it. Viewers, people
+  who are not members of the app, and clicks from a Slack workspace the app is
+  not connected to are refused, and nothing runs.
+- The audit log records your Mushi account on every action. Unlink a Slack
+  account in **Settings → General → For every app → Slack buttons**.
+
+Self-hosted: set `ADMIN_BASE_URL` so Mushi can build the link.
+
 Resolve and Dismiss run the same transition contract as the console (plugin
 event, linked-issue resolution, and reporter notification), so acting from
 Slack and acting from the web app can't drift apart.
@@ -16462,6 +16488,8 @@ the Slack side yourself: the slash command router (`list`, `open `,
 | Symptom | Cause |
 | --- | --- |
 | Buttons do nothing | Interactivity Request URL not set, or the signing secret doesn't match |
+| A button answers "Link your Slack account to Mushi first" | Your Slack user is not linked yet. Open the link it shows (once, within 15 minutes) and confirm |
+| A button answers "different Slack workspace" | The app is connected to another Slack workspace than the one you clicked in |
 | Cards post but Triage 404s | `ADMIN_BASE_URL` unset on the server, so the deep link can't be built |
 | No cards at all | No bot token for the project, and no `slack_webhook_url` fallback configured |
 
@@ -18902,6 +18930,81 @@ for the private channels, the disclosure timeline and the safe-harbor terms.
 More: [Security & compliance overview](/security) ·
 [Threat model](https://github.com/kensaurus/mushi-mushi/blob/master/docs/security/threat-model.md) ·
 [Privacy Policy](/legal/privacy)
+
+---
+
+## Sign-in and roles
+
+Source: https://kensaur.us/mushi-mushi/docs/security/identity
+
+---
+title: Sign-in and roles
+description: Who can sign in and who can change setup. Required two-step sign-in, single sign-on on verified domains, owner and admin roles, labelled agent commits.
+---
+
+# Sign-in and roles
+
+This page lists the identity controls Mushi Mushi enforces on the server, and what each one means for your team. The decision record is ADR 0093.
+
+## Two-step sign-in
+
+Anyone can add an authenticator app (1Password, Google Authenticator, Authy and others) in **Settings → General → For every app → Two-step sign-in**. After that, signing in asks for the 6-digit code.
+
+An owner or admin can turn on **Team → Setup → Sign-in rules → Require two-step sign-in**. From then on:
+
+- The API refuses every console request from a session that has not passed the second step. The answer is `403` with code `MFA_REQUIRED`.
+- The console shows one dialog: enter the code, or set up the app first. Nothing else in the console works until then.
+- This holds for single sign-on users too. Mushi Mushi cannot see whether your identity provider asked for a second factor.
+
+To change the rule you must be an owner or admin **and** signed in with two steps yourself. The card shows how many members have not set it up yet, so you can warn them first.
+
+API keys are not sessions, so the rule does not apply to them. Only owners and admins can create keys, and in a team that requires two-step sign-in they must be signed in with two steps to do it.
+
+## Single sign-on on verified domains
+
+A SAML provider routes sign-in only for email domains your team has proved it owns. See [Single sign-on](/admin/sso) for the steps. In short:
+
+1. Add the domain. Mushi Mushi shows a TXT record: name `_mushi-verification.`, value `mushi-domain-verification=`.
+2. Add the record to your DNS and press **Check**.
+3. Only then is the domain sent to the sign-in service. People sign in from **Sign in with SSO** on the sign-in page.
+
+A domain can be verified by one team only. Mushi Mushi checks every verified record again each day. If it is missing three days in a row, the domain stops routing sign-in until you check it again.
+
+Mushi Mushi does **not** offer SCIM provisioning. Invite and remove people from **Team**. Removing someone in your identity provider does not remove them from Mushi Mushi.
+
+## Who can change setup
+
+| Change | Owner | Admin | Member | Viewer |
+|--------|:-----:|:-----:|:------:|:------:|
+| Project settings | yes | yes | no | no |
+| Prompt Lab (add, edit, activate, delete) | yes | yes | no | no |
+| API keys (create, rotate, revoke) | yes | yes | no | no |
+| Integrations, GitHub connect, Telegram | yes | yes | no | no |
+| Single sign-on and its domains | yes | yes | no | no |
+| Team sign-in rules | yes | yes | no | no |
+| Read all of the above | yes | yes | yes | yes |
+
+A refused change answers `403` with code `ROLE_REQUIRED` and a sentence naming what was refused.
+
+## Slack buttons act as a person
+
+A button in Slack (Dispatch fix, Resolve, Dismiss, Approve, Decline and the others) runs only for a Slack user linked to a Mushi member, and runs as that member:
+
+- Linking starts in Slack: an unlinked click answers, only to that person, with a one-time link that works once for 15 minutes. The member opens it while signed in to the console, sees which Slack user and workspace it names, and confirms. Mushi stores only a hash of the link.
+- A click is refused, and nothing runs, when the Slack user is not linked, the clicked workspace is not the one the app is connected to, the member is not on the app, or the member is a viewer.
+- Approve and Decline on a "Waiting for your OK" card record the member as the approver. Approving runs every merge check again, as that member.
+- Every action writes an audit row with the member's account. Each person sees and removes their links in **Settings → General → For every app → Slack buttons**.
+
+## How agent commits are labelled
+
+Commits made by a local agent (`mushi work`) carry their own identity:
+
+- **Author:** `Mushi local agent () <local-agent@mushi-mushi.invalid>`. The person who runs the worker stays the **committer**, so their signing key still signs and they stay accountable.
+- **Trailers:** `Mushi-Report: `, `Mushi-Agent: `, and from the worker `Mushi-Host: ` and `Mushi-Lane: `. The host name never leaves your machine.
+
+If your repository's CLA check or author rules refuse an unknown address, set `MUSHI_AGENT_AUTHOR=operator` on the worker. You stay the author; the trailers stay.
+
+Cloud fix agents commit as their vendor's bot (for example the Cursor or GitHub App bot) and put `Mushi report: ` in the pull request.
 
 ---
 
@@ -22119,6 +22222,91 @@ POST /v1/admin/anti-gaming/devices/:id/trust    { "trusted": true | false }
 
 ---
 
+## Waiting for your OK
+
+Source: https://kensaur.us/mushi-mushi/docs/admin/approvals
+
+---
+title: Waiting for your OK
+description: When a coding agent or the CLI asks Mushi Mushi to merge a fix or start a fix agent, a person on the project approves it first. Every merge also passes the same checks.
+---
+
+# Waiting for your OK
+
+A coding agent (MCP), the CLI or a script signs in with an API key. A key can
+**ask** Mushi Mushi to merge a fix's pull request or to start a fix agent. It
+cannot make it happen. A person on the project approves each request on the
+console page **Waiting for your OK** ([ADR 0088](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0088-every-merge-path-same-gates-and-a-person-approves-agent-merges.md)).
+
+## What you see
+
+Each request shows what was asked ("Merge PR #195 in acme/app"), which key
+asked (its prefix, and the tool it said it was), and when it expires. A request
+waits 24 hours, then expires and nothing runs.
+
+- **Approve** runs the action as you. A merge runs every check again, on the
+  exact commit the agent asked about. If someone pushed since, GitHub refuses
+  and nothing merges.
+- **Decline** stops it. Add a reason if you like; the agent sees it.
+
+Project owners, admins and members can approve. Viewers cannot. Every answer
+goes to the audit log.
+
+## The checks every merge passes
+
+The console, an API key, MCP and Mushi's own verified merge all use the same
+checks, on the pull request's latest commit:
+
+| Check | Passes when |
+| --- | --- |
+| AI review | For a fix PR: a review finished on this commit and nothing is on hold. A person's own PR has no AI review to wait for |
+| CI | CI ran on this commit and passed. With "Merge without CI" on, a commit nothing tested may pass; a failing or running check never does |
+| Tests | The change weakens no test and touches no protected path |
+
+When a check fails, the console lists every failed check. A project **owner or
+admin** can choose **Merge anyway** and write why; the reason goes to the audit
+log. An API key, the CLI and MCP never can.
+
+## Key switches
+
+Two scopes decide what a key may ask for. `mcp:write` includes neither.
+
+| Switch in the console | Scope | Default |
+| --- | --- | --- |
+| Can ask to start fixes | `fixes:dispatch` | On for keys with `mcp:write` |
+| Can ask to merge | `fixes:merge` | Off. An owner or admin turns it on per key |
+
+Find them under **Projects → your app → Keys**, on each coding-agent key. A key
+without the scope gets `403 INSUFFICIENT_SCOPE` naming the switch.
+
+## From an agent or the terminal
+
+- **MCP:** `merge_fix` and `dispatch_fix` answer `status: "approval_required"`
+  with the console link. Nothing has run. The agent gives you the link and
+  checks the answer with `get_approval`. On the hosted MCP server, a client that
+  supports MCP elicitation asks you in the client instead, and the action runs
+  when you say yes.
+- **CLI:** `mushi fix ` and `mushi fixes merge ` print the link
+  and exit with status 4 ("waiting, nothing ran"). Add `--wait` to wait up to
+  30 minutes for the answer.
+- **API:** `POST /v1/admin/fixes/:id/merge` and `POST /v1/admin/fixes/dispatch`
+  answer `409 APPROVAL_REQUIRED` with `data.approval` (`id`, `url`,
+  `expiresAt`). Read it with `GET /v1/admin/approvals/:id`.
+
+  An MCP client that supports elicitation shows the question to you and does
+  not let the model answer it. Mushi Mushi cannot check that a client does
+  this. If every agent action must be approved in the console, use clients you
+  trust, or keys without these scopes.
+
+## GitHub access per job
+
+Each job gets a GitHub token for one repository with only the permissions it
+needs: a merge gets contents and pull requests write plus checks read; a review
+gets pull requests write only. If the GitHub App lacks a permission a job
+needs, the job stops and says which one.
+
+---
+
 ## Activity log
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/audit
@@ -24637,7 +24825,9 @@ popover.
 **Already merged:** if GitHub shows merged but the webhook was missed, merge is
 idempotent — `finalizeFixMerge()` backfills `merged_at` and report status.
 
-From the CLI (requires `mcp:write` API key):
+From the CLI (a key with `fixes:merge`). The CLI only asks: a person approves
+the merge under [Waiting for your OK](/admin/approvals), and every check runs
+again on the PR's latest commit:
 
 ```bash
 mushi fixes merge <fixId>
@@ -25299,6 +25489,10 @@ GET    /v1/admin/integrations                  (issue-tracker destinations)
 POST   /v1/admin/integrations                  { type, ...config }
 DELETE /v1/admin/integrations/:type
 ```
+
+## Slack buttons and your account
+
+Buttons on Slack cards (Dispatch fix, Resolve, Dismiss, Approve and the others) act as the Mushi member who pressed them. The first press answers, only to you, with a one-time link to **/slack/link**: check the Slack user it names and press **Link my Slack account**. Linked accounts are listed in **Settings → General → For every app → Slack buttons**. Details: [Slack](/plugins/slack#buttons-act-as-your-mushi-account).
 
 ## Related pages
 
@@ -26395,8 +26589,9 @@ See the admin **Catalog** tab for the full list. Names below match `tools/call` 
 
 | Tool | Description |
 |------|-------------|
-| `dispatch_fix` | Dispatch a triaged report to the fix-worker (opens draft PR when configured) |
-| `merge_fix` | Squash-merge the fix PR and mark report Fixed |
+| `dispatch_fix` | Ask to dispatch a triaged report to the fix-worker; a person approves it first (`fixes:dispatch`) |
+| `merge_fix` | Ask to squash-merge the fix PR; a person approves it first (`fixes:merge`) |
+| `get_approval` | Read a request that waits for a person's OK ([Waiting for your OK](/admin/approvals)) |
 | `transition_status` | Move a report through triage states |
 | `run_qa_story` | Trigger a QA Coverage story run |
 | `start_skill_pipeline` | Attach a skill pipeline to a report |
@@ -26435,7 +26630,7 @@ MCP prompts orchestrate multiple tools into a single agent turn:
 2. **Morning triage** — `get_recent_reports` + `triage_next_steps`
 3. **PR-time lessons** — `query_lessons` before touching files
 4. **Setup unblock** — `diagnose_setup` when reports don't appear
-5. **Automated dispatch** — CI calls `dispatch_fix` on critical reports (requires `mcp:write`)
+5. **Automated dispatch** — CI calls `dispatch_fix` on critical reports (requires `fixes:dispatch`; a person approves each dispatch)
 
 ---
 
@@ -29925,6 +30120,8 @@ evaluation mode, which is licensed for development and testing only.
 5. Enter the **Email domains** that belong to this provider
    (e.g. `acme.com, acme.io`).
 6. Click **Add Provider**.
+7. Prove each domain (next section). Until a domain is verified it does not
+   send anyone to your provider.
 
 For SAML, Mushi Mushi saves the row as `pending`, calls the Supabase Auth Admin API, and
 on success shows:
@@ -29936,6 +30133,33 @@ dashboard to complete the configuration.
 
 ---
 
+## Verifying a domain
+
+Mushi Mushi sends a domain to Supabase Auth only after your team proves it owns
+it. Every domain you enter gets a DNS record to add, shown under
+**Sign-in domains**:
+
+| Record | Value |
+|--------|-------|
+| Name | `_mushi-verification.` |
+| Type | `TXT` |
+| Value | `mushi-domain-verification=` |
+
+Add the record at your DNS host, then press **Check**. DNS changes can take up
+to an hour to show. Once the record is found the domain shows **Verified** and
+routes sign-in to your provider.
+
+- A domain can be verified by one team only. If another team verified it
+  first, adding it answers `DOMAIN_CLAIMED`; contact support if you own it.
+- Mushi Mushi reads every verified record again each day. If it is missing
+  three days in a row the domain shows **Record missing** and stops routing
+  sign-in until you press **Check** again.
+- Domains entered before verification existed start as **Not verified**.
+- Members see each domain's status; only owners and admins see the token and
+  can add, check or remove domains.
+
+---
+
 ## Providers table
 
 The table shows all registered providers with:
@@ -29944,7 +30168,7 @@ The table shows all registered providers with:
 |--------|-------------|
 | **Provider** | Label you set at registration |
 | **Type** | SAML or OIDC |
-| **Domains** | The email domains you entered |
+| **Domains** | The email domains you entered (only verified ones route sign-in) |
 | **Status** | `registered`, `pending`, `failed`, `manual_required` or `disabled` |
 | **Provider ID** | The Supabase Auth provider ID, for support reference |
 
@@ -29961,8 +30185,16 @@ Supabase Auth and marks the row `disabled`; the row stays for the audit trail.
 
 ## Signing in
 
-The console's sign-in page does not detect SSO domains and has no SSO button today. A
-registered provider exists in Supabase Auth; the console does not yet send people to it.
+On the console sign-in page, type your work email and press **Sign in with SSO**.
+Mushi Mushi sends the email's domain to Supabase Auth, which opens your identity
+provider. A domain with no verified provider answers "Single sign-on is not set
+up for" that domain.
+
+If your team requires two-step sign-in, SSO users also enter a code from an
+authenticator app (see [Sign-in and roles](/security/identity)).
+
+Mushi Mushi does not offer SCIM provisioning. Invite and remove people from
+**Team**.
 
 ---
 
@@ -29973,12 +30205,17 @@ GET    /v1/admin/sso
 GET    /v1/admin/sso/stats
 POST   /v1/admin/sso   { providerType, providerName, metadataUrl, entityId, domains, issuerUrl, clientId }
 DELETE /v1/admin/sso/:id
+GET    /v1/admin/sso/domains
+POST   /v1/admin/sso/domains          { domain }
+POST   /v1/admin/sso/domains/verify   { domain }
+DELETE /v1/admin/sso/domains/:domain
 ```
 
 ---
 
 ## Related pages
 
+- [Sign-in and roles](/security/identity): two-step sign-in and who can change setup
 - [Organization members](/admin/teams): manage roles
 - [Settings](/admin/settings): other project configuration
 - [Billing](/admin/billing): upgrade to Enterprise to enable SSO

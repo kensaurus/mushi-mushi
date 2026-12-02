@@ -71,6 +71,8 @@ import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
+import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
+import { registerIdentityRoutes } from '../api/routes/identity.ts'
 
 ensureSentry('api-loop')
 
@@ -130,6 +132,10 @@ registerOpenApiRoute(app)
 registerPromptGovernanceRoutes(app)
 // DSAR export and erase buttons in Compliance (G-14), added 2026-12-02 with api near its budget.
 registerDsarActionRoutes(app)
+// ADR 0093: link a Slack user to your Mushi account.
+registerSlackLinkRoutes(app)
+// ADR 0093: team sign-in rules and SSO domain proof.
+registerIdentityRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
