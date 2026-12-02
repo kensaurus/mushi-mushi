@@ -50,6 +50,7 @@ import { validateCursorModel } from '../_shared/review-followup.ts'
 import { createCursorAgentV1, getCursorAgent, getCursorRun } from '../_shared/cursor-cloud.ts'
 import { checksView, type ChecksView } from '../_shared/merge-queue.ts'
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
+import { AI_AUTOMATION_LINE, AI_GENERATED_LABEL, withAiGeneratedLine } from '../_shared/ai-disclosure.ts'
 import { failedWorkflowRunIds } from '../_shared/merge-train.ts'
 import { runMergeQueue, type MergeQueueDeps } from './worker.ts'
 import { createHealthGate } from '../_shared/health-gate.ts'
@@ -201,9 +202,12 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
     return { outcome: 'error', message: `GitHub answered ${res.status}` }
   },
   openPr: async (token, ref, pr) => {
-    const res = await gh(token, 'POST', `/repos/${ref.owner}/${ref.repo}/pulls`, { head: pr.head, base: pr.base, title: pr.title, body: pr.body, draft: false })
+    // A train carries agents' fixes: marked AI-generated (EU AI Act Art. 50).
+    const res = await gh(token, 'POST', `/repos/${ref.owner}/${ref.repo}/pulls`, { head: pr.head, base: pr.base, title: pr.title, body: withAiGeneratedLine(pr.body, AI_AUTOMATION_LINE), draft: false })
     if (res.status !== 201) return null
-    return { number: ((await res.json()) as { number: number }).number }
+    const number = ((await res.json()) as { number: number }).number
+    await gh(token, 'POST', `/repos/${ref.owner}/${ref.repo}/issues/${number}/labels`, { labels: [AI_GENERATED_LABEL] }).catch(() => undefined)
+    return { number }
   },
   // True when GitHub closed it: "Decide for me" recorded a PR closed even when GitHub refused (auto-decide.ts).
   closePr: async (token, ref, n, comment) => {

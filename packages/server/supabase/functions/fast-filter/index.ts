@@ -17,6 +17,7 @@ import { createNotification, buildNotificationMessage } from '../_shared/notific
 import { buildReportGraph, detectRegression } from '../_shared/knowledge-graph.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { getPromptForStage } from '../_shared/prompt-ab.ts'
+import { buildStage1UserPrompt } from '../_shared/stage1-prompt.ts'
 import { extractAnthropicCacheUsage, logLlmInvocation } from '../_shared/telemetry.ts'
 import { reportError, withSentry } from '../_shared/sentry.ts'
 import { isStage1LlmUnavailable, sanitizeLlmError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
@@ -26,7 +27,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
-import { appDiagnosticsSection, summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
+import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
 import { nativePlaybookForReport } from '../_shared/native-config-db.ts'
 import { STAGE1_FALLBACK } from '../_shared/models.ts'
 import { resolveStage1Model } from '../_shared/project-models.ts'
@@ -35,7 +36,7 @@ import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { isEarlyRealReport, type OldestReportRow } from '../_shared/first-report.ts'
 import { isFirstActivationCandidate, type ActivationCandidateRow } from '../_shared/activation.ts'
 import { clipAtWord } from '../_shared/text-clip.ts'
-import { isFeatureRequest, reporterCategoryHint, respectReporterCategory } from '../_shared/report-category.ts'
+import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts'
 import { isQuotaCheckDeferral } from '../_shared/quota-deferral.ts'
 
 const stage1Schema = z.object({
@@ -200,18 +201,6 @@ Deno.serve(withSentry('fast-filter', async (req) => {
 
     const scrubbedReport = scrubReport(report)
 
-    const consoleErrors = (scrubbedReport.console_logs ?? [])
-      .filter((l: any) => l.level === 'error' || l.level === 'warn')
-      .slice(0, 10)
-      .map((l: any) => `[${l.level}] ${l.message}`)
-      .join('\n')
-
-    const failedRequests = (scrubbedReport.network_logs ?? [])
-      .filter((l: any) => l.status >= 400 || l.error)
-      .slice(0, 5)
-      .map((l: any) => `${l.method} ${l.url} → ${l.status || 'FAILED'}`)
-      .join('\n')
-
     const env = scrubbedReport.environment ?? {}
 
     // Build a sanitized evidence summary that the dual-LLM air-gap allows
@@ -225,17 +214,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // so the section may quote the matched words.
     const nativePlaybook = await nativePlaybookForReport(db, { ...scrubbedReport, project_id: projectId }, { quoteEvidence: true })
 
-    const userPrompt = `## User Report
-- Category: ${scrubbedReport.user_category}
-${reporterCategoryHint(scrubbedReport, { trusted: false })}
-- Description: ${scrubbedReport.description}
-${scrubbedReport.user_intent ? `- Intent: ${scrubbedReport.user_intent}` : ''}
-
-## Context
-- URL: ${env.url || 'unknown'}
-- Browser: ${env.userAgent || 'unknown'}
-${consoleErrors ? `\n## Console Errors\n${consoleErrors}` : ''}
-${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosticsSection(scrubbedReport.custom_metadata)}${nativePlaybook}`
+    const userPrompt = buildStage1UserPrompt(scrubbedReport, nativePlaybook)
 
     const startTime = Date.now()
     let classification: Stage1Result

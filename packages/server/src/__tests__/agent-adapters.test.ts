@@ -74,6 +74,7 @@ import {
   pollResultToOutcome,
   cursorKeyForNewWork,
   cursorKeyRestUntil,
+  discloseCloudPr,
   resolveCursorApiKey,
   stopCursorAgentLatestRun,
   takeOverPrFromSameReport,
@@ -1341,5 +1342,49 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     })
     await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
     expect(db.table('fix_attempts').find((r) => r.id === 'other')).toMatchObject({ pr_url: PR })
+  })
+})
+
+// EU AI Act Art. 50: a PR a cloud agent opened in its vendor's name is marked AI-generated.
+describe('discloseCloudPr', () => {
+  const PR_URL = 'https://github.com/acme/shop/pull/42'
+  const db = () => makeFakeDb({ project_repos: [{ project_id: 'p1', repo_url: 'https://github.com/acme/shop', github_app_installation_id: 7 }] })
+
+  function fakeGithub(body: string | null) {
+    const calls: Array<{ url: string; method: string; body: unknown }> = []
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })
+      if ((init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({ body }), { status: 200 })
+      return new Response('{}', { status: 200 })
+    }) as unknown as typeof fetch
+    return { calls, fetchImpl }
+  }
+
+  afterEach(() => mocks.resolveProjectGithubToken.mockReset().mockResolvedValue(null))
+
+  it('adds the label and puts the line first in the description', async () => {
+    mocks.resolveProjectGithubToken.mockResolvedValue('tok')
+    const gh = fakeGithub('Fixes the cart total.')
+    await discloseCloudPr(db() as never, { projectId: 'p1' }, PR_URL, gh.fetchImpl)
+    expect(mocks.resolveProjectGithubToken).toHaveBeenCalledWith(expect.anything(), 'p1', 7)
+    expect(gh.calls[0]).toEqual({ url: 'https://api.github.com/repos/acme/shop/issues/42/labels', method: 'POST', body: { labels: ['ai-generated'] } })
+    const patch = gh.calls.find((c) => c.method === 'PATCH')
+    expect(patch?.url).toBe('https://api.github.com/repos/acme/shop/pulls/42')
+    expect((patch?.body as { body: string }).body).toMatch(/^> \*\*AI-generated\.\*\* .*\n\nFixes the cart total\.$/s)
+  })
+
+  it('leaves a description that already says it alone', async () => {
+    mocks.resolveProjectGithubToken.mockResolvedValue('tok')
+    const gh = fakeGithub('> **AI-generated.** An AI coding agent wrote this change for Mushi Mushi.\n\nx')
+    await discloseCloudPr(db() as never, { projectId: 'p1' }, PR_URL, gh.fetchImpl)
+    expect(gh.calls.map((c) => c.method)).toEqual(['POST', 'GET'])
+  })
+
+  it('does nothing without a token or a PR URL', async () => {
+    const gh = fakeGithub('x')
+    await discloseCloudPr(db() as never, { projectId: 'p1' }, PR_URL, gh.fetchImpl)
+    mocks.resolveProjectGithubToken.mockResolvedValue('tok')
+    await discloseCloudPr(db() as never, { projectId: 'p1' }, 'https://example.com/not-a-pr', gh.fetchImpl)
+    expect(gh.calls).toEqual([])
   })
 })

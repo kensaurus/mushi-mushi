@@ -264,6 +264,7 @@
           "scripts/*.mjs!",
           "scripts/cloudflare/*.mjs!",
           "scripts/marketing/*.mjs!",
+          "scripts/redteam/*.mjs!",
           "scripts/docs-walkthroughs/overlay.js!",
           "scripts/cloudfront-*.js!",
           "scripts/vendor/*.js!",
@@ -332,6 +333,22 @@
         ],
         "ignoreIssues": {
           "src/recipe/engine/**": [
+            "exports",
+            "types"
+          ],
+          "src/commands/untrusted-fence.ts": [
+            "exports",
+            "types"
+          ],
+          "src/commands/ai-disclosure.ts": [
+            "exports",
+            "types"
+          ]
+        }
+      },
+      "packages/mcp": {
+        "ignoreIssues": {
+          "src/untrusted-fence.ts": [
             "exports",
             "types"
           ]

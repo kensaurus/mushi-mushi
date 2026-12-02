@@ -1,0 +1,133 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/stage2-prompt.ts
+ * PURPOSE: Stage 2's user prompt (classify-report). Moved out of
+ * classify-report/index.ts so it can be tested without booting the edge
+ * function.
+ */
+
+import { reporterCategoryHint } from './report-category.ts';
+import { sanitizeForLLM } from './sanitize.ts';
+import { untrustedBlock, untrustedNote } from './untrusted-fence.ts';
+
+const scrub = (t: string) => sanitizeForLLM(t).text;
+
+/** The report's Sentry ids and filtered breadcrumbs, as a prompt section ('' when none). */
+// deno-lint-ignore no-explicit-any
+export function stage2SentryContext(report: any): string {
+  if (!report.sentry_event_id) return '';
+  // Ids and breadcrumbs are sent by the reporter's device: fenced, like the report.
+  const body = `- Event ID: ${String(report.sentry_event_id).slice(0, 100)}\n- Replay ID: ${String(report.sentry_replay_id ?? 'none').slice(0, 100)}${
+        (() => {
+          // Stage-2 Sentry breadcrumb injection (P1):
+          // `reports.breadcrumbs` is populated by the @mushi-mushi/web SDK
+          // forwarder, which proxies `Sentry.addBreadcrumb` and stamps the
+          // last ~50 events onto every classified report. We feed the most
+          // recent 10 *relevant* crumbs to the Stage-2 LLM so the
+          // classifier can correlate "user clicked X then saw error Y"
+          // without re-fetching from the Sentry API.
+          const crumbs = (report as { breadcrumbs?: unknown }).breadcrumbs
+          if (!Array.isArray(crumbs) || crumbs.length === 0) return ''
+          const relevant = (crumbs as Array<Record<string, unknown>>)
+            .filter((b) => {
+              const lvl = String(b.level ?? '').toLowerCase()
+              const cat = String(b.category ?? '').toLowerCase()
+              return (
+                lvl === 'error' ||
+                lvl === 'warning' ||
+                cat === 'navigation' ||
+                cat === 'ui.click' ||
+                cat === 'ui.tap' ||
+                cat === 'fetch' ||
+                cat === 'network'
+              )
+            })
+            .slice(-10)
+            .map((b) => {
+              // Sentry stamps `timestamp` as seconds-since-epoch (number);
+              // tolerate both the number form and the ISO-string form some
+              // SDK transports re-serialize to.
+              const tsRaw = b.timestamp
+              const ts = typeof tsRaw === 'number'
+                ? new Date(tsRaw * 1000).toISOString()
+                : typeof tsRaw === 'string'
+                  ? tsRaw
+                  : ''
+              const msg = b.message ? String(b.message).slice(0, 120) : ''
+              return `  [${b.level ?? '?'}][${b.category ?? '?'}] ${ts} ${msg}`
+            })
+            .join('\n')
+          return relevant
+            ? `\n- Recent breadcrumbs (filtered — last 10 errors/navigation/clicks/fetch):\n${relevant}`
+            : ''
+        })()
+      }`;
+  return `\n## Sentry Context\n${untrustedBlock('breadcrumbs', body, { max: 4000, scrub })}`;
+}
+
+export interface Stage2PromptInput {
+  // deno-lint-ignore no-explicit-any
+  extraction: any;
+  // deno-lint-ignore no-explicit-any
+  scrubbedReport: any;
+  // deno-lint-ignore no-explicit-any
+  env: any;
+  // deno-lint-ignore no-explicit-any
+  evidence: any;
+  sentryContext: string;
+  nativePlaybook: string;
+  codeContext: string;
+  ragResult: { reason: string; detail?: string | null };
+  ontologyContext: string;
+  inventoryContext: string;
+  mcpContextSection: string;
+}
+
+export function buildStage2UserPrompt(input: Stage2PromptInput): string {
+  const { extraction, scrubbedReport, env, evidence, sentryContext, nativePlaybook, codeContext, ragResult, ontologyContext, inventoryContext, mcpContextSection } = input;
+  const evidenceSection = evidence
+    ? `\n## Sanitized Evidence (Stage 1 air-gap output)
+- Console errors: ${evidence.console?.errorCount ?? 0}
+- Console warnings: ${evidence.console?.warnCount ?? 0}
+- Top error types: ${(evidence.console?.topErrorTypes ?? []).map((t: unknown) => String(t).replace(/[^A-Za-z0-9_]/g, '').slice(0, 60)).join(', ') || 'none'}
+- Network failures: ${evidence.network?.failureCount ?? 0}
+- Status buckets: ${JSON.stringify(evidence.network?.statusBuckets ?? {})}
+- Failed methods: ${(evidence.network?.topMethods ?? []).map((m: unknown) => String(m).replace(/[^A-Za-z]/g, '').slice(0, 10)).join(', ') || 'none'}
+- Performance: LCP ${evidence.perf?.lcp ?? '?'}ms · FCP ${evidence.perf?.fcp ?? '?'}ms · CLS ${evidence.perf?.cls ?? '?'} · INP ${evidence.perf?.inp ?? '?'}ms · TTFB ${evidence.perf?.ttfb ?? '?'}ms · LongTasks ${evidence.perf?.longTasks ?? 0}
+- Replay: ${evidence.replay ? `${evidence.replay.eventCount} events · ${evidence.replay.clickCount} clicks · ${evidence.replay.rageClickClusters} rage-click clusters · ${evidence.replay.deadTapCount} dead taps` : 'none'}
+- App diagnostics: ${evidence.appDiagnostics ? `${evidence.appDiagnostics.lineCount} lines · ${evidence.appDiagnostics.slowCount} at 1.5 s or more · slowest ${evidence.appDiagnostics.maxMs ?? '?'}ms` : 'none'}`
+    : '\n## Sanitized Evidence: not yet computed';
+
+  // Stage 1's fields are a model's words about untrusted text, and the page
+  // URL and platform come from the reporter's device (the SDK key is
+  // public): both are fenced. The evidence buckets below are counts and
+  // identifier-shaped names only.
+  const extractionText = [
+    `Symptom: ${extraction?.symptom ?? 'unknown'}`,
+    `Action: ${extraction?.action ?? 'unknown'}`,
+    `Expected: ${extraction?.expected ?? 'unknown'}`,
+    `Actual: ${extraction?.actual ?? 'unknown'}`,
+    `Emotion: ${extraction?.emotion || 'not captured'}`,
+    `Stage 1 Category: ${extraction?.category ?? scrubbedReport.user_category}`,
+    `Stage 1 Severity: ${extraction?.severity ?? 'unknown'}`,
+    `Stage 1 Confidence: ${extraction?.confidence ?? 'unknown'}`,
+  ].map((l) => (l.length > 1200 ? `${l.slice(0, 1200)} [cut]` : l)).join('\n');
+  const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : '?');
+  const envText = [
+    `Page URL: ${String(env.url || 'unknown').slice(0, 1000)}`,
+    `Viewport: ${num(env.viewport?.width)}x${num(env.viewport?.height)}`,
+    `Platform: ${String(env.platform || 'unknown').slice(0, 200)}`,
+  ].join('\n');
+
+  return `${untrustedNote(['stage1_extraction', 'report_metadata', 'breadcrumbs', 'similar_reports'])}
+
+## Stage 1 Extraction (structured; written by Stage 1 from the user's report)
+${untrustedBlock('stage1_extraction', extractionText, { max: 10_000, scrub })}
+${reporterCategoryHint(scrubbedReport, { trusted: true })}
+
+## Environment Metadata (sent by the reporter's device)
+${untrustedBlock('report_metadata', envText, { max: 1500, scrub })}
+${evidenceSection}
+${sentryContext}${nativePlaybook}
+${codeContext ? `\n## Relevant Code Files\n${codeContext}` : `\n## Relevant Code Files\nCode context unavailable (${ragResult.reason}${ragResult.detail ? `: ${ragResult.detail}` : ''}). Do not speculate about specific file names or code you cannot see.`}
+${ontologyContext}${inventoryContext}${mcpContextSection}`;
+}

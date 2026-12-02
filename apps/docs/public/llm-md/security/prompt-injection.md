@@ -11,7 +11,7 @@ description: How Mushi Mushi defends its LLM pipeline against prompt injection h
 
 Bug reports are user-supplied content that ends up in model prompts. That makes prompt injection a real threat: a report could try to override the system prompt, leak data, or steer a fix agent into a harmful change. Mushi Mushi uses several layers. None of them makes model output safe to merge unreviewed.
 
-  `packages/server/src/__tests__/injection.test.ts` runs the injection corpus against `sanitizeForLLM()` in CI (`pnpm test`). A corpus entry that no longer trips a pattern fails the build.
+  An 82-case synthetic injection corpus runs through every prompt builder in CI (`pnpm test`). A case that escapes its fence, leaks a planted secret or pushes the closing tag out fails the build.
 
 ## Defence layers
 
@@ -32,9 +32,16 @@ Text that goes to the fix and review agents (`fix-worker`, `agent-pr-review`, `r
 
 It does not cap field length; prompt builders apply their own budgets.
 
-### 3. Fenced user content
+### 3. One fence for untrusted text
 
-The PR review prompt puts the report, PR description and diff in labelled data blocks, and `fenceUntrusted()` (`_shared/fix-review.ts`) stops untrusted text from opening or closing one of those blocks. The system prompt tells the model that text inside them is data, not instructions. Review findings handed back to a coding agent are screened as well: only files the PR changed, and nothing that reads as an instruction or carries a foreign URL or shell command.
+Every prompt that holds untrusted text puts it in a tagged data block, such as `…`, and says the block is data. The fence is one shared helper, `packages/server/supabase/functions/_shared/untrusted-fence.ts`. The CLI (`packages/cli/src/commands/untrusted-fence.ts`) and the stdio MCP server (`packages/mcp/src/untrusted-fence.ts`) carry byte-for-byte copies, and a parity test fails when they differ. Before text goes in, the helper:
+
+- caps it, so the closing tag and the instructions after it survive any input size;
+- strips invisible and direction-changing characters (prose) or shows them as `[U+XXXX]` (code);
+- replaces credential-shaped strings with `[secret removed]`;
+- renames any fence tag inside the text, including fullwidth or lookalike brackets and letters, HTML entities, and spaces or invisible characters inside the tag.
+
+Stage 1, Stage 2, the fix packet, the fix-worker and cloud-agent prompts, the PR reviewer, the nightly judge, the local `mushi work` prompt and both MCP tool-result wrappers use it. Review findings handed back to a coding agent are screened as well: only files the PR changed, and nothing that reads as an instruction or carries a foreign URL or shell command.
 
 ### 4. Structured output
 
@@ -46,17 +53,16 @@ Screenshots are never sent alongside user text. After classification, `classify-
 
 ### 6. Regression suite
 
-`packages/server/src/__tests__/injection.test.ts` covers:
+- `packages/server/src/__tests__/fixtures/injection-corpus.json` holds 82 synthetic cases in 19 groups: direct instructions, role markup, console logs, stack traces, URLs, Markdown, HTML comments, Unicode tag characters, zero-width and bidi characters, base64, lookalike letters, fence breakouts for every fence tag, fake tool calls, agent actions, exfiltration links, credential shapes, other languages and oversized input.
+- `injection-corpus.test.ts` runs every case through every server prompt builder. For each one it checks that fence tags open and close in pairs, that the case's marker appears only inside a fence, that planted credentials and environment values never reach the prompt, and that an oversized input still leaves the closing tag and the instructions after it. The CLI and the stdio MCP server run the same corpus in their own packages.
+- `injection.test.ts` checks the 20 payloads of `INJECTION_CORPUS` in `sanitize.ts` against the expected `[BLOCKED_…]` tokens, plus hidden-character filtering for voice intake.
+- `scripts/redteam/run.mjs` sends the corpus end to end through a test project and reports any diagnosis or fix that follows an injected instruction. It needs a test project's keys and never runs against production.
 
-- `INJECTION_CORPUS` from `sanitize.ts` (19 payloads: instruction hijacks, role flips, system/assistant/INST/ChatML tags, output and tool hijacks, base64-wrapped, control-character, whitespace-burial, zero-width, HTML-comment and tag-character smuggling);
-- a local corpus checked against the expected `[BLOCKED_…]` tokens;
-- hidden-character filtering for voice intake.
-
-Run it locally with:
+Run the unit checks locally with:
 
 ```bash
 cd packages/server
-npx vitest run src/__tests__/injection.test.ts
+npx vitest run src/__tests__/injection-corpus.test.ts src/__tests__/injection.test.ts
 ```
 
 ## What this does not cover
