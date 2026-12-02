@@ -23,6 +23,10 @@
           "text": "New Map → Heat: every folder and file sized by its lines and coloured by the open bug reports that point at it, with the hottest files listed beside it."
         },
         {
+          "tone": "fix",
+          "text": "Map → Diagram showed only its tab bar since early October; it draws again."
+        },
+        {
           "tone": "feature",
           "text": "Imports through @/ and ~/ aliases, workspace packages (@your-scope/core), re-exports and dynamic imports now count, so far fewer files show as unconnected."
         },
