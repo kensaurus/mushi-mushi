@@ -70,6 +70,15 @@ describe('get_repo_digest pages', () => {
     for (const u of urls.slice(1)) expect(new URL(u).searchParams.get('ref')).toBe(SHA)
   })
 
+  it('tools/list declares anthropic/maxResultSizeChars, and a large pageChars page stays under it', async () => {
+    const c = await connect([])
+    const tool = (await c.listTools()).tools.find((t) => t.name === 'get_repo_digest')!
+    expect(tool._meta?.['anthropic/maxResultSizeChars']).toBe(150_000)
+    const raw = textOf(await c.callTool({ name: 'get_repo_digest', arguments: { pageChars: 150_000 } }))
+    expect(raw.length).toBeLessThanOrEqual(150_000)
+    expect(raw.length).toBeGreaterThan(100_000)
+  })
+
   it('refuses a cursor it did not issue', async () => {
     const c = await connect([])
     const res = await c

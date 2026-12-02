@@ -195,6 +195,20 @@ Deno.test('get_repo_digest answers in pages under the 50,000-character inline li
   await assertRejects(() => tools.get_repo_digest.handler({ cursor: 'not-a-cursor' }, CTX));
 });
 
+Deno.test('get_repo_digest declares anthropic/maxResultSizeChars in tools/list and honours pageChars', async () => {
+  const sha = 'c'.repeat(40);
+  const text = 'x'.repeat(120) + '\n';
+  const big = text.repeat(2_000);
+  const { tools } = recordingTools(() => ({ sha, ref: 'main', text: big }));
+  assertEquals(tools.get_repo_digest._meta?.['anthropic/maxResultSizeChars'], 150_000);
+  const page = (await tools.get_repo_digest.handler({ pageChars: 150_000 }, CTX)) as { text: string };
+  const size = JSON.stringify(page, null, 2).length;
+  if (size > 150_000 || size < 100_000) throw new Error(`page of ${size} characters`);
+  // The hosted tools/list passes a tool's _meta through.
+  const index = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
+  if (!index.includes('...(def._meta ? { _meta: def._meta } : {})')) throw new Error('tools/list drops _meta');
+});
+
 Deno.test('run-now tools POST to their run routes for the hinted project', async () => {
   const { tools, calls } = recordingTools(() => ({ started: true }));
   await tools.run_radar.handler({}, CTX);

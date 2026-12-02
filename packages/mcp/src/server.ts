@@ -86,6 +86,9 @@ import {
   chatPromptText,
   pageRepoDigest,
   parseRepoDigestCursor,
+  REPO_DIGEST_PAGE_LIMIT_CHARS,
+  REPO_DIGEST_TOOL_META,
+  repoDigestPageChars,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -6134,6 +6137,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_repo_digest', CODEBASE_TOOL_CATALOG),
       description: descOf('get_repo_digest', CODEBASE_TOOL_CATALOG),
       annotations: annotationsFor('get_repo_digest', CODEBASE_TOOL_CATALOG),
+      _meta: { ...REPO_DIGEST_TOOL_META },
       inputSchema: z.object({
         projectId: z.string().optional().describe('Project UUID (defaults to configured project)'),
         reportId: z
@@ -6160,6 +6164,13 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .max(80)
           .optional()
           .describe('page.next_cursor from the previous page; send the same other arguments'),
+        pageChars: z
+          .number()
+          .int()
+          .min(10_000)
+          .max(REPO_DIGEST_PAGE_LIMIT_CHARS)
+          .optional()
+          .describe('Characters per page (default 40,000, max 150,000); larger pages mean fewer calls'),
       }),
     },
     async (args) => {
@@ -6183,7 +6194,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         // The server reads up to a few hundred files from GitHub (60 s deadline).
         { minTimeoutMs: 90_000 },
       );
-      return jsonText(pageRepoDigest(data, cursor?.offset ?? 0));
+      return jsonText(pageRepoDigest(data, cursor?.offset ?? 0, repoDigestPageChars(args.pageChars)));
     },
   );
 

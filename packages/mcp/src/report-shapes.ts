@@ -916,6 +916,24 @@ export function oversizedResultMessage(tool: string, chars: number): string | nu
  * digest comes in later pages through `cursor`.
  */
 export const REPO_DIGEST_PAGE_MAX_CHARS = 40_000
+/**
+ * The largest page a caller may ask for (pageChars). Claude Code keeps a
+ * result inline up to the tool's declared `anthropic/maxResultSizeChars`
+ * (hard ceiling 500,000); claude.ai's limit is about 150,000, so no page is
+ * larger than that.
+ */
+export const REPO_DIGEST_PAGE_LIMIT_CHARS = 150_000
+/** tools/list `_meta` for get_repo_digest: a large page asked for stays inline in Claude Code. */
+export const REPO_DIGEST_TOOL_META: Readonly<Record<string, unknown>> = {
+  'anthropic/maxResultSizeChars': REPO_DIGEST_PAGE_LIMIT_CHARS,
+}
+
+/** The page size a caller asked for, within 10,000..REPO_DIGEST_PAGE_LIMIT_CHARS; default 40,000. */
+export function repoDigestPageChars(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN
+  if (!Number.isFinite(n)) return REPO_DIGEST_PAGE_MAX_CHARS
+  return Math.min(REPO_DIGEST_PAGE_LIMIT_CHARS, Math.max(10_000, Math.floor(n)))
+}
 /** Files listed on the first page; the count of the rest is given. */
 export const REPO_DIGEST_FILES_ON_FIRST_PAGE = 100
 

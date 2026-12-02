@@ -351,6 +351,8 @@ interface ToolDef extends HostedTool {
    */
   outputSchema?: Record<string, unknown>
   annotations?: Record<string, unknown>
+  /** tools/list `_meta` (get_repo_digest: anthropic/maxResultSizeChars). */
+  _meta?: Record<string, unknown>
 }
 
 /** Scope a request to `projectId` when the caller named one (X-Mushi-Project-Id). */
@@ -2308,6 +2310,7 @@ function handleToolsList(ctx: CallContext): { tools: Array<Record<string, unknow
       inputSchema: def.inputSchema,
       ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}),
       annotations: def.annotations,
+      ...(def._meta ? { _meta: def._meta } : {}),
     }))
   // 2026-07-28: tools/list SHOULD be deterministic so cacheable results
   // compare equal across isolates. Legacy keeps registration order.
