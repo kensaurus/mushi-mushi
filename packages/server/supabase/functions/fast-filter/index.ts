@@ -37,6 +37,7 @@ import { isFirstActivationCandidate, type ActivationCandidateRow } from '../_sha
 import { clipAtWord } from '../_shared/text-clip.ts'
 import { AI_PART } from '../_shared/ai-text-mark.ts'
 import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts'
+import { awardTriagedPoints } from '../_shared/triage-points.ts'
 import { isQuotaCheckDeferral } from '../_shared/quota-deferral.ts'
 
 
@@ -618,6 +619,10 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           reportId,
         }).catch(e => log.error('Reporter notification failed', { err: String(e) }))
       }
+
+      // Same triage points as a Stage 2 report: a clear report must not earn
+      // less (_shared/triage-points.ts). Awaited so it runs inside the request.
+      await awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: String(e) }))
 
       return new Response(JSON.stringify({
         ok: true,

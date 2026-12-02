@@ -331,13 +331,15 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
         cost_usd: costUsd,
         latency_ms: latencyMs,
         langfuse_trace_id: trace.id,
-        meta: { kind: reply.kind },
+        // EU AI Act Art. 50(2): the stored reply is marked as AI output.
+        meta: { kind: reply.kind, ai_generated: true },
       }).then(({ error }) => { if (error) log.warn('assistant_turn_insert_failed', { error: error.message }) })
 
-      // The answer is model-written (EU AI Act Art. 50(2)): a header and a
-      // field mark it, and the widget shows the line.
+      // The answer is model-written (EU AI Act Art. 50(2)): a header and the
+      // ai_generated field (plus the model) mark it; the SDK sets
+      // data-ai-generated on the reply from it.
       c.header(AI_HEADER, aiHeaderValue(AI_PART.answer))
-      return c.json({ ok: true, data: { ...reply, threadId, ai_generated: true } })
+      return c.json({ ok: true, data: { ...reply, threadId, ai_generated: true, model: usedModel } })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       const latencyMs = Date.now() - started

@@ -231,9 +231,10 @@ export function assistantView(ctx: WidgetRenderCtx): ViewRegions {
   const stuck = ctx.assistantTurns.length && !ctx.assistantSending && !ctx.assistantError ? report(t.stillStuckCta) : '';
   return {
     header: renderHeader(ctx, ctx.callbacks.assistantLabel || t.defaultLabel, true),
-    lead: '',
-    // EU AI Act Art. 50(1): always visible, and a host greeting cannot replace it.
-    body: `<p class="mushi-note" data-ai-interaction-notice="true">${esc(t.aiNotice || AI_CHAT_NOTICE_EN)}</p><div class="mushi-assistant-log">${turns}${thinking}${error}${stuck}</div>`,
+    // EU AI Act Art. 50(1): always shown, outside the scrolling log, and never
+    // taken from operator config (label and greeting are; this is not).
+    lead: `<p class="mushi-ai-notice" role="note" data-ai-interaction-notice="true">${esc(t.aiNotice || AI_CHAT_NOTICE_EN)}</p>`,
+    body: `<div class="mushi-assistant-log">${turns}${thinking}${error}${stuck}</div>`,
     footer: `<form class="mushi-thread-composer" data-action="assistant-send"><textarea class="mushi-input mushi-reply mushi-assistant-input" rows="1" placeholder="${esc(t.inputPlaceholder)}" aria-label="${esc(t.inputPlaceholder)}"${ctx.assistantSending ? ' disabled' : ''}></textarea><button type="submit" class="mushi-submit mushi-send" aria-label="${esc(t.sendAriaLabel)}"${ctx.assistantSending ? ' disabled' : ''}>↑</button></form>`,
   };
 }

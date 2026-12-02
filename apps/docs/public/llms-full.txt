@@ -8446,6 +8446,20 @@ in the monorepo.
   `{ kind: 'answer' | 'clarify', … }` replies.
 - Turns are audited in `sdk_assistant_messages`.
 
+## AI disclosure
+
+The EU AI Act (Art. 50) requires people to know when they talk to an AI, and AI
+text to be marked. The SDK does both for you:
+
+- The Ask tab always shows "You're chatting with an AI, not a person. Answers can be wrong."
+  above the thread, in every SDK language, on web and React Native. Your label and
+  greeting are still yours; they cannot replace or hide this notice.
+- Each reply from `POST /v1/sdk/assistant` carries `ai_generated: true` and the
+  `model` that wrote it. The web widget marks each AI reply with
+  `data-ai-generated="true"`, and the stored row records the same mark.
+
+If you build your own Ask UI on the API, show the same notice.
+
 ## Enable it
 
 1. In the admin console → project → SDK / Assistant settings, turn the assistant
@@ -20107,6 +20121,10 @@ If you join Bounties as a tester, this section also applies:
   transferred, and can be revoked for duplicate, fabricated, or automated
   reports. Developer decisions on acceptance are final; use the feedback to
   improve your next report.
+- **No AI decides your points.** A report earns its triage points once it is
+  classified, whatever our AI concludes about its category, severity or
+  confidence. Acceptance, reputation and payouts are decided by people and
+  fixed rules.
 - **Redemption.** 1,000 points redeem for US$10 in gift cards (delivered by
   Tremendous) or US$13 in Mushi Mushi plan credit. Redemption thresholds and
   catalogue are shown in your wallet.
@@ -28524,6 +28542,24 @@ For a new draft, Mushi Mushi:
 2. Asks the AI to write a user-facing changelog: a short summary and a **Bug fixes**
    list, each line crediting the reporter.
 3. Records a credit for each reporter.
+
+### The AI mark on drafted notes
+
+Notes the AI wrote are marked, as the EU AI Act (Art. 50) requires:
+
+- The release stores `ai_generated: true` and the `ai_model` that wrote it.
+  That record stays after any edit.
+- The draft shows **Drafted with AI** in the console. Your users get
+  `ai_label: "Drafted with AI"` and `ai_notice` ("AI-generated: Mushi Mushi's AI
+  wrote these release notes.") with each release from `GET /v1/sdk/me/credits`,
+  until a person edits the changelog; the response then also carries the
+  `X-Mushi-AI-Generated` header. Show the label or the line wherever your app
+  shows the notes.
+- Saving a changed changelog from the console counts as a person's edit and
+  records who made it (never sent to your users). A save that changes nothing,
+  or an edit through an API key or MCP client, does not clear the label.
+- If the AI call fails, the draft is the plain list of fixed reports and
+  carries no AI mark. Automatic releases never use the AI.
 
 ---
 

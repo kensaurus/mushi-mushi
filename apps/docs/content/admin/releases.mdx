@@ -31,6 +31,24 @@ For a new draft, Mushi Mushi:
    list, each line crediting the reporter.
 3. Records a credit for each reporter.
 
+### The AI mark on drafted notes
+
+Notes the AI wrote are marked, as the EU AI Act (Art. 50) requires:
+
+- The release stores `ai_generated: true` and the `ai_model` that wrote it.
+  That record stays after any edit.
+- The draft shows **Drafted with AI** in the console. Your users get
+  `ai_label: "Drafted with AI"` and `ai_notice` ("AI-generated: Mushi Mushi's AI
+  wrote these release notes.") with each release from `GET /v1/sdk/me/credits`,
+  until a person edits the changelog; the response then also carries the
+  `X-Mushi-AI-Generated` header. Show the label or the line wherever your app
+  shows the notes.
+- Saving a changed changelog from the console counts as a person's edit and
+  records who made it (never sent to your users). A save that changes nothing,
+  or an edit through an API key or MCP client, does not clear the label.
+- If the AI call fails, the draft is the plain list of fixed reports and
+  carries no AI mark. Automatic releases never use the AI.
+
 ---
 
 ## Creating a release
