@@ -277,7 +277,9 @@ function HomeToday() {
             <div className="flex flex-col gap-3">
               <AccessCard
                 section={data.access}
-                auditLog
+                // The Activity log is on every plan now (ADR 0090); it stays one
+                // click away under Team so Home keeps its control budget (ADR 0069).
+                auditLog={false}
                 showFixHistory={hasFixes || !sparse}
                 showUserActivity={hasVisits || !sparse}
                 sdkLinkElsewhere={(needsYou?.data ?? []).some((n) => ctaTarget(n.action.to) === '/connect')}

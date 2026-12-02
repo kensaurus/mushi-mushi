@@ -87,6 +87,8 @@ describe('every page has a place in the sidebar', () => {
       '/billing/success', '/billing/cancel',
       // To-do, retired into the Fixes queue (ADR 0075 batch 2): redirects to /fixes.
       '/inbox',
+      // A one-time Slack account-link landing, reached only from a link Slack sends (ADR 0093).
+      '/slack/link',
     ])
     const bases = [...registryPaths].map((p) => p.split('?')[0] as string)
     const orphans = routes.filter(

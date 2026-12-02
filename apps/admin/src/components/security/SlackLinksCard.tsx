@@ -1,7 +1,9 @@
 /**
  * FILE: apps/admin/src/components/security/SlackLinksCard.tsx
  * PURPOSE: The Slack accounts that act as you (ADR 0093): one status line,
- *          and Unlink on each. Linking starts in Slack (any Mushi button).
+ *          and Unlink on each. Linking starts in Slack (any Mushi button), so
+ *          with nothing linked there is nothing to manage here and the card
+ *          stays away (ADR 0069's control budget).
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Btn, Card } from '../ui'
@@ -12,6 +14,7 @@ export function SlackLinksCard({ id }: { id?: string }) {
   const [links, setLinks] = useState<SlackLink[] | null>(null)
   const [readFailed, setReadFailed] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [hadLinks, setHadLinks] = useState(false)
   const toast = useToast()
 
   const refresh = useCallback(() => {
@@ -19,6 +22,7 @@ export function SlackLinksCard({ id }: { id?: string }) {
       (rows) => {
         setReadFailed(false)
         setLinks(rows)
+        if (rows.length > 0) setHadLinks(true)
       },
       () => setReadFailed(true),
     )
@@ -35,11 +39,12 @@ export function SlackLinksCard({ id }: { id?: string }) {
 
   const line = readFailed
     ? 'Could not read your linked Slack accounts. Reload to try again.'
-    : !links
-      ? 'Checking…'
-      : links.length === 0
-        ? SLACK_LINKS_EMPTY
-        : 'Buttons in Slack act as you when these Slack accounts press them.'
+    : links?.length === 0
+      ? SLACK_LINKS_EMPTY
+      : 'Buttons in Slack act as you when these Slack accounts press them.'
+
+  // A read error always shows: a linked account could be acting as you.
+  if (!readFailed && (!links || (links.length === 0 && !hadLinks))) return null
 
   return (
     <Card id={id} className="p-3 space-y-2" data-testid="slack-links-card">

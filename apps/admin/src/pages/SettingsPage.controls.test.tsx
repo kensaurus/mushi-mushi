@@ -95,6 +95,8 @@ function dataFor(path: string): unknown {
   if (path === '/v1/admin/settings') return fx.settings
   if (path === '/v1/admin/byok/keys') return { keys: [], legacyKeys: [], sharing: null, universal: null }
   // A new app starts at "Diagnose only" (ADR 0075 §5); an owner may change it.
+  // Nobody has linked a Slack account (ADR 0093): the card has nothing to manage.
+  if (path === '/v1/admin/slack/links') return { links: [] }
   if (path === `/v1/admin/projects/${PROJECT}/autofix`) return { autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true }
   return null
 }
