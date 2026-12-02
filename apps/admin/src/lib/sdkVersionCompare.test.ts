@@ -121,6 +121,10 @@ describe('versionChipModel', () => {
   })
 
   it('does not offer an upgrade when the installed RN build is newer than a stale catalog', () => {
+    // Labelled "Installed" (not "Latest SDK"): the popover's package row
+    // still lists the older catalog release for this package, so calling
+    // the installed build "the latest" would contradict it (review finding
+    // 2, PR #1288).
     expect(
       versionChipModel({
         ...web,
@@ -129,7 +133,7 @@ describe('versionChipModel', () => {
         latestVersion: '0.24.0',
         backendStatus: 'outdated',
       }),
-    ).toMatchObject({ version: '0.26.1', label: 'Latest SDK', upgrade: false })
+    ).toMatchObject({ version: '0.26.1', label: 'Installed', compactLabel: 'Installed', upgrade: false })
   })
 
   it('does not fall back to the web line before this RN app has a reading', () => {

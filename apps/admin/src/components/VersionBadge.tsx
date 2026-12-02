@@ -304,12 +304,29 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
   })
   const labelClass = chip.upgrade ? UPDATE_LABEL : SDK_LABEL
   const verClass = chip.upgrade ? UPDATE_VER : SDK_VER
+  // The resolved chip status, in words — used for the tooltip and the
+  // accessible name as well as the visible label, so a deprecated or
+  // catalog-ahead ("Installed") app is never announced as "latest" (review
+  // finding 1, PR #1288). `chip.upgrade` alone collapses those three
+  // non-upgrade states into one.
+  const chipStatusWord =
+    chip.label === 'SDK update'
+      ? 'update'
+      : chip.label === 'SDK deprecated'
+        ? 'deprecated'
+        : chip.label === 'Installed'
+          ? 'installed'
+          : 'latest'
   const chipTitle =
     chip.packageName === '@mushi-mushi/web'
       ? `Latest @mushi-mushi/web release ${chip.version} · Admin app ${__APP_VERSION__} · ${__BUILD_SHA__}. Your project's installed SDK is on Connect.`
-      : chip.upgrade
+      : chip.label === 'SDK update'
         ? `${chip.packageName} can update to ${chip.version}. Web SDK ${latestWeb} is a different release line.`
-        : `${chip.packageName} ${chip.version} is the latest for this app. Web SDK ${latestWeb} is a different release line.`
+        : chip.label === 'SDK deprecated'
+          ? `${chip.packageName} ${chip.version} is deprecated for this app. Web SDK ${latestWeb} is a different release line.`
+          : chip.label === 'Installed'
+            ? `${chip.packageName} ${chip.version} is installed, ahead of the published catalog. Web SDK ${latestWeb} is a different release line.`
+            : `${chip.packageName} ${chip.version} is the latest for this app. Web SDK ${latestWeb} is a different release line.`
   // Hover opens the popover before the click lands, so a plain toggle closed
   // it again and the chip seemed to open nothing. A click right after a
   // hover-open keeps it open.
@@ -391,7 +408,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         }}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Versions — ${chip.packageName} ${chip.upgrade ? 'update' : 'latest'} ${chip.version}, Admin console ${__APP_VERSION__}${whatsNew.hasUnread ? ', new updates available' : ''}`}
+        aria-label={`Versions — ${chip.packageName} ${chipStatusWord} ${chip.version}, Admin console ${__APP_VERSION__}${whatsNew.hasUnread ? ', new updates available' : ''}`}
         title={chipTitle}
         className={`group relative inline-flex min-w-0 max-w-full items-center gap-1.5 h-6 px-2 rounded-sm hover:bg-surface-overlay motion-safe:transition-[transform,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
           open ? 'bg-surface-overlay' : ''
@@ -516,7 +533,13 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
                 <PackageRow name="vue"                  version={__SDK_VUE_VERSION__}   hint="Vue bindings"           npmName="@mushi-mushi/vue" />
                 <PackageRow name="svelte"               version={__SDK_SVELTE_VERSION__} hint="Svelte bindings"       npmName="@mushi-mushi/svelte" />
                 <PackageRow name="angular"              version={__SDK_ANGULAR_VERSION__} hint="Angular bindings"    npmName="@mushi-mushi/angular" />
-                <PackageRow name="react-native"         version={projectSdk?.packageName === '@mushi-mushi/react-native' && projectSdk.latestVersion ? projectSdk.latestVersion : latestRn} hint="React Native bindings (its own release line, not the web SDK)" npmName="@mushi-mushi/react-native" />
+                {/* Always the published catalog version — independent of the
+                    selected app (review finding 4, PR #1288). Overriding
+                    this with the active app's snapshot turned an
+                    app-independent package listing into a second,
+                    app-specific version display, and showed a stale
+                    snapshot value as if it were the published release. */}
+                <PackageRow name="react-native"         version={latestRn} hint="React Native bindings (its own release line, not the web SDK)" npmName="@mushi-mushi/react-native" />
               </PackageGroup>
               <PackageGroup id="Tooling">
                 <PackageRow name="cli"                  version={__SDK_CLI_VERSION__}   hint="Mushi Mushi CLI"              npmName="@mushi-mushi/cli" />

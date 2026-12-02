@@ -86,9 +86,9 @@ export function resolveSdkDisplay(input: {
 export interface VersionChipModel {
   version: string
   /** Wide header prefix. */
-  label: 'Latest SDK' | 'SDK update' | 'SDK deprecated'
+  label: 'Latest SDK' | 'SDK update' | 'SDK deprecated' | 'Installed'
   /** Narrow header prefix. */
-  compactLabel: 'Latest' | 'Update' | 'Deprecated'
+  compactLabel: 'Latest' | 'Update' | 'Deprecated' | 'Installed'
   /** True when the switcher would show an upgrade badge for this app. */
   upgrade: boolean
   packageName: string
@@ -147,8 +147,16 @@ export function versionChipModel(input: {
   if (resolution.kind === 'deprecated') {
     return { ...pending, version: input.observedVersion, label: 'SDK deprecated', compactLabel: 'Deprecated' }
   }
-  if (resolution.kind === 'up-to-date' || resolution.kind === 'catalog-ahead') {
+  if (resolution.kind === 'up-to-date') {
     return { ...pending, version: input.observedVersion }
+  }
+  if (resolution.kind === 'catalog-ahead') {
+    // The installed build is newer than the published catalogue (the catalog
+    // row hasn't caught up yet). Calling it "Latest SDK" here contradicted
+    // the popover, which still lists the older catalog release for the same
+    // package — label it as installed/ahead instead of claiming it's the
+    // latest publish.
+    return { ...pending, version: input.observedVersion, label: 'Installed', compactLabel: 'Installed' }
   }
   return pending
 }
