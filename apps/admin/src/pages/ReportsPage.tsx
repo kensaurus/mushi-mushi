@@ -1126,9 +1126,8 @@ export function ReportsPage() {
       />
 
       {/* Which bug to fix first: worst severity, most people hit, no fix on the way (journeys 2026-10-27). */}
-      <FixFirstQueue scope={fetchScope} />
-
-      <DogfoodNarrativeBanner />
+      {/* The area line ("Most bugs come from …") is Fix first's second line, not a card (ADR 0081). */}
+      <FixFirstQueue scope={fetchScope} narrative={<DogfoodNarrativeBanner inline />} />
 
       {recommendation && (
         <RecommendedAction

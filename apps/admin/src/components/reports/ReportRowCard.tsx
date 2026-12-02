@@ -17,7 +17,7 @@
 
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn } from '../ui'
+import { Btn, IntentDot } from '../ui'
 import { StatusStepper } from './StatusStepper'
 import { ReportRowMeta } from './ReportRowSummaryMeta'
 import { ReportSourceTag } from './ReportSourceTag'
@@ -123,7 +123,8 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
               ) : (
                 <Btn
                   to={detailPath}
-                  intent={reportRowIntent(row.status)}
+                  variant="ghost"
+                  leadingIcon={<IntentDot intent={closedAction ? closedAction.intent : reportRowIntent(row.status)} />}
                   onClick={(e) => e.stopPropagation()}
                   className="min-h-11 whitespace-nowrap"
                 >

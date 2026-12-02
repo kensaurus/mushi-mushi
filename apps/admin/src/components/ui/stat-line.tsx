@@ -49,6 +49,7 @@ export function StatLine({
   items,
   label,
   lead,
+  suffix,
   className = '',
   'data-testid': testId,
 }: {
@@ -57,6 +58,8 @@ export function StatLine({
   label: string
   /** A short caption before the numbers ("Last 14 days, not fixed:"). */
   lead?: ReactNode
+  /** A muted note after the numbers ("vs 1 Dec 16:28: same version"), instead of a paragraph of its own. */
+  suffix?: ReactNode
   className?: string
   'data-testid'?: string
 }) {
@@ -79,6 +82,7 @@ export function StatLine({
           </li>
         ))}
       </ul>
+      {suffix ? <span className="ml-1 min-w-0 text-xs text-fg-muted">{suffix}</span> : null}
     </div>
   )
 }

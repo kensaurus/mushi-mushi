@@ -31,7 +31,8 @@ function rowPagePath(row: ReportRow): string | null {
   return path && path.startsWith('/') && path !== '/' ? path : null
 }
 
-export function ReportTagChips({ row, className = '' }: { row: ReportRow; className?: string }) {
+/** `oneLine`: no wrapping, for the table row's second line (ADR 0081: a row is two lines). */
+export function ReportTagChips({ row, className = '', oneLine = false }: { row: ReportRow; className?: string; oneLine?: boolean }) {
   // The info line above already shows this path (as the activity link): a
   // second chip put the same path on a third line of every row (2026-11-16).
   const pagePath = resolveReportPath(row).path === rowPagePath(row) ? null : rowPagePath(row)
@@ -47,7 +48,7 @@ export function ReportTagChips({ row, className = '' }: { row: ReportRow; classN
   if (!pagePath && !hasScreenshot && !area) return null
 
   return (
-    <div className={`flex min-w-0 flex-wrap items-center gap-1 ${className}`}>
+    <div className={`flex min-w-0 items-center gap-1 ${oneLine ? 'flex-nowrap' : 'flex-wrap'} ${className}`}>
       {pagePath && (
         <Tooltip portal content={`Activity for page: ${pagePath}`}>
           <Link
@@ -96,6 +97,8 @@ export function ReportTagChips({ row, className = '' }: { row: ReportRow; classN
 
 interface Props {
   row: ReportRow
+  /** No wrapping: the table row's second line, clipped at the cell's edge (ADR 0081). */
+  oneLine?: boolean
 }
 
 function LayerPill({ layer }: { layer: ReportLayer }) {
@@ -117,7 +120,13 @@ export function ReportRowLayerPill({ row }: Props) {
   return <LayerPill layer={layer} />
 }
 
-export function ReportRowMeta({ row }: Props) {
+const META_SEP = (
+  <span className="text-fg-faint/60 select-none" aria-hidden="true">
+    ·
+  </span>
+)
+
+export function ReportRowMeta({ row, oneLine = false }: Props) {
   const capture = captureMode(row.proactive_trigger, row)
   const who = reporterWho(row)
   // An anonymous reporter whose key only names the source ("anon·sentry" beside "sentry")
@@ -140,9 +149,10 @@ export function ReportRowMeta({ row }: Props) {
     </MetaChip>
   ) : null
 
+  const wrap = oneLine ? 'flex-nowrap overflow-hidden' : 'flex-wrap'
   if (!path && !traceShort) {
     return (
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
+      <div className={`flex min-w-0 items-center gap-1 ${wrap}`}>
         {app}
         {showCapture && (
           <MetaChip tone={capture.tone} tooltip={captureTooltip}>
@@ -160,7 +170,7 @@ export function ReportRowMeta({ row }: Props) {
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+    <div className={`flex min-w-0 items-center gap-x-1.5 gap-y-0.5 ${wrap}`}>
       {app}
       {showCapture && (
         <MetaChip tone={capture.tone} tooltip={captureTooltip}>
@@ -169,9 +179,9 @@ export function ReportRowMeta({ row }: Props) {
       )}
       {!whoRepeatsSource && (
         <>
-          <span className="text-fg-faint/60 select-none" aria-hidden="true">
-            ·
-          </span>
+          {/* A separator only between two things: with no app or source chip before it,
+              a leading "·" read as a stray mark (". | /" on Sentry rows, 2026-12-02). */}
+          {app || showCapture ? META_SEP : null}
           <MetaChip tooltip={who.tooltip}>
             {who.verified && <span className="text-ok" aria-hidden="true">✓ </span>}
             <span className="max-w-36 truncate">{who.label}</span>
@@ -180,9 +190,7 @@ export function ReportRowMeta({ row }: Props) {
       )}
       {path && (
         <>
-          <span className="text-fg-faint/60 select-none" aria-hidden="true">
-            ·
-          </span>
+          {app || showCapture || !whoRepeatsSource ? META_SEP : null}
           <Tooltip portal content={[fullTitle, sdkDetail].filter(Boolean).join(' · ') || path}>
             {path === rowPagePath(row) ? (
               <Link

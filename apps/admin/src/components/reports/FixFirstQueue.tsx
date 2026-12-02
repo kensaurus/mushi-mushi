@@ -5,11 +5,15 @@
  *          and "Open the worst" as the page's one main button. The next four
  *          sit behind "Then N more" (ADR 0081, owner 2026-12-02): the card
  *          listed the same three bugs as the table under it. The list below
- *          stays sorted however the person chose.
+ *          stays sorted however the person chose. Line two holds the toggle
+ *          for the next ones and, when the page passes it, the "Most bugs
+ *          come from …" line (it was a card of its own between this block
+ *          and the list, 2026-12-02).
  *
  * Data: GET /v1/admin/reports?status=open (the newest 200 open reports).
  */
 
+import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, Card, RelativeTime, SeverityPill } from '../ui'
 import { IconAlertTriangle } from '../icons'
@@ -57,13 +61,17 @@ function FixFirstItem({ group: { lead: r, members, apps }, rank }: { group: Grou
   )
 }
 
-export function FixFirstQueue({ scope }: { scope: 'project' | 'enumeration' }) {
+export function FixFirstQueue({ scope, narrative }: { scope: 'project' | 'enumeration'; narrative?: ReactNode }) {
   const { data } = usePageData<{ reports: ReportRow[]; total: number }>(OPEN_PATH, { deps: [scope], scope })
+  const [nextOpen, setNextOpen] = useState(false)
+  const nextId = useId()
   const reports = data?.reports ?? []
   const top = fixFirstGroups(reports)
-  if (top.length === 0) return null
+  // Nothing open to fix first: the area line still says where bugs come from, as a line, not a card.
+  if (top.length === 0) return narrative ? <div className="px-1">{narrative}</div> : null
   const onTheWay = reports.filter((r) => r.status === 'fixing').length
   const [first, ...rest] = top
+  const onTheWayText = onTheWay > 0 ? `${onTheWay} already ${pluralize(onTheWay, 'has', 'have')} a fix on the way` : null
 
   return (
     <Card className="px-3 py-1.5 sm:px-4" data-testid="reports-fix-first">
@@ -79,23 +87,34 @@ export function FixFirstQueue({ scope }: { scope: 'project' | 'enumeration' }) {
             Open the worst
           </Btn>
         </div>
-        {rest.length > 0 || onTheWay > 0 ? (
-          <details className="group/next">
-            <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg max-sm:min-h-10">
-              <span aria-hidden="true" className="inline-block motion-safe:transition-transform group-open/next:rotate-90">▸</span>
-              {rest.length > 0 ? `Then ${rest.length} more` : 'More'}
-              {onTheWay > 0 ? ` · ${onTheWay} already ${pluralize(onTheWay, 'has', 'have')} a fix on the way` : ''}
-            </summary>
+        {rest.length > 0 || onTheWayText || narrative ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4">
             {rest.length > 0 ? (
-              <ol className="divide-y divide-edge-subtle pb-1" data-testid="reports-fix-first-next">
-                {rest.map((g, i) => (
-                  <li key={g.lead.id} className="flex py-1.5">
-                    <FixFirstItem group={g} rank={i + 2} />
-                  </li>
-                ))}
-              </ol>
+              <button
+                type="button"
+                aria-expanded={nextOpen}
+                aria-controls={nextId}
+                onClick={() => setNextOpen((v) => !v)}
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10"
+                data-testid="reports-fix-first-more"
+              >
+                <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${nextOpen ? 'rotate-90' : ''}`}>▸</span>
+                Then {rest.length} more{onTheWayText ? ` · ${onTheWayText}` : ''}
+              </button>
+            ) : onTheWayText ? (
+              <span className="inline-flex min-h-8 shrink-0 items-center text-xs text-fg-secondary">{onTheWayText}</span>
             ) : null}
-          </details>
+            {narrative ? <div className="min-w-0 flex-1">{narrative}</div> : null}
+          </div>
+        ) : null}
+        {rest.length > 0 ? (
+          <ol id={nextId} hidden={!nextOpen} className="divide-y divide-edge-subtle pb-1" data-testid="reports-fix-first-next">
+            {rest.map((g, i) => (
+              <li key={g.lead.id} className="flex py-1.5">
+                <FixFirstItem group={g} rank={i + 2} />
+              </li>
+            ))}
+          </ol>
         ) : null}
       </section>
     </Card>

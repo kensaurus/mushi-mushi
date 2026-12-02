@@ -13,7 +13,7 @@
  */
 
 import { memo, useCallback } from 'react'
-import { Badge, Btn, Tooltip } from '../ui'
+import { Badge, Btn, IntentDot, Tooltip } from '../ui'
 import { closedRowAction } from './reportRowAction'
 import { reportRowIntent } from '../../lib/actionIntent'
 import { variantChip } from './reportDisplayRows'
@@ -113,6 +113,9 @@ function ReportRowViewInner({
   // then raw description so old rows still render.
   const displayTitle = row.title ?? row.summary ?? row.description
   const summary = row.summary ?? row.description
+  // The technical summary, when it says more than the title: hover text and screen-reader text (ADR 0081).
+  const summaryDiffers = Boolean(row.title && summary && row.title !== summary)
+  const summaryText = summaryDiffers && typeof summary === 'string' ? trackerIdLast(summary) : null
   const dedupCount = row.dedup_count ?? 1
   // Real blast radius — distinct people who felt this. Falls back to the raw
   // dedup count when the BE is older than the migration so the column
@@ -230,7 +233,7 @@ function ReportRowViewInner({
                     or its preview shows it whole. */}
                 <div
                   className="line-clamp-1 break-words text-sm font-medium leading-normal text-fg"
-                  title={typeof displayTitle === 'string' ? displayTitle : undefined}
+                  title={typeof displayTitle === 'string' ? [displayTitle, summaryText].filter(Boolean).join(' — ') : undefined}
                 >
                   {/* Where it came from: a user, Sentry, an alarm, a setup task, a test or a check. */}
                   <ReportSourceTag report={row} className="mr-1.5 align-middle" />
@@ -271,23 +274,21 @@ function ReportRowViewInner({
               <ReportRowLayerPill row={row} />
             </div>
           </div>
-          {/* The technical summary (only when it differs from the title) and the meta share one
-              line (ADR 0081): it had a line of its own. Shown, not only on hover, for touch and keys. */}
-          <div className="flex min-w-0 items-center gap-x-2">
-            {row.title && summary && row.title !== summary ? (
-              <span
-                className="min-w-0 flex-1 truncate text-xs leading-normal text-fg-muted"
-                title={typeof summary === 'string' ? summary : undefined}
-                data-testid="report-row-summary"
-              >
-                {typeof summary === 'string' ? <VitalText text={trackerIdLast(summary)} /> : summary}
-              </span>
-            ) : null}
-            <div className={row.title && summary && row.title !== summary ? 'min-w-0 max-w-3/5 shrink-0' : 'min-w-0 flex-1'}>
-              <ReportRowMeta row={row} />
+          {/* A row is two lines (ADR 0081, 2026-12-02): the title, then one line of meta and
+              tag chips, cut at the cell's edge. The technical summary (when it differs from the
+              title) is the title's hover text, read by assistive tech here, and shown whole in
+              the row's preview and on the bug page. */}
+          {summaryDiffers ? (
+            <span className="sr-only" data-testid="report-row-summary">
+              {summaryText}
+            </span>
+          ) : null}
+          <div className="flex min-w-0 items-center gap-x-1.5 overflow-hidden">
+            <div className="min-w-0 shrink">
+              <ReportRowMeta row={row} oneLine />
             </div>
+            <ReportTagChips row={row} oneLine className="shrink-0" />
           </div>
-          <ReportTagChips row={row} className="mt-1" />
         </div>
       </td>
       <td className={`reports-metric-cell ${REPORTS_TABLE_COL.status} ${TABLE_CELL.pxMeta}`}>
@@ -338,7 +339,8 @@ function ReportRowViewInner({
               // "Triage →" there read as an alarm on finished work.
               <Btn
                 to={detailPath}
-                intent={closedAction.intent}
+                variant="ghost"
+                leadingIcon={<IntentDot intent={closedAction.intent} />}
                 size="sm"
                 onClick={(e) => e.stopPropagation()}
                 className="shrink-0 truncate"
@@ -347,10 +349,12 @@ function ReportRowViewInner({
                 {closedAction.label}
               </Btn>
             ) : (
-              // Triage is the amber intent (lib/actionIntent.ts), the High-severity hue.
+              // Every row's action is the same quiet button; the dot carries the intent's hue
+              // (Triage amber, Fix red; lib/actionIntent.ts) without a filled block per row (ADR 0081).
               <Btn
                 to={detailPath}
-                intent={reportRowIntent(row.status)}
+                variant="ghost"
+                leadingIcon={<IntentDot intent={reportRowIntent(row.status)} />}
                 size="sm"
                 onClick={(e) => e.stopPropagation()}
                 className="shrink-0 truncate"

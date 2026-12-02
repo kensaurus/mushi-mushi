@@ -45,6 +45,10 @@ export function findingAddress(href: string, at: { check: string; screen?: strin
   return u.toString()
 }
 
+/** One part of the compact verdict control: text weight, 32 px tall (40 on a phone), a visible focus ring. */
+const SEGMENT =
+  'inline-flex min-h-8 items-center px-2.5 text-xs font-medium text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60 disabled:opacity-50 max-sm:min-h-10'
+
 export function ScreensFindingActions({
   projectId,
   runId,
@@ -153,15 +157,33 @@ export function ScreensFindingActions({
         </p>
       ) : (
         <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`}>
-          <Btn size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
-            Confirm
-          </Btn>
-          <Btn size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
-            Not a problem
-          </Btn>
-          <Btn size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
-            Make it a bug
-          </Btn>
+          {compact ? (
+            // In a list row the three verdicts are one quiet segmented control (ADR 0081,
+            // 2026-12-02): three outlined buttons per row read louder than the problem itself.
+            <div role="group" aria-label="Your verdict" className="inline-flex divide-x divide-edge-subtle overflow-hidden rounded-md border border-edge-subtle">
+              <button type="button" className={SEGMENT} onClick={() => void save('confirmed')} disabled={busy != null} aria-busy={busy === 'confirmed'} data-testid="finding-confirm">
+                {busy === 'confirmed' ? 'Confirming…' : 'Confirm'}
+              </button>
+              <button type="button" className={SEGMENT} onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
+                Not a problem
+              </button>
+              <button type="button" className={SEGMENT} onClick={() => void makeBug()} disabled={busy != null} aria-busy={busy === 'bug'} data-testid="finding-make-bug">
+                {busy === 'bug' ? 'Filing…' : 'Make it a bug'}
+              </button>
+            </div>
+          ) : (
+            <>
+              <Btn size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
+                Confirm
+              </Btn>
+              <Btn size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
+                Not a problem
+              </Btn>
+              <Btn size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
+                Make it a bug
+              </Btn>
+            </>
+          )}
           {compact ? (
             <MoreActionsMenu
               label="This problem"

@@ -16,6 +16,10 @@
  *          The phrasing template lives in `lib/copy.ts` so future projects
  *          (not just the glot-it dogfood) inherit the same voice.
  *
+ *          `inline`: one muted line with no box or icon, for the line under
+ *          Fix first on Bugs (ADR 0081, 2026-12-02: it was a card of its own
+ *          between Fix first and the list).
+ *
  *          Hidden in advanced mode (power users get the dense /reports
  *          table without preamble) and on first-load while data hydrates.
  */
@@ -32,7 +36,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 /** @internal Exported for tests. The fewest reports that make "most bugs come from X" true. */
 const MIN_REPORTS_FOR_CLAIM = 2
 
-export function DogfoodNarrativeBanner() {
+export function DogfoodNarrativeBanner({ inline = false }: { inline?: boolean } = {}) {
   const { isAdvanced } = useAdminMode()
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
@@ -46,6 +50,7 @@ export function DogfoodNarrativeBanner() {
   // /reports, mushi-ux audit 2026-10-24). It still collapses in the rare
   // case it turns out empty (no reports, no top component).
   if (setup.loading || dashboardQuery.loading) {
+    if (inline) return <span aria-hidden="true" data-testid="narrative-placeholder" className="inline-block h-4 w-64 max-w-full rounded-sm bg-surface-overlay motion-safe:animate-pulse" />
     return <div aria-hidden="true" data-testid="narrative-placeholder" className="mb-3 h-36 sm:h-12.5 rounded-md border border-chrome-border bg-chrome/50 motion-safe:animate-pulse" />
   }
   if (!setup.activeProject) return null
@@ -73,6 +78,25 @@ export function DogfoodNarrativeBanner() {
     mergedFixes,
   })
 
+  const seeItsBugs = `/reports?component=${encodeURIComponent(top.component)}&status=new&sort=severity&dir=desc`
+  if (inline) {
+    return (
+      <div role="note" aria-label="Where most bugs come from" className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-fg-muted">
+        <p className="min-w-0 leading-snug" data-testid="narrative-sentence">
+          {narrative.lead}{' '}
+          <code className="font-mono text-2xs font-semibold text-fg-secondary">{narrative.component}</code>
+          : {narrative.rest}
+        </p>
+        <Link
+          to={seeItsBugs}
+          className="inline-flex min-h-8 shrink-0 items-center font-medium text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10"
+        >
+          See its bugs <span aria-hidden="true">→</span>
+        </Link>
+      </div>
+    )
+  }
+
   return (
     <aside
       role="complementary"
@@ -92,7 +116,7 @@ export function DogfoodNarrativeBanner() {
         : {narrative.rest}
       </p>
       <Link
-        to={`/reports?component=${encodeURIComponent(top.component)}&status=new&sort=severity&dir=desc`}
+        to={seeItsBugs}
         // A quiet link: "Open the worst" on Fix first above is the page's one
         // main button; two red buttons with one label went to different places.
         className="shrink-0 text-xs font-medium text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"

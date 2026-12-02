@@ -340,8 +340,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <>
           {/* Which check, its numbers and how it compares: one block, 4 px apart, not three sections 24 px apart. */}
           <div className="flex flex-col gap-1">
-            <p className="text-sm text-fg-secondary" data-testid="screens-check-line">
-              <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span> · {runProvenance(run, appName)}
+            {/* One muted line (ADR 0081): which check this is, cut at the edge, whole on hover. */}
+            <p
+              className="truncate text-xs text-fg-muted"
+              title={[`Check from ${screensDate(run.started_at, { time: true })}`, runProvenance(run, appName), pagesLine, run.status !== 'done' ? run.status : null].filter(Boolean).join(' · ')}
+              data-testid="screens-check-line"
+            >
+              <span className="font-medium text-fg-secondary">Check from {screensDate(run.started_at, { time: true })}</span> · {runProvenance(run, appName)}
               {pagesLine ? (
                 <>
                   {' · '}
@@ -356,6 +361,15 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             <StatLine
               data-testid="screens-summary"
               label="This check in numbers"
+              // How it compares is a muted note after the numbers, not a paragraph of its own (ADR 0081).
+              // The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's.
+              suffix={
+                compare && compared && compare.compared > 0 ? (
+                  <span data-testid="screens-compare">
+                    Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
+                  </span>
+                ) : null
+              }
               items={[
                 {
                   key: 'screens',
@@ -391,12 +405,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 },
               ]}
             />
-            {compare && compared && compare.compared > 0 ? (
-              <p className="text-sm text-fg-secondary" data-testid="screens-compare">
-                {/* The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's. */}
-                Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
-              </p>
-            ) : null}
             {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
           </div>
           <ScreensCauses
