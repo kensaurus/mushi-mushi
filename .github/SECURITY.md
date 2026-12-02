@@ -14,12 +14,13 @@ If you discover a security vulnerability, please report it responsibly.
 
 Use either channel below:
 
-1. **GitHub Private Vulnerability Reporting** — strongly preferred.
-   <https://github.com/kensaurus/mushi-mushi/security/advisories/new>
-   Routes the report into a private advisory with built-in CVE issuance,
-   patch coordination, and contributor-credit workflow.
-2. **Email** — `kensaurus@gmail.com`, subject prefix `[mushi-security]`.
-   PGP welcome but not required.
+1. **Email** — `kensaurus@gmail.com`, subject prefix `[mushi-security]`.
+   PGP welcome but not required. This channel is always open.
+2. **GitHub Private Vulnerability Reporting** — only when it is turned on for
+   this repository: <https://github.com/kensaurus/mushi-mushi/security/advisories/new>
+   opens a report form when it is, and routes the report into a private
+   advisory with CVE issuance, patch coordination, and contributor credit.
+   If the link does not show a form, use email.
 
 Include:
 - Description of the vulnerability

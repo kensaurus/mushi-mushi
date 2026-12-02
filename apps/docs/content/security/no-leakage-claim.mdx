@@ -88,6 +88,6 @@ There are two fix paths, and they treat code differently:
 
 - `project_retention_policies` — per-project data retention with `legal_hold` support
 - `data_subject_requests` — GDPR/CCPA DSR tracking
-- `soc2_evidence` — daily snapshots of the CC6.1, CC6.7, CC7.2, CC8.1 and A1.2 controls
+- `soc2_evidence` — daily snapshots of five evidence checks (RLS and policies, retention, audit-log volume, data-subject request lag, integration health); [SOC 2 readiness](/security/soc2#automated-controls) lists each with its control code
 - `audit_logs` — all admin write actions
 - `byok_audit_log` — BYOK key add/rotate/remove/use events per project
