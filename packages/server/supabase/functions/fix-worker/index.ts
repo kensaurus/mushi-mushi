@@ -163,6 +163,7 @@ import {
   cloudAgentBranchName,
   getCloudAgentAdapter,
   isDispatchableCloudAgent,
+  cursorPayerOfError,
   cursorReachBlock,
   pinnedCursorKeyIdFromDispatch,
   recordCloudAgentDispatched,
@@ -1817,6 +1818,9 @@ ${
         log.error('Fix worker failed', logFields);
       }
 
+      // A Cursor dispatch that failed still names the key Cursor answered for,
+      // so "who paid" reads back on failed attempts too.
+      const cloudPayer = cursorPayerOfError(err);
       await db
         .from('fix_attempts')
         .update({
@@ -1824,6 +1828,7 @@ ${
           error: errMsg.slice(0, 1000),
           failure_category: failureCategory,
           completed_at: new Date().toISOString(),
+          ...(cloudPayer ? { external_agent_ref: { kind: 'cursor_cloud', ...cloudPayer } } : {}),
         })
         .eq('id', fixAttemptId);
 
@@ -2367,6 +2372,10 @@ async function dispatchToCloudAgent(
           externalRunId: result.externalRunId ?? null,
           statusUrl: result.statusUrl ?? null,
           branchName,
+          // Which key paid (Cursor): its byok_keys id, or null for the Integrations / env key.
+          ...(result.ref && 'key_source' in result.ref
+            ? { keyId: result.ref.key_id ?? null, keySource: result.ref.key_source }
+            : {}),
         },
       },
     })

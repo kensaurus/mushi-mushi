@@ -504,6 +504,9 @@ const cursorAdapter: CloudAgentAdapter = {
         // the attempt says which key paid.
         return { ...result, ref: { ...(result.ref ?? {}), ...cursorPayerRef(key, legacyRefused) } }
       } catch (err) {
+        // A failed dispatch still says which key Cursor answered for, so the
+        // failed attempt records it too (fix-worker reads cursorPayerOfError).
+        attachCursorPayer(err, cursorPayerRef(key, legacyRefused))
         const message = err instanceof Error ? err.message : String(err)
         if (key.source === 'legacy' && !legacyRefused && isCursorKeyRefused(err)) {
           legacyRefused = true
@@ -548,6 +551,25 @@ export function cursorPayerRef(
   legacyRefused = false,
 ): { key_id: string | null; key_source: CursorKeySource; legacy_key_refused?: true } {
   return { key_id: key.keyId, key_source: key.source, ...(legacyRefused ? { legacy_key_refused: true as const } : {}) }
+}
+
+export type CursorPayerRef = ReturnType<typeof cursorPayerRef>
+
+const PAYER = Symbol.for('mushi.cursorPayer')
+
+function attachCursorPayer(err: unknown, payer: CursorPayerRef): void {
+  if (err && typeof err === 'object') (err as Record<symbol, unknown>)[PAYER] = payer
+}
+
+/**
+ * The key a failed Cursor dispatch was sent with (attached by the adapter),
+ * or null when the error did not come from a Cursor call. fix-worker stores
+ * it on the failed attempt, so "which account paid" reads back on failures.
+ */
+export function cursorPayerOfError(err: unknown): CursorPayerRef | null {
+  if (!err || typeof err !== 'object') return null
+  const payer = (err as Record<symbol, unknown>)[PAYER]
+  return payer && typeof payer === 'object' ? (payer as CursorPayerRef) : null
 }
 
 async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey: string }): Promise<CloudDispatchResult> {

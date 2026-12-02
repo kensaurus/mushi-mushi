@@ -74,6 +74,7 @@ import {
   pollResultToOutcome,
   cursorKeyForNewWork,
   cursorKeyRestUntil,
+  cursorPayerOfError,
   resolveCursorApiKey,
   resolveCursorApiKeyWithSource,
   stopCursorAgentLatestRun,
@@ -910,6 +911,37 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     vi.stubGlobal('fetch', fetchMock)
     await expect(getCloudAgentAdapter('cursor_cloud').dispatch(input(db))).rejects.toThrow(/Cursor API 401/)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed dispatch names the key Cursor answered for, so the failed attempt records who paid', async () => {
+    // Integrations key refused, the pool key then refused for usage, nothing left to try.
+    const { db } = appWithLegacyAndShared()
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) =>
+      init.headers.Authorization === 'Bearer crsr_old'
+        ? new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 })
+        : new Response(JSON.stringify({ error: { code: 'usage_limit_exceeded', message: 'On-demand usage is required.' } }), { status: 400 }),
+    ))
+    const err = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db)).then(() => null, (e: unknown) => e)
+    expect(err).toBeInstanceOf(Error)
+    expect(cursorPayerOfError(err)).toEqual({ key_id: 'shared-1', key_source: 'pool', legacy_key_refused: true })
+
+    // Integrations key refused and no pool key: the refused key is named.
+    mocks.resolveLlmKey.mockResolvedValue(null)
+    const { db: alone } = createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+    const legacyErr = await getCloudAgentAdapter('cursor_cloud').dispatch(input(alone)).then(() => null, (e: unknown) => e)
+    expect(cursorPayerOfError(legacyErr)).toEqual({ key_id: null, key_source: 'legacy' })
+    expect(cursorPayerOfError(new Error('not from Cursor'))).toBeNull()
+  })
+
+  it('fix-worker stores the payer on a failed attempt and on the dispatch', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
+    expect(src).toContain('const cloudPayer = cursorPayerOfError(err);')
+    expect(src).toContain("...(cloudPayer ? { external_agent_ref: { kind: 'cursor_cloud', ...cloudPayer } } : {}),")
+    expect(src).toContain('keySource: result.ref.key_source')
   })
 
   it('resolveCursorApiKeyWithSource({ skipLegacy }) leaves the Integrations key out', async () => {
