@@ -60,6 +60,8 @@ interface Props {
    * selects: one filter row, not two (owner, 2026-11-18).
    */
   quickFilters?: ReactNode
+  /** The list's own header (inside the page's list surface): no card of its own, a hairline under it. */
+  embedded?: boolean
 }
 
 export function ReportsFilterBar({

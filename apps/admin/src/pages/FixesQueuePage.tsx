@@ -151,7 +151,7 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
     <li className="px-3 py-2 sm:px-4" data-testid="fixes-queue-row" data-state={state.state}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
         {/* A fixed column, so the titles line up and the state reads down the list. */}
-        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold sm:min-w-32">
+        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold sm:min-w-28">
           {state.label}
         </Badge>
         {/* One line from sm up, the whole title on hover; two lines on a phone, never cut to ~10 characters (N4). */}
@@ -171,7 +171,7 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
           )}
         </div>
       </div>
-      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-35">
+      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-31">
         <p className="min-w-0 flex-1 text-xs text-fg-secondary text-pretty sm:truncate" title={state.line}>
           {state.line}
         </p>
@@ -193,7 +193,7 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
         ) : null}
       </div>
       {open && row.attempt ? (
-        <div id={detailId} className="pb-1 sm:pl-35">
+        <div id={detailId} className="pb-1 sm:pl-31">
           <ProposedFix attempt={row.attempt} bare />
         </div>
       ) : null}

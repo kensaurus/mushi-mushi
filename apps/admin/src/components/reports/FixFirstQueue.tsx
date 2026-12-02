@@ -14,7 +14,7 @@ import { Link } from 'react-router-dom'
 import { Btn, Card, RelativeTime, SeverityPill } from '../ui'
 import { IconAlertTriangle } from '../icons'
 import { usePageData } from '../../lib/usePageData'
-import { fixFirstGroups, machineFindingLabel, peopleHit } from '../../lib/fixFirst'
+import { fixFirstGroups, machineFindingLabel, peopleHit, type FixFirstGroup } from '../../lib/fixFirst'
 import { pluralize, reportHeadline } from '../../lib/format'
 import type { ReportRow } from './types'
 
@@ -24,7 +24,7 @@ function title(r: ReportRow): string {
   return reportHeadline((r.title ?? r.summary ?? r.description ?? '').trim()) || 'Untitled report'
 }
 
-type Group = ReturnType<typeof fixFirstGroups>[number]
+type Group = FixFirstGroup<ReportRow>
 
 const WHY = 'Bugs people ran into come first, by severity and how many people they reached. What a check found comes after them.'
 

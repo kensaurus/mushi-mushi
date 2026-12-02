@@ -14,10 +14,10 @@
  *          whole fix sit behind "Show more".
  *
  *          ADR 0081 (owner 2026-12-02: "not minimally dense"): one row per
- *          cause. Line one: Show more, the severity dot, the title, the
- *          screens it was seen on, then Confirm / Not a problem / Make it a
- *          bug as small buttons and "Copy its address" under More. Line two:
- *          the fix, cut to one line until the row is opened.
+ *          cause. Line one: Show more, the severity dot, the title, then
+ *          Confirm / Not a problem / Make it a bug as small buttons and "Copy
+ *          its address" under More. Line two: the fix, cut to one line until
+ *          the row is opened, and the screens it was seen on.
  *
  *          Owner's re-check 2026-12-01: each cause takes a verdict (Confirm,
  *          Not a problem, Make it a bug; R5), and one marked "not a problem"
@@ -27,7 +27,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Btn, Card } from '../ui'
+import { Badge, Card } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { causeDismissed, causeIsSerious, causeScreenList, splitCauseTitle, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
@@ -126,6 +126,10 @@ export function ScreensCauses({
   )
 }
 
+/** "Seen on 6 screens": a link-weight button at the end of the fix line, 32 px tall without growing it. */
+const SEEN_ON =
+  '-my-1.5 inline-flex min-h-8 max-w-56 shrink-0 items-center rounded-md px-1.5 text-xs font-medium text-link hover:bg-surface-overlay hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:my-0 max-sm:min-h-10'
+
 function CauseRow({
   cause: c,
   rows,
@@ -177,24 +181,27 @@ function CauseRow({
           </span>
           {disagree ? <Badge className="shrink-0">Screens disagree</Badge> : null}
         </p>
-        {screens.length === 1 ? (
-          <Btn variant="ghost" size="sm" className="max-w-48 shrink-0" title={screens[0]!.label} onClick={() => onOpenScreen(screens[0]!.key)}>
-            <span className="truncate">
-              {disagree ? 'On' : 'Seen on'} {screens[0]!.label}
-            </span>
-          </Btn>
-        ) : screens.length > 1 ? (
-          <Btn variant="ghost" size="sm" className="shrink-0" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
-            {disagree ? `Compares ${screens.length} screens` : `Seen on ${screens.length} screens`}
-          </Btn>
-        ) : null}
         {verdicts ? <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} compact /> : null}
       </div>
       {c.mark && causeDismissed(c) ? <p className={`${indent} text-xs text-fg-muted`}>{markLine(c.mark)}</p> : null}
-      <p className={`${indent} text-sm text-fg-secondary ${more ? 'max-w-reading' : 'line-clamp-1'}`} id={`${id}-fix`}>
-        <span className="font-medium text-fg">Fix: </span>
-        {c.fix}
-      </p>
+      {/* Line two: the fix, then where it was seen (the title keeps line one's room). */}
+      <div className={`${indent} flex min-w-0 flex-wrap items-start gap-x-3 sm:flex-nowrap`}>
+        <p className={`min-w-0 flex-1 text-sm text-fg-secondary ${more ? 'max-w-reading' : 'line-clamp-1'}`} id={`${id}-fix`}>
+          <span className="font-medium text-fg">Fix: </span>
+          {c.fix}
+        </p>
+        {screens.length === 1 ? (
+          <button type="button" className={SEEN_ON} title={screens[0]!.label} onClick={() => onOpenScreen(screens[0]!.key)}>
+            <span className="truncate">
+              {disagree ? 'On' : 'Seen on'} {screens[0]!.label}
+            </span>
+          </button>
+        ) : screens.length > 1 ? (
+          <button type="button" className={SEEN_ON} aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
+            {disagree ? `Compares ${screens.length} screens` : `Seen on ${screens.length} screens`}
+          </button>
+        ) : null}
+      </div>
       {more ? (
         <div className={`${indent} mt-1 flex max-w-reading flex-col gap-1.5 text-sm text-fg-secondary`} id={`${id}-more`}>
           {c.problem ? (
