@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 252
+Pages: 253
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -8991,10 +8991,18 @@ mushi work --repo-dir ~/code/my-app --followups --model grok-4.7-xhigh
 | `--recheck` | Run every open code-audit report's own check again on the base branch and close those that no longer reproduce; no agent, no tokens. With `--dry-run`, only count them. Needs CLI 0.37.0 or later |
 | `--model ` | Model for the agent: `cursor-agent --list-models`, or for Claude Code an alias (`opus`, `sonnet`, `haiku`) or a full `claude-…` id |
 | `--keep` | Keep the worktree afterwards |
+| `--sandbox ` | Where the agent and the repo's code run: `auto` (default: the bubblewrap sandbox, or refuse to start) or `off` (no sandbox, on purpose). See [How local agents are isolated](/security/local-agents) |
+| `--cursor-api-key` | Hand `CURSOR_API_KEY` from this environment to Cursor runs. Without it the key never reaches an agent |
 | `--dry-run` | Show the plan; change nothing |
 | `--json` | Machine-readable JSON output |
 
 **Before you run it:**
+
+- On Linux or WSL2, bubblewrap is installed (`sudo apt install bubblewrap`)
+  and git is 2.41 or later. The agent, the install, the repo's hooks and the
+  tests run in a sandbox with no home folder, no credentials and only
+  allowed hosts. Without a working sandbox `mushi work` does not start.
+  Details: [How local agents are isolated](/security/local-agents).
 
 - The agent is installed and signed in: `cursor-agent status`, or
   `claude auth status` for Claude Code (sign in with `claude auth login`).
@@ -9086,7 +9094,16 @@ before anything leaves the machine.
 | `mushi work --daemon` | `--worker-config ` (default `~/.config/mushi/worker.json`), `--agent ` (overrides the config's `agent`) |
 | `mushi worker install` | `--lanes-conf `, `--clone-root `, or one lane: `--lane`, `--project`, `--repo-dir`, `--model`; `--stop-at ` (every lane's stop date on first registration), `--cursor-account ` (spend only that Cursor account), `--agent cursor\|claude` (the agent every lane runs, stored as `agent` in `worker.json`; with `claude`, lane models that are not Claude ids fall back to Claude Code's default and Switch account does not apply), `--endpoint`, `--key-stdin`, `--no-service`, `--yes`, `--dry-run` |
 | `mushi worker status` | `--project `, `--json` |
+| `mushi worker sandbox-login` | `--agent cursor\|claude` (Cursor: signs in inside the sandbox; Claude Code: keeps the token from `claude setup-token`), `--token-stdin`, `--worker-config ` |
 | `mushi worker revoke` | `--yes` |
+
+`mushi worker install` also takes `--sandbox auto|off` and `--cursor-api-key`,
+stored as `sandbox` and `cursorApiKey` in `worker.json`. Every lane runs its
+agent and the repo's code in a sandbox; with no working sandbox, lanes take no
+work and the console says why. Sign each agent in for the sandbox once with
+`mushi worker sandbox-login`. `worker.json` also takes `sandboxAllowHosts`
+(more hosts the sandbox may reach) and `sandboxPassEnv` (variables repo code
+may see). See [How local agents are isolated](/security/local-agents).
 
 Operator guide (service, logs, moving existing lanes): [Local workers](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/local-workers.md).
 
@@ -18888,6 +18905,192 @@ More: [Security & compliance overview](/security) ·
 
 ---
 
+## How local agents are isolated
+
+Source: https://kensaur.us/mushi-mushi/docs/security/local-agents
+
+---
+title: How local agents are isolated
+description: How mushi work and local workers run Cursor and Claude Code, and the code they write, in a sandbox with no access to your files, keys or the open internet.
+---
+
+# How local agents are isolated
+
+`mushi work` and local workers fix reports with a coding agent on your own
+machine: the Cursor CLI or Claude Code. The agent works without asking you
+first, and its prompt holds report text that someone else wrote. So Mushi
+Mushi treats the agent, and every piece of code it writes, as untrusted.
+
+  Decision record: [ADR 0087](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0087-local-coding-agents-run-in-a-sandbox.md).
+  Needs CLI 0.44.0 or later.
+
+## What runs in the sandbox
+
+Everything that reads or runs the worktree after Mushi Mushi makes it:
+
+| Step | Where it runs |
+| --- | --- |
+| The coding agent | Sandbox |
+| Installing the repo's packages | Sandbox |
+| git in the worktree, and the repo's commit hooks | Sandbox |
+| The repo's pre-push hook | Sandbox |
+| Red-green test runs | Sandbox |
+| Audit checks and conflict merges | Sandbox |
+| Fetch, and the push itself | Your machine, with no repo code running |
+
+## What the sandbox can and cannot do
+
+On Linux the sandbox is [bubblewrap](https://github.com/containers/bubblewrap)
+(`bwrap`).
+
+| It can | It cannot |
+| --- | --- |
+| Read and write the worktree | See your home folder: `~/.ssh`, `~/.aws`, `~/.config/gh`, other projects |
+| Read the system's programs and the tools it needs (Node, the agent, pnpm), read-only | See `/tmp`, `/run` (your ssh agent, keyring) or `/mnt` (Windows drives in WSL) |
+| Write the repo's git objects and its own branch | Change the repo's config, hooks or other branches. Mushi Mushi checks every branch after each run, puts back any it did not make, and stops the run |
+| Reach allowed hosts over HTTPS | Reach any other host, any private address, or plain HTTP |
+| Use the agent's own sign-in for the sandbox | Read your `~/.cursor` or `~/.claude` sign-in, your GitHub token or your Mushi keys |
+
+Each run starts with an empty home folder of its own. Nothing a run writes
+there reaches the next run or another repo. The only thing kept is the
+agent's refreshed sign-in.
+
+### Allowed hosts
+
+By default: the agents' APIs and sign-in (Anthropic, Cursor), package
+registries (npm, Yarn, PyPI, Go, crates.io), and GitHub for reading
+(`github.com`, `codeload.github.com`, `raw.githubusercontent.com`, release
+downloads). Add your own, such as a private registry, in
+`~/.config/mushi/worker.json`:
+
+```json
+{
+  "sandboxAllowHosts": ["npm.example.com", "*.registry.example.com"],
+  "sandboxPassEnv": ["NPM_TOKEN"]
+}
+```
+
+`sandboxPassEnv` names variables your repo's code may see, such as a private
+registry token. Mushi Mushi refuses names it uses itself (`GH_*`, `GITHUB_*`,
+`MUSHI_*`, `ANTHROPIC_*`, `OPENAI_*`, cloud and SSH variables).
+
+When a run fails because a host was blocked, its failure line names the host.
+
+## Proved before it is used
+
+When the worker starts, it runs a small test inside the sandbox. The test
+tries to read a file planted in your home folder, write outside the worktree,
+see the worker's own process, and reach the internet directly and through the
+proxy. If any of these works, the sandbox does not open.
+
+**No sandbox, no work.** Without a working sandbox, lanes take no reports. The
+console's Workers tab says so for that machine, with the reason.
+
+| Console shows | Meaning |
+| --- | --- |
+| Sandbox: **on** | Agents run in the sandbox |
+| Sandbox: **off** | You turned it off; agents can read this machine's files |
+| Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
+| Sandbox: **not reported** | The machine runs an older CLI. Update it |
+
+## Sign the agent in for the sandbox
+
+The sandbox never sees your own sign-in. Sign each agent in once:
+
+```bash
+# Cursor: opens a sign-in link inside the sandbox
+mushi worker sandbox-login --agent cursor
+
+# Claude Code: make a long-lived token, then hand it over
+claude setup-token
+mushi worker sandbox-login --agent claude
+```
+
+The Claude Code token is kept in `~/.cache/mushi/sandbox/claude.token` (mode
+0600), outside everything the sandbox shows. `CURSOR_API_KEY` reaches Cursor
+runs only when you opt in with `"cursorApiKey": true` (or
+`--cursor-api-key`). Claude Code runs never get it.
+
+## How the fix is pushed
+
+The repo's pre-push hook runs in the sandbox, with no credentials. Then your
+machine takes only the commit's id, checks it builds on the commit the run
+started from, and pushes that id from a separate copy Mushi Mushi owns. Your
+GitHub credential is used only for that transfer, and no repo script runs
+beside it. Hooks are never skipped.
+
+## Audit lanes are read-only
+
+A code-read audit shows the worktree read-only. Claude Code gets only its
+read, search and list tools. Cursor runs in ask mode, and a Cursor audit
+never runs without the sandbox.
+
+## Set it up
+
+### Linux
+
+```bash
+sudo apt install bubblewrap   # or: sudo dnf install bubblewrap
+git --version                 # needs 2.41 or later
+```
+
+Ubuntu 24.04 and later block unprivileged user namespaces by default. If the
+worker says the sandbox does not hold, allow them for `bwrap` with an AppArmor
+profile.
+
+### Windows
+
+Run the worker inside WSL2. Windows itself has no sandbox for agents yet.
+
+1. Install a WSL2 distro, and clone your repos inside it (not under `/mnt/c`).
+2. In the distro, write `/etc/wsl.conf`:
+   ```ini
+   [boot]
+   systemd=true
+
+   [automount]
+   enabled=false
+
+   [interop]
+   enabled=false
+   appendWindowsPath=false
+   ```
+   Then run `wsl --shutdown` in Windows and open the distro again. The
+   sandbox does not open in WSL while interop is on.
+3. Install bubblewrap, Node 20+, git 2.41+, the Mushi CLI and your agent
+   inside the distro.
+4. Install the worker and sign the agent in (see above).
+
+### macOS
+
+There is no sandbox on macOS yet. The worker refuses to take work unless you
+turn the sandbox off.
+
+## Turning it off
+
+Only if you accept that agents can read this machine's files:
+
+```json
+{ "sandbox": "off" }
+```
+
+or `mushi work --sandbox off`. Agents and repo code still get no tokens from
+the environment and no git credential helper. The console shows **off** for
+the machine.
+
+## What it does not cover
+
+- An allowed host that accepts someone's own credential (GitHub, a registry,
+  a model API) could carry out data the sandbox can see, such as the repo's
+  source, if code inside brings that credential itself. Keep
+  `sandboxAllowHosts` short.
+- The repo's git objects are writable so commits work. Give the worker its
+  own clone (`mushi worker install --clone-root`), not the copy you work in.
+- The agent and your repo's code can still write wrong or harmful code. Every
+  fix goes through review and your CI before it merges.
+
+---
+
 ## No client data leakage: what we promise and how we enforce it
 
 Source: https://kensaur.us/mushi-mushi/docs/security/no-leakage-claim
@@ -26778,6 +26981,8 @@ A lane's **mode** says what it does:
 | Run skill runs | Only the rounds of skill runs started on Spend credits with **Run on** set to this lane |
 
 A lane change reaches the machine at its next heartbeat, within a minute. The machine opens no port: it asks Mushi Mushi for its settings, and the settings are values (a model id, a number, a date), never a command or a path. Viewers can read this tab but cannot change it.
+
+Each machine also shows its **Sandbox**: **on** (agents and the code they write run in a sandbox with no access to the machine's files or keys, and reach only allowed hosts), **off** (turned off in the worker config; agents can read the machine's files), **missing** (no working sandbox, so no lane takes work; the line says why) or **not reported** (an older CLI; update it). See [How local agents are isolated](/security/local-agents).
 
 ### When a worker stops doing useful work
 

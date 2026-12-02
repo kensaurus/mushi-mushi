@@ -39,6 +39,7 @@ describe('the PR mushi work opens', () => {
     expect(body).toContain('checkedBy: [redGreenSaid,')
     expect(body).toContain('needsReview: redGreenConcern(redGreen)')
     // The agent's tests never see the worker's keys.
-    expect(body).toMatch(/run: \(cmd, args, cwd\) => runProc\(cmd, args, \{ cwd, env: agentEnv\(process\.env, empty\)/)
+    // ADR 0087: the tests are the agent's code, so they run in the sandbox (box), never with the host's environment.
+    expect(body).toMatch(/run: \(cmd, args, cwd\) => box\(cmd, args, \{ cwd,/)
   })
 })

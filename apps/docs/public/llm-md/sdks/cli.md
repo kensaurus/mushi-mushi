@@ -346,10 +346,18 @@ mushi work --repo-dir ~/code/my-app --followups --model grok-4.7-xhigh
 | `--recheck` | Run every open code-audit report's own check again on the base branch and close those that no longer reproduce; no agent, no tokens. With `--dry-run`, only count them. Needs CLI 0.37.0 or later |
 | `--model ` | Model for the agent: `cursor-agent --list-models`, or for Claude Code an alias (`opus`, `sonnet`, `haiku`) or a full `claude-…` id |
 | `--keep` | Keep the worktree afterwards |
+| `--sandbox ` | Where the agent and the repo's code run: `auto` (default: the bubblewrap sandbox, or refuse to start) or `off` (no sandbox, on purpose). See [How local agents are isolated](/security/local-agents) |
+| `--cursor-api-key` | Hand `CURSOR_API_KEY` from this environment to Cursor runs. Without it the key never reaches an agent |
 | `--dry-run` | Show the plan; change nothing |
 | `--json` | Machine-readable JSON output |
 
 **Before you run it:**
+
+- On Linux or WSL2, bubblewrap is installed (`sudo apt install bubblewrap`)
+  and git is 2.41 or later. The agent, the install, the repo's hooks and the
+  tests run in a sandbox with no home folder, no credentials and only
+  allowed hosts. Without a working sandbox `mushi work` does not start.
+  Details: [How local agents are isolated](/security/local-agents).
 
 - The agent is installed and signed in: `cursor-agent status`, or
   `claude auth status` for Claude Code (sign in with `claude auth login`).
@@ -441,7 +449,16 @@ before anything leaves the machine.
 | `mushi work --daemon` | `--worker-config ` (default `~/.config/mushi/worker.json`), `--agent ` (overrides the config's `agent`) |
 | `mushi worker install` | `--lanes-conf `, `--clone-root `, or one lane: `--lane`, `--project`, `--repo-dir`, `--model`; `--stop-at ` (every lane's stop date on first registration), `--cursor-account ` (spend only that Cursor account), `--agent cursor\|claude` (the agent every lane runs, stored as `agent` in `worker.json`; with `claude`, lane models that are not Claude ids fall back to Claude Code's default and Switch account does not apply), `--endpoint`, `--key-stdin`, `--no-service`, `--yes`, `--dry-run` |
 | `mushi worker status` | `--project `, `--json` |
+| `mushi worker sandbox-login` | `--agent cursor\|claude` (Cursor: signs in inside the sandbox; Claude Code: keeps the token from `claude setup-token`), `--token-stdin`, `--worker-config ` |
 | `mushi worker revoke` | `--yes` |
+
+`mushi worker install` also takes `--sandbox auto|off` and `--cursor-api-key`,
+stored as `sandbox` and `cursorApiKey` in `worker.json`. Every lane runs its
+agent and the repo's code in a sandbox; with no working sandbox, lanes take no
+work and the console says why. Sign each agent in for the sandbox once with
+`mushi worker sandbox-login`. `worker.json` also takes `sandboxAllowHosts`
+(more hosts the sandbox may reach) and `sandboxPassEnv` (variables repo code
+may see). See [How local agents are isolated](/security/local-agents).
 
 Operator guide (service, logs, moving existing lanes): [Local workers](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/local-workers.md).
 

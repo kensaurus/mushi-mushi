@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { windowsCursorAgent, agentRun, agentUnavailable, claudeSignInState, isClaudeModel, parseLocalAgent } from './work-agents.js'
-import { agentEnv, agentUnavailablePayload, branchNameFor, checkAgentSignIn, inLocalCooldown, stopLine, WORK_AGENT_KIND, WORK_INFRA_PREFIX, workOne } from './work.js'
+import { agentEnv, agentUnavailablePayload, branchNameFor, checkAgentSignIn, inLocalCooldown, runProc, stopLine, WORK_AGENT_KIND, WORK_INFRA_PREFIX, workOne } from './work.js'
+import { openSandbox, type Sandbox } from '../worker/sandbox.js'
 
 const R1 = '11111111-1111-4111-8111-111111111111'
 const proc = (p: Partial<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>) => ({ code: 0, stdout: '', stderr: '', timedOut: false, ...p })
@@ -180,8 +181,10 @@ describe('workOne with Claude Code', () => {
       if (init?.method === 'PATCH') patches.push(JSON.parse(String(init.body)))
       return {}
     }) as never
+    const opened = await openSandbox({ setting: 'off', run: runProc, home: root })
+    const sandbox = (opened as { sandbox: Sandbox }).sandbox
     try {
-      const out = await workOne(api, { id: R1, summary: 'Total is wrong', category: 'bug' } as never, { repoDir: clone, agent: 'claude', log: () => {}, earlier: [] })
+      const out = await workOne(api, { id: R1, summary: 'Total is wrong', category: 'bug' } as never, { repoDir: clone, agent: 'claude', log: () => {}, earlier: [], sandbox })
       check({ out, root, patches, heads: sh(clone, 'ls-remote', '--heads', 'origin') })
     } finally {
       process.env['PATH'] = saved.PATH

@@ -23,9 +23,13 @@ lanes' settings. Mushi never sends a command or a path.
 
 ## Install
 
-Prerequisites on the machine: Node 20+, the Mushi CLI, `cursor-agent` signed
-in (`cursor-agent login`), `gh` signed in (`gh auth login`), and one clone per
-lane. To run Claude Code instead of Cursor, install with `--agent claude`
+Prerequisites on the machine: Linux or a WSL2 distro, bubblewrap
+(`sudo apt install bubblewrap`), git 2.41+, Node 20+, the Mushi CLI,
+`cursor-agent` installed, `gh` signed in (`gh auth login`), and one clone per
+lane, made for the worker (not the copy you work in). The agent and every
+piece of repo code run in a sandbox ([ADR 0087](../adr/0087-local-coding-agents-run-in-a-sandbox.md);
+see [Sandbox](#sandbox) below), so sign the agent in for the sandbox once:
+`mushi worker sandbox-login --agent cursor`. To run Claude Code instead of Cursor, install with `--agent claude`
 (stored as `"agent": "claude"` in `worker.json`) and sign Claude Code in
 (`claude auth login`). The account check then runs `claude auth status`;
 lane models that are not Claude ids fall back to Claude Code's default, and
@@ -90,7 +94,70 @@ daemon starts when you log on. Remove it with `mushi worker revoke` or
 
 ### macOS
 
-Not automated yet: run `mushi work --daemon` under launchd yourself.
+Not automated yet: run `mushi work --daemon` under launchd yourself. There is
+no sandbox on macOS yet, so lanes take no work unless `"sandbox": "off"`.
+
+## Sandbox
+
+The coding agent, the package install, git in the worktree, the repo's commit
+and pre-push hooks, red-green tests, audit checks and conflict merges all run
+under bubblewrap: no home folder, no credentials, writes only to the
+worktree, network only through Mushi's HTTPS proxy to an allowlist. The host
+pushes the checked commit id from a mirror Mushi owns. Full description:
+[How local agents are isolated](https://kensaur.us/mushi-mushi/docs/security/local-agents).
+
+- At start the daemon runs a canary inside the sandbox. If the canary can read
+  a planted home file, write outside the worktree, see the daemon's process or
+  reach a host off the list, the sandbox is "missing": every lane takes no
+  work, and the heartbeat and the Workers tab say why. It never falls back to
+  no sandbox by itself.
+- `worker.json` keys: `sandbox` (`"auto"` default, or `"off"`),
+  `sandboxAllowHosts` (more host names), `sandboxPassEnv` (variables repo code
+  may see; Mushi's own credentials are refused), `cursorApiKey` (`true` hands
+  `CURSOR_API_KEY` to Cursor runs; off by default).
+- Sign-ins: `mushi worker sandbox-login --agent cursor` signs Cursor in inside
+  the sandbox (its own home under `~/.cache/mushi/sandbox/`).
+  `claude setup-token`, then `mushi worker sandbox-login --agent claude`, keeps
+  the Claude Code token (mode 0600). Restart the worker after either.
+- A blocked host shows in the run's failure line; add it to
+  `sandboxAllowHosts` if the repo needs it.
+
+### Windows hosts: the worker in WSL2
+
+Windows has no sandbox for agents, so a Windows machine runs the worker inside
+a WSL2 distro. One-time setup:
+
+1. Create the distro (`wsl --install -d Ubuntu-24.04`, or import one) and open
+   it as the user that will run the worker.
+2. Write `/etc/wsl.conf` (as root):
+   ```ini
+   [boot]
+   systemd=true
+
+   [automount]
+   enabled=false
+
+   [interop]
+   enabled=false
+   appendWindowsPath=false
+   ```
+   then `wsl --shutdown` in Windows and open the distro again. The sandbox
+   refuses to open in WSL while `[interop] enabled` is not `false`.
+3. Inside the distro: `sudo apt install bubblewrap git`, Node 20+ (nvm or the
+   distro's package), `npm i -g @mushi-mushi/cli`, the Cursor CLI
+   (`curl https://cursor.com/install -fsS | bash`) and `gh` (`gh auth login`).
+   Check `git --version` is 2.41 or later.
+4. Clone each lane's repo inside the distro (for example under
+   `~/mushi-work/`), never under `/mnt/c`.
+5. `mushi worker install …` (without `--sandbox off`), then
+   `mushi worker sandbox-login --agent cursor` and open the link it prints.
+6. As root, once: `loginctl enable-linger <user>`, so the user unit runs
+   without a login session.
+7. Keep the distro running: a Windows scheduled task at logon that runs
+   `wsl.exe -d <distro> --exec /bin/sleep infinity` (WSL stops an idle distro
+   otherwise).
+8. In the console, Pipeline → Workers: the machine shows **Sandbox: on**
+   before you unpause its lanes.
 
 ## Lane modes
 

@@ -29,6 +29,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { MushiCliError } from '../errors.js'
 import { LOCAL_AGENTS, type LocalAgent } from '../commands/work-agents.js'
 import { parseCaptureTarget, validateCaptureConfig, type CaptureConfig, type CaptureTarget } from './capture-protocol.js'
+import { parseAllowHosts, parsePassEnv, parseSandboxSetting, type SandboxSetting } from './sandbox.js'
 
 /** fix and followups (ADR 0048); conflicts (ADR 0049), audit (ADR 0050) and skill (ADR 0042 amendment). */
 const LANE_MODES = ['fix', 'followups', 'conflicts', 'audit', 'skill'] as const
@@ -366,6 +367,19 @@ export interface WorkerConfig {
   agent?: LocalAgent
   /** Screens captures on this machine's Android emulator (ADR 0079): adb, the AVD, the task that starts it. Local only. */
   capture?: CaptureConfig
+  /**
+   * Where coding agents and the repo code they touch run (ADR 0087): `auto`
+   * (default) is the bubblewrap sandbox, and coding lanes take no work
+   * without one; `off` runs them as this user, on purpose. Local only; the
+   * heartbeat reports the result and the console shows it.
+   */
+  sandbox?: SandboxSetting
+  /** More hosts the sandbox may reach (a private registry), beside Mushi's list. */
+  sandboxAllowHosts?: string[]
+  /** Names of variables repo code may see in the sandbox (a private registry token). Mushi's own credentials are refused. */
+  sandboxPassEnv?: string[]
+  /** Hand CURSOR_API_KEY (from the worker's environment) to Cursor runs. Off unless set: the key is never given to an agent otherwise. */
+  cursorApiKey?: boolean
   lanes: LocalLane[]
 }
 
@@ -383,6 +397,17 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
   if (c.endpoint !== undefined && (typeof c.endpoint !== 'string' || !/^https?:\/\//.test(c.endpoint))) fail('endpoint must be an http(s) URL')
   if (c.cursorAccount !== undefined && (typeof c.cursorAccount !== 'string' || !/^[^\s@]{1,100}@[^\s@]{1,100}$/.test(c.cursorAccount))) fail('cursorAccount must be the account\'s email address')
   if (c.agent !== undefined && (typeof c.agent !== 'string' || !(LOCAL_AGENTS as readonly string[]).includes(c.agent))) fail(`agent must be one of ${LOCAL_AGENTS.join(', ')}`)
+  if (c.cursorApiKey !== undefined && typeof c.cursorApiKey !== 'boolean') fail('cursorApiKey must be true or false')
+  let sandbox: SandboxSetting | undefined
+  let allowHosts: string[] = []
+  let passEnv: string[] = []
+  try {
+    sandbox = c.sandbox === undefined ? undefined : parseSandboxSetting(c.sandbox, 'sandbox')
+    allowHosts = parseAllowHosts(c.sandboxAllowHosts)
+    passEnv = parsePassEnv(c.sandboxPassEnv)
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err))
+  }
   if (!Array.isArray(c.lanes) || c.lanes.length === 0) fail('list at least one lane')
   if ((c.lanes as unknown[]).length > 20) fail('at most 20 lanes')
   const names = new Set<string>()
@@ -413,6 +438,10 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
     ...(typeof c.cursorAccount === 'string' ? { cursorAccount: c.cursorAccount } : {}),
     ...(typeof c.agent === 'string' ? { agent: c.agent as LocalAgent } : {}),
     ...(c.capture !== undefined ? { capture: validateCaptureConfig(c.capture, fail, isAbsolute) } : {}),
+    ...(sandbox ? { sandbox } : {}),
+    ...(allowHosts.length ? { sandboxAllowHosts: allowHosts } : {}),
+    ...(passEnv.length ? { sandboxPassEnv: passEnv } : {}),
+    ...(c.cursorApiKey === true ? { cursorApiKey: true } : {}),
     lanes,
   }
 }
