@@ -148,6 +148,12 @@ export interface WorkRouteDeps {
   freshEyes: () => FreshEyesClaimDeps
   /** Screens captures (ADR 0079): where the APK's download address comes from. */
   capture?: CaptureClaimDeps
+  /**
+   * ADR 0082: whether an agent's "already fixed" (a `gone` claim that names a
+   * fix attempt) is proven: agent-verdict.ts `findAlreadyFixedProof`.
+   * Injectable for tests.
+   */
+  alreadyFixedProof?: (db: Db, target: { attemptId: string; reportId: string; projectId: string; agent: string }, reason: string) => Promise<{ proof: unknown | null; missing: string }>
   now: () => Date
 }
 
@@ -477,7 +483,8 @@ async function claimPayload(db: Db, reportId: string) {
   }
   let fixPacket: string | null = null
   try {
-    fixPacket = composeFixPacket(fixPacketContextFromReport(row))
+    // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
+    fixPacket = composeFixPacket(fixPacketContextFromReport(row), { task: 'none' })
   } catch {
     fixPacket = null
   }
@@ -491,6 +498,9 @@ async function claimPayload(db: Db, reportId: string) {
       category: row.category ?? null,
       severity: row.severity ?? null,
       status: row.status ?? null,
+      // A commit an agent names as the fix must be newer than this (ADR 0082).
+      created_at: row.created_at ?? null,
+      component: row.component ?? null,
       fix_packet: fixPacket,
       reproduction_steps: Array.isArray(row.reproduction_steps) ? row.reproduction_steps : [],
       stage2_analysis: s2 ? { rootCause: s2.rootCause ?? null } : null,
@@ -799,7 +809,7 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     await endCaptureRun(db, own.ux_run_id, d.outcome, d.detail, now)
     return c.json({ ok: true, data: { requeued: false } })
   }
-  if (d.outcome === 'gone' && own.report_id) await closeGoneReport(db, own.project_id, own.report_id, d.detail ?? '', now)
+  if (d.outcome === 'gone' && own.report_id) await closeGoneReport(db, own.project_id, own.report_id, d.detail ?? '', now, fixId, deps)
   const requeued = d.failureKind === 'infra' ? await autoRequeue(db, own, d.failureKind, 'requeue', now) : false
   return c.json({ ok: true, data: { requeued } })
 }
@@ -810,8 +820,23 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
  * is a commit there). Close it as fixed, with the worker's reason as a team
  * note, so no lane spends an agent on it again. Only an open report moves; a
  * failed write is logged, never fatal: the claim already ended.
+ *
+ * ADR 0082: a code-audit recheck (no fix attempt) is its own proof: a
+ * deterministic check that no longer reproduces. A claim that names a fix
+ * attempt is an agent's "already fixed"; it closes only when the commit it
+ * names is proven here too (on the default branch, newer than the report,
+ * changing a file it names). Otherwise the report stays open; the verdict's
+ * own "waiting to confirm" event is on the attempt.
  */
-async function closeGoneReport(db: Db, projectId: string, reportId: string, reason: string, now: Date): Promise<void> {
+async function closeGoneReport(db: Db, projectId: string, reportId: string, reason: string, now: Date, fixId: string | null, deps: WorkRouteDeps): Promise<void> {
+  if (fixId) {
+    const check = deps.alreadyFixedProof ?? (async (d, t, r) => (await import('../../_shared/agent-verdict.ts')).findAlreadyFixedProof(d as never, t, r))
+    const found = await check(db, { attemptId: fixId, reportId, projectId, agent: 'mcp' }, reason).catch(() => ({ proof: null, missing: 'the proof check failed' }))
+    if (!found.proof) {
+      console.warn('work: gone report left open, the agent verdict is not proven', { reportId, missing: found.missing })
+      return
+    }
+  }
   const { data, error } = await db
     .from('reports')
     .update({ status: 'fixed', fixed_at: now.toISOString() })

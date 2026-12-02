@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -118,8 +119,18 @@ describe('mushi work: branch, prompt and PR', () => {
     expect(prompt).not.toContain('Nit.')
     expect(prompt).toContain('Do NOT commit, push, open a pull request')
     expect(prompt).toContain('Mushi verdict: <verdict>')
-    expect(prompt).toContain("run the project's own checks for what you touched")
-    expect(prompt).toContain('they run once on the release train')
+    // The shared fix-agent contract (2026-12-02, plan Q4): failing test first, focused checks, evidence footer.
+    expect(prompt).toContain(FIX_AGENT_CONTRACT)
+    expect(prompt).toContain('run the tests of the files you changed and a typecheck of their package')
+    expect(prompt).toContain('Skip full suites and end-to-end runs')
+  })
+
+  it('a packet that ends with its own task gives the agent one task, not two (plan Q4)', () => {
+    const packet = `# Fix this Mushi report: ${R1}\n\n## Most likely cause\nx\n\n## Your task\nFix it.\n\n${FIX_AGENT_CONTRACT}\n\n## The pull request\nOpen one pull request.`
+    const prompt = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: packet, earlier: '', baseRef: 'origin/main' })
+    expect(prompt.split('## How to fix it')).toHaveLength(2)
+    expect(prompt).not.toContain('Open one pull request')
+    expect(prompt).toContain('## Most likely cause')
   })
 
   it('falls back to the report fields when Mushi has no fix packet', () => {
@@ -760,5 +771,17 @@ describe('a corrupt clone heals on fetch', () => {
     const status = vi.fn().mockResolvedValue(p({ code: 128, stderr: 'fatal: bad object HEAD' }))
     await expect(git('/r', ['status'], status)).rejects.toThrow(/git status failed/)
     expect(status).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ADR 0084: the local fix prompt ends with the shared writing rules, after any cut.
+describe('buildLocalPrompt and the writing rules', () => {
+  it('ends with them once, even when the packet is cut', async () => {
+    const { PLAIN_WRITING_RULES } = await import('../lib/plain-writing.js')
+    const short = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: 'packet', earlier: '', baseRef: 'origin/main' })
+    expect(short.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+    expect(short.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+    const long = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: 'x'.repeat(200_000), earlier: '', baseRef: 'origin/main' })
+    expect(long.endsWith(PLAIN_WRITING_RULES)).toBe(true)
   })
 })

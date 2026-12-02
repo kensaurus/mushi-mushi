@@ -41,6 +41,8 @@ import { dispatchPluginEventDetached } from './plugins.ts'
 import { enqueueFixReview } from './fix-review-db.ts'
 import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
 import { applyNoPrVerdict } from './agent-verdict.ts'
+import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
+import { withPlainWriting } from './plain-writing.ts'
 import {
   CursorApiError,
   buildV0WebhookSecret,
@@ -502,19 +504,25 @@ export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptC
     ? `1. This bug already has an open draft pull request: #${pr.number} (${pr.url}) on the branch \`${pr.branch}\`. Check out \`${pr.branch}\`, bring it up to date with \`${ctx.baseRef}\`, and push your commits there so they land on #${pr.number}. Do not open a second pull request for this bug. If the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it.`
     : `1. Start from \`${ctx.baseRef}\`. Create the branch \`${ctx.branchName}\` and push your commits there (if the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it).`
   const step3 = pr
-    ? `3. Keep #${pr.number} a DRAFT against \`${ctx.baseRef}\`. Rewrite its description: keep the line \`Mushi report: ${ctx.reportId}\`, then say what you changed and why.`
-    : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\` and include the line \`Mushi report: ${ctx.reportId}\` in the description, followed by what you changed and why.`
-  return `${basePrompt.trimEnd()}
+    ? `3. Keep #${pr.number} a DRAFT against \`${ctx.baseRef}\`. Rewrite its description: keep the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
+    : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\`. In the description put the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
+  // The LLM fix path's own task ("output a structured fix plan") is not this
+  // agent's: it gets the shared contract instead (fix-agent-contract.ts).
+  // The shared writing rules close the prompt (ADR 0084).
+  return withPlainWriting(`${stripTaskSection(basePrompt)}
 
 ## Cloud agent instructions (${agentLabel})
-You have the full repository \`${ctx.repoOwner}/${ctx.repoName}\` checked out. The "Relevant Code" above is a retrieval hint, not a boundary — read whatever you need.
+You have the full repository \`${ctx.repoOwner}/${ctx.repoName}\` checked out. The "Relevant Code" above is a retrieval hint, not a boundary: read whatever you need.
 
 ${step1}
-2. Make the smallest change that fixes the bug. Add or update a test when you change behaviour. Do not refactor unrelated code.
+2. Fix it as described under "How to fix it" below.
 ${step3}
-4. Never merge, never force-push, never touch secrets or CI credentials. A human reviews every line before merge.
-5. If you cannot find the cause, do NOT open a pull request. Finish the run without one and explain in your final message what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.
-6. When you finish without a pull request, make the first line of your final message \`Mushi verdict: <verdict>\`, where <verdict> is one of: \`already_fixed\` (the bug no longer happens on \`${ctx.baseRef}\` or the live site), \`wrong_repo\` (the code to change is in another repository), \`not_actionable\` (nothing in the evidence ties it to code), \`needs_human\` (it waits on a person: a decision, an account, a device, money). Leave the line out if none fits. Mushi reads it to decide whether to run an agent on this report again.`
+4. Never merge, never force-push, never touch secrets or CI credentials. A person can read every line before it merges.
+5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.
+
+${FIX_AGENT_CONTRACT}
+
+Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)
 }
 
 /** Branch the agent is asked to use; the Cursor helper owns the prefix/validation rules. */

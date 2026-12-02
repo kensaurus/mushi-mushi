@@ -78,3 +78,7 @@ Mushi to decide.
   follow-ups to branches a cloud agent created; a fresh attempt with the
   findings reaches the same result without writing to a branch Mushi did not
   create.
+
+## Amendment 2026-12-02: "CI not red" is not "no CI" (ADR [0083](0083-proof-for-every-agent-kind.md))
+
+A PR whose head no CI tested is still queued, but the queue holds it with the reason instead of merging it, unless the app turned on **Merge without CI**. A PR that weakens tests is held the same way.

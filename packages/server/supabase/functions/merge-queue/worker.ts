@@ -71,8 +71,13 @@ export interface MergeQueueDeps {
   createAgent: (apiKey: string, input: CreateCursorAgentV1Input) => Promise<{ agentId: string }>
   agentDone: (apiKey: string, agentId: string) => Promise<{ done: boolean; result: string | null }>
   requeueReview: typeof requeueReviewForNewHead
+  /**
+   * The app lets a PR merge when no CI ran on it (`project_settings.merge_without_ci`,
+   * ADR 0083). Absent, or a failed read: it does not.
+   */
+  mergeWithoutCi?: (db: SupabaseClient, projectId: string) => Promise<boolean>
   /** Release trains (ADR 0044); absent → every app merges PR by PR. */
-  train?: Omit<TrainDeps, 'pull' | 'checks' | 'updateBranch' | 'ready' | 'finalize' | 'requeueReview' | 'now'>
+  train?: Omit<TrainDeps, 'pull' | 'checks' | 'mergeWithoutCi' | 'updateBranch' | 'ready' | 'finalize' | 'requeueReview' | 'now'>
   /**
    * The health gate (ADR 0054, Proposed); absent = off. It can only withhold:
    * a paused app's train tick, a PR's turn, or a new conflict agent waits for
@@ -170,9 +175,11 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
   }
 
   const checks = head ? await deps.checks(token, ref, head) : { pending: 0, failed: [] }
+  const mergeWithoutCi = deps.mergeWithoutCi ? await deps.mergeWithoutCi(db, row.project_id).catch(() => false) : false
   const step = nextQueueStep(
     { state: pull.state, merged: pull.merged, draft: pull.draft, mergeable: pull.mergeable, mergeableState: pull.mergeableState, headSha: head },
     checks,
+    { mergeWithoutCi },
   )
   // A train app's PR comes here only to have its conflict with main resolved
   // (ADR 0044): anything else sends it back to the next train, so it never
@@ -525,7 +532,7 @@ export async function runMergeQueue(db: SupabaseClient, deps: MergeQueueDeps, pr
         const { data: att } = await db.from('fix_attempts').select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, repo_id, summary').eq('id', lead.fix_attempt_id).maybeSingle()
         const token = att ? await deps.token(db, att as AttemptRow) : null
         outcome = token
-          ? await runTrainTick(db, { repo, projectId: lead.project_id, token, rows: repoRows, settings: trainProjects.get(lead.project_id)! }, { ...deps.train, pull: deps.pull, checks: deps.checks, updateBranch: deps.updateBranch, ready: deps.ready, finalize: deps.finalize, requeueReview: deps.requeueReview, now })
+          ? await runTrainTick(db, { repo, projectId: lead.project_id, token, rows: repoRows, settings: trainProjects.get(lead.project_id)! }, { ...deps.train, pull: deps.pull, checks: deps.checks, mergeWithoutCi: deps.mergeWithoutCi, updateBranch: deps.updateBranch, ready: deps.ready, finalize: deps.finalize, requeueReview: deps.requeueReview, now })
           : 'no_token'
       } catch (err) {
         log.warn('release train tick failed', { repo, err: err instanceof Error ? err.message : String(err) })

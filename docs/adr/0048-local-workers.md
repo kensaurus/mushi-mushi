@@ -366,3 +366,7 @@ the whole list as one PUT, which the 50-id limit refused with raw API text.
   would wipe the other lanes. A console-declared lane (the machine clones the
   linked repo itself) changes this ADR's "lanes come from worker.json" rule and
   needs the owner's amendment first.
+
+## Amendment 2026-12-02: the shared fix contract, a red-green check, and plain PRs (ADR [0083](0083-proof-for-every-agent-kind.md))
+
+`mushi work`'s prompt embeds the fix-agent contract every agent shares: reproduce or write a failing test first, fix the cause, run the focused tests and the typecheck, end with an evidence footer. Before it pushes, it runs the tests the agent added or changed with and without the fix (vitest, jest, pytest, go test) and says the result in the commit and the PR; a test that does not prove the fix flags the PR for a careful review, and the check never stops the push. The PR body says what broke, what changed and how it was checked, instead of the last lines of the agent's chat. "Already fixed" closes a report only with proof (ADR [0082](0082-already-fixed-needs-proof.md)).
