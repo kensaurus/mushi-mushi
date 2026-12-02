@@ -543,12 +543,12 @@ const k = "${leaked}"
 
   describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
     // Every signed-in user reads every row of a table that has an owner; anon has no grant.
-    const progress = () => rel('progress', { anon_select: false, columns: ['id', 'user_id', 'xp'], owner_columns: ['user_id'] })
+    const progress = (columns = ['id', 'user_id', 'email', 'xp']) => rel('progress', { anon_select: false, columns, owner_columns: ['user_id'] })
     const signedInRead = () => pol('progress', { roles: ['authenticated'] })
     const settingsFetch = (settings: unknown, status = 200) => async (url: string) =>
       url.endsWith('/auth/v1/settings') ? new Response(JSON.stringify(settings), { status }) : new Response('[]', { status: 200, headers: { 'content-range': '*/0' } })
 
-    it('scored like a public read, and says why, when the auth settings have anonymous sign-ins on', async () => {
+    it('scored like a public read (high with a personal-looking column), and says why, when anonymous sign-ins are on', async () => {
       const urls: string[] = []
       const fetcher = settingsFetch({ external: { anonymous_users: true, email: true }, disable_signup: false })
       const { d } = deps({ relations: [progress()], policies: [signedInRead()], anonRows: {} }, { probeFetch: async (url, init) => (urls.push(url), fetcher(url, init)) })
@@ -557,6 +557,14 @@ const k = "${leaked}"
       expect(f.severity).toBe('high')
       expect(f.message).toContain('Anyone can get a signed-in session without an email on this app, so this is readable by anyone.')
       expect(urls).toContain(`https://${REF}.supabase.co/auth/v1/settings`)
+    })
+
+    it('an owner-only table stays medium, like a public read of one, but still says why', async () => {
+      const { d } = deps({ relations: [progress(['id', 'user_id', 'xp'])], policies: [signedInRead()], anonRows: {} }, { probeFetch: settingsFetch({ external: { anonymous_users: true }, disable_signup: false }) })
+      const s = await run.runSecurityCheck(seed() as never, P, d, 'manual')
+      const f = s.findings.find((x) => x.ruleId === 'policy_signed_in_read_all')!
+      expect(f.severity).toBe('medium')
+      expect(f.message).toContain('without an email on this app, so this is readable by anyone.')
     })
 
     it('stays a signed-in finding when anonymous sign-ins are off, sign-up is off, or the settings cannot be read', async () => {
@@ -696,6 +704,25 @@ describe('security check routes', () => {
     expect((db.table('security_check_settings')[0]!.overrides as { accepted: unknown[] }).accepted).toEqual([
       { target: `advisor:${lint}`, reason: 'Each checked caller-scoped', at: '2026-12-02', only: ['accept_invitation', 'get_my_rank'] },
     ])
+  })
+
+  it('an advisor acceptance sent back unchanged keeps its targets; a fresh one takes the latest run', async () => {
+    const lint = 'authenticated_security_definer_function_executable'
+    const entry = { target: `advisor:${lint}`, reason: 'Each checked caller-scoped', at: '2026-12-02' }
+    const db = seed({
+      security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ ...entry, only: ['a', 'b'] }] } }],
+      security_check_runs: [{ id: 'run-2', project_id: P, status: 'done', trigger: 'cron', started_at: '2026-12-03T05:40:00Z', finished_at: '2026-12-03T05:41:00Z', summary: { findings: [{ target: { kind: 'advisor', name: lint }, targets: ['a', 'b', 'c'] }] } }],
+    })
+    const { a } = app(db)
+    const stored = () => (db.table('security_check_settings')[0]!.overrides as { accepted: Array<{ target: string; only?: string[] }> }).accepted
+    // Saving another choice with the advisor entry round-tripped without `only` must not widen it to c.
+    const put1 = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ overrides: { accepted: [entry, { target: 'table:catalog', reason: 'public catalog' }] } }) })
+    expect(put1.status).toBe(200)
+    expect(stored().find((x) => x.target === entry.target)!.only).toEqual(['a', 'b'])
+    // Accepting it again, on a new day after reviewing c, covers c.
+    const put2 = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ overrides: { accepted: [{ ...entry, at: '2026-12-03' }] } }) })
+    expect(put2.status).toBe(200)
+    expect(stored().find((x) => x.target === entry.target)!.only).toEqual(['a', 'b', 'c'])
   })
 })
 

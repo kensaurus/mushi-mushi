@@ -61,7 +61,7 @@ export interface SecurityCheckResponse {
     testLoginsSet: boolean
     rulesOff: Array<{ ruleId: string; reason: string | null }>
     severityOverrides: Array<{ ruleId: string; severity: string }>
-    accepted: Array<{ target: string; reason?: string | null; at?: string | null }>
+    accepted: Array<{ target: string; reason?: string | null; at?: string | null; only?: string[] | null }>
     updatedAt: string | null
   }
 }
@@ -142,9 +142,10 @@ export function withAccepted(settings: NonNullable<SecurityCheckResponse['settin
   const rules: Record<string, { enabled?: boolean; severity?: string; reason?: string }> = {}
   for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
   for (const r of settings.severityOverrides) rules[r.ruleId] = { ...rules[r.ruleId], severity: r.severity }
-  const accepted: Array<{ target: string; reason?: string; at?: string }> = settings.accepted
+  // Other entries go back as they are, with the advisor targets they were accepted for.
+  const accepted: Array<{ target: string; reason?: string; at?: string; only?: string[] }> = settings.accepted
     .filter((a) => a.target !== target)
-    .map((a) => ({ target: a.target, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
+    .map((a) => ({ target: a.target, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}), ...(a.only ? { only: a.only } : {}) }))
   accepted.push({ target, reason, at: today })
   return { rules, accepted }
 }

@@ -11,7 +11,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
-import { statusLine } from '../lib/securityCheckView'
+import { statusLine, withAccepted } from '../lib/securityCheckView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -173,6 +173,17 @@ describe('accepting a finding', () => {
       { path: '/v1/admin/reports/r1', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) },
     ])
     vi.useRealTimers()
+  })
+
+  it('keeps the advisor targets an earlier acceptance named when another finding is accepted', () => {
+    const settings = { liveTests: true, publicKeySet: false, testLoginsSet: false, rulesOff: [], severityOverrides: [], updatedAt: null, accepted: [{ target: 'advisor:lint_x', reason: 'checked', at: '2026-12-01', only: ['fn_a', 'fn_b'] }] }
+    expect(withAccepted(settings, 'table:catalog', 'public catalog', '2026-12-02')).toEqual({
+      rules: {},
+      accepted: [
+        { target: 'advisor:lint_x', reason: 'checked', at: '2026-12-01', only: ['fn_a', 'fn_b'] },
+        { target: 'table:catalog', reason: 'public catalog', at: '2026-12-02' },
+      ],
+    })
   })
 
   it('is offered only on open findings', () => {

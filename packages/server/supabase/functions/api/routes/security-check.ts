@@ -195,12 +195,21 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
   }
   if (body.overrides !== undefined) {
     // Accepting an advisor lint covers the targets it named in the latest run, never ones that appear later.
+    // An entry sent back unchanged (same reason and day) keeps the targets it was accepted for, so a
+    // client that drops `only` while saving another choice never widens an earlier acceptance.
     const advisorAccepts = (body.overrides.accepted ?? []).filter((a) => a.target.startsWith('advisor:') && !a.only)
     if (advisorAccepts.length) {
-      const last = await latestSecurityRun(db as never, access.projectId)
-      const seen = ((last?.summary as { findings?: Array<{ target?: { kind?: string; name?: string }; targets?: string[] }> } | null)?.findings ?? [])
+      const { data: cur } = await db.from('security_check_settings').select('overrides').eq('project_id', access.projectId).maybeSingle()
+      const stored = parseOverrides((cur as { overrides?: unknown } | null)?.overrides).accepted ?? []
+      let seen: Array<{ target?: { kind?: string; name?: string }; targets?: string[] }> | null = null
       for (const a of advisorAccepts) {
-        const f = seen.find((x) => x.target?.kind === 'advisor' && `advisor:${x.target.name}` === a.target)
+        const prev = stored.find((s) => s.target === a.target && s.only && (s.reason ?? null) === (a.reason ?? null) && (s.at ?? null) === (a.at ?? null))
+        if (prev) {
+          a.only = prev.only!
+          continue
+        }
+        seen ??= (((await latestSecurityRun(db as never, access.projectId))?.summary as { findings?: typeof seen } | null)?.findings ?? [])
+        const f = seen!.find((x) => x.target?.kind === 'advisor' && `advisor:${x.target.name}` === a.target)
         a.only = Array.isArray(f?.targets) ? f!.targets!.slice(0, 500) : []
       }
     }
