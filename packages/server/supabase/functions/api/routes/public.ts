@@ -418,7 +418,14 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   app.post('/v1/reports', apiKeyAuth, async (c) => {
     try {
       const projectId = c.get('projectId') as string;
-      const body = await c.req.json();
+      // A body that is not JSON is the client's mistake: answer 400, and do
+      // not log it as an unhandled server error (Sentry MUSHI-MUSHI-SERVER-4E).
+      let body: Record<string, any>;
+      try {
+        body = await c.req.json();
+      } catch {
+        return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'JSON body required' } }, 400);
+      }
 
       // Validate structure early — return 400 before any DB work on structurally
       // invalid payloads.  IMPORTANT: validate-only — pass original `body` (not
@@ -509,7 +516,13 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
   app.post('/v1/reports/batch', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    const { reports } = (await c.req.json()) as { reports: Record<string, any>[] };
+    let raw: unknown;
+    try {
+      raw = await c.req.json();
+    } catch {
+      return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'JSON body required' } }, 400);
+    }
+    const reports = (raw as { reports?: Record<string, any>[] } | null)?.reports;
 
     if (!Array.isArray(reports) || reports.length === 0) {
       logReportRejected(projectId, 'batch', [{ path: ['reports'], code: Array.isArray(reports) ? 'too_small' : 'invalid_type' }]);
