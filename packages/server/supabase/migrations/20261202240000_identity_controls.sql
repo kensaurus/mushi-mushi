@@ -13,6 +13,8 @@
 --      two-step. A trigger refuses the change from a browser session, since
 --      `orgs_update_owner_admin` lets owners and admins update the row.
 --   2. user_requires_mfa(uuid): one call for the API's check.
+--      org_members_without_mfa(uuid): how many members have no verified
+--      second factor, shown before an admin turns the rule on.
 --   3. sso_domain_verifications: an SSO email domain routes sign-in only
 --      after a DNS TXT record proves the team controls it. One token per
 --      team and domain; a domain is verified for at most one team; re-checked
@@ -33,7 +35,7 @@ alter table public.organizations
   add column if not exists require_mfa_changed_by uuid;
 
 comment on column public.organizations.require_mfa is
-  'ADR 0093: when true, the API refuses one-step (aal1) console sessions of every member. Changed only through PATCH /v1/admin/organizations/:id/security (service role).';
+  'ADR 0093: when true, the API refuses one-step (aal1) console sessions of every member. Changed only through PATCH /v1/org/:id/security (service role).';
 
 create or replace function public.organizations_guard_require_mfa()
 returns trigger

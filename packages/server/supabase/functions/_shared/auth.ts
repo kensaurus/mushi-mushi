@@ -13,7 +13,6 @@ import { classifySdkOrigin, funnelStepForOriginKind, OriginWriteThrottle } from 
 import { emitFunnelStep, funnelStepMemo } from './funnel-steps.ts'
 import { createTtlCache } from './ttl-cache.ts'
 import { mfaDenial } from './mfa-policy.ts'
-export { requireOrgRole, isOrgAdminRole, ORG_ADMIN_ROLES } from './org-role.ts'
 
 export interface ProjectContext {
   projectId: string
