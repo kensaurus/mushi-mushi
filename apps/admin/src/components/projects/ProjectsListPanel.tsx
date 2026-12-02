@@ -752,7 +752,6 @@ function ProjectContextRail({ project }: { project: Project }) {
   const planTier = (project.plan_tier ?? '').trim()
   // "free" shows no badge, so on its own it must not draw an empty Integrations row (2026-11-18 round 2).
   const paidTier = planTier && planTier.toLowerCase() !== 'free' ? planTier : ''
-  const region = (project.data_residency_region ?? '').trim()
   const indexedFiles = project.indexed_file_count ?? 0
   const extraRepos = (project.repos?.length ?? 0) - (repo ? 1 : 0)
   const trend = project.trend_7d
@@ -769,7 +768,6 @@ function ProjectContextRail({ project }: { project: Project }) {
     indexedFiles > 0 ||
     sevTotal > 0 ||
     paidTier.length > 0 ||
-    region.length > 0 ||
     showTrend ||
     sentryConnected
   if (!hasAnything) return null
@@ -930,17 +928,12 @@ function ProjectContextRail({ project }: { project: Project }) {
         </ContextDetailRow>
       )}
 
-      {(paidTier || region || sentryConnected) && (
+      {(paidTier || sentryConnected) && (
         <ContextDetailRow label="Integrations" icon={<IconIntegrations className="h-4 w-4" />}>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {paidTier && (
               <Badge className="capitalize">
                 {paidTier}
-              </Badge>
-            )}
-            {region && (
-              <Badge className="uppercase">
-                {region}
               </Badge>
             )}
             {sentryConnected && (

@@ -17,6 +17,7 @@ import { DetailRows, type DetailRowItem } from '../ui/fields'
 import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { ComplianceStats } from './types'
+import { dataLocation } from '../../lib/dataLocation'
 import { IconGlobe, IconHealth } from '../icons'
 
 interface Props {
@@ -62,9 +63,8 @@ export function ComplianceReadout({ stats, fetchedAt, isValidating }: Props) {
       tone: stats.evidenceNeverGenerated ? 'warn' : stats.latestEvidenceAt ? 'ok' : 'muted',
     },
     {
-      label: 'Region',
-      value: stats.activeProjectRegion ?? stats.currentRegion,
-      mono: true,
+      label: 'Stored in',
+      value: dataLocation().long,
       tone: 'info',
     },
   ]
