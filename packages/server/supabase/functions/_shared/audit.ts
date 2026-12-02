@@ -49,6 +49,14 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'project.created'
   | 'project.deleted'
   | 'report.reporter_replied'
+  // Prompt governance (ADR 0089). Approvals and promotions are written by
+  // approve_prompt_rollout in SQL as 'prompt.traffic_approved' / 'prompt.promoted'.
+  | 'prompt.version_created'
+  | 'prompt.traffic_reduced'
+  | 'prompt.deactivated'
+  | 'prompt.archived'
+  | 'prompt.eval_run'
+  | 'prompt.proposal_dismissed'
 
 export async function logAudit(
   db: SupabaseClient,
