@@ -119,7 +119,8 @@ function setup(repo = 'https://github.com/kensaurus/glot.it'): { db: FakeDb; app
 
 function stubGithub(checkRuns: Array<{ name: string; status: string; conclusion: string | null; started_at?: string }>) {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url.includes('/issues/147')) return new Response(JSON.stringify({ title: 'fix(ux): steadier tone training' }))
+    // prTitle reads /pulls/{n}: a merge token holds Pull requests, not Issues (ADR 0088).
+    if (url.endsWith('/pulls/147')) return new Response(JSON.stringify({ title: 'fix(ux): steadier tone training' }))
     if (url.includes('/rules/branches/main')) return new Response(JSON.stringify([{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'gate' }] } }]))
     if (url.includes('/check-runs')) return new Response(JSON.stringify({ check_runs: checkRuns }))
     return new Response('{}', { status: 404 })

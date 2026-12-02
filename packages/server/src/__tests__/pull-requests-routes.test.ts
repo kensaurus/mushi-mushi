@@ -12,6 +12,7 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import { githubJobScope } from '../../supabase/functions/_shared/github-job-scope.ts'
 
 const P = '3d2abd0b-cfd1-4b31-a8cd-3db158923862'
 
@@ -184,7 +185,9 @@ describe('merging from the Pull requests page', () => {
     state.merge.mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'deadbee', message: 'ok' })
     const res = await app.call('POST', MERGE, { owner: 'other-org', repo: 'sbc_backend', number: '7' }, {})
     expect(res.status).toBe(200)
-    expect(state.resolveCalls).toEqual([{ installationId: 222, opts: { allowEnvFallback: false } }])
+    // The merge's token is limited to that repo and the merge's permissions (ADR 0088).
+    expect(state.resolveCalls).toEqual([{ installationId: 222, opts: { allowEnvFallback: false, scope: githubJobScope('merge', 'other-org/sbc_backend') } }])
+    expect((state.resolveCalls[0]!.opts as { scope: { repositories: string[] } }).scope.repositories).toEqual(['sbc_backend'])
     const [token, ref, number, opts] = state.merge.mock.calls[0]
     expect(token).toBe('ghs_222')
     expect(ref).toEqual({ owner: 'other-org', repo: 'sbc_backend' })

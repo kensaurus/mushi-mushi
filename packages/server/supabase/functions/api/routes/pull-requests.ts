@@ -29,6 +29,7 @@ import { summarizeChecks, type PrChecks } from '../../_shared/ux-runs.ts'
 import { reviewStatesForPrs } from '../../_shared/fix-review-db.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import type { ReviewState, ReviewVerdict } from '../../_shared/fix-review.ts'
+import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/
 /**
@@ -184,7 +185,9 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
     if (!(await connectedRepoRefs(db, projectId)).some((r) => sameRepo(r, ref))) {
       return jsonError(c, 'FORBIDDEN', `${owner}/${repo} is not connected to this project.`, 403)
     }
-    const token = await (await repoTokenResolver(db, projectId))(ref)
+    // A token limited to this repo and the merge's permissions (ADR 0088).
+    const token = await (await repoTokenResolver(db, projectId, { job: 'merge' }))(ref).catch((err) => err instanceof GithubAppScopeError ? err : Promise.reject(err))
+    if (token instanceof GithubAppScopeError) return jsonError(c, token.code, token.message, 409)
     if (!token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this project (App or token) to merge its pull requests.', 409)
     const pull = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, { headers: githubJsonHeaders(token), signal: AbortSignal.timeout(10_000) })
       .then(async (r) => (r.ok ? ((await r.json()) as { title?: string; state?: string; head?: { sha?: string }; base?: Parameters<typeof baseRepoOf>[0] }) : null))

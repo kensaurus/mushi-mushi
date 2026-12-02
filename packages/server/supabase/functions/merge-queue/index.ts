@@ -50,6 +50,8 @@ import { validateCursorModel } from '../_shared/review-followup.ts'
 import { createCursorAgentV1, getCursorAgent, getCursorRun } from '../_shared/cursor-cloud.ts'
 import { checksView, type ChecksView } from '../_shared/merge-queue.ts'
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
+import { githubJobScope } from '../_shared/github-job-scope.ts'
+import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
 import { failedWorkflowRunIds } from '../_shared/merge-train.ts'
 import { runMergeQueue, type MergeQueueDeps } from './worker.ts'
 import { createHealthGate } from '../_shared/health-gate.ts'
@@ -244,7 +246,14 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
 }
 
 const liveDeps: MergeQueueDeps = {
-  token: async (db, attempt) => resolveProjectGithubToken(db as never, attempt.project_id, await installationIdForAttempt(db as never, attempt as never)),
+  // A token limited to the PR's repo and the queue's permissions: merge, train branch, re-runs (ADR 0088).
+  token: async (db, attempt) => {
+    const pr = parsePullRequestUrl(canonicalPrUrl(attempt.pr_url) ?? '')
+    if (!pr) return null
+    return resolveProjectGithubToken(db as never, attempt.project_id, await installationIdForAttempt(db as never, attempt as never), {
+      scope: githubJobScope('merge_queue', `${pr.owner}/${pr.repo}`),
+    })
+  },
   pull: fetchPullRequestDetails,
   checks: githubChecks,
   mergeWithoutCi: mergeWithoutCiAllowed,

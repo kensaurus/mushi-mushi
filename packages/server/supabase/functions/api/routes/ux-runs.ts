@@ -28,6 +28,7 @@ import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { fetchPullRequestDetails, type GithubRepoRef } from '../../_shared/github.ts'
 import { checkRuns, connectedRepoRefs, prTitle, repoTokenResolver, requiredChecks, sameRepo, stripCiSkips } from '../../_shared/github-pr-checks.ts'
+import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
 import {
@@ -610,7 +611,9 @@ async function prContext(c: Context<{ Variables: Variables }>, opts: { write?: b
   if (!own.some((r) => sameRepo(r, ref))) {
     return { response: jsonError(c, 'FORBIDDEN', `${ref.owner}/${ref.repo} is not connected to this project.`, 403) }
   }
-  const token = await (await repoTokenResolver(db, projectId))(ref)
+  // The merge (write) gets a token limited to this repo and the merge's permissions (ADR 0088).
+  const token = await (await repoTokenResolver(db, projectId, opts.write ? { job: 'merge' } : {}))(ref).catch((err) => err instanceof GithubAppScopeError ? err : Promise.reject(err))
+  if (token instanceof GithubAppScopeError) return { response: jsonError(c, token.code, token.message, 409) }
   if (!token) return { response: jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this project (App or token) to see and merge its pull requests.', 409) }
   return { userId, projectId, run: row, token, ref, number: row.pr_number, role: access.role ?? null }
 }

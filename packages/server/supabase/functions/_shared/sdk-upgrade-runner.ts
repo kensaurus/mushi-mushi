@@ -7,6 +7,7 @@
 import { getServiceClient } from './db.ts'
 import { log as rootLog } from './logger.ts'
 import { resolveProjectGithubToken, parseGithubRepoUrl } from './github.ts'
+import { githubJobScope } from './github-job-scope.ts'
 import {
   createPrFromFiles,
   createBranchWithSingleCommit,
@@ -157,7 +158,10 @@ export async function runSdkUpgradeJob(jobId: string): Promise<SdkUpgradeRunResu
       return { ok: true, status: 'completed_no_pr' }
     }
 
-    const token = await resolveProjectGithubToken(db, job.project_id, choice.installationId)
+    // A token limited to this repo and the upgrade's permissions (ADR 0088).
+    const token = await resolveProjectGithubToken(db, job.project_id, choice.installationId, {
+      scope: githubJobScope('sdk_upgrade', `${repoRef.owner}/${repoRef.repo}`),
+    })
     if (!token) {
       log.warn('sdk-upgrade-runner: no GitHub token', { projectId: job.project_id })
       await finalize('completed_no_pr', { error: 'No GitHub token configured for this project.' })

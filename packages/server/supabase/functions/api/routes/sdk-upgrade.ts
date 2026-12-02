@@ -47,7 +47,8 @@ import {
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import type { MergeMethod } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
-import { resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
+import { installationIdForRepo, resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
+import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
 import { syncSdkReleaseJob, type SdkReleaseJob } from '../../_shared/sdk-release-sync.ts'
 
 function scheduleSdkUpgradeRun(jobId: string): void {
@@ -459,7 +460,14 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       return c.json({ ok: true, alreadyMerged: true, sha: commitSha ?? null })
     }
 
-    const token = await resolveProjectGithubToken(db, projectId)
+    // The PR repo's App installation mints a token limited to that repo and the
+    // merge's permissions (ADR 0088); without an installation, the stored token as before.
+    const prRepo = parseGithubRepoUrl(prUrl.split('/pull/')[0])
+    const prRepoName = prRepo ? `${prRepo.owner}/${prRepo.repo}` : null
+    const prInstallationId = prRepoName ? await installationIdForRepo(db, projectId, prRepoName) : null
+    const token = await resolveProjectGithubToken(db, projectId, prInstallationId, prRepoName ? { scope: githubJobScope('merge', prRepoName) } : {})
+      .catch((err) => (err instanceof GithubAppScopeError ? err : Promise.reject(err)))
+    if (token instanceof GithubAppScopeError) return c.json({ ok: false, error: { code: token.code, message: token.message } }, 409)
     if (!token) return c.json({ ok: false, error: { code: 'GH_NOT_CONNECTED', message: 'GitHub is not connected for this project' } }, 422)
 
     // Parse PR URL: https://github.com/owner/repo/pull/123
