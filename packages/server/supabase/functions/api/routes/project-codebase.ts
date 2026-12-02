@@ -30,7 +30,6 @@ import { resolveProjectPlan } from '../../_shared/quota.ts';
 import { buildCodebaseHeat, type HeatReportInput } from '../../_shared/codebase-heat.ts';
 import { DONE_REPORT_STATUSES } from '../../_shared/diagram-overlay.ts';
 import { reportFramePaths } from '../../_shared/report-seeds.ts';
-import { listIndexedFileRows } from '../../_shared/codebase-graph-write.ts';
 
 /** Heat map (codebase/heat): open reports, fixes and findings considered. */
 const HEAT_MAX_REPORTS = 500
@@ -40,6 +39,8 @@ const HEAT_MAX_FINDINGS = 2000
 const HEAT_WINDOW_DAYS = 90
 /** 100 UUIDs per `in.()` filter keeps the URL near 4 KB. */
 const HEAT_ID_CHUNK = 100
+/** Index rows read for line counts before the first analysis: 100 pages of 1000. */
+const HEAT_MAX_ROW_PAGES = 100
 import { projectOrgRow } from '../../_shared/project-org.ts';
 
 /** The project_repos columns the codebase stats read. */
@@ -865,24 +866,42 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
 
     // Sizes: the stored file graph has every file with its lines; before the
     // analyze worker writes one, walk the index rows (max line_end per path).
+    // Only path and last line: a repo of 5,000 files has ~20,000 symbol rows
+    // and ~10 MB of previews the heat map does not need.
     let files: Array<{ path: string; lines: number }> = []
     let source: 'file_graph' | 'index_rows' = 'file_graph'
+    let partial = false
     const fg = await loadCompactFileGraph(db, projectId)
     if (fg) {
       files = fg.paths.map((path, i) => ({ path, lines: fg.lines[i] ?? 0 }))
     } else {
       source = 'index_rows'
-      try {
-        const { rows } = await listIndexedFileRows(db, projectId)
-        const byPath = new Map<string, number>()
-        for (const r of rows) {
-          const end = Number(r.line_end ?? 0)
-          byPath.set(r.file_path, Math.max(byPath.get(r.file_path) ?? 0, Number.isFinite(end) ? end : 0))
+      const byPath = new Map<string, number>()
+      let after: string | null = null
+      partial = true
+      for (let page = 0; page < HEAT_MAX_ROW_PAGES; page++) {
+        let query = db
+          .from('project_codebase_files')
+          .select('id, file_path, line_end')
+          .eq('project_id', projectId)
+          .is('tombstoned_at', null)
+        if (after !== null) query = query.gt('id', after)
+        const { data: rows, error: rowsErr } = await query.order('id', { ascending: true }).limit(1000)
+        if (rowsErr) {
+          return c.json({ ok: false, error: { code: 'INDEX_UNAVAILABLE', message: 'The code index could not be read. Try again in a minute.' } }, 503)
         }
-        files = [...byPath.entries()].map(([path, lines]) => ({ path, lines }))
-      } catch {
-        return c.json({ ok: false, error: { code: 'INDEX_UNAVAILABLE', message: 'The code index could not be read. Try again in a minute.' } }, 503)
+        for (const r of rows ?? []) {
+          const end = Number(r.line_end ?? 0)
+          const path = r.file_path as string
+          byPath.set(path, Math.max(byPath.get(path) ?? 0, Number.isFinite(end) ? end : 0))
+        }
+        if (!rows || rows.length < 1000) {
+          partial = false
+          break
+        }
+        after = rows[rows.length - 1].id as string
       }
+      files = [...byPath.entries()].map(([path, lines]) => ({ path, lines }))
     }
     files = files.filter((f) => pathMatchesScope(f.path, scope))
 
@@ -964,6 +983,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       data: {
         ...heat,
         source,
+        partial,
         window_days: HEAT_WINDOW_DAYS,
         considered: { reports: openReports.length, fixes: (fixRows ?? []).length, findings: (findingRows ?? []).length },
       },

@@ -17,6 +17,8 @@ export interface CodebaseHeatResponse {
   report_list: Array<{ id: string; summary: string | null; severity: string | null; status: string | null; paths: number[] }>
   unplaced_reports: number
   source: 'file_graph' | 'index_rows'
+  /** True when the index was too big to read in full before the first analysis. */
+  partial?: boolean
   window_days: number
   considered: { reports: number; fixes: number; findings: number }
 }

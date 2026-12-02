@@ -348,12 +348,13 @@ The data behind **Map → Heat**. Read-only: no GitHub call and no AI. Arrays ar
   "report_list": [{ "id": "uuid", "summary": "Cart total is wrong", "severity": "high", "status": "new", "paths": [0, 1] }],
   "unplaced_reports": 4,
   "source": "file_graph",
+  "partial": false,
   "window_days": 90,
   "considered": { "reports": 7, "fixes": 1, "findings": 3 }
 }
 ```
 
-`reports` counts open reports (not fixed, resolved, verified or dismissed; the newest 500). `fixes` and `findings` cover the last `window_days`. `source` is `index_rows` before the first analysis, when line counts come from the index.
+`reports` counts open reports (not fixed, resolved, verified or dismissed; the newest 500). `fixes` and `findings` cover the last `window_days`. `source` is `index_rows` before the first analysis, when line counts come from the index; `partial` is then `true` if the index was too large to read in full (over 100,000 rows).
 
 ---
 

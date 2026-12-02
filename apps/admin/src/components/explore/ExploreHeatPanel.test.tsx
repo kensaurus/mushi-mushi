@@ -59,6 +59,7 @@ describe('ExploreHeatPanel', () => {
     await render(HEAT)
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/codebase/heat', { cache: 'no-store' })
     expect(container.textContent).toContain('1 open report on files, 2 not on any file')
+    expect(container.textContent).not.toContain('some files missing')
     const folders = [...container.querySelectorAll('[data-testid="heat-tile-folder"]')]
     expect(folders.map((b) => b.getAttribute('aria-label')?.split(' · ')[0])).toEqual(['app', 'lib'])
 
@@ -83,6 +84,11 @@ describe('ExploreHeatPanel', () => {
     await render(HEAT)
     const hot = container.querySelector('[data-testid="explore-heat-hot"]')!
     expect([...hot.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Cart.tsx1 bug', 'db.ts2 fixes'])
+  })
+
+  it('says when the map could not read the whole index', async () => {
+    await render({ ...HEAT, source: 'index_rows', partial: true })
+    expect(container.textContent).toContain('some files missing until the next Analyze')
   })
 
   it('says the index is empty instead of drawing an empty box', async () => {

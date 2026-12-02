@@ -162,6 +162,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
           <span className="text-fg-faint tabular-nums">
             · {plural(placed, 'open report')} on files
             {heat.unplaced_reports > 0 ? `, ${heat.unplaced_reports} not on any file` : ''} · area = lines
+            {heat.partial ? ' · some files missing until the next Analyze' : ''}
           </span>
         )}
         <span className="ml-auto flex items-center gap-1 text-fg-faint" aria-hidden="true">
