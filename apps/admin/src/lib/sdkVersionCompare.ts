@@ -3,6 +3,8 @@
  * PURPOSE: Client-side semver helpers for SDK freshness chips — mirrors
  *          packages/server/.../sdk-version-compare.ts so the UI never
  *          shows "v1.7.7 → v0.9.0" when the catalogue is stale.
+ *          versionChipModel keeps the header Versions chip on the same
+ *          release line as the app switcher (React Native is 0.x, web is 1.x).
  */
 
 import type { SdkStatus } from '../components/SdkVersionBadge'
@@ -73,4 +75,80 @@ export function resolveSdkDisplay(input: {
     return { kind: 'up-to-date', catalogStale: false, upgradeTarget: null }
   }
   return { kind: 'upgrade-available', catalogStale: false, upgradeTarget: latestVersion }
+}
+
+/**
+ * Header "Versions" chip. React Native is a 0.x release line; the web SDK is
+ * 1.x. Showing the web number next to the switcher's RN verdict made one say
+ * "latest" and the other show an upgrade. For an RN app this uses the same
+ * {@link resolveSdkDisplay} inputs as the switcher's SdkVersionBadge.
+ */
+export interface VersionChipModel {
+  version: string
+  /** Wide header prefix. */
+  label: 'Latest SDK' | 'SDK update' | 'SDK deprecated'
+  /** Narrow header prefix. */
+  compactLabel: 'Latest' | 'Update' | 'Deprecated'
+  /** True when the switcher would show an upgrade badge for this app. */
+  upgrade: boolean
+  packageName: string
+}
+
+export function versionChipModel(input: {
+  sdkPackage?: string | null
+  observedVersion?: string | null
+  latestVersion?: string | null
+  backendStatus?: SdkStatus
+  /** Published `@mushi-mushi/web`. The chip's default when this app is not RN. */
+  webVersion: string
+  /** Published `@mushi-mushi/react-native`, before a reading exists for this app. */
+  rnVersion: string
+}): VersionChipModel {
+  const web: VersionChipModel = {
+    version: input.webVersion,
+    label: 'Latest SDK',
+    compactLabel: 'Latest',
+    upgrade: false,
+    packageName: '@mushi-mushi/web',
+  }
+  if (input.sdkPackage !== '@mushi-mushi/react-native') return web
+
+  const pending: VersionChipModel = {
+    version: input.rnVersion,
+    label: 'Latest SDK',
+    compactLabel: 'Latest',
+    upgrade: false,
+    packageName: '@mushi-mushi/react-native',
+  }
+  if (
+    !input.observedVersion ||
+    !input.latestVersion ||
+    !input.backendStatus ||
+    input.backendStatus === 'unknown'
+  ) {
+    return pending
+  }
+
+  const resolution = resolveSdkDisplay({
+    observedVersion: input.observedVersion,
+    latestVersion: input.latestVersion,
+    backendStatus: input.backendStatus,
+    deprecated: input.backendStatus === 'deprecated',
+  })
+  if (resolution.kind === 'upgrade-available' && resolution.upgradeTarget) {
+    return {
+      ...pending,
+      version: resolution.upgradeTarget,
+      label: 'SDK update',
+      compactLabel: 'Update',
+      upgrade: true,
+    }
+  }
+  if (resolution.kind === 'deprecated') {
+    return { ...pending, version: input.observedVersion, label: 'SDK deprecated', compactLabel: 'Deprecated' }
+  }
+  if (resolution.kind === 'up-to-date' || resolution.kind === 'catalog-ahead') {
+    return { ...pending, version: input.observedVersion }
+  }
+  return pending
 }

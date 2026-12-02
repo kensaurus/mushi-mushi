@@ -1101,7 +1101,15 @@ export function Layout({ children }: { children: ReactNode }) {
               />
             </div>
             <div className="min-w-0 shrink">
-              <VersionBadge whatsNew={whatsNew} />
+              <VersionBadge
+                whatsNew={whatsNew}
+                projectSdk={activeProjectSnapshot ? {
+                  packageName: activeProjectSnapshot.sdk_package,
+                  observedVersion: activeProjectSnapshot.sdk_version,
+                  latestVersion: activeProjectSnapshot.sdk_latest_version,
+                  status: activeProjectSnapshot.sdk_status,
+                } : null}
+              />
             </div>
             <span className="hidden xl:block h-5 w-px shrink-0 bg-edge-subtle" aria-hidden />
             <div className="flex min-w-0 items-center gap-1">
