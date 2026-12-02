@@ -15,6 +15,11 @@
  * - Deduplication: checks `project_settings.last_usage_alert_50_at`,
  *   `last_usage_alert_80_at`, and `last_usage_alert_100_at` on one app per
  *   team (lowest id).
+ * - Then the monthly AI budget alerts, the default monthly AI spend alert for
+ *   apps without a budget (`monthly_llm_alert_usd`, alert only), and the
+ *   safety sweep (ADR 0092, _shared/safety-sweep.ts): evaluate safety stops
+ *   for active apps, notify stops nobody was told about yet, and send daily
+ *   behaviour drift alerts. Each step is caught on its own.
  *
  * DEPENDENCIES:
  * - _shared/db.ts, _shared/plans.ts, _shared/auth.ts, _shared/sentry.ts

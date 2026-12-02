@@ -48,6 +48,7 @@ export default {
   'code-health': 'Code size',
   drift: 'Schema changes',
   anomalies: 'Unusual spikes',
+  'safety-stops': 'Safety stops',
   design: 'Design system',
   content: 'Content checks',
   judge: 'Triage grading',

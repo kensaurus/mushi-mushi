@@ -192,7 +192,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const { error } = await p.db.from('project_settings').update(parsed.patch).eq('project_id', p.projectId)
     if (error) return fail(c, 'DB_ERROR', 'Could not save the thresholds.', 500)
     await p.db.from('safety_events').insert({ project_id: p.projectId, kind: 'settings_changed', actor_id: p.userId, detail: parsed.patch })
-    await deps.logAudit(p.db, p.projectId, p.userId, 'settings.updated', 'safety_settings', undefined, parsed.patch).catch(() => {})
+    await deps.logAudit(p.db, p.projectId, p.userId, 'safety_settings.updated', 'project_settings', undefined, parsed.patch).catch(() => {})
     return c.json({ ok: true, data: { projectId: p.projectId, ...parsed.patch } })
   })
 
