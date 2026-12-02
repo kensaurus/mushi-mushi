@@ -22,6 +22,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { readBodyCapped } from '../../_shared/read-body-capped.ts'
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { buildBreakEven } from '../../_shared/break-even/derive.ts'
 import { BENCHMARK_CATEGORIES } from '../../_shared/break-even/vendor-fees.ts'
 import { jsonError } from '../shared.ts'
@@ -86,7 +87,7 @@ const lineSchema = z.object({
   monthlyUsd: money,
   p90Usd: money.nullable().optional(),
   formula: z.string().min(1).max(500),
-  inputs: z.record(z.union([z.string().max(200), z.number().finite(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 30, 'at most 30 inputs').optional(),
+  inputs: boundedRecord(z.string().max(60), z.union([z.string().max(200), z.number().finite(), z.boolean(), z.null()]), 30, 'at most 30 inputs').optional(),
   source: z.enum(['measured', 'repo_derived', 'list_price', 'assumption']),
   confidence: z.enum(['high', 'medium', 'low']),
   asOf: z.string().datetime({ offset: true }),
@@ -94,9 +95,9 @@ const lineSchema = z.object({
 }).strict()
 
 const linesSchema = z.object({
-  lines: z.array(lineSchema).min(1).max(MAX_LINES_PER_POST),
+  lines: boundedArray(lineSchema, MAX_LINES_PER_POST, { min: 1 }),
   /** Remove this team's importer lines for these components that the post does not include (a component that is gone). */
-  replaceComponents: z.array(COMPONENT).max(100).optional(),
+  replaceComponents: boundedArray(COMPONENT, 100).optional(),
 }).strict()
 
 async function isOrgAdmin(db: Db, orgId: string, userId: string): Promise<boolean> {
