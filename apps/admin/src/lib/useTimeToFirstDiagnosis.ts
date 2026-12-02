@@ -26,7 +26,8 @@ import { usePageData, type PageDataState } from './usePageData'
 import { invalidateApiCache } from './supabase'
 import type { TimeToFirstDiagnosis } from './setupRail'
 
-export const TIME_TO_FIRST_DIAGNOSIS_PATH = '/v1/admin/onboarding/time-to-first-diagnosis'
+/** @internal Exported for tests. */
+export const TIME_TO_FIRST_DIAGNOSIS_PATH ='/v1/admin/onboarding/time-to-first-diagnosis'
 
 let generation = 0
 const listeners = new Set<() => void>()
