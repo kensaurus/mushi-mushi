@@ -232,8 +232,12 @@ What made pages read lower than their evidence:
    2026-11-30 was true only for `mushi-ux scorecard` and the MCP upload. The
    website check and `mushi-ux upload --score` sent no `shot_hash`. Both send
    it now (the website check hashes the stored picture; upload sends the same
-   perceptual hash the CLI scorecard does). Pages with live text ("updated 2
-   seconds ago") still miss the cache: the text is in the key on purpose.
+   perceptual hash the CLI scorecard does). The website check's hash is of
+   the picture's bytes (an edge function has no PNG decoder), so it hits only
+   when the screenshot is byte-identical and the text matches: 9 of the 25
+   twm pages in that pair. The two big moves (4 → 7, 4 → 6) had different
+   bytes and would still be scored afresh. Pages with live text ("updated 2
+   seconds ago") miss the cache too: the text is in the key on purpose.
 4. **The rubric invited density calls.** Hierarchy listed "several stacked
    rows of controls, nested tab rows" as red flags; LLM usability reviews
    put most of their false positives on exactly these ("not prominent",
