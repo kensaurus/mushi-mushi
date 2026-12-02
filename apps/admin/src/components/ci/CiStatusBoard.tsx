@@ -32,6 +32,7 @@ import {
   durationWords,
   groupFailureCauses,
   groupFailures,
+  missingLabelLine,
   type CiStatus,
   type FailureCause,
   type FailureGroup,
@@ -121,7 +122,7 @@ export function MissingLabelsLine({ shared }: { shared: Map<string, string[]> })
             <StatusMark status="failed" size={9} />
             missing {label}
           </span>
-          <span>{names.join(', ')} sit idle: no runner with this label, which waiting jobs need.</span>
+          <span>{missingLabelLine(names)}</span>
         </li>
       ))}
     </ul>
@@ -294,7 +295,7 @@ function WaitingGroupHeader({ g }: { g: WaitingGroup }) {
         {n} waiting for{g.needs.length === 0 ? ' a machine' : ''}
       </span>{' '}
       {/* The label in the waiting colour: the red "missing <label>" under the machines already
-          says no idle machine has it, so a second red cross here said it twice (round 3). */}
+          names who lacks it, so a second red cross here said it twice (round 3). */}
       {g.needs.map((l) => (
         <span
           key={l}
