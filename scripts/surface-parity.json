@@ -86,6 +86,7 @@
     "GET /v1/admin/projects/:id/releases/:rid/kit": {"allow": "parity-debt", "note": "export_release_kit returns the whole kit as a manifest."},
     "GET /v1/admin/projects/:id/security-proof": {"mcp": ["get_security_proof"]},
     "GET /v1/admin/projects/:id/security-workflow": {"allow": "parity-debt", "note": "The template is public in the repo (docs/templates/mushi-security.yml); a tool for the filled copy can follow."},
+    "GET /v1/admin/projects/:pid/safety": {"allow": "parity-debt", "note": "Read-only view of the stops, switches and thresholds; accepts an mcp:read key. An MCP read tool can come later; resets and switches stay console-only."},
     "GET /v1/admin/release-batch": {"allow": "jwt-only", "note": "Console /releases Batch tab, read-only. The editor reads the same merge queue and trains with the fix and CI tools; a later phase may add a get_release_batch tool."},
     "GET /v1/admin/setup-gaps": {"allow": "jwt-only", "note": "Console Set up page, read-only. mushi doctor covers the CLI side of setup; a later phase may add the gaps to it."},
     "POST /v1/admin/ci/jobs/:id/cancel": {"allow": "parity-debt", "note": "Console-first CI debugging (2026-11-19); an MCP tool and a mushi runner command can follow."},
@@ -124,13 +125,17 @@
     "PUT /v1/admin/projects/:id/release-settings": {"allow": "jwt-only", "note": "ADR 0044: how an app ships approved fixes (release trains or each PR), set on /fixes."},
     "GET /v1/admin/work/lanes": {"mcp": ["get_worker_status"], "cli": ["worker status"], "note": "ADR 0048: the Workers tab on /pipeline; mushi worker status and get_worker_status return the same hosts, lanes and flags (ADR 0048 amendment 2026-10-28)."},
     "GET /v1/admin/work/stats": {"allow": "console-ui", "note": "ADR 0048 amendment 2026-10-28: the Pipeline sidebar badge (nav-meta slice workers). The same flags come from GET /v1/admin/work/lanes (get_worker_status, mushi worker status)."},
+    "POST /v1/admin/projects/:pid/safety/stops/:id/reset": {"allow": "jwt-only", "note": "Safety stops are a person's control (ADR 0092): no key or agent may reset a stop or change a switch."},
     "POST /v1/admin/work/claims/:id/stop": {"allow": "jwt-only", "note": "ADR 0048 amendment 2026-10-28: Stop this run, from the Workers tab only (the app's owner or admin, or the machine's owner; audited). The CLI and MCP name it as a console action."},
     "POST /v1/admin/work/hosts/:id/recheck": {"allow": "jwt-only", "note": "ADR 0048 amendment 2026-10-28: Re-check the Cursor account, by the machine's owner from the Workers tab. On the machine itself: cursor-agent status."},
     "POST /v1/admin/work/hosts/:id/cursor-account": {"allow": "jwt-only", "note": "ADR 0048 amendment 2026-10-28 (b): Switch account, by the machine's owner from a console session only (API keys get 403 CONSOLE_ONLY: signing a machine in is a person's act). On the machine itself: cursor-agent login."},
     "GET /v1/admin/work/hosts/:id/cursor-login": {"allow": "jwt-only", "note": "ADR 0048 amendment 2026-10-28 (b): where a Switch account stands, with the Cursor approve link, for the machine's owner in the console only. The link is never sent to MCP or the CLI."},
+    "PATCH /v1/admin/projects/:pid/safety/settings": {"allow": "jwt-only", "note": "Safety stops are a person's control (ADR 0092): no key or agent may reset a stop or change a switch."},
     "PATCH /v1/admin/work/lanes/:id": {"allow": "jwt-only", "note": "ADR 0048: a lane's settings (paused, model, mode, concurrency, stop date, drain) change from the console; the worker reads them on its next heartbeat."},
     "PUT /v1/admin/projects/:id/releases/:rid/commit": {"allow": "parity-debt", "note": "get_security_proof takes commitSha directly; pinning from an agent can follow."},
     "PUT /v1/admin/projects/:id/releases/:rid/kit": {"allow": "parity-debt", "note": "Kit preset, brand and changelog edits are console-only for now."},
+    "PUT /v1/admin/projects/:pid/safety/switches": {"allow": "jwt-only", "note": "Safety stops are a person's control (ADR 0092): no key or agent may reset a stop or change a switch."},
+    "PUT /v1/admin/safety/platform": {"allow": "jwt-only", "note": "Safety stops are a person's control (ADR 0092): no key or agent may reset a stop or change a switch."},
     "PUT /v1/admin/work/lanes/:id/queue": {"allow": "jwt-only", "note": "ADR 0048: a lane's queue order is set from the console. Scripts queue a filed report with POST /v1/admin/projects/:id/reports {queue: {laneId}} (mushi reports file)."},
     "POST /v1/admin/work/lanes/:id/queue/move": {"allow": "jwt-only", "note": "ADR 0048 amendment 2026-11-16: one queued report to the top, up, down, bottom or out, from the console's lane card. Same reach as PUT …/queue."},
     "PATCH /v1/admin/work/hosts/:id": {"allow": "jwt-only", "note": "ADR 0048: a worker's machine guards (agents at once, memory and GitHub quota floors), set by the machine's owner in the console."},
@@ -764,6 +769,9 @@
     "PUT /v1/tester/me": {"allow": "jwt-only"}
   },
   "dynamicCalls": {
+    "apps/admin/src/pages/SafetyStopsPage.tsx": {
+      "url": "send(label, url, …) is called with base + /stops/:id/reset (POST), base + /switches (PUT) and base + /settings (PATCH), where base is /v1/admin/projects/:pid/safety, and with /v1/admin/safety/platform (PUT); all are mapped in routes."
+    },
     "apps/admin/src/components/releases/ReleaseKitBuilder.tsx": {
       "path": "mutate(key, path, …) is called with base (GET/PUT /v1/admin/projects/:id/releases/:rid/kit) and base + /assets/:id (DELETE …/kit/assets/:aid), both mapped in routes."
     },
