@@ -12,7 +12,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ExploreLayerLane } from './ExploreLayerLane'
+import { ExploreLayerLane, laneRowMinWidth } from './ExploreLayerLane'
 import type { ExploreLayer, ExploreNode } from './exploreTypes'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -69,15 +69,53 @@ async function render() {
 }
 
 const strip = () => container.querySelector<HTMLDivElement>('[role="region"]')!
+const row = () => strip().firstElementChild as HTMLDivElement
+
+const realMatchMedia = window.matchMedia
+afterEach(() => {
+  window.matchMedia = realMatchMedia
+})
+function setSideBySide(on: boolean) {
+  window.matchMedia = ((query: string) => ({
+    matches: on && query === '(min-width: 640px)',
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+}
+
+/** laneRowMinWidth's rem value at a 16 px root. */
+function px(rem: string): number {
+  expect(rem).toMatch(/^\d+(\.\d+)?rem$/)
+  return parseFloat(rem) * 16
+}
 
 describe('ExploreLayerLane width', () => {
   it('lanes share the row instead of sizing to their content', async () => {
+    setSideBySide(true)
     await render()
     const lanes = container.querySelectorAll('[data-testid="explore-layer-lane"]')
     expect(lanes).toHaveLength(6)
     for (const lane of lanes) expect(lane.className).toMatch(/\bsm:flex-1\b/)
-    // A max-content row is what pushed Config past 1280.
-    expect(strip().firstElementChild?.className).not.toMatch(/\bsm:w-max\b/)
+    // A max-content (or min-content: truncated hub names are nowrap) row is what pushed
+    // the last lanes past 1280. The row's floor is the lanes' floors instead.
+    expect(row().className).not.toMatch(/\bsm:(w-max|min-w-min|min-w-max)\b/)
+    expect(row().style.minWidth).toBe(laneRowMinWidth(6))
+  })
+
+  it('six lanes fit beside the sidebar at 1280 (~980 px)', () => {
+    expect(px(laneRowMinWidth(6))).toBe(948)
+    expect(px(laneRowMinWidth(6))).toBeLessThanOrEqual(980)
+  })
+
+  it('a phone stacks the lanes with no row minimum', async () => {
+    setSideBySide(false)
+    await render()
+    expect(row().style.minWidth).toBe('')
   })
 
   it('fades the right edge while more lanes sit past it, and stops at the end', async () => {
