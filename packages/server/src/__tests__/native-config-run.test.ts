@@ -16,6 +16,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { fakePackageTarball, sri } from './__stubs__/npm-tarball.ts'
 import type { PackageFile } from '../../supabase/functions/_shared/native-config/plugin-facts.ts'
+import { bugStateReportInput, deriveBugState } from '../../supabase/functions/_shared/bug-state.ts'
+import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => {
@@ -176,6 +178,15 @@ describe('runNativeConfigCheck', () => {
     expect(calls).toEqual([])
     expect(db.table('reports')).toHaveLength(1)
 
+    // The console: Bugs shows it as a Mushi Mushi check, already diagnosed, with
+    // one main action (the fix prompt), and Stage 2 has nothing to add.
+    expect(reportSourceKindOf({ source: reports[0].source as string })).toBe('check')
+    expect(deriveBugState({ report: bugStateReportInput(reports[0]), truth: null })).toMatchObject({
+      state: 'diagnosed',
+      fix_offered: true,
+      action: { kind: 'fix', label: 'Copy the fix prompt' },
+    })
+
     const open = await nc.openNativeConfigFindings(db as never, P)
     expect(open).toEqual([{ reportId: reports[0].id, platforms: ['android'], pluginId: 'GoogleAuth', key: 'serverClientId', title: reports[0].summary }])
   })
@@ -196,6 +207,18 @@ describe('runNativeConfigCheck', () => {
     const back = await nc.runNativeConfigCheck(db as never, ctx(files), deps(files, fetcher))
     expect(back).toMatchObject({ reopened: 1, filed: 0 })
     expect(db.table('reports')).toEqual([expect.objectContaining({ status: 'reopened' })])
+  })
+
+  it('does not close an open report when the registry is down and nothing is cached', async () => {
+    const db = seed()
+    const { fetcher } = await registry()
+    const files = repo()
+    await nc.runNativeConfigCheck(db as never, ctx(files), deps(files, fetcher))
+    db.table('native_plugin_facts').splice(0)
+    const down = async (url: string) => (url.includes('registry.npmjs.org') ? new Response('bad gateway', { status: 502 }) : fetcher(url))
+    const out = await nc.runNativeConfigCheck(db as never, ctx(files), deps(files, down))
+    expect(out).toMatchObject({ findings: 0, closed: 0 })
+    expect(db.table('reports')).toEqual([expect.objectContaining({ status: 'classified' })])
   })
 
   it('never files again what a person dismissed', async () => {

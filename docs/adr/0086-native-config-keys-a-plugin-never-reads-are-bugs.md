@@ -98,10 +98,11 @@ the cloud consoles.
 7. **A known-error playbook, versioned, in code.** `native-error-playbook.ts`
    maps native SDK error signatures to their meaning and an ordered list of
    checks:
-   - Google Sign-In ApiException 10, 12500 and 7;
+   - Google Sign-In ApiException 10, 8 and 7, and status 12500 and 12501;
    - Credential Manager;
    - Apple sign-in 1000 and 1001;
-   - RevenueCat configuration and purchase-not-allowed;
+   - RevenueCat configuration and purchase-not-allowed, and the billing-config
+     log from an old Play Store;
    - Firebase without its config file;
    - expo-secure-store's "User interaction is not allowed".
 
