@@ -100,6 +100,7 @@ import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-lo
 import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
+import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 
 const wlog = log.child('work-routes')
 
@@ -155,6 +156,8 @@ export interface WorkRouteDeps {
    * Injectable for tests.
    */
   alreadyFixedProof?: (db: Db, target: { attemptId: string; reportId: string; projectId: string; agent: string }, reason: string) => Promise<{ proof: unknown | null; missing: string }>
+  /** Safety stops and kill switches for a lane's claim (ADR 0092); injectable for tests. */
+  safety?: (db: Db, projectId: string, laneId: string) => Promise<SafetyVerdict>
   now: () => Date
 }
 
@@ -175,6 +178,7 @@ export const defaultWorkRouteDeps: WorkRouteDeps = {
     isOperator: isOperatorUser,
     hookAccount: hookAccountFor,
   }),
+  safety: (db, projectId, laneId) => safetyCheck(db as never, projectId, 'lane', { laneId, log: wlog }),
   now: () => new Date(),
 }
 
@@ -590,6 +594,11 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }
   }
+  // Safety stops and kill switches (ADR 0092): no code work while the app,
+  // or this lane, is stopped. Captures and first-time user tests above change
+  // no code, so they still run. The work_claims insert trigger refuses it too.
+  const safety = await (deps.safety ?? defaultWorkRouteDeps.safety!)(db, lane.project_id, lane.id)
+  if (!safety.allowed) return c.json({ ok: true, data: { claim: null, reason: safety.reason, safety: safety.code } })
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
 

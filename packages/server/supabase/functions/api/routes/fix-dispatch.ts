@@ -17,6 +17,7 @@ import {
 } from '../../_shared/entitlements.ts';
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { reportHasActiveWorkClaim } from '../../_shared/work-claims.ts';
+import { safetyCheck, safetyStopFromDbError } from '../../_shared/safety-stops.ts';
 import { emitFirstFixDispatched } from '../../_shared/funnel-steps.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
@@ -233,6 +234,13 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         );
       }
 
+      // Safety stops and kill switches (ADR 0092). 423: the app is locked
+      // until an owner or admin resets the stop or turns the switch back on.
+      const safety = await safetyCheck(db, body.projectId, 'dispatch', { log });
+      if (!safety.allowed) {
+        return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423);
+      }
+
       // Scope the in-flight check to (project_id, report_id). Reports are
       // project-scoped, so two different projects must be allowed to dispatch
       // jobs concurrently even if their report_id values happen to coincide.
@@ -342,6 +350,8 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         .select('id, status, created_at')
         .single();
       if (insertErr || !job) {
+        const stopped = safetyStopFromDbError(insertErr);
+        if (stopped) return c.json({ ok: false, error: { code: stopped.code, message: stopped.reason } }, 423);
         return c.json(
           {
             ok: false,

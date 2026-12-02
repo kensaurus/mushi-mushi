@@ -193,6 +193,7 @@ import { PRIOR_ATTEMPTS_MAX, priorAttemptsBlock } from '../_shared/prior-attempt
 import type { FollowupFinding } from '../_shared/review-followup.ts';
 import { sanitizeForLLM } from '../_shared/sanitize.ts';
 import { reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
+import { safetyCheck } from '../_shared/safety-stops.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
@@ -332,6 +333,24 @@ Deno.serve(
         .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
         .eq('id', dispatch.id);
       log.info('job.skipped_local_claim', { dispatchId: dispatch.id, reportId: dispatch.report_id, held });
+      await trace.end();
+      return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // ---- 1b'. Safety stops and kill switches (ADR 0092) ---------------------
+    // Every dispatch, a person's included: a job queued before a stop opened
+    // (or before a switch was turned off) does not start. Fails closed.
+    const safety = await safetyCheck(db, dispatch.project_id, 'fix', { log });
+    if (!safety.allowed) {
+      const reason = `Skipped: ${safety.reason}`.slice(0, 500);
+      await db
+        .from('fix_dispatch_jobs')
+        .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
+        .eq('id', dispatch.id);
+      log.info('job.skipped_safety_stop', { dispatchId: dispatch.id, projectId: dispatch.project_id, code: safety.code });
       await trace.end();
       return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
         status: 200,

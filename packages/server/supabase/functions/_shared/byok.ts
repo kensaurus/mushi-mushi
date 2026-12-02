@@ -37,6 +37,7 @@ import {
   type KeyScope,
 } from './byok-scope.ts';
 import { assertLlmBudget, isBudgetedProvider, LlmBudgetUnavailableError } from './llm-budget.ts';
+import { assertLlmNotPaused } from './safety-stops.ts';
 import { aiProviderForProject } from './ai-provider.ts';
 
 const log = rootLog.child('byok');
@@ -181,10 +182,13 @@ export async function resolveLlmKey(
 }
 
 /**
- * Enforce the project's monthly LLM budget before any provider call
- * (_shared/llm-budget.ts). Over budget throws LlmBudgetExceededError. A
- * failed budget read is logged to Sentry and the call proceeds: one failed
- * read must not stop triage, and it must not pass unnoticed either.
+ * Before any provider call: the AI kill switches (platform, then this app;
+ * ADR 0092, safety-stops.ts) and the project's monthly LLM budget
+ * (_shared/llm-budget.ts). A switched-off app throws LlmPausedError; over
+ * budget throws LlmBudgetExceededError. Both checks fail closed: a switch or
+ * budget that cannot be read stops the call with a clear message
+ * (LlmSwitchUnavailableError / LlmBudgetUnavailableError) and is logged.
+ * Stage 1 triage then falls back to its heuristics (isStage1LlmUnavailable).
  */
 const unpricedBudgetWarned = new Set<string>();
 
@@ -194,6 +198,7 @@ export async function enforceLlmBudget(
   provider: LlmProvider,
 ): Promise<void> {
   if (!isBudgetedProvider(provider)) return;
+  await assertLlmNotPaused(db, projectId);
   try {
     const state = await assertLlmBudget(db, projectId);
     // Unpriced calls count at a conservative estimate from the price book
@@ -212,8 +217,8 @@ export async function enforceLlmBudget(
     }
   } catch (err) {
     if (err instanceof LlmBudgetUnavailableError) {
-      log.error('LLM budget check failed; call proceeds unchecked', { projectId, provider, err: err.message });
-      return;
+      // Fail closed (ADR 0092): an unread budget is not an unlimited one.
+      log.error('LLM budget check failed; call refused', { projectId, provider, err: err.message });
     }
     throw err;
   }

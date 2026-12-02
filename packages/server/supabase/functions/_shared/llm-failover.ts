@@ -42,7 +42,8 @@ import {
   scheduleHostedLlmCharge,
   WalletDeniedError,
 } from './hosted-llm-billing.ts';
-import { LlmBudgetExceededError } from './llm-budget.ts';
+import { LlmBudgetExceededError, LlmBudgetUnavailableError } from './llm-budget.ts';
+import { assertLlmNotPaused, LlmPausedError, LlmSwitchUnavailableError } from './safety-stops.ts';
 import { sanitizeLlmError } from './llm-error-sanitize.ts';
 import {
   ANTHROPIC_LOW_CREDIT_BODY,
@@ -103,6 +104,8 @@ export function isStage1LlmUnavailable(err: unknown): boolean {
   if (err instanceof WalletDeniedError) return true;
   // Over budget: Stage 1 falls back to heuristic triage instead of going dark.
   if (err instanceof LlmBudgetExceededError) return true;
+  // AI switched off, or the budget or switch could not be read (fail closed, ADR 0092).
+  if (err instanceof LlmBudgetUnavailableError || err instanceof LlmPausedError || err instanceof LlmSwitchUnavailableError) return true;
   if (err instanceof LlmFailoverError) return true;
   return classifyLlmError(err) === 'auth';
 }
@@ -569,6 +572,8 @@ export async function withPlatformRoute<T>(
   fns: { anthropic?: ((key: ResolvedKey) => Promise<T>) | null; openai?: ((key: ResolvedKey) => Promise<T>) | null },
 ): Promise<RoutedLlmResult<T>> {
   if (projectId) await enforceLlmBudget(db, projectId, 'openai');
+  // No app: only the platform switch applies (ADR 0092).
+  else await assertLlmNotPaused(db, null);
   const cfg = routesConfig();
   const { candidates, source } = await getRouteCandidates(cfg, ROUTES_APP, route.feature, route.tier);
   noteRouteSource(cfg, source, route.feature);

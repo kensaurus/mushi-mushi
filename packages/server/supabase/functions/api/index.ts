@@ -39,6 +39,7 @@ import { registerLessonsRoutes } from './routes/lessons.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerReleasesRoutes } from './routes/releases.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
+import { registerSafetyRoutes } from './routes/safety.ts';
 import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
@@ -746,6 +747,8 @@ registerMcpAdminRoutes(app);
 registerDriftRoutes(app);
 registerExperimentsRoutes(app);
 registerAnomaliesRoutes(app);
+// Automatic safety stops and kill switches (ADR 0092).
+registerSafetyRoutes(app);
 registerCostsRoutes(app);
 registerEvolutionRoutes(app);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,

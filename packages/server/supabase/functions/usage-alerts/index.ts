@@ -35,7 +35,9 @@ import { countOrgUsage, resolveOrgBilling } from '../_shared/org-billing.ts'
 import { diagnosisOverageBillable } from '../_shared/billing-rules.ts'
 import { notifyOperator } from '../_shared/operator-notify.ts'
 import { sendTransactionalEmail } from '../_shared/email.ts'
-import { runLlmBudgetAlerts } from '../_shared/llm-budget-alerts.ts'
+import { runLlmBudgetAlerts, runLlmSpendAlerts } from '../_shared/llm-budget-alerts.ts'
+import { safetyNotifyDeps } from '../_shared/safety-notify.ts'
+import { runSafetySweep } from '../_shared/safety-sweep.ts'
 import { sendBotMessage } from '../_shared/slack.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
 import { buildBudgetAlertEmail, buildQuotaAlertEmail, type AlertEmail } from '../_shared/usage-alert-email.ts'
@@ -111,6 +113,29 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
     return { checked: 0, sent: 0, errors: 1 }
   })
   aLog.info('AI budget alerts', budget)
+
+  // The default monthly spend alert for apps with no budget (ADR 0092): an alert, never a stop.
+  const notify = safetyNotifyDeps(db)
+  const spendAlerts = await runLlmSpendAlerts(db, {
+    email: notify.email,
+    slack: notify.slack,
+    operator: async (a, text) => {
+      await notifyOperator({ category: 'alerts', title: 'AI spend alert', body: text, level: 'warn', fields: [{ label: 'Project', value: a.projectName }], url: a.consoleUrl })
+    },
+    ownerEmail: notify.ownerEmail,
+  }, { consoleUrl: CONSOLE_URL }).catch((err) => {
+    aLog.error('AI spend alerts failed', { err: err instanceof Error ? err.message : String(err) })
+    return { checked: 0, sent: 0, errors: 1 }
+  })
+  aLog.info('AI spend alerts', spendAlerts)
+
+  // Automatic safety stops (ADR 0092): evaluate active apps, send stops not
+  // sent yet, and the daily behaviour-drift alerts.
+  const safety = await runSafetySweep(db, notify).catch((err) => {
+    aLog.error('safety sweep failed', { err: err instanceof Error ? err.message : String(err) })
+    return { evaluated: 0, tripped: 0, notified: 0, driftAlerts: 0, errors: 1 }
+  })
+  aLog.info('safety sweep', safety)
 
   const now = new Date()
   const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
