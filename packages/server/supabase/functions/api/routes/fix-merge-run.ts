@@ -52,7 +52,7 @@ export interface FixMergeRequest {
 }
 
 export interface RouteAnswer {
-  status: 200 | 400 | 403 | 404 | 409 | 502 | 503
+  status: 200 | 400 | 403 | 404 | 409 | 423 | 502 | 503
   body: Record<string, unknown>
 }
 
