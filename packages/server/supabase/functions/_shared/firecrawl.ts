@@ -62,17 +62,55 @@ export interface ResolvedFirecrawl {
   hint: string;
   allowedDomains: string[];
   maxPagesPerCall: number;
+  /**
+   * `project_settings.firecrawl_zdr` (ADR 0097): ask Firecrawl to keep
+   * nothing (`zeroDataRetention` on scrapes, `enterprise: ['zdr']` on
+   * search). Firecrawl refuses the request when the team does not have ZDR
+   * (an Enterprise feature) rather than running it without, so it is off by
+   * default and fails loudly, never silently.
+   */
+  zeroDataRetention: boolean;
+}
+
+/**
+ * Body fields every Firecrawl scrape sends. `storeInCache: false`: Firecrawl
+ * does not keep the page in its shared cache (its default is to keep it).
+ * Mushi's own 24-hour cache (this file) still serves repeats.
+ * @internal Exported for tests only.
+ */
+export function firecrawlRetentionFields(resolved: Pick<ResolvedFirecrawl, 'zeroDataRetention'>): Record<string, unknown> {
+  return { storeInCache: false, ...(resolved.zeroDataRetention ? { zeroDataRetention: true } : {}) };
+}
+
+/** A short, stable hash of a text, so a trace can group repeats without holding the text (FNV-1a, 32 bit). */
+function shortHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** A URL without its query string or fragment (which can carry tokens or report text). */
+function traceUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`.slice(0, 200);
+  } catch {
+    return '[unparsed url]';
+  }
 }
 
 export async function resolveFirecrawl(
   db: SupabaseClient,
   projectId: string,
 ): Promise<ResolvedFirecrawl | null> {
-  const { data: settings, error } = await db
-    .from('project_settings')
-    .select('byok_firecrawl_key_ref, firecrawl_allowed_domains, firecrawl_max_pages_per_call')
-    .eq('project_id', projectId)
-    .maybeSingle();
+  const read = (columns: string) =>
+    db.from('project_settings').select(columns).eq('project_id', projectId).maybeSingle();
+  let { data: settings, error } = await read('byok_firecrawl_key_ref, firecrawl_allowed_domains, firecrawl_max_pages_per_call, firecrawl_zdr');
+  // Before migration 20261202270000 there is no firecrawl_zdr column.
+  if (error?.code === '42703') ({ data: settings, error } = await read('byok_firecrawl_key_ref, firecrawl_allowed_domains, firecrawl_max_pages_per_call'));
 
   if (error)
     log.warn('Failed to read project_settings for Firecrawl', { projectId, error: error.message });
@@ -90,6 +128,7 @@ export async function resolveFirecrawl(
     hint: resolved.hint,
     allowedDomains,
     maxPagesPerCall,
+    zeroDataRetention: (settings as { firecrawl_zdr?: boolean | null } | null)?.firecrawl_zdr === true,
   };
 }
 
@@ -213,12 +252,16 @@ export async function firecrawlSearch(
     if (cached) return cached;
   }
 
-  const trace = createTrace('firecrawl.search', { projectId, query: query.slice(0, 80) });
+  // The query can come from a report: the trace keeps its length and a hash, never the text.
+  const trace = createTrace('firecrawl.search', { projectId, queryLength: query.length, queryHash: shortHash(query.trim().toLowerCase()) });
   const span = trace.span('http');
 
   try {
     const body: Record<string, unknown> = { query, limit, sources: ['web'] };
-    if (scrape) body.scrapeOptions = { formats: ['markdown'], onlyMainContent: true };
+    // Result pages are not kept in Firecrawl's cache. The query itself is
+    // covered only by Firecrawl ZDR (Enterprise): `enterprise: ['zdr']`.
+    if (scrape) body.scrapeOptions = { formats: ['markdown'], onlyMainContent: true, storeInCache: false };
+    if (resolved.zeroDataRetention) body.enterprise = ['zdr'];
     if (category) body.categories = [category];
     else if (domainFilter.length > 0) body.includeDomains = [...new Set(domainFilter.map(bareHost).filter(Boolean))];
 
@@ -445,7 +488,7 @@ async function scrapeAllowed(
     if (cached) return cached;
   }
 
-  const trace = createTrace('firecrawl.scrape', { projectId, url: url.slice(0, 200) });
+  const trace = createTrace('firecrawl.scrape', { projectId, url: traceUrl(url) });
   const span = trace.span('http');
 
   try {
@@ -471,6 +514,7 @@ async function scrapeAllowed(
       ...(opts.waitFor ? { waitFor: opts.waitFor } : {}),
       ...(scrapeActions(opts).length ? { actions: scrapeActions(opts) } : {}),
       ...(opts.fresh ? { maxAge: 0, timeout: firecrawlTimeout } : {}),
+      ...firecrawlRetentionFields(resolved),
     };
     const res = await fetch(`${FIRECRAWL_BASE}/v2/scrape`, {
       method: 'POST',
@@ -580,6 +624,7 @@ export async function firecrawlBatchScrapeOwnSite(
         onlyMainContent: false,
         maxAge: 0,
         timeout: 45_000,
+        ...firecrawlRetentionFields(resolved),
       }),
     ),
     signal: AbortSignal.timeout(30_000),
@@ -659,7 +704,7 @@ export async function firecrawlMapOwnSite(
   const resolved = await resolveFirecrawl(db, projectId);
   if (!resolved) throw new Error('FIRECRAWL_NOT_CONFIGURED');
 
-  const trace = createTrace('firecrawl.map', { projectId, url: url.slice(0, 200) });
+  const trace = createTrace('firecrawl.map', { projectId, url: traceUrl(url) });
   const span = trace.span('http');
   const res = await fetch(`${FIRECRAWL_BASE}/v2/map`, {
     method: 'POST',

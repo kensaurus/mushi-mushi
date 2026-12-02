@@ -98,6 +98,8 @@ describe('monitorScrapeBody', () => {
       urls: [`https://app.example/b?${TAIL('audit')}`, `https://app.example/c?x=1&${TAIL('audit')}`],
       formats: ['markdown'],
       headers: { 'User-Agent': MONITOR_USER_AGENT },
+      // Firecrawl keeps no cached copy of a customer page (ADR 0097).
+      storeInCache: false,
     })
     // The caller's object is not changed.
     expect(body.url).toBe('https://app.example/a')
