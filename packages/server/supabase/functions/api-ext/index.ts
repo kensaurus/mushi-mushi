@@ -20,7 +20,7 @@
  *          the tester marketplace (tester portal, public marketplace and
  *          roadmap, submission and redemption review, Tremendous webhook),
  *          the per-app Home, setup gaps and the release batch (console ops
- *          plan P1), the Health check registry (plan-simplicity-2026-10 Phase 1), local workers (`mushi work --daemon`, ADR 0048),
+ *          plan P1), the Health check registry (plan-simplicity-2026-10 Phase 1),
  *          the public free Production Check and
  *          scoreboard (docs /check and /proof, GTM plan November 2026), and the
  *          cookieless landing page-view count with the daily GTM scorecard
@@ -83,7 +83,6 @@ import { registerDbAdvisorsRoutes } from '../api/routes/db-advisors.ts'
 import { registerByokSpendDownRoutes } from '../api/routes/byok-spend-down.ts'
 import { registerGithubConnectRoutes } from '../api/routes/github-connect.ts'
 import { registerReleaseBatchRoutes } from '../api/routes/release-batch.ts'
-import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerProductionCheckRoutes } from '../api/routes/production-check.ts'
 import { registerPublicScoreboardRoutes } from '../api/routes/public-scoreboard.ts'
 import { registerLandingVisitRoutes } from '../api/routes/landing-visits.ts'
@@ -139,7 +138,6 @@ registerDbAdvisorsRoutes(app)
 registerByokSpendDownRoutes(app)
 registerGithubConnectRoutes(app)
 registerReleaseBatchRoutes(app)
-registerWorkRoutes(app)
 registerProductionCheckRoutes(app)
 registerPublicScoreboardRoutes(app)
 registerLandingVisitRoutes(app)

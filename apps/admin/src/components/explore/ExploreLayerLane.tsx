@@ -12,6 +12,7 @@ import type { ExploreEdge, ExploreLayer, ExploreNode } from './exploreTypes'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { InlineProof, SignalChip } from '../report-detail/ReportSurface'
 import { useEdgeFade } from '../../lib/useEdgeFade'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 
 interface NodeRect {
   id: string
@@ -42,6 +43,16 @@ function approxLineCount(node: ExploreNode): number | null {
 }
 
 const LAYER_PREVIEW = 12
+
+/**
+ * Narrowest the side-by-side row may get: every lane at its 8.5rem floor, the
+ * 1.25rem gaps between them and the 1rem padding each side. Six lanes = 948 px,
+ * which fits the ~980 px a 1280 window leaves beside the sidebar.
+ * @internal Exported for tests.
+ */
+export function laneRowMinWidth(lanes: number): string {
+  return `${lanes * 8.5 + Math.max(lanes - 1, 0) * 1.25 + 2}rem`
+}
 
 export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSelect, onClear }: Props) {
   const innerRef = useRef<HTMLDivElement | null>(null)
@@ -83,6 +94,9 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
   // Lanes that still don't fit (640–1000 px) fade at the right edge until scrolled to the end:
   // at 1280 the Config lane was cut off with no sign the strip scrolls (before-shots 2026-12-02).
   const fade = useEdgeFade<HTMLDivElement>(columns.length)
+  // The row is as wide as its lanes' floors, not their content: a truncated hub name is
+  // nowrap, so a min-content row grew every lane to ~180 px and pushed Other off at 1280.
+  const sideBySide = useMediaQuery('(min-width: 640px)')
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -149,7 +163,8 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
       <div
         ref={innerRef}
         // mushi-mushi-allowlist: canvas minimum height (380 px) shared with the container style above
-        className="relative flex flex-col gap-5 px-3 py-4 sm:flex-row sm:items-stretch sm:gap-5 sm:px-4 sm:py-5 min-h-[380px] w-full sm:min-w-min"
+        className="relative flex flex-col gap-5 px-3 py-4 sm:flex-row sm:items-stretch sm:gap-5 sm:px-4 sm:py-5 min-h-[380px] w-full"
+        style={sideBySide ? { minWidth: laneRowMinWidth(columns.length) } : undefined}
         onClick={(e) => { if (e.target === e.currentTarget) onClear() }}
       >
         {/* SVG overlay for bezier import edges */}
