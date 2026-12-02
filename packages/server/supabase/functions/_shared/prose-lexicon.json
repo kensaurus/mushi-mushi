@@ -4,7 +4,7 @@
     "  _shared/prose-tells.ts (soft counter on model output; every list),",
     "  scripts/check-public-voice.mjs and scripts/check-console-voice.mjs (CI bans on hand-written copy; 'marketing' only).",
     "Patterns are JavaScript regex sources, matched case-insensitively. 'marketing' patterns have no word boundary:",
-    "check-public-voice matched them as substrings, and they still do. An entry with console:false is not banned in apps/admin; its 'why' says why.",
+    "check-public-voice matched them as substrings, and they still do. An entry with console:false is not banned in apps/admin, and one with consoleProseOnly:true is checked there only in text of two or more words; each says why.",
     "'aiWords' and 'staging' are runtime only: on hand-written copy they would fail hundreds of ordinary lines.",
     "Word lists follow docs/marketing/VOICE.md and the pattern groups of blader/humanizer (MIT, SKILL.md at a32f244), reworded."
   ],
@@ -18,7 +18,7 @@
       "id": "unlock",
       "pattern": "unlock",
       "console": false,
-      "why": "Plan screens name what a tier includes (\"Pro unlocks this\"); the console keeps it as a product verb. Public pages and model output still count it."
+      "why": "The console uses it literally in 14 strings: plan screens say what a tier includes (\"Pro unlocks this\") and SSO and payouts show a Locked or Unlocked state. Public pages and model output still count it. Dropping this exception means rewording those strings first."
     },
     {
       "id": "seamless",
@@ -26,7 +26,9 @@
     },
     {
       "id": "elevate",
-      "pattern": "elevate"
+      "pattern": "elevate",
+      "consoleProseOnly": true,
+      "why": "Console code names a surface variant 'elevated' (a prop value, a class like card-elevated); a one-token string is code, so the console checks this word only in text of two or more words."
     },
     {
       "id": "leverage",

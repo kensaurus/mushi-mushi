@@ -59,6 +59,20 @@ describe('one lexicon for the CI voice checks and the runtime counter', () => {
     const off = lexicon.marketing.filter((e) => (e as { console?: boolean }).console === false) as Array<{ id: string; why?: string }>
     expect(off.map((e) => e.id)).toEqual(['unlock'])
     expect(off[0]!.why).toMatch(/plan/i)
+    expect(off[0]!.why).toMatch(/Locked or Unlocked state/)
+  })
+
+  it('only "elevate" is checked as prose-only in the console; every other word still fails a one-word label', () => {
+    const proseOnly = lexicon.marketing.filter((e) => (e as { consoleProseOnly?: boolean }).consoleProseOnly === true) as Array<{ id: string; why?: string }>
+    expect(proseOnly.map((e) => e.id)).toEqual(['elevate'])
+    expect(proseOnly[0]!.why).toMatch(/variant/)
+    const script = readFileSync(resolve(ROOT, 'scripts/check-console-voice.mjs'), 'utf8')
+    // The prose filter applies per entry, never to the whole list.
+    expect(script).toContain('(prose || !e.proseOnly) && e.re.test(text)')
+    for (const label of ['Seamless', 'Unleash', 'Empowered', 'Synergy']) {
+      const hit = lexicon.marketing.find((e) => !(e as { consoleProseOnly?: boolean }).consoleProseOnly && (e as { console?: boolean }).console !== false && new RegExp(e.pattern, 'i').test(label))
+      expect(hit, label).toBeDefined()
+    }
   })
 
   it('every pattern compiles, and AI words stay runtime-only (not in the CI bans)', () => {

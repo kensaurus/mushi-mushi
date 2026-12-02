@@ -19,22 +19,25 @@ const SCAN_ROOT = join(ROOT, 'apps/admin/src')
  * Marketing and AI-slop words: the one list in
  * packages/server/supabase/functions/_shared/prose-lexicon.json, shared with
  * check-public-voice.mjs and the runtime counter on model output
- * (_shared/prose-tells.ts), so the lists cannot drift apart. Entries marked
- * `console: false` stay legal here; the JSON says why ("unlock" names what a
- * plan includes).
+ * (_shared/prose-tells.ts), so the lists cannot drift apart. An entry marked
+ * `console: false` is not banned here, and one marked `consoleProseOnly` is
+ * checked only in text of two or more words ('elevated' is also a variant
+ * name); the JSON says why. Every other entry is checked in any readable
+ * string, a one-word label included.
  */
 const LEXICON = JSON.parse(
   readFileSync(join(ROOT, 'packages/server/supabase/functions/_shared/prose-lexicon.json'), 'utf8'),
 )
-/**
- * Lexicon words count only in text that reads as prose (two words in a row):
- * a single token such as a variant name ('elevated') or a class string
- * ('card-elevated ${cls}') is code, not copy.
- */
 const LEXICON_BANNED = LEXICON.marketing
   .filter((e) => e.console !== false)
-  .map((e) => new RegExp(e.pattern, 'i'))
+  .map((e) => ({ re: new RegExp(e.pattern, 'i'), proseOnly: e.consoleProseOnly === true }))
 const PROSE_RE = /[A-Za-z]{2,}[,;:]?\s+[A-Za-z]{2,}/
+
+/** The banned lexicon entry a readable string hits, if any. */
+function lexiconHit(text) {
+  const prose = PROSE_RE.test(text)
+  return LEXICON_BANNED.find((e) => (prose || !e.proseOnly) && e.re.test(text))?.re
+}
 
 const BANNED = [
   // Leftover internal words the owner's re-check found (2026-12-01, R20). Plain words instead:
@@ -133,8 +136,7 @@ for (const file of files) {
     // Skip import paths and className-like utility soup
     if (text.includes('/') && !text.includes(' ')) continue
     if (/^(bg-|text-|border-|flex|grid|px-|py-|gap-|rounded)/.test(text)) continue
-    const lexiconHit = PROSE_RE.test(text) ? LEXICON_BANNED.find((re) => re.test(text)) : undefined
-    const re = lexiconHit ?? BANNED.find((r) => r.test(text))
+    const re = lexiconHit(text) ?? BANNED.find((r) => r.test(text))
     if (re) hits.push({ file: relative(ROOT, file), match: text.slice(0, 80), re: String(re) })
   }
 }

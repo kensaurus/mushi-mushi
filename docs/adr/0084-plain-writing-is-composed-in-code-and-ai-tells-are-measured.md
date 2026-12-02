@@ -50,8 +50,10 @@ replaces the constant, so the rule disappears with it.
    CI bans on hand-written copy; the runtime counter reads every list. The
    overused-AI-word and staging lists stay runtime-only, since banning
    "crucial" or "robust" in hand-written copy would fail ordinary lines. An
-   entry may opt out of the console ban with a written reason (`unlock`: plan
-   screens say what a tier includes).
+   entry may opt out of the console ban, or be checked there only in text of
+   two or more words, with a written reason: `unlock` (14 console strings use
+   it literally: what a plan includes, a Locked or Unlocked state) and
+   `elevate` (`elevated` is also a variant name).
 4. **Users' apps too.** The Screens rubric's `copy` dimension flags generic,
    padded or AI-sounding text in the scored app, only as a repeated pattern
    quoted from the page (`ux-scorecard-2026-12-02.2`). The skills and rules
@@ -74,6 +76,8 @@ replaces the constant, so the rule disappears with it.
   prompt version, and the rewrite stops being asked for (ADR 0039).
 - Adding a banned marketing word is a one-line JSON change that both CI checks
   and the runtime counter pick up.
-- The fix prompts (fix-worker, the cloud adapters, the fix packet and
-  `mushi work`) compose the same block through their own owner, and the fix
-  rationale goes through `guardProse` there.
+- Pending, not yet done (2026-12-02): the fix prompts (fix-worker, the cloud
+  adapters, the fix packet and `mushi work`) are to compose the same block,
+  and the fix rationale is to go through `guardProse`, in a separate change
+  by the owner of those files. Until it lands, fix prompts do not carry the
+  block.
