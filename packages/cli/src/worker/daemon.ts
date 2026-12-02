@@ -455,6 +455,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           earlier: claim.earlier,
           signal: ac.signal,
           onStage: (stage) => setStage(track, stage, deps.now()),
+          identity: { hostId: deps.host.hostId, laneId: claim.laneId },
         })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -570,6 +571,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           say(lane, l.trim())
         },
         onStage: (stage) => setStage(track, stage, deps.now()),
+        identity: { hostId: deps.host.hostId, laneId: lane.serverId },
       })
       .then((r) => {
         lane.counters.runs++

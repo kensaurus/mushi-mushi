@@ -28,6 +28,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { agentEnv, clearWorktree, commitWithHooks, failureTail, git, installDeps, pushWithHooks, runProc, type WorkStage, classifyFailure } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
+import { agentAuthorArg } from '../commands/agent-identity.js'
 import type { ConflictTarget } from './protocol.js'
 
 const CONFLICT_AGENT_TIMEOUT_MS = 20 * 60_000
@@ -210,7 +211,9 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     }
 
     stage = 'commit'
-    await commitWithHooks(wt, ['--no-edit', '--quiet'], o.log)
+    // The merge keeps git's own message; the agent identity is its author (ADR 0093).
+    const author = agentAuthorArg(agentSpec(o.agent ?? 'cursor').label)
+    await commitWithHooks(wt, ['--no-edit', '--quiet', ...(author ? [author] : [])], o.log)
     const parents = (await git(wt, ['rev-list', '--parents', '-n', '1', 'HEAD'])).split(' ')
     const sha = parents[0]!
     if (parents.length !== 3 || parents[1] !== t.headSha || parents[2] !== baseSha) {

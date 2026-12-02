@@ -36,6 +36,7 @@ import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
 import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection, type FixEvidence } from './fix-agent-contract.js'
 import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
+import { agentCommitArgs, type AgentRunIdentity } from './agent-identity.js'
 
 /** Each run of the red-green check (with the fix, then without) stops after this long. */
 const RED_GREEN_TIMEOUT_MS = 5 * 60_000
@@ -834,11 +835,19 @@ export interface WorkOptions {
   signal?: AbortSignal
   /** Where the run is (prepare, agent, commit, push, pr), for the daemon's heartbeat. */
   onStage?: (stage: WorkStage) => void
+  /** The local worker's host and lane, recorded in commit trailers (ADR 0093). */
+  identity?: AgentRunIdentity
 }
 
 /** How one run ended, as the daemon reports it back (POST /v1/worker/claims/:id/done). */
 /** `gone`: the report is already fixed on the base branch (its own check no longer reproduces, or the agent found the fix there); it is closed, see work-recheck.ts. */
 type WorkResult = 'pr_opened' | 'no_change' | 'verdict' | 'timeout' | 'skipped' | 'stopped' | 'failed' | 'gone'
+
+/** @internal Exported for tests only. Where a local worker run happened, for the PR body (hashed host id, lane id). */
+export function agentRunWhere(identity: AgentRunIdentity | undefined): string {
+  const parts = [identity?.hostId ? `host ${identity.hostId.slice(0, 12)}` : '', identity?.laneId ? `lane ${identity.laneId}` : ''].filter(Boolean)
+  return parts.length > 0 ? ` (${parts.join(', ')})` : ''
+}
 
 /** Used by the local worker (worker/daemon.ts). */
 export interface WorkOutcome {
@@ -1159,7 +1168,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     o.log(`  red-green: ${redGreenSaid}`)
     await commitWithHooks(
       wt,
-      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)],
+      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`), ...agentCommitArgs({ reportId: detail.id, agentLabel: spec.label, identity: o.identity })],
       o.log,
     )
     const sha = await git(wt, ['rev-parse', 'HEAD'])
@@ -1187,7 +1196,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       whatChanged,
       files: files.map((path) => ({ path })),
       evidence,
-      checkedBy: [redGreenSaid, `Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`.`],
+      checkedBy: [redGreenSaid, `Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`${agentRunWhere(o.identity)}.`],
       needsReview: redGreenConcern(redGreen),
     })
     const pr = await runProc('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', prTitle(detail.summary, detail.id), '--body', body], { cwd: wt })
@@ -1298,7 +1307,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'])
-    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`)], o.log)
+    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity })], o.log)
     const sha = await git(wt, ['rev-parse', 'HEAD'])
     // Fast-forward only: a push rejected because the branch moved fails loudly.
     o.onStage?.('push')
