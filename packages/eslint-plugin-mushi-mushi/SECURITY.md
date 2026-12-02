@@ -185,10 +185,10 @@ These signals never block or delay the wizard — they time out silently after
 
 ### Where data lives
 
-- **Reports & telemetry** — Supabase Postgres in the `us-west-1` region.
-- **Session replays** — Supabase Storage, same region. Lifecycle policy
-  trims replays older than 30 days unless explicitly retained from the
-  admin console.
+- **Reports & telemetry** — Supabase Postgres in Tokyo (AWS `ap-northeast-1`).
+  There is no region choice.
+- **Session replays** — Supabase Storage, same region. They are kept and
+  deleted with their report (see report retention).
 - **Inbound webhook bodies** — only a SHA-256 hash + `delivery_id` of
   the body is persisted (`webhook_audit_log`). The full body is
   processed in memory and discarded.

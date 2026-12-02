@@ -49,6 +49,7 @@ import { EmptySectionMessage } from '../components/report-detail/ReportClassific
 import { useToast } from '../lib/toast'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
+import { AI_ATTR, AiPanelNotice } from '../lib/aiTextMark'
 
 interface QueryResult {
   sql: string
@@ -684,12 +685,17 @@ export function QueryPage() {
                     {/* Success */}
                     {run.result && (
                       <>
-                        {/* NL summary — prominent answer */}
-                        {run.result.summary && (
-                          <p className="text-sm text-fg leading-relaxed font-medium">{run.result.summary}</p>
-                        )}
-                        {run.result.explanation && (
-                          <InlineProof className="italic -mt-1">{run.result.explanation}</InlineProof>
+                        {/* NL summary — prominent answer. A model wrote it: EU AI Act Art. 50 line + mark. */}
+                        {run.mode === 'nl' && (run.result.summary || run.result.explanation) && (
+                          <div className="space-y-1" data-testid="query-ai-answer" {...AI_ATTR}>
+                            <AiPanelNotice />
+                            {run.result.summary && (
+                              <p className="text-sm text-fg leading-relaxed font-medium">{run.result.summary}</p>
+                            )}
+                            {run.result.explanation && (
+                              <InlineProof className="italic">{run.result.explanation}</InlineProof>
+                            )}
+                          </div>
                         )}
 
                         {/* Results table (shown before SQL so users see data first) */}

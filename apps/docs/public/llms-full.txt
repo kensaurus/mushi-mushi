@@ -18659,8 +18659,8 @@ that enforces each control.
 
 ## Where your data goes
 
-All hosted data is stored in Tokyo (AWS `ap-northeast-1`), whatever region a
-project picked when it was created. Mushi Mushi is operated from Japan.
+All hosted data is stored in Tokyo (AWS `ap-northeast-1`); there is no region
+to choose. Mushi Mushi is operated from Japan.
 
 The sub-processors are listed below. The
 [Privacy Policy](/legal/privacy#5-sub-processors) is the source of truth and
