@@ -63,10 +63,11 @@ export function utcMonthStart(now: Date): Date {
  * estimate for unpriced calls, so "$5.00 of $5.00" can be squared with a
  * Costs page that shows less. Empty when nothing was estimated.
  */
-export function unpricedEstimateNote(s: { unpricedEstimateUsd?: number; unpricedCalls?: number }): string {
+export function unpricedEstimateNote(s: { unpricedEstimateUsd?: number; unpricedCalls?: number; unestimatedCalls?: number }): string {
   const usd = s.unpricedEstimateUsd ?? 0
   if (!(usd > 0)) return ''
-  const calls = s.unpricedCalls ?? 0
+  // Only the calls the estimate covers; ones with no figure add nothing.
+  const calls = Math.max(0, (s.unpricedCalls ?? 0) - (s.unestimatedCalls ?? 0))
   return ` That includes an estimated $${usd.toFixed(2)} for ${calls} call${calls === 1 ? '' : 's'} not yet priced, counted at the most they could cost by the price book.`
 }
 

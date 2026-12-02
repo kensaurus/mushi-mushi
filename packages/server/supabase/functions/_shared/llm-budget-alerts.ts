@@ -101,7 +101,7 @@ export async function runLlmBudgetAlerts(
         budgetUsd: state.budgetUsd,
         resetsAt: state.resetsAt,
         unpricedEstimateUsd: state.unpricedEstimateUsd,
-        unpricedCalls: state.unpricedCalls,
+        unpricedCalls: state.unpricedCalls - state.unestimatedCalls,
         consoleUrl: `${opts.consoleUrl}/settings?project=${row.project_id}`,
       }
       const text = budgetAlertText(alert)
