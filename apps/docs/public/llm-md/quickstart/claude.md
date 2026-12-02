@@ -68,8 +68,8 @@ Show me the worst report: what did the user see, and is anyone else hitting it?
 Are bug reports going up since the last release?
 ```
 
-Two ready-made prompts are in the **+** menu too: **What's broken in my app?**
-and **Explain one report**.
+The connector also offers two ready-made prompts, **What's broken in my app?**
+and **Explain one report**, where your Claude app lists connector prompts.
 
 **You'll see:** a short verdict (how many open issues, whether reports are up or down week on week), the worst issues with their report counts and release, then the screenshot the user attached.
 
