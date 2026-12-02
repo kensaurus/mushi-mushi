@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -118,8 +119,18 @@ describe('mushi work: branch, prompt and PR', () => {
     expect(prompt).not.toContain('Nit.')
     expect(prompt).toContain('Do NOT commit, push, open a pull request')
     expect(prompt).toContain('Mushi verdict: <verdict>')
-    expect(prompt).toContain("run the project's own checks for what you touched")
-    expect(prompt).toContain('they run once on the release train')
+    // The shared fix-agent contract (2026-12-02, plan Q4): failing test first, focused checks, evidence footer.
+    expect(prompt).toContain(FIX_AGENT_CONTRACT)
+    expect(prompt).toContain('run the tests of the files you changed and a typecheck of their package')
+    expect(prompt).toContain('Skip full suites and end-to-end runs')
+  })
+
+  it('a packet that ends with its own task gives the agent one task, not two (plan Q4)', () => {
+    const packet = `# Fix this Mushi report: ${R1}\n\n## Most likely cause\nx\n\n## Your task\nFix it.\n\n${FIX_AGENT_CONTRACT}\n\n## The pull request\nOpen one pull request.`
+    const prompt = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: packet, earlier: '', baseRef: 'origin/main' })
+    expect(prompt.split('## How to fix it')).toHaveLength(2)
+    expect(prompt).not.toContain('Open one pull request')
+    expect(prompt).toContain('## Most likely cause')
   })
 
   it('falls back to the report fields when Mushi has no fix packet', () => {

@@ -483,7 +483,8 @@ async function claimPayload(db: Db, reportId: string) {
   }
   let fixPacket: string | null = null
   try {
-    fixPacket = composeFixPacket(fixPacketContextFromReport(row))
+    // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
+    fixPacket = composeFixPacket(fixPacketContextFromReport(row), { task: 'none' })
   } catch {
     fixPacket = null
   }

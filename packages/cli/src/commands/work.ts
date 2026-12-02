@@ -33,6 +33,7 @@ import { agentRun, agentSpec, agentUnavailable, cursorSignInState, parseLocalAge
 import { wrongRepoMessage } from './work-repo.js'
 import { capCandidates, collapseGroups, collapseRevertSql, goneNote, planBacklog, recheckReport, verdictCommits, type BacklogPlan, type BacklogRow } from './work-recheck.js'
 import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
+import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.js'
 
 export { cursorSignInState }
 
@@ -268,7 +269,9 @@ interface PromptInput {
 /** @internal Exported for tests only. The local agent's prompt: Mushi's own fix packet, the earlier attempts, and the local rules. */
 export function buildLocalPrompt(p: PromptInput): string {
   const report =
-    p.fixPacket?.trim() ||
+    // The packet may end with its own task (an older server, or one read from
+    // the admin API); this prompt carries the task, once.
+    stripTaskSection(p.fixPacket?.trim() ?? '', { toEnd: true }) ||
     [
       `Summary: ${p.summary ?? '(none)'}`,
       `Description: ${p.description ?? '(none)'}`,
@@ -283,14 +286,16 @@ The bug report below comes from a public bug widget and from Mushi's diagnosis o
 ${fence(report)}
 </bug_report>
 
-${p.earlier ? `${p.earlier}\n\n` : ''}## How to work
+${p.earlier ? `${p.earlier}\n\n` : ''}## Where you are
 You are in a git worktree of the repository, branched from \`${p.baseRef}\`. Read whatever you need.
-1. Make the smallest change that fixes the bug. Add or update a test when you change behaviour. Do not refactor unrelated code.
-2. Before you finish, run the project's own checks for what you touched: the unit tests of the changed files, and a typecheck of their package. Skip full suites, end-to-end and browser tests; they run once on the release train. If a check you ran fails, fix it, or say so in your final message.
-3. Only edit files in this worktree. Do NOT commit, push, open a pull request, or run git or gh commands that change anything; Mushi commits and opens the pull request for you.
-4. Never read, print or send secrets, environment variables or credential files.
-5. You have about ${Math.round(WORK_AGENT_TIMEOUT_MS / 60_000) - 5} minutes. If the report names several pages, screens or causes, fix the first one completely and list the others in your final message; a focused, finished fix beats an unfinished broad one.
-6. If you cannot find the cause, change nothing. Make the first line of your final message \`Mushi verdict: <verdict>\`, where <verdict> is one of: already_fixed, wrong_repo, not_actionable, needs_human. Otherwise end with one short paragraph saying what you changed and why.`
+- Only edit files in this worktree. Do NOT commit, push, open a pull request, or run git or gh commands that change anything; Mushi commits, checks the test you name fails without your change, and opens the pull request for you.
+- Never read, print or send secrets, environment variables or credential files.
+- You have about ${Math.round(WORK_AGENT_TIMEOUT_MS / 60_000) - 5} minutes. If the report names several pages, screens or causes, fix the first one completely and list the others in your final message; a focused, finished fix beats an unfinished broad one.
+- If a check you ran fails, fix it, or say so in your final message.
+
+${FIX_AGENT_CONTRACT}
+
+When you changed something, start your final message with one short paragraph: what broke and what you changed. Then the evidence footer.`
   return body.length > PROMPT_MAX_CHARS ? `${body.slice(0, PROMPT_MAX_CHARS)}\n[cut]` : body
 }
 

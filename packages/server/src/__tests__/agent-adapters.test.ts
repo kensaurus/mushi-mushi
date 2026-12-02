@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   fetchPullRequestFiles: vi.fn(async (..._args: unknown[]): Promise<unknown> => null),
 }))
 
+import { FIX_AGENT_CONTRACT } from '../../supabase/functions/_shared/fix-agent-contract.ts'
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
@@ -161,6 +162,15 @@ describe('prompt + branch conventions', () => {
     // A run with no PR states its verdict on the first line (cloud-agent-no-pr.ts reads it).
     expect(prompt).toContain('`Mushi verdict: <verdict>`')
     for (const v of ['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human']) expect(prompt).toContain(`\`${v}\``)
+  })
+
+  // Plan Q4 (2026-12-02): the shared fix-agent contract, once.
+  it('a cloud agent gets the contract, and not the LLM path\'s "structured fix plan" task', () => {
+    const base = '## Bug Report\nx\n\n## Relevant Code\ncode\n\n## Your Task\nOutput a structured fix plan. If you are not confident, set needsHumanReview=true.'
+    const prompt = buildCloudAgentPrompt(base, { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'b', kind: 'cursor_cloud' })
+    expect(prompt).toContain(FIX_AGENT_CONTRACT)
+    expect(prompt).toContain('## Relevant Code\ncode')
+    expect(prompt).not.toMatch(/structured fix plan|needsHumanReview/)
   })
 
   it('never asks for a speculative NEEDS_INVESTIGATION PR (cloud prompt and fix-worker prompt)', () => {
