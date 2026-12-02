@@ -493,7 +493,8 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
       return jsonError(c, 'UPSTREAM_ERROR', `GitHub did not merge: ${(err as Error).message.slice(0, 200)}`, 502)
     }
     if (!outcome.ok) {
-      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message }, data: { review: outcome.review } }, outcome.status)
+      // Every gate that refused, and whether this person may merge anyway (ADR 0088).
+      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message }, data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true } }, outcome.status)
     }
     const result = outcome.result
     if (!result.merged) return jsonError(c, result.headMoved ? 'HEAD_MOVED' : 'MERGE_REJECTED', result.message ?? 'GitHub refused the merge.', 409)

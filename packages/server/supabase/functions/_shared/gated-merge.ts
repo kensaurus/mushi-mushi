@@ -22,8 +22,9 @@
  *
  *          Every caller (console, API key, MCP, service) is held to the same
  *          gates (ADR 0088), on the exact head it merges:
- *            - an AI review verdict on this head (none, a stale one or one
- *              still running is refused), and no hold on any review;
+ *            - for a fix PR, an AI review verdict on this head (none, a stale
+ *              one or one still running is refused), and no hold on any
+ *              review (a person's own PR has no AI review to wait for);
  *            - CI ran on this head and passed (required checks when the base
  *              branch names them; "Merge without CI" lets an untested head
  *              through, never a failing one);
@@ -67,6 +68,12 @@ export interface GatedMergeInput extends GateCaller {
   reason?: string
   /** The head the caller checked; any other head is refused (409 HEAD_MOVED) and GitHub merges only this one. */
   expectedHeadSha?: string | null
+  /**
+   * Run every gate and stop before the merge (ADR 0088): an API key's merge
+   * request is checked first, so a request a gate already refuses never
+   * waits for a person. The answer carries `checkedOnly: true`.
+   */
+  checkOnly?: boolean
 }
 
 /**
@@ -234,6 +241,9 @@ export type GatedMergeOutcome =
       gate: Extract<GateEvaluation, { ok: true }>
       /** Spread into the caller's audit metadata. */
       audit: Record<string, unknown>
+      /** `checkOnly`: every gate passed on `checkedHead`; nothing was merged. */
+      checkedOnly?: true
+      checkedHead?: string | null
     }
 
 /**
@@ -320,7 +330,13 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
   }
   // The gates every caller gets (ADR 0088), all on the head being merged.
   const failures: GateFailure[] = []
-  if (!service) {
+  // The AI review gate is for code Mushi's agents wrote: a fix PR (a fix
+  // attempt or a review names it). A person's own PR merged from the Pull
+  // requests page, or an SDK upgrade, has no AI review to wait for; the
+  // person who clicks merge is its reviewer, and CI and the test checks
+  // still hold. An API key can merge only fixes, so a key always gets it.
+  const agentPr = input.fixAttemptId != null || gate.attemptIds.length > 0 || found.rows.length > 0
+  if (!service && agentPr) {
     const unreviewed = reviewOnHeadRefusal(gate.review, currentHead)
     if (unreviewed) failures.push(unreviewed)
   }
@@ -350,6 +366,9 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
   // The gates ran on currentHead: pin GitHub's merge to it, so commits pushed
   // after the check make GitHub refuse instead of merging unchecked code.
   const mergedHead = input.expectedHeadSha ?? currentHead
+  if (input.checkOnly) {
+    return { ok: true, result: { merged: false, alreadyMerged: false } as MergeResult, gate, audit: {}, checkedOnly: true, checkedHead: mergedHead }
+  }
   const result = await mergeGithubPullRequest(input.token, ref, input.number, {
     ...input.merge,
     ...(mergedHead ? { sha: mergedHead } : {}),

@@ -24,6 +24,10 @@ const state = vi.hoisted(() => ({
   merge: vi.fn(),
   audit: vi.fn(async () => null),
   token: 'tok' as string | null,
+  /** The head's checks and the PR's files: the gates every merge gets (ADR 0088). */
+  checks: { runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] } as unknown,
+  files: { files: [{ filename: 'src/tone.ts', status: 'modified', additions: 3, deletions: 1, patch: '@@ -1 +1 @@
++a' }], complete: true } as unknown,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -50,6 +54,9 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   resolveProjectGithubToken: async () => state.token,
   // The gated merge reads the PR's head before merging.
   fetchPullRequest: async () => ({ number: 147, draft: false, state: 'open', merged: false, headSha: 'abc1234' }),
+  readCommitChecks: async () => state.checks,
+  fetchPullRequestFiles: async () => state.files,
+  commitWasTested: async () => true,
   fetchPullRequestDetails: async () => ({
     number: 147, draft: true, state: 'open', merged: false, htmlUrl: PR, headRef: `mushi-ux/${RUN}`,
     headSha: 'abc1234', baseRef: 'main', mergeable: true, mergeableState: 'blocked',
@@ -172,10 +179,12 @@ describe('a UX run pull request', () => {
     state.merge.mockResolvedValueOnce({ merged: true, alreadyMerged: false, sha: 'def5678' })
     const res = await app.call('POST', `${BASE}/merge`, { method: 'squash' })
     expect(res.status).toBe(200)
+    // Pinned to the head the gates checked (ADR 0088).
     expect(state.merge).toHaveBeenCalledWith('tok', { owner: 'kensaurus', repo: 'glot.it' }, 147, {
       mergeMethod: 'squash',
       commitTitle: undefined,
       commitMessage: `Merged from the Mushi console (UX run ${RUN}).`,
+      sha: 'abc1234',
     })
     expect(db.table('ux_runs')[0]).toMatchObject({ pr_state: 'merged' })
     expect(state.audit).toHaveBeenCalledWith(expect.anything(), P, 'u1', 'ux_run.merged', 'ux_run', expect.any(String), expect.objectContaining({ pr_number: 147 }))
@@ -213,6 +222,25 @@ describe('a UX run pull request', () => {
     expect(res.status).toBe(409)
     expect(res.body.error).toMatchObject({ code: 'MERGE_REJECTED', message: 'Required status check "gate" is failing.' })
     expect(db.table('ux_runs')[0].pr_state).toBeUndefined()
+  })
+
+  it('refuses red CI on the head; an owner merges anyway with a reason (ADR 0088)', async () => {
+    const { app } = setup()
+    await app.call('PUT', BASE, snapshot({ url: PR, number: 147 }))
+    state.checks = { runs: [{ name: 'test', status: 'completed', conclusion: 'failure' }], statuses: [] }
+    try {
+      state.role = 'member'
+      const res = await app.call('POST', `${BASE}/merge`, {})
+      expect(res.status).toBe(409)
+      expect(res.body.error?.code).toBe('CI_FAILED')
+      expect(state.merge).not.toHaveBeenCalled()
+      state.role = 'owner'
+      state.merge.mockResolvedValueOnce({ merged: true, alreadyMerged: false, sha: 'def5678' })
+      const ok = await app.call('POST', `${BASE}/merge`, { override: true, overrideReason: 'Known flaky test' })
+      expect(ok.status).toBe(200)
+    } finally {
+      state.checks = { runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] }
+    }
   })
 })
 

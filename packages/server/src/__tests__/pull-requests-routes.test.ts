@@ -120,7 +120,13 @@ function stubGithub(): Array<{ url: string; auth: string | null }> {
     }
     if (/\/pulls\/\d+$/.test(url)) return new Response(JSON.stringify({ title: 'chore: release [skip ci]', state: 'open', head: { sha: 'abc' } }))
     if (url.includes('/rules/branches/')) return new Response('[]')
-    if (url.includes('/check-runs')) return new Response(JSON.stringify({ check_runs: [] }))
+    // CI passed on the head, and the PR changes source only: the gates every
+    // merge gets (ADR 0088).
+    if (url.includes('/check-runs')) return new Response(JSON.stringify({ check_runs: [{ name: 'test', status: 'completed', conclusion: 'success' }] }))
+    if (/\/pulls\/\d+\/files/.test(url)) {
+      return new Response(JSON.stringify([{ filename: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@
++a' }]))
+    }
     return new Response('{}', { status: 404 })
   }))
   return seen
@@ -235,12 +241,14 @@ describe('a Mushi fix PR on the Pull requests page (ADR 0030)', () => {
     expect(state.merge).not.toHaveBeenCalled()
   })
 
-  it('a member overrides with a reason: merged at the reviewed head, audited', async () => {
+  it('an owner or admin overrides with a reason: merged at the reviewed head, audited; a member cannot (ADR 0088)', async () => {
     const app = setup(repos, null, { fix_attempts: [fixAttempt], fix_reviews: [hold] })
     state.tokens.set(111, 'ghs_111')
     stubGithub()
     state.role = 'member'
     state.merge.mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'm1' })
+    expect((await app.call('POST', MERGE, { owner: 'kensaurus', repo: 'sbc-docs', number: '7' }, { override: true, overrideReason: 'Checked by hand' })).status).toBe(403)
+    state.role = 'admin'
     expect((await app.call('POST', MERGE, { owner: 'kensaurus', repo: 'sbc-docs', number: '7' }, { override: true })).status).toBe(400)
     const res = await app.call('POST', MERGE, { owner: 'kensaurus', repo: 'sbc-docs', number: '7' }, { override: true, overrideReason: 'Checked by hand' })
     expect(res.status).toBe(200)
@@ -248,14 +256,16 @@ describe('a Mushi fix PR on the Pull requests page (ADR 0030)', () => {
     expect(state.audit.mock.calls[0][6]).toMatchObject({ fix_attempt_ids: ['fa-7'], review_state: 'hold', review_override: true, override_reason: 'Checked by hand', merged_head_sha: 'abc' })
   })
 
-  it('a PR that is not a Mushi fix merges as before, without a pinned head', async () => {
+  it('a PR that is not a Mushi fix needs no AI review; CI and tests are still checked, and the merge is pinned to that head (ADR 0088)', async () => {
     const app = setup(repos, null, { fix_attempts: [], fix_reviews: [] })
     state.tokens.set(111, 'ghs_111')
-    stubGithub()
+    const seen = stubGithub()
     state.merge.mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'm1' })
     const res = await app.call('POST', MERGE, { owner: 'kensaurus', repo: 'sbc-docs', number: '7' }, {})
     expect(res.status).toBe(200)
-    expect(state.merge.mock.calls[0][3]).not.toHaveProperty('sha')
+    expect(state.merge.mock.calls[0][3]).toMatchObject({ sha: 'abc' })
+    expect(seen.some((s) => s.url.includes('/commits/abc/check-runs'))).toBe(true)
+    expect(seen.some((s) => s.url.includes('/pulls/7/files'))).toBe(true)
   })
 })
 

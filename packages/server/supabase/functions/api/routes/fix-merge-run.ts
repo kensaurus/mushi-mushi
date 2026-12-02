@@ -7,9 +7,10 @@
  * then runs the post-merge bookkeeping the pull_request.merged webhook runs
  * (merged_at, report → fixed, reporter notification, fix.applied plugins).
  *
- * `mode: 'ask'` is an API key's request: it reads the PR's head, stores an
- * approval pinned to that head (_shared/approvals.ts) and answers 409
- * APPROVAL_REQUIRED with the console link. Nothing merges until a person
+ * `mode: 'ask'` is an API key's request: it runs every gate without merging
+ * (a refusal is answered at once), stores an approval pinned to the head the
+ * gates passed (_shared/approvals.ts) and answers 409 APPROVAL_REQUIRED with
+ * the console link. Nothing merges until a person
  * approves; the approval then calls this with `mode: 'act'`, the approver's
  * session and `expectedHeadSha`, so every gate runs again on that head.
  */
@@ -19,7 +20,7 @@ import type { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
-import { fetchPullRequest, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
+import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
 import { ApprovalsUnavailable, approvalPagePath, approvalRequiredBody, requestApproval } from '../../_shared/approvals.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
@@ -105,14 +106,51 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
     }
   }
 
-  if (req.mode === 'ask') {
-    // Pin the approval to the head the key saw: a person approves THAT code.
-    let headSha: string | null = null
-    try {
-      headSha = (await fetchPullRequest(token, ref, attempt.pr_number))?.headSha ?? null
-    } catch {
-      headSha = null
+  // ADR 0030 / 0088: every gate, through the one gated merge every merge
+  // route uses: reviews, CI on the head, tests, the override rules, and a
+  // merge pinned to the head the gates saw. An API key's request ('ask') runs
+  // the same gates first and stops before the merge, so a request a gate
+  // already refuses (a hold, red CI, a review still running) is answered now
+  // instead of waiting for a person.
+  let outcome: Awaited<ReturnType<typeof gatedMergePullRequest>>
+  try {
+    outcome = await gatedMergePullRequest(db, {
+      projectId: attempt.project_id,
+      token,
+      ref,
+      number: attempt.pr_number,
+      fixAttemptId: attempt.id,
+      override: req.mode === 'act' && req.override === true,
+      overrideReason: req.mode === 'act' ? req.overrideReason ?? null : null,
+      confirmPendingReview: false,
+      authMethod: req.authMethod,
+      role: access.role,
+      expectedHeadSha: req.expectedHeadSha ?? null,
+      checkOnly: req.mode === 'ask',
+      merge: {
+        mergeMethod: req.mergeMethod ?? 'squash',
+        commitTitle: attempt.summary ? `fix: ${String(attempt.summary).slice(0, 72)}` : undefined,
+      },
+    })
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return { status: 502, body: { ok: false, error: { code: 'GITHUB_MERGE_FAILED', message: msg } } }
+  }
+  if (!outcome.ok) {
+    return {
+      status: outcome.status === 404 ? 404 : outcome.status,
+      body: {
+        ok: false,
+        error: { code: outcome.code, message: outcome.message },
+        data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true },
+      },
     }
+  }
+
+  if (req.mode === 'ask') {
+    // Pin the approval to the head the gates just passed: a person approves
+    // THAT code, and the merge re-runs every gate on it.
+    const headSha = outcome.checkedHead ?? null
     if (!headSha) {
       return { status: 502, body: { ok: false, error: { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the pull request on GitHub. Try again in a minute.' } } }
     }
@@ -136,42 +174,6 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
     }
   }
 
-  // ADR 0030 / 0088: every gate, through the one gated merge every merge
-  // route uses: reviews, CI on the head, tests, the override rules, and a
-  // merge pinned to the head the gates saw.
-  let outcome: Awaited<ReturnType<typeof gatedMergePullRequest>>
-  try {
-    outcome = await gatedMergePullRequest(db, {
-      projectId: attempt.project_id,
-      token,
-      ref,
-      number: attempt.pr_number,
-      fixAttemptId: attempt.id,
-      override: req.override === true,
-      overrideReason: req.overrideReason ?? null,
-      confirmPendingReview: false,
-      authMethod: req.authMethod,
-      role: access.role,
-      expectedHeadSha: req.expectedHeadSha ?? null,
-      merge: {
-        mergeMethod: req.mergeMethod ?? 'squash',
-        commitTitle: attempt.summary ? `fix: ${String(attempt.summary).slice(0, 72)}` : undefined,
-      },
-    })
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    return { status: 502, body: { ok: false, error: { code: 'GITHUB_MERGE_FAILED', message: msg } } }
-  }
-  if (!outcome.ok) {
-    return {
-      status: outcome.status === 404 ? 404 : outcome.status,
-      body: {
-        ok: false,
-        error: { code: outcome.code, message: outcome.message },
-        data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true },
-      },
-    }
-  }
   const { result: mergeResult, gate } = outcome
   const review = gate.review
 

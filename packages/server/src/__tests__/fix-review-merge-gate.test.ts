@@ -35,6 +35,8 @@ const mocks = vi.hoisted(() => ({
   tested: vi.fn(),
   /** fetchPullRequestFiles: the PR's files for the test-weakening check (ADR 0083). */
   files: vi.fn(),
+  /** readCommitChecks: the head's check runs and statuses, the CI gate every merge gets (ADR 0088). */
+  checks: vi.fn(),
   finalize: vi.fn(),
   audit: vi.fn(),
   background: vi.fn(),
@@ -51,7 +53,8 @@ let db: FakeDb
 /** The project's connected repo, which every gated merge now requires. */
 const REPOS = [{ project_id: '1000000f-0000-4000-8000-0000000000aa', repo_url: 'https://github.com/acme/app', is_primary: true }]
 function makeDb(tables: Record<string, Row[]>, opts?: Parameters<typeof makeFakeDb>[1]): FakeDb {
-  return makeFakeDb({ project_repos: REPOS, ...tables }, opts)
+  // autoId: an approval row gets its id like Postgres' default (ADR 0088).
+  return makeFakeDb({ project_repos: REPOS, ...tables }, { autoId: true, ...opts })
 }
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -88,6 +91,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => 
     installationIdForAttempt: async () => null,
     resolveProjectGithubToken: async () => 'gh-token',
     commitWasTested: (...a: unknown[]) => mocks.tested(...a),
+    readCommitChecks: (...a: unknown[]) => mocks.checks(...a),
     fetchPullRequestFiles: (...a: unknown[]) => mocks.files(...a),
     fetchPullRequest: async () => ({
       number: 195,
@@ -190,11 +194,16 @@ async function call(method: string, path: string, body?: unknown) {
 }
 
 const MERGE = `/v1/admin/fixes/${FIX}/merge`
+/** CI passed on the head. */
+const GREEN_CI = { runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] }
+/** Nothing reported on the head. */
+const NO_CI = { runs: [], statuses: [] }
 const RERUN = `/v1/admin/fixes/${FIX}/review`
 
 beforeEach(() => {
   mocks.merge.mockReset().mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'mergesha' })
   mocks.tested.mockReset().mockResolvedValue(true)
+  mocks.checks.mockReset().mockResolvedValue(GREEN_CI)
   mocks.files.mockReset().mockResolvedValue({ files: [{ filename: 'src/cart.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1 +1,2 @@\n-a\n+b\n+c' }], complete: true })
   mocks.finalize.mockReset().mockResolvedValue({ justMerged: true, reportStatus: 'fixed' })
   mocks.audit.mockReset().mockResolvedValue(undefined)
@@ -219,8 +228,9 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
-  it('a console member overrides a hold with a reason: merged at the reviewed commit, audited', async () => {
+  it('a console owner or admin overrides a hold with a reason: merged at the reviewed commit, audited', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
+    mocks.role.value = 'owner'
     const res = await call('POST', MERGE, { override: true, overrideReason: 'Checked by hand' })
     expect(res.status).toBe(200)
     expect(res.json.data.review).toEqual({ state: 'hold', label: 'AI review: hold', overridden: true })
@@ -229,23 +239,31 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(meta).toMatchObject({ review_state: 'hold', review_override: true, override_reason: 'Checked by hand', merged_head_sha: 'sha1' })
   })
 
-  it('refuses an override without a reason, from an API key (CLI / MCP), or from a viewer', async () => {
+  it('refuses an override without a reason, from an API key (CLI / MCP), from a viewer or a member (ADR 0088)', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
+    mocks.role.value = 'owner'
     const noReason = await call('POST', MERGE, { override: true })
     expect(noReason.status).toBe(400)
     expect(noReason.json.error.code).toBe('OVERRIDE_REASON_REQUIRED')
 
+    // A key's override is dropped: the hold answers at once, nothing waits for a person.
     mocks.auth.method = 'apiKey'
     const key = await call('POST', MERGE, { override: true, overrideReason: 'agent says fine' })
-    expect(key.status).toBe(403)
-    expect(key.json.error.code).toBe('OVERRIDE_NEEDS_CONSOLE')
-    expect(key.json.error.message).toContain('console')
+    expect(key.status).toBe(409)
+    expect(key.json.error.code).toBe('REVIEW_HOLD')
+    expect(key.json.data.overridable).toBe(false)
+    expect(db.table('approvals')).toEqual([])
 
     mocks.auth.method = 'jwt'
     mocks.role.value = 'viewer'
     expect((await call('POST', MERGE, { override: true, overrideReason: 'x' })).status).toBe(403)
 
     mocks.role.value = 'member'
+    const member = await call('POST', MERGE, { override: true, overrideReason: 'x' })
+    expect(member.status).toBe(403)
+    expect(member.json.error.code).toBe('FORBIDDEN')
+
+    mocks.role.value = 'owner'
     expect((await call('POST', MERGE, { override: 'true', overrideReason: 'x' })).status).toBe(409)
     expect(mocks.merge).not.toHaveBeenCalled()
   })
@@ -259,13 +277,24 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
-  it('a stale merge verdict does not count as reviewed: merged as "stale", at the head the gate saw', async () => {
+  it('a stale merge verdict does not count as reviewed: refused, an owner merges anyway with a reason at the head the gate saw (ADR 0088)', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge', head_sha: 'old' })] })
     mocks.head.sha = 'new'
-    const res = await call('POST', MERGE, {})
+    const member = await call('POST', MERGE, {})
+    expect(member.status).toBe(409)
+    expect(member.json.error.code).toBe('REVIEW_STALE')
+    expect(member.json.data.gates).toEqual([expect.objectContaining({ code: 'REVIEW_STALE', overridable: true })])
+    expect(member.json.data.overridable).toBe(false)
+    expect(mocks.merge).not.toHaveBeenCalled()
+
+    mocks.role.value = 'owner'
+    expect((await call('POST', MERGE, {})).json.data.overridable).toBe(true)
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'Read the new commit myself' })
     expect(res.status).toBe(200)
     expect(res.json.data.review.state).toBe('stale')
     expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'new' })
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    expect(meta).toMatchObject({ gate_overrides: ['REVIEW_STALE'], override_reason: 'Read the new commit myself', merged_head_sha: 'new' })
   })
 
   it('a moved head between the check and the merge is a 409 HEAD_MOVED', async () => {
@@ -277,11 +306,19 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(mocks.finalize).not.toHaveBeenCalled()
   })
 
-  it('merges an unreviewed PR as before and says "Not reviewed"', async () => {
+  it('refuses an unreviewed fix PR (REVIEW_MISSING); an owner merges anyway with a reason and it says "Not reviewed" (ADR 0088)', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [] })
-    const res = await call('POST', MERGE, {})
+    const refused = await call('POST', MERGE, {})
+    expect(refused.status).toBe(409)
+    expect(refused.json.error.code).toBe('REVIEW_MISSING')
+    expect(mocks.merge).not.toHaveBeenCalled()
+
+    mocks.role.value = 'admin'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'Reviewed by hand' })
     expect(res.status).toBe(200)
     expect(res.json.data.review).toEqual({ state: 'not_reviewed', label: 'Not reviewed', overridden: false })
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    expect(meta).toMatchObject({ gate_overrides: ['REVIEW_MISSING'], override_reason: 'Reviewed by hand' })
   })
 
   it('merges a fix-first PR without an override, at the reviewed commit', async () => {
@@ -300,12 +337,16 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
-  it('merges as "not reviewed" only when the table does not exist yet (before the migration)', async () => {
+  it('before the review table exists, an unreviewed fix needs an owner\'s reason like any other (ADR 0088)', async () => {
     db = makeDb(
       { fix_attempts: [attempt()] },
       { failRead: (t) => (t === 'fix_reviews' ? { code: '42P01', message: 'relation "fix_reviews" does not exist' } : null) },
     )
-    const res = await call('POST', MERGE, {})
+    const refused = await call('POST', MERGE, {})
+    expect(refused.status).toBe(409)
+    expect(refused.json.error.code).toBe('REVIEW_MISSING')
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'No reviews yet' })
     expect(res.status).toBe(200)
     expect(res.json.data.review.state).toBe('not_reviewed')
   })
@@ -436,7 +477,7 @@ describe('a hold cannot be unlinked, re-rolled or merged before the review (seco
     expect((await call('POST', RERUN)).status).toBe(202)
   })
 
-  it('while the first review runs: an API key gets REVIEW_PENDING, a person merges after confirming', async () => {
+  it('while the first review runs: an API key gets REVIEW_PENDING; only an owner or admin merges first, with a reason (ADR 0088)', async () => {
     const pending = review({ status: 'running', verdict: null, head_sha: null, reviewed_at: null, started_at: new Date().toISOString() })
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [pending] })
     mocks.auth.method = 'apiKey'
@@ -450,20 +491,33 @@ describe('a hold cannot be unlinked, re-rolled or merged before the review (seco
     expect(unconfirmed.json.error.code).toBe('REVIEW_PENDING')
     expect(mocks.merge).not.toHaveBeenCalled()
 
-    const confirmed = await call('POST', MERGE, { confirmPendingReview: true })
+    // An older console's confirmPendingReview alone no longer merges.
+    expect((await call('POST', MERGE, { confirmPendingReview: true })).status).toBe(409)
+    expect((await call('POST', MERGE, { override: true, overrideReason: 'urgent' })).status).toBe(403)
+    expect(mocks.merge).not.toHaveBeenCalled()
+
+    mocks.role.value = 'owner'
+    const confirmed = await call('POST', MERGE, { override: true, overrideReason: 'Outage, merging now' })
     expect(confirmed.status).toBe(200)
     expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'sha1' })
     const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
-    expect(meta).toMatchObject({ merged_before_review: true })
+    expect(meta).toMatchObject({ merged_before_review: true, override_reason: 'Outage, merging now' })
   })
 
-  it('a review skipped for no key keeps today\'s behaviour, also for an API key', async () => {
+  it('a review skipped for no key does not count as reviewed: an API key is refused, an owner merges anyway with a reason (ADR 0088)', async () => {
     db = makeDb({
       fix_attempts: [attempt()],
       fix_reviews: [review({ status: 'skipped', verdict: null, head_sha: null, reviewed_at: null, skip_reason: 'no_anthropic_key' })],
     })
     mocks.auth.method = 'apiKey'
-    const res = await call('POST', MERGE, {})
+    const key = await call('POST', MERGE, {})
+    expect(key.status).toBe(409)
+    expect(key.json.error.code).toBe('REVIEW_MISSING')
+    expect(db.table('approvals')).toEqual([])
+
+    mocks.auth.method = 'jwt'
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'No AI key on this project' })
     expect(res.status).toBe(200)
     expect(res.json.data.review.state).toBe('skipped')
   })
@@ -584,15 +638,28 @@ describe('cross-project and URL spelling (final review of #534)', () => {
     expect(key.status).toBe(409)
     expect(key.json.error.code).toBe('REVIEW_PENDING')
     mocks.auth.method = 'jwt'
-    const confirmed = await call('POST', MERGE, { confirmPendingReview: true })
+    mocks.role.value = 'owner'
+    const confirmed = await call('POST', MERGE, { override: true, overrideReason: 'Checked the new commit' })
     expect(confirmed.status).toBe(200)
     expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'new' })
   })
 
-  it('a manual re-run of the same head does not block a merge verdict', async () => {
+  it('a manual re-run of the same head does not block a merge verdict: a key\'s request passes the gates and waits for a person (ADR 0088)', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge', status: 'running' })] })
     mocks.auth.method = 'apiKey'
-    expect((await call('POST', MERGE, {})).status).toBe(200)
+    const res = await call('POST', MERGE, {})
+    expect(res.status).toBe(409)
+    expect(res.json.error.code).toBe('APPROVAL_REQUIRED')
+    expect(res.json.data.approval).toMatchObject({ kind: 'fix_merge', status: 'pending' })
+    expect(res.json.data.approval.url).toContain('approvals?id=')
+    expect(db.table('approvals')).toEqual([
+      expect.objectContaining({ project_id: P, kind: 'fix_merge', status: 'pending', target: expect.objectContaining({ fixAttemptId: FIX, headSha: 'sha1' }) }),
+    ])
+    expect(mocks.merge).not.toHaveBeenCalled()
+    // Asking again returns the same request.
+    const again = await call('POST', MERGE, {})
+    expect(again.json.data.approval.id).toBe(res.json.data.approval.id)
+    expect(db.table('approvals')).toHaveLength(1)
   })
 })
 
@@ -645,6 +712,7 @@ describe('a renamed repo (verification of 90fe9156)', () => {
     db = makeFakeDb({
       project_repos: [...REPOS, { project_id: P, repo_url: 'https://github.com/acme/old-app', is_primary: false }],
       fix_attempts: [attempt({ pr_url: OLD_URL })],
+      fix_reviews: [review({ verdict: 'merge', pr_url: OLD_URL, repo: 'acme/old-app', repo_id: 4242 })],
     })
     const ok = await call('POST', MERGE, {})
     expect(ok.status).toBe(200)
@@ -738,28 +806,59 @@ describe('a service merge of a commit no CI tested (ADR 0083)', () => {
 
   it('refuses when no check run or status reported on the head, and never asks GitHub to merge', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
-    mocks.tested.mockResolvedValue(false)
+    mocks.checks.mockResolvedValue(NO_CI)
     expect(await serviceMerge()).toMatchObject({ ok: false, status: 409, code: 'NO_CI' })
-    expect(mocks.tested).toHaveBeenCalledWith('gh-token', { owner: 'acme', repo: 'app' }, 'sha1')
+    expect(mocks.checks).toHaveBeenCalledWith('gh-token', { owner: 'acme', repo: 'app' }, 'sha1')
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
   it('merges it when the app turned on "Merge without CI"', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })], project_settings: [{ project_id: P, merge_without_ci: true }] })
-    mocks.tested.mockResolvedValue(false)
+    mocks.checks.mockResolvedValue(NO_CI)
     expect((await serviceMerge()).ok).toBe(true)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
   })
 
-  it('waits when the checks cannot be read, and leaves a console merge alone', async () => {
+  it('waits when the checks cannot be read; a console merge of an untested head needs an owner\'s reason (ADR 0088)', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
-    mocks.tested.mockResolvedValue(null)
+    mocks.checks.mockResolvedValue(null)
     expect(await serviceMerge()).toMatchObject({ ok: false, code: 'GITHUB_READ_FAILED' })
+    const unread = await call('POST', MERGE, {})
+    expect(unread.status).toBe(502)
+    expect(unread.json.error.code).toBe('GITHUB_READ_FAILED')
     expect(mocks.merge).not.toHaveBeenCalled()
-    mocks.tested.mockResolvedValue(false)
-    const res = await call('POST', MERGE, {})
+
+    mocks.checks.mockResolvedValue(NO_CI)
+    const member = await call('POST', MERGE, {})
+    expect(member.status).toBe(409)
+    expect(member.json.error.code).toBe('NO_CI')
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'This repo has no CI yet' })
     expect(res.status).toBe(200)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses red or running CI for every caller; only an owner merges past red CI with a reason (ADR 0088)', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    mocks.checks.mockResolvedValue({ runs: [{ name: 'test', status: 'completed', conclusion: 'failure' }], statuses: [] })
+    expect(await serviceMerge()).toMatchObject({ ok: false, status: 409, code: 'CI_FAILED' })
+    mocks.auth.method = 'apiKey'
+    const key = await call('POST', MERGE, {})
+    expect(key.json.error.code).toBe('CI_FAILED')
+    expect(db.table('approvals')).toEqual([])
+    mocks.auth.method = 'jwt'
+    expect((await call('POST', MERGE, {})).json.error.code).toBe('CI_FAILED')
+
+    mocks.checks.mockResolvedValue({ runs: [{ name: 'test', status: 'in_progress', conclusion: null }], statuses: [] })
+    expect((await call('POST', MERGE, {})).json.error.code).toBe('CI_PENDING')
+    expect(mocks.merge).not.toHaveBeenCalled()
+
+    mocks.checks.mockResolvedValue({ runs: [{ name: 'test', status: 'completed', conclusion: 'failure' }], statuses: [] })
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'Flaky test, fixed upstream' })
+    expect(res.status).toBe(200)
+    const meta = mocks.audit.mock.calls.find((c) => c[3] === 'fix.merge')?.[6]
+    expect(meta).toMatchObject({ gate_overrides: ['CI_FAILED'] })
   })
 })
 
@@ -798,12 +897,20 @@ describe('a service merge of a PR that weakens tests (ADR 0083)', () => {
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
-  it('waits when GitHub will not list the files, and leaves a console merge alone', async () => {
+  it('waits when GitHub will not list the files; a console merge that deletes a test needs an owner\'s reason (ADR 0088)', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
     mocks.files.mockResolvedValue(null)
     expect(await serviceMerge()).toMatchObject({ ok: false, code: 'GITHUB_READ_FAILED' })
     mocks.files.mockResolvedValue({ files: [{ filename: 'src/cart.test.ts', status: 'removed', additions: 0, deletions: 40, patch: '' }], complete: true })
-    const res = await call('POST', MERGE, {})
+    const member = await call('POST', MERGE, {})
+    expect(member.status).toBe(409)
+    expect(member.json.error.code).toBe('TESTS_WEAKENED')
+    mocks.auth.method = 'apiKey'
+    expect((await call('POST', MERGE, {})).json.error.code).toBe('TESTS_WEAKENED')
+    mocks.auth.method = 'jwt'
+    expect(mocks.merge).not.toHaveBeenCalled()
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'Test moved to e2e' })
     expect(res.status).toBe(200)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
   })

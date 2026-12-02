@@ -26,7 +26,8 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
     c.set('userId', USER)
-    c.set('authMethod', 'apiKey')
+    // A console session: an SDK upgrade merges from the console only (ADR 0088).
+    c.set('authMethod', 'jwt')
     await next()
   }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
@@ -38,6 +39,11 @@ vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => 
     ...actual,
     resolveProjectGithubToken: async () => 'gh-token',
     fetchPullRequest: async () => ({ number: 42, draft: false, state: 'open', merged: false, headSha: 'head42' }),
+    // CI passed on the head and the PR bumps manifests only: the gates every merge gets (ADR 0088).
+    readCommitChecks: async () => ({ runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] }),
+    fetchPullRequestFiles: async () => ({ files: [{ filename: 'package.json', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@
+-a
++b' }], complete: true }),
   }
 })
 vi.mock('../../supabase/functions/_shared/fix-merge.ts', async (importOriginal) => {
@@ -89,11 +95,12 @@ describe('POST /v1/admin/projects/:pid/sdk-upgrade/:id/merge — gated', () => {
     expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'pr_opened' })
   })
 
-  it('merges an ordinary upgrade PR as before', async () => {
+  it('merges an ordinary upgrade PR once CI passed, pinned to its head', async () => {
     setup([])
     const res = await merge()
     expect(res.status).toBe(200)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
+    expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'head42' })
     expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'merged' })
   })
 })
