@@ -99,6 +99,11 @@ permission).
 
 ## Threat model
 
+The full threat model covers assets, actors, trust boundaries, each agent's
+permissions, and threats mapped to the OWASP LLM, Agentic and MCP Top 10
+lists. It is in [`docs/security/threat-model.md`](../../docs/security/threat-model.md).
+The table below is the short version.
+
 What we treat as in-scope attacker capabilities, and what we don't.
 
 | Capability | In scope | Notes |
