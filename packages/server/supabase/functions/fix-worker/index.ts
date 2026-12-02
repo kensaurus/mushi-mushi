@@ -812,6 +812,8 @@ Deno.serve(
         }
       }
       const fullSpan = trace.span('context.full-files');
+      // The known native error playbook (ADR 0086) comes out of the same
+      // context budget as the files, at most a tenth, like the repo map.
       const fullContext = await assembleFullFileContext(db, log, {
         projectId: dispatch.project_id,
         report,
@@ -819,6 +821,7 @@ Deno.serve(
         ghToken,
         baseSha: base?.sha ?? null,
         ragFiles: codeFiles,
+        nativePlaybook: await nativePlaybookForReport(db, report, { quoteEvidence: true }),
       });
       const codeContext = fullContext.text;
       fullSpan.end({
@@ -1043,7 +1046,7 @@ ${
         // last fix's deploy state and open radar findings (≤ 4 KB in all).
         await loadFixRecipeBlock(db, dispatch.project_id, report),
         base ? { branch: base.branch, sha: base.sha } : null,
-        await nativePlaybookForReport(db, report, { quoteEvidence: true }),
+        fullContext.playbook,
       );
 
       // Resolve the fix-worker system prompt from `prompt_versions` (stage='fix').
@@ -3072,6 +3075,8 @@ async function assembleFullFileContext(
     ghToken: string | null;
     baseSha: string | null;
     ragFiles: CodeContext[];
+    /** nativePlaybookForReport's section ('' when none); fitted into the budget. */
+    nativePlaybook?: string;
   },
 ): Promise<FullFileContext & { literals: string[] }> {
   const { projectId, report, repo, ghToken, baseSha, ragFiles } = args;
@@ -3171,6 +3176,11 @@ async function assembleFullFileContext(
     .filter((fp) => fp.includes('/'))
     .slice(0, 3);
 
+  // A Mushi Mushi config check (ADR 0086): the fix is in the config file the
+  // check read, which nothing above finds. It seeds the repo map, so the code
+  // that imports it ranks near it, and is pinned first again after the map.
+  const configPath = nativeConfigPath(report);
+  const configWhy = 'the config file the Mushi Mushi check flagged';
   const evidence = rankContextCandidates({
     literalHits,
     indexLiteralHits,
@@ -3178,6 +3188,7 @@ async function assembleFullFileContext(
     indexFramePaths: frameRepoPaths,
     rag: ragFiles,
     attribute,
+    pinnedPaths: configPath ? [{ path: configPath, why: configWhy }] : [],
   });
 
   // Repo map (_shared/repo-map.ts): files the evidence files import, or are
@@ -3199,11 +3210,9 @@ async function assembleFullFileContext(
   } catch (err) {
     repoMapNote = `repo map skipped: ${String(err).slice(0, 120)}`;
   }
-  // A Mushi Mushi config check (ADR 0086): the fix is in the config file the
-  // check read, which nothing above finds. It goes first.
-  const configPath = nativeConfigPath(report);
+  // The repo map re-sorts by score; the config file goes back to the front.
   if (configPath && attribute(configPath) !== 'other') {
-    candidates = pinContextCandidate(candidates, configPath, 'the config file the Mushi Mushi check flagged');
+    candidates = pinContextCandidate(candidates, configPath, configWhy);
   }
   const otherRepoPaths = [
     ...new Set([...ragFiles.map((f) => f.filePath), ...indexLiteralHits.keys(), ...frameRepoPaths]),
@@ -3212,7 +3221,11 @@ async function assembleFullFileContext(
     ghToken && baseSha
       ? (path: string) => fetchBaseFileState(ghToken, repo.owner, repo.repo, baseSha, path)
       : null;
-  const built = await buildFullFileContext(candidates, readFile, { ...FULL_CONTEXT_LIMITS, repoMap });
+  const built = await buildFullFileContext(candidates, readFile, {
+    ...FULL_CONTEXT_LIMITS,
+    repoMap,
+    playbook: args.nativePlaybook ?? '',
+  });
 
   log.info('fix context assembled', {
     literals,
@@ -3223,6 +3236,7 @@ async function assembleFullFileContext(
     candidates: candidates.length,
     repoMap: repoMapNote,
     repoMapBytes: built.repoMapBytes,
+    playbookBytes: built.playbookBytes,
     linkedRepos: scope.otherRepoGlobs.length + 1,
     otherRepoPathsDropped: otherRepoPaths.slice(0, 10),
     shown: built.outcomes.filter((o) => o.shown === 'full').length,
