@@ -1063,8 +1063,9 @@ export function ExplorePage() {
                 onRefresh={reloadAll}
                 refreshing={statsValidating || loading}
                 plainBanner={ux.plainBanner}
+                hideCounts={activeTab === 'overview' && !ux.hideExploreSnapshot}
                 // Phones on a map view: one line, so the canvas starts higher.
-                hideCounts={(activeTab === 'overview' && !ux.hideExploreSnapshot) || (narrow && isMapView(activeTab))}
+                compact={narrow && isMapView(activeTab)}
               />
             ),
           },
