@@ -336,18 +336,26 @@ async function markRunKeyExhausted(db: SupabaseClient, target: CloudAgentOutcome
   if (keyId) await markCursorKeyExhausted(db, keyId, reason)
 }
 
-/** The key a run was started with (recorded on the attempt), else the resolver's pick. */
-async function cursorKeyForRun(db: SupabaseClient, projectId: string, ref: unknown): Promise<string | null> {
-  const keyId = (ref as { key_id?: unknown } | null)?.key_id
-  if (typeof keyId === 'string' && keyId) {
-    const { data } = await db.from('byok_keys').select('vault_secret_id, provider_slug').eq('id', keyId).maybeSingle()
+/**
+ * The key a run was started with (recorded on the attempt), else the
+ * resolver's pick. A run that recorded Cursor refusing the app's Integrations
+ * key (`legacy_key_refused`), or that ran on a pool or server key, is never
+ * read back with the Integrations key: that key cannot see the run, and a
+ * refused one answers 401 on every poll.
+ * @internal Exported for tests.
+ */
+export async function cursorKeyForRun(db: SupabaseClient, projectId: string, ref: unknown): Promise<string | null> {
+  const r = (ref ?? {}) as { key_id?: unknown; key_source?: unknown; legacy_key_refused?: unknown }
+  if (typeof r.key_id === 'string' && r.key_id) {
+    const { data } = await db.from('byok_keys').select('vault_secret_id, provider_slug').eq('id', r.key_id).maybeSingle()
     const row = data as { vault_secret_id?: string | null; provider_slug?: string } | null
     if (row?.provider_slug === 'cursor' && row.vault_secret_id) {
       const key = await resolveVaultRef(db, `vault://${row.vault_secret_id}`)
       if (key) return key
     }
   }
-  return resolveCursorApiKey(db, projectId)
+  const skipLegacy = r.legacy_key_refused === true || r.key_source === 'pool' || r.key_source === 'env'
+  return (await resolveCursorApiKeyWithSource(db, projectId, { skipLegacy }))?.key ?? null
 }
 
 /**

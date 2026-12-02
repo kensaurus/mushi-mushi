@@ -134,15 +134,20 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * every Mushi fix PR carries its own. A report URL ending in the id counts.
  */
 export function listsMushiReport(body: string | null | undefined, reportId: string | null | undefined): boolean {
-  if (!body || !reportId || !UUID_RE.test(reportId)) return false
-  const id = reportId.toLowerCase()
-  for (const raw of body.split('\n')) {
+  if (!reportId || !UUID_RE.test(reportId)) return false
+  return mushiReportIds(body).includes(reportId.toLowerCase())
+}
+
+/** Every report id a PR body lists (see listsMushiReport), lowercase, each once. */
+export function mushiReportIds(body: string | null | undefined): string[] {
+  const ids = new Set<string>()
+  for (const raw of (body ?? '').split('\n')) {
     const m = /^\s*(?:[-*+]\s+)?`?\s*Mushi report:\s*(\S+?)`?\s*$/i.exec(raw)
     if (!m) continue
-    const value = m[1].replace(/[`.,;)]+$/, '').toLowerCase()
-    if (value === id || value.endsWith(`/${id}`)) return true
+    const id = m[1].replace(/[`.,;)]+$/, '').toLowerCase().split('/').pop() ?? ''
+    if (UUID_RE.test(id)) ids.add(id)
   }
-  return false
+  return [...ids]
 }
 
 /**

@@ -73,6 +73,7 @@ import {
   pinnedCursorKeyIdFromDispatch,
   pollResultToOutcome,
   cursorKeyForNewWork,
+  cursorKeyForRun,
   cursorKeyRestUntil,
   cursorPayerOfError,
   resolveCursorApiKey,
@@ -1008,6 +1009,17 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     expect(src).toContain('const cloudPayer = cursorPayerOfError(err);')
     expect(src).toContain("...(cloudPayer ? { external_agent_ref: { kind: 'cursor_cloud', ...cloudPayer } } : {}),")
     expect(src).toContain('keySource: result.ref.key_source')
+  })
+
+  it('a run is read back with its own key: never the Integrations key once Cursor refused it, or for a pool or server run', async () => {
+    const { db } = appWithLegacyAndShared()
+    // Started on the Integrations key, or recorded before keys were: that key.
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: null, key_source: 'legacy' })).toBe('crsr_old')
+    expect(await cursorKeyForRun(db, PROJECT, null)).toBe('crsr_old')
+    // The Integrations key was refused and the run went on the pool; its row is gone since.
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: 'deleted-row', key_source: 'pool', legacy_key_refused: true })).toBe('crsr_shared')
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: null, key_source: 'env', legacy_key_refused: true })).toBe('crsr_shared')
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: null, key_source: 'pool' })).toBe('crsr_shared')
   })
 
   it('resolveCursorApiKeyWithSource({ skipLegacy }) leaves the Integrations key out', async () => {

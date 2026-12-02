@@ -169,6 +169,30 @@ export function isCursorKeyRefused(err: unknown): boolean {
   return (err as { name?: unknown } | null)?.name === 'CursorApiError' && (status === 401 || status === 403)
 }
 
+/**
+ * One Cursor call on the key `pick` gives. When Cursor refuses the app's
+ * Integrations key (401/403), the call goes once more on the key `pick` gives
+ * without it: the rule the cloud dispatch follows (agent-adapters.ts), for
+ * every other path that starts or reads a Cursor agent (review follow-ups,
+ * marketplace plugin dispatch). Null when `pick` has no key at all.
+ */
+export async function onCursorKey<T>(
+  pick: (opts: { skipLegacy: boolean }) => Promise<CursorKeyPick | null>,
+  call: (key: CursorKeyPick) => Promise<T>,
+): Promise<{ value: T; key: CursorKeyPick; legacyRefused: boolean } | null> {
+  const first = await pick({ skipLegacy: false })
+  if (!first?.key) return null
+  try {
+    return { value: await call(first), key: first, legacyRefused: false }
+  } catch (err) {
+    if (first.source !== 'legacy' || !isCursorKeyRefused(err)) throw err
+    const next = await pick({ skipLegacy: true })
+    if (!next?.key || next.source === 'legacy') throw err
+    klog.warn("Cursor refused the app's Integrations key; using the next key", { status: (err as { status?: number }).status, next: next.keyId })
+    return { value: await call(next), key: next, legacyRefused: true }
+  }
+}
+
 /** A short, secret-free name for the key a dispatch or probe used. */
 export function describeCursorKey(pick: Pick<CursorKeyPick, 'source' | 'label' | 'keyId'>): string {
   if (pick.source === 'legacy') return "the app's Cursor key from Integrations"

@@ -49,11 +49,11 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({
   funnelStepMemo: { claim: () => false, release: () => {} },
 }))
 
-import { finalizeFixClosedUnmerged, reconcileStuckFixingReports } from '../../supabase/functions/_shared/fix-merge.ts'
+import { finalizeFixClosedUnmerged, holdReportsFoldedLate, reconcileStuckFixingReports } from '../../supabase/functions/_shared/fix-merge.ts'
 import { decideFixingReport, FOLD_HOLD_MS } from '../../supabase/functions/_shared/fix-loop-status.ts'
 import { findFoldingPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
 import { ShipGithub } from '../../supabase/functions/_shared/release-ship-github.ts'
-import { findShippingRelease, listsMushiReport, prReference } from '../../supabase/functions/_shared/release-ship.ts'
+import { findShippingRelease, listsMushiReport, mushiReportIds, prReference } from '../../supabase/functions/_shared/release-ship.ts'
 
 const REPO = 'acme/shop'
 const REPORT = '4a1fc6d8-0000-4000-8000-000000000001'
@@ -226,6 +226,73 @@ describe('the fixing sweep holds a folded report', () => {
     expect(findQueries(queries, 'reports', 'select')[0].columns).toContain('custom_metadata')
     expect(summary).toEqual({ scanned: 1, finalized: 0, reverted: 0, flagged: 0 })
     expect(findQueries(queries, 'reports', 'update')).toHaveLength(0)
+  })
+})
+
+describe('a batch PR opened after its fix PRs closed', () => {
+  beforeEach(() => mocks.dispatchPluginEventDetached.mockClear())
+  const BATCH = { number: 1300, url: `https://github.com/${REPO}/pull/1300` }
+  const closed = { ...ATTEMPT, status: 'completed', pr_state: 'closed', updated_at: '2026-12-02T10:00:00Z' }
+
+  function scripted(attempts: unknown[], report: Record<string, unknown> | null = {}) {
+    return createFakeDb((q) => {
+      if (q.table === 'reports' && q.op === 'select') {
+        return { data: report ? [{ id: REPORT, project_id: 'proj-1', status: 'triaged', fix_pr_url: null, custom_metadata: { keep: 1, fix_rejected: { count: 1, pr_url: ATTEMPT.pr_url, at: 'x' } }, ...report }] : [] }
+      }
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: attempts }
+      if (q.table === 'reports' && q.op === 'update') return { data: { id: REPORT } }
+      return { data: null }
+    })
+  }
+  const hold = (db: unknown, over: Record<string, unknown> = {}) =>
+    holdReportsFoldedLate(db as never, { repo: REPO, batch: BATCH, reportIds: [REPORT], projectIds: ['proj-1'], now: NOW, ...over })
+
+  it('reads every listed report once', () => {
+    expect(mushiReportIds(`${BATCH_BODY}- Mushi report: ${REPORT.toUpperCase()}\nMushi report: nope`)).toEqual([REPORT, OTHER])
+    expect(mushiReportIds(null)).toEqual([])
+  })
+
+  it('puts the report back in Fixing behind the batch, and no longer counts the closed PR as a rejected fix', async () => {
+    const { db, queries } = scripted([closed])
+    expect(await hold(db)).toEqual([REPORT])
+    const [update] = findQueries(queries, 'reports', 'update')
+    expect(update.payload).toMatchObject({
+      status: 'fixing',
+      fix_pr_url: ATTEMPT.pr_url,
+      custom_metadata: { keep: 1, folded_into: { pr_number: 1300, pr_url: BATCH.url, from_pr_number: 1290 } },
+    })
+    expect((update.payload as { custom_metadata: object }).custom_metadata).not.toHaveProperty('fix_rejected')
+    // A person who moved it meanwhile wins.
+    expect(eqValue(update, 'status')).toBe('triaged')
+    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toEqual(['Folded into #1300'])
+    expect(mocks.dispatchPluginEventDetached).toHaveBeenCalledTimes(1)
+    // Only in this repository's projects, and only a report a close put back.
+    const [read] = findQueries(queries, 'reports', 'select')
+    expect(JSON.stringify(read)).toContain('proj-1')
+    expect(JSON.stringify(read)).toContain('classified')
+  })
+
+  it('leaves a report alone when its fix is live, merged, in another repository, or closed long ago', async () => {
+    const cases: Array<[string, unknown[]]> = [
+      ['a newer run is going', [{ ...closed, id: 'fa-2', status: 'running', pr_url: null, pr_state: null }, closed]],
+      ['another PR is open', [{ ...closed, id: 'fa-2', pr_state: 'open', pr_url: `https://github.com/${REPO}/pull/1299` }, closed]],
+      ['it merged', [{ ...closed, merged_at: '2026-12-02T10:00:00Z', pr_state: 'merged' }]],
+      ['another repository', [{ ...closed, pr_url: 'https://github.com/acme/other/pull/1290' }]],
+      ['closed before the hold window', [{ ...closed, updated_at: new Date(NOW.getTime() - FOLD_HOLD_MS - 1000).toISOString() }]],
+      ['no fix PR at all', []],
+    ]
+    for (const [why, attempts] of cases) {
+      const { db, queries } = scripted(attempts)
+      expect(await hold(db), why).toEqual([])
+      expect(findQueries(queries, 'reports', 'update'), why).toHaveLength(0)
+    }
+  })
+
+  it('the webhook asks for opened and edited PRs, from a branch of the same repository only', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/webhooks-github-indexer/index.ts'), 'utf8')
+    expect(src).toMatch(/isOpening \|\| payload\.action === 'edited'\) runInBackground\(holdFoldedFromOpenPr/)
+    expect(src).toMatch(/pr\.head\?\.repo\?\.full_name\?\.toLowerCase\(\) !== repo\) return/)
+    expect(src).toMatch(/supportedActions = new Set\(\[[\s\S]{0,300}'edited'/)
   })
 })
 

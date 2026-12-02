@@ -659,8 +659,48 @@ describe('runSpendDownForKey and legacy keys', () => {
       now: NOW,
       checkBudget: allowAll,
       dispatch: async (i) => (calls.push(i as never), { ok: true }),
+      // Cursor still takes the Integrations key.
+      legacyKeyAlive: async () => true,
     })
     expect(calls.map((c) => c.projectId)).toEqual([P2])
+  })
+
+  it('counts an app whose Integrations key Cursor refuses: dispatch skips that key, so the shared key pays there', async () => {
+    const db = seed({
+      project_settings: [
+        { project_id: P1, autofix_enabled: true, autofix_max_dispatches_per_day: 30, cursor_api_key_ref: 'vault://legacy' },
+        { project_id: P2, autofix_enabled: true, autofix_max_dispatches_per_day: 30 },
+      ],
+      byok_keys: [{ ...key(), vault_secret_id: 'v', priority: 100, test_status: 'ok' }],
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async (i) => (calls.push(i as never), { ok: true }),
+      legacyKeyAlive: async () => false,
+    })
+    expect([...new Set(calls.map((c) => c.projectId))].sort()).toEqual([P1, P2].sort())
+  })
+
+  it('cursorLegacyKeyAlive: dead only on a refusal or an empty vault entry; read again after 15 minutes', async () => {
+    const { cursorLegacyKeyAlive } = await import('../../supabase/functions/_shared/spend-down-db.ts')
+    const vault = (value: string | null) => ({ rpc: async () => ({ data: value, error: null }) }) as never
+    const answering = (status: number) => vi.fn(async () => new Response('{}', { status }))
+    const t0 = Date.parse('2026-12-02T00:00:00Z')
+    expect(await cursorLegacyKeyAlive(vault('crsr_dead'), 'vault://a1', { fetchFn: answering(401) as never, nowMs: t0 })).toBe(false)
+    expect(await cursorLegacyKeyAlive(vault('crsr_gone'), 'vault://a2', { fetchFn: answering(403) as never, nowMs: t0 })).toBe(false)
+    expect(await cursorLegacyKeyAlive(vault('crsr_ok'), 'vault://a3', { fetchFn: answering(200) as never, nowMs: t0 })).toBe(true)
+    expect(await cursorLegacyKeyAlive(vault('crsr_busy'), 'vault://a4', { fetchFn: answering(429) as never, nowMs: t0 })).toBe(true)
+    const offline = vi.fn(async () => { throw new Error('network down') })
+    expect(await cursorLegacyKeyAlive(vault('crsr_x'), 'vault://a5', { fetchFn: offline as never, nowMs: t0 })).toBe(true)
+    expect(await cursorLegacyKeyAlive(vault(null), 'vault://a6', { fetchFn: answering(200) as never, nowMs: t0 })).toBe(false)
+    // Cached: the same ref is not asked again within 15 minutes, and is after.
+    const again = answering(200)
+    expect(await cursorLegacyKeyAlive(vault('crsr_dead'), 'vault://a1', { fetchFn: again as never, nowMs: t0 + 60_000 })).toBe(false)
+    expect(again).not.toHaveBeenCalled()
+    expect(await cursorLegacyKeyAlive(vault('crsr_dead'), 'vault://a1', { fetchFn: again as never, nowMs: t0 + 16 * 60_000 })).toBe(true)
+    expect(again).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -28,7 +28,8 @@ import { createEmbedding, createEmbeddingBatch } from '../_shared/embeddings.ts'
 import { log as rootLog } from '../_shared/logger.ts';
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
-import { finalizeFixClosedUnmerged, finalizeFixMerge } from '../_shared/fix-merge.ts';
+import { finalizeFixClosedUnmerged, finalizeFixMerge, holdReportsFoldedLate } from '../_shared/fix-merge.ts';
+import { mushiReportIds } from '../_shared/release-ship.ts';
 import { findFoldingPr, shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
 import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts';
@@ -412,7 +413,7 @@ type PullRequestStatePayload = {
     title?: string | null;
     body?: string | null;
     delivery_id?: string;
-    head?: { ref?: string; sha?: string };
+    head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null };
     base?: { ref?: string };
   };
   repository?: { full_name?: string; default_branch?: string };
@@ -441,6 +442,30 @@ async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload
     defaultBranch: payload.repository?.default_branch ?? null,
   });
   if (promoted > 0) log.info('release PR shipped closed fixes', { repo, pr: release.number, promoted });
+}
+
+/**
+ * A pull request that is not a Mushi fix opened, or its body changed: it may
+ * be a batch that lists reports whose fix PRs were closed before it existed
+ * (_shared/fix-merge.ts holdReportsFoldedLate). Only a branch of the same
+ * repository counts: a fork's PR text says nothing about this app's fixes.
+ */
+async function holdFoldedFromOpenPr(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload): Promise<void> {
+  const repo = repoFullName(payload.repository?.full_name ?? null)?.toLowerCase() ?? null;
+  const pr = payload.pull_request;
+  if (!repo || !pr?.number || !pr.html_url || pr.state !== 'open') return;
+  if (pr.head?.repo?.full_name?.toLowerCase() !== repo) return;
+  const reportIds = mushiReportIds(pr.body);
+  if (reportIds.length === 0) return;
+  const projectIds = await projectIdsForRepo(db, repo).catch(() => [] as string[]);
+  const moved = await holdReportsFoldedLate(db as never, {
+    repo,
+    batch: { number: pr.number, url: pr.html_url },
+    reportIds,
+    projectIds,
+    now: new Date(),
+  });
+  if (moved.length > 0) log.info('batch PR lists closed fixes: reports back in Fixing', { repo, pr: pr.number, moved: moved.length });
 }
 
 /** A fix PR closed without merging: did its change ship in a release PR? Background, never throws. */
@@ -499,6 +524,8 @@ async function handlePullRequestState(
     const cloudAttempt =
       headRef && repoProjectIds.length > 0 ? await matchCloudAttemptByHeadRef(db, headRef, repoProjectIds) : null;
     if (!cloudAttempt) {
+      // Not a fix: perhaps a batch opened after the fix PRs it folds closed.
+      if (isOpening || payload.action === 'edited') runInBackground(holdFoldedFromOpenPr(db, payload), 'late-fold');
       return new Response(
         JSON.stringify({ ok: true, ignored: 'pr_not_a_mushi_fix', pr_url: prUrl }),
         { status: 202, headers: { 'Content-Type': 'application/json' } },
@@ -538,6 +565,14 @@ async function handlePullRequestState(
         { status: 202, headers: { 'Content-Type': 'application/json' } },
       );
     }
+  }
+
+  // A fix PR's own title or body changed: nothing to record.
+  if (payload.action === 'edited') {
+    return new Response(JSON.stringify({ ok: true, ignored: 'pull_request.edited', fix_attempt_id: attempt.id }), {
+      status: 202,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 
   // New commits on a reviewed PR (ADR 0030): follow the head and queue a
@@ -2362,6 +2397,8 @@ app.post('/webhooks-github-indexer', async (c) => {
       'ready_for_review',
       'converted_to_draft',
       'closed',
+      // A batch PR's body can gain its report lines after it opened.
+      'edited',
       // New commits: re-queue the agent PR review of a reviewed fix (ADR 0030).
       'synchronize',
     ]);

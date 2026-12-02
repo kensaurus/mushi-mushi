@@ -10,6 +10,7 @@
 import { allowsAutomaticFixes, effectiveAutofixMode } from './autofix-mode.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { canReach, loadCursorReach, repoKey } from './cursor-repo-reach.ts'
+import { resolveVaultRef } from './cursor-keys.ts'
 import {
   classifySpendDownRun,
   SPEND_DOWN_SAMPLE_MAX_AGE_DAYS,
@@ -337,7 +338,48 @@ export async function keyDispatchesToday(
  * app, its organization's apps, or, for a universal key (ADR 0031), the apps
  * of every organization where its owner has role owner.
  */
-export async function keyProjects(db: SupabaseClient, key: SpendDownKey): Promise<{
+const LEGACY_ALIVE_TTL_MS = 15 * 60_000
+const legacyAliveCache = new Map<string, { alive: boolean; at: number }>()
+
+/**
+ * Whether Cursor still takes an app's Integrations key
+ * (`project_settings.cursor_api_key_ref`): false when the ref holds no key or
+ * Cursor refuses it (401/403 from /v1/me), the two cases where a dispatch
+ * goes on the pool without it (cursor-keys.ts). Any other answer, or none,
+ * counts as alive. Read again after 15 minutes.
+ * @internal Exported for tests.
+ */
+export async function cursorLegacyKeyAlive(
+  db: SupabaseClient,
+  ref: string,
+  o: { fetchFn?: typeof fetch; nowMs?: number } = {},
+): Promise<boolean> {
+  const nowMs = o.nowMs ?? Date.now()
+  const hit = legacyAliveCache.get(ref)
+  if (hit && nowMs - hit.at < LEGACY_ALIVE_TTL_MS) return hit.alive
+  const key = await resolveVaultRef(db, ref)
+  let alive = !!key
+  if (key) {
+    try {
+      const res = await (o.fetchFn ?? fetch)('https://api.cursor.com/v1/me', {
+        headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'mushi-mushi-spend-down/1.0' },
+        signal: AbortSignal.timeout(3_000),
+      })
+      alive = !(res.status === 401 || res.status === 403)
+    } catch {
+      alive = true
+    }
+  }
+  legacyAliveCache.set(ref, { alive, at: nowMs })
+  return alive
+}
+
+export async function keyProjects(
+  db: SupabaseClient,
+  key: SpendDownKey,
+  /** `legacyAlive`: tests; the real check asks Cursor (cursorLegacyKeyAlive). */
+  o: { legacyAlive?: (ref: string) => Promise<boolean> } = {},
+): Promise<{
   ids: string[]
   settings: Map<string, Record<string, unknown>>
   /** Set when this key pays for nothing because another key of the same scope is first. */
@@ -409,10 +451,19 @@ export async function keyProjects(db: SupabaseClient, key: SpendDownKey): Promis
   const settings = new Map<string, Record<string, unknown>>()
   for (const s of (settingsRes.data ?? []) as Array<Record<string, unknown>>) settings.set(String(s.project_id), s)
   const withRepo = new Set(((reposRes.data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))
-  const legacy = (id: string) => {
-    const ref = settings.get(id)?.cursor_api_key_ref
-    return typeof ref === 'string' && ref.trim() !== ''
-  }
+  // An Integrations key Cursor refuses is not the app's first key: dispatch
+  // skips it (cursor-keys.ts), so the shared key pays and spend-down must
+  // count the app for it. Counting a dead key left such apps unserved.
+  const alive = o.legacyAlive ?? ((ref: string) => cursorLegacyKeyAlive(db, ref))
+  const liveLegacy = new Set<string>()
+  await Promise.all(
+    projects.map(async (p) => {
+      const ref = settings.get(p.id)?.cursor_api_key_ref
+      if (typeof ref !== 'string' || ref.trim() === '') return
+      if (await alive(ref).catch(() => true)) liveLegacy.add(p.id)
+    }),
+  )
+  const legacy = (id: string) => liveLegacy.has(id)
 
   const pool = (keysRes.data ?? []) as unknown as Array<CursorPoolKey & { label?: string | null }>
   const candidates = projects.map((p) => ({

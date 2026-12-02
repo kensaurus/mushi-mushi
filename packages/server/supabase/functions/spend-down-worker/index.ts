@@ -148,6 +148,8 @@ export interface SpendDownDeps {
   yieldCache?: SpendDownYieldCache
   /** The health gate (ADR 0054, Proposed); absent = off. It can only withhold an app's dispatches. */
   healthGate?: HealthGate
+  /** Whether Cursor still takes an app's Integrations key (tests; absent = ask Cursor, spend-down-db.ts). */
+  legacyKeyAlive?: (ref: string) => Promise<boolean>
 }
 
 /**
@@ -316,7 +318,7 @@ export async function runSpendDownForKey(
 
   const dispatchedToday = await keyDispatchesToday(db, key.id, now)
   let remaining = remainingToday(key, dispatchedToday)
-  const { ids, settings } = await keyProjects(db, key)
+  const { ids, settings } = await keyProjects(db, key, deps.legacyKeyAlive ? { legacyAlive: deps.legacyKeyAlive } : {})
   const { resets, error: resetErr } = await stopLossResets(db, ids)
   if (resetErr) {
     log.warn('spend-down stop-loss resets not read (migration not applied?); using the 14-day limit only', {
