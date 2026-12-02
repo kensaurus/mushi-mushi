@@ -9,10 +9,15 @@
  * not mean the reports are recent.
  *
  * USAGE:
- * The snapshot figure, the overview all-clear card, and the advanced hero.
+ * The snapshot figure, the overview all-clear card, the advanced hero, and the
+ * page help on /projects.
  */
 
 import type { ProjectsStats } from './types'
+
+/** Page help "How to use". The strip counts apps with reports; it does not name apps ingesting now. */
+export const PROJECTS_HELP_HOW_TO_USE =
+  'Use Your apps to switch context, mint keys, and read per-app health. The KPI strip shows how many apps have received a report and how many reports arrived in the last 24 hours.'
 
 /** Snapshot and hero label for projectsWithReports. Not "Ingesting". */
 export const APPS_WITH_REPORTS_LABEL = 'With reports'

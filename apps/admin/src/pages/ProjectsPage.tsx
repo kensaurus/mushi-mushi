@@ -76,7 +76,7 @@ import { IconProjects } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { projectsHeaderStatus } from '../lib/newApps'
-import { projectsAllClearCopy } from '../components/projects/ingestClaim'
+import { PROJECTS_HELP_HOW_TO_USE, projectsAllClearCopy } from '../components/projects/ingestClaim'
 import { newKeyLabel } from '../lib/keyLabel'
 
 const UNDO_WINDOW_MS = 8000
@@ -619,8 +619,7 @@ export function ProjectsPage() {
           ]
         }
         helpHowToUse={
-          copy?.help?.howToUse ??
-          'Use Your apps to switch context, mint keys, and read per-app health. The banner and KPI strip tell you which apps ingest and which keys have connected.'
+          copy?.help?.howToUse ?? PROJECTS_HELP_HOW_TO_USE
         }
       >
         {/* All good: the strip's "With reports" count says it; the badge shows only a state to act on (round 3). */}
