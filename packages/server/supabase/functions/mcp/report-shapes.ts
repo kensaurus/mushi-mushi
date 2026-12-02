@@ -648,7 +648,7 @@ export function appHealthOf(input: { dashboard: Row | null; reports: readonly Ro
  * documented either way, 2026-12-02). Live screenshots: median 65 KB.
  */
 export const SCREENSHOT_MAX_BYTES = 96_000
-export const SCREENSHOT_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const SCREENSHOT_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 /**
  * The URL to fetch a report's screenshot from, or null. Only this
@@ -935,7 +935,7 @@ export function repoDigestPageChars(raw: unknown): number {
   return Math.min(REPO_DIGEST_PAGE_LIMIT_CHARS, Math.max(10_000, Math.floor(n)))
 }
 /** Files listed on the first page; the count of the rest is given. */
-export const REPO_DIGEST_FILES_ON_FIRST_PAGE = 100
+const REPO_DIGEST_FILES_ON_FIRST_PAGE = 100
 
 const DIGEST_META_KEYS = [
   'owner', 'repo', 'sha', 'ref', 'budget_tokens', 'total_tokens', 'eligible_files',

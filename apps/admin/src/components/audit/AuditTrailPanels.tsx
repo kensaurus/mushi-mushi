@@ -16,7 +16,10 @@ import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { BadgeTone } from '../ui/layout'
 
-/** The server's AUDIT_ADMIN_ONLY message, word for word. */
+/**
+ * The server's AUDIT_ADMIN_ONLY message, word for word.
+ * @internal Exported for unit tests.
+ */
 export const AUDIT_ADMIN_ONLY_MESSAGE = 'Only owners and admins can see the audit log.'
 
 export interface AuditIntegrity {
@@ -236,7 +239,7 @@ const OWN_PAGE = 25
  * A member's or viewer's own entries. The server scopes the list to rows the
  * caller made (ADR 0090), so this asks for nothing narrower.
  */
-export function AuditOwnActions() {
+function AuditOwnActions() {
   const [page, setPage] = useState(0)
   const ownActionsPath = `/v1/admin/audit?limit=${OWN_PAGE}&offset=${page * OWN_PAGE}`
   const { data, loading, error, errorCode, reload } = usePageData<OwnAuditResponse>(ownActionsPath, { deps: [ownActionsPath] })

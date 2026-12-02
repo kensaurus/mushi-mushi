@@ -43,7 +43,7 @@ function q(v: string): string {
 }
 
 /** @internal Exported for tests. The mirror's whole config: Mushi's, never the clone's. */
-export function mirrorConfig(o: { noHooksDir: string; objectFormat: string | null }): string {
+function mirrorConfig(o: { noHooksDir: string; objectFormat: string | null }): string {
   const sha256 = o.objectFormat === 'sha256'
   return [
     '[core]',
@@ -123,7 +123,7 @@ export function prePushLines(o: { localRef: string; sha: string; remoteRef: stri
 }
 
 /** @internal Exported for tests. A failed pre-push hook, worded so isHookRejection (work.ts) knows it. */
-export function prePushFailure(detail: string): MushiCliError {
+function prePushFailure(detail: string): MushiCliError {
   return new MushiCliError('E_INTERNAL', `git push failed: the repo's pre-push hook refused the change: ${detail}`)
 }
 

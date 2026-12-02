@@ -18,7 +18,10 @@ interface Props {
   canApprove?: boolean
 }
 
-/** The waiting-lessons sentence; Home's Needs you uses the same one (server lessonsWaitingSentence). */
+/**
+ * The waiting-lessons sentence; Home's Needs you uses the same one (server lessonsWaitingSentence).
+ * @internal Exported for unit tests.
+ */
 export function lessonsWaitingTitle(n: number, canApprove: boolean): string {
   const them = n === 1 ? 'it' : 'them'
   const head = `${n} lesson${n === 1 ? ' is' : 's are'} waiting`

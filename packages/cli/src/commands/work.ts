@@ -1885,7 +1885,7 @@ export function registerWorkCommands(program: Command): void {
 }
 
 /** How to sign an agent in where its sandboxed runs read the sign-in (its own home folder, never ~/.claude or ~/.cursor). */
-export function sandboxLoginHint(agent: LocalAgent): string {
+function sandboxLoginHint(agent: LocalAgent): string {
   return `Sign it in for the sandbox: mushi worker sandbox-login --agent ${agent}`
 }
 

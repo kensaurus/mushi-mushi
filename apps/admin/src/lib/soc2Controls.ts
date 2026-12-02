@@ -5,7 +5,7 @@
  * console maps it here so each control shows one continuous history.
  * Mirror of the server's supabase/functions/_shared/soc2-controls.ts.
  */
-export const LEGACY_SOC2_CONTROL: Readonly<Record<string, string>> = {
+const LEGACY_SOC2_CONTROL: Readonly<Record<string, string>> = {
   'CC6.7': 'C1.2',
   'CC8.1': 'P5.1',
   'A1.2': 'INTEGRATIONS',

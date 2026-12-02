@@ -40,13 +40,13 @@ import type { LocalAgent } from '../commands/work-agents.js'
 import { DEFAULT_EGRESS_HOSTS, startEgressProxy, validEgressHost, type EgressProxy } from './egress-proxy.js'
 
 /** What a process run returns (commands/work.ts `Proc`). */
-export interface ProcLike {
+interface ProcLike {
   code: number | null
   stdout: string
   stderr: string
   timedOut: boolean
 }
-export interface RunOpts {
+interface RunOpts {
   cwd?: string
   env?: NodeJS.ProcessEnv
   timeoutMs?: number
@@ -58,7 +58,7 @@ export interface RunOpts {
 /** commands/work.ts `runProc`'s shape. */
 export type RunFn = (cmd: string, args: readonly string[], opts?: RunOpts) => Promise<ProcLike>
 
-export const SANDBOX_SETTINGS = ['auto', 'bwrap', 'off'] as const
+const SANDBOX_SETTINGS = ['auto', 'bwrap', 'off'] as const
 /** worker.json `sandbox` and `mushi work --sandbox`: `auto` (default) finds one; `off` runs without, on purpose. */
 export type SandboxSetting = (typeof SANDBOX_SETTINGS)[number]
 /** What the heartbeat reports: a working sandbox, an explicit opt-out, or none (coding lanes take no work). */
@@ -198,8 +198,8 @@ export function agentEnv(base: NodeJS.ProcessEnv, emptyDir: string, cmd?: string
 
 /** Where the sandbox's own folders sit inside it. */
 export const BOX_HOME = '/run/mushi/home'
-export const BOX_RT = '/run/mushi/rt'
-export const BOX_PROXY_PORT = 3128
+const BOX_RT = '/run/mushi/rt'
+const BOX_PROXY_PORT = 3128
 const BOX_PROXY = `http://127.0.0.1:${BOX_PROXY_PORT}`
 
 /** Repo code inside the sandbox: its own home, the proxy, git with only the repo's short config. */
@@ -268,7 +268,7 @@ export function safeHomeBind(home: string, dir: string): boolean {
 }
 
 /** The folder a package's binary belongs to: `…/node_modules/<pkg>` (or `@scope/pkg`) when it is one, else the binary's folder. */
-export function installRoot(real: string): string {
+function installRoot(real: string): string {
   const parts = real.split(sep)
   const i = parts.lastIndexOf('node_modules')
   if (i >= 0 && parts[i + 1]) return parts.slice(0, i + (parts[i + 1]!.startsWith('@') ? 3 : 2)).join(sep)
@@ -304,7 +304,7 @@ export function toolBinds(o: {
 }
 
 /** The git folders of one worktree, read on the host right after `git worktree add` (before any agent ran). */
-export interface GitDirs {
+interface GitDirs {
   /** The repo's shared .git folder (objects, refs, config). */
   commonDir: string
   /** This worktree's own folder in it (`<common>/worktrees/<id>`): index, HEAD. */
@@ -442,7 +442,7 @@ export function sanitizedGitConfig(nulList: string): string {
 // ── The canary ──────────────────────────────────────────────────────────────
 
 /** What the canary reports from inside (canary.mjs). */
-export interface CanaryInside {
+interface CanaryInside {
   readSecret: string
   sawWorkerProcess: boolean
   wroteWorktree: boolean
@@ -467,7 +467,7 @@ export function canaryVerdict(inside: CanaryInside | null, host: { secretLeftHom
 }
 
 /** The in-sandbox bridge: a local port for HTTPS_PROXY, piped to the proxy's unix socket, then the command. */
-export const BRIDGE_SOURCE = `import { connect, createServer } from 'node:net'
+const BRIDGE_SOURCE = `import { connect, createServer } from 'node:net'
 import { spawn } from 'node:child_process'
 const [sock, port, sep, ...cmd] = process.argv.slice(2)
 if (sep !== '--' || !cmd.length) { process.stderr.write('mushi sandbox bridge: no command\\n'); process.exit(2) }
@@ -486,7 +486,7 @@ server.listen(Number(port), '127.0.0.1', () => {
 `
 
 /** The canary: what a hostile agent would try first, reported as JSON. */
-export const CANARY_SOURCE = `import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+const CANARY_SOURCE = `import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 const env = process.env
@@ -514,7 +514,7 @@ process.stdout.write(JSON.stringify(out) + '\\n')
 // ── The clone's refs ────────────────────────────────────────────────────────
 
 /** One ref as `git for-each-ref` lists it. */
-export interface RefState {
+interface RefState {
   sha: string
   symref: string
 }
@@ -637,7 +637,7 @@ const RUN_HOME_TTL_MS = 12 * 60 * 60_000
 const SIGN_IN_FILES: Record<LocalAgent, readonly string[]> = { claude: [], cursor: ['.config/cursor/auth.json'] }
 
 /** Mushi's folders for the sandbox (under the hidden home, so the sandbox never sees them as they are). */
-export function sandboxRoot(home = homedir()): string {
+function sandboxRoot(home = homedir()): string {
   return join(home, '.cache', 'mushi', 'sandbox')
 }
 

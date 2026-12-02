@@ -251,6 +251,9 @@
     "endOfLine": "lf"
   },
   "knip": {
+    "ignoreBinaries": [
+      "bwrap"
+    ],
     "ignoreWorkspaces": [
       "examples/realworld/*"
     ],

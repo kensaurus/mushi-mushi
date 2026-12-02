@@ -24,7 +24,7 @@ import { SettingsList, SettingsRow } from './SettingsRow';
 export type OpenRouterPrivacy = 'off' | 'no_training' | 'zero_retention';
 
 /** @internal Exported for unit tests. */
-export const PRIVACY_OPTIONS: readonly SegmentedControlOption<OpenRouterPrivacy>[] = [
+const PRIVACY_OPTIONS: readonly SegmentedControlOption<OpenRouterPrivacy>[] = [
   { id: 'off', label: 'Any provider' },
   { id: 'no_training', label: "Don't train" },
   { id: 'zero_retention', label: 'Keep nothing' },
@@ -47,7 +47,7 @@ export function privacyLine(level: OpenRouterPrivacy): string {
  * only its first sentence, so this cannot live there).
  * @internal Exported for unit tests.
  */
-export const ZERO_RETENTION_NOTE =
+const ZERO_RETENTION_NOTE =
   'Claude runs on Amazon Bedrock or Google Vertex and GPT on Microsoft Azure. Some models may be unavailable, and Mushi Mushi’s own AI keys are not used for this app.';
 
 const HINT =

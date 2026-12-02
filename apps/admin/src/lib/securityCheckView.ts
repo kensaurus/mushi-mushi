@@ -13,7 +13,7 @@ import type { BadgeTone } from '../components/ui'
 export type SecSeverity = 'critical' | 'high' | 'medium' | 'low'
 export type SecFindingState = 'open' | 'fixing' | 'merged_retest_pending' | 'merged_not_live' | 'closed_proven' | 'dismissed' | 'closed'
 
-export interface SecEvidence {
+interface SecEvidence {
   kind?: string
   at?: string
   reproduced?: boolean | null
@@ -40,7 +40,7 @@ export interface SecFindingView {
   updatedAt: string | null
 }
 
-export interface SecRunSummary {
+interface SecRunSummary {
   status: string
   checked?: string[]
   notChecked?: Array<{ check: string; reason: string }>

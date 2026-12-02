@@ -24,7 +24,7 @@ export interface SwitchState {
   updatedAt: string | null
 }
 
-export interface DriftWindow {
+interface DriftWindow {
   reviews: number
   acceptance: number | null
   hold: number | null

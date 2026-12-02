@@ -13,7 +13,7 @@
 import { apiFetchMutate } from './supabase'
 
 export type ApprovalKind = 'fix_merge' | 'fix_dispatch'
-export type ApprovalStatus = 'pending' | 'approved' | 'declined' | 'expired' | 'failed'
+type ApprovalStatus = 'pending' | 'approved' | 'declined' | 'expired' | 'failed'
 
 export interface Approval {
   id: string

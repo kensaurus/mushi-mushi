@@ -16,12 +16,12 @@ export interface DataLocation {
   long: string
 }
 
-export const CLOUD_DATA_LOCATION: DataLocation = {
+const CLOUD_DATA_LOCATION: DataLocation = {
   short: 'Tokyo',
   long: 'Stored in Tokyo, Japan (AWS ap-northeast-1). Region choice is not offered.',
 }
 
-export const SELF_HOSTED_DATA_LOCATION: DataLocation = {
+const SELF_HOSTED_DATA_LOCATION: DataLocation = {
   short: 'Self-hosted',
   long: 'Stored wherever you run this instance’s database and file storage.',
 }

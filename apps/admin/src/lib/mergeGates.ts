@@ -11,7 +11,7 @@
 
 import type { ApiResult } from './apiEnvelope'
 
-export interface MergeGate {
+interface MergeGate {
   code: string
   message: string
   /** An owner or admin may merge past this gate with a reason. */

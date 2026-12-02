@@ -173,7 +173,7 @@ export interface DaemonDeps {
 }
 
 /** The heartbeat's `sandbox` field (ADR 0087). */
-export interface SandboxStatus {
+interface SandboxStatus {
   state: SandboxState
   /** One plain line: what protects the machine, or why nothing does and how to fix it. */
   detail: string
