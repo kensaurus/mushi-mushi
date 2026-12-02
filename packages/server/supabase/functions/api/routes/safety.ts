@@ -9,10 +9,13 @@
  *   PATCH /v1/admin/projects/:pid/safety/settings        thresholds within bounds, owner or admin
  *   PUT   /v1/admin/safety/platform                      { fix, dispatch, merge, llm, reason } the operator only
  *
- * Resets and switch changes go through SQL functions that write the stop or
- * switch, a safety_events row and an audit row in one transaction
- * (migration 20261202230000). A key (API or MCP) can read, never reset or
- * switch: those need a person signed in to the console.
+ * A reset, a switch change or a threshold change writes its audit row first
+ * (requireAudit, ADR 0090): when the row cannot be written, nothing changes
+ * and the caller gets 503 AUDIT_UNAVAILABLE. The SQL functions then write the
+ * stop or switch and its safety_events row (migration 20261202230000). The
+ * platform switch has no project, so its record is the safety_events row.
+ * A key (API or MCP) can read, never reset or switch: those need a person
+ * signed in to the console.
  */
 
 import type { Context, Hono } from 'npm:hono@4'
@@ -20,6 +23,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
 import { callerCanAccessProject } from '../shared.ts'
 
@@ -162,12 +166,19 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
     if (reason.length < 5) return fail(c, 'VALIDATION_ERROR', 'Say why it is safe to resume (at least 5 characters).', 400)
     // The stop must belong to this project: a stop id from another app is "not found".
-    const { data: stop, error: readErr } = await p.db.from('safety_stops').select('id, project_id, reset_at').eq('id', stopId).eq('project_id', p.projectId).maybeSingle()
+    const { data: stop, error: readErr } = await p.db.from('safety_stops').select('id, project_id, scope, cause, reset_at').eq('id', stopId).eq('project_id', p.projectId).maybeSingle()
     if (readErr) return fail(c, 'DB_ERROR', 'Could not read the stop.', 500)
     if (!stop) return fail(c, 'NOT_FOUND', 'No such safety stop in this app.', 404)
-    if ((stop as { reset_at: string | null }).reset_at) return fail(c, 'ALREADY_RESET', 'This stop was already reset.', 409)
+    const open = stop as { scope: string; cause: string; reset_at: string | null }
+    if (open.reset_at) return fail(c, 'ALREADY_RESET', 'This stop was already reset.', 409)
+    const meta = { scope: open.scope, cause: open.cause, reason: reason.slice(0, 500) }
+    const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'safety_stop.reset', resourceType: 'safety_stop', resourceId: stopId, metadata: meta })
+    if (refused) return refused
     const { data, error } = await p.db.rpc('safety_reset', { p_stop: stopId, p_actor: p.userId, p_reason: reason })
-    if (error) return fail(c, 'DB_ERROR', 'Could not reset the stop. Try again in a minute.', 500)
+    if (error) {
+      await deps.logAudit(p.db, p.projectId, p.userId, 'safety_stop.reset', 'safety_stop', stopId, { ...meta, outcome: 'failed' }).catch(() => {})
+      return fail(c, 'DB_ERROR', 'Could not reset the stop. Try again in a minute.', 500)
+    }
     return c.json({ ok: true, data: { stop: data } })
   })
 
@@ -178,8 +189,14 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const parsed = parseSwitches((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
     if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
     const v = parsed.value
+    const meta = { fix: v.fix, dispatch: v.dispatch, merge: v.merge, llm: v.llm, reason: v.reason }
+    const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'safety_switch.changed', resourceType: 'automation_switches', metadata: meta })
+    if (refused) return refused
     const { data, error } = await p.db.rpc('safety_set_switches', { p_project: p.projectId, p_actor: p.userId, p_fix: v.fix, p_dispatch: v.dispatch, p_merge: v.merge, p_llm: v.llm, p_reason: v.reason })
-    if (error) return fail(c, 'DB_ERROR', 'Could not change the switches. Try again in a minute.', 500)
+    if (error) {
+      await deps.logAudit(p.db, p.projectId, p.userId, 'safety_switch.changed', 'automation_switches', undefined, { ...meta, outcome: 'failed' }).catch(() => {})
+      return fail(c, 'DB_ERROR', 'Could not change the switches. Try again in a minute.', 500)
+    }
     return c.json({ ok: true, data: { switches: data } })
   })
 
@@ -189,10 +206,14 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     if (!canManage(c, p.role)) return fail(c, 'FORBIDDEN', MANAGE_ONLY, 403)
     const parsed = parseSafetySettings((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
     if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
+    const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'safety_settings.updated', resourceType: 'project_settings', metadata: parsed.patch })
+    if (refused) return refused
     const { error } = await p.db.from('project_settings').update(parsed.patch).eq('project_id', p.projectId)
-    if (error) return fail(c, 'DB_ERROR', 'Could not save the thresholds.', 500)
+    if (error) {
+      await deps.logAudit(p.db, p.projectId, p.userId, 'safety_settings.updated', 'project_settings', undefined, { ...parsed.patch, outcome: 'failed' }).catch(() => {})
+      return fail(c, 'DB_ERROR', 'Could not save the thresholds.', 500)
+    }
     await p.db.from('safety_events').insert({ project_id: p.projectId, kind: 'settings_changed', actor_id: p.userId, detail: parsed.patch })
-    await deps.logAudit(p.db, p.projectId, p.userId, 'safety_settings.updated', 'project_settings', undefined, parsed.patch).catch(() => {})
     return c.json({ ok: true, data: { projectId: p.projectId, ...parsed.patch } })
   })
 

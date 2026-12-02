@@ -447,8 +447,8 @@ begin
   insert into public.safety_events (project_id, kind, actor_id, stop_id, reason, detail)
   values (v_row.project_id, 'stop_reset', p_actor, v_row.id, v_row.reset_reason,
           jsonb_build_object('scope', v_row.scope, 'cause', v_row.cause, 'tripped_at', v_row.tripped_at));
-  perform public.safety_audit(v_row.project_id, p_actor, 'safety_stop.reset', 'safety_stop', v_row.id::text,
-    jsonb_build_object('scope', v_row.scope, 'cause', v_row.cause, 'reason', v_row.reset_reason));
+  -- The person's audit row is written by the API before this call
+  -- (requireAudit, ADR 0090), so a reset never runs without one.
   return v_row;
 end;
 $$;
@@ -487,11 +487,9 @@ begin
     'before', jsonb_build_object('fix', coalesce(v_old.fix_paused, false), 'dispatch', coalesce(v_old.dispatch_paused, false),
                                  'merge', coalesce(v_old.merge_paused, false), 'llm', coalesce(v_old.llm_paused, false)),
     'after', jsonb_build_object('fix', v_row.fix_paused, 'dispatch', v_row.dispatch_paused, 'merge', v_row.merge_paused, 'llm', v_row.llm_paused)));
-  if p_project is not null then
-    perform public.safety_audit(p_project, p_actor, 'safety_switch.changed', 'automation_switches', v_row.id::text,
-      jsonb_build_object('fix', v_row.fix_paused, 'dispatch', v_row.dispatch_paused, 'merge', v_row.merge_paused,
-                         'llm', v_row.llm_paused, 'reason', v_row.reason));
-  end if;
+  -- A project switch's audit row is written by the API before this call
+  -- (requireAudit, ADR 0090). The platform row has no project: its record is
+  -- the safety_events row above.
   return v_row;
 end;
 $$;

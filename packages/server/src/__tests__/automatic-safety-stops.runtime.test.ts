@@ -156,9 +156,11 @@ describe('regression and revert stop', () => {
     const v = await check(P1, 'dispatch')
     expect(v.allowed).toBe(true)
     expect(v.tripped).toEqual([])
-    const audit = await q<{ action: string; actor_id: string }>(`select action, actor_id from public.audit_logs order by created_at, action`)
-    expect(audit.map((a) => a.action).sort()).toEqual(['safety_stop.reset', 'safety_stop.tripped'])
-    expect(audit.find((a) => a.action === 'safety_stop.reset')?.actor_id).toBe(OWNER)
+    // The reset's audit row is written by the API first (requireAudit, ADR 0090);
+    // the SQL records who reset it as an event and adds no second audit row.
+    const audit = await q<{ action: string }>(`select action from public.audit_logs`)
+    expect(audit.map((a) => a.action)).toEqual(['safety_stop.tripped'])
+    expect(await q(`select actor_id, reason from public.safety_events where kind = 'stop_reset'`)).toEqual([{ actor_id: OWNER, reason: 'CI was flaky; fixed the runner' }])
   })
 
   it('a regression threshold outside 2..100 is refused', async () => {
@@ -248,7 +250,8 @@ describe('kill switches', () => {
     await q(`select public.safety_set_switches($1, $2, false, false, false, false, 'freeze over')`, [P1, OWNER])
     expect((await gate(P1, 'merge')).allowed).toBe(true)
     expect(await q(`select count(*)::int n from public.safety_events where kind = 'switch_changed'`)).toEqual([{ n: 3 }])
-    expect(await q(`select count(*)::int n from public.audit_logs where action = 'safety_switch.changed'`)).toEqual([{ n: 2 }])
+    // Switch audit rows are written by the API before the call (requireAudit), not here.
+    expect(await q(`select count(*)::int n from public.audit_logs where action = 'safety_switch.changed'`)).toEqual([{ n: 0 }])
   })
 
   it('a switch needs a person and a reason', async () => {

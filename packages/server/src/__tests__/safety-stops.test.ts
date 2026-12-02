@@ -26,6 +26,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
 }))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: () => {} }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({ callerCanAccessProject: async () => ({ allowed: false, role: null }) }))
 vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({
   mergeGithubPullRequest: vi.fn(async () => ({ merged: true, sha: 'm1' })),
@@ -287,12 +288,15 @@ describe('the default monthly spend alert (no budget set)', () => {
 describe('console routes', () => {
   type Res = { status: number; body: { ok: boolean; data?: any; error?: { code: string; message: string } } }
   type Handler = (c: unknown) => Promise<unknown>
-  function app(role: string | null, authMethod: string, operator = false) {
+  function app(role: string | null, authMethod: string, operator = false, opts: { auditDown?: boolean } = {}) {
     const handlers: Record<string, Handler> = {}
     const add = (m: string) => (path: string, ...h: Handler[]) => {
       handlers[`${m} ${path}`] = h[h.length - 1]
     }
-    const db = makeFakeDb({ safety_stops: [{ ...STOP, id: '30000000-0000-4000-8000-000000000001' }] })
+    const db = makeFakeDb(
+      { safety_stops: [{ ...STOP, id: '30000000-0000-4000-8000-000000000001', cause: 'regressions' }], project_settings: [{ project_id: P, safety_regressions_max: 5 }] },
+      { failWrite: (table) => (opts.auditDown && table === 'audit_logs' ? 'audit_logs is read-only' : null) },
+    )
     const rpc = vi.spyOn(db, 'rpc')
     routes.registerSafetyRoutes({ get: add('GET'), post: add('POST'), put: add('PUT'), patch: add('PATCH') } as never, {
       ...routes.defaultSafetyRouteDeps,
@@ -304,7 +308,7 @@ describe('console routes', () => {
     const call = async (key: string, opts: { params?: Record<string, string>; body?: unknown } = {}): Promise<Res> => {
       const vars: Record<string, unknown> = { userId: 'u1', authMethod }
       const c = {
-        req: { param: (k: string) => opts.params?.[k], json: async () => opts.body ?? {} },
+        req: { param: (k: string) => opts.params?.[k], json: async () => opts.body ?? {}, header: () => undefined },
         get: (k: string) => vars[k],
         json: (b: unknown, status = 200) => ({ body: b, status }),
       }
@@ -325,6 +329,31 @@ describe('console routes', () => {
     expect((await owner.call('POST /v1/admin/projects/:pid/safety/stops/:id/reset', { params: resetParams, body: { reason: 'ok' } })).status).toBe(400)
     await owner.call('POST /v1/admin/projects/:pid/safety/stops/:id/reset', { params: resetParams, body: { reason: 'CI runner fixed' } })
     expect(owner.rpc).toHaveBeenCalledWith('safety_reset', { p_stop: resetParams.id, p_actor: 'u1', p_reason: 'CI runner fixed' })
+  })
+
+  it('a reset, a switch change and a threshold change write their audit row first', async () => {
+    const owner = app('owner', 'jwt')
+    expect((await owner.call('POST /v1/admin/projects/:pid/safety/stops/:id/reset', { params: resetParams, body: { reason: 'CI runner fixed' } })).body.ok).toBe(true)
+    await owner.call('PUT /v1/admin/projects/:pid/safety/switches', { params: { pid: P }, body: { fix: true, dispatch: false, merge: false, llm: false, reason: 'pause fixes' } })
+    await owner.call('PATCH /v1/admin/projects/:pid/safety/settings', { params: { pid: P }, body: { regressionsMax: 7 } })
+    const rows = owner.db.table('audit_logs') as Array<{ action: string; actor_id: string; resource_id: string | null; metadata: Record<string, unknown> }>
+    expect(rows.map((r) => r.action)).toEqual(['safety_stop.reset', 'safety_switch.changed', 'safety_settings.updated'])
+    expect(rows[0]).toMatchObject({ actor_id: 'u1', resource_id: resetParams.id, metadata: { scope: 'project', cause: 'regressions', reason: 'CI runner fixed' } })
+    expect(rows[2].metadata).toEqual({ safety_regressions_max: 7 })
+  })
+
+  it('nothing changes when the audit row cannot be written', async () => {
+    const owner = app('owner', 'jwt', false, { auditDown: true })
+    const reset = await owner.call('POST /v1/admin/projects/:pid/safety/stops/:id/reset', { params: resetParams, body: { reason: 'CI runner fixed' } })
+    expect(reset.status).toBe(503)
+    expect(reset.body.error?.code).toBe('AUDIT_UNAVAILABLE')
+    const sw = await owner.call('PUT /v1/admin/projects/:pid/safety/switches', { params: { pid: P }, body: { fix: true, dispatch: true, merge: true, llm: true, reason: 'pause it all' } })
+    expect(sw.status).toBe(503)
+    expect(owner.rpc).not.toHaveBeenCalled()
+    const set = await owner.call('PATCH /v1/admin/projects/:pid/safety/settings', { params: { pid: P }, body: { regressionsMax: 9 } })
+    expect(set.status).toBe(503)
+    expect(owner.db.table('project_settings')).toEqual([{ project_id: P, safety_regressions_max: 5 }])
+    expect(owner.db.table('safety_events')).toEqual([])
   })
 
   it('a stop from another app is not found', async () => {
