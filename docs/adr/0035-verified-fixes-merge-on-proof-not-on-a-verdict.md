@@ -162,3 +162,7 @@ OpenAI-compatible candidates only, so it stays a different model family from
 the Opus review. The gate is `unavailable` only when that route has no key
 either. These calls are recorded but not debited from the wallet (billing a
 new path is an owner pricing decision).
+
+## Amendment 2026-12-02: every agent kind, and the harness (ADR [0083](0083-proof-for-every-agent-kind.md))
+
+fix-verifier now checks PRs from every agent kind, not only cloud agents: the LLM fix path (`claude_code`, `llm`, `rest_fix_worker`) and `mushi work` / MCP (`mcp`). The verify workflow template also runs on any branch that names a Mushi report (`*/MUSHI-*`). Gate 5 also protects test-harness files (see gate 5 above). Every service merge through `gated-merge.ts`, not only fix-verifier's, runs gate 5 and refuses a head no CI tested unless the app allows it.

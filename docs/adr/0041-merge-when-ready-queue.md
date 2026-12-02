@@ -62,3 +62,7 @@ apps Mushi serves are personal repos with neither.
 - **Running every queued PR's CI at once.** Each merge makes the others
   stale again, and it breaks the one-PR-in-CI-per-repo agreement the CI
   runners rely on.
+
+## Amendment 2026-12-02: no merge without CI, none that weakens tests (ADR [0083](0083-proof-for-every-agent-kind.md))
+
+The queue holds a PR whose head no check run or commit status tested ("No CI check ran on this commit"), unless the app turned on **Merge without CI** (`project_settings.merge_without_ci`, off by default). It also holds a PR that deletes or weakens a test, or changes CI config, the test harness, a protected path or (outside a dependency report) a lockfile ("tests weakened"). Each row shows its proof state: proven, no test, failed or not run. In a release train each member is checked on its own diff, and a member refused for weakening tests is held instead of being queued again.
