@@ -15,9 +15,13 @@
 
 import type { ProjectsStats } from './types'
 
-/** Page help "How to use". The strip counts apps with reports; it does not name apps ingesting now. */
+/**
+ * Page help "How to use", the only copy of it (lib/copy.ts has no /projects override).
+ * The strip counts apps with reports; it does not name apps ingesting now. The keys
+ * sentence names the "SDK connected" and "Active keys" figures.
+ */
 export const PROJECTS_HELP_HOW_TO_USE =
-  'Use Your apps to switch context, mint keys, and read per-app health. The KPI strip shows how many apps have received a report and how many reports arrived in the last 24 hours.'
+  'Use Your apps to switch context, mint keys, and read per-app health. The KPI strip shows how many apps have received a report and how many reports arrived in the last 24 hours. For keys, it shows how many apps have an SDK key that checked in, how many keys are active, and how many were never seen.'
 
 /** Snapshot and hero label for projectsWithReports. Not "Ingesting". */
 export const APPS_WITH_REPORTS_LABEL = 'With reports'

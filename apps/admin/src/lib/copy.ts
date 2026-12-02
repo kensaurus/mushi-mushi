@@ -253,8 +253,8 @@ const COPY: CopyRegistry = {
           'Add a separate project for staging so test bugs don\'t mix with real ones',
           'Generate an API key here, send a test report, and confirm SDK heartbeat before production',
         ],
-        howToUse:
-          'Use Your projects to switch apps, mint keys, and read per-project health. Use New project to create one — the banner tells you which apps are receiving reports and which keys are connected.',
+        // howToUse comes from PROJECTS_HELP_HOW_TO_USE (components/projects/ingestClaim.ts) so it
+        // matches the counts the strip shows.
       },
     },
     '/queue': {
