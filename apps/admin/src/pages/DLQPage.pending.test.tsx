@@ -1,0 +1,151 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * FILE: apps/admin/src/pages/DLQPage.pending.test.tsx
+ * PURPOSE: /queue must not tell someone to create a project while its stats
+ *          request is still in flight and the selected app already has jobs.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EMPTY_QUEUE_STATS, type QueueStats } from '../components/dlq/QueueStatsTypes'
+import { forgetHasAnyProject } from '../lib/projectPresence'
+
+const mocks = vi.hoisted(() => {
+  const job = {
+    id: 'job-1',
+    report_id: 'report-1',
+    project_id: 'p1',
+    stage: 'stage2',
+    status: 'pending',
+    attempts: 0,
+    max_attempts: 3,
+    last_error: null,
+    created_at: new Date().toISOString(),
+    completed_at: null,
+    reports: {
+      description: 'Checkout button does nothing',
+      user_category: 'bug',
+      created_at: new Date().toISOString(),
+    },
+  }
+  return {
+    stats: null as QueueStats | null,
+    open: false,
+    waiters: [] as Array<() => void>,
+    reload: () => {},
+    job,
+  }
+})
+
+vi.mock('../lib/supabase', () => ({
+  apiFetch: () => {
+    const payload = {
+      ok: true,
+      data: {
+        items: [mocks.job],
+        total: 1,
+        byStatus: { pending: 1, dead_letter: 0, failed: 0, running: 0, completed: 0 },
+        byStage: {},
+        stages: [] as string[],
+        days: [] as unknown[],
+      },
+    }
+    if (mocks.open) return Promise.resolve(payload)
+    return new Promise((resolve) => {
+      mocks.waiters.push(() => resolve(payload))
+    })
+  },
+}))
+
+vi.mock('../components/PageHeaderBar', () => ({
+  PageHeaderBar: ({ title, children }: { title?: string; children?: unknown }) =>
+    createElement('header', null, title, children as never),
+}))
+
+vi.mock('../lib/usePageData', () => ({
+  usePageData: (path: string | null) => ({
+    data: path === '/v1/admin/queue/stats' ? mocks.stats : null,
+    loading: path === '/v1/admin/queue/stats' ? mocks.stats == null : false,
+    error: null,
+    errorCode: null,
+    errorMessage: null,
+    requestId: null,
+    errorEndpoint: null,
+    isValidating: path === '/v1/admin/queue/stats' ? mocks.stats == null : false,
+    lastFetchedAt: null,
+    reload: mocks.reload,
+  }),
+}))
+
+import { DLQPage } from './DLQPage'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let host: HTMLDivElement
+let root: Root
+
+function releaseQueue() {
+  mocks.open = true
+  const waiters = mocks.waiters.splice(0)
+  for (const waiter of waiters) waiter()
+}
+
+beforeEach(() => {
+  forgetHasAnyProject()
+  window.localStorage.clear()
+  mocks.stats = null
+  mocks.open = false
+  mocks.waiters = []
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  releaseQueue()
+  await act(async () => {
+    root.unmount()
+  })
+  host.remove()
+})
+
+function renderPage() {
+  act(() => {
+    root.render(createElement(MemoryRouter, null, createElement(DLQPage)))
+  })
+}
+
+describe('queue page while stats are still loading', () => {
+  it('does not tell the user to create a project when the selected app already has a pending job', async () => {
+    renderPage()
+    expect(host.textContent).not.toContain('No projects — queue empty')
+    expect(host.textContent).not.toContain('Create a project')
+
+    mocks.stats = {
+      ...EMPTY_QUEUE_STATS,
+      hasAnyProject: true,
+      projectId: 'p1',
+      projectName: 'glot.it',
+      projectCount: 1,
+      pending: 1,
+      topPriority: 'healthy',
+      topPriorityLabel: '0 running · 1 pending — pipeline nominal.',
+    }
+    await act(async () => {
+      releaseQueue()
+    })
+    expect(host.textContent).toContain('Checkout button does nothing')
+    expect(host.textContent).not.toContain('No projects — queue empty')
+    expect(host.textContent).not.toContain('Create a project')
+  })
+
+  it('still says to create a project when the account really has none', () => {
+    mocks.stats = { ...EMPTY_QUEUE_STATS, hasAnyProject: false, topPriority: 'no_project' }
+    renderPage()
+    expect(host.textContent).toContain('No projects — queue empty')
+    expect(host.textContent).toContain('Create a project before reports enter the pipeline.')
+  })
+})
