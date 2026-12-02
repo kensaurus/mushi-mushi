@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { IconAlertTriangle, IconCheck, IconInfo } from '../icons';
 import { LabelHelp } from './layout';
 import { Tooltip } from './misc';
+import { useInsideCard } from '../../lib/insideCard';
 
 
 /* ── Field (label + value pair) ─────────────────────────────────────────── */
@@ -322,6 +323,8 @@ interface DetailRowsProps {
   /** Compact padding — for very dense metadata strips. Defaults to
    *  comfortable padding that breathes inside a 12-16rem card. */
   dense?: boolean
+  /** Keep the bordered box even inside a card. Default: a box only outside a card. */
+  boxed?: boolean
 }
 
 const DETAIL_ROW_TONE: Record<DetailRowTone, string> = {
@@ -333,12 +336,16 @@ const DETAIL_ROW_TONE: Record<DetailRowTone, string> = {
   muted:   'text-fg-secondary',
 }
 
-export function DetailRows({ items, className = '', dense }: DetailRowsProps) {
+export function DetailRows({ items, className = '', dense, boxed }: DetailRowsProps) {
+  // Inside a card the rows keep their hairlines but draw no box of their own (ADR 0081: no card-in-card).
+  const insideCard = useInsideCard()
   if (items.length === 0) return null
-  const padCls = dense ? 'px-2 py-1' : 'px-2.5 py-1.5'
+  const box = boxed ?? !insideCard
+  const padCls = box ? (dense ? 'px-2 py-1' : 'px-2.5 py-1.5') : dense ? 'py-1' : 'py-1.5'
   return (
     <dl
-      className={`divide-y divide-edge-subtle/45 rounded-md border border-edge-subtle/55 bg-surface-overlay/25 overflow-hidden ${className}`}
+      className={`divide-y divide-edge-subtle/45 ${box ? 'rounded-md border border-edge-subtle/55 bg-surface-overlay/25 overflow-hidden' : ''} ${className}`}
+      data-detail-rows={box ? 'box' : 'flat'}
     >
       {items.map((item) => {
         const valueToneCls = DETAIL_ROW_TONE[item.tone ?? 'neutral']
