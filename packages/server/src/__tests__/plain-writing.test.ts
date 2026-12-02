@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PLAIN_WRITING_RULES, PLAIN_WRITING_VERSION, withPlainWriting } from '../../supabase/functions/_shared/plain-writing.ts'
+import { PLAIN_WRITING_RULES, withPlainWriting } from '../../supabase/functions/_shared/plain-writing.ts'
 import { buildCodebaseChatSystemPrompt, buildSummaryPrompt } from '../../supabase/functions/_shared/codebase-understand.ts'
 import { buildCiRepairPrompt, buildFollowupPrompt, FOLLOWUP_PROMPT_MAX_CHARS } from '../../supabase/functions/_shared/review-followup.ts'
 
@@ -24,11 +24,10 @@ describe('PLAIN_WRITING_RULES', () => {
   })
 
   it('is short, scoped to prose, and credits humanizer', () => {
-    expect(PLAIN_WRITING_VERSION).toMatch(/^plain-writing-\d{4}-\d{2}-\d{2}$/)
     expect(PLAIN_WRITING_RULES.split('\n').length).toBeLessThanOrEqual(14)
     expect(PLAIN_WRITING_RULES).toMatch(/never change code, identifiers, file paths, quoted evidence, JSON keys/)
     expect(PLAIN_WRITING_RULES).toMatch(/any format, length or structure this prompt asks for/)
-    expect(src('_shared/plain-writing.ts')).toMatch(/blader\/humanizer \(MIT, SKILL\.md at a32f244/)
+    expect(src('_shared/plain-writing.ts')).toMatch(/blader\/humanizer\s+\*?\s*\(MIT, SKILL\.md at a32f244/)
     // It must not itself carry the tells it bans: no dash between clauses, no curly quotes.
     expect(PLAIN_WRITING_RULES).not.toMatch(/[\u2013\u2014\u201c\u201d]/)
   })

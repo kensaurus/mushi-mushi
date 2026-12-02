@@ -186,7 +186,7 @@ export function plainRewritePrompt(text: string, report: ProseTellReport, rules:
 export function acceptRewrite(original: string, candidate: string | null | undefined, before: ProseTellReport): boolean {
   const c = (candidate ?? '').trim()
   if (!c) return false
-  if (c.length < original.length * 0.4 || c.length > original.length * 1.2 + 40) return false
+  if (c.length < original.length * 0.25 || c.length > original.length * 1.2 + 40) return false
   if (factTokens(original).some((t) => !c.includes(t))) return false
   return countProseTells(c).total < before.total
 }

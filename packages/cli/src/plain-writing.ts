@@ -22,8 +22,10 @@
  * asserts they are identical.
  */
 
-export const PLAIN_WRITING_VERSION = 'plain-writing-2026-12-02'
-
+/**
+ * The block itself. @public: the server and CLI copies share one surface, and
+ * not every caller on each side composes through withPlainWriting.
+ */
 export const PLAIN_WRITING_RULES = `Writing rules (added by Mushi; they apply whatever else this prompt says):
 They cover sentences written for people. They never change code, identifiers, file paths, quoted evidence, JSON keys, field names, or any format, length or structure this prompt asks for.
 - Lead with the fact or the decision. No warm-up ("Let's dive in", "Here's the thing") and no closing line that repeats the point.
