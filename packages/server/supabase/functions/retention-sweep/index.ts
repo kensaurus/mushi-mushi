@@ -62,7 +62,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { listPlans, type PricingPlan } from '../_shared/plans.ts'
 import { resolveProjectRetention } from '../_shared/retention-policy.ts'
 import { logAudit } from '../_shared/audit.ts'
-import { deleteStoredObject } from '../_shared/report-objects.ts'
+import { deleteStoredObject, REPORT_OBJECT_COLUMNS, reportObjectPaths } from '../_shared/report-objects.ts'
 import { firstRealReportId, type OldestReportRow } from '../_shared/first-report.ts'
 import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cleanup.ts'
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
@@ -88,6 +88,7 @@ interface ProjectRow {
 interface ReportIdRow {
   id: string
   screenshot_path?: string | null
+  replay_path?: string | null
 }
 
 interface SweepStat {
@@ -401,7 +402,7 @@ export async function deleteOldReportsBatch(
   const runSelect = () => {
     const query = db
       .from('reports')
-      .select('id, screenshot_path')
+      .select(`id, ${REPORT_OBJECT_COLUMNS}`)
       .eq('project_id', projectId)
       .lt('created_at', cutoff)
     const kept = keepReportId ? query.neq('id', keepReportId) : query
@@ -428,20 +429,21 @@ export async function deleteOldReportsBatch(
   const rows = (candidates ?? []).filter((row) => Boolean(row.id))
   if (rows.length === 0) return { deleted: 0, error: null, selected: 0 }
 
-  // Screenshots first: the row is the only record of the object's key. A row
-  // whose object cannot be deleted stays, so the next run retries it.
+  // Stored objects first (screenshot, then session replay): the row is the
+  // only record of their keys. A row whose object cannot be deleted stays, so
+  // the next run retries it. screenshotsDeleted counts every object removed.
   let screenshotsDeleted = 0
   const keptIds: string[] = []
   const ids: string[] = []
-  for (const row of rows) {
-    if (row.screenshot_path) {
+  nextRow: for (const row of rows) {
+    for (const path of reportObjectPaths(row)) {
       try {
-        await deleteObject(db, projectId, row.screenshot_path)
+        await deleteObject(db, projectId, path)
         screenshotsDeleted++
       } catch (err) {
         keptIds.push(row.id)
         rlog.warn('screenshot_delete_failed', { project_id: projectId, err: String(err).slice(0, 200) })
-        continue
+        continue nextRow
       }
     }
     ids.push(row.id)

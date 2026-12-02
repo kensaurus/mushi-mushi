@@ -48,7 +48,7 @@ let calls: string[];
 let targets: { screenshot_path: string | null }[];
 let rateError: { message: string; code?: string } | null;
 let eraseResult: Record<string, unknown>;
-let extras: { voice_audio_paths?: string[]; langfuse_trace_ids?: string[] };
+let extras: { voice_audio_paths?: string[]; replay_paths?: string[]; langfuse_trace_ids?: string[] };
 let audioRemoveError: { message: string } | null;
 
 function fakeDb() {
@@ -212,6 +212,20 @@ describe('eraseSubject behaviour', () => {
     expect(calls.indexOf('remove:voice-intake:p/v1.m4a,p/v2.m4a')).toBeGreaterThan(-1);
     expect(calls.indexOf('remove:voice-intake:p/v1.m4a,p/v2.m4a')).toBeLessThan(rows);
     expect(calls.indexOf('traces:t1,t2')).toBeLessThan(rows);
+  });
+
+  it('deletes session replays with the screenshots, before the rows', async () => {
+    targets = [{ screenshot_path: 'storage://supabase/screenshots/p/a.png' }];
+    extras = { replay_paths: ['storage://supabase/screenshots/p/replays/r1.json'] };
+    eraseResult = { reports: 1, subject_known: true };
+    const deleted: string[] = [];
+    const r = await eraseSubject(
+      tokenFor(eraseClaims),
+      deps({ deleteObject: async (_db, _p, path) => { deleted.push(path); calls.push('object:' + path); } }),
+    );
+    expect(r).toMatchObject({ status: 200, body: { data: { screenshots_deleted: 2 } } });
+    expect(deleted).toEqual(['storage://supabase/screenshots/p/a.png', 'storage://supabase/screenshots/p/replays/r1.json']);
+    expect(calls.indexOf('object:storage://supabase/screenshots/p/replays/r1.json')).toBeLessThan(calls.indexOf('rpc:erase_subject'));
   });
 
   it('a voice-audio delete failure stops before any row is deleted', async () => {

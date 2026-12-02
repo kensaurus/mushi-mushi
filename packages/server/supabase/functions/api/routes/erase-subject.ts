@@ -203,10 +203,15 @@ export async function runSubjectErasure(
     return fail(500, 'ERASE_FAILED', "Could not list the subject's stored files.");
   }
 
+  const x = (extras ?? {}) as {
+    voice_audio_paths?: string[] | null;
+    replay_paths?: string[] | null;
+    langfuse_trace_ids?: string[] | null;
+  };
+  // Screenshots and session replays (custom_metadata.replayPath).
   const paths = [
     ...new Set(
-      ((targets ?? []) as { screenshot_path: string | null }[])
-        .map((t) => t.screenshot_path)
+      [...((targets ?? []) as { screenshot_path: string | null }[]).map((t) => t.screenshot_path), ...(x.replay_paths ?? [])]
         .filter((p): p is string => typeof p === 'string' && p.length > 0),
     ),
   ];
@@ -219,7 +224,6 @@ export async function runSubjectErasure(
       log.warn('erase_subject_object_delete_failed', { projectId, err: String(err) });
     }
   }
-  const x = (extras ?? {}) as { voice_audio_paths?: string[] | null; langfuse_trace_ids?: string[] | null };
   const audio = (x.voice_audio_paths ?? []).filter((p) => typeof p === 'string' && p.length > 0);
   if (audio.length > 0) {
     const { error: audioErr } = await db.storage.from(VOICE_AUDIO_BUCKET).remove(audio);

@@ -10,7 +10,8 @@
 --    linked to their reports. Screenshot paths are returned so the API can
 --    sign short-lived URLs. Service role only.
 -- 2. erase_subject_extras(project, external user id): what lives outside
---    Postgres and must go before the rows do: voice audio object paths and
+--    Postgres and must go before the rows do: voice audio object paths,
+--    session-replay object paths (reports.custom_metadata.replayPath) and
 --    Langfuse trace ids of model calls about the subject's reports. Service
 --    role only.
 -- 3. erase_subject also deletes the voice-inbox sessions linked to the
@@ -20,7 +21,8 @@
 --    20261009170000; CREATE OR REPLACE keeps its grants.
 -- 4. An index for the fix_events retention window (retention-sweep).
 -- 5. mushi_apply_retention (03:30 SQL cron) no longer deletes reports that
---    still have a stored screenshot: the edge sweep deletes those object first.
+--    still have a stored screenshot or session replay: the edge sweep deletes
+--    those objects first.
 --
 -- Every function here is SECURITY DEFINER with an explicit search_path and is
 -- revoked from public, anon and authenticated: this database's default ACL
@@ -166,6 +168,11 @@ as $fn$
           from public.reports r
          where r.id in (select id from ids)
            and r.voice_audio_path is not null) p), '[]'::jsonb),
+    'replay_paths', coalesce((
+      select jsonb_agg(distinct r.custom_metadata->>'replayPath')
+        from public.reports r
+       where r.id in (select id from ids)
+         and r.custom_metadata->>'replayPath' is not null), '[]'::jsonb),
     'langfuse_trace_ids', coalesce((
       select jsonb_agg(distinct l.langfuse_trace_id)
         from public.llm_invocations l
@@ -389,11 +396,12 @@ begin
     where prp.legal_hold = false
   loop
     cutoff := now() - make_interval(days => policy.reports_retention_days);
-    -- Only reports without a stored screenshot. The retention-sweep edge
-    -- function (03:27) deletes the others object first and keeps a row whose
-    -- object could not be deleted; deleting it here would orphan the file.
+    -- Only reports without a stored screenshot or replay. The retention-sweep
+    -- edge function (03:27) deletes the others object first and keeps a row
+    -- whose object could not be deleted; deleting it here would orphan the file.
     delete from reports where reports.project_id = policy.pid and created_at < cutoff
-      and reports.screenshot_path is null;
+      and reports.screenshot_path is null
+      and reports.custom_metadata->>'replayPath' is null;
     get diagnostics removed = row_count;
     project_id := policy.pid; table_name := 'reports'; deleted_rows := removed; return next;
 
