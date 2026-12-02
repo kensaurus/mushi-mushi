@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { captureMode, captureRestatesSource, reporterWho, routePathname } from './reportRowAttribution'
+import { captureMode, captureRestatesSource, reporterWho, routePathname, showCaptureChip } from './reportRowAttribution'
 import type { ReportRow } from './types'
 
 const row = (reporter_token_hash: string | null) => ({ reporter_token_hash }) as unknown as ReportRow
@@ -31,9 +31,13 @@ describe('reports a Mushi job filed itself', () => {
   })
 
   // Round-3 sweep 2026-11-19: intake names were cut to "anon·cloudw", "anon·site-a".
-  it('names an intake whole instead of cutting it like a key', () => {
-    expect(reporterWho(row('cloudwatch')).label).toBe('cloudwatch')
-    expect(reporterWho(row('site-audit')).label).toBe('site-audit')
+  // Scorecard 2026-12-02: chips read "vuln-watch", "ux-scorecard", "admin-filed". Plain names; the id in the tooltip.
+  it('names an intake in plain words, never cut like a key', () => {
+    expect(reporterWho(row('cloudwatch')).label).toBe('CloudWatch alarm')
+    expect(reporterWho(row('site-audit')).label).toBe('Site check')
+    expect(reporterWho(row('vuln-watch')).label).toBe('Dependency check')
+    expect(reporterWho(row('vuln-watch')).tooltip).toContain('(vuln-watch)')
+    expect(reporterWho(row('nightly-crawl')).label).toBe('Nightly crawl')
   })
 })
 
@@ -63,5 +67,16 @@ describe('captureRestatesSource', () => {
     expect(captureRestatesSource('server', 'user')).toBe(false)
     expect(captureRestatesSource('shake', 'user')).toBe(false)
     expect(captureRestatesSource('user', 'task')).toBe(false)
+  })
+})
+
+describe('showCaptureChip', () => {
+  // Scorecard 2026-12-02: check findings read "Mushi Mushi check · user".
+  it('never calls a check or backlog finding a user report', () => {
+    expect(showCaptureChip('user', 'check')).toBe(false)
+    expect(showCaptureChip('user', 'backlog')).toBe(false)
+    expect(showCaptureChip('user', 'user')).toBe(false)
+    expect(showCaptureChip('auto', 'user')).toBe(true)
+    expect(showCaptureChip('server', 'check')).toBe(true)
   })
 })

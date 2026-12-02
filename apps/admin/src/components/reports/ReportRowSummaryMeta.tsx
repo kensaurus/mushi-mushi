@@ -7,7 +7,7 @@ import type { ReportRow } from './types'
 import { reportSourceKind } from '../../lib/reportSourceKind'
 import {
   captureMode,
-  captureRestatesSource,
+  showCaptureChip,
   inferReportLayer,
   LAYER_PILL,
   reporterWho,
@@ -137,7 +137,7 @@ export function ReportRowMeta({ row, oneLine = false }: Props) {
   const whoRepeatsSource = kind === 'backlog' || (!who.verified && who.label.toLowerCase().includes(capture.label.toLowerCase()))
   const captureTooltip = whoRepeatsSource && kind !== 'backlog' ? `${capture.tooltip} · ${who.tooltip}` : capture.tooltip
   // The source tag before the title already says "Sentry" / "User report" / "Backlog".
-  const showCapture = kind !== 'backlog' && !captureRestatesSource(capture.label, kind)
+  const showCapture = showCaptureChip(capture.label, kind)
   const { path, fullTitle } = resolveReportPath(row)
   const traceShort = row.sentry_trace_id ? `${row.sentry_trace_id.slice(0, 7)}…` : null
   const sdkDetail = row.sdk_package

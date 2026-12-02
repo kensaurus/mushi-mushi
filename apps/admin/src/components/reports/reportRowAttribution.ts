@@ -174,6 +174,35 @@ export function captureRestatesSource(captureLabel: string, sourceKind: string):
   return false
 }
 
+/**
+ * Whether the row shows its capture chip. "user" means a person opened the widget, so a
+ * check or backlog finding never wears it: check rows read "Mushi Mushi check · user"
+ * (scorecard 2026-12-02).
+ */
+export function showCaptureChip(captureLabel: string, sourceKind: string): boolean {
+  if (sourceKind === 'backlog') return false
+  if (captureRestatesSource(captureLabel, sourceKind)) return false
+  return !(captureLabel === 'user' && sourceKind !== 'user')
+}
+
+/** Plain names for the intakes that file reports under a name instead of a key. */
+const INTAKE_NAMES: Record<string, string> = {
+  'ux-scorecard': 'Design review',
+  'vuln-watch': 'Dependency check',
+  'admin-filed': 'Filed in the console',
+  'site-audit': 'Site check',
+  cloudwatch: 'CloudWatch alarm',
+  'sentry-webhook': 'Sentry',
+}
+
+/** "vuln-watch" reads "Dependency check"; an unknown intake reads "Some intake" from its id. */
+function intakeLabel(id: string): string {
+  const known = INTAKE_NAMES[id]
+  if (known) return known
+  const words = id.replace(/[-_]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : id
+}
+
 export function reporterWho(row: ReportRow): { label: string; tooltip: string; verified?: boolean } {
   const job = mushiJobFiler(row)
   if (job) return { label: job.label, tooltip: `Mushi Mushi's ${job.label} (${job.job}) filed this report.` }
@@ -195,7 +224,9 @@ export function reporterWho(row: ReportRow): { label: string; tooltip: string; v
   // key: cutting it to 6 characters read "anon·cloudw" (round-3 sweep
   // 2026-11-19). It shows whole, as what filed the report.
   if (row.reporter_token_hash && !isReporterKeyHash(row.reporter_token_hash)) {
-    return { label: row.reporter_token_hash, tooltip: `Filed by the ${row.reporter_token_hash} intake, not a person` }
+    // The id stays in the tooltip; the chip says what filed it (scorecard 2026-12-02: "vuln-watch").
+    const id = row.reporter_token_hash
+    return { label: intakeLabel(id), tooltip: `Filed by ${intakeLabel(id)} (${id}), not a person` }
   }
   if (row.reporter_token_hash) {
     const hex = shortReporterKey(row.reporter_token_hash, 6)
