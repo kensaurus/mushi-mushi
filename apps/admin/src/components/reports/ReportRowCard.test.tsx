@@ -178,7 +178,7 @@ describe('Bugs list confidence and actions', () => {
     await render([row('c', { status: 'classified' })])
     const tr = container.querySelector('tbody tr')!
     expect(tr.querySelector('[data-testid="status-stepper-word"]')?.textContent).toBe('Classified')
-    expect(tr.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('2 of 4')
+    expect(tr.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('next: Fixing')
     expect(container.textContent).not.toContain('scroll for')
     expect(container.textContent).toContain('Click a row to open it')
   })
