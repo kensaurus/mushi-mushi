@@ -344,6 +344,21 @@ Deno.serve(
     // Every dispatch, a person's included: a job queued before a stop opened
     // (or before a switch was turned off) does not start. Fails closed.
     const safety = await safetyCheck(db, dispatch.project_id, 'fix', { log });
+    if (!safety.allowed && safety.code === 'SAFETY_UNAVAILABLE') {
+      // The check could not be read: do not start, but do not drop the job
+      // either. Back to queued; the dispatch sweeper sends it again.
+      await db
+        .from('fix_dispatch_jobs')
+        .update({ status: 'queued', started_at: null })
+        .eq('id', dispatch.id)
+        .eq('status', 'running');
+      log.warn('job.safety_unavailable_requeued', { dispatchId: dispatch.id, projectId: dispatch.project_id });
+      await trace.end();
+      return new Response(JSON.stringify({ ok: false, retry: true, error: safety.reason }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     if (!safety.allowed) {
       const reason = `Skipped: ${safety.reason}`.slice(0, 500);
       await db
