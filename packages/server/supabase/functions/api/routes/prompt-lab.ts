@@ -501,6 +501,8 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     }
     if (Object.keys(updates).length === 0) return c.json({ ok: true });
 
+    // Read before the write: the audit row records what the share was.
+    const trafficFrom = existing.traffic_percentage ?? 0;
     const { error } = await db.from('prompt_versions').update(updates).eq('id', id);
     if (error)
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
@@ -515,7 +517,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         stage: existing.stage,
         version: existing.version,
         content_hash: existing.content_hash,
-        traffic_from: existing.traffic_percentage ?? 0,
+        traffic_from: trafficFrom,
         ...updates,
       },
     );
