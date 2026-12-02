@@ -78,6 +78,19 @@ export interface TimelineFixRow {
 
 const TERMINAL_FIX = new Set(['completed', 'failed', 'merged'])
 
+/**
+ * A GitHub check conclusion as a timeline status. Skipped and neutral
+ * finished without failing (GitHub counts them as passing a required check);
+ * storing them as `fail` made the graph's accessible label say "status: fail"
+ * beside a visible "CI skipped" (report ea4e16cd).
+ */
+export function ciConclusionStatus(conclusion: string | null | undefined): FixTimelineStatus {
+  const c = (conclusion ?? '').toLowerCase()
+  if (c === 'success' || c === 'skipped' || c === 'neutral') return 'ok'
+  if (c === 'failure' || c === 'cancelled' || c === 'timed_out' || c === 'startup_failure') return 'fail'
+  return 'pending'
+}
+
 /** A dispatch is only "pending" until a worker picks it up. */
 export function dispatchEventStatus(
   dispatch: TimelineDispatchRow,
@@ -199,12 +212,7 @@ export function synthesizeFixTimeline(
     events.push(infraEvent)
   } else if (fix.check_run_status || fix.check_run_conclusion) {
     const conclusion = (fix.check_run_conclusion ?? '').toLowerCase()
-    const ciStatus: FixTimelineStatus =
-      conclusion === 'success'
-        ? 'ok'
-        : conclusion === 'failure' || conclusion === 'cancelled' || conclusion === 'timed_out'
-          ? 'fail'
-          : 'pending'
+    const ciStatus = ciConclusionStatus(conclusion)
     events.push({
       kind: ciStatus === 'pending' ? 'ci_started' : 'ci_resolved',
       at: fix.check_run_updated_at ?? fix.completed_at ?? fix.started_at ?? fix.created_at,
@@ -264,14 +272,16 @@ export function mergeStoredFixTimeline(
 ): FixTimelineEvent[] {
   // The check_run webhook stored "CI cancelled" (fail) before Mushi knew the
   // runner died; the attempt's ci_infra verdict corrects it.
+  // Older rows stored "CI skipped" / "CI neutral" as fail.
   const infra = ciInfraEvent(fix)
-  const corrected = infra
-    ? stored.map((e) =>
-        e.kind === 'ci_resolved' && e.status === 'fail' && /\b(?:cancel|fail)/i.test(e.label)
-          ? { ...e, label: infra.label, detail: infra.detail ?? e.detail, status: infra.status }
-          : e,
-      )
-    : stored
+  const corrected = stored.map((e) => {
+    if (e.kind !== 'ci_resolved' || e.status !== 'fail') return e
+    if (infra && /\b(?:cancel|fail)/i.test(e.label)) {
+      return { ...e, label: infra.label, detail: infra.detail ?? e.detail, status: infra.status }
+    }
+    const conclusion = /^CI (\w+)$/.exec(e.label)?.[1]
+    return conclusion && ciConclusionStatus(conclusion) === 'ok' ? { ...e, status: 'ok' as const } : e
+  })
   const storedKinds = new Set(corrected.map((e) => e.kind))
   const fill = synthesizeFixTimeline(dispatch, fix, now).filter((e) => !storedKinds.has(e.kind))
   return sortTimeline([...fill, ...corrected])
