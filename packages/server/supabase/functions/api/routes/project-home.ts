@@ -39,6 +39,7 @@ import {
   buildActivity,
   buildFixFirst,
   buildNeedsYou,
+  withoutLiveAutofixCause,
   appAddresses,
   buildSitemap,
   buildStations,
@@ -687,23 +688,24 @@ export async function readProjectHome(
   // Each stuck group a problem explains carries it (rootCause), so the cause shows once.
   const stages = pipeline.ok ? (checks ? tagRootCauses(pipeline.value.stages, problemsByProject(checks)) : pipeline.value.stages) : null
   const fixFirstItems = checks ? buildFixFirst(attachAffects(checks, (stages ?? []).flatMap((s) => s.groups))) : []
-  const fixFirst = healthRead && !healthRead.ok ? errorSection<typeof fixFirstItems>(healthRead.error) : okSection(fixFirstItems)
   const sdkFreshness = access.ok ? access.value.sdk : null
   const safetyStops = await safetyStopsP
-  const needsYou = okSection(
-    buildNeedsYou({
-      projectId: id,
-      health,
-      criticalWaiting: waiting.ok ? waiting.value.counts.critical : null,
-      pipeline: stages,
-      sdk: sdkFreshness,
-      workers: workers.ok ? workers.value : null,
-      fixFirst: fixFirstItems,
-      fixQueue: fixQueue?.ok ? fixQueue.value : null,
-      lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
-      safetyStops: safetyStops.ok ? safetyStops.value : null,
-    }),
-  )
+  const needsYouItems = buildNeedsYou({
+    projectId: id,
+    health,
+    criticalWaiting: waiting.ok ? waiting.value.counts.critical : null,
+    pipeline: stages,
+    sdk: sdkFreshness,
+    workers: workers.ok ? workers.value : null,
+    fixFirst: fixFirstItems,
+    fixQueue: fixQueue?.ok ? fixQueue.value : null,
+    lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
+    safetyStops: safetyStops.ok ? safetyStops.value : null,
+  })
+  // The live row names each key and its repair. The stored check would repeat it.
+  const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)
+  const fixFirst = healthRead && !healthRead.ok ? errorSection<typeof fixFirstItems>(healthRead.error) : okSection(fixFirstShown)
+  const needsYou = okSection(needsYouItems)
 
   const sitemapSection = !sitemap.ok
     ? errorSection(sitemap.error)

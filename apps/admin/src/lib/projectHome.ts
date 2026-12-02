@@ -64,6 +64,8 @@ export interface NeedsYouItem {
   action: ConnectHint
   /** The number in `text` (the Fixes queue row), for "+3 since you last looked". */
   count?: number
+  /** What to do about each Cursor key, when automatic fixes are already stopped. */
+  steps?: string[]
 }
 
 /** A Health check's fix (server `_shared/health-checks.ts` HealthFix). */

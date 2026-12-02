@@ -17,6 +17,8 @@ export interface SetupGap {
   title: string
   summary: string
   fixHref: string
+  /** One repair per affected Cursor key, when automatic fixes are already stopped. */
+  steps?: string[]
 }
 
 interface ProjectSetupGaps {
@@ -45,6 +47,13 @@ export function setupGapsSentence(gaps: SetupGap[]): { sentence: string; tone: '
   const things = (n: number) => `${n} thing${n === 1 ? '' : 's'}`
   if (gaps.length === 0) return { sentence: 'Mushi Mushi has nothing to check for this app yet.', tone: 'neutral' }
   if (c.gap > 0) {
+    const stopped = gaps.some((g) => g.id === 'autofix_agent_key' && g.status === 'gap' && g.summary.includes('automatic fixes are stopped'))
+    if (stopped) {
+      const others = c.gap - 1
+      const more = others > 0 ? ` ${things(others)} more to fix.` : ''
+      const unread = c.unknown ? ` Mushi Mushi could not check ${things(c.unknown)} more.` : ''
+      return { sentence: `Automatic fixes are stopped.${more}${unread}`, tone: 'danger' }
+    }
     return {
       sentence: `${things(c.gap)} to fix before ${c.gap === 1 ? 'it breaks' : 'they break'} a fix or a reply.${c.unknown ? ` Mushi Mushi could not check ${things(c.unknown)} more.` : ''}`,
       tone: 'danger',
