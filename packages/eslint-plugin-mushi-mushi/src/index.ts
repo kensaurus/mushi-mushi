@@ -55,6 +55,7 @@ import noArbitraryLengthValue from './rules/no-arbitrary-length-value.js'
 import preferCardPrimitive from './rules/prefer-card-primitive.js'
 import noAllowlistJsxTextnode from './rules/no-allowlist-jsx-textnode.js'
 import noAdHocTintedChip from './rules/no-ad-hoc-tinted-chip.js'
+import noLayoutBox from './rules/no-layout-box.js'
 
 const PLUGIN_NAME = 'mushi-mushi'
 
@@ -79,6 +80,7 @@ const rules: Record<string, Rule.RuleModule> = {
   'prefer-card-primitive': preferCardPrimitive,
   'no-allowlist-jsx-textnode': noAllowlistJsxTextnode,
   'no-ad-hoc-tinted-chip': noAdHocTintedChip,
+  'no-layout-box': noLayoutBox,
 }
 
 /**
@@ -123,6 +125,8 @@ const internalRules: Linter.RulesRecord = {
   [`${PLUGIN_NAME}/no-allowlist-jsx-textnode`]: 'error',
   // A label is a Badge / SeverityPill / StatusPill / CountBadge, never a tinted span (ADR 0077).
   [`${PLUGIN_NAME}/no-ad-hoc-tinted-chip`]: 'error',
+  // The console is flat and ruled (ADR 0099); the console's config passes its per-file baseline.
+  [`${PLUGIN_NAME}/no-layout-box`]: 'warn',
 }
 
 /**

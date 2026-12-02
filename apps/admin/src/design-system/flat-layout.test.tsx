@@ -9,7 +9,7 @@
  * only go down: lower them when a sweep removes boxes, never raise them.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -18,8 +18,10 @@ import { ContainedBlock } from '../components/report-detail/ReportSurface'
 import { flattenLayoutClasses } from '../lib/flatLayout'
 import { findLayoutBoxes, findNestedSections, isExemptFile } from './flat-layout-scan'
 
-/** Hand-rolled neutral boxes (`border` + `rounded-md` or larger) outside the primitives. */
-const MAX_LAYOUT_BOXES = 215
+/** Hand-rolled neutral boxes (`border` + `rounded-md` or larger) outside the primitives, all files. */
+const MAX_LAYOUT_BOXES = 214
+/** Per file, what the `mushi-mushi/no-layout-box` lint rule allows (eslint.config.js reads it too). */
+const BASELINE = JSON.parse(readFileSync(join(__dirname, 'flat-layout-baseline.json'), 'utf8')) as Record<string, number>
 /** `<Card>` / `<Section>` written inside another one in the same file. */
 const MAX_NESTED_SECTIONS = 12
 
@@ -110,11 +112,23 @@ describe('flat layout primitives (ADR 0099)', () => {
 describe('flat layout ratchet (ADR 0099)', () => {
   const files = sourceFiles(SRC)
   const boxes = files.flatMap((f) => findLayoutBoxes(readFileSync(f, 'utf8')).map((h) => `${f.slice(SRC.length)}:${h.line}`))
+  const perFile: Record<string, number> = {}
+  for (const f of files) {
+    const n = findLayoutBoxes(readFileSync(f, 'utf8')).length
+    if (n) perFile[relative(SRC, f).split(sep).join('/')] = n
+  }
   const nested = files.flatMap((f) => findNestedSections(readFileSync(f, 'utf8')).map((h) => `${f.slice(SRC.length)}:${h.line}`))
 
   it(`hand-rolled rounded boxes stay at or under ${MAX_LAYOUT_BOXES}`, () => {
     // A new box: use <Card> / <Section> (flat), a hairline (`border-t`), or a tone Callout.
     expect(boxes.length, boxes.slice(0, 20).join('\n')).toBeLessThanOrEqual(MAX_LAYOUT_BOXES)
+  })
+
+  it('the lint baseline matches every file exactly, so a removed box lowers it', () => {
+    // A file over its number fails lint; a file under it fails here until the number comes down.
+    // Regenerate: count per file with findLayoutBoxes and write flat-layout-baseline.json.
+    expect(perFile).toEqual(BASELINE)
+    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(MAX_LAYOUT_BOXES)
   })
 
   it(`Card/Section written inside another stays at or under ${MAX_NESTED_SECTIONS}`, () => {
