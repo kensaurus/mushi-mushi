@@ -2,13 +2,13 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **896** routes.
+> Generated: 2026-12-02 · **902** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 248 |
+| `adminOrApiKey` | 254 |
 | `apiKeyAuth` | 60 |
 | `jwtAuth` | 446 |
 | `jwtOrApiKey` | 1 |
@@ -310,6 +310,12 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/orgs/:orgId/accounts/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
 | PATCH | `/v1/admin/orgs/:orgId/accounts/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
 | GET | `/v1/admin/orgs/:orgId/accounts/export` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
+| GET | `/v1/admin/orgs/:orgId/break-even` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| PUT | `/v1/admin/orgs/:orgId/break-even/apps/:projectId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| POST | `/v1/admin/orgs/:orgId/break-even/lines` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| PUT | `/v1/admin/orgs/:orgId/break-even/overrides` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| GET | `/v1/admin/orgs/:orgId/break-even/sources` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| PUT | `/v1/admin/orgs/:orgId/break-even/team` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
 | GET | `/v1/admin/orgs/:orgId/connector-actions` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | POST | `/v1/admin/orgs/:orgId/connector-actions` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | GET | `/v1/admin/orgs/:orgId/connectors` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/connectors.ts` |
