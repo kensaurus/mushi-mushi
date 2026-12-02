@@ -16,7 +16,7 @@ export interface WeeklyPromptScore {
   eval_count: number
 }
 
-export interface PromptDriftAlert {
+interface PromptDriftAlert {
   stage: string
   promptVersion: string
   model: string

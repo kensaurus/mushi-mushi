@@ -462,7 +462,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/prompt-lab",
     markdown: "admin/prompt-lab.md",
     keywords: ["admin", "prompt-lab", "prompt", "lab", "ai", "prompts"],
-    headings: ["The 4-step workflow", "Summary tiles", "Steps", "Prompt table columns", "Actions per row", "Common tasks", "Fixing wrong component classification", "Investigating a bad judge score"],
+    headings: ["The 4-step workflow", "Approvals", "Summary tiles", "Steps", "Prompt table columns", "Actions per row", "Common tasks", "Fixing wrong component classification"],
     excerpt: "The AI prompts page in the Mushi Mushi console lets you edit and A/B compare the prompts behind each AI step before you promote a new version.",
   },
   {

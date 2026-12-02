@@ -46,7 +46,7 @@ export interface PromptGovernanceData {
   proposals: PromptProposal[]
 }
 
-export type RolloutCheckStatus = 'none' | 'stale' | 'passed' | 'failed'
+type RolloutCheckStatus = 'none' | 'stale' | 'passed' | 'failed'
 
 export interface RolloutApprovalState {
   status: RolloutCheckStatus
