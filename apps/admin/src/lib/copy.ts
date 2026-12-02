@@ -423,17 +423,17 @@ const COPY: CopyRegistry = {
       },
     },
     '/audit': {
-      title: 'Audit log',
-      description: 'Append-only record of who changed what — human, agent, and system actions with CSV export.',
+      title: 'Activity log',
+      description: 'Who changed what: people, agents and scheduled jobs. Entries cannot be edited or deleted, and each one is sealed to the one before it.',
       help: {
-        title: 'About the audit log',
-        whatIsIt: 'Tamper-proof record of every consequential action: report reviews, key rotation, settings saves, fixes started, and compliance events.',
+        title: 'About the activity log',
+        whatIsIt: 'A record of every important action: key changes, settings, merges, member changes, local agent runs and MCP tool calls. Nobody can edit or delete an entry, and the chain check shows when the log is intact.',
         useCases: [
           'Answer "who changed this setting" or "when was this key revoked"',
           'Filter failures (fix.failed) before a SOC 2 review',
-          'Export the current filter view as CSV evidence',
+          'Download the full log with its chain seal as audit evidence',
         ],
-        howToUse: 'Overview shows posture + hero. Log tab stacks filters and expands metadata JSON. Breakdown tab surfaces 24h actor mix and top 7-day actions.',
+        howToUse: 'Overview shows the status. The Log tab filters and expands each entry. Breakdown shows the 24h actor mix. MCP calls lists tool calls. Download full log saves every entry as NDJSON.',
       },
     },
     '/prompt-lab': {

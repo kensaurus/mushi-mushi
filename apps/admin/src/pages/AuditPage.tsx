@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/pages/AuditPage.tsx
- * PURPOSE: Append-only audit console — URL tabs, health banner, KPI strip,
- *          filterable log table, and actor/action breakdown.
+ * PURPOSE: Activity log (ADR 0090) — URL tabs, chain check, health banner,
+ *          KPI strip, filterable log table, actor/action breakdown and the
+ *          MCP call log. Owners and admins only; everyone else sees who can.
  */
 
 import { useCallback, useMemo, useState } from 'react'
@@ -16,6 +17,7 @@ import { NextStep } from '../components/NextStep'
 import { AuditStatusBanner, isAuditStatusBannerCritical } from '../components/audit/AuditStatusBanner'
 import { AuditSnapshotStrip } from '../components/audit/AuditSnapshotStrip'
 import { AuditReadout } from '../components/audit/AuditReadout'
+import { AuditAdminOnly, AuditExportButton, AuditIntegrityBadge, AuditMcpCalls } from '../components/audit/AuditTrailPanels'
 import {
   EMPTY_AUDIT_STATS,
   parseAuditOutcome,
@@ -150,6 +152,11 @@ const AUDIT_TABS: Array<{ id: AuditTabId; label: string; description: string }> 
     id: 'breakdown',
     label: 'Breakdown',
     description: '24h actor mix and 7-day top actions across your owned projects.',
+  },
+  {
+    id: 'mcp',
+    label: 'MCP calls',
+    description: 'Every MCP tool call on this project: tool, result and time taken.',
   },
 ]
 
@@ -499,6 +506,7 @@ export function AuditPage() {
         label: 'Breakdown',
         count: stats.failCount24h > 0 ? stats.failCount24h : undefined,
       },
+      { id: 'mcp' as const, label: 'MCP calls' },
     ],
     [total, stats.events24h, stats.failCount24h],
   )
@@ -762,9 +770,9 @@ export function AuditPage() {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-audit">
         <PageHeaderBar
-          title={copy?.title ?? 'Audit log'}
+          title={copy?.title ?? 'Activity log'}
 
-          helpTitle={copy?.help?.title ?? 'About the Audit Log'}
+          helpTitle={copy?.help?.title ?? 'About the activity log'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??
             'An append-only history of consequential actions: who did what, to which resource, and when.'
@@ -778,7 +786,7 @@ export function AuditPage() {
           }
           helpHowToUse={
             copy?.help?.howToUse ??
-            'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for compliance bundles.'
+            'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for the current view, or download the full log with its chain seal for compliance bundles.'
           }
         />
         <NextStep
@@ -797,14 +805,24 @@ export function AuditPage() {
   if (statsError) {
     return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} />
   }
+  // ADR 0090: only owners and admins read the log. Everyone else is told who
+  // can, and sees the MCP calls made with their own keys.
+  if ((stats.projectId && stats.canReadAudit === false) || errorCode === 'AUDIT_ADMIN_ONLY') {
+    return (
+      <div className="space-y-4" data-testid="mushi-page-audit">
+        <PageHeaderBar title={copy?.title ?? 'Activity log'} projectScope={stats.projectName ?? undefined} />
+        <AuditAdminOnly />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
       <PageHeaderBar
-        title={copy?.title ?? 'Audit log'}
+        title={copy?.title ?? 'Activity log'}
         projectScope={stats.projectName ?? undefined}
 
-        helpTitle={copy?.help?.title ?? 'About the Audit Log'}
+        helpTitle={copy?.help?.title ?? 'About the activity log'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
           'An append-only history of consequential actions: who did what, to which resource, and when.'
@@ -818,14 +836,11 @@ export function AuditPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for compliance bundles.'
+          'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for the current view, or download the full log with its chain seal for compliance bundles.'
         }
       >
-        {stats.auditLogEntitlement ? (
-          <Badge tone="ok">Audit enabled</Badge>
-        ) : (
-          <Badge tone="warn">{stats.planDisplayName} — upgrade for audit</Badge>
-        )}
+        <AuditIntegrityBadge />
+        <AuditExportButton />
         <Btn variant="primary" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
           Export CSV
         </Btn>
@@ -884,6 +899,8 @@ export function AuditPage() {
           {logTable}
         </>
       )}
+
+      {activeTab === 'mcp' && <AuditMcpCalls scope="project" />}
 
       {activeTab === 'breakdown' && (
         <Card className="p-4 space-y-4">

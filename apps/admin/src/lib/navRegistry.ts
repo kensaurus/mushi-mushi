@@ -1000,14 +1000,14 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:audit',
     path: '/team?view=audit',
-    label: 'Audit log',
+    label: 'Activity log',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
+    // Every plan (ADR 0090); owners and admins read it.
     inSidebar: false,
     sectionId: 'workspace',
     iconKey: 'audit',
-    requiresFeature: 'audit_log',
-    paletteDescription: 'Who changed what in this console, and when.',
-    paletteKeywords: ['audit log', 'log', 'history', 'forensic', 'security', 'changes', 'who did what'],
+    paletteDescription: 'Who changed what in this console, and when. Owners and admins.',
+    paletteKeywords: ['activity log', 'audit log', 'log', 'history', 'forensic', 'security', 'changes', 'who did what', 'mcp calls', 'export'],
     paletteGroup: 'Workspace',
   },
   {
