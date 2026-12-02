@@ -76,9 +76,14 @@ the mobile apps alike, with OAuth and dynamic client registration
    now carry `expires_at`, one hour out. Each `refresh_token` grant rotates
    that row in place (new value and prefix, one more hour) and issues a new
    single-use refresh token (SHA-256 only, 30 days). Presenting a spent
-   refresh token again revokes the connection (OAuth 2.1 §4.3.1); so does a
-   refresh by a user who lost owner/admin on a project key's project. A
-   revoked, unknown or expired refresh token gets `invalid_grant`. Every key
+   refresh token again revokes the connection (OAuth 2.1 §4.3.1), with one
+   grace: the same client presenting it again within 10 seconds, while the
+   replacement is unused and in the same connection, gets back exactly the
+   pair already issued (parallel refreshes, a lost response). Nothing new is
+   issued and the hit is logged. The pair is kept on the spent token's row,
+   AES-GCM sealed under HMAC(raw spent token, fixed label), so the database
+   alone cannot open it; the sweep clears it. A refresh by a user who lost
+   owner/admin on a project key's project also revokes. A revoked, unknown or expired refresh token gets `invalid_grant`. Every key
    lookup refuses a key past `expires_at`, cached or not; the mcp function's
    401 then carries `error="invalid_token"`, so the client refreshes.
    `offline_access` is listed and maps to no key scope. `resource`
@@ -93,6 +98,17 @@ the mobile apps alike, with OAuth and dynamic client registration
    redirect URIs that pass the registration policy. Any valid document is
    accepted; there is no allowlist. The consent page shows the document's
    host next to the self-asserted name. Dynamic registration is unchanged.
+9. **Read-only sign-ins.** A read-only URL (`?features=chat`, `read_only=1`)
+   asks for `mcp:read` in its 401 (`scope="mcp:read"`) and points at
+   metadata with `?read_only=1`, which lists `mcp:read` only; the resource
+   stays the same. Claude sends that metadata's resource (no query), so the
+   requested scope is what the consent page sees. A read-only sign-in (that
+   scope, or a resource that still carries `?features=chat`) starts on one
+   project with write off. Write is offered only when the client asked for
+   it, as an unticked box on a chat sign-in, and the approve body carries
+   `allow_write`. The server grants write only when the client asked and the
+   approver allowed it; a chat resource never implies it. No client is
+   approved without the consent page and a click.
 
 ## Rejected
 
@@ -128,7 +144,19 @@ the mobile apps alike, with OAuth and dynamic client registration
   server calls, so it is not a token for the MCP endpoint alone.
 - Residual SSRF risk in CIMD: a name that resolves to a public address at the
   check and a private one at the fetch (DNS rebinding) is not caught.
-- Refresh-token reuse has no grace window: two parallel refreshes with the
-  same token end the connection, and the user signs in again. A grace window
-  would need the replacement pair kept for those seconds.
+- The refresh grace lets someone holding a copied refresh token receive the
+  same pair as the client for up to 10 seconds after the client refreshed;
+  after that, or once the client uses the replacement, a copy ends the
+  connection as before.
 - A directory listing is a separate owner step (draft kept outside the repo).
+
+## Follow-ups
+
+- **MCP-only keys.** Keys minted by the connector OAuth flow (label
+  `mcp-oauth*`) still work on the REST API. The fix: flag them MCP-only and
+  have the api refuse them unless the request carries the mcp function's
+  signed marker (an HMAC under a key derived from the service-role key, the
+  same derivation as the signed client IP). It was left out of this change
+  because the key is checked in three places in `_shared/auth.ts` (the
+  Bearer path, `apiKeyAuth` and `adminOrApiKey`), a file another change is
+  also editing; it belongs in one change to that lookup.

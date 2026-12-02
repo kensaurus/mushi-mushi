@@ -61,7 +61,13 @@ CREATE TABLE IF NOT EXISTS public.mcp_oauth_refresh_tokens (
   resource     text,
   expires_at   timestamptz NOT NULL,
   used_at      timestamptz,
-  created_at   timestamptz NOT NULL DEFAULT now()
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  -- Refresh grace (ADR 0097): the token issued in its place, and that pair
+  -- sealed with a key derived from this token's raw value, so a client that
+  -- refreshes twice within 10 seconds gets the same pair back. The sealed
+  -- pair is useless without the raw token, which is never stored.
+  replaced_by_hash   text,
+  replacement_sealed text
 );
 
 CREATE INDEX IF NOT EXISTS idx_mcp_oauth_refresh_tokens_api_key
@@ -83,7 +89,7 @@ END $$;
 REVOKE ALL ON TABLE public.mcp_oauth_refresh_tokens FROM anon, authenticated;
 
 COMMENT ON TABLE public.mcp_oauth_refresh_tokens IS
-  'Single-use MCP OAuth refresh tokens (SHA-256 only). Reuse of a used token revokes the connection key.';
+  'Single-use MCP OAuth refresh tokens (SHA-256 only). Reuse of a used token revokes the connection key, except a repeat by the same client within 10 seconds, which gets the same replacement pair while that pair is unused.';
 
 -- Existing never-expiring OAuth connections: one more login within 30 days.
 UPDATE public.project_api_keys
@@ -106,6 +112,8 @@ BEGIN
     '17 3 * * *',
     $cron$
       DELETE FROM public.mcp_oauth_refresh_tokens WHERE expires_at < now() - interval '1 day';
+      UPDATE public.mcp_oauth_refresh_tokens SET replacement_sealed = NULL
+      WHERE replacement_sealed IS NOT NULL AND used_at < now() - interval '1 minute';
       UPDATE public.mcp_oauth_requests
       SET refresh_token_raw = NULL, access_token_raw = NULL
       WHERE (refresh_token_raw IS NOT NULL OR access_token_raw IS NOT NULL)

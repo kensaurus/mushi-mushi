@@ -209,6 +209,8 @@ describe('refresh_token grant', () => {
     const second = await refresh(a, first.refresh_token!)
     expect(second.status).toBe(200)
 
+    // Past the 10 s grace.
+    refreshRows().find((r) => r.token_hash === sha(first.refresh_token!))!.used_at = new Date(Date.now() - 11_000).toISOString()
     const replay = await refresh(a, first.refresh_token!)
     expect(replay.status).toBe(400)
     expect(replay.body.error).toBe('invalid_grant')
@@ -279,6 +281,103 @@ describe('refresh_token grant', () => {
     expect(res.status).toBe(400)
     expect(res.body.error).toBe('unsupported_grant_type')
     expect(res.body.error_description).toContain('refresh_token')
+  })
+})
+
+describe('refresh grace (ADR 0097): a repeat within 10 s gets the same pair', () => {
+  const spentRow = (token: string) => refreshRows().find((r) => r.token_hash === sha(token))!
+  const consoleText = (spies: Array<ReturnType<typeof vi.spyOn>>) => spies.flatMap((sp) => sp.mock.calls.map((c) => c.join(' '))).join('\n')
+
+  it('two parallel refreshes both succeed with exactly the same pair, nothing extra is issued, and the hit is logged', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}))
+    try {
+      const a = app()
+      const first = await connect(a)
+      const [x, y] = await Promise.all([refresh(a, first.refresh_token!), refresh(a, first.refresh_token!)])
+      expect(x.status).toBe(200)
+      expect(y.status).toBe(200)
+      expect(y.body.access_token).toBe(x.body.access_token)
+      expect(y.body.refresh_token).toBe(x.body.refresh_token)
+      expect(keys()[0].is_active).toBe(true)
+      expect(keys()[0].key_hash).toBe(sha(x.body.access_token!))
+      // The spent token and its one replacement: no second pair was stored.
+      expect(refreshRows()).toHaveLength(2)
+      expect(consoleText(spies)).toContain('mcp_oauth.refresh_grace_hit')
+      expect(consoleText(spies)).not.toContain(first.refresh_token!)
+      expect(consoleText(spies)).not.toContain(x.body.refresh_token!)
+    } finally {
+      for (const sp of spies) sp.mockRestore()
+    }
+  })
+
+  it('a repeat after the first answer, within 10 s, gets the same pair, and the pair works', async () => {
+    const a = app()
+    const first = await connect(a)
+    const x = await refresh(a, first.refresh_token!)
+    const y = await refresh(a, first.refresh_token!)
+    expect(y.status).toBe(200)
+    expect(y.body.access_token).toBe(x.body.access_token)
+    expect(y.body.refresh_token).toBe(x.body.refresh_token)
+    expect(y.body.expires_in).toBeGreaterThan(3590)
+    expect(refreshRows()).toHaveLength(2)
+    const next = await refresh(a, y.body.refresh_token!)
+    expect(next.status).toBe(200)
+  })
+
+  it('reuse after 10 s ends the connection', async () => {
+    const a = app()
+    const first = await connect(a)
+    const x = await refresh(a, first.refresh_token!)
+    spentRow(first.refresh_token!).used_at = new Date(Date.now() - 10_001).toISOString()
+    const late = await refresh(a, first.refresh_token!)
+    expect(late.status).toBe(400)
+    expect(late.body.error).toBe('invalid_grant')
+    expect(keys()[0].is_active).toBe(false)
+    expect((await refresh(a, x.body.refresh_token!)).body.error).toBe('invalid_grant')
+  })
+
+  it('reuse after the replacement was used ends the connection, even within 10 s', async () => {
+    const a = app()
+    const first = await connect(a)
+    const x = await refresh(a, first.refresh_token!)
+    const z = await refresh(a, x.body.refresh_token!)
+    expect(z.status).toBe(200)
+    const replay = await refresh(a, first.refresh_token!)
+    expect(replay.status).toBe(400)
+    expect(replay.body.error).toBe('invalid_grant')
+    expect(keys()[0].is_active).toBe(false)
+    expect((await refresh(a, z.body.refresh_token!)).body.error).toBe('invalid_grant')
+  })
+
+  it('another client within 10 s gets neither the pair nor a revocation', async () => {
+    const a = app()
+    const first = await connect(a)
+    const x = await refresh(a, first.refresh_token!)
+    const other = await refresh(a, first.refresh_token!, OTHER_CLIENT)
+    expect(other.status).toBe(400)
+    expect(other.body.access_token).toBeUndefined()
+    expect(keys()[0].is_active).toBe(true)
+    expect((await refresh(a, x.body.refresh_token!)).status).toBe(200)
+  })
+
+  it('the stored pair is sealed: the row holds neither replacement token, and a wrong token cannot open it', async () => {
+    const a = app()
+    const first = await connect(a)
+    const x = await refresh(a, first.refresh_token!)
+    const row = spentRow(first.refresh_token!)
+    expect(JSON.stringify(refreshRows())).not.toContain(x.body.refresh_token!)
+    expect(JSON.stringify(refreshRows())).not.toContain(x.body.access_token!)
+    const tokens = await import('../../supabase/functions/_shared/mcp-oauth-tokens.ts')
+    expect(await tokens.openReplacement(first.refresh_token!, String(row.replacement_sealed))).toMatchObject({ refreshToken: x.body.refresh_token })
+    expect(await tokens.openReplacement(x.body.refresh_token!, String(row.replacement_sealed))).toBeNull()
+  })
+
+  it('the sweep clears sealed pairs and the migration adds the grace columns', async () => {
+    const { readFileSync } = await import('node:fs')
+    const sql = readFileSync(new URL('../../supabase/migrations/20261202280000_mcp_oauth_refresh_and_cimd.sql', import.meta.url), 'utf8')
+    expect(sql).toMatch(/replaced_by_hash\s+text/)
+    expect(sql).toMatch(/replacement_sealed\s+text/)
+    expect(sql).toContain('SET replacement_sealed = NULL')
   })
 })
 

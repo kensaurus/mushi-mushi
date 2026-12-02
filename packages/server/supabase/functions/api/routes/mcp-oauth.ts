@@ -723,6 +723,11 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         }
         return c.json(oauthError('invalid_grant', outcome.description), 400)
       }
+      if (outcome.grace) {
+        try {
+          log.info('mcp_oauth.refresh_grace_hit', { client_id: clientUuid })
+        } catch { /* logging must never block the response */ }
+      }
       noStore()
       return c.json({
         access_token: outcome.accessToken,
