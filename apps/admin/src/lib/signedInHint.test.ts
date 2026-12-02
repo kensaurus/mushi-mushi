@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   SIGNED_IN_HINT_COOKIE,
   clearedHintCookie,
@@ -16,8 +16,9 @@ describe('signed-in hint cookie', () => {
       const c = signedInHintCookie({ hostname, protocol: 'https:' })
       expect(c).toMatch(/^mushi_signed_in=1; /)
       expect(c).toContain('Domain=kensaur.us')
-      expect(c).toContain('Path=/')
+      expect(c).toContain('Path=/mushi-mushi;')
       expect(c).toContain('SameSite=Lax')
+      expect(c).not.toContain('HttpOnly')
       expect(c).toContain('Secure')
       expect(c).toContain(`Max-Age=${30 * 24 * 60 * 60}`)
     }
@@ -38,7 +39,11 @@ describe('signed-in hint cookie', () => {
     expect(c).toMatch(/^mushi_signed_in=; /)
     expect(c).toContain('Max-Age=0')
     expect(c).toContain('Domain=kensaur.us')
-    expect(c).toContain('Path=/')
+    expect(c).toContain('Path=/mushi-mushi;')
+  })
+
+  it('is scoped to the Mushi paths, so other kensaur.us apps never receive it', () => {
+    expect(signedInHintCookie({ hostname: 'mushi.kensaur.us', protocol: 'https:' })).not.toContain('Path=/;')
   })
 
   it('maps auth events: set on a session, clear on sign-out or a restore with none', () => {
@@ -58,22 +63,39 @@ describe('syncSignedInHint in the browser', () => {
       .split('; ')
       .find((c) => c.startsWith(`${SIGNED_IN_HINT_COOKIE}=`))
 
+  // The cookie is Path=/mushi-mushi: the console writes it from any path, but
+  // only a /mushi-mushi page (the landing) can read it back.
+  let consolePath = '/'
+  beforeEach(() => {
+    consolePath = window.location.pathname
+  })
+  const readFromLanding = () => {
+    window.history.replaceState(null, '', '/mushi-mushi/')
+    const value = read()
+    window.history.replaceState(null, '', consolePath)
+    return value
+  }
+
   afterEach(() => {
-    document.cookie = `${SIGNED_IN_HINT_COOKIE}=; Path=/; Max-Age=0`
+    document.cookie = `${SIGNED_IN_HINT_COOKIE}=; Path=/mushi-mushi; Max-Age=0`
   })
 
   it('writes "1" and never a token or email, then removes it on sign-out', () => {
     syncSignedInHint('SIGNED_IN', session)
-    expect(read()).toBe('mushi_signed_in=1')
+    expect(read()).toBeUndefined() // not sent to the console's own path
+    expect(readFromLanding()).toBe('mushi_signed_in=1')
+    window.history.replaceState(null, '', '/mushi-mushi/')
     expect(document.cookie).not.toContain('secret')
     expect(document.cookie).not.toContain('a@b.c')
+    window.history.replaceState(null, '', consolePath)
     syncSignedInHint('SIGNED_OUT', null)
-    expect(read()).toBeUndefined()
+    expect(readFromLanding()).toBeUndefined()
   })
 
   it('heals a stale hint when the console starts with no session', () => {
     syncSignedInHint('SIGNED_IN', session)
+    expect(readFromLanding()).toBe('mushi_signed_in=1')
     syncSignedInHint('INITIAL_SESSION', null)
-    expect(read()).toBeUndefined()
+    expect(readFromLanding()).toBeUndefined()
   })
 })

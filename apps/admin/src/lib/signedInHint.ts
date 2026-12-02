@@ -9,7 +9,12 @@
  * session holds tokens. The console writes a cookie on the parent domain
  * instead:
  *
- *   mushi_signed_in=1; Domain=kensaur.us; Path=/; Max-Age=2592000; SameSite=Lax; Secure
+ *   mushi_signed_in=1; Domain=kensaur.us; Path=/mushi-mushi; Max-Age=2592000; SameSite=Lax; Secure
+ *
+ * Path=/mushi-mushi keeps it off every other app on kensaur.us: only the Mushi
+ * landing, docs and hosted-MCP paths receive it. A page may set a cookie for a
+ * path it is not on, so the console at mushi.kensaur.us/ can still write and
+ * clear it (ADR 0091, item 4).
  *
  * The value is always "1". It carries no token, email or user id, and grants
  * nothing: the console still enforces real auth. A stale hint is harmless.
@@ -21,6 +26,9 @@
  * localStorage), so tying the hint to the one-hour access token would show
  * "Sign in" to someone who is still signed in.
  *
+ * Any kensaur.us app can set or clear this cookie, so it is display only:
+ * readers accept only the exact value "1" and read nothing else from it.
+ *
  * Off kensaur.us (127.0.0.1, preview hosts) the cookie is host-only. Secure is
  * set only on https, so local http checks still get it.
  */
@@ -31,6 +39,8 @@ import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 export const SIGNED_IN_HINT_COOKIE = 'mushi_signed_in'
 /** Sliding lifetime of the hint, in seconds (30 days). */
 const SIGNED_IN_HINT_MAX_AGE_S = 30 * 24 * 60 * 60
+/** Where the landing and docs live; the only path that receives the hint. */
+const HINT_PATH = '/mushi-mushi'
 const PARENT_DOMAIN = 'kensaur.us'
 
 interface HintLocation {
@@ -39,7 +49,7 @@ interface HintLocation {
 }
 
 function attributes(loc: HintLocation, maxAge: number): string {
-  const parts = ['Path=/', `Max-Age=${maxAge}`, 'SameSite=Lax']
+  const parts = [`Path=${HINT_PATH}`, `Max-Age=${maxAge}`, 'SameSite=Lax']
   const host = loc.hostname.toLowerCase()
   if (host === PARENT_DOMAIN || host.endsWith(`.${PARENT_DOMAIN}`)) {
     parts.push(`Domain=${PARENT_DOMAIN}`)
