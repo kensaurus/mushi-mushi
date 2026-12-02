@@ -3,12 +3,14 @@
 --
 -- Two evidence fixes from the SOC 2 readiness review (ADR 0090 follow-up).
 --
--- 1. RLS coverage with policy counts. mushi_rls_coverage_snapshot() reports
---    only the RLS flag, so a table with RLS on and no policy (every client
---    role denied; only service_role reads it) looked the same as one with
---    real policies. The soc2-evidence collector now reads this function and
---    reports such tables as a warn for review. The old function stays: the
---    collector falls back to it until this migration is applied.
+-- 1. RLS coverage with policy counts and client privileges.
+--    mushi_rls_coverage_snapshot() reports only the RLS flag. The
+--    soc2-evidence collector now reads this function: a table with RLS on,
+--    no policy and no anon/authenticated privilege is server-only by design
+--    (pass); one where a client role still holds a privilege is reported
+--    (warn), since that grant was meant to be opened by a policy or revoked.
+--    The old function stays: the collector falls back to it until this
+--    migration is applied.
 --
 -- 2. pg_cron run history for control jobs. 20260924000900 prunes
 --    cron.job_run_details after 7 days for every job, which also deletes the
@@ -24,8 +26,13 @@
 
 -- 1. RLS coverage with policy counts ------------------------------------------
 
-create or replace function public.mushi_rls_policy_coverage_snapshot()
-returns table(table_name text, rls_enabled boolean, policy_count integer)
+-- client_privileges: the table privileges anon or authenticated hold, as
+-- 'role:PRIVILEGE'. RLS on, no policy and no client privilege is server-only
+-- by design; RLS on, no policy and a client privilege is a grant someone
+-- meant to open or forgot to revoke, which the collector reports.
+drop function if exists public.mushi_rls_policy_coverage_snapshot();
+create function public.mushi_rls_policy_coverage_snapshot()
+returns table(table_name text, rls_enabled boolean, policy_count integer, client_privileges text[])
 language sql
 stable
 security definer
@@ -33,7 +40,12 @@ set search_path = pg_catalog, public
 as $$
   select c.relname::text,
          c.relrowsecurity,
-         (select count(*)::integer from pg_catalog.pg_policy p where p.polrelid = c.oid)
+         (select count(*)::integer from pg_catalog.pg_policy p where p.polrelid = c.oid),
+         coalesce((select array_agg(r.rolname || ':' || v.priv order by r.rolname, v.priv)
+                     from (values ('anon'), ('authenticated')) as r(rolname)
+                    cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) as v(priv)
+                    where exists (select 1 from pg_catalog.pg_roles x where x.rolname = r.rolname)
+                      and pg_catalog.has_table_privilege(r.rolname, c.oid, v.priv)), '{}'::text[])
     from pg_catalog.pg_class c
     join pg_catalog.pg_namespace n on n.oid = c.relnamespace
    where c.relkind = 'r'
@@ -48,7 +60,7 @@ revoke all on function public.mushi_rls_policy_coverage_snapshot() from anon, au
 grant execute on function public.mushi_rls_policy_coverage_snapshot() to service_role;
 
 comment on function public.mushi_rls_policy_coverage_snapshot() is
-  'SOC 2 CC6.1 evidence: each public table, whether RLS is on, and how many policies it has. service_role only.';
+  'SOC 2 CC6.1 evidence: each public table, whether RLS is on, its policy count, and the privileges anon/authenticated hold. service_role only.';
 
 -- 2. Control-job run history: 400 days ----------------------------------------
 

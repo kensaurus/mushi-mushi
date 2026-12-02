@@ -5,7 +5,9 @@
  *          as the RLS flag (readiness review 2026-12-02).
  *   - retention is C1.2 (was CC6.7), DSAR lag is P5.1 (was CC8.1), and the
  *     integration probe ratio carries no A1 id (was A1.2);
- *   - a table with RLS on and no policy is a warn, RLS off is a fail;
+ *   - RLS off is a fail. RLS on with no policy passes as server-only when no
+ *     client role (anon/authenticated) holds a table privilege, and warns
+ *     when one does: decided from the catalogue, no hand-kept allowlist;
  *   - until the policy-aware function is deployed, CC6.1 says so (warn), it
  *     never reads as a pass;
  *   - stored rows are not rewritten: readers map an old id onto its new id,
@@ -29,7 +31,7 @@ const { collectControlsForProject } = await import('../../supabase/functions/soc
 const { canonicalSoc2Control, latestEvidenceByControl, SOC2_CONTROL } = await import('../../supabase/functions/_shared/soc2-controls.ts')
 
 const P = '44444444-4444-4444-8444-444444444444'
-let coverage: Array<{ table_name: string; rls_enabled: boolean; policy_count?: number }>
+let coverage: Array<{ table_name: string; rls_enabled: boolean; policy_count?: number; client_privileges?: string[] }>
 let policyFnMissing = false
 
 const makeDb = (): FakeDb =>
@@ -44,8 +46,8 @@ const makeDb = (): FakeDb =>
 beforeEach(() => {
   policyFnMissing = false
   coverage = [
-    { table_name: 'reports', rls_enabled: true, policy_count: 3 },
-    { table_name: 'audit_logs', rls_enabled: true, policy_count: 1 },
+    { table_name: 'reports', rls_enabled: true, policy_count: 3, client_privileges: ['authenticated:SELECT'] },
+    { table_name: 'audit_logs', rls_enabled: true, policy_count: 1, client_privileges: ['authenticated:SELECT'] },
   ]
 })
 
@@ -77,13 +79,45 @@ describe('SOC 2 evidence control ids', () => {
 })
 
 describe('CC6.1 RLS coverage', () => {
-  it('passes when every table has RLS and a policy', async () => {
-    expect((await byControl())['CC6.1']).toMatchObject({ status: 'pass', payload: { tables_without_policy: [], policies_measured: true } })
+  it('passes when a client-reachable table has a policy', async () => {
+    expect((await byControl())['CC6.1']).toMatchObject({
+      status: 'pass',
+      payload: { tables_client_grant_without_policy: [], tables_server_only: [], policies_measured: true },
+    })
   })
 
-  it('warns on a table with RLS on and no policy', async () => {
-    coverage.push({ table_name: 'server_only_cache', rls_enabled: true, policy_count: 0 })
-    expect((await byControl())['CC6.1']).toMatchObject({ status: 'warn', payload: { tables_without_policy: ['server_only_cache'], tables_without_rls: [] } })
+  it('passes a server-only table: RLS on, no policy, no client privilege', async () => {
+    coverage.push({ table_name: 'server_only_cache', rls_enabled: true, policy_count: 0, client_privileges: [] })
+    const cc61 = (await byControl())['CC6.1']
+    expect(cc61).toMatchObject({
+      status: 'pass',
+      payload: {
+        tables_server_only: [{ table: 'server_only_cache', reason: 'server-only: no client access' }],
+        tables_client_grant_without_policy: [],
+      },
+    })
+    expect(cc61.payload).not.toHaveProperty('note')
+  })
+
+  it('warns when a client role holds a privilege on an RLS-on table with no policy', async () => {
+    coverage.push({ table_name: 'granted_cache', rls_enabled: true, policy_count: 0, client_privileges: ['authenticated:SELECT', 'authenticated:DELETE'] })
+    coverage.push({ table_name: 'server_only_cache', rls_enabled: true, policy_count: 0, client_privileges: [] })
+    expect((await byControl())['CC6.1']).toMatchObject({
+      status: 'warn',
+      payload: {
+        tables_client_grant_without_policy: [{ table: 'granted_cache', client_privileges: ['authenticated:SELECT', 'authenticated:DELETE'] }],
+        tables_server_only: [{ table: 'server_only_cache' }],
+        tables_without_rls: [],
+      },
+    })
+  })
+
+  it('never reads an unmeasured client grant as server-only', async () => {
+    coverage.push({ table_name: 'unknown_cache', rls_enabled: true, policy_count: 0 })
+    expect((await byControl())['CC6.1']).toMatchObject({
+      status: 'warn',
+      payload: { tables_client_grant_without_policy: [{ table: 'unknown_cache', client_privileges: null }], tables_server_only: [] },
+    })
   })
 
   it('fails on a table without RLS, whatever its policies', async () => {
