@@ -22,9 +22,11 @@
 -- editor, pg_cron) are the owner's own and stay trusted for traffic changes.
 -- Content immutability applies to everyone.
 --
--- No production rows change here except the derived content_hash backfill.
--- Candidates that already have traffic but no approval stop being served by
--- getPromptForStage (read-time gate), without touching their rows.
+-- Production rows that change here: the derived content_hash backfill, and
+-- the global stage2 candidate v3-visual-layout, demoted to a 0% draft (see
+-- below). Other candidates that already have traffic but no approval stop
+-- being served by getPromptForStage (read-time gate), without touching their
+-- rows.
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -55,6 +57,23 @@ update public.prompt_versions
  where content_hash is null;
 
 alter table public.prompt_versions alter column content_hash set not null;
+
+-- The global stage2 candidate v3-visual-layout was set to a 50% split without
+-- a golden-set eval or a named approver. It is demoted to a 0% draft here, so
+-- the database matches what is served: the row and its history stay, and
+-- nothing is deleted. It can serve again only through the new path: a
+-- golden-set eval keyed by its content hash, then approve_prompt_rollout(),
+-- which writes the audit row. Runs before the guard trigger exists; lowering
+-- traffic is always allowed anyway.
+update public.prompt_versions
+   set traffic_percentage = 0, rollout_canary_pct = 0
+ where project_id is null
+   and stage = 'stage2'
+   and version = 'v3-visual-layout'
+   and is_candidate
+   and not coalesce(is_active, false)
+   and rollout_approved_at is null
+   and (traffic_percentage > 0 or rollout_canary_pct > 0);
 
 comment on column public.prompt_versions.content_hash is
   'sha256 of prompt_template + judge_rubric. Set by trigger; the row content never changes (ADR 0089).';
