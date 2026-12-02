@@ -13,8 +13,9 @@ Mushi better: evals are how we know), ADR
 `_shared/untrusted-fence.ts`, `_shared/judge-prompt.ts`,
 `_shared/stage1-prompt.ts`, `_shared/stage2-prompt.ts`,
 `_shared/prompt-golden.ts`, `_shared/prompt-eval.ts`,
-`_shared/prompt-golden/*.json`, `api/routes/prompt-lab.ts`,
-`api/routes/prompt-lab-governance.ts`, `scripts/prompts-eval.ts`,
+`_shared/prompt-golden/*.json`, `_shared/prompt-rollout.ts`,
+`api/routes/prompt-lab.ts`, `api/routes/prompt-lab-governance.ts` (served by
+api-loop: api forwards its five paths), `scripts/prompts-eval.ts`,
 `scripts/check-prompt-evals.mjs`, migration
 `20261202210000_prompt_governance.sql`. Console:
 `RolloutApprovalDialog`, `PromptProposalsCard`, `PromptDriftCard`.
@@ -113,7 +114,11 @@ every report is read. Before this ADR:
 
 - On deploy, the auto-generated stage 1 candidate at 10% and the global stage 2
   arm at 50% stop being served until someone approves them. Nothing is lost:
-  their rows and grades stay.
+  their rows and grades stay. Global rows are read-only in Prompt Lab, so the
+  global arm can only be approved (or archived) through a reviewed release.
+- The golden sets and the eval core run in api-loop, not api, to keep api under
+  its upload budget. Prompt Lab's PATCH in api raises exposure only through
+  `_shared/prompt-rollout.ts`, which imports neither.
 - Approving now takes a golden-set run (LLM cost: one pass over 12–16 cases,
   plus the baseline's unless a result for the same text, set and model is under
   14 days old).

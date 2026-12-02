@@ -1,7 +1,8 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/prompt-lab-governance.ts
- * PURPOSE: Prompt governance endpoints (ADR 0089), registered by
- *          registerPromptLabRoutes:
+ * PURPOSE: Prompt governance endpoints (ADR 0089). They run in api-loop (api
+ *          forwards these exact paths): the golden sets and the eval core
+ *          would take api past its upload budget.
  *          - POST /v1/admin/prompt-lab/prompts/:id/eval   run the golden set
  *          - POST /v1/admin/prompt-lab/prompts/:id/approve  traffic or activate
  *          - GET  /v1/admin/prompt-lab/governance          runs + proposals
@@ -12,7 +13,7 @@
  * the database (approve_prompt_rollout), which checks the role again, ties
  * the golden-set result to the exact content hash, and writes the audit row.
  */
-import type { Context, Hono } from 'npm:hono@4';
+import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
@@ -28,6 +29,7 @@ import { STAGE1_FALLBACK, STAGE2_FALLBACK, JUDGE_FALLBACK } from '../../_shared/
 import { GOLDEN_STAGES, type GoldenStage } from '../../_shared/prompt-golden.ts';
 import { EVAL_DEFAULTS, goldenSetSha256, runGoldenEval, type EvalCaller, type GoldenEvalResult } from '../../_shared/prompt-eval.ts';
 import { promptDriftAlerts, type WeeklyPromptScore } from '../../_shared/prompt-governance.ts';
+import { approvePromptRollout } from '../../_shared/prompt-rollout.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -159,45 +161,6 @@ function runRow(
   };
 }
 
-/** Postgres error from approve_prompt_rollout → an HTTP answer in its own words. */
-function rpcErrorStatus(code: string | undefined): 400 | 403 | 404 | 409 {
-  if (code === '42501') return 403;
-  if (code === 'P0002') return 404;
-  if (code === '22023') return 409;
-  return 400;
-}
-
-export async function approveRollout(
-  c: Context,
-  db: Db,
-  args: {
-    promptVersionId: string;
-    actorId: string;
-    action: 'traffic' | 'activate';
-    trafficPct: number | null;
-    evalRunId: string | null;
-    overrideReason: string | null;
-    proposalId: string | null;
-  },
-): Promise<Response> {
-  const { data, error } = await db.rpc('approve_prompt_rollout', {
-    p_prompt_version_id: args.promptVersionId,
-    p_actor_id: args.actorId,
-    p_action: args.action,
-    p_traffic_pct: args.trafficPct,
-    p_eval_run_id: args.evalRunId,
-    p_override_reason: args.overrideReason,
-    p_proposal_id: args.proposalId,
-  });
-  if (error) {
-    return c.json(
-      { ok: false, error: { code: error.code === '42501' ? 'NEEDS_APPROVAL' : 'ROLLOUT_REFUSED', message: error.message } },
-      rpcErrorStatus(error.code),
-    );
-  }
-  return c.json({ ok: true, data });
-}
-
 export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables }>): void {
   // Run the version's golden set (and the active version's, unless a fresh
   // result for the same text, set and model exists) and record the result.
@@ -316,7 +279,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
     if (denied) return denied;
     const action = body.action === 'activate' ? 'activate' : body.action === 'traffic' ? 'traffic' : null;
     if (!action) return c.json({ ok: false, error: { code: 'BAD_INPUT', message: 'action must be traffic or activate' } }, 400);
-    return approveRollout(c, db, {
+    const answer = await approvePromptRollout(db, {
       promptVersionId: id,
       actorId: userId,
       action,
@@ -325,6 +288,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
       overrideReason: typeof body.overrideReason === 'string' ? body.overrideReason : null,
       proposalId: typeof body.proposalId === 'string' ? body.proposalId : null,
     });
+    return c.json(answer.body, answer.status);
   });
 
   // Golden-set results and open proposals for the caller's projects.

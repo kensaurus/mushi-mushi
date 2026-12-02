@@ -65,6 +65,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
   { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
+  // 2026-12-02: Prompt Lab governance (ADR 0089) carries the golden sets and the eval core.
+  { file: 'prompt-lab-governance', register: 'registerPromptGovernanceRoutes', count: 5 },
 ]
 
 describe('route groups that run in api-loop', () => {

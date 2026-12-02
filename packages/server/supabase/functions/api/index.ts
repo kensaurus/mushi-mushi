@@ -622,6 +622,16 @@ forwardToApiLoop([
   '/v1/public/diagrams/:owner/:repo',
 ]);
 
+// Prompt Lab governance (ADR 0089: golden-set checks, approvals, proposals, drift):
+// served by api-loop, since the golden sets and eval core don't fit api's budget.
+forwardToApiLoop([
+  '/v1/admin/prompt-lab/prompts/:id/eval',
+  '/v1/admin/prompt-lab/prompts/:id/approve',
+  '/v1/admin/prompt-lab/governance',
+  '/v1/admin/prompt-lab/proposals/:id/dismiss',
+  '/v1/admin/prompt-lab/drift',
+]);
+
 registerReportsDashboardRoutes(app);
 
 registerSettingsResearchRoutes(app);

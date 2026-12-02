@@ -104,6 +104,25 @@ describe('getPromptForStage', () => {
     expect((await getPromptForStage(db as never, P, 'stage2')).promptVersionId).toBe('g-active')
   })
 
+  // The live shape behind "a global stage 2 arm at 50% got 0 calls in 30 days":
+  // every project had 0% auto-tune drafts of its own (so the old code never
+  // read global candidates), and the 0% global experiment came first in row order.
+  it('a project with only its own 0% drafts still reaches the approved global arm', async () => {
+    const db = makeFakeDb({
+      prompt_versions: [
+        row({ id: 'g-active', project_id: null, version: 'v1-baseline', prompt_template: 'GLOBAL', is_active: true, created_at: '2026-04-18T00:48:25Z' }),
+        row({ id: 'g-zero', project_id: null, version: 'v2-experiment', prompt_template: 'ZERO', is_candidate: true, rollout_approved_at: APPROVED, created_at: '2026-04-18T00:48:25Z' }),
+        row({ id: 'g-half', project_id: null, version: 'v3-visual-layout', prompt_template: 'HALF', is_candidate: true, traffic_percentage: 50, rollout_canary_pct: 50, rollout_approved_at: APPROVED, created_at: '2026-04-23T11:43:22Z' }),
+        row({ id: 'auto-1', version: 'v1-baseline-auto-20261025', prompt_template: 'AUTO1', is_candidate: true, created_at: '2026-10-25T07:00:31Z' }),
+        row({ id: 'auto-2', version: 'v1-baseline-auto-20261122', prompt_template: 'AUTO2', is_candidate: true, created_at: '2026-11-22T07:00:27Z' }),
+      ],
+    })
+    vi.spyOn(Math, 'random').mockReturnValue(0.2)
+    expect(await getPromptForStage(db as never, P, 'stage2')).toMatchObject({ promptVersionId: 'g-half', isCandidate: true })
+    vi.spyOn(Math, 'random').mockReturnValue(0.8)
+    expect((await getPromptForStage(db as never, P, 'stage2')).promptVersionId).toBe('g-active')
+  })
+
   it('stops serving a candidate given traffic before approvals existed', async () => {
     const db = makeFakeDb({
       prompt_versions: [

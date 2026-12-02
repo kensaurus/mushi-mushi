@@ -7,11 +7,11 @@ import { callerProjectIds } from '../shared.ts';
 import { CUSTOMIZABLE_PROMPT_STAGES, isCustomizablePromptStage } from '../../_shared/prompt-stages.ts';
 import { projectConfigDenied } from '../helpers.ts';
 import { rolloutChange } from '../../_shared/prompt-governance.ts';
-import { approveRollout, registerPromptGovernanceRoutes } from './prompt-lab-governance.ts';
+import { approvePromptRollout } from '../../_shared/prompt-rollout.ts';
 
 export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): void {
-  // ADR 0089: golden-set checks, approvals, proposals and drift.
-  registerPromptGovernanceRoutes(app);
+  // ADR 0089: golden-set checks, approvals, proposals and drift are
+  // prompt-lab-governance.ts, served by api-loop (api forwards them).
 
   // ============================================================
   // PROMPT LAB — manage prompt versions + view eval dataset.
@@ -470,7 +470,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     // More exposure (traffic up, or activate) goes through the approval RPC:
     // a named owner/admin, a golden-set result, an audit row.
     if (change.raises) {
-      return approveRollout(c, db, {
+      const answer = await approvePromptRollout(db, {
         promptVersionId: id,
         actorId: userId,
         action: patch.isActive === true ? 'activate' : 'traffic',
@@ -479,6 +479,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         overrideReason: typeof body.overrideReason === 'string' ? body.overrideReason : null,
         proposalId: typeof body.proposalId === 'string' ? body.proposalId : null,
       });
+      return c.json(answer.body, answer.status);
     }
 
     // Less exposure is always allowed, and audited.

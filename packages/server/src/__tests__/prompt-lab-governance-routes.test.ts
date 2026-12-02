@@ -57,10 +57,14 @@ vi.mock('../../supabase/functions/api/helpers.ts', () => ({
 }))
 
 type Routes = typeof import('../../supabase/functions/api/routes/prompt-lab.ts')
+type GovernanceRoutes = typeof import('../../supabase/functions/api/routes/prompt-lab-governance.ts')
 let routes: Routes
+let governance: GovernanceRoutes
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
   routes = await import('../../supabase/functions/api/routes/prompt-lab.ts')
+  // Served by api-loop in production (api forwards the paths); one app here.
+  governance = await import('../../supabase/functions/api/routes/prompt-lab-governance.ts')
 })
 
 function version(over: Partial<Row> = {}): Row {
@@ -104,6 +108,7 @@ const db = () => state.db as FakeDb
 function app() {
   const a = new Hono()
   routes.registerPromptLabRoutes(a as never)
+  governance.registerPromptGovernanceRoutes(a as never)
   return a
 }
 
