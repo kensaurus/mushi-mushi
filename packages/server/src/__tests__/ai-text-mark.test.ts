@@ -309,6 +309,31 @@ describe('every place that sends AI text to a person marks it', () => {
     }
   })
 
+  it('each AI-text call site passes the part it marks', () => {
+    const text = (rel: string) => files.find((f) => f.rel === rel)!.text
+    // Reporter mail: the title line and header only when the classifier wrote the title.
+    expect(text('_shared/notifications.ts')).toContain('ai: titleByAi ? AI_PART.title : undefined,')
+    expect(text('_shared/notifications.ts')).toContain('reportTitleByAi: titleByAi')
+    expect(text('_shared/reporter-digest.ts')).toContain('ai: mine.some((r) => titlesByAi.has(r.report_id)) ? AI_PART.titles : undefined,')
+    expect(text('intelligence-report/index.ts')).toContain('ai: AI_PART.digest,')
+    // Team notifications carry the summary, so every channel gets the part.
+    const team = text('_shared/team-notify.ts')
+    expect(team).toContain('const ai = r?.summary?.trim() ? AI_PART.summary : undefined')
+    expect(team.match(/sendSlackText\([^)]*, ai\)/g)?.length).toBe(2)
+    expect(team.match(/^\s+ai,$/gm)?.length).toBe(3)
+    // Voice follow-ups: Slack block, Telegram line, push line and data flag.
+    const voice = text('_shared/voice-return.ts')
+    expect(voice).toContain('const ai = session.summary ? AI_PART.summary : undefined')
+    expect(voice).toContain('body: ai ? withPlainAiNotice(summary, ai) : summary,')
+    expect(voice).toContain('aiGenerated: Boolean(ai),')
+    expect(voice).toMatch(/sendTelegramMessage\([^\n]*ai \? withPlainAiNotice\(/)
+    // The SDK assistant answer: header and field.
+    const assistant = text('api/routes/sdk-assistant.ts')
+    expect(assistant).toContain('c.header(AI_HEADER, aiHeaderValue(AI_PART.answer))')
+    expect(assistant).toContain('data: { ...reply, threadId, ai_generated: true }')
+    expect(text('api/routes/reporter-inbox.ts')).toContain('title_ai_generated: reporterTitleByAi(own)')
+  })
+
   it('the report notifications pass the mark to Discord and Teams', () => {
     for (const rel of ['classify-report/index.ts', 'fast-filter/index.ts']) {
       const text = files.find((f) => f.rel === rel)!.text
