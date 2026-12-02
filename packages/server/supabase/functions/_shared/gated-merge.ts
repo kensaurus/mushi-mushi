@@ -30,7 +30,8 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { mergeGithubPullRequest, type MergeMethod } from './fix-merge.ts'
-import { commitWasTested, fetchPullRequest, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { commitWasTested, fetchPullRequest, fetchPullRequestFiles, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { analyzeDiff, lockfileAllowance, protectedGate, verifySettingsFromRow, type DependencyReportLike, type PrFile } from './fix-verify.ts'
 import { NO_CI_DETAIL } from './merge-queue.ts'
 import { connectedRepoRefs, sameRepo } from './github-pr-checks.ts'
 import { decidePrGate, loadReviewsForPr, type GateCaller, type GateEvaluation } from './fix-review-db.ts'
@@ -83,6 +84,58 @@ async function untestedRefusal(db: SupabaseClient, token: string, ref: GithubRep
   if (await mergeWithoutCiAllowed(db, projectId)) return null
   if (tested === null) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the checks on this commit; it tries again.' }
   return { code: 'NO_CI', message: NO_CI_DETAIL }
+}
+
+/**
+ * A service merge's test-weakening check (ADR 0083): the PR deletes or weakens
+ * no test, adds no skip marker, and changes no CI config, test-runner setup,
+ * lockfile (unless the report is about that dependency) or protected path.
+ * fix-verifier computes the same gate for its own merges; this holds the
+ * merge queue, auto-decide and the trains, whatever agent wrote the PR, to it.
+ */
+async function weakenedTestsRefusal(
+  db: SupabaseClient,
+  token: string,
+  ref: GithubRepoRef,
+  projectId: string,
+  prNumber: number,
+  fixAttemptId: string | null | undefined,
+): Promise<{ code: 'TESTS_WEAKENED' | 'GITHUB_READ_FAILED'; message: string } | null> {
+  let listed: Awaited<ReturnType<typeof fetchPullRequestFiles>>
+  try {
+    listed = await fetchPullRequestFiles(token, ref, prNumber, { maxPages: 3 })
+  } catch {
+    listed = null
+  }
+  if (!listed) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the files of this pull request; it tries again.' }
+  const { data: settingsRow } = await db.from('project_settings').select('verify_protected_globs').eq('project_id', projectId).maybeSingle()
+  const settings = verifySettingsFromRow((settingsRow as Record<string, unknown> | null) ?? null)
+  let report: DependencyReportLike | null = null
+  if (fixAttemptId) {
+    const { data: attempt } = await db.from('fix_attempts').select('report_id').eq('id', fixAttemptId).maybeSingle()
+    const reportId = (attempt as { report_id?: string | null } | null)?.report_id
+    if (reportId) {
+      const { data } = await db.from('reports').select('source, summary, description, component, environment').eq('id', reportId).maybeSingle()
+      report = (data as DependencyReportLike | null) ?? null
+    }
+  }
+  const files: PrFile[] = listed.files.map((f) => ({ ...f, previous_filename: f.previousFilename ?? null }))
+  const lockfiles = lockfileAllowance(files, report)
+  const gate = protectedGate(analyzeDiff(files, { complete: listed.complete, protectedGlobs: settings.verifyProtectedGlobs }), {
+    allowLockfiles: lockfiles.allowed,
+    lockfileReason: lockfiles.reason,
+  })
+  return gate.status === 'pass' ? null : { code: 'TESTS_WEAKENED', message: gate.detail }
+}
+
+/**
+ * A train member the gate refused. `blocked`: its own diff weakens tests, so
+ * a rebuild must leave it out instead of queueing it again (ADR 0083).
+ */
+interface TrainRefusal {
+  prNumber: number
+  reason: string
+  blocked?: boolean
 }
 
 /** What a service caller is held to: no override, no merge past a pending review, never a console session. */
@@ -182,6 +235,8 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
   if (service && currentHead) {
     const untested = await untestedRefusal(db, input.token, ref, input.projectId, currentHead)
     if (untested) return { ok: false, status: untested.code === 'NO_CI' ? 409 : 502, code: untested.code, message: untested.message, review: gate.review }
+    const weakened = await weakenedTestsRefusal(db, input.token, ref, input.projectId, input.number, input.fixAttemptId)
+    if (weakened) return { ok: false, status: weakened.code === 'TESTS_WEAKENED' ? 409 : 502, code: weakened.code, message: weakened.message, review: gate.review }
   }
 
   const linked = gate.reviewIds.length > 0
@@ -235,7 +290,7 @@ export interface TrainMember {
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED'; message: string; refused: Array<{ prNumber: number; reason: string }> }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -255,7 +310,7 @@ export async function gatedTrainMerge(
   if (!own.some((r) => sameRepo(r, input.ref))) {
     return { ok: false, code: 'REPO_NOT_IN_PROJECT', message: `${input.ref.owner}/${input.ref.repo} is not one of this project's repositories.`, refused: [] }
   }
-  const refused: Array<{ prNumber: number; reason: string }> = []
+  const refused: TrainRefusal[] = []
   for (const m of input.members) {
     const found = await loadReviewsForPr(db, {
       projectId: input.projectId,
@@ -273,7 +328,12 @@ export async function gatedTrainMerge(
     }
     if (gate.review.state !== 'merge' || gate.review.headSha !== m.headSha || gate.overridden || gate.mergedBeforeReview) {
       refused.push({ prNumber: m.prNumber, reason: 'The AI review of this exact commit does not say merge.' })
+      continue
     }
+    // Each member's own diff, so a dependency fix keeps its lockfile (ADR 0083).
+    const weakened = await weakenedTestsRefusal(db, input.token, input.ref, input.projectId, m.prNumber, m.fixAttemptId)
+    if (weakened?.code === 'GITHUB_READ_FAILED') return { ok: false, code: weakened.code, message: weakened.message, refused: [] }
+    if (weakened) refused.push({ prNumber: m.prNumber, reason: weakened.message, blocked: true })
   }
   if (refused.length) {
     return { ok: false, code: 'MEMBER_REFUSED', message: `${refused.length} pull request${refused.length === 1 ? '' : 's'} in the train no longer pass the review gate.`, refused }

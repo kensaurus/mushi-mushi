@@ -16,7 +16,7 @@ import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { gatedTrainMerge, TrainMember } from '../_shared/gated-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
-import { MAX_CONFLICT_AGENTS, NO_CI_DETAIL, checkNameList, failuresOnBase, nothingTested, type ChecksView } from '../_shared/merge-queue.ts'
+import { MAX_CONFLICT_AGENTS, NO_CI_DETAIL, checkNameList, failuresOnBase, nothingTested, splitRefusedMembers, type ChecksView } from '../_shared/merge-queue.ts'
 import { FOLLOWUP_MAX_PER_PR } from '../_shared/review-followup.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import {
@@ -335,7 +335,10 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
     await deps.closePr(token, ref, train.pr_number!, `Rebuilding this train: ${outcome.refused.map((r) => `#${r.prNumber}`).join(', ')} no longer pass the review gate.`)
     await deps.deleteBranch(token, ref, train.branch)
     await db.from('release_trains').update({ state: 'abandoned', updated_at: now, detail: outcome.message }).eq('id', train.id)
-    await setRows(db, train.members.map((m) => m.rowId), { state: 'queued', train_id: null, detail: null })
+    const split = splitRefusedMembers(train.members, outcome.refused)
+    await setRows(db, split.requeue, { state: 'queued', train_id: null, detail: null })
+    // A member whose own diff weakens tests is held, or every rebuild would take it again (ADR 0083).
+    for (const b of split.blocked) await setRows(db, [b.rowId], { state: 'blocked', train_id: null, detail: b.detail })
     return 'rebuild'
   }
   if (!outcome.result.merged) {

@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { processRow, type MergeQueueDeps, type QueueRow } from '../../supabase/functions/merge-queue/worker.ts'
-import { NO_CI_DETAIL } from '../../supabase/functions/_shared/merge-queue.ts'
+import { NO_CI_DETAIL, reviewRefusal, splitRefusedMembers } from '../../supabase/functions/_shared/merge-queue.ts'
 
 const P = '1000000f-0000-4000-8000-0000000000bb'
 const FIX = '3000000f-0000-4000-8000-0000000000bb'
@@ -63,5 +63,24 @@ describe('the merge queue and a head no CI tested (ADR 0083)', () => {
     const { db, deps, merge, row } = setup({ ran: ['build'] })
     expect(await processRow(db as never, row, deps)).toBe('merged')
     expect(merge).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ADR 0083: a PR that weakens tests is held, in the queue and in a train.
+describe('a merge refused for weakening tests', () => {
+  it('holds the queue row with the reason', () => {
+    expect(reviewRefusal('TESTS_WEAKENED', 'The PR deletes test file a.test.ts.', { verdict: 'merge', stale: true })).toEqual({
+      state: 'blocked',
+      detail: 'The PR deletes test file a.test.ts.',
+      requeueReview: false,
+    })
+  })
+
+  it('holds that train member and queues the others for the next train', () => {
+    const members = [{ rowId: 'q1', prNumber: 7 }, { rowId: 'q2', prNumber: 8 }]
+    expect(splitRefusedMembers(members, [{ prNumber: 7, reason: 'The PR deletes test file a.test.ts.', blocked: true }, { prNumber: 8, reason: 'stale review' }])).toEqual({
+      requeue: ['q2'],
+      blocked: [{ rowId: 'q1', detail: 'The PR deletes test file a.test.ts.' }],
+    })
   })
 })

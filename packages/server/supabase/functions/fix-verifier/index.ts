@@ -76,7 +76,7 @@ import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-a
  * PRs were checked, so a local or LLM fix never got fail-to-pass or the
  * test-weakening check.
  */
-export const VERIFIED_FIX_AGENTS: ReadonlySet<string> = new Set([...DISPATCHABLE_CLOUD_AGENTS, ...FIX_WORKER_AGENTS, 'mcp'])
+const VERIFIED_FIX_AGENTS: ReadonlySet<string> = new Set([...DISPATCHABLE_CLOUD_AGENTS, ...FIX_WORKER_AGENTS, 'mcp'])
 import { gatedMergePullRequest } from '../_shared/gated-merge.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import { reportFramePaths } from '../_shared/report-seeds.ts'

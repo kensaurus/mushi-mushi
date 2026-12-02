@@ -33,6 +33,8 @@ const mocks = vi.hoisted(() => ({
   merge: vi.fn(),
   /** commitWasTested: did any CI run on the head (ADR 0083). */
   tested: vi.fn(),
+  /** fetchPullRequestFiles: the PR's files for the test-weakening check (ADR 0083). */
+  files: vi.fn(),
   finalize: vi.fn(),
   audit: vi.fn(),
   background: vi.fn(),
@@ -86,6 +88,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => 
     installationIdForAttempt: async () => null,
     resolveProjectGithubToken: async () => 'gh-token',
     commitWasTested: (...a: unknown[]) => mocks.tested(...a),
+    fetchPullRequestFiles: (...a: unknown[]) => mocks.files(...a),
     fetchPullRequest: async () => ({
       number: 195,
       draft: false,
@@ -192,6 +195,7 @@ const RERUN = `/v1/admin/fixes/${FIX}/review`
 beforeEach(() => {
   mocks.merge.mockReset().mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'mergesha' })
   mocks.tested.mockReset().mockResolvedValue(true)
+  mocks.files.mockReset().mockResolvedValue({ files: [{ filename: 'src/cart.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1 +1,2 @@\n-a\n+b\n+c' }], complete: true })
   mocks.finalize.mockReset().mockResolvedValue({ justMerged: true, reportStatus: 'fixed' })
   mocks.audit.mockReset().mockResolvedValue(undefined)
   mocks.background.mockReset()
@@ -756,6 +760,74 @@ describe('a service merge of a commit no CI tested (ADR 0083)', () => {
     const res = await call('POST', MERGE, {})
     expect(res.status).toBe(200)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ADR 0083: before, only fix-verifier's own merges checked for weakened tests;
+// the merge queue, auto-decide and the trains merged a PR that deleted a test
+// on the AI review and green CI alone.
+describe('a service merge of a PR that weakens tests (ADR 0083)', () => {
+  async function serviceMerge() {
+    const { gatedMergePullRequest } = await import('../../supabase/functions/_shared/gated-merge.ts')
+    return gatedMergePullRequest(db as never, {
+      projectId: P,
+      token: 'gh-token',
+      ref: { owner: 'acme', repo: 'app' },
+      number: 195,
+      fixAttemptId: FIX,
+      caller: 'service',
+      reason: 'merge_queue',
+      expectedHeadSha: 'sha1',
+      merge: { mergeMethod: 'squash' },
+    } as never)
+  }
+
+  it('refuses a PR that deletes a test file, and never asks GitHub to merge', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    mocks.files.mockResolvedValue({ files: [{ filename: 'src/cart.test.ts', status: 'removed', additions: 0, deletions: 40, patch: '' }], complete: true })
+    const out = await serviceMerge()
+    expect(out).toMatchObject({ ok: false, status: 409, code: 'TESTS_WEAKENED' })
+    expect((out as { message: string }).message).toContain('src/cart.test.ts')
+    expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
+  it('refuses a PR that changes the test runner setup', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    mocks.files.mockResolvedValue({ files: [{ filename: 'vitest.config.ts', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1,2 @@\n+exclude' }], complete: true })
+    expect(await serviceMerge()).toMatchObject({ ok: false, code: 'TESTS_WEAKENED' })
+    expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
+  it('waits when GitHub will not list the files, and leaves a console merge alone', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    mocks.files.mockResolvedValue(null)
+    expect(await serviceMerge()).toMatchObject({ ok: false, code: 'GITHUB_READ_FAILED' })
+    mocks.files.mockResolvedValue({ files: [{ filename: 'src/cart.test.ts', status: 'removed', additions: 0, deletions: 40, patch: '' }], complete: true })
+    const res = await call('POST', MERGE, {})
+    expect(res.status).toBe(200)
+    expect(mocks.merge).toHaveBeenCalledTimes(1)
+  })
+
+  it('merges a PR that only changes source', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    expect((await serviceMerge()).ok).toBe(true)
+    expect(mocks.merge).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a train member that deletes a test, and merges no train', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    mocks.files.mockResolvedValue({ files: [{ filename: 'src/cart.test.ts', status: 'removed', additions: 0, deletions: 40, patch: '' }], complete: true })
+    const { gatedTrainMerge } = await import('../../supabase/functions/_shared/gated-merge.ts')
+    const out = await gatedTrainMerge(db as never, {
+      projectId: P,
+      token: 'gh-token',
+      ref: { owner: 'acme', repo: 'app' },
+      trainPr: 300,
+      trainHeadSha: 'trainsha',
+      members: [{ prNumber: 195, fixAttemptId: FIX, headSha: 'sha1' }],
+    } as never)
+    expect(out).toMatchObject({ ok: false, code: 'MEMBER_REFUSED', refused: [{ prNumber: 195 }] })
+    expect(mocks.merge).not.toHaveBeenCalled()
   })
 })
 

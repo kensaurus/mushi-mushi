@@ -50,6 +50,7 @@ const CODE_IN_TEXT = /\s*\(([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\)/
 const TEXT_REASONS: ReadonlyArray<[RegExp, string]> = [
   [/usage limit|used up/i, 'key used up'],
   [/No CI check ran/i, 'no CI'],
+  [/^The PR .*Undo those changes/i, 'tests weakened'],
   [/merge conflict|conflicts with the base/i, 'merge conflict'],
   [/is red too/i, 'base branch red'],
   [/CI fails|CI failed|own CI is red/i, 'CI red'],

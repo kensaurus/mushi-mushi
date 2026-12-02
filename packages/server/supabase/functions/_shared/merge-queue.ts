@@ -145,7 +145,7 @@ export function reviewRefusal(
 ): { state: 'waiting' | 'blocked'; detail: string; requeueReview: boolean } {
   if (code === 'HEAD_MOVED' || code === 'REVIEW_PENDING') return { state: 'waiting', detail: message, requeueReview: false }
   if (code === 'GITHUB_READ_FAILED') return { state: 'waiting', detail: message, requeueReview: false }
-  if (code === 'NO_CI') return { state: 'blocked', detail: message, requeueReview: false }
+  if (code === 'NO_CI' || code === 'TESTS_WEAKENED') return { state: 'blocked', detail: message, requeueReview: false }
   const verdict = review?.verdict ?? null
   if (verdict === 'merge' && (review?.stale || review?.rerunning)) {
     return { state: 'waiting', detail: 'The AI review is checking the updated commit; it merges once the review says merge.', requeueReview: !review?.rerunning }
@@ -272,5 +272,20 @@ export function queueLine(row: { state: MergeQueueState; detail: string | null }
       return 'Merged.'
     case 'removed':
       return 'Taken out of the queue.'
+  }
+}
+
+/**
+ * A refused train's members (ADR 0083): those refused for weakening tests are
+ * held with the reason; the rest go back to the queue for the next train.
+ */
+export function splitRefusedMembers(
+  members: ReadonlyArray<{ rowId: string; prNumber: number }>,
+  refused: ReadonlyArray<{ prNumber: number; reason: string; blocked?: boolean }>,
+): { requeue: string[]; blocked: Array<{ rowId: string; detail: string }> } {
+  const held = new Map(refused.filter((r) => r.blocked).map((r) => [r.prNumber, r.reason]))
+  return {
+    requeue: members.filter((m) => !held.has(m.prNumber)).map((m) => m.rowId),
+    blocked: members.filter((m) => held.has(m.prNumber)).map((m) => ({ rowId: m.rowId, detail: held.get(m.prNumber)! })),
   }
 }
