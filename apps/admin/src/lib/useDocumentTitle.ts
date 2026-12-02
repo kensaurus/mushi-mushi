@@ -7,7 +7,7 @@
  *
  *          Title shape (composed):
  *
- *            ${contextTitle}${summary ? ` · ${summary}` : ''} — Mushi Mushi
+ *            ${contextTitle} — Mushi Mushi   (contextTitle is "Page · App", clipped at 60)
  *
  *          Route fallbacks come from `routeFallbackTitle()` in navRegistry.ts
  *          so sidebar / palette / tab labels never drift.
@@ -31,11 +31,19 @@ function fallbackTitle(pathname: string, search: string): string | null {
   return page && view ? `${page} · ${view}` : page
 }
 
-function composeTitle(primary: string | null, summary?: string | null): string {
-  if (!primary) return DEFAULT_TITLE
-  const trimmedSummary = summary?.trim() ?? ''
-  const body = trimmedSummary ? `${primary} · ${trimmedSummary}` : primary
-  return `${body} — ${APP_SUFFIX}`
+/** Longest page part a tab shows before the browser cuts it; a report title is clipped here. */
+const MAX_PAGE_PART = 60
+
+/**
+ * "Page · App — Mushi Mushi". The page's live summary is never part of the title: it
+ * went stale between renders, ran to whole sentences, and disagreed with the page body
+ * (scorecard 2026-12-02). The summary still feeds Ask Mushi and the favicon badge.
+ */
+function composeTitle(primary: string | null): string {
+  const page = primary?.replace(/\s+/g, ' ').trim()
+  if (!page) return DEFAULT_TITLE
+  const clipped = page.length > MAX_PAGE_PART ? `${page.slice(0, MAX_PAGE_PART - 1).trimEnd()}…` : page
+  return `${clipped} — ${APP_SUFFIX}`
 }
 
 /**
@@ -57,8 +65,7 @@ export function useDocumentTitle(): void {
     // after navigation where the old page's context is still resident.
     const ctxMatches = ctx && (ctx.route === pathname || pathname.startsWith(ctx.route + '/'))
     const primary = ctxMatches ? ctx.title : fallbackTitle(pathname, search)
-    const summary = ctxMatches ? ctx.summary : undefined
-    const next = composeTitle(primary, summary)
+    const next = composeTitle(primary)
 
     if (frameRef.current != null) cancelAnimationFrame(frameRef.current)
     frameRef.current = requestAnimationFrame(() => {
