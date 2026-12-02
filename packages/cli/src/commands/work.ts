@@ -1586,45 +1586,76 @@ export function signInDetail(text: string): string {
   return text.split('\n')[0]?.slice(0, 200) ?? ''
 }
 
+/** Cursor's account endpoint for an API key; Mushi's server-side key probe asks the same one. */
+const CURSOR_ME_URL = 'https://api.cursor.com/v1/me'
+const CURSOR_ME_TIMEOUT_MS = 20_000
+
+/** @internal Exported for tests only. What Cursor said about an API key: its HTTP status and account, or why there was no answer. */
+export type CursorKeyAnswer = { status: number; email: string | null } | { error: string }
+
+/** @internal Exported for tests only. GET /v1/me with the key. Never throws; the key never comes back in the answer. */
+export async function fetchCursorKeyAccount(key: string, fetchImpl: typeof fetch = fetch): Promise<CursorKeyAnswer> {
+  try {
+    const res = await fetchImpl(CURSOR_ME_URL, {
+      headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'mushi-worker' },
+      signal: AbortSignal.timeout(CURSOR_ME_TIMEOUT_MS),
+    })
+    if (!res.ok) return { status: res.status, email: null }
+    const body = (await res.json().catch(() => null)) as { userEmail?: unknown } | null
+    const email = typeof body?.userEmail === 'string' && body.userEmail.includes('@') ? body.userEmail.trim() : null
+    return { status: res.status, email }
+  } catch (err) {
+    return { error: err instanceof Error && err.name === 'TimeoutError' ? `timed out after ${CURSOR_ME_TIMEOUT_MS / 1000} s` : 'Cursor did not answer' }
+  }
+}
+
 /**
- * @internal Exported for tests only. `cursor-agent status` ignores
- * CURSOR_API_KEY and answers "Not logged in" on a machine that runs on an API
- * key (host k, 2026-12-02: every Cursor lane fell back to Claude Code while
- * `-p` runs with the same key worked). When the machine opted in to running
- * Cursor on that key (worker.json `cursorApiKey: true`, `mushi work
- * --cursor-api-key`, ADR 0087) the check passes it as `--api-key`, so it
- * reports the account the runs really use. Without the opt-in the key is
- * never used.
- * The key is on the command line only for this short check, and only
- * processes running as the same user can read another's command line: the
- * same user that can read the key file it came from.
+ * @internal Exported for tests only. The sign-in check's answer for an API
+ * key. The account goes into `output` only (cursorStateFor and
+ * cursorCheckResult match the worker's account there); the console line never
+ * carries the e-mail.
  */
-export function statusArgs(agent: LocalAgent, status: readonly string[], env: NodeJS.ProcessEnv = process.env, useKey = false): string[] {
-  const key = useKey ? env['CURSOR_API_KEY']?.trim() : undefined
-  return agent === 'cursor' && key ? [...status, '--api-key', key] : [...status]
+export function cursorKeySignIn(a: CursorKeyAnswer): { state: AgentSignIn; detail: string; output: string } {
+  if ('error' in a) return { state: 'unknown', detail: a.error, output: '' }
+  if (a.status === 401 || a.status === 403) return { state: 'signed_out', detail: `Cursor refused the API key (HTTP ${a.status})`, output: '' }
+  if (a.status !== 200) return { state: 'unknown', detail: `Cursor answered HTTP ${a.status}`, output: '' }
+  return { state: 'signed_in', detail: 'logged in (API key)', output: a.email ? `Logged in as ${a.email} (API key)` : 'Logged in (API key)' }
 }
 
-/** The check's answer goes to the console: a key passed on the command line never does. */
-function withoutKey(text: string, args: readonly string[]): string {
-  const i = args.indexOf('--api-key')
-  const key = i >= 0 ? args[i + 1] : undefined
-  return key ? text.split(key).join('[key]') : text
-}
-
+/**
+ * The agent's sign-in, and for Cursor the account it spends.
+ *
+ * A machine that runs Cursor on an API key (worker.json `cursorApiKey: true`,
+ * `mushi work --cursor-api-key`, ADR 0087) is checked with Cursor's own
+ * account endpoint, from this process. `cursor-agent status` reads only a
+ * browser sign-in: with `--api-key` or CURSOR_API_KEY it still answers "Not
+ * logged in" (cursor-agent 2026.11.13), so a key-only worker waited for a
+ * sign-in forever while `-p` runs with the same key worked. The key is
+ * never put on a command line. Without the opt-in the key is never used.
+ */
 export async function checkAgentSignIn(
   agent: LocalAgent,
   run: (cmd: string, args: readonly string[], opts: { timeoutMs: number }) => Promise<Proc> = runProc,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
-  o: { cursorApiKey?: boolean } = {},
+  o: { cursorApiKey?: boolean; env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch } = {},
 ): Promise<{ state: AgentSignIn; detail: string; output: string }> {
-  const spec = agentSpec(agent)
+  const key = agent === 'cursor' && o.cursorApiKey ? (o.env ?? process.env)['CURSOR_API_KEY']?.trim() : undefined
   let last: { state: AgentSignIn; detail: string; output: string } = { state: 'unknown', detail: 'not checked', output: '' }
+  if (key) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) await wait(CURSOR_STATUS_RETRY_DELAY_MS)
+      last = cursorKeySignIn(await fetchCursorKeyAccount(key, o.fetchImpl))
+      // A refused key is a clear answer; only "no answer" is asked again.
+      if (last.state !== 'unknown') break
+    }
+    return last
+  }
+  const spec = agentSpec(agent)
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await wait(CURSOR_STATUS_RETRY_DELAY_MS)
-    const args = statusArgs(agent, spec.status, process.env, o.cursorApiKey)
-    const p = await run(spec.bin, args, { timeoutMs: CURSOR_STATUS_TIMEOUT_MS })
+    const p = await run(spec.bin, spec.status, { timeoutMs: CURSOR_STATUS_TIMEOUT_MS })
     const state = spec.signInState(p)
-    const text = withoutKey(stripVTControlCharacters(`${p.stdout}\n${p.stderr}`), args)
+    const text = stripVTControlCharacters(`${p.stdout}\n${p.stderr}`)
     const detail = p.timedOut ? `timed out after ${CURSOR_STATUS_TIMEOUT_MS / 1000} s` : signInDetail(text.trim()) || `exit ${p.code}`
     last = { state, detail, output: text.slice(0, 2000) }
     if (state === 'signed_in' || state === 'missing') break
