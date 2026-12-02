@@ -842,6 +842,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           </View>
 
           {sheetTab === 'assistant' ? (
+            <>
+            {/* EU AI Act Art. 50(1): always shown above the thread; no prop can replace or hide it. */}
+            <Text
+              testID="mushi-ai-notice"
+              accessibilityRole="text"
+              style={[{ color: colors.fg, fontSize: 12, fontWeight: '600', paddingHorizontal: 16, paddingTop: 8 }, font]}
+            >
+              {t.assistant.aiNotice}
+            </Text>
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled">
               {assistantTurns.length === 0 ? (
                 <>
@@ -914,6 +923,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 </TouchableOpacity>
               </View>
             </ScrollView>
+            </>
           ) : sheetTab === 'inbox' ? (
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               {selectedReportId ? renderThread() : renderInboxList()}

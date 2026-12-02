@@ -216,13 +216,15 @@ export function assistantView(ctx: WidgetRenderCtx): ViewRegions {
   const report = (label: string, cls = 'mushi-link-btn') => btn('assistant-report', esc(label), cls);
   const turns = ctx.assistantTurns.length === 0
     ? `<p class="mushi-assistant-greeting">${esc(greeting)}</p>${chips(ctx.callbacks.assistantSuggestions ?? [])}`
-    : ctx.assistantTurns.map((turn) => `<div class="mushi-assistant-msg ${turn.role === 'user' ? 'mine' : 'dev'}">${esc(turn.text)}</div>${chips(turn.options ?? [])}${turn.offerReport ? report(t.fileReportCta, 'mushi-btn') : ''}`).join('');
+    : ctx.assistantTurns.map((turn) => `<div class="mushi-assistant-msg ${turn.role === 'user' ? 'mine' : 'dev'}"${turn.role === 'assistant' ? ' data-ai-generated="true"' : ''}>${esc(turn.text)}</div>${chips(turn.options ?? [])}${turn.offerReport ? report(t.fileReportCta, 'mushi-btn') : ''}`).join('');
   const thinking = ctx.assistantSending ? `<div class="mushi-assistant-msg dev" role="status" aria-live="polite">${esc(t.thinking)}</div>` : '';
   const error = ctx.assistantError ? `<p class="mushi-error-inline" role="alert">${esc(ctx.assistantError)} ${report(t.fileReportCta)}</p>` : '';
   const stuck = ctx.assistantTurns.length && !ctx.assistantSending && !ctx.assistantError ? report(t.stillStuckCta) : '';
   return {
     header: renderHeader(ctx, ctx.callbacks.assistantLabel || t.defaultLabel, true),
-    lead: '',
+    // EU AI Act Art. 50(1): always shown, outside the scrolling log, and never
+    // taken from operator config (label and greeting are; this is not).
+    lead: `<p class="mushi-ai-notice" role="note">${esc(t.aiNotice)}</p>`,
     body: `<div class="mushi-assistant-log">${turns}${thinking}${error}${stuck}</div>`,
     footer: `<form class="mushi-thread-composer" data-action="assistant-send"><textarea class="mushi-input mushi-reply mushi-assistant-input" rows="1" placeholder="${esc(t.inputPlaceholder)}" aria-label="${esc(t.inputPlaceholder)}"${ctx.assistantSending ? ' disabled' : ''}></textarea><button type="submit" class="mushi-submit mushi-send" aria-label="${esc(t.sendAriaLabel)}"${ctx.assistantSending ? ' disabled' : ''}>↑</button></form>`,
   };

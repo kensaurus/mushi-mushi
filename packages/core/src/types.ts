@@ -1505,6 +1505,13 @@ export interface MushiAssistantReply {
   options?: string[];
   /** Server-assigned thread id so the next turn continues the conversation. */
   threadId?: string;
+  /**
+   * Always true from the server: the reply was written by an AI model (EU AI
+   * Act Art. 50(2)). The widget marks each reply `data-ai-generated="true"`.
+   */
+  ai_generated?: boolean;
+  /** The model that wrote the reply, when the server reports it. */
+  model?: string;
 }
 
 export interface MushiSDKInstance {

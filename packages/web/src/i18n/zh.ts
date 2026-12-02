@@ -96,6 +96,7 @@ export const zh: MushiLocale = {
   assistant: {
     defaultLabel: '提问',
     defaultGreeting: '问问关于这个页面的问题 — 我只会使用页面上显示的内容。',
+    aiNotice: 'AI 助手 · 回答可能有误',
     inputPlaceholder: '输入你的问题…',
     sendAriaLabel: '发送',
     hubDescription: '询问如何使用这个应用',

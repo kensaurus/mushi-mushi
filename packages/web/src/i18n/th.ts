@@ -95,6 +95,7 @@ export const th: MushiLocale = {
   assistant: {
     defaultLabel: 'ถาม',
     defaultGreeting: 'ถามเกี่ยวกับหน้านี้ — ใช้เฉพาะสิ่งที่คุณเห็นบนหน้าจอ',
+    aiNotice: 'ผู้ช่วย AI · คำตอบอาจผิดพลาดได้',
     inputPlaceholder: 'พิมพ์คำถามของคุณ…',
     sendAriaLabel: 'ส่ง',
     hubDescription: 'ขอความช่วยเหลือในการใช้แอป',

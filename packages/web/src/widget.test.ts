@@ -2008,3 +2008,63 @@ describe('MushiWidget — type tiles and inline validation (ADR 0070)', () => {
     w.destroy();
   });
 });
+
+// EU AI Act Art. 50(1)/(2): the Ask tab says it is an AI, operators cannot
+// replace or hide that, and every AI reply is marked in the DOM.
+describe('Ask tab AI disclosure', () => {
+  afterEach(() => sessionStorage.clear());
+  const q = <T extends Element = HTMLElement>(w: MushiWidget, sel: string): T | null =>
+    (w as unknown as { shadow: ShadowRoot }).shadow.querySelector<T>(sel);
+
+  const askCallbacks = (reply: { kind: 'answer'; text: string }) => ({
+    ...noopCallbacks,
+    assistantEnabled: true,
+    assistantLabel: 'Help',
+    assistantGreeting: 'Hi! I am Sam from support.',
+    onAssistantAsk: vi.fn().mockResolvedValue({ ...reply, threadId: '11111111-2222-4333-8444-555555555555' }),
+  });
+
+  it('shows the AI notice at first view, even when the operator sets the label and greeting', () => {
+    const w = new MushiWidget({}, askCallbacks({ kind: 'answer', text: 'x' }));
+    w.mount();
+    w.openAssistantTab();
+    const notice = q(w, '.mushi-ai-notice');
+    expect(notice?.textContent).toBe('AI assistant · answers can be wrong');
+    expect(notice?.getAttribute('role')).toBe('note');
+    expect(q(w, '.mushi-title')?.textContent).toBe('Help');
+    expect(q(w, '.mushi-assistant-greeting')?.textContent).toBe('Hi! I am Sam from support.');
+    w.destroy();
+  });
+
+  it('keeps the notice after turns, and marks only AI replies with data-ai-generated', async () => {
+    const cbs = askCallbacks({ kind: 'answer', text: 'Tap Settings, then Profile.' });
+    const w = new MushiWidget({}, cbs);
+    w.mount();
+    w.openAssistantTab();
+    await w.sendAssistantMessage('How do I change my name?');
+    expect(q(w, '.mushi-ai-notice')).not.toBeNull();
+    const mine = q(w, '.mushi-assistant-msg.mine')!;
+    const ai = q(w, '.mushi-assistant-msg.dev')!;
+    expect(mine.hasAttribute('data-ai-generated')).toBe(false);
+    expect(ai.textContent).toBe('Tap Settings, then Profile.');
+    expect(ai.getAttribute('data-ai-generated')).toBe('true');
+    w.destroy();
+
+    // Same-tab reload: the restored reply is still marked.
+    const again = new MushiWidget({}, askCallbacks({ kind: 'answer', text: 'x' }));
+    again.mount();
+    again.openAssistantTab();
+    expect(q(again, '.mushi-assistant-msg.dev')?.getAttribute('data-ai-generated')).toBe('true');
+    expect(q(again, '.mushi-ai-notice')).not.toBeNull();
+    again.destroy();
+  });
+
+  it('every locale has its own AI notice that names AI', async () => {
+    const { getLocale, getAvailableLocales } = await import('./i18n');
+    for (const code of getAvailableLocales()) {
+      const notice = getLocale(code).assistant.aiNotice;
+      expect(notice, code).toMatch(/\bAI\b|\bIA\b|AI/);
+      if (code !== 'en') expect(notice, code).not.toBe(getLocale('en').assistant.aiNotice);
+    }
+  });
+});

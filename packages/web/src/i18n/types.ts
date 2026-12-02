@@ -147,6 +147,11 @@ export interface MushiLocale {
   assistant: {
     defaultLabel: string;
     defaultGreeting: string;
+    /**
+     * The AI disclosure on the Ask tab (EU AI Act Art. 50(1)). The SDK always
+     * renders it; no config field or operator label can replace or hide it.
+     */
+    aiNotice: string;
     inputPlaceholder: string;
     sendAriaLabel: string;
     hubDescription: string;

@@ -95,6 +95,7 @@ export const ja: MushiLocale = {
   assistant: {
     defaultLabel: '質問',
     defaultGreeting: 'このページについて質問できます。回答には、いま表示されている内容だけを使います。',
+    aiNotice: 'AIアシスタント · 回答がまちがっていることがあります',
     inputPlaceholder: '質問を入力…',
     sendAriaLabel: '送信',
     hubDescription: 'このアプリの使い方を質問する',
