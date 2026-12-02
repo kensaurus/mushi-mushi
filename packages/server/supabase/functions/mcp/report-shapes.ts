@@ -641,8 +641,13 @@ export function appHealthOf(input: { dashboard: Row | null; reports: readonly Ro
 
 // ── Screenshots as image content (ADR 0097) ─────────────────────────────────
 
-/** Largest screenshot sent inline; a bigger one stays a link. */
-export const SCREENSHOT_MAX_BYTES = 1_000_000
+/**
+ * Largest screenshot sent inline; a bigger one stays a link. claude.ai and
+ * Desktop cap a tool result at about 150,000 characters; 96 KB is 128,000
+ * base64 characters, so the image fits even if that cap counts it (not
+ * documented either way, 2026-12-02). Live screenshots: median 65 KB.
+ */
+export const SCREENSHOT_MAX_BYTES = 96_000
 export const SCREENSHOT_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 /**

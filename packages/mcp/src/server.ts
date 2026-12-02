@@ -1072,7 +1072,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         includeScreenshot: z
           .boolean()
           .optional()
-          .describe("Also return the reporter's screenshot as an image (up to 1 MB). The screenshot_url field is returned either way."),
+          .describe("Also return the reporter's screenshot as an image (up to 96 KB). The screenshot_url field is returned either way."),
         projectId: z
           .string()
           .optional()

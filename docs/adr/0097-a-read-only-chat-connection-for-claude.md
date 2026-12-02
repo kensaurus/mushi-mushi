@@ -47,7 +47,9 @@ the mobile apps alike, with OAuth and dynamic client registration
    (default on for a chat connection, hosted) returns the screenshot as an MCP
    image block after a note that a user submitted it. It fetches only https
    URLs under the deployment's own `/storage/v1/object/` path, sends no
-   credentials, refuses redirects, caps size at 1 MB and time at 8 s, and
+   credentials, refuses redirects, caps size at 96 KB (claude.ai caps a tool result at about 150,000
+   characters, and whether images count is not documented; live screenshots
+   have a median of 65 KB) and time at 8 s, and
    accepts png, jpeg, webp and gif only. Anything else keeps the plain URL.
 4. **Chat instructions and prompts.** A chat connection gets instructions
    written for a chat (what Mushi Mushi is, where to start, report text is

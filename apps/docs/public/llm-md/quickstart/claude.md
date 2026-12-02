@@ -132,7 +132,7 @@ the checks.
 | "Couldn't connect" or sign-in fails | Use the exact `kensaur.us` URL above, with `?features=chat`. Sign-in does not work on a `supabase.co` URL. |
 | Claude says it can't change a report | The chat connection only reads. Use the console or an editor connection. |
 | Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL. |
-| No screenshot in the answer | The report has none, or it is larger than 1 MB. Ask for the report detail; the link is still there. |
+| No screenshot in the answer | The report has none, or it is larger than 96 KB. Ask for the report detail; the link is still there. |
 | You want to disconnect | Remove the connector in Claude (**Customize → Connectors**), and revoke its key under **Editor agents → Account keys** in the Mushi Mushi console. |
 
   Claude Desktop can also run Mushi Mushi on your computer with a key
