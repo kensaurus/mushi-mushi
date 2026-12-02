@@ -4560,6 +4560,11 @@
           }
         }
       },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      },
       "returnsUntrusted": true
     },
     "list_skills": {

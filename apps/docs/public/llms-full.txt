@@ -1052,7 +1052,7 @@ Source: https://kensaur.us/mushi-mushi/docs/quickstart/claude
 
 ---
 title: Use Mushi Mushi in Claude (web, Desktop and mobile)
-description: Add Mushi Mushi to Claude as a custom connector and ask "what's broken in my app?" from claude.ai, Claude Desktop or the Claude mobile app. Sign in once, no key, read-only by default.
+description: Add Mushi Mushi to Claude as a custom connector and ask "what's broken in my app?" on the web, Desktop or mobile. Sign in once, read-only by default.
 ---
 
 # Use Mushi Mushi in Claude
@@ -1128,7 +1128,7 @@ or in Desktop: the connection lives in your Claude account.
 
 ## What the chat connection can do
 
-`?features=chat` lists nineteen tools that only read. Claude can run them without
+`?features=chat` lists twenty tools that only read. Claude can run them without
 changing anything in Mushi Mushi:
 
 | Tool | What it answers |
@@ -1144,6 +1144,7 @@ changing anything in Mushi Mushi:
 | `get_backend_health` | Errors and slow calls on the backend |
 | `get_journeys` / `get_product_events_summary` | Where people get stuck |
 | `get_radar` | The latest hole checks |
+| `list_security_findings` | What the security check found in a Supabase app, and which findings are proven |
 | `diagnose_setup` | Why reports aren't arriving |
 | `search_mushi_docs` / `get_mushi_doc` | Answers from these docs |
 
@@ -18883,7 +18884,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/for-teams
 
 ---
 title: Security for teams
-description: For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet.
+description: "For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet."
 ---
 
 # Security for teams
@@ -19557,7 +19558,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/soc2
 
 ---
 title: SOC 2 readiness
-description: Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, audit-log volume, DSAR lag and integration health, retention per project, DSAR tracking, backups.
+description: Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, the audit log, DSAR lag and integrations, plus backups.
 ---
 
 # SOC 2 readiness
@@ -22421,7 +22422,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/approvals
 
 ---
 title: Waiting for your OK
-description: When a coding agent or the CLI asks Mushi Mushi to merge a fix or start a fix agent, a person on the project approves it first. Every merge also passes the same checks.
+description: When a coding agent or the CLI asks to merge a fix or start a fix agent, a person on the project approves it first. Every merge passes the same checks.
 ---
 
 # Waiting for your OK
@@ -22506,7 +22507,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/audit
 
 ---
 title: Activity log
-description: The Activity log in the Mushi Mushi console records who minted or revoked an API key, changed settings, merged a pull request or ran a local agent. Entries cannot be edited or deleted, and a chain check shows the log is intact.
+description: The Activity log records API key, settings, merge and local agent actions. Entries cannot be edited or deleted, and a chain check shows the log is intact.
 ---
 
 # Activity log
@@ -26752,7 +26753,7 @@ a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
 Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
-uses `?features=chat`: nineteen tools that only read, and the connection stays read-only whatever
+uses `?features=chat`: twenty tools that only read, and the connection stays read-only whatever
 the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).
 Before 2026-11-30 the default was
 `triage,fixes,inventory,setup,docs`; that value still works.
@@ -29585,7 +29586,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/safety-stops
 
 ---
 title: Automatic safety stops
-description: Mushi Mushi pauses its own automatic fixes, merges and local lanes when merged fixes keep breaking things, AI spend jumps, or fixes fail in a row. Owners and admins reset a stop with a reason. Kill switches pause fixes, merges or AI calls by hand.
+description: Mushi Mushi pauses its own fixes, merges and local lanes when fixes keep breaking or AI spend jumps. Owners and admins reset stops or pause by hand.
 ---
 
 # Automatic safety stops

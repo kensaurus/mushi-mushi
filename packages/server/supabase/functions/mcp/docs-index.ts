@@ -85,7 +85,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/approvals.md",
     keywords: ["admin", "approvals", "waiting", "ok"],
     headings: ["What you see", "The checks every merge passes", "Key switches", "From an agent or the terminal", "GitHub access per job"],
-    excerpt: "When a coding agent or the CLI asks Mushi Mushi to merge a fix or start a fix agent, a person on the project approves it first. Every merge also passes the same checks.",
+    excerpt: "When a coding agent or the CLI asks to merge a fix or start a fix agent, a person on the project approves it first. Every merge passes the same checks.",
   },
   {
     title: "Activity log",
@@ -94,7 +94,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/audit.md",
     keywords: ["admin", "audit", "activity", "log"],
     headings: ["Why you can trust it", "What's logged", "Columns", "Snapshot", "Filtering", "Expanding a row", "Export", "MCP calls"],
-    excerpt: "The Activity log in the Mushi Mushi console records who minted or revoked an API key, changed settings, merged a pull request or ran a local agent. Entries cannot be edited or…",
+    excerpt: "The Activity log records API key, settings, merge and local agent actions. Entries cannot be edited or deleted, and a chain check shows the log is intact.",
   },
   {
     title: "Billing",
@@ -589,7 +589,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/safety-stops.md",
     keywords: ["admin", "safety-stops", "safety", "stops", "automatic"],
     headings: ["When Mushi stops on its own", "Where the stop is checked", "Kill switches", "Resetting a stop", "Alerts", "Behaviour trend", "See also"],
-    excerpt: "Mushi Mushi pauses its own automatic fixes, merges and local lanes when merged fixes keep breaking things, AI spend jumps, or fixes fail in a row. Owners and admins reset a stop…",
+    excerpt: "Mushi Mushi pauses its own fixes, merges and local lanes when fixes keep breaking or AI spend jumps. Owners and admins reset stops or pause by hand.",
   },
   {
     title: "Screens",
@@ -1597,7 +1597,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "quickstart/claude.md",
     keywords: ["quickstart", "claude", "use", "web", "desktop", "mobile"],
     headings: ["Add the connector [#add-the-connector]", "Open the connector form", "Fill in the form", "Sign in and approve", "Ask Claude", "What the chat connection can do", "Run checks from Claude", "Report text is data"],
-    excerpt: "Add Mushi Mushi to Claude as a custom connector and ask \"what's broken in my app?\" from claude.ai, Claude Desktop or the Claude mobile app. Sign in once, no key, read-only by…",
+    excerpt: "Add Mushi Mushi to Claude as a custom connector and ask \"what's broken in my app?\" on the web, Desktop or mobile. Sign in once, read-only by default.",
   },
   {
     title: "CLI ↔ console setup loop",
@@ -2155,7 +2155,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "security/soc2.md",
     keywords: ["security", "soc2", "soc", "readiness"],
     headings: ["Automated controls", "Audit dashboard", "Generating evidence manually", "Data retention policies", "DSAR (Data Subject Access Request)"],
-    excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, audit-log volume, DSAR lag and integration health, retention per project, DSAR…",
+    excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, the audit log, DSAR lag and integrations, plus backups.",
   },
   {
     title: "What leaves the browser",

@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/soc2
 
 ---
 title: SOC 2 readiness
-description: Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, audit-log volume, DSAR lag and integration health, retention per project, DSAR tracking, backups.
+description: Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, the audit log, DSAR lag and integrations, plus backups.
 ---
 
 # SOC 2 readiness

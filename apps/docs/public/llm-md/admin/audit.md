@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/audit
 
 ---
 title: Activity log
-description: The Activity log in the Mushi Mushi console records who minted or revoked an API key, changed settings, merged a pull request or ran a local agent. Entries cannot be edited or deleted, and a chain check shows the log is intact.
+description: The Activity log records API key, settings, merge and local agent actions. Entries cannot be edited or deleted, and a chain check shows the log is intact.
 ---
 
 # Activity log

@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/safety-stops
 
 ---
 title: Automatic safety stops
-description: Mushi Mushi pauses its own automatic fixes, merges and local lanes when merged fixes keep breaking things, AI spend jumps, or fixes fail in a row. Owners and admins reset a stop with a reason. Kill switches pause fixes, merges or AI calls by hand.
+description: Mushi Mushi pauses its own fixes, merges and local lanes when fixes keep breaking or AI spend jumps. Owners and admins reset stops or pause by hand.
 ---
 
 # Automatic safety stops

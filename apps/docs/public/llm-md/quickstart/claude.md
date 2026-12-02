@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/quickstart/claude
 
 ---
 title: Use Mushi Mushi in Claude (web, Desktop and mobile)
-description: Add Mushi Mushi to Claude as a custom connector and ask "what's broken in my app?" from claude.ai, Claude Desktop or the Claude mobile app. Sign in once, no key, read-only by default.
+description: Add Mushi Mushi to Claude as a custom connector and ask "what's broken in my app?" on the web, Desktop or mobile. Sign in once, read-only by default.
 ---
 
 # Use Mushi Mushi in Claude
@@ -80,7 +80,7 @@ or in Desktop: the connection lives in your Claude account.
 
 ## What the chat connection can do
 
-`?features=chat` lists nineteen tools that only read. Claude can run them without
+`?features=chat` lists twenty tools that only read. Claude can run them without
 changing anything in Mushi Mushi:
 
 | Tool | What it answers |
@@ -96,6 +96,7 @@ changing anything in Mushi Mushi:
 | `get_backend_health` | Errors and slow calls on the backend |
 | `get_journeys` / `get_product_events_summary` | Where people get stuck |
 | `get_radar` | The latest hole checks |
+| `list_security_findings` | What the security check found in a Supabase app, and which findings are proven |
 | `diagnose_setup` | Why reports aren't arriving |
 | `search_mushi_docs` / `get_mushi_doc` | Answers from these docs |
 
