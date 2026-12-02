@@ -2,10 +2,11 @@
  * node-forge <=1.4.2 is affected by GHSA-6cv4-p8m7-4r25 (forge.http ReDoS),
  * GHSA-j8rw-jp99-435v (TLS client crash without a session),
  * GHSA-w4xr-hqv8-ch44 (TLS client crash on ServerHello compression) and
- * GHSA-6889-vf6x-f3g5 (Ed25519 small-order keys). 1.4.3 is the patched
- * release. It is transitive (apps/docs → @expo/cli and
+ * GHSA-6889-vf6x-f3g5 (Ed25519 small-order keys), all patched in 1.4.3;
+ * 1.4.3 is affected by GHSA-w73w-hhm4-q25p (low), patched in 1.4.4. 1.4.4
+ * is the pinned release. It is transitive (apps/docs → @expo/cli and
  * @expo/code-signing-certificates). The root pnpm.overrides entry forces
- * that release. 1.4.3 shipped 2026-11-04 and is past the 7-day cooldown,
+ * that release. 1.4.4 shipped 2026-11-23 and is past the 7-day cooldown,
  * so pnpm-workspace.yaml does not exclude it.
  *
  * Installed copies are the node-forge package an installed consumer
@@ -24,12 +25,13 @@ import { fileURLToPath } from 'node:url'
 import { isBounded } from './check-dependency-overrides.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const FIX = '1.4.3'
+const FIX = '1.4.4'
 const ADVISORIES = [
   'GHSA-6cv4-p8m7-4r25',
   'GHSA-j8rw-jp99-435v',
   'GHSA-w4xr-hqv8-ch44',
   'GHSA-6889-vf6x-f3g5',
+  'GHSA-w73w-hhm4-q25p',
 ]
 
 /**
@@ -123,9 +125,9 @@ test('the node-forge override is the patched release', () => {
   assert.equal(isBounded(range), true)
 })
 
-test('pnpm-lock.yaml resolves only node-forge 1.4.3', () => {
+test('pnpm-lock.yaml resolves only node-forge 1.4.4', () => {
   const lock = readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8')
-  assert.match(lock, /^ {2}node-forge: 1\.4\.3$/m)
+  assert.match(lock, /^ {2}node-forge: 1\.4\.4$/m)
   const versions = new Set()
   for (const match of lock.matchAll(/^ {2}node-forge@(\d+\.\d+\.\d+)(?:\(|:)/gm)) {
     versions.add(match[1])
