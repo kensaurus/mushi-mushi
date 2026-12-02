@@ -82,6 +82,16 @@ describe('McpAuthPage — a request that is no longer pending', () => {
     await renderWith({ status: 'approved', token_delivered: true })
     expect(host.textContent).toContain('Connection complete')
   })
+
+  it('a client with a metadata document shows the host it came from next to its name (ADR 0097)', async () => {
+    await renderWith({ status: 'pending', client_name: 'Claude', client_id_host: 'claude.ai' })
+    expect(host.querySelector('[data-testid="mcp-auth-client-host"]')?.textContent).toBe('claude.ai')
+  })
+
+  it('a dynamically registered client shows no host', async () => {
+    await renderWith({ status: 'pending' })
+    expect(host.querySelector('[data-testid="mcp-auth-client-host"]')).toBeNull()
+  })
 })
 
 describe('McpAuthPage', () => {

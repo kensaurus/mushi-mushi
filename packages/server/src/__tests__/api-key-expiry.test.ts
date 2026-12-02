@@ -132,3 +132,21 @@ describe('hosted mcp function', () => {
     expect(proxy).toContain('headers[FORWARDED_IP_SIG_HEADER] = await signForwardedIp(callerIp, signingKey)')
   })
 })
+
+describe('migration 20261202280000', () => {
+  const sql = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../supabase/migrations/20261202280000_mcp_oauth_refresh_and_cimd.sql'),
+    'utf8',
+  )
+
+  it('gives OAuth keys made before refresh tokens one expiry, 30 days out, and touches no other key', () => {
+    expect(sql).toMatch(/UPDATE public\.project_api_keys\s+SET expires_at = now\(\) \+ interval '30 days'\s+WHERE label LIKE 'mcp-oauth%'[\s\S]*?expires_at IS NULL/)
+    expect(sql.match(/UPDATE public\.project_api_keys/g)).toHaveLength(1)
+  })
+
+  it('keeps refresh tokens away from every client role', () => {
+    expect(sql).toContain('ALTER TABLE public.mcp_oauth_refresh_tokens ENABLE ROW LEVEL SECURITY;')
+    expect(sql).toContain('AS RESTRICTIVE FOR ALL TO public USING (false)')
+    expect(sql).toContain('REVOKE ALL ON TABLE public.mcp_oauth_refresh_tokens FROM anon, authenticated;')
+  })
+})
