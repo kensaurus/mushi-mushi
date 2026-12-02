@@ -21,7 +21,7 @@ and the start-up call differ.
 
 The SDK needs two values from a Mushi Mushi project.
 
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-angular)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-angular)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.

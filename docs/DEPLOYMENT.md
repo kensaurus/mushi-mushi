@@ -163,7 +163,7 @@ curl -sS "$SUPABASE_URL/functions/v1/healthz"
 ## 3. Admin console SPA
 
 `deploy-admin.yml` builds the Vite SPA and syncs it to S3 (`kensaur.us-mushi-mushi`,
-`ap-northeast-1`) behind CloudFront at `kensaur.us/mushi-mushi/admin`. Immutable
+`ap-northeast-1`) behind CloudFront at `mushi.kensaur.us`. Immutable
 assets get a long cache; HTML is no-cache. Sourcemaps are uploaded to Sentry and
 then deleted from `dist` so the public bucket never serves them.
 

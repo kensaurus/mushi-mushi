@@ -27,7 +27,7 @@ let slack: SlackModule
 const envBackup = { ...process.env }
 
 beforeEach(async () => {
-  process.env.ADMIN_BASE_URL = 'https://kensaur.us/mushi-mushi/admin'
+  process.env.ADMIN_BASE_URL = 'https://mushi.kensaur.us'
   ;(globalThis as typeof globalThis & { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno = {
     env: { get: (key: string) => process.env[key] },
   }
@@ -109,7 +109,7 @@ describe('buildReportBlocks', () => {
     const blocks = slack.buildReportBlocks({ ...SAMPLE, projectId: 'proj-uuid-1234' })
     const actions = (blocks[3] as { elements: Array<{ url?: string }> }).elements
     expect(actions[0].url).toBe(
-      `https://kensaur.us/mushi-mushi/admin/reports/${SAMPLE.reportId}?project=proj-uuid-1234`,
+      `https://mushi.kensaur.us/reports/${SAMPLE.reportId}?project=proj-uuid-1234`,
     )
   })
 

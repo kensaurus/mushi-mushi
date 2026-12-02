@@ -6423,7 +6423,7 @@ export const SETUP_MODE_TOOLS = ['search_mushi_docs', 'get_mushi_doc', 'diagnose
 /** Listed on an account-mode connection (no MUSHI_PROJECT_ID) whatever the feature filter: they name the projects. */
 const ACCOUNT_MODE_TOOLS: ReadonlySet<string> = new Set(['list_projects', 'get_account_overview']);
 
-export const MUSHI_CONSOLE_URL = 'https://kensaur.us/mushi-mushi/admin';
+export const MUSHI_CONSOLE_URL = 'https://mushi.kensaur.us';
 const MUSHI_MCP_QUICKSTART_URL = 'https://kensaur.us/mushi-mushi/docs/quickstart/mcp';
 
 export interface SetupModeServerConfig {

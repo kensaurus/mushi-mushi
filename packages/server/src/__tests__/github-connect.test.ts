@@ -54,7 +54,7 @@ const ENV: Record<string, string> = {
   GITHUB_APP_CLIENT_SECRET: 'shh',
   SUPABASE_URL: 'https://proj.supabase.co',
   MUSHI_GITHUB_CONNECT_SECRET: SECRET,
-  ADMIN_BASE_URL: 'https://kensaur.us/mushi-mushi/admin',
+  ADMIN_BASE_URL: 'https://mushi.kensaur.us',
 }
 
 let connect: typeof import('../../supabase/functions/_shared/github-connect.ts')

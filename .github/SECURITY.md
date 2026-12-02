@@ -47,7 +47,7 @@ your hosting provider to take you offline, and will publicly credit your
 work:
 
 - Test only against your own self-hosted instance, the public demo at
-  <https://kensaur.us/mushi-mushi/admin/>, or accounts you own.
+  <https://mushi.kensaur.us/>, or accounts you own.
 - Do not access, exfiltrate, or modify data belonging to other users.
 - Do not run automated scanning that affects availability for others
   (rate-limit your tooling, exclude `/health`).

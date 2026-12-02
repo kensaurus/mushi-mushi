@@ -33,6 +33,8 @@ describe('CloudFront Function size gate', () => {
   const REQUIRED_CLOUDFRONT_SOURCES = [
     'cloudfront-mushi-spa-response.js',
     'cloudfront-mushi-spa-router.js',
+    'cloudfront-mushi-console-router.js',
+    'cloudfront-mushi-console-headers.js',
   ];
   const files = readdirSync(__dirname).filter(
     (f) => f.startsWith('cloudfront-') && f.endsWith('.js'),
@@ -933,5 +935,69 @@ describe('cloudfront-kensaur-www-redirect app roots', () => {
   it('www still goes to the apex first, with the query', () => {
     const out = handler({ request: { uri: '/glot-it', querystring: { a: { value: '1' } }, headers: { host: { value: 'www.kensaur.us' } } } });
     assert.equal(out.headers.location.value, 'https://kensaur.us/glot-it?a=1');
+  });
+});
+
+// The console's own origin (ADR 0091): scripts/aws-setup-console-origin.mjs
+// attaches these two functions to the mushi.kensaur.us distribution.
+describe('cloudfront-mushi-console-router (mushi.kensaur.us)', () => {
+  const handler = loadHandler('cloudfront-mushi-console-router.js');
+  const on = (uri, host = 'mushi.kensaur.us', querystring = {}) => ({
+    request: { uri, querystring, headers: host ? { host: { value: host } } : {} },
+  });
+
+  it('rewrites every console route to the SPA shell', () => {
+    for (const uri of ['/', '/reports', '/reports/0f7f2b1a-1111-4222-8333-444455556666', '/docs-bridge', '/cli-auth']) {
+      assert.equal(handler(on(uri)).uri, '/index.html', uri);
+    }
+  });
+
+  it('passes files through so a missing asset stays a real error', () => {
+    for (const uri of ['/assets/index-abc.js', '/sw.js', '/version.json', '/favicon.svg', '/manifest.webmanifest']) {
+      assert.equal(handler(on(uri)).uri, uri, uri);
+    }
+  });
+
+  it('sends any other host (the raw cloudfront.net name) to mushi.kensaur.us', () => {
+    const out = handler(on('/reports', 'd111111abcdef8.cloudfront.net', { tab: { value: 'fix' } }));
+    assert.equal(out.statusCode, 301);
+    assert.equal(out.headers.location.value, 'https://mushi.kensaur.us/reports?tab=fix');
+  });
+});
+
+describe('cloudfront-mushi-console-headers (mushi.kensaur.us)', () => {
+  const handler = loadHandler('cloudfront-mushi-console-headers.js');
+  const run = (uri = '/index.html') => handler({ request: { uri, headers: {} }, response: { statusCode: 200, headers: {} } }).headers;
+  const csp = () => run()['content-security-policy'].value;
+  const directive = (name) => csp().split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+
+  it('allows scripts from this origin only: no inline script, no eval', () => {
+    assert.equal(directive('script-src'), "script-src 'self'");
+    assert.ok(!csp().includes("'unsafe-eval'"));
+  });
+
+  it('cannot be framed by anyone', () => {
+    assert.equal(directive('frame-ancestors'), "frame-ancestors 'none'");
+    assert.equal(run()['x-frame-options'].value, 'DENY');
+  });
+
+  it('locks plugins, <base>, form targets and mixed content', () => {
+    assert.equal(directive('object-src'), "object-src 'none'");
+    assert.equal(directive('base-uri'), "base-uri 'none'");
+    assert.equal(directive('form-action'), "form-action 'self'");
+    assert.ok(csp().includes('upgrade-insecure-requests'));
+  });
+
+  it('sets the transport and isolation headers', () => {
+    const h = run();
+    assert.match(h['strict-transport-security'].value, /max-age=63072000; includeSubDomains; preload/);
+    assert.equal(h['x-content-type-options'].value, 'nosniff');
+    assert.equal(h['origin-agent-cluster'].value, '?1');
+    assert.equal(h['cross-origin-resource-policy'].value, 'same-site');
+    assert.equal(h['referrer-policy'].value, 'strict-origin-when-cross-origin');
+  });
+
+  it('sets no opener policy, so the docs sign-in popup keeps its opener', () => {
+    assert.equal(run('/docs-bridge')['cross-origin-opener-policy'], undefined);
   });
 });

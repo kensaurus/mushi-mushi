@@ -102,7 +102,10 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `SITE_URL` | Optional | — | — |
 | `APP_URL` | Optional | — | — |
 | `MUSHI_API_PUBLIC_URL` | Optional | — | — |
-| `MUSHI_ADMIN_ORIGIN_ALLOWLIST` | Optional | — | First origin is the CLI device-auth approval page. |
+| `MUSHI_ADMIN_ORIGIN_ALLOWLIST` | Optional | — | Extra origins (comma-separated) the API accepts console calls from, on top of the hosted console https://mushi.kensaur.us. Add your own console origin when you self-host it on another host. "\*" is ignored. |
+| `MUSHI_DOCS_ORIGIN_ALLOWLIST` | Optional | — | Extra origins for the docs site's migration-progress calls, on top of https://kensaur.us. "\*" is ignored. |
+| `MUSHI_ALLOW_LOCALHOST_ORIGINS` | Optional | — | Local development only: 1 lets http://localhost and http://127.0.0.1 dev servers (console ports 5173, 5180, 6464-6466; docs ports 3000-3001) call the API. Off unless set; never set it on a production project. |
+| `MUSHI_DOCS_SYNC_SECRET` | Optional | — | Key that signs the short-lived docs sign-in tokens (mdt_...) the console gives the docs site. Unset: derived from SUPABASE_SERVICE_ROLE_KEY. |
 | `DEFAULT_BASE_URL` | Optional | — | — |
 | `MCP_PUBLIC_BASE_URL` | Optional | — | — |
 | `TELEGRAM_WEBHOOK_BASE_URL` | Optional | — | — |
@@ -262,7 +265,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `MUSHI_INSTANCE_MODE` | Optional | — | hosted \| self-hosted. Unset: self-hosted unless SUPABASE_URL is Mushi Mushi Cloud's project. GET /health reports it; `mushi selfhost up` and Compose set self-hosted. |
-| `MUSHI_CONSOLE_URL` | Optional | `https://kensaur` | Console address in key-created and usage-alert emails. Default: https://kensaur.us/mushi-mushi/admin |
+| `MUSHI_CONSOLE_URL` | Optional | `https://mushi` | Console address in key-created and usage-alert emails. Default: https://mushi.kensaur.us |
 | `MUSHI_API_ENDPOINT` | Optional | — | API address the console shows for SDK setup. Default: &lt;SUPABASE_URL&gt;/functions/v1/api |
 | `SUPPORT_EMAIL` | Optional | — | — |
 | `SUPPORT_URL` | Optional | — | — |

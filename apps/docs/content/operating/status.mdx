@@ -24,7 +24,7 @@ when the endpoint answers and its TLS certificate is valid.
 |-------|---------------|
 | **Mushi Mushi API (ingest edge function)** | The Supabase edge function that receives reports |
 | **Mushi Mushi hosted MCP** | The hosted MCP endpoint your editor connects to |
-| **Mushi Mushi console** | The admin console at `kensaur.us/mushi-mushi/admin` |
+| **Mushi Mushi console** | The admin console at `mushi.kensaur.us` |
 | **Mushi Mushi docs** | This docs site |
 
 The status page does not measure queue depth, latency percentiles, the

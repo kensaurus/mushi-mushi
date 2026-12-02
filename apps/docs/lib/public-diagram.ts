@@ -224,7 +224,7 @@ export function githubTreeUrl(owner: string, repo: string, sha: string, path: st
  */
 export function diagramSignupHref(owner: string, repo: string): string {
   const tag = `diagram:${owner}/${repo}`.replace(/[^A-Za-z0-9._:\-/]/g, '').slice(0, 64)
-  return `https://kensaur.us/mushi-mushi/admin/signup?src=${encodeURIComponent(tag)}`
+  return `https://mushi.kensaur.us/signup?src=${encodeURIComponent(tag)}`
 }
 
 /** docs/adr/0015: the product inbox (same address as the site footer). */

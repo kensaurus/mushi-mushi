@@ -15,13 +15,17 @@ port = 54323
 
 [auth]
 enabled = true
-site_url = "https://kensaur.us/mushi-mushi/"
+# The hosted console has its own origin (ADR 0091). The live project's auth
+# settings are changed through the Management API, not this file; keep both
+# lists the same.
+site_url = "https://mushi.kensaur.us"
 additional_redirect_urls = [
+  "https://mushi.kensaur.us/**",
+  # Local dev only (this file configures `supabase start`):
   "http://localhost:5173/mushi-mushi/",
   # apps/admin dev server (vite.config.ts server.port; base "/" unless VITE_BASE_PATH is set)
   "http://localhost:6464/**",
   "http://localhost:3000",
-  "https://kensaur.us/mushi-mushi/**",
 ]
 
 [auth.email]

@@ -8,7 +8,7 @@ Do not point cold discovery at subdomains that are not verified live.
 | Product home | `https://kensaur.us/mushi-mushi` | ✅ |
 | Connect (one-click MCP) | `https://kensaur.us/mushi-mushi/docs/connect` | ✅ |
 | MCP quickstart | `https://kensaur.us/mushi-mushi/docs/quickstart/mcp` | ✅ |
-| Admin console | `https://kensaur.us/mushi-mushi/admin` | ✅ |
+| Admin console | `https://mushi.kensaur.us` (own origin, ADR 0091; the old `kensaur.us/mushi-mushi/admin` forwards) | ✅ |
 | GitHub repo | `https://github.com/kensaurus/mushi-mushi` | ✅ |
 | Cloud API (`MUSHI_API_ENDPOINT`) | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` | ✅ |
 | Hosted HTTP MCP (direct Supabase; API-key header only) | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp` | ✅ |
@@ -31,7 +31,7 @@ the direct Supabase URL only with an `Authorization` / `X-Mushi-Api-Key` header.
 | `docs.mushimushi.dev` | 503 — use `kensaur.us/mushi-mushi/docs/*` |
 | `api.mushimushi.dev` | 503 — use Supabase project URL above |
 | `mushimushi.dev` | Not the deployed product home |
-| `app.mushimushi.dev` | Not verified — use `kensaur.us/mushi-mushi/admin` |
+| `app.mushimushi.dev` | Not verified — use `mushi.kensaur.us` |
 
 **Single source of truth:** `MUSHI_CANONICAL_URLS` in `@mushi-mushi/brand`
 (`packages/brand/src/index.js`). Scripts and packages should import from there

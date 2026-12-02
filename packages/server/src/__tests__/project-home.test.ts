@@ -362,7 +362,7 @@ describe('belongsToApp', () => {
   it('on a shared host, only the app\'s base path counts, even next to a pathless SDK origin', () => {
     const mushi = appAddresses(['https://kensaur.us/mushi-mushi/', 'https://kensaur.us'])
     expect(belongsToApp('https://kensaur.us/mushi-mushi', mushi)).toBe(true)
-    expect(belongsToApp('https://kensaur.us/mushi-mushi/admin/fixes', mushi)).toBe(true)
+    expect(belongsToApp('https://mushi.kensaur.us/fixes', mushi)).toBe(true)
     expect(belongsToApp('https://kensaur.us/glot-it/practice', mushi)).toBe(false)
     expect(belongsToApp('https://kensaur.us/mushi-mushi-old/x', mushi)).toBe(false)
   })

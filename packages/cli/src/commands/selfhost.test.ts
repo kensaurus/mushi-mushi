@@ -290,7 +290,7 @@ describe('selfhost doctor', () => {
 
   it('console: no address is info, Cloud\u2019s console for a self-host warns, an HTML 200 passes', async () => {
     expect(await consoleCheck(undefined, SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'info' })
-    expect(await consoleCheck('https://kensaur.us/mushi-mushi/admin', SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'warn' })
+    expect(await consoleCheck('https://mushi.kensaur.us', SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'warn' })
     const ok = new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
     expect(await consoleCheck('https://mushi.example.com/', SELF, fakeFetch(ok))).toMatchObject({ status: 'pass', summary: 'https://mushi.example.com answers (HTTP 200).' })
     const notFound = new Response('nope', { status: 404, headers: { 'content-type': 'text/plain' } })

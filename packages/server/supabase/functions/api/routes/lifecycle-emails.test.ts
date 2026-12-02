@@ -67,7 +67,7 @@ Deno.test('every email, the day-0 welcome included, carries an unsubscribe link'
 })
 
 Deno.test('templates carry the deep links, plain text + html, and List-Unsubscribe headers', () => {
-  const admin = 'https://kensaur.us/mushi-mushi/admin'
+  const admin = 'https://mushi.kensaur.us'
   const unsub = 'https://api.test/v1/public/email/unsubscribe?t=abc'
 
   const day0 = buildLifecycleEmail({ key: 'day0_welcome', adminUrl: admin, unsubscribeUrl: unsub })
@@ -75,7 +75,7 @@ Deno.test('templates carry the deep links, plain text + html, and List-Unsubscri
   assert(day0.text.includes('npx mushi-mushi setup --ide cursor'))
   assert(day0.text.includes("import { Mushi } from 'mushi-mushi'"))
   // The console link keeps its ?tab=verify; the kit adds its UTM tags after it.
-  assert(day0.html.includes('href="https://kensaur.us/mushi-mushi/admin/onboarding?tab=verify&amp;utm_source=email&amp;utm_medium=marketing&amp;utm_campaign=lifecycle-day0_welcome'))
+  assert(day0.html.includes('href="https://mushi.kensaur.us/onboarding?tab=verify&amp;utm_source=email&amp;utm_medium=marketing&amp;utm_campaign=lifecycle-day0_welcome'))
   // Sober subject lines: no mascot, no emoji.
   assert(!/mushi-chan|🐛/i.test(day0.subject))
 

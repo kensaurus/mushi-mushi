@@ -12,7 +12,7 @@
 //   1. https://kensaur.us/mushi-mushi/        → 200 + body markers (washi
 //      cream landing or admin shell, depending on whether Phase 4 has
 //      run yet — the assertion auto-detects).
-//   2. https://kensaur.us/mushi-mushi/admin/  → 200 + admin SPA shell.
+//   2. https://mushi.kensaur.us/  → 200 + admin SPA shell.
 //   3. https://kensaur.us/mushi-mushi/docs/   → 200 + Nextra markers
 //      (only enforced when the docs deploy has run; tolerated 404 first time).
 //   4. POST /v1/admin/sso/configure with a Hobby JWT → 402 +
@@ -55,6 +55,8 @@
 // =============================================================================
 
 const SITE = (process.env.MUSHI_SITE_BASE ?? 'https://kensaur.us/mushi-mushi').replace(/\/$/, '')
+// The console's own origin (ADR 0091).
+const CONSOLE = (process.env.MUSHI_CONSOLE_BASE ?? 'https://mushi.kensaur.us').replace(/\/$/, '')
 const API = (process.env.MUSHI_API_BASE ?? 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api').replace(/\/$/, '')
 const HOBBY_JWT = process.env.MUSHI_HOBBY_JWT ?? null
 
@@ -110,12 +112,19 @@ await check('cloud landing returns 200', async () => {
 
 // --- 2. Admin SPA -----------------------------------------------------------
 await check('admin SPA renders shell', async () => {
-  const { status, text } = await getText(`${SITE}/admin/`)
+  const { status, text } = await getText(`${CONSOLE}/`)
   if (status !== 200) throw new Error(`expected 200, got ${status}`)
   if (!/<div id="root">/i.test(text) && !/<div id="app">/i.test(text)) {
     throw new Error('admin SPA root element not found in body')
   }
   pass('admin SPA renders shell')
+})
+
+await check('old console address forwards', async () => {
+  const { status, text } = await getText(`${SITE}/admin/`)
+  if (status !== 200) throw new Error(`expected 200, got ${status}`)
+  if (!text.includes('legacy-redirect.js')) throw new Error('old address does not serve the forwarding page')
+  pass('old console address forwards')
 })
 
 // --- 3. Docs site -----------------------------------------------------------

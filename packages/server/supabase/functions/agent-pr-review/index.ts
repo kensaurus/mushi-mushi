@@ -380,7 +380,7 @@ async function defaultCallModel(input: ModelCallInput): Promise<ModelCallResult>
 /** Console base for the report link; ADMIN_BASE_URL wins when it is an https URL. */
 function defaultConsoleBaseUrl(): string {
   const env = typeof Deno !== 'undefined' ? Deno.env.get('ADMIN_BASE_URL') : undefined
-  return env && /^https:\/\//.test(env) ? env.replace(/\/$/, '') : 'https://kensaur.us/mushi-mushi/admin'
+  return env && /^https:\/\//.test(env) ? env.replace(/\/$/, '') : 'https://mushi.kensaur.us'
 }
 
 function githubHeaders(token: string): Record<string, string> {

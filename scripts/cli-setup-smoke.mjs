@@ -71,7 +71,7 @@ const CHECKS = [
   {
     // Verifies the CliAuthPage shows the anti-paste warning and 3-step guide.
     name: 'cli-auth page — anti-paste warning present',
-    path: '/mushi-mushi/admin/cli-auth?code=SMOKE-TEST',
+    path: '/cli-auth?code=SMOKE-TEST',
     async assert(page) {
       // Wait for the page to settle — the code lookup will 404 but the page
       // shell (heading + steps) should still render.

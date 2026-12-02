@@ -791,7 +791,7 @@ export function isCloudEndpoint(endpoint: string): boolean {
   return endpoint.includes(CLOUD_PROJECT_REF) || /^https:\/\/kensaur\.us\//.test(endpoint)
 }
 
-const HOSTED_CONSOLE = 'https://kensaur.us/mushi-mushi/admin'
+const HOSTED_CONSOLE = 'https://mushi.kensaur.us'
 
 /**
  * @internal Exported for tests only.

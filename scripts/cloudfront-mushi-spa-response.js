@@ -16,6 +16,11 @@
  * - The docs behavior uses cloudfront-mushi-docs-response.js (different fallback).
  *
  * NOTES:
+ * - Since ADR 0091 the console runs on https://mushi.kensaur.us (headers from
+ *   cloudfront-mushi-console-headers.js). /mushi-mushi/admin/* now serves
+ *   apps/admin/legacy-origin/: a page that clears the console's keys on this
+ *   shared origin and forwards. This function still covers it and the old
+ *   hashed assets that open tabs load.
  * - CSP allows connections to Supabase (*.supabase.co) for auth and API
  * - CSP allows Sentry and Langfuse for observability
  */

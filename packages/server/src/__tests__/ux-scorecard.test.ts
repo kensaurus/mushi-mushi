@@ -528,7 +528,7 @@ describe('filing', () => {
   })
 
   it('the report names every page with its score, the fix, and the marker', () => {
-    const body = causeReportBody(cause('ux:truthfulness:project-scope', { dimension: 'truthfulness', title: 'Scope bar on team pages' }), { baseUrl: 'https://kensaur.us/mushi-mushi/admin/', runId: '20261121-120000-abcd', pageScores: { '/a': 5 } })
+    const body = causeReportBody(cause('ux:truthfulness:project-scope', { dimension: 'truthfulness', title: 'Scope bar on team pages' }), { baseUrl: 'https://mushi.kensaur.us/', runId: '20261121-120000-abcd', pageScores: { '/a': 5 } })
     expect(body.title).toBe('Scope bar on team pages (2 pages)')
     expect(body.description).toContain('- A (/a), page score 5/10: e')
     expect(body.description).toContain('Fix: A real fix')
@@ -578,7 +578,7 @@ describe('rows and wire shapes', () => {
     if (!r.ok) throw new Error(r.error)
     const snap = io.UxScorecardSnapshot.parse({
       status: 'done',
-      start_url: 'https://kensaur.us/mushi-mushi/admin/',
+      start_url: 'https://mushi.kensaur.us/',
       viewport: '1440x900',
       scored_by: 'claude-code:claude-sonnet-5-5',
       started_at: '2026-11-21T10:00:00Z',
@@ -672,7 +672,7 @@ describe('a run keeps its top causes and its screenshots', () => {
     const io = await import('../../supabase/functions/_shared/ux-scorecard-io.ts')
     const snap = io.UxScorecardSnapshot.safeParse({
       status: 'done',
-      start_url: 'https://kensaur.us/mushi-mushi/admin/',
+      start_url: 'https://mushi.kensaur.us/',
       viewport: '1440x900',
       scored_by: 'server',
       started_at: '2026-11-21T13:03:57Z',
