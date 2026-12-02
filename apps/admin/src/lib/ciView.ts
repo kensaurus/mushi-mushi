@@ -736,6 +736,19 @@ export function foldGithubLanes<L extends Pick<CiTimelineLane, 'kind' | 'bars'>>
   return { shown: lanes.filter((l) => !rest.has(l)), rest: clean.slice(1) }
 }
 
+/**
+ * The folded row's words. The folded lanes are the clean ones only, so their "none failed"
+ * must not read as the whole window's: "13 jobs, none failed" sat over two failed Dependabot
+ * runs shown above it (scorecard 2026-12-02).
+ */
+export function githubFoldLine(rest: ReadonlyArray<Pick<CiTimelineLane, 'bars'>>, shownFailed: number): string {
+  const jobs = rest.reduce((n, l) => n + l.bars.length, 0)
+  const these = `${jobs} more ${jobs === 1 ? 'job' : 'jobs'} on GitHub's machines`
+  return shownFailed > 0
+    ? `${these}, none of them failed (${shownFailed} failed ${shownFailed === 1 ? 'job is' : 'jobs are'} shown above) · show each row`
+    : `${these}, none failed · show each row`
+}
+
 /** Where an app's jobs ran in the window: your machines, GitHub's, both, or no job seen. */
 export type CiRunsOn = 'own' | 'github' | 'both' | null
 
