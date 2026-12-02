@@ -40,6 +40,13 @@ interface FakeDbOptions {
    */
   failRead?: (table: string) => string | { code: string; message: string } | null
   /**
+   * Make a write fail the same way: return a message (code XX000) or
+   * `{ code, message }` to fail `insert` / `upsert` / `update` / `delete` on a
+   * table, or null to let it run. The fail-closed audit suites use it to prove
+   * an action refuses when its audit row cannot be written (ADR 0090).
+   */
+  failWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete') => string | { code: string; message: string } | null
+  /**
    * PostgREST `max_rows`: no select returns more rows than this, whatever
    * `limit` / `range` ask for (1,000 on Supabase). Unset = no cap.
    */
@@ -112,6 +119,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     if (this.op !== 'select') this.returning = true
     if (opts?.count) this._count = true
     if (opts?.head) this._head = true
+    return this
+  }
+
+  /** supabase-js `.returns<T>()`: a type cast only, no runtime effect. */
+  returns(): this {
     return this
   }
   insert(payload: Row | Row[]): this {
@@ -314,6 +326,13 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
 
   private exec(): { data: unknown; error: { code?: string; message: string } | null; count?: number | null } {
     const rows = this.db.table(this.table)
+    if (this.op !== 'select') {
+      const failure = this.db.options.failWrite?.(this.table, this.op) ?? null
+      if (failure) {
+        const error = typeof failure === 'string' ? { code: 'XX000', message: failure } : failure
+        return { data: null, error, count: null }
+      }
+    }
     switch (this.op) {
       case 'select': {
         const failure = this.db.options.failRead?.(this.table) ?? null

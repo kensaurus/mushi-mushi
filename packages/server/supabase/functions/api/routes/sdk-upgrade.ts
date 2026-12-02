@@ -47,6 +47,7 @@ import {
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import type { MergeMethod } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
 import { syncSdkReleaseJob, type SdkReleaseJob } from '../../_shared/sdk-release-sync.ts'
 
@@ -468,6 +469,17 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
     const [, owner, repo, prNumberStr] = prUrlMatch
     const prNumber = parseInt(prNumberStr, 10)
     const ref: GithubRepoRef = { owner, repo }
+
+    // Audit first (ADR 0090): no merge without its record.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'pull_request.merged',
+      resourceType: 'sdk_upgrade_job',
+      resourceId: jobId,
+      metadata: { stage: 'requested', pr_url: prUrl, method: mergeMethod },
+    })
+    if (refused) return refused
 
     await db.from('sdk_upgrade_jobs').update({ release_status: 'merging' }).eq('id', jobId)
 

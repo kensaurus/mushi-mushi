@@ -85,7 +85,7 @@ class FakeApp {
     if (!route) throw new Error(`no route ${method} ${path}`)
     const params: Record<string, string> = { pid: P, runId: RUN }
     const c = {
-      req: { json: async () => body, param: (k: string) => params[k], query: () => undefined },
+      req: { json: async () => body, param: (k: string) => params[k], query: () => undefined, header: () => undefined },
       get: (k: string) => ({ userId: 'u1', authMethod: 'jwt' } as Record<string, string>)[k],
       json: (b: unknown, status = 200) => ({ body: b, status }),
     }
@@ -177,6 +177,8 @@ describe('a UX run pull request', () => {
       commitMessage: `Merged from the Mushi console (UX run ${RUN}).`,
     })
     expect(db.table('ux_runs')[0]).toMatchObject({ pr_state: 'merged' })
+    // ADR 0090: the request row is written before the merge, and only for the admin's call.
+    expect(db.table('audit_logs')).toEqual([expect.objectContaining({ action: 'ux_run.merged', project_id: P, actor_id: 'u1', metadata: expect.objectContaining({ stage: 'requested', pr_number: 147 }) })])
     expect(state.audit).toHaveBeenCalledWith(expect.anything(), P, 'u1', 'ux_run.merged', 'ux_run', expect.any(String), expect.objectContaining({ pr_number: 147 }))
   })
 

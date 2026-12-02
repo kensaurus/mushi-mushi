@@ -54,6 +54,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
@@ -1330,6 +1331,21 @@ async function deleteHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const now = deps.now().toISOString()
   const host = await ownedHost(c, db, c.req.param('id') ?? '')
   if (host instanceof Refusal) return host.response
+  // Audit first (ADR 0090): revoking the worker revokes its key. One row per
+  // app the key could reach.
+  const { data: keyRow } = await db.from('project_api_keys').select('key_prefix, allowed_project_ids').eq('id', host.api_key_id).maybeSingle()
+  const keyProjects = ((keyRow as { allowed_project_ids?: string[] | null } | null)?.allowed_project_ids ?? []).filter((id) => UUID_RE.test(id))
+  if (keyProjects.length > 0) {
+    const refused = await requireAudit(c as never, db as never, keyProjects.map((projectId) => ({
+      projectId,
+      actorId: c.get('userId') as string,
+      action: 'api_key.revoked' as const,
+      resourceType: 'project_api_key',
+      resourceId: host.api_key_id,
+      metadata: { source: 'worker_revoked', host: host.hostname ?? host.host_id ?? host.id, key_prefix: (keyRow as { key_prefix?: string } | null)?.key_prefix ?? null },
+    })))
+    if (refused) return refused
+  }
   const { error } = await db.from('work_hosts').update({ revoked_at: now, updated_at: now }).eq('id', host.id)
   if (error) return err(c, 'DB_ERROR', 'The worker could not be revoked.', 500)
   // Its key goes too: it was minted for this worker, and a revoked host must
@@ -1360,9 +1376,21 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const label = `worker:${(raw.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'host').slice(0, 48)}`
   const key = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
   const prefix = key.slice(0, 12)
+  const keyId = crypto.randomUUID()
+  // Audit first (ADR 0090): one row per app the key reaches, before it exists.
+  const refused = await requireAudit(c as never, db as never, projectIds.map((projectId) => ({
+    projectId,
+    actorId: userId,
+    action: 'api_key.created' as const,
+    resourceType: 'project_api_key',
+    resourceId: keyId,
+    metadata: { source: 'worker_key', scopes: [...WORKER_KEY_SCOPES], key_prefix: prefix, label, projects: projectIds.length },
+  })))
+  if (refused) return refused
   const { data, error } = await db
     .from('project_api_keys')
     .insert({
+      id: keyId,
       key_hash: await hashApiKey(key),
       key_prefix: prefix,
       label,
@@ -1378,10 +1406,7 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     wlog.error('worker key mint failed', { err: error.message })
     return err(c, 'DB_ERROR', 'The worker key could not be created.', 500)
   }
-  const id = (data as { id?: string } | null)?.id ?? undefined
-  for (const projectId of projectIds) {
-    void deps.logAudit(db, projectId, userId, 'api_key.created', 'project_api_key', id, { source: 'worker_key', scopes: [...WORKER_KEY_SCOPES], key_prefix: prefix, label, projects: projectIds.length }, { actorType: c.get('authMethod') === 'apiKey' ? 'api_key' : 'user' }).catch(() => {})
-  }
+  const id = (data as { id?: string } | null)?.id ?? keyId
   // Shown once; Mushi keeps only its hash.
   return c.json({ ok: true, data: { id, key, prefix, scopes: [...WORKER_KEY_SCOPES], label, projectIds } }, 201)
 }

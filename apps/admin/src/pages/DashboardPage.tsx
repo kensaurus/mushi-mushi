@@ -277,7 +277,7 @@ function HomeToday() {
             <div className="flex flex-col gap-3">
               <AccessCard
                 section={data.access}
-                auditLog={ent.has('audit_log')}
+                auditLog
                 showFixHistory={hasFixes || !sparse}
                 showUserActivity={hasVisits || !sparse}
                 sdkLinkElsewhere={(needsYou?.data ?? []).some((n) => ctaTarget(n.action.to) === '/connect')}

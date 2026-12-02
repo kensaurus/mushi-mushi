@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T15:47:21.286Z",
+  "generatedAt": "2026-12-02T06:46:24.774Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -662,11 +662,11 @@
     {
       "doc_path": "pages/team--view-audit.md",
       "section": "main",
-      "title": "Audit log",
-      "body": "# Audit log\n\nWho changed what in this console, and when.\n\nRoute: /team?view=audit\nSection: Workspace\n\nKeywords: audit log, log, history, forensic, security, changes, who did what\n\nUse this page when the user asks about: audit log, log, history, forensic, security, changes",
+      "title": "Activity log",
+      "body": "# Activity log\n\nWho changed what in this console, and when. Owners and admins.\n\nRoute: /team?view=audit\nSection: Workspace\n\nKeywords: activity log, audit log, log, history, forensic, security, changes, who did what, mcp calls, export\n\nUse this page when the user asks about: activity log, audit log, log, history, forensic, security",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "04e7a67b2e8b96e7143af3ef5fe1ffbe9ad6c963d518195d5217316cee76c5f0"
+      "content_hash": "5623e5b20f71c26a9df10f44a29fb7500439734b6acfdf88e39f2381983bf9db"
     },
     {
       "doc_path": "pages/team--view-storage.md",

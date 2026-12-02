@@ -5,8 +5,10 @@ import { log } from '../../_shared/logger.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { requireFeature, resolveActiveEntitlement } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
-import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
+import { dbError, resolveOwnedProject } from '../shared.ts';
+import { auditAdminOrgIds, auditAdminProjectIds, liveProjectIds } from './audit-trail.ts';
 import {
   AGENT_ACTOR_TYPES,
   AUDIT_FAIL_ACTIONS,
@@ -244,11 +246,30 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       oidc = { metadata_url: record.metadata_url, entity_id: record.entity_id };
     }
 
+    // Audit first (ADR 0090): an SSO change is recorded before anything is
+    // stored or registered. The rows below record how it ended.
+    const configId = crypto.randomUUID();
+    const refused = await requireAudit(c, db, {
+      projectId: project.id,
+      actorId: userId,
+      action: 'settings.updated',
+      resourceType: 'sso',
+      resourceId: configId,
+      metadata: {
+        action: 'sso_requested',
+        providerType: body.providerType,
+        providerName: body.providerName,
+        domains: body.domains ?? [],
+      },
+    });
+    if (refused) return refused;
+
     // First persist a row in 'pending' so the UI sees state immediately even if
     // the GoTrue call fails. We update the row to 'registered' on success.
     const { data: configRow, error: insertErr } = await db
       .from('enterprise_sso_configs')
       .insert({
+        id: configId,
         project_id: project.id,
         provider_type: body.providerType,
         provider_name: body.providerName,
@@ -440,6 +461,17 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       .maybeSingle();
     if (!config) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
 
+    // Audit first (ADR 0090): the SSO provider is not removed without its record.
+    const refused = await requireAudit(c, db, {
+      projectId: project.id,
+      actorId: userId,
+      action: 'settings.deleted',
+      resourceType: 'sso',
+      resourceId: configId,
+      metadata: { action: 'sso_disable_requested', providerId: config.sso_provider_id ?? null },
+    });
+    if (refused) return refused;
+
     if (config.sso_provider_id) {
       const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
       const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -473,17 +505,22 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     return c.json({ ok: true });
   });
 
-  app.get('/v1/admin/audit/stats', jwtAuth, requireEeLicense('audit-export'), async (c) => {
+  // ADR 0090: the audit log is on for every plan and needs no license key;
+  // only owners and admins read it.
+  app.get('/v1/admin/audit/stats', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
     const empty = {
       projectId: null as string | null,
       projectName: null as string | null,
-      auditLogEntitlement: false,
+      // Always true since ADR 0090 (every plan keeps an audit log). Kept so
+      // older consoles don't show an upgrade prompt.
+      auditLogEntitlement: true,
       planId: 'hobby',
       planDisplayName: 'Hobby',
       projectCount: 0,
+      canReadAudit: false,
       totalEvents: 0,
       events24h: 0,
       events7d: 0,
@@ -511,9 +548,13 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const entitlement = await resolveActiveEntitlement(c);
     const plan = entitlement?.plan;
-    const auditLogEntitlement = entitlement?.hasFeature('audit_log') ?? false;
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    // Owners and admins only (ADR 0090): members and viewers get the empty
+    // card with canReadAudit false, and the console says who can see it.
+    const { admin: projectIds } = await auditAdminProjectIds(c, db, userId);
+    if (projectIds.length === 0) {
+      return c.json({ ok: true, data: { ...empty, projectId: project.id, projectName: project.name ?? null } });
+    }
     const now = Date.now();
     const since24h = new Date(now - 24 * 60 * 60 * 1000).toISOString();
     const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -620,10 +661,11 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       data: {
         projectId: project.id,
         projectName: project.name,
-        auditLogEntitlement,
+        auditLogEntitlement: true,
         planId: plan?.id ?? 'hobby',
         planDisplayName: plan?.display_name ?? 'Hobby',
         projectCount: projectIds.length,
+        canReadAudit: true,
         totalEvents: totalEvents ?? 0,
         events24h: events24h ?? 0,
         events7d: events7d ?? 0,
@@ -645,10 +687,23 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     });
   });
 
-  app.get('/v1/admin/audit', jwtAuth, requireEeLicense('audit-export'), async (c) => {
+  app.get('/v1/admin/audit', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    // ADR 0090: owners and admins read every row of their projects. Members
+    // and viewers read only their own actions (actor_id = the caller); the
+    // scope is applied here, so no query parameter widens it.
+    const { readable, admin: projectIds } = await auditAdminProjectIds(c, db, userId);
+    const ownOnlyProjectIds = readable.filter((id) => !projectIds.includes(id));
+    const scope: 'all' | 'own' = projectIds.length === 0 && ownOnlyProjectIds.length > 0 ? 'own' : 'all';
+    // ?project=deleted: rows of projects that no longer exist, in orgs where
+    // the caller is an owner or admin. They are kept after a project delete.
+    const deletedOnly = c.req.query('project') === 'deleted';
+    let deletedScope: { orgIds: string[]; live: string[] } | null = null;
+    if (deletedOnly) {
+      const orgIds = await auditAdminOrgIds(db, userId);
+      deletedScope = { orgIds, live: await liveProjectIds(db, orgIds) };
+    }
 
     const action = c.req.query('action');
     const resourceType = c.req.query('resource_type');
@@ -669,12 +724,23 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     let query = db
       .from('audit_logs')
       .select(
-        'id, project_id, actor_id, actor_email, actor_type, action, resource_type, resource_id, metadata, created_at',
+        'id, project_id, project_name, chain_seq, actor_id, actor_email, actor_type, action, resource_type, resource_id, metadata, created_at',
         { count: 'exact' },
       )
-      .in('project_id', projectIds)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
+    if (deletedScope) {
+      query = query.in('organization_id', deletedScope.orgIds);
+      if (deletedScope.live.length > 0) query = query.not('project_id', 'in', postgrestList(deletedScope.live));
+    } else if (ownOnlyProjectIds.length === 0) {
+      query = query.in('project_id', projectIds);
+    } else if (projectIds.length === 0) {
+      query = query.in('project_id', ownOnlyProjectIds).eq('actor_id', userId);
+    } else {
+      // Admin on some projects, member on others: every row of the first,
+      // the caller's own rows of the second.
+      query = query.in('project_id', readable).or(`project_id.in.${postgrestList(projectIds)},actor_id.eq.${userId}`);
+    }
 
     if (action) query = query.eq('action', action);
     if (resourceType) query = query.eq('resource_type', resourceType);
@@ -712,7 +778,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         actor_display_email: r.actor_email ?? person?.email ?? null,
       };
     });
-    return c.json({ ok: true, data: { logs, count: count ?? 0 } });
+    return c.json({ ok: true, data: { logs, count: count ?? 0, scope } });
   });
 
 }

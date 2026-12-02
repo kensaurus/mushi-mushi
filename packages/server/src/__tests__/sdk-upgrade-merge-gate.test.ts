@@ -17,12 +17,14 @@ const PR = 'https://github.com/acme/app/pull/42'
 
 const mocks = vi.hoisted(() => ({ merge: vi.fn() }))
 let db: FakeDb
+let auditDown = false
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
     c.set('userId', USER)
@@ -58,6 +60,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  auditDown = false
   mocks.merge.mockReset().mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'm42' })
 })
 
@@ -67,6 +70,8 @@ function setup(reviews: Array<Record<string, unknown>>) {
     sdk_upgrade_jobs: [{ id: JOB, project_id: P, pr_url: PR, pr_state: 'open', commit_sha: 'c1', release_status: 'pr_opened' }],
     fix_attempts: [],
     fix_reviews: reviews,
+  }, {
+    failWrite: (table, op) => (auditDown && table === 'audit_logs' && op === 'insert' ? 'audit store unavailable' : null),
   })
 }
 
@@ -89,11 +94,24 @@ describe('POST /v1/admin/projects/:pid/sdk-upgrade/:id/merge — gated', () => {
     expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'pr_opened' })
   })
 
-  it('merges an ordinary upgrade PR as before', async () => {
+  it('merges an ordinary upgrade PR as before, after writing its audit row', async () => {
     setup([])
     const res = await merge()
     expect(res.status).toBe(200)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
     expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'merged' })
+    expect(db.tables.audit_logs).toEqual([
+      expect.objectContaining({ action: 'pull_request.merged', resource_id: JOB, actor_type: 'api_key', metadata: expect.objectContaining({ stage: 'requested' }) }),
+    ])
+  })
+
+  it('does not merge when the audit row cannot be written (ADR 0090)', async () => {
+    setup([])
+    auditDown = true
+    const res = await merge()
+    expect(res.status).toBe(503)
+    expect(res.json.error.code).toBe('AUDIT_UNAVAILABLE')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'pr_opened' })
   })
 })

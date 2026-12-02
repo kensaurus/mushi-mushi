@@ -3,6 +3,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { dbError, callerProjectIds, userCanAccessProject } from '../shared.ts';
 import { queueRetryDenial } from '../../_shared/queue-retry-policy.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
@@ -362,16 +363,21 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     }
 
     const items = queued ?? [];
+    // Audit first (ADR 0090): releasing reports the circuit breaker held is a
+    // breaker reset. Nothing is released without its record.
+    if (items.length > 0) {
+      const refused = await requireAudit(c, db, [...new Set(items.map((i) => i.project_id as string))].map((projectId) => ({
+        projectId,
+        actorId: userId,
+        action: 'queue.breaker_released' as const,
+        resourceType: 'queue',
+        metadata: { kind: 'flush_queued', flushed: items.filter((i) => i.project_id === projectId).length },
+      })));
+      if (refused) return refused;
+    }
     for (const r of items) {
       await db.from('reports').update({ status: 'new' }).eq('id', r.id);
       triggerClassification(r.id, r.project_id);
-    }
-
-    for (const projectId of [...new Set(items.map((i) => i.project_id))]) {
-      await logAudit(db, projectId, userId, 'settings.updated', 'queue', undefined, {
-        kind: 'flush_queued',
-        flushed: items.filter((i) => i.project_id === projectId).length,
-      }).catch(() => {});
     }
 
     return c.json({ ok: true, data: { flushed: items.length, scanned: items.length } });

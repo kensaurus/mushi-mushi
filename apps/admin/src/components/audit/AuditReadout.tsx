@@ -4,7 +4,7 @@
  *
  * OVERVIEW:
  * - Connect-style readout for /audit with copyable admin endpoints
- * - Highlights auditLogEntitlement and the most recent audit event metadata
+ * - Says who can read the log and shows the most recent audit event metadata
  *
  * DEPENDENCIES:
  * - ReadoutSection, EndpointCodeRow, DetailRows, Section, RESOLVED_EXTERNAL_API_URL
@@ -33,11 +33,9 @@ export function AuditReadout({ stats, fetchedAt, isValidating }: Props) {
 
   const rows: DetailRowItem[] = [
     {
-      label: 'Audit log entitlement',
-      value: stats.auditLogEntitlement
-        ? `${stats.planDisplayName} — enabled`
-        : `${stats.planDisplayName} — upgrade required`,
-      tone: stats.auditLogEntitlement ? 'ok' : 'warn',
+      label: 'Who can read it',
+      value: 'Owners and admins, on every plan',
+      tone: 'ok',
       wrap: true,
     },
     {

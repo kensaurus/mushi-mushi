@@ -79,6 +79,7 @@ import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-a
  */
 const VERIFIED_FIX_AGENTS: ReadonlySet<string> = new Set([...DISPATCHABLE_CLOUD_AGENTS, ...FIX_WORKER_AGENTS, 'mcp'])
 import { gatedMergePullRequest } from '../_shared/gated-merge.ts'
+import { logAuditRequired } from '../_shared/audit-required.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import { reportFramePaths } from '../_shared/report-seeds.ts'
 import {
@@ -684,6 +685,21 @@ async function mergeVerified(
     return 'failed'
   }
   const summary = (m.report?.summary as string | null | undefined) ?? m.attempt.summary ?? m.details.title ?? null
+  // Audit first (ADR 0090): an automatic merge does not run without its row.
+  try {
+    await logAuditRequired(db as never, {
+      projectId: m.attempt.project_id,
+      actorId: '00000000-0000-0000-0000-000000000000',
+      actorType: 'system',
+      email: 'fix-verifier@mushi-mushi',
+      action: 'fix.merge',
+      resourceType: 'fix_attempt',
+      resourceId: m.attempt.id,
+      metadata: { stage: 'requested', source: 'verified_auto_merge', pr_number: m.prNumber, repo: `${m.ref.owner}/${m.ref.repo}`, head_sha: m.headSha },
+    })
+  } catch {
+    return fail('Not merged: the audit log could not record this merge.')
+  }
   let outcome: Awaited<ReturnType<typeof gatedMergePullRequest>>
   try {
     outcome = await (deps.merge ?? gatedMergePullRequest)(db, {

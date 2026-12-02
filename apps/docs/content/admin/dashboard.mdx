@@ -121,7 +121,7 @@ a visit, a bug report or a broken check.
 
 Your repo and default branch, the people on the app, the SDK version you run against
 the latest one, your keys (label and last use only, never the key itself), and links
-to Fix history, User activity and, on plans that include it, the [Audit log](/admin/audit).
+to Fix history, User activity and the [Activity log](/admin/audit).
 
 ## This week vs last week
 

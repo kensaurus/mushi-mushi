@@ -49,7 +49,7 @@ const CLIENT = '3000000a-0000-4000-8000-000000000000'
 const VERIFIER = 'test-verifier-0123456789-abcdefghijklmnopqrstuvwxyz'
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url')
 
-function seed(scope = 'mcp:read mcp:write'): FakeDb {
+function seed(scope = 'mcp:read mcp:write', opts: Parameters<typeof makeFakeDb>[1] = {}): FakeDb {
   return makeFakeDb({
     projects: [
       { id: P_OWNED, name: 'Owned', owner_id: USER, organization_id: null },
@@ -73,7 +73,7 @@ function seed(scope = 'mcp:read mcp:write'): FakeDb {
         user_id: USER,
       },
     ],
-  })
+  }, opts)
 }
 
 type Handler = (c: unknown, next?: () => Promise<void>) => unknown
@@ -114,6 +114,11 @@ function keys(): Array<Record<string, unknown>> {
   return (state.db as FakeDb).table('project_api_keys')
 }
 
+/** ADR 0090: the grant's audit rows are written to the database before the key. */
+function auditedProjects(): string[] {
+  return (state.db as FakeDb).table('audit_logs').map((r) => String(r.project_id))
+}
+
 beforeEach(() => {
   state.audits = []
 })
@@ -133,7 +138,7 @@ describe('POST /v1/mcp-oauth/approve — all my projects', () => {
 
     const txn = (state.db as FakeDb).table('mcp_oauth_requests')[0]
     expect(txn).toMatchObject({ status: 'approved', project_id: null, api_key_id: key.id })
-    expect(state.audits.map((a) => a.projectId).sort()).toEqual([P_OWNED, P_MEMBER].sort())
+    expect(auditedProjects().sort()).toEqual([P_OWNED, P_MEMBER].sort())
   })
 
   it('refuses when the approver has no project', async () => {
@@ -153,7 +158,16 @@ describe('POST /v1/mcp-oauth/approve — selected projects', () => {
     const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_MEMBER] } })
     expect(res.status).toBe(200)
     expect(keys()[0]).toMatchObject({ is_org_scoped: true, allowed_project_ids: [P_MEMBER], label: 'mcp-oauth-selected' })
-    expect(state.audits.map((a) => a.projectId)).toEqual([P_MEMBER])
+    expect(auditedProjects()).toEqual([P_MEMBER])
+  })
+
+  it('refuses with 503 and mints nothing when the audit rows cannot be written (ADR 0090)', async () => {
+    state.db = seed('mcp:read mcp:write', { failWrite: (t) => (t === 'audit_logs' ? 'connection reset' : null) })
+    const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_MEMBER] } })
+    expect(res.status).toBe(503)
+    expect(res.body.error?.code).toBe('AUDIT_UNAVAILABLE')
+    expect(keys()).toHaveLength(0)
+    expect((state.db as FakeDb).table('mcp_oauth_requests')[0]?.status).not.toBe('approved')
   })
 
   it('refuses a project the approver cannot reach and mints nothing', async () => {

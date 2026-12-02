@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { reportError } from './sentry.ts'
 
 const auditLog = log.child('audit')
 
@@ -11,6 +12,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'billing.checkout_started' | 'billing.plan_changed' | 'billing.subscription_changed' | 'billing.payment_failed'
   | 'support.ticket_created' | 'support.ticket_status_changed' | 'support.ticket_cancelled'
   | 'compliance.retention.updated'
+  // Written by the daily retention-sweep, one row per project per run (zero deletions included).
+  | 'retention.sweep'
   | 'compliance.dsar.created' | 'compliance.dsar.updated'
   | 'compliance.soc2.evidence_refreshed'
   // v2 inventory + gates audit actions (whitepaper §4.1, §5)
@@ -59,6 +62,17 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'prompt.proposal_dismissed'
   // A person approves an AI-written lesson before it is served (ADR 0089 §11).
   | 'lesson.approved'
+  // ADR 0090: tamper-evident trail
+  | 'prompt.promoted'
+  | 'prompt.activated'
+  | 'audit.exported'
+  | 'audit.pruned'
+  | 'mcp_log.pruned'
+  | 'org.member_removed'
+  | 'queue.breaker_released'
+  // Written by the work_claims trigger (migration 20261202220000), never by code.
+  | 'agent_run.started'
+  | 'agent_run.finished'
 
 export async function logAudit(
   db: SupabaseClient,
@@ -79,18 +93,59 @@ export async function logAudit(
     ...(context?.ip ? { ip: context.ip } : {}),
   })
 
-  await db.from('audit_logs').insert({
-    project_id: projectId,
-    actor_id: actorId,
-    actor_email: context?.email,
-    actor_type: context?.actorType ?? 'user',
-    action,
-    resource_type: resourceType,
-    resource_id: resourceId,
-    metadata,
-    ip_address: context?.ip,
-    user_agent: context?.userAgent,
-  }).then(({ error }) => {
-    if (error) auditLog.error('Insert failed', { action, error: error.message })
+  let failure: string | null = null
+  try {
+    const { error } = await db.from('audit_logs').insert({
+      project_id: projectId,
+      actor_id: actorId,
+      actor_email: context?.email,
+      actor_type: context?.actorType ?? 'user',
+      action,
+      resource_type: resourceType,
+      resource_id: resourceId,
+      metadata,
+      ip_address: context?.ip,
+      user_agent: context?.userAgent,
+    })
+    if (error) failure = error.message || error.code || 'insert failed'
+  } catch (err) {
+    failure = err instanceof Error ? err.message : String(err)
+  }
+  if (failure !== null) noteAuditWriteFailure(action, projectId, failure)
+}
+
+/**
+ * A non-sensitive audit row that could not be written. The action already
+ * happened (sensitive actions use requireAudit in audit-required.ts and do not
+ * run without their row), so the failure must be loud, never silent: an
+ * error log every time, a per-worker counter, and a Sentry event at most once
+ * per action per 10 minutes per worker (the Sentry quota is fixed).
+ */
+const auditWriteFailures = new Map<string, number>()
+const lastReportedAt = new Map<string, number>()
+const REPORT_EVERY_MS = 10 * 60_000
+
+function noteAuditWriteFailure(action: string, projectId: string, detail: string): void {
+  const count = (auditWriteFailures.get(action) ?? 0) + 1
+  auditWriteFailures.set(action, count)
+  auditLog.error('Insert failed', { action, projectId, error: detail, failuresThisWorker: count })
+  const now = Date.now()
+  if (now - (lastReportedAt.get(action) ?? 0) < REPORT_EVERY_MS) return
+  lastReportedAt.set(action, now)
+  reportError(new Error(`Audit row for ${action} could not be written: ${detail}`), {
+    tags: { audit: 'write_failed', audit_action: action },
+    extra: { failuresThisWorker: count },
+    fingerprint: ['audit-write-failed', action],
   })
+}
+
+/** Failed non-sensitive audit writes on this worker, by action. @internal for tests and health. */
+export function auditWriteFailureCounts(): Record<string, number> {
+  return Object.fromEntries(auditWriteFailures)
+}
+
+/** @internal test hook */
+export function resetAuditWriteFailures(): void {
+  auditWriteFailures.clear()
+  lastReportedAt.clear()
 }

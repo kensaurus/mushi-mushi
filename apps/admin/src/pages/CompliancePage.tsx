@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { latestEvidenceByControl as latestSoc2Evidence } from '../lib/soc2Controls'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
@@ -354,16 +355,11 @@ export function CompliancePage() {
   // (project, control). A non-trivial DB can hold weeks of history under
   // the same control id; rendering all of them on this page would drown
   // the auditor in noise. Sorted by control then project for stable scan.
+  // Ids relabelled on 2026-12-02 (CC6.7, CC8.1, A1.2) map onto their new id.
   const latestEvidenceByControl = useMemo(() => {
-    const map = new Map<string, Evidence>()
-    for (const ev of evidence) {
-      const key = `${ev.project_id}:${ev.control}`
-      const existing = map.get(key)
-      if (!existing || existing.generated_at < ev.generated_at) map.set(key, ev)
-    }
     // Sort fail → warn → pass so the most actionable rows scan first.
     const STATUS_RANK: Record<Evidence['status'], number> = { fail: 0, warn: 1, pass: 2 }
-    return [...map.values()].sort((a, b) => {
+    return latestSoc2Evidence(evidence).sort((a, b) => {
       const r = STATUS_RANK[a.status] - STATUS_RANK[b.status]
       if (r !== 0) return r
       return a.control.localeCompare(b.control) || a.project_id.localeCompare(b.project_id)
@@ -1356,8 +1352,9 @@ export function CompliancePage() {
       </Modal>
 
       {/* DSAR rejection prompt. We intentionally make rejection_reason
-          required at the UI layer because SOC 2 CC8.1 expects every closed
-          DSAR to have a documented disposition — leaving it null silently
+          required at the UI layer because the SOC 2 privacy criteria (P5.1
+          access, P4.3 erasure) expect every closed DSAR to have a documented
+          disposition — leaving it null silently
           would later trip the auditor's WARN heuristic. */}
       {pinTarget && (
         <ConfirmDialog

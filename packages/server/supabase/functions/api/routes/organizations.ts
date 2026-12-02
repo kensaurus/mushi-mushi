@@ -6,6 +6,7 @@ import { jwtAuth } from '../../_shared/auth.ts';
 import { requireFeature } from '../../_shared/entitlements.ts';
 import { resolveOrgPlan } from '../../_shared/org-billing.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { dbError } from '../shared.ts';
 import { memberRemovalDenial, roleChangeDenial } from '../../_shared/org-member-policy.ts';
@@ -708,19 +709,26 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     if (denial) {
       return c.json({ ok: false, error: { code: denial.code, message: denial.message } }, denial.status);
     }
+    // Audit first (ADR 0090), anchored to the org's first project like every
+    // team change. An org with no project has no audit log to write to.
+    const projectId = await firstProjectId(db, orgId);
+    if (projectId) {
+      const refused = await requireAudit(c, db, {
+        projectId,
+        actorId,
+        action: 'settings.updated',
+        resourceType: 'organization_member',
+        resourceId: targetUserId,
+        metadata: { organizationId: orgId, role: body.role, previousRole: targetRole },
+      });
+      if (refused) return refused;
+    }
     const { error } = await db
       .from('organization_members')
       .update({ role: body.role })
       .eq('organization_id', orgId)
       .eq('user_id', targetUserId);
     if (error) return dbError(c, error);
-    const projectId = await firstProjectId(db, orgId);
-    if (projectId) {
-      await logAudit(db, projectId, actorId, 'settings.updated', 'organization_member', targetUserId, {
-        organizationId: orgId,
-        role: body.role,
-      }).catch(() => {});
-    }
     return c.json({ ok: true });
   });
 
@@ -750,20 +758,25 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     if (denial) {
       return c.json({ ok: false, error: { code: denial.code, message: denial.message } }, denial.status);
     }
+    // Audit first (ADR 0090).
+    const projectId = await firstProjectId(db, orgId);
+    if (projectId) {
+      const refused = await requireAudit(c, db, {
+        projectId,
+        actorId,
+        action: 'settings.updated',
+        resourceType: 'organization_member',
+        resourceId: targetUserId,
+        metadata: { organizationId: orgId, action: isSelf ? 'left' : 'removed', role: targetRole },
+      });
+      if (refused) return refused;
+    }
     const { error } = await db
       .from('organization_members')
       .delete()
       .eq('organization_id', orgId)
       .eq('user_id', targetUserId);
     if (error) return dbError(c, error);
-    const projectId = await firstProjectId(db, orgId);
-    if (projectId) {
-      await logAudit(db, projectId, actorId, 'settings.updated', 'organization_member', targetUserId, {
-        organizationId: orgId,
-        action: isSelf ? 'left' : 'removed',
-        role: targetRole,
-      }).catch(() => {});
-    }
     return c.json({ ok: true, data: { alreadyRemoved: false, left: isSelf } });
   });
 
@@ -819,11 +832,32 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       .is('revoked_at', null)
       .lte('expires_at', nowIso);
 
+    // Audit first (ADR 0090): an invite grants a role on acceptance.
+    const inviteId = crypto.randomUUID();
+    if (projectId) {
+      const refused = await requireAudit(c, db, {
+        projectId,
+        actorId,
+        action: 'settings.updated',
+        resourceType: 'organization_invitation',
+        resourceId: inviteId,
+        metadata: { organizationId: orgId, email, role, hasNote: Boolean(note) },
+      });
+      if (refused) return refused;
+    }
+
     const { data: invite, error } = await db
       .from('invitations')
-      .insert({ organization_id: orgId, email, role, invited_by: actorId, note })
+      .insert({ id: inviteId, organization_id: orgId, email, role, invited_by: actorId, note })
       .select('id, email, role, token, expires_at, created_at, note')
       .single();
+    if (error && projectId) {
+      await logAudit(db, projectId, actorId, 'settings.updated', 'organization_invitation', inviteId, {
+        organizationId: orgId,
+        email,
+        outcome: 'failed',
+      }).catch(() => {});
+    }
     if (error?.code === '23505') {
       return c.json({
         ok: false,
@@ -858,14 +892,6 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       },
     });
 
-    if (projectId) {
-      await logAudit(db, projectId, actorId, 'settings.updated', 'organization_invitation', invite.id, {
-        organizationId: orgId,
-        email,
-        role,
-        hasNote: Boolean(note),
-      }).catch(() => {});
-    }
     return c.json({ ok: true, data: { invitation: invite, acceptUrl: adminUrl(acceptPath), ...delivery } }, 201);
     }); // withIdempotency
   });
@@ -914,6 +940,20 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       return c.json({ ok: true, data: { alreadyRevoked: true } });
     }
 
+    // Audit first (ADR 0090), against the org's first project so it shows
+    // up in the same feed as the invite send.
+    const projectId = await firstProjectId(db, orgId);
+    if (projectId) {
+      const refused = await requireAudit(c, db, {
+        projectId,
+        actorId,
+        action: 'settings.updated',
+        resourceType: 'organization_invitation',
+        resourceId: invitationId,
+        metadata: { organizationId: orgId, action: 'revoked', email: existing.email, role: existing.role },
+      });
+      if (refused) return refused;
+    }
     const nowIso = new Date().toISOString();
     const { error } = await db
       .from('invitations')
@@ -921,19 +961,6 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       .eq('organization_id', orgId)
       .eq('id', invitationId);
     if (error) return dbError(c, error);
-
-    // Audit the revocation against the org's first project so it shows
-    // up in the same audit feed as the corresponding invite send. Best
-    // effort — failing audit must not strand a successful revocation.
-    const projectId = await firstProjectId(db, orgId);
-    if (projectId) {
-      await logAudit(db, projectId, actorId, 'settings.updated', 'organization_invitation', invitationId, {
-        organizationId: orgId,
-        action: 'revoked',
-        email: existing.email,
-        role: existing.role,
-      }).catch(() => {});
-    }
     return c.json({ ok: true });
   });
 

@@ -25,7 +25,6 @@ interface Props {
  * the tiles, so it now names the latest change and who made it.
  */
 export function auditSentence(stats: AuditStats, latestActor?: string | null): string {
-  if (!stats.auditLogEntitlement) return `The audit log isn't part of the ${stats.planDisplayName} plan, so changes aren't being recorded.`
   if (stats.totalEvents === 0) return 'Nothing recorded yet. Every settings change, key rotation and fix shows up here.'
   if (stats.failCount24h > 0) return 'Failed actions in the last 24 hours need a look.'
   // The same actor label as the table row (2026-11-19: "by Mushi Mushi" here, "Test" in the row):
@@ -40,7 +39,7 @@ export function AuditSnapshotStrip({ stats, statsFetchedAt, statsValidating, lat
   return (
     <PageStatus
       ariaLabel="Audit log status"
-      tone={!stats.auditLogEntitlement ? 'warn' : stats.failCount24h > 0 ? 'danger' : stats.warnCount24h > 0 ? 'warn' : 'ok'}
+      tone={stats.failCount24h > 0 ? 'danger' : stats.warnCount24h > 0 ? 'warn' : 'ok'}
       sentence={auditSentence(stats, latestActor)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       // Two numbers: the all-time total is the Log tab's count, shown once.
