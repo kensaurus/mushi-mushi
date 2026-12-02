@@ -576,7 +576,7 @@ export async function withPlatformRoute<T>(
   fns: { anthropic?: ((key: ResolvedKey) => Promise<T>) | null; openai?: ((key: ResolvedKey) => Promise<T>) | null },
 ): Promise<RoutedLlmResult<T>> {
   if (projectId) await enforceLlmBudget(db, projectId, 'openai');
-  // Mushi's own keys cannot promise zero data retention (ADR 0097), so a
+  // Mushi's own keys cannot promise zero data retention (ADR 0096), so a
   // project that asks for it never runs on them.
   if (projectId && (await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
     throw new LlmFailoverError({

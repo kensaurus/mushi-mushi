@@ -1,4 +1,4 @@
--- AI vendor data controls (ADR 0097). Three project settings, each off by
+-- AI vendor data controls (ADR 0096). Three project settings, each off by
 -- default, read only by edge functions (project_settings is service_role
 -- only; the console writes through the API, which audits every change).
 --
@@ -38,11 +38,11 @@ begin
 end $$;
 
 comment on column public.project_settings.openrouter_privacy is
-  'Which providers the project''s own OpenRouter key may reach: off | no_training (data_collection deny) | zero_retention (+ zdr; Mushi''s own keys are never used). ADR 0097.';
+  'Which providers the project''s own OpenRouter key may reach: off | no_training (data_collection deny) | zero_retention (+ zdr; Mushi''s own keys are never used). ADR 0096.';
 comment on column public.project_settings.firecrawl_zdr is
-  'Send Firecrawl zero data retention (needs a Firecrawl team with ZDR). ADR 0097.';
+  'Send Firecrawl zero data retention (needs a Firecrawl team with ZDR). ADR 0096.';
 comment on column public.project_settings.assistant_use_platform_key is
-  'Let Mushi''s own AI key answer the in-app assistant when the project has no AI key of its own. Off by default. ADR 0097.';
+  'Let Mushi''s own AI key answer the in-app assistant when the project has no AI key of its own. Off by default. ADR 0096.';
 
 -- Before this setting existed, the in-app assistant fell back to Mushi's own
 -- key for every project. Projects that already have the assistant on keep

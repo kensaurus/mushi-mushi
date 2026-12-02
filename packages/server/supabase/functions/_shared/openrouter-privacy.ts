@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/openrouter-privacy.ts
  * PURPOSE: Which model providers OpenRouter may send a call to, by data policy
- *          (ADR 0097). OpenRouter picks the upstream provider per request, and
+ *          (ADR 0096). OpenRouter picks the upstream provider per request, and
  *          by default it may pick one that keeps prompts and trains on them
  *          (`provider.data_collection` defaults to "allow"). The request's
  *          `provider` object narrows that:

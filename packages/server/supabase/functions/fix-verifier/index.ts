@@ -487,7 +487,7 @@ async function runSecondJudge(
   let result: JudgeCallResult
   try {
     if (resolved.key) {
-      // An OpenRouter key runs under the project's AI privacy setting (ADR 0097).
+      // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
       const ownKey = resolved.key
       result = await runWithKeyPrivacy(ownKey, () => judgeOn(ownKey, resolved.model))
     } else {

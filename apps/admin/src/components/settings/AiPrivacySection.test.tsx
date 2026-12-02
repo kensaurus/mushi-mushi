@@ -3,7 +3,7 @@
  */
 
 /**
- * Settings → AI keys → AI privacy (ADR 0097): the console reads the
+ * Settings → AI keys → AI privacy (ADR 0096): the console reads the
  * project's OpenRouter data policy, saves a new level with one tap, and puts
  * the old level back when the save fails.
  */

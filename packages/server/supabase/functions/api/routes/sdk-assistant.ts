@@ -16,7 +16,7 @@
  *     injection resistant).
  *   - Keys: the project's own AI key via withAnthropicOrOpenAi (byok_keys →
  *     legacy → organization). Mushi's own key answers only when the project
- *     turned on `assistant_use_platform_key` (off by default, ADR 0097): the
+ *     turned on `assistant_use_platform_key` (off by default, ADR 0096): the
  *     questions come from the app's end users, and on Mushi's key they go to
  *     Mushi's AI vendors under Mushi's terms. With neither, the route answers
  *     ASSISTANT_NEEDS_KEY. Usage is metered + logged.
@@ -386,7 +386,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
       ok: true,
       data: {
         enabled: (row.assistant_enabled as boolean) ?? false,
-        // Off by default: end users' questions run on the project's own AI key (ADR 0097).
+        // Off by default: end users' questions run on the project's own AI key (ADR 0096).
         usePlatformKey: row.assistant_use_platform_key === true,
         hasOwnKey,
         label: (row.assistant_label as string) ?? 'Ask',

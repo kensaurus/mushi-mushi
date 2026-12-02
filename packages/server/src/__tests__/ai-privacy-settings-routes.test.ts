@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/ai-privacy-settings-routes.test.ts
- * PURPOSE: The console's AI vendor data settings (ADR 0097), against the real
+ * PURPOSE: The console's AI vendor data settings (ADR 0096), against the real
  *          route module mounted on Hono:
  *   - GET/PUT /v1/admin/byok/ai-privacy reads and writes
  *     project_settings.openrouter_privacy (off | no_training |

@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/openrouter-privacy.test.ts
- * PURPOSE: Which model providers OpenRouter may send a call to (ADR 0097).
+ * PURPOSE: Which model providers OpenRouter may send a call to (ADR 0096).
  *   - Mushi's own OpenRouter calls ask for providers that don't train on the
  *     data (`provider.data_collection: "deny"`), even when the route row has
  *     no params; a row's own `provider` fields win, field by field; OpenAI's

@@ -98,7 +98,7 @@ describe('monitorScrapeBody', () => {
       urls: [`https://app.example/b?${TAIL('audit')}`, `https://app.example/c?x=1&${TAIL('audit')}`],
       formats: ['markdown'],
       headers: { 'User-Agent': MONITOR_USER_AGENT },
-      // Firecrawl keeps no cached copy of a customer page (ADR 0097).
+      // Firecrawl keeps no cached copy of a customer page (ADR 0096).
       storeInCache: false,
     })
     // The caller's object is not changed.

@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/src/__tests__/firecrawl-retention.test.ts
  * PURPOSE: Firecrawl keeps no copy of customer pages or report-derived
- *          results (ADR 0097): every scrape, batch scrape and search result
+ *          results (ADR 0096): every scrape, batch scrape and search result
  *          scrape sends `storeInCache: false`. A project that turns on
  *          firecrawl_zdr also sends Firecrawl's zero-retention fields
  *          (`zeroDataRetention`, search `enterprise: ['zdr']`). A search

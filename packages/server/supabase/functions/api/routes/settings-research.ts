@@ -2118,7 +2118,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
   });
 
   // ============================================================
-  // AI privacy (ADR 0097): which OpenRouter providers the project's own
+  // AI privacy (ADR 0096): which OpenRouter providers the project's own
   // OpenRouter keys may reach. off | no_training | zero_retention. Mushi's
   // own OpenRouter calls always ask for providers that don't train.
   // ============================================================
@@ -2216,7 +2216,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         testedAt: (data?.byok_firecrawl_tested_at as string | null) ?? null,
         allowedDomains: (data?.firecrawl_allowed_domains as string[] | null) ?? [],
         maxPagesPerCall: (data?.firecrawl_max_pages_per_call as number | null) ?? 5,
-        // Ask Firecrawl to keep nothing (needs a Firecrawl team with ZDR). ADR 0097.
+        // Ask Firecrawl to keep nothing (needs a Firecrawl team with ZDR). ADR 0096.
         zeroDataRetention: data?.firecrawl_zdr === true,
       },
     });

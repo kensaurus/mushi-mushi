@@ -826,7 +826,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   } as const
   let result: ModelCallResult
   try {
-    // An OpenRouter key runs under the project's AI privacy setting (ADR 0097).
+    // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
     const call = deps.callModel ?? defaultCallModel
     result = await runWithKeyPrivacy(key, () => call({
       apiKey: key.key,

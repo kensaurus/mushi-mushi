@@ -13,7 +13,7 @@
  *   SECRET_DETECTED). The assistant never reads user data, source, or env.
  *
  *   Which key answers: the project's own AI key. "Use Mushi Mushi's AI key"
- *   (off by default, ADR 0097) lets Mushi's key answer when the project has
+ *   (off by default, ADR 0096) lets Mushi's key answer when the project has
  *   none; the card warns when the assistant is on with no key it may use.
  */
 import { useCallback, useEffect, useState } from 'react'

@@ -159,7 +159,7 @@ async function resolveOpenAiUncached(projectId?: string): Promise<ResolvedOpenAi
           privacy: r.source === 'env' ? 'no_training' : r.openRouterPrivacy,
         }
       }
-      // Zero data retention: Mushi's own key can't promise it (ADR 0097).
+      // Zero data retention: Mushi's own key can't promise it (ADR 0096).
       if ((await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
         throw new Error(
           "Embeddings need the project's own AI key: its AI privacy setting is zero data retention, which Mushi's own key can't promise.",
@@ -180,7 +180,7 @@ function resolveEnvOpenAi(): ResolvedOpenAi | null {
     key: envKey,
     baseUrl: normalizeOpenAiBaseUrl(Deno.env.get('OPENAI_BASE_URL') ?? 'https://api.openai.com'),
     source: 'env',
-    // Mushi's own OpenRouter calls ask for no-training providers (ADR 0097).
+    // Mushi's own OpenRouter calls ask for no-training providers (ADR 0096).
     privacy: 'no_training',
   }
 }

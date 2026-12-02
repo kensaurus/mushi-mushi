@@ -17,7 +17,7 @@
  * A field the caller already set wins. Only route calls carry route params,
  * so an app's own key (BYOK) gets none of them.
  *
- * One exception, by policy (openrouter-privacy.ts, ADR 0097): `openrouter_privacy`
+ * One exception, by policy (openrouter-privacy.ts, ADR 0096): `openrouter_privacy`
  * adds OpenRouter's `provider` data-policy fields, on OpenRouter's host only.
  * Every platform OpenRouter candidate runs with 'no_training'; an app's own
  * OpenRouter key runs with its project's setting (`runWithOpenRouterPrivacy`).

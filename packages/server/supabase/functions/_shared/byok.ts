@@ -112,7 +112,7 @@ const privacyByProject = new Map<string, { level: OpenRouterPrivacy; expiresAt: 
 
 /**
  * The project's AI privacy setting for OpenRouter (`project_settings.openrouter_privacy`,
- * ADR 0097): 'off' unless the project chose a level. A failed read is logged
+ * ADR 0096): 'off' unless the project chose a level. A failed read is logged
  * as an error and reads as 'off' for this call only (not cached).
  */
 export async function projectOpenRouterPrivacy(db: SupabaseClient, projectId: string): Promise<OpenRouterPrivacy> {
@@ -309,7 +309,7 @@ export async function resolveLlmKeys(
   }
   const legacy = own.length > 0 ? [] : await legacyCandidates(db, projectId, provider);
   const appKeys = [...(own.length > 0 ? own : legacy), ...shared, ...universal];
-  // The AI privacy setting (ADR 0097): it rides on the app's own OpenRouter
+  // The AI privacy setting (ADR 0096): it rides on the app's own OpenRouter
   // keys, and 'zero_retention' leaves Mushi's own keys out entirely.
   const mayUseEnv = appKeys.length === 0 && !opts.ownOnly && (provider === 'openai' || provider === 'openrouter');
   const privacy = appKeys.some(onOpenRouter) || mayUseEnv ? await projectOpenRouterPrivacy(db, projectId) : 'off';

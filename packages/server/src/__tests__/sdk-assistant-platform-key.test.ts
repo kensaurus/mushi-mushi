@@ -3,7 +3,7 @@
  * PURPOSE: The in-app assistant (POST /v1/sdk/assistant) answers end users'
  *          questions on the project's own AI key. Mushi's own key is used only
  *          when the project turned on `assistant_use_platform_key` (off by
- *          default, ADR 0097), and never while the hourly cap cannot be
+ *          default, ADR 0096), and never while the hourly cap cannot be
  *          checked (fails closed). With no key to use, the route answers 503
  *          ASSISTANT_NEEDS_KEY. That `platform: false` really keeps Mushi's key
  *          out is proven in openrouter-privacy.test.ts.

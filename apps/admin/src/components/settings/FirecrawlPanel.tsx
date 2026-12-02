@@ -5,7 +5,7 @@
  *          library modernizer. Four rows: whether a key is set, which
  *          websites may be read, how many pages one lookup may read, and
  *          whether to ask Firecrawl to keep nothing (zero data retention,
- *          ADR 0097). Firecrawl never caches the pages Mushi Mushi reads.
+ *          ADR 0096). Firecrawl never caches the pages Mushi Mushi reads.
  *
  *          The key itself is added, tested and removed only in the AI keys
  *          tab: both used to write the same saved-keys pool, so two editors

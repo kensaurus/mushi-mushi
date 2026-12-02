@@ -147,7 +147,7 @@ Anthropic is primary; OpenAI is the structured-output fallback.
 
 Mushi Mushi's own key answers only when the project turns on **Use Mushi
 Mushi's AI key** in the assistant card (`project_settings.assistant_use_platform_key`,
-off by default, ADR 0097). The questions come from your app's users; on Mushi
+off by default, ADR 0096). The questions come from your app's users; on Mushi
 Mushi's key they go to Mushi Mushi's AI providers under Mushi Mushi's terms, so
 the project decides. With no own key and the setting off, the endpoint answers
 `503 ASSISTANT_NEEDS_KEY` and the web widget says "The assistant isn't set up yet." with its "File a report instead" link.

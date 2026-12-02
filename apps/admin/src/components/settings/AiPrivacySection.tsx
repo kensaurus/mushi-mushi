@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/AiPrivacySection.tsx
- * PURPOSE: Settings → AI keys → AI privacy (ADR 0097). Which model providers
+ * PURPOSE: Settings → AI keys → AI privacy (ADR 0096). Which model providers
  *          this app's own OpenRouter keys may reach:
  *            off             — OpenRouter picks any provider.
  *            no_training     — only providers that don't train on your data.

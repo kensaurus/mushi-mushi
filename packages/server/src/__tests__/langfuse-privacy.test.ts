@@ -4,7 +4,7 @@
  *          scrubs and caps every text before it leaves: span metadata (nested
  *          objects too), the error text (status_message attribute and the
  *          OTLP status), and score comments. With no host set, traces go to
- *          the Japan region (ADR 0097). Uses the real PII scrubber.
+ *          the Japan region (ADR 0096). Uses the real PII scrubber.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

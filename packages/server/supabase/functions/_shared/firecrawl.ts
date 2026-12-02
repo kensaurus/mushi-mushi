@@ -63,7 +63,7 @@ export interface ResolvedFirecrawl {
   allowedDomains: string[];
   maxPagesPerCall: number;
   /**
-   * `project_settings.firecrawl_zdr` (ADR 0097): ask Firecrawl to keep
+   * `project_settings.firecrawl_zdr` (ADR 0096): ask Firecrawl to keep
    * nothing (`zeroDataRetention` on scrapes, `enterprise: ['zdr']` on
    * search). Firecrawl refuses the request when the team does not have ZDR
    * (an Enterprise feature) rather than running it without, so it is off by

@@ -1,4 +1,4 @@
-# 0097. AI vendor data controls: no-training routes, opt-in zero retention, scrubbed traces, and the assistant on the project's own key
+# 0096. AI vendor data controls: no-training routes, opt-in zero retention, scrubbed traces, and the assistant on the project's own key
 
 Status: Accepted 2026-12-02 by team-lead (Claude), from the AI-vendor review
 of 2026-12-02 (items C1–C9). The owner's own steps (vendor emails, DPA forms,
@@ -7,7 +7,8 @@ are not part of this record.
 Date: 2026-12-02
 
 Related: ADR [0039](0039-better-models-make-mushi-better.md) (facts are code,
-judgement is the model's). Code: `_shared/openrouter-privacy.ts`,
+judgement is the model's). Code: `_shared/openrouter-privacy.ts`, `_shared/known-issues.ts`
+(`knownIssueQuery`), `fix-worker/index.ts` (web augment),
 `_shared/route-request-params.ts` (`runWithOpenRouterPrivacy`,
 `runWithKeyPrivacy`, the 404 rewrite), `_shared/llm-failover.ts`
 (`withPlatformRoute`, `withAnthropicOrOpenAi` `opts.platform`),
@@ -23,7 +24,8 @@ judgement is the model's). Code: `_shared/openrouter-privacy.ts`,
 `AssistantConfigCard.tsx`. Tests: `openrouter-privacy.test.ts`,
 `openai-store-false.test.ts`, `fine-tune-openai-file-delete.test.ts`,
 `langfuse-privacy.test.ts`, `firecrawl-retention.test.ts`,
-`sdk-assistant-platform-key.test.ts`, `ai-privacy-settings-routes.test.ts`.
+`sdk-assistant-platform-key.test.ts`, `ai-privacy-settings-routes.test.ts`,
+`firecrawl-report-text.test.ts`.
 
 ## Context
 
@@ -91,7 +93,12 @@ data flagged for abuse review ("Safety Retention"); only the account setting
    scrape, and every customer-page load built by `monitorScrapeBody`, sends
    `storeInCache: false`. `project_settings.firecrawl_zdr` (default off) adds
    `zeroDataRetention: true` and search `enterprise: ['zdr']` for teams whose
-   Firecrawl plan has it.
+   Firecrawl plan has it. Firecrawl has no data-processing agreement on
+   Mushi's plan (DPA review G-27), so the only report-derived text it gets is
+   the error message with URLs, IDs, long numbers and email addresses removed
+   (`knownIssueQuery`). The fix worker's web search used to send the report
+   summary or the first 200 characters of the description; it now sends that
+   same stripped error, or nothing.
 7. **The in-app assistant runs on the project's own key.**
    `project_settings.assistant_use_platform_key`, default off, lets Mushi's
    key answer when the project has none. With neither, the route answers
@@ -106,7 +113,14 @@ data flagged for abuse review ("Safety Retention"); only the account setting
    zero-retention routes do and the Safety Retention caveat, the cloud coding
    agents (on the customer's own key, or on Mushi's Cursor account when the
    customer has none and one is set up), and the assistant's key rule. The
-   web widget tells users plainly when the assistant has no key.
+   web widget tells users plainly when the assistant has no key. The same
+   version folds in the DPA and SOC 2 review corrections: which calls are
+   scrubbed (fix and review calls are not yet), the transfer safeguard for
+   each US sub-processor (most rely on contract, not the Data Privacy
+   Framework), backups as they are (daily, 7 days, no point-in-time recovery;
+   the host may keep backups and logs up to 365 days), the APPI foreign
+   provision wording, operator notices to Slack and Discord, and 30 days'
+   notice before a new sub-processor.
 
 Every setting change is audited; viewers cannot change the AI privacy level.
 Code deployed before the migration reads the missing columns as their
