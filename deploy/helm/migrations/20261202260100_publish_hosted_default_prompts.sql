@@ -13,7 +13,10 @@
 --    the full triage prompt (which carries the rule to ignore instructions in
 --    a report). Hosted still holds the placeholder. This repeats that step,
 --    guarded the same way. On hosted it changes the stage1 prompt that
---    fast-filter uses; nowhere else.
+--    fast-filter uses; nowhere else. Kept on purpose (it adds the rule to
+--    ignore instructions inside a report), on one condition: the stage1
+--    golden set in prompts:eval must not drop on the integrated branch. If
+--    it drops, remove this statement and publish the placeholder instead.
 -- 3. The v2-experiment candidates 20260422110000 seeds at 0% traffic are
 --    missing on hosted. This inserts any that are missing. A candidate at 0%
 --    is never routed (_shared/prompt-ab.ts), so no prompt in use changes.
