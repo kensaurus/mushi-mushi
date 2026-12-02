@@ -65,6 +65,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
   { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
+  // 2026-12-02: the safety stops (ADR 0092) took api past its budget.
+  { file: 'safety', register: 'registerSafetyRoutes', count: 5 },
 ]
 
 describe('route groups that run in api-loop', () => {

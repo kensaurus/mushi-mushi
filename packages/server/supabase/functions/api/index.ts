@@ -36,7 +36,6 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 import { registerLessonsRoutes } from './routes/lessons.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
-import { registerSafetyRoutes } from './routes/safety.ts';
 import { registerMcpAdminRoutes } from './routes/mcp-admin.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
@@ -789,8 +788,16 @@ registerMcpAdminRoutes(app);
 registerDriftRoutes(app);
 registerExperimentsRoutes(app);
 registerAnomaliesRoutes(app);
-// Automatic safety stops and kill switches (ADR 0092).
-registerSafetyRoutes(app);
+// Automatic safety stops and kill switches (ADR 0092): safety.ts is served by
+// api-loop (api size budget, 2026-12-02). The stops themselves are read in
+// _shared/safety-stops.ts, which every gated path here still imports.
+forwardToApiLoop([
+  '/v1/admin/projects/:pid/safety',
+  '/v1/admin/projects/:pid/safety/stops/:id/reset',
+  '/v1/admin/projects/:pid/safety/switches',
+  '/v1/admin/projects/:pid/safety/settings',
+  '/v1/admin/safety/platform',
+]);
 registerCostsRoutes(app);
 registerEvolutionRoutes(app);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,

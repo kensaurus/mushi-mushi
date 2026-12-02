@@ -24,6 +24,7 @@
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
  *          rewards, release notes and the OpenAPI document from `api`.
+ *          Later that day the safety stop view and controls (ADR 0092) from `api`.
  *
  *          Same contract as `api-ext`: `api` forwards these paths
  *          (`_shared/edge-proxy.ts`), so clients keep calling
@@ -69,6 +70,7 @@ import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
+import { registerSafetyRoutes } from '../api/routes/safety.ts'
 
 ensureSentry('api-loop')
 
@@ -124,6 +126,8 @@ registerWorkRoutes(app)
 registerRewardsRoutes(app)
 registerReleasesRoutes(app)
 registerOpenApiRoute(app)
+// Safety stops, switches and thresholds (ADR 0092), moved from api for its upload budget.
+registerSafetyRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
