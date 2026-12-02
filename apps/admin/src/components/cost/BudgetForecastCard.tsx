@@ -4,9 +4,15 @@
  *          is enforced server-side (_shared/llm-budget.ts): at 100% of this
  *          month's spend, LLM calls stop until the 1st (UTC).
  *
- * Takes the 14-day daily spend series and computes two forward projections:
- *   (1) Linear — total14d / 14 * daysInMonth
- *   (2) 7d EMA — exponentially weighted average of last 7 days * daysInMonth
+ * Takes the 14-day daily spend series and computes two forward projections.
+ * Each is spend already logged this UTC month, plus a daily rate for the
+ * UTC days still left (today is already inside the logged total):
+ *   (1) Linear — logged + (total14d / 14) * daysLeft
+ *   (2) 7d EMA — logged + (exponentially weighted average of last 7 days) * daysLeft
+ * A month-end figure below money already logged is impossible, so the rate
+ * is never applied to days that have already happened. Month length is the
+ * UTC month (Date.UTC): a local midnight read back with getUTCDate() made
+ * November 29 days in timezones ahead of UTC.
  *
  * When a monthly_llm_budget_usd is set for the project and the linear
  * forecast reaches 80% of it, says so in words (budgetForecast) so the user
@@ -36,15 +42,24 @@ interface Props {
   fmtSpend: (usd: number) => string
   /** What the budget charges for calls not yet priced this month. */
   unpricedEstimate?: { usd: number; calls: number } | null
+  /** Priced spend already logged since the 1st (UTC): the "This month" tile. */
+  spendMonthUsd?: number
 }
 
-function daysInCurrentMonth(): number {
-  const now = new Date()
-  return new Date(now.getUTCFullYear(), now.getUTCMonth() + 1, 0).getUTCDate()
+/** Days in the UTC month that contains `now`. Independent of the host timezone. */
+function daysInUtcMonth(now: Date): number {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
 }
 
-function daysElapsedInMonth(): number {
-  return new Date().getUTCDate()
+/**
+ * Month-end dollars: logged spend plus `dailyUsd` for each UTC day still left.
+ * Today is already inside the logged total, so it is not projected again.
+ */
+function monthEndUsd(spendMonthUsd: number, dailyUsd: number, now: Date): number {
+  const daysLeft = Math.max(0, daysInUtcMonth(now) - now.getUTCDate())
+  const logged = Number.isFinite(spendMonthUsd) && spendMonthUsd > 0 ? spendMonthUsd : 0
+  const rate = Number.isFinite(dailyUsd) && dailyUsd > 0 ? dailyUsd : 0
+  return logged + rate * daysLeft
 }
 
 /** 7-day Exponential Moving Average (α = 2 / (N+1), N=7). */
@@ -59,7 +74,7 @@ function ema7(values: number[]): number {
   return ema
 }
 
-export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstimate }: Props) {
+export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstimate, spendMonthUsd = 0 }: Props) {
   const toast = useToast()
   const [budget, setBudget] = useState<number | null>(null)
   const [budgetInput, setBudgetInput] = useState('')
@@ -136,15 +151,15 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
     void saveBudget(parsed.value)
   }, [budgetInput, budget, saveBudget])
 
-  // Compute forecasts
-  const daysTotal = daysInCurrentMonth()
-  const daysElapsed = daysElapsedInMonth()
+  // Compute forecasts from one UTC instant so the day count and the
+  // dollars cannot describe two different months.
+  const now = new Date()
+  const daysTotal = daysInUtcMonth(now)
+  const daysElapsed = now.getUTCDate()
 
   const avg14dDaily = series.activeDays > 0 ? series.totalUsd / 14 : 0
-  const linearForecast = avg14dDaily * daysTotal
-
-  const emaDaily = ema7(series.values)
-  const emaForecast = emaDaily * daysTotal
+  const linearForecast = monthEndUsd(spendMonthUsd, avg14dDaily, now)
+  const emaForecast = monthEndUsd(spendMonthUsd, ema7(series.values), now)
 
   // A forecast is said as a forecast, never as a percent of the budget (budgetForecast).
   const forecast = budgetForecast({ budgetUsd: budget, forecastUsd: linearForecast, fmt: fmtSpend, unpricedEstimate })
