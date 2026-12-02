@@ -55,6 +55,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { accessibleProjectIds, callerCanAccessProject } from '../shared.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
+import { oauthRateBudget } from '../../_shared/mcp-oauth-egress.ts'
 import { evaluateTokenDelivery } from '../../_shared/cli-auth-helpers.ts'
 import {
   appendRedirectParams,
@@ -168,7 +169,9 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
   app.post('/v1/mcp-oauth/register', async (c) => {
     const db = getServiceClient()
     const ip = extractClientIp(c)
-    const rateMiss = await claimIpRateLimit(db, ip, 'mcp_oauth_register', 20, '10 minutes')
+    // Claude's hosted apps share one egress range: its own, larger bucket (ADR 0097).
+    const budget = oauthRateBudget(ip, 'mcp_oauth_register', 20)
+    const rateMiss = await claimIpRateLimit(db, ip, budget.scope, budget.maxPerWindow, '10 minutes')
     if (rateMiss) {
       c.header('Retry-After', String(rateMiss.retryAfterSeconds))
       return c.json(oauthError('temporarily_unavailable', 'Too many registrations from this network. Try again shortly.'), 429)
@@ -229,7 +232,9 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/mcp-oauth/authorize', async (c) => {
     const db = getServiceClient()
     const ip = extractClientIp(c)
-    const rateMiss = await claimIpRateLimit(db, ip, 'mcp_oauth_authorize', 30, '10 minutes')
+    // Claude's hosted apps share one egress range: its own, larger bucket (ADR 0097).
+    const budget = oauthRateBudget(ip, 'mcp_oauth_authorize', 30)
+    const rateMiss = await claimIpRateLimit(db, ip, budget.scope, budget.maxPerWindow, '10 minutes')
     if (rateMiss) {
       c.header('Retry-After', String(rateMiss.retryAfterSeconds))
       return c.json(oauthError('temporarily_unavailable', 'Too many authorization attempts. Try again shortly.'), 429)
@@ -565,7 +570,9 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
   app.post('/v1/mcp-oauth/token', async (c) => {
     const db = getServiceClient()
     const ip = extractClientIp(c)
-    const rateMiss = await claimIpRateLimit(db, ip, 'mcp_oauth_token', 40, '1 minute')
+    // Claude's hosted apps share one egress range: its own, larger bucket (ADR 0097).
+    const budget = oauthRateBudget(ip, 'mcp_oauth_token', 40)
+    const rateMiss = await claimIpRateLimit(db, ip, budget.scope, budget.maxPerWindow, '1 minute')
     if (rateMiss) {
       c.header('Retry-After', String(rateMiss.retryAfterSeconds))
       return c.json(oauthError('temporarily_unavailable', 'Too many token requests — slow down.'), 429)
