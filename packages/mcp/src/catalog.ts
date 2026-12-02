@@ -80,7 +80,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: 'get_report_detail',
     title: 'Report detail',
     description:
-      'Fetch the full record for one bug report by id: description, console logs, network requests, screenshot URL, classification (stage 1/2), fix history, the paste-ready fix packet and the inventory action it is filed against. Returns { report } with the documented fields; includeRaw=true returns every column the detail route has instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. Read-only. Use when you have a reportId and need everything about it; for evidence only use get_report_evidence, for the activity thread use get_report_timeline, for a one-call fix bundle use get_fix_context.',
+      'Fetch the full record for one bug report by id: description, console logs, network requests, screenshot URL, classification (stage 1/2), fix history, the paste-ready fix packet and the inventory action it is filed against. Returns { report } with the documented fields; includeRaw=true returns every column the detail route has instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. includeScreenshot=true also returns the screenshot the reporter attached, as an image (up to 1 MB). Read-only. Use when you have a reportId and need everything about it; for evidence only use get_report_evidence, for the activity thread use get_report_timeline, for a one-call fix bundle use get_fix_context.',
     scope: 'mcp:read',
     hints: { readOnly: true, idempotent: true, openWorld: true },
     returnsUntrusted: true,
@@ -1013,6 +1013,20 @@ export const TOOL_CATALOG: ToolSpec[] = [
     useCase: 'Log this bug I found (or this backlog item) in Mushi so it gets triaged and fixed.',
   },
   {
+    name: 'investigate_app',
+    title: "What's broken right now",
+    description:
+      'One answer to "what is broken in this app?" for one project: a one-line verdict, reports in the last 7 days against the 7 before, ' +
+      'the open issues ranked by severity and by how many reports share them (with first and last seen, component and release), ' +
+      'the areas hit most, fixes in flight, failing integrations, and the releases the latest reports came from. ' +
+      'Returns { verdict, trend, topIssues, topComponents, byRelease, fixes, unhealthyIntegrations, followUps }. Read-only. ' +
+      'For one issue in depth use get_report_detail; for the priority list of what to do next use triage_next_steps.',
+    scope: 'mcp:read',
+    hints: { readOnly: true, idempotent: true, openWorld: true },
+    returnsUntrusted: true,
+    useCase: "What's broken in my app right now, and is it getting worse?",
+  },
+  {
     name: 'triage_next_steps',
     title: 'What should I work on now?',
     description:
@@ -1262,6 +1276,20 @@ export interface PromptSpec {
 }
 
 export const PROMPT_CATALOG: PromptSpec[] = [
+  {
+    name: 'whats_broken',
+    title: "What's broken in my app?",
+    description:
+      'Find what is broken in one app right now: the worst open issues with their evidence and screenshots, the week-on-week trend, and the release they started in.',
+    useCase: '/whats_broken — a chat assistant reports the state of your app.',
+  },
+  {
+    name: 'explain_report',
+    title: 'Explain one report',
+    description:
+      'Tell the story of one bug report: what the user did and saw, the screenshot, the logs, the likely cause and how many others hit it.',
+    useCase: '/explain_report — a chat assistant walks you through one report.',
+  },
   {
     name: 'summarize_report_for_fix',
     title: 'Summarize report for fix',

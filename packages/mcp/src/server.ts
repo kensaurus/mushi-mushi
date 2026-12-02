@@ -37,6 +37,8 @@ import {
   DEPRECATED_TOOL_ALIASES,
   ENABLEABLE_TOOLSETS,
   TOOL_FEATURE_MAP,
+  featuresImplyReadOnly,
+  CHAT_SERVER_INSTRUCTIONS,
   type FeatureFilter,
 } from './feature-groups.js';
 import { FIND_TOOLS_DEFAULT_LIMIT, FIND_TOOLS_MAX_LIMIT, searchTools } from './tool-search.js';
@@ -74,6 +76,10 @@ import {
   similarityQueryOf,
   triageRecommendedActions,
   triageSummaryOf,
+  appHealthOf,
+  screenshotBlocks,
+  CHAT_PROMPTS,
+  chatPromptText,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -897,7 +903,13 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       icons: [...MUSHI_SERVER_METADATA.icons],
     },
     // Returned in `initialize`; used to be null on stdio.
-    { instructions: config.instructions ?? MUSHI_SERVER_INSTRUCTIONS },
+    {
+      instructions:
+        config.instructions ??
+        (config.features && config.features !== 'all' && config.features.includes('chat')
+          ? CHAT_SERVER_INSTRUCTIONS
+          : MUSHI_SERVER_INSTRUCTIONS),
+    },
   );
 
   // Run every tool handler inside its own toolCallContext, so each API request
@@ -1057,6 +1069,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .describe(
             'Return every column the detail route has (LLM invocation log, storage paths, custom metadata, …) instead of the documented fields. Reporter identifiers are removed either way.',
           ),
+        includeScreenshot: z
+          .boolean()
+          .optional()
+          .describe("Also return the reporter's screenshot as an image (up to 1 MB). The screenshot_url field is returned either way."),
         projectId: z
           .string()
           .optional()
@@ -1068,7 +1084,11 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const { headers } = await projectScopeHeaders(args.projectId);
       const data = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${args.reportId}`, { headers });
       // Report bodies contain user-authored text — wrap with anti-injection delimiters.
-      return wrappedJsonResult({ report: projectReportDetail(data, args.includeRaw === true) }, 'report body');
+      const result = wrappedJsonResult({ report: projectReportDetail(data, args.includeRaw === true) }, 'report body');
+      if (args.includeScreenshot !== true) return result;
+      // Only this deployment's own Storage is fetched (report-shapes.ts screenshotFetchUrl).
+      const image = await screenshotBlocks(data.screenshot_url, new URL(apiEndpoint).origin, doFetch);
+      return { ...result, content: [...result.content, ...image] };
     },
   );
 
@@ -3549,6 +3569,36 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   );
 
   server.registerTool(
+    'investigate_app',
+    {
+      title: titleOf('investigate_app'),
+      description: descOf('investigate_app'),
+      annotations: annotationsFor('investigate_app'),
+      inputSchema: z.object({
+        projectId: z
+          .string()
+          .optional()
+          .describe('Project UUID (defaults to the configured project; required when the key reaches several projects).'),
+      }),
+    },
+    async (args) => {
+      const { projectId: pid, headers } = await projectScopeHeaders(args.projectId);
+      const [dashboard, reports] = await Promise.allSettled([
+        apiCall<Record<string, unknown>>('/v1/admin/dashboard', { headers }),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>('/v1/admin/reports?limit=100', { headers }),
+      ]);
+      if (dashboard.status === 'rejected' && reports.status === 'rejected') throw reports.reason;
+      return jsonText(
+        appHealthOf({
+          dashboard: dashboard.status === 'fulfilled' ? dashboard.value : null,
+          reports: reports.status === 'fulfilled' ? (reports.value.reports ?? []) : [],
+          projectId: pid,
+        }),
+      );
+    },
+  );
+
+  server.registerTool(
     'triage_next_steps',
     {
       title: titleOf('triage_next_steps'),
@@ -4951,6 +5001,21 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     }),
   );
 
+  // Chat prompts (ADR 0097), shared with the hosted server (report-shapes.ts).
+  for (const prompt of CHAT_PROMPTS) {
+    const shape: Record<string, z.ZodTypeAny> = {};
+    for (const arg of prompt.arguments) {
+      shape[arg.name] = arg.required ? z.string().describe(arg.description) : z.string().optional().describe(arg.description);
+    }
+    server.registerPrompt(
+      prompt.name,
+      { title: prompt.title, description: prompt.description, argsSchema: z.object(shape) },
+      (args: Record<string, unknown>) => ({
+        messages: [{ role: 'user', content: { type: 'text', text: chatPromptText(prompt.name, args) ?? '' } }],
+      }),
+    );
+  }
+
   // ── Phase 4: TDD / Story-mapping tools ──────────────────────────────────
 
   server.registerTool(
@@ -6213,8 +6278,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   // undefined (default), every tool stays registered. When `scopes` is an
   // empty array, every tool is removed — the SDK then omits the `tools`
   // capability from the MCP handshake entirely.
-  const grantedScopes = config.scopes;
   const featureFilter = config.features ?? 'all';
+  // MUSHI_FEATURES=chat (only read-only presets) keeps the server read-only
+  // whatever the key's scope, the same rule as the hosted `?features=chat`.
+  const grantedScopes: readonly McpScope[] | undefined = featuresImplyReadOnly(featureFilter)
+    ? (config.scopes ?? (['mcp:read', 'mcp:write'] as const)).filter((s) => s === 'mcp:read')
+    : config.scopes;
   if (grantedScopes !== undefined || featureFilter !== 'all') {
     // Access the internal registry via a known-private field. This is
     // intentional: the SDK exposes no public "remove by name" method and

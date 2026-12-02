@@ -131,6 +131,10 @@ import {
   similarityQueryOf,
   triageRecommendedActions,
   triageSummaryOf,
+  appHealthOf,
+  screenshotBlocks,
+  CHAT_PROMPTS,
+  chatPromptText,
 } from './report-shapes.ts'
 import { SERVER_INFO_EXTENDED, MUSHI_ICON_SVG_INLINE } from '../_shared/mcp-branding.ts'
 import {
@@ -140,6 +144,8 @@ import {
   DEPRECATED_TOOL_ALIASES,
   ENABLEABLE_TOOLSETS,
   TOOL_FEATURE_MAP,
+  featuresImplyReadOnly,
+  CHAT_SERVER_INSTRUCTIONS,
   type FeatureFilter,
 } from './feature-groups.ts'
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
@@ -301,8 +307,17 @@ type ToolHandler = (
     listedTools?: () => string[]
     /** Names the caller's scope allows, listed or not (find_tools searches these). */
     callableTools?: () => string[]
+    /** The connection is a chat connection (`?features=chat`, ADR 0097). */
+    chatConnection?: boolean
   },
 ) => Promise<unknown>
+
+/**
+ * Extra content blocks a handler attaches to its result (a report's
+ * screenshot as an image). A symbol key: JSON.stringify and structuredContent
+ * never carry it; invokeToolAsResult moves it into the content array.
+ */
+const EXTRA_CONTENT = Symbol('extraContent')
 
 /**
  * A hand-written hosted tool: its scope and handler. Everything a client sees
@@ -475,7 +490,17 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       })
       // Documented fields (or every non-identity column with includeRaw) —
       // the same projection stdio returns (report-shapes.ts).
-      return { report: projectReportDetail(report, args.includeRaw === true) }
+      const out: Record<string | symbol, unknown> = { report: projectReportDetail(report, args.includeRaw === true) }
+      // The screenshot as an image: asked for, or on by default for a chat
+      // connection. Only this deployment's own Storage is fetched, with no
+      // credentials (report-shapes.ts screenshotFetchUrl).
+      const wantsScreenshot = typeof args.includeScreenshot === 'boolean' ? args.includeScreenshot : ctx.chatConnection === true
+      if (wantsScreenshot) {
+        const storageOrigin = Deno.env.get('SUPABASE_URL') ?? ''
+        const blocks = storageOrigin ? await screenshotBlocks(report?.screenshot_url, storageOrigin, fetch) : []
+        if (blocks.length > 0) out[EXTRA_CONTENT] = blocks
+      }
+      return out
     },
   },
   search_reports: {
@@ -1451,6 +1476,26 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
   // ── Sentry-like triage + project context tools ─────────────────────────────
 
+  investigate_app: {
+    scope: 'mcp:read',
+    handler: async (args, ctx) => {
+      const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
+      if (!pid) throw new McpError(ERR_INVALID_PARAMS, 'projectId is required')
+      const headers = projectHeaders(ctx, pid)
+      const [dashboard, reports] = await Promise.allSettled([
+        apiCall<Record<string, unknown>>('/v1/admin/dashboard', { headers }),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>('/v1/admin/reports?limit=100', { headers }),
+      ])
+      if (dashboard.status === 'rejected' && reports.status === 'rejected') throw reports.reason
+      // Same shaping as stdio (report-shapes.ts appHealthOf).
+      return appHealthOf({
+        dashboard: dashboard.status === 'fulfilled' ? dashboard.value : null,
+        reports: reports.status === 'fulfilled' ? (reports.value.reports ?? []) : [],
+        projectId: pid,
+      })
+    },
+  },
+
   list_projects: {
     scope: 'mcp:read',
     handler: async (_args, ctx) => {
@@ -1925,6 +1970,16 @@ interface CallContext {
   meta?: ModernRequestMeta
 }
 
+/** A chat connection names the `chat` preset in ?features= (ADR 0097). */
+function isChatConnection(ctx: CallContext): boolean {
+  return ctx.features !== 'all' && ctx.features.includes('chat')
+}
+
+/** Server instructions: the chat wording for a chat connection, plus the account-mode sentence. */
+function serverInstructionsFor(ctx: CallContext): string {
+  return instructionsForConnection(isChatConnection(ctx) ? CHAT_SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS, ctx)
+}
+
 function effectiveScope(ctx: CallContext): 'mcp:read' | 'mcp:write' | null {
   if (!ctx.scope) return null
   if (ctx.readOnlyMode && ctx.scope === 'mcp:write') return 'mcp:read'
@@ -2011,7 +2066,7 @@ async function dispatchModernRpc(req: JsonRpcRequest, ctx: CallContext): Promise
     let result: unknown
     switch (req.method) {
       case 'server/discover':
-        result = buildServerDiscoverResult({ serverInfo: SERVER_INFO, instructions: instructionsForConnection(SERVER_INSTRUCTIONS, ctx) })
+        result = buildServerDiscoverResult({ serverInfo: SERVER_INFO, instructions: serverInstructionsFor(ctx) })
         break
       case 'tools/list':
         // The write-capable catalog differs per principal (scope filter), so
@@ -2078,7 +2133,7 @@ function handleInitialize(params: Record<string, unknown>, ctx: CallContext): un
       prompts: { listChanged: false },
     },
     serverInfo: SERVER_INFO,
-    instructions: instructionsForConnection(SERVER_INSTRUCTIONS, ctx),
+    instructions: serverInstructionsFor(ctx),
   }
 }
 
@@ -2332,6 +2387,7 @@ const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
   'get_security_proof',
   'get_recent_reports',
   'get_report_detail',
+  'investigate_app',
   'get_report_timeline',
   'search_reports',
   'get_similar_bugs',
@@ -2410,7 +2466,12 @@ async function invokeToolAsResult(
       ownerUserId: ctx.ownerUserId,
       listedTools: () => handleToolsList(ctx).tools.map((t) => t.name),
       callableTools: () => callableToolNames(ctx),
+      chatConnection: isChatConnection(ctx),
     })
+    const extra =
+      typeof data === 'object' && data !== null && EXTRA_CONTENT in data
+        ? ((data as Record<symbol, unknown>)[EXTRA_CONTENT] as CallToolResult['content'])
+        : []
     recordOutcome('ok')
     // Modern clients read structuredContent directly (no re-parse). Older
     // clients fall back to the text content. Only emit structuredContent
@@ -2425,7 +2486,7 @@ async function invokeToolAsResult(
       ? wrapUntrustedJson(data, name as string)
       : JSON.stringify(data, null, 2)
     const result: CallToolResult = {
-      content: [{ type: 'text', text }],
+      content: [{ type: 'text', text }, ...extra],
     }
     if (includeStructured) {
       result.structuredContent = data as Record<string, unknown>
@@ -2494,6 +2555,8 @@ async function handleResourcesRead(params: Record<string, unknown>, ctx: CallCon
 function handlePromptsList(): Record<string, unknown> {
   return {
     prompts: [
+      // Chat prompts (ADR 0097), shared with stdio through report-shapes.ts.
+      ...CHAT_PROMPTS.map((p) => ({ name: p.name, title: p.title, description: p.description, arguments: p.arguments })),
       {
         name: 'summarize_report_for_fix',
         description: 'Turn a Mushi report into a one-line root cause + smallest file set + repro + blast radius.',
@@ -2520,13 +2583,14 @@ function handlePromptsGet(params: Record<string, unknown>): unknown {
   const reportId = typeof args.reportId === 'string' ? args.reportId : '<reportId>'
   const fixId = typeof args.fixId === 'string' ? args.fixId : '<fixId>'
   const text =
-    name === 'summarize_report_for_fix'
+    chatPromptText(name, args) ??
+    (name === 'summarize_report_for_fix'
       ? `Use the Mushi MCP tools to:\n1. Call get_fix_context for reportId "${reportId}".\n2. Call get_blast_radius if the report has a component node id.\n3. Call get_similar_bugs with the component or summary as the query.\n\nThen produce a markdown fix plan with: One-line root cause, files likely to change, reproduction steps, blast-radius warnings, confidence.`
       : name === 'explain_judge_result'
       ? `Use Mushi MCP tools:\n1. Call get_fix_timeline for fixId "${fixId}".\n\nThen write a short verdict: Recommendation: ship / iterate / dismiss. Why (1-2 sentences). If iterate: smallest next patch.`
       : name === 'triage_next_steps'
       ? `Use the Mushi MCP tools:\n1. Read project://dashboard.\n2. Call get_recent_reports with status="classified", limit=10.\n\nOutput exactly 5 prioritised bullets, each: "**Action** — why it matters — suggested tool call".`
-      : null
+      : null)
   if (text === null) throw new McpError(ERR_METHOD_NOT_FOUND, `unknown prompt: ${name}`)
   return {
     description: `Mushi prompt: ${name}`,
@@ -2744,12 +2808,15 @@ async function resolveAuth(
   meta?: ModernRequestMeta,
 ): Promise<CallContext> {
   const url = new URL(req.url)
-  const readOnlyMode = url.searchParams.get('read_only') === '1'
   // The bare URL is what every published config uses, so it gets the same
   // lean default as stdio; `?features=all` opts into the full surface.
   const features = url.searchParams.has('features')
     ? parseFeaturesParam(url.searchParams.get('features'))
     : DEFAULT_FEATURE_GROUPS
+  // `?read_only=1`, or a URL that names only read-only presets
+  // (`?features=chat`, ADR 0097): write tools are hidden and refused even for
+  // an mcp:write key, so a chat connection can only read.
+  const readOnlyMode = url.searchParams.get('read_only') === '1' || featuresImplyReadOnly(features)
   const pinnedProjectId = pinnedProjectFromUrl(url)
   // Project API keys arrive as X-Mushi-Api-Key (legacy configs) OR as an
   // OAuth bearer token — the token minted by the /oauth flow IS a `mushi_`
