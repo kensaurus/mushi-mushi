@@ -10,7 +10,6 @@
 import { allowsAutomaticFixes, effectiveAutofixMode } from './autofix-mode.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { canReach, loadCursorReach, repoKey } from './cursor-repo-reach.ts'
-import { resolveVaultRef } from './cursor-keys.ts'
 import {
   classifySpendDownRun,
   SPEND_DOWN_SAMPLE_MAX_AGE_DAYS,
@@ -357,7 +356,13 @@ export async function cursorLegacyKeyAlive(
   const nowMs = o.nowMs ?? Date.now()
   const hit = legacyAliveCache.get(ref)
   if (hit && nowMs - hit.at < LEGACY_ALIVE_TTL_MS) return hit.alive
-  const key = await resolveVaultRef(db, ref)
+  let key: string | null = ref
+  if (ref.startsWith('vault://')) {
+    const { data, error } = await db.rpc('vault_get_secret', { secret_id: ref.slice('vault://'.length) })
+    // Not read: keep counting the key, as before this check (not cached).
+    if (error) return true
+    key = typeof data === 'string' && data.length > 0 ? data : null
+  }
   let alive = !!key
   if (key) {
     try {

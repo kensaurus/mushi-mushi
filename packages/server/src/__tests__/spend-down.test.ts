@@ -695,6 +695,11 @@ describe('runSpendDownForKey and legacy keys', () => {
     const offline = vi.fn(async () => { throw new Error('network down') })
     expect(await cursorLegacyKeyAlive(vault('crsr_x'), 'vault://a5', { fetchFn: offline as never, nowMs: t0 })).toBe(true)
     expect(await cursorLegacyKeyAlive(vault(null), 'vault://a6', { fetchFn: answering(200) as never, nowMs: t0 })).toBe(false)
+    // The vault could not be read: the key still counts, as before this check, and Cursor is not asked.
+    const unread = { rpc: async () => ({ data: null, error: { message: 'vault down' } }) } as never
+    const notAsked = answering(401)
+    expect(await cursorLegacyKeyAlive(unread, 'vault://a7', { fetchFn: notAsked as never, nowMs: t0 })).toBe(true)
+    expect(notAsked).not.toHaveBeenCalled()
     // Cached: the same ref is not asked again within 15 minutes, and is after.
     const again = answering(200)
     expect(await cursorLegacyKeyAlive(vault('crsr_dead'), 'vault://a1', { fetchFn: again as never, nowMs: t0 + 60_000 })).toBe(false)
