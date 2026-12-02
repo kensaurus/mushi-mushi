@@ -18,6 +18,11 @@
  *     trigger refuses any other write that raises traffic or activates.
  *   - safety-stop resets and switches go through requireAudit in the breakers
  *     track's api/routes/safety.ts.
+ * Merge-track sites to add to SITES at integration (their files differ on
+ * this branch): fix-merge-run.ts runFixMerge ('fix.merge' before
+ * gatedMergePullRequest), pull-requests.ts POST
+ * .../pull-requests/:owner/:repo/:number/merge ('pull_request.merged'), and
+ * project-keys.ts PATCH .../keys/:keyId/scopes ('api_key.scopes_changed').
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -65,6 +70,8 @@ const SITES: Site[] = [
   // Merges this track owns (the fix merge routes are sec-merge's; see ADR 0090).
   { file: 'ux-runs.ts', handler: "app.post('/v1/admin/projects/:pid/ux-runs/:runId/merge'", change: 'gatedMergePullRequest(' },
   { file: 'sdk-upgrade.ts', handler: "app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge'", change: ".update({ release_status: 'merging' })" },
+  // Automatic merge on proof (a worker, no Hono context: logAuditRequired).
+  { file: '../../fix-verifier/index.ts', handler: 'async function mergeVerified', change: '(deps.merge ?? gatedMergePullRequest)(' },
 ]
 
 /** The handler's text: from its start to the next route registration or top-level function. */
