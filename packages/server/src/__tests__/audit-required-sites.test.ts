@@ -23,10 +23,6 @@
  * gatedMergePullRequest), pull-requests.ts POST
  * .../pull-requests/:owner/:repo/:number/merge ('pull_request.merged'), and
  * project-keys.ts PATCH .../keys/:keyId/scopes ('api_key.scopes_changed').
- * Prompts-track site to add at integration: lessons.ts
- * app.post('/v1/admin/lessons/:id/approve'), change
- * ".update({ approved_at: new Date().toISOString(), approved_by: userId })"
- * ('lesson.approved').
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -74,6 +70,8 @@ const SITES: Site[] = [
   // Merges this track owns (the fix merge routes are sec-merge's; see ADR 0090).
   { file: 'ux-runs.ts', handler: "app.post('/v1/admin/projects/:pid/ux-runs/:runId/merge'", change: 'gatedMergePullRequest(' },
   { file: 'sdk-upgrade.ts', handler: "app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge'", change: ".update({ release_status: 'merging' })" },
+  // A person approves an AI-written lesson before agents read it (ADR 0089 §11).
+  { file: 'lessons.ts', handler: "app.post('/v1/admin/lessons/:id/approve'", change: '.update({ approved_at: new Date().toISOString(), approved_by: userId })' },
   // Automatic merge on proof (a worker, no Hono context: logAuditRequired).
   { file: '../../fix-verifier/index.ts', handler: 'async function mergeVerified', change: '(deps.merge ?? gatedMergePullRequest)(' },
 ]
