@@ -52,6 +52,24 @@ export function isTestPath(path) {
   return false
 }
 
+/**
+ * Test-runner config and setup files (the server's `isTestHarnessPath`):
+ * conftest.py, pytest.ini, tox.ini, .mocharc*, (vitest|jest|playwright|
+ * karma|cypress).config.*, vitest/vite workspaces, karma.conf.*,
+ * setupTests.*, jest.setup.*, vitest.setup.*. They belong to the test side:
+ * kept at head on both runs, never run as tests. Put back to base for the
+ * second run, a root conftest.py that forces every test to pass was there
+ * only with the fix, and the proof read fail_to_pass (Berkeley RDI, April
+ * 2026). The server's protected-paths gate fails such a PR as well.
+ */
+const HARNESS_NAME_RE =
+  /^(?:conftest\.py|pytest\.ini|tox\.ini|\.mocharc(?:\.[a-z]+)?|(?:vitest|jest|playwright|karma|cypress)\.config\.[^/]+|(?:vitest|vite)\.workspace\.[^/]+|karma\.conf\.[^/]+|setupTests\.[^/]+|(?:jest|vitest)\.setup\.[^/]+)$/i
+
+export function isTestHarnessPath(path) {
+  const parts = String(path).split('/')
+  return HARNESS_NAME_RE.test(parts[parts.length - 1] ?? '')
+}
+
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|py|go|java|kt|kts|swift|rb|rs|php|cs|dart|ex|exs|scala|vue|svelte)$/
 const NOT_RUNNABLE_DIRS = new Set(['__snapshots__', 'fixtures', '__fixtures__', '__mocks__'])
 const NOT_RUNNABLE_NAMES = new Set(['conftest.py', '__init__.py'])
@@ -155,7 +173,9 @@ export function parseNameStatusZ(text) {
  *            checked out from base for the second run;
  *   baseOnly the restored files the PR deleted (not in HEAD), removed again after;
  *   remove   non-test files the PR added, deleted for the second run.
- * A file counts as a test (kept at head) when isTestPath says so or a glob matches.
+ * A file counts as a test (kept at head) when isTestPath says so or a glob
+ * matches; a test-runner config or setup file (isTestHarnessPath) is kept at
+ * head too, but never run.
  */
 export function planChanges(changes, globs = []) {
   const tests = []
@@ -164,8 +184,9 @@ export function planChanges(changes, globs = []) {
   const remove = []
   for (const { status, path } of changes) {
     const globHit = globs.length > 0 && matchesAnyGlob(path, globs)
-    const keepAtHead = isTestPath(path) || globHit
+    const keepAtHead = isTestPath(path) || globHit || isTestHarnessPath(path)
     if (keepAtHead) {
+      if (!isTestPath(path) && !globHit) continue
       if (status === 'A' || status === 'M' || status === 'T') {
         if (globs.length > 0 ? globHit : isRunnableTest(path)) tests.push(path)
       }

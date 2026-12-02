@@ -10,10 +10,35 @@
  *
  * Here a cheap `z.unknown()` array checks the length first. `.pipe()` stops
  * at that first failure, so an oversized body costs one issue. Arrays within
- * the cap get the usual per-element issues.
+ * the cap get the usual per-element issues. `min` is checked in the same
+ * cheap first step.
  */
 import { z } from 'npm:zod@3'
 
-export function boundedArray<T extends z.ZodTypeAny>(item: T, max: number) {
-  return z.array(z.unknown()).max(max).pipe(z.array(item))
+export function boundedArray<T extends z.ZodTypeAny>(
+  item: T,
+  max: number,
+  opts: { min?: number; minMessage?: string; maxMessage?: string } = {},
+) {
+  const all = z.array(z.unknown())
+  const outer = opts.min === undefined ? all : all.min(opts.min, opts.minMessage)
+  return outer.max(max, opts.maxMessage).pipe(z.array(item))
+}
+
+/**
+ * The same for an object used as a map: `z.record(key, value)` checks every
+ * key and value (one issue each) before any `.refine()` on the count runs.
+ * Here the key count is checked first, on a `z.unknown()` record that cannot
+ * fail per entry, and `.pipe()` stops there when it is over.
+ */
+export function boundedRecord<K extends z.ZodType<string, z.ZodTypeDef, string>, V extends z.ZodTypeAny>(
+  key: K,
+  value: V,
+  maxKeys: number,
+  message = `at most ${maxKeys} keys`,
+) {
+  return z
+    .record(z.unknown())
+    .refine((o) => Object.keys(o).length <= maxKeys, { message })
+    .pipe(z.record(key, value))
 }

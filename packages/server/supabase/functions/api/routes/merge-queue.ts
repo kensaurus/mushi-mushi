@@ -6,11 +6,13 @@
  *   POST   /v1/admin/merge-queue        { fixIds: string[] } queue fixes' PRs to merge when they can
  *   GET    /v1/admin/merge-queue        ?projectId= the queue (active rows, and merges of the last 24 h)
  *   DELETE /v1/admin/merge-queue/:id    take a PR out of the queue
- *   PUT    /v1/admin/projects/:id/release-settings  { mode: 'train' | 'each', intervalMinutes?, maxMembers? } (ADR 0044)
+ *   PUT    /v1/admin/projects/:id/release-settings  { mode: 'train' | 'each', intervalMinutes?, maxMembers?, autoDecide?, mergeWithoutCi? } (ADR 0044, 0055, 0083)
  *
  * The worker is `merge-queue` (cron every 5 minutes, and right after a
  * queue). It merges only what the review gate lets a service caller merge:
- * an Opus "merge" verdict on the exact head, CI green (ADR 0030, 0035).
+ * an Opus "merge" verdict on the exact head, CI green (ADR 0030, 0035), and
+ * some CI that ran at all unless the app turned on "Merge without CI" (ADR
+ * 0083). Each row carries the proof state of its head (`proof`, show-only).
  */
 
 import type { Context, Hono } from 'npm:hono@4';
@@ -23,6 +25,7 @@ import { runInBackground } from '../../_shared/background.ts';
 import { parsePrRepoRef } from '../../_shared/fix-merge.ts';
 import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
+import { proofStateOf } from '../../_shared/fix-verify.ts';
 
 const qlog = log.child('merge-queue-routes');
 
@@ -47,6 +50,41 @@ function runSoon(projectId: string): void {
       .catch((err) => qlog.warn('merge-queue trigger failed', { err: String(err).slice(0, 200) })),
     'merge-queue-run',
   );
+}
+
+const RELEASE_COLUMNS = 'project_id, release_mode, train_interval_minutes, train_max_members, auto_decide_enabled';
+
+/**
+ * Each app's release settings. Before migration 20261202160000 there is no
+ * `merge_without_ci` column: read without it, so the panel keeps working.
+ */
+async function releaseSettings(db: ReturnType<typeof getServiceClient>, projectIds: string[]): Promise<{ data: unknown[] | null }> {
+  const withCi = await db.from('project_settings').select(`${RELEASE_COLUMNS}, merge_without_ci`).in('project_id', projectIds);
+  if (!withCi.error) return { data: withCi.data };
+  const code = (withCi.error as { code?: string }).code;
+  if (code !== '42703' && code !== 'PGRST204') return { data: null };
+  const plain = await db.from('project_settings').select(RELEASE_COLUMNS).in('project_id', projectIds);
+  return { data: plain.data };
+}
+
+/**
+ * The proof state of each row's head (fix_merge_gates, ADR 0035), keyed
+ * `fixAttemptId:headSha`. Show-only. A failed read shows "not run".
+ */
+async function rowProofs(
+  db: ReturnType<typeof getServiceClient>,
+  rows: Array<{ fix_attempt_id: string; head_sha: string | null }>,
+): Promise<Map<string, ReturnType<typeof proofStateOf>>> {
+  const out = new Map<string, ReturnType<typeof proofStateOf>>();
+  const ids = [...new Set(rows.filter((r) => r.head_sha).map((r) => r.fix_attempt_id))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from('fix_merge_gates').select('fix_attempt_id, head_sha, gates').in('fix_attempt_id', ids.slice(i, i + 100));
+    if (error) return out;
+    for (const g of (data ?? []) as Array<{ fix_attempt_id: string; head_sha: string; gates: unknown }>) {
+      out.set(`${g.fix_attempt_id}:${g.head_sha}`, proofStateOf(g.gates));
+    }
+  }
+  return out;
 }
 
 export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -157,19 +195,24 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
         .or(`state.in.(building,testing),updated_at.gte.${since}`)
         .order('created_at', { ascending: false })
         .limit(100),
-      db.from('project_settings').select('project_id, release_mode, train_interval_minutes, train_max_members, auto_decide_enabled').in('project_id', projectIds),
+      releaseSettings(db, projectIds),
     ]);
+    const proofs = await rowProofs(db, (data ?? []) as Array<{ fix_attempt_id: string; head_sha: string | null }>);
     return c.json({
       ok: true,
       data: {
-        rows: data ?? [],
+        rows: ((data ?? []) as Array<Record<string, unknown> & { fix_attempt_id: string; head_sha: string | null }>).map((r) => ({
+          ...r,
+          proof: proofs.get(`${r.fix_attempt_id}:${r.head_sha ?? ''}`) ?? { state: 'not_run', label: 'Proof: not run' },
+        })),
         trains: ((trains ?? []) as Array<Record<string, unknown>>).map((t) => ({ ...t, members: Array.isArray(t.members) ? (t.members as Array<{ prNumber: number }>).map((m) => m.prNumber) : [] })),
-        release: ((settings ?? []) as Array<{ project_id: string; release_mode: string | null; train_interval_minutes: number | null; train_max_members: number | null; auto_decide_enabled?: boolean | null }>).map((s) => ({
+        release: ((settings ?? []) as Array<{ project_id: string; release_mode: string | null; train_interval_minutes: number | null; train_max_members: number | null; auto_decide_enabled?: boolean | null; merge_without_ci?: boolean | null }>).map((s) => ({
           projectId: s.project_id,
           mode: s.release_mode ?? 'train',
           intervalMinutes: s.train_interval_minutes ?? 360,
           maxMembers: s.train_max_members ?? 15,
           autoDecide: s.auto_decide_enabled === true,
+          mergeWithoutCi: s.merge_without_ci === true,
         })),
       },
     });
@@ -184,7 +227,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404);
     const denied = denyViewerWrite(c, access.role, 'change how fixes are released');
     if (denied) return denied;
-    const body = (await c.req.json().catch(() => ({}))) as { mode?: unknown; intervalMinutes?: unknown; maxMembers?: unknown; autoDecide?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { mode?: unknown; intervalMinutes?: unknown; maxMembers?: unknown; autoDecide?: unknown; mergeWithoutCi?: unknown };
     const patch: Record<string, unknown> = {};
     if (body.mode !== undefined) {
       if (body.mode !== 'train' && body.mode !== 'each') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'mode is train or each.' } }, 400);
@@ -207,6 +250,14 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
         return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi decide for this app.' } }, 403);
       }
       patch.auto_decide_enabled = body.autoDecide;
+    }
+    if (body.mergeWithoutCi !== undefined) {
+      if (typeof body.mergeWithoutCi !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'mergeWithoutCi is true or false.' } }, 400);
+      // Merging what no CI tested (ADR 0083): owners and admins only.
+      if (access.role !== 'owner' && access.role !== 'admin') {
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi merge without CI.' } }, 403);
+      }
+      patch.merge_without_ci = body.mergeWithoutCi;
     }
     if (!Object.keys(patch).length) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Nothing to change.' } }, 400);
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId);

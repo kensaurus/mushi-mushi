@@ -7,6 +7,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from '../bounded-array.ts'
 import { RECIPE_ELEMENT_KEYS } from '../recipe-types.ts'
 import type { ConnectorSnapshot } from './types.ts'
 
@@ -14,19 +15,19 @@ const scalar = z.union([z.string().max(500), z.number(), z.boolean(), z.null()])
 
 const fragment = z.object({
   state: z.enum(['ok', 'drift', 'unknown', 'not_connected', 'error']).optional(),
-  summary: z.record(z.string().max(80), scalar),
-  detail: z.record(z.string().max(80), z.unknown()).optional(),
+  summary: boundedRecord(z.string().max(80), scalar, 200),
+  detail: boundedRecord(z.string().max(80), z.unknown(), 200).optional(),
 })
 
 export const connectorSnapshotSchema = z.object({
   observedAt: z.string().datetime(),
   elements: z.object(Object.fromEntries(RECIPE_ELEMENT_KEYS.map((k) => [k, fragment.optional()])) as Record<string, z.ZodOptional<typeof fragment>>).strict(),
-  resources: z.array(z.object({
+  resources: boundedArray(z.object({
     kind: z.string().min(1).max(40),
     externalId: z.string().min(1).max(300),
     role: z.string().min(1).max(60),
     metadata: z.record(z.string(), z.unknown()).optional(),
-  })).max(500),
+  }), 500),
   facts: z.record(z.string(), z.unknown()),
   cursor: z.string().max(500).optional(),
 })

@@ -18,9 +18,13 @@ import {
   confidenceSegmentFilled,
 } from '../reports/reportMetricViz'
 import { BADGE_DOT, BADGE_DOT_LABEL, BADGE_TAG, CHIP_TONE, DOT_TONE, isDotTone } from '../../lib/chipTone'
+import { useInsideCard } from '../../lib/insideCard'
 
 // ─── ContainedBlock ───────────────────────────────────────────
-// Inset tinted card for contextual data blocks.
+// Inset tinted card for contextual data blocks. Inside a `Card` it draws no
+// box of its own (ADR 0081, owner 2026-12-02: "so much floating elements and
+// containers"): a muted block is plain content, and a tinted one keeps its
+// meaning as a thin rule in its hue at the left, with no fill.
 
 type BlockTone = 'muted' | 'ok' | 'warn' | 'danger' | 'info' | 'brand' | 'neutral'
 
@@ -35,17 +39,35 @@ const BLOCK_TONE: Record<BlockTone, string> = {
   brand:   'bg-brand-subtle border-brand/25',
 }
 
+// The rule a tinted block keeps inside a card; muted and neutral keep none.
+const IN_CARD_RULE: Record<BlockTone, string> = {
+  muted:   '',
+  neutral: '',
+  ok:      'border-l-2 border-ok/60 pl-3',
+  warn:    'border-l-2 border-warn/60 pl-3',
+  danger:  'border-l-2 border-danger/60 pl-3',
+  info:    'border-l-2 border-info/60 pl-3',
+  brand:   'border-l-2 border-brand/60 pl-3',
+}
+
 export interface ContainedBlockProps {
   children: ReactNode
   tone?: BlockTone
+  /** Keep the box even inside a card (a code well that must read as one). Default: box only outside a card. */
+  boxed?: boolean
   label?: string
   icon?: ReactNode
   className?: string
 }
 
-export function ContainedBlock({ children, tone = 'muted', label, icon, className = '' }: ContainedBlockProps) {
+export function ContainedBlock({ children, tone = 'muted', label, icon, className = '', boxed }: ContainedBlockProps) {
+  const insideCard = useInsideCard()
+  const box = boxed ?? !insideCard
   return (
-    <div className={`rounded-lg border px-4 py-3 text-sm ${BLOCK_TONE[tone]} ${className}`}>
+    <div
+      className={`text-sm ${box ? `rounded-lg border px-4 py-3 ${BLOCK_TONE[tone]}` : IN_CARD_RULE[tone]} ${className}`}
+      data-contained={box ? 'box' : 'flat'}
+    >
       {label && (
         <p className="mb-1 text-xs font-semibold text-fg-secondary">
           {label}

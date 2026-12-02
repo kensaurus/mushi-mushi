@@ -1,3 +1,4 @@
+import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { generateObject } from 'npm:ai@4';
 import { openAiProvider } from '../_shared/openai-compat.ts';
 import { z } from 'npm:zod@3';
@@ -28,6 +29,7 @@ import { createExternalIssue } from '../_shared/integrations.ts';
 import { buildReportGraph } from '../_shared/knowledge-graph.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { parseBody, ClassifyReportBodySchema } from '../_shared/validate.ts';
+import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { STAGE2_EFFORT, STAGE2_MODEL, STAGE2_FALLBACK, VISION_EFFORT } from '../_shared/models.ts';
 import { claudeGenerateObject, claudeStreamObject } from '../_shared/claude-messages.ts';
 import { resolveClaudeModel } from '../_shared/claude-request.ts';
@@ -426,7 +428,9 @@ Deno.serve(
 
       // Resolve prompt A/B test for stage2
       const promptSelection = await getPromptForStage(db, projectId, 'stage2');
-      const activeSystemPrompt = promptSelection.promptTemplate ?? SYSTEM_PROMPT;
+      // The writing rules are appended in code, so a managed or auto-tuned
+      // prompt row cannot drop them (_shared/plain-writing.ts).
+      const activeSystemPrompt = withPlainWriting(promptSelection.promptTemplate ?? SYSTEM_PROMPT);
 
       const scrubbedReport = scrubReport(report);
       const extraction =
@@ -549,6 +553,10 @@ Deno.serve(
 - App diagnostics: ${evidence.appDiagnostics ? `${evidence.appDiagnostics.lineCount} lines · ${evidence.appDiagnostics.slowCount} at 1.5 s or more · slowest ${evidence.appDiagnostics.maxMs ?? '?'}ms` : 'none'}`
         : '\n## Sanitized Evidence: not yet computed';
 
+      // A known native SDK error (ADR 0086): Mushi's own text only (the
+      // section quotes nothing from the report), so the air gap holds.
+      const nativePlaybook = await nativePlaybookForReport(db, { ...scrubbedReport, project_id: projectId }, { quoteEvidence: false });
+
       const prompt = `## Stage 1 Extraction (structured, trusted)
 - Symptom: ${extraction?.symptom ?? 'unknown'}
 - Action: ${extraction?.action ?? 'unknown'}
@@ -565,7 +573,7 @@ ${reporterCategoryHint(scrubbedReport, { trusted: true })}
 - Viewport: ${env.viewport?.width ?? '?'}x${env.viewport?.height ?? '?'}
 - Platform: ${env.platform || 'unknown'}
 ${evidenceSection}
-${sentryContext}
+${sentryContext}${nativePlaybook}
 ${codeContext ? `\n## Relevant Code Files\n${codeContext}` : `\n## Relevant Code Files\nCode context unavailable (${ragResult.reason}${ragResult.detail ? `: ${ragResult.detail}` : ''}). Do not speculate about specific file names or code you cannot see.`}
 ${ontologyContext}${inventoryContext}${mcpContextSection}`;
 

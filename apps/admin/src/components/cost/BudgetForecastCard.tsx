@@ -35,6 +35,8 @@ interface Props {
   projectId: string | null | undefined
   series: DailySpendSeries
   fmtSpend: (usd: number) => string
+  /** What the budget charges for calls not yet priced this month. */
+  unpricedEstimate?: { usd: number; calls: number } | null
 }
 
 /** 7-day Exponential Moving Average (α = 2 / (N+1), N=7). */
@@ -49,7 +51,7 @@ function ema7(values: number[]): number {
   return ema
 }
 
-export function BudgetForecastCard({ projectId, series, fmtSpend }: Props) {
+export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstimate }: Props) {
   const toast = useToast()
   const [budget, setBudget] = useState<number | null>(null)
   const [budgetInput, setBudgetInput] = useState('')
@@ -136,7 +138,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend }: Props) {
   const emaForecast = emaDaily * daysInMonth
 
   // A forecast is said as a forecast, never as a percent of the budget (budgetForecast).
-  const forecast = budgetForecast({ budgetUsd: budget, forecastUsd: linearForecast, fmt: fmtSpend })
+  const forecast = budgetForecast({ budgetUsd: budget, forecastUsd: linearForecast, fmt: fmtSpend, unpricedEstimate })
   const isOverBudget80 = forecast.tone !== 'ok'
   const isOverBudget100 = forecast.tone === 'over'
 

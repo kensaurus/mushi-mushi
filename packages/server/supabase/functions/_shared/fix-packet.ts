@@ -23,6 +23,10 @@
  *     check first" instead of a confident-but-wrong root cause.
  */
 
+
+import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
+import { withPlainWriting } from './plain-writing.ts'
+
 export interface FixPacketFile {
   path: string
   snippet: string
@@ -46,6 +50,8 @@ export interface FixPacketContext {
   /** Blast-radius / inventory anchor label, when known. */
   blastRadius?: string | null
   bugOntologyTags?: string[] | null
+  /** A known native SDK error's checks, an open native_config finding first (native-config-db.ts nativePlaybookForReport, ADR 0086). */
+  nativePlaybook?: string | null
 }
 
 export interface FixPacketOptions {
@@ -53,6 +59,14 @@ export interface FixPacketOptions {
   maxSnippetChars?: number
   /** Max total packet chars. */
   maxTotalChars?: number
+  /**
+   * The closing ask. `hand_off` (default): the shared fix-agent contract
+   * (fix-agent-contract.ts) plus how to open the PR, for an agent that gets
+   * only the packet (MCP). `none`: no task, for a caller that wraps the
+   * packet in its own prompt (a `mushi work` claim), so the agent never reads
+   * two different tasks.
+   */
+  task?: 'hand_off' | 'none'
 }
 
 const DEFAULT_MAX_SNIPPET = 600
@@ -123,27 +137,41 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
     sections.push(`## Relevant code\n${ragLines.join('\n\n')}`)
   }
 
+  if (ctx.nativePlaybook?.trim()) {
+    sections.push(ctx.nativePlaybook.trim())
+  }
+
   if (ctx.bugOntologyTags && ctx.bugOntologyTags.length > 0) {
     sections.push(`_Tags: ${ctx.bugOntologyTags.join(', ')}_`)
   }
 
   // ── The ask ─────────────────────────────────────────────────────────────────
-  sections.push(
-    [
-      `## Your task`,
-      `1. Write the smallest patch that fixes the root cause above. Touch the fewest files.`,
-      `2. Run the project test suite before committing.`,
-      `3. Open a PR whose body links back to this report (\`${ctx.id}\`).`,
-      ``,
-      `Lead with the fix. Skip the preamble. If you are not confident the diagnosis is right, say what you checked and why.`,
-    ].join('\n'),
-  )
-
-  const packet = sections.join('\n\n')
-  if (packet.length > maxTotal) {
-    return packet.slice(0, maxTotal) + '\n\n_[fix packet truncated at budget limit]_'
+  // One contract for every fix agent (fix-agent-contract.ts). Before
+  // 2026-12-02 this said "run the project test suite before committing",
+  // which contradicted the local worker's own prompt.
+  const handOff = (options.task ?? 'hand_off') === 'hand_off'
+  let task = ''
+  if (handOff) {
+    task =
+      [
+        `## Your task`,
+        `Fix this bug in the repository, following the steps below. If the diagnosis above looks wrong, say what you checked and why.`,
+        ``,
+        FIX_AGENT_CONTRACT,
+        ``,
+        `## The pull request`,
+        `Open one pull request. Put the line \`Mushi report: ${ctx.id}\` in its description, then say what broke, what you changed, and the evidence footer.`,
+      ].join('\n')
   }
-  return packet
+
+  // Only the context is cut, so the task is never truncated. A handed-off
+  // packet ends with its task (the contract and the PR format), with the
+  // shared writing rules right before it (ADR 0084). One embedded in another
+  // prompt (`task: 'none'`) carries neither: that prompt adds them once.
+  const packet = sections.join('\n\n')
+  const room = handOff ? Math.max(0, maxTotal - task.length) : maxTotal
+  const fitted = packet.length > room ? packet.slice(0, room) + '\n\n_[fix packet truncated at budget limit]_' : packet
+  return handOff ? `${withPlainWriting(fitted)}\n\n${task}` : fitted
 }
 
 /**
@@ -152,7 +180,7 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
  */
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
-  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null } = {},
+  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null } = {},
 ): FixPacketContext {
   const s2 = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
   return {
@@ -170,5 +198,6 @@ export function fixPacketContextFromReport(
     ragFiles: extras.ragFiles ?? [],
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
+    nativePlaybook: extras.nativePlaybook ?? null,
   }
 }

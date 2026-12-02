@@ -9,10 +9,17 @@
  * later. On 2026-12-01 26 needs_human, 4 not_actionable and 2 wrong_repo
  * verdicts sat on Sentry issues nobody in Sentry could see.
  *
- *   already_fixed   the report is resolved and its own Sentry issues resolved,
- *                   unless another attempt or PR is still open; then it waits,
- *                   and `applyDeferredAlreadyFixed` does it when that PR
- *                   closes without a merge.
+ *   already_fixed   with proof (ADR 0082, already-fixed-proof.ts: the
+ *                   site-watch re-check passed, or a commit the agent named is
+ *                   on the default branch, newer than the report, and changes
+ *                   a file the report names) the report is resolved and its
+ *                   own Sentry issues resolved, unless another attempt or PR
+ *                   is still open; then it waits, and
+ *                   `applyDeferredAlreadyFixed` does it when that PR closes
+ *                   without a merge. Without proof the report stays open
+ *                   ("says fixed, waiting to confirm"): a fix event, one
+ *                   Sentry comment, and `confirmAlreadyFixedBySiteCheck`
+ *                   resolves it when the site watch sees the page clean.
  *   not_actionable  archive the Sentry issue until it escalates (setting
  *                   `sentry_archive_not_actionable`, default on) and comment.
  *   needs_human     comment once; assign to `sentry_assignee` when set.
@@ -44,6 +51,9 @@ import { loadSentryCredentials, resolveLinkedSentryIssues, type SentryCredential
 import { isMissingColumn, loadAllowedSentrySlugs, resolveSentryTenant, sentryLinkOwnership } from './sentry-tenant.ts';
 import { scrubPii } from './pii-scrubber.ts';
 import { consolePageUrl } from './console-page-url.ts';
+import { filesNamedByReport, judgeNamedCommit, namedCommits, type AlreadyFixedProof } from './already-fixed-proof.ts';
+import { readNamedCommit, type GithubRepoRef } from './github.ts';
+import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -63,6 +73,18 @@ export interface VerdictDeps {
   kick?: (reportId: string, projectId: string) => void;
   reportUrl?: (reportId: string) => string;
   now?: () => Date;
+  /**
+   * Reads a commit an agent named (ADR 0082) from the project's repos.
+   * Default: GitHub, with each repo's own token. Null: not found or unreadable.
+   */
+  readCommit?: (db: SupabaseClient, projectId: string, sha: string) => Promise<NamedCommit | null>;
+}
+
+export interface NamedCommit {
+  sha: string;
+  committedAt: string | null;
+  files: string[];
+  onDefaultBranch: boolean;
 }
 
 export interface VerdictSentryResult {
@@ -108,10 +130,12 @@ export function verdictReasonText(reason: string | null | undefined): string {
 }
 
 /** The comment Mushi leaves on the Sentry issue. @internal Exported for unit tests. */
-export function verdictCommentText(category: Exclude<NoPrCategory, 'already_fixed'>, reason: string, reportUrl: string, archived: boolean): string {
+export function verdictCommentText(category: NoPrCategory, reason: string, reportUrl: string, archived: boolean): string {
   const said = reason ? ` It said: "${reason}"` : '';
   const head =
-    category === 'not_actionable'
+    category === 'already_fixed'
+      ? `Mushi's fix agent says this is already fixed, but nothing has confirmed it yet, so the issue stays open.${said}`
+      : category === 'not_actionable'
       ? `Mushi's fix agent found nothing in the code it can tie this issue to.${said}`
       : category === 'needs_human'
         ? `Mushi's fix agent stopped: this needs a person to decide or check.${said}`
@@ -255,7 +279,7 @@ async function routeMisfiledIssue(
 export async function applyVerdictToSentry(
   db: SupabaseClient,
   target: VerdictTarget,
-  verdict: { category: Exclude<NoPrCategory, 'already_fixed'>; reason: string | null },
+  verdict: { category: NoPrCategory; reason: string | null },
   deps: VerdictDeps = {},
 ): Promise<VerdictSentryResult> {
   const result: VerdictSentryResult = { done: [], failed: [], routed: [] };
@@ -451,20 +475,118 @@ export async function applyVerdictToSentry(
   return result;
 }
 
+const REPORT_PROOF_COLUMNS = 'id, source, created_at, summary, description, component, stage2_analysis';
+
+interface ProofReport {
+  id: string;
+  source: string | null;
+  created_at: string | null;
+  summary: string | null;
+  description: string | null;
+  component: string | null;
+  stage2_analysis: { rootCause?: string | null; suggestedFix?: string | null; files?: unknown } | null;
+}
+
+/** A named commit, read from the project's own repos (primary first, at most 3). */
+async function readCommitFromProjectRepos(db: SupabaseClient, projectId: string, sha: string): Promise<NamedCommit | null> {
+  const refs = (await connectedRepoRefs(db as never, projectId)).slice(0, 3) as GithubRepoRef[];
+  if (refs.length === 0) return null;
+  const tokenFor = await repoTokenResolver(db as never, projectId);
+  for (const ref of refs) {
+    const token = await tokenFor(ref);
+    if (!token) continue;
+    const commit = await readNamedCommit(token, ref, sha);
+    if (commit) return commit;
+  }
+  return null;
+}
+
+/** A site-watch report whose every watched page loaded cleanly after it was filed. */
+async function siteWatchProof(db: SupabaseClient, report: Pick<ProofReport, 'id' | 'source' | 'created_at'>): Promise<AlreadyFixedProof | null> {
+  if (report.source !== 'site_watch') return null;
+  const { data: pages } = await db.from('site_watch_pages').select('resolved_at').eq('report_id', report.id);
+  const rows = (pages ?? []) as Array<{ resolved_at: string | null }>;
+  const filed = Date.parse(report.created_at ?? '');
+  const cleanSince = (at: string | null) => !!at && (!Number.isFinite(filed) || Date.parse(at) > filed);
+  if (rows.length === 0 || !rows.every((r) => cleanSince(r.resolved_at))) return null;
+  return { kind: 'site_watch_recheck', detail: 'the site watch loaded the page cleanly again after the report was filed' };
+}
+
 /**
- * The agent found the bug already gone (no PR): mark the report `resolved`
- * (not `fixed`: nothing merged) so it stops counting as open, unless another
+ * Proof that an `already_fixed` verdict is true (ADR 0082), or what was
+ * missing. The site-watch re-check first (free), then each commit the agent
+ * named, read from GitHub. @internal Exported for unit tests.
+ */
+export async function findAlreadyFixedProof(
+  db: SupabaseClient,
+  target: VerdictTarget,
+  reason: string | null,
+  deps: Pick<VerdictDeps, 'readCommit'> = {},
+): Promise<{ proof: AlreadyFixedProof | null; missing: string }> {
+  const { data, error } = await db.from('reports').select(REPORT_PROOF_COLUMNS).eq('id', target.reportId).eq('project_id', target.projectId).maybeSingle();
+  if (error || !data) return { proof: null, missing: 'the report could not be read' };
+  const report = data as unknown as ProofReport;
+  const site = await siteWatchProof(db, report);
+  if (site) return { proof: site, missing: '' };
+  const commits = namedCommits(reason);
+  if (commits.length === 0) {
+    return {
+      proof: null,
+      missing: report.source === 'site_watch' ? 'the site watch still sees the page broken, and the agent named no commit' : 'the agent named no commit that fixed it',
+    };
+  }
+  const named = filesNamedByReport(report);
+  let missing = '';
+  for (const sha of commits) {
+    const commit = await (deps.readCommit ?? readCommitFromProjectRepos)(db, target.projectId, sha).catch(() => null);
+    if (!commit) {
+      missing ||= `commit ${sha.slice(0, 9)} was not found in this app's repositories`;
+      continue;
+    }
+    const verdict = judgeNamedCommit(commit, { createdAt: report.created_at, named });
+    if (verdict.ok) return { proof: { kind: 'commit', detail: verdict.detail }, missing: '' };
+    missing ||= verdict.reason;
+  }
+  return { proof: null, missing };
+}
+
+/**
+ * An `already_fixed` verdict with no proof (ADR 0082): the report stays as it
+ * is, the attempt says what was missing, and each linked Sentry issue gets one
+ * comment instead of being resolved. The bug page reads the verdict as "The
+ * coding agent says this is already fixed. Check it, then close the bug."
+ */
+async function parkAlreadyFixed(db: SupabaseClient, target: VerdictTarget, reason: string | null, missing: string, deps: VerdictDeps): Promise<void> {
+  await fixEvent(db, {
+    attemptId: target.attemptId,
+    projectId: target.projectId,
+    kind: 'completed',
+    status: 'ok',
+    label: 'Says already fixed, waiting to confirm',
+    detail: `The agent says this is already fixed, but nothing confirmed it: ${missing}. The report stays open; close it once you have checked.`.slice(0, 500),
+    dedupeKey: `already-fixed-parked:${target.attemptId}`,
+    payload: { agent: target.agent, verdict: 'already_fixed', missing },
+  });
+  await applyVerdictToSentry(db, target, { category: 'already_fixed', reason }, deps);
+}
+
+/**
+ * The agent found the bug already gone (no PR). With proof (ADR 0082) the
+ * report is marked `resolved` (not `fixed`: nothing merged), unless another
  * attempt or an open PR is still live for it. On 2026-10-24 nine critical
- * site-watch reports stayed open for days after this verdict. The reporter is
- * not told: no fix shipped. A recurrence files or reopens a report as usual.
- * Returns whether it resolved the report.
+ * site-watch reports stayed open for days after this verdict; the site-watch
+ * re-check is proof, so those still close. Without proof the report is
+ * parked ("says fixed, waiting to confirm"). The reporter is not told: no fix
+ * shipped. A recurrence files or reopens a report as usual. `opts.proof` is
+ * proof the caller already holds (the site-watch poll).
  */
 export async function resolveAlreadyFixed(
   db: SupabaseClient,
   target: VerdictTarget,
   now: string,
-  deps: Pick<VerdictDeps, 'credentials' | 'fetchImpl'> = {},
-): Promise<'resolved' | 'deferred' | 'not_open' | 'error'> {
+  deps: VerdictDeps = {},
+  opts: { reason?: string | null; proof?: AlreadyFixedProof | null } = {},
+): Promise<'resolved' | 'deferred' | 'parked' | 'not_open' | 'error'> {
   try {
     const { count } = await db
       .from('fix_attempts')
@@ -476,6 +598,12 @@ export async function resolveAlreadyFixed(
     // Another attempt or PR is still open: applyDeferredAlreadyFixed finishes
     // this when it closes without a merge.
     if ((count ?? 0) > 0) return 'deferred';
+    const found = opts.proof ? { proof: opts.proof, missing: '' } : await findAlreadyFixedProof(db, target, opts.reason ?? null, deps);
+    if (!found.proof) {
+      await parkAlreadyFixed(db, target, opts.reason ?? null, found.missing, deps);
+      return 'parked';
+    }
+    const proof = found.proof;
     const { data: changed } = await db
       .from('reports')
       .update({ status: 'resolved', updated_at: now })
@@ -489,10 +617,10 @@ export async function resolveAlreadyFixed(
       projectId: target.projectId,
       kind: 'completed',
       status: 'ok',
-      label: 'Resolved: the agent found it already fixed',
-      detail: 'No pull request was needed. The report reopens if the bug comes back.',
+      label: 'Resolved: already fixed, and confirmed',
+      detail: `No pull request was needed: ${proof.detail}. The report reopens if the bug comes back.`.slice(0, 500),
       dedupeKey: `already-fixed-resolved:${target.attemptId}`,
-      payload: { agent: target.agent, verdict: 'already_fixed' },
+      payload: { agent: target.agent, verdict: 'already_fixed', proof: proof.kind },
     });
     // This write skips report-transition, so close the Sentry side here too.
     // Without it a report imported from Sentry read resolved in Mushi while
@@ -503,7 +631,7 @@ export async function resolveAlreadyFixed(
       reportId: target.reportId,
       fixAttemptId: target.attemptId,
       prUrl: null,
-      note: 'the fix agent found it already fixed, so no pull request was needed.',
+      note: `it is already fixed (${proof.detail}), so no pull request was needed.`,
     };
     const sentry = deps.credentials || deps.fetchImpl
       ? await resolveLinkedSentryIssues(db, resolveInput, { credentials: deps.credentials, fetchImpl: deps.fetchImpl })
@@ -513,6 +641,65 @@ export async function resolveAlreadyFixed(
     return 'resolved';
   } catch (err) {
     log.error('already-fixed report not resolved', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
+    return 'error';
+  }
+}
+
+async function latestNoPrVerdict(db: SupabaseClient, reportId: string, projectId: string) {
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('id, agent, failure_category, completed_at, error')
+    .eq('report_id', reportId)
+    .eq('project_id', projectId)
+    .eq('status', 'failed')
+    // The latest no-PR verdict, whatever other failures came after it.
+    .in('failure_category', ['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human'])
+    .order('completed_at', { ascending: false, nullsFirst: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Array<{ id: string; agent: string | null; failure_category: string | null; completed_at: string | null; error: string | null }>)[0] ?? null;
+}
+
+async function verdictResolved(db: SupabaseClient, attemptId: string): Promise<boolean> {
+  const { data } = await db.from('fix_events').select('id').eq('fix_attempt_id', attemptId).eq('dedupe_key', `already-fixed-resolved:${attemptId}`).limit(1);
+  return Array.isArray(data) && data.length > 0;
+}
+
+/** The agent's reason from the attempt's `error` ("Agent found nothing to change: <reason>"). @internal Exported for unit tests. */
+export function reasonFromVerdictError(error: string | null | undefined): string | null {
+  const text = String(error ?? '');
+  const i = text.indexOf(':');
+  return i >= 0 ? text.slice(i + 1).trim() || null : text.trim() || null;
+}
+
+/**
+ * The site watch loaded a filed page cleanly again (site-watch.ts). When the
+ * report's latest agent verdict is an `already_fixed` that was parked, that
+ * verdict is now confirmed and the report is resolved (ADR 0082). A report
+ * with no such verdict stays open for a person. Never throws.
+ */
+export async function confirmAlreadyFixedBySiteCheck(
+  db: SupabaseClient,
+  input: { reportId: string; projectId: string },
+  deps: VerdictDeps = {},
+): Promise<'resolved' | 'deferred' | 'parked' | 'not_open' | 'error' | 'no_verdict'> {
+  try {
+    const latest = await latestNoPrVerdict(db, input.reportId, input.projectId);
+    if (!latest || latest.failure_category !== 'already_fixed') return 'no_verdict';
+    if (await verdictResolved(db, latest.id)) return 'no_verdict';
+    const { data: report } = await db.from('reports').select('id, source, created_at').eq('id', input.reportId).eq('project_id', input.projectId).maybeSingle();
+    // Another of its pages is still broken: it stays parked, nothing written.
+    const proof = report ? await siteWatchProof(db, report as Pick<ProofReport, 'id' | 'source' | 'created_at'>) : null;
+    if (!proof) return 'parked';
+    return await resolveAlreadyFixed(
+      db,
+      { attemptId: latest.id, reportId: input.reportId, projectId: input.projectId, agent: latest.agent ?? 'unknown' },
+      (deps.now?.() ?? new Date()).toISOString(),
+      deps,
+      { proof },
+    );
+  } catch (err) {
+    log.error('Site-check confirmation of an already-fixed verdict failed', { reportId: input.reportId, err: String(err).slice(0, 300) });
     return 'error';
   }
 }
@@ -527,7 +714,7 @@ export async function applyNoPrVerdict(
   deps: VerdictDeps = {},
 ): Promise<void> {
   if (verdict.category === 'already_fixed') {
-    await resolveAlreadyFixed(db, target, (deps.now?.() ?? new Date()).toISOString(), deps);
+    await resolveAlreadyFixed(db, target, (deps.now?.() ?? new Date()).toISOString(), deps, { reason: verdict.reason });
     return;
   }
   await applyVerdictToSentry(db, target, { category: verdict.category, reason: verdict.reason }, deps);
@@ -536,27 +723,16 @@ export async function applyNoPrVerdict(
 /**
  * A fix PR closed without a merge: if the report's latest agent verdict was
  * `already_fixed` and it had waited for this PR (resolveAlreadyFixed said
- * `deferred`), resolve it now. Idempotent: a resolved report is left alone,
+ * `deferred`), resolve it now if there is proof (ADR 0082), else park it. Idempotent: a resolved report is left alone,
  * and the Sentry side only touches open links. Never throws.
  */
 export async function applyDeferredAlreadyFixed(
   db: SupabaseClient,
   input: { reportId: string; projectId: string; closedAttemptId: string },
-  deps: Pick<VerdictDeps, 'credentials' | 'fetchImpl' | 'now'> = {},
-): Promise<'resolved' | 'deferred' | 'not_open' | 'error' | 'no_verdict'> {
+  deps: VerdictDeps = {},
+): Promise<'resolved' | 'deferred' | 'parked' | 'not_open' | 'error' | 'no_verdict'> {
   try {
-    const { data, error } = await db
-      .from('fix_attempts')
-      .select('id, agent, failure_category, completed_at')
-      .eq('report_id', input.reportId)
-      .eq('project_id', input.projectId)
-      .eq('status', 'failed')
-      // The latest no-PR verdict, whatever other failures came after it.
-      .in('failure_category', ['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human'])
-      .order('completed_at', { ascending: false, nullsFirst: false })
-      .limit(1);
-    if (error) throw new Error(error.message);
-    const latest = ((data ?? []) as Array<{ id: string; agent: string | null; failure_category: string | null; completed_at: string | null }>)[0];
+    const latest = await latestNoPrVerdict(db, input.reportId, input.projectId);
     if (!latest || latest.failure_category !== 'already_fixed') return 'no_verdict';
     // Only a verdict that waited for THIS PR: it came while the closed
     // attempt existed, and it was never applied. A verdict applied earlier,
@@ -566,18 +742,13 @@ export async function applyDeferredAlreadyFixed(
     const closedCreated = Date.parse(String((closed as { created_at?: string } | null)?.created_at ?? ''));
     const verdictAt = Date.parse(String(latest.completed_at ?? ''));
     if (!Number.isFinite(closedCreated) || !Number.isFinite(verdictAt) || verdictAt < closedCreated) return 'no_verdict';
-    const { data: applied } = await db
-      .from('fix_events')
-      .select('id')
-      .eq('fix_attempt_id', latest.id)
-      .eq('dedupe_key', `already-fixed-resolved:${latest.id}`)
-      .limit(1);
-    if (Array.isArray(applied) && applied.length > 0) return 'no_verdict';
+    if (await verdictResolved(db, latest.id)) return 'no_verdict';
     return await resolveAlreadyFixed(
       db,
       { attemptId: latest.id, reportId: input.reportId, projectId: input.projectId, agent: latest.agent ?? 'unknown' },
       (deps.now?.() ?? new Date()).toISOString(),
       deps,
+      { reason: reasonFromVerdictError(latest.error) },
     );
   } catch (err) {
     log.error('Deferred already-fixed resolve failed', { reportId: input.reportId, err: String(err).slice(0, 300) });

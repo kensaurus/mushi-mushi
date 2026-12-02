@@ -378,6 +378,7 @@ export function CostPage() {
                 projectId={activeProjectId}
                 series={dailySeries}
                 fmtSpend={fmtSpend}
+                unpricedEstimate={{ usd: stats.budgetEstimateUsd ?? 0, calls: stats.budgetEstimateCalls ?? 0 }}
               />
             )}
             {dailySeries.activeDays === 0 ? (

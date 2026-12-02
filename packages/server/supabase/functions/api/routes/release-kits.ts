@@ -22,6 +22,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import type { Variables } from '../types.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -106,12 +107,12 @@ const brandSchema = z.object({
 const putSchema = z.object({
   preset: z.enum(KIT_PRESETS).optional(),
   brand: brandSchema.optional(),
-  changelog: z.array(z.string().min(1).max(140)).max(12).optional(),
+  changelog: boundedArray(z.string().min(1).max(140), 12).optional(),
   clipsEnabled: z.boolean().optional(),
 }).strict()
 
 const uploadSchema = z.object({
-  files: z.array(z.object({
+  files: boundedArray(z.object({
     name: z.string().min(1).max(120),
     kind: z.enum(['screenshot_before', 'screenshot_after', 'clip', 'device_recording', 'product_video']),
     mime: z.enum(KIT_MIMES),
@@ -125,7 +126,7 @@ const uploadSchema = z.object({
     height: z.number().int().positive().max(8192).nullable().optional(),
     surfacePath: z.string().max(500).nullable().optional(),
     label: z.string().max(200).nullable().optional(),
-  })).min(1).max(12),
+  }), 12, { min: 1 }),
 })
 
 const storeSchema = z.object({
@@ -138,7 +139,7 @@ const storeSchema = z.object({
   replace: z.boolean().optional(),
   youtubeUrl: z.string().url().max(200).optional(),
   previewFrameTimeCode: z.string().regex(/^\d{2}:\d{2}:\d{2}:\d{2}$/).optional(),
-  assetIds: z.array(z.string().uuid()).max(10).default([]),
+  assetIds: boundedArray(z.string().uuid(), 10).default([]),
   reason: z.string().max(500).optional(),
 }).strict()
 

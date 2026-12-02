@@ -16,6 +16,7 @@ import {
   SignalChip,
 } from './ReportSurface'
 import type { ReportFixAttempt } from './types'
+import { InsideCardContext } from '../../lib/insideCard'
 import { CHIP_TONE, prStateTone } from '../../lib/chipTone'
 
 interface Props {
@@ -281,63 +282,64 @@ export function ReportBranchGraph({ fix, traceUrl, className = '' }: Props) {
         </Badge>
       </button>
       {open && (
-        <div className="space-y-2.5 border-t border-edge-subtle px-3 pb-3 pt-2.5">
-          {metaRows.length > 0 && <DetailRows dense items={metaRows} />}
+        // This section is the card: what it holds draws no box of its own (ADR 0081).
+        <InsideCardContext.Provider value>
+          <div className="space-y-2.5 border-t border-edge-subtle px-3 pb-3 pt-2.5">
+            {metaRows.length > 0 && <DetailRows dense items={metaRows} />}
 
-          <ActionPillRow>
-            {fix.pr_url && (
-              <ActionPill href={fix.pr_url} tone="brand">
-                View PR{fix.pr_number ? ` #${fix.pr_number}` : ''} ↗
-              </ActionPill>
-            )}
-            {traceUrl && (
-              <ActionPill href={traceUrl} tone="neutral">
-                Langfuse trace ↗
-              </ActionPill>
-            )}
-            {fix.branch && fix.pr_url && (
-              <ActionPill
-                href={`${fix.pr_url.replace(/\/pull\/\d+.*/, '')}/tree/${encodeURIComponent(fix.branch)}`}
-                tone="neutral"
-              >
-                Branch on GitHub ↗
-              </ActionPill>
-            )}
-          </ActionPillRow>
+            <ActionPillRow>
+              {fix.pr_url && (
+                <ActionPill href={fix.pr_url} tone="brand">
+                  View PR{fix.pr_number ? ` #${fix.pr_number}` : ''} ↗
+                </ActionPill>
+              )}
+              {traceUrl && (
+                <ActionPill href={traceUrl} tone="neutral">
+                  Langfuse trace ↗
+                </ActionPill>
+              )}
+              {fix.branch && fix.pr_url && (
+                <ActionPill
+                  href={`${fix.pr_url.replace(/\/pull\/\d+.*/, '')}/tree/${encodeURIComponent(fix.branch)}`}
+                  tone="neutral"
+                >
+                  Branch on GitHub ↗
+                </ActionPill>
+              )}
+            </ActionPillRow>
 
-          <ContainedBlock label="Pipeline events" tone="muted">
-            {events ? (
-              events.length === 0 ? (
+            <ContainedBlock label="Pipeline events" tone="muted">
+              {events ? (
+                events.length === 0 ? (
+                  <EmptySectionMessage
+                    text="No timeline events yet."
+                    hint="The fix worker will post branch, commit, and PR updates here as it runs."
+                  />
+                ) : (
+                  <FixGitGraph
+                    events={events}
+                    prUrl={fix.pr_url}
+                    prNumber={fix.pr_number}
+                    prState={fix.pr_state}
+                    branchName={fix.branch}
+                    baseBranch={baseBranch}
+                    commitSha={fix.commit_sha}
+                    agentModel={fix.llm_model ?? fix.agent}
+                    filesChanged={fix.files_changed}
+                    linesChanged={fix.lines_changed}
+                  />
+                )
+              ) : loadError ? (
                 <EmptySectionMessage
-                  text="No timeline events yet."
-                  hint="The fix worker will post branch, commit, and PR updates here as it runs."
+                  text="Could not load timeline."
+                  hint="It will retry on the next refresh."
                 />
               ) : (
-                <FixGitGraph
-                  events={events}
-                  prUrl={fix.pr_url}
-                  prNumber={fix.pr_number}
-                  prState={fix.pr_state}
-                  branchName={fix.branch}
-                  baseBranch={baseBranch}
-                  commitSha={fix.commit_sha}
-                  agentModel={fix.llm_model ?? fix.agent}
-                  filesChanged={fix.files_changed}
-                  linesChanged={fix.lines_changed}
-                />
-              )
-            ) : loadError ? (
-              <EmptySectionMessage
-                text="Could not load timeline."
-                hint="It will retry on the next refresh."
-              />
-            ) : (
-              <p className="rounded-sm border border-edge-subtle/50 bg-surface-overlay/30 px-2 py-1 text-2xs text-fg-faint">
-                Loading timeline…
-              </p>
-            )}
-          </ContainedBlock>
-        </div>
+                <p className="text-2xs text-fg-faint">Loading timeline…</p>
+              )}
+            </ContainedBlock>
+          </div>
+        </InsideCardContext.Provider>
       )}
     </section>
   )

@@ -162,8 +162,10 @@ describe('finalizeFixClosedUnmerged', () => {
     )
   })
 
+  // ADR 0082: a site-watch report whose page loads cleanly again is the proof.
   it('an "already fixed" verdict that waited for this PR resolves the report once it closes unmerged (ADR 0076)', async () => {
     const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'site_watch_pages' && q.op === 'select') return { data: [{ resolved_at: '2026-12-01T10:30:00Z' }] }
       if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
       if (q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in')) {
         return { data: [{ id: 'fa-verdict', agent: 'cursor_cloud', failure_category: 'already_fixed', completed_at: '2026-12-01T10:00:00Z' }] }
@@ -171,13 +173,32 @@ describe('finalizeFixClosedUnmerged', () => {
       if (q.table === 'fix_attempts' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: { created_at: '2026-12-01T09:00:00Z' } }
       if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
       if (q.table === 'fix_events' && q.op === 'select') return { data: [] }
-      if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixing', category: 'visual', severity: 'low' } }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixing', category: 'visual', severity: 'low', source: 'site_watch', created_at: '2026-12-01T08:00:00Z' } }
       if (q.table === 'reports' && q.op === 'update') return { data: (q.payload as { status?: string }).status === 'resolved' ? [{ id: ATTEMPT.report_id }] : { id: ATTEMPT.report_id } }
       return { data: null }
     })
     const res = await finalizeFixClosedUnmerged(db, ATTEMPT, { prNumber: 424, closedAt: '2026-12-01T11:00:00Z', source: 'webhook' })
     expect(res).toEqual({ justClosed: true, reportStatus: 'resolved' })
-    expect(findQueries(queries, 'reports', 'update').map((q) => (q.payload as { status: string }).status)).toEqual(['classified', 'resolved'])
+    // A rejected fix of a Mushi-found report goes back to triaged first (ADR 0063), then resolves.
+    expect(findQueries(queries, 'reports', 'update').map((q) => (q.payload as { status: string }).status)).toEqual(['triaged', 'resolved'])
+  })
+
+  it('the same verdict with nothing to confirm it leaves the report back in the queue (ADR 0082)', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
+      if (q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in')) {
+        return { data: [{ id: 'fa-verdict', agent: 'cursor_cloud', failure_category: 'already_fixed', completed_at: '2026-12-01T10:00:00Z', error: 'Agent found nothing to change: cannot reproduce' }] }
+      }
+      if (q.table === 'fix_attempts' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: { created_at: '2026-12-01T09:00:00Z' } }
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+      if (q.table === 'fix_events' && q.op === 'select') return { data: [] }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixing', category: 'visual', severity: 'low', source: 'sdk', created_at: '2026-12-01T08:00:00Z' } }
+      if (q.table === 'reports' && q.op === 'update') return { data: { id: ATTEMPT.report_id } }
+      return { data: null }
+    })
+    const res = await finalizeFixClosedUnmerged(db, ATTEMPT, { prNumber: 424, closedAt: '2026-12-01T11:00:00Z', source: 'webhook' })
+    expect(res.reportStatus).not.toBe('resolved')
+    expect(findQueries(queries, 'reports', 'update').map((q) => (q.payload as { status: string }).status)).toEqual(['classified'])
   })
 
   // ADR 0063: 120 rejected code-audit fixes went back to the queue as if new.

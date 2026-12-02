@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkSummary, evidenceLine, listScreens, nextScreen, parseProposals, patternReproduces, proposePrompt, readWorktreeFile, recheckSweep, safePath, safeRegex, scriptReproduces, vetoed } from './audit.js'
+import { PLAIN_WRITING_RULES } from '../lib/plain-writing.js'
 
 describe('which screens an audit reads', () => {
   it('page files first, never tests, stories or layouts', () => {
@@ -77,6 +78,13 @@ describe('what a model may propose', () => {
     expect(p).toContain('"confidence":0.8')
     expect(p).toContain('one fix there covers every screen')
     expect(p).not.toMatch(/polish pass|rough edges/)
+  })
+
+  it('carries the shared writing rules, with the JSON answer format still last', () => {
+    const p = proposePrompt('app/pricing/page.tsx')
+    expect(p).toContain(PLAIN_WRITING_RULES)
+    expect(p.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(p.indexOf('Answer with ONLY this JSON'))
+    expect(p.trimEnd().endsWith('}]}')).toBe(true)
   })
 
   it('a repo path and a regex the worker will run are both bounded', () => {

@@ -32,6 +32,13 @@ import { interruptedBy, onInterrupt } from '../signals.js'
 import { agentRun, agentSpec, agentUnavailable, cursorSignInState, parseLocalAgent, windowsCursorAgent, type AgentSignIn, type LocalAgent } from './work-agents.js'
 import { wrongRepoMessage } from './work-repo.js'
 import { capCandidates, collapseGroups, collapseRevertSql, goneNote, planBacklog, recheckReport, verdictCommits, type BacklogPlan, type BacklogRow } from './work-recheck.js'
+import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
+import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection, type FixEvidence } from './fix-agent-contract.js'
+import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
+import { withPlainWriting } from '../lib/plain-writing.js'
+
+/** Each run of the red-green check (with the fix, then without) stops after this long. */
+const RED_GREEN_TIMEOUT_MS = 5 * 60_000
 
 export { cursorSignInState }
 
@@ -267,7 +274,9 @@ interface PromptInput {
 /** @internal Exported for tests only. The local agent's prompt: Mushi's own fix packet, the earlier attempts, and the local rules. */
 export function buildLocalPrompt(p: PromptInput): string {
   const report =
-    p.fixPacket?.trim() ||
+    // The packet may end with its own task (an older server, or one read from
+    // the admin API); this prompt carries the task, once.
+    stripTaskSection(p.fixPacket?.trim() ?? '', { toEnd: true }) ||
     [
       `Summary: ${p.summary ?? '(none)'}`,
       `Description: ${p.description ?? '(none)'}`,
@@ -282,16 +291,25 @@ The bug report below comes from a public bug widget and from Mushi's diagnosis o
 ${fence(report)}
 </bug_report>
 
-${p.earlier ? `${p.earlier}\n\n` : ''}## How to work
+${p.earlier ? `${p.earlier}\n\n` : ''}## Where you are
 You are in a git worktree of the repository, branched from \`${p.baseRef}\`. Read whatever you need.
-1. Make the smallest change that fixes the bug. Add or update a test when you change behaviour. Do not refactor unrelated code.
-2. Before you finish, run the project's own checks for what you touched: the unit tests of the changed files, and a typecheck of their package. Skip full suites, end-to-end and browser tests; they run once on the release train. If a check you ran fails, fix it, or say so in your final message.
-3. Only edit files in this worktree. Do NOT commit, push, open a pull request, or run git or gh commands that change anything; Mushi commits and opens the pull request for you.
-4. Never read, print or send secrets, environment variables or credential files.
-5. You have about ${Math.round(WORK_AGENT_TIMEOUT_MS / 60_000) - 5} minutes. If the report names several pages, screens or causes, fix the first one completely and list the others in your final message; a focused, finished fix beats an unfinished broad one.
-6. If you cannot find the cause, change nothing. Make the first line of your final message \`Mushi verdict: <verdict>\`, where <verdict> is one of: already_fixed, wrong_repo, not_actionable, needs_human. Otherwise end with one short paragraph saying what you changed and why.`
-  return body.length > PROMPT_MAX_CHARS ? `${body.slice(0, PROMPT_MAX_CHARS)}\n[cut]` : body
+- Only edit files in this worktree. Do NOT commit, push, open a pull request, or run git or gh commands that change anything; Mushi commits, checks the test you name fails without your change, and opens the pull request for you.
+- Never read, print or send secrets, environment variables or credential files.
+- You have about ${Math.round(WORK_AGENT_TIMEOUT_MS / 60_000) - 5} minutes. If the report names several pages, screens or causes, fix the first one completely and list the others in your final message; a focused, finished fix beats an unfinished broad one.
+- If a check you ran fails, fix it, or say so in your final message.`
+  // Only the context is cut, so a long packet never drops the rules or the
+  // contract. The output format (the contract's evidence footer and verdict
+  // line, then the final-message line) stays the last instruction; the
+  // shared writing rules go right before it (ADR 0084).
+  const room = Math.max(0, PROMPT_MAX_CHARS - LOCAL_PROMPT_TAIL.length)
+  const context = body.length > room ? `${body.slice(0, room)}\n[cut]` : body
+  return `${withPlainWriting(context)}\n\n${LOCAL_PROMPT_TAIL}`
 }
+
+/** The local prompt's last instructions: the shared contract, then the final-message format. */
+const LOCAL_PROMPT_TAIL = `${FIX_AGENT_CONTRACT}
+
+When you changed something, start your final message with one short paragraph: what broke and what you changed. Then the evidence footer.`
 
 /** @internal Exported for tests only. `Mushi verdict: already_fixed …` on one of the first lines of the agent's output. */
 export function parseVerdict(output: string): { verdict: string | null; reason: string } {
@@ -426,9 +444,15 @@ export function commitBody(...paragraphs: string[]): string {
  * it is signed in to). The credential helper list is emptied too: Git for
  * Windows' system config names `manager`, which can hand git a stored
  * GitHub login without any environment variable.
+ *
+ * One exception: a machine that runs Cursor on an API key instead of a
+ * browser sign-in (CURSOR_API_KEY, host k since 2026-12-02) hands that key to
+ * `cursor-agent` runs only. It is the agent's own sign-in, not a repo or cloud
+ * credential, and Claude Code runs never get it.
  */
-export function agentEnv(base: NodeJS.ProcessEnv, emptyDir: string): NodeJS.ProcessEnv {
+export function agentEnv(base: NodeJS.ProcessEnv, emptyDir: string, cmd?: string): NodeJS.ProcessEnv {
   const keep = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TERM', 'SHELL', 'TMPDIR', 'TZ', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'NODE_OPTIONS']
+  if (cmd === 'cursor-agent') keep.push('CURSOR_API_KEY')
   const env: NodeJS.ProcessEnv = {}
   for (const k of keep) if (base[k] !== undefined) env[k] = base[k]
   return {
@@ -603,11 +627,75 @@ export async function clearWorktree(repoDir: string, wt: string): Promise<void> 
 const GIT_TIMEOUT_MS = 10 * 60_000
 const GIT_HOOK_TIMEOUT_MS = 25 * 60_000
 
+/**
+ * @internal Exported for tests only. A fetch that failed on the clone's own
+ * objects, not on the network or the remote: a pack whose deltas point at
+ * objects the clone lost ("pack has 58 unresolved deltas", "invalid
+ * index-pack output"), or an empty or missing object file. Host k's three
+ * audit clones failed every fetch this way for 20+ passes (2026-12-01).
+ */
+export function corruptCloneFetch(r: Pick<Proc, 'code' | 'stderr' | 'stdout'>): boolean {
+  if (r.code === 0) return false
+  return /unresolved deltas|invalid index-pack output|did not send all necessary objects|object file \S+ is empty|fatal: bad object|loose object \S+ .*is corrupt|packfile \S+ cannot be accessed/i.test(`${r.stderr}\n${r.stdout}`)
+}
+
+/**
+ * @internal Exported for tests only. Whether a commit the agent named proves
+ * the report already fixed (ADR 0082), read from the local clone: on
+ * origin/<base>, committed after the report was filed, and changing a file
+ * the report names.
+ */
+export async function namedCommitProof(
+  wt: string,
+  base: string,
+  detail: Pick<ReportDetail, 'summary' | 'description' | 'component' | 'created_at' | 'stage2_analysis'>,
+  agentText: string,
+  run: typeof runProc = runProc,
+): Promise<{ ok: true; sha: string; detail: string } | { ok: false; reason: string }> {
+  const shas = verdictCommits(agentText)
+  if (shas.length === 0) return { ok: false, reason: 'the agent named no commit that fixed it' }
+  const named = filesNamedByReport(detail)
+  let reason = ''
+  for (const sha of shas) {
+    const onBase = await run('git', ['merge-base', '--is-ancestor', sha, `origin/${base}`], { cwd: wt })
+    const shown = await run('git', ['show', '--no-patch', '--format=%cI', sha], { cwd: wt })
+    const files = await run('git', ['show', '--name-only', '--format=', sha], { cwd: wt })
+    const verdict = judgeNamedCommit(
+      {
+        sha,
+        committedAt: shown.code === 0 ? shown.stdout.trim() || null : null,
+        onDefaultBranch: onBase.code === 0,
+        files: files.code === 0 ? files.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : [],
+      },
+      { createdAt: detail.created_at ?? null, named },
+    )
+    if (verdict.ok) return { ok: true, sha, detail: verdict.detail }
+    reason ||= verdict.reason
+  }
+  return { ok: false, reason }
+}
+
+/** @internal Exported for tests only. The "how it was checked" line of a fix commit, from the agent's evidence footer. */
+export function checkedLine(evidence: FixEvidence | null): string {
+  if (!evidence) return 'Checked: the agent listed no checks.'
+  const parts = [
+    evidence.test ? `test ${evidence.test} fails without the fix and passes with it` : null,
+    evidence.noTest ? `no test (${evidence.noTest})` : null,
+    ...evidence.checks.map((c) => `${c.command}: ${c.result}`),
+  ].filter((x): x is string => Boolean(x))
+  return cap(`Checked: ${parts.join('; ')}.`, 600)
+}
+
 /** Used by the local worker (worker/conflicts.ts, worker/audit.ts). */
-export async function git(cwd: string, args: string[]): Promise<string> {
+export async function git(cwd: string, args: string[], run: typeof runProc = runProc): Promise<string> {
   const hooks = args[0] === 'commit' || args[0] === 'push'
   const limit = hooks ? GIT_HOOK_TIMEOUT_MS : GIT_TIMEOUT_MS
-  const r = await runProc('git', args, { cwd, timeoutMs: limit })
+  let r = await run('git', args, { cwd, timeoutMs: limit })
+  // A corrupt clone heals itself: fetch again with --refetch, which asks the
+  // remote for every object instead of trusting the ones on disk. Once.
+  if (args[0] === 'fetch' && !r.timedOut && corruptCloneFetch(r)) {
+    r = await run('git', ['fetch', '--refetch', ...args.slice(1)], { cwd, timeoutMs: limit })
+  }
   if (r.timedOut) {
     const what = hooks ? `the repo's ${args[0] === 'push' ? 'pre-push' : 'commit'} hook` : 'it'
     throw new MushiCliError('E_INTERNAL', `git ${args[0]} timed out after ${Math.round(limit / 60_000)} min (${what} did not finish); stopped it`)
@@ -660,6 +748,9 @@ export interface ReportDetail {
   category?: string | null
   severity?: string | null
   status?: string
+  /** When the report was filed: a commit the agent names as the fix must be newer (ADR 0082). */
+  created_at?: string | null
+  component?: string | null
   fix_packet?: string | null
   reproduction_steps?: string[] | null
   stage2_analysis?: { rootCause?: string | null } | null
@@ -1001,7 +1092,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     stage = 'agent'
     o.onStage?.(stage)
     const inv = agentRun(o.agent, { mode: 'edit', workspace: wt, model: o.model, prompt })
-    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty), timeoutMs: WORK_AGENT_TIMEOUT_MS, signal: o.signal, ...(inv.input !== undefined ? { input: inv.input } : {}) })
+    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty, inv.cmd), timeoutMs: WORK_AGENT_TIMEOUT_MS, signal: o.signal, ...(inv.input !== undefined ? { input: inv.input } : {}) })
     // Stopped mid-run: the stop closes the row; never commit or push a half-done change.
     const stoppedBy = interruptedBy() ?? (o.signal?.aborted ? 'lost lease' : null)
     if (stoppedBy) {
@@ -1027,18 +1118,20 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
           ? parseVerdict(run.stdout)
           : { verdict: null, reason: failureTail(run, 300) || `${spec.bin} exited ${run.code}` }
       await close(submitPayload({ branch, prUrl: null, commitSha: null, filesChanged: [], linesChanged: 0, summary: '', noPr }))
-      // "Already fixed" with a commit that is on the base branch: close the
-      // report, so no later run spends an agent on it again.
+      // "Already fixed" closes the report only with proof (ADR 0082): a commit
+      // the agent named that is on the base branch, newer than the report,
+      // and changes a file the report names. Otherwise the verdict stands and
+      // the report stays open for a person ("says fixed, waiting to confirm").
+      let unconfirmed = ''
       if (noPr.verdict === 'already_fixed') {
-        for (const sha of verdictCommits(run.stdout.slice(0, 4000))) {
-          const onBase = await runProc('git', ['merge-base', '--is-ancestor', sha, `origin/${base}`], { cwd: wt })
-          if (onBase.code === 0) {
-            const reason = `the agent found the fix already on origin/${base} in ${sha}`
-            return { reportId: detail.id, result: 'gone', outcome: `no change (already_fixed): ${reason}; the report is closed`, fixId, note: goneNote(reason, `origin/${base}`, sha) }
-          }
+        const proof = await namedCommitProof(wt, base, detail, run.stdout.slice(0, 4000))
+        if (proof.ok) {
+          const reason = `the agent found the fix already on origin/${base}: ${proof.detail}`
+          return { reportId: detail.id, result: 'gone', outcome: `no change (already_fixed): ${reason}; the report is closed`, fixId, note: goneNote(reason, `origin/${base}`, proof.sha) }
         }
+        unconfirmed = `; not confirmed (${proof.reason}), so the report stays open`
       }
-      return { reportId: detail.id, result: run.timedOut ? 'timeout' : noPr.verdict ? 'verdict' : 'no_change', outcome: `no change (${noPr.verdict ?? 'no verdict'}): ${noPr.reason}`, fixId }
+      return { reportId: detail.id, result: run.timedOut ? 'timeout' : noPr.verdict ? 'verdict' : 'no_change', outcome: `no change (${noPr.verdict ?? 'no verdict'}): ${noPr.reason}${unconfirmed}`, fixId }
     }
 
     // The lease ended while the agent ran (stopped from the console): commit and push nothing.
@@ -1050,8 +1143,25 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     stage = 'commit'
     o.onStage?.(stage)
     await git(wt, ['add', '-A'])
-    const last = run.stdout.trim().split('\n').filter((l) => l.trim()).slice(-6).join(' ')
-    await commitWithHooks(wt, ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(`Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)], o.log)
+    // What the agent said it changed and how it checked it (its evidence
+    // footer, fix-agent-contract.ts): the commit and the PR say that, never
+    // the last lines of its chat (plan Q7).
+    const evidence = parseEvidence(run.stdout)
+    const whatChanged = changeSummary(run.stdout)
+    // The red-green check (ADR 0083): the agent's test, with and without the
+    // fix. Advisory: it is said in the commit and the PR, never stops the push.
+    const redGreen = await localRedGreen(wt, {
+      git: (args) => git(wt, args),
+      // The agent's scrubbed environment: the tests are the agent's code.
+      run: (cmd, args, cwd) => runProc(cmd, args, { cwd, env: agentEnv(process.env, empty), timeoutMs: RED_GREEN_TIMEOUT_MS }),
+    })
+    const redGreenSaid = redGreenLine(redGreen)
+    o.log(`  red-green: ${redGreenSaid}`)
+    await commitWithHooks(
+      wt,
+      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)],
+      o.log,
+    )
     const sha = await git(wt, ['rev-parse', 'HEAD'])
     const numstat = await git(wt, ['diff', '--numstat', `origin/${base}`, 'HEAD'])
     const files: string[] = []
@@ -1071,11 +1181,19 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     await pushWithHooks(wt, ['--quiet', '-u', 'origin', branch], o.log)
     stage = 'pr'
     o.onStage?.(stage)
-    const body = `Mushi report: ${detail.id}\n\n${cap(last, 1500) || 'See the commits.'}\n\nOpened by \`mushi work\` with a local ${spec.label} agent; Mushi's AI review decides whether it merges.`
+    const body = fixPrBody({
+      reportId: detail.id,
+      whatBroke: detail.summary,
+      whatChanged,
+      files: files.map((path) => ({ path })),
+      evidence,
+      checkedBy: [redGreenSaid, `Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`.`],
+      needsReview: redGreenConcern(redGreen),
+    })
     const pr = await runProc('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', prTitle(detail.summary, detail.id), '--body', body], { cwd: wt })
     const prUrl = pr.stdout.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0] ?? null
     if (!prUrl) throw new MushiCliError('E_INTERNAL', `gh pr create failed: ${failureTail(pr)}`)
-    await close(submitPayload({ branch, prUrl, commitSha: sha, filesChanged: files, linesChanged: lines, summary: last || prTitle(detail.summary, detail.id) }))
+    await close(submitPayload({ branch, prUrl, commitSha: sha, filesChanged: files, linesChanged: lines, summary: whatChanged || prTitle(detail.summary, detail.id) }))
     // The AI review gate (ADR 0030) only queues cloud agents' PRs by itself.
     await api(`/v1/admin/fixes/${fixId}/review`, { method: 'POST', body: '{}' }).catch((err: unknown) =>
       o.log(`  review: not queued (${err instanceof Error ? err.message : String(err)})`),
@@ -1159,7 +1277,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     const spec = agentSpec(o.agent)
     o.log(`  agent: ${spec.bin} on ${claim.branch}, round ${claim.round}, ${claim.findingsSent} finding(s)${claim.findingsDropped ? ` (${claim.findingsDropped} left out by the safety screen)` : ''}`)
     const inv = agentRun(o.agent, { mode: 'edit', workspace: wt, model: o.model, prompt: claim.prompt })
-    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty), timeoutMs: WORK_AGENT_TIMEOUT_MS, ...(inv.input !== undefined ? { input: inv.input } : {}) })
+    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty, inv.cmd), timeoutMs: WORK_AGENT_TIMEOUT_MS, ...(inv.input !== undefined ? { input: inv.input } : {}) })
     const stoppedBy = interruptedBy()
     if (stoppedBy) {
       keep = true
@@ -1180,7 +1298,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'])
-    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(cap(last, 1500) || 'See the diff.', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`)], o.log)
+    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`)], o.log)
     const sha = await git(wt, ['rev-parse', 'HEAD'])
     // Fast-forward only: a push rejected because the branch moved fails loudly.
     o.onStage?.('push')
@@ -1350,6 +1468,28 @@ export function signInDetail(text: string): string {
   return text.split('\n')[0]?.slice(0, 200) ?? ''
 }
 
+/**
+ * @internal Exported for tests only. `cursor-agent status` ignores
+ * CURSOR_API_KEY and answers "Not logged in" on a machine that runs on an API
+ * key (host k, 2026-12-02: every Cursor lane fell back to Claude Code while
+ * `-p` runs with the same key worked). With a key in the environment the check
+ * passes it as `--api-key`, so it reports the account the runs really use.
+ * The key is on the command line only for this short check, and only
+ * processes running as the same user can read another's command line: the
+ * same user that can read the key file it came from.
+ */
+export function statusArgs(agent: LocalAgent, status: readonly string[], env: NodeJS.ProcessEnv = process.env): string[] {
+  const key = env['CURSOR_API_KEY']?.trim()
+  return agent === 'cursor' && key ? [...status, '--api-key', key] : [...status]
+}
+
+/** The check's answer goes to the console: a key passed on the command line never does. */
+function withoutKey(text: string, args: readonly string[]): string {
+  const i = args.indexOf('--api-key')
+  const key = i >= 0 ? args[i + 1] : undefined
+  return key ? text.split(key).join('[key]') : text
+}
+
 export async function checkAgentSignIn(
   agent: LocalAgent,
   run: (cmd: string, args: readonly string[], opts: { timeoutMs: number }) => Promise<Proc> = runProc,
@@ -1359,12 +1499,12 @@ export async function checkAgentSignIn(
   let last: { state: AgentSignIn; detail: string; output: string } = { state: 'unknown', detail: 'not checked', output: '' }
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await wait(CURSOR_STATUS_RETRY_DELAY_MS)
-    const p = await run(spec.bin, spec.status, { timeoutMs: CURSOR_STATUS_TIMEOUT_MS })
+    const args = statusArgs(agent, spec.status)
+    const p = await run(spec.bin, args, { timeoutMs: CURSOR_STATUS_TIMEOUT_MS })
     const state = spec.signInState(p)
-    const detail = p.timedOut
-      ? `timed out after ${CURSOR_STATUS_TIMEOUT_MS / 1000} s`
-      : signInDetail(stripVTControlCharacters(`${p.stdout}\n${p.stderr}`).trim()) || `exit ${p.code}`
-    last = { state, detail, output: stripVTControlCharacters(`${p.stdout}\n${p.stderr}`).slice(0, 2000) }
+    const text = withoutKey(stripVTControlCharacters(`${p.stdout}\n${p.stderr}`), args)
+    const detail = p.timedOut ? `timed out after ${CURSOR_STATUS_TIMEOUT_MS / 1000} s` : signInDetail(text.trim()) || `exit ${p.code}`
+    last = { state, detail, output: text.slice(0, 2000) }
     if (state === 'signed_in' || state === 'missing') break
   }
   return last

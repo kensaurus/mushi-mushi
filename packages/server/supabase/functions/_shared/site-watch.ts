@@ -984,6 +984,12 @@ export interface SiteWatchRow {
 export interface ProcessDeps {
   now: () => Date;
   classify: (db: SupabaseClient, reportId: string, projectId: string) => Promise<void>;
+  /**
+   * A filed page loaded cleanly again: a parked "already fixed" verdict on
+   * its report is now confirmed (ADR 0082, agent-verdict.ts
+   * `confirmAlreadyFixedBySiteCheck`). Never throws.
+   */
+  confirmFixed?: (db: SupabaseClient, reportId: string, projectId: string) => Promise<unknown>;
 }
 
 /** The confirm scrapes one watch may still start in this poll run. */
@@ -1193,6 +1199,12 @@ export function isFiled(row: { confirmed_at?: string | null; report_id?: string 
   return Boolean(row.confirmed_at || row.report_id);
 }
 
+/** The check loaded the page: not removed, not skipped, no HTTP error. */
+function loadedCleanly(page: MonitorPage): boolean {
+  if (page.status === 'removed' || page.status === 'error' || page.error) return false;
+  return typeof page.statusCode !== 'number' || page.statusCode < 400;
+}
+
 /**
  * An open judged break the next check shows unchanged. The judge runs only
  * on a page that changed, so `same` means the page still shows what the
@@ -1264,6 +1276,8 @@ export async function processCheck(
           .eq('id', row.id)
           .is('resolved_at', null);
         if (isFiled(row)) result.resolved++;
+        // Only a page that loaded confirms a fix; one removed or skipped says nothing about it.
+        if (row.report_id && deps.confirmFixed && loadedCleanly(page)) await deps.confirmFixed(db, row.report_id, watch.project_id);
       }
       continue;
     }

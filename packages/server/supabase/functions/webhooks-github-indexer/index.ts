@@ -50,7 +50,7 @@ import {
   type GhJob,
 } from '../_shared/ci-jobs.ts';
 import { describeCiInfra, type FixCiInfra } from '../_shared/ci-infra.ts';
-import { extractRelativeImports } from '../_shared/codebase-graph-build.ts';
+import { extractImportSpecifiers } from '../_shared/import-resolve.ts';
 import {
   chunkKey,
   planChunkWrites,
@@ -1415,7 +1415,7 @@ interface IndexChunk extends PlannedChunk {
 async function chunksForFile(path: string, rawSource: string): Promise<IndexChunk[]> {
   // A NUL in a source file failed every chunk row of it (MUSHI-MUSHI-SERVER-2B).
   const source = pgSafeText(rawSource);
-  const imports = extractRelativeImports(source);
+  const imports = extractImportSpecifiers(source);
   const out: IndexChunk[] = [];
   for (const ch of chunk(path, source)) {
     out.push({

@@ -16,6 +16,8 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   accessibilityCap,
+  anchoredDimensions,
+  applyFacts,
   countedDimensions,
   rescorePage,
   typicalScore,
@@ -45,7 +47,9 @@ import {
   type ScoredPage,
   type UxCause,
   type UxDimension,
+  type UxIssue,
   type UxPageFacts,
+  type UxPageScore,
 } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const facts = (over: Partial<UxPageFacts> = {}): UxPageFacts => ({
@@ -247,8 +251,10 @@ describe('not measured is left out', () => {
     expect(r.rescored).toBe(true)
     expect(r.score.scores.performance).toBe(7)
     expect(r.score.capped).toEqual({})
-    // Seven counted: mean 54/7, lowest 4 → round(0.5 × 7.71 + 2) = 6.
-    expect(r.score.overall).toBe(6)
+    // Seven counted, mean 54/7. Until 2026-12-02 the lowest (accessibility 4) dragged it to 6; now nothing
+    // backs that 4 (no axe failure, no serious accessibility finding: the page has no findings at all),
+    // so it does not anchor and the overall is the mean, round(7.71) = 8 (anchoredDimensions).
+    expect(r.score.overall).toBe(8)
     expect(stored.overall).toBe(6)
     expect(stored.scores.performance).toBe(4)
     // Without the facts it was scored on, the stored score stands and says so.
@@ -282,6 +288,91 @@ describe('not measured is left out', () => {
     expect(io.settleForRescore(900, { platform: 'web', promptVersion: 'old' })).toBe(900)
     const scores = { clarity: 8, hierarchy: 8, consistency: 8, states: 8, truthfulness: 8, copy: 8, accessibility: 8, performance: 3 }
     expect(io.storedOverall({ scores, capped: { performance: 8 }, settleMs: null, axe: null, controls: ['Go'], headings: [], version: 'ux-scorecard-2026-11-21.2' }, { platform: 'web' })).toBe(Math.round(0.5 * ((8 * 7 + 3) / 8) + 0.5 * 3))
+  })
+})
+
+// ── ADR 0067 corrections (2026-12-02): a low number drags a page only with evidence ──
+
+describe('a low number drags the page only with evidence', () => {
+  const dims = (n: number, over: Partial<Record<UxDimension, number>> = {}) => Object.fromEntries(UX_DIMENSIONS.map((d) => [d, over[d] ?? n])) as Record<UxDimension, number>
+  const issue = (over: Partial<UxIssue> = {}): UxIssue => ({ dimension: 'truthfulness', severity: 'high', title: 'Fail rate disagrees with the runs', problem: 'The card says 100% fail while the list shows 12 of 13.', evidence: '"100% fail"', fix: 'Compute the rate from the runs listed.', cause: '', confidence: 0.9, evidenceSeen: true, ...over })
+
+  it('anchors a dimension only on a measured cap or a serious finding (high, evidence seen)', () => {
+    expect(anchoredDimensions(facts(), [])).toEqual([])
+    expect(anchoredDimensions(facts({ settleMs: 4000 }), [])).toEqual(['performance'])
+    expect(anchoredDimensions(facts({ axe: { critical: 0, serious: 1, rules: ['color-contrast'] } }), [])).toEqual(['accessibility'])
+    expect(anchoredDimensions(facts({ overflowX: true }), [])).toEqual(['accessibility'])
+    expect(anchoredDimensions(facts(), [issue()])).toEqual(['truthfulness'])
+    // Not seen on the page, or not serious: no anchor.
+    expect(anchoredDimensions(facts(), [issue({ evidenceSeen: false }), issue({ severity: 'medium', dimension: 'hierarchy' })])).toEqual([])
+  })
+
+  it('an unbacked low score counts in the mean only (21 Nov check: axe passed on 72 of 74 pages, yet accessibility was the lowest on 27)', () => {
+    const s = dims(8, { accessibility: 4 })
+    // Mean 7.5. Unbacked: the mean, 8. Backed (a measured axe failure): round(0.5 × 7.5 + 0.5 × 4) = 6.
+    expect(overallScore(s, UX_DIMENSIONS, [])).toBe(8)
+    expect(overallScore(s, UX_DIMENSIONS, ['accessibility'])).toBe(6)
+    expect(applyFacts(s, facts(), []).overall).toBe(8)
+    expect(applyFacts(s, facts({ axe: { critical: 0, serious: 1, rules: [] } }), []).overall).toBe(6)
+  })
+
+  it('an anchored score above the mean never raises the page', () => {
+    const s = dims(5, { truthfulness: 9 })
+    expect(overallScore(s, UX_DIMENSIONS, ['truthfulness'])).toBe(overallScore(s, UX_DIMENSIONS, []))
+  })
+
+  it('a serious finding still drags its page, as on the 21 Nov /credits and /ci pages', () => {
+    const serious = { dimension: 'truthfulness', severity: 'high', title: 'Age disagrees with the list', problem: 'The page says the oldest job is 34865m old but the user cannot find it.', evidence: '"Oldest pending job is 34865m old"', fix: 'Read the age from the jobs shown.', cause: '', confidence: 0.9 }
+    const high = parsePageAnswer(answer({ scores: allScores(7, { truthfulness: 3 }), issues: [serious] }), facts())
+    const medium = parsePageAnswer(answer({ scores: allScores(7, { truthfulness: 3 }), issues: [{ ...serious, severity: 'medium' }] }), facts())
+    // Mean 6.5: with the serious finding round(0.5 × 6.5 + 0.5 × 3) = 5; a medium one leaves the mean, 7 (6.5 rounds up).
+    expect(high.ok && high.value.overall).toBe(5)
+    expect(medium.ok && medium.value.overall).toBe(7)
+  })
+
+  it('a finding marked "not a problem" no longer drags its page, and the stored score is not rewritten', () => {
+    const stored: UxPageScore = { key: '/ci', page: 'CI', scores: dims(7, { truthfulness: 3 }), why: {}, capped: {}, overall: 5, issues: [issue()], claims: [], promptVersion: UX_SCORECARD_PROMPT_VERSION }
+    expect(rescorePage(stored, facts()).score.overall).toBe(5)
+    expect(rescorePage(stored, facts(), () => true).score.overall).toBe(7)
+    expect(rescorePage(stored, facts(), (i) => i.dimension !== 'truthfulness').score.overall).toBe(5)
+    expect(stored.overall).toBe(5)
+    expect(stored.issues).toHaveLength(1)
+  })
+
+  it('a reused verdict re-checks the evidence before it anchors', async () => {
+    const cache = await import('../../supabase/functions/_shared/ux-score-cache.ts')
+    const cached: UxPageScore = { key: '/queue', page: 'Queue', scores: dims(7, { truthfulness: 3 }), why: {}, capped: {}, overall: 5, issues: [issue({ evidence: '"Waiting 579h 57m"' })], claims: [], promptVersion: UX_SCORECARD_PROMPT_VERSION }
+    expect(cache.reuseScore(cached, facts())?.overall).toBe(5)
+    // The quoted text is gone from today's page: the finding is no longer seen, so it no longer drags.
+    const gone = cache.reuseScore(cached, facts({ text: 'All jobs are processed.' }))
+    expect(gone?.issues[0]?.evidenceSeen).toBe(false)
+    expect(gone?.overall).toBe(7)
+  })
+
+  it('the shot hash of a stored picture is a key the score cache accepts', async () => {
+    const cache = await import('../../supabase/functions/_shared/ux-score-cache.ts')
+    const a = await cache.shotHashOfBytes(new Uint8Array([1, 2, 3]))
+    expect(a).toMatch(/^[0-9a-f]{16}$/)
+    expect(await cache.shotHashOfBytes(new Uint8Array([1, 2, 3]))).toBe(a)
+    expect(await cache.shotHashOfBytes(new Uint8Array([1, 2, 4]))).not.toBe(a)
+    expect(await cache.scoreCacheKey(facts(), a)).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('a slim history row anchors on its own findings, and ignores ones it cannot read', async () => {
+    const io = await import('../../supabase/functions/_shared/ux-scorecard-io.ts')
+    const scores = { clarity: 7, hierarchy: 7, consistency: 7, states: 7, truthfulness: 3, copy: 7, accessibility: 7, performance: 7 }
+    const row = { scores, capped: {}, settleMs: 900, axe: { critical: 0, serious: 0, rules: [] }, controls: ['Go'], headings: [] }
+    expect(io.storedOverall({ ...row, issues: [{ dimension: 'truthfulness', severity: 'high', evidenceSeen: true }] })).toBe(5)
+    expect(io.storedOverall({ ...row, issues: [{ dimension: 'truthfulness', severity: 'high', evidenceSeen: false }] })).toBe(7)
+    expect(io.storedOverall({ ...row, issues: [null, 'x', { dimension: 'vibes', severity: 'high', evidenceSeen: true }] })).toBe(7)
+    expect(io.storedOverall(row)).toBe(7)
+  })
+
+  it('the rubric asks for a consequence, and keeps density and labels out of high severity (3 of 24 sampled findings were density or taste calls)', () => {
+    const sys = pageSystemPrompt()
+    expect(sys).toContain('A dense table, a row of metrics or a second row of tabs is not a problem by itself')
+    expect(sys).toContain('"Busy", "dense" or "competes for attention" alone is not a problem.')
+    expect(sys).toContain('A correct value that could be labelled better is never high.')
   })
 })
 
@@ -512,6 +603,21 @@ describe('rows and wire shapes', () => {
     expect(row).toMatchObject({ source: 'ux_scorecard', status: 'new', pattern_key: c.patternKey, category: 'visual', reporter_token_hash: 'ux-scorecard' })
     expect((row.affected_screens as Array<{ file: string }>).map((s) => s.file).sort()).toEqual(['/help', '/plugins', '/team?view=billing'])
     expect(io.parseCauses([c])).toHaveLength(1)
+  })
+})
+
+describe('copy flags AI slop in the scored app (2026-12-02 .2)', () => {
+  it('names generic, padded or AI-sounding text as a copy red flag, as a quoted repeated pattern only', () => {
+    expect(UX_SCORECARD_PROMPT_VERSION >= 'ux-scorecard-2026-12-02.2').toBe(true)
+    const asks = UX_RUBRIC.copy.asks
+    expect(asks).toMatch(/generic, padded or AI-sounding text/)
+    expect(asks).toMatch(/filler intro/)
+    expect(asks).toMatch(/inflated words in place of what a thing does/)
+    expect(asks).toMatch(/look-alike cards/)
+    expect(asks).toMatch(/only as a repeated pattern you can quote from the page, never for a single word/)
+    // Generic for every app: no product, framework or platform named.
+    expect(asks).not.toMatch(/Mushi|React|iOS|Android|console/i)
+    expect(pageSystemPrompt()).toContain(asks)
   })
 })
 

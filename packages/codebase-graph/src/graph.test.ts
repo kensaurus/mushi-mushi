@@ -9,7 +9,7 @@
  * - fingerprintFile / classifyFingerprintDelta / classifyBatchUpdate — the
  *   incremental-update classifier used to decide SKIP vs PARTIAL/FULL re-index.
  * - buildGraphFromIndex — turns indexed file + symbol rows into a UA-shaped
- *   KnowledgeGraph (file/function nodes, `contains` + relative `imports` edges).
+ *   KnowledgeGraph (file/function nodes, `contains` + resolved `imports` edges).
  * - mergeGraphUpdate — incremental merge that keeps unchanged nodes/edges.
  *
  * DEPENDENCIES:
@@ -22,7 +22,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { fingerprintFile, classifyFingerprintDelta, classifyBatchUpdate } from './fingerprint'
-import { buildGraphFromIndex, extractRelativeImports, mergeGraphUpdate } from './build-from-index'
+import { buildGraphFromIndex, extractImportSpecifiers, mergeGraphUpdate } from './build-from-index'
 import { scanImportSpecifiers } from './imports'
 import type { IndexedFileRow } from './types'
 
@@ -114,7 +114,7 @@ describe('buildGraphFromIndex', () => {
       ],
     })
 
-    expect(graph.version).toBe('1.0.0')
+    expect(graph.version).toBe('1.1.0')
     expect(graph.kind).toBe('codebase')
     expect(graph.project.name).toBe('demo')
     expect(graph.project.gitCommitHash).toBe('deadbeef')
@@ -176,8 +176,11 @@ describe('import scanning', () => {
       "const lazy = import('./dynamic')",
       "const notAnImport = 'imported'",
     ].join('\n')
-    expect(scanImportSpecifiers(src)).toEqual(['./a', './b', './t', './side-effect', './c', './d', 'react'])
-    expect(extractRelativeImports(`${src}\nimport again from './a'`)).toEqual(['./a', './b', './t', './side-effect', './c', './d'])
+    // Dynamic import() counts since 2026-12-02: lazy routes are real edges.
+    expect(scanImportSpecifiers(src)).toEqual(['./a', './b', './t', './side-effect', './c', './d', 'react', './dynamic'])
+    expect(extractImportSpecifiers(`${src}\nimport again from './a'`)).toEqual([
+      './a', './b', './t', './side-effect', './c', './d', 'react', './dynamic',
+    ])
   })
 
   it('needs whitespace around `from` and a closing paren after require, like before', () => {

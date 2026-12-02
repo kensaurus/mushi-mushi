@@ -5,7 +5,7 @@
  *          a conflict, CI running or failed on the head, a closed PR.
  */
 import { describe, expect, it } from 'vitest'
-import { ADVISORY_CHECKS, checksView, conflictPrompt, failuresOnBase, nextQueueStep, queueLine, reviewRefusal } from '../../supabase/functions/_shared/merge-queue.ts'
+import { ADVISORY_CHECKS, checksView, conflictPrompt, failuresOnBase, NO_CI_DETAIL, nextQueueStep, nothingTested, queueLine, reviewRefusal } from '../../supabase/functions/_shared/merge-queue.ts'
 
 const pr = (over: Partial<Parameters<typeof nextQueueStep>[0]> = {}) => ({
   state: 'open',
@@ -39,6 +39,37 @@ describe('nextQueueStep', () => {
     expect(nextQueueStep(pr({ merged: true, state: 'closed' }), green)).toEqual({ do: 'done' })
     expect(nextQueueStep(pr({ state: 'closed' }), green).do).toBe('drop')
     expect(nextQueueStep(pr({ draft: true }), green)).toEqual({ do: 'ready' })
+  })
+})
+
+describe('a repo where nothing tested the fix (ADR 0083)', () => {
+  const none = checksView([], new Set())
+  it('blocks a clean PR whose head has no check run and no commit status, unless the app allows it', () => {
+    expect(none).toEqual({ pending: 0, failed: [], ran: [] })
+    expect(nothingTested(none)).toBe(true)
+    expect(nextQueueStep(pr(), none)).toEqual({ do: 'blocked', reason: NO_CI_DETAIL })
+    expect(nextQueueStep(pr(), none, { mergeWithoutCi: true })).toEqual({ do: 'merge' })
+  })
+  it('blocks when every check was skipped (a paths filter, "Draft PRs run no CI")', () => {
+    const skipped = checksView([{ name: 'build', status: 'completed', conclusion: 'skipped' }])
+    expect(nextQueueStep(pr(), skipped).do).toBe('blocked')
+  })
+  it('counts a commit status that reported as CI, and never waits on one', () => {
+    const vercel = checksView([], new Set(), [{ context: 'Vercel', state: 'success' }])
+    expect(vercel.ran).toEqual(['Vercel'])
+    expect(nextQueueStep(pr(), vercel)).toEqual({ do: 'merge' })
+    const pendingStatus = checksView([], new Set(), [{ context: 'Vercel', state: 'pending' }])
+    expect(nextQueueStep(pr(), pendingStatus).do).toBe('blocked')
+    const redStatus = checksView([], new Set(), [{ context: 'legacy-ci', state: 'failure' }])
+    expect(redStatus.failed).toEqual([])
+    expect(nextQueueStep(pr(), redStatus)).toEqual({ do: 'merge' })
+  })
+  it('treats checks that were not read as unknown, not as none', () => {
+    expect(nothingTested({ pending: 0, failed: [] })).toBe(false)
+    expect(nextQueueStep(pr(), { pending: 0, failed: [] })).toEqual({ do: 'merge' })
+  })
+  it('still readies a draft first: its CI starts only once it is ready', () => {
+    expect(nextQueueStep(pr({ draft: true }), none)).toEqual({ do: 'ready' })
   })
 })
 

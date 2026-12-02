@@ -1,3 +1,4 @@
+import { withPlainWriting } from './plain-writing.ts'
 import { z } from 'npm:zod@3'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { createTrace } from './observability.ts'
@@ -340,8 +341,8 @@ export async function executeNaturalLanguageQuery(
 
   const summarySpan = trace.span('summarize')
   const nlSummarySelection = await getPromptForStage(db, projectId0, 'nl_summary')
-  const summarySystem = nlSummarySelection.promptTemplate
-    ?? 'Summarize these query results in 2-3 sentences for a developer. Never invent numbers not in the input.'
+  const summarySystem = withPlainWriting(nlSummarySelection.promptTemplate
+    ?? 'Summarize these query results in 2-3 sentences for a developer. Never invent numbers not in the input.')
   const summaryPrompt = `Question: ${question}\nResults (${results.length} rows): ${JSON.stringify(results.slice(0, 20))}`
   /** One recorded summary call. A route's Claude model is 5.x, which only the Messages path takes. */
   const summarize = (key: ResolvedKey, family: 'anthropic' | 'openai') => {

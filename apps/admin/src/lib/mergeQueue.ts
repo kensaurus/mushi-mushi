@@ -28,6 +28,11 @@ export interface MergeQueueRow {
   updated_at: string
   merged_at: string | null
   conflict_agents: number
+  /**
+   * The fail-to-pass proof stored for this head (ADR 0083). Show-only: no
+   * test is a valid state. Absent on older API responses.
+   */
+  proof?: { state: 'proven' | 'no_test' | 'failed' | 'not_run'; label: string }
 }
 
 export const MERGE_QUEUE_STATE_LABEL: Record<MergeQueueState, string> = {
@@ -83,6 +88,8 @@ export interface ReleaseSettings {
   maxMembers: number
   /** "Decide for me" (ADR 0055): Mushi queues approved fix PRs and closes held ones. Absent on older API responses. */
   autoDecide?: boolean
+  /** "Merge without CI" (ADR 0083): merge a fix no CI tested. Off by default; absent on older API responses. */
+  mergeWithoutCi?: boolean
 }
 
 export const TRAIN_INTERVAL_OPTIONS = [60, 180, 360, 720, 1440] as const
@@ -128,7 +135,7 @@ export async function loadMergeQueue(projectId: string | null) {
   return apiFetch<{ rows: MergeQueueRow[]; trains?: ReleaseTrain[]; release?: ReleaseSettings[] }>(`/v1/admin/merge-queue${qs}`, { cache: 'no-store' })
 }
 
-export async function saveReleaseSettings(projectId: string, patch: Partial<Pick<ReleaseSettings, 'mode' | 'intervalMinutes' | 'maxMembers' | 'autoDecide'>>) {
+export async function saveReleaseSettings(projectId: string, patch: Partial<Pick<ReleaseSettings, 'mode' | 'intervalMinutes' | 'maxMembers' | 'autoDecide' | 'mergeWithoutCi'>>) {
   return apiFetch<Record<string, unknown>>(`/v1/admin/projects/${encodeURIComponent(projectId)}/release-settings`, {
     method: 'PUT',
     body: JSON.stringify(patch),

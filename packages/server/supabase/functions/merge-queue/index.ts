@@ -41,7 +41,7 @@ import {
   resolveProjectGithubToken,
   type GithubRepoRef,
 } from '../_shared/github.ts'
-import { gatedMergePullRequest, gatedTrainMerge } from '../_shared/gated-merge.ts'
+import { gatedMergePullRequest, gatedTrainMerge, mergeWithoutCiAllowed } from '../_shared/gated-merge.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { cursorKeyForNewWork, markCursorKeyExhausted } from '../_shared/agent-adapters.ts'
@@ -65,7 +65,26 @@ async function githubChecks(token: string, ref: GithubRepoRef, sha: string): Pro
   })
   if (!res.ok) throw new Error(`GitHub check runs answered ${res.status}`)
   const body = (await res.json()) as { check_runs?: Array<{ id?: number; name?: string; status?: string; conclusion?: string | null; started_at?: string | null }> }
-  return checksView(body.check_runs ?? [], await defaultBranchRequiredChecks(token, ref))
+  return checksView(body.check_runs ?? [], await defaultBranchRequiredChecks(token, ref), await githubStatuses(token, ref, sha))
+}
+
+/**
+ * The commit statuses on a head (Vercel, Netlify, older CI). They count only
+ * as "something tested this commit" (`nothingTested`, ADR 0083). An
+ * unreadable answer is none; the row is looked at again next tick.
+ */
+async function githubStatuses(token: string, ref: GithubRepoRef, sha: string): Promise<Array<{ context?: string; state?: string }>> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${sha}/status?per_page=100`, {
+      headers: { ...GH_HEADERS, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok) return []
+    const body = (await res.json()) as { statuses?: Array<{ context?: string; state?: string }> }
+    return Array.isArray(body.statuses) ? body.statuses : []
+  } catch {
+    return []
+  }
 }
 
 /**
@@ -228,6 +247,7 @@ const liveDeps: MergeQueueDeps = {
   token: async (db, attempt) => resolveProjectGithubToken(db as never, attempt.project_id, await installationIdForAttempt(db as never, attempt as never)),
   pull: fetchPullRequestDetails,
   checks: githubChecks,
+  mergeWithoutCi: mergeWithoutCiAllowed,
   updateBranch: githubUpdateBranch,
   behindBy: githubBehindBy,
   ready: markPullRequestReady,
