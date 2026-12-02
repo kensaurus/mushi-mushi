@@ -30,7 +30,7 @@ import { SdkHealthPanel } from '../components/SdkHealthPanel'
 import { SDK_HEALTH_ANCHOR, type SdkHealthPayload } from '../lib/sdkHealth'
 import { EMPTY_MCP_STATS, type McpStats } from '../components/mcp/types'
 import { ConnectStudio } from '../components/connect/ConnectStudio'
-import { connectPills, sdkIsBehind } from '../components/connect/ConnectStatusPills'
+import { connectPills, sdkIsBehind, connectStepState } from '../components/connect/ConnectStatusPills'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { GithubConnectionCard, useGithubConnection } from '../components/connect/GithubConnectionCard'
 import { UpdateCenter } from '../components/connect/UpdateCenter'
@@ -85,10 +85,10 @@ interface ProjectsPayload {
 type StepKey = 'sdk' | 'editor' | 'github'
 
 /** The three steps, in the order a new app needs them. Each id is the anchor other pages link to. */
-const CONNECT_STEPS: ReadonlyArray<{ key: StepKey; id: string; label: string }> = [
-  { key: 'sdk', id: 'connect-sdk', label: 'Report button' },
-  { key: 'editor', id: 'connect-studio', label: 'Editor' },
-  { key: 'github', id: 'connect-github', label: 'GitHub' },
+const CONNECT_STEPS: ReadonlyArray<{ key: StepKey; id: string; label: string; verbObject: string }> = [
+  { key: 'sdk', id: 'connect-sdk', label: 'Report button', verbObject: 'app key' },
+  { key: 'editor', id: 'connect-studio', label: 'Editor', verbObject: 'editor' },
+  { key: 'github', id: 'connect-github', label: 'GitHub', verbObject: 'repo' },
 ]
 
 /** The step a link opens. SDK health links land on the report button until there is an SDK to check. */
@@ -240,6 +240,12 @@ export function ConnectPage() {
     editor: Boolean(editor),
     github: github.hasGithub,
   }
+  // A connected step that has been silent for over a week keeps its row open as a warning, not a tick.
+  const silent: Record<StepKey, boolean> = {
+    sdk: connectStepState(done.sdk, sdkLastSeenAt) === 'silent',
+    editor: connectStepState(done.editor, editor?.lastSeenAt) === 'silent',
+    github: false,
+  }
   const firstOpen = CONNECT_STEPS.find((s) => !done[s.key])?.key ?? null
   const hashStep = stepForHash(location.hash, sdkCheckedIn)
   // A click opens or closes a step until the next navigation; a link's #hash wins over the
@@ -361,7 +367,7 @@ export function ConnectPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Do the open step; the next one opens when it is done. Press Change on a done step to redo it.'
+          'Do the open step; the next one opens when it is done. Press Change on a done step to redo it. A step that has not called Mushi Mushi for a week shows as silent.'
         }
       />
 
@@ -400,7 +406,7 @@ export function ConnectPage() {
           const open = expanded === step.key
           const isDone = done[step.key]
           const isNext = !isDone && firstOpen === step.key
-          const mark: RunStatus = isDone ? 'passed' : isNext ? 'waiting' : 'idle'
+          const mark: RunStatus = silent[step.key] ? 'slow' : isDone ? 'passed' : isNext ? 'waiting' : 'idle'
           return (
             <li key={step.key} id={step.id} className="scroll-mt-chrome" data-step={step.key} data-done={isDone || undefined}>
               {/* SDK health links land here until there is an SDK to check. */}
@@ -414,9 +420,12 @@ export function ConnectPage() {
               >
                 <StatusMark status={mark} />
                 <span className="shrink-0 text-xs font-semibold text-fg">{`${i + 1}. ${step.label}`}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{summary[step.key]}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
+                  {silent[step.key] ? `Silent for over a week: ${summary[step.key]}` : summary[step.key]}
+                </span>
+                {/* The verb names its step: three bare "Change" links read the same (scorecard 2026-12-02). */}
                 <span className="shrink-0 text-2xs font-semibold text-brand">
-                  {open ? 'Hide' : isDone ? 'Change' : isNext ? 'Start' : 'Open'}
+                  {open ? 'Hide' : isDone ? `Change ${step.verbObject}` : isNext ? 'Start' : 'Open'}
                 </span>
               </button>
               {open ? (

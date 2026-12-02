@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { connectPills, sdkIsBehind } from './ConnectStatusPills'
+import { connectPills, connectStepState, sdkIsBehind } from './ConnectStatusPills'
 import { SDK_HEALTH_ANCHOR } from '../../lib/sdkHealth'
 
 const NOW = Date.parse('2026-10-27T12:00:00Z')
@@ -65,5 +65,14 @@ describe('connectPills', () => {
   it('treats a deprecated or outdated status as behind even without a latest version', () => {
     expect(sdkIsBehind({ sdkVersion: '0.1.0', sdkLatestVersion: null, sdkStatus: 'deprecated' })).toBe(true)
     expect(sdkIsBehind({ sdkVersion: '0.1.0', sdkLatestVersion: '0.1.0', sdkStatus: null })).toBe(false)
+  })
+})
+
+// Scorecard 2026-12-02: every step had a green tick, whatever its last call. A step silent for a week is not done.
+describe('connectStepState', () => {
+  it('ticks a step only while it still calls Mushi', () => {
+    expect(connectStepState(true, '2026-10-27T02:00:00Z', NOW)).toBe('done')
+    expect(connectStepState(true, '2026-10-12T12:00:00Z', NOW)).toBe('silent')
+    expect(connectStepState(false, '2026-10-27T11:00:00Z', NOW)).toBe('open')
   })
 })
