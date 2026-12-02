@@ -56,8 +56,13 @@ Normal lane streaks stayed at 7 or below; ten lanes reached 10 or more.
    per app (owner or admin) and for the platform (operator). The AI switch is
    read before every model call, cached 30 s per isolate.
 5. **Reset only by a person**: owner or admin, console session, reason of at
-   least 5 characters, in SQL (`safety_reset`). Trips, resets, switch and
-   threshold changes write `safety_events` and the audit log.
+   least 5 characters, in SQL (`safety_reset`). A reset, a switch change or a
+   threshold change writes its audit row first through `requireAudit`
+   (ADR 0090); when that row cannot be
+   written nothing changes and the console says so (503 `AUDIT_UNAVAILABLE`).
+   The SQL then writes the change and its `safety_events` row. A trip is
+   audited inside `safety_evaluate` as a system row. The platform switch has
+   no project, so its record is its `safety_events` row only.
 6. **Alerts**: a tripped stop notifies once (email, Slack, operator), claimed by
    `notified_at`, retried by the hourly sweep, and shows first on Needs you.
    Apps with no budget get a $50 monthly spend alert (alert only;

@@ -9,7 +9,9 @@ description: Mushi Mushi pauses its own automatic fixes, merges and local lanes 
 
 Mushi pauses its own automatic work for an app when something goes wrong, and
 tells you why. Nothing resumes until an owner or admin resets the stop with a
-reason. Every trip, reset and switch change is written to the audit log.
+reason. Every trip, reset and switch change is written to the audit log. If
+the audit log cannot be written, the reset or change does not happen: try
+again in a minute.
 
 ## When Mushi stops on its own
 
