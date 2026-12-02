@@ -321,6 +321,13 @@ export async function readProjectHome(
   const activationP = project.organization_id
     ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
     : null
+  // Open automatic safety stops (ADR 0092): Needs you's first row.
+  const safetyStopsP = settle(
+    rows<{ id: string; scope: string; message: string }>(
+      'safety_stops',
+      db.from('safety_stops').select('id, scope, message').eq('project_id', id).is('reset_at', null).order('tripped_at', { ascending: true }).limit(20),
+    ),
+  )
   const fixQueueP = deps.fixQueueCounts ? timed('fixQueue', settle(within(deps.fixQueueCounts(db, id, now), 'fixes queue', depMs))) : null
   // Lessons no owner or admin has approved yet reach no agent (ADR 0089 §11).
   // Only the people who can approve them are told.
@@ -682,6 +689,7 @@ export async function readProjectHome(
   const fixFirstItems = checks ? buildFixFirst(attachAffects(checks, (stages ?? []).flatMap((s) => s.groups))) : []
   const fixFirst = healthRead && !healthRead.ok ? errorSection<typeof fixFirstItems>(healthRead.error) : okSection(fixFirstItems)
   const sdkFreshness = access.ok ? access.value.sdk : null
+  const safetyStops = await safetyStopsP
   const needsYou = okSection(
     buildNeedsYou({
       projectId: id,
@@ -693,6 +701,7 @@ export async function readProjectHome(
       fixFirst: fixFirstItems,
       fixQueue: fixQueue?.ok ? fixQueue.value : null,
       lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
+      safetyStops: safetyStops.ok ? safetyStops.value : null,
     }),
   )
 

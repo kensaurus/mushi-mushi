@@ -437,6 +437,19 @@ export class FakeDb {
       }
       return { data: rows, error: null }
     }
+    if (fn === 'safety_check' || fn === 'safety_gate') {
+      // A suite's own rpc answer wins; otherwise the seeded safety_stops and
+      // automation_switches rows decide (migration 20261202230000; the real
+      // rules run on PGlite in automatic-safety-stops.runtime.test.ts).
+      let custom: unknown = null
+      try {
+        custom = this.options.rpc?.(fn, args)
+      } catch {
+        custom = null
+      }
+      if (custom && typeof custom === 'object' && typeof (custom as { allowed?: unknown }).allowed === 'boolean') return { data: custom, error: null }
+      return { data: this.safetyGate(args), error: null }
+    }
     if (fn === 'project_latest_reports' && !this.options.rpc) return this.projectLatestReports(args)
     if (fn === 'local_followup_inputs' && !this.options.rpc) return this.localFollowupInputs(args)
     return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
@@ -507,6 +520,28 @@ export class FakeDb {
    * tables: owner, then organization member, then project member, else null.
    * It fails when `failRead` fails any table the SQL reads, as one query would.
    */
+  /** `public.safety_gate` over the seeded rows (no evaluation: seed the stop you want). */
+  private safetyGate(args: Record<string, unknown>): Record<string, unknown> {
+    const project = args.p_project
+    const action = String(args.p_action)
+    const lane = args.p_lane ?? null
+    const flag = action === 'dispatch' ? 'dispatch_paused' : action === 'fix' || action === 'lane' ? 'fix_paused' : action === 'llm' ? 'llm_paused' : 'merge_paused'
+    const switches = this.table('automation_switches').filter((r) => (r.project_id == null || r.project_id === project) && r[flag] === true)
+    const sw = switches.find((r) => r.project_id == null) ?? switches[0]
+    if (sw) {
+      const platform = sw.project_id == null
+      return { allowed: false, code: platform ? 'PLATFORM_PAUSED' : 'PROJECT_PAUSED', reason: platform ? 'Paused for every app by the Mushi operator.' : 'Paused for this app.', tripped: [] }
+    }
+    if (action === 'merge' || action === 'llm') return { allowed: true, tripped: [] }
+    const stop = this.table('safety_stops').find(
+      (s) =>
+        s.project_id === project && s.reset_at == null &&
+        (s.scope === 'project' || (s.scope === 'cloud' && (action === 'dispatch' || action === 'fix')) || (action === 'lane' && lane != null && s.scope === `lane:${lane}`)),
+    )
+    if (stop) return { allowed: false, code: 'SAFETY_STOP', stop_id: stop.id ?? null, reason: `${stop.message ?? 'Stopped.'} An owner or admin can reset it in Health > Safety stops.`, tripped: [] }
+    return { allowed: true, tripped: [] }
+  }
+
   private projectAccessRole(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
     for (const t of ['projects', 'organization_members', 'project_members']) {
       const failure = this.options.failRead?.(t) ?? null

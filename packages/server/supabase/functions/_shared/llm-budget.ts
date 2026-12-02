@@ -22,9 +22,10 @@
  * call goes through. Over budget, they throw `LlmBudgetExceededError` before
  * any provider call; the caller records it on the report or job.
  *
- * Failure policy: a budget read that fails throws `LlmBudgetUnavailableError`.
- * The shared path logs it to Sentry and lets the call proceed — one failed
- * read must not take triage dark — so the failure is loud, not silent.
+ * Failure policy: a budget read that fails throws `LlmBudgetUnavailableError`
+ * and the shared path refuses the call (fail closed, ADR 0092): an unread
+ * budget is not an unlimited one. Stage 1 triage falls back to heuristics
+ * (isStage1LlmUnavailable), so a failed read does not take triage dark.
  *
  * Unpriced calls (cost_usd NULL: the book had no price in force, or could
  * not be reached) stay unpriced on their rows, but the budget does not let
@@ -90,8 +91,12 @@ export class LlmBudgetExceededError extends Error {
 }
 
 export class LlmBudgetUnavailableError extends Error {
+  readonly code = 'LLM_BUDGET_UNAVAILABLE'
   constructor(what: string, detail: string) {
-    super(`LLM budget could not be checked (${what}): ${detail}`)
+    super(
+      `llm_budget_unavailable: Mushi could not read this app's AI budget (${what}: ${detail}), so it did not call the model. ` +
+        `Try again in a minute; if it keeps happening, check Health.`,
+    )
     this.name = 'LlmBudgetUnavailableError'
   }
 }
@@ -119,7 +124,9 @@ export interface LlmBudgetState {
 const PAGE = 1000
 
 /**
- * Read the budget and this month's spend. No budget → no spend query.
+ * Read the budget and this month's spend. No budget → no spend query, unless
+ * `alertUsd` is given: then spend is counted up to that line for the monthly
+ * alert (ADR 0092), `budgetUsd` stays null and `over` stays false.
  * Throws LlmBudgetUnavailableError on any failed read.
  */
 export async function readLlmBudgetState(
@@ -127,6 +134,7 @@ export async function readLlmBudgetState(
   projectId: string,
   now: Date = new Date(),
   estimate: (call: LlmCostInput) => Promise<number | null> = budgetEstimateUsd,
+  alertUsd: number | null = null,
 ): Promise<LlmBudgetState> {
   const monthStart = utcMonthStart(now)
   const resetsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString()
@@ -139,9 +147,13 @@ export async function readLlmBudgetState(
   if (settingsErr) throw new LlmBudgetUnavailableError('budget', settingsErr.message)
   const raw = (settings as { monthly_llm_budget_usd?: unknown } | null)?.monthly_llm_budget_usd
   const budgetUsd = raw == null ? null : Number(raw)
-  if (budgetUsd == null || !Number.isFinite(budgetUsd)) {
+  const hasBudget = budgetUsd != null && Number.isFinite(budgetUsd)
+  const alertLine = alertUsd != null && Number.isFinite(alertUsd) && alertUsd > 0 ? alertUsd : null
+  if (!hasBudget && alertLine == null) {
     return { budgetUsd: null, spendUsd: 0, unpricedCalls: 0, unpricedTokens: 0, unpricedEstimateUsd: 0, unestimatedCalls: 0, over: false, resetsAt }
   }
+  // Where counting may stop: the cap, else the alert line.
+  const limit = hasBudget ? (budgetUsd as number) : (alertLine as number)
 
   const since = monthStart.toISOString()
   let spendUsd = 0
@@ -149,7 +161,7 @@ export async function readLlmBudgetState(
   let unpricedTokens = 0
   // Unpriced usage summed per model: one estimate per model, not per row.
   const unpriced = new Map<string, LlmCostInput & { calls: number }>()
-  for (let from = 0; spendUsd < budgetUsd; from += PAGE) {
+  for (let from = 0; spendUsd < limit; from += PAGE) {
     const { data, error } = await db
       .from('llm_invocations')
       .select('used_model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cost_usd')
@@ -185,7 +197,7 @@ export async function readLlmBudgetState(
     }
     if (rows.length < PAGE) break
   }
-  if (spendUsd < budgetUsd) {
+  if (spendUsd < limit) {
     const { data, error } = await db
       .from('llm_cost_usd')
       .select('cost_usd')
@@ -197,7 +209,7 @@ export async function readLlmBudgetState(
 
   let unpricedEstimateUsd = 0
   let unestimatedCalls = 0
-  if (spendUsd < budgetUsd) {
+  if (spendUsd < limit) {
     const groups = [...unpriced.values()]
     const estimates = await Promise.all(groups.map(({ calls: _calls, ...call }) => estimate(call).catch(() => null)))
     groups.forEach((g, i) => {
@@ -208,7 +220,7 @@ export async function readLlmBudgetState(
     spendUsd += unpricedEstimateUsd
   }
 
-  return { budgetUsd, spendUsd, unpricedCalls, unpricedTokens, unpricedEstimateUsd, unestimatedCalls, over: spendUsd >= budgetUsd, resetsAt }
+  return { budgetUsd: hasBudget ? budgetUsd : null, spendUsd, unpricedCalls, unpricedTokens, unpricedEstimateUsd, unestimatedCalls, over: hasBudget && spendUsd >= (budgetUsd as number), resetsAt }
 }
 
 /** Per-isolate cache: the hot path (fast-filter, every report) reads at most once a minute per project. */

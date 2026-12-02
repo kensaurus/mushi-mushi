@@ -48,6 +48,7 @@ import { connectedRepoRefs, requiredChecks, sameRepo } from './github-pr-checks.
 import { decidePrGate, loadReviewsForPr, type GateCaller, type GateEvaluation } from './fix-review-db.ts'
 import { overrideRefusal } from './fix-review.ts'
 import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
+import { safetyCheck } from './safety-stops.ts'
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
@@ -225,7 +226,7 @@ type MergeResult = Awaited<ReturnType<typeof mergeGithubPullRequest>>
 export type GatedMergeOutcome =
   | {
       ok: false
-      status: 400 | 403 | 404 | 409 | 502 | 503
+      status: 400 | 403 | 404 | 409 | 423 | 502 | 503
       code: string
       message: string
       review: GateEvaluation['review'] | null
@@ -251,6 +252,14 @@ export type GatedMergeOutcome =
  * errors other than the refusals it maps), so callers keep their 502 path.
  */
 export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMergeInput): Promise<GatedMergeOutcome> {
+  // Safety stops and kill switches (ADR 0092), before anything else. Mushi,
+  // an API key or an MCP client is held by an open stop and the merge switch;
+  // a person in the console only by the merge switch.
+  const person = input.caller !== 'service' && input.authMethod === 'jwt'
+  const safety = await safetyCheck(db, input.projectId, person ? 'merge' : 'merge_auto')
+  if (!safety.allowed) {
+    return { ok: false, status: safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423, code: safety.code, message: safety.reason, review: null }
+  }
   let pull = input.pull ?? null
   if (!pull) {
     try {
@@ -416,7 +425,7 @@ export interface TrainMember {
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED'; message: string; refused: TrainRefusal[] }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -432,6 +441,9 @@ export async function gatedTrainMerge(
   db: SupabaseClient,
   input: { projectId: string; token: string; ref: GithubRepoRef; trainPr: number; trainHeadSha: string; members: TrainMember[]; commitTitle?: string; mergeMethod?: 'merge' | 'squash' },
 ): Promise<GatedTrainOutcome> {
+  // A train is Mushi merging on its own (ADR 0092).
+  const safety = await safetyCheck(db, input.projectId, 'merge_auto')
+  if (!safety.allowed) return { ok: false, code: safety.code, message: safety.reason, refused: [] }
   const own = await connectedRepoRefs(db, input.projectId)
   if (!own.some((r) => sameRepo(r, input.ref))) {
     return { ok: false, code: 'REPO_NOT_IN_PROJECT', message: `${input.ref.owner}/${input.ref.repo} is not one of this project's repositories.`, refused: [] }

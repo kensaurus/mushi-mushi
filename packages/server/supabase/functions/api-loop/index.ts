@@ -24,6 +24,7 @@
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
  *          rewards, release notes and the OpenAPI document from `api`.
+ *          Later that day the safety stop view and controls (ADR 0092) from `api`.
  *
  *          Same contract as `api-ext`: `api` forwards these paths
  *          (`_shared/edge-proxy.ts`), so clients keep calling
@@ -73,6 +74,7 @@ import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governa
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 import { registerIdentityRoutes } from '../api/routes/identity.ts'
+import { registerSafetyRoutes } from '../api/routes/safety.ts'
 
 ensureSentry('api-loop')
 
@@ -136,6 +138,8 @@ registerDsarActionRoutes(app)
 registerSlackLinkRoutes(app)
 // ADR 0093: team sign-in rules and SSO domain proof.
 registerIdentityRoutes(app)
+// Safety stops, switches and thresholds (ADR 0092), moved from api for its upload budget.
+registerSafetyRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

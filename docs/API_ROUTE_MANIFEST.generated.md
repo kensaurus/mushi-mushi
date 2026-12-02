@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **928** routes.
+> Generated: 2026-12-02 · **933** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,10 +10,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 249 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 475 |
+| `jwtAuth` | 479 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
-| `unknown` | 70 |
+| `unknown` | 71 |
 
 ## Routes by path
 
@@ -543,6 +543,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/qa-stories/:sid/run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
 | GET | `/v1/admin/projects/:pid/qa-stories/:sid/runs` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
 | GET | `/v1/admin/projects/:pid/qa-stories/:sid/runs/:rid/evidence` | `jwtAuth` | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
+| GET | `/v1/admin/projects/:pid/safety` | `unknown` | `packages/server/supabase/functions/api/routes/safety.ts` |
+| PATCH | `/v1/admin/projects/:pid/safety/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
+| POST | `/v1/admin/projects/:pid/safety/stops/:id/reset` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
+| PUT | `/v1/admin/projects/:pid/safety/switches` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
 | POST | `/v1/admin/projects/:pid/sdk-upgrade` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | DELETE | `/v1/admin/projects/:pid/sdk-upgrade/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | GET | `/v1/admin/projects/:pid/sdk-upgrade/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
@@ -701,6 +705,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/rewards/webhooks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | DELETE | `/v1/admin/rewards/webhooks/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | POST | `/v1/admin/rewards/webhooks/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| PUT | `/v1/admin/safety/platform` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
 | POST | `/v1/admin/sentry/verdict-backfill` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | GET | `/v1/admin/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PATCH | `/v1/admin/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |

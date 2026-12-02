@@ -225,15 +225,34 @@ describe('the shared LLM path enforces the budget', () => {
     await expect(byok.resolveLlmKey(db as never, 'p1', 'firecrawl')).resolves.toBeNull()
   })
 
-  it('a failed budget read lets the call proceed (and is logged), never blocks triage', async () => {
+  // ADR 0092: this used to resolve (the call ran unchecked). A budget that
+  // cannot be read now refuses the call with a clear message; Stage 1 triage
+  // falls back to its heuristics instead of going dark.
+  it('a failed budget read refuses the call (fail closed), and Stage 1 falls back', async () => {
     const { db } = project(5, 0, (op) =>
       op.table === 'project_settings' && !('provider_slug' in op.filters)
         ? { error: { message: 'connection reset' } }
         : null,
     )
-    await expect(
-      byok.enforceLlmBudget(db as never, 'p1', 'anthropic'),
-    ).resolves.toBeUndefined()
+    const err = await byok.enforceLlmBudget(db as never, 'p1', 'anthropic').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(budget.LlmBudgetUnavailableError)
+    expect(String((err as Error).message)).toContain('did not call the model')
+    expect(failover.isStage1LlmUnavailable(err)).toBe(true)
+  })
+
+  it('withLlmFailover never reaches the provider when the budget cannot be read', async () => {
+    const { db } = project(5, 0, (op) =>
+      op.table === 'llm_invocations' ? { error: { message: 'statement timeout' } } : null,
+    )
+    let called = false
+    const err = await failover
+      .withLlmFailover(db as never, 'p1', 'openai', async () => {
+        called = true
+        return 'x'
+      })
+      .catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(budget.LlmBudgetUnavailableError)
+    expect(called).toBe(false)
   })
 
   it('Stage 1 treats over-budget as "LLM unavailable" and falls back to heuristics', () => {

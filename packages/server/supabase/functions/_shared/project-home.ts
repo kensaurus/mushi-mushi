@@ -414,6 +414,11 @@ export interface NeedsYouInput {
    * read none of them. Counted only for owners and admins, who can approve.
    */
   lessonsWaiting?: number | null
+  /**
+   * Open automatic safety stops (ADR 0092), oldest first. Always the first
+   * row: nothing new starts until an owner or admin resets them.
+   */
+  safetyStops?: ReadonlyArray<{ id: string; scope: string; message: string }> | null
 }
 
 /** One sentence for lessons waiting, the same on Home and the Lessons page. */
@@ -438,6 +443,17 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const pipelineHref = `/pipeline?project=${encodeURIComponent(input.projectId)}`
   const sig = (id: HealthId) => input.health.find((h) => h.id === id && h.status === 'ok')
 
+  const stops = input.safetyStops ?? []
+  if (stops.length) {
+    const more = stops.length > 1 ? ` (${plural(stops.length - 1, 'more stop')})` : ''
+    items.push({
+      id: 'safety_stop',
+      impact: 110,
+      count: stops.length,
+      text: `Safety stop: ${stops[0].message}${more}`,
+      action: { label: 'Review', to: `/health?view=safety&project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
   const site = sig('site')
   if (site?.light === 'bad') items.push({ id: 'site_broken', impact: 100, text: `Your live site has ${site.headline}.`, action: { label: 'See pages', to: site.href } })
   if (input.criticalWaiting && input.criticalWaiting > 0) {

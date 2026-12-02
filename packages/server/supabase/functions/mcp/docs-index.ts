@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 255 pages, generated from llms.txt. @internal Exported for tests. */
+/** 256 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -581,6 +581,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "rewards", "tester"],
     headings: ["How the pipeline works", "Overview tab", "One-click recommended defaults", "Activity rules tab", "Custom rules", "Tier ladder tab", "Contributors tab", "Quests tab"],
     excerpt: "Set up Mushi Mushi tester rewards from the console, with points for reporter activity, a tier ladder, and the perks your app grants at each tier.",
+  },
+  {
+    title: "Automatic safety stops",
+    url: docUrl("/admin/safety-stops"),
+    route: "/admin/safety-stops",
+    markdown: "admin/safety-stops.md",
+    keywords: ["admin", "safety-stops", "safety", "stops", "automatic"],
+    headings: ["When Mushi stops on its own", "Where the stop is checked", "Kill switches", "Resetting a stop", "Alerts", "Behaviour trend", "See also"],
+    excerpt: "Mushi Mushi pauses its own automatic fixes, merges and local lanes when merged fixes keep breaking things, AI spend jumps, or fixes fail in a row. Owners and admins reset a stop…",
   },
   {
     title: "Screens",
