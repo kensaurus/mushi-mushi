@@ -528,6 +528,11 @@ export async function findAlreadyFixedProof(
   const report = data as unknown as ProofReport;
   const site = await siteWatchProof(db, report);
   if (site) return { proof: site, missing: '' };
+  // A security finding closes only on its own re-test (ADR 0095): a commit can
+  // land without its migration being applied to the live database.
+  if (report.source === 'security_check') {
+    return { proof: null, missing: 'a security finding closes only when the security check re-tests it and it no longer reproduces' };
+  }
   const commits = namedCommits(reason);
   if (commits.length === 0) {
     return {

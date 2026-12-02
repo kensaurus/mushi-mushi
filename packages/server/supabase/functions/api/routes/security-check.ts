@@ -1,0 +1,223 @@
+/**
+ * security-check.ts — the security check for Supabase apps (ADR 0095).
+ * Served by `api-loop` (api size budget); `api` forwards these paths.
+ *
+ *   GET  /v1/admin/projects/:id/security-check           adminOrApiKey(mcp:read)
+ *        { available, lastRun, running, findings[], settings }: findings are
+ *        the filed `security_check` reports, open first then worst first,
+ *        each with its state (open … closed_proven) and live-test evidence.
+ *        settings never carries a key or a login, only whether one is set.
+ *   POST /v1/admin/projects/:id/security-check/scan      adminOrApiKey(mcp:write), non-viewers, 6/h
+ *        Starts a check now (202). 409 RUN_IN_PROGRESS with Retry-After while
+ *        a run holds the app. MCP run_security_check.
+ *   POST /v1/admin/projects/:id/security-check/verify    adminOrApiKey(mcp:write), non-viewers, 6/h
+ *        { reportId }: re-test one finding's app now. The report closes as
+ *        "Closed, proven" only when the re-test no longer reproduces it.
+ *        MCP verify_fix.
+ *   PUT  /v1/admin/projects/:id/security-check/settings  jwtAuth (console), non-viewers
+ *        { liveTests?, publicKey?, overrides?, testLogins? }: a person's
+ *        choices, audited. A secret key is refused. Test logins go to Vault;
+ *        only vault:// refs are stored. An agent cannot turn a rule off.
+ */
+
+import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
+import { z } from 'npm:zod@3'
+import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
+import { getServiceClient } from '../../_shared/db.ts'
+import { logAudit } from '../../_shared/audit.ts'
+import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
+import { storeSettingsSecret } from '../../_shared/settings-secrets.ts'
+import { invokeSecurityCheck, type SecurityCheckTrigger } from '../../_shared/security-check/invoke.ts'
+import { latestSecurityRun, listSecurityFindings, securityLeaseHeldUntil, securityTablesMissing } from '../../_shared/security-check/read.ts'
+import { parseOverrides, SEC_RULE_IDS } from '../../_shared/security-check/check.ts'
+import { assertPublicKey } from '../../_shared/security-check/probe.ts'
+import { callerCanAccessProject, jsonError } from '../shared.ts'
+import { denyViewerWrite } from '../viewer-gate.ts'
+import type { Variables } from '../types.ts'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const SECURITY_SCANS_PER_HOUR = 6
+
+type Db = ReturnType<typeof getServiceClient>
+
+export interface SecurityRouteDeps {
+  getServiceClient: () => Db
+  jwtAuth: MiddlewareHandler
+  adminOrApiKeyRead: MiddlewareHandler
+  adminOrApiKeyWrite: MiddlewareHandler
+  callerCanAccessProject: typeof callerCanAccessProject
+  claimRateLimit: typeof claimTenantRateLimit
+  logAudit: typeof logAudit
+  storeSecret: typeof storeSettingsSecret
+  invoke: (projectId: string, trigger: SecurityCheckTrigger) => void
+  now: () => Date
+}
+
+export const defaultSecurityRouteDeps: SecurityRouteDeps = {
+  getServiceClient,
+  jwtAuth: jwtAuth as MiddlewareHandler,
+  adminOrApiKeyRead: adminOrApiKey({ scope: 'mcp:read' }) as MiddlewareHandler,
+  adminOrApiKeyWrite: adminOrApiKey({ scope: 'mcp:write' }) as MiddlewareHandler,
+  callerCanAccessProject,
+  claimRateLimit: claimTenantRateLimit,
+  logAudit,
+  storeSecret: storeSettingsSecret,
+  invoke: invokeSecurityCheck,
+  now: () => new Date(),
+}
+
+export function registerSecurityCheckRoutes(app: Hono<{ Variables: Variables }>, deps: SecurityRouteDeps = defaultSecurityRouteDeps): void {
+  app.get('/v1/admin/projects/:id/security-check', deps.adminOrApiKeyRead, (c) => getCheck(c, deps))
+  app.post('/v1/admin/projects/:id/security-check/scan', deps.adminOrApiKeyWrite, (c) => startCheck(c, deps, null))
+  app.post('/v1/admin/projects/:id/security-check/verify', deps.adminOrApiKeyWrite, async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { reportId?: unknown } | null
+    const reportId = typeof body?.reportId === 'string' ? body.reportId : ''
+    if (!UUID_RE.test(reportId)) return jsonError(c, 'VALIDATION_ERROR', 'reportId must be a uuid', 400)
+    return startCheck(c, deps, reportId)
+  })
+  // A person's choices in a console session: jwtAuth refuses API keys, so an agent cannot turn a rule off.
+  app.put('/v1/admin/projects/:id/security-check/settings', deps.jwtAuth, (c) => putSettings(c, deps))
+}
+
+async function projectAccess(c: Context, deps: SecurityRouteDeps, db: Db): Promise<{ projectId: string; role: string | null } | Response> {
+  const projectId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(projectId)) return jsonError(c, 'VALIDATION_ERROR', 'id must be a uuid', 400)
+  const access = await deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId)
+  if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+  return { projectId, role: (access.role as string | null | undefined) ?? null }
+}
+
+/** The settings a caller may see: choices and whether a key or login is set, never the values. */
+export function settingsView(row: Record<string, unknown> | null): Record<string, unknown> {
+  const r = row ?? {}
+  const ov = parseOverrides(r.overrides)
+  return {
+    liveTests: r.live_tests !== false,
+    publicKeySet: typeof r.public_key === 'string' && r.public_key.length > 0,
+    testLoginsSet: ['test_a_email_ref', 'test_a_password_ref', 'test_b_email_ref', 'test_b_password_ref'].every((k) => typeof r[k] === 'string'),
+    rulesOff: SEC_RULE_IDS.filter((id) => ov.rules?.[id]?.enabled === false).map((id) => ({ ruleId: id, reason: ov.rules?.[id]?.reason ?? null })),
+    severityOverrides: SEC_RULE_IDS.filter((id) => ov.rules?.[id]?.severity).map((id) => ({ ruleId: id, severity: ov.rules?.[id]?.severity })),
+    accepted: ov.accepted ?? [],
+    updatedAt: typeof r.updated_at === 'string' ? r.updated_at : null,
+  }
+}
+
+async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const access = await projectAccess(c, deps, db)
+  if (access instanceof Response) return access
+  if (await securityTablesMissing(db)) return c.json({ ok: true, data: { available: false } })
+  const [lastRun, findings, heldUntil, settingsRes, psRes] = await Promise.all([
+    latestSecurityRun(db, access.projectId),
+    listSecurityFindings(db, access.projectId),
+    securityLeaseHeldUntil(db, access.projectId, deps.now()),
+    db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle(),
+    db.from('project_settings').select('supabase_project_ref').eq('project_id', access.projectId).maybeSingle(),
+  ])
+  if (findings === null) return jsonError(c, 'DB_ERROR', 'Could not read the security findings.', 500)
+  return c.json({
+    ok: true,
+    data: {
+      available: true,
+      supabaseConnected: Boolean((psRes.data as { supabase_project_ref?: string | null } | null)?.supabase_project_ref),
+      running: Boolean(heldUntil),
+      lastRun,
+      findings,
+      settings: settingsView(settingsRes.data as Record<string, unknown> | null),
+    },
+  })
+}
+
+async function startCheck(c: Context, deps: SecurityRouteDeps, reportId: string | null): Promise<Response> {
+  const db = deps.getServiceClient()
+  const access = await projectAccess(c, deps, db)
+  if (access instanceof Response) return access
+  const viewer = denyViewerWrite(c, access.role, 'start a security check')
+  if (viewer) return viewer
+  if (await securityTablesMissing(db)) return jsonError(c, 'NOT_SET_UP', 'The security check is not set up on this server yet.', 503)
+  if (reportId) {
+    const { data: r } = await db.from('reports').select('id, source').eq('id', reportId).eq('project_id', access.projectId).maybeSingle()
+    if (!r || (r as { source?: string }).source !== 'security_check') return jsonError(c, 'NOT_FOUND', 'No security finding with that id in this project.', 404)
+  }
+  const heldUntil = await securityLeaseHeldUntil(db, access.projectId, deps.now())
+  if (heldUntil) {
+    c.header('Retry-After', String(Math.max(1, Math.ceil((Date.parse(heldUntil) - deps.now().getTime()) / 1000))))
+    return jsonError(c, 'RUN_IN_PROGRESS', 'A security check of this app is running. Its result appears here when it finishes.', 409)
+  }
+  const rate = await deps.claimRateLimit(db as never, `project:${access.projectId}:security_check`, SECURITY_SCANS_PER_HOUR, 3600)
+  if (!rate.allowed) {
+    c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
+    return jsonError(c, 'RATE_LIMITED', `An app can be checked ${SECURITY_SCANS_PER_HOUR} times an hour.`, 429)
+  }
+  const viaKey = c.get('authMethod') === 'apiKey'
+  deps.invoke(access.projectId, reportId ? 'verify_fix' : viaKey ? 'mcp' : 'manual')
+  return c.json({ ok: true, data: { queued: true, projectId: access.projectId, reportId, startedAt: deps.now().toISOString() } }, 202)
+}
+
+const loginSchema = z.object({ email: z.string().trim().email().max(320), password: z.string().min(1).max(500) })
+const settingsSchema = z.object({
+  liveTests: z.boolean().optional(),
+  publicKey: z.string().trim().max(2000).nullable().optional(),
+  overrides: z.object({
+    rules: z.record(z.object({ enabled: z.boolean().optional(), severity: z.enum(['high', 'medium', 'low']).optional(), reason: z.string().max(300).optional() })).optional(),
+    accepted: z.array(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional() })).max(200).optional(),
+  }).optional(),
+  // null removes both logins.
+  testLogins: z.object({ a: loginSchema, b: loginSchema }).nullable().optional(),
+})
+
+async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Response> {
+  const db = deps.getServiceClient()
+  const access = await projectAccess(c, deps, db)
+  if (access instanceof Response) return access
+  const viewer = denyViewerWrite(c, access.role, 'change the security check settings')
+  if (viewer) return viewer
+  const parsed = settingsSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), 400)
+  const body = parsed.data
+  const patch: Record<string, unknown> = { project_id: access.projectId, updated_at: deps.now().toISOString(), updated_by: c.get('userId') ?? null }
+  const audit: Record<string, unknown> = {}
+  if (body.liveTests !== undefined) {
+    patch.live_tests = body.liveTests
+    audit.liveTests = body.liveTests
+  }
+  if (body.publicKey !== undefined) {
+    if (body.publicKey) {
+      try {
+        assertPublicKey(body.publicKey)
+      } catch {
+        return jsonError(c, 'SECRET_DETECTED', 'That is a secret key. Paste the publishable (anon) key instead, and rotate the secret key in Supabase if it was shared anywhere.', 400)
+      }
+    }
+    patch.public_key = body.publicKey || null
+    audit.publicKeySet = Boolean(body.publicKey)
+  }
+  if (body.overrides !== undefined) {
+    const ov = parseOverrides(body.overrides)
+    patch.overrides = ov
+    audit.rulesOff = SEC_RULE_IDS.filter((id) => ov.rules?.[id]?.enabled === false)
+    audit.accepted = (ov.accepted ?? []).map((a) => a.target).slice(0, 50)
+  }
+  if (body.testLogins !== undefined) {
+    if (body.testLogins === null) {
+      Object.assign(patch, { test_a_email_ref: null, test_a_password_ref: null, test_b_email_ref: null, test_b_password_ref: null })
+      audit.testLogins = 'removed'
+    } else {
+      if (body.testLogins.a.email.toLowerCase() === body.testLogins.b.email.toLowerCase()) return jsonError(c, 'VALIDATION_ERROR', 'Use two different test accounts.', 400)
+      try {
+        const kind = 'security-check'
+        patch.test_a_email_ref = await deps.storeSecret(db as never, access.projectId, kind, 'test_a_email', body.testLogins.a.email)
+        patch.test_a_password_ref = await deps.storeSecret(db as never, access.projectId, kind, 'test_a_password', body.testLogins.a.password)
+        patch.test_b_email_ref = await deps.storeSecret(db as never, access.projectId, kind, 'test_b_email', body.testLogins.b.email)
+        patch.test_b_password_ref = await deps.storeSecret(db as never, access.projectId, kind, 'test_b_password', body.testLogins.b.password)
+      } catch {
+        return jsonError(c, 'DB_ERROR', 'Could not store the test logins safely, so nothing was saved.', 500)
+      }
+      audit.testLogins = 'set'
+    }
+  }
+  const { data, error } = await db.from('security_check_settings').upsert(patch, { onConflict: 'project_id' }).select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').maybeSingle()
+  if (error) return jsonError(c, 'DB_ERROR', 'Could not save the security check settings.', 500)
+  await deps.logAudit(db as never, access.projectId, c.get('userId') as string, 'settings.updated', 'security_check_settings', access.projectId, audit).catch(() => null)
+  return c.json({ ok: true, data: settingsView(data as Record<string, unknown> | null) })
+}
