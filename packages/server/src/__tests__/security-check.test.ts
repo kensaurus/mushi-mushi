@@ -265,6 +265,7 @@ function seed(extra: Record<string, unknown[]> = {}): FakeDb {
       security_check_settings: [],
       security_check_runs: [],
       app_recipe_snapshots: [],
+      site_watches: [],
       reports: [],
       ...extra,
     } as never,
@@ -343,6 +344,34 @@ describe('runSecurityCheck', () => {
     expect(r).toMatchObject({ source: 'security_check', status: 'classified', severity: 'critical', pattern_key: KEY, confidence: 1 })
     expect(JSON.stringify(db.tables)).not.toContain('never-kept')
     expect(s.notChecked.map((n) => n.check)).toContain('cross_user_read')
+  })
+
+  it('scans the site the app set up for Site watch and files a served service_role key as critical, never keeping the key', async () => {
+    const leaked = jwt('service_role')
+    const db = seed({ site_watches: [{ project_id: P, base_url: 'https://app.example.test/shop' }] })
+    const fetched: string[] = []
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, {
+      fetchText: async (url) => {
+        fetched.push(url)
+        if (url === 'https://app.example.test/shop') return { status: 200, text: '<script src="/assets/index-a1.js"></script><script src="https://cdn.other.test/x.js"></script>' }
+        return { status: 200, text: `const a = 1
+const k = "${leaked}"
+` }
+      },
+    })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(fetched).toEqual(['https://app.example.test/shop', 'https://app.example.test/assets/index-a1.js'])
+    expect(s.checked).toContain('served_keys')
+    const f = s.findings.find((x) => x.ruleId === 'secret_key_in_client')!
+    expect(f).toMatchObject({ severity: 'critical', state: 'filed' })
+    expect(f.message).toContain('/assets/index-a1.js:2')
+    expect(JSON.stringify(db.tables)).not.toContain(leaked)
+    expect(JSON.stringify(s)).not.toContain(leaked)
+  })
+
+  it('site URLs: recipe deploy targets first, then the configured sites; https only, no duplicates', () => {
+    expect(run.siteUrlsOf({ deploy: { targets: [{ url: 'https://a.example.test' }, { url: 'http://plain.example.test' }] } }, ['https://a.example.test', 'https://b.example.test/app', null, 'not a url'])).toEqual(['https://a.example.test/', 'https://b.example.test/app'])
+    expect(run.siteUrlsOf(null)).toEqual([])
   })
 
   it('without live evidence the same finding is high, not critical', async () => {

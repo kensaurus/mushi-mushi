@@ -360,10 +360,20 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
 
   // The live site's own scripts, for secret keys.
   if (liveTests) {
-    const { data: snap } = await db.from('app_recipe_snapshots').select('manifest').eq('project_id', projectId).eq('is_current', true).maybeSingle()
-    const sites = siteUrlsOf((snap as { manifest?: unknown } | null)?.manifest ?? null)
+    // The app's own live site: the recipe's deploy targets, else the site the
+    // app already set up for Site watch or the crawler (2026-12-02: no app of
+    // ours had deploy.targets, so the scan never ran on a real app).
+    const [{ data: snap }, { data: watch }, { data: crawl }] = await Promise.all([
+      db.from('app_recipe_snapshots').select('manifest').eq('project_id', projectId).eq('is_current', true).maybeSingle(),
+      db.from('site_watches').select('base_url').eq('project_id', projectId).limit(3),
+      db.from('project_settings').select('crawler_base_url').eq('project_id', projectId).maybeSingle(),
+    ])
+    const sites = siteUrlsOf(
+      (snap as { manifest?: unknown } | null)?.manifest ?? null,
+      [...((watch ?? []) as Array<{ base_url?: unknown }>).map((w) => w.base_url), (crawl as { crawler_base_url?: unknown } | null)?.crawler_base_url],
+    )
     if (sites.length === 0) {
-      notChecked.push({ check: 'served_keys', reason: 'No live site URL in mushi.recipe.json (deploy.targets[].url), so the site was not scanned.' })
+      notChecked.push({ check: 'served_keys', reason: 'No live site URL for this app (Site watch, or deploy.targets[].url in mushi.recipe.json), so the site was not scanned.' })
     } else {
       let scanned = false
       for (const site of sites.slice(0, 3)) {
@@ -517,12 +527,16 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings }
 }
 
-/** https deploy target URLs from the recipe manifest (untrusted repo text). */
-export function siteUrlsOf(manifest: unknown): string[] {
+/**
+ * The app's https site URLs: the recipe manifest's deploy targets (untrusted
+ * repo text) first, then the sites the app set up in the console. Fetched
+ * through publicFetch, which refuses private addresses.
+ */
+export function siteUrlsOf(manifest: unknown, configured: readonly unknown[] = []): string[] {
   const m = (manifest && typeof manifest === 'object' ? manifest : {}) as { deploy?: { targets?: unknown } }
   const out: string[] = []
-  for (const t of Array.isArray(m.deploy?.targets) ? (m.deploy!.targets as unknown[]).slice(0, 20) : []) {
-    const u = (t as { url?: unknown })?.url
+  const fromRecipe = Array.isArray(m.deploy?.targets) ? (m.deploy!.targets as unknown[]).slice(0, 20).map((t) => (t as { url?: unknown })?.url) : []
+  for (const u of [...fromRecipe, ...configured.slice(0, 10)]) {
     if (typeof u !== 'string' || u.length > 2000) continue
     try {
       const url = new URL(u)

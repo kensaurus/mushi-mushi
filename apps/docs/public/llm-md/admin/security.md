@@ -48,7 +48,7 @@ Live tests run only against the Supabase project you connected (`https://.supaba
 | Read with the public key | `GET /rest/v1/?select=*&limit=1` with only the public key | The status, an estimated row count, the column names and a SHA-256 of the response. Never a row's values. On a large table the count is Postgres's estimate, so a test never forces a full count |
 | List files with the public key | A list request for one file name | How many names came back. Never the names |
 | One user reads another (opt-in) | Signs in as your two test accounts and asks, as account A, for account B's rows by B's id | The counts. Never the rows, emails or tokens |
-| Secret keys in your live site | Reads your site's page and its own scripts (the `deploy.targets` URLs in `mushi.recipe.json`) | The file, the line and a fingerprint of the key. Never the key |
+| Secret keys in your live site | Reads your site's page and its own scripts: the `deploy.targets` URLs in `mushi.recipe.json`, else the site you set up for Site watch | The file, the line and a fingerprint of the key. Never the key |
 
 Turn live tests off under **Security › Live tests**. Findings then come from
 your settings only, can't be proven critical, and can't be closed by a live
@@ -65,7 +65,7 @@ the logins in Vault and keeps only references to them.
 
 It means nothing was found in the checks that ran. It does not mean your app
 is secure. The page lists every check that did not run and why, for example
-"No live site URL in mushi.recipe.json".
+"No live site URL for this app".
 
 ## Fixing a finding
 
