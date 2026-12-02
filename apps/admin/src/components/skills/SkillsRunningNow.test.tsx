@@ -188,6 +188,7 @@ describe('SkillsRunningNow', () => {
       )
     })
     expect(host.querySelector('[data-testid="skills-running-now"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="skills-running-now"] h2')?.textContent).toBe('Last run')
     expect(host.textContent).not.toContain('not pipeline runs')
     expect(host.textContent).not.toContain('This is a skill run')
   })

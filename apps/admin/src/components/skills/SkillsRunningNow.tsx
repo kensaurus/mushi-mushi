@@ -8,9 +8,9 @@
  *            - skill runs (ADR 0042, started from Spend credits): the round,
  *              and the bug that round is working on;
  *            - skill pipelines on a bug: the step it is on.
- *          With nothing running it shows the last run instead. A finished
- *          skill run is titled "Last skill run". On the Pipeline Runs tab
- *          (`pipelineTab`) the card says the skill runs it shows are not
+ *          With nothing running it shows the last run instead. On the
+ *          Pipeline Runs tab (`pipelineTab`) a finished skill run is titled
+ *          "Last skill run" and the card says the skill runs it shows are not
  *          pipeline runs, so the empty pipeline list does not read as
  *          missing history. `hideWhenEmpty` only hides the card when
  *          nothing has run. The one action is "Run a skill on a bug", which
@@ -96,11 +96,11 @@ export function runningItems(input: { projectId: string; skillRuns: readonly Ski
   return running.length > 0 ? running : items.slice(0, 1)
 }
 
-/** "Running now" while work is in flight. A finished skill run is not a pipeline run. */
-function runningHeading(items: readonly RunningItem[]): string {
+/** "Running now" while work is in flight. Above the pipeline list, a finished skill run is not a pipeline run. */
+function runningHeading(items: readonly RunningItem[], pipelineTab: boolean): string {
   if (items.some((i) => i.running)) return 'Running now'
   if (items.length === 0) return 'Skill runs'
-  if (items.every((i) => i.kind === 'skill_run')) return 'Last skill run'
+  if (pipelineTab && items.every((i) => i.kind === 'skill_run')) return 'Last skill run'
   return 'Last run'
 }
 
@@ -147,7 +147,7 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false,
   return (
     <Card className="p-0" data-testid="skills-running-now">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2">
-        <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items) : 'Skill runs'}</h2>
+        <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items, pipelineTab) : 'Skill runs'}</h2>
         <Btn size="sm" variant="primary" onClick={onRunOnBug}>
           Run a skill on a bug
         </Btn>
