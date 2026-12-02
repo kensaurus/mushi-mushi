@@ -59,6 +59,7 @@
  */
 
 import { withPlainWriting } from '../_shared/plain-writing.ts'
+import { guardProse } from '../_shared/prose-guard.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
@@ -862,13 +863,19 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // Record the spend first: everything below may throw.
   void recordLlmUsage(db, usageCtx, { result })
 
-  const review: NormalizedReview = normalizeReview(result.object, {
+  const normalized: NormalizedReview = normalizeReview(result.object, {
     ciFailed: ci.failed,
     diffTruncated: diff.truncated,
     sourceOmitted: diff.sourceOmitted.length > 0,
     fileListIncomplete: diff.fileListIncomplete,
   })
   const model = servedModel(result, reviewModel)
+  // The summary a person reads: chat wrapper stripped, AI tells counted and
+  // logged per model. Measure only; it never changes the verdict (Q8).
+  const review: NormalizedReview = {
+    ...normalized,
+    summary: (await guardProse(normalized.summary, { surface: 'review_summary', model })).text,
+  }
   const tokens = extractLlmUsage(result)
   const cost = (await priceLlmCall({ model, inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens })).costUsd
 

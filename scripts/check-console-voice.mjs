@@ -15,21 +15,28 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const SCAN_ROOT = join(ROOT, 'apps/admin/src')
 
-/** Console-safe subset of VOICE.md bans — product verbs like "unlock" are allowed. */
+/**
+ * Marketing and AI-slop words: the one list in
+ * packages/server/supabase/functions/_shared/prose-lexicon.json, shared with
+ * check-public-voice.mjs and the runtime counter on model output
+ * (_shared/prose-tells.ts), so the lists cannot drift apart. Entries marked
+ * `console: false` stay legal here; the JSON says why ("unlock" names what a
+ * plan includes).
+ */
+const LEXICON = JSON.parse(
+  readFileSync(join(ROOT, 'packages/server/supabase/functions/_shared/prose-lexicon.json'), 'utf8'),
+)
+/**
+ * Lexicon words count only in text that reads as prose (two words in a row):
+ * a single token such as a variant name ('elevated') or a class string
+ * ('card-elevated ${cls}') is code, not copy.
+ */
+const LEXICON_BANNED = LEXICON.marketing
+  .filter((e) => e.console !== false)
+  .map((e) => new RegExp(e.pattern, 'i'))
+const PROSE_RE = /[A-Za-z]{2,}[,;:]?\s+[A-Za-z]{2,}/
+
 const BANNED = [
-  /\bempower(s|ed|ing)?\b/i,
-  /\bseamless(ly)?\b/i,
-  /\brevolutionize[sd]?\b/i,
-  /\bworld[- ]class\b/i,
-  /\bcutting[- ]edge\b/i,
-  /\bgame[- ]changer\b/i,
-  /\bwe're excited to announce\b/i,
-  /\bbook a demo\b/i,
-  /\boperator-grade\b/i,
-  /\bnext-generation\b/i,
-  /\bsynerg(y|ies|istic)\b/i,
-  /\bleverage this\b/i,
-  /\bunleash\b/i,
   // Leftover internal words the owner's re-check found (2026-12-01, R20). Plain words instead:
   // "Start a fix" or "Send to my worker", "review changes", "the apps on your own computer",
   // "setup items", "Each app at a glance". Code words (mode=dispatch, review-followup) stay legal.
@@ -126,12 +133,9 @@ for (const file of files) {
     // Skip import paths and className-like utility soup
     if (text.includes('/') && !text.includes(' ')) continue
     if (/^(bg-|text-|border-|flex|grid|px-|py-|gap-|rounded)/.test(text)) continue
-    for (const re of BANNED) {
-      if (re.test(text)) {
-        hits.push({ file: relative(ROOT, file), match: text.slice(0, 80), re: String(re) })
-        break
-      }
-    }
+    const lexiconHit = PROSE_RE.test(text) ? LEXICON_BANNED.find((re) => re.test(text)) : undefined
+    const re = lexiconHit ?? BANNED.find((r) => r.test(text))
+    if (re) hits.push({ file: relative(ROOT, file), match: text.slice(0, 80), re: String(re) })
   }
 }
 

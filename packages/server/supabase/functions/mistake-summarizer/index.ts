@@ -19,6 +19,7 @@
  */
 
 import { withPlainWriting } from '../_shared/plain-writing.ts'
+import { guardProse } from '../_shared/prose-guard.ts'
 import { createAnthropic } from 'npm:@ai-sdk/anthropic@1'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { generateText } from 'npm:ai@4'
@@ -109,13 +110,17 @@ ${reportContext || '(none available)'}`
     // the app's own key still takes the AI SDK v4 call shape; every 5.x model
     // (Sonnet 5.5 rejects temperature and forced tools) goes through
     // claude-messages.ts.
-    async function callLlm(model: 'fast' | 'sonnet', task: string): Promise<string> {
+    async function callLlm(
+      model: 'fast' | 'sonnet',
+      task: string,
+      opts: { stage?: string; maxTokens?: number } = {},
+    ): Promise<string> {
       // Every view here is prose for people: the writing rules ride on each
       // call in code (_shared/plain-writing.ts).
       const prompt = withPlainWriting(task)
       const claudeDefault = model === 'fast' ? ANTHROPIC_HAIKU : MISTAKE_MODEL
-      const stage = model === 'fast' ? 'lesson-summarise' : 'lesson-essay'
-      const maxTokens = model === 'fast' ? 200 : 900
+      const stage = opts.stage ?? (model === 'fast' ? 'lesson-summarise' : 'lesson-essay')
+      const maxTokens = opts.maxTokens ?? (model === 'fast' ? 200 : 900)
       const timed = async (
         usedModel: string,
         keySource: 'byok' | 'env',
@@ -162,6 +167,11 @@ ${reportContext || '(none available)'}`
       return routed.result
     }
 
+    // At most one rewrite per view, on the fast model, only when AI tells
+    // cluster (_shared/prose-guard.ts). Its cost lands in the same ledger.
+    const cheapRewrite = (maxTokens: number) => (prompt: string) =>
+      callLlm('fast', prompt, { stage: 'lesson-rewrite', maxTokens })
+
     if (views.includes('rule')) {
       const ruleText = await callLlm(
         'fast',
@@ -173,7 +183,7 @@ Line 2: What TO do instead
 
 Keep it concrete and actionable.`,
       )
-      updates.rule_text = ruleText
+      updates.rule_text = (await guardProse(ruleText, { surface: 'lesson_rule' })).text
     }
 
     if (views.includes('paragraph')) {
@@ -188,7 +198,7 @@ Write a 3-sentence paragraph suitable for a .mushi/lessons.json file. Describe:
 
 Be specific to the actual reports above.`,
       )
-      updates.summary_paragraph = paragraph
+      updates.summary_paragraph = (await guardProse(paragraph, { surface: 'lesson_paragraph', rewrite: cheapRewrite(300) })).text
     }
 
     if (views.includes('essay')) {
@@ -205,7 +215,7 @@ Write a short guide for developers, at most ${ESSAY_MAX_WORDS} words, that cover
 
 Use a short heading per part. Name files, functions and values from the reports above; skip any part they give you nothing to say about.`,
       )
-      updates.full_essay = essay
+      updates.full_essay = (await guardProse(essay, { surface: 'lesson_essay', rewrite: cheapRewrite(900) })).text
     }
 
     if (Object.keys(updates).length > 0) {
