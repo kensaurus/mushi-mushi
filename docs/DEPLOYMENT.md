@@ -274,26 +274,35 @@ What the hosted project has today (checked 2026-12-02):
   you store via the Storage API" (same page). Screenshots and replays in
   Storage need their own copy.
 
-Before any data-destructive operation (retention sweeps, schema drops, large
-deletes):
+PITR must be active before any data-destructive operation (retention sweeps,
+schema drops, large deletes):
 
-1. Open **Supabase Dashboard → Project → Database → Backups**.
-2. Confirm the newest daily backup finished in the last 24 hours. If PITR has
-   been turned on, confirm it under **Point in Time** instead; turning PITR on
-   stops the daily backups.
-3. If losing up to a day of changes is not acceptable for this operation, take
-   a `pg_dump` first, or turn on the PITR add-on.
+1. Open **Supabase Dashboard → Project → Database → Backups → Point in Time**.
+2. Confirm PITR shows as **Enabled** with a recovery window of ≥ 7 days.
+3. If PITR is not enabled, turn on the PITR add-on. Turning PITR on stops the
+   daily backups, so keep an off-platform `pg_dump` copy as well.
 
-> **Retention cron and backups:** The `mushi-soc2-retention-sweep` pg_cron job
-> (installed by migration `20260418001300_soc2_readiness.sql`) permanently
+> **Status, 2026-12-02: this gate is not met.** PITR is off on the hosted
+> project, and whether to buy the add-on is an open owner decision. Until it is
+> decided, confirm under **Database → Backups** that the newest daily backup
+> finished in the last 24 hours, and take a `pg_dump` before a one-off
+> destructive operation. That is a stopgap, not the control.
+
+> **D1 gate (SOC 2 retention cron):** The `mushi-soc2-retention-sweep` pg_cron
+> job (installed by migration `20260418001300_soc2_readiness.sql`) permanently
 > deletes `reports` and `audit_logs` rows according to `project_retention_policies`,
-> daily at 03:30 UTC. It runs in production today with daily backups only and
-> PITR off. A wrong retention window can therefore only be undone to the last
-> daily backup, which loses every change since that backup.
+> daily at 03:30 UTC. **PITR must be confirmed active before this cron runs in
+> production.** If PITR is not enabled, a runaway retention window can only be
+> undone to the last daily backup, which loses every change since that backup.
+>
+> **Status, 2026-12-02:** the cron is running in production with daily backups
+> only and PITR off. The gate is not met. Either the owner turns on PITR, or
+> records a decision to accept running on daily backups (recovery point up to
+> 24 hours), or the cron is paused with the command below.
 >
 > To verify the cron is scheduled: `SELECT jobname, schedule FROM cron.job WHERE jobname = 'mushi-soc2-retention-sweep';`
 > To unschedule (pause): `SELECT cron.unschedule('mushi-soc2-retention-sweep');`
-> To re-schedule: `SELECT cron.schedule('mushi-soc2-retention-sweep', '30 3 * * *', $$SELECT public.mushi_apply_retention();$$);`
+> To re-schedule after PITR is confirmed: `SELECT cron.schedule('mushi-soc2-retention-sweep', '30 3 * * *', $$SELECT public.mushi_apply_retention();$$);`
 
 ### 6.2 Restore procedure
 
@@ -324,8 +333,9 @@ deletes):
   `scripts/check-destructive-migrations.mjs`.
 - Run `node scripts/check-destructive-migrations.mjs` before merging any PR that
   touches `packages/server/supabase/migrations/`.
-- Confirm a recent backup (§6.1) before running any migration that installs a
-  retention cron or bulk-deletes data.
+- Confirm the PITR window (§6.1) before running any migration that installs a
+  retention cron or bulk-deletes data. While PITR is off (§6.1 status), take a
+  `pg_dump` first.
 
 ---
 
@@ -337,5 +347,5 @@ deletes):
 - [ ] Any new/changed SQL migration has been applied to the target project and
       verified.
 - [ ] `pnpm changelog:check` is in sync.
-- [ ] **If the migration adds a retention cron or bulk delete:** confirm a
-      recent backup (§6.1) before enabling the cron in production.
+- [ ] **If the migration adds a retention cron or bulk delete:** confirm
+      PITR is active (§6.1) before enabling the cron in production.
