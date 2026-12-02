@@ -3127,7 +3127,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       ]);
       const docs = searchMushiDocs(args.query, 3).map(({ title, url }) => ({ title, url }));
       const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : [];
-      return wrappedJsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL }), 'report description');
+      // Plain JSON text: ChatGPT parses the text item as JSON, so no data
+      // delimiters here; fetch marks report text as user-submitted itself.
+      return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL }));
     },
   );
 
@@ -3149,7 +3151,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }
       if (target.kind === 'report') {
         const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`);
-        return wrappedJsonResult(connectorReportDocumentOf(report, target.reportId, MUSHI_CONSOLE_URL), 'report description');
+        return jsonResult(connectorReportDocumentOf(report, target.reportId, MUSHI_CONSOLE_URL));
       }
       const entry = findMushiDoc(target.page);
       if (!entry) throw new MushiApiError(404, 'DOC_NOT_FOUND', 'No docs page matches that id. Call search again.');

@@ -57,12 +57,13 @@ describe('hosted chat connection wiring', () => {
 })
 
 describe('chat directory requirements on the hosted server', () => {
-  it('has search and fetch handlers, read scope, results treated as data', () => {
+  it('has search and fetch handlers, read scope, plain JSON text for ChatGPT', () => {
     expect(MCP).toContain("\n  search: {\n    scope: 'mcp:read',")
     expect(MCP).toContain("\n  fetch: {\n    scope: 'mcp:read',")
     const untrusted = MCP.split('const UNTRUSTED_TOOLS')[1]!.split('])')[0]!
-    expect(untrusted).toContain("'search'")
-    expect(untrusted).toContain("'fetch'")
+    // ChatGPT parses the text item as JSON: no data delimiters around it.
+    expect(untrusted).not.toContain("'search'")
+    expect(untrusted).not.toContain("'fetch'")
   })
 
   it('caps a chat result at 150,000 characters with how to narrow it, editors unchanged', () => {

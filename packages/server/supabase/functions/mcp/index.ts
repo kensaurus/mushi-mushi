@@ -1483,6 +1483,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
   // ChatGPT connector contract (ADR 0097): search returns ids with a URL to
   // cite, fetch returns one in full. Same shaping as stdio (report-shapes.ts).
+  // Not in UNTRUSTED_TOOLS: ChatGPT parses the text item as plain JSON, so
+  // it carries no data delimiters; fetch marks report text as user-submitted.
   search: {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
@@ -2441,8 +2443,6 @@ const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
   'get_recent_reports',
   'get_report_detail',
   'investigate_app',
-  'search',
-  'fetch',
   'get_report_timeline',
   'search_reports',
   'get_similar_bugs',

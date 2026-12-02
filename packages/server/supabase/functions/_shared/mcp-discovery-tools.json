@@ -833,8 +833,7 @@
           "metadata"
         ],
         "additionalProperties": false
-      },
-      "returnsUntrusted": true
+      }
     },
     "file_report": {
       "title": "File a report",
@@ -5965,8 +5964,7 @@
           "results"
         ],
         "additionalProperties": false
-      },
-      "returnsUntrusted": true
+      }
     },
     "search_codebase": {
       "title": "Semantic codebase search",

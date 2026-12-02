@@ -97,7 +97,11 @@ describe('search and fetch (ChatGPT connector contract)', () => {
     const c = await connect({ features: ['chat'], scopes: ['mcp:read'], fetch: api({ '/reports/similarity': similar }) })
     const res = (await c.callTool({ name: 'search', arguments: { query: 'mcp quickstart' } })) as unknown as {
       structuredContent: { results: Array<{ id: string; title: string; url: string }> }
+      content: Array<{ type: string; text: string }>
     }
+    // ChatGPT parses the one text item as JSON: no data delimiters around it.
+    expect(res.content).toHaveLength(1)
+    expect(JSON.parse(res.content[0].text)).toEqual(res.structuredContent)
     const [first, ...rest] = res.structuredContent.results
     expect(first).toEqual({ id: `report:${REPORT}`, title: 'bug: Checkout button does nothing', url: `${MUSHI_CONSOLE_URL}/reports/${REPORT}` })
     expect(rest.length).toBeGreaterThan(0)
@@ -122,7 +126,9 @@ describe('search and fetch (ChatGPT connector contract)', () => {
     const c = await connect({ features: ['chat'], scopes: ['mcp:read'], fetch: api({ [`/reports/${REPORT}`]: report }) })
     const res = (await c.callTool({ name: 'fetch', arguments: { id: `report:${REPORT}` } })) as unknown as {
       structuredContent: { id: string; title: string; text: string; url: string; metadata: Record<string, string> }
+      content: Array<{ type: string; text: string }>
     }
+    expect(JSON.parse(res.content[0].text)).toEqual(res.structuredContent)
     expect(res.structuredContent.id).toBe(`report:${REPORT}`)
     expect(res.structuredContent.title).toBe('Checkout button does nothing')
     expect(res.structuredContent.url).toBe(`${MUSHI_CONSOLE_URL}/reports/${REPORT}`)
