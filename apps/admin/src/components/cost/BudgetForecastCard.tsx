@@ -10,9 +10,11 @@
  *   (1) Linear — logged + (total14d / 14) * daysLeft
  *   (2) 7d EMA — logged + (exponentially weighted average of last 7 days) * daysLeft
  * A month-end figure below money already logged is impossible, so the rate
- * is never applied to days that have already happened. Month length is the
- * UTC month (Date.UTC): a local midnight read back with getUTCDate() made
- * November 29 days in timezones ahead of UTC.
+ * is never applied to days that have already happened. The card says so:
+ * both rates start from logged UTC month-to-date spend and are applied to
+ * the full UTC days after today. Month length is the UTC month (Date.UTC):
+ * a local midnight read back with getUTCDate() made November 29 days in
+ * timezones ahead of UTC.
  *
  * When a monthly_llm_budget_usd is set for the project and the linear
  * forecast reaches 80% of it, says so in words (budgetForecast) so the user
@@ -42,8 +44,11 @@ interface Props {
   fmtSpend: (usd: number) => string
   /** What the budget charges for calls not yet priced this month. */
   unpricedEstimate?: { usd: number; calls: number } | null
-  /** Priced spend already logged since the 1st (UTC): the "This month" tile. */
-  spendMonthUsd?: number
+  /**
+   * Priced spend already logged since the 1st (UTC): the "This month" tile.
+   * Required so a missing total cannot be forecast as zero.
+   */
+  spendMonthUsd: number
 }
 
 /** Days in the UTC month that contains `now`. Independent of the host timezone. */
@@ -74,7 +79,7 @@ function ema7(values: number[]): number {
   return ema
 }
 
-export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstimate, spendMonthUsd = 0 }: Props) {
+export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstimate, spendMonthUsd }: Props) {
   const toast = useToast()
   const [budget, setBudget] = useState<number | null>(null)
   const [budgetInput, setBudgetInput] = useState('')
@@ -207,6 +212,10 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
           </div>
         )}
       </div>
+
+      <p className="mb-3 text-2xs text-fg-muted">
+        Starts with logged UTC month-to-date spend. The 14-day average and the 7-day weighted average are each applied to the full UTC days after today.
+      </p>
 
       {inputError && (
         <p id="budget-input-error" role="alert" className="mb-2 text-2xs text-danger">{inputError}</p>
