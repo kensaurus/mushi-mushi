@@ -796,3 +796,14 @@ describe('proofStateOf: the proof line on a merge-queue row (ADR 0083)', () => {
     expect(proofStateOf(null).state).toBe('not_run')
   })
 })
+
+// ADR 0083: local and LLM fixes are checked now, so a waiting fail-to-pass
+// says which branches the workflow covers and how to update an older one.
+describe('failToPassGate while waiting for the workflow', () => {
+  it('names report branches and says to update an older workflow', () => {
+    const g = failToPassGate([], 'sha', true)
+    expect(g.status).toBe('pending')
+    expect(g.detail).toContain('*/MUSHI-*')
+    expect(g.detail).toContain('update it from Settings')
+  })
+})

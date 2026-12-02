@@ -839,7 +839,7 @@ export function failToPassGate(checks: readonly VerifyCheckRunLike[], headSha: s
     status: 'pending',
     label: 'Waiting for Mushi verify',
     detail: workflowInstalled === true
-      ? 'The mushi-verify workflow has not reported on this commit yet; it runs on agent branches (cursor/, mushi/, copilot/).'
+      ? 'The mushi-verify workflow has not reported on this commit yet. It runs on cursor/, mushi/ and copilot/ branches and, since 2026-12-02, on any branch that names a Mushi report (*/MUSHI-*). A workflow added before then skips local and LLM fixes: update it from Settings, Fixes, Verified merge.'
       : 'Mushi could not tell whether the mushi-verify workflow is installed; it checks again in 10 minutes.',
   }
 }
