@@ -50,7 +50,7 @@ export interface FixPacketContext {
   /** Blast-radius / inventory anchor label, when known. */
   blastRadius?: string | null
   bugOntologyTags?: string[] | null
-  /** A known native SDK error's checks, an open native_config finding first (native-config-db.ts nativePlaybookForReport, ADR 0086). */
+  /** A known native SDK error's checks, an open native_config finding first (native-playbook.ts nativePlaybookForReport, ADR 0086). */
   nativePlaybook?: string | null
 }
 
