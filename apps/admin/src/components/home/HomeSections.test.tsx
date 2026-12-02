@@ -358,6 +358,27 @@ describe('SitemapCard', () => {
     expect(text()).toContain('latest 5,000 page views')
   })
 
+  // Scorecard 2026-12-02: five rows listed over "3 of 3 pages". The footer counts the rows shown.
+  it('lists exactly the pages its footer counts', async () => {
+    const tree: HomeSitemap = {
+      pages: [
+        { path: '/', label: 'Home', depth: 0, views: 0, bugs: 0, broken: false },
+        { path: '/app', label: 'app', depth: 1, views: 0, bugs: 0, broken: false },
+        { path: '/app/admin/dashboard', label: 'dashboard', depth: 2, views: 0, bugs: 2, broken: false },
+        { path: '/app/admin/reports/:id', label: ':id', depth: 2, views: 0, bugs: 1, broken: false },
+        { path: '/app/admin/audit', label: 'audit', depth: 2, views: 0, bugs: 1, broken: false },
+      ],
+      totalPages: 3,
+      sampled: false,
+    }
+    await render(createElement(SitemapCard, { section: ok(tree) }))
+    const rows = byTestId('home-sitemap')!.querySelectorAll('li')
+    expect(rows).toHaveLength(3)
+    expect(text()).toContain('3 of 3 pages')
+    expect(text()).not.toContain('Home (/)')
+    expect(rows[0].className).toContain('pl-0')
+  })
+
   it('says what fills the map when nothing has', async () => {
     await render(createElement(SitemapCard, { section: notConnected<HomeSitemap>('Install the SDK', '/connect') }))
     expect(text()).toContain('No page visits, bug reports or site checks yet')

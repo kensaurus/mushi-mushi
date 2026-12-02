@@ -31,18 +31,21 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
         what="your pages"
         notConnectedText="No page visits, bug reports or site checks yet. The SDK or the live-site watch fills this map."
       >
-        {(map) => (
-          <>
-            <ul className="space-y-0.5" data-testid="home-sitemap" aria-label="Your app's busiest pages">
-              {map.pages.map((p) => (
-                <PageRow key={p.path} page={p} />
-              ))}
-            </ul>
-            <p className="mt-2 text-2xs text-fg-faint">
-              {shownPages(map)} of {map.totalPages} pages, by {VISIT_NAMES.pageViews7d}{map.sampled ? ' (from the latest 5,000 page views)' : ''}, bug reports in the last 14 days and broken pages.
-            </p>
-          </>
-        )}
+        {(map) => {
+          const rows = countedPages(map)
+          return (
+            <>
+              <ul className="space-y-0.5" data-testid="home-sitemap" aria-label="Your app's busiest pages">
+                {rows.map((p) => (
+                  <PageRow key={p.path} page={p} />
+                ))}
+              </ul>
+              <p className="mt-2 text-2xs text-fg-faint">
+                {rows.length} of {Math.max(map.totalPages, rows.length)} pages, by {VISIT_NAMES.pageViews7d}{map.sampled ? ' (from the latest 5,000 page views)' : ''}, bug reports in the last 14 days and broken pages.
+              </p>
+            </>
+          )
+        }}
       </HomeSectionBody>
     </Section>
   )
@@ -55,8 +58,23 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
  * "4 of 3 pages" (2026-11-13).
  */
 export function shownPages(map: HomeSitemap): number {
-  const n = map.pages.filter((p) => p.views > 0 || p.bugs > 0 || p.broken).length
+  const n = map.pages.filter(hasOwnSignal).length
   return Math.min(n, map.totalPages)
+}
+
+function hasOwnSignal(p: SitemapNode): boolean {
+  return p.views > 0 || p.bugs > 0 || p.broken
+}
+
+/**
+ * The rows the card lists are the rows its footer counts (scorecard 2026-12-02: five rows
+ * over "3 of 3 pages"). Tree heads with nothing of their own are left out, and depth is
+ * kept relative to the shallowest row that remains so the indent still reads as a tree.
+ */
+function countedPages(map: HomeSitemap): SitemapNode[] {
+  const rows = map.pages.filter(hasOwnSignal)
+  const top = rows.reduce((min, p) => Math.min(min, p.depth), Number.POSITIVE_INFINITY)
+  return rows.map((p) => ({ ...p, depth: p.depth - (Number.isFinite(top) ? top : 0) }))
 }
 
 function PageRow({ page: p }: { page: SitemapNode }) {
@@ -64,7 +82,7 @@ function PageRow({ page: p }: { page: SitemapNode }) {
     <li className={`${INDENT[Math.min(p.depth, 2)]} min-w-0`}>
       <div className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm py-1 ${p.depth > 0 ? 'border-l border-edge-subtle pl-2' : ''}`}>
         <span className="min-w-0 max-w-full truncate font-mono text-xs text-fg" title={p.path}>
-          {p.depth === 0 ? 'Home (/)' : p.path}
+          {p.path === '/' ? 'Home (/)' : p.path}
         </span>
         <span className="ml-auto flex shrink-0 flex-wrap items-center gap-1">
           {p.views > 0 && <Badge tone="neutral">{p.views} {p.views === 1 ? 'page view' : 'page views'}</Badge>}
