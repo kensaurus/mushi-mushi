@@ -15,6 +15,8 @@ import { MUSHI_TAGLINE_V2 } from '@mushi-mushi/brand'
 import { JsonLd } from '../components/JsonLd'
 import brandMark from '../assets/brand/mushi-mark.webp'
 import { bannerRelease } from '../lib/release-headline'
+import { SIGNED_IN_HINT_SCRIPT } from '../lib/site-session-hint'
+import { DOCS_NEXT_THEMES } from '../lib/theme'
 import {
   DOCS_SITE,
   OG_CARD_IMAGE,
@@ -139,11 +141,9 @@ const navbar = (
     <Anchor href="https://github.com/kensaurus/mushi-mushi" aria-label="GitHub repository">
       <GitHubIcon height="24" aria-hidden="true" />
     </Anchor>
-    {/* Auth-aware chrome: renders avatar pill + "Console" + "Sign out" when
-        a session is active (populated via the postMessage bridge in
-        migrationProgress.ts), or a "Console" link + "Sign in" button when
-        signed out. Client component — SSR pass renders the anonymous shell
-        so there's never a flash of wrong identity. */}
+    {/* Auth-aware chrome: "Open console" when the console's signed-in hint
+        cookie is set (or the docs bridge session, with the avatar pill),
+        otherwise Sign in / Start free / Free check. See NavbarAuthChrome. */}
     <NavbarAuthChrome />
   </Navbar>
 )
@@ -157,6 +157,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" dir="ltr" suppressHydrationWarning>
       <Head>
+        {/* Before first paint: mark <html> when the console's "signed in" hint
+            cookie is set, so the header shows "Open console" with no flash of
+            the sign-in buttons (lib/site-session-hint.ts). Hashed into the page
+            CSP by scripts/docs-csp-hashes.mjs. */}
+        <script dangerouslySetInnerHTML={{ __html: SIGNED_IN_HINT_SCRIPT }} />
       </Head>
       <body>
         <JsonLd data={ORGANIZATION_JSONLD} />
@@ -164,6 +169,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Layout
           banner={banner}
           navbar={navbar}
+          // Light on a first visit whatever the OS prefers; a choice persists
+          // under the console's key (lib/theme.ts).
+          nextThemes={DOCS_NEXT_THEMES}
           pageMap={await getPageMap()}
           docsRepositoryBase="https://github.com/kensaurus/mushi-mushi/tree/master/apps/docs"
           footer={footer}

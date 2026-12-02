@@ -70,8 +70,13 @@ the console's own access token to the docs site.
    without its hash, an inline event handler or a `javascript:` URL.
 4. **Cookies are site-wide, not origin-wide.** `mushi.kensaur.us` and
    `kensaur.us` are the same site, so a cookie with `Domain=kensaur.us` would be
-   shared again. The console keeps its sign-in in its origin's storage and sets
-   no cookies; console auth must never use a `Domain=kensaur.us` cookie.
+   shared again. The console keeps its sign-in in its origin's storage. It sets
+   one cookie, `mushi_signed_in=1` (`Domain=kensaur.us`, `Path=/mushi-mushi`,
+   `SameSite=Lax`, `Secure`, sliding 30 days), a display hint so the landing
+   shows "Open console" (`apps/admin/src/lib/signedInHint.ts`). It is never used
+   for auth. Any kensaur.us app can set or clear it, so readers accept only the
+   exact value `1` and read nothing else from it. No token, user id or session
+   data may ever go in a `Domain=kensaur.us` cookie.
 5. **The API trusts only the console origin for console routes.** Defaults:
    `https://mushi.kensaur.us`. `https://kensaur.us` is no longer trusted there.
    Localhost dev origins need `MUSHI_ALLOW_LOCALHOST_ORIGINS=1`, which no
