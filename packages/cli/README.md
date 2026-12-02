@@ -46,12 +46,14 @@ For your editor, `mushi setup` writes the hosted MCP entry by default: the edito
 mushi doctor --fix                                  # check SDK, ingest and dispatch; fix what's safe locally
 mushi reports list --status new --severity critical # what broke
 mushi fix <reportId> --wait                         # the built-in fixer opens a draft PR for it
-mushi fixes merge <fixId>                           # merge it and mark the report Fixed
+mushi fixes merge <fixId>                           # ask to merge it; a person approves in the console (--wait to wait)
 mushi upgrade                                       # bump @mushi-mushi/* to the latest stable
 mushi upgrade --check                               # CI: exit 0 current, 1 outdated, 2 registry down
 mushi sourcemaps upload --release "$GITHUB_SHA" --dir ./dist
 mushi ux ui                                         # the local UX studio (see @mushi-mushi/ux)
 ```
+
+`mushi fix` and `mushi fixes merge` sign in with an API key, so they only ask: a person on the project approves the request in the console (*Waiting for your OK*). The CLI prints the link and exits with status 4, which means "waiting, nothing ran". Add `--wait` to wait up to 30 minutes for the decision.
 
 **In CI or scripts**, skip the prompts:
 

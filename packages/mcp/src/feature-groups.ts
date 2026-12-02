@@ -140,6 +140,7 @@ export const TOOL_FEATURE_MAP: Record<string, FeatureGroup> = {
   test_gen_from_report: 'fixes',
   transition_status: 'fixes',
   merge_fix: 'fixes',
+  get_approval: 'fixes',
   refresh_ci: 'fixes',
   get_ci_overview: 'fixes',
   get_ci_costs: 'fixes',

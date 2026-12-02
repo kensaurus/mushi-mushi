@@ -64,12 +64,19 @@
   },
   "merge_fix": {
     "scope": "mcp:write",
-    "description": "Squash-merge a fix PR into the repo's default branch and mark the report fixed. Destructive and irreversible from Mushi — there is no unmerge endpoint, only a manual revert PR outside this tool. A PR whose Opus review says hold is refused; only a person in the console can override it. Confirm CI is green and the diff is reviewed before calling.",
+    "description": "Squash-merge a fix PR into the repo's default branch and mark the report fixed. Destructive and irreversible from Mushi — there is no unmerge endpoint, only a manual revert PR outside this tool. Mushi merges only after CI passed and an AI review finished on the latest commit; with an API key a person approves each merge first (approval_required). Only a person in the console can merge past a failed check.",
     "method": "POST",
     "path": "/v1/admin/fixes/{fixId}/merge",
     "required": ["fixId"],
     "body": { "mergeMethod": "{mergeMethod|squash}" },
     "hints": { "destructive": true, "idempotent": true }
+  },
+  "get_approval": {
+    "scope": "mcp:read",
+    "description": "Read one request that waits for a person's OK (a merge_fix or dispatch_fix an API key asked for).",
+    "method": "GET",
+    "path": "/v1/admin/approvals/{approvalId}",
+    "required": ["approvalId"]
   },
   "refresh_ci": {
     "scope": "mcp:write",

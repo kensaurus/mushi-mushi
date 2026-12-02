@@ -66,6 +66,8 @@ export interface ApiError {
   ok: false
   error: { code: string; message: string; [detail: string]: unknown }
   httpStatus?: number
+  /** The error body's `data`, when it has one (409 APPROVAL_REQUIRED carries the approval). */
+  data?: unknown
 }
 export type ApiResult<T> = ApiOk<T> | ApiError
 
@@ -214,10 +216,12 @@ export async function apiCall<T = unknown>(
 
     // `{ ok: false, error: 'text' }` or a zod flatten() object: give it a code and message.
     if (typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === false) {
+      const data = (body as { data?: unknown }).data
       return {
         ok: false,
         httpStatus: res.status,
         error: normalizeApiError((body as { error?: unknown }).error, res.status),
+        ...(data !== undefined ? { data } : {}),
       }
     }
 
