@@ -426,9 +426,15 @@ export function commitBody(...paragraphs: string[]): string {
  * it is signed in to). The credential helper list is emptied too: Git for
  * Windows' system config names `manager`, which can hand git a stored
  * GitHub login without any environment variable.
+ *
+ * One exception: a machine that runs Cursor on an API key instead of a
+ * browser sign-in (CURSOR_API_KEY, host k since 2026-12-02) hands that key to
+ * `cursor-agent` runs only. It is the agent's own sign-in, not a repo or cloud
+ * credential, and Claude Code runs never get it.
  */
-export function agentEnv(base: NodeJS.ProcessEnv, emptyDir: string): NodeJS.ProcessEnv {
+export function agentEnv(base: NodeJS.ProcessEnv, emptyDir: string, cmd?: string): NodeJS.ProcessEnv {
   const keep = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TERM', 'SHELL', 'TMPDIR', 'TZ', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'NODE_OPTIONS']
+  if (cmd === 'cursor-agent') keep.push('CURSOR_API_KEY')
   const env: NodeJS.ProcessEnv = {}
   for (const k of keep) if (base[k] !== undefined) env[k] = base[k]
   return {
@@ -1001,7 +1007,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     stage = 'agent'
     o.onStage?.(stage)
     const inv = agentRun(o.agent, { mode: 'edit', workspace: wt, model: o.model, prompt })
-    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty), timeoutMs: WORK_AGENT_TIMEOUT_MS, signal: o.signal, ...(inv.input !== undefined ? { input: inv.input } : {}) })
+    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty, inv.cmd), timeoutMs: WORK_AGENT_TIMEOUT_MS, signal: o.signal, ...(inv.input !== undefined ? { input: inv.input } : {}) })
     // Stopped mid-run: the stop closes the row; never commit or push a half-done change.
     const stoppedBy = interruptedBy() ?? (o.signal?.aborted ? 'lost lease' : null)
     if (stoppedBy) {
@@ -1159,7 +1165,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     const spec = agentSpec(o.agent)
     o.log(`  agent: ${spec.bin} on ${claim.branch}, round ${claim.round}, ${claim.findingsSent} finding(s)${claim.findingsDropped ? ` (${claim.findingsDropped} left out by the safety screen)` : ''}`)
     const inv = agentRun(o.agent, { mode: 'edit', workspace: wt, model: o.model, prompt: claim.prompt })
-    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty), timeoutMs: WORK_AGENT_TIMEOUT_MS, ...(inv.input !== undefined ? { input: inv.input } : {}) })
+    const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty, inv.cmd), timeoutMs: WORK_AGENT_TIMEOUT_MS, ...(inv.input !== undefined ? { input: inv.input } : {}) })
     const stoppedBy = interruptedBy()
     if (stoppedBy) {
       keep = true
@@ -1350,6 +1356,28 @@ export function signInDetail(text: string): string {
   return text.split('\n')[0]?.slice(0, 200) ?? ''
 }
 
+/**
+ * @internal Exported for tests only. `cursor-agent status` ignores
+ * CURSOR_API_KEY and answers "Not logged in" on a machine that runs on an API
+ * key (host k, 2026-12-02: every Cursor lane fell back to Claude Code while
+ * `-p` runs with the same key worked). With a key in the environment the check
+ * passes it as `--api-key`, so it reports the account the runs really use.
+ * The key is on the command line only for this short check, and only
+ * processes running as the same user can read another's command line: the
+ * same user that can read the key file it came from.
+ */
+export function statusArgs(agent: LocalAgent, status: readonly string[], env: NodeJS.ProcessEnv = process.env): string[] {
+  const key = env['CURSOR_API_KEY']?.trim()
+  return agent === 'cursor' && key ? [...status, '--api-key', key] : [...status]
+}
+
+/** The check's answer goes to the console: a key passed on the command line never does. */
+function withoutKey(text: string, args: readonly string[]): string {
+  const i = args.indexOf('--api-key')
+  const key = i >= 0 ? args[i + 1] : undefined
+  return key ? text.split(key).join('[key]') : text
+}
+
 export async function checkAgentSignIn(
   agent: LocalAgent,
   run: (cmd: string, args: readonly string[], opts: { timeoutMs: number }) => Promise<Proc> = runProc,
@@ -1359,12 +1387,12 @@ export async function checkAgentSignIn(
   let last: { state: AgentSignIn; detail: string; output: string } = { state: 'unknown', detail: 'not checked', output: '' }
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await wait(CURSOR_STATUS_RETRY_DELAY_MS)
-    const p = await run(spec.bin, spec.status, { timeoutMs: CURSOR_STATUS_TIMEOUT_MS })
+    const args = statusArgs(agent, spec.status)
+    const p = await run(spec.bin, args, { timeoutMs: CURSOR_STATUS_TIMEOUT_MS })
     const state = spec.signInState(p)
-    const detail = p.timedOut
-      ? `timed out after ${CURSOR_STATUS_TIMEOUT_MS / 1000} s`
-      : signInDetail(stripVTControlCharacters(`${p.stdout}\n${p.stderr}`).trim()) || `exit ${p.code}`
-    last = { state, detail, output: stripVTControlCharacters(`${p.stdout}\n${p.stderr}`).slice(0, 2000) }
+    const text = withoutKey(stripVTControlCharacters(`${p.stdout}\n${p.stderr}`), args)
+    const detail = p.timedOut ? `timed out after ${CURSOR_STATUS_TIMEOUT_MS / 1000} s` : signInDetail(text.trim()) || `exit ${p.code}`
+    last = { state, detail, output: text.slice(0, 2000) }
     if (state === 'signed_in' || state === 'missing') break
   }
   return last

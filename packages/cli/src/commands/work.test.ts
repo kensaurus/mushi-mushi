@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   checkCursorSignIn,
   cursorSignInState,
+  statusArgs,
   wrongAppReason,
   inLocalCooldown,
   installCommand,
@@ -429,6 +430,26 @@ describe('checkCursorSignIn', () => {
     await expect(checkCursorSignIn(run, noWait)).resolves.toMatchObject({ state: 'signed_in' })
   })
 
+  it('passes CURSOR_API_KEY to the status check, which ignores the variable (host k, 2026-12-02)', () => {
+    expect(statusArgs('cursor', ['status'], { CURSOR_API_KEY: ' crsr_abc ' })).toEqual(['status', '--api-key', 'crsr_abc'])
+    expect(statusArgs('cursor', ['status'], {})).toEqual(['status'])
+    expect(statusArgs('claude', ['auth', 'status'], { CURSOR_API_KEY: 'crsr_abc' })).toEqual(['auth', 'status'])
+  })
+
+  it('never reports the key back to the console', async () => {
+    const prev = process.env['CURSOR_API_KEY']
+    process.env['CURSOR_API_KEY'] = 'crsr_secret123'
+    try {
+      const run = answers({ code: 1, stderr: 'Invalid API key crsr_secret123' }, { code: 1, stderr: 'Invalid API key crsr_secret123' })
+      const r = await checkCursorSignIn(run, noWait)
+      expect(run).toHaveBeenCalledWith('cursor-agent', ['status', '--api-key', 'crsr_secret123'], expect.anything())
+      expect(`${r.detail} ${r.output}`).not.toContain('crsr_secret123')
+    } finally {
+      if (prev === undefined) delete process.env['CURSOR_API_KEY']
+      else process.env['CURSOR_API_KEY'] = prev
+    }
+  })
+
   it('reports signed out only when the retry says so too', async () => {
     const run = answers({ code: 1, stdout: 'Not logged in' }, { code: 1, stdout: 'Not logged in' })
     await expect(checkCursorSignIn(run, noWait)).resolves.toMatchObject({ state: 'signed_out' })
@@ -474,6 +495,16 @@ describe('local workers (ADR 0048): infra failures never count against a report'
     // GIT_CONFIG_KEY_0 names a git setting (credential.helper, emptied), not a secret.
     expect(Object.keys(env).filter((k) => /KEY|TOKEN|SECRET|CRED/i.test(k) && k !== 'GIT_CONFIG_KEY_0')).toEqual([])
     expect(env.GIT_CONFIG_VALUE_0).toBe('')
+  })
+
+  it('agentEnv hands CURSOR_API_KEY to cursor-agent runs only (host k runs Cursor on an API key)', () => {
+    const base = { PATH: '/bin', CURSOR_API_KEY: 'crsr_x', MUSHI_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' }
+    const cursor = agentEnv(base, '/tmp/empty', 'cursor-agent')
+    expect(cursor.CURSOR_API_KEY).toBe('crsr_x')
+    expect(cursor.MUSHI_API_KEY).toBeUndefined()
+    expect(cursor.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(agentEnv(base, '/tmp/empty', 'claude').CURSOR_API_KEY).toBeUndefined()
+    expect(agentEnv(base, '/tmp/empty').CURSOR_API_KEY).toBeUndefined()
   })
 })
 
