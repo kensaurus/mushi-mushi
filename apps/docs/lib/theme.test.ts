@@ -47,7 +47,7 @@ function firstPaint({ osDark, stored }: { osDark: boolean; stored?: string }) {
   const localStorage = { getItem: (k: string) => store.get(k) ?? null }
   const window = { matchMedia: (q: string) => ({ matches: osDark && q.includes('dark') }) }
   new Function('document', 'window', 'localStorage', themeScript)({ documentElement }, window, localStorage)
-  return { classes: [...classes], dataTheme: attrs['data-theme'], colorScheme: style.colorScheme }
+  return { classes: [...classes], attrs, colorScheme: style.colorScheme }
 }
 
 describe('docs theme default', () => {
@@ -58,8 +58,16 @@ describe('docs theme default', () => {
   it('opens light on a first visit even when the OS prefers dark', () => {
     const r = firstPaint({ osDark: true })
     expect(r.classes).toEqual(['light'])
-    expect(r.dataTheme).toBe('light')
     expect(r.colorScheme).toBe('light')
+  })
+
+  it('passes Nextra\'s own nextThemes schema (an array attribute crashed the export)', async () => {
+    const nextraDir = realpathSync(join(here, '..', 'node_modules', 'nextra-theme-docs'))
+    const { LayoutPropsSchema } = (await import(pathToFileURL(join(nextraDir, 'dist', 'schemas.js')).href)) as {
+      LayoutPropsSchema: { shape: { nextThemes: { parse: (v: unknown) => Record<string, unknown> } } }
+    }
+    const parsed = LayoutPropsSchema.shape.nextThemes.parse(DOCS_NEXT_THEMES)
+    expect(parsed).toMatchObject({ defaultTheme: 'light', storageKey: THEME_STORAGE_KEY, attribute: 'class' })
   })
 
   it('keeps an explicit dark choice', () => {
