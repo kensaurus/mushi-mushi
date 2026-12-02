@@ -83,7 +83,7 @@ import {
 } from '../../supabase/functions/_shared/agent-adapters.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { isSpendDownPinnedKeyUnavailable, spendDownDispatchMetadata } from '../../supabase/functions/_shared/spend-down.ts'
-import { deterministicCursorAgentId } from '../../supabase/functions/_shared/cursor-cloud.ts'
+import { cursorAutoCreatePrForDispatch, deterministicCursorAgentId } from '../../supabase/functions/_shared/cursor-cloud.ts'
 
 const REPORT = '0f7f2b1a-1111-4222-8333-444455556666'
 const PROJECT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
@@ -836,6 +836,75 @@ describe('resolveCursorApiKey', () => {
 
     const { db: noLegacy } = createFakeDb(() => ({ data: null }))
     expect(await resolveCursorApiKey(noLegacy, PROJECT)).toBe('crsr_shared')
+  })
+})
+
+describe('branch-only Cursor runs (mushi fix --no-auto-pr, cursor_auto_create_pr)', () => {
+  const ctx = { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: `bugfix/MUSHI-${REPORT}-cursor-cloud`, kind: 'cursor_cloud' as const }
+
+  it('the prompt asks for a pushed branch and no pull request', () => {
+    const prompt = buildCloudAgentPrompt('## Bug Report
+x', { ...ctx, autoCreatePR: false })
+    expect(prompt).toContain('Do not open a pull request')
+    expect(prompt).not.toContain('Open the pull request as a DRAFT')
+    expect(prompt).toContain(`Push your commits to \`bugfix/MUSHI-${REPORT}-cursor-cloud\``)
+    expect(prompt).toContain(`Mushi report: ${REPORT}`)
+    const reuse = buildCloudAgentPrompt('## Bug Report
+x', { ...ctx, autoCreatePR: false, existingPr: { number: 7, url: 'https://github.com/o/r/pull/7', branch: 'fix/old' } })
+    expect(reuse).not.toContain('Rewrite its description')
+    expect(reuse).toContain('Do not open a pull request and do not edit #7')
+    // Default: the draft PR, as before.
+    expect(buildCloudAgentPrompt('## Bug Report
+x', ctx)).toContain('Open the pull request as a DRAFT')
+  })
+
+  it('the request wins over the app setting; other agents always open a PR', () => {
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', { auto_create_pr: false }, true)).toBe(false)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', { auto_create_pr: true }, false)).toBe(true)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', {}, false)).toBe(false)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', {}, null)).toBe(true)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', null, undefined)).toBe(true)
+    expect(cursorAutoCreatePrForDispatch('github_cloud_agent', { auto_create_pr: false }, false)).toBe(true)
+  })
+
+  it('dispatch tells Cursor autoCreatePR false and marks the attempt branch-only', async () => {
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_pool', source: 'byok', hint: 'pool', keyId: 'app-1' })
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ agent: { id: 'bc-1', url: 'https://cursor.com/agents/bc-1' }, run: { id: 'run-1', status: 'CREATING' } }), { status: 201 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { db } = createFakeDb(() => ({ data: null }))
+    const res = await getCloudAgentAdapter('cursor_cloud').dispatch({
+      db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
+      repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it', autoCreatePR: false,
+    })
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string) as Record<string, unknown>
+    expect(body.autoCreatePR).toBe(false)
+    expect(res.ref).toMatchObject({ auto_create_pr: false })
+  })
+
+  it('a branch-only run that finishes without a PR is done, not failed, and notifies no failure', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: { external_agent_ref: { auto_create_pr: false } } }
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      return { data: null }
+    })
+    const res = await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Fixed the null check.', branch: 'bugfix/x' })
+    expect(res).toEqual({ applied: true })
+    const close = findQueries(queries, 'fix_attempts', 'update')[0]
+    expect(close.payload).toMatchObject({ status: 'completed_no_pr', branch: 'bugfix/x' })
+    expect(close.payload).not.toHaveProperty('failure_category')
+    expect(findQueries(queries, 'fix_dispatch_jobs', 'update')[0].payload).toMatchObject({ status: 'completed_no_pr' })
+    expect(findQueries(queries, 'reports', 'update')).toHaveLength(0)
+    expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ kind: 'branch', status: 'ok' })
+    expect(mocks.notifyTeamFixEvent).not.toHaveBeenCalled()
+  })
+
+  it('fix-worker reads the app setting and hands the choice to the prompt and the adapter', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
+    expect(src).toContain('cursor_auto_create_pr')
+    expect(src).toContain('const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);')
+    expect(src.match(/^\s+autoCreatePR,$/gm)?.length).toBe(2)
   })
 })
 

@@ -89,6 +89,12 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         // --model` has sent it since the CLI gained the flag; until
         // 2026-10-20 the route dropped it and the project default won.
         cursorModel?: string | null;
+        // false = branch-only for this one Cursor dispatch: the agent pushes
+        // a branch and opens no pull request. `mushi fix --no-auto-pr` has
+        // sent it since the CLI gained the flag; until 2026-12-02 the route
+        // dropped it and every Cursor run opened a PR. Absent = the app's
+        // cursor_auto_create_pr setting.
+        cursorAutoCreatePR?: boolean | null;
       };
       if (!body.reportId || !body.projectId) {
         return c.json(
@@ -149,6 +155,17 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
           400,
         );
       }
+
+      if (body.cursorAutoCreatePR != null && typeof body.cursorAutoCreatePR !== 'boolean') {
+        return c.json(
+          {
+            ok: false,
+            error: { code: 'INVALID_AUTO_CREATE_PR', message: 'cursorAutoCreatePR must be true or false' },
+          },
+          400,
+        );
+      }
+      const autoCreatePr = typeof body.cursorAutoCreatePR === 'boolean' ? body.cursorAutoCreatePR : null;
 
       const db = getServiceClient();
 
@@ -334,6 +351,7 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
             trigger: 'manual',
             ...(agentOverride ? { agent_override: agentOverride } : {}),
             ...(cursorModel ? { model_override: cursorModel } : {}),
+            ...(autoCreatePr !== null ? { auto_create_pr: autoCreatePr } : {}),
             ...(targetRepo
               ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
               : {}),

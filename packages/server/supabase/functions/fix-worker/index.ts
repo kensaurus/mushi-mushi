@@ -168,7 +168,7 @@ import {
   pinnedCursorKeyIdFromDispatch,
   recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
-import { cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
+import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef } from '../_shared/github-branch.ts';
 import { platformGithubTokenFor } from '../_shared/github.ts';
 import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shared/spend-down.ts';
@@ -537,7 +537,7 @@ Deno.serve(
             'project_id, autofix_agent, autofix_max_lines, sandbox_provider, ' +
               'github_repo_url, github_default_branch, codebase_repo_url, fix_branch_template, ' +
               'autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, ' +
-              'cursor_default_model, claude_default_model',
+              'cursor_default_model, cursor_auto_create_pr, claude_default_model',
           )
           .eq('project_id', dispatch.project_id)
           .single(),
@@ -2283,6 +2283,9 @@ async function dispatchToCloudAgent(
     await nativePlaybookForReport(db, report, { quoteEvidence: true }),
   );
   const earlier = await loadPriorAttemptsBlock(db, log, dispatch.report_id, fixAttemptId);
+  // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
+  // off): the request wins, then the setting. The prompt and Cursor both hear it.
+  const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
   const prompt = buildCloudAgentPrompt(earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt, {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
@@ -2291,6 +2294,7 @@ async function dispatchToCloudAgent(
     branchName,
     kind: requestedAgent,
     existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
+    autoCreatePR,
   });
   const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
@@ -2319,6 +2323,7 @@ async function dispatchToCloudAgent(
     branchName,
     model,
     name: `Mushi fix ${dispatch.report_id.slice(0, 8)}`,
+    autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
   });
   dispatchSpan.end({

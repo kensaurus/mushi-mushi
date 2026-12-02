@@ -188,6 +188,12 @@ export interface CloudDispatchInput {
    * after its cooldown, which would bill the key spend-down skipped.
    */
   pinnedCursorKeyId?: string
+  /**
+   * false = branch-only: the agent pushes a branch and Cursor opens no pull
+   * request (`mushi fix --no-auto-pr`, or the app's `cursor_auto_create_pr`).
+   * Default true. Cursor only; GitHub's agent always opens a draft.
+   */
+  autoCreatePR?: boolean
 }
 
 /**
@@ -389,6 +395,11 @@ export interface CloudAgentPromptContext {
    * link to the new one (fix-supersede.ts).
    */
   existingPr?: { number: number; url: string; branch: string } | null
+  /**
+   * false = branch-only (CloudDispatchInput.autoCreatePR): the prompt asks for
+   * a pushed branch and no pull request. Default true.
+   */
+  autoCreatePR?: boolean
 }
 
 /**
@@ -405,7 +416,12 @@ export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptC
   const step1 = pr
     ? `1. This bug already has an open draft pull request: #${pr.number} (${pr.url}) on the branch \`${pr.branch}\`. Check out \`${pr.branch}\`, bring it up to date with \`${ctx.baseRef}\`, and push your commits there so they land on #${pr.number}. Do not open a second pull request for this bug. If the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it.`
     : `1. Start from \`${ctx.baseRef}\`. Create the branch \`${ctx.branchName}\` and push your commits there (if the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it).`
-  const step3 = pr
+  const branchOnly = ctx.autoCreatePR === false
+  const step3 = branchOnly
+    ? pr
+      ? `3. Do not open a pull request and do not edit #${pr.number}: this run is branch-only. Push your commits to \`${pr.branch}\` and stop. Put the line \`Mushi report: ${ctx.reportId}\` in your last commit message, then say what broke and what you changed in your final message, with the evidence footer.`
+      : `3. Do not open a pull request: this run is branch-only, and a person opens it. Push your commits to \`${ctx.branchName}\` and stop. Put the line \`Mushi report: ${ctx.reportId}\` in your last commit message, then say what broke and what you changed in your final message, with the evidence footer.`
+    : pr
     ? `3. Keep #${pr.number} a DRAFT against \`${ctx.baseRef}\`. Rewrite its description: keep the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
     : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\`. In the description put the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
   // The LLM fix path's own task ("output a structured fix plan") is not this
@@ -572,6 +588,11 @@ export function cursorPayerOfError(err: unknown): CursorPayerRef | null {
   return payer && typeof payer === 'object' ? (payer as CursorPayerRef) : null
 }
 
+/** Marks a branch-only run on the attempt, so its finish without a PR is read as the expected result. */
+function branchOnlyRef(input: Pick<CloudDispatchInput, 'autoCreatePR'>): { auto_create_pr?: false } {
+  return input.autoCreatePR === false ? { auto_create_pr: false } : {}
+}
+
 async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey: string }): Promise<CloudDispatchResult> {
 
   if (preferV0WebhookPath()) {
@@ -583,14 +604,14 @@ async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey
       ref: input.baseRef,
       branchName: input.branchName,
       model: input.model,
-      autoCreatePr: true,
+      autoCreatePr: input.autoCreatePR ?? true,
       webhook: { url: cursorWebhookCallbackUrl(input.projectId), secret },
     })
     return {
       externalAgentId: created.id,
       statusUrl: created.target?.url,
       prUrl: created.target?.prUrl ?? null,
-      ref: { api: 'v0', webhook: true },
+      ref: { api: 'v0', webhook: true, ...branchOnlyRef(input) },
     }
   }
 
@@ -609,7 +630,7 @@ Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fi
       agentId,
       name: input.name ?? `Mushi fix ${input.reportId.slice(0, 8)}`,
       model: input.model,
-      autoCreatePR: true,
+      autoCreatePR: input.autoCreatePR ?? true,
       skipReviewerRequest: true,
     })
     return {
@@ -617,7 +638,7 @@ Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fi
       externalRunId: created.run.id,
       statusUrl: created.agent.url,
       prUrl: extractCursorPrUrl(created.run),
-      ref: { api: 'v1', runStatus: created.run.status },
+      ref: { api: 'v1', runStatus: created.run.status, ...branchOnlyRef(input) },
     }
   } catch (err) {
     // Same dispatchId re-POSTed (sweeper re-invoke, lost response):
@@ -630,7 +651,7 @@ Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fi
         externalRunId: existing.latestRunId,
         statusUrl: existing.url,
         prUrl: null,
-        ref: { api: 'v1', reused: true },
+        ref: { api: 'v1', reused: true, ...branchOnlyRef(input) },
       }
     }
     throw err
@@ -766,7 +787,12 @@ export type CloudAgentOutcome =
        */
       agentFinished?: boolean
     }
-  | { kind: 'completed_no_pr'; summary?: string | null }
+  | {
+      kind: 'completed_no_pr'
+      summary?: string | null
+      /** The branch the run pushed, when the vendor says (a branch-only run's result). */
+      branch?: string | null
+    }
   | { kind: 'failed'; error: string; failureCategory?: string | null }
 
 export interface CloudAgentOutcomeTarget {
@@ -1112,6 +1138,12 @@ export async function applyCloudAgentOutcome(
     await markRunKeyExhausted(db, target, outcome.error)
   }
   const noPr = isFailure ? null : classifyNoPrSummary(outcome.summary)
+  // A branch-only run (`mushi fix --no-auto-pr`, cursor_auto_create_pr off)
+  // finishing without a PR did what it was asked: it is not a failure, and it
+  // does not count against the bug's tries. An explicit verdict still wins.
+  if (!isFailure && !noPr?.category && (await attemptIsBranchOnly(db, target.attemptId))) {
+    return await applyBranchOnlyFinish(db, target, outcome as Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>, now)
+  }
   const errorText = isFailure ? outcome.error.slice(0, 1000) : noPrErrorText(noPr!).slice(0, 1000)
   const failureCategory = isFailure
     ? failureCategoryFor(target.agent, outcome.failureCategory)
@@ -1193,6 +1225,53 @@ export async function applyCloudAgentOutcome(
   return { applied: true }
 }
 
+
+async function attemptIsBranchOnly(db: SupabaseClient, attemptId: string): Promise<boolean> {
+  const { data } = await db.from('fix_attempts').select('external_agent_ref').eq('id', attemptId).maybeSingle()
+  return (data as { external_agent_ref?: { auto_create_pr?: unknown } | null } | null)?.external_agent_ref?.auto_create_pr === false
+}
+
+/** The branch-only run finished: close the attempt and job as done without a PR, say which branch. */
+async function applyBranchOnlyFinish(
+  db: SupabaseClient,
+  target: CloudAgentOutcomeTarget,
+  outcome: Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>,
+  now: string,
+): Promise<CloudAgentOutcomeResult> {
+  const branch = outcome.branch ?? null
+  const { data: closed, error } = await db
+    .from('fix_attempts')
+    .update({
+      status: 'completed_no_pr',
+      ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
+      ...(branch ? { branch } : {}),
+      completed_at: now,
+    })
+    .eq('id', target.attemptId)
+    .in('status', OPEN_ATTEMPT_STATUSES)
+    .select('id')
+  if (error) {
+    alog.error('fix_attempts close failed', { attemptId: target.attemptId, error: error.message })
+    return { applied: false, reason: 'update_failed' }
+  }
+  if (!closed || closed.length === 0) return { applied: false, reason: 'not_open' }
+  await db
+    .from('fix_dispatch_jobs')
+    .update({ status: 'completed_no_pr', finished_at: now })
+    .eq('fix_attempt_id', target.attemptId)
+    .in('status', ['queued', 'running'])
+  await insertFixEvent(db, {
+    fix_attempt_id: target.attemptId,
+    project_id: target.projectId,
+    kind: 'branch',
+    status: 'ok',
+    label: branch ? `Agent pushed ${branch}; no pull request was asked for` : 'Agent finished; no pull request was asked for',
+    detail: branch,
+    dedupe_key: `cloud-final:${target.attemptId}`,
+    payload: { agent: target.agent, branch_only: true, ...(branch ? { branch } : {}) },
+  })
+  return { applied: true }
+}
 
 /**
  * A cloud agent opened a PR that only adds notes. Record the PR on the attempt
@@ -1416,7 +1495,7 @@ async function insertFixEvent(
   row: {
     fix_attempt_id: string
     project_id: string
-    kind: 'dispatched' | 'pr_opened' | 'failed' | 'completed'
+    kind: 'dispatched' | 'pr_opened' | 'failed' | 'completed' | 'branch'
     status: 'ok' | 'fail' | 'pending'
     label: string
     detail?: string | null
@@ -1533,7 +1612,7 @@ export function pollResultToOutcome(poll: CloudPollResult): CloudAgentOutcome | 
     case 'completed':
       return poll.prUrl
         ? { kind: 'pr_opened', prUrl: poll.prUrl, branch: poll.branch ?? null, summary: poll.summary ?? null, agentFinished: true }
-        : { kind: 'completed_no_pr', summary: poll.summary ?? null }
+        : { kind: 'completed_no_pr', summary: poll.summary ?? null, ...(poll.branch ? { branch: poll.branch } : {}) }
     case 'cancelled':
       return { kind: 'failed', error: poll.error ?? 'Cloud agent run was cancelled' }
     case 'failed':
