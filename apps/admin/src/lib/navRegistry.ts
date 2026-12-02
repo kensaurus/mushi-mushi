@@ -441,6 +441,21 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Check',
   },
   {
+    // ADR 0095 (owner 2026-12-02): the security check for Supabase apps, in the
+    // sidebar for every builder (ADR 0069 amended again): prove it's open, fix
+    // it, prove it's closed.
+    id: 'nav:security',
+    path: '/security',
+    label: 'Security',
+    sectionId: 'check',
+    pdcaStage: 'check',
+    checkSubGroup: 'quality-gates',
+    iconKey: 'shield-check',
+    paletteDescription: "What your Supabase data leaves open (row level security, policies, buckets, secret keys), proven by a live test, fixed by a migration PR and re-tested until it's closed.",
+    paletteKeywords: ['security', 'security check', 'rls', 'row level security', 'policies', 'supabase', 'anon key', 'service role', 'leak', 'exposed data', 'storage bucket', 'scan'],
+    paletteGroup: 'Check',
+  },
+  {
     // Journey optimizer (ADR 0058): how people move through the app and what in the site map gets in their way.
     id: 'nav:journeys',
     path: '/journeys',
@@ -1298,7 +1313,7 @@ export const CORE_NAV_PATHS: readonly string[] = [
  * pages" and in ⌘K. Pipeline, Pull requests, To-do and Timeline are views of
  * Fixes (ADR 0075 batch 2).
  */
-export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/connect', '/settings']
+export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/security', '/connect', '/settings']
 
 /**
  * Operator pages that are also route-guarded (App.tsx OperatorRoute): Mushi

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-02T13:42:50.126Z",
+  "generatedAt": "2026-12-02T13:48:49.923Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -253,6 +253,15 @@
       "route_path": "/screens",
       "kind": "page",
       "content_hash": "80ae77989840849b8b245f3686100dc2c9bf66cc6ef5c27c1bdb39e8a10bbaf3"
+    },
+    {
+      "doc_path": "pages/security.md",
+      "section": "main",
+      "title": "Security",
+      "body": "# Security\n\nWhat your Supabase data leaves open (row level security, policies, buckets, secret keys), proven by a live test, fixed by a migration PR and re-tested until it's closed.\n\nRoute: /security\nSection: Check\n\nKeywords: security, security check, rls, row level security, policies, supabase, anon key, service role, leak, exposed data, storage bucket, scan\n\nUse this page when the user asks about: security, security check, rls, row level security, policies, supabase",
+      "route_path": "/security",
+      "kind": "page",
+      "content_hash": "0a1e4e0eb828859527b463a1bdcbe2e8568185041b83ef3e98ceec0e818b9dd7"
     },
     {
       "doc_path": "pages/journeys.md",

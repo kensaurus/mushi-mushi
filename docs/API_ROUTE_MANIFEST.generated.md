@@ -2,15 +2,15 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **933** routes.
+> Generated: 2026-12-02 · **937** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 249 |
+| `adminOrApiKey` | 252 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 479 |
+| `jwtAuth` | 480 |
 | `jwtOrApiKey` | 1 |
 | `public` | 73 |
 | `unknown` | 71 |
@@ -479,6 +479,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/search-ranks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
 | PUT | `/v1/admin/projects/:id/search-ranks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
 | POST | `/v1/admin/projects/:id/search-ranks/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
+| GET | `/v1/admin/projects/:id/security-check` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| POST | `/v1/admin/projects/:id/security-check/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| PUT | `/v1/admin/projects/:id/security-check/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| POST | `/v1/admin/projects/:id/security-check/verify` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | GET | `/v1/admin/projects/:id/security-proof` | `unknown` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/admin/projects/:id/security-workflow` | `unknown` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-proof.ts` |

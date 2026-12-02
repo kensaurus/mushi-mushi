@@ -110,6 +110,10 @@ export const TOOL_FEATURE_MAP: Record<string, FeatureGroup> = {
   get_design_deviance: 'inventory',
   // Run-now triggers + the by-id finding explanation
   run_radar: 'inventory',
+  // The security check for Supabase apps (ADR 0095).
+  run_security_check: 'inventory',
+  list_security_findings: 'inventory',
+  verify_fix: 'inventory',
   refresh_recipe: 'inventory',
   run_design_deviance: 'inventory',
   run_store_review: 'inventory',

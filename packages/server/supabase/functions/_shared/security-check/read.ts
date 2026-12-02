@@ -1,0 +1,125 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/security-check/read.ts
+ * PURPOSE: The security check's read model (ADR 0095) for the console page
+ *          and the MCP tools: the latest run, the app's findings as filed
+ *          reports with a plain state each, and the lease. No detector
+ *          imports, so the API stays inside its deploy size budget.
+ */
+
+import type { getServiceClient } from '../db.ts'
+import { severityRank, type SecSeverity } from './check.ts'
+
+type Db = ReturnType<typeof getServiceClient>
+
+/**
+ * What a person sees for a finding:
+ *   open                  found, not fixed yet
+ *   fixing                a fix is being written
+ *   merged_retest_pending the fix merged; the re-test has not run yet
+ *   merged_not_live       the fix merged, but the live project still shows it (apply the migration)
+ *   closed_proven         a re-test proved it gone (ADR 0082 proof: the check's own re-test)
+ *   dismissed             a person dismissed it
+ *   closed                closed some other way
+ */
+export type SecFindingState = 'open' | 'fixing' | 'merged_retest_pending' | 'merged_not_live' | 'closed_proven' | 'dismissed' | 'closed'
+
+export interface SecReportRow {
+  id: string
+  summary: string | null
+  severity: string | null
+  status: string
+  pattern_key: string | null
+  environment: Record<string, unknown> | null
+  custom_metadata: Record<string, unknown> | null
+  fix_pr_url: string | null
+  created_at: string
+  updated_at: string | null
+}
+
+export function findingState(r: Pick<SecReportRow, 'status' | 'custom_metadata'>): SecFindingState {
+  const meta = (r.custom_metadata ?? {}) as { resolution?: { kind?: string }; security_check?: { live?: string } }
+  if (r.status === 'verified' && meta.resolution?.kind === 'security_recheck') return 'closed_proven'
+  if (r.status === 'fixed') return meta.security_check?.live === 'still_open' ? 'merged_not_live' : 'merged_retest_pending'
+  if (r.status === 'fixing' || r.status === 'in_progress') return 'fixing'
+  if (r.status === 'dismissed') return 'dismissed'
+  if (r.status === 'verified' || r.status === 'resolved') return 'closed'
+  return 'open'
+}
+
+const STATE_ORDER: Record<SecFindingState, number> = { open: 0, merged_not_live: 1, fixing: 2, merged_retest_pending: 3, closed_proven: 4, dismissed: 5, closed: 6 }
+
+export interface SecFindingView {
+  reportId: string
+  title: string
+  severity: SecSeverity | null
+  state: SecFindingState
+  ruleId: string | null
+  target: { kind: string; name: string } | null
+  /** The live test's result, if one ran: counts, columns, a hash. Never rows. */
+  evidence: Record<string, unknown> | null
+  advisors: string[]
+  migration: string | null
+  /** How it was proven closed, when it was. */
+  proof: string | null
+  fixPrUrl: string | null
+  firstSeenAt: string
+  updatedAt: string | null
+}
+
+export function findingView(r: SecReportRow): SecFindingView {
+  const sc = ((r.environment ?? {}) as { securityCheck?: Record<string, unknown> }).securityCheck ?? {}
+  const res = ((r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string } }).resolution
+  const sev = r.severity && ['critical', 'high', 'medium', 'low'].includes(r.severity) ? (r.severity as SecSeverity) : null
+  const target = sc.target && typeof sc.target === 'object' ? (sc.target as { kind: string; name: string }) : null
+  return {
+    reportId: r.id,
+    title: r.summary ?? 'Security finding',
+    severity: sev,
+    state: findingState(r),
+    ruleId: typeof sc.ruleId === 'string' ? sc.ruleId : null,
+    target,
+    evidence: sc.evidence && typeof sc.evidence === 'object' ? (sc.evidence as Record<string, unknown>) : null,
+    advisors: Array.isArray(sc.advisors) ? (sc.advisors as unknown[]).filter((a): a is string => typeof a === 'string') : [],
+    migration: typeof sc.migration === 'string' ? sc.migration : null,
+    proof: res?.kind === 'security_recheck' && typeof res.proof === 'string' ? res.proof : null,
+    fixPrUrl: r.fix_pr_url,
+    firstSeenAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
+
+/** Open first, then worst first. */
+export function rankFindings(views: SecFindingView[]): SecFindingView[] {
+  return views.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || severityRank(b.severity) - severityRank(a.severity) || a.title.localeCompare(b.title))
+}
+
+export async function listSecurityFindings(db: Db, projectId: string): Promise<SecFindingView[] | null> {
+  const { data, error } = await db
+    .from('reports')
+    .select('id, summary, severity, status, pattern_key, environment, custom_metadata, fix_pr_url, created_at, updated_at')
+    .eq('project_id', projectId)
+    .eq('source', 'security_check')
+    .is('parent_report_id', null)
+    .order('created_at', { ascending: false })
+    .limit(500)
+  if (error) return null
+  return rankFindings(((data ?? []) as SecReportRow[]).map(findingView))
+}
+
+export async function latestSecurityRun(db: Db, projectId: string): Promise<Record<string, unknown> | null> {
+  const { data } = await db.from('security_check_runs').select('id, status, trigger, started_at, finished_at, summary').eq('project_id', projectId).order('started_at', { ascending: false }).limit(1).maybeSingle()
+  return (data as Record<string, unknown> | null) ?? null
+}
+
+/** When another run holds the app, until when; null when it is free. */
+export async function securityLeaseHeldUntil(db: Db, projectId: string, now: Date): Promise<string | null> {
+  const { data } = await db.from('security_check_leases').select('claimed_until').eq('project_id', projectId).maybeSingle()
+  const until = (data as { claimed_until?: string } | null)?.claimed_until
+  return until && Date.parse(until) > now.getTime() ? until : null
+}
+
+/** True before migration 20261202250000 is applied. */
+export async function securityTablesMissing(db: Db): Promise<boolean> {
+  const { error } = await db.from('security_check_runs').select('id', { head: true, count: 'exact' }).limit(1)
+  return Boolean(error && /does not exist|relation|schema cache/i.test(error.message))
+}

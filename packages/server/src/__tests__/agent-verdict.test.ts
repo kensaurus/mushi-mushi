@@ -371,6 +371,13 @@ describe('already_fixed needs proof before it closes anything (ADR 0082)', () =>
     expect(resolvedWrites(stillBroken.queries)).toHaveLength(0)
   })
 
+  it('a security finding is never closed by a named commit, only by its own re-test (ADR 0095)', async () => {
+    const { db, queries } = proofWorld({ report: { source: 'security_check' } })
+    expect(await v.resolveAlreadyFixed(db, TARGET, 'now', { credentials: creds, readCommit: FIXING_COMMIT }, { reason: 'Fixed by 4f1e2d3c.' })).toBe('parked')
+    expect(resolvedWrites(queries)).toHaveLength(0)
+    expect((findQueries(queries, 'fix_events', 'insert')[0].payload as { detail: string }).detail).toContain('security check re-tests it')
+  })
+
   it('a parked verdict comments on the Sentry issue once and never resolves it', async () => {
     const { db, queries } = proofWorld({ links: [LINK] })
     const s = sentry()

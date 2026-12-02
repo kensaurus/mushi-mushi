@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 256 pages, generated from llms.txt. @internal Exported for tests. */
+/** 257 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -617,6 +617,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "sdk-upgrade-lockfile", "sdk", "upgrade", "lockfile", "helper"],
     headings: ["How it works", "Add the workflow", "What the action does", "Private registries", "Pinning", "Why Mushi Mushi does not write the lockfile or the workflow…", "Limits"],
     excerpt: "Add one workflow to your repo so Mushi Mushi's SDK upgrade PRs arrive with a refreshed lockfile and pass npm ci or pnpm install --frozen-lockfile.",
+  },
+  {
+    title: "Security check",
+    url: docUrl("/admin/security"),
+    route: "/admin/security",
+    markdown: "admin/security.md",
+    keywords: ["admin", "security", "check"],
+    headings: ["What it checks", "Live tests", "Two test logins", "What \"nothing found\" means", "Fixing a finding", "Proving it closed", "When it's meant to be this way", "From your editor (MCP)"],
+    excerpt: "Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.",
   },
   {
     title: "Security proof",

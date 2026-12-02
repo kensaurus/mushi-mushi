@@ -74,6 +74,7 @@ const TeamPage = lazy(() => import('./pages/TeamPage').then(m => ({ default: m.T
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
 const UxRunsPage = lazy(() => import('./pages/UxRunsPage').then(m => ({ default: m.UxRunsPage })))
 const ScreensPage = lazy(() => import('./pages/ScreensPage').then(m => ({ default: m.ScreensPage })))
+const SecurityPage = lazy(() => import('./pages/SecurityPage').then(m => ({ default: m.SecurityPage })))
 const FirstUserTestPage = lazy(() => import('./pages/FirstUserTestPage').then(m => ({ default: m.FirstUserTestPage })))
 const PersonasPage = lazy(() => import('./pages/PersonasPage').then(m => ({ default: m.PersonasPage })))
 const JourneysPage = lazy(() => import('./pages/JourneysPage').then(m => ({ default: m.JourneysPage })))
@@ -427,6 +428,7 @@ export function App() {
                   <Route path="/design" element={<DesignPage />} />
                   <Route path="/ux-runs" element={<UxRunsPage />} />
                   <Route path="/screens" element={<ScreensPage />} />
+                  <Route path="/security" element={<SecurityPage />} />
                   <Route path="/first-user-test" element={<FirstUserTestPage />} />
                   <Route path="/personas" element={<PersonasPage />} />
                   <Route path="/journeys" element={<JourneysPage />} />

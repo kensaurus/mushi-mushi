@@ -51,6 +51,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'connectors', register: 'registerConnectorRoutes', count: 4 },
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
+  // ADR 0095: the security check for Supabase apps (read, scan, verify, settings).
+  { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 4 },
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
   // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.
   { file: 'sentry-policy', register: 'registerSentryPolicyRoutes', count: 2 },

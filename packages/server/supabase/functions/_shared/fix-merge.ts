@@ -32,6 +32,7 @@ import { resolveLinkedSentryIssues } from './sentry-resolve-back.ts';
 import { applyDeferredAlreadyFixed } from './agent-verdict.ts';
 import { keepAlive } from './background.ts';
 import { closeReportPipelines } from './report-pipelines-close.ts';
+import { invokeSecurityCheck } from './security-check/invoke.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -293,7 +294,7 @@ export async function finalizeFixMerge(
 
   const { data: report } = await db
     .from('reports')
-    .select('id, status, reporter_token_hash')
+    .select('id, status, reporter_token_hash, source')
     .eq('id', attempt.report_id)
     .eq('project_id', attempt.project_id)
     .maybeSingle();
@@ -312,6 +313,12 @@ export async function finalizeFixMerge(
       reportStatus = 'fixed';
       resolveExternal = true;
     }
+  }
+
+  // A security finding's fix merged: re-test it now (ADR 0095). It closes as
+  // "Closed, proven" only when the re-test no longer reproduces it.
+  if (justMerged && (report as { source?: string | null } | null)?.source === 'security_check') {
+    invokeSecurityCheck(attempt.project_id, 'fix_merged');
   }
 
   // External trackers, in the background so a GitHub merge webhook still
