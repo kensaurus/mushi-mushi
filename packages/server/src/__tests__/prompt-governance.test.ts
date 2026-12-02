@@ -159,9 +159,12 @@ describe('the lift rule files a proposal and never promotes', () => {
     expect(db.rpcCalls.map((c) => c.fn)).not.toContain('promote_prompt_candidate')
   })
 
-  it('never proposes for the judge stage', async () => {
-    const db = makeFakeDb({ prompt_versions: [], prompt_promotion_proposals: [] })
-    expect(await fileProposalIfReady(db as never, P, 'judge')).toMatchObject({ filed: false })
+  it('never proposes for the judge stage, even when a judge candidate outscores the active one', async () => {
+    // Same shape as the stage2 case above, which files a proposal.
+    const active = row({ id: 'j-active', stage: 'judge', version: 'v1', is_active: true, avg_judge_score: 0.6, total_evaluations: 80 })
+    const cand = row({ id: 'j-cand', stage: 'judge', version: 'v2', is_candidate: true, traffic_percentage: 20, rollout_approved_at: APPROVED, avg_judge_score: 0.75, total_evaluations: 40 })
+    const db = makeFakeDb({ prompt_versions: [active, cand], prompt_promotion_proposals: [] }, { autoId: true })
+    expect(await fileProposalIfReady(db as never, P, 'judge')).toEqual({ filed: false, reason: 'The judge never grades its own stage' })
     expect(db.tables.prompt_promotion_proposals).toHaveLength(0)
   })
 })
