@@ -393,7 +393,7 @@ weigh them, not hidden behind the controls above.
   provider account. The console's built-in assistant can still run on Mushi's
   key.
 - **Data residency.** All hosted data is in Tokyo (`ap-northeast-1`),
-  whatever region a project picked.
+  and there is no region choice.
 - **No SCIM.** Users are invited and removed in the console.
 - **Other MCP servers** that a customer's IDE runs (MCP03 tool poisoning,
   MCP09 shadow MCP servers) are outside Mushi's control.
