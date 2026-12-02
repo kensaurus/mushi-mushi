@@ -23,6 +23,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { parsePrRepoRef } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts'
@@ -466,6 +467,16 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     // it can name any PR of a connected repo, a held fix PR included. Merge
     // through the one gated merge (_shared/gated-merge.ts) like every route.
     const db = getServiceClient()
+    // Audit first (ADR 0090): no merge without its record.
+    const refused = await requireAudit(c, db, {
+      projectId: ctx.projectId,
+      actorId: ctx.userId,
+      action: 'ux_run.merged',
+      resourceType: 'ux_run',
+      resourceId: ctx.run.id,
+      metadata: { stage: 'requested', pr_number: ctx.number, method: body.data.method, override: body.data.override === true },
+    })
+    if (refused) return refused
     let outcome
     try {
       outcome = await gatedMergePullRequest(db, {
@@ -500,6 +511,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     const { error } = await db.from('ux_runs').update({ pr_state: 'merged', pr_merged_at: mergedAt }).eq('id', ctx.run.id)
     if (error) return dbError(c, error)
     await logAudit(db, ctx.projectId, ctx.userId, 'ux_run.merged', 'ux_run', ctx.run.id, {
+      stage: 'merged',
       pr_number: ctx.number,
       method: body.data.method,
       already_merged: result.alreadyMerged,

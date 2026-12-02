@@ -52,6 +52,9 @@ const SITES: Site[] = [
   { file: 'settings-research.ts', handler: "app.patch('/v1/admin/settings'", change: ".from('project_settings')\n      .upsert(" },
   { file: 'admin-ops.ts', handler: "app.put('/v1/admin/compliance/retention/:projectId'", change: ".from('project_retention_policies')\n      .upsert(" },
   { file: 'queue.ts', handler: "app.post('/v1/admin/queue/flush-queued'", change: ".update({ status: 'new' })" },
+  // Merges this track owns (the fix merge routes are sec-merge's; see ADR 0090).
+  { file: 'ux-runs.ts', handler: "app.post('/v1/admin/projects/:pid/ux-runs/:runId/merge'", change: 'gatedMergePullRequest(' },
+  { file: 'sdk-upgrade.ts', handler: "app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge'", change: ".update({ release_status: 'merging' })" },
 ]
 
 /** The handler's text: from its start to the next route registration or top-level function. */
