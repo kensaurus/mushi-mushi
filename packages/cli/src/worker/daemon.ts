@@ -121,12 +121,22 @@ type Call = <T>(path: string, init?: RequestInit) => Promise<ApiResult<T>>
 type HostReadings = Omit<MachineReadings, 'agents'> & {
   /** The account and gh checks as they really answered, with when (ms since epoch, this machine's clock). */
   checks?: {
-    cursor?: { result: CursorCheckResult; at: number; detail: string }
+    /**
+     * `cursor-agent status`, and only that: the machine's own check on a Cursor
+     * machine, or Cursor's check beside the default on a Claude Code machine
+     * where cursor-agent is installed (`account`: the account the console named).
+     */
+    cursor?: AccountCheck & { account?: string }
+    /** `claude auth status` on a Claude Code machine. Never filed under cursor. */
+    claude?: AccountCheck
     gh?: { result: GhCheckResult; at: number; detail: string }
   }
   load1?: number | null
   cpus?: number | null
 }
+
+/** One agent's sign-in check as it really answered, with when (ms since epoch). */
+type AccountCheck = { result: CursorCheckResult; at: number; detail: string }
 
 /** @internal Exported for tests only. */
 export interface DaemonDeps {
@@ -361,7 +371,18 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       ...(lastReadings?.cpus ? { cpus: lastReadings.cpus } : {}),
       ...(waitWhy ? { waitWhy } : {}),
       checks: {
-        ...(c?.cursor ? { cursor: { result: c.cursor.result, ageSec: age(c.cursor.at), detail: cleanLine(c.cursor.detail) ?? '', account: account && agent === 'cursor' ? maskEmail(account) : null } } : {}),
+        // Each agent's check under its own name: a Claude Code sign-in never reads as the Cursor account.
+        ...(c?.cursor
+          ? {
+              cursor: {
+                result: c.cursor.result,
+                ageSec: age(c.cursor.at),
+                detail: cleanLine(c.cursor.detail) ?? '',
+                account: agent === 'cursor' ? (account ? maskEmail(account) : null) : c.cursor.account ? maskEmail(c.cursor.account) : null,
+              },
+            }
+          : {}),
+        ...(c?.claude ? { claude: { result: c.claude.result, ageSec: age(c.claude.at), detail: cleanLine(c.claude.detail) ?? '' } } : {}),
         ...(c?.gh ? { gh: { result: c.gh.result, ageSec: age(c.gh.at), detail: cleanLine(c.gh.detail) ?? '' } } : {}),
         ...(notReady.length ? { notReady } : {}),
       },
@@ -870,6 +891,10 @@ export function cursorStateFor(s: { state: CursorSignIn; output: string }, accou
  */
 export function createHostReadings(o: {
   cursorAccount?: string
+  /** The machine's default agent, whose check `checkCursor` runs (default cursor): it is filed under that agent's name. */
+  agent?: LocalAgent
+  /** On a Claude Code machine: Cursor's own last check (cursor-agent), reported beside the default's. */
+  otherCursor?: () => (AccountCheck & { account?: string }) | undefined
   now: () => number
   log: (line: string) => void
   run?: typeof runProc
@@ -881,6 +906,7 @@ export function createHostReadings(o: {
   const run = o.run ?? runProc
   const checkCursor = o.checkCursor ?? (() => checkCursorSignIn())
   let acct = o.cursorAccount
+  const own: 'cursor' | 'claude' = o.agent === 'claude' ? 'claude' : 'cursor'
   const st = {
     ghAt: -Infinity,
     gh: null as number | null,
@@ -901,10 +927,10 @@ export function createHostReadings(o: {
         st.cursor = cursorStateFor(s, acct)
         if (s.state === 'signed_in' && st.cursor === 'signed_out') o.log(`worker: the Cursor CLI is signed in, but not as ${acct ? maskEmail(acct) : 'the expected account'}; taking nothing new.`)
         if (st.cursor === 'signed_in') st.confirmedAt = at
-        st.checks.cursor = { result: cursorCheckResult(s, acct), at, detail: s.detail }
+        st.checks[own] = { result: cursorCheckResult(s, acct), at, detail: s.detail }
       })
       .catch((err: unknown) => {
-        st.checks.cursor = { result: 'unclear', at: o.now(), detail: err instanceof Error ? err.message : String(err) }
+        st.checks[own] = { result: 'unclear', at: o.now(), detail: err instanceof Error ? err.message : String(err) }
       })
       .finally(() => {
         st.running = null
@@ -942,12 +968,13 @@ export function createHostReadings(o: {
       // A status call that timed out under load still counts as signed in for 2 h after the last confirmation.
       const t = o.now()
       const cursor = st.cursor === 'unknown' && st.confirmedAt !== null && t - st.confirmedAt < CURSOR_CONFIRM_GRACE_MS ? 'signed_in' : st.cursor
+      const otherCursor = own === 'cursor' ? undefined : o.otherCursor?.()
       return {
         memAvailableGb: o.memGb ? o.memGb() : (memAvailableGb(process.platform === 'linux' ? nodeHostIO.readFile('/proc/meminfo') : null) ?? Math.floor(freemem() / 1024 ** 3)),
         ghRemaining: st.gh,
         gh: st.checks.gh?.result,
         cursor,
-        checks: { ...st.checks },
+        checks: { ...st.checks, ...(otherCursor ? { cursor: otherCursor } : {}) },
         load1: (o.load ?? (() => loadavg()[0]!))(),
         cpus: (o.cpus ?? availableParallelism)(),
       }
@@ -973,12 +1000,17 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   const cursorProbe = agent === 'cursor' ? null : await runProc('cursor-agent', ['--version'], { timeoutMs: 30_000 })
   const cursorInstalled = agent === 'cursor' || (cursorProbe !== null && !(cursorProbe.code === null && /\bENOENT\b/.test(cursorProbe.stderr)))
   let otherCursorAccount = agent === 'cursor' ? undefined : cfg.cursorAccount
+  /** Cursor's own last check on a Claude Code machine, as it answered, for the heartbeat's `checks.cursor`. */
+  let otherCursorCheck: (AccountCheck & { account?: string }) | undefined
   const agentWatch = createAgentWatch({
     checked: LOCAL_AGENTS.filter((a) => a !== agent),
     listed: cursorInstalled ? ['cursor'] : [],
     // Cursor on a Claude Code machine is narrowed to the account the console named, as on a Cursor machine.
     check: async (a) => {
       const s = await checkAgentSignIn(a)
+      if (a === 'cursor' && cursorInstalled) {
+        otherCursorCheck = { result: cursorCheckResult(s, otherCursorAccount), at: Date.now(), detail: s.detail, ...(otherCursorAccount ? { account: otherCursorAccount } : {}) }
+      }
       return a === 'cursor' ? { ...s, state: cursorStateFor(s, otherCursorAccount) } : s
     },
     listModels: async () => {
@@ -1044,8 +1076,9 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   let wake: () => void = () => undefined
   const readings = createHostReadings({
     ...(cursorAccount ? { cursorAccount } : {}),
-    // The account slot of the readings (and the heartbeat's `cursor` field) holds whichever agent runs.
-    ...(agent === 'cursor' ? {} : { checkCursor: () => checkAgentSignIn(agent) }),
+    // The readings' sign-in gate holds whichever agent runs; its check is filed under that agent's name.
+    agent,
+    ...(agent === 'cursor' ? {} : { checkCursor: () => checkAgentSignIn(agent), otherCursor: () => otherCursorCheck }),
     now: () => Date.now(),
     log: (l) => process.stdout.write(`${l}\n`),
   })

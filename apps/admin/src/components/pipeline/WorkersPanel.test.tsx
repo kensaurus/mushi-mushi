@@ -156,6 +156,29 @@ describe('WorkersPanel', () => {
     expect(q('worker-host-h1-checks')!.textContent).not.toContain('Cursor account')
   })
 
+  it("a Claude Code worker's account line shows its Claude check, never Cursor's beside it (2026-12-02)", async () => {
+    const data = fixture()
+    data.hosts[0] = {
+      ...data.hosts[0]!,
+      status: {
+        ...data.hosts[0]!.status,
+        agent: 'claude',
+        checks: {
+          claude: { result: 'expected', ageSec: 30, detail: 'logged in (claude.ai)' },
+          cursor: { result: 'signed_out', ageSec: 30, detail: 'Not logged in', account: 'k***@e***.com' },
+        },
+      },
+    }
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const checks = q('worker-host-h1-checks')!.textContent
+    expect(checks).toContain('Claude Code account:')
+    expect(checks).toContain('signed in as expected')
+    expect(checks).toContain('logged in (claude.ai)')
+    expect(checks).not.toContain('signed out')
+    expect(checks).not.toContain('k***@e***.com')
+  })
+
   it('reads this app and shows the machine, its lane, what it runs, its queue and its runs', async () => {
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(state.paths[0]).toBe('/v1/admin/work/lanes?projectId=p1')
