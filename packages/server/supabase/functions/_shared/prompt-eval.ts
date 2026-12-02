@@ -81,7 +81,9 @@ function stage2CaseUserPrompt(input: Record<string, unknown>): string {
   const extraction = (input.extraction ?? {}) as Record<string, unknown>
   return buildStage2UserPrompt({
     extraction,
-    scrubbedReport: { user_category: extraction.category ?? 'other' },
+    // No reporter category: the golden cases have none, and the builder would
+    // otherwise add a "Reporter chose" hint that gives the label away.
+    scrubbedReport: {},
     env: input.environment ?? {},
     evidence: input.evidence ?? null,
     sentryContext: '',

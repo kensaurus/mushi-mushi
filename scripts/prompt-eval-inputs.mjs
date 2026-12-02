@@ -21,6 +21,11 @@ export const GUARDED_PROMPT_FILES = [
   `${FN}/judge-prompt.ts`,
   `${FN}/plain-writing.ts`,
   `${FN}/untrusted-fence.ts`,
+  // Called by the shared user-prompt builders, so their text reaches the prompts too.
+  `${FN}/report-category.ts`,
+  `${FN}/host-diagnostics.ts`,
+  `${FN}/sanitize.ts`,
+  `${FN}/pii-scrubber.ts`,
   `${FN}/prompt-golden.ts`,
   `${FN}/prompt-eval.ts`,
 ]

@@ -132,6 +132,8 @@ describe('eval user messages', () => {
       expect(blocks(user, 'stage1_extraction'), c.id).toBe(1)
       expect(blocks(user, 'report_metadata'), c.id).toBe(1)
       expect(user, c.id).not.toMatch(/Emotion:/)
+      // The golden cases carry no reporter choice; the eval must not add one.
+      expect(user, c.id).not.toMatch(/Reporter chose/)
       expect(user, c.id).toContain('Code context unavailable (golden set)')
     }
   })
