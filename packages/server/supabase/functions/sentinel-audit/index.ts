@@ -28,6 +28,7 @@
 // stale call is cheap.
 // ============================================================
 
+import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { createAnthropic } from 'npm:@ai-sdk/anthropic@1'
 import { generateObject } from 'npm:ai@4'
 import { z } from 'npm:zod@3'
@@ -143,7 +144,7 @@ suggested_assertions. Otherwise verdict=approved with a one-sentence reason.`
   const trace = createTrace('sentinel-audit', { projectId, testFile: test.file, testName: test.name })
 
   try {
-    const system = managedSystemPrompt ?? SENTINEL_SYSTEM_PROMPT
+    const system = withPlainWriting(managedSystemPrompt ?? SENTINEL_SYSTEM_PROMPT)
     const routed = await withAnthropicOrOpenAi(
       db,
       projectId,

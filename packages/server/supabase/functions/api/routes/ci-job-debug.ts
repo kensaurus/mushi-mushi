@@ -27,6 +27,7 @@
  * refused retries once with the stored token, the one the "add a fine-grained token" fix adds.
  */
 
+import { withPlainWriting } from '../../_shared/plain-writing.ts'
 import type { Context, Hono } from 'npm:hono@4'
 import { log } from '../../_shared/logger.ts'
 import { sanitizeForLLM } from '../../_shared/sanitize.ts'
@@ -303,7 +304,7 @@ async function explainJob(c: Context, deps: AllDeps): Promise<Response> {
   const started = Date.now()
   let explanation: CiJobExplanation
   try {
-    const out = await deps.explainModel(db, row.project_id, { system: CI_EXPLAIN_SYSTEM, user })
+    const out = await deps.explainModel(db, row.project_id, { system: withPlainWriting(CI_EXPLAIN_SYSTEM), user })
     explanation = normalizeExplanation(out.object, out.model, now)
     // Awaited (it never rejects): the spend row must not be lost when the isolate winds down.
     await deps.logLlmInvocation(db, {

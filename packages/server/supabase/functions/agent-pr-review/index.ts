@@ -58,6 +58,7 @@
  * POST /v1/admin/fixes/:id/review (re-run).
  */
 
+import { withPlainWriting } from '../_shared/plain-writing.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
@@ -828,7 +829,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       provider: key.reviewProvider,
       ...(key.baseUrl ? { baseUrl: key.baseUrl } : {}),
       model: reviewModel,
-      system: AGENT_PR_REVIEW_SYSTEM_PROMPT,
+      system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT),
       prompt,
       abortSignal: AbortSignal.timeout(REVIEW_CALL_TIMEOUT_MS + 5_000),
     })

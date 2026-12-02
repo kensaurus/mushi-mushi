@@ -44,6 +44,7 @@ import { agentEnv, clearWorktree, defaultBranch, failureTail, git, installComman
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { parseAuditCheck, recheckReport } from '../commands/work-recheck.js'
 import { absentHeldByWrapper, patternRoot } from './audit-patterns.js'
+import { PLAIN_WRITING_RULES } from '../plain-writing.js'
 
 /** One model call; the 2026-10-26 loop needed a hard stop at 15 min. */
 const ASK_TIMEOUT_MS = 15 * 60_000
@@ -164,6 +165,8 @@ export function nextScreen(state: AuditState, screens: readonly string[]): { scr
  * @internal Exported for tests only. The proposing model's task for one
  * screen. Every pass asks the same thing: the 2026-10-29 "polish pass" asked
  * for rough edges once the bugs were filed, and found them on every screen.
+ * The writing rules sit before the JSON line, so the answer format stays last;
+ * a finding's title, user_impact and fix become report text people read.
  */
 export function proposePrompt(screen: string): string {
   return `You are auditing one screen of this app as its most careful user. Screen file: ${screen}. Read it and only the files it imports directly (at most 8 files); do not explore the rest of the repo and do not run commands. Answer within a few minutes.
@@ -177,6 +180,7 @@ A program checks every finding before anyone sees it, with no model, and drops w
   {"kind":"pattern","file":"path","regex":"JavaScript regex","ignoreCase":false,"expect":"present"|"absent","line":123}  (the regex is matched against each line of that file, within 3 lines of "line" when given; "absent" means the problem is that something is missing there)
   {"kind":"script","script":"lint"|"typecheck"|"test"|"check","expect":"text the failing output prints"}  (the repo's own package script must fail and print this text and the file's path)
 Rules: no style opinions, no refactors, no "consider", no polish; nothing that needs CI, secrets or another service. If nothing concrete, return {"findings":[]}.
+${PLAIN_WRITING_RULES}
 Answer with ONLY this JSON: {"findings":[{"title":"short, the user's view","severity":"high|medium|low","confidence":0.8,"file":"path","line":123,"rule":"short-slug","quote":"exact code on that line","user_impact":"what the user sees and when","fix":"smallest change","done_when":"observable check","check":{...}}]}`
 }
 

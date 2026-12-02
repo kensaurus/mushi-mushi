@@ -20,6 +20,7 @@
  *   - Every turn is persisted to sdk_assistant_messages (audit / abuse triage).
  */
 
+import { withPlainWriting } from '../../_shared/plain-writing.ts'
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -195,11 +196,11 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
         ? body.threadId
         : crypto.randomUUID()
 
-    const systemPrompt = buildSystemPrompt({
+    const systemPrompt = withPlainWriting(buildSystemPrompt({
       appName: (project as { name?: string } | null)?.name ?? null,
       knowledge: settings.assistant_knowledge ?? null,
       ctx,
-    })
+    }))
 
     const route = ctx.route ?? '/'
     const started = Date.now()

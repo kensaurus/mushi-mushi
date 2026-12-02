@@ -1,3 +1,4 @@
+import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { openAiProvider } from '../_shared/openai-compat.ts';
 import { generateText } from 'npm:ai@4';
 import { getServiceClient } from '../_shared/db.ts';
@@ -94,9 +95,9 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
         const span = trace.span(`digest.${project.name}`);
         const digestStart = Date.now();
         const intelSelection = await getPromptForStage(db, project.id, 'intelligence');
-        const intelSystemPrompt =
+        const intelSystemPrompt = withPlainWriting(
           intelSelection.promptTemplate ??
-          'You are a bug intelligence analyst. Write a concise weekly digest summarizing bug trends, fix velocity, areas of concern, and 2-3 actionable recommendations. Be specific and data-driven. Use Markdown with short paragraphs and bullet lists. Do NOT mention other tenants by name; benchmarks are anonymised aggregates.';
+          'You are a bug intelligence analyst. Write a concise weekly digest summarizing bug trends, fix velocity, areas of concern, and 2-3 actionable recommendations. Be specific and data-driven. Use Markdown with short paragraphs and bullet lists. Do NOT mention other tenants by name; benchmarks are anonymised aggregates.');
 
         let digest: string;
         let usage: { promptTokens?: number; completionTokens?: number } | undefined;
