@@ -1,18 +1,22 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-02T06:35:13.020Z",
+  "recordedAt": "2026-12-02T14:05:30.570Z",
   "recordedBy": "pnpm prompts:eval",
   "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
   "inputs": {
     "files": {
-      "packages/server/supabase/functions/_shared/stage1-prompt.ts": "a516de63167dc32e085d05d1a4b8a7f78bbf45e7701f13c0959381e8c21cbcb4",
-      "packages/server/supabase/functions/_shared/stage2-prompt.ts": "22485880af3b87a2bf70f41f5e10e2d90e056c65aff51f523ce78da7d74a4d88",
+      "packages/server/supabase/functions/_shared/stage1-prompt.ts": "73298f322ab507ecf7a3d056f5aed4111874b308a6a0e7422261ab6ed62dc66b",
+      "packages/server/supabase/functions/_shared/stage2-prompt.ts": "3417691169f120bb1b01aa7ba3be49834f9fe8062d117ae487e7f86f8d64291e",
       "packages/server/supabase/functions/_shared/classify-stage2-schema.ts": "39d332201015454b8fd0c3302056d9b988964acd8d7482b8dd5ca46e216b13aa",
-      "packages/server/supabase/functions/_shared/judge-prompt.ts": "940b1cf41d5397799d12cfcc6e5634d6ebbaaec423e9995df6d9845c8880dbc1",
+      "packages/server/supabase/functions/_shared/judge-prompt.ts": "a9ec154e4b9d9a4c15fa285ae83bcb5c7dfe73ab25f36ccd9d5c4f719bfba03a",
       "packages/server/supabase/functions/_shared/plain-writing.ts": "aa3593fbafd0e632170138db2be0330e63ebc18de6d8806a358bbaa05ae442c3",
-      "packages/server/supabase/functions/_shared/untrusted-fence.ts": "12a861eb5ed0e75e35bc21febb281e6e8f582cb68981634f766694d2fa0cd81f",
-      "packages/server/supabase/functions/_shared/prompt-golden.ts": "c37cd9d434bd0810ded8e8435ecaf71ccf7c9a954ab4a0b47cc43e03aed4addb",
-      "packages/server/supabase/functions/_shared/prompt-eval.ts": "719d3c931eeddbed39b2527669201b891ea300f95a2be703cedcd3c576779b85"
+      "packages/server/supabase/functions/_shared/untrusted-fence.ts": "8d43d26ddda1cfbda83b44fb7334a997d56455f134edc67ca00ca62903401e98",
+      "packages/server/supabase/functions/_shared/report-category.ts": "2a88410a9ff6bf16df78a4a7d70e24e940c7e585ad4b390127cddc09a0715fa6",
+      "packages/server/supabase/functions/_shared/host-diagnostics.ts": "20c1629aed33a87a6b5bd4194a04f897414c1b1ab5d17539124ee862716d2806",
+      "packages/server/supabase/functions/_shared/sanitize.ts": "fe5664829479c926256f69fbf790b72d326bb929e141f15d10f03a18d20f3331",
+      "packages/server/supabase/functions/_shared/pii-scrubber.ts": "0aedeb17e4333526b728dc1f1687f7097245258b2785f9c21ce8f375d01904b3",
+      "packages/server/supabase/functions/_shared/prompt-golden.ts": "2ccc84645b118e1c4d842e5c1a9798faf09a775b7b4c717ca9783a0d87f197df",
+      "packages/server/supabase/functions/_shared/prompt-eval.ts": "0ad3073d5994bc432736b80dab1af574a70d19bb79edaf732bfde55a45d332ec"
     },
     "models": {
       "STAGE1_MODEL": "claude-haiku-4-5",
@@ -32,19 +36,12 @@
       "datasetId": "stage1-golden",
       "datasetSha256": "397010d06fffdfe7109e63750077eb06075b2f0d735d04ec6a366a765bdc006d",
       "caseCount": 16,
-      "passedCount": 14,
-      "score": 0.9375,
+      "passedCount": 15,
+      "score": 0.9688,
       "minScore": 0.7,
       "passed": true,
       "previousScore": 0.9375,
       "misses": [
-        {
-          "id": "s1-password-settings-maze",
-          "got": {
-            "category": "confusing",
-            "severity": "high"
-          }
-        },
         {
           "id": "s1-blurry-images",
           "got": {
