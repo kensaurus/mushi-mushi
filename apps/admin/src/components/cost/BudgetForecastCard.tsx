@@ -7,6 +7,7 @@
  * Takes the 14-day daily spend series and computes two forward projections:
  *   (1) Linear — total14d / 14 * daysInMonth
  *   (2) 7d EMA — exponentially weighted average of last 7 days * daysInMonth
+ * daysInMonth and the "Month so far" day come from one UTC instant (monthSoFar).
  *
  * When a monthly_llm_budget_usd is set for the project and the linear
  * forecast reaches 80% of it, says so in words (budgetForecast) so the user
@@ -27,7 +28,7 @@ import { describeApiError } from '../../lib/humanizeApiError'
 import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { parseBudgetInput } from './budgetInput'
-import { budgetForecast } from './budgetForecast'
+import { budgetForecast, monthSoFar } from './budgetForecast'
 import type { DailySpendSeries } from './dailySpendSeries'
 
 interface Props {
@@ -36,15 +37,6 @@ interface Props {
   fmtSpend: (usd: number) => string
   /** What the budget charges for calls not yet priced this month. */
   unpricedEstimate?: { usd: number; calls: number } | null
-}
-
-function daysInCurrentMonth(): number {
-  const now = new Date()
-  return new Date(now.getUTCFullYear(), now.getUTCMonth() + 1, 0).getUTCDate()
-}
-
-function daysElapsedInMonth(): number {
-  return new Date().getUTCDate()
 }
 
 /** 7-day Exponential Moving Average (α = 2 / (N+1), N=7). */
@@ -136,15 +128,14 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
     void saveBudget(parsed.value)
   }, [budgetInput, budget, saveBudget])
 
-  // Compute forecasts
-  const daysTotal = daysInCurrentMonth()
-  const daysElapsed = daysElapsedInMonth()
+  // One UTC instant for the day count and both forecasts that multiply by it.
+  const { daysElapsed, daysInMonth } = monthSoFar(new Date())
 
   const avg14dDaily = series.activeDays > 0 ? series.totalUsd / 14 : 0
-  const linearForecast = avg14dDaily * daysTotal
+  const linearForecast = avg14dDaily * daysInMonth
 
   const emaDaily = ema7(series.values)
-  const emaForecast = emaDaily * daysTotal
+  const emaForecast = emaDaily * daysInMonth
 
   // A forecast is said as a forecast, never as a percent of the budget (budgetForecast).
   const forecast = budgetForecast({ budgetUsd: budget, forecastUsd: linearForecast, fmt: fmtSpend, unpricedEstimate })
@@ -227,7 +218,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
             into the month the forecast starts (2026-11-19: the same $0.0190 twice). */}
         <ForecastCell
           label="Month so far"
-          value={`${daysElapsed} of ${daysTotal} days`}
+          value={`${daysElapsed} of ${daysInMonth} days`}
           hint="UTC"
         />
         <ForecastCell
