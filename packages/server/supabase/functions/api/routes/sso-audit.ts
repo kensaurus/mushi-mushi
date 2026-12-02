@@ -505,14 +505,18 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     return c.json({ ok: true });
   });
 
-  app.get('/v1/admin/audit/stats', jwtAuth, requireEeLicense('audit-export'), async (c) => {
+  // ADR 0090: the audit log is on for every plan and needs no license key;
+  // only owners and admins read it.
+  app.get('/v1/admin/audit/stats', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
     const empty = {
       projectId: null as string | null,
       projectName: null as string | null,
-      auditLogEntitlement: false,
+      // Always true since ADR 0090 (every plan keeps an audit log). Kept so
+      // older consoles don't show an upgrade prompt.
+      auditLogEntitlement: true,
       planId: 'hobby',
       planDisplayName: 'Hobby',
       projectCount: 0,
@@ -544,7 +548,6 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const entitlement = await resolveActiveEntitlement(c);
     const plan = entitlement?.plan;
-    const auditLogEntitlement = entitlement?.hasFeature('audit_log') ?? false;
 
     // Owners and admins only (ADR 0090): members and viewers get the empty
     // card with canReadAudit false, and the console says who can see it.
@@ -658,7 +661,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       data: {
         projectId: project.id,
         projectName: project.name,
-        auditLogEntitlement,
+        auditLogEntitlement: true,
         planId: plan?.id ?? 'hobby',
         planDisplayName: plan?.display_name ?? 'Hobby',
         projectCount: projectIds.length,
@@ -684,7 +687,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     });
   });
 
-  app.get('/v1/admin/audit', jwtAuth, requireEeLicense('audit-export'), async (c) => {
+  app.get('/v1/admin/audit', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
     // Owners and admins only (ADR 0090).
