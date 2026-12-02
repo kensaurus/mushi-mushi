@@ -264,6 +264,7 @@
           "scripts/*.mjs!",
           "scripts/cloudflare/*.mjs!",
           "scripts/marketing/*.mjs!",
+          "scripts/redteam/*.mjs!",
           "scripts/docs-walkthroughs/overlay.js!",
           "scripts/cloudfront-*.js!",
           "scripts/vendor/*.js!",
