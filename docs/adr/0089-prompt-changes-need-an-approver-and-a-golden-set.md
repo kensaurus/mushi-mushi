@@ -115,8 +115,9 @@ every report is read. Before this ADR:
     `.mushi/lessons.json`, which agents read as repo context. Now:
     - `lessons.approved_at` / `approved_by`. A lesson is served only when set:
       `match_lessons` (lessons.query) filters in SQL; `/v1/sync/lessons`,
-      `/v1/sync/lessons/:id` and an API key on `/v1/admin/lessons` (the MCP
-      tools) filter in the route. The console lists waiting lessons with
+      `/v1/sync/lessons/:id`, an API key on `/v1/admin/lessons`, and both MCP
+      `list_lessons` tools (`?approved=only`, so a console session the hosted
+      server passes through gets the same) filter in the route. The console lists waiting lessons with
       **Approve**.
     - `POST /v1/admin/lessons/:id/approve` is owner/admin (`projectConfigDenied`)
       and writes its `lesson.approved` audit row first through `requireAudit`

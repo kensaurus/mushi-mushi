@@ -271,9 +271,11 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     }
 
     if (severity) query = query.eq('severity', severity)
-    // An API key reads what agents read: approved lessons only. The console
-    // (a signed-in person) also sees the ones waiting for approval.
-    if (authMethod === 'apiKey') query = query.not('approved_at', 'is', null)
+    // Agents read approved lessons only: every API key, and the MCP tools
+    // even when the hosted server passes a person's session through
+    // (?approved=only). The console (a signed-in person) also sees the ones
+    // waiting for approval.
+    if (authMethod !== 'jwt' || c.req.query('approved') === 'only') query = query.not('approved_at', 'is', null)
 
     const { data, count, error } = await query
     if (error) return c.json({ ok: false, error: error.message }, 500)

@@ -195,6 +195,20 @@ describe('what agents read', () => {
     expect((r.json.data as Row[]).map((l) => l.id)).toEqual([L_OK])
   })
 
+  it('the MCP tools over a passed-through console session (?approved=only) see approved lessons only', async () => {
+    const r = await call('GET', '/v1/admin/lessons?approved=only')
+    expect((r.json.data as Row[]).map((l) => l.id)).toEqual([L_OK])
+  })
+
+  it('both list_lessons tools ask for approved lessons only', async () => {
+    const { readFileSync } = await import('node:fs')
+    const hosted = readFileSync(new URL('../../supabase/functions/mcp/index.ts', import.meta.url), 'utf8')
+    const stdio = readFileSync(new URL('../../../mcp/src/server.ts', import.meta.url), 'utf8')
+    const tool = (src: string) => src.slice(src.indexOf('list_lessons'), src.indexOf('/v1/admin/lessons?', src.indexOf('list_lessons')))
+    expect(tool(hosted)).toContain("params.set('approved', 'only')")
+    expect(tool(stdio)).toContain("params.set('approved', 'only')")
+  })
+
   it('the console still lists the lesson waiting for approval, marked as such', async () => {
     const r = await call('GET', '/v1/admin/lessons')
     const listed = r.json.data as Row[]
