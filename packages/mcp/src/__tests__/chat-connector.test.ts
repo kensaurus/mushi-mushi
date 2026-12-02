@@ -75,6 +75,13 @@ describe('the chat preset', () => {
     expect(toolMatchesFeatures('dispatch_fix', ['chat'])).toBe(false)
   })
 
+  it('reads security findings but cannot start a security check', () => {
+    expect(chat).toContain('list_security_findings')
+    expect(chat).not.toContain('run_security_check')
+    expect(toolMatchesFeatures('list_security_findings', ['chat'])).toBe(true)
+    expect(toolMatchesFeatures('run_security_check', ['chat'])).toBe(false)
+  })
+
   it('probe lists only write tools that start a check', () => {
     const probe = PRESET_TOOLS.probe ?? []
     expect(probe.length).toBeGreaterThan(0)

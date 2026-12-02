@@ -1855,11 +1855,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('list_security_findings'),
       description: descOf('list_security_findings'),
       annotations: annotationsFor('list_security_findings'),
+      outputSchema: z.looseObject({}),
       inputSchema: PROJECT_ID_INPUT,
     },
     async (args) => {
       const pid = await resolveProjectId(args.projectId);
-      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/security-check`));
+      return jsonResult(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/security-check`));
     },
   );
 

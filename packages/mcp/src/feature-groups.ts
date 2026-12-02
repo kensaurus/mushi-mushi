@@ -339,6 +339,9 @@ export const PRESET_TOOLS: Partial<Record<FeatureGroup, readonly string[]>> = {
     'get_journeys',
     'get_product_events_summary',
     'get_radar',
+    // The security check's findings for a Supabase app (ADR 0095). Running a
+    // new check is a write, so run_security_check stays out of chat.
+    'list_security_findings',
     'diagnose_setup',
     'search_mushi_docs',
     'get_mushi_doc',
