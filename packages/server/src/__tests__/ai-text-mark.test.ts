@@ -324,7 +324,7 @@ describe('every place that sends AI text to a person marks it', () => {
     // Voice follow-ups: Slack block, Telegram line, push line and data flag.
     const voice = text('_shared/voice-return.ts')
     expect(voice).toContain('const ai = session.summary ? AI_PART.summary : undefined')
-    expect(voice).toContain('body: ai ? withPlainAiNotice(summary, ai) : summary,')
+    expect(voice).toContain('body: opening(ai ? withPlainAiNotice(summary, ai) : summary),')
     expect(voice).toContain('aiGenerated: Boolean(ai),')
     expect(voice).toMatch(/sendTelegramMessage\([^\n]*ai \? withPlainAiNotice\(/)
     // The SDK assistant answer: header and field.
