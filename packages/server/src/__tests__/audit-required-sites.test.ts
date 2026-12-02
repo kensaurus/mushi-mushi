@@ -23,6 +23,10 @@
  * gatedMergePullRequest), pull-requests.ts POST
  * .../pull-requests/:owner/:repo/:number/merge ('pull_request.merged'), and
  * project-keys.ts PATCH .../keys/:keyId/scopes ('api_key.scopes_changed').
+ * Prompts-track site to add at integration: lessons.ts
+ * app.post('/v1/admin/lessons/:id/approve'), change
+ * ".update({ approved_at: new Date().toISOString(), approved_by: userId })"
+ * ('lesson.approved').
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

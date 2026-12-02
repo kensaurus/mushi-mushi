@@ -4,8 +4,8 @@
 --
 -- 1. mushi-cron-history-retention keeps a control job's run history for 400
 --    days and every other job's for 7 days (it runs the scheduled command).
--- 2. mushi_rls_policy_coverage_snapshot() counts policies per table, and only
---    service_role may call it.
+-- 2. mushi_rls_policy_coverage_snapshot() counts policies and client (anon/authenticated)
+--    privileges per table, and only service_role may call it.
 
 BEGIN;
 
@@ -64,6 +64,13 @@ ALTER TABLE public.cevh_rls_no_policy ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.cevh_rls_policy (id int);
 ALTER TABLE public.cevh_rls_policy ENABLE ROW LEVEL SECURITY;
 CREATE POLICY cevh_read ON public.cevh_rls_policy FOR SELECT USING (true);
+CREATE TABLE public.cevh_rls_client_grant (id int);
+ALTER TABLE public.cevh_rls_client_grant ENABLE ROW LEVEL SECURITY;
+-- Default ACLs may grant client roles on new tables; set each case explicitly.
+REVOKE ALL ON public.cevh_no_rls, public.cevh_rls_no_policy, public.cevh_rls_policy, public.cevh_rls_client_grant
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.cevh_rls_policy TO authenticated;
+GRANT SELECT, DELETE ON public.cevh_rls_client_grant TO authenticated;
 
 DO $check$
 DECLARE
@@ -71,12 +78,15 @@ DECLARE
 BEGIN
   FOR r IN SELECT * FROM public.mushi_rls_policy_coverage_snapshot() WHERE table_name LIKE 'cevh\_%' ORDER BY table_name LOOP
     IF (r.table_name = 'cevh_no_rls' AND (r.rls_enabled OR r.policy_count <> 0))
-       OR (r.table_name = 'cevh_rls_no_policy' AND (NOT r.rls_enabled OR r.policy_count <> 0))
-       OR (r.table_name = 'cevh_rls_policy' AND (NOT r.rls_enabled OR r.policy_count <> 1)) THEN
+       OR (r.table_name = 'cevh_rls_no_policy' AND (NOT r.rls_enabled OR r.policy_count <> 0 OR r.client_privileges <> '{}'::text[]))
+       OR (r.table_name = 'cevh_rls_policy' AND (NOT r.rls_enabled OR r.policy_count <> 1
+                                                 OR r.client_privileges <> '{authenticated:SELECT}'::text[]))
+       OR (r.table_name = 'cevh_rls_client_grant' AND (NOT r.rls_enabled OR r.policy_count <> 0
+                                                       OR r.client_privileges <> '{authenticated:DELETE,authenticated:SELECT}'::text[])) THEN
       RAISE EXCEPTION 'FAIL 2a: wrong coverage row %', row_to_json(r);
     END IF;
   END LOOP;
-  IF (SELECT count(*) FROM public.mushi_rls_policy_coverage_snapshot() WHERE table_name LIKE 'cevh\_%') <> 3 THEN
+  IF (SELECT count(*) FROM public.mushi_rls_policy_coverage_snapshot() WHERE table_name LIKE 'cevh\_%') <> 4 THEN
     RAISE EXCEPTION 'FAIL 2b: test tables missing from the snapshot';
   END IF;
   IF has_function_privilege('anon', 'public.mushi_rls_policy_coverage_snapshot()', 'execute')
@@ -86,7 +96,7 @@ BEGIN
   IF NOT has_function_privilege('service_role', 'public.mushi_rls_policy_coverage_snapshot()', 'execute') THEN
     RAISE EXCEPTION 'FAIL 2d: service_role cannot call the coverage snapshot';
   END IF;
-  RAISE NOTICE 'PASS 2: policy counts per table, service_role only';
+  RAISE NOTICE 'PASS 2: policy counts and client privileges per table, service_role only';
 END
 $check$;
 

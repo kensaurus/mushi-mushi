@@ -18,8 +18,10 @@ declare const Deno: { serve(handler: (req: Request) => Response | Promise<Respon
  * Controls written (ids in _shared/soc2-controls.ts):
  *
  *   CC6.1        Logical access     — every public table has RLS on (fail if
- *                                     not) and at least one policy (warn if
- *                                     RLS is on with no policy: deny-all)
+ *                                     not). RLS on with no policy passes when
+ *                                     anon/authenticated hold no privilege on
+ *                                     it (server-only) and warns when a client
+ *                                     role still holds one.
  *   C1.2         Disposal           — the project has an explicit retention policy
  *   CC7.2        Monitoring         — recent audit_log volume
  *   P5.1         Data subject requests — pending requests older than 30 days
@@ -111,7 +113,11 @@ interface RlsCoverageRow {
   rls_enabled: boolean
   /** Absent when only the older snapshot function is deployed. */
   policy_count?: number
+  /** 'role:PRIVILEGE' entries anon/authenticated hold; absent on the older snapshot. */
+  client_privileges?: string[]
 }
+
+const SERVER_ONLY_REASON = 'server-only: no client access'
 
 /**
  * RLS coverage with policy counts. Falls back to the older snapshot (RLS flag
@@ -131,25 +137,35 @@ export async function collectControlsForProject(
 ): Promise<ControlResult[]> {
   const results: ControlResult[] = []
 
-  // CC6.1 — RLS coverage. A public table without RLS is a hard fail. RLS on
-  // with no policy denies every client role (only service_role reads it):
-  // often intended, but it must be a reviewed choice, so it is a warn.
+  // CC6.1 — RLS coverage, decided from the catalogue, not a hand-kept list.
+  // A public table without RLS is a hard fail. RLS on with no policy is
+  // server-only by design when anon/authenticated hold no privilege on it
+  // (pass). If a client role still holds a privilege there, the grant was
+  // meant to be opened by a policy or revoked, so it is a warn.
   const { rows: rlsRows, policiesMeasured } = await rlsCoverage(db)
   const tablesWithoutRls = rlsRows.filter((r) => r.rls_enabled === false).map((r) => r.table_name)
-  const tablesWithoutPolicy = policiesMeasured
-    ? rlsRows.filter((r) => r.rls_enabled === true && (r.policy_count ?? 0) === 0).map((r) => r.table_name)
+  const noPolicy = policiesMeasured
+    ? rlsRows.filter((r) => r.rls_enabled === true && (r.policy_count ?? 0) === 0)
     : []
+  // A row without client_privileges means client access was not measured;
+  // that never reads as server-only.
+  const serverOnly = noPolicy.filter((r) => Array.isArray(r.client_privileges) && r.client_privileges.length === 0)
+  const clientGrantNoPolicy = noPolicy.filter((r) => !(Array.isArray(r.client_privileges) && r.client_privileges.length === 0))
   results.push({
     control: SOC2_CONTROL.access,
-    control_label: 'Logical access — RLS on every table, each with a policy',
-    status: tablesWithoutRls.length > 0 ? 'fail' : tablesWithoutPolicy.length > 0 || !policiesMeasured ? 'warn' : 'pass',
+    control_label: 'Logical access — RLS on every table; clients reach data only through a policy',
+    status: tablesWithoutRls.length > 0 ? 'fail' : clientGrantNoPolicy.length > 0 || !policiesMeasured ? 'warn' : 'pass',
     payload: {
       tables_checked: rlsRows.length,
       tables_without_rls: tablesWithoutRls,
-      tables_without_policy: tablesWithoutPolicy,
+      tables_server_only: serverOnly.map((r) => ({ table: r.table_name, reason: SERVER_ONLY_REASON })),
+      tables_client_grant_without_policy: clientGrantNoPolicy.map((r) => ({
+        table: r.table_name,
+        client_privileges: r.client_privileges ?? null,
+      })),
       policies_measured: policiesMeasured,
-      ...(tablesWithoutPolicy.length > 0
-        ? { note: 'RLS is on but no policy exists, so only the service role can read these tables. Confirm each one is meant to be server-only.' }
+      ...(clientGrantNoPolicy.length > 0
+        ? { note: 'RLS is on and no policy exists, but a client role still holds a table privilege. Add a policy or revoke the grant.' }
         : {}),
     },
   })

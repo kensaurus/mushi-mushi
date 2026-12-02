@@ -21852,7 +21852,7 @@ action stored one, a metadata payload you can expand. The view has four tabs:
 
 Every plan has it, with no license key. Owners and admins of the project (or of its
 team) can read it. Members and viewers see "Only owners and admins can see the audit
-log." and the MCP calls made with their own keys.
+log.", the actions they made themselves, and the MCP calls made with their own keys.
 
 ---
 

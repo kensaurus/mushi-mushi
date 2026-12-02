@@ -20,7 +20,7 @@ import { callerProjectIds, dbError, isProjectAdmin, resolveOwnedProject, userCan
 
 type Db = ReturnType<typeof getServiceClient>;
 
-export const AUDIT_ADMIN_ONLY_MESSAGE = 'Only owners and admins can see the audit log.';
+const AUDIT_ADMIN_ONLY_MESSAGE = 'Only owners and admins can see the audit log.';
 export const MCP_LOG_DEFAULT_RETENTION_DAYS = 400;
 
 const EXPORT_COLUMNS =
