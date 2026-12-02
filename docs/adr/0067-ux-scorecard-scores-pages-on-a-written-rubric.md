@@ -198,3 +198,65 @@ The rules live in `_shared/ux-scorecard.ts` (`countedDimensions`,
 `applyFacts`, `rescorePage`, `typicalScore`) and
 `_shared/ux-scorecard-stats.ts`, tested in `ux-scorecard.test.ts` and
 `ux-scorecard-stats.test.ts`.
+
+## 2026-12-02 corrections
+
+The owner asked why so many Screens scores were low, and whether they were
+accurate. The only check of Mushi's own console (21 Nov, 74 pages, rubric
+`2026-11-21.2`) gave a typical 6, 11 pages at 4 or less, and 34 serious
+causes. A sample of 24 findings (3 a dimension) read against the stored page
+text and screenshots: 21 real, 3 not a problem (87.5%); 29 of 32 with 8 more
+serious truthfulness findings. Every high-severity finding sampled was real.
+The three false ones were density or taste calls of medium severity.
+
+What made pages read lower than their evidence:
+
+1. **A low number dragged the page with nothing behind it.** Half the overall
+   was the lowest dimension, whatever backed it. Axe found no serious or
+   critical problem on 72 of 74 pages, yet accessibility was the lowest
+   dimension on 27. Now only an **anchored** dimension can drag
+   (`anchoredDimensions`): a measured fact capped it (settle time, axe, a
+   sideways scroll), or the page has a serious finding in it (high, evidence
+   seen). Otherwise the overall is the mean of the counted dimensions. The
+   floor is never above the mean. On the 21 Nov check the 11 pages at 4 stay
+   at 4: each has a serious truthfulness or states finding.
+2. **A "not a problem" mark did not lift the page.** It greyed the cause but
+   the score kept it. Now the page is read again without the marked findings
+   (`rescorePage`'s `notCounted`). The trend and the comparison with an
+   earlier check use the scores without marks, so a mark never reads as the
+   app getting better. Findings about Mushi's own sheet are dropped before
+   scoring, not after.
+3. **The same build scored differently.** Two checks of the-wanting-mind on
+   one build (1 Dec) moved two of 25 screens by 2 or more (4 → 7); single
+   dimensions moved up to 6. The cache never engaged: correction 7 of
+   2026-11-30 was true only for `mushi-ux scorecard` and the MCP upload. The
+   website check and `mushi-ux upload --score` sent no `shot_hash`. Both send
+   it now (the website check hashes the stored picture; upload sends the same
+   perceptual hash the CLI scorecard does). The website check's hash is of
+   the picture's bytes (an edge function has no PNG decoder), so it hits only
+   when the screenshot is byte-identical and the text matches: 9 of the 25
+   twm pages in that pair. The two big moves (4 → 7, 4 → 6) had different
+   bytes and would still be scored afresh. Pages with live text ("updated 2
+   seconds ago") miss the cache too: the text is in the key on purpose.
+4. **The rubric invited density calls.** Hierarchy listed "several stacked
+   rows of controls, nested tab rows" as red flags; LLM usability reviews
+   put most of their false positives on exactly these ("not prominent",
+   "cognitive load"). The rubric now says a dense table, a metric row or a
+   second tab row is not a problem by itself on any app (web or phone), every problem
+   names what the user misses or gets wrong, and a correct value that could
+   be labelled better is never high. Rubric version `ux-scorecard-2026-12-02.1`.
+
+Every rule above applies to every app and every capture (website check,
+CLI, phone uploads): nothing is special to one project. Mushi's own console
+was only the test case, and the sample's verdicts are not written anywhere;
+a person records them as marks in the console.
+
+Rejected: scoring every page three times and taking the median (triples the
+cost; the cache answers the same-build case for free), and a 0–5 scale
+(better agreement in the literature, but it breaks every stored score and
+trend).
+
+Sources: CheckEval, arXiv 2403.18771 (2025); Microsoft, "Measuring Quality
+with LLM Judges" (2026-06-26); "Can GPT-4o Evaluate Usability Like Human
+Experts?", arXiv 2506.16345 (June 2025); UICrit, arXiv 2407.08850 (2024);
+grading-scale study, arXiv 2601.03444 (January 2026).

@@ -61,6 +61,7 @@ import {
   UX_SCORECARD_PROMPT_VERSION,
   type ScoredPage,
   type UxCause,
+  type UxIssue,
   type UxPageFacts,
 } from '../../_shared/ux-scorecard.ts'
 import {
@@ -154,12 +155,14 @@ async function scorecardRun(c: Ctx, db: Db, projectId: string, localRunId: strin
 /**
  * Scored pages read under today's rules (rescorePage): stored rows are never
  * rewritten. An old web page's null settle time reads as the 15 s wait it
- * meant then (settleForRescore), never as "not measured".
+ * meant then (settleForRescore), never as "not measured". `notCounted`
+ * names a page's findings that no longer drag its score (a cause marked
+ * "not a problem").
  */
-function rescored(pages: readonly ScoredPage[], platform: string | null | undefined): Array<ScoredPage & { rescored: boolean }> {
+function rescored(pages: readonly ScoredPage[], platform: string | null | undefined, notCounted?: (key: string, issue: UxIssue) => boolean): Array<ScoredPage & { rescored: boolean }> {
   return pages.map((p) => {
     const facts = p.facts ? { ...p.facts, settleMs: settleForRescore(p.facts.settleMs, { platform, promptVersion: p.score.promptVersion }) } : undefined
-    const r = rescorePage(p.score, facts)
+    const r = rescorePage(p.score, facts, notCounted ? (i) => notCounted(p.key, i) : undefined)
     return { ...p, score: r.score, rescored: r.rescored }
   })
 }
@@ -664,7 +667,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       older.length
         ? db
             .from('ux_surfaces')
-            .select('run_id, path, score, updated_at, version:scorecard->>promptVersion, scores:scorecard->scores, capped:scorecard->capped, settleMs:facts->settleMs, axe:facts->axe, overflowX:facts->overflowX, controls:facts->controls, headings:facts->headings')
+            .select('run_id, path, score, updated_at, version:scorecard->>promptVersion, scores:scorecard->scores, capped:scorecard->capped, issues:scorecard->issues, settleMs:facts->settleMs, axe:facts->axe, overflowX:facts->overflowX, controls:facts->controls, headings:facts->headings')
             .in('run_id', older)
             .not('score', 'is', null)
             .limit(2000)
@@ -676,13 +679,19 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (reportsRes.error) return dbError(c, reportsRes.error)
     const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null }>
     // Every number is derived again from the stored per-dimension scores under today's rules (ADR 0067 corrections).
-    const scored = withoutMushiUi(rescored(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), run.platform as string | null | undefined))
+    // Findings about Mushi's own sheet go first, so a capture fault never drags a page (anchoredDimensions).
+    const pagesRead = withoutMushiUi(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p))
+    // Without your marks: what the trend and the comparison with an earlier check read, so a mark never reads as "better".
+    const unmarked = rescored(pagesRead, run.platform as string | null | undefined)
+    let scored = unmarked
     const startedAt = new Map(list.map((r) => [r.id, r.started_at]))
     const platformOf = new Map(list.map((r) => [r.id, (r.platform as string | null | undefined) ?? null]))
     // A trend compares scores of one rubric version only (docs/ux-scorecard-rubric.md); older versions are left out.
     const version = scored[0]?.score.promptVersion ?? null
     const history = ((histRes.data ?? []) as Array<{ run_id: string; path: string; score: number; version: string | null } & Record<string, unknown>>)
       .filter((h) => !version || h.version === version)
+      // Read like this check: findings about Mushi's own sheet never drag an earlier score either.
+      .map((h) => ({ ...h, issues: Array.isArray(h.issues) ? (h.issues as Array<Parameters<typeof isMushiOwnUiIssue>[0]>).filter((i) => !i || typeof i !== 'object' || !isMushiOwnUiIssue(i)) : h.issues }))
       .map((h) => ({ key: h.path, overall: storedOverall(h, { platform: platformOf.get(h.run_id) }) ?? h.score, at: startedAt.get(h.run_id) ?? '' }))
     // Duplicate screens (same picture, or same text and controls) are set aside before any number.
     const sameAs = findDuplicates(scored.map((p) => ({ key: p.key, facts: p.facts })))
@@ -698,8 +707,19 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const dismissed = new Set(causes.filter((cause) => cause.mark?.verdict === 'not_a_problem').map((cause) => cause.patternKey))
     const countedCauses = causes.filter((cause) => !dismissed.has(cause.patternKey))
     const byIssue = issueCauseIndex(causes)
+    // A finding whose cause you marked "not a problem" stays on its page but no longer drags its score (2026-12-02).
+    if (dismissed.size) {
+      scored = rescored(pagesRead, run.platform as string | null | undefined, (key, issue) => {
+        const cause = byIssue.get(`${key}|${issue.title}`)
+        return !!cause && dismissed.has(cause.causeKey)
+      })
+    }
+    const unmarkedOverall = new Map(unmarked.map((p) => [p.key, p.score.overall]))
     const rows = scorecardRows(scored, history).map((r) => {
       const page = scored.find((p) => p.key === r.key)
+      // The trend's step is the review's, without your marks (the earlier checks are read without them too).
+      const lastBefore = r.history.length ? r.history[r.history.length - 1]! : null
+      const delta = lastBefore == null ? null : (unmarkedOverall.get(r.key) ?? r.overall) - lastBefore
       const facts = page?.facts
       const counted = facts ? countedDimensions(facts) : [...UX_DIMENSIONS]
       // Each issue reads with its cause's one severity and says which cause it is.
@@ -709,6 +729,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       })
       return {
         ...r,
+        delta,
         issues,
         // Per-dimension scores (r.scores) with the model's one-line reason for each.
         why: page?.score.why ?? {},
@@ -736,11 +757,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         slog.warn('earlier check unreadable; not compared', { projectId, run: cand.local_run_id, err: prevErr.message })
         break
       }
-      const prevPages = rescored(((prev ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p), cand.platform as string | null | undefined)
+      const prevPages = rescored(withoutMushiUi(((prev ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p)), cand.platform as string | null | undefined)
       const prevModel = runModel(prevPages.map((p) => p.score))
       if (model && prevModel && model !== prevModel) continue
       compare = compareChecks(
-        scored.map((p) => ({ key: p.key, overall: p.score.overall })),
+        unmarked.map((p) => ({ key: p.key, overall: p.score.overall })),
         sameAs,
         {
           runId: cand.local_run_id,
