@@ -19,7 +19,9 @@ vi.mock('../../lib/useSdkUpgrade', () => ({
 import { ProjectNextStepsPanel } from './ProjectNextStepsPanel'
 import { rankProjectNeeds, stuckAppsSummary } from './projectNextSteps'
 import { projectsSnapshotFigures } from './ProjectsSnapshotStrip'
-import { projectsAllClearCopy } from './ingestClaim'
+import { PROJECTS_HELP_HOW_TO_USE, projectsAllClearCopy } from './ingestClaim'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { EMPTY_PROJECTS_STATS } from './types'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -118,6 +120,15 @@ describe('projectsSnapshotFigures', () => {
     const clear = projectsAllClearCopy({ reportsLast24h: 0 })
     expect(`${clear.title} ${clear.description}`).not.toMatch(/ingesting|recent reports/i)
     expect(clear.description).toContain('No reports in the last 24 hours')
+  })
+
+  it('page help says the strip counts apps with reports and reports in 24h, not which apps ingest', () => {
+    expect(PROJECTS_HELP_HOW_TO_USE).not.toMatch(/which apps ingest|ingesting/i)
+    expect(PROJECTS_HELP_HOW_TO_USE).toContain('how many apps have received a report')
+    expect(PROJECTS_HELP_HOW_TO_USE).toContain('how many reports arrived in the last 24 hours')
+    const page = readFileSync(join(__dirname, '../../pages/ProjectsPage.tsx'), 'utf8')
+    expect(page).toMatch(/helpHowToUse=\{\s*copy\?\.help\?\.howToUse \?\? PROJECTS_HELP_HOW_TO_USE\s*\}/)
+    expect(page).not.toContain('which apps ingest')
   })
 })
 
