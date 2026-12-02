@@ -42,7 +42,7 @@ export const UX_RUBRIC: Readonly<Record<UxDimension, { label: string; asks: stri
   },
   hierarchy: {
     label: 'Hierarchy and density',
-    asks: 'Does the most important information lead? Red flags: the one thing to act on lost among walls of equal-weight cards, a primary action buried below the fold, a mostly empty canvas. A dense table, a row of metrics or a second row of tabs is not a problem by itself in a tool people use every day: say what the user misses or gets wrong because of the layout.',
+    asks: 'Does the most important information lead? Red flags: the one thing to act on lost among walls of equal-weight cards, a primary action buried below the fold, a mostly empty canvas. A dense table, a row of metrics or a second row of tabs is not a problem by itself: say what the user misses or gets wrong because of the layout.',
   },
   consistency: {
     label: 'Consistency',

@@ -242,9 +242,14 @@ What made pages read lower than their evidence:
    rows of controls, nested tab rows" as red flags; LLM usability reviews
    put most of their false positives on exactly these ("not prominent",
    "cognitive load"). The rubric now says a dense table, a metric row or a
-   second tab row is not a problem by itself in a daily tool, every problem
+   second tab row is not a problem by itself on any app (web or phone), every problem
    names what the user misses or gets wrong, and a correct value that could
    be labelled better is never high. Rubric version `ux-scorecard-2026-12-02.1`.
+
+Every rule above applies to every app and every capture (website check,
+CLI, phone uploads): nothing is special to one project. Mushi's own console
+was only the test case, and the sample's verdicts are not written anywhere;
+a person records them as marks in the console.
 
 Rejected: scoring every page three times and taking the median (triples the
 cost; the cache answers the same-build case for free), and a 0–5 scale

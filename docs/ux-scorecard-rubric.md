@@ -1,13 +1,13 @@
 # UX scorecard rubric
 
-Version: `ux-scorecard-2026-12-02.1` (ADR 0067, corrections of 2026-11-30; English answers and quoted text evidence, 2026-12-01; density is not a problem by itself, a consequence in every problem, no high severity for a label, 2026-12-02).
+Version: `ux-scorecard-2026-12-02.1` (ADR 0067, corrections of 2026-11-30; English answers and quoted text evidence, 2026-12-01; density is not a problem by itself on any app, a consequence in every problem, no high severity for a label, 2026-12-02).
 
 Every scored page stores this version (`ux_surfaces.scorecard.promptVersion`, `ux_runs.counts.prompt`), so two runs compare only when their versions match. The text below is the rubric the model gets, word for word; `packages/server/src/__tests__/ux-scorecard.test.ts` fails when it drifts from `_shared/ux-scorecard.ts`. A change to the rubric bumps the version and this file in the same commit.
 
 ## Dimensions (each scored 1–10)
 
 - **clarity** (Clarity): Can someone who has never seen this page tell within five seconds what it is for and what to do next? Is there one obvious next step?
-- **hierarchy** (Hierarchy and density): Does the most important information lead? Red flags: the one thing to act on lost among walls of equal-weight cards, a primary action buried below the fold, a mostly empty canvas. A dense table, a row of metrics or a second row of tabs is not a problem by itself in a tool people use every day: say what the user misses or gets wrong because of the layout.
+- **hierarchy** (Hierarchy and density): Does the most important information lead? Red flags: the one thing to act on lost among walls of equal-weight cards, a primary action buried below the fold, a mostly empty canvas. A dense table, a row of metrics or a second row of tabs is not a problem by itself: say what the user misses or gets wrong because of the layout.
 - **consistency** (Consistency): Does the page follow the app's own patterns as its other pages show them: heading case (UPPERCASE section titles beside sentence case), button sizes, tab placement, empty-state style, page chrome, the same name for the same thing?
 - **states** (States): Are loading, empty, error and locked (upgrade) states each one clear message with a next step? Red flags: zero-value metric cards instead of an empty state, a full dashboard rendered behind an upgrade lock, a loading message long after the page loaded, duplicate calls to action.
 - **truthfulness** (Truthfulness): Does every status, count and label agree with the data on the page? Is the scope right (which app, which team)? Two numbers contradict only when they count the same thing over the same scope and time window: a total across all apps beside one app's count, or a 24-hour number beside an all-time one, is not a contradiction. Quote both values. A status the page's own data disproves is wrong, not just unclear.
@@ -54,7 +54,7 @@ Score what a real user of this page would experience. Be strict: most real pages
 
 The rubric (score each 1 to 10):
 - clarity (Clarity): Can someone who has never seen this page tell within five seconds what it is for and what to do next? Is there one obvious next step?
-- hierarchy (Hierarchy and density): Does the most important information lead? Red flags: the one thing to act on lost among walls of equal-weight cards, a primary action buried below the fold, a mostly empty canvas. A dense table, a row of metrics or a second row of tabs is not a problem by itself in a tool people use every day: say what the user misses or gets wrong because of the layout.
+- hierarchy (Hierarchy and density): Does the most important information lead? Red flags: the one thing to act on lost among walls of equal-weight cards, a primary action buried below the fold, a mostly empty canvas. A dense table, a row of metrics or a second row of tabs is not a problem by itself: say what the user misses or gets wrong because of the layout.
 - consistency (Consistency): Does the page follow the app's own patterns as its other pages show them: heading case (UPPERCASE section titles beside sentence case), button sizes, tab placement, empty-state style, page chrome, the same name for the same thing?
 - states (States): Are loading, empty, error and locked (upgrade) states each one clear message with a next step? Red flags: zero-value metric cards instead of an empty state, a full dashboard rendered behind an upgrade lock, a loading message long after the page loaded, duplicate calls to action.
 - truthfulness (Truthfulness): Does every status, count and label agree with the data on the page? Is the scope right (which app, which team)? Two numbers contradict only when they count the same thing over the same scope and time window: a total across all apps beside one app's count, or a 24-hour number beside an all-time one, is not a contradiction. Quote both values. A status the page's own data disproves is wrong, not just unclear.
