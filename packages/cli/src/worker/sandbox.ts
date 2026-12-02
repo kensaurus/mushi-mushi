@@ -833,8 +833,16 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const bwrap = which('bwrap', pathDirs)
   if (!bwrap) return { ok: false, state: 'none', why: 'bubblewrap (bwrap) is not installed', fix: `Install it (sudo apt install bubblewrap, or dnf install bubblewrap) and restart, ${optOut}` }
 
+  /**
+   * runDir is shown read-only to every run (at BOX_RT), so it holds only what
+   * all runs share: the proxy bridge and socket, the canary and an empty git
+   * config. Each run's home and git config copy live in runsDir, outside it,
+   * and are bound into that run alone.
+   */
   const runDir = join(root, `rt-${process.pid}`)
+  const runsDir = join(root, `runs-${process.pid}`)
   mkdirSync(runDir, { recursive: true })
+  mkdirSync(runsDir, { recursive: true })
   writeFileSync(join(runDir, 'bridge.mjs'), BRIDGE_SOURCE)
   writeFileSync(join(runDir, 'canary.mjs'), CANARY_SOURCE)
   writeFileSync(join(runDir, 'global.gitconfig'), '')
@@ -880,7 +888,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
         live.delete(d)
       }
     }
-    const d = join(runDir, `home-${kind}-${++seq}`)
+    const d = join(runsDir, `home-${kind}-${++seq}`)
     rmSync(d, { recursive: true, force: true })
     if (seed && existsSync(seed)) cpSync(seed, d, { recursive: true })
     else mkdirSync(d, { recursive: true })
@@ -902,7 +910,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const sanitizedFor = async (t: BoxTarget): Promise<string | null> => {
     if (!t.git || !t.repoDir) return null
     const r = await o.run('git', ['config', '--null', '--list'], { cwd: t.repoDir, timeoutMs: 30_000, env: { ...base, GIT_CONFIG_PARAMETERS: undefined } })
-    const file = configs.get(t.git.commonDir) ?? join(runDir, `gitconfig-${configs.size}`)
+    const file = configs.get(t.git.commonDir) ?? join(runsDir, `gitconfig-${configs.size}`)
     configs.set(t.git.commonDir, file)
     writeFileSync(file, sanitizedGitConfig(r.code === 0 ? r.stdout : ''))
     return file
@@ -910,8 +918,8 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const exists = (p: string) => existsSync(p)
   /**
    * One copy of the clone's hooks folder per run (per target: install, agent,
-   * commit and tests of one worktree see the same copy). Outside runDir, which
-   * every sandbox sees read-only. Copies older than any run can last are
+   * commit and tests of one worktree see the same copy). Outside runDir (which
+   * every sandbox sees read-only), like the run homes. Copies older than any run can last are
    * removed as new ones are made, and all of them on close.
    */
   const hooksRoot = join(root, `hooks-${process.pid}`)
@@ -1025,6 +1033,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     close: async () => {
       await proxy.close()
       rmSync(runDir, { recursive: true, force: true })
+      rmSync(runsDir, { recursive: true, force: true })
       rmSync(hooksRoot, { recursive: true, force: true })
     },
   }

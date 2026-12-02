@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProc } from '../commands/work.js'
@@ -268,6 +268,61 @@ describe('the canary', () => {
     expect(canaryVerdict({ ...good, sawWorkerProcess: true }, host)).toEqual(["it could see the worker's own process"])
     expect(canaryVerdict(good, { ...host, outsideWriteOnHost: true })).toEqual(['a file it wrote under home reached the real home folder'])
     expect(canaryVerdict({ ...good, proxyDenied: 'answered: HTTP/1.1 200' }, host)[0]).toMatch(/proxy did not refuse/)
+  })
+})
+
+// The proxy socket needs Linux; the rest of this block is plain file work.
+describe.skipIf(process.platform !== 'linux')('what one run can see of another', () => {
+  const good = { readSecret: 'ENOENT', sawWorkerProcess: false, wroteWorktree: true, wroteSystem: false, directNetwork: 'ENETUNREACH', proxyDenied: 'denied' }
+  /** [source, destination] of every bind in a bubblewrap command. */
+  const binds = (args: readonly string[]): Array<[string, string]> => {
+    const out: Array<[string, string]> = []
+    for (let i = 0; i < args.length; i++) if (args[i] === '--bind' || args[i] === '--ro-bind') out.push([args[i + 1]!, args[i + 2]!])
+    return out
+  }
+  const holds = (dir: string, p: string) => p === dir || p.startsWith(`${dir}/`)
+
+  it("binds into a run its own home and nothing of another run's: the shared folder holds only the bridge files", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-iso-'))
+    const bin = join(home, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'bwrap'), '', { mode: 0o755 })
+    const calls: string[][] = []
+    const run: RunFn = async (cmd, args) => {
+      if (cmd.endsWith('bwrap')) {
+        calls.push([...args])
+        if (args.some((a) => a.endsWith('/canary.mjs'))) {
+          // A canary that holds: it wrote the worktree and nothing else.
+          writeFileSync(join(args[args.indexOf('--chdir') + 1]!, 'canary-wrote'), 'x')
+          return { code: 0, stdout: `${JSON.stringify(good)}
+`, stderr: '', timedOut: false }
+        }
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    }
+    const opened = await openSandbox({ setting: 'auto', run, platform: 'linux', home, base: { PATH: bin, HOME: home }, wsl: { isWsl: false, conf: null } })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    try {
+      const wt = join(home, '.cache', 'mushi', 'work', 'clone', 'a')
+      mkdirSync(wt, { recursive: true })
+      const t: BoxTarget = { wt, repoDir: null, git: null, gitFile: null }
+      await opened.sandbox.agent('cursor', t)('true', [], { cwd: wt })
+      await opened.sandbox.repo(t)('true', [], { cwd: wt })
+      await opened.sandbox.agent('cursor', t)('true', [], { cwd: wt })
+      const runs = calls.slice(-3)
+      const homes = runs.map((a) => binds(a).find(([, d]) => d === BOX_HOME)![0])
+      expect(new Set(homes).size).toBe(3)
+      runs.forEach((args, i) => {
+        const others = homes.filter((_, j) => j !== i)
+        // The root bind is covered by a tmpfs over home; every other bind must hold no other run's home.
+        for (const [src] of binds(args).filter(([s]) => s !== '/')) for (const h of others) expect(holds(src, h), `${src} shows ${h}`).toBe(false)
+      })
+      const shared = binds(runs[0]!).find(([, d]) => d === '/run/mushi/rt')![0]
+      expect(readdirSync(shared).sort()).toEqual(['bridge.mjs', 'canary.mjs', 'egress.sock', 'global.gitconfig'])
+    } finally {
+      await opened.sandbox.close()
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })
 
@@ -546,6 +601,10 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
       const after = await a4('sh', ['-c', 'cat "$HOME/.config/cursor/auth.json" 2>/dev/null || echo NO_SIGN_IN'], { cwd: wt })
       expect(after.stdout).not.toContain('from-host')
       expect(after.stdout).toContain('"accessToken":"t2"')
+      // No run can read another run's home through the shared folder.
+      const look = await a2('sh', ['-c', 'ls -A /run/mushi/rt; cat /run/mushi/rt/home-*/.config/cursor/auth.json 2>/dev/null || echo NO_SIBLING'], { cwd: wt })
+      expect(look.stdout).toContain('NO_SIBLING')
+      expect(look.stdout).not.toMatch(/home-|gitconfig-/)
     } finally {
       await opened.sandbox.close()
       rmSync(home, { recursive: true, force: true })
