@@ -1352,8 +1352,9 @@ export function CompliancePage() {
       </Modal>
 
       {/* DSAR rejection prompt. We intentionally make rejection_reason
-          required at the UI layer because SOC 2 CC8.1 expects every closed
-          DSAR to have a documented disposition — leaving it null silently
+          required at the UI layer because the SOC 2 privacy criteria (P5.1
+          access, P4.3 erasure) expect every closed DSAR to have a documented
+          disposition — leaving it null silently
           would later trip the auditor's WARN heuristic. */}
       {pinTarget && (
         <ConfirmDialog
