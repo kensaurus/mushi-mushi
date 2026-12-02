@@ -53,6 +53,8 @@ type TxnInfo = {
   /** Approved and the client collected its token (absent on older servers). */
   token_delivered?: boolean
   client_name: string
+  /** CIMD clients (ADR 0097): the host serving the client's metadata document, which vouches for its name. */
+  client_id_host?: string | null
   granted_key_scopes: string[]
   redirect_host: string
 }
@@ -317,7 +319,10 @@ export function McpAuthPage() {
           <PlugIcon />
           <h1 className="text-xl font-semibold text-fg">Connect an MCP client</h1>
           <p className="text-sm text-fg-muted">
-            <strong className="text-fg">{txnInfo?.client_name ?? 'An MCP client'}</strong>{' '}
+            <strong className="text-fg">{txnInfo?.client_name ?? 'An MCP client'}</strong>
+            {txnInfo?.client_id_host ? (
+              <> (from <code className="font-mono" data-testid="mcp-auth-client-host">{txnInfo.client_id_host}</code>)</>
+            ) : null}{' '}
             wants to access your Mushi Mushi projects.
           </p>
         </div>
