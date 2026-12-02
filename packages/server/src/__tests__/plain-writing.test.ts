@@ -19,7 +19,7 @@ const src = (rel: string) => readFileSync(resolve(FN, rel), 'utf8')
 describe('PLAIN_WRITING_RULES', () => {
   it('the server and CLI copies are byte-identical', () => {
     const server = src('_shared/plain-writing.ts')
-    const cli = readFileSync(resolve(__dirname, '../../../cli/src/plain-writing.ts'), 'utf8')
+    const cli = readFileSync(resolve(__dirname, '../../../cli/src/lib/plain-writing.ts'), 'utf8')
     expect(cli).toBe(server)
   })
 

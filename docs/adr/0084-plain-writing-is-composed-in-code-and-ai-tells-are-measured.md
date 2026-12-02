@@ -25,7 +25,7 @@ replaces the constant, so the rule disappears with it.
 ## Decision
 
 1. **One writing block, composed in code.** `_shared/plain-writing.ts`
-   (byte-identical in `packages/cli/src/plain-writing.ts`) holds a short
+   (byte-identical in `packages/cli/src/lib/plain-writing.ts`) holds a short
    "write plainly" block, reworded from blader/humanizer (MIT, `a32f244`).
    Every prompt whose output people read gets it through `withPlainWriting`
    (or `PLAIN_WRITING_RULES`) on the prompt actually sent, after any managed

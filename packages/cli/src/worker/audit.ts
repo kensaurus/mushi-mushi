@@ -44,7 +44,7 @@ import { agentEnv, clearWorktree, defaultBranch, failureTail, git, installComman
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { parseAuditCheck, recheckReport } from '../commands/work-recheck.js'
 import { absentHeldByWrapper, patternRoot } from './audit-patterns.js'
-import { withPlainWriting } from '../plain-writing.js'
+import { withPlainWriting } from '../lib/plain-writing.js'
 
 /** One model call; the 2026-10-26 loop needed a hard stop at 15 min. */
 const ASK_TIMEOUT_MS = 15 * 60_000

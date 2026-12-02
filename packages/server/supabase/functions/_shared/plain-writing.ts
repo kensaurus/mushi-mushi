@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /**
- * FILE: _shared/plain-writing.ts (kept byte-identical in packages/cli/src/plain-writing.ts)
+ * FILE: _shared/plain-writing.ts (kept byte-identical in packages/cli/src/lib/plain-writing.ts)
  * PURPOSE: The one "write plainly" block. Code appends it to every prompt
  *          whose output people read: diagnoses, review summaries, judge
  *          reasoning, digests, lessons, explanations, chat answers and the

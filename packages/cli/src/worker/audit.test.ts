@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkSummary, evidenceLine, listScreens, nextScreen, parseProposals, patternReproduces, proposePrompt, readWorktreeFile, recheckSweep, safePath, safeRegex, scriptReproduces, vetoed } from './audit.js'
-import { PLAIN_WRITING_RULES } from '../plain-writing.js'
+import { PLAIN_WRITING_RULES } from '../lib/plain-writing.js'
 
 describe('which screens an audit reads', () => {
   it('page files first, never tests, stories or layouts', () => {
