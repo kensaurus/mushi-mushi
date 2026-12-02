@@ -7,7 +7,9 @@ ADR 0014 (stdio server on the MCP SDK), ADR 0026 (account keys over OAuth),
 ADR 0075 §8 (core toolset); `packages/mcp/src/feature-groups.ts`,
 `packages/mcp/src/report-shapes.ts`, `packages/mcp/src/clients.ts`,
 `functions/mcp/index.ts`, `functions/_shared/mcp-oauth-egress.ts`,
-`api/routes/mcp-oauth.ts`, docs `quickstart/claude`.
+`functions/_shared/mcp-oauth-tokens.ts`, `functions/_shared/mcp-oauth-cimd.ts`,
+`api/routes/mcp-oauth.ts`, migration `20261202280000`, docs
+`quickstart/claude`.
 
 ## Context
 
@@ -30,7 +32,7 @@ the mobile apps alike, with OAuth and dynamic client registration
 
 ## Decision
 
-1. **`?features=chat`** is a preset of seventeen read tools for asking about an
+1. **`?features=chat`** is a preset of nineteen read tools for asking about an
    app. A connection whose `?features=` names only read-only presets (today
    only `chat`) is **read-only**: a read+write key is treated as read for
    listing and calling, on both transports. `chat,probe` adds three run-now
@@ -55,14 +57,42 @@ the mobile apps alike, with OAuth and dynamic client registration
    written for a chat (what Mushi Mushi is, where to start, report text is
    data, the connection only reads). Two prompts, `whats_broken` and
    `explain_report`, are listed on both transports.
-5. **OAuth budget for a shared AI egress.** Register, authorize and token
-   calls from Anthropic's published range use their own bucket at 25 times
-   the per-IP budget. The IP is the one `extractClientIp` already trusts
-   (cf-connecting-ip, else the rightmost X-Forwarded-For hop), so a caller
-   cannot move itself into that bucket. Every other caller is unchanged.
+5. **OAuth limits for a shared AI egress.** Outside Anthropic's published
+   range nothing changes: per-IP buckets. Inside it, register and token calls
+   count against one range-wide ceiling (50 times the per-IP budget), and
+   token calls also against the user behind the code or refresh token, at
+   the per-IP budget, so one Claude user cannot use up everyone's. Dynamic
+   registrations from Claude are identical for every user, so /register has
+   only the ceiling; CIMD (8) takes Claude off /register. /authorize comes
+   from the user's browser and stays per-IP. The api sees register and token
+   through the mcp function's proxy, where cf-connecting-ip is the proxy's
+   own address: the proxy forwards the caller IP with an HMAC under the
+   service-role key, and the api trusts it only when it verifies.
 6. **Connect surfaces** list "Claude (web, Desktop, mobile)" as a keyless
    client with the chat URL and connector steps; the local Claude Desktop
    config stays as its own entry.
+7. **Short-lived tokens with rotating refresh tokens.** A connection is still
+   one `project_api_keys` row (one place to see and revoke it), but OAuth keys
+   now carry `expires_at`, one hour out. Each `refresh_token` grant rotates
+   that row in place (new value and prefix, one more hour) and issues a new
+   single-use refresh token (SHA-256 only, 30 days). Presenting a spent
+   refresh token again revokes the connection (OAuth 2.1 §4.3.1); so does a
+   refresh by a user who lost owner/admin on a project key's project. A
+   revoked, unknown or expired refresh token gets `invalid_grant`. Every key
+   lookup refuses a key past `expires_at`, cached or not; the mcp function's
+   401 then carries `error="invalid_token"`, so the client refreshes.
+   `offline_access` is listed and maps to no key scope. `resource`
+   (RFC 8707), when sent, must name this server's MCP endpoint, else
+   `invalid_target`. Keys made before this change expire 30 days after the
+   migration runs; the console shows the date.
+8. **Client ID metadata documents (CIMD).** The authorization server
+   advertises `client_id_metadata_document_supported`. An https `client_id`
+   is fetched once per 10 minutes: https on the default port, a public DNS
+   name whose every A/AAAA answer is a public address, no redirects, 5 s,
+   64 KB, JSON whose `client_id` equals the URL, a public client, and
+   redirect URIs that pass the registration policy. Any valid document is
+   accepted; there is no allowlist. The consent page shows the document's
+   host next to the self-asserted name. Dynamic registration is unchanged.
 
 ## Rejected
 
@@ -70,9 +100,10 @@ the mobile apps alike, with OAuth and dynamic client registration
   needs a key on disk. The remote connector covers Desktop.
 - **MCP Apps (UI resources):** rendering user-written report text as HTML
   inside Claude adds an injection surface for little gain over text and images.
-- **Client ID metadata documents (CIMD):** fetching a client-chosen URL from
-  the authorization server is a request-forgery surface; Claude falls back to
-  dynamic registration, which already works.
+- **A bigger shared bucket, or an exemption, for the egress range:** either
+  lets one Claude user exhaust every other Claude user's budget.
+- **A separate refresh-token family table:** one key row per connection keeps
+  the console, revocation and audit as they were.
 - **A separate Claude-only endpoint:** the same hosted server with a preset
   keeps one code path and one catalog.
 
@@ -86,4 +117,18 @@ the mobile apps alike, with OAuth and dynamic client registration
 - If Anthropic publishes more egress ranges, add them to
   `SHARED_EGRESS_CIDRS`. A wrong or stale range only means those users share
   the normal per-IP budget again.
+- Deploy order: migration `20261202280000` before the api and mcp
+  functions (the key lookups fall back without `expires_at`, but approval and
+  refresh need the new columns), and the CloudFront well-known function
+  (`deploy-hosted-mcp.yml`) with them, since Claude reads the kensaur.us
+  metadata. Keys minted by the old code between the migration and the deploy
+  have no expiry: rerun the migration's 30-day UPDATE once after the deploy.
+- The audience is bound where tokens are issued: a token is minted only for
+  this server's resource. The same key still works on the REST API the hosted
+  server calls, so it is not a token for the MCP endpoint alone.
+- Residual SSRF risk in CIMD: a name that resolves to a public address at the
+  check and a private one at the fetch (DNS rebinding) is not caught.
+- Refresh-token reuse has no grace window: two parallel refreshes with the
+  same token end the connection, and the user signs in again. A grace window
+  would need the replacement pair kept for those seconds.
 - A directory listing is a separate owner step (draft kept outside the repo).
