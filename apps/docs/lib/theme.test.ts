@@ -16,7 +16,9 @@ const here = dirname(fileURLToPath(import.meta.url))
 const repo = join(here, '..', '..', '..')
 
 let themeScript = ''
+let nextThemesSchema: { parse: (v: unknown) => Record<string, unknown> }
 
+// Importing Nextra's schema module loads nextra/components: seconds on a busy machine.
 beforeAll(async () => {
   // next-themes is Nextra's dependency, not ours: resolve it from Nextra's own folder.
   const nextraDir = realpathSync(join(here, '..', 'node_modules', 'nextra-theme-docs'))
@@ -26,7 +28,11 @@ beforeAll(async () => {
   }
   const html = renderToStaticMarkup(createElement(mod.ThemeProvider, { ...DOCS_NEXT_THEMES }))
   themeScript = /<script[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ''
-})
+  const schemas = (await import(pathToFileURL(join(nextraDir, 'dist', 'schemas.js')).href)) as {
+    LayoutPropsSchema: { shape: { nextThemes: typeof nextThemesSchema } }
+  }
+  nextThemesSchema = schemas.LayoutPropsSchema.shape.nextThemes
+}, 60_000)
 
 /** Run the head script on a fake page and report what <html> ends up with. */
 function firstPaint({ osDark, stored }: { osDark: boolean; stored?: string }) {
@@ -61,12 +67,8 @@ describe('docs theme default', () => {
     expect(r.colorScheme).toBe('light')
   })
 
-  it('passes Nextra\'s own nextThemes schema (an array attribute crashed the export)', async () => {
-    const nextraDir = realpathSync(join(here, '..', 'node_modules', 'nextra-theme-docs'))
-    const { LayoutPropsSchema } = (await import(pathToFileURL(join(nextraDir, 'dist', 'schemas.js')).href)) as {
-      LayoutPropsSchema: { shape: { nextThemes: { parse: (v: unknown) => Record<string, unknown> } } }
-    }
-    const parsed = LayoutPropsSchema.shape.nextThemes.parse(DOCS_NEXT_THEMES)
+  it('passes Nextra\'s own nextThemes schema (an array attribute crashed the export)', () => {
+    const parsed = nextThemesSchema.parse(DOCS_NEXT_THEMES)
     expect(parsed).toMatchObject({ defaultTheme: 'light', storageKey: THEME_STORAGE_KEY, attribute: 'class' })
   })
 
