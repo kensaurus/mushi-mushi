@@ -15,7 +15,7 @@ import type { getServiceClient } from '../db.ts'
 import { buildSpendLedger, type SpendLedgerResponse } from '../spend-ledger.ts'
 import { appCost, calibrate, resolveLines, splitShared, type AppCost, type Calibration, type CostLine, type CostSource, type Confidence, type LineKind } from './lines.ts'
 import { breakEven, combinePayers, type BreakEvenResult, type ChannelMix, type PayerSource, type PricePeriod } from './model.ts'
-import { BENCHMARK_CATEGORIES, D35_BENCHMARK, isBenchmarkCategory, PRICES, type BenchmarkCategory, type ListPrice } from './pricing.ts'
+import { BENCHMARK_CATEGORIES, D35_BENCHMARK, isBenchmarkCategory, PRICES, type BenchmarkCategory, type ListPrice } from './vendor-fees.ts'
 import type { StripeAppFacts } from '../connectors/stripe.ts'
 
 type Db = ReturnType<typeof getServiceClient>

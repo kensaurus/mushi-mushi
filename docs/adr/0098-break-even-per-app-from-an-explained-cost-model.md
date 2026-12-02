@@ -34,7 +34,7 @@ guessed "monthly cost" field would be wrong in a way nobody could check.
   plus 5% billing fee under the Japan model from 2026-09-30), Stripe Japan
   3.6% plus 2% on the share that needs currency conversion. Each fee and
   benchmark is a `ListPrice` with the official page, a verbatim quote and the
-  date it was read (`pricing.ts`). A margin of zero or less is **Never at this
+  date it was read (`vendor-fees.ts`). A margin of zero or less is **Never at this
   price**, not an infinite target.
 - **Cost is a set of explained lines.** Every line has a component, a vendor,
   a formula, its inputs, a source (`measured`, `bill`, `repo_derived`,
@@ -83,7 +83,7 @@ guessed "monthly cost" field would be wrong in a way nobody could check.
 
 ## Consequences
 
-- Estimates drift as vendor prices change: `pricing.ts` and
+- Estimates drift as vendor prices change: `vendor-fees.ts` and
   `scripts/lib/model-prices.mjs` carry read dates, and a re-read updates them.
 - A cost the model does not know about shows up only through calibration.
 - The owner's real figures live only in their team's rows, never in the

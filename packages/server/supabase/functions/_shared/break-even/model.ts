@@ -13,7 +13,7 @@
  * not split by app.
  */
 
-import { type BenchmarkCategory, D35_BENCHMARK, PRICES } from './pricing.ts'
+import { type BenchmarkCategory, D35_BENCHMARK, PRICES } from './vendor-fees.ts'
 
 export type PricePeriod = 'month' | 'year'
 

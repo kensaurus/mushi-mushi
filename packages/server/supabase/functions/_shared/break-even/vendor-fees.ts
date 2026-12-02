@@ -1,5 +1,5 @@
 /**
- * FILE: packages/server/supabase/functions/_shared/break-even/pricing.ts
+ * FILE: packages/server/supabase/functions/_shared/break-even/vendor-fees.ts
  * PURPOSE: The list prices and benchmarks the break-even model uses (ADR 0098),
  *          each with the official page it was read from and the read date.
  *          Public list prices only: no account's own figures belong here.
