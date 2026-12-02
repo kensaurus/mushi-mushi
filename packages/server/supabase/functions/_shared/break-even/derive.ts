@@ -213,12 +213,18 @@ export async function buildBreakEven(
   }
 
   // 3. Supabase projects: list-price assumption (Pro plan + Micro compute) split across the apps on each project.
+  // The ref and when it was read go on the line, so the drill-down can show which project an
+  // app is bound to: a binding left on an old project charges the app for the wrong one.
   const refApps = new Map<string, string[]>()
+  const refSeen = new Map<string, string | null>()
   for (const s of snaps.rows) {
     if (s.kind !== 'supabase' || !s.ok) continue
     const res = ((s.snapshot as { resources?: Array<{ kind?: string; externalId?: string }> } | null)?.resources ?? [])
     const ref = res.find((r) => r.kind === 'supabase_project')?.externalId
-    if (ref) refApps.set(ref, [...(refApps.get(ref) ?? []), String(s.project_id)])
+    if (ref) {
+      refApps.set(ref, [...(refApps.get(ref) ?? []), String(s.project_id)])
+      refSeen.set(`${ref}:${s.project_id}`, (s.observed_at as string | null) ?? null)
+    }
   }
   if (refApps.size > 0) {
     const n = refApps.size
@@ -228,7 +234,7 @@ export async function buildBreakEven(
         candidates.push(line({
           projectId: s.projectId, component: 'supabase.project', vendor: 'supabase', monthlyUsd: s.usd,
           formula: `Assumed Pro plan: ($${PRICES.supabaseProPlan.value} plan − $${PRICES.supabaseComputeCredit.value} compute credit) ÷ ${n} project${n === 1 ? '' : 's'} + $${PRICES.supabaseMicroCompute.value} Micro compute${apps.length > 1 ? `, × ${round2(s.fraction * 100)}% share` : ''}`,
-          inputs: { projects: n, appsOnProject: apps.length }, source: 'assumption', confidence: 'low', asOf: nowIso, origin: 'estimator',
+          inputs: { projects: n, appsOnProject: apps.length, projectRef: ref, observedAt: refSeen.get(`${ref}:${s.projectId}`) ?? null }, source: 'assumption', confidence: 'low', asOf: nowIso, origin: 'estimator',
           share: apps.length > 1 ? { key: `supabase:${ref}`, fraction: s.fraction, basis: s.basis, totalUsd: round2(perRef) } : null,
         }))
       }

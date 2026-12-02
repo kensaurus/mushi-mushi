@@ -6,7 +6,7 @@
  */
 
 import type { BadgeTone } from '../ui/layout'
-import type { BreakEvenApp, BreakEvenResponse, CostSource, PayerSource } from '../../lib/breakEvenTypes'
+import type { BreakEvenApp, BreakEvenResponse, CostLine, CostSource, PayerSource } from '../../lib/breakEvenTypes'
 import { formatUsd } from './portfolioView'
 import { isPublicDemo } from '../../lib/publicDemo'
 
@@ -128,6 +128,20 @@ export function shortDate(iso: string): string {
 
 export function pct(n: number): string {
   return `${Math.round(n * 1000) / 10}%`
+}
+
+/**
+ * The Supabase project a cost line is for, from the estimator's inputs or the
+ * importer's share key, and when Mushi last read that binding. Null for any
+ * other vendor. Shown so an app bound to an old project is easy to spot.
+ */
+export function supabaseBinding(line: CostLine): { ref: string; observedAt: string | null } | null {
+  if (line.vendor !== 'supabase') return null
+  const fromInputs = typeof line.inputs?.projectRef === 'string' ? line.inputs.projectRef : null
+  const fromShare = line.share?.key.startsWith('supabase:') ? line.share.key.slice('supabase:'.length) : null
+  const ref = fromInputs ?? fromShare
+  if (!ref) return null
+  return { ref, observedAt: typeof line.inputs?.observedAt === 'string' ? line.inputs.observedAt : null }
 }
 
 /** The public demo app(s) stay out of the rows and the team totals. */

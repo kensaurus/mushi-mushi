@@ -176,6 +176,21 @@ describe('BreakEvenCard', () => {
     expect(container.querySelector('[data-testid="break-even-price-form"]')).toBeNull()
   })
 
+  it('names the Supabase project a line is for, when it was read, and where to change it', async () => {
+    const bound = line({ inputs: { projects: 2, appsOnProject: 1, projectRef: 'abcdefghijklmnop', observedAt: '2026-11-13T03:00:00Z' } })
+    mocks.data.value = { ...DATA, apps: [{ ...ALPHA, lines: [bound, ALPHA.lines[1]], cost: { ...ALPHA.cost, fixed: [bound, ALPHA.lines[1]] } }, BETA] }
+    await render()
+    await act(async () => {
+      button('How?', rowOf('Alpha'))!.click()
+      await flush()
+    })
+    const hints = container.querySelectorAll('[data-testid="break-even-binding"]')
+    // Only the Supabase line carries a project; the Mushi AI line does not.
+    expect(hints).toHaveLength(1)
+    expect(hints[0].textContent).toBe('Project abcdefghijklmnop · read 2026-11-13 · Wrong project? Change it')
+    expect(hints[0].querySelector('a')!.getAttribute('href')).toBe(`/settings?project=${P1}&tab=general`)
+  })
+
   it('shows what no line explains against the known monthly total', async () => {
     await render()
     expect(container.querySelector('[data-testid="break-even-calibration"]')!.textContent).toContain('$55.00 unattributed')

@@ -245,6 +245,9 @@ describe('the break-even view of a team', () => {
     expect(supa(P1).share).toMatchObject({ key: 'supabase:refShared', fraction: 0.5 })
     expect(supa(P1).share?.basis).toMatch(/even split/)
     expect(supa(P1).source).toBe('assumption')
+    // The line names the project each app is bound to and when that was read, so a stale binding shows.
+    expect(supa(P3).inputs).toMatchObject({ projectRef: 'refOwn', observedAt: '2026-11-14T00:00:00Z' })
+    expect(supa(P1).inputs).toMatchObject({ projectRef: 'refShared' })
   })
 
   it("a GitHub bill imported as 'other' with a github: service replaces the CI estimate", async () => {

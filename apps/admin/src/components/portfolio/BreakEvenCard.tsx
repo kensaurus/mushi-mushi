@@ -17,6 +17,7 @@
  */
 
 import { Fragment, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, EmptyState, Section } from '../ui'
 import { TimedLoading } from './TimedLoading'
 import { PageLoadError } from '../PageLoadError'
@@ -28,7 +29,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { BENCHMARK_CATEGORIES, type BenchmarkCategory, type BreakEvenApp, type BreakEvenResponse, type CostLine } from '../../lib/breakEvenTypes'
 import { formatUsd } from './portfolioView'
-import { CATEGORY_LABEL, costCell, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, pct, shortDate, SOURCE_LABEL, targetCell, withoutDemo, type Cell } from './breakEvenView'
+import { CATEGORY_LABEL, costCell, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, pct, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
 const TD = 'px-2 py-1.5 text-right font-mono tabular-nums'
 const TH = 'px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
@@ -58,11 +59,18 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(String(line.monthlyUsd))
   const variable = line.kind === 'variable_per_payer'
+  const binding = supabaseBinding(line)
   return (
     <tr className="border-b border-edge-subtle align-top" data-testid="break-even-line">
       <td className="px-2 py-1.5 text-sm text-fg">
         {line.label}
         {line.share && <span className="block text-2xs text-fg-muted">{pct(line.share.fraction)} of {formatUsd(line.share.totalUsd)} shared · {line.share.basis}</span>}
+        {binding && (
+          <span className="block text-2xs text-fg-muted" data-testid="break-even-binding">
+            Project <span className="font-mono">{binding.ref}</span>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
+            {line.projectId && <> · <Link className="text-link hover:underline" to={`/settings?project=${line.projectId}&tab=general`}>Wrong project? Change it</Link></>}
+          </span>
+        )}
       </td>
       <td className="px-2 py-1.5 text-xs text-fg-secondary">{line.formula}</td>
       <td className="px-2 py-1.5"><SourceMark line={line} /></td>
