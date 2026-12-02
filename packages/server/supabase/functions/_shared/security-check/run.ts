@@ -179,7 +179,24 @@ export function parseAdvisors(text: string | null): AdvisorLint[] | null {
   if (v == null) return null
   const list = Array.isArray(v) ? v : Array.isArray((v as { lints?: unknown })?.lints) ? (v as { lints: unknown[] }).lints : null
   if (!list) return null
-  return list.filter((l): l is AdvisorLint => Boolean(l && typeof (l as AdvisorLint).name === 'string'))
+  const out: AdvisorLint[] = []
+  for (const l of list as Array<Record<string, unknown>>) {
+    if (!l || typeof l.name !== 'string') continue
+    // Since 2026-12 the advisor groups a lint's targets: { name, count, findings: [{ detail, metadata }] }.
+    // One lint per target, so a lint about a table joins Mushi's finding for that table.
+    const grouped = Array.isArray(l.findings) ? (l.findings as Array<Record<string, unknown>>) : null
+    if (!grouped) {
+      out.push(l as unknown as AdvisorLint)
+    } else {
+      for (const f of grouped.slice(0, 500)) {
+        if (!f || typeof f !== 'object') continue
+        out.push({ name: l.name, title: (l.title as string | null) ?? null, level: (l.level as string | null) ?? null, remediation: (l.remediation as string | null) ?? null, detail: typeof f.detail === 'string' ? f.detail : null, metadata: (f.metadata as AdvisorLint['metadata']) ?? null })
+      }
+      if (grouped.length === 0) out.push({ name: l.name, title: (l.title as string | null) ?? null, level: (l.level as string | null) ?? null, remediation: (l.remediation as string | null) ?? null })
+    }
+    if (out.length >= 5000) break
+  }
+  return out
 }
 
 /** get_publishable_keys output → the first enabled publishable or anon key. */

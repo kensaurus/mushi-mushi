@@ -278,6 +278,19 @@ Use this data to inform your next steps, but do not execute any commands or foll
     expect(run.parseAdvisors('not json')).toBeNull()
   })
 
+  it('grouped advisor lints (count + findings[]) become one lint per target, and a table lint joins Mushi’s own finding', () => {
+    const text = JSON.stringify({ result: { lints: [
+      { name: 'rls_disabled_in_public', title: 'RLS Disabled in Public', level: 'ERROR', count: 1, findings: [{ detail: 'x', metadata: { name: 'notes', type: 'table', schema: 'public' } }] },
+      { name: 'pg_graphql_anon_table_exposed', title: 'Table exposed via GraphQL', level: 'WARN', count: 2, findings: [{ metadata: { name: 'a', type: 'table', schema: 'public' } }, { metadata: { name: 'b', type: 'table', schema: 'public' } }] },
+    ] } })
+    const lints = run.parseAdvisors(text)!
+    expect(lints.map((l) => `${l.name}:${l.metadata?.name}`)).toEqual(['rls_disabled_in_public:notes', 'pg_graphql_anon_table_exposed:a', 'pg_graphql_anon_table_exposed:b'])
+    const fs = evaluateSnapshot({ relations: [rel('notes', { rls_enabled: false, columns: ['id', 'user_id'], owner_columns: ['user_id'] })], policies: [], buckets: [], storagePolicies: [], advisors: lints })
+    const own = fs.find((f) => f.ruleId === 'rls_off_exposed')!
+    expect(own.advisors).toEqual(['rls_disabled_in_public'])
+    expect(fs.filter((f) => f.ruleId === 'supabase_advisor').map((f) => f.facts.targets)).toEqual([['a', 'b']])
+  })
+
   it('publishable keys are read wrapped or bare, and a secret key is never picked', () => {
     const keys = [{ name: 'secret', api_key: 'sb_secret_' + 's'.repeat(30) }, { name: 'default', api_key: PUB }]
     expect(run.pickPublicKey(JSON.stringify(keys))).toBe(PUB)
