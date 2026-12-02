@@ -59,7 +59,7 @@ export function MoreActionsMenu({ actions, label, testId }: { actions: readonly 
         aria-expanded={open}
         aria-label={`${label}: ${actions.length} more ${actions.length === 1 ? 'action' : 'actions'}`}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-7 max-sm:h-10 items-center gap-0.5 rounded-sm border border-edge bg-surface-raised px-2 text-2xs font-semibold text-fg hover:border-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+        className="inline-flex h-8 max-sm:h-10 items-center gap-0.5 rounded-sm border border-edge bg-surface-raised px-2 text-2xs font-semibold text-fg hover:border-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
         data-testid={testId}
       >
         {busy ? 'Working…' : 'More'}
@@ -79,7 +79,7 @@ export function MoreActionsMenu({ actions, label, testId }: { actions: readonly 
                   setOpen(false)
                   a.onSelect()
                 }}
-                className={`w-full px-2.5 py-1 text-left text-xs font-medium hover:bg-surface-overlay disabled:cursor-not-allowed disabled:text-fg-faint disabled:hover:bg-transparent ${
+                className={`flex min-h-8 w-full items-center px-2.5 py-1 text-left text-xs font-medium max-sm:min-h-10 hover:bg-surface-overlay disabled:cursor-not-allowed disabled:text-fg-faint disabled:hover:bg-transparent ${
                   a.danger ? 'text-danger-foreground' : 'text-fg'
                 }`}
                 data-testid={a.testId}

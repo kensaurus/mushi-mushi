@@ -8,8 +8,12 @@
  *            Done           merged in the last 30 days
  *
  *          Every row is one bug with its server status (bug_state): the
- *          state, one plain line, one main button and the proposed fix with
- *          the agent log behind "Show agent log". Pipeline, pull requests,
+ *          state, the title on one line, one main button at the row's end,
+ *          and one plain line under it with the proposed fix (and the agent
+ *          log) behind its toggle. A section is one surface whose rows are
+ *          split by hairlines (ADR 0081, owner 2026-12-02: "so much floating
+ *          elements and containers"): no card per row, no box inside a row.
+ *          Pipeline, pull requests,
  *          the timeline and every attempt are the other views of the page.
  *          The "needs you" number here is the server's (GET /v1/admin/fixes/queue),
  *          the same one Home and the sidebar badge show.
@@ -27,7 +31,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Btn, Card, EmptySectionMessage, EmptyState, FreshnessPill, Badge } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
-import { ProposedFix } from '../components/fixes/ProposedFix'
+import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix'
 import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
 import { TitleWithId } from '../components/TitleWithId'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
@@ -92,13 +96,14 @@ export function FixesQueuePage() {
         />
       ) : (
         <>
-          <p className="text-sm text-fg-secondary" data-testid="fixes-queue-headline">{headline}</p>
+          {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
+          <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
           {SECTIONS.map((s) => {
             const rows = data[s.id]
             const count = data.counts[s.id]
             if (count === 0 && !s.empty) return null
             return (
-              <section key={s.id} aria-label={s.title} className="space-y-2" data-testid={`fixes-queue-${s.id}`}>
+              <section key={s.id} aria-label={s.title} className="space-y-1.5" data-testid={`fixes-queue-${s.id}`}>
                 <h2 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-fg">
                   {s.title}
                   <span className="text-xs font-normal tabular-nums text-fg-muted">{count}</span>
@@ -111,11 +116,13 @@ export function FixesQueuePage() {
                 {count === 0 ? (
                   <EmptySectionMessage text={s.empty ?? ''} />
                 ) : (
-                  <ul className="space-y-2">
-                    {rows.map((row) => (
-                      <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} />
-                    ))}
-                  </ul>
+                  <Card>
+                    <ul className="divide-y divide-edge-subtle">
+                      {rows.map((row) => (
+                        <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} />
+                      ))}
+                    </ul>
+                  </Card>
                 )}
                 {rows.length < count ? (
                   <p className="text-2xs text-fg-muted">
@@ -137,24 +144,58 @@ export function FixesQueuePage() {
 function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: string | null; onChanged: () => void }) {
   const bugPath = reportDetailPath(row.report_id, projectId)
   const state = row.bug_state
+  const fix = row.attempt ? proposedFixContent(row.attempt) : null
+  const [open, setOpen] = useState(false)
+  const detailId = `fixes-queue-fix-${row.report_id}`
   return (
-    <li data-testid="fixes-queue-row" data-state={state.state}>
-      <Card className="space-y-1.5 px-3 py-2.5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 font-semibold">
-            {state.label}
-          </Badge>
-          {/* Two lines, never cut to ~10 characters at 390 px (live walk 2026-12-01, N4); the button wraps below. */}
-          <Link to={bugPath} title={row.title ?? undefined} className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline">
-            {row.title ? <TitleWithId text={row.title} /> : 'Untitled bug'}
-          </Link>
-          {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
-          {state.agent_verdict ? null : <MainAction state={state} bugPath={bugPath} />}
+    <li className="px-3 py-2 sm:px-4" data-testid="fixes-queue-row" data-state={state.state}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+        {/* A fixed column, so the titles line up and the state reads down the list. */}
+        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold sm:min-w-32">
+          {state.label}
+        </Badge>
+        {/* One line from sm up, the whole title on hover; two lines on a phone, never cut to ~10 characters (N4). */}
+        <Link
+          to={bugPath}
+          title={row.title ?? undefined}
+          className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline sm:line-clamp-1"
+        >
+          {row.title ? <TitleWithId text={row.title} /> : 'Untitled bug'}
+        </Link>
+        {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
+        <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full">
+          {state.agent_verdict ? (
+            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} />
+          ) : (
+            <MainAction state={state} bugPath={bugPath} />
+          )}
         </div>
-        <p className="text-xs text-fg-secondary text-pretty">{state.line}</p>
-        {state.agent_verdict && <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} />}
-        {row.attempt ? <ProposedFix attempt={row.attempt} /> : null}
-      </Card>
+      </div>
+      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-35">
+        <p className="min-w-0 flex-1 text-xs text-fg-secondary text-pretty sm:truncate" title={state.line}>
+          {state.line}
+        </p>
+        {fix ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={detailId}
+            onClick={() => setOpen((v) => !v)}
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10"
+            data-testid="fixes-queue-fix-toggle"
+          >
+            <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
+              ▸
+            </span>
+            {fix === 'fix' ? 'Proposed fix' : 'Agent log'}
+          </button>
+        ) : null}
+      </div>
+      {open && row.attempt ? (
+        <div id={detailId} className="pb-1 sm:pl-35">
+          <ProposedFix attempt={row.attempt} bare />
+        </div>
+      ) : null}
     </li>
   )
 }
