@@ -51,7 +51,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
 import { accessibleProjectIds, callerCanAccessProject } from '../shared.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
@@ -425,6 +425,20 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     const keyHash = await sha256hex(rawKey)
     const keyId = crypto.randomUUID()
     const label = parsed.access === 'project' ? 'mcp-oauth' : `mcp-oauth-${parsed.access}`
+
+    // Audit first (ADR 0090): one row per project the key reaches, so each
+    // project's trail shows the connection, all written before the key exists.
+    const refused = await requireAudit(c, db, auditProjectIds.map((auditProjectId) => ({
+      projectId: auditProjectId,
+      actorId: userId,
+      action: 'api_key.created' as const,
+      resourceType: 'project_api_key',
+      resourceId: keyId,
+      metadata: { source: 'mcp_oauth_automint', access: parsed.access, scopes: keyScopes, key_prefix: prefix, oauth_txn: row.id },
+      actorType: 'console',
+    })))
+    if (refused) return refused
+
     const { error: keyErr } = await db.from('project_api_keys').insert(
       projectId
         ? {
@@ -481,20 +495,6 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       return c.json({ ok: false, error: { code: 'CONFLICT', message: 'This request was already handled. Retry the connection from your MCP client.' } }, 409)
     }
 
-    // One audit entry per project the key reaches, so each project's audit
-    // trail shows the connection.
-    for (const auditProjectId of auditProjectIds) {
-      void logAudit(
-        db,
-        auditProjectId,
-        userId,
-        'api_key.created',
-        'project_api_key',
-        keyId,
-        { source: 'mcp_oauth_automint', access: parsed.access, scopes: keyScopes, key_prefix: prefix, oauth_txn: row.id },
-        { actorType: 'console' },
-      )
-    }
     try {
       log.info('mcp_oauth.approved', {
         actor_id: userId,

@@ -1,26 +1,43 @@
 ---
-title: Audit log
-description: The Audit log in the Mushi Mushi console records admin actions and key events, like who minted or revoked an API key, changed settings or merged a pull request.
+title: Activity log
+description: The Activity log in the Mushi Mushi console records who minted or revoked an API key, changed settings, merged a pull request or ran a local agent. Entries cannot be edited or deleted, and a chain check shows the log is intact.
 ---
 <AdminDocHero page="audit" />
 
 
-# Audit log
+# Activity log
 
-**Route:** `/team?view=audit` (**Team → Audit log**; the old `/audit` address redirects there)
+**Route:** `/team?view=audit` (**Team → Activity log**; the old `/audit` address redirects there)
 
 > **Scenario 1:** A pull request was merged last night and you want to know who merged it.
 >
 > **Scenario 2:** Your security team wants to know who generated API keys in the last
 > 30 days and whether any were revoked.
 
-The Audit log in Mushi Mushi records actions taken by people, agents and scheduled jobs
-on the active project. Each entry has a time, an actor, a resource and, when the action
-stored one, a metadata payload you can expand. The view has three tabs: **Overview**,
-**Log** and **Breakdown**.
+The Activity log in Mushi Mushi records actions taken by people, agents and scheduled
+jobs on the active project. Each entry has a time, an actor, a resource and, when the
+action stored one, a metadata payload you can expand. The view has four tabs:
+**Overview**, **Log**, **Breakdown** and **MCP calls**.
 
-The Audit log needs the `audit_log` entitlement (Builder, Studio and Enterprise). The
-API also checks the Enterprise license and runs in evaluation mode without one.
+Every plan has it, with no license key. Owners and admins of the project (or of its
+team) can read it. Members and viewers see "Only owners and admins can see the audit
+log." and the MCP calls made with their own keys.
+
+---
+
+## Why you can trust it
+
+| Control | What it means |
+|---------|---------------|
+| **Nothing can be edited or deleted** | The database refuses any change or removal of an entry, for every role, Mushi's own services included. |
+| **Each entry is sealed to the one before it** | Every entry carries a hash of itself and of the entry before it (a chain per project). The header shows **Audit log intact since** a date, or the first entry that does not match. |
+| **Kept after a project is deleted** | Entries keep the project's name and team. Owners and admins of the team can still read them. |
+| **Recorded first** | Key changes, member and role changes, single sign-on, settings, retention, merges, prompt changes and safety-stop resets write their entry before they run. If the entry cannot be written, nothing changes and you see "Nothing was changed. Mushi could not record this change in the audit log, so it stopped. Try again in a minute." |
+| **Old entries leave only by your policy** | Entries are kept at least 365 days. After that, only your project's retention policy removes them (never under legal hold), and the removal itself is recorded. |
+
+A database superuser could still rebuild a chain. To rule that out too, keep the last
+line of a full download (the chain head) somewhere Mushi does not control, and compare
+it with a later download.
 
 ---
 
@@ -92,9 +109,31 @@ store a before/after copy.
 
 ## Export
 
-Click **Export CSV** to download the entries currently loaded (one page, up to 50) with
-Time, Action, Actor, Resource, Resource ID and the metadata JSON. Page through the log
-to export more.
+**Download full log** saves every entry of the project as NDJSON (one JSON object per
+line), in chain order, with `chain_seq`, `prev_hash` and `row_hash`. The last line is
+the chain head: whether the chain checked out and the latest seal. The download is
+itself recorded in the log.
+
+**Export CSV** downloads the entries currently loaded (one page, up to 50) with Time,
+Action, Actor, Resource, Resource ID and the metadata JSON.
+
+---
+
+## MCP calls
+
+The **MCP calls** tab lists every MCP tool call on the project: time, tool, result and
+time taken. Calls are kept 400 days by default; an owner or admin can set 30 to 3,650
+days for the team (`PUT /v1/admin/org/:id/mcp-log-retention`). Members see only the
+calls made with their own keys.
+
+---
+
+## Local agent runs
+
+Every run of a local worker (`mushi work`) writes `agent_run.started` when it claims work
+and `agent_run.finished` when it ends: the lane, machine, agent, model, outcome, pull
+request and how long it took. The agent's transcript and the worker's free-text notes
+are never stored. A run whose start cannot be recorded does not start.
 
 ---
 
@@ -122,8 +161,15 @@ to export more.
 
 ```bash
 GET /v1/admin/audit?action=&outcome=&resource_type=&actor=&actor_type=&since=&q=&limit=50&offset=
+GET /v1/admin/audit?project=deleted        # entries of deleted projects in your teams
 GET /v1/admin/audit/stats
+GET /v1/admin/audit/integrity               # the chain check
+GET /v1/admin/audit/export                  # NDJSON, ends with the chain head
+GET /v1/admin/audit/mcp-calls?scope=mine&tool=&status=&since=&limit=&offset=
+GET|PUT /v1/admin/org/:id/mcp-log-retention # { "days": 400 }
 ```
+
+All of them need an owner or admin, except `mcp-calls?scope=mine`.
 
 ---
 

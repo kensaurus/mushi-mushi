@@ -9,6 +9,7 @@ import { log } from '../../_shared/logger.ts';
 import { jwtAuth, adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts';
 import { requireFeature } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit, auditableSettingChanges } from '../../_shared/audit-required.ts';
 import { invalidateSetupGapsForKey, type KeyOwner as SetupGapKeyOwner } from '../../_shared/setup-gap-invalidate.ts';
 import { brandFooterDefaultForProject } from '../../_shared/brand-footer.ts';
 import {
@@ -1086,6 +1087,20 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         continue;
       }
       updates[key] = value;
+    }
+
+    // Audit first (ADR 0090): which settings change, and to what, except
+    // values that are secrets or secret-bearing URLs (only "set"/"cleared").
+    if (Object.keys(updates).length > 0) {
+      const refused = await requireAudit(c, db, {
+        projectId: project.id,
+        actorId: userId,
+        action: 'settings.updated',
+        resourceType: 'project_settings',
+        resourceId: project.id,
+        metadata: { changes: auditableSettingChanges(updates) },
+      });
+      if (refused) return refused;
     }
 
     const { error } = await db

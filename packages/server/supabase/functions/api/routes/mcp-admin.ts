@@ -23,6 +23,7 @@ import {
   resolveOwnedProject,
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
 
@@ -758,6 +759,30 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key does not exist.' } }, 404)
     }
     const db = getServiceClient()
+    // Audit first (ADR 0090): one row per project the key could reach (its
+    // limit, or every project its owner can reach), before it is revoked.
+    const { data: keyRow, error: keyErr } = await db
+      .from('project_api_keys')
+      .select('id, key_prefix, label, allowed_project_ids')
+      .eq('id', keyId)
+      .eq('owner_user_id', userId)
+      .eq('is_org_scoped', true)
+      .eq('is_active', true)
+      .maybeSingle()
+    if (keyErr) return dbError(c, keyErr)
+    if (keyRow) {
+      const limit = (keyRow.allowed_project_ids as string[] | null) ?? null
+      const reach = limit && limit.length > 0 ? limit : await accessibleProjectIds(db, userId, { strict: true })
+      const refused = await requireAudit(c, db, reach.map((projectId) => ({
+        projectId,
+        actorId: userId,
+        action: 'api_key.revoked' as const,
+        resourceType: 'project_api_key',
+        resourceId: keyId,
+        metadata: { source: 'account_key', key_prefix: keyRow.key_prefix ?? null, label: keyRow.label ?? null },
+      })))
+      if (refused) return refused
+    }
     const { data: revoked, error } = await db
       .from('project_api_keys')
       .update({ is_active: false, revoked_at: new Date().toISOString() })

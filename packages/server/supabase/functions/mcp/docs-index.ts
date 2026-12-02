@@ -79,13 +79,13 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Spam & abuse page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.",
   },
   {
-    title: "Audit log",
+    title: "Activity log",
     url: docUrl("/admin/audit"),
     route: "/admin/audit",
     markdown: "admin/audit.md",
-    keywords: ["admin", "audit", "log"],
-    headings: ["What's logged", "Columns", "Snapshot", "Filtering", "Expanding a row", "Export", "Common tasks", "Finding who merged a pull request"],
-    excerpt: "The Audit log in the Mushi Mushi console records admin actions and key events, like who minted or revoked an API key, changed settings or merged a pull request.",
+    keywords: ["admin", "audit", "activity", "log"],
+    headings: ["Why you can trust it", "What's logged", "Columns", "Snapshot", "Filtering", "Expanding a row", "Export", "MCP calls"],
+    excerpt: "The Activity log in the Mushi Mushi console records who minted or revoked an API key, changed settings, merged a pull request or ran a local agent. Entries cannot be edited or…",
   },
   {
     title: "Billing",
