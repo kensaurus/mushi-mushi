@@ -22,6 +22,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { composeFixPacket, fixPacketContextFromReport, type FixPacketFile } from '../../_shared/fix-packet.ts';
+import { nativePlaybookForReport } from '../../_shared/native-config-db.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { canAccessReportProject, dbError, parseUuidParam } from '../shared.ts';
@@ -68,9 +69,11 @@ export async function buildReportFixPacket(
       // RAG is best-effort — a missing index must not break the caller.
     }
   }
+  // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
+  const nativePlaybook = await nativePlaybookForReport(db, row, { quoteEvidence: true });
   try {
     const fixPacket = composeFixPacket(
-      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor) }),
+      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook }),
     );
     return { fixPacket, ragFiles };
   } catch {
