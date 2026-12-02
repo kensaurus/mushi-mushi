@@ -100,6 +100,12 @@ Aggregate, de-identified usage figures (for example "reports processed this
 month") may appear in our own public proof lines. They never identify you, your
 users, or your app.
 
+**Data Processing Addendum.** The [Data Processing Addendum](/legal/dpa) (DPA)
+is part of these terms. It applies to the personal data we process for you,
+and you accept it when you accept these terms; no separate signature is needed.
+Where the DPA and these terms differ about that data, the DPA wins. The
+sub-processors it authorises are on the [sub-processor page](/legal/subprocessors).
+
 ## 7. Free tier
 
 The **Free** plan includes **three apps and 300 diagnoses per month**, one seat,

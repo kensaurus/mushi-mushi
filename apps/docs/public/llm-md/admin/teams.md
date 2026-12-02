@@ -21,7 +21,7 @@ Teams are available on Studio and Enterprise.
 | Free | Solo workspace, 3 apps |
 | Builder | Solo workspace, 3 apps |
 | Studio | 5 seats (you and up to 4 teammates; pending invitations count) and 10 apps |
-| Enterprise | Teams plus SSO and SOC 2 controls, no app limit |
+| Enterprise | Teams plus SSO and the SOC 2 readiness tools, no app limit |
 
 The product enforces this in three places:
 

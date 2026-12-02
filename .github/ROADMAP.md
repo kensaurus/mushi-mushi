@@ -68,6 +68,6 @@ for how the pipeline fits together. The high-level shape:
 | ---- | ------------------------------------------------------ | ---------- |
 | A    | Vision air-gap, MCP correctness, RAG, sandbox          | Shipped    |
 | B    | WASM SLM, real-time collab, AG-UI, fine-tune           | Shipped    |
-| C    | Mobile parity, A2A, SOC 2, residency, BYOK             | Shipped    |
+| C    | Mobile parity, A2A, SOC 2 readiness, residency, BYOK   | Shipped    |
 | D    | Marketplace, docs, Cloud, multi-repo fixes             | In flight  |
 | E    | v1.0.0 GA + whitepaper V6.0                            | Next       |

@@ -106,8 +106,9 @@ End-user report data, fix and repo data, and any voice transcript belong to the
   uses only the sub-processors in section 5 and gives notice on this page before
   adding one; assists the owner with data-subject requests through the DSAR
   tracking in the console; deletes or returns the data at the end of the
-  contract; and makes the SOC 2 readiness evidence available on request. Owners
-  who need a signed DPA on their own paper can email us.
+  contract; and makes the SOC 2 readiness evidence available on request. The
+  full terms are in the [Data Processing Addendum](/legal/dpa), which is part of
+  the Terms and needs no signature; a countersigned copy is available on request.
 
 End users of a project owner's app should contact **that owner** first. If you
 cannot reach them, email us and we will forward the request.

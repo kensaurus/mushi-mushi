@@ -24,7 +24,7 @@ Everything about your team is one page. Pick a view at the top; the link keeps i
 | [**AI spend**](/admin/cost) | What diagnoses and fixes cost, by project and model. | `/cost` |
 | [**Audit log**](/admin/audit) | Who changed what, when. Plans with the audit log. | `/audit` |
 | [**Single sign-on**](/admin/sso) | SAML / OIDC for your team. Plans with SSO. | `/sso` |
-| [**Compliance**](/admin/compliance) | SOC 2 evidence, data requests. Plans with SOC 2. | `/compliance` |
+| [**Compliance**](/admin/compliance) | SOC 2 readiness evidence, data requests. Enterprise plan. | `/compliance` |
 | [**Storage**](/admin/storage) | Where screenshots and attachments are kept. | `/storage` |
 
 Views your plan does not include are hidden. Old links still work: each former route
