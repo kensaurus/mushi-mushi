@@ -130,6 +130,10 @@ describe('rankCiAlerts', () => {
     ]
     const waits = rank(o).filter((a) => a.label === 'Queue wait')
     expect(waits).toHaveLength(1)
+    // The minutes are the week's 1-in-20 waits. The title has to say so: "4 apps wait for a
+    // machine" read as the live queue (report a44c6697).
+    expect(waits[0]!.title).toBe('4 apps: 1 job in 20 waits 40 min')
+    expect(waits[0]!.detail).toBe('Over the last 7 days, 1 job in 20 waits this long for a machine.')
     expect(waits[0]!.bars!.map((b) => [b.label, b.display, b.severity])).toEqual([
       ['two', '40 min', 'critical'],
       ['one', '20 min', 'serious'],
