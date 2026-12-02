@@ -4,7 +4,9 @@
  * FILE: apps/admin/src/components/ui/stat-line.test.tsx
  * PURPOSE: A page's numbers on one line (ADR 0081): the old tile's sub-line
  *          is spoken after the value, a filter is a pressed toggle, and a
- *          linked number says where it goes.
+ *          linked number says where it goes. It holds up for any project:
+ *          no numbers draws nothing, a long label truncates, a wrap never
+ *          starts a line with the separator.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -46,8 +48,25 @@ describe('StatLine', () => {
     expect(first.textContent).toContain('Critical2')
     expect(first.querySelector('.sr-only')?.textContent).toBe('. 3 filed · 1 closed')
     expect(first.querySelector('[title="3 filed · 1 closed"]')).not.toBeNull()
-    // The separator is decoration.
-    expect(list.querySelectorAll('li')[1]!.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('·')
+    // The separator is decoration, and it ends an item: a wrapped line never starts with "·".
+    expect(first.lastElementChild?.getAttribute('aria-hidden')).toBe('true')
+    expect(first.lastElementChild?.textContent?.trim()).toBe('·')
+    expect(list.querySelectorAll('li')[1]!.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it('draws nothing when there are no numbers', () => {
+    act(() => root.render(<StatLine label="Counts" lead="Last 14 days:" items={[]} data-testid="empty-line" />))
+    expect(host.innerHTML).toBe('')
+  })
+
+  it('keeps a long label inside the line: it truncates, with the whole label on hover', () => {
+    const long = 'Problems seen on more than one screen of the checkout flow in the last fourteen days'
+    act(() => root.render(<StatLine label="Counts" items={[{ key: 'long', label: long, value: 12 }]} />))
+    const li = host.querySelector('li')!
+    expect(li.className).toContain('max-w-full')
+    const labelEl = host.querySelector(`[title="${long}"]`)!
+    expect(labelEl.className).toContain('truncate')
+    expect(labelEl.className).toContain('min-w-0')
   })
 
   it('makes a filter a pressed toggle with a 32 px target', () => {

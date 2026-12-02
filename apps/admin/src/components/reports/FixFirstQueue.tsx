@@ -28,7 +28,9 @@ type Group = FixFirstGroup<ReportRow>
 
 const WHY = 'Bugs people ran into come first, by severity and how many people they reached. What a check found comes after them.'
 
-/** One bug to fix first: severity, title, reach and age, on one line from sm up. */
+/** One bug to fix first: severity, title, reach and age, on one line from sm up. On a
+ *  phone the title takes its own line under severity and reach, so it is not squeezed
+ *  to two words beside them. */
 function FixFirstItem({ group: { lead: r, members, apps }, rank }: { group: Group; rank: number }) {
   const people = members.reduce((n, m) => n + peopleHit(m), 0)
   // A check or a guess reached nobody: "4 people" on a code-audit finding was false (live walk 2026-12-01).
@@ -37,10 +39,10 @@ function FixFirstItem({ group: { lead: r, members, apps }, rank }: { group: Grou
   const spread = apps > 1 ? `${apps} apps` : members.length > 1 ? `${members.length} reports` : null
   const name = title(r)
   return (
-    <span className="flex min-w-0 flex-1 basis-64 items-center gap-x-2.5" data-testid={`reports-fix-first-${r.id}`}>
+    <span className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:flex-nowrap" data-testid={`reports-fix-first-${r.id}`}>
       {rank > 1 ? <span className="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-fg-faint">{rank}</span> : null}
       <SeverityPill severity={r.severity} className="w-20 shrink-0" />
-      <Link to={`/reports/${r.id}`} title={name} className="min-w-0 flex-1 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline sm:line-clamp-1">
+      <Link to={`/reports/${r.id}`} title={name} className="min-w-0 flex-1 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline max-sm:order-last max-sm:basis-full sm:line-clamp-1">
         {name}
         {spread && (
           <span className="ml-1.5 whitespace-nowrap font-normal text-fg-muted" data-testid="reports-fix-first-spread">

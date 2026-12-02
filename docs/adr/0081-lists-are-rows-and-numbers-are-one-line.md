@@ -90,6 +90,11 @@ The screenshots showed that the space went to boxes, not to type:
 - Pages that still use `StatCard` tiles for three to five numbers should move
   to `StatLine` when someone next touches them.
 - Every `Btn size="sm"` on the console grows 4 px.
+- The primitives hold for any project (owner, 2026-12-02: "work for every Mushi
+  user and project"): checked on an app with no fixes and no Screens check, a
+  one-screen check, All apps with eight apps, phone width and dark mode.
+  `AppGroupSection` (every All apps page) now wraps instead of cutting the app's
+  name, and its toggle and "Open →" meet the 32 px target.
 
 ## Rejected
 

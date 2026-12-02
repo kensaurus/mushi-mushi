@@ -157,6 +157,11 @@ and texts … not minimally dense". Density comes from removing boxes, not from 
   used selects sit behind "More filters", which stays open while one of them is set.
 - Secondary actions (copy an address, open in a new tab) go under `MoreActionsMenu`, with
   their test ids kept.
+- It holds for every project, not the one you test with (owner, 2026-12-02): no numbers
+  draws no `StatLine`; a wrapped line never starts with its "·"; long labels and titles
+  truncate or break (`wrap-break-word`) instead of widening the page; with many apps the
+  `AppGroupSection` header wraps its counts under the name rather than cutting the name.
+  Check a phone width against `main`'s scroll width, not the document's: `main` scrolls.
 
 ### One level of card
 

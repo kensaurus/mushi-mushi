@@ -101,7 +101,9 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
               <TableSeverityCell severity={showsSeverity(reportSourceKind(row)) ? row.severity : null} />
             </div>
           </div>
-          <div className="flex min-w-0 items-center gap-2">
+          {/* Wraps: the age, a low-confidence chip and the action outgrow 390 px; the
+              action used to run 9 px past the edge, hidden only by a clipping wrapper. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0 whitespace-nowrap text-2xs tabular-nums text-fg-muted">{formatRelative(row.created_at)}</span>
             <LowConfidenceChip confidence={row.confidence} />
             <span className="ml-auto inline-flex shrink-0">

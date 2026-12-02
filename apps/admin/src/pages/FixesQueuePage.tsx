@@ -172,7 +172,7 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
         </div>
       </div>
       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-31">
-        <p className="min-w-0 flex-1 text-xs text-fg-secondary text-pretty sm:truncate" title={state.line}>
+        <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty sm:truncate" title={state.line}>
           {state.line}
         </p>
         {fix ? (

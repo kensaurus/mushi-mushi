@@ -41,8 +41,9 @@ export interface StatLineItem {
   testId?: string
 }
 
+// `min-w-0 max-w-full` and the truncating label keep a long label inside a 320 px screen.
 const HIT =
-  'inline-flex min-h-8 items-center gap-1.5 rounded-md px-1.5 max-sm:min-h-10 hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60'
+  'inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-left max-sm:min-h-10 hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60'
 
 export function StatLine({
   items,
@@ -59,18 +60,22 @@ export function StatLine({
   className?: string
   'data-testid'?: string
 }) {
+  // No numbers, no line: an empty list would still be announced.
+  if (items.length === 0) return null
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-sm ${className}`} data-testid={testId}>
       {lead ? <span className="mr-1 text-xs text-fg-muted">{lead}</span> : null}
       <ul aria-label={label} className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
         {items.map((item, i) => (
-          <li key={item.key} className="inline-flex items-center gap-x-1">
-            {i > 0 ? (
+          // The separator ends an item rather than starting the next, so a line
+          // that wraps never begins with "·".
+          <li key={item.key} className="inline-flex min-w-0 max-w-full items-center gap-x-1">
+            <StatLineEntry item={item} />
+            {i < items.length - 1 ? (
               <span aria-hidden="true" className="text-fg-faint">
                 ·
               </span>
             ) : null}
-            <StatLineEntry item={item} />
           </li>
         ))}
       </ul>
@@ -82,7 +87,9 @@ function StatLineEntry({ item }: { item: StatLineItem }) {
   const body = (
     <>
       {item.dot ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[item.dot]}`} /> : null}
-      <span className="text-fg-secondary">{item.label}</span>
+      <span className="min-w-0 truncate text-fg-secondary" title={item.detail ? undefined : item.label}>
+        {item.label}
+      </span>
       <span className={`font-semibold tabular-nums ${item.valueClassName ?? 'text-fg'}`}>{item.value}</span>
       {item.trailing}
       {item.detail ? <span className="sr-only">. {item.detail}</span> : null}
@@ -112,7 +119,7 @@ function StatLineEntry({ item }: { item: StatLineItem }) {
     )
   }
   return (
-    <span title={item.detail} className="inline-flex min-h-8 items-center gap-1.5 px-1.5 max-sm:min-h-10" data-testid={item.testId}>
+    <span title={item.detail} className="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 px-1.5 max-sm:min-h-10" data-testid={item.testId}>
       {body}
     </span>
   )
