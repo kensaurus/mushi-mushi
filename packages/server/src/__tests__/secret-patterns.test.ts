@@ -90,8 +90,7 @@ describe('jwtRole / isSupabaseSecretKey (ADR 0095)', () => {
   })
 
   it('flags service_role JWTs and sb_secret_ keys, never the public keys', () => {
-    const text = [`a="${jwt({ role: 'service_role' })}"`, `b="${jwt({ role: 'anon' })}"`, `c="sb_secret_${'N7UND0UgjKTVK'}${'-Uodkm0Hg_xSvEMPvz'}"`, `d="sb_publishable_${'x'.repeat(30)}"`].join('
-')
+    const text = [`a="${jwt({ role: 'service_role' })}"`, `b="${jwt({ role: 'anon' })}"`, `c="sb_secret_${'N7UND0UgjKTVK'}${'-Uodkm0Hg_xSvEMPvz'}"`, `d="sb_publishable_${'x'.repeat(30)}"`].join(String.fromCharCode(10))
     const hits = findSecrets(text).filter(isSupabaseSecretKey).map((m) => m.line)
     expect(hits).toEqual([1, 3])
   })
