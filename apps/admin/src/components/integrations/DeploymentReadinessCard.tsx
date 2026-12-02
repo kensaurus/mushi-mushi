@@ -167,7 +167,7 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
         title: 'Apply a ruleset to `mushi/fix-*` branches',
         status: 'recommended',
         description:
-          'Optional but high-leverage: a ruleset that restricts who can push to the `mushi/fix-*` branch namespace prevents accidental direct commits on top of an in-flight auto-fix. Pairs nicely with required status checks.',
+          'Optional: a ruleset that restricts who can push to the `mushi/fix-*` branch namespace prevents accidental direct commits on top of an in-flight auto-fix. Pairs nicely with required status checks.',
         ctaLabel: 'Create a new ruleset',
         ctaHref: rulesetUrl,
         snippetLanguage: 'json',

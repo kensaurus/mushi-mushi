@@ -1,0 +1,266 @@
+{
+  "$comment": [
+    "One lexicon of AI and marketing tells (Q8, 2026-12-02). Read by:",
+    "  _shared/prose-tells.ts (soft counter on model output; every list),",
+    "  scripts/check-public-voice.mjs and scripts/check-console-voice.mjs (CI bans on hand-written copy; 'marketing' only).",
+    "Patterns are JavaScript regex sources, matched case-insensitively. 'marketing' patterns have no word boundary:",
+    "check-public-voice matched them as substrings, and they still do. An entry with console:false is not banned in apps/admin, and one with consoleProseOnly:true is checked there only in text of two or more words; each says why.",
+    "'aiWords' and 'staging' are runtime only: on hand-written copy they would fail hundreds of ordinary lines.",
+    "Word lists follow docs/marketing/VOICE.md and the pattern groups of blader/humanizer (MIT, SKILL.md at a32f244), reworded."
+  ],
+  "version": "prose-lexicon-2026-12-02",
+  "marketing": [
+    {
+      "id": "empower",
+      "pattern": "empower"
+    },
+    {
+      "id": "unlock",
+      "pattern": "unlock",
+      "console": false,
+      "why": "The console uses it literally in 14 strings: plan screens say what a tier includes (\"Pro unlocks this\") and SSO and payouts show a Locked or Unlocked state. Public pages and model output still count it. Dropping this exception means rewording those strings first."
+    },
+    {
+      "id": "seamless",
+      "pattern": "seamless"
+    },
+    {
+      "id": "elevate",
+      "pattern": "elevate",
+      "consoleProseOnly": true,
+      "why": "Console code names a surface variant 'elevated' (a prop value, a class like card-elevated); a one-token string is code, so the console checks this word only in text of two or more words."
+    },
+    {
+      "id": "leverage",
+      "pattern": "leverage"
+    },
+    {
+      "id": "revolutionize",
+      "pattern": "revolutioni[sz]e"
+    },
+    {
+      "id": "best-in-class",
+      "pattern": "best-in-class"
+    },
+    {
+      "id": "next-generation",
+      "pattern": "next[- ]generation"
+    },
+    {
+      "id": "game-changer",
+      "pattern": "game[- ]changer"
+    },
+    {
+      "id": "disrupt",
+      "pattern": "disrupt"
+    },
+    {
+      "id": "synergy",
+      "pattern": "synerg(?:y|ies|istic)"
+    },
+    {
+      "id": "world-class",
+      "pattern": "world[- ]class"
+    },
+    {
+      "id": "cutting-edge",
+      "pattern": "cutting[- ]edge"
+    },
+    {
+      "id": "unleash",
+      "pattern": "unleash"
+    },
+    {
+      "id": "delightful-ux",
+      "pattern": "delightful user experience"
+    },
+    {
+      "id": "excited-to-announce",
+      "pattern": "we(?:'re| are) excited to announce"
+    },
+    {
+      "id": "book-a-demo",
+      "pattern": "book a demo"
+    },
+    {
+      "id": "institutional-memory",
+      "pattern": "institutional memory"
+    },
+    {
+      "id": "operator-grade",
+      "pattern": "operator-grade"
+    }
+  ],
+  "aiWords": [
+    {
+      "id": "additionally",
+      "pattern": "\\badditionally\\b"
+    },
+    {
+      "id": "align-with",
+      "pattern": "\\baligns? with\\b"
+    },
+    {
+      "id": "bolster",
+      "pattern": "\\bbolster(?:s|ed|ing)?\\b"
+    },
+    {
+      "id": "crucial",
+      "pattern": "\\bcrucial(?:ly)?\\b"
+    },
+    {
+      "id": "deep-dive",
+      "pattern": "\\bdeep[- ]dive\\b"
+    },
+    {
+      "id": "delve",
+      "pattern": "\\bdelv(?:e|es|ed|ing)\\b"
+    },
+    {
+      "id": "enduring",
+      "pattern": "\\benduring\\b"
+    },
+    {
+      "id": "enhance",
+      "pattern": "\\benhanc(?:e|es|ed|ing|ement)\\b"
+    },
+    {
+      "id": "garner",
+      "pattern": "\\bgarner(?:s|ed|ing)?\\b"
+    },
+    {
+      "id": "interplay",
+      "pattern": "\\binterplay\\b"
+    },
+    {
+      "id": "intricate",
+      "pattern": "\\bintrica(?:te|cies|cy)\\b"
+    },
+    {
+      "id": "meticulous",
+      "pattern": "\\bmeticulous(?:ly)?\\b"
+    },
+    {
+      "id": "pivotal",
+      "pattern": "\\bpivotal\\b"
+    },
+    {
+      "id": "robust",
+      "pattern": "\\brobust(?:ly|ness)?\\b"
+    },
+    {
+      "id": "showcase",
+      "pattern": "\\bshowcas(?:e|es|ed|ing)\\b"
+    },
+    {
+      "id": "tapestry",
+      "pattern": "\\btapestry\\b"
+    },
+    {
+      "id": "testament",
+      "pattern": "\\btestament\\b"
+    },
+    {
+      "id": "underscore",
+      "pattern": "\\bunderscor(?:es|ed|ing)\\b"
+    },
+    {
+      "id": "vibrant",
+      "pattern": "\\bvibrant\\b"
+    },
+    {
+      "id": "landscape",
+      "pattern": "\\b(?:evolving |ever-changing |broader )?landscape\\b"
+    },
+    {
+      "id": "realm",
+      "pattern": "\\brealm\\b"
+    },
+    {
+      "id": "foster",
+      "pattern": "\\bfoster(?:s|ed|ing)?\\b"
+    },
+    {
+      "id": "holistic",
+      "pattern": "\\bholistic(?:ally)?\\b"
+    },
+    {
+      "id": "comprehensive",
+      "pattern": "\\bcomprehensive(?:ly)?\\b"
+    },
+    {
+      "id": "paramount",
+      "pattern": "\\bparamount\\b"
+    },
+    {
+      "id": "profound",
+      "pattern": "\\bprofound(?:ly)?\\b"
+    },
+    {
+      "id": "groundbreaking",
+      "pattern": "\\bgroundbreaking\\b"
+    },
+    {
+      "id": "stunning",
+      "pattern": "\\bstunning\\b"
+    },
+    {
+      "id": "ever-evolving",
+      "pattern": "\\bever[- ]evolving\\b"
+    },
+    {
+      "id": "navigate-complexities",
+      "pattern": "\\bnavigat(?:e|es|ing) (?:the )?(?:complexities|challenges)\\b"
+    }
+  ],
+  "staging": [
+    {
+      "id": "not-just-but",
+      "pattern": "\\bnot (?:just|only|merely|simply)\\b[^.!?\\n]{1,80}?\\bbut\\b"
+    },
+    {
+      "id": "its-not-its",
+      "pattern": "\\bit(?:'s| is) not\\b[^.!?\\n]{1,60}?[,;]\\s*it(?:'s| is)\\b"
+    },
+    {
+      "id": "run-up",
+      "pattern": "\\b(?:let's (?:dive in|dive into|explore|break (?:this|it) down|take a (?:closer )?look)|here's (?:what you need to know|the thing)|without further ado|the thing is)\\b"
+    },
+    {
+      "id": "deep-saying",
+      "pattern": "\\b(?:the real question is|at its core|what really matters|the heart of the matter)\\b"
+    },
+    {
+      "id": "worth-noting",
+      "pattern": "\\b(?:it(?:'s| is) (?:worth noting|important to note)|notably,|importantly,)"
+    },
+    {
+      "id": "closer",
+      "pattern": "\\b(?:in conclusion|in summary|ultimately,|all in all)"
+    },
+    {
+      "id": "significance",
+      "pattern": "\\b(?:plays? an? (?:key|crucial|pivotal|vital|critical) role|a testament to|marks? a (?:pivotal|significant) (?:moment|shift|step)|the future looks bright|a step in the right direction|paving the way)\\b"
+    },
+    {
+      "id": "copula-dodge",
+      "pattern": "\\b(?:serves as|stands as|functions as|boasts?)\\b"
+    },
+    {
+      "id": "knowledge-limit",
+      "pattern": "\\b(?:as of my (?:last|knowledge)|based on (?:the )?available information|while specific details are)\\b"
+    },
+    {
+      "id": "self-reference",
+      "pattern": "\\b(?:this (?:summary|digest|report|analysis|review|document) (?:covers|outlines|provides|highlights)|(?:below|here) (?:is|are) (?:a|an|the) (?:summary|overview|breakdown) of)\\b"
+    }
+  ],
+  "residueLead": [
+    "^(?:(?:certainly|of course|absolutely|sure|great question|good question)[!.,]\\s*)+",
+    "^here(?:'s| is) (?:a|an|the|my) [^:\\n]{0,80}:[ \\t]*\\n+"
+  ],
+  "residueTail": [
+    "(?:^|(?<=[.!?]\\s)|(?<=\\n))[^.!?\\n]*\\b(?:i hope this helps|hope this helps|let me know if|feel free to (?:ask|reach out|let me know)|happy to help|would you like me to|want me to|should i continue)\\b[^\\n]*$"
+  ],
+  "dash": "[\u2014\u2013]|\\s--\\s"
+}

@@ -245,6 +245,13 @@ What made pages read lower than their evidence:
    second tab row is not a problem by itself on any app (web or phone), every problem
    names what the user misses or gets wrong, and a correct value that could
    be labelled better is never high. Rubric version `ux-scorecard-2026-12-02.1`.
+5. **Copy missed AI-sounding text.** The copy dimension now also flags
+   generic, padded or AI-sounding text in the scored app (filler intros,
+   inflated words in place of what a thing does, the same decoration on every
+   heading or card, look-alike cards that say nothing specific), and only as a
+   repeated pattern quoted from the page, never for one word. Rubric version
+   `ux-scorecard-2026-12-02.2`; the version is in the verdict cache key
+   (ADR 0072), so no `.1` verdict is reused.
 
 Every rule above applies to every app and every capture (website check,
 CLI, phone uploads): nothing is special to one project. Mushi's own console

@@ -28,7 +28,7 @@
  * No imports, no Deno or Node globals: vitest and Deno both load it as is.
  */
 
-export const UX_SCORECARD_PROMPT_VERSION = 'ux-scorecard-2026-12-02.1'
+export const UX_SCORECARD_PROMPT_VERSION = 'ux-scorecard-2026-12-02.2'
 
 export const UX_DIMENSIONS = ['clarity', 'hierarchy', 'consistency', 'states', 'truthfulness', 'copy', 'accessibility', 'performance'] as const
 export type UxDimension = (typeof UX_DIMENSIONS)[number]
@@ -58,7 +58,7 @@ export const UX_RUBRIC: Readonly<Record<UxDimension, { label: string; asks: stri
   },
   copy: {
     label: 'Copy',
-    asks: 'Plain words. Red flags: raw machine values (ids, snake_case event codes, raw JSON errors, unformatted durations such as 2400m, too many decimals), jargon, developer-facing copy, a wrong or generic browser tab title, a breadcrumb that does not name where the page lives, the same thing named two ways.',
+    asks: 'Plain words. Red flags: raw machine values (ids, snake_case event codes, raw JSON errors, unformatted durations such as 2400m, too many decimals), jargon, developer-facing copy, a wrong or generic browser tab title, a breadcrumb that does not name where the page lives, the same thing named two ways. Also generic, padded or AI-sounding text: a filler intro that could open any app ("Welcome to your dashboard", "Here you can manage..."), inflated words in place of what a thing does (seamless, powerful, effortless, unlock, elevate, supercharge), the same decoration on every heading or card (an emoji on each, Title Case Everywhere), or a row of look-alike cards whose text says nothing specific to this app. Flag it only as a repeated pattern you can quote from the page, never for a single word.',
   },
   accessibility: {
     label: 'Accessibility',
