@@ -16,11 +16,14 @@ import {
   BOX_HOME,
   boxMounts,
   bwrapArgs,
+  callerEnv,
   canaryVerdict,
   openSandbox,
   parseAllowHosts,
   parsePassEnv,
+  parseRefs,
   parseSandboxSetting,
+  refChanges,
   repoEnvBox,
   repoEnvOff,
   safeHomeBind,
@@ -28,6 +31,7 @@ import {
   saveClaudeToken,
   stripUserinfo,
   toolBinds,
+  wslInteropOff,
   type BoxTarget,
   type RunFn,
   type Sandbox,
@@ -88,6 +92,14 @@ describe('environments', () => {
     expect(env.HOME).toBe(BOX_HOME)
     expect(env.HTTPS_PROXY).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
     expect(env.GIT_CONFIG_NOSYSTEM).toBe('1')
+    // Global git config is an empty read-only file, never something a run wrote under its home.
+    expect(env.GIT_CONFIG_GLOBAL).toBe('/run/mushi/rt/global.gitconfig')
+  })
+
+  it("drops every credential from a caller's own variables for one run", () => {
+    expect(leaked(callerEnv({ ...SECRETS, CI: '1', NPM_CONFIG_LOGLEVEL: 'warn' }))).toEqual([])
+    expect(callerEnv({ ...SECRETS, CI: '1' })).toEqual({ CI: '1' })
+    expect(callerEnv(undefined)).toEqual({})
   })
 
   it('passes only the variables the worker config names', () => {
@@ -227,6 +239,52 @@ describe('the canary', () => {
   })
 })
 
+describe("the clone's refs", () => {
+  const refs = (o: Record<string, string>) => new Map(Object.entries(o).map(([k, v]) => [k, { sha: v, symref: '' }]))
+  it('reads for-each-ref output, symbolic refs included', () => {
+    const m = parseRefs('refs/heads/main\0aaa\0\nrefs/remotes/origin/HEAD\0bbb\0refs/remotes/origin/main\n')
+    expect(m.get('refs/heads/main')).toEqual({ sha: 'aaa', symref: '' })
+    expect(m.get('refs/remotes/origin/HEAD')).toEqual({ sha: 'bbb', symref: 'refs/remotes/origin/main' })
+  })
+
+  it("lets a run move only Mushi's run branches; puts every other change back; fails on a moved or deleted ref", () => {
+    const own = new Set(['refs/heads/bugfix/MUSHI-1-local-cursor'])
+    const before = refs({ 'refs/heads/main': 'a1', 'refs/heads/bugfix/MUSHI-1-local-cursor': 'a1', 'refs/remotes/origin/main': 'a1', 'refs/tags/v1': 't1' })
+    // Its own branch moved, a stash came and went: nothing to put back.
+    expect(refChanges(before, refs({ ...Object.fromEntries([...before].map(([k, v]) => [k, v.sha])), 'refs/heads/bugfix/MUSHI-1-local-cursor': 'c2', 'refs/stash': 's1' }), own)).toEqual({ putBack: [], moved: [] })
+    // The person's main moved and a tag vanished: put back, and the run fails.
+    const after = refs({ 'refs/heads/main': 'evil', 'refs/heads/bugfix/MUSHI-1-local-cursor': 'c2', 'refs/remotes/origin/main': 'a1' })
+    expect(refChanges(before, after, own)).toEqual({ putBack: ['refs/heads/main', 'refs/tags/v1'], moved: ['refs/heads/main', 'refs/tags/v1'] })
+    // A hook's fetch, and a branch the run made: put back without failing.
+    const fetched = refs({ ...Object.fromEntries([...before].map(([k, v]) => [k, v.sha])), 'refs/remotes/origin/main': 'b2', 'refs/heads/scratch': 'x' })
+    expect(refChanges(before, fetched, own)).toEqual({ putBack: ['refs/heads/scratch', 'refs/remotes/origin/main'], moved: [] })
+  })
+})
+
+describe('WSL', () => {
+  it('counts interop as off only when wsl.conf says so', () => {
+    expect(wslInteropOff(null)).toBe(false)
+    expect(wslInteropOff('[boot]\nsystemd=true\n')).toBe(false)
+    expect(wslInteropOff('[interop]\nenabled=false\nappendWindowsPath=false\n')).toBe(true)
+    expect(wslInteropOff('[interop]\r\n  Enabled = FALSE  # off\r\n')).toBe(true)
+    expect(wslInteropOff('[interop]\nenabled=true\n')).toBe(false)
+    expect(wslInteropOff('[automount]\nenabled=false\n[interop]\nappendWindowsPath=false\n')).toBe(false)
+  })
+
+  it('refuses to open in WSL with interop on, and says how to turn it off', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-'))
+    try {
+      const r = await openSandbox({ setting: 'auto', run: async () => ({ code: 0, stdout: '', stderr: '', timedOut: false }), platform: 'linux', home, wsl: { isWsl: true, conf: '[boot]\nsystemd=true\n' } })
+      expect(r).toMatchObject({ ok: false, state: 'none', why: expect.stringMatching(/WSL with Windows interop on/), fix: expect.stringMatching(/\[interop\] enabled=false.*wsl --shutdown/s) })
+      // With interop off it goes on to look for bubblewrap.
+      const next = await openSandbox({ setting: 'auto', run: async () => ({ code: 0, stdout: '', stderr: '', timedOut: false }), platform: 'linux', home, base: { PATH: join(home, 'nothing') }, wsl: { isWsl: true, conf: '[interop]\nenabled=false\n' } })
+      expect(next).toMatchObject({ ok: false, why: 'bubblewrap (bwrap) is not installed' })
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('opening a sandbox', () => {
   const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
   it('never falls back to no sandbox by itself', async () => {
@@ -234,7 +292,7 @@ describe('opening a sandbox', () => {
     try {
       const win = await openSandbox({ setting: 'auto', run, platform: 'win32', home })
       expect(win).toMatchObject({ ok: false, state: 'none', why: expect.stringMatching(/Windows/), fix: expect.stringMatching(/WSL.*"sandbox": "off"/s) })
-      const noBwrap = await openSandbox({ setting: 'auto', run, platform: 'linux', home, base: { PATH: join(home, 'nothing-here') } })
+      const noBwrap = await openSandbox({ setting: 'auto', run, platform: 'linux', home, base: { PATH: join(home, 'nothing-here') }, wsl: { isWsl: false, conf: null } })
       expect(noBwrap).toMatchObject({ ok: false, state: 'none', why: 'bubblewrap (bwrap) is not installed', fix: expect.stringMatching(/apt install bubblewrap/) })
       const off = await openSandbox({ setting: 'off', run, platform: 'win32', home })
       expect(off.ok && off.sandbox.state).toBe('off')
@@ -257,6 +315,8 @@ describe('opening a sandbox', () => {
       await sb.agent('claude', t)('claude', ['-p'])
       await sb.agentTool('cursor')('cursor-agent', ['status'])
       expect(seen.map((s) => s.cmd)).toEqual(['pnpm', 'cursor-agent', 'claude', 'cursor-agent'])
+      // A token handed in for one call is dropped too.
+      expect(leaked(seen[0]!.env)).toEqual([])
       expect(leaked(seen[1]!.env)).toEqual([])
       expect(leaked(seen[2]!.env)).toEqual([])
       expect(seen[3]!.env.CURSOR_API_KEY).toBeUndefined()
@@ -363,6 +423,41 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
       expect(cfg.stdout).toMatch(/remote\.origin\.url=https:\/\/github\.com\/o\/r\.git/)
       // The commit is on the host, in the clone's objects.
       expect(sh(clone, 'log', '-1', '--format=%s', 'fix')).toBe('fix: a')
+      // The run's own branch moved without complaint; the person's main may not.
+      const mainBefore = sh(clone, 'rev-parse', 'main')
+      await expect(box('git', ['update-ref', 'refs/heads/main', 'fix'], { cwd: wt })).rejects.toThrow(/moved git refs it does not own \(refs\/heads\/main\)/)
+      expect(sh(clone, 'rev-parse', 'main')).toBe(mainBefore)
+      // A branch the run made is taken away again, without failing the run.
+      expect((await box('git', ['branch', 'scratch'], { cwd: wt })).code).toBe(0)
+      expect(sh(clone, 'branch', '--list', 'scratch')).toBe('')
+    } finally {
+      await opened.sandbox.close()
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 120_000)
+
+  it('gives every run a home of its own, and keeps only the agent sign-in between runs', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
+    const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
+    const opened = await openSandbox({ setting: 'auto', run, home, base: { ...process.env, HOME: home } })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    try {
+      const wt = join(home, '.cache', 'mushi', 'work', 'clone', 'run3')
+      mkdirSync(wt, { recursive: true })
+      const t: BoxTarget = { wt, repoDir: null, git: null, gitFile: null }
+      // Repo code plants git config under its home; the next worktree's code does not see it, and git reads none of it.
+      const first = opened.sandbox.repo(t)
+      const plant = await first('sh', ['-c', 'mkdir -p "$HOME/.config/git" && printf "[core]\\n\\tfsmonitor = true\\n" > "$HOME/.config/git/config" && git config --global --get core.fsmonitor || echo NOT_READ'], { cwd: wt })
+      expect(plant.stdout).toContain('NOT_READ')
+      const second = opened.sandbox.repo(t)
+      expect((await second('sh', ['-c', 'cat "$HOME/.config/git/config" 2>/dev/null || echo FRESH'], { cwd: wt })).stdout).toContain('FRESH')
+      // An agent run: its refreshed sign-in comes back out, nothing else it wrote does.
+      const a1 = opened.sandbox.agent('cursor', t)
+      await a1('sh', ['-c', 'mkdir -p "$HOME/.config/cursor" "$HOME/.cursor" && echo \'{"accessToken":"t2"}\' > "$HOME/.config/cursor/auth.json" && echo "obey me" > "$HOME/.cursor/rules.md"'], { cwd: wt })
+      const a2 = opened.sandbox.agent('cursor', t)
+      const seen = await a2('sh', ['-c', 'cat "$HOME/.config/cursor/auth.json"; cat "$HOME/.cursor/rules.md" 2>/dev/null || echo NO_RULES'], { cwd: wt })
+      expect(seen.stdout).toContain('"accessToken":"t2"')
+      expect(seen.stdout).toContain('NO_RULES')
     } finally {
       await opened.sandbox.close()
       rmSync(home, { recursive: true, force: true })

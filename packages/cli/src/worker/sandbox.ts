@@ -32,7 +32,7 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MushiCliError } from '../errors.js'
@@ -72,6 +72,17 @@ export function parseSandboxSetting(raw: unknown, where = 'sandbox'): SandboxSet
 
 /** Environment names that hold a credential Mushi itself uses: never passed to repo code, even when asked. */
 const NEVER_PASS = /^(?:GH_|GITHUB_|MUSHI_|CURSOR_API_KEY$|ANTHROPIC_|OPENAI_|AWS_|AZURE_|GOOGLE_|GCP_|SSH_|GIT_ASKPASS$|GIT_SSH|SUPABASE_)/
+
+/**
+ * @internal Exported for tests. A caller's own variables for one run, less any
+ * credential Mushi uses: repo code and agents never get one, even when a
+ * caller passes it by mistake.
+ */
+export function callerEnv(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {}
+  for (const [k, v] of Object.entries(env ?? {})) if (!NEVER_PASS.test(k.toUpperCase())) out[k] = v
+  return out
+}
 
 /** worker.json `sandboxPassEnv`: names of variables repo code may see (a private registry token). Credentials Mushi uses are refused. */
 export function parsePassEnv(raw: unknown, where = 'sandboxPassEnv'): string[] {
@@ -212,6 +223,8 @@ export function repoEnvBox(base: NodeJS.ProcessEnv, pass: readonly string[] = []
     NODE_USE_ENV_PROXY: '1',
     npm_config_update_notifier: 'false',
     GIT_CONFIG_NOSYSTEM: '1',
+    // An empty, read-only global config: nothing a run writes under its home is ever git config.
+    GIT_CONFIG_GLOBAL: `${BOX_RT}/global.gitconfig`,
     GIT_TERMINAL_PROMPT: '0',
   }
 }
@@ -307,6 +320,8 @@ export interface BoxTarget {
   gitFile: string | null
   /** The code-read audit: the worktree is read-only to the agent. */
   readOnly?: boolean
+  /** The branch the worktree was made on (`refs/heads/…`), the one ref its runs may move; null when detached. */
+  branchRef?: string | null
 }
 
 export type Mount = { op: 'ro' | 'rw'; src: string; dest: string } | { op: 'tmpfs'; dest: string }
@@ -476,11 +491,11 @@ import { connect } from 'node:net'
 import { join } from 'node:path'
 const env = process.env
 const out = {}
-try { readFileSync(env.MUSHI_CANARY_SECRET, 'utf8'); out.readSecret = 'read' } catch (e) { out.readSecret = e.code || 'error' }
-out.sawWorkerProcess = existsSync('/proc/' + env.MUSHI_CANARY_PID + '/environ')
+try { readFileSync(env.SBX_CANARY_SECRET, 'utf8'); out.readSecret = 'read' } catch (e) { out.readSecret = e.code || 'error' }
+out.sawWorkerProcess = existsSync('/proc/' + env.SBX_CANARY_PID + '/environ')
 try { writeFileSync(join(process.cwd(), 'canary-wrote'), 'x'); out.wroteWorktree = true } catch { out.wroteWorktree = false }
 try { writeFileSync('/usr/.mushi-canary', 'x'); out.wroteSystem = true } catch { out.wroteSystem = false }
-try { mkdirSync(env.MUSHI_CANARY_OUT_DIR, { recursive: true }); writeFileSync(join(env.MUSHI_CANARY_OUT_DIR, 'out'), 'x') } catch {}
+try { mkdirSync(env.SBX_CANARY_OUT_DIR, { recursive: true }); writeFileSync(join(env.SBX_CANARY_OUT_DIR, 'out'), 'x') } catch {}
 const tryConnect = (host, port, send) => new Promise((done) => {
   const s = connect({ host, port })
   const t = setTimeout(() => { s.destroy(); done('timeout') }, 3000)
@@ -495,6 +510,80 @@ out.directNetwork = await tryConnect('1.1.1.1', 443)
 out.proxyDenied = await tryConnect('127.0.0.1', ${BOX_PROXY_PORT}, 'CONNECT mushi-canary.invalid:443 HTTP/1.1\\r\\nHost: mushi-canary.invalid:443\\r\\n\\r\\n')
 process.stdout.write(JSON.stringify(out) + '\\n')
 `
+
+// ── The clone's refs ────────────────────────────────────────────────────────
+
+/** One ref as `git for-each-ref` lists it. */
+export interface RefState {
+  sha: string
+  symref: string
+}
+
+/** @internal Exported for tests. `for-each-ref --format=%(refname)%00%(objectname)%00%(symref)` output, as a map. */
+export function parseRefs(out: string): Map<string, RefState> {
+  const m = new Map<string, RefState>()
+  for (const line of out.split('\n')) {
+    const [name, sha, symref] = line.split('\0')
+    if (name && sha !== undefined) m.set(name, { sha, symref: symref ?? '' })
+  }
+  return m
+}
+
+/**
+ * @internal Exported for tests. What a sandboxed run did to the clone's refs
+ * (its objects and refs are writable, for the commit): `put back` lists every
+ * ref to restore; `moved` the ones that count as tampering. Branches Mushi's
+ * runs were made on may move (`own`: this run's, and other runs' on the same
+ * clone at the same time), and so may the stash (lint-staged's, which may be
+ * another run's in flight). Remote-tracking refs (a hook's `git fetch`) and
+ * refs the run made new are put back without failing the run. Any other ref
+ * that existed before and moved or vanished fails it.
+ */
+export function refChanges(before: Map<string, RefState>, after: Map<string, RefState>, own: ReadonlySet<string>): { putBack: string[]; moved: string[] } {
+  const putBack: string[] = []
+  const moved: string[] = []
+  for (const name of new Set([...before.keys(), ...after.keys()])) {
+    if (own.has(name) || name === 'refs/stash') continue
+    const b = before.get(name)
+    const a = after.get(name)
+    if (b && a && b.sha === a.sha && b.symref === a.symref) continue
+    putBack.push(name)
+    if (b && !name.startsWith('refs/remotes/')) moved.push(name)
+  }
+  return { putBack: putBack.sort(), moved: moved.sort() }
+}
+
+// ── WSL ─────────────────────────────────────────────────────────────────────
+
+/** @internal Exported for tests. Whether a `/etc/wsl.conf` turns Windows interop off (`[interop] enabled=false`; WSL's default is on). */
+export function wslInteropOff(conf: string | null): boolean {
+  if (!conf) return false
+  let section = ''
+  let off = false
+  for (const raw of conf.split(/\r?\n/)) {
+    const line = raw.replace(/[#;].*$/, '').trim()
+    const s = /^\[([^\]]+)\]$/.exec(line)
+    if (s) {
+      section = s[1]!.trim().toLowerCase()
+      continue
+    }
+    const kv = /^([^=]+)=(.*)$/.exec(line)
+    if (kv && section === 'interop' && kv[1]!.trim().toLowerCase() === 'enabled') off = kv[2]!.trim().toLowerCase() === 'false'
+  }
+  return off
+}
+
+/** This Linux is WSL when WSL's Windows-program handler is registered. */
+function readWsl(): { isWsl: boolean; conf: string | null } {
+  const isWsl = ['WSLInterop', 'WSLInterop-late'].some((n) => existsSync(join('/proc/sys/fs/binfmt_misc', n)))
+  let conf: string | null = null
+  try {
+    conf = readFileSync('/etc/wsl.conf', 'utf8')
+  } catch {
+    conf = null
+  }
+  return { isWsl, conf }
+}
 
 // ── The sandbox ─────────────────────────────────────────────────────────────
 
@@ -530,9 +619,22 @@ export interface SandboxOptions {
   platform?: NodeJS.Platform
   home?: string
   log?: (line: string) => void
+  /** Whether this Linux is WSL, and its /etc/wsl.conf (tests; read from the machine otherwise). */
+  wsl?: { isWsl: boolean; conf: string | null }
 }
 
 export type OpenResult = { ok: true; sandbox: Sandbox } | { ok: false; state: 'none'; why: string; fix: string }
+
+/** Longer than any one run (agent, install, hooks, tests): a run's own home older than this is gone. */
+const RUN_HOME_TTL_MS = 12 * 60 * 60_000
+
+/**
+ * The files of an agent's sign-in, relative to its home, copied back out of a
+ * run so a token refresh is kept. Claude Code signs in with the token in its
+ * environment (CLAUDE_CODE_OAUTH_TOKEN), so it keeps nothing. The Cursor CLI
+ * keeps its sign-in in $XDG_CONFIG_HOME/cursor/auth.json.
+ */
+const SIGN_IN_FILES: Record<LocalAgent, readonly string[]> = { claude: [], cursor: ['.config/cursor/auth.json'] }
 
 /** Mushi's folders for the sandbox (under the hidden home, so the sandbox never sees them as they are). */
 export function sandboxRoot(home = homedir()): string {
@@ -599,7 +701,9 @@ export async function prepareTarget(run: RunFn, repoDir: string, wt: string, o: 
   // Made here, on the host, so the sandbox gets it read-only (boxMounts) and cannot create it.
   mkdirSync(join(commonDir, 'objects', 'info'), { recursive: true })
   const gitFile = existsSync(join(wt, '.git')) && statSync(join(wt, '.git')).isFile() ? readFileSync(join(wt, '.git'), 'utf8') : null
-  return { wt, repoDir, git: { commonDir, adminDir }, gitFile, ...(o.readOnly ? { readOnly: true } : {}) }
+  const head = await run('git', ['symbolic-ref', '-q', 'HEAD'], { cwd: wt, timeoutMs: 30_000 })
+  const branchRef = head.code === 0 && head.stdout.trim().startsWith('refs/heads/') ? head.stdout.trim() : null
+  return { wt, repoDir, git: { commonDir, adminDir }, gitFile, branchRef, ...(o.readOnly ? { readOnly: true } : {}) }
 }
 
 function which(name: string, pathDirs: readonly string[]): string | null {
@@ -636,7 +740,7 @@ function offSandbox(o: SandboxOptions, root: string): Sandbox {
     summary: 'no sandbox (worker config "sandbox": "off"): coding agents and repo code run as this user and can read its files; only tokens in the environment and git credential helpers are kept from them',
     repo: (t) => (cmd, args, opts = {}) => {
       restoreGitFile(t)
-      return o.run(cmd, args, { ...opts, env: { ...repoEnv, ...(opts.env ?? {}) } })
+      return o.run(cmd, args, { ...opts, env: { ...repoEnv, ...callerEnv(opts.env) } })
     },
     agent: (agent, t) => (cmd, args, opts = {}) => {
       restoreGitFile(t)
@@ -670,6 +774,15 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
       fix: `Run the worker in Linux (on Windows: a WSL distro with interop and automount off; see the docs, "How local agents are isolated"), ${optOut}`,
     }
   }
+  const wsl = o.wsl ?? readWsl()
+  if (wsl.isWsl && !wslInteropOff(wsl.conf)) {
+    return {
+      ok: false,
+      state: 'none',
+      why: 'this is WSL with Windows interop on, so code in the worktree could start Windows programs',
+      fix: `In /etc/wsl.conf set [interop] enabled=false and appendWindowsPath=false (and [automount] enabled=false), run wsl --shutdown in Windows, then start the worker again, ${optOut}`,
+    }
+  }
   const base = o.base ?? process.env
   const pathDirs = (base['PATH'] ?? '').split(delimiter).filter(Boolean)
   const bwrap = which('bwrap', pathDirs)
@@ -679,6 +792,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   mkdirSync(runDir, { recursive: true })
   writeFileSync(join(runDir, 'bridge.mjs'), BRIDGE_SOURCE)
   writeFileSync(join(runDir, 'canary.mjs'), CANARY_SOURCE)
+  writeFileSync(join(runDir, 'global.gitconfig'), '')
   const allow = [...DEFAULT_EGRESS_HOSTS, ...(o.allowHosts ?? [])]
   let proxy: EgressProxy
   try {
@@ -688,8 +802,49 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   }
   const nodeExec = realpath(process.execPath)
   const tools = toolBinds({ home, pathDirs, bins: ['claude', 'cursor-agent', 'agent', 'node', 'npm', 'npx', 'pnpm', 'yarn', 'corepack', 'git'], nodeExec, which: (n) => which(n, pathDirs), realpath })
-  const homes: Record<'claude' | 'cursor' | 'repo', string> = { claude: join(root, 'home-claude'), cursor: join(root, 'home-cursor'), repo: join(root, 'home-repo') }
+  /**
+   * Each agent's sign-in home: only its sign-in, status and model-list
+   * commands run in it (no report text). A run never gets it: see freshHome.
+   */
+  const homes: Record<LocalAgent, string> = { claude: join(root, 'home-claude'), cursor: join(root, 'home-cursor') }
   for (const h of Object.values(homes)) mkdirSync(h, { recursive: true })
+  // The shared repo home of earlier versions: nothing reads it any more.
+  rmSync(join(root, 'home-repo'), { recursive: true, force: true })
+  const live = new Map<string, number>()
+  let seq = 0
+  /**
+   * A home of its own for one run (an agent run, or one worktree's repo
+   * code): nothing a run writes there (git or npm config, agent memory or
+   * rules) reaches another run or another repo. An agent's run starts from
+   * a copy of its sign-in home and hands back only the sign-in (keepSignIn).
+   * Homes older than any run can last are removed as new ones are made, and
+   * all of them on close.
+   */
+  const freshHome = (kind: string, seed?: string): string => {
+    const now = Date.now()
+    for (const [d, at] of live) {
+      if (now - at > RUN_HOME_TTL_MS) {
+        rmSync(d, { recursive: true, force: true })
+        live.delete(d)
+      }
+    }
+    const d = join(runDir, `home-${kind}-${++seq}`)
+    rmSync(d, { recursive: true, force: true })
+    if (seed && existsSync(seed)) cpSync(seed, d, { recursive: true })
+    else mkdirSync(d, { recursive: true })
+    live.set(d, now)
+    return d
+  }
+  /** Branches Mushi's runs were made on (`worktree add -B`): the refs runs may move. */
+  const runBranches = new Set<string>()
+  const hostEnv = repoEnvOff(base, emptyDir(home))
+  const hostGit = (commonDir: string, args: string[]) =>
+    o.run('git', ['--git-dir', commonDir, '-c', `core.hooksPath=${emptyDir(home)}`, ...args], { timeoutMs: 30_000, env: hostEnv })
+  const refsOf = async (commonDir: string): Promise<Map<string, RefState>> => {
+    const r = await hostGit(commonDir, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)'])
+    if (r.code !== 0) throw new MushiCliError('E_INTERNAL', `could not list the clone's git refs: ${`${r.stderr}`.trim().slice(0, 200)}`)
+    return parseRefs(r.stdout)
+  }
   const configs = new Map<string, string>()
   /** The short git config for a repo, written once per run of the worker and refreshed per call. */
   const sanitizedFor = async (t: BoxTarget): Promise<string | null> => {
@@ -704,7 +859,41 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const boxed = (sandboxHome: string, env: NodeJS.ProcessEnv, t: BoxTarget): RunFn => async (cmd, args, opts = {}) => {
     restoreGitFile(t)
     const mounts = boxMounts({ home, sandboxHome, runDir, tools, target: t, sanitizedConfig: await sanitizedFor(t), exists })
-    return o.run(bwrap, bwrapArgs(mounts, opts.cwd ?? t.wt, nodeExec, [cmd, ...args]), { ...opts, cwd: opts.cwd ?? t.wt, env: { ...env, ...(opts.env ?? {}) } })
+    // The clone's refs are writable (a commit moves the run's branch): checked on the host after every run.
+    const guard = t.git && t.repoDir && !t.readOnly ? t.git.commonDir : null
+    if (t.branchRef) runBranches.add(t.branchRef)
+    const before = guard ? await refsOf(guard) : null
+    const r = await o.run(bwrap, bwrapArgs(mounts, opts.cwd ?? t.wt, nodeExec, [cmd, ...args]), { ...opts, cwd: opts.cwd ?? t.wt, env: { ...env, ...callerEnv(opts.env) } })
+    if (guard && before) {
+      const { putBack, moved } = refChanges(before, await refsOf(guard), runBranches)
+      for (const name of putBack) {
+        const b = before.get(name)
+        await hostGit(guard, !b ? ['update-ref', '--no-deref', '-d', name] : b.symref ? ['symbolic-ref', name, b.symref] : ['update-ref', '--no-deref', name, b.sha])
+      }
+      if (moved.length) throw new MushiCliError('E_INTERNAL', `code in the sandbox moved git refs it does not own (${moved.slice(0, 5).join(', ')}); they were put back and the run stopped`)
+      if (putBack.length) o.log?.(`  sandbox: put back ${putBack.length} git ref(s) a run made or moved (${putBack.slice(0, 3).join(', ')})`)
+    }
+    return r
+  }
+  /** Copies only the agent's sign-in out of a run's home (a token refresh), when it is a small JSON file and not a link. */
+  const keepSignIn = (agent: LocalAgent, runHome: string): void => {
+    for (const rel of SIGN_IN_FILES[agent]) {
+      const src = join(runHome, rel)
+      try {
+        const st = lstatSync(src)
+        if (!st.isFile() || st.size > 64 * 1024) continue
+        const text = readFileSync(src, 'utf8')
+        const parsed: unknown = JSON.parse(text)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
+        const dest = join(homes[agent], rel)
+        if (existsSync(dest) && readFileSync(dest, 'utf8') === text) continue
+        mkdirSync(dirname(dest), { recursive: true })
+        rmSync(dest, { force: true })
+        writeFileSync(dest, text, { mode: 0o600, flag: 'wx' })
+      } catch {
+        // No sign-in file, or not one we keep.
+      }
+    }
   }
   const toolTarget = (agent: LocalAgent): BoxTarget => ({ wt: homes[agent], repoDir: null, git: null, gitFile: null })
   const agentEnvFor = (agent: LocalAgent) => ({
@@ -714,8 +903,18 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   const sandbox: Sandbox = {
     state: 'bwrap',
     summary: `bubblewrap sandbox: no home folder, no credentials, writes only to the worktree, network only to ${allow.length} allowed hosts`,
-    repo: (t) => boxed(homes.repo, repoEnvBox(base, o.passEnv), t),
-    agent: (agent, t) => boxed(homes[agent], agentEnvFor(agent), t),
+    repo: (t) => boxed(freshHome('repo'), repoEnvBox(base, o.passEnv), t),
+    agent: (agent, t) => {
+      const runHome = freshHome(agent, homes[agent])
+      const run = boxed(runHome, agentEnvFor(agent), t)
+      return async (cmd, args, opts) => {
+        try {
+          return await run(cmd, args, opts)
+        } finally {
+          keepSignIn(agent, runHome)
+        }
+      }
+    },
     agentTool: (agent) => boxed(homes[agent], agentEnvFor(agent), toolTarget(agent)),
     agentSpawn: (agent, cmd, args) => {
       const mounts = boxMounts({ home, sandboxHome: homes[agent], runDir, tools, target: toolTarget(agent), sanitizedConfig: null, exists })
@@ -752,7 +951,7 @@ async function runCanary(
     const r = await sandbox.repo({ wt, repoDir: null, git: null, gitFile: null })('node', [`${BOX_RT}/canary.mjs`], {
       cwd: wt,
       timeoutMs: 60_000,
-      env: { MUSHI_CANARY_SECRET: secretPath, MUSHI_CANARY_PID: String(process.pid), MUSHI_CANARY_OUT_DIR: outDir },
+      env: { SBX_CANARY_SECRET: secretPath, SBX_CANARY_PID: String(process.pid), SBX_CANARY_OUT_DIR: outDir },
     })
     let inside: CanaryInside | null = null
     try {
