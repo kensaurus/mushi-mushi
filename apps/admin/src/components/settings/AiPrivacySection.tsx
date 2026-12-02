@@ -85,7 +85,7 @@ export function AiPrivacySection() {
   if (loading || error) return null;
 
   return (
-    <SettingsList title="AI privacy" description={HINT}>
+    <SettingsList id="ai-privacy" title="AI privacy" description={HINT}>
       <SettingsRow
         icon={<IconShield size={16} />}
         title="OpenRouter providers"

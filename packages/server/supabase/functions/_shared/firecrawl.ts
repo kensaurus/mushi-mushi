@@ -106,8 +106,18 @@ export async function resolveFirecrawl(
   db: SupabaseClient,
   projectId: string,
 ): Promise<ResolvedFirecrawl | null> {
-  const read = (columns: string) =>
-    db.from('project_settings').select(columns).eq('project_id', projectId).maybeSingle();
+  // The column list is a runtime string (one retry drops firecrawl_zdr), so
+  // the row type is spelled out rather than inferred from the select.
+  type FirecrawlSettingsRow = {
+    firecrawl_allowed_domains?: string[] | null;
+    firecrawl_max_pages_per_call?: number | null;
+    firecrawl_zdr?: boolean | null;
+  };
+  const read = async (columns: string) =>
+    (await db.from('project_settings').select(columns).eq('project_id', projectId).maybeSingle()) as unknown as {
+      data: FirecrawlSettingsRow | null;
+      error: { code?: string; message: string } | null;
+    };
   let { data: settings, error } = await read('byok_firecrawl_key_ref, firecrawl_allowed_domains, firecrawl_max_pages_per_call, firecrawl_zdr');
   // Before migration 20261202270000 there is no firecrawl_zdr column.
   if (error?.code === '42703') ({ data: settings, error } = await read('byok_firecrawl_key_ref, firecrawl_allowed_domains, firecrawl_max_pages_per_call'));
@@ -115,9 +125,8 @@ export async function resolveFirecrawl(
   if (error)
     log.warn('Failed to read project_settings for Firecrawl', { projectId, error: error.message });
 
-  const allowedDomains = (settings?.firecrawl_allowed_domains as string[] | null | undefined) ?? [];
-  const maxPagesPerCall =
-    (settings?.firecrawl_max_pages_per_call as number | null | undefined) ?? 5;
+  const allowedDomains = settings?.firecrawl_allowed_domains ?? [];
+  const maxPagesPerCall = settings?.firecrawl_max_pages_per_call ?? 5;
   const resolved = await resolveLlmKey(db, projectId, 'firecrawl');
   if (!resolved) return null;
 
@@ -128,7 +137,7 @@ export async function resolveFirecrawl(
     hint: resolved.hint,
     allowedDomains,
     maxPagesPerCall,
-    zeroDataRetention: (settings as { firecrawl_zdr?: boolean | null } | null)?.firecrawl_zdr === true,
+    zeroDataRetention: settings?.firecrawl_zdr === true,
   };
 }
 
