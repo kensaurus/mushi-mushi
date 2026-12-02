@@ -140,7 +140,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
     aLog.error('safety sweep failed', { err: err instanceof Error ? err.message : String(err) })
     return { evaluated: 0, tripped: 0, notified: 0, driftAlerts: 0, errors: 1 }
   })
-  aLog.info('safety sweep', safety)
+  aLog.info('safety sweep', { ...safety })
 
   const now = new Date()
   const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
