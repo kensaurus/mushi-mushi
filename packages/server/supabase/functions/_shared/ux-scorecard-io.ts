@@ -10,6 +10,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from './bounded-array.ts'
 import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
@@ -50,12 +51,12 @@ const Facts = z.object({
   label: z.string().max(300),
   title: z.string().max(300),
   breadcrumb: z.string().max(300).optional(),
-  headings: z.array(z.string().max(200)).max(40),
+  headings: boundedArray(z.string().max(200), 40),
   text: z.string().max(12_000),
-  controls: z.array(z.string().max(120)).max(120),
+  controls: boundedArray(z.string().max(120), 120),
   earlyText: z.string().max(4000).optional(),
   settleMs: z.number().int().min(0).max(600_000).nullable(),
-  axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: z.array(z.string().max(80)).max(30) }).nullable(),
+  axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: boundedArray(z.string().max(80), 30) }).nullable(),
   overflowX: z.boolean(),
   consoleErrors: z.number().int().min(0).max(10_000),
   cls: z.number().min(0).max(100),
@@ -80,12 +81,12 @@ const Issue = z.object({
 const Score = z.object({
   key: z.string().max(500),
   page: z.string().max(300),
-  scores: z.record(Dim, z.number().int().min(1).max(10)),
-  why: z.record(Dim, z.string().max(400)).default({}),
-  capped: z.record(Dim, z.number().int().min(1).max(10)).default({}),
+  scores: boundedRecord(Dim, z.number().int().min(1).max(10), UX_DIMENSIONS.length),
+  why: boundedRecord(Dim, z.string().max(400), UX_DIMENSIONS.length).default({}),
+  capped: boundedRecord(Dim, z.number().int().min(1).max(10), UX_DIMENSIONS.length).default({}),
   overall: z.number().int().min(1).max(10),
-  issues: z.array(Issue).max(5),
-  claims: z.array(z.object({ subject: z.string().max(200), value: z.string().max(300) })).max(12),
+  issues: boundedArray(Issue, 5),
+  claims: boundedArray(z.object({ subject: z.string().max(200), value: z.string().max(300) }), 12),
   promptVersion: z.string().max(80),
   /** The model that scored the page (kept through the run's final sync). */
   model: z.string().max(120).optional(),
@@ -101,7 +102,7 @@ const Cause = z.object({
   title: z.string().max(300),
   problem: z.string().max(800),
   fix: z.string().max(800),
-  pages: z.array(CausePage).min(1).max(UX_SCORECARD_MAX_PAGES),
+  pages: boundedArray(CausePage, UX_SCORECARD_MAX_PAGES, { min: 1 }),
   confidence: z.number().min(0).max(1),
   evidenceSeen: z.boolean(),
 })
@@ -111,7 +112,7 @@ export const UxScorecardPage = z.object({
   /** Scored on the caller's machine (a local transport); omit to score it on the server. */
   score: Score.nullable().optional(),
   /** Screenshot names already uploaded for this page. */
-  shots: z.array(z.string().max(160)).max(2).default([]),
+  shots: boundedArray(z.string().max(160), 2).default([]),
   /** Why this page could not be captured, when it could not. */
   error: z.string().max(500).optional(),
 })
@@ -132,11 +133,11 @@ export const UxScorecardSnapshot = z.object({
   started_at: z.string().datetime({ offset: true }),
   finished_at: z.string().datetime({ offset: true }).nullable().optional(),
   error: z.string().max(1000).nullable().optional(),
-  pages: z.array(UxScorecardPage).max(UX_SCORECARD_MAX_PAGES),
+  pages: boundedArray(UxScorecardPage, UX_SCORECARD_MAX_PAGES),
   /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
   ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */
-  causes: z.array(z.unknown()).max(5000).optional(),
+  causes: boundedArray(z.unknown(), 5000).optional(),
 }).transform(({ causes, ...rest }) => ({
   ...rest,
   causes: causes === undefined ? undefined : parseCauses(causes),

@@ -120,15 +120,15 @@ auditConfig:
     # even after .max() fails). There is no patched 3.x. Every zod 4 copy is
     # overridden to >=4.6.6 and the admin app is on zod 4. zod 3.25.76 is left:
     #   - packages/server (direct, and npm:zod@3 in the edge functions).
-    #     PARTLY MITIGATED: these request bodies length-check every list and map
-    #     before its elements (_shared/bounded-array.ts boundedArray /
-    #     boundedRecord; tests untrusted-array-bounds.test.ts and
-    #     sdk-activity-array-bounds.test.ts): /v1/sdk/events, /v1/sdk/activity,
-    #     recipe ingest events, radar CI push, CI cost settings, releases and
-    #     rewards. NOT yet: the other api/routes schemas that still use a bare
-    #     z.array / z.record (ci-bill, ci-placement, connectors, recipe,
-    #     recipe-changes, ux-runs, published-apps and others, 2026-12-02), most
-    #     reachable with an SDK key, and the _shared schemas they use.
+    #     MITIGATED for request bodies (2026-12-02): every list and map a
+    #     request body can carry is length-checked before its elements
+    #     (_shared/bounded-array.ts boundedArray / boundedRecord), so an
+    #     oversized body costs one issue, not one per entry. The guard
+    #     no-bare-zod-collections.test.ts fails on any bare z.array /
+    #     z.record / .array() in any edge function; its allowlist holds only
+    #     schemas that parse LLM replies to our own prompts. Behaviour tests:
+    #     untrusted-array-bounds.test.ts, sdk-activity-array-bounds.test.ts.
+    #     Remaining follow-up: the zod 4 upgrade itself (with ai@5).
     #   - ai@4 > @ai-sdk/provider-utils@2 / @ai-sdk/ui-utils@1 and
     #     zod-to-json-schema: they validate model responses from the allowlisted
     #     AI hosts, not user input. NOT mitigated; leaves with the ai@5 move.

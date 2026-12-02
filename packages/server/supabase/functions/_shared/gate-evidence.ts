@@ -12,6 +12,7 @@
 
 import { z } from 'npm:zod@3'
 
+import { boundedArray } from './bounded-array.ts'
 const MAX_ITEMS = 2_000
 const MAX_APIS = 5_000
 
@@ -41,9 +42,9 @@ const specDiffFinding = z.object({
 })
 
 const evidence = z.object({
-  findings: z.array(lintFinding).max(MAX_ITEMS).optional(),
-  discovered_apis: z.array(text(500)).max(MAX_APIS).optional(),
-  spec_diff_findings: z.array(specDiffFinding).max(MAX_ITEMS).optional(),
+  findings: boundedArray(lintFinding, MAX_ITEMS).optional(),
+  discovered_apis: boundedArray(text(500), MAX_APIS).optional(),
+  spec_diff_findings: boundedArray(specDiffFinding, MAX_ITEMS).optional(),
 })
 
 export type GateEvidence = z.infer<typeof evidence>

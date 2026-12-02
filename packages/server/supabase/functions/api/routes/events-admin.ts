@@ -22,6 +22,7 @@
 
 import type { Context, Hono } from 'npm:hono@4';
 import { z } from 'npm:zod@3';
+import { boundedArray } from '../../_shared/bounded-array.ts';
 import type { Variables } from '../types.ts';
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -65,10 +66,7 @@ export const funnelStepsSchema = z
   .string()
   .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean))
   .pipe(
-    z
-      .array(z.string().regex(EVENT_NAME_RE, 'steps must be snake_case event names'))
-      .min(1, 'steps requires at least 1 event')
-      .max(8, 'steps accepts at most 8 events')
+    boundedArray(z.string().regex(EVENT_NAME_RE, 'steps must be snake_case event names'), 8, { min: 1, minMessage: 'steps requires at least 1 event', maxMessage: 'steps accepts at most 8 events' })
       .refine((steps) => new Set(steps).size === steps.length, { message: 'steps must be distinct' }),
   );
 

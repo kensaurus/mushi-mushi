@@ -15,9 +15,14 @@
  */
 import { z } from 'npm:zod@3'
 
-export function boundedArray<T extends z.ZodTypeAny>(item: T, max: number, opts: { min?: number } = {}) {
-  const outer = opts.min === undefined ? z.array(z.unknown()) : z.array(z.unknown()).min(opts.min)
-  return outer.max(max).pipe(z.array(item))
+export function boundedArray<T extends z.ZodTypeAny>(
+  item: T,
+  max: number,
+  opts: { min?: number; minMessage?: string; maxMessage?: string } = {},
+) {
+  const all = z.array(z.unknown())
+  const outer = opts.min === undefined ? all : all.min(opts.min, opts.minMessage)
+  return outer.max(max, opts.maxMessage).pipe(z.array(item))
 }
 
 /**
