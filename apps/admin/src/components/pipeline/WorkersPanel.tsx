@@ -185,7 +185,7 @@ export function sandboxLine(status: unknown): { status: RunStatus; label: string
   const sb = (status as { sandbox?: { state?: unknown; detail?: unknown } } | null)?.sandbox
   const detail = typeof sb?.detail === 'string' ? sb.detail : ''
   if (sb?.state === 'bwrap') return { status: 'passed', label: 'on', text: 'Coding agents run in a sandbox: they cannot read your files or keys, and reach only allowed hosts.' }
-  if (sb?.state === 'off') return { status: 'failed', label: 'off', text: 'Coding agents run with no sandbox and can read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.' }
+  if (sb?.state === 'off') return { status: 'failed', label: 'off', text: `Coding agents run with no sandbox and can read this machine's files. To turn it on, remove "sandbox": "off" from the worker config.` }
   if (sb?.state === 'none') return { status: 'failed', label: 'missing', text: `No sandbox, so no lane takes work.${detail ? ` ${detail}` : ''}` }
   return { status: 'idle', label: 'not reported', text: "This machine's CLI does not say where its agents run. Update it there (npm i -g @mushi-mushi/cli)." }
 }

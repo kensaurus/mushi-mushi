@@ -38,7 +38,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { WorkersPanel } from './WorkersPanel'
+import { sandboxLine, WorkersPanel } from './WorkersPanel'
 import { commonLaneSettings, groupRecentRuns, queueDuplicates, recentGroupText } from './WorkerLaneCard'
 import { isWorkersTabLink } from './WorkerFlags'
 import { SendToWorkerButton } from './SendToWorkerButton'
@@ -627,5 +627,14 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(recentGroupText(groups[1]!.runs)).toBe('2 runs opened a PR')
     expect(recentGroupText(groups[0]!.runs)).toBe('2 runs were already fixed')
     expect(recentGroupText([run('x', 'failed', 'e'), run('y', 'failed', 'e')])).toBe('2 runs ended with the same error')
+  })
+
+  it("says in plain words where each machine's coding agents run (ADR 0087)", () => {
+    expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } })).toMatchObject({ status: 'passed', label: 'on', text: expect.stringMatching(/run in a sandbox: they cannot read your files or keys/) })
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toMatchObject({ status: 'failed', label: 'off', text: expect.stringMatching(/no sandbox and can read this machine's files.*remove "sandbox": "off"/) })
+    expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'No sandbox, so no lane takes work. bubblewrap (bwrap) is not installed' })
+    // An older CLI sends nothing: never shown as safe.
+    expect(sandboxLine({})).toMatchObject({ status: 'idle', label: 'not reported' })
+    expect(sandboxLine(null).status).toBe('idle')
   })
 })
