@@ -149,22 +149,34 @@ export function liveSecurityMcp(fetchImpl: FetchLike): (ref: string, pat: string
   }
 }
 
-/** get_advisors output → lints; null when unreadable. */
-export function parseAdvisors(text: string | null): AdvisorLint[] | null {
-  if (text == null) return null
+/**
+ * A hosted MCP tool's text → its JSON value. Handles a bare value, the
+ * untrusted-data block, and the `{"result": …}` wrapper the hosted MCP uses
+ * since 2026-12 (its `result` is the value, or text with the block).
+ *
+ * @internal Exported for tests only.
+ */
+export function mcpToolValue(text: string | null, depth = 0): unknown {
+  if (text == null || depth > 2) return null
   let v: unknown
   try {
     v = JSON.parse(text)
   } catch {
     v = unwrapUntrusted(text)
   }
-  if (typeof v === 'string') {
-    try {
-      v = JSON.parse(v)
-    } catch {
-      return null
-    }
+  if (typeof v === 'string' && v !== text) return mcpToolValue(v, depth + 1)
+  if (typeof v === 'string') return null
+  if (v && typeof v === 'object' && !Array.isArray(v) && 'result' in v && Object.keys(v).length === 1) {
+    const r = (v as { result: unknown }).result
+    return typeof r === 'string' ? mcpToolValue(r, depth + 1) : r
   }
+  return v
+}
+
+/** get_advisors output → lints; null when unreadable. */
+export function parseAdvisors(text: string | null): AdvisorLint[] | null {
+  const v = mcpToolValue(text)
+  if (v == null) return null
   const list = Array.isArray(v) ? v : Array.isArray((v as { lints?: unknown })?.lints) ? (v as { lints: unknown[] }).lints : null
   if (!list) return null
   return list.filter((l): l is AdvisorLint => Boolean(l && typeof (l as AdvisorLint).name === 'string'))
@@ -172,20 +184,8 @@ export function parseAdvisors(text: string | null): AdvisorLint[] | null {
 
 /** get_publishable_keys output → the first enabled publishable or anon key. */
 export function pickPublicKey(text: string | null): string | null {
-  if (text == null) return null
-  let v: unknown
-  try {
-    v = JSON.parse(text)
-  } catch {
-    v = unwrapUntrusted(text)
-  }
-  if (typeof v === 'string') {
-    try {
-      v = JSON.parse(v)
-    } catch {
-      return null
-    }
-  }
+  const v = mcpToolValue(text)
+  if (v == null) return null
   const list = (Array.isArray(v) ? v : Array.isArray((v as { keys?: unknown })?.keys) ? (v as { keys: unknown[] }).keys : []) as Array<Record<string, unknown>>
   const usable = list.filter((k) => typeof k.api_key === 'string' && k.disabled !== true)
   const pub = usable.find((k) => String(k.api_key).startsWith('sb_publishable_')) ?? usable.find((k) => /anon/i.test(String(k.name ?? k.type ?? '')))
