@@ -649,7 +649,7 @@ describe('the sandbox, on the daemon (ADR 0087)', () => {
     expect(runs[0]![2].sandbox).toBe(FAKE_SANDBOX)
   })
 
-  it('without a sandbox no agent starts: the claim fails at once as the machine's', async () => {
+  it("without a sandbox no agent starts: the claim fails at once as the machine's", async () => {
     const { daemon, runs, calls } = harness({ claim: [claimReply], extra: { sandbox: undefined } })
     await daemon.tick()
     await daemon.settle()

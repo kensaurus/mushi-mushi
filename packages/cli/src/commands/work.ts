@@ -1354,8 +1354,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
       return { fixId: f.fixId, outcome: `failed: ${why}`, agentUnavailable: true }
     }
     if (run.timedOut) o.log('  agent: timed out; keeping what it changed')
-    const last = run.stdout.trim().split('
-').filter((l) => l.trim()).slice(-6).join(' ')
+    const last = run.stdout.trim().split(/\r?\n/).filter((l) => l.trim()).slice(-6).join(' ')
     if (!(await git(wt, ['status', '--porcelain'], box))) {
       const why = run.code === 0 ? cap(last, 300) : `${failureTail(run, 300)}${blocked ? `; ${blocked}` : ''}`
       await done(null, why)
