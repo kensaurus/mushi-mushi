@@ -1010,6 +1010,46 @@ export async function commitWasTested(token: string, ref: GithubRepoRef, sha: st
   }
 }
 
+/**
+ * A commit an agent named as "already fixed": its full sha, commit date,
+ * changed files and whether the default branch contains it (ADR 0082). Null
+ * when it cannot be read (not in this repo, no access, GitHub down).
+ */
+export async function readNamedCommit(
+  token: string,
+  ref: GithubRepoRef,
+  sha: string,
+): Promise<{ sha: string; committedAt: string | null; files: string[]; onDefaultBranch: boolean } | null> {
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) return null
+  try {
+    const base = `https://api.github.com/repos/${ref.owner}/${ref.repo}`
+    const [repoRes, commitRes] = await Promise.all([
+      fetchWithTimeout(base, { headers: githubAuthHeaders(token) }),
+      fetchWithTimeout(`${base}/commits/${sha}`, { headers: githubAuthHeaders(token) }),
+    ])
+    if (!repoRes.ok || !commitRes.ok) return null
+    const branch = ((await repoRes.json().catch(() => null)) as { default_branch?: string } | null)?.default_branch
+    const commit = (await commitRes.json().catch(() => null)) as {
+      sha?: string
+      commit?: { committer?: { date?: string | null } | null } | null
+      files?: Array<{ filename?: string }>
+    } | null
+    if (!branch || !commit?.sha) return null
+    // base...head: "behind" or "identical" means the default branch has the commit.
+    const cmp = await fetchWithTimeout(`${base}/compare/${encodeURIComponent(branch)}...${commit.sha}`, { headers: githubAuthHeaders(token) })
+    if (!cmp.ok) return null
+    const status = ((await cmp.json().catch(() => null)) as { status?: string } | null)?.status
+    return {
+      sha: commit.sha,
+      committedAt: commit.commit?.committer?.date ?? null,
+      files: (commit.files ?? []).map((f) => f.filename ?? '').filter(Boolean),
+      onDefaultBranch: status === 'behind' || status === 'identical',
+    }
+  } catch {
+    return null
+  }
+}
+
 export interface WorkflowRunSnapshot {
   id: number
   name: string | null

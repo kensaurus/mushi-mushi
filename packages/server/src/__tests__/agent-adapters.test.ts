@@ -342,9 +342,13 @@ describe('applyCloudAgentOutcome', () => {
     expect(mocks.notifyTeamFixEvent).toHaveBeenCalledWith(db, PROJECT, REPORT, 'fix_failed', expect.objectContaining({ failureCategory: 'already_fixed' }))
   })
 
-  it('an "already fixed" verdict resolves the report when nothing else is live for it (2026-10-24)', async () => {
+  // ADR 0082: the 2026-10-24 case was nine site-watch reports; the site
+  // watch's own clean re-check is the proof that still closes them.
+  it('an "already fixed" verdict resolves a site-watch report whose page loads cleanly again (2026-10-24)', async () => {
     const { db, queries } = createFakeDb((q) => {
       if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: REPORT, source: 'site_watch', created_at: '2026-10-24T00:00:00Z' } }
+      if (q.table === 'site_watch_pages' && q.op === 'select') return { data: [{ resolved_at: '2026-10-24T06:00:00Z' }] }
       if (q.table === 'reports' && q.op === 'update' && (q.payload as { status?: string })?.status === 'resolved') return { data: [{ id: REPORT }] }
       return { data: null, count: 0 }
     })
@@ -352,9 +356,22 @@ describe('applyCloudAgentOutcome', () => {
     const resolved = findQueries(queries, 'reports', 'update').find((q) => (q.payload as { status?: string }).status === 'resolved')
     expect(resolved).toBeTruthy()
     expect(hasFilter(resolved!, 'in', 'status')).toBe(true)
-    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toContain('Resolved: the agent found it already fixed')
+    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toContain('Resolved: already fixed, and confirmed')
     // The linked Sentry issue leaves Sentry's unresolved list too (2026-10-30).
     expect(mocks.resolveLinkedSentryIssues).toHaveBeenCalledWith(db, expect.objectContaining({ projectId: PROJECT, reportId: REPORT, prUrl: null }))
+  })
+
+  it('an "already fixed" verdict with nothing to confirm it leaves the report open and Sentry unresolved (ADR 0082)', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: REPORT, source: 'sdk', created_at: '2026-10-24T00:00:00Z' } }
+      if (q.table === 'reports' && q.op === 'update') return { data: [{ id: REPORT }] }
+      return { data: null, count: 0 }
+    })
+    await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Mushi verdict: already_fixed. I could not reproduce it.' })
+    expect(findQueries(queries, 'reports', 'update').some((q) => (q.payload as { status?: string }).status === 'resolved')).toBe(false)
+    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toContain('Says already fixed, waiting to confirm')
+    expect(mocks.resolveLinkedSentryIssues).not.toHaveBeenCalled()
   })
 
   it('an "already fixed" verdict leaves the report open while another attempt or PR is live', async () => {

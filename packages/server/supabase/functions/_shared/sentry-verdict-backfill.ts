@@ -173,7 +173,7 @@ export async function backfillSentryVerdicts(
     }
     try {
       const detail = category === 'already_fixed'
-        ? await resolveAlreadyFixed(db, target, (deps.now?.() ?? new Date()).toISOString(), deps)
+        ? await resolveAlreadyFixed(db, target, (deps.now?.() ?? new Date()).toISOString(), deps, { reason: reasonFromError(a.error) })
         : await applyVerdictToSentry(db, target, { category, reason: reasonFromError(a.error) }, deps);
       result.items.push({ reportId: r.reportId, projectId: r.projectId, attemptId: a.id, verdict: category, outcome: 'applied', detail });
     } catch (err) {

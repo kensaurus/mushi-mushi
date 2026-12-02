@@ -63,7 +63,7 @@ Cloud agents (`agent-adapters.ts`) and `mushi work` / MCP (`PATCH /v1/admin/fixe
 
 | Verdict | Report | Sentry issue | Default |
 | --- | --- | --- | --- |
-| `already_fixed` | Resolved, unless another attempt or PR is open. Then it waits, and is resolved when that PR closes without a merge, on either close path (`finalizeFixClosedUnmerged`, the merge queue's own close) | Resolved, with a comment | always |
+| `already_fixed` | (Superseded 2026-12-02 by [0082](0082-already-fixed-needs-proof.md): only with proof, else parked and the Sentry issue gets a comment.) Resolved, unless another attempt or PR is open. Then it waits, and is resolved when that PR closes without a merge, on either close path (`finalizeFixClosedUnmerged`, the merge queue's own close) | Resolved, with a comment | always |
 | `not_actionable` | Unchanged | Archived until escalating, plus a comment with the reason and the report link | archive on, comment on |
 | `needs_human` | Unchanged | A comment, plus an assignment when `sentry_assignee` is set | comment on, assignee unset |
 | `wrong_repo` | Unchanged | A comment, never archived. If the issue's Sentry project belongs to another Mushi project, the issue is filed there | comment on |

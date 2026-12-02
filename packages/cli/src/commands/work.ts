@@ -32,6 +32,7 @@ import { interruptedBy, onInterrupt } from '../signals.js'
 import { agentRun, agentSpec, agentUnavailable, cursorSignInState, parseLocalAgent, windowsCursorAgent, type AgentSignIn, type LocalAgent } from './work-agents.js'
 import { wrongRepoMessage } from './work-repo.js'
 import { capCandidates, collapseGroups, collapseRevertSql, goneNote, planBacklog, recheckReport, verdictCommits, type BacklogPlan, type BacklogRow } from './work-recheck.js'
+import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
 
 export { cursorSignInState }
 
@@ -621,6 +622,42 @@ export function corruptCloneFetch(r: Pick<Proc, 'code' | 'stderr' | 'stdout'>): 
   return /unresolved deltas|invalid index-pack output|did not send all necessary objects|object file \S+ is empty|fatal: bad object|loose object \S+ .*is corrupt|packfile \S+ cannot be accessed/i.test(`${r.stderr}\n${r.stdout}`)
 }
 
+/**
+ * @internal Exported for tests only. Whether a commit the agent named proves
+ * the report already fixed (ADR 0082), read from the local clone: on
+ * origin/<base>, committed after the report was filed, and changing a file
+ * the report names.
+ */
+export async function namedCommitProof(
+  wt: string,
+  base: string,
+  detail: Pick<ReportDetail, 'summary' | 'description' | 'component' | 'created_at' | 'stage2_analysis'>,
+  agentText: string,
+  run: typeof runProc = runProc,
+): Promise<{ ok: true; sha: string; detail: string } | { ok: false; reason: string }> {
+  const shas = verdictCommits(agentText)
+  if (shas.length === 0) return { ok: false, reason: 'the agent named no commit that fixed it' }
+  const named = filesNamedByReport(detail)
+  let reason = ''
+  for (const sha of shas) {
+    const onBase = await run('git', ['merge-base', '--is-ancestor', sha, `origin/${base}`], { cwd: wt })
+    const shown = await run('git', ['show', '--no-patch', '--format=%cI', sha], { cwd: wt })
+    const files = await run('git', ['show', '--name-only', '--format=', sha], { cwd: wt })
+    const verdict = judgeNamedCommit(
+      {
+        sha,
+        committedAt: shown.code === 0 ? shown.stdout.trim() || null : null,
+        onDefaultBranch: onBase.code === 0,
+        files: files.code === 0 ? files.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : [],
+      },
+      { createdAt: detail.created_at ?? null, named },
+    )
+    if (verdict.ok) return { ok: true, sha, detail: verdict.detail }
+    reason ||= verdict.reason
+  }
+  return { ok: false, reason }
+}
+
 /** Used by the local worker (worker/conflicts.ts, worker/audit.ts). */
 export async function git(cwd: string, args: string[], run: typeof runProc = runProc): Promise<string> {
   const hooks = args[0] === 'commit' || args[0] === 'push'
@@ -683,6 +720,9 @@ export interface ReportDetail {
   category?: string | null
   severity?: string | null
   status?: string
+  /** When the report was filed: a commit the agent names as the fix must be newer (ADR 0082). */
+  created_at?: string | null
+  component?: string | null
   fix_packet?: string | null
   reproduction_steps?: string[] | null
   stage2_analysis?: { rootCause?: string | null } | null
@@ -1050,18 +1090,20 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
           ? parseVerdict(run.stdout)
           : { verdict: null, reason: failureTail(run, 300) || `${spec.bin} exited ${run.code}` }
       await close(submitPayload({ branch, prUrl: null, commitSha: null, filesChanged: [], linesChanged: 0, summary: '', noPr }))
-      // "Already fixed" with a commit that is on the base branch: close the
-      // report, so no later run spends an agent on it again.
+      // "Already fixed" closes the report only with proof (ADR 0082): a commit
+      // the agent named that is on the base branch, newer than the report,
+      // and changes a file the report names. Otherwise the verdict stands and
+      // the report stays open for a person ("says fixed, waiting to confirm").
+      let unconfirmed = ''
       if (noPr.verdict === 'already_fixed') {
-        for (const sha of verdictCommits(run.stdout.slice(0, 4000))) {
-          const onBase = await runProc('git', ['merge-base', '--is-ancestor', sha, `origin/${base}`], { cwd: wt })
-          if (onBase.code === 0) {
-            const reason = `the agent found the fix already on origin/${base} in ${sha}`
-            return { reportId: detail.id, result: 'gone', outcome: `no change (already_fixed): ${reason}; the report is closed`, fixId, note: goneNote(reason, `origin/${base}`, sha) }
-          }
+        const proof = await namedCommitProof(wt, base, detail, run.stdout.slice(0, 4000))
+        if (proof.ok) {
+          const reason = `the agent found the fix already on origin/${base}: ${proof.detail}`
+          return { reportId: detail.id, result: 'gone', outcome: `no change (already_fixed): ${reason}; the report is closed`, fixId, note: goneNote(reason, `origin/${base}`, proof.sha) }
         }
+        unconfirmed = `; not confirmed (${proof.reason}), so the report stays open`
       }
-      return { reportId: detail.id, result: run.timedOut ? 'timeout' : noPr.verdict ? 'verdict' : 'no_change', outcome: `no change (${noPr.verdict ?? 'no verdict'}): ${noPr.reason}`, fixId }
+      return { reportId: detail.id, result: run.timedOut ? 'timeout' : noPr.verdict ? 'verdict' : 'no_change', outcome: `no change (${noPr.verdict ?? 'no verdict'}): ${noPr.reason}${unconfirmed}`, fixId }
     }
 
     // The lease ended while the agent ran (stopped from the console): commit and push nothing.
