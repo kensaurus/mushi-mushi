@@ -197,22 +197,28 @@ export interface AuthSettings {
   signupOpen: boolean | null
 }
 
-export const ANON_SIGN_IN_WHY = 'Anyone can get a signed-in session without an email on this app, so this is readable by anyone.'
+const ANON_SIGN_IN_WHY = 'Anyone can get a signed-in session without an email on this app, so this is readable by anyone.'
 
 /**
  * With anonymous sign-ins on (and sign-up not turned off), "any signed-in
- * user" is anyone: a signed-in-read-all finding is scored like a public read
- * of user data (high) and says why. Read from the auth settings, never
- * guessed: unknown settings change nothing.
+ * user" is anyone: a signed-in-read-all finding is scored exactly like a
+ * public read of user data (high with personal-looking columns, else medium)
+ * and says why. Read from the auth settings, never guessed: unknown settings
+ * change nothing.
  */
 export function applyAuthSettings(findings: readonly SecFinding[], auth: AuthSettings | null): SecFinding[] {
   if (!auth || auth.anonymousSignIns !== true || auth.signupOpen === false) return [...findings]
-  return findings.map((f) => f.ruleId !== 'policy_signed_in_read_all' ? f : {
+  return findings.map((f) => {
+    if (f.ruleId !== 'policy_signed_in_read_all') return f
+    // The same rule as evaluatePolicies' public read: personal-looking columns make it high.
+    const sev: SecSeverity = Array.isArray(f.facts.sensitiveColumns) && f.facts.sensitiveColumns.length > 0 ? 'high' : 'medium'
+    return {
     ...f,
-    baseSeverity: capAt(SECURITY_RULES.policy_public_read_user_data.severity, 'high'),
-    severity: capAt(SECURITY_RULES.policy_public_read_user_data.severity, 'high'),
+    baseSeverity: sev,
+    severity: sev,
     message: `${f.message} ${ANON_SIGN_IN_WHY}`,
     facts: { ...f.facts, anonymousSignIns: true },
+    }
   })
 }
 

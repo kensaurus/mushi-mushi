@@ -22,10 +22,11 @@ const migrations = readdirSync(DIR)
 const code = (sql: string) => sql.replace(/--[^\n]*/g, '')
 
 describe('tester_leaderboard_30d stays a list of opted-in public handles', () => {
+  const defs = migrations
+    .map((m) => ({ name: m.name, body: /create\s+materialized\s+view\s+(?:if\s+not\s+exists\s+)?public\.tester_leaderboard_30d\s+as([\s\S]*?);/i.exec(code(m.sql))?.[1] ?? null }))
+    .filter((d): d is { name: string; body: string } => d.body !== null)
+
   it('the latest definition keeps only testers with a public handle', () => {
-    const defs = migrations
-      .map((m) => ({ name: m.name, body: /create\s+materialized\s+view\s+(?:if\s+not\s+exists\s+)?public\.tester_leaderboard_30d\s+as([\s\S]*?);/i.exec(code(m.sql))?.[1] ?? null }))
-      .filter((d): d is { name: string; body: string } => d.body !== null)
     expect(defs.length).toBeGreaterThan(0)
     const latest = defs[defs.length - 1]!
     // The outer WHERE starts its own line; `FILTER (WHERE …)` in the select list does not.
@@ -51,5 +52,8 @@ describe('tester_leaderboard_30d stays a list of opted-in public handles', () =>
     expect(last.cols, last.name).not.toContain('tester_id')
     // A table-wide grant made after the column grants would reopen tester_id.
     expect(grants.filter((g) => g.cols === null && g.name > last.name)).toEqual([])
+    // Re-creating the matview takes the schema's default grants (the whole object), so the
+    // column grants must come after its latest definition.
+    expect(last.name > defs[defs.length - 1]!.name, `${last.name} is older than ${defs[defs.length - 1]!.name}`).toBe(true)
   })
 })
