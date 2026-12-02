@@ -1,12 +1,12 @@
-import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { generateObject } from 'npm:ai@4'
-import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
 import { createTrace } from '../_shared/observability.ts'
 import { sendSlackNotification } from '../_shared/slack.ts'
 import { log as rootLog } from '../_shared/logger.ts'
-import { recordPromptResult, checkPromotionEligibility, promoteCandidate, getPromptForStage, resolveJudgeWeights } from '../_shared/prompt-ab.ts'
+import { recordPromptResult, fileProposalIfReady, getPromptForStage, resolveJudgeWeights } from '../_shared/prompt-ab.ts'
+import { buildJudgeUserPrompt, judgeSchema, judgeSystemPrompt, type JudgeEvaluation } from '../_shared/judge-prompt.ts'
+import { JUDGED_STAGES, promptDriftAlerts, type WeeklyPromptScore } from '../_shared/prompt-governance.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -20,52 +20,6 @@ import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, onlyJudgeable } from '../_shared/judge-eligibility.ts'
-
-// OpenAI's "strict" structured-outputs mode rejects optional fields — every
-// property must appear in `required` and use `nullable` instead of `optional`.
-// Use `.nullable()` everywhere so the schema is portable across:
-//   - Anthropic (tolerant of optional)
-//   - OpenAI strict mode (the original failure)
-//   - OpenRouter (passes the schema through to upstream verbatim)
-const judgeSchema = z.object({
-  accuracy: z.number().min(0).max(1).describe('Does the category match the described issue?'),
-  severity_calibration: z.number().min(0).max(1).describe('Is severity proportional to impact?'),
-  component_tagging: z.number().min(0).max(1).describe('Is the component correctly identified?'),
-  repro_quality: z.number().min(0).max(1).describe('Are reproduction steps actionable?'),
-  classification_agreed: z.boolean().describe('Would you agree with the overall classification?'),
-  // Sentry MUSHI-MUSHI-SERVER-9 follow-up (2026-04-24): Sonnet 4.6 (and
-  // any modern frontier model under our judge prompt) routinely emits
-  // 700–1500 chars of reasoning when classification_agreed=false. The
-  // previous 500-cap caused AI_TypeValidationError on every disagreement,
-  // which surfaced as the same `Failed to evaluate report` Sentry log as
-  // the underlying 400 we just fixed. Cap is now 2000 — comfortably above
-  // the 1500-char p95 we measured on the live failing reports without
-  // letting the model run away. `reports.judge_reasoning` is `text` so
-  // there is no DB-side ceiling to coordinate with.
-  reasoning: z.string().max(2000).describe('Justification for scores; concise but may explain multiple sub-scores when classification_agreed is false'),
-  suggested_correction: z.object({
-    category: z.string().nullable().describe('Suggested category, or null if no change'),
-    severity: z.string().nullable().describe('Suggested severity, or null if no change'),
-    component: z.string().nullable().describe('Suggested component, or null if no change'),
-  }).nullable().describe('If classification_agreed is false, suggest corrections; otherwise null'),
-  // §4: short failure-mode tag for prompt-auto-tune bucketing.
-  // Constrained to a small vocabulary so the auto-tuner can group failures
-  // numerically rather than re-running the full reasoning blob through an LLM.
-  disagreement_reason: z
-    .enum([
-      'wrong_category',
-      'wrong_severity',
-      'wrong_component',
-      'missing_component',
-      'overconfident',
-      'underconfident',
-      'vague_repro',
-      'noise',
-      'other',
-    ])
-    .nullable()
-    .describe('When classification_agreed is false, the dominant failure mode. NULL when agreed.'),
-})
 
 Deno.serve(withSentry('judge-batch', async (req) => {
   // Declared outside the try so the catch can mark the run as failed instead
@@ -158,7 +112,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
       const { data: reports } = await onlyJudgeable(
         db
           .from('reports')
-          .select('id, description, user_category, category, severity, summary, component, confidence, stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, stage1_prompt_version, stage2_prompt_version')
+          .select('id, description, user_category, category, severity, summary, component, confidence, stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, stage1_prompt_version, stage2_prompt_version, stage1_prompt_version_id, stage2_prompt_version_id')
           .eq('project_id', project.id)
           .in('status', [...JUDGE_ELIGIBLE_STATUSES])
           .is('judge_evaluated_at', null),
@@ -177,9 +131,9 @@ Deno.serve(withSentry('judge-batch', async (req) => {
       // shifting A/B traffic decisions per report rather than per batch
       // (which breaks stable versioning in the evaluations table).
       const judgePromptSelection = await getPromptForStage(db, project.id, 'judge')
-      // Writing rules appended in code: a managed prompt row cannot drop them.
-      const SYSTEM_PROMPT = withPlainWriting(judgePromptSelection.promptTemplate
-        ?? `You are a senior QA engineer evaluating the quality of an automated bug classification. Be strict but fair.`)
+      // Writing rules and the untrusted-data rule are appended in code: a
+      // managed prompt row cannot drop them (ADR 0089).
+      const SYSTEM_PROMPT = judgeSystemPrompt(judgePromptSelection.promptTemplate ?? null)
       // Wave S (2026-04-23): the composite score weights now come from
       // `prompt_versions.judge_rubric` (per-project override) with the
       // historical 0.35/0.25/0.2/0.2 as fallback. resolveJudgeWeights
@@ -202,27 +156,9 @@ Deno.serve(withSentry('judge-batch', async (req) => {
         const start = Date.now()
 
         try {
-          const USER_PROMPT = `Evaluate this classification:
-
-**Original Report:**
-Description: ${report.description}
-User Category: ${report.user_category}
-Console Errors: ${JSON.stringify(report.console_logs ?? []).slice(0, 500)}
-
-**LLM Classification:**
-Category: ${report.category}
-Severity: ${report.severity ?? 'unset'}
-Summary: ${report.summary ?? 'none'}
-Component: ${report.component ?? 'none'}
-Confidence: ${report.confidence ?? 'unknown'}
-
-**Stage 2 Analysis:**
-${JSON.stringify(report.stage2_analysis ?? {}).slice(0, 1000)}
-
-**Reproduction Steps:**
-${JSON.stringify(report.reproduction_steps ?? []).slice(0, 500)}
-
-Score each dimension 0-1. Be critical of vague components, miscalibrated severity, and non-actionable repro steps.`
+          // Report text and the classifier's output are fenced as untrusted
+          // data the text cannot close (ADR 0089, untrusted-fence.ts).
+          const USER_PROMPT = buildJudgeUserPrompt(report)
 
           // The app's own Claude key first, then its OpenAI key (judge_fallback_provider
           // 'none' turns that leg off), then the platform keys through the
@@ -293,7 +229,7 @@ Score each dimension 0-1. Be critical of vague components, miscalibrated severit
             },
             { feature: 'judge-batch', tier: 'standard' },
           )
-          const evaluation: z.infer<typeof judgeSchema> = routed.result.object
+          const evaluation: JudgeEvaluation = routed.result.object
           const usage: { promptTokens?: number; completionTokens?: number } | undefined = routed.result.usage
           const usedJudgeModel = routed.result.model
           const judgeFallbackUsed = routed.fallbackUsed
@@ -358,16 +294,21 @@ Score each dimension 0-1. Be critical of vague components, miscalibrated severit
           // V5.3 §2.7 (M-cross-cutting): MUST scope by project_id and stage
           // so two projects sharing a version string don't corrupt each other's
           // running averages.
+          // ADR 0089: score the immutable row that served the report (the id
+          // since 20261202210000; the version string for older reports). The
+          // judge's own stage is never scored.
           if (report.stage1_prompt_version) {
             recordPromptResult(db!, report.id, report.stage1_prompt_version, compositeScore, {
               projectId: project.id,
               stage: 'stage1',
+              promptVersionId: report.stage1_prompt_version_id ?? null,
             }).catch(e => rootLog.child('judge').error('recordPromptResult stage1 failed', { err: String(e) }))
           }
           if (report.stage2_prompt_version) {
             recordPromptResult(db!, report.id, report.stage2_prompt_version, compositeScore, {
               projectId: project.id,
               stage: 'stage2',
+              promptVersionId: report.stage2_prompt_version_id ?? null,
             }).catch(e => rootLog.child('judge').error('recordPromptResult stage2 failed', { err: String(e) }))
           }
 
@@ -430,7 +371,7 @@ Score each dimension 0-1. Be critical of vague components, miscalibrated severit
         }
       })
 
-      // Drift detection
+      // Drift detection: the project-wide weekly score, as before.
       const { data: drift } = await db!.rpc('weekly_judge_scores', {
         p_project_id: project.id,
         p_weeks: 3,
@@ -453,31 +394,35 @@ Score each dimension 0-1. Be critical of vague components, miscalibrated severit
         }
       }
 
-      // Auto-promote candidate prompts if eligible
-      for (const stage of ['stage1', 'stage2', 'judge'] as const) {
-        try {
-          const eligibility = await checkPromotionEligibility(db!, project.id, stage)
-            if (eligibility.shouldPromote) {
-              const { data: candidateRow } = await db!
-                .from('prompt_versions')
-                .select('version')
-                .eq('project_id', project.id)
-                .eq('stage', stage)
-                .eq('is_candidate', true)
-                .single()
-
-              if (candidateRow) {
-                await promoteCandidate(db!, project.id, stage, candidateRow.version)
-              rootLog.child('judge').info('Auto-promoted candidate prompt', {
-                projectId: project.id,
-                stage,
-                version: candidateRow.version,
-                reason: eligibility.reason,
-              })
-            }
+      // ADR 0089: drift per (stage, prompt version, model), so a model change
+      // or one prompt version going bad is named, not averaged away.
+      const { data: versionWeeks, error: versionWeeksError } = await db!.rpc('weekly_prompt_scores', {
+        p_project_id: project.id,
+        p_weeks: 3,
+      })
+      if (versionWeeksError) {
+        rootLog.child('judge').warn('weekly_prompt_scores failed', { projectId: project.id, err: versionWeeksError.message })
+      } else {
+        for (const a of promptDriftAlerts((versionWeeks ?? []) as WeeklyPromptScore[])) {
+          const alert = `${project.name}: ${a.message}`
+          driftAlerts.push(alert)
+          if (settings.slack_webhook_url) {
+            await sendSlackNotification(settings.slack_webhook_url, {
+              text: `⚠️ Prompt drift. ${alert} Open the Judge page to compare versions.`,
+            }).catch(e => rootLog.child('judge').error('Slack prompt drift alert failed', { err: String(e) }))
           }
+        }
+      }
+
+      // ADR 0089: no automatic promotion. A candidate that clears the lift
+      // rule gets a "ready to promote" proposal; a named owner or admin
+      // promotes it in Prompt Lab after a golden-set check. The judge stage
+      // is never in this loop: it would be graded by its own verdicts.
+      for (const stage of JUDGED_STAGES) {
+        try {
+          await fileProposalIfReady(db!, project.id, stage)
         } catch (e) {
-          rootLog.child('judge').error('Promotion check failed', { projectId: project.id, stage, err: String(e) })
+          rootLog.child('judge').error('Promotion proposal check failed', { projectId: project.id, stage, err: String(e) })
         }
       }
 
