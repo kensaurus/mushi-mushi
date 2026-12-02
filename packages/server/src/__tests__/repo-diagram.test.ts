@@ -10,7 +10,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildDiagramUserPrompt,
+  canReuseDiagram,
   decidePublish,
+  layoutOverview,
+  stepEdgePath,
+  DIAGRAM_PROMPT_VERSION,
+  MAX_DIAGRAM_GROUPS,
+  MAX_NODES_PER_GROUP,
   fetchRepoVisibility,
   isValidRepoSlug,
   layoutDiagram,
@@ -90,8 +96,10 @@ describe('validateDiagram', () => {
   })
 
   it('caps the node count', () => {
-    const nodes = Array.from({ length: MAX_DIAGRAM_NODES + 5 }, (_, i) => ({ id: `n${i}`, label: `N${i}`, group: 'g', path: '', description: '' }))
-    const { graph, stats } = validateDiagram({ groups: [{ id: 'g', label: 'G' }], nodes }, TREE)
+    // Spread over five groups, so the per-group cap of nine is not what bites.
+    const groups = Array.from({ length: 5 }, (_, i) => ({ id: `g${i}`, label: `G${i}` }))
+    const nodes = Array.from({ length: MAX_DIAGRAM_NODES + 5 }, (_, i) => ({ id: `n${i}`, label: `N${i}`, group: `g${i % 5}`, path: '', description: '' }))
+    const { graph, stats } = validateDiagram({ groups, nodes }, TREE)
     expect(graph.nodes).toHaveLength(MAX_DIAGRAM_NODES)
     expect(stats.dropped_nodes).toBe(5)
   })
@@ -250,5 +258,117 @@ describe('fetchRepoVisibility', () => {
     expect(await fetchRepoVisibility({ token: 't', owner: 'a', repo: 'b', fetchImpl })).toEqual({ ok: false, status: 404 })
     const noFlag = async () => Response.json({ name: 'x' })
     expect(await fetchRepoVisibility({ token: 't', owner: 'a', repo: 'b', fetchImpl: noFlag })).toEqual({ ok: false, status: 0 })
+  })
+})
+
+describe('diagram v2: nine groups, nine parts each', () => {
+  it('counts "other" inside the nine, folding the smallest group into it', () => {
+    const groups = Array.from({ length: 9 }, (_, i) => ({ id: `g${i}`, label: `G${i}` }))
+    const nodes = [
+      ...groups.flatMap((g, i) => Array.from({ length: i === 4 ? 1 : 2 }, (_, k) => ({ id: `${g.id}-n${k}`, label: 'x', group: g.id, path: '' }))),
+      { id: 'stray', label: 'Stray', group: 'not-a-group', path: '' },
+    ]
+    const { graph } = validateDiagram({ groups, nodes }, TREE)
+    expect(graph.groups.length).toBe(MAX_DIAGRAM_GROUPS)
+    expect(graph.groups.map((g) => g.id)).toContain('other')
+    // g4 had the fewest parts: it folded into "other", with the stray part.
+    expect(graph.groups.map((g) => g.id)).not.toContain('g4')
+    expect(graph.nodes.filter((n) => n.group === 'other').map((n) => n.id).sort()).toEqual(['g4-n0', 'stray'])
+  })
+
+  it('keeps at most nine parts per group and counts the rest as dropped', () => {
+    const nodes = Array.from({ length: MAX_NODES_PER_GROUP + 3 }, (_, i) => ({ id: `n${i}`, label: `N${i}`, group: 'g', path: '' }))
+    const { graph, stats } = validateDiagram(
+      { groups: [{ id: 'g', label: 'G' }, { id: 'h', label: 'H' }], nodes: [...nodes, { id: 'h1', label: 'H1', group: 'h', path: '' }] },
+      TREE,
+    )
+    expect(graph.nodes.filter((n) => n.group === 'g')).toHaveLength(MAX_NODES_PER_GROUP)
+    expect(graph.nodes.some((n) => n.id === 'h1')).toBe(true)
+    expect(stats.dropped_nodes).toBe(3)
+  })
+})
+
+describe('layoutOverview', () => {
+  const flat = layoutDiagram(
+    validateDiagram(
+      {
+        groups: [{ id: 'web', label: 'Web' }, { id: 'api', label: 'API' }, { id: 'data', label: 'Data' }],
+        nodes: [
+          { id: 'page', label: 'Page', group: 'web', path: '' },
+          { id: 'form', label: 'Form', group: 'web', path: '' },
+          { id: 'route', label: 'Route', group: 'api', path: '' },
+          { id: 'auth', label: 'Auth', group: 'api', path: '' },
+          { id: 'db', label: 'DB', group: 'data', path: '' },
+        ],
+        edges: [
+          { from: 'page', to: 'form' },
+          { from: 'page', to: 'route' },
+          { from: 'form', to: 'route' },
+          { from: 'route', to: 'auth' },
+          { from: 'auth', to: 'db' },
+        ],
+      },
+      TREE,
+    ).graph,
+  )
+  const o = layoutOverview(flat)
+
+  it('draws one box per group, callers left of callees, with calls between groups summed', () => {
+    expect(o.v).toBe(2)
+    expect(o.boxes.map((b) => [b.id, b.nodes])).toEqual([['web', 2], ['api', 2], ['data', 1]])
+    const x = Object.fromEntries(o.boxes.map((b) => [b.id, b.x]))
+    expect(x.web).toBeLessThan(x.api)
+    expect(x.api).toBeLessThan(x.data)
+    expect(o.edges).toEqual([{ from: 'web', to: 'api', count: 2 }, { from: 'api', to: 'data', count: 1 }])
+    expect(layoutOverview(flat)).toEqual(o)
+  })
+
+  it('lays each group out on its own, along the calls inside it', () => {
+    const web = o.detail.find((d) => d.group === 'web')!
+    const pos = Object.fromEntries(web.nodes.map((n) => [n.id, n]))
+    expect(pos.page.x).toBeLessThan(pos.form.x)
+    for (const n of web.nodes) {
+      expect(n.x + 220).toBeLessThanOrEqual(web.w)
+      expect(n.y + 64).toBeLessThanOrEqual(web.h)
+    }
+    expect(o.detail.find((d) => d.group === 'data')!.nodes).toEqual([{ id: 'db', x: 0, y: 0 }])
+  })
+
+  it('draws orthogonal edges: horizontal and vertical runs only', () => {
+    expect(stepEdgePath({ x: 0, y: 0, w: 220, h: 64 }, { x: 316, y: 88, w: 220, h: 64 })).toBe('M 220 32 H 268 V 120 H 316')
+    expect(stepEdgePath({ x: 0, y: 0, w: 220, h: 64 }, { x: 0, y: 88, w: 220, h: 64 })).toBe('M 220 32 H 244 V 120 H 220')
+  })
+})
+
+describe('publicDiagramPayload across versions', () => {
+  const v1Graph = {
+    groups: [{ id: 'g', label: 'G', x: 0, y: 0, w: 252, h: 116 }],
+    nodes: [{ id: 'n', label: 'N', group: 'g', path: 'src', path_invalid: false, description: 'D', x: 16, y: 52 }],
+    edges: [],
+  }
+  const row = { repo_owner: 'o', repo_name: 'r', commit_sha: 'abc', updated_at: 't', graph: v1Graph }
+
+  it('keeps a version 1 payload byte for byte, so published pages do not read as outdated', () => {
+    expect(JSON.stringify(publicDiagramPayload(row))).toBe(
+      '{"owner":"o","repo":"r","sha":"abc","generated_at":"t","groups":[{"id":"g","label":"G","x":0,"y":0,"w":252,"h":116}],"nodes":[{"id":"n","label":"N","group":"g","path":"src","description":"D","x":16,"y":52}],"edges":[]}',
+    )
+  })
+
+  it('adds the overview last for a version 2 row', () => {
+    const graph = { ...v1Graph, overview: layoutOverview(v1Graph) }
+    const payload = publicDiagramPayload({ ...row, graph })
+    expect(Object.keys(payload)).toEqual(['owner', 'repo', 'sha', 'generated_at', 'groups', 'nodes', 'edges', 'overview'])
+    expect(payload.overview?.boxes).toEqual([{ id: 'g', x: 0, y: 0, w: 220, h: 64, nodes: 1 }])
+  })
+})
+
+describe('canReuseDiagram', () => {
+  it('reuses only a current-prompt diagram, and never on a redraw', () => {
+    expect(canReuseDiagram({ stats: { prompt_version: DIAGRAM_PROMPT_VERSION } }, false)).toBe(true)
+    expect(canReuseDiagram({ stats: { prompt_version: DIAGRAM_PROMPT_VERSION } }, true)).toBe(false)
+    // Rows from before version 2 carry no prompt_version: drawn again once.
+    expect(canReuseDiagram({ stats: { nodes: 12 } }, false)).toBe(false)
+    expect(canReuseDiagram({ stats: null }, false)).toBe(false)
+    expect(canReuseDiagram(null, false)).toBe(false)
   })
 })
