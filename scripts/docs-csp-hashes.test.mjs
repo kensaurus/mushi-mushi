@@ -1,0 +1,98 @@
+/**
+ * FILE: scripts/docs-csp-hashes.test.mjs
+ * PURPOSE: The docs export's per-page script policy (docs-csp-hashes.mjs):
+ *          every inline script hashed, nothing else inline allowed.
+ */
+
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, it } from 'node:test'
+import { applyPolicy, checkPage, inlineScripts, run, scriptHash } from './docs-csp-hashes.mjs'
+
+// Shaped like a Next.js static-export page: charset first, a script file,
+// a theme script, page data pushes and JSON-LD.
+const PAGE = [
+  '<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8"/>',
+  '<script src="/mushi-mushi/docs/_next/static/chunks/main.js" async=""></script>',
+  '<script>!function(){try{document.documentElement.classList.add("dark")}catch(e){}}()</script>',
+  '<script type="application/ld+json">{"@type":"WebSite"}</script>',
+  '</head><body><div id="r">x &lt;div onclick=&quot;y&quot;&gt;</div>',
+  '<script>(self.__next_f=self.__next_f||[]).push([0])</script>',
+  '<script>self.__next_f.push([1,"a \\u003cdiv onclick=\\"x\\"\\u003e"])</script>',
+  '</body></html>',
+].join('')
+
+describe('scriptHash', () => {
+  it('matches the CSP specification example', () => {
+    assert.equal(scriptHash("alert('Hello, world.');"), "'sha256-qznLcsROx4GACP2dm0UCKCzCG+HiZ1guq6ZZDob/Tng='")
+  })
+  it('hashes CRLF as the browser reads it (LF)', () => {
+    assert.equal(scriptHash('a\r\nb\rc'), scriptHash('a\nb\nc'))
+  })
+})
+
+describe('applyPolicy + checkPage', () => {
+  const out = applyPolicy(PAGE)
+
+  it('puts the page policy right after <meta charset>, before any script', () => {
+    assert.ok(out.startsWith('<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8"/><meta http-equiv="Content-Security-Policy"'))
+  })
+
+  it("allows this origin plus exactly the page's inline scripts, never 'unsafe-inline'", () => {
+    const content = /content="([^"]*)"/.exec(out)[1]
+    assert.ok(content.startsWith("script-src 'self' 'wasm-unsafe-eval' 'sha256-"))
+    assert.ok(!content.includes("'unsafe-inline'"))
+    for (const body of inlineScripts(PAGE)) assert.ok(content.includes(scriptHash(body)))
+    assert.equal(content.match(/'sha256-/g).length, 4)
+  })
+
+  it('passes the check, and is idempotent', () => {
+    assert.deepEqual(checkPage(out), [])
+    assert.equal(applyPolicy(out), out)
+  })
+
+  it('refuses a page with no policy (the build before this step)', () => {
+    const problems = checkPage(PAGE)
+    assert.ok(problems.some((p) => p.includes('0 page policies')))
+    assert.ok(problems.some((p) => p.includes('is not in the page policy')))
+  })
+
+  it('refuses an inline script added after hashing', () => {
+    const injected = out.replace('</body>', '<script>fetch("/steal")</script></body>')
+    assert.ok(checkPage(injected).some((p) => p.includes('is not in the page policy')))
+  })
+
+  it("refuses 'unsafe-inline' in the page policy", () => {
+    const loose = out.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
+    assert.ok(checkPage(loose).some((p) => p.includes("'unsafe-inline'")))
+  })
+
+  it('refuses inline event handlers and javascript: URLs, which hashes cannot allow', () => {
+    assert.ok(checkPage(out.replace('<div id="r">', '<div id="r" onclick="x()">')).some((p) => p.includes('event handler')))
+    assert.ok(checkPage(out.replace('<div id="r">', '<a href="javascript:x()">')).some((p) => p.includes('javascript:')))
+  })
+
+  it('reads escaped text and script strings as text, not markup', () => {
+    assert.deepEqual(checkPage(out), [])
+  })
+})
+
+describe('run over an export folder', () => {
+  it('writes every page, then the check passes; an unprocessed folder fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'docs-csp-'))
+    mkdirSync(join(dir, 'sdks'))
+    writeFileSync(join(dir, 'index.html'), PAGE)
+    writeFileSync(join(dir, 'sdks', 'web.html'), PAGE.replace('push([0])', 'push([2])'))
+    const before = run(dir, { check: true })
+    assert.equal(before.pages, 2)
+    assert.ok(before.failures.length > 0)
+    const applied = run(dir)
+    assert.deepEqual(applied.failures, [])
+    assert.deepEqual(run(dir, { check: true }).failures, [])
+    const web = readFileSync(join(dir, 'sdks', 'web.html'), 'utf8')
+    assert.ok(web.includes(scriptHash('(self.__next_f=self.__next_f||[]).push([2])')))
+    assert.ok(!web.includes(scriptHash('(self.__next_f=self.__next_f||[]).push([0])')))
+  })
+})
