@@ -1,0 +1,68 @@
+/**
+ * FILE: apps/admin/src/lib/mfa.ts
+ * PURPOSE: Two-step sign-in (TOTP) through Supabase Auth MFA (ADR 0093).
+ *          Enrolling, the code prompt and removal talk to Supabase Auth
+ *          directly, so they work even while the Mushi API refuses a
+ *          one-step session with MFA_REQUIRED.
+ */
+import { supabase } from './supabase'
+
+export const MFA_REQUIRED_EVENT = 'mushi:mfa-required'
+const FRIENDLY_NAME = 'Authenticator app'
+
+export interface TwoStepStatus {
+  /** A verified authenticator app exists. */
+  enrolled: boolean
+  factorId: string | null
+  /** This session already passed the second step. */
+  sessionIsTwoStep: boolean
+}
+
+export async function readTwoStepStatus(): Promise<TwoStepStatus> {
+  const [{ data: factors }, { data: aal }] = await Promise.all([
+    supabase.auth.mfa.listFactors(),
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+  ])
+  const verified = factors?.totp?.[0] ?? null
+  return {
+    enrolled: Boolean(verified),
+    factorId: verified?.id ?? null,
+    sessionIsTwoStep: aal?.currentLevel === 'aal2',
+  }
+}
+
+export interface Enrolment {
+  factorId: string
+  /** An SVG data URL to show as an image. */
+  qrCode: string
+  /** The secret for typing into the app by hand. */
+  secret: string
+}
+
+/** Start adding an authenticator app. Clears an earlier unfinished attempt first. */
+export async function startEnrolment(): Promise<{ ok: true; enrolment: Enrolment } | { ok: false; error: string }> {
+  const { data: factors } = await supabase.auth.mfa.listFactors()
+  for (const f of factors?.all ?? []) {
+    if (f.factor_type === 'totp' && f.status !== 'verified') {
+      await supabase.auth.mfa.unenroll({ factorId: f.id })
+    }
+  }
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: FRIENDLY_NAME })
+  if (error || !data) return { ok: false, error: error?.message ?? 'Could not start two-step sign-in.' }
+  return { ok: true, enrolment: { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret } }
+}
+
+/** Check a 6-digit code. On success the session becomes two-step (aal2). */
+export async function verifyCode(factorId: string, code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const clean = code.replace(/\s+/g, '')
+  if (!/^\d{6}$/.test(clean)) return { ok: false, error: 'Enter the 6-digit code from your app.' }
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: clean })
+  if (error) return { ok: false, error: 'That code did not work. Check the time on your phone and try the newest code.' }
+  return { ok: true }
+}
+
+export async function removeFactor(factorId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await supabase.auth.mfa.unenroll({ factorId })
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}
