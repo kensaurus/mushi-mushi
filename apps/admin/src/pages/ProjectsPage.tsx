@@ -76,6 +76,7 @@ import { IconProjects } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { projectsHeaderStatus } from '../lib/newApps'
+import { projectsAllClearCopy } from '../components/projects/ingestClaim'
 import { newKeyLabel } from '../lib/keyLabel'
 
 const UNDO_WINDOW_MS = 8000
@@ -622,7 +623,7 @@ export function ProjectsPage() {
           'Use Your apps to switch context, mint keys, and read per-app health. The banner and KPI strip tell you which apps ingest and which keys have connected.'
         }
       >
-        {/* All good: the strip's "Ingesting 10" says it; the badge shows only a state to act on (round 3). */}
+        {/* All good: the strip's "With reports" count says it; the badge shows only a state to act on (round 3). */}
         {bannerSeverity !== 'ok' && (
           <Badge
             className={
@@ -740,8 +741,8 @@ export function ProjectsPage() {
           ) : stats.topPriority === 'healthy' && !isAdvanced ? (
             <RecommendedAction
               tone="success"
-              title="All apps ingesting"
-              description={`${stats.projectCount} ${stats.projectCount === 1 ? 'app' : 'apps'} with recent reports, nothing stuck.`}
+              title={projectsAllClearCopy(stats).title}
+              description={projectsAllClearCopy(stats).description}
               cta={{ label: 'Open Reports', to: '/reports' }}
             />
           ) : null}
