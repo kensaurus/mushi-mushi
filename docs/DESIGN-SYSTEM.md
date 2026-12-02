@@ -131,7 +131,9 @@ kind of ai slop". This overrides the card rules below where they disagree.
   a ruled table or rows.
 - Radius only on small controls, 4–6 px. `rounded-lg` and larger are capped at 6 px;
   `rounded-card` is 0. Never put `border` + `rounded-*` on a layout `div`: the
-  `flat-layout.test.tsx` ratchet counts them and only goes down.
+  `mushi-mushi/no-layout-box` lint rule (per-file baseline in
+  `flat-layout-baseline.json`) and the `flat-layout.test.tsx` ratchet count them;
+  the numbers only go down.
 - Controls are flat: no glow, gradient, hover lift or press scale. One primary action per
   section; other row actions are `ghost`, or `Btn variant="link"` for text actions.
 - Dense: 14 px section titles, 32–36 px one-line rows, 32 px page gutters, Settings rows

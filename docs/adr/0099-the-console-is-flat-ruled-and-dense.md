@@ -104,13 +104,24 @@ Counted on the base (b10, 2026-12-02), not counting tests:
      first paint is light before the saved choice loads.
    - Only an explicit choice in the theme switch is stored (`mushi:theme:v1`), and
      it persists. Dark and System stay one click away.
-9. **The guard is a ratchet.** `flat-layout.test.tsx` checks the primitives
-   render flat and nested sections draw nothing. It also counts hand-rolled
-   rounded boxes and nested `Card`/`Section` against ceilings that only go down
-   (217 and 12 on the base; 215 after this sweep). A transitional CSS net in `components.css` draws a
-   leftover neutral box in page content as a ruled block, until the sweep removes
-   it from source. Tinted callouts (`border-warn`, `-danger`, `-info`, `-ok`,
-   `-brand`), dashed drop zones and `data-keep-frame` keep their frame.
+9. **The guard is a ratchet, in lint and in a test.**
+   - `mushi-mushi/no-layout-box` (ESLint, the monorepo's `internal` preset, never
+     `recommended`) errors on a hand-rolled rounded bordered box in a console
+     file that has more boxes than its number in
+     `design-system/flat-layout-baseline.json` (0 for a file not listed).
+   - `flat-layout.test.tsx` checks the primitives render flat and nested
+     sections draw nothing. It fails until the baseline equals the count in
+     every file, so a sweep that removes a box must lower the number. The total
+     (214) and nested `Card`/`Section` (12) have ceilings that only go down.
+   - A transitional CSS net in `components.css` draws a leftover neutral box in
+     page content as a ruled block, and a tinted box (`border-warn`, `-danger`,
+     `-info`, `-ok`, `-brand`) as its tint with a 2 px rule in its tone at the
+     start, no frame and no radius. Dashed drop zones and `data-keep-frame` keep
+     their frame.
+10. **Callouts, status banners and alert cells are ruled, not framed.**
+   `Callout`, `StatusBannerShell` and `AlertCards` (Checks, CI runners, Spend
+   credits, Apps, Integrations) draw a 2 px rule in their tone at the start of
+   the block. A callout keeps a light tint; a banner and an alert cell have none.
 
 ## Consequences
 
@@ -130,9 +141,9 @@ Counted on the base (b10, 2026-12-02), not counting tests:
 
 - **Keeping cards and only lowering the radius.** That still leaves a box per
   topic and a box in a box, and those were the complaint.
-- **An ESLint error on day one.** About 215 existing boxes would turn lint red on
-  every branch, including the security branches that touch admin pages. A
-  ratchet in a test does the same job, and its ceiling only falls.
+- **An ESLint error on every existing box.** About 215 existing boxes would turn
+  lint red on every branch, including the security branches that touch admin
+  pages. The rule takes a per-file baseline instead, so only a new box fails.
 - **Making the dark tokens light at the root.** The light theme is an override
   of dark `@theme` roots, and flipping the root would touch every token. A static
   `data-theme="light"` on `<html>` gives the same first paint.
