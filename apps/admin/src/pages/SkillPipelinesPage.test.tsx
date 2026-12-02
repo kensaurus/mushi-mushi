@@ -10,7 +10,8 @@
  *          element must stay mounted and focused through both, and stay
  *          editable after a no-match query. Also QA 245: `?tab=foo` renders
  *          the catalog instead of crashing. The Sources form keeps a visible
- *          Repository and Branch label after the placeholders are covered.
+ *          GitHub repository label (with an owner/repo hint) and a Branch
+ *          label after the placeholders are covered.
  */
 
 import { act, createElement } from 'react'
@@ -198,31 +199,64 @@ describe('SkillPipelinesPage tab guard (QA 245)', () => {
   })
 })
 
-/** Visible label text for an input, excluding the value the label wraps. */
-function visibleFieldLabel(input: HTMLInputElement): string {
-  const label = (input.id ? host.querySelector(`label[for="${input.id}"]`) : null) ?? input.closest('label')
-  const caption = label?.querySelector('span')
-  return (caption?.textContent ?? '').replace(/\s+/g, ' ').trim()
+/** True when `el` or an ancestor up to the test host is not shown on screen. */
+function isVisuallyHidden(el: HTMLElement): boolean {
+  let node: HTMLElement | null = el
+  while (node && node !== host) {
+    if (node.hidden || node.getAttribute('aria-hidden') === 'true') return true
+    if (/(?:^|\s)sr-only(?:\s|$)/.test(node.className)) return true
+    if (node.style.display === 'none' || node.style.visibility === 'hidden') return true
+    node = node.parentElement
+  }
+  return false
+}
+
+/**
+ * The label from `input.labels` (a `for` label or a wrapping label) must show
+ * `expected` and stay on screen. An empty lookup must fail, including when the
+ * label is a separate screen-reader-only `label[for]`.
+ */
+function expectVisibleFieldLabel(input: HTMLInputElement, expected: string) {
+  const label = input.labels?.[0] ?? null
+  expect(label).not.toBeNull()
+  const caption =
+    [...label!.querySelectorAll('span')].find((span) => !span.querySelector('input, textarea, select')) ?? label!
+  expect(isVisuallyHidden(label!)).toBe(false)
+  expect(isVisuallyHidden(caption)).toBe(false)
+  const text = (caption.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const value = input.value.trim()
+  const name = value && text.endsWith(value) ? text.slice(0, -value.length).replace(/\s+$/, '') : text
+  expect(name).toBe(expected)
+}
+
+/** A format hint associated with the input, still present after the placeholder is gone. */
+function expectAssociatedHint(input: HTMLInputElement, format: RegExp) {
+  const ids = (input.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
+  const hint = ids
+    .map((id) => host.querySelector<HTMLElement>(`#${CSS.escape(id)}`))
+    .find((el) => format.test(el?.textContent ?? ''))
+  expect(hint).toBeTruthy()
+  expect(isVisuallyHidden(hint!)).toBe(false)
 }
 
 describe('SkillPipelinesPage sources form', () => {
-  it('keeps visible Repository and Branch labels after the fields have values', () => {
+  it('keeps a visible GitHub repository label, format hint, and Branch label after the fields have values', () => {
     render('/skills?tab=sources')
     const repo = host.querySelector<HTMLInputElement>('input[placeholder="owner/repo"]')
     const branch = host.querySelector<HTMLInputElement>('input[placeholder="main"]')
     expect(repo).not.toBeNull()
     expect(branch).not.toBeNull()
-    expect(visibleFieldLabel(repo!)).toBe('Repository')
-    expect(visibleFieldLabel(branch!)).toBe('Branch')
-    expect(repo!.closest('label')?.querySelector('span')?.className ?? '').not.toMatch(/sr-only/)
-    expect(branch!.closest('label')?.querySelector('span')?.className ?? '').not.toMatch(/sr-only/)
+    expectVisibleFieldLabel(repo!, 'GitHub repository')
+    expectVisibleFieldLabel(branch!, 'Branch')
+    expectAssociatedHint(repo!, /owner\/repo/)
 
     type(repo!, 'kensaurus/skills')
     type(branch!, 'develop')
     expect(repo!.value).toBe('kensaurus/skills')
     expect(branch!.value).toBe('develop')
-    expect(visibleFieldLabel(repo!)).toBe('Repository')
-    expect(visibleFieldLabel(branch!)).toBe('Branch')
+    expectVisibleFieldLabel(repo!, 'GitHub repository')
+    expectVisibleFieldLabel(branch!, 'Branch')
+    expectAssociatedHint(repo!, /owner\/repo/)
   })
 })
 
