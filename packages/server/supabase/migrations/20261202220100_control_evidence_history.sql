@@ -6,7 +6,8 @@
 -- 1. RLS coverage with policy counts and client privileges.
 --    mushi_rls_coverage_snapshot() reports only the RLS flag. The
 --    soc2-evidence collector now reads this function: a table with RLS on,
---    no policy and no anon/authenticated privilege is server-only by design
+--    no policy and no anon/authenticated table privilege (SELECT, INSERT,
+--    UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER) is server-only by design
 --    (pass); one where a client role still holds a privilege is reported
 --    (warn), since that grant was meant to be opened by a policy or revoked.
 --    The old function stays: the collector falls back to it until this
@@ -27,7 +28,8 @@
 -- 1. RLS coverage with policy counts ------------------------------------------
 
 -- client_privileges: the table privileges anon or authenticated hold, as
--- 'role:PRIVILEGE'. RLS on, no policy and no client privilege is server-only
+-- 'role:PRIVILEGE'. TRUNCATE, REFERENCES and TRIGGER count too: TRUNCATE
+-- ignores RLS. RLS on, no policy and no client privilege is server-only
 -- by design; RLS on, no policy and a client privilege is a grant someone
 -- meant to open or forgot to revoke, which the collector reports.
 drop function if exists public.mushi_rls_policy_coverage_snapshot();
@@ -43,7 +45,8 @@ as $$
          (select count(*)::integer from pg_catalog.pg_policy p where p.polrelid = c.oid),
          coalesce((select array_agg(r.rolname || ':' || v.priv order by r.rolname, v.priv)
                      from (values ('anon'), ('authenticated')) as r(rolname)
-                    cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) as v(priv)
+                    cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'),
+                                      ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) as v(priv)
                     where exists (select 1 from pg_catalog.pg_roles x where x.rolname = r.rolname)
                       and pg_catalog.has_table_privilege(r.rolname, c.oid, v.priv)), '{}'::text[])
     from pg_catalog.pg_class c

@@ -19,9 +19,10 @@ declare const Deno: { serve(handler: (req: Request) => Response | Promise<Respon
  *
  *   CC6.1        Logical access     — every public table has RLS on (fail if
  *                                     not). RLS on with no policy passes when
- *                                     anon/authenticated hold no privilege on
- *                                     it (server-only) and warns when a client
- *                                     role still holds one.
+ *                                     anon/authenticated hold no table
+ *                                     privilege on it (server-only; TRUNCATE,
+ *                                     REFERENCES and TRIGGER count) and warns
+ *                                     when a client role still holds one.
  *   C1.2         Disposal           — the project has an explicit retention policy
  *   CC7.2        Monitoring         — recent audit_log volume
  *   P5.1         Data subject requests — pending requests older than 30 days

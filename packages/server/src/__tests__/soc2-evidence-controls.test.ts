@@ -112,6 +112,14 @@ describe('CC6.1 RLS coverage', () => {
     })
   })
 
+  it('warns on a client TRUNCATE alone: it ignores RLS', async () => {
+    coverage.push({ table_name: 'truncatable_cache', rls_enabled: true, policy_count: 0, client_privileges: ['anon:TRUNCATE'] })
+    expect((await byControl())['CC6.1']).toMatchObject({
+      status: 'warn',
+      payload: { tables_client_grant_without_policy: [{ table: 'truncatable_cache', client_privileges: ['anon:TRUNCATE'] }] },
+    })
+  })
+
   it('never reads an unmeasured client grant as server-only', async () => {
     coverage.push({ table_name: 'unknown_cache', rls_enabled: true, policy_count: 0 })
     expect((await byControl())['CC6.1']).toMatchObject({
