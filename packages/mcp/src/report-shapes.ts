@@ -950,47 +950,85 @@ export function parseRepoDigestCursor(cursor: string): { sha: string; offset: nu
 }
 
 /**
+ * Room kept in every page for the data delimiters the result is wrapped in
+ * (get_repo_digest returns untrusted text; wrap-untrusted.ts adds about 300
+ * characters with the longest role), so the wrapped result, not only the JSON
+ * inside it, stays under the page size and the declared maxResultSizeChars.
+ */
+export const REPO_DIGEST_WRAP_RESERVE_CHARS = 512
+
+/**
  * One page of a repo digest: the digest's summary fields, the files list on
  * the first page, and the text from `offset`, cut at a line end so the whole
- * page (pretty-printed JSON) stays under `maxChars`. `page.next_cursor` reads
- * on; null on the last page.
+ * page (pretty-printed JSON, plus REPO_DIGEST_WRAP_RESERVE_CHARS for the
+ * delimiters) stays under `maxChars`. The files list takes at most half a
+ * page, and every page that has text left carries some, so a cursor always
+ * moves forward. `page.next_cursor` reads on; null on the last page.
  */
 export function pageRepoDigest(data: unknown, offset = 0, maxChars = REPO_DIGEST_PAGE_MAX_CHARS): Record<string, unknown> {
   const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
   const text = typeof d.text === 'string' ? d.text : ''
   const sha = typeof d.sha === 'string' ? d.sha : ''
   const start = Math.min(Math.max(0, Math.floor(offset)), text.length)
+  const budget = Math.max(1_000, maxChars - REPO_DIGEST_WRAP_RESERVE_CHARS)
   const out: Record<string, unknown> = {}
   for (const k of DIGEST_META_KEYS) if (k in d) out[k] = d[k]
+  const cursorAt = (end: number) => (end < text.length && sha ? `${sha}:${end}` : null)
+  const pageInfo = (end: number) => {
+    const next = cursorAt(end)
+    return {
+      from: start,
+      to: end,
+      total_chars: text.length,
+      next_cursor: next,
+      ...(next ? { next_step: 'More of the digest: call get_repo_digest again with the same arguments and this cursor.' } : {}),
+    }
+  }
+  const size = (end: number) =>
+    JSON.stringify({ ...out, page: pageInfo(end), text: text.slice(start, end) }, null, 2).length
   if (start === 0) {
     const files = Array.isArray(d.files) ? d.files : []
-    out.files = files.slice(0, REPO_DIGEST_FILES_ON_FIRST_PAGE)
-    if (files.length > REPO_DIGEST_FILES_ON_FIRST_PAGE) out.files_not_listed = files.length - REPO_DIGEST_FILES_ON_FIRST_PAGE
+    const listFiles = (n: number) => {
+      out.files = files.slice(0, n)
+      if (files.length > n) out.files_not_listed = files.length - n
+    }
+    let listed = Math.min(files.length, REPO_DIGEST_FILES_ON_FIRST_PAGE)
+    listFiles(listed)
     const redacted = Array.isArray(d.redacted) ? d.redacted : []
     out.redacted = redacted.slice(0, 50)
+    // A small page lists fewer files, so the text still gets half of it.
+    while (listed > 0 && size(start) > budget / 2) {
+      listed = Math.floor(listed / 2)
+      listFiles(listed)
+    }
   }
-  const size = (end: number, next: string | null) =>
-    JSON.stringify({ ...out, page: pageInfo(start, end, next), text: text.slice(start, end) }, null, 2).length
-  const pageInfo = (from: number, end: number, next: string | null) => ({
-    from,
-    to: end,
-    total_chars: text.length,
-    next_cursor: next,
-    ...(next ? { next_step: 'More of the digest: call get_repo_digest again with the same arguments and this cursor.' } : {}),
-  })
-  const cursorAt = (end: number) => (end < text.length && sha ? `${sha}:${end}` : null)
   let end = text.length
-  // Serialized text is longer than raw text (escapes), so shrink until it fits.
-  for (let i = 0; i < 20 && end > start && size(end, cursorAt(end)) > maxChars; i++) {
-    const over = size(end, cursorAt(end)) - maxChars
-    end = Math.max(start, end - Math.max(over, 64))
+  if (start < text.length && size(end) > budget) {
+    // The largest end that fits. Serialized text is longer than raw text
+    // (escapes), so search on the serialized size.
+    let lo = start + 1
+    let hi = text.length - 1
+    let best = start
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1
+      if (size(mid) <= budget) {
+        best = mid
+        lo = mid + 1
+      } else {
+        hi = mid - 1
+      }
+    }
+    if (best > start) {
+      end = best
+      const lineEnd = text.lastIndexOf('\n', end - 1)
+      if (lineEnd + 1 > start + (end - start) / 2) end = lineEnd + 1
+    } else {
+      // Nothing fits beside the summary: move on anyway, or the same
+      // cursor would come back forever.
+      end = Math.min(text.length, start + 1_000)
+    }
   }
-  if (end < text.length && end > start) {
-    const lineEnd = text.lastIndexOf('\n', end - 1)
-    if (lineEnd + 1 > start + (end - start) / 2) end = lineEnd + 1
-  }
-  const next = cursorAt(end)
-  out.page = pageInfo(start, end, next)
+  out.page = pageInfo(end)
   out.text = text.slice(start, end)
   return out
 }

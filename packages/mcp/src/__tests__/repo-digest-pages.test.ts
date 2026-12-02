@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
-import { pageRepoDigest, parseRepoDigestCursor, REPO_DIGEST_PAGE_MAX_CHARS } from '../report-shapes.js'
+import { pageRepoDigest, parseRepoDigestCursor, REPO_DIGEST_PAGE_MAX_CHARS, REPO_DIGEST_WRAP_RESERVE_CHARS } from '../report-shapes.js'
 
 const API = 'https://api.test.mushimushi.dev'
 const PROJECT = '11111111-1111-4111-8111-111111111111'
@@ -44,6 +44,16 @@ async function connect(urls: string[]): Promise<Client> {
 
 const textOf = (res: unknown) => ((res as { content: Array<{ text: string }> }).content[0]!.text)
 
+/** The JSON inside the data delimiters every get_repo_digest result is wrapped in. */
+function unwrap(raw: string): string {
+  expect(raw.startsWith('<mushi-data role="get_repo_digest">\n')).toBe(true)
+  const open = raw.indexOf('\n<content>\n')
+  const close = raw.lastIndexOf('\n</content>\n</mushi-data>')
+  expect(open).toBeGreaterThan(0)
+  expect(close).toBeGreaterThan(open)
+  return raw.slice(open + '\n<content>\n'.length, close)
+}
+
 describe('get_repo_digest pages', () => {
   it('the default answer is under the 50,000-character inline limit, and the pages add up to the whole text', async () => {
     const urls: string[] = []
@@ -51,7 +61,7 @@ describe('get_repo_digest pages', () => {
     const first = textOf(await c.callTool({ name: 'get_repo_digest', arguments: {} }))
     expect(first.length).toBeLessThanOrEqual(REPO_DIGEST_PAGE_MAX_CHARS)
     expect(first.length).toBeLessThan(50_000)
-    let page = JSON.parse(first) as { text: string; files?: unknown[]; files_not_listed?: number; page: { next_cursor: string | null } }
+    let page = JSON.parse(unwrap(first)) as { text: string; files?: unknown[]; files_not_listed?: number; page: { next_cursor: string | null } }
     expect(page.files).toHaveLength(100)
     expect(page.files_not_listed).toBe(200)
     let collected = page.text
@@ -59,7 +69,7 @@ describe('get_repo_digest pages', () => {
     while (page.page.next_cursor) {
       const raw = textOf(await c.callTool({ name: 'get_repo_digest', arguments: { cursor: page.page.next_cursor } }))
       expect(raw.length).toBeLessThanOrEqual(REPO_DIGEST_PAGE_MAX_CHARS)
-      page = JSON.parse(raw)
+      page = JSON.parse(unwrap(raw))
       expect(page.files).toBeUndefined()
       collected += page.text
       n++
@@ -85,6 +95,28 @@ describe('get_repo_digest pages', () => {
       .callTool({ name: 'get_repo_digest', arguments: { cursor: 'page-2' } })
       .catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))
     expect(res.isError).toBe(true)
+  })
+
+  it('a small page still moves forward on every call and adds up to the whole text', () => {
+    let page = pageRepoDigest({ sha: SHA, text: TEXT, files: FILES }, 0, 10_000)
+    expect(JSON.stringify(page, null, 2).length).toBeLessThanOrEqual(10_000 - REPO_DIGEST_WRAP_RESERVE_CHARS)
+    expect((page.files as unknown[]).length).toBeGreaterThan(0)
+    expect(page.files_not_listed).toBe(FILES.length - (page.files as unknown[]).length)
+    let collected = page.text as string
+    let calls = 1
+    for (;;) {
+      const next = (page.page as { next_cursor: string | null }).next_cursor
+      if (!next) break
+      const cursor = parseRepoDigestCursor(next)!
+      expect(cursor.offset).toBe(collected.length)
+      page = pageRepoDigest({ sha: SHA, text: TEXT, files: FILES }, cursor.offset, 10_000)
+      expect((page.text as string).length).toBeGreaterThan(0)
+      expect(JSON.stringify(page, null, 2).length).toBeLessThanOrEqual(10_000 - REPO_DIGEST_WRAP_RESERVE_CHARS)
+      collected += page.text as string
+      calls++
+      expect(calls).toBeLessThan(100)
+    }
+    expect(collected).toBe(TEXT)
   })
 
   it('cuts at a line end and parses only its own cursors', () => {
