@@ -4,7 +4,7 @@
     "kensaurus"
   ],
   "name": "mushi-mushi",
-  "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. MCP server for Cursor, Claude Code and Copilot. 12 tools by default (features=core): triage user-reported bugs, read the plain-English diagnosis and pull a fix prompt for your editor. features=all lists 147 tools, including dispatching fixes to cloud agents. Run it with npx @mushi-mushi/mcp. SDKs MIT · server AGPLv3 · enterprise edition commercial.",
+  "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. MCP server for Cursor, Claude Code and Copilot. 12 tools by default (features=core): triage user-reported bugs, read the plain-English diagnosis and pull a fix prompt for your editor. features=all lists 150 tools, including dispatching fixes to cloud agents. Run it with npx @mushi-mushi/mcp. SDKs MIT · server AGPLv3 · enterprise edition commercial.",
   "license": "MIT",
   "tools": [
     {

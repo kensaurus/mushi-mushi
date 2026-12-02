@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ipv4InCidr, isSharedAiEgress } from '../../supabase/functions/_shared/mcp-oauth-egress.ts'
+import { isAllowedRedirectUri } from '../../supabase/functions/_shared/mcp-oauth-helpers.ts'
 
 const FN = resolve(__dirname, '../../supabase/functions')
 const MCP = readFileSync(resolve(FN, 'mcp/index.ts'), 'utf8')
@@ -55,7 +56,28 @@ describe('hosted chat connection wiring', () => {
   })
 })
 
-describe('OAuth budget for a shared AI egress', () => {
+describe('chat directory requirements on the hosted server', () => {
+  it('has search and fetch handlers, read scope, results treated as data', () => {
+    expect(MCP).toContain("\n  search: {\n    scope: 'mcp:read',")
+    expect(MCP).toContain("\n  fetch: {\n    scope: 'mcp:read',")
+    const untrusted = MCP.split('const UNTRUSTED_TOOLS')[1]!.split('])')[0]!
+    expect(untrusted).toContain("'search'")
+    expect(untrusted).toContain("'fetch'")
+  })
+
+  it('caps a chat result at 150,000 characters with how to narrow it, editors unchanged', () => {
+    const invoke = MCP.split('async function invokeToolAsResult(')[1]!.split('\n}\n')[0]!
+    expect(invoke).toContain('const oversized = isChatConnection(ctx) ? oversizedResultMessage(name, text.length) : null')
+    expect(invoke).toMatch(/if \(oversized\) \{\s*recordOutcome\('error', 'RESULT_TOO_LARGE'\)\s*return \{ content: \[\{ type: 'text', text: oversized \}\], isError: true \}/)
+  })
+
+  it('accepts the ChatGPT connector redirect URIs', () => {
+    expect(isAllowedRedirectUri('https://chatgpt.com/connector_platform_oauth_redirect')).toBe(true)
+    expect(isAllowedRedirectUri('https://chatgpt.com/connector/oauth/abc123')).toBe(true)
+  })
+})
+
+describe('Anthropic egress range', () => {
   it('knows Anthropic\'s published range, and nothing next to it', () => {
     expect(isSharedAiEgress('160.79.104.1')).toBe(true)
     expect(isSharedAiEgress('160.79.111.254')).toBe(true)

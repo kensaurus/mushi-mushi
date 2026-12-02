@@ -132,6 +132,11 @@ import {
   triageRecommendedActions,
   triageSummaryOf,
   appHealthOf,
+  connectorDocDocumentOf,
+  connectorReportDocumentOf,
+  connectorSearchResultsOf,
+  parseConnectorId,
+  oversizedResultMessage,
   screenshotBlocks,
   CHAT_PROMPTS,
   chatPromptText,
@@ -150,6 +155,7 @@ import {
 } from './feature-groups.ts'
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
+import { consolePageUrl } from '../_shared/console-page-url.ts'
 import { buildMcpServerCard, MCP_DISCOVERY, MCP_SERVER_CARD_HEADERS } from '../_shared/mcp-server-card.ts'
 import {
   buildOAuthProtectedResourceMetadata,
@@ -1475,6 +1481,52 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     },
   },
 
+  // ChatGPT connector contract (ADR 0097): search returns ids with a URL to
+  // cite, fetch returns one in full. Same shaping as stdio (report-shapes.ts).
+  search: {
+    scope: 'mcp:read',
+    handler: async (args, ctx) => {
+      requireString(args.query, 'query')
+      const query = (args.query as string).slice(0, 500)
+      const [similar] = await Promise.allSettled([
+        apiCall<{ results?: Array<Record<string, unknown>> }>(`/v1/admin/reports/similarity`, {
+          method: 'POST',
+          headers: ctx.authHeaders,
+          body: JSON.stringify({ query, k: 8, threshold: 0.2, ...(ctx.projectIdHint ? { projectId: ctx.projectIdHint } : {}) }),
+        }),
+      ])
+      const docs = searchMushiDocs(query, 3).map(({ title, url }) => ({ title, url }))
+      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : []
+      return connectorSearchResultsOf({ reports, docs, consoleUrl: consolePageUrl('') })
+    },
+  },
+  fetch: {
+    scope: 'mcp:read',
+    handler: async (args, ctx) => {
+      requireString(args.id, 'id')
+      const target = parseConnectorId(args.id as string)
+      if (!target) {
+        throw new McpError(ERR_INVALID_PARAMS, `"${String(args.id).slice(0, 80)}" is not an id from search. Call search first and pass one of its ids.`)
+      }
+      if (target.kind === 'report') {
+        const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`, {
+          headers: ctx.authHeaders,
+        })
+        return connectorReportDocumentOf(report, target.reportId, consolePageUrl(''))
+      }
+      const entry = findMushiDoc(target.page)
+      if (!entry) throw new McpError(ERR_INVALID_PARAMS, 'No docs page matches that id. Call search again.')
+      const res = await fetch(mushiDocMarkdownUrl(entry), {
+        headers: { Accept: 'text/markdown, text/plain;q=0.9' },
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!res.ok) {
+        throw new McpError(ERR_UPSTREAM_HTTP, `The docs site answered ${res.status} for ${entry.url}.`, { http: res.status })
+      }
+      return connectorDocDocumentOf(entry, await res.text())
+    },
+  },
+
   // ── Sentry-like triage + project context tools ─────────────────────────────
 
   investigate_app: {
@@ -2389,6 +2441,8 @@ const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
   'get_recent_reports',
   'get_report_detail',
   'investigate_app',
+  'search',
+  'fetch',
   'get_report_timeline',
   'search_reports',
   'get_similar_bugs',
@@ -2473,7 +2527,6 @@ async function invokeToolAsResult(
       typeof data === 'object' && data !== null && EXTRA_CONTENT in data
         ? ((data as Record<symbol, unknown>)[EXTRA_CONTENT] as CallToolResult['content'])
         : []
-    recordOutcome('ok')
     // Modern clients read structuredContent directly (no re-parse). Older
     // clients fall back to the text content. Only emit structuredContent
     // when the tool defines an outputSchema AND the data is an object —
@@ -2486,6 +2539,15 @@ async function invokeToolAsResult(
     const text = UNTRUSTED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? wrapUntrustedJson(data, name as string)
       : JSON.stringify(data, null, 2)
+    // On a chat connection a result past ~150k characters overflows the
+    // assistant's context: fail with how to narrow it instead (ADR 0097).
+    // Editor connections keep their larger results (codebase digests).
+    const oversized = isChatConnection(ctx) ? oversizedResultMessage(name, text.length) : null
+    if (oversized) {
+      recordOutcome('error', 'RESULT_TOO_LARGE')
+      return { content: [{ type: 'text', text: oversized }], isError: true }
+    }
+    recordOutcome('ok')
     const result: CallToolResult = {
       content: [{ type: 'text', text }, ...extra],
     }
