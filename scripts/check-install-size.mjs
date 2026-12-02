@@ -180,12 +180,13 @@ export const BUDGETS = [
   // captures on its own Android emulator (worker/capture*.ts: adb and AVD detection, the
   // artifact zip reader, a small devtools WebSocket client; ADR 0079). No new dependencies;
   // measured 312.3 kB packed, 1,162.0 kB unpacked (56 files).
-  // 2026-12-02: packed 320 → 336 kB, unpacked 1,180 → 1,240 kB, from two changes landing together:
+  // 2026-12-02: packed 320 → 326 kB, unpacked 1,180 → 1,210 kB, from two changes landing together:
   // `mushi work` checks each fix with its own tests (commands/red-green.ts, ADR 0083) and writes
   // plain PR bodies (lib/plain-writing.ts); it fences the report in the local agent prompt with the
   // shared helper (untrusted-fence.ts, a byte copy of the server's) and marks its PRs and commits as
-  // AI-generated (ai-disclosure.ts, EU AI Act Art. 50(2)). No new dependencies; measured MEASURE.
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 336_000, unpacked: 1_240_000 },
+  // AI-generated (ai-disclosure.ts, EU AI Act Art. 50(2)). No new dependencies; measured 322.1 kB
+  // packed, 1,200.2 kB unpacked (59 files) with both.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 326_000, unpacked: 1_210_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured

@@ -1,4 +1,5 @@
 import type { MushiPrivacyConfig } from '@mushi-mushi/core';
+import { ALWAYS_REDACT_SELECTORS } from './screenshot';
 
 /**
  * Form values are masked in every screenshot unless the host opts out with
@@ -29,6 +30,21 @@ function dots(text: string): string {
 
 export function shouldMaskInputs(privacy?: MushiPrivacyConfig): boolean {
   return privacy?.unmaskInputs !== true;
+}
+
+/**
+ * What a tab share paints over before its one frame is read. A tab share is
+ * pixels, so typed form values are painted over too, unless the host opted out.
+ */
+export function tabShareMaskSelectors(privacy?: MushiPrivacyConfig): string[] {
+  return [
+    ALWAYS_REDACT_SELECTORS,
+    '[data-mushi-redact]',
+    ...(privacy?.redactSelectors ?? []),
+    ...(privacy?.maskSelectors ?? []),
+    ...(privacy?.blockSelectors ?? []),
+    ...(shouldMaskInputs(privacy) ? [FORM_VALUE_SELECTOR] : []),
+  ];
 }
 
 function maskTextNodes(el: Element): void {

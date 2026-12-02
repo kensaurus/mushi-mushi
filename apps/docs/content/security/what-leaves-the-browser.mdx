@@ -40,7 +40,7 @@ A screenshot the reporter removed is never taken again for that report.
 
 **Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and anything marked `data-private` or `data-mushi-mask`. Images and canvases inside them are never read.
 
-**Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way.
+**Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way. This is the browser SDK. Native screenshots (React Native's `react-native-view-shot`, Capacitor's `captureScreenshot()` on iOS and Android) are a flat picture of the screen and are not masked; the reporter sees them first and can remove them. See [React Native](/sdks/react-native#screenshots-react-native-view-shot).
 
 <Callout type="info">
   The scrubber reads text, not pictures. Words visible on screen, such as a private discussion, stay in the screenshot unless the element is marked or the reporter blurs it.

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { FORM_VALUE_SELECTOR, maskFormValues, shouldMaskInputs } from './mask-inputs';
+// Vite's ?raw import: the module's source text.
+import mushiSource from '../mushi.ts?raw';
+import { FORM_VALUE_SELECTOR, maskFormValues, shouldMaskInputs, tabShareMaskSelectors } from './mask-inputs';
+import { ALWAYS_REDACT_SELECTORS } from './screenshot';
 
 function page(html: string): Element {
   const root = document.createElement('div');
@@ -48,5 +51,25 @@ describe('screenshot form-value masking (G-10)', () => {
     expect(maskFormValues(root)).toBe(0);
     expect(root.innerHTML).toContain('Read-only text');
     expect(root.querySelectorAll(FORM_VALUE_SELECTOR)).toHaveLength(0);
+  });
+});
+
+describe('tab-share masking (G-10)', () => {
+  it('paints over typed form values by default, keeps the always-redacted fields and host selectors', () => {
+    const list = tabShareMaskSelectors({ redactSelectors: ['.acct'] });
+    expect(list).toContain(FORM_VALUE_SELECTOR);
+    expect(list).toContain(ALWAYS_REDACT_SELECTORS);
+    expect(list).toContain('.acct');
+    expect(tabShareMaskSelectors(undefined)).toContain(FORM_VALUE_SELECTOR);
+  });
+
+  it('leaves typed values only when the host sets unmaskInputs: true', () => {
+    const list = tabShareMaskSelectors({ unmaskInputs: true });
+    expect(list).not.toContain(FORM_VALUE_SELECTOR);
+    expect(list).toContain(ALWAYS_REDACT_SELECTORS);
+  });
+
+  it('is the list the tab-share capture uses', () => {
+    expect(mushiSource).toContain('grabMaskedTabFrame(stream, tabShareMaskSelectors(p))');
   });
 });

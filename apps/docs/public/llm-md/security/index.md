@@ -24,7 +24,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 | Control | What it means for you | Status | Details |
 | --- | --- | --- | --- |
 | **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
-| **Data residency** | Pick a region (US, EU or JP) at project creation | All hosted data is in one Tokyo (`ap-northeast-1`) project today, whatever region you pick. Dedicated US and EU clusters are planned, not live | [Data residency](/security/data-residency) |
+| **Data residency** | One hosted region: Tokyo (`ap-northeast-1`) | There is no region to choose. Dedicated US and EU clusters are planned, not live. Self-host to keep data in another region | [Data residency](/security/data-residency) |
 | **Bring-your-own-key (BYOK)** | Diagnoses run against *your* Anthropic / OpenAI / OpenRouter account. Keys are stored in Vault, never shown back in plaintext, and nothing is billed to Mushi Mushi's provider account | Live | [BYOK](/security/byok) |
 | **BYO storage** | Screenshots and crash dumps pinned to your own S3 / R2 / GCS / MinIO bucket; URLs signed server-side | Live | [BYO storage](/security/byo-storage) |
 | **Retention sweep** | Reports older than your plan window (Free 30 d · Builder 90 d · Studio 180 d · Enterprise custom) or your per-project policy are hard-deleted daily; legal holds are skipped | Live, daily | [SOC 2 → retention](/security/soc2#data-retention-policies) |
@@ -65,8 +65,8 @@ include are in
 ## What we do not claim
 
 - No SOC 2 Type 1 or Type 2 report exists yet.
-- Dedicated US and EU clusters are not live; all hosted rows sit in Tokyo
-  today, whatever region a project picked.
+- Dedicated US and EU clusters are not live; all hosted data sits in Tokyo,
+  and there is no region choice.
 - No cross-region attestation runs yet, and report columns are not encrypted
   beyond Supabase's disk encryption.
 - No uptime SLA on any self-serve plan.

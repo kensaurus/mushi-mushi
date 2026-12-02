@@ -44,7 +44,9 @@ const endpoint = await resolveRegionEndpoint({
 
 ## Attestation
 
-There is no cross-region attestation yet. With one hosted project there is nothing to compare against; the region you pick is recorded in `projects.data_residency_region` and mirrored to `region_routing`, which the gateway will use to redirect calls once a second cluster exists. The **Compliance → Residency** tab shows each project's region.
+There is no cross-region attestation yet. With one hosted project there is nothing to compare against. A region label saved before the picker was removed stays in `projects.data_residency_region` and `region_routing`; nothing reads it to move or route data. **Compliance** shows where data is stored.
+
+Screenshots and session replays are stored in the same Tokyo project as their report and are deleted with it: by the report retention window, project deletion or a subject erasure.
 
 ## Self-hosting
 

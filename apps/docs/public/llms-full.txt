@@ -5355,14 +5355,12 @@ out-of-band config.
 
 ## Data residency
 
-Each project pins to a region (`us` / `eu` / `jp`). The gateway has
-`307 Temporary Redirect` middleware (`regionRouter`) for requests that reach the
-wrong cluster, and the Core SDK can resolve and cache a project's endpoint in
-`localStorage`.
-
-Today there is one production project, in Tokyo (`ap-northeast-1`). No other
-regional endpoint is configured, so the middleware never redirects and every
-region is served there. See [Data residency](/security/data-residency).
+Hosted Mushi Mushi runs one production project, in Tokyo (`ap-northeast-1`),
+and there is no region to choose. The gateway keeps `307 Temporary Redirect`
+middleware (`regionRouter`) and the Core SDK can resolve and cache a project's
+endpoint in `localStorage`, for when a second cluster exists; today no other
+regional endpoint is configured, so nothing redirects. See
+[Data residency](/security/data-residency).
 
 ## Storage
 
@@ -8537,6 +8535,11 @@ await Mushi.report({ description, category: 'bug', ...(image ? { screenshot: ima
 
 Before 1.2.0, `report()` on iOS and Android captured a screenshot at submit
 without showing it.
+
+On iOS and Android, `captureScreenshot()` is a picture of the native window,
+so typed form values are **not** masked the way the browser SDK masks them.
+Take the screenshot only on screens without personal data, or leave
+`captureScreenshot` off, and keep the preview with Remove.
 
 ## Programmatic widget + listeners
 
@@ -11732,6 +11735,17 @@ npx expo install react-native-view-shot
 The SDK captures **before** the bottom sheet overlays the screen. Users see a
 **thumbnail preview**, can **Remove** it before submit, and read an optional
 **privacy caption** under the image (0.19+).
+
+**Typed text is not masked on React Native.** The browser SDK covers what
+someone typed into a form before a screenshot leaves the page
+(`privacy.unmaskInputs` turns that off). React Native can't do the same:
+`react-native-view-shot`'s `captureScreen` returns one flat image of the
+native window, and the JavaScript SDK cannot find your `TextInput`s in it or
+paint over them without a native module. So whatever a text field shows is in
+the screenshot. Use what the SDK does have: the reporter sees the preview and
+can **Remove** it, the privacy caption reminds them to, and
+`capture.screenshot: false` turns capture off on screens with personal data
+(account, payment, health, messaging).
 
 ```tsx
 <MushiProvider
@@ -18352,7 +18366,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 | Control | What it means for you | Status | Details |
 | --- | --- | --- | --- |
 | **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
-| **Data residency** | Pick a region (US, EU or JP) at project creation | All hosted data is in one Tokyo (`ap-northeast-1`) project today, whatever region you pick. Dedicated US and EU clusters are planned, not live | [Data residency](/security/data-residency) |
+| **Data residency** | One hosted region: Tokyo (`ap-northeast-1`) | There is no region to choose. Dedicated US and EU clusters are planned, not live. Self-host to keep data in another region | [Data residency](/security/data-residency) |
 | **Bring-your-own-key (BYOK)** | Diagnoses run against *your* Anthropic / OpenAI / OpenRouter account. Keys are stored in Vault, never shown back in plaintext, and nothing is billed to Mushi Mushi's provider account | Live | [BYOK](/security/byok) |
 | **BYO storage** | Screenshots and crash dumps pinned to your own S3 / R2 / GCS / MinIO bucket; URLs signed server-side | Live | [BYO storage](/security/byo-storage) |
 | **Retention sweep** | Reports older than your plan window (Free 30 d · Builder 90 d · Studio 180 d · Enterprise custom) or your per-project policy are hard-deleted daily; legal holds are skipped | Live, daily | [SOC 2 → retention](/security/soc2#data-retention-policies) |
@@ -18393,8 +18407,8 @@ include are in
 ## What we do not claim
 
 - No SOC 2 Type 1 or Type 2 report exists yet.
-- Dedicated US and EU clusters are not live; all hosted rows sit in Tokyo
-  today, whatever region a project picked.
+- Dedicated US and EU clusters are not live; all hosted data sits in Tokyo,
+  and there is no region choice.
 - No cross-region attestation runs yet, and report columns are not encrypted
   beyond Supabase's disk encryption.
 - No uptime SLA on any self-serve plan.
@@ -18593,7 +18607,9 @@ const endpoint = await resolveRegionEndpoint({
 
 ## Attestation
 
-There is no cross-region attestation yet. With one hosted project there is nothing to compare against; the region you pick is recorded in `projects.data_residency_region` and mirrored to `region_routing`, which the gateway will use to redirect calls once a second cluster exists. The **Compliance → Residency** tab shows each project's region.
+There is no cross-region attestation yet. With one hosted project there is nothing to compare against. A region label saved before the picker was removed stays in `projects.data_residency_region` and `region_routing`; nothing reads it to move or route data. **Compliance** shows where data is stored.
+
+Screenshots and session replays are stored in the same Tokyo project as their report and are deleted with it: by the report retention window, project deletion or a subject erasure.
 
 ## Self-hosting
 
@@ -19151,7 +19167,7 @@ A screenshot the reporter removed is never taken again for that report.
 
 **Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and anything marked `data-private` or `data-mushi-mask`. Images and canvases inside them are never read.
 
-**Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way.
+**Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way. This is the browser SDK. Native screenshots (React Native's `react-native-view-shot`, Capacitor's `captureScreenshot()` on iOS and Android) are a flat picture of the screen and are not masked; the reporter sees them first and can remove them. See [React Native](/sdks/react-native#screenshots-react-native-view-shot).
 
   The scrubber reads text, not pictures. Words visible on screen, such as a private discussion, stay in the screenshot unless the element is marked or the reporter blurs it.
 

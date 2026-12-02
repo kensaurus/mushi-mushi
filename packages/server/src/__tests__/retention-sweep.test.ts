@@ -103,9 +103,12 @@ describe('deleteOldReportsBatch', () => {
     const del = new QueryChain({ data: [{ id: 'r1' }, { id: 'r2' }], error: null })
     const db = makeDb([select, del])
 
-    await expect(deleteOldReportsBatch(db as never, 'proj_1', '2026-04-01T00:00:00Z', 2)).resolves.toMatchObject({
+    await expect(deleteOldReportsBatch(db as never, 'proj_1', '2026-04-01T00:00:00Z', 2)).resolves.toEqual({
       deleted: 2,
       error: null,
+      selected: 2,
+      screenshotsDeleted: 0,
+      keptIds: [],
     })
 
     expect(db.from).toHaveBeenCalledTimes(2)
@@ -117,9 +120,10 @@ describe('deleteOldReportsBatch', () => {
     const select = new QueryChain({ data: [], error: null })
     const db = makeDb([select])
 
-    await expect(deleteOldReportsBatch(db as never, 'proj_1', '2026-04-01T00:00:00Z')).resolves.toMatchObject({
+    await expect(deleteOldReportsBatch(db as never, 'proj_1', '2026-04-01T00:00:00Z')).resolves.toEqual({
       deleted: 0,
       error: null,
+      selected: 0,
     })
 
     expect(db.from).toHaveBeenCalledTimes(1)
@@ -129,13 +133,13 @@ describe('deleteOldReportsBatch', () => {
     const selectErr = new QueryChain({ data: null, error: { message: 'select failed' } })
     await expect(
       deleteOldReportsBatch(makeDb([selectErr]) as never, 'proj_1', '2026-04-01T00:00:00Z'),
-    ).resolves.toMatchObject({ deleted: 0, error: 'select failed' })
+    ).resolves.toEqual({ deleted: 0, error: 'select failed' })
 
     const select = new QueryChain({ data: [{ id: 'r1' }], error: null })
     const delErr = new QueryChain({ data: null, error: { message: 'delete failed' } })
     await expect(
       deleteOldReportsBatch(makeDb([select, delErr]) as never, 'proj_1', '2026-04-01T00:00:00Z'),
-    ).resolves.toMatchObject({ deleted: 0, error: 'delete failed' })
+    ).resolves.toEqual({ deleted: 0, error: 'delete failed', selected: 1, screenshotsDeleted: 0, keptIds: [] })
   })
 
   // Sentry MUSHI-MUSHI-SERVER-N: PostgREST occasionally returns
@@ -159,7 +163,7 @@ describe('deleteOldReportsBatch', () => {
         'proj_1',
         '2026-04-01T00:00:00Z',
       ),
-    ).resolves.toMatchObject({ deleted: 1, error: null })
+    ).resolves.toEqual({ deleted: 1, error: null, selected: 1, screenshotsDeleted: 0, keptIds: [] })
   })
 
   it('surfaces the error if the schema-cache miss persists across the retry', async () => {
@@ -178,7 +182,7 @@ describe('deleteOldReportsBatch', () => {
         'proj_1',
         '2026-04-01T00:00:00Z',
       ),
-    ).resolves.toMatchObject({
+    ).resolves.toEqual({
       deleted: 0,
       error: 'column reports.created_at does not exist',
     })
@@ -192,7 +196,7 @@ describe('deleteOldReportsBatch', () => {
 
     await expect(
       deleteOldReportsBatch(makeDb([select, del]) as never, 'proj_1', '2026-04-01T00:00:00Z', 2, 'r1'),
-    ).resolves.toMatchObject({ deleted: 1, error: null })
+    ).resolves.toEqual({ deleted: 1, error: null, selected: 1, screenshotsDeleted: 0, keptIds: [] })
 
     expect(select.calls).toEqual(['select', 'eq', 'lt', 'neq:id=r1', 'order', 'limit'])
   })

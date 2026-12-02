@@ -319,7 +319,7 @@ Guides: [Self-hosting quickstart](https://kensaur.us/mushi-mushi/docs/self-hosti
 | Fine-tuning | OpenAI and Bedrock work. Anthropic fine-tuning is not self-service, so its adapter links to the access form |
 | Knowledge graph | SQL adjacency everywhere. Apache AGE only where the extension is installed (not managed Supabase) |
 | Inventory and QA gates | Behind the `inventory_v2` plan flag; reachable from Checks |
-| Multi-region | Region pinning works. Active/active write replication is not automated |
+| Multi-region | Hosted data is in one region, Tokyo; there is no region choice. Self-host for another region. Active/active write replication is not automated |
 
 <sub>Repo at a glance (run `pnpm docs-stats`): ~740K TS lines · ~3,200 source files · 45 workspace / 37 npm packages · 79 edge functions · 618 SQL migrations · 19 pipeline agents. Full tour: [`docs/SCREENSHOTS.md`](./docs/SCREENSHOTS.md).</sub>
 
