@@ -342,4 +342,12 @@ describe('tarball', () => {
     expect(urls[0]).toBe('https://registry.npmjs.org/@example%2fcapacitor-google-auth/3.4.0-rc.4')
     expect(pluginFacts('@example/capacitor-google-auth', '3.4.0-rc.4', pkg.files).platforms).toEqual(GOOGLE.platforms)
   })
+
+  it('refuses a name that is not one npm package before any request', async () => {
+    const urls: string[] = []
+    const fetcher = async (url: string) => { urls.push(url); return new Response('') }
+    await expect(fetchPackageFiles('@example/a/b', '1.0.0', fetcher)).rejects.toThrow('not an npm name@version')
+    await expect(fetchPackageFiles('../evil', '1.0.0', fetcher)).rejects.toThrow('not an npm name@version')
+    expect(urls).toEqual([])
+  })
 })

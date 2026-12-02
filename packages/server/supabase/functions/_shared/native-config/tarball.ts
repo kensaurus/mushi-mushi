@@ -32,7 +32,7 @@ const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 
 export function registryVersionUrl(name: string, version: string): string {
   if (!NAME_RE.test(name) || !VERSION_RE.test(version)) throw new TarballError(`not an npm name@version: ${name}@${version}`)
-  return `${REGISTRY}/${name.replace('/', '%2f')}/${encodeURIComponent(version)}`
+  return `${REGISTRY}/${name.replaceAll('/', '%2f')}/${encodeURIComponent(version)}`
 }
 
 async function readCapped(res: Response, max: number): Promise<Uint8Array> {
