@@ -11,6 +11,7 @@ import { LAYER_COLORS, LAYER_LABELS, LAYER_ORDER, detectLayer } from './exploreL
 import type { ExploreEdge, ExploreLayer, ExploreNode } from './exploreTypes'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { InlineProof, SignalChip } from '../report-detail/ReportSurface'
+import { useEdgeFade } from '../../lib/useEdgeFade'
 
 interface NodeRect {
   id: string
@@ -43,7 +44,6 @@ function approxLineCount(node: ExploreNode): number | null {
 const LAYER_PREVIEW = 12
 
 export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSelect, onClear }: Props) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
   const innerRef = useRef<HTMLDivElement | null>(null)
   const nodeRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const [rects, setRects] = useState<Map<string, NodeRect>>(new Map())
@@ -80,6 +80,9 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
   }, [nodes, edges])
 
   const maxColSize = useMemo(() => Math.max(...columns.map((c) => c.nodes.length), 1), [columns])
+  // Lanes that still don't fit (640–1000 px) fade at the right edge until scrolled to the end:
+  // at 1280 the Config lane was cut off with no sign the strip scrolls (before-shots 2026-12-02).
+  const fade = useEdgeFade<HTMLDivElement>(columns.length)
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -134,8 +137,9 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
 
   return (
     <div
-      ref={containerRef}
-      className="relative border border-edge rounded-md bg-surface-root overflow-auto"
+      ref={fade.ref}
+      className={`relative border border-edge rounded-md bg-surface-root overflow-auto ${fade.className}`}
+      data-scroll-more={fade.more ? 'true' : undefined}
       style={{ minHeight: 380 }}
       role="region"
       aria-label={`Layer breakdown with ${nodes.length} files across ${columns.length} architectural layers.`}
@@ -145,7 +149,7 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
       <div
         ref={innerRef}
         // mushi-mushi-allowlist: canvas minimum height (380 px) shared with the container style above
-        className="relative flex flex-col gap-5 px-3 py-4 sm:flex-row sm:items-stretch sm:gap-8 sm:px-6 sm:py-5 min-h-[380px] w-full sm:w-max sm:min-w-full"
+        className="relative flex flex-col gap-5 px-3 py-4 sm:flex-row sm:items-stretch sm:gap-5 sm:px-4 sm:py-5 min-h-[380px] w-full sm:min-w-min"
         onClick={(e) => { if (e.target === e.currentTarget) onClear() }}
       >
         {/* SVG overlay for bezier import edges */}
@@ -180,8 +184,8 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
         {columns.map((col) => {
           const pct = Math.round((col.nodes.length / maxColSize) * 100)
           return (
-            // mushi-mushi-allowlist: lane width on a wide screen (13rem), full width when stacked
-            <div key={col.layer} className="flex flex-col gap-2.5 min-w-0 w-full sm:w-auto sm:min-w-40 sm:max-w-[13rem]" style={{ zIndex: 1 }}>
+            // mushi-mushi-allowlist: lanes share the row on a wide screen (8.5–13rem each), full width when stacked
+            <div key={col.layer} data-testid="explore-layer-lane" className="flex flex-col gap-2.5 min-w-0 w-full sm:w-auto sm:flex-1 sm:basis-0 sm:min-w-[8.5rem] sm:max-w-[13rem]" style={{ zIndex: 1 }}>
               {/* Column header */}
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5">

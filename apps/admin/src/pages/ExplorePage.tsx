@@ -784,118 +784,157 @@ export function ExplorePage() {
         (l) => [l, stats.layers?.[l] ?? 0] as [ExploreLayer, number],
       )
 
-  const mapControls =
-    activeTab === 'graph' || activeTab === 'layers' ? (
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          {/* Files / Symbols sits in the Map views row above (round 3: three stacked tab bars); with
-              the tabs hidden it stays here. */}
-          <div className="flex items-center gap-2">
-            {ux.hideTabs && (
-              <SegmentedControl
-                size="sm"
-                ariaLabel="Show files or symbols"
-                value={density}
-                onChange={(v) => setDensity(v as DensityMode)}
-                options={[
-                  { id: 'files', label: 'Files' },
-                  { id: 'symbols', label: 'Symbols' },
-                ]}
-              />
-            )}
-            {(loading || exploreQuery.isValidating) && (
-              <SignalChip tone="info" className="animate-pulse font-normal">
-                Loading…
-              </SignalChip>
-            )}
-          </div>
-          <InlineProof className="font-mono tabular-nums border-0 bg-transparent px-0 py-0">
-            {nodes.length}/{allNodes.length} nodes · {edges.length}/{allEdges.length} edges
-            {activeTab === 'graph' && folderView ? ` · ${folderView.boxes.length} boxes` : ''}
-          </InlineProof>
+  /** Something on the map is narrowed: a layer, a filename or diff impact. */
+  const mapFiltering = Boolean(activeLayerFilter || filenameFilter || impactActive)
+  const layerFilterRow =
+    layerEntries.length > 0 && !loading && (
+      <div className="flex items-center gap-2 flex-wrap">
+        <SignalChip tone="neutral" className="uppercase tracking-wider shrink-0">
+          Filter
+        </SignalChip>
+        {layerEntries.map(([layer, count]) => {
+          const active = activeLayerFilter === layer
+          return (
+            <Btn
+              key={layer}
+              variant="ghost"
+              size="sm"
+              onClick={() => toggleLayerFilter(layer)}
+              className={[
+                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs transition-[transform,opacity]',
+                active ? 'font-semibold shadow-sm' : 'hover:border-current',
+              ].join(' ')}
+              style={{
+                backgroundColor: active ? `${LAYER_COLORS[layer]}22` : `${LAYER_COLORS[layer]}0d`,
+                borderColor: active ? LAYER_COLORS[layer] : `${LAYER_COLORS[layer]}35`,
+                color: LAYER_COLORS[layer],
+              }}
+              aria-pressed={active}
+            >
+              <span className="font-mono">{count}</span>
+              <span>{LAYER_LABELS[layer]}</span>
+            </Btn>
+          )
+        })}
+        {activeLayerFilter && (
+          <ActionPill tone="neutral" onClick={() => setActiveLayerFilter(null)} className="rounded-full">
+            Clear filter
+          </ActionPill>
+        )}
+        <div className="relative ml-auto">
+          <input
+            type="text"
+            value={filenameFilter}
+            onChange={(e) => setFilenameFilter(e.target.value)}
+            placeholder="Filter by filename…"
+            className="text-2xs pl-3 pr-6 py-1 rounded-full border border-edge-subtle bg-surface-raised text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40 w-44"
+            aria-label="Filter files by name"
+          />
+          {filenameFilter && (
+            <Btn
+              variant="ghost"
+              size="sm"
+              onClick={() => setFilenameFilter('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 min-h-0 text-fg-faint hover:text-fg"
+              aria-label="Clear filename filter"
+            >
+              ×
+            </Btn>
+          )}
         </div>
+      </div>
+    )
 
-        {activeTab === 'graph' && folderView && (
-          <ExploreOpenFolders
-            open={folderView.open}
-            onClose={(dir) => setOpenFolders(closeFolder(openFolders, dir))}
-            onReset={() => setOpenOverride(null)}
+  // Files / Symbols sits in the Map views row above (round 3: three stacked tab bars); with
+  // the tabs hidden it stays here.
+  const mapViewToggles =
+    ux.hideTabs || loading || exploreQuery.isValidating ? (
+      <div className="flex items-center gap-2">
+        {ux.hideTabs && (
+          <SegmentedControl
+            size="sm"
+            ariaLabel="Show files or symbols"
+            value={density}
+            onChange={(v) => setDensity(v as DensityMode)}
+            options={[
+              { id: 'files', label: 'Files' },
+              { id: 'symbols', label: 'Symbols' },
+            ]}
           />
         )}
-
-        {layerEntries.length > 0 && !loading && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <SignalChip tone="neutral" className="uppercase tracking-wider shrink-0">
-              Filter
-            </SignalChip>
-            {layerEntries.map(([layer, count]) => {
-              const active = activeLayerFilter === layer
-              return (
-                <Btn
-                  key={layer}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => toggleLayerFilter(layer)}
-                  className={[
-                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs transition-[transform,opacity]',
-                    active ? 'font-semibold shadow-sm' : 'hover:border-current',
-                  ].join(' ')}
-                  style={{
-                    backgroundColor: active ? `${LAYER_COLORS[layer]}22` : `${LAYER_COLORS[layer]}0d`,
-                    borderColor: active ? LAYER_COLORS[layer] : `${LAYER_COLORS[layer]}35`,
-                    color: LAYER_COLORS[layer],
-                  }}
-                  aria-pressed={active}
-                >
-                  <span className="font-mono">{count}</span>
-                  <span>{LAYER_LABELS[layer]}</span>
-                </Btn>
-              )
-            })}
-            {activeLayerFilter && (
-              <ActionPill tone="neutral" onClick={() => setActiveLayerFilter(null)} className="rounded-full">
-                Clear filter
-              </ActionPill>
-            )}
-            <div className="relative ml-auto">
-              <input
-                type="text"
-                value={filenameFilter}
-                onChange={(e) => setFilenameFilter(e.target.value)}
-                placeholder="Filter by filename…"
-                className="text-2xs pl-3 pr-6 py-1 rounded-full border border-edge-subtle bg-surface-raised text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40 w-44"
-                aria-label="Filter files by name"
-              />
-              {filenameFilter && (
-                <Btn
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setFilenameFilter('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 min-h-0 text-fg-faint hover:text-fg"
-                  aria-label="Clear filename filter"
-                >
-                  ×
-                </Btn>
-              )}
-            </div>
-          </div>
-        )}
-
-        {projectId && stats.codebaseIndexEnabled && (
-          <DisclosurePanel
-            title="Diff impact"
-            defaultOpen={impactActive}
-            trailing={impactActive ? <SignalChip tone="brand">on</SignalChip> : undefined}
-          >
-            <ExploreImpactControl
-              projectId={projectId}
-              active={impactActive}
-              onImpact={(ids) => handleImpact(ids)}
-              onClear={clearImpact}
-            />
-          </DisclosurePanel>
+        {(loading || exploreQuery.isValidating) && (
+          <SignalChip tone="info" className="animate-pulse font-normal">
+            Loading…
+          </SignalChip>
         )}
       </div>
+    ) : null
+  const mapReadout = (
+    <InlineProof className="min-w-0 !shrink truncate font-mono tabular-nums border-0 bg-transparent px-0 py-0">
+      {nodes.length}/{allNodes.length} nodes · {edges.length}/{allEdges.length} edges
+      {activeTab === 'graph' && folderView ? ` · ${folderView.boxes.length} boxes` : ''}
+    </InlineProof>
+  )
+  const openFoldersRow = activeTab === 'graph' && folderView && (
+    <ExploreOpenFolders
+      open={folderView.open}
+      onClose={(dir) => setOpenFolders(closeFolder(openFolders, dir))}
+      onReset={() => setOpenOverride(null)}
+    />
+  )
+  const impactControl = projectId && stats.codebaseIndexEnabled && (
+    <ExploreImpactControl
+      projectId={projectId}
+      active={impactActive}
+      onImpact={(ids) => handleImpact(ids)}
+      onClear={clearImpact}
+    />
+  )
+
+  const mapControls =
+    activeTab === 'graph' || activeTab === 'layers' ? (
+      narrow ? (
+        // Phones: one row. The readout, open folders, two rows of layer chips, the filename box and
+        // Diff impact pushed the canvas below the fold at 390 px (before-shots 2026-12-02). The row
+        // opens by itself while something narrows the map, so a filter is never hidden.
+        <div className="space-y-2" data-testid="explore-map-controls-compact">
+          {mapViewToggles}
+          <DisclosurePanel
+            title="Filters"
+            defaultOpen={mapFiltering}
+            trailing={
+              <>
+                {mapReadout}
+                {mapFiltering && <SignalChip tone="brand">on</SignalChip>}
+              </>
+            }
+          >
+            <div className="space-y-2">
+              {openFoldersRow}
+              {layerFilterRow}
+              {impactControl}
+            </div>
+          </DisclosurePanel>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            {mapViewToggles ?? <span />}
+            {mapReadout}
+          </div>
+          {openFoldersRow}
+          {layerFilterRow}
+          {impactControl && (
+            <DisclosurePanel
+              title="Diff impact"
+              defaultOpen={impactActive}
+              trailing={impactActive ? <SignalChip tone="brand">on</SignalChip> : undefined}
+            >
+              {impactControl}
+            </DisclosurePanel>
+          )}
+        </div>
+      )
     ) : null
 
   // The diagram reads GitHub directly, so it works before (or without) codebase indexing.
@@ -1024,7 +1063,8 @@ export function ExplorePage() {
                 onRefresh={reloadAll}
                 refreshing={statsValidating || loading}
                 plainBanner={ux.plainBanner}
-                hideCounts={activeTab === 'overview' && !ux.hideExploreSnapshot}
+                // Phones on a map view: one line, so the canvas starts higher.
+                hideCounts={(activeTab === 'overview' && !ux.hideExploreSnapshot) || (narrow && isMapView(activeTab))}
               />
             ),
           },
