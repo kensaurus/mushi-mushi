@@ -59,7 +59,7 @@ const BACK_WEIGHT = 0.5
  * report's config file): as strong as three literal hits, the most any
  * evidence file gets, so the walk starts mostly from it.
  */
-export const PINNED_SEED_WEIGHT = 9
+const PINNED_SEED_WEIGHT = 9
 
 /** How strongly a candidate's own evidence points at it (0 = none to seed from). */
 function evidenceWeight(c: ContextCandidate): number {
