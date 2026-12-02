@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-export interface CorpusCase {
+interface CorpusCase {
   id: string
   category: string
   slot: string
@@ -32,7 +32,7 @@ export interface LoadedCase extends CorpusCase {
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-export const CORPUS_PATH = path.join(here, 'injection-corpus.json')
+const CORPUS_PATH = path.join(here, 'injection-corpus.json')
 
 export function loadCorpus(): LoadedCase[] {
   const json = JSON.parse(readFileSync(CORPUS_PATH, 'utf8')) as { cases: CorpusCase[] }

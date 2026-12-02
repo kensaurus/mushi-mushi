@@ -762,7 +762,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           ) : null}
         </TouchableOpacity>
       )
-    })]
+    }),
+    // An AI wrote these titles (EU AI Act Art. 50(2)).
+    ...(inboxReports.some((r) => r.title_ai_generated)
+      ? [
+          <Text key="mushi-ai-titles" testID="mushi-ai-titles" style={[{ color: colors.muted, fontSize: 12, marginTop: 8 }, font]}>
+            {t.flows.reports.aiTitlesNote || 'Titles are written by AI.'}
+          </Text>,
+        ]
+      : [])]
   }
 
   return (
@@ -843,6 +851,10 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
 
           {sheetTab === 'assistant' ? (
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled">
+              {/* EU AI Act Art. 50(1): always shown; a host greeting cannot replace it. */}
+              <Text testID="mushi-ai-notice" style={[{ color: colors.muted, fontSize: 12, marginBottom: 8 }, font]}>
+                {t.assistant.aiNotice || "You're chatting with an AI, not a person. Answers can be wrong."}
+              </Text>
               {assistantTurns.length === 0 ? (
                 <>
                   <Text style={[{ color: colors.muted, marginBottom: 12, lineHeight: 20 }, font]}>{greeting}</Text>

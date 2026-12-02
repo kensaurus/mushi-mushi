@@ -87,6 +87,10 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
 
   return (
     <Section title="Talk" icon={<IconMic className="h-4 w-4" />}>
+      {/* EU AI Act Art. 50(1): say an AI answers before the person speaks. */}
+      <p className="text-center text-xs text-fg-muted" data-ai-interaction-notice>
+        {"You're talking to Mushi Mushi's AI, not a person. It writes down what you say and files a report."}
+      </p>
       <div className="flex flex-col items-center gap-3 py-2">
         <Btn
           variant={recording ? 'danger' : 'primary'}

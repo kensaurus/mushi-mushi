@@ -205,6 +205,36 @@ Scope numbers refer to the
   the cloud-agent path, merge trains, revert and test-generation PRs, and
   `packages/cli/src/commands/work.ts`). A test fails when a new place that
   opens a PR skips it without a stated reason.
+- **AI-written text sent to people** (Article 50(2)). Text a model wrote
+  carries a visible line ("AI-generated: Mushi Mushi's AI wrote …", naming
+  the part) and a machine-readable marker (`fn/_shared/ai-text-mark.ts`):
+  - Slack: a context block with `block_id` `mushi-ai-generated` (kept by
+    `chat.update`), plus `mushi_ai_generated` message metadata on bot posts.
+    It covers the report card, team notifications, the weekly digest and
+    voice replies.
+  - Email: the `X-Mushi-AI-Generated` header and a `data-ai-generated` line,
+    on reporter mails whose report title the classifier wrote.
+  - Discord and Teams: a field or fact named `AI-generated`.
+  - GitHub: the AI review comment carries the line and
+    `<!-- mushi-ai-generated v1 -->`.
+  - Web push: `ai_generated` in the notification data.
+  - The SDK: the assistant answer has the header and `ai_generated`, and
+    reporter titles have `title_ai_generated`. The widget shows the line.
+  - Telegram messages, and Sentry comments that quote the fix agent's
+    reason, get the visible line only, because those channels have no
+    metadata field.
+
+  Templated messages (alerts, counts, invites, lifecycle mail) are not
+  marked. A ratchet test (`ai-text-mark.test.ts`) fails when a new file that
+  sends to a person neither imports the helper nor states why its text is a
+  template.
+- **Talking to an AI** (Article 50(1)). The voice inbox (console, Slack,
+  Telegram) and the widget's Ask assistant say that the person is talking to
+  an AI before or with the first answer. A host's own greeting cannot
+  replace the line.
+- **Not yet marked:** the console's Ask Mushi and natural-language query
+  panels, which answer the signed-in operator inside the console. They are
+  listed as a follow-up.
 
 ### 5.3 Local agents
 

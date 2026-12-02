@@ -158,7 +158,8 @@ describe('the LLM fix path composes the writing rules after the output contract 
     // The rationale is measured (never rewritten) before it reaches the PR, the commit and the fix row.
     const guard = fw.indexOf("guardProse(fix.rationale, { surface: 'fix_rationale', model: usedModel, promptVersion: fixPromptVersion, trace })")
     expect(guard).toBeGreaterThan(0)
-    expect(guard).toBeLessThan(fw.indexOf('const prBody = buildPrBody('))
+    // The PR body gets the AI-generated line (ai-disclosure.ts) around the same builder.
+    expect(guard).toBeLessThan(fw.indexOf('const prBody = withAiGeneratedLine(buildPrBody('))
     expect(fw).not.toMatch(/guardProse\([^)]*rewrite/)
     expect(fw).toMatch(/const activeFixSystemPrompt = `\$\{withPlainWriting\(fixPromptSelection\.promptTemplate \?\? SYSTEM_PROMPT\)\}\\n\\n\$\{FIX_OUTPUT_CONTRACT\}`;/)
   })

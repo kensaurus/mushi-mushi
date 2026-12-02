@@ -52,6 +52,8 @@ export interface WebPushPayload {
   /** Collapses notifications with the same tag on the device. */
   tag?: string
   icon?: string
+  /** True when an AI wrote part of the body; the service worker keeps it in the notification data (EU AI Act Art. 50(2)). */
+  aiGenerated?: boolean
 }
 
 export interface VapidConfig {

@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/for-teams
 
 ---
 title: Security for teams
-description: A trust overview for teams evaluating Mushi Mushi. Where report data goes, how the AI agents are fenced and gated, how merges and prompts are controlled, and what is not offered yet.
+description: For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet.
 ---
 
 # Security for teams
@@ -100,6 +100,17 @@ Details: [Prompt-injection defence](/security/prompt-injection).
   "AI-generated" line in its description. Agent commits carry an
   AI-generated trailer, so people reviewing your history can always tell.
   This supports the transparency duty in Article 50 of the EU AI Act.
+- Text a model wrote is marked wherever Mushi Mushi sends it to a person:
+  report summaries in Slack, Discord, Teams and email, the weekly digest,
+  AI review comments, and voice replies. Each gets a visible
+  "AI-generated: …" line naming the part the AI wrote, plus a marker a
+  machine can read: a Slack block and message metadata, the
+  `X-Mushi-AI-Generated` mail header, a Discord field or Teams fact named
+  `AI-generated`, or an HTML comment on GitHub. Telegram messages and
+  Sentry comments get the visible line only. Templated alerts are not
+  marked.
+- The voice inbox and the widget's Ask assistant tell people they are
+  talking to an AI, not a person, before or with the first answer.
 
 ### One merge gate for everyone
 

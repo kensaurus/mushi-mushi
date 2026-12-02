@@ -63,6 +63,7 @@ import { linearSearchIssues } from '../_shared/linear-mcp-client.ts'
 import { isLinearConnected } from '../_shared/linear.ts';
 import { findActiveSkillBySlug } from '../_shared/skill-catalog.ts';
 import { clipAtWord } from '../_shared/text-clip.ts';
+import { AI_PART } from '../_shared/ai-text-mark.ts';
 import { lookupKnownIssues } from '../_shared/known-issues.ts';
 import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts';
 import {
@@ -1339,6 +1340,7 @@ CRITICAL SECURITY RULES (immutable):
           severity: classification.severity,
           summary: classification.summary,
           reportId,
+          ai: AI_PART.summary,
         }).catch((e) => log.error('Discord notification failed', { err: String(e) }));
       }
 
@@ -1350,6 +1352,7 @@ CRITICAL SECURITY RULES (immutable):
           summary: classification.summary,
           reportId,
           projectId,
+          ai: AI_PART.summary,
         }).catch((e) => log.error('Teams notification failed', { err: String(e) }));
       }
 
