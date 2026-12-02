@@ -24,6 +24,7 @@ function repo(): string {
   g('config', 'user.email', 'test@example.invalid')
   g('config', 'user.name', 'test')
   g('config', 'commit.gpgsign', 'false')
+  g('config', 'core.autocrlf', 'false')
   writeFileSync(join(wt, 'package.json'), JSON.stringify({ devDependencies: { vitest: '^3' } }))
   mkdirSync(join(wt, 'node_modules/vitest'), { recursive: true })
   writeFileSync(join(wt, 'node_modules/vitest/vitest.mjs'), '')
@@ -64,6 +65,28 @@ describe('localRedGreen', () => {
     expect(calls[0]!.slice(-2)).toEqual(['run', 'src/sum.test.js'])
     expect(readFileSync(join(wt, 'src/sum.js'), 'utf8')).toBe('export const sum = (a, b) => a + b\n')
     expect(execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' })).not.toMatch(/^.M/m)
+  })
+
+  it('puts back the base file byte for byte, indentation and final newline included', async () => {
+    const wt = repo()
+    const base = '\n  export const sum = (a, b) => a + "" + b\n\n'
+    writeFileSync(join(wt, 'src/sum.js'), base)
+    execFileSync('git', ['commit', '-qam', 'indent', '--no-verify'], { cwd: wt, stdio: 'pipe' })
+    writeFileSync(join(wt, 'src/sum.js'), 'export const sum = (a, b) => a + b\n')
+    writeFileSync(join(wt, 'src/sum.test.js'), 'test')
+    stage(wt)
+    const seen: string[] = []
+    const d = deps(wt)
+    const run = d.run
+    d.run = async (cmd, args, cwd) => {
+      seen.push(readFileSync(join(wt, 'src/sum.js'), 'utf8'))
+      return run(cmd, args, cwd)
+    }
+    expect((await localRedGreen(wt, d)).state).toBe('proven')
+    expect(seen[1]).toBe(base)
+    // The fix stays staged, and is back in the work tree.
+    expect(execFileSync('git', ['diff', '--cached', '--name-only'], { cwd: wt, encoding: 'utf8' })).toContain('src/sum.js')
+    expect(readFileSync(join(wt, 'src/sum.js'), 'utf8')).toBe('export const sum = (a, b) => a + b\n')
   })
 
   it('says so when the test passes without the fix too', async () => {

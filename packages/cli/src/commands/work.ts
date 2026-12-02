@@ -1146,7 +1146,8 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     // fix. Advisory: it is said in the commit and the PR, never stops the push.
     const redGreen = await localRedGreen(wt, {
       git: (args) => git(wt, args),
-      run: (cmd, args, cwd) => runProc(cmd, args, { cwd, timeoutMs: RED_GREEN_TIMEOUT_MS }),
+      // The agent's scrubbed environment: the tests are the agent's code.
+      run: (cmd, args, cwd) => runProc(cmd, args, { cwd, env: agentEnv(process.env, empty), timeoutMs: RED_GREEN_TIMEOUT_MS }),
     })
     const redGreenSaid = redGreenLine(redGreen)
     o.log(`  red-green: ${redGreenSaid}`)

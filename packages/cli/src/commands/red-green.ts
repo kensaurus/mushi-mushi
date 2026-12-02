@@ -32,7 +32,11 @@ interface Proc {
 export interface RedGreenDeps {
   /** `git <args>` in the worktree; resolves stdout, rejects on failure. */
   git: (args: string[]) => Promise<string>
-  /** Runs one test command; never rejects. */
+  /**
+   * Runs one test command; never rejects. The tests were written by an agent
+   * fed a public report: run them with the agent's scrubbed environment
+   * (`agentEnv`), never the worker's keys.
+   */
   run: (cmd: string, args: string[], cwd: string) => Promise<Proc>
   /** The node binary for JS runners (process.execPath). */
   node?: string
@@ -169,11 +173,11 @@ export async function localRedGreen(wt: string, deps: RedGreenDeps): Promise<Red
       const abs = join(wt, s.path)
       saved.set(s.path, existsSync(abs) ? readFileSync(abs) : null)
       if (s.status === 'A') rmSync(abs, { force: true })
-      else {
-        mkdirSync(dirname(abs), { recursive: true })
-        writeFileSync(abs, await deps.git(['show', `HEAD:${s.path}`]))
-      }
     }
+    // The base bytes, exactly: `git restore` writes the work tree only (the
+    // staged fix stays staged), binary-safe and untrimmed.
+    const onBase = sources.filter((s) => s.status !== 'A').map((s) => s.path)
+    if (onBase.length > 0) await deps.git(['restore', '--source=HEAD', '--worktree', '--', ...onBase])
     const red = await runAll(groups, deps)
     return red.ok ? { state: 'passes_without_fix', command } : { state: 'proven', command }
   } catch (err) {

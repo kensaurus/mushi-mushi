@@ -37,5 +37,7 @@ describe('the PR mushi work opens', () => {
     expect(body).toMatch(/commitBody\([^\n]*redGreenSaid/)
     expect(body).toContain('checkedBy: [redGreenSaid,')
     expect(body).toContain('needsReview: redGreenConcern(redGreen)')
+    // The agent's tests never see the worker's keys.
+    expect(body).toMatch(/run: \(cmd, args, cwd\) => runProc\(cmd, args, \{ cwd, env: agentEnv\(process\.env, empty\)/)
   })
 })
