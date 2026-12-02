@@ -39,7 +39,7 @@ export interface StripeAppFacts {
   oneTimePayers30d: number
 }
 
-export interface StripeFacts {
+interface StripeFacts {
   apps: StripeAppFacts[]
   truncated: { products: boolean; subscriptions: boolean; sessions: boolean }
 }
@@ -71,7 +71,7 @@ const appOf = (m: unknown): string | null => {
 }
 
 /** The app a price belongs to: its own `app` metadata, else its product's. */
-export function priceApp(price: Obj | null | undefined, productApp: Map<string, string>): string | null {
+function priceApp(price: Obj | null | undefined, productApp: Map<string, string>): string | null {
   if (!price) return null
   const own = appOf(price.metadata)
   if (own) return own
@@ -79,7 +79,7 @@ export function priceApp(price: Obj | null | undefined, productApp: Map<string, 
   return product ? productApp.get(product) ?? null : null
 }
 
-export async function readStripe(ctx: ConnectorContext, appKeys: readonly string[]): Promise<StripeFacts> {
+async function readStripe(ctx: ConnectorContext, appKeys: readonly string[]): Promise<StripeFacts> {
   const wanted = new Set(appKeys)
   const products = await listAll(ctx, '/products?active=true')
   const productApp = new Map<string, string>()

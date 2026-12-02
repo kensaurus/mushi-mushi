@@ -75,7 +75,7 @@ describe('stripe connector', () => {
   it('counts active subscriptions and one-time payers per bound app, and keeps no customer data', async () => {
     const v = vendor()
     const snap = await mod.stripeConnector.snapshot(ctx(v.fn) as never, BINDINGS)
-    const facts = snap.facts as unknown as import('../../supabase/functions/_shared/connectors/stripe.ts').StripeFacts
+    const facts = snap.facts as unknown as { apps: import('../../supabase/functions/_shared/connectors/stripe.ts').StripeAppFacts[]; truncated: Record<string, boolean> }
     expect(facts.apps).toEqual([
       { app: 'alpha', activeSubscriptions: 1, oneTimePayers30d: 1 },
       { app: 'beta', activeSubscriptions: 2, oneTimePayers30d: 1 },

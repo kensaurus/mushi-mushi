@@ -80,7 +80,7 @@ export const MODEL_PRICES = {
   "o3-pro": { provider: "openai", input: 20, output: 80, url: "https://developers.openai.com/api/docs/pricing.md", readDate: "2026-12-02" },
 }
 
-/** The id as MODEL_PRICES keys it. */
+/** The id as MODEL_PRICES keys it. @internal Exported for the tests. */
 export function normaliseModel(raw) {
   if (typeof raw !== 'string' || !raw) return null
   let id = raw.trim().toLowerCase()

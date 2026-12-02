@@ -8,7 +8,7 @@
 
 export type CostSource = 'override' | 'bill' | 'measured' | 'repo_derived' | 'list_price' | 'assumption'
 export type Confidence = 'high' | 'medium' | 'low'
-export type LineOrigin = 'override' | 'bill' | 'importer' | 'estimator'
+type LineOrigin = 'override' | 'bill' | 'importer' | 'estimator'
 
 export interface CostLine {
   projectId: string | null
@@ -27,7 +27,7 @@ export interface CostLine {
   share?: { key: string; fraction: number; basis: string; totalUsd: number } | null
 }
 
-export interface FormulaLine {
+interface FormulaLine {
   label: string
   formula: string
   usd: number
@@ -38,7 +38,7 @@ export type PayerSource =
   | { source: 'revenuecat' | 'stripe'; state: 'shared_unsplit'; projectTotal: number; apps: number; asOf: string | null }
   | { source: 'revenuecat' | 'stripe'; state: 'not_connected' | 'error'; reason: string }
 
-export type PayersNow =
+type PayersNow =
   | { state: 'known'; count: number; sources: PayerSource[] }
   | { state: 'unknown'; reason: string; sources: PayerSource[] }
 
@@ -49,9 +49,9 @@ export interface Conversion {
   url: string | null
 }
 
-export type BreakEvenState = 'no_cost' | 'no_price' | 'never' | 'covered' | 'short'
+type BreakEvenState = 'no_cost' | 'no_price' | 'never' | 'covered' | 'short'
 
-export interface BreakEvenResult {
+interface BreakEvenResult {
   state: BreakEvenState
   monthlyCostUsd: number | null
   net: { grossMonthlyUsd: number; feeRate: number; netMonthlyUsd: number; lines: FormulaLine[] } | null
@@ -73,7 +73,7 @@ export const BENCHMARK_CATEGORIES = [
 ] as const
 export type BenchmarkCategory = (typeof BENCHMARK_CATEGORIES)[number]
 
-export interface AppInputs {
+interface AppInputs {
   priceUsd: number | null
   period: 'month' | 'year'
   mix: { appStore: number; play: number; stripe: number }
@@ -84,7 +84,7 @@ export interface AppInputs {
   updatedAt: string | null
 }
 
-export interface AppCost {
+interface AppCost {
   monthlyUsd: number
   confidence: Confidence
   estimated: boolean
@@ -102,7 +102,7 @@ export interface BreakEvenApp {
   result: BreakEvenResult
 }
 
-export interface ListPrice {
+interface ListPrice {
   value: number
   unit: string
   url: string
