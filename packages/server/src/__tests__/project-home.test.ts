@@ -248,6 +248,15 @@ describe('buildNeedsYou', () => {
     expect(items[0]!.action.label).toBe('Set up the SDK')
   })
 
+  it('names the keys that stopped automatic fixes, in the present', () => {
+    const problem = 'Automatic fixes are stopped. Key "main" is used up until 22 Nov. No fix started in the last 2 days.'
+    const row = group('autofix_no_agent', '1 app: auto-fix is on but has no Cursor key to start fixes; no fix started in the last 2 days', 1)
+    row.items = [{ id: 'p1', projectId: 'p1', lastError: problem } as PipelineStage['groups'][number]['items'][number]]
+    const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: [stage('pr', 1, 1, [row])], sdk: null })
+    expect(items[0]?.text).toBe(problem)
+    expect(items[0]?.text).not.toMatch(/before it breaks|off or spend-down/)
+  })
+
   it('ignores a signal whose read failed', () => {
     expect(buildNeedsYou({ projectId: 'p', health: [sig('site', 'bad', 'error')], criticalWaiting: null, pipeline: null, sdk: null })).toEqual([])
   })

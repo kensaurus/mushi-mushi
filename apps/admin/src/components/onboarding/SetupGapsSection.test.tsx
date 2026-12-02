@@ -87,6 +87,24 @@ describe('SetupGapsSection', () => {
     expect(q('setup-gap-deploy_events')!.querySelector('a')).toBeNull()
   })
 
+  it('says an automatic-fix outage is happening now and names the key', async () => {
+    state.data = response([
+      {
+        ...gap('autofix_agent_key', 'gap', '/credits#cursor-fix-bugs'),
+        title: 'No Cursor key can start fixes',
+        summary: 'Auto-fix is on, but no Cursor key can start an agent, so automatic fixes are stopped. Key "main" is used up until 22 Nov.',
+        steps: ['Key "main": wait until 22 Nov, or add another Cursor key.'],
+      },
+      gap('slack_bot_token', 'unknown', '/integrations/config'),
+    ])
+    await render()
+    const status = q('setup-gaps-status')!.textContent ?? ''
+    expect(status).toContain('automatic fixes are stopped.')
+    expect(status).toContain('Key "main" is used up until 22 Nov.')
+    expect(status).not.toMatch(/before it breaks|off, used up, or/)
+    expect(q('setup-gap-autofix_agent_key')!.textContent).toContain('Key "main": wait until 22 Nov')
+  })
+
   it('never says all fine while a check could not be read', async () => {
     state.data = response([gap('slack_bot_token', 'unknown'), gap('deploy_events', 'ok')])
     await render()

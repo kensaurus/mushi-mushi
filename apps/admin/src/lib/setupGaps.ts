@@ -4,7 +4,9 @@
  *          _shared/setup-gaps.ts) and the one sentence the Set up page leads
  *          its "Setup gaps" section with. A check Mushi could not read is
  *          never counted as fine: while any line is `unknown`, the sentence
- *          says so instead of "nothing missing".
+ *          says so instead of "nothing missing". An automatic-fix outage that
+ *          has already stopped fixes is said in the present, with the keys
+ *          the check named, not as something that might break later.
  */
 
 type SetupGapStatus = 'ok' | 'gap' | 'unknown'
@@ -17,6 +19,8 @@ export interface SetupGap {
   title: string
   summary: string
   fixHref: string
+  /** One repair per affected key, when the check named them. */
+  steps?: string[]
 }
 
 interface ProjectSetupGaps {
@@ -45,6 +49,14 @@ export function setupGapsSentence(gaps: SetupGap[]): { sentence: string; tone: '
   const things = (n: number) => `${n} thing${n === 1 ? '' : 's'}`
   if (gaps.length === 0) return { sentence: 'Mushi Mushi has nothing to check for this app yet.', tone: 'neutral' }
   if (c.gap > 0) {
+    // Already stopped: the lead is that fact and the keys, not "before it breaks".
+    const stopped = gaps.find((g) => g.status === 'gap' && g.id === 'autofix_agent_key' && /automatic fixes are stopped/i.test(g.summary))
+    if (stopped) {
+      const more = c.gap - 1
+      const extra = more > 0 ? ` ${things(more)} more to fix.` : ''
+      const unread = c.unknown ? ` Mushi Mushi could not check ${things(c.unknown)} more.` : ''
+      return { sentence: `${stopped.summary}${extra}${unread}`, tone: 'danger' }
+    }
     return {
       sentence: `${things(c.gap)} to fix before ${c.gap === 1 ? 'it breaks' : 'they break'} a fix or a reply.${c.unknown ? ` Mushi Mushi could not check ${things(c.unknown)} more.` : ''}`,
       tone: 'danger',

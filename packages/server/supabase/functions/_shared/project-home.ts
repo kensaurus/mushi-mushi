@@ -462,7 +462,12 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
       if (g.rootCause && shown.has(g.rootCause.checkId)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
-      items.push({ id: `pipeline_${g.id}`, impact: meta.impact, text: `${g.label}.`, action: { label: meta.action, to: `${pipelineHref}&group=${encodeURIComponent(g.id)}` } })
+      // This app's auto-fix outage names the keys that stopped it. The group
+      // label only says a key is missing.
+      const named = g.id === 'autofix_no_agent'
+        ? g.items.find((i) => i.projectId === input.projectId && i.lastError)?.lastError
+        : null
+      items.push({ id: `pipeline_${g.id}`, impact: meta.impact, text: named ?? `${g.label}.`, action: { label: meta.action, to: `${pipelineHref}&group=${encodeURIComponent(g.id)}` } })
     }
   }
   // A local worker that stopped doing useful work (ADR 0048 amendment 2026-10-28): never hidden.

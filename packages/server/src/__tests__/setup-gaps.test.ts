@@ -159,11 +159,13 @@ describe('followupKeyGap', () => {
 
 describe('autofixKeyGap', () => {
   it('auto-fix on with no key that can dispatch is a gap; off or with a key is fine', () => {
-    expect(autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 2 } } })).toMatchObject({
+    const unnamed = autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 0, offKeys: 2 } } })
+    expect(unnamed).toMatchObject({
       status: 'gap',
-      summary: expect.stringContaining('2 keys are off'),
+      summary: expect.stringContaining('automatic fixes are stopped.'),
       fixHref: '/credits#cursor-fix-bugs',
     })
+    expect(unnamed.summary).not.toMatch(/off, used up, or/)
     expect(autofixKeyGap({ projectId: P, dispatcher: { autofixOn: true, server: { agentKeys: 1, offKeys: 0 } } }).status).toBe('ok')
     expect(autofixKeyGap({ projectId: P, dispatcher: { autofixOn: false, server: { agentKeys: 0, offKeys: 0 } } }).status).toBe('ok')
     expect(autofixKeyGap({ projectId: P, dispatcher: null }).status).toBe('unknown')

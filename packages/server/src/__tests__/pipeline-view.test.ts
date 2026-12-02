@@ -460,9 +460,24 @@ describe('who opens fixes', () => {
       problem: null,
     })
     expect(glot.opener).toBe('nobody')
-    expect(glot.problem).toBe('Auto-fix is on but has no Cursor key to start fixes (1 Cursor key off or spend-down off); no fix started in the last 2 days')
+    expect(glot.problem).toBe('Automatic fixes are stopped. A key without a name is turned off. No fix started in the last 2 days.')
     // Auto-fix off and a key that does not serve it: no problem to report.
     expect(quiet).toMatchObject({ autofixOn: false, opener: 'nobody', problem: null, server: { agentKeys: 0, offKeys: 0 } })
+  })
+
+  it('names each key that stopped automatic fixes, not a list of possible problems', () => {
+    const keyed = {
+      ...base,
+      cursorKeys: [
+        { project_id: null, organization_id: null, owner_user_id: 'u-owner', status: 'active', spend_down_enabled: false, exhausted_until: null, label: 'main' },
+        { project_id: null, organization_id: null, owner_user_id: 'u-owner', status: 'disabled', spend_down_enabled: false, exhausted_until: null, label: 'backup' },
+      ],
+    }
+    const glot = buildDispatchers(keyed).find((d) => d.projectId === 'p2')!
+    expect(glot.problem).toContain('Automatic fixes are stopped.')
+    expect(glot.problem).toContain('Key "main" has spend-down off.')
+    expect(glot.problem).toContain('Key "backup" is turned off.')
+    expect(glot.problem).not.toMatch(/off or spend-down off|off, used up/)
   })
 
   it('an active spend-down key that dispatched recently is healthy; one that did not is flagged', () => {

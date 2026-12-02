@@ -27,7 +27,7 @@
  */
 
 import { agentCreditsSummary, agentCreditsTitle, CLAUDE_FOLLOWUPS_COMMAND, CLAUDE_WORK_COMMAND, shortDay, type AgentCreditsState } from './agent-credits.ts'
-import type { OffKey } from './pipeline-view.ts'
+import { describeOffKeys, type OffKey } from './pipeline-view.ts'
 import { createTtlCache } from './ttl-cache.ts'
 
 export type GapAudience = 'app_owner' | 'platform'
@@ -323,11 +323,14 @@ export function autofixKeyGap(input: DispatchInput): SetupGap {
     // "Paused until this is fixed: <title>. <summary>", where "Automatic fixes
     // are stopped" read as the pause repeated, not what to fix.
     const list = d.server.offKeyList ?? []
-    const off = d.server.offKeys
-    const keysPart = list.length
-      ? ` ${list.map(offKeyProblem).join(' ')}`
-      : off
-        ? ` ${off} key${off === 1 ? ' is' : 's are'} off, used up, or have spend-down off.`
+    const named = describeOffKeys(list)
+    // No list of possible problems ("off, used up, or spend-down off"): either
+    // each key's own problem, or that none exists. A count without a list
+    // cannot name a key, so it adds nothing.
+    const keysPart = named
+      ? ` ${named}`
+      : d.server.offKeys
+        ? ''
         : ' You have no Cursor key for this app.'
     return {
       ...base,
@@ -342,13 +345,6 @@ export function autofixKeyGap(input: DispatchInput): SetupGap {
 
 function keyName(k: OffKey): string {
   return k.label ? `Key "${k.label}"` : 'A key without a name'
-}
-
-/** "Key "main" is used up until Nov 22." */
-function offKeyProblem(k: OffKey): string {
-  if (k.issue === 'turned_off') return `${keyName(k)} is turned off.`
-  if (k.issue === 'used_up') return `${keyName(k)} is used up${k.until ? ` until ${shortDay(k.until)}` : ''}.`
-  return `${keyName(k)} has spend-down off.`
 }
 
 /** The one repair for that key, on the Credits page. */

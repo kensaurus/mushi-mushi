@@ -20,6 +20,7 @@
  *          `skipped` is not green.
  */
 
+import { shortDay } from './agent-credits.ts'
 import { RESOLVED_REPORT_STATUSES } from './fix-report-truth.ts'
 import { ciHeadState, ciHeadStateWithChecks, followupTrigger, FOLLOWUP_REASONS, type CiHeadState, type CiJobForRepair, type PriorFollowup } from './review-followup.ts'
 import { LOCAL_FIX_AGENT, localHandoff } from './local-followup.ts'
@@ -1134,6 +1135,16 @@ export function offKeyReasons(keys: AgentKeyRow[], now: number): OffKey[] {
   return out
 }
 
+/** One sentence per key that cannot start fixes. Names the key and its actual problem. */
+export function describeOffKeys(list: readonly OffKey[]): string {
+  return list.map((k) => {
+    const name = k.label ? `Key "${k.label}"` : 'A key without a name'
+    if (k.issue === 'turned_off') return `${name} is turned off.`
+    if (k.issue === 'used_up') return `${name} is used up${k.until ? ` until ${shortDay(k.until)}` : ''}.`
+    return `${name} has spend-down off.`
+  }).join(' ')
+}
+
 export interface DispatcherInput {
   now: Date
   projects: Array<{ id: string; name: string; organization_id: string | null; owner_id: string | null }>
@@ -1220,7 +1231,11 @@ export function buildDispatchers(input: DispatcherInput): DispatcherStatus[] {
       // Off, a local worker lane takes this app's reports, or someone started a fix: nothing is left unopened.
       problem = null
     } else if (agentKeys === 0) {
-      problem = `Auto-fix is on but has no Cursor key to start fixes${keys.length ? ` (${keys.length} Cursor key${keys.length === 1 ? '' : 's'} off or spend-down off)` : ''}; ${startedIn2Days(dispatches48h)}`
+      // Present: fixes are stopped now. Name each key's real problem, never a list of possible ones.
+      const named = describeOffKeys(server.offKeyList ?? [])
+      const which = named || (keys.length ? 'No Cursor key that serves this app can start a fix.' : 'You have no Cursor key for this app.')
+      const pace = startedIn2Days(dispatches48h)
+      problem = `Automatic fixes are stopped. ${which} ${pace.charAt(0).toUpperCase()}${pace.slice(1)}.`
     } else {
       problem = 'Auto-fix has a Cursor key but started no fix in the last 2 days'
     }

@@ -53,6 +53,13 @@ function GapLine({ gap }: { gap: SetupGap }) {
             {gap.title}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-fg-muted break-words text-pretty">{gap.summary}</p>
+          {gap.steps && gap.steps.length > 0 ? (
+            <ol className="mt-1 list-decimal pl-4 text-xs text-fg-secondary">
+              {gap.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          ) : null}
         </div>
       </div>
       {gap.status !== 'ok' ? (
