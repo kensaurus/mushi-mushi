@@ -22,7 +22,7 @@ vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 
 import { HealthStrip, healthAtLabel, showHealthDetail } from './HealthStrip'
 import { NeedsYouCard } from './NeedsYouCard'
-import { ReleaseCard, releaseIsEmpty } from './ReleaseCard'
+import { ReleaseCard, releaseIsEmpty, releaseScopeNote } from './ReleaseCard'
 import { SitemapCard } from './SitemapCard'
 import { WeekCard } from './WeekCard'
 import { ActivityCard } from './ActivityCard'
@@ -310,6 +310,18 @@ describe('ReleaseCard', () => {
     // The legend names only severities with bugs: no "Medium 0" chip (round-2 sweep 2026-11-18).
     expect(waiting.querySelector('ul')!.textContent).not.toContain('Medium')
     expect(hrefs()).toEqual(expect.arrayContaining(['/reports?status=open&severity=critical', '/reports?status=open&severity=low', '/reports?status=open']))
+  })
+
+  // Scorecard 2026-12-02: "54 waiting + 6 being written" beside "53 open bugs", "Deployed 0" beside
+  // "51 deploys seen this week". The stations say they count fix work.
+  it('says the stations count fix work, apart from open bugs and every deploy', async () => {
+    const r = release({ stations: [{ id: 'waiting', label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix', label: 'Being written or reviewed', count: 6, stuck: 5 }, ...release().stations.slice(1)] })
+    await render(createElement(ReleaseCard, { section: ok(r), projectId: P }))
+    const note = byTestId('home-release-scope')!.textContent!
+    expect(note).toContain('Deployed counts fixes, not every deploy')
+    expect(note).toContain('60 on the way')
+    expect(note).toContain('Open bugs (10)')
+    expect(releaseScopeNote({ stations: r.stations, waiting: { counts: r.waiting!.counts, total: 60 } })).not.toContain('Open bugs')
   })
 
   // Fresh-eyes sweep 2026-11-18: five "0" chips said one fact five times.

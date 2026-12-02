@@ -36,6 +36,21 @@ export function releaseIsEmpty(r: Pick<HomeRelease, 'stations' | 'train'>): bool
   return !r.train && r.stations.every((s) => s.count === 0 && s.stuck === 0)
 }
 
+/**
+ * @internal Exported for tests.
+ * What the stations count, when it could be read as the open-bug bar or the week's deploys:
+ * "54 waiting + 6 being written" sat beside "53 open bugs", and "Deployed 0" beside "51 deploys
+ * seen this week" (scorecard 2026-12-02). The stations follow Mushi fix work, so they say so.
+ */
+export function releaseScopeNote(r: Pick<HomeRelease, 'stations' | 'waiting'>): string {
+  const inFlight = r.stations.filter((s) => s.id === 'waiting' || s.id === 'fix').reduce((n, s) => n + s.count, 0)
+  const open = r.waiting?.total
+  const differs = open != null && open !== inFlight
+  return differs
+    ? `The stations follow Mushi fix work (${inFlight} on the way), so Deployed counts fixes, not every deploy. Open bugs (${open}) counts bugs still waiting on a decision.`
+    : 'The stations follow Mushi fix work, so Deployed counts fixes, not every deploy.'
+}
+
 export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeRelease>; projectId: string }) {
   const pipelineHref = `/pipeline?project=${encodeURIComponent(projectId)}`
   return (
@@ -44,7 +59,12 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
       <HomeSectionBody section={section} what="the release" notConnectedText="Connect your GitHub repo to see fixes move toward a release.">
         {(r) => (
           <div className="space-y-4">
-            {releaseIsEmpty(r) ? null : <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />}
+            {releaseIsEmpty(r) ? null : (
+              <>
+                <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />
+                <p className="text-2xs text-fg-muted" data-testid="home-release-scope">{releaseScopeNote(r)}</p>
+              </>
+            )}
             <div className="grid gap-2 text-xs text-fg-secondary sm:grid-cols-2">
               <p>
                 {releaseIsEmpty(r) ? (
