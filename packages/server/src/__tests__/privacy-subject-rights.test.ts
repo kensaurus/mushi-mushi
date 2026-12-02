@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => ({}) }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
-  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, audit: () => {}, child: () => noop }
   return { log: noop, createLogger: () => noop }
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({
@@ -46,6 +46,7 @@ const { firstReportKeepExpired, FIRST_REPORT_KEEP_DAYS, sweepOperationalLogs, DE
 const { notifyOperator } = await import('../../supabase/functions/_shared/operator-notify.ts')
 const { resolveLlmKey } = await import('../../supabase/functions/_shared/byok.ts')
 const { handleDsarErase, handleDsarExport } = await import('../../supabase/functions/api/routes/dsar-actions.ts')
+const { canManageProjectSdkConfig } = await import('../../supabase/functions/api/helpers.ts')
 
 beforeEach(() => {
   envVars = {}
@@ -181,6 +182,8 @@ describe('G-12 operational logs get a default window', () => {
     limit() { return this }
     update(v: unknown) { this.ops.push(`update:${JSON.stringify(v)}`); return this }
     delete() { this.ops.push('delete'); return this }
+    inserted: unknown = null
+    insert(v: unknown) { this.ops.push('insert'); this.inserted = v; return this }
     in(_c: string, v: unknown[]) { this.ops.push(`in:${(v as string[]).join(',')}`); return this }
     async returns() { return { data: this.rows, error: null } }
     then(res: (v: unknown) => unknown) { return Promise.resolve({ data: null, error: null }).then(res) }
@@ -191,7 +194,7 @@ describe('G-12 operational logs get a default window', () => {
     const rowsFor: Record<string, unknown[]> = {
       projects: [{ id: 'free' }, { id: 'pol' }, { id: 'held' }],
       project_retention_policies: [{ project_id: 'pol', legal_hold: false }, { project_id: 'held', legal_hold: true }],
-      voice_intake_sessions: [{ id: 'v1' }],
+      voice_intake_sessions: [{ id: 'v1', project_id: 'free' }],
       llm_invocations: [{ id: 'old-call' }],
       fix_events: [{ id: 'old-event' }],
     }
@@ -211,7 +214,16 @@ describe('G-12 operational logs get a default window', () => {
     expect(voice.ops).toContain('update:{"transcript":null,"summary":null}')
     expect(voice.ops).toContain('not:project_id.in.(held)')
     expect(out.voice_transcripts_cleared).toBe(1)
-    expect(queries.some((q) => q.table === 'audit_logs')).toBe(false)
+    // audit_logs is only ever written to: one row per project where something went.
+    const audits = queries.filter((q) => q.table === 'audit_logs')
+    expect(audits.every((q) => q.ops.length === 1 && q.ops[0] === 'insert')).toBe(true)
+    const rows = audits.map((q) => q.inserted as { project_id: string; action: string; actor_type: string; metadata: Record<string, unknown> })
+    expect(rows.map((r) => r.project_id).sort()).toEqual(['free', 'pol'])
+    expect(rows.every((r) => r.action === 'retention.ops_logs' && r.actor_type === 'system')).toBe(true)
+    expect(rows.find((r) => r.project_id === 'free')!.metadata).toMatchObject({
+      llm_invocations_deleted: 1, fix_events_deleted: 1, voice_transcripts_cleared: 1, retention_days: 400, outcome: 'swept',
+    })
+    expect(rows.find((r) => r.project_id === 'pol')!.metadata).toMatchObject({ llm_invocations_deleted: 0, fix_events_deleted: 1 })
     expect(DEFAULT_LOG_RETENTION_DAYS).toBe(400)
   })
 })
@@ -259,12 +271,12 @@ describe('SP-6 Cursor never falls back to a platform key', () => {
 })
 
 describe('G-14 console DSAR buttons', () => {
-  function ctx(id: string, body: unknown = {}) {
+  function ctx(id: string, body: unknown = {}, user = 'owner-1') {
     const res: { status?: number; body?: unknown } = {}
     return {
       res,
       c: {
-        get: (k: string) => (k === 'userId' ? 'owner-1' : undefined),
+        get: (k: string) => (k === 'userId' ? user : undefined),
         req: { param: () => id, json: async () => body, header: () => undefined },
         json: (b: unknown, s = 200) => ((res.body = b), (res.status = s), new Response(JSON.stringify(b), { status: s })),
       } as never,
@@ -277,7 +289,7 @@ describe('G-14 console DSAR buttons', () => {
       Object.assign(b, {
         select: () => b, eq: () => b,
         maybeSingle: async () => ({ data: row, error: null }),
-        insert: (v: unknown) => { writes.push(`${table}:insert:${JSON.stringify(v).slice(0, 80)}`); return Object.assign(Promise.resolve({ error: table === 'audit_logs' ? auditError : null }), { select: () => ({ single: async () => ({ data: { id: 'a1' }, error: auditError }) }) }) },
+        insert: (v: unknown) => { writes.push(`${table}:insert:${JSON.stringify(v).slice(0, 400)}`); return Object.assign(Promise.resolve({ error: table === 'audit_logs' ? auditError : null }), { select: () => ({ single: async () => ({ data: { id: 'a1' }, error: auditError }) }) }) },
         update: (v: unknown) => { writes.push(`${table}:update:${JSON.stringify(v)}`); return b },
         then: (r: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(r),
       })
@@ -287,13 +299,96 @@ describe('G-14 console DSAR buttons', () => {
   }
   const request = { id: 'd1', project_id: PROJECT, request_type: 'deletion', subject_id: 'user-42', status: 'in_progress' }
 
-  it('refuses someone who is not an owner or admin, with the same 404 as a missing request', async () => {
+  // canManage stands in for canManageProjectSdkConfig: owner or admin of that exact project.
+  const adminOf = (projectId: string) => async (_db: unknown, p: string) => p === projectId
+  const OTHER = '00000000-0000-0000-0000-0000000000b2'
+
+  it('refuses a project member who is not an owner or admin (403)', async () => {
+    const { db: d, writes } = db(request)
+    const exportSubject = vi.fn()
+    const erase = vi.fn()
+    const ex = ctx('d1')
+    await handleDsarExport(ex.c, { db: d, canManage: async () => false, exportSubject, erase })
+    expect(ex.res).toMatchObject({ status: 403, body: { error: { code: 'FORBIDDEN' } } })
+    const er = ctx('d1', { confirm: 'user-42' })
+    await handleDsarErase(er.c, { db: d, canManage: async () => false, exportSubject, erase })
+    expect(er.res.status).toBe(403)
+    expect(exportSubject).not.toHaveBeenCalled()
+    expect(erase).not.toHaveBeenCalled()
+    expect(writes).toEqual([])
+  })
+
+  it('refuses an admin of a different project (403)', async () => {
     const { db: d } = db(request)
     const exportSubject = vi.fn()
-    const { c, res } = ctx('d1')
-    await handleDsarExport(c, { db: d, canManage: async () => false, exportSubject, erase: vi.fn() })
-    expect(res.status).toBe(404)
+    const erase = vi.fn()
+    const ex = ctx('d1')
+    await handleDsarExport(ex.c, { db: d, canManage: adminOf(OTHER), exportSubject, erase })
+    expect(ex.res.status).toBe(403)
+    const er = ctx('d1', { confirm: 'user-42' })
+    await handleDsarErase(er.c, { db: d, canManage: adminOf(OTHER), exportSubject, erase })
+    expect(er.res.status).toBe(403)
     expect(exportSubject).not.toHaveBeenCalled()
+    expect(erase).not.toHaveBeenCalled()
+  })
+
+  it('lets an admin of the project export, audited first', async () => {
+    const { db: d, writes } = db(request)
+    const exportSubject = vi.fn(async () => ({ reports: [] }))
+    const ex = ctx('d1')
+    await handleDsarExport(ex.c, { db: d, canManage: adminOf(PROJECT), exportSubject, erase: vi.fn() })
+    expect(ex.res.status).toBe(200)
+    expect(exportSubject).toHaveBeenCalledWith(d, PROJECT, 'user-42')
+    expect(writes[0]).toMatch(/^audit_logs:insert:.*compliance.dsar.exported/)
+  })
+
+  it('uses the real role check: org member 403, admin of another org 403, org admin and project admin ok', async () => {
+    // projects / organization_members / project_members, as canManageProjectSdkConfig reads them.
+    const roles = {
+      projects: [{ id: PROJECT, owner_id: 'founder', organization_id: 'org-a' }],
+      organization_members: [
+        { organization_id: 'org-a', user_id: 'member-a', role: 'member' },
+        { organization_id: 'org-a', user_id: 'admin-a', role: 'admin' },
+        { organization_id: 'org-b', user_id: 'admin-b', role: 'admin' },
+      ],
+      project_members: [{ project_id: PROJECT, user_id: 'proj-admin', role: 'admin' }],
+    } as Record<string, Array<Record<string, unknown>>>
+    const roleDb = {
+      from: (table: string) => {
+        const eqs: Array<[string, unknown]> = []
+        let allowed: unknown[] | null = null
+        const b = {
+          select: () => b,
+          eq: (c: string, v: unknown) => (eqs.push([c, v]), b),
+          in: (_c: string, v: unknown[]) => ((allowed = v), b),
+          maybeSingle: async () => ({
+            data: (roles[table] ?? []).find((r) => eqs.every(([c, v]) => r[c === 'id' ? 'id' : c] === v) && (!allowed || allowed.includes(r.role))) ?? null,
+            error: null,
+          }),
+        }
+        return b
+      },
+    }
+    const canManage = (_db: unknown, p: string, u: string) => canManageProjectSdkConfig(roleDb as never, p, u)
+    const statusFor = async (user: string) => {
+      const { db: d } = db(request)
+      const { c, res } = ctx('d1', {}, user)
+      await handleDsarExport(c, { db: d, canManage, exportSubject: vi.fn(async () => ({})), erase: vi.fn() })
+      return res.status
+    }
+    expect(await statusFor('member-a')).toBe(403)
+    expect(await statusFor('admin-b')).toBe(403)
+    expect(await statusFor('stranger')).toBe(403)
+    expect(await statusFor('admin-a')).toBe(200)
+    expect(await statusFor('proj-admin')).toBe(200)
+    expect(await statusFor('founder')).toBe(200)
+  })
+
+  it('answers 404 for a request that does not exist', async () => {
+    const { db: d } = db(null)
+    const { c, res } = ctx('missing')
+    await handleDsarExport(c, { db: d, canManage: async () => true, exportSubject: vi.fn(), erase: vi.fn() })
+    expect(res.status).toBe(404)
   })
 
   it('needs the subject user id', async () => {
@@ -307,12 +402,12 @@ describe('G-14 console DSAR buttons', () => {
     const { db: d, writes } = db(request)
     const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))
     const wrong = ctx('d1', { confirm: 'someone-else' })
-    await handleDsarErase(wrong.c, { db: d, canManage: async () => true, exportSubject: vi.fn(), erase })
+    await handleDsarErase(wrong.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
     expect(wrong.res).toMatchObject({ status: 400, body: { error: { code: 'CONFIRM_REQUIRED' } } })
     expect(erase).not.toHaveBeenCalled()
 
     const right = ctx('d1', { confirm: 'user-42' })
-    await handleDsarErase(right.c, { db: d, canManage: async () => true, exportSubject: vi.fn(), erase })
+    await handleDsarErase(right.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
     expect(right.res.status).toBe(200)
     expect(erase).toHaveBeenCalledWith(d, PROJECT, 'user-42', false, expect.anything())
     expect(writes.findIndex((w) => w.startsWith('audit_logs:insert'))).toBeLessThan(writes.findIndex((w) => w.startsWith('data_subject_requests:update')))

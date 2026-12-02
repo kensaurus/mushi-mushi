@@ -59,9 +59,10 @@ async function loadRequest(
     .maybeSingle();
   if (error) return err(c, 500, 'DB_ERROR', 'Could not read the request. Try again.');
   const row = data as DsarRow | null;
-  // Same answer for "no such request" and "not yours": no existence oracle.
-  if (!row || !(await deps.canManage(deps.db, row.project_id, userId))) {
-    return err(c, 404, 'NOT_FOUND', 'No such request in a project you own or administer.');
+  if (!row) return err(c, 404, 'NOT_FOUND', 'No such request.');
+  // Owner or admin of the request's own project; a member, or an admin of another project, is refused.
+  if (!(await deps.canManage(deps.db, row.project_id, userId))) {
+    return err(c, 403, 'FORBIDDEN', 'Only an owner or admin of this project can export or erase its data.');
   }
   const subject = (row.subject_id ?? '').trim();
   if (!subject) {

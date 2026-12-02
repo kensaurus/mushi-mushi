@@ -14,6 +14,9 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'compliance.retention.updated'
   // Written by the daily retention-sweep, one row per project per run (zero deletions included).
   | 'retention.sweep'
+  // retention-sweep's default windows for llm_invocations, fix_events and unattached voice
+  // transcripts; one row per project where something was removed or a delete failed.
+  | 'retention.ops_logs'
   | 'compliance.dsar.created' | 'compliance.dsar.updated'
   // Console DSAR buttons (dsar-actions.ts); written before the action runs.
   | 'compliance.dsar.exported' | 'compliance.dsar.erased'

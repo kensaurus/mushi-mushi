@@ -599,21 +599,32 @@ export async function sweepOperationalLogs(
   }
   const policy = new Map((policies ?? []).map((p) => [p.project_id, p]))
   const cutoff = new Date(now.getTime() - DEFAULT_LOG_RETENTION_DAYS * 86_400_000).toISOString()
+  // One audit row per project where something was deleted or a delete failed.
+  const perProject = new Map<string, { llm_invocations: number; fix_events: number; voice_transcripts_cleared: number; errors: string[] }>()
+  const tally = (id: string) => {
+    let t = perProject.get(id)
+    if (!t) perProject.set(id, (t = { llm_invocations: 0, fix_events: 0, voice_transcripts_cleared: 0, errors: [] }))
+    return t
+  }
   for (const { id } of projects ?? []) {
     const p = policy.get(id)
     if (p?.legal_hold) continue
     if (!p) {
       const r = await deleteOlderThan(db, 'llm_invocations', id, cutoff)
       out.llm_invocations += r.deleted
+      if (r.deleted) tally(id).llm_invocations += r.deleted
       if (r.error) {
         out.errors++
+        tally(id).errors.push(`llm_invocations: ${r.error}`)
         rlog.error('llm_invocations_default_sweep_failed', { project_id: id, err: r.error })
       }
     }
     const f = await deleteOlderThan(db, 'fix_events', id, cutoff)
     out.fix_events += f.deleted
+    if (f.deleted) tally(id).fix_events += f.deleted
     if (f.error) {
       out.errors++
+      tally(id).errors.push(`fix_events: ${f.error}`)
       rlog.error('fix_events_sweep_failed', { project_id: id, err: f.error })
     }
   }
@@ -627,12 +638,34 @@ export async function sweepOperationalLogs(
     .not('transcript', 'is', null)
     .lt('created_at', orphanCutoff)
   if (held.length) q = q.not('project_id', 'in', `(${held.join(',')})`)
-  const { data: cleared, error: vErr } = await q.select('id').returns<Array<{ id: string }>>()
+  const { data: cleared, error: vErr } = await q.select('id, project_id').returns<Array<{ id: string; project_id: string }>>()
   if (vErr) {
     out.errors++
     rlog.warn('voice_transcript_clear_failed', { err: vErr.message })
   } else {
     out.voice_transcripts_cleared = cleared?.length ?? 0
+    for (const row of cleared ?? []) if (row.project_id) tally(row.project_id).voice_transcripts_cleared++
+  }
+  for (const [projectId, t] of perProject) {
+    await logAudit(
+      db as never,
+      projectId,
+      SWEEP_ACTOR,
+      'retention.ops_logs',
+      'operational_logs',
+      undefined,
+      {
+        llm_invocations_deleted: t.llm_invocations,
+        fix_events_deleted: t.fix_events,
+        voice_transcripts_cleared: t.voice_transcripts_cleared,
+        retention_days: DEFAULT_LOG_RETENTION_DAYS,
+        transcript_days: VOICE_TRANSCRIPT_ORPHAN_DAYS,
+        cutoff,
+        outcome: t.errors.length ? 'partial' : 'swept',
+        ...(t.errors.length ? { error: t.errors.join('; ').slice(0, 300) } : {}),
+      },
+      { email: 'retention-sweep@mushi-mushi', actorType: 'system' },
+    )
   }
   if (out.llm_invocations + out.fix_events + out.voice_transcripts_cleared > 0) rlog.info('ops_logs_swept', { ...out })
   return out
