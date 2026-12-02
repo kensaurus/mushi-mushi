@@ -97,6 +97,7 @@ interface EvalRow {
   judge_fallback_used: boolean | null
   report_summary: string | null
   report_severity: string | null
+  report_component?: string | null
   report_status: string | null
   /** Review step fields (server 2026-11-19); absent on an older server. */
   report_category?: string | null
