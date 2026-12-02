@@ -27,8 +27,10 @@
  * Pure: no Deno globals, no npm: specifiers.
  */
 
+/** @public: the server and CLI copies share one surface; not every export is used on each side. */
 export type AlreadyFixedProofKind = 'site_watch_recheck' | 'audit_recheck' | 'commit'
 
+/** @public */
 export interface AlreadyFixedProof {
   kind: AlreadyFixedProofKind
   /** One sentence for the fix event and the team note. */
@@ -37,7 +39,7 @@ export interface AlreadyFixedProof {
 
 const SHA_RE = /\b([0-9a-f]{7,40})\b/g
 
-/** Commit ids a verdict names (hex with both letters and digits), at most 3. */
+/** @public Commit ids a verdict names (hex with both letters and digits), at most 3. */
 export function namedCommits(text: string | null | undefined): string[] {
   return [...new Set([...String(text ?? '').matchAll(SHA_RE)].map((m) => m[1]!).filter((s) => /[a-f]/.test(s) && /\d/.test(s)))].slice(0, 3)
 }
@@ -84,6 +86,7 @@ export function filesNamedByReport(report: {
  * Whether a changed file is one the report names: the same path, one path
  * ending with the other at a folder boundary, or, for a bare file name the
  * report gave, the same file name (not a generic one such as index.ts).
+ * @public
  */
 export function touchesNamedFile(changed: readonly string[], named: readonly string[]): string | null {
   for (const c of changed) {
