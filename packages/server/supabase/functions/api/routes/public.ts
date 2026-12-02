@@ -517,12 +517,16 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
   app.post('/v1/reports/batch', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    let reports: Record<string, any>[];
+    let body: unknown;
     try {
-      ({ reports } = (await c.req.json()) as { reports: Record<string, any>[] });
+      body = await c.req.json();
     } catch {
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'Body must be valid JSON' } }, 400);
     }
+    // Valid JSON that is not an object (null, a number) is a validation error below.
+    const reports = (body !== null && typeof body === 'object' ? (body as { reports?: unknown }).reports : undefined) as
+      | Record<string, any>[]
+      | undefined;
 
     if (!Array.isArray(reports) || reports.length === 0) {
       logReportRejected(projectId, 'batch', [{ path: ['reports'], code: Array.isArray(reports) ? 'too_small' : 'invalid_type' }]);
