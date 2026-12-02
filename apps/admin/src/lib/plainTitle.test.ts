@@ -35,6 +35,15 @@ describe('plainTitle', () => {
     expect(plainTitle('> quoted title')).toBe('quoted title')
   })
 
+  // Scorecard 2026-12-02: Fixes rows showed "Title. — Description…" as one clipped line.
+  it('keeps only the title of a "title — description" summary', () => {
+    expect(plainTitle('Small icon-only controls are hard to identify across pages — The controls are small icons without labels')).toBe(
+      'Small icon-only controls are hard to identify across pages',
+    )
+    expect(plainTitle('Across 12 pages, the copy control is an icon only. — The control appears as an icon')).toBe('Across 12 pages, the copy control is an icon only')
+    expect(plainTitle('A — b')).toBe('A — b')
+  })
+
   it('honours a smaller cap', () => {
     expect(plainTitle('word '.repeat(60), 30).length).toBeLessThanOrEqual(30)
   })
