@@ -12,6 +12,9 @@
  *              person who approved, once (a second click is 409), audited;
  *              viewers cannot; decline runs nothing; an expired request
  *              never runs; another project's request is not found;
+ *            - Slack's service-role approve (POST /v1/internal/approvals/:id/
+ *              approve) checks the named member's role again and runs the
+ *              action as that member, decided via slack;
  *            - the key scope switches (PATCH .../keys/:keyId/scopes) are
  *              owner/admin only, change only fixes:merge / fixes:dispatch,
  *              and only on a coding-agent key.
@@ -58,7 +61,12 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
     }
     await next()
   }
-  return { adminOrApiKey: () => pass, apiKeyAuth: pass, jwtAuth: pass }
+  // The service role, as the real check sees it: a bearer that is the service key.
+  const requireServiceRoleAuth = (req: Request) =>
+    req.headers.get('authorization') === 'Bearer service-role-key'
+      ? null
+      : new Response(JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED' } }), { status: 401 })
+  return { adminOrApiKey: () => pass, apiKeyAuth: pass, jwtAuth: pass, requireServiceRoleAuth }
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: () => {}, reportMessage: () => {} }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: fakeLog, createLogger: () => fakeLog }))
@@ -290,6 +298,40 @@ describe('POST /v1/admin/approvals/:id/approve and /decline', () => {
   })
 })
 
+describe('POST /v1/internal/approvals/:id/approve (Slack, ADR 0093)', () => {
+  const SERVICE = { authorization: 'Bearer service-role-key' }
+  const MEMBER = '7000000a-0000-4000-8000-0000000000a1'
+  async function pending(): Promise<string> {
+    asKey()
+    return (await ask()).json.data.approval.id as string
+  }
+
+  it('refuses a caller without the service role, and a bad body', async () => {
+    const id = await pending()
+    expect((await call('POST', `/v1/internal/approvals/${id}/approve`, { approverUserId: MEMBER, decidedVia: 'slack' })).status).toBe(401)
+    expect((await call('POST', `/v1/internal/approvals/${id}/approve`, { approverUserId: 'someone', decidedVia: 'slack' }, SERVICE)).status).toBe(400)
+    expect((await call('POST', `/v1/internal/approvals/${id}/approve`, { approverUserId: MEMBER, decidedVia: 'console' }, SERVICE)).status).toBe(400)
+    expect(db.table('approvals')[0].status).toBe('pending')
+  })
+
+  it('re-checks the member: a viewer or a non-member cannot, a member runs it as themself', async () => {
+    const id = await pending()
+    state.role = 'viewer'
+    expect((await call('POST', `/v1/internal/approvals/${id}/approve`, { approverUserId: MEMBER, decidedVia: 'slack' }, SERVICE)).status).toBe(403)
+    state.role = 'member'
+    state.projects = [OTHER_PROJECT]
+    expect((await call('POST', `/v1/internal/approvals/${id}/approve`, { approverUserId: MEMBER, decidedVia: 'slack' }, SERVICE)).status).toBe(404)
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
+    state.projects = [PROJECT]
+    const res = await call('POST', `/v1/internal/approvals/${id}/approve`, { approverUserId: MEMBER, decidedVia: 'slack', reason: 'OK from Slack' }, SERVICE)
+    expect(res.status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0]).toMatchObject({ requested_by: MEMBER })
+    expect(db.table('approvals')[0]).toMatchObject({ status: 'approved', approver_user_id: MEMBER, decided_via: 'slack' })
+    expect(state.audit).toContainEqual(expect.objectContaining({ action: 'approval.approved', meta: expect.objectContaining({ decided_via: 'slack' }) }))
+    expect((await call('POST', `/v1/internal/approvals/${id}/approve`, { approverUserId: MEMBER, decidedVia: 'slack' }, SERVICE)).status).toBe(409)
+  })
+})
+
 describe('PATCH /v1/admin/projects/:id/keys/:keyId/scopes (ADR 0088)', () => {
   const path = (keyId = KEY_ID) => `/v1/admin/projects/${PROJECT}/keys/${keyId}/scopes`
 
@@ -298,7 +340,8 @@ describe('PATCH /v1/admin/projects/:id/keys/:keyId/scopes (ADR 0088)', () => {
     expect(on.status).toBe(200)
     expect(on.json.data.scopes).toEqual(['report:write', 'mcp:read', 'mcp:write', 'fixes:dispatch', 'fixes:merge'])
     expect(db.table('project_api_keys')[0].scopes).toContain('fixes:merge')
-    expect(state.audit).toContainEqual(expect.objectContaining({ action: 'api_key.scopes_changed', resourceId: KEY_ID, meta: expect.objectContaining({ added: ['fixes:merge'] }) }))
+    // Written before the change (ADR 0090).
+    expect(db.table('audit_logs')).toContainEqual(expect.objectContaining({ action: 'api_key.scopes_changed', resource_id: KEY_ID, metadata: expect.objectContaining({ added: ['fixes:merge'], scopes_before: ['report:write', 'mcp:read', 'mcp:write', 'fixes:dispatch'] }) }))
     asPerson('admin')
     const off = await call('PATCH', path(), { remove: ['fixes:merge', 'fixes:dispatch'] })
     expect(off.json.data.scopes).toEqual(['report:write', 'mcp:read', 'mcp:write'])

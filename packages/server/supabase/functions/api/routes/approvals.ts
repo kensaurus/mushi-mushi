@@ -10,6 +10,10 @@
  *   GET  /v1/admin/approvals/:id          one request (a key polls this)
  *   POST /v1/admin/approvals/:id/approve  console only; runs the action
  *   POST /v1/admin/approvals/:id/decline  console only
+ *   POST /v1/internal/approvals/:id/approve service role only: Slack's
+ *        handler (slack-interactions) after it checked the Slack user is a
+ *        linked Mushi member; body { approverUserId, decidedVia: 'slack',
+ *        reason? }. The member's role is checked again here.
  *
  * Reading is open to a key with mcp:read on the project, so the agent that
  * asked can see whether a person said yes. Deciding needs a console session:
@@ -18,7 +22,7 @@
 
 import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
-import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
+import { adminOrApiKey, jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
@@ -152,6 +156,55 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
   return { status, body }
 }
 
+/**
+ * Approve as `userId` (already checked: a member of the row's project who may
+ * approve): claim the row once, audit it, run the action as that person, and
+ * answer as the console approve route does.
+ */
+async function approveAs(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  row: ApprovalRow,
+  userId: string,
+  decidedVia: 'console' | 'slack',
+  reason: string | null,
+): Promise<Response> {
+  let claimed: ApprovalRow | null
+  try {
+    claimed = await claimApproval(db, row.id, { approverUserId: userId, decidedVia, reason })
+  } catch (err) {
+    if (err instanceof ApprovalsUnavailable) return unavailable(c)
+    throw err
+  }
+  if (!claimed) {
+    const now = approvalView(row)
+    return c.json(
+      { ok: false, error: { code: 'APPROVAL_NOT_PENDING', message: `This request is ${now.status === 'pending' ? 'no longer waiting' : now.status}. Nothing was run.` } },
+      409,
+    )
+  }
+  await logAudit(db, claimed.project_id, userId, 'approval.approved', 'approval', claimed.id, {
+    kind: claimed.kind,
+    target: claimed.target,
+    requested_by_key_prefix: claimed.requested_by_key_prefix,
+    decided_via: decidedVia,
+    reason,
+  }).catch(() => null)
+  const ran = await runApproved(c, db, claimed, userId)
+  const after = await loadApproval(db, claimed.id).catch(() => null)
+  return c.json(
+    {
+      ok: ran.body.ok === true,
+      ...(ran.body.ok === true ? {} : { error: ran.body.error }),
+      data: { approval: after ? toPublicApproval(after) : toPublicApproval(claimed), outcome: ran.body.data ?? null },
+    },
+    ran.body.ok === true ? 200 : 409,
+  )
+}
+
+const reasonOf = (body: { reason?: unknown }): string | null =>
+  typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) || null : null
+
 export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/approvals', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string
@@ -190,37 +243,32 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot approve. Ask a project member.' } }, 403)
     }
     const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown }
-    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) || null : null
-    let claimed: ApprovalRow | null
-    try {
-      claimed = await claimApproval(db, found.row.id, { approverUserId: userId, decidedVia: 'console', reason })
-    } catch (err) {
-      if (err instanceof ApprovalsUnavailable) return unavailable(c)
-      throw err
+    return await approveAs(c, db, found.row, userId, 'console', reasonOf(body))
+  })
+
+  // Slack (ADR 0093) approves through the service role, naming the linked
+  // Mushi member. The member's access and role are checked again here, and
+  // the action runs as that member, through the same code as the console.
+  app.post('/v1/internal/approvals/:id/approve', async (c) => {
+    const denied = requireServiceRoleAuth(c.req.raw)
+    if (denied) return denied
+    const body = (await c.req.json().catch(() => ({}))) as { approverUserId?: unknown; decidedVia?: unknown; reason?: unknown }
+    if (typeof body.approverUserId !== 'string' || !UUID_RE.test(body.approverUserId)) {
+      return c.json({ ok: false, error: { code: 'INVALID_APPROVER', message: 'approverUserId must be a Mushi user id.' } }, 400)
     }
-    if (!claimed) {
-      const now = approvalView(found.row)
-      return c.json(
-        { ok: false, error: { code: 'APPROVAL_NOT_PENDING', message: `This request is ${now.status === 'pending' ? 'no longer waiting' : now.status}. Nothing was run.` } },
-        409,
-      )
+    if (body.decidedVia !== 'slack') {
+      return c.json({ ok: false, error: { code: 'INVALID_DECIDED_VIA', message: "decidedVia must be 'slack'." } }, 400)
     }
-    await logAudit(db, claimed.project_id, userId, 'approval.approved', 'approval', claimed.id, {
-      kind: claimed.kind,
-      target: claimed.target,
-      requested_by_key_prefix: claimed.requested_by_key_prefix,
-      reason,
-    }).catch(() => null)
-    const ran = await runApproved(c, db, claimed, userId)
-    const after = await loadApproval(db, claimed.id).catch(() => null)
-    return c.json(
-      {
-        ok: ran.body.ok === true,
-        ...(ran.body.ok === true ? {} : { error: ran.body.error }),
-        data: { approval: after ? toPublicApproval(after) : toPublicApproval(claimed), outcome: ran.body.data ?? null },
-      },
-      ran.body.ok === true ? 200 : 409,
-    )
+    const userId = body.approverUserId
+    c.set('userId', userId)
+    c.set('authMethod', 'jwt')
+    const db = getServiceClient()
+    const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
+    if (found instanceof Response) return found
+    if (!canApprove(found.role)) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'This member cannot approve: viewers cannot.' } }, 403)
+    }
+    return await approveAs(c, db, found.row, userId, 'slack', reasonOf(body))
   })
 
   app.post('/v1/admin/approvals/:id/decline', jwtAuth, async (c) => {
