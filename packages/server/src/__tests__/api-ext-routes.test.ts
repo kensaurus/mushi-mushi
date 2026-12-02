@@ -61,6 +61,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
   // ADR 0093: link a Slack user to your Mushi account (GET/POST …/link, GET …/links, DELETE …/links/:id).
   { file: 'slack-link', register: 'registerSlackLinkRoutes', count: 3 },
+  // ADR 0093: GET/PATCH /v1/org/:id/security and the three SSO domain paths (api size budget).
+  { file: 'identity', register: 'registerIdentityRoutes', count: 4 },
 ]
 
 describe('route groups that run in api-loop', () => {

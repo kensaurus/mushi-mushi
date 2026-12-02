@@ -21,7 +21,6 @@ import { registerEnterpriseIntegrationsRoutes } from './routes/enterprise-integr
 import { registerFixDispatchRoutes } from './routes/fix-dispatch.ts';
 import { registerMigrationProgressRoutes } from './routes/migration-progress.ts';
 import { registerOrganizationRoutes } from './routes/organizations.ts';
-import { registerIdentityRoutes } from './routes/identity.ts';
 import { registerPublicRoutes } from './routes/public.ts';
 import { registerQueryFixesRepoRoutes } from './routes/query-fixes-repo.ts';
 import { registerReportsDashboardRoutes } from './routes/reports-dashboard.ts';
@@ -655,7 +654,8 @@ registerSdkAssistantRoutes(app);
 registerQueryFixesRepoRoutes(app);
 
 registerOrganizationRoutes(app);
-registerIdentityRoutes(app);
+// identity.ts (ADR 0093): team sign-in rules and SSO domain proof; api-loop (api size budget).
+forwardToApiLoop(['/v1/org/:id/security', '/v1/admin/sso/domains', '/v1/admin/sso/domains/verify', '/v1/admin/sso/domains/:domain']);
 
 registerEnterpriseIntegrationsRoutes(app);
 

@@ -29,12 +29,12 @@ import {
   checkDomainTxt,
   domainChallenge,
   goTrueAdminFromEnv,
-  mintDomainToken,
   normalizeSsoDomain,
   syncOrgProviderDomains,
   type DomainCheck,
 } from '../../_shared/sso-domains.ts'
 import { dbError, resolveOwnedProject } from '../shared.ts'
+import { ensureDomainChallenge, type DomainRow } from '../../_shared/sso-domain-challenge.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -88,14 +88,6 @@ async function firstProjectId(db: Db, orgId: string): Promise<string | null> {
   return (data?.id as string | undefined) ?? null
 }
 
-interface DomainRow {
-  domain: string
-  token: string
-  status: 'pending' | 'verified' | 'lapsed'
-  verified_at: string | null
-  last_checked_at: string | null
-  last_check_error: string | null
-}
 
 function publicDomain(row: DomainRow) {
   return {
@@ -124,47 +116,6 @@ async function ssoTeam(
     return { ok: false, response: c.json({ ok: false, error: { code: 'NO_TEAM', message: 'This app is not in a team yet.' } }, 409) }
   }
   return { ok: true, orgId, projectId: resolved.project.id }
-}
-
-/**
- * Start proving a domain: one pending row per team and domain (an existing
- * row keeps its token, so a TXT record already published stays valid).
- * Exported for the SSO register route, which records requested domains.
- */
-export async function ensureDomainChallenge(
-  db: Db,
-  orgId: string,
-  domain: string,
-  userId: string,
-): Promise<{ ok: true; row: DomainRow } | { ok: false; code: 'DOMAIN_CLAIMED' | 'NOT_SET_UP' | 'DB_ERROR'; message: string }> {
-  const { data: claimed, error: claimedErr } = await db
-    .from('sso_domain_verifications')
-    .select('organization_id')
-    .eq('domain', domain)
-    .eq('status', 'verified')
-    .maybeSingle()
-  if (claimedErr) {
-    if (isMissingRelation(claimedErr)) return { ok: false, code: 'NOT_SET_UP', message: claimedErr.message }
-    return { ok: false, code: 'DB_ERROR', message: claimedErr.message }
-  }
-  if (claimed && claimed.organization_id !== orgId) {
-    return { ok: false, code: 'DOMAIN_CLAIMED', message: `${domain} is already verified by another team. Ask your IT team, or contact support if you own it.` }
-  }
-  const { data: existing, error: readErr } = await db
-    .from('sso_domain_verifications')
-    .select('domain, token, status, verified_at, last_checked_at, last_check_error')
-    .eq('organization_id', orgId)
-    .eq('domain', domain)
-    .maybeSingle()
-  if (readErr) return { ok: false, code: 'DB_ERROR', message: readErr.message }
-  if (existing) return { ok: true, row: existing as DomainRow }
-  const { data: inserted, error: insertErr } = await db
-    .from('sso_domain_verifications')
-    .insert({ organization_id: orgId, domain, token: mintDomainToken(), status: 'pending', created_by: userId })
-    .select('domain, token, status, verified_at, last_checked_at, last_check_error')
-    .single()
-  if (insertErr || !inserted) return { ok: false, code: 'DB_ERROR', message: insertErr?.message ?? 'insert failed' }
-  return { ok: true, row: inserted as DomainRow }
 }
 
 export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps: IdentityRouteDeps = defaultDeps): void {

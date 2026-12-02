@@ -23,7 +23,7 @@ import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { oidcRecordFields } from '../../_shared/sso-oidc-record.ts';
 import { requireOrgRole } from '../../_shared/org-role.ts';
 import { domainChallenge, normalizeSsoDomain, routableDomains, verifiedDomainsForOrg } from '../../_shared/sso-domains.ts';
-import { ensureDomainChallenge } from './identity.ts';
+import { ensureDomainChallenge } from '../../_shared/sso-domain-challenge.ts';
 
 export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
