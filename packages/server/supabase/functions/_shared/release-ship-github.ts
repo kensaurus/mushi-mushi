@@ -125,6 +125,15 @@ export class ShipGithub {
     })
   }
 
+  /** Open PRs, most recently updated first (one page of 100); null when GitHub could not be read. */
+  openPulls(repo: string): Promise<PullFacts[] | null> {
+    return this.once(`open:${repo}`, async () => {
+      const r = await this.call(`/repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=100`)
+      if (r.status !== 200 || !Array.isArray(r.body)) return null
+      return r.body.map(toPullFacts).filter((p: PullFacts | null): p is PullFacts => !!p)
+    })
+  }
+
   /** Every commit SHA on a PR; null when not read. */
   commitShas(repo: string, n: number, maxPages = 3): Promise<string[] | null> {
     return this.once(`commits:${repo}#${n}`, async () => {

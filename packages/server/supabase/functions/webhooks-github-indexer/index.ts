@@ -29,7 +29,7 @@ import { log as rootLog } from '../_shared/logger.ts';
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { finalizeFixClosedUnmerged, finalizeFixMerge } from '../_shared/fix-merge.ts';
-import { shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
+import { findFoldingPr, shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
 import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts';
 import { canonicalPrUrl } from '../_shared/pr-substance.ts';
@@ -572,10 +572,16 @@ async function handlePullRequestState(
   // without merge" event, report back out of 'fixing') so ci-sync and this
   // webhook agree and never double-emit.
   if (newState === 'closed') {
+    const closing = attempt;
     const closed = await finalizeFixClosedUnmerged(db, attempt, {
       prNumber: payload.pull_request?.number ?? null,
       closedAt: payload.pull_request?.closed_at ?? null,
       source: 'webhook',
+      // Folded into a batch PR that lists the report? Then it stays in Fixing (F8).
+      findFold: async () => {
+        const token = await resolveCiGithubToken(db, closing.project_id, payload.installation?.id ?? null).catch(() => null);
+        return token ? findFoldingPr(new ShipGithub((u, i) => fetch(u, i), token, 6), closing as ShipAttemptRow, new Date()) : null;
+      },
     });
     runInBackground(shipCheckClosedFixFromWebhook(db, attempt, payload), 'release-ship-check');
     return new Response(
