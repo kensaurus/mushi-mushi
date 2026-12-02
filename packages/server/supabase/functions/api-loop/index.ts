@@ -70,6 +70,7 @@ import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
+import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-loop')
 
@@ -127,6 +128,8 @@ registerReleasesRoutes(app)
 registerOpenApiRoute(app)
 // Prompt Lab golden-set checks, approvals, proposals and drift (ADR 0089, 2026-12-02).
 registerPromptGovernanceRoutes(app)
+// DSAR export and erase buttons in Compliance (G-14), added 2026-12-02 with api near its budget.
+registerDsarActionRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

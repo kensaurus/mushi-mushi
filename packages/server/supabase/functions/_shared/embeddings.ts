@@ -1,4 +1,5 @@
 import { getServiceClient } from './db.ts'
+import { textForModel } from './report-for-model.ts'
 import { openAiCompatibleModelId } from './openai-model-id.ts'
 import { createTrace } from './observability.ts'
 import { log } from './logger.ts'
@@ -666,6 +667,8 @@ export async function generateAndStoreEmbedding(
   modelOrOpts?: string | EmbeddingOptions,
   legacyOpts?: EmbeddingOptions,
 ): Promise<void> {
+  // Report text leaves for the embedding provider scrubbed, like every prompt.
+  text = textForModel(text)
   const opts: EmbeddingOptions = typeof modelOrOpts === 'string'
     ? { model: modelOrOpts, ...(legacyOpts ?? {}) }
     : { ...(modelOrOpts ?? {}) }

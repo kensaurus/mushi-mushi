@@ -201,6 +201,32 @@ describe('platform calls follow the KENSAURUS AI route', () => {
     expect((await failover.withAnthropicOrOpenAi(fakeDb(), P, real, async () => 'openai', FAST)).result).toBe('claude')
   })
 
+  it('drops a route row whose vendor is not a published subprocessor, without reporting it as a config fault', async () => {
+    process.env.KENSAURUS_ROUTES_TOKEN = 'routes-token'
+    process.env.TOGETHER_API_KEY = 'tg-platform'
+    try {
+      const calls = stubKenji([
+        { priority: 1, provider: 'together', model: 'some-open-model' },
+        { priority: 2, provider: 'openai', model: 'gpt-6-luna' },
+      ])
+      const openai = vi.fn(async (k: { key: string; model?: string }) => `${k.key} ${k.model}`)
+      const out = await failover.withAnthropicOrOpenAi(fakeDb({ aiProvider: 'openai' }), P, async () => 'claude', openai, FAST)
+      expect(out).toMatchObject({ result: 'sk-openai-platform gpt-6-luna', vendor: 'openai' })
+      expect(openai).toHaveBeenCalledTimes(1)
+      expect(openai.mock.calls.map((c) => c[0].key)).not.toContain('tg-platform')
+      await new Promise((r) => setTimeout(r, 0))
+      expect(JSON.stringify(calls.filter((c) => c.url.includes('kensaurus-provider-ingest')).map((c) => c.body))).not.toContain('together')
+      // The server-side list: published vendors only, unless the deployment adds one.
+      const { routeProviderAllowed, platformRouteKey } = await import('../../supabase/functions/_shared/byok.ts')
+      expect(['openai', 'openrouter', 'anthropic'].every((p) => routeProviderAllowed(p, () => undefined))).toBe(true)
+      expect(routeProviderAllowed('together', () => undefined)).toBe(false)
+      expect(routeProviderAllowed('together', () => 'together')).toBe(true)
+      expect(platformRouteKey(P, { provider: 'together', model: 'm', priority: 1 })).toBeNull()
+    } finally {
+      delete process.env.TOGETHER_API_KEY
+    }
+  })
+
   it('a route row can point a provider at another secret (the dummy-key drill), and a missing key just skips it', async () => {
     process.env.KENSAURUS_ROUTES_TOKEN = 'routes-token'
     stubKenji([

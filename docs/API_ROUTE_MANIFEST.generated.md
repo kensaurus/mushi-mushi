@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **907** routes.
+> Generated: 2026-12-02 · **910** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,9 +10,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 248 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 457 |
+| `jwtAuth` | 459 |
 | `jwtOrApiKey` | 1 |
-| `public` | 71 |
+| `public` | 72 |
 | `unknown` | 70 |
 
 ## Routes by path
@@ -130,6 +130,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/compliance/dsars` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/compliance/dsars` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | PATCH | `/v1/admin/compliance/dsars/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
+| POST | `/v1/admin/compliance/dsars/:id/erase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/dsar-actions.ts` |
+| POST | `/v1/admin/compliance/dsars/:id/export` | `jwtAuth` | `packages/server/supabase/functions/api/routes/dsar-actions.ts` |
 | GET | `/v1/admin/compliance/evidence` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/compliance/evidence/refresh` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/compliance/retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
@@ -853,6 +855,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/sdk/discovery` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/sdk/erase-subject` | `public` | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
 | POST | `/v1/sdk/events` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/events.ts` |
+| POST | `/v1/sdk/export-subject` | `public` | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
 | GET | `/v1/sdk/hall-of-fame` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | GET | `/v1/sdk/latest-version` | `public` | `packages/server/supabase/functions/api/routes/public.ts` |
 | DELETE | `/v1/sdk/me` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |

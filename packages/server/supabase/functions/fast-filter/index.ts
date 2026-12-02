@@ -2,7 +2,7 @@ import { generateObject } from 'npm:ai@4'
 import { createAnthropic } from 'npm:@ai-sdk/anthropic@1'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { getServiceClient } from '../_shared/db.ts'
-import { scrubReport } from '../_shared/pii-scrubber.ts'
+import { reportForModel } from '../_shared/report-for-model.ts'
 import { sendSlackNotification, sendReportNotification } from '../_shared/slack.ts'
 import { reporterIsProjectOwner } from '../_shared/reporter-owner.ts'
 import { sendDiscordNotification } from '../_shared/discord.ts'
@@ -175,7 +175,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     const promptSelection = await getPromptForStage(db, projectId, 'stage1')
     const activeSystemPrompt = promptSelection.promptTemplate ?? SYSTEM_PROMPT
 
-    const scrubbedReport = scrubReport(report)
+    const scrubbedReport = reportForModel(report)
 
     const env = scrubbedReport.environment ?? {}
 

@@ -24,6 +24,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { textForModel } from './report-for-model.ts'
 import type { FineTuningJobRow, ExportSampleRow } from './fine-tune.ts'
 import { resolveLlmKey } from './byok.ts'
 import { LlmBudgetExceededError } from './llm-budget.ts'
@@ -219,7 +220,7 @@ const openaiAdapter: VendorAdapter = {
         messages: [
           {
             role: 'user',
-            content: `Classify the following user-reported issue.\n\nDescription: ${input.description}\nUser category: ${input.user_category}\nUser intent: ${input.user_intent ?? 'unspecified'}`,
+            content: `Classify the following user-reported issue.\n\nDescription: ${textForModel(input.description)}\nUser category: ${input.user_category}\nUser intent: ${textForModel(input.user_intent ?? 'unspecified')}`,
           },
         ],
         temperature: 0,
@@ -420,7 +421,7 @@ const bedrockAdapter: VendorAdapter = {
     if (!job.fine_tuned_model_id) throw new Error('[bedrock] fine_tuned_model_id not set — poll until succeeded')
     const modelId = encodeURIComponent(job.fine_tuned_model_id)
     const res = await bedrockFetch(`/model/${modelId}/invoke`, 'POST', {
-      prompt: `\n\nHuman: Classify this issue: ${input.description}\n\nAssistant:`,
+      prompt: `\n\nHuman: Classify this issue: ${textForModel(input.description)}\n\nAssistant:`,
       max_tokens_to_sample: 256,
     }, BEDROCK_RUNTIME_ENDPOINT)
     const json = await res.json() as { completion?: string }

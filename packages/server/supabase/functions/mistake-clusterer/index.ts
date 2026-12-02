@@ -22,6 +22,7 @@
  */
 
 import { openAiProvider } from '../_shared/openai-compat.ts'
+import { reportsForModel } from '../_shared/report-for-model.ts'
 import { generateObject } from 'npm:ai@4'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
@@ -244,7 +245,7 @@ Deno.serve(
 
         if (!members?.length) continue
 
-        const reportSummaries = members
+        const reportSummaries = reportsForModel(members)
           .map((m) => {
             const r = m.reports as { title?: string; description?: string; category?: string }
             return `- [${r.category ?? 'unknown'}] ${r.title ?? ''}: ${(r.description ?? '').slice(0, 200)}`

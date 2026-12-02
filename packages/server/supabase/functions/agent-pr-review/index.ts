@@ -91,6 +91,7 @@ import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-a
 import { AGENT_PR_REVIEW_EFFORT, AGENT_PR_REVIEW_MODEL, OPENAI_PRIMARY } from '../_shared/models.ts'
 import { enqueueFixReview } from '../_shared/fix-review-db.ts'
 import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
+import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
   agentPrReviewSchema,
@@ -798,7 +799,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   let report: Record<string, unknown> | null = null
   if (attempt.report_id) {
     const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).maybeSingle()
-    report = (data as Record<string, unknown> | null) ?? null
+    report = reportForModel((data as Record<string, unknown> | null) ?? null)
   }
   const prompt = buildReviewPrompt({
     report: reportContext(report),
@@ -811,7 +812,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     },
     ci: ciPromptText(ci),
     diff,
-    scrub: (t) => sanitizeForLLM(t).text,
+    scrub: (t) => sanitizeForLLM(textForModel(t)).text,
   })
 
   const usageCtx = {

@@ -189,6 +189,7 @@ import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec } from '../_shared/spec-validation.ts';
 import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
+import { reportForModel } from '../_shared/report-for-model.ts';
 import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts';
 import { loadFixRecipeBlock } from '../_shared/fix-recipe-block.ts';
 import { PRIOR_ATTEMPTS_MAX, priorAttemptsBlock } from '../_shared/prior-attempts.ts';
@@ -544,7 +545,8 @@ Deno.serve(
           .single(),
         db.from('projects').select('id, name, owner_id').eq('id', dispatch.project_id).single(),
       ]);
-      const report = _reportRaw as unknown as Record<string, unknown> | null;
+      // Scrubbed once here: every prompt, agent task body and quote below reads this copy.
+      const report = reportForModel(_reportRaw as unknown as Record<string, unknown> | null);
       const settings = _settingsRaw as unknown as Record<string, unknown> | null;
 
       if (!report) throw new Error(`Report ${dispatch.report_id} not found`);

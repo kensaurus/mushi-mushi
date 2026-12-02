@@ -21,7 +21,7 @@ import {
   SegmentedControl,
   type FilterChipTone,
 } from '../components/ui'
-import { ContainedBlock, SignalChip, InlineProof, ActionPill } from '../components/report-detail/ReportSurface'
+import { ContainedBlock, SignalChip } from '../components/report-detail/ReportSurface'
 import { ConfigHelp } from '../components/ConfigHelp'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { ResponsiveTable } from '../components/ResponsiveTable'
@@ -224,7 +224,6 @@ export function CompliancePage() {
   const dsars = useMemo(() => dsarsQuery.data?.requests ?? [], [dsarsQuery.data])
   const evidence = useMemo(() => evidenceQuery.data?.evidence ?? [], [evidenceQuery.data])
   const residency = useMemo(() => residencyQuery.data?.projects ?? [], [residencyQuery.data])
-  const currentRegion = residencyQuery.data?.currentRegion ?? 'us'
 
   const effectiveWindowById = useMemo(() => {
     const map = new Map<string, number>()
@@ -302,14 +301,12 @@ export function CompliancePage() {
   const [payloadModalEvidence, setPayloadModalEvidence] = useState<Evidence | null>(null)
   const [rejectingDsar, setRejectingDsar] = useState<Dsar | null>(null)
   const [rejectingBusy, setRejectingBusy] = useState(false)
-  // Destructive compliance writes go through a confirm first: pinning a
-  // region is irreversible, and shortening a window or lifting a legal hold
-  // lets the nightly sweep delete data.
-  const [pinTarget, setPinTarget] = useState<{
-    project: ResidencyProject
-    region: Exclude<ResidencyProject['data_residency_region'], null>
-  } | null>(null)
-  const [pinBusy, setPinBusy] = useState(false)
+  // Fulfil a request from here (export or erase the subject's data).
+  const [erasingDsar, setErasingDsar] = useState<Dsar | null>(null)
+  const [erasingBusy, setErasingBusy] = useState(false)
+  const [exportingId, setExportingId] = useState<string | null>(null)
+  // Destructive compliance writes go through a confirm first: shortening a
+  // window or lifting a legal hold lets the nightly sweep delete data.
   const [retentionConfirm, setRetentionConfirm] = useState<{
     policy: RetentionPolicy
     field: RetentionField
@@ -332,24 +329,6 @@ export function CompliancePage() {
     subjectId: '',
     notes: '',
   })
-
-  const setProjectRegion = async (projectId: string, region: ResidencyProject['data_residency_region']) => {
-    if (!region) return
-    setPinBusy(true)
-    const res = await apiFetch<{ ok: boolean }>(`/v1/admin/residency/${projectId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ region }),
-    })
-    setPinBusy(false)
-    setPinTarget(null)
-    if (!res.ok) {
-      const e = describeApiError(res.error, 'Could not pin the region')
-      toast.error(e.title, e.hint)
-      return
-    }
-    toast.success(`Region pinned to ${region.toUpperCase()}`)
-    reloadAll()
-  }
 
   // De-duplicate evidence rows so we only render the latest snapshot per
   // (project, control). A non-trivial DB can hold weeks of history under
@@ -446,6 +425,52 @@ export function CompliancePage() {
     const ok = await setDsarStatus(rejectingDsar.id, 'rejected', { rejection_reason: reason })
     setRejectingBusy(false)
     if (ok) setRejectingDsar(null)
+  }
+
+  // Downloads everything the project holds about the subject as JSON. The
+  // server writes the audit row before it reads anything.
+  const exportDsar = async (d: Dsar) => {
+    setExportingId(d.id)
+    const res = await apiFetch<Record<string, unknown>>(`/v1/admin/compliance/dsars/${d.id}/export`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+    setExportingId(null)
+    if (!res.ok) {
+      const e = describeApiError(res.error, "Could not export this person's data")
+      toast.error(e.title, e.hint)
+      return
+    }
+    const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `data-export-${d.id.slice(0, 8)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('Export downloaded', 'Screenshot links in the file work for one hour.')
+  }
+
+  const confirmErase = async (typed: string) => {
+    if (!erasingDsar) return
+    setErasingBusy(true)
+    const res = await apiFetch(`/v1/admin/compliance/dsars/${erasingDsar.id}/erase`, {
+      method: 'POST',
+      body: JSON.stringify({ confirm: typed }),
+    })
+    setErasingBusy(false)
+    if (!res.ok) {
+      const e = describeApiError(res.error, "Could not erase this person's data")
+      toast.error(e.title, e.hint)
+      return
+    }
+    setErasingDsar(null)
+    toast.success(
+      'Data erased',
+      'The request is marked completed. Model-call traces can take up to 15 minutes to disappear.',
+    )
+    dsarsQuery.reload()
+    reloadStats()
   }
 
   const fileDsar = async () => {
@@ -910,77 +935,14 @@ export function CompliancePage() {
                   </SignalChip>
                   <ConfigHelp helpId="compliance.residency.region" />
                 </div>
-                <InlineProof className="border-0 bg-transparent px-0 py-0">
-                  This cluster:{' '}
-                  <SignalChip tone="brand" className="font-mono uppercase">
-                    {currentRegion}
-                  </SignalChip>
-                </InlineProof>
               </div>
-              <ContainedBlock tone="muted" className="mb-3 max-w-2xl">
-                <p className="text-2xs leading-relaxed text-fg-muted">
-                  Pin a project to a specific regional cluster (US / EU / JP). Once set, the gateway transparently
-                  307-redirects cross-region calls. Changing the region of a project that already has data requires
-                  an export+restore migration — contact support.
+              <ContainedBlock tone="muted" className="max-w-2xl">
+                <p className="text-xs leading-relaxed">
+                  <strong>Stored in Tokyo, Japan.</strong> Mushi Cloud keeps every project's reports, screenshots
+                  and logs in one place: Tokyo (AWS ap-northeast-1). You cannot choose another region yet. If you
+                  self-host Mushi, the database and file storage are wherever you run them.
                 </p>
               </ContainedBlock>
-              {residency.length === 0 ? (
-                <EmptyState title="No projects" />
-              ) : (
-                <div className="space-y-2">
-                  {residency.map((p) => {
-                    const pinned = p.data_residency_region
-                    return (
-                      <div key={p.id} className="flex items-center justify-between gap-3 rounded border border-edge-subtle p-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium truncate">{p.name}</div>
-                          <SignalChip tone="neutral" className="font-mono text-2xs mt-0.5">
-                            {p.id}
-                          </SignalChip>
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                          {pinned ? (
-                            <>
-                              <SignalChip tone="brand" className="uppercase font-mono">
-                                {pinned}
-                              </SignalChip>
-                              {(['us', 'eu', 'jp', 'self'] as const)
-                                .filter((r) => r !== pinned)
-                                .map((r) => (
-                                  <span
-                                    key={r}
-                                    title="Region is locked — contact support to migrate data between regions."
-                                  >
-                                    <SignalChip tone="neutral" className="uppercase font-mono opacity-40 cursor-not-allowed">
-                                      {r}
-                                    </SignalChip>
-                                  </span>
-                                ))}
-                              <SignalChip tone="warn" className="ml-1">
-                                Locked
-                              </SignalChip>
-                            </>
-                          ) : p.can_manage === false ? (
-                            <span title={OWNER_ADMIN_ONLY} className="text-2xs text-fg-muted">
-                              Not pinned. An owner or admin can pin it.
-                            </span>
-                          ) : (
-                            (['us', 'eu', 'jp', 'self'] as const).map((r) => (
-                              <ActionPill
-                                key={r}
-                                onClick={() => setPinTarget({ project: p, region: r })}
-                                className="uppercase font-mono text-3xs"
-                              >
-                                {r}
-                              </ActionPill>
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
             </Card>
           )}
 
@@ -1280,6 +1242,21 @@ export function CompliancePage() {
                                   >
                                     Complete
                                   </Btn>
+                                  {d.subject_id && (
+                                    <Btn
+                                      size="sm"
+                                      variant="ghost"
+                                      disabled={exportingId === d.id}
+                                      onClick={() => exportDsar(d)}
+                                    >
+                                      {exportingId === d.id ? 'Exporting…' : 'Export data'}
+                                    </Btn>
+                                  )}
+                                  {d.subject_id && d.request_type === 'deletion' && (
+                                    <Btn size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
+                                      Erase data…
+                                    </Btn>
+                                  )}
                                   <Btn size="sm" variant="danger" onClick={() => setRejectingDsar(d)}>
                                     Reject…
                                   </Btn>
@@ -1356,18 +1333,6 @@ export function CompliancePage() {
           access, P4.3 erasure) expect every closed DSAR to have a documented
           disposition — leaving it null silently
           would later trip the auditor's WARN heuristic. */}
-      {pinTarget && (
-        <ConfirmDialog
-          title={`Pin ${pinTarget.project.name} to ${pinTarget.region.toUpperCase()}?`}
-          body={`This cannot be undone from the console. Once pinned, the project's data stays in ${pinTarget.region.toUpperCase()}; moving it later needs an export and restore by support. Only team owners and admins can pin a region.`}
-          confirmLabel={`Pin to ${pinTarget.region.toUpperCase()}`}
-          tone="danger"
-          loading={pinBusy}
-          onConfirm={() => setProjectRegion(pinTarget.project.id, pinTarget.region)}
-          onCancel={() => (pinBusy ? undefined : setPinTarget(null))}
-        />
-      )}
-
       {retentionConfirm && (
         <ConfirmDialog
           title={`Shorten ${RETENTION_FIELD_LABELS[retentionConfirm.field].toLowerCase()} retention?`}
@@ -1421,6 +1386,22 @@ export function CompliancePage() {
             setLiftHoldTarget(null)
           }}
           onCancel={() => (policyBusy ? undefined : setLiftHoldTarget(null))}
+        />
+      )}
+
+      {erasingDsar && (
+        <PromptDialog
+          title="Erase this person's data"
+          body={`Deletes every report, comment, screenshot, voice note, session and model-call trace this project holds for user ID ${erasingDsar.subject_id}. This cannot be undone. The audit log records it first.`}
+          label="Type the user ID to confirm"
+          placeholder={erasingDsar.subject_id ?? ''}
+          confirmLabel="Erase data"
+          loading={erasingBusy}
+          validate={(v) =>
+            v.trim() === erasingDsar.subject_id ? null : 'Type the user ID exactly as shown'
+          }
+          onConfirm={(v) => confirmErase(v.trim())}
+          onCancel={() => (erasingBusy ? undefined : setErasingDsar(null))}
         />
       )}
 

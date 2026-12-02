@@ -72,6 +72,9 @@ const SITES: Site[] = [
   { file: 'sdk-upgrade.ts', handler: "app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge'", change: ".update({ release_status: 'merging' })" },
   // A person approves an AI-written lesson before agents read it (ADR 0089 §11).
   { file: 'lessons.ts', handler: "app.post('/v1/admin/lessons/:id/approve'", change: '.update({ approved_at: new Date().toISOString(), approved_by: userId })' },
+  // Data-subject requests fulfilled from the console (DPA review G-14).
+  { file: 'dsar-actions.ts', handler: 'export async function handleDsarExport', change: 'deps.exportSubject(' },
+  { file: 'dsar-actions.ts', handler: 'export async function handleDsarErase', change: 'deps.erase(' },
   // Automatic merge on proof (a worker, no Hono context: logAuditRequired).
   { file: '../../fix-verifier/index.ts', handler: 'async function mergeVerified', change: '(deps.merge ?? gatedMergePullRequest)(' },
 ]

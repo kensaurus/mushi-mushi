@@ -5355,14 +5355,12 @@ out-of-band config.
 
 ## Data residency
 
-Each project pins to a region (`us` / `eu` / `jp`). The gateway has
-`307 Temporary Redirect` middleware (`regionRouter`) for requests that reach the
-wrong cluster, and the Core SDK can resolve and cache a project's endpoint in
-`localStorage`.
-
-Today there is one production project, in Tokyo (`ap-northeast-1`). No other
-regional endpoint is configured, so the middleware never redirects and every
-region is served there. See [Data residency](/security/data-residency).
+Hosted Mushi Mushi runs one production project, in Tokyo (`ap-northeast-1`),
+and there is no region to choose. The gateway keeps `307 Temporary Redirect`
+middleware (`regionRouter`) and the Core SDK can resolve and cache a project's
+endpoint in `localStorage`, for when a second cluster exists; today no other
+regional endpoint is configured, so nothing redirects. See
+[Data residency](/security/data-residency).
 
 ## Storage
 
@@ -8555,6 +8553,11 @@ await Mushi.report({ description, category: 'bug', ...(image ? { screenshot: ima
 
 Before 1.2.0, `report()` on iOS and Android captured a screenshot at submit
 without showing it.
+
+On iOS and Android, `captureScreenshot()` is a picture of the native window,
+so typed form values are **not** masked the way the browser SDK masks them.
+Take the screenshot only on screens without personal data, or leave
+`captureScreenshot` off, and keep the preview with Remove.
 
 ## Programmatic widget + listeners
 
@@ -11750,6 +11753,17 @@ npx expo install react-native-view-shot
 The SDK captures **before** the bottom sheet overlays the screen. Users see a
 **thumbnail preview**, can **Remove** it before submit, and read an optional
 **privacy caption** under the image (0.19+).
+
+**Typed text is not masked on React Native.** The browser SDK covers what
+someone typed into a form before a screenshot leaves the page
+(`privacy.unmaskInputs` turns that off). React Native can't do the same:
+`react-native-view-shot`'s `captureScreen` returns one flat image of the
+native window, and the JavaScript SDK cannot find your `TextInput`s in it or
+paint over them without a native module. So whatever a text field shows is in
+the screenshot. Use what the SDK does have: the reporter sees the preview and
+can **Remove** it, the privacy caption reminds them to, and
+`capture.screenshot: false` turns capture off on screens with personal data
+(account, payment, health, messaging).
 
 ```tsx
 <MushiProvider
@@ -18370,7 +18384,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 | Control | What it means for you | Status | Details |
 | --- | --- | --- | --- |
 | **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
-| **Data residency** | Pick a region (US, EU or JP) at project creation | All hosted data is in one Tokyo (`ap-northeast-1`) project today, whatever region you pick. Dedicated US and EU clusters are planned, not live | [Data residency](/security/data-residency) |
+| **Data residency** | One hosted region: Tokyo (`ap-northeast-1`) | There is no region to choose. Dedicated US and EU clusters are planned, not live. Self-host to keep data in another region | [Data residency](/security/data-residency) |
 | **Bring-your-own-key (BYOK)** | Diagnoses run against *your* Anthropic / OpenAI / OpenRouter account. Keys are stored in Vault, never shown back in plaintext, and nothing is billed to Mushi Mushi's provider account | Live | [BYOK](/security/byok) |
 | **BYO storage** | Screenshots and crash dumps pinned to your own S3 / R2 / GCS / MinIO bucket; URLs signed server-side | Live | [BYO storage](/security/byo-storage) |
 | **Retention sweep** | Reports older than your plan window (Free 30 d · Builder 90 d · Studio 180 d · Enterprise custom) or your per-project policy are hard-deleted daily; legal holds are skipped | Live, daily | [SOC 2 → retention](/security/soc2#data-retention-policies) |
@@ -18411,8 +18425,8 @@ include are in
 ## What we do not claim
 
 - No SOC 2 Type 1 or Type 2 report exists yet.
-- Dedicated US and EU clusters are not live; all hosted rows sit in Tokyo
-  today, whatever region a project picked.
+- Dedicated US and EU clusters are not live; all hosted data sits in Tokyo,
+  and there is no region choice.
 - No cross-region attestation runs yet, and report columns are not encrypted
   beyond Supabase's disk encryption.
 - No uptime SLA on any self-serve plan.
@@ -18571,24 +18585,22 @@ Source: https://kensaur.us/mushi-mushi/docs/security/data-residency
 
 ---
 title: Data residency
-description: Where Mushi Mushi Cloud stores data today (Tokyo, ap-northeast-1), how the region picked at project creation works, and what the SDK does about regions.
+description: Where Mushi Mushi Cloud stores data (Tokyo, ap-northeast-1), why there is no region picker, and what the SDK does about regions.
 ---
 
 # Data residency
 
 > **Scenario:** Your EU customers' data must stay in the EU. You need to know where report ingestion, embeddings, screenshots, and AI calls actually go today.
 
-Mushi Mushi Cloud is designed for one Supabase project per region with no replication between them. Today all production traffic runs on a single Supabase project in `ap-northeast-1` (Tokyo, `dxptnwrhwsqckaftyymj`), whatever region a project picked. The US and EU clusters are planned, not live. Model calls go to the US-based providers listed in the [Privacy Policy](/legal/privacy#5-sub-processors), unless you self-host and choose otherwise.
+Mushi Mushi Cloud stores every project in Tokyo, Japan: one Supabase project in `ap-northeast-1` (`dxptnwrhwsqckaftyymj`). There is no other region to choose. The console used to show a region picker (US / EU / JP); it moved no data, so it was removed. A region label already saved on a project changes nothing. US and EU clusters are planned, not live. Model calls go to the US-based providers listed in the [Privacy Policy](/legal/privacy#5-sub-processors), unless you self-host and choose otherwise.
 
 ## Regions
 
-| Region picked at creation | Where the data lives today | Planned dedicated cluster |
+| Region label on a project | Where the data lives | Planned dedicated cluster |
 | --- | --- | --- |
-| **US** (default) | Tokyo (`ap-northeast-1`), the single hosted project | `us-east-1` |
-| **EU** | Tokyo, same project | `eu-central-1` |
-| **JP** | Tokyo, same project | `ap-northeast-1` |
+| none, **US**, **EU** or **JP** | Tokyo (`ap-northeast-1`), the single hosted project | `us-east-1`, `eu-central-1`, none for JP |
 
-  Pick the region at project creation. Moving a project that already has data to another region needs an export and restore, so create a new project in the region you want instead.
+  If your data must stay in a particular region today, self-host Mushi Mushi there. When a regional cluster ships, moving an existing project to it will need an export and restore.
 
 ## How the SDK routes
 
@@ -18613,7 +18625,9 @@ const endpoint = await resolveRegionEndpoint({
 
 ## Attestation
 
-There is no cross-region attestation yet. With one hosted project there is nothing to compare against; the region you pick is recorded in `projects.data_residency_region` and mirrored to `region_routing`, which the gateway will use to redirect calls once a second cluster exists. The **Compliance → Residency** tab shows each project's region.
+There is no cross-region attestation yet. With one hosted project there is nothing to compare against. A region label saved before the picker was removed stays in `projects.data_residency_region` and `region_routing`; nothing reads it to move or route data. **Compliance** shows where data is stored.
+
+Screenshots and session replays are stored in the same Tokyo project as their report and are deleted with it: by the report retention window, project deletion or a subject erasure.
 
 ## Self-hosting
 
@@ -19170,6 +19184,8 @@ The reporter sees every screenshot before it is sent, and can blur parts of it (
 A screenshot the reporter removed is never taken again for that report.
 
 **Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and anything marked `data-private` or `data-mushi-mask`. Images and canvases inside them are never read.
+
+**Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way. This is the browser SDK. Native screenshots (React Native's `react-native-view-shot`, Capacitor's `captureScreenshot()` on iOS and Android) are a flat picture of the screen and are not masked; the reporter sees them first and can remove them. See [React Native](/sdks/react-native#screenshots-react-native-view-shot).
 
   The scrubber reads text, not pictures. Words visible on screen, such as a private discussion, stay in the screenshot unless the element is marked or the reporter blurs it.
 
@@ -22619,13 +22635,11 @@ for the page, so you can save it as a PDF.
 
 ## Data residency
 
-Each project can be pinned to a region: `us`, `eu`, `jp` or `self`.
-
-Pinning records the region; it does not move data today. Mushi Mushi cloud runs on a
-single Supabase project, and the regional hostnames are reserved for future routing, so
-every region currently resolves to the same API. Once pinned, a project cannot be
-re-pinned from the console (the API answers 409); moving regions means contacting
-support.
+The **Residency** tab says where the data is stored. On Mushi Mushi Cloud that is
+Tokyo, Japan (AWS `ap-northeast-1`) for every project. There is no region to choose:
+the console used to show a region picker, but it moved no data, so it was removed. A
+self-hosted instance stores data wherever you run its database and file storage. See
+[Data residency](/security/data-residency).
 
 ---
 
@@ -22668,8 +22682,17 @@ The request appears in the DSAR table with status `pending`.
 | Status | Action | When |
 |--------|--------|------|
 | `pending` | **Start triage** | Soon after receipt |
+| any open | **Export data** | Downloads everything the project holds about the subject as JSON (needs the subject user ID) |
+| open deletion | **Erase data…** | Erases the subject's reports, comments, screenshots, voice notes, sessions and model-call traces; you type the user ID to confirm, and the request is marked completed |
 | `in_progress` | **Complete** | When data export/deletion is done |
 | `in_progress` | **Reject…** | Only with a valid legal basis; you must give a **Rejection reason** |
+
+**Export data** and **Erase data…** are for project owners and admins. Each writes an
+audit row before it runs (`compliance.dsar.exported`, `compliance.dsar.erased`); if the
+audit log cannot be written, nothing happens. Both need the **Subject user ID**: the
+user's ID in your app, the one the SDK sends. Reports are filed under that ID, not under
+an email address. Model-call traces are deleted from Langfuse asynchronously, usually
+within 15 minutes.
 
 **Age** turns amber at 21 days and shows **overdue** at 30 days for an open request.
 Open requests 21 days old or older also appear under the **Failing** chip.
@@ -22687,15 +22710,20 @@ Open requests 21 days old or older also appear under the **Failing** chip.
 ### Responding to a deletion request (GDPR Article 17)
 1. Choose **Deletion**, enter the subject email, then **File DSAR**.
 2. Click **Start triage**.
-3. Delete the user's data. Filing a DSAR does not delete anything by itself; your
-   backend can call `POST /v1/sdk/erase-subject` for that end user.
-4. Click **Complete** once deletion is done.
+3. Click **Erase data…** and type the user ID to confirm. Filing a DSAR does not delete
+   anything by itself. Your backend can also call `POST /v1/sdk/erase-subject` for that
+   end user (for example when the account is deleted in your app).
+4. **Erase data…** marks the request completed. If you erased from your backend, click
+   **Complete**.
 5. The DSAR row stays as your compliance record.
 
-### Checking a project's recorded region
-1. Open the **Residency** tab.
-2. Find the project and its pinned region. Remember that pinning is a record today, not
-   a separate data location (see [Data residency](#data-residency)).
+### Answering an access or export request (GDPR Articles 15 and 20)
+1. File the DSAR with the **Subject user ID**.
+2. Click **Export data**. The JSON file holds the subject's reports, comments, follows,
+   notification settings, sessions, support tickets, assistant messages, voice notes and
+   screenshot links (each link works for one hour).
+3. Send the file to the person, then click **Complete**. Your backend can get the same
+   export with `POST /v1/sdk/export-subject` and a token with purpose `export-subject`.
 
 ---
 
@@ -22710,6 +22738,8 @@ PUT   /v1/admin/compliance/retention/:projectId    { reports_retention_days, aud
 GET   /v1/admin/compliance/dsars
 POST  /v1/admin/compliance/dsars                   { projectId, request_type, subject_email, subject_id, notes }
 PATCH /v1/admin/compliance/dsars/:id               { status, rejection_reason, evidence_url, notes }
+POST  /v1/admin/compliance/dsars/:id/export        owner/admin; audit row first
+POST  /v1/admin/compliance/dsars/:id/erase         { confirm: "<subject user id>" }; owner/admin; audit row first
 GET   /v1/admin/residency
 PUT   /v1/admin/residency/:projectId               { region }
 ```

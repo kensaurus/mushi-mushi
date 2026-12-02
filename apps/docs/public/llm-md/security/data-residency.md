@@ -4,24 +4,22 @@ Source: https://kensaur.us/mushi-mushi/docs/security/data-residency
 
 ---
 title: Data residency
-description: Where Mushi Mushi Cloud stores data today (Tokyo, ap-northeast-1), how the region picked at project creation works, and what the SDK does about regions.
+description: Where Mushi Mushi Cloud stores data (Tokyo, ap-northeast-1), why there is no region picker, and what the SDK does about regions.
 ---
 
 # Data residency
 
 > **Scenario:** Your EU customers' data must stay in the EU. You need to know where report ingestion, embeddings, screenshots, and AI calls actually go today.
 
-Mushi Mushi Cloud is designed for one Supabase project per region with no replication between them. Today all production traffic runs on a single Supabase project in `ap-northeast-1` (Tokyo, `dxptnwrhwsqckaftyymj`), whatever region a project picked. The US and EU clusters are planned, not live. Model calls go to the US-based providers listed in the [Privacy Policy](/legal/privacy#5-sub-processors), unless you self-host and choose otherwise.
+Mushi Mushi Cloud stores every project in Tokyo, Japan: one Supabase project in `ap-northeast-1` (`dxptnwrhwsqckaftyymj`). There is no other region to choose. The console used to show a region picker (US / EU / JP); it moved no data, so it was removed. A region label already saved on a project changes nothing. US and EU clusters are planned, not live. Model calls go to the US-based providers listed in the [Privacy Policy](/legal/privacy#5-sub-processors), unless you self-host and choose otherwise.
 
 ## Regions
 
-| Region picked at creation | Where the data lives today | Planned dedicated cluster |
+| Region label on a project | Where the data lives | Planned dedicated cluster |
 | --- | --- | --- |
-| **US** (default) | Tokyo (`ap-northeast-1`), the single hosted project | `us-east-1` |
-| **EU** | Tokyo, same project | `eu-central-1` |
-| **JP** | Tokyo, same project | `ap-northeast-1` |
+| none, **US**, **EU** or **JP** | Tokyo (`ap-northeast-1`), the single hosted project | `us-east-1`, `eu-central-1`, none for JP |
 
-  Pick the region at project creation. Moving a project that already has data to another region needs an export and restore, so create a new project in the region you want instead.
+  If your data must stay in a particular region today, self-host Mushi Mushi there. When a regional cluster ships, moving an existing project to it will need an export and restore.
 
 ## How the SDK routes
 
@@ -46,7 +44,9 @@ const endpoint = await resolveRegionEndpoint({
 
 ## Attestation
 
-There is no cross-region attestation yet. With one hosted project there is nothing to compare against; the region you pick is recorded in `projects.data_residency_region` and mirrored to `region_routing`, which the gateway will use to redirect calls once a second cluster exists. The **Compliance → Residency** tab shows each project's region.
+There is no cross-region attestation yet. With one hosted project there is nothing to compare against. A region label saved before the picker was removed stays in `projects.data_residency_region` and `region_routing`; nothing reads it to move or route data. **Compliance** shows where data is stored.
+
+Screenshots and session replays are stored in the same Tokyo project as their report and are deleted with it: by the report retention window, project deletion or a subject erasure.
 
 ## Self-hosting
 

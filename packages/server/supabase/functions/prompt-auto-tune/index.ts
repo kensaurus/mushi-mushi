@@ -29,6 +29,7 @@
 import { Hono } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { reportsForModel } from '../_shared/report-for-model.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { LlmFailoverError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
@@ -121,7 +122,8 @@ async function loadFailures(
     return []
   }
 
-  const judgeFailures = (data ?? []).map((row) => {
+  // Report text and the judge's notes about it are scrubbed before they reach the tuner model.
+  const judgeFailures = reportsForModel(data).map((row) => {
     const report = row.reports as unknown as {
       description: string
       category: string | null
@@ -208,7 +210,7 @@ async function loadMergeOutcomeFailures(
   }
 
   const out: Array<FailureSample & { reportId: string | null }> = []
-  for (const row of data ?? []) {
+  for (const row of reportsForModel(data)) {
     const reportId = row.report_id as string | null
     if (!reportId || excludeReportIds.has(reportId)) continue
     const report = row.reports as unknown as {

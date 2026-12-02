@@ -7,6 +7,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { recordPromptResult, fileProposalIfReady, getPromptForStage, resolveJudgeWeights } from '../_shared/prompt-ab.ts'
 import { buildJudgeUserPrompt, judgeSchema, judgeSystemPrompt, type JudgeEvaluation } from '../_shared/judge-prompt.ts'
 import { JUDGED_STAGES, promptDriftAlerts, type WeeklyPromptScore } from '../_shared/prompt-governance.ts'
+import { reportForModel } from '../_shared/report-for-model.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -158,7 +159,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
         try {
           // Report text and the classifier's output are fenced as untrusted
           // data the text cannot close (ADR 0089, untrusted-fence.ts).
-          const USER_PROMPT = buildJudgeUserPrompt(report)
+          const USER_PROMPT = buildJudgeUserPrompt(reportForModel(report))
 
           // The app's own Claude key first, then its OpenAI key (judge_fallback_provider
           // 'none' turns that leg off), then the platform keys through the

@@ -67,6 +67,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
   // 2026-12-02: Prompt Lab governance (ADR 0089) carries the golden sets and the eval core.
   { file: 'prompt-lab-governance', register: 'registerPromptGovernanceRoutes', count: 5 },
+  // 2026-12-02: DSAR export/erase (G-14) added with api ~8 KB under its budget.
+  { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]
 
 describe('route groups that run in api-loop', () => {

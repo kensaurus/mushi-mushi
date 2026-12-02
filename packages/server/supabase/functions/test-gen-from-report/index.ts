@@ -6,6 +6,7 @@
 // (same transport pattern as fix-worker — no Octokit in Deno).
 
 import { generateObject } from 'npm:ai@4'
+import { reportForModel } from '../_shared/report-for-model.ts'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { z } from 'npm:zod@3'
 
@@ -173,6 +174,7 @@ async function resolveGithubToken(
 }
 
 function buildUserPrompt(report: Record<string, unknown>, repo: ResolvedRepo): string {
+  report = reportForModel(report)
   const env = (report.environment ?? {}) as Record<string, unknown>
   const repro = (report.reproduction_steps ?? []) as string[]
   const classification = report.classification ?? null

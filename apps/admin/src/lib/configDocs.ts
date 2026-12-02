@@ -1486,23 +1486,20 @@ const STORAGE: ConfigDoc[] = [
 const COMPLIANCE: ConfigDoc[] = [
   {
     id: 'compliance.residency.region',
-    label: 'Data residency region',
+    label: 'Where data is stored',
     summary:
-      "Pins your project's data to a specific geographic region — `us`, `eu`, `jp`, or `self` (BYO storage).",
+      'Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.',
     howItWorks:
-      'On first set, Mushi Mushi pins the project to this region: a trigger copies it into `region_routing`, and the API’s region router sends that project’s requests to the matching regional deployment. It does not check where your storage bucket lives. Once pinned, change attempts return 409 with `code: REGION_LOCKED`. To migrate, open a support ticket so the data move can be audited.',
-    default: { value: 'unpinned' },
+      'Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.',
+    default: { value: 'Tokyo (Mushi Cloud)' },
     backend: {
       table: 'projects',
       column: 'data_residency_region',
-      endpoint: 'PUT /v1/admin/residency/{projectId}',
-      readBy: [
-        'projects_sync_region_routing trigger → region_routing',
-        'api edge function (regionRouter in _shared/region.ts)',
-      ],
+      endpoint: 'GET /v1/admin/residency',
+      readBy: ['Compliance page (read only)'],
     },
     whenToChange:
-      "Set on day 1 if compliance demands it (HIPAA, GDPR, J-SOX). Don't set speculatively — the lock-out is real and reversal is manual.",
+      'There is nothing to change on Mushi Cloud. If your contract needs data in another region, self-host Mushi in that region.',
     learnMore: {
       label: 'Configuration reference',
       href: 'https://github.com/kensaurus/mushi-mushi/blob/master/docs/CONFIG_REFERENCE.md',

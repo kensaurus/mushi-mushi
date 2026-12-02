@@ -717,6 +717,13 @@ export interface MushiPrivacyConfig {
   redactSelectors?: string[];
   /** Let reporters remove an attached screenshot before submitting. Defaults to true. */
   allowUserRemoveScreenshot?: boolean;
+  /**
+   * Screenshots show what people typed into form fields (inputs, textareas,
+   * selects, contenteditable). Off by default: every typed value is replaced
+   * with dots of the same length. Set `true` only when your forms hold no
+   * personal data. Passwords and card fields stay blacked out either way.
+   */
+  unmaskInputs?: boolean;
 }
 
 export interface MushiProactiveConfig {

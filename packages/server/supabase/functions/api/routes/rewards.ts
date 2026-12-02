@@ -43,6 +43,8 @@ import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
 import { verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts'
 import { reporterKeyOrNull } from '../../_shared/reporter-token.ts'
+import { exportSubjectData } from '../../_shared/report-objects.ts'
+import { log as rootLog } from '../../_shared/logger.ts'
 import {
   stripeFromEnv,
   createConnectAccount,
@@ -627,8 +629,16 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!access.ok) return c.json({ ok: false, error: { code: access.code, message: access.message } }, access.status)
     if (!access.endUserId) return c.json({ ok: true, data: null })
 
-    const { data } = await db.rpc('export_end_user_data', { p_end_user_id: access.endUserId })
-    return c.json({ ok: true, data })
+    // The org-level identity export (unchanged shape) plus, under `project`,
+    // what this project holds: reports, comments, sessions, screenshots (G-07).
+    try {
+      const project = await exportSubjectData(db, projectId, userId)
+      const { identity, ...rest } = project
+      return c.json({ ok: true, data: { ...((identity ?? {}) as Record<string, unknown>), project: rest } })
+    } catch (err) {
+      rootLog.error('sdk_me_export_failed', { projectId, err: String(err).slice(0, 200) })
+      return c.json({ ok: false, error: { code: 'EXPORT_FAILED', message: 'Export failed. Retry shortly.' } }, 500)
+    }
   })
 
   // ===========================================================

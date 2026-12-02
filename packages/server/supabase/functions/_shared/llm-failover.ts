@@ -56,7 +56,7 @@ import {
   type RoutesConfig,
   type Tier,
 } from './kensaurus-ai-routes-client.ts';
-import { platformRouteKey } from './byok.ts';
+import { platformRouteKey, routeProviderAllowed } from './byok.ts';
 import { aiProviderForProject } from './ai-provider.ts';
 import { runWithRouteParams } from './route-request-params.ts';
 
@@ -572,7 +572,16 @@ export async function withPlatformRoute<T>(
   const cfg = routesConfig();
   const { candidates, source } = await getRouteCandidates(cfg, ROUTES_APP, route.feature, route.tier);
   noteRouteSource(cfg, source, route.feature);
-  const ordered = orderCandidates(candidates);
+  // Only vendors the privacy policy names (byok.ts PUBLISHED_ROUTE_PROVIDERS).
+  // A dropped row is policy, not a missing secret: not reported as config.
+  const allowed = candidates.filter((c) => routeProviderAllowed(c.provider));
+  if (allowed.length < candidates.length) {
+    log.warn('Route candidates dropped: vendor not in the published list', {
+      feature: route.feature,
+      dropped: candidates.filter((c) => !routeProviderAllowed(c.provider)).map((c) => c.provider),
+    });
+  }
+  const ordered = orderCandidates(allowed);
   // An organization that runs AI on OpenAI gets no Claude key, route or not.
   const claudeOff = !projectId || (await aiProviderForProject(db, projectId)) === 'openai';
   const mapped = ordered.map((c) => ({ c, key: claudeOff && c.provider === 'anthropic' ? null : platformRouteKey(projectId ?? '', c) }));

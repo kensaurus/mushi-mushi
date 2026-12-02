@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-01._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-02._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -1271,21 +1271,21 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 <a id="compliance"></a>
 
-### Data residency region
+### Where data is stored
 
 <a id="compliance-residency-region"></a>
 
 `compliance.residency.region`
 
-**Summary** — Pins your project's data to a specific geographic region — `us`, `eu`, `jp`, or `self` (BYO storage).
+**Summary** — Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.
 
-**How it works** — On first set, Mushi Mushi pins the project to this region: a trigger copies it into `region_routing`, and the API’s region router sends that project’s requests to the matching regional deployment. It does not check where your storage bucket lives. Once pinned, change attempts return 409 with `code: REGION_LOCKED`. To migrate, open a support ticket so the data move can be audited.
+**How it works** — Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.
 
-**Default** — `unpinned`
+**Default** — `Tokyo (Mushi Cloud)`
 
-**Where it lives** — table `projects.data_residency_region` · endpoint `PUT /v1/admin/residency/{projectId}` · read by `projects_sync_region_routing trigger → region_routing`, `api edge function (regionRouter in _shared/region.ts)`
+**Where it lives** — table `projects.data_residency_region` · endpoint `GET /v1/admin/residency` · read by `Compliance page (read only)`
 
-**When to change** — Set on day 1 if compliance demands it (HIPAA, GDPR, J-SOX). Don't set speculatively — the lock-out is real and reversal is manual.
+**When to change** — There is nothing to change on Mushi Cloud. If your contract needs data in another region, self-host Mushi in that region.
 
 **Learn more** — [Configuration reference](https://github.com/kensaurus/mushi-mushi/blob/master/docs/CONFIG_REFERENCE.md)
 
