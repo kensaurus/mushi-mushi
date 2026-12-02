@@ -71,16 +71,24 @@ describe('AuditIntegrityBadge', () => {
 })
 
 describe('AuditAdminOnly', () => {
-  it('tells a member who can read the log and lists only their own MCP calls', () => {
+  it('tells a member who can read the log and lists their own actions and MCP calls', () => {
     pageData.byPath.set('/v1/admin/audit/mcp-calls', {
       calls: [{ id: 'c1', project_id: 'p', project_name: 'Shop', tool_name: 'get_report', scope: 'mcp:read', transport: 'hosted', status: 'ok', duration_ms: 12, error_code: null, created_at: '2026-12-02T03:00:00Z' }],
       count: 1,
       retentionDays: 400,
       scope: 'mine',
     })
+    pageData.byPath.set('/v1/admin/audit?', {
+      logs: [{ id: 'a1', project_name: 'Shop', action: 'api_key.created', resource_type: 'api_key', resource_id: 'k1', created_at: '2026-12-02T02:00:00Z' }],
+      count: 1,
+      scope: 'own',
+    })
     act(() => root.render(createElement(MemoryRouter, null, createElement(AuditAdminOnly))))
     expect(host.textContent).toContain(AUDIT_ADMIN_ONLY_MESSAGE)
     expect(host.textContent).toContain('made with your keys')
     expect(host.textContent).toContain('get_report')
+    // Their own entries, as the server scoped them.
+    expect(host.querySelector('[data-testid="audit-own-actions"]')?.textContent).toContain('api_key.created')
+    expect(host.textContent).toContain('1 action you made.')
   })
 })

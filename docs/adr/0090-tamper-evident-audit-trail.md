@@ -95,8 +95,9 @@ matter cannot happen without it. Before this ADR:
 6. **Owners and admins read it, on every plan.** RLS and the API let project
    owners and admins (and organization owners and admins, for a deleted
    project) read the audit log and the project's MCP call log. Members and
-   viewers get "Only owners and admins can see the audit log." and the MCP
-   calls made with their own keys. The console's Team → **Activity log** shows
+   viewers get "Only owners and admins can see the audit log.", their own
+   actions (rows whose actor is them; the API applies this scope, so no
+   filter widens it) and the MCP calls made with their own keys. The console's Team → **Activity log** shows
    "Audit log intact since <date>" from the chain check, **Download full log**
    (NDJSON in chain order, ending with the chain head), and an **MCP calls**
    tab. Not plan-gated: `requireEeLicense('audit-export')` is **removed** from
@@ -157,8 +158,11 @@ matter cannot happen without it. Before this ADR:
   availability). Stored rows are never rewritten: readers map an old id onto
   its new one (`_shared/soc2-controls.ts`, console `lib/soc2Controls.ts`), so
   each control keeps one continuous history. CC6.1 reads
-  `mushi_rls_policy_coverage_snapshot()` and warns on a table with RLS on and
-  no policy.
+  `mushi_rls_policy_coverage_snapshot()`, which gives each table's policy
+  count and the privileges anon and authenticated hold on it. RLS off fails.
+  RLS on with no policy passes as server-only when no client role holds a
+  privilege, and warns when one does (a grant to open with a policy or
+  revoke). The rule reads the catalogue; there is no hand-kept allowlist.
 - **Control-job history kept 400 days.** Migration 20261202220100 keeps
   `cron.job_run_details` for the jobs in `cron_history_control_jobs()`
   (retention, evidence, alerting, safety stops) for 400 days; other jobs keep

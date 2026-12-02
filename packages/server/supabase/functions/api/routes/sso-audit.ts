@@ -8,7 +8,7 @@ import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
 import { dbError, resolveOwnedProject } from '../shared.ts';
-import { AUDIT_ADMIN_ONLY_MESSAGE, auditAdminOrgIds, auditAdminProjectIds, liveProjectIds } from './audit-trail.ts';
+import { auditAdminOrgIds, auditAdminProjectIds, liveProjectIds } from './audit-trail.ts';
 import {
   AGENT_ACTOR_TYPES,
   AUDIT_FAIL_ACTIONS,
@@ -690,11 +690,12 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/audit', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    // Owners and admins only (ADR 0090).
+    // ADR 0090: owners and admins read every row of their projects. Members
+    // and viewers read only their own actions (actor_id = the caller); the
+    // scope is applied here, so no query parameter widens it.
     const { readable, admin: projectIds } = await auditAdminProjectIds(c, db, userId);
-    if (readable.length > 0 && projectIds.length === 0) {
-      return c.json({ ok: false, error: { code: 'AUDIT_ADMIN_ONLY', message: AUDIT_ADMIN_ONLY_MESSAGE } }, 403);
-    }
+    const ownOnlyProjectIds = readable.filter((id) => !projectIds.includes(id));
+    const scope: 'all' | 'own' = projectIds.length === 0 && ownOnlyProjectIds.length > 0 ? 'own' : 'all';
     // ?project=deleted: rows of projects that no longer exist, in orgs where
     // the caller is an owner or admin. They are kept after a project delete.
     const deletedOnly = c.req.query('project') === 'deleted';
@@ -731,8 +732,14 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     if (deletedScope) {
       query = query.in('organization_id', deletedScope.orgIds);
       if (deletedScope.live.length > 0) query = query.not('project_id', 'in', postgrestList(deletedScope.live));
-    } else {
+    } else if (ownOnlyProjectIds.length === 0) {
       query = query.in('project_id', projectIds);
+    } else if (projectIds.length === 0) {
+      query = query.in('project_id', ownOnlyProjectIds).eq('actor_id', userId);
+    } else {
+      // Admin on some projects, member on others: every row of the first,
+      // the caller's own rows of the second.
+      query = query.in('project_id', readable).or(`project_id.in.${postgrestList(projectIds)},actor_id.eq.${userId}`);
     }
 
     if (action) query = query.eq('action', action);
@@ -771,7 +778,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         actor_display_email: r.actor_email ?? person?.email ?? null,
       };
     });
-    return c.json({ ok: true, data: { logs, count: count ?? 0 } });
+    return c.json({ ok: true, data: { logs, count: count ?? 0, scope } });
   });
 
 }

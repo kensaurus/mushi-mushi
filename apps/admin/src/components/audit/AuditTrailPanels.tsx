@@ -215,14 +215,105 @@ export function AuditMcpCalls({ scope }: { scope: 'project' | 'mine' }) {
   )
 }
 
-/** What a member or viewer sees: who can read the log, and their own MCP calls. */
+interface OwnAuditRow {
+  id: string
+  project_name: string | null
+  action: string
+  resource_type: string | null
+  resource_id: string | null
+  created_at: string
+}
+
+interface OwnAuditResponse {
+  logs: OwnAuditRow[]
+  count: number
+  scope?: 'all' | 'own'
+}
+
+const OWN_PAGE = 25
+
+/**
+ * A member's or viewer's own entries. The server scopes the list to rows the
+ * caller made (ADR 0090), so this asks for nothing narrower.
+ */
+export function AuditOwnActions() {
+  const [page, setPage] = useState(0)
+  const path = `/v1/admin/audit?limit=${OWN_PAGE}&offset=${page * OWN_PAGE}`
+  const { data, loading, error, errorCode, reload } = usePageData<OwnAuditResponse>(path, { deps: [path] })
+
+  const columns = useMemo<ColumnDef<OwnAuditRow, unknown>[]>(
+    () => [
+      {
+        id: 'time',
+        header: 'Time',
+        accessorFn: (r) => r.created_at,
+        cell: ({ row }) => <span className="whitespace-nowrap text-xs text-fg-muted">{consoleDate(row.original.created_at, { time: true })}</span>,
+      },
+      {
+        id: 'action',
+        header: 'Action',
+        accessorFn: (r) => r.action,
+        cell: ({ row }) => <span className="font-mono text-xs">{row.original.action}</span>,
+      },
+      {
+        id: 'resource',
+        header: 'Resource',
+        accessorFn: (r) => r.resource_type ?? '',
+        cell: ({ row }) => <span className="truncate text-xs text-fg-muted">{row.original.resource_type ?? '—'}</span>,
+      },
+      {
+        id: 'project',
+        header: 'Project',
+        accessorFn: (r) => r.project_name ?? '',
+        cell: ({ row }) => <span className="truncate text-xs text-fg-muted">{row.original.project_name ?? '—'}</span>,
+      },
+    ],
+    [],
+  )
+
+  if (loading && !data) return <TableSkeleton rows={4} columns={4} showFilters={false} label="Loading your actions" />
+  if (error) return <PageLoadError error={error} code={errorCode} resource="your actions" onRetry={reload} />
+  const logs = data?.logs ?? []
+  const count = data?.count ?? 0
+  const pages = Math.max(Math.ceil(count / OWN_PAGE), 1)
+  return (
+    <Card className="space-y-3 p-4" data-testid="audit-own-actions">
+      <p className="text-xs text-fg-muted">
+        {count.toLocaleString()} action{count === 1 ? '' : 's'} you made.
+      </p>
+      {logs.length === 0 ? (
+        <EmptyState title="No actions yet" description="Changes you make on this team show up here." />
+      ) : (
+        <DataTable<OwnAuditRow> data={logs} columns={columns} getRowId={(r) => r.id} density="compact" ariaLabel="Your actions" />
+      )}
+      {pages > 1 ? (
+        <div className="flex items-center gap-2">
+          <Btn variant="ghost" size="sm" onClick={() => setPage((p) => Math.max(p - 1, 0))} disabled={page === 0}>
+            ← Newer
+          </Btn>
+          <span className="text-xs text-fg-muted tabular-nums">
+            Page {page + 1} of {pages}
+          </span>
+          <Btn variant="ghost" size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages - 1))} disabled={page >= pages - 1}>
+            Older →
+          </Btn>
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
+/** What a member or viewer sees: who can read the log, their own actions and their own keys' MCP calls. */
 export function AuditAdminOnly() {
   return (
     <div className="space-y-4" data-testid="audit-admin-only">
       <Card className="p-4">
         <p className="text-sm font-medium">{AUDIT_ADMIN_ONLY_MESSAGE}</p>
-        <p className="mt-1 text-xs text-fg-muted">Ask an owner or admin of this team if you need an entry. Below are the MCP calls made with your own keys.</p>
+        <p className="mt-1 text-xs text-fg-muted">
+          Ask an owner or admin of this team for any other entry. Below are the actions you made and the MCP calls made with your own keys.
+        </p>
       </Card>
+      <AuditOwnActions />
       <AuditMcpCalls scope="mine" />
     </div>
   )
