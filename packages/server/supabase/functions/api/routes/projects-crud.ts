@@ -1,4 +1,5 @@
 import { readPublicPageStoreConfig, regeneratePublicSitemap, removeProjectPublicPage } from '../../_shared/public-page-store.ts';
+import { deleteProjectScreenshots } from '../../_shared/report-objects.ts';
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -1339,6 +1340,29 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           error: {
             code: 'PUBLIC_PAGE_REMOVAL_FAILED',
             message: "Could not remove this project's public diagram page. Try again in a minute, or unpublish it first.",
+          },
+        },
+        503,
+      );
+    }
+
+    // Report screenshots live in storage, outside the cascade, and the report
+    // rows are the only record of their keys: delete them first, and stop if
+    // any fails so a retry can still find them.
+    let shots: { deleted: number; failed: number };
+    try {
+      shots = await deleteProjectScreenshots(db, projectId);
+    } catch (err) {
+      log.error('project delete: screenshot listing failed', { project_id: projectId, error: String(err) });
+      shots = { deleted: 0, failed: 1 };
+    }
+    if (shots.failed > 0) {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: 'SCREENSHOT_REMOVAL_FAILED',
+            message: `Could not delete ${shots.failed} stored screenshot${shots.failed === 1 ? '' : 's'}. Nothing else was deleted. Try again in a minute.`,
           },
         },
         503,

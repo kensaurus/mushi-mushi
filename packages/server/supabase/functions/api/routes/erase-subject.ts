@@ -29,12 +29,11 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log as rootLog } from '../../_shared/logger.ts';
 import { loadIdentitySecret, verifyHs256 } from '../../_shared/end-user-identity.ts';
-import { getStorageAdapter, getStorageSettings } from '../../_shared/storage.ts';
+import { deleteStoredObject } from '../../_shared/report-objects.ts';
 import {
   checkEraseClaims,
   ERASE_TOKEN_HEADER,
   type EraseClaims,
-  parseStoragePath,
   peekProjectId,
 } from '../../_shared/subject-erasure.ts';
 
@@ -68,28 +67,6 @@ function fail(
   message: string,
 ): EraseSubjectResult {
   return { status, body: { ok: false, error: { code, message } } };
-}
-
-/** Delete one stored screenshot. Supabase paths go straight to their bucket. */
-async function deleteStoredObject(db: Db, projectId: string, storagePath: string): Promise<void> {
-  const parsed = parseStoragePath(storagePath);
-  if (!parsed) throw new Error('unrecognised storage path');
-  if (parsed.provider === 'supabase') {
-    const { error } = await db.storage.from(parsed.bucket).remove([parsed.key]);
-    if (error) throw new Error(`supabase remove failed: ${error.message}`);
-    return;
-  }
-  // BYO storage: only the project's configured bucket is reachable.
-  const settings = await getStorageSettings(projectId);
-  const family = (p: string) => (p === 'gcs' ? 'gcs' : 's3');
-  if (
-    !settings ||
-    settings.bucket !== parsed.bucket ||
-    family(settings.provider) !== family(parsed.provider)
-  ) {
-    throw new Error(`no configured adapter for ${parsed.provider} bucket`);
-  }
-  await (await getStorageAdapter(projectId)).delete(parsed.key);
 }
 
 /** @internal Exported for tests (src/__tests__/erase-subject-route.test.ts). */

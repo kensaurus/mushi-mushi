@@ -61,6 +61,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { listPlans, type PricingPlan } from '../_shared/plans.ts'
 import { resolveProjectRetention } from '../_shared/retention-policy.ts'
 import { logAudit } from '../_shared/audit.ts'
+import { deleteStoredObject } from '../_shared/report-objects.ts'
 import { firstRealReportId, type OldestReportRow } from '../_shared/first-report.ts'
 import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cleanup.ts'
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
@@ -85,6 +86,7 @@ interface ProjectRow {
 
 interface ReportIdRow {
   id: string
+  screenshot_path?: string | null
 }
 
 interface SweepStat {
@@ -94,6 +96,10 @@ interface SweepStat {
   source: 'override' | 'plan' | 'fallback'
   deleted_count: number
   legal_hold: boolean
+  /** Screenshot objects deleted before their rows (G-02). */
+  screenshots_deleted?: number
+  /** Rows kept because their screenshot could not be deleted; retried next run. */
+  screenshot_delete_failed?: number
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -188,6 +194,8 @@ export async function recordSweep(
       plan_id: stat.plan_id,
       source: stat.source,
       legal_hold: stat.legal_hold,
+      screenshots_deleted: stat.screenshots_deleted ?? 0,
+      screenshot_delete_failed: stat.screenshot_delete_failed ?? 0,
       cutoff: detail.cutoff,
       outcome: detail.outcome,
       ...(detail.error ? { error: detail.error.slice(0, 300) } : {}),
@@ -258,11 +266,18 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
 
     let totalDeleted = 0
     let batchError: string | null = null
+    let screenshotsDeleted = 0
+    // Rows whose screenshot could not be deleted stay, and are skipped for
+    // the rest of this run so they cannot fill every batch.
+    const keptForObject: string[] = []
     // Iterate batches until we drain the over-cutoff backlog. Bound the
     // outer loop at 50 batches (50,000 rows / project / day) so a
     // pathological backlog can't burn a function execution budget.
     for (let i = 0; i < 50; i++) {
-      const { deleted, error: delErr } = await deleteOldReportsBatch(db, proj.id, cutoff, BATCH_SIZE, keepReportId)
+      const { deleted, error: delErr, screenshotsDeleted: shots = 0, keptIds = [], selected = deleted } =
+        await deleteOldReportsBatch(db, proj.id, cutoff, BATCH_SIZE, keepReportId, { skipIds: keptForObject })
+      screenshotsDeleted += shots
+      keptForObject.push(...keptIds)
       if (delErr) {
         rlog.error('delete_batch_failed', {
           project_id: proj.id,
@@ -271,12 +286,20 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
         batchError = delErr
         break
       }
-      const batchSize = deleted
-      totalDeleted += batchSize
-      if (batchSize < BATCH_SIZE) break
+      totalDeleted += deleted
+      if (selected < BATCH_SIZE) break
+      // A run that keeps hundreds of rows has a storage problem a person must fix.
+      if (keptForObject.length >= 500) break
     }
 
-    const stat: SweepStat = { project_id: proj.id, retention_days, plan_id, source, deleted_count: totalDeleted, legal_hold: false }
+    const stat: SweepStat = {
+      project_id: proj.id, retention_days, plan_id, source, deleted_count: totalDeleted, legal_hold: false,
+      screenshots_deleted: screenshotsDeleted, screenshot_delete_failed: keptForObject.length,
+    }
+    if (!batchError && keptForObject.length > 0) {
+      batchError = `${keptForObject.length} report(s) kept: their screenshot could not be deleted`
+      rlog.error('screenshot_delete_failed', { project_id: proj.id, kept: keptForObject.length })
+    }
     await recordSweep(db, stat, batchError ? { cutoff, outcome: 'partial', error: batchError } : { cutoff, outcome: 'swept' })
     stats.push(stat)
   }
@@ -342,14 +365,23 @@ export async function deleteOldReportsBatch(
   cutoff: string,
   batchSize = BATCH_SIZE,
   keepReportId: string | null = null,
-): Promise<{ deleted: number; error: string | null }> {
+  opts: {
+    /** Rows to leave alone this run (their screenshot delete failed earlier). */
+    skipIds?: readonly string[]
+    /** Injected in tests; the shared helper otherwise. */
+    deleteObject?: (db: ReturnType<typeof getServiceClient>, projectId: string, path: string) => Promise<void>
+  } = {},
+): Promise<{ deleted: number; error: string | null; selected?: number; screenshotsDeleted?: number; keptIds?: string[] }> {
+  const skip = opts.skipIds ?? []
+  const deleteObject = opts.deleteObject ?? deleteStoredObject
   const runSelect = () => {
     const query = db
       .from('reports')
-      .select('id')
+      .select('id, screenshot_path')
       .eq('project_id', projectId)
       .lt('created_at', cutoff)
-    return (keepReportId ? query.neq('id', keepReportId) : query)
+    const kept = keepReportId ? query.neq('id', keepReportId) : query
+    return (skip.length ? kept.not('id', 'in', `(${skip.join(',')})`) : kept)
       .order('created_at', { ascending: true })
       .limit(batchSize)
       .returns<ReportIdRow[]>()
@@ -369,8 +401,28 @@ export async function deleteOldReportsBatch(
 
   if (selectErr) return { deleted: 0, error: selectErr.message }
 
-  const ids = (candidates ?? []).map((row) => row.id).filter(Boolean)
-  if (ids.length === 0) return { deleted: 0, error: null }
+  const rows = (candidates ?? []).filter((row) => Boolean(row.id))
+  if (rows.length === 0) return { deleted: 0, error: null, selected: 0 }
+
+  // Screenshots first: the row is the only record of the object's key. A row
+  // whose object cannot be deleted stays, so the next run retries it.
+  let screenshotsDeleted = 0
+  const keptIds: string[] = []
+  const ids: string[] = []
+  for (const row of rows) {
+    if (row.screenshot_path) {
+      try {
+        await deleteObject(db, projectId, row.screenshot_path)
+        screenshotsDeleted++
+      } catch (err) {
+        keptIds.push(row.id)
+        rlog.warn('screenshot_delete_failed', { project_id: projectId, err: String(err).slice(0, 200) })
+        continue
+      }
+    }
+    ids.push(row.id)
+  }
+  if (ids.length === 0) return { deleted: 0, error: null, selected: rows.length, screenshotsDeleted, keptIds }
 
   const { data: deletedRows, error: deleteErr } = await db
     .from('reports')
@@ -379,9 +431,9 @@ export async function deleteOldReportsBatch(
     .select('id')
     .returns<ReportIdRow[]>()
 
-  if (deleteErr) return { deleted: 0, error: deleteErr.message }
+  if (deleteErr) return { deleted: 0, error: deleteErr.message, selected: rows.length, screenshotsDeleted, keptIds }
 
-  return { deleted: deletedRows?.length ?? ids.length, error: null }
+  return { deleted: deletedRows?.length ?? ids.length, error: null, selected: rows.length, screenshotsDeleted, keptIds }
 }
 
 // ── LLM traces ─────────────────────────────────────────────────────────────
