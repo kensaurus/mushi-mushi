@@ -53,6 +53,15 @@ Mushi Mushi does **not** offer SCIM provisioning. Invite and remove people from 
 
 A refused change answers `403` with code `ROLE_REQUIRED` and a sentence naming what was refused.
 
+## Slack buttons act as a person
+
+A button in Slack (Dispatch fix, Resolve, Dismiss, Approve, Decline and the others) runs only for a Slack user linked to a Mushi member, and runs as that member:
+
+- Linking starts in Slack: an unlinked click answers, only to that person, with a one-time link that works once for 15 minutes. The member opens it while signed in to the console, sees which Slack user and workspace it names, and confirms. Mushi stores only a hash of the link.
+- A click is refused, and nothing runs, when the Slack user is not linked, the clicked workspace is not the one the app is connected to, the member is not on the app, or the member is a viewer.
+- Approve and Decline on a "Waiting for your OK" card record the member as the approver. Approving runs every merge check again, as that member.
+- Every action writes an audit row with the member's account. Each person sees and removes their links in **Settings → General → For every app → Slack buttons**.
+
 ## How agent commits are labelled
 
 Commits made by a local agent (`mushi work`) carry their own identity:

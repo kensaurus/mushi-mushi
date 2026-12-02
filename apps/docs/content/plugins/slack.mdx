@@ -56,6 +56,23 @@ small card.
 | **Dismiss** | Marks it dismissed (noise, duplicate, won't fix), behind a confirm dialog |
 | **Reply to reporter** | Opens a box for a message the person who reported the bug sees word for word in "Your reports" in your app. Only shown when the report came from your app's widget |
 
+### Buttons act as your Mushi account
+
+Every button that changes something (Dispatch fix, Resolve, Dismiss, Reply to
+reporter, Approve, Decline, the QA story and voice buttons) acts as the Mushi
+member who pressed it, never as an anonymous Slack user:
+
+- The first time you press one, Mushi answers only to you with a one-time link
+  (it works once, for 15 minutes). Open it, check the Slack user it names, and
+  press **Link my Slack account**. Then press the button again.
+- The button runs as you, on apps where your role allows it. Viewers, people
+  who are not members of the app, and clicks from a Slack workspace the app is
+  not connected to are refused, and nothing runs.
+- The audit log records your Mushi account on every action. Unlink a Slack
+  account in **Settings → General → For every app → Slack buttons**.
+
+Self-hosted: set `ADMIN_BASE_URL` so Mushi can build the link.
+
 Resolve and Dismiss run the same transition contract as the console (plugin
 event, linked-issue resolution, and reporter notification), so acting from
 Slack and acting from the web app can't drift apart.
@@ -114,5 +131,7 @@ the Slack side yourself: the slash command router (`list`, `open <id>`,
 | Symptom | Cause |
 | --- | --- |
 | Buttons do nothing | Interactivity Request URL not set, or the signing secret doesn't match |
+| A button answers "Link your Slack account to Mushi first" | Your Slack user is not linked yet. Open the link it shows (once, within 15 minutes) and confirm |
+| A button answers "different Slack workspace" | The app is connected to another Slack workspace than the one you clicked in |
 | Cards post but Triage 404s | `ADMIN_BASE_URL` unset on the server, so the deep link can't be built |
 | No cards at all | No bot token for the project, and no `slack_webhook_url` fallback configured |

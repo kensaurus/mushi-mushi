@@ -13,7 +13,10 @@ console `lib/mfa.ts`, `lib/ssoSignIn.ts`, `components/security/*`,
 `components/sso/SsoDomainsCard.tsx`. Migration
 `20261202240000_identity_controls.sql`. Tests: `identity-role-gates.test.ts`,
 `identity-mfa-enforcement.test.ts`, `identity-sso-domains.test.ts`,
-`github-connect.test.ts`, `agent-identity.test.ts`, `ssoSignIn.test.ts`.
+`github-connect.test.ts`, `agent-identity.test.ts`, `ssoSignIn.test.ts`,
+`identity-slack-link.test.ts`, `identity-slack-link-routes.test.ts`,
+`identity-slack-approval.test.ts`, `identity-slack-interactions-gate.test.ts`,
+`slackLink.test.ts`.
 
 ## Context
 
@@ -63,12 +66,28 @@ A security review of Mushi's identity story found:
 5. **No SCIM.** Mushi does not offer SCIM provisioning. The claim is gone from
    the console, the docs and the Enterprise plan's flags. People are invited
    and removed from Team.
-6. **Approvals are tied to people.** A Slack approval click must map to a
-   Mushi member who linked their Slack user through a signed link, and the
-   action records that member. Unlinked or unauthorised clicks are refused
-   with a message. This builds on the approvals table and lands in a
-   follow-up commit; until then Slack actions keep today's system-actor
-   attribution.
+6. **Slack buttons are tied to people.** A Slack user is linked to a Mushi
+   member through a one-time link the Slack user starts (an unlinked click
+   answers, only to them, with a console link that works once for 15
+   minutes; only its sha256 is stored in `slack_link_requests`) and the
+   member confirms in the console after seeing which Slack user and
+   workspace it names (`slack_user_links`, one member per Slack user and
+   workspace, service role only). Every button that changes something
+   (dispatch, resolve, dismiss, reply to reporter, QA story pause/improve,
+   voice confirm/cancel, approval approve/decline) then runs as that member:
+   the clicked workspace must be the project's `slack_team_id`, the member
+   must be on the project (`project_access_role`) and not a viewer, and an
+   audit row (`slack.action`) records the member before anything runs. Any
+   failed read refuses the click. Approve/Decline on ADR 0088's approvals
+   record the member as `approver_user_id` with `decided_via = 'slack'`;
+   approving calls the API's service-only approve route as that member, so
+   the console's executor and every merge gate run again. A dispatch from
+   Slack runs as the member with the membership check on, instead of the
+   system actor. Linking and unlinking write `slack.linked` /
+   `slack.unlinked` on the member's apps in that workspace. Code:
+   `_shared/slack-identity.ts`, `_shared/slack-approval.ts`,
+   `slack-interactions/index.ts`, `api/routes/slack-link.ts` (api-loop),
+   console `SlackLinkPage`, `SlackLinksCard`.
 7. **Agent identity on commits.** A local agent's commit is authored by
    `Mushi local agent (<agent>) <local-agent@mushi-mushi.invalid>`; the
    person who runs the worker stays committer (their signing key and
@@ -92,6 +111,10 @@ A security review of Mushi's identity story found:
   sentence asking an owner or admin.
 - The MFA rule is cached per worker for 60 s, so turning it on takes up to a
   minute to reach every worker.
+- Slack buttons stop acting for unlinked Slack users. The first click after
+  the release answers with a one-time link instead; after linking, the same
+  click works. Viewers can no longer press Dispatch, Resolve or Dismiss in
+  Slack (they could not in the console either).
 - API keys are not sessions and are not affected by the two-step rule; minting
   one already needs an owner or admin, who must be two-step in such a team.
 
