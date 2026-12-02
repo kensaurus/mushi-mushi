@@ -183,7 +183,9 @@ These signals never block or delay the wizard — they time out silently after
 
 ### Where data lives
 
-- **Reports & telemetry** — Supabase Postgres in the `us-west-1` region.
+- **Reports & telemetry** — Supabase Postgres in Tokyo (AWS `ap-northeast-1`),
+  whatever region a project picked. See
+  [Data residency](https://kensaur.us/mushi-mushi/docs/security/data-residency).
 - **Session replays** — Supabase Storage, same region. Lifecycle policy
   trims replays older than 30 days unless explicitly retained from the
   admin console.
@@ -202,7 +204,7 @@ These signals never block or delay the wizard — they time out silently after
 | Edge Function ↔ Postgres | — | TLS via the Supavisor pooler |
 | SDK ↔ ingest endpoint | — | TLS 1.2+ enforced; HSTS preload on `kensaur.us` |
 | Inbound webhooks | — | TLS terminated at CloudFront / Supabase edge |
-| Audit log integrity | append-only by RLS; no in-row signing | — |
+| Audit log integrity | append-only: a database trigger refuses UPDATE and DELETE for every role; each row is hash-chained to the one before it | — |
 
 ### Cryptographic primitives
 
