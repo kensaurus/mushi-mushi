@@ -562,6 +562,20 @@ describe('ProvidersPage providers', () => {
     expect(q('[data-testid="provider-row-kenji:elevenlabs"] [data-testid="provider-used-by"]')?.textContent).toBe('no AI routes')
   })
 
+  it('"Need a look" says it leaves switched-off accounts out, so 0 beside "3 are switched off" agrees', async () => {
+    const read = opsRead()
+    read.snapshot.providers = read.snapshot.providers.map((p) => ({ ...p, enabled: false }))
+    read.snapshot.providers.push({ ...read.snapshot.providers[2]!, id: 'kenji:anthropic-2', label: 'Anthropic 2', enabled: true })
+    await render('/providers', read)
+    const status = q('[aria-label="Providers status"]')!
+    expect(status.textContent).toContain('are switched off')
+    const metric = [...status.querySelectorAll('dl > div')].find((el) => el.querySelector('dt')?.textContent?.includes('Need a look'))!
+    expect(metric.querySelector('dd:last-child')?.textContent).toBe('0')
+    const hint = metric.querySelector('dt [aria-label]')?.getAttribute('aria-label') ?? ''
+    expect(hint).toContain('Switched-off accounts are not counted')
+    expect(hint).not.toMatch(/^Accounts that are off/)
+  })
+
   it('says the page is not connected when the server has no ops URL', async () => {
     state.readError = { code: 'NOT_FOUND', message: 'No such route.' }
     await render()

@@ -369,7 +369,7 @@ export function ProvidersPage() {
                         label: 'Need a look',
                         value: lead.needLook.length,
                         tone: lead.needLook.length > 0 ? 'warn' : 'neutral',
-                        hint: 'Accounts that are off, down, warning or not checked.',
+                        hint: 'Switched-on accounts that are down, warning or not checked. Switched-off accounts are not counted.',
                         to: tabHref('providers'),
                       },
                       {
