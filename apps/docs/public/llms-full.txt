@@ -21405,7 +21405,7 @@ Source: https://kensaur.us/mushi-mushi/docs/operating/cost-importer
 
 ---
 title: Cost importer
-description: Measure what each app really costs with your own Supabase, GitHub, Sentry and AWS credentials, on your machine or in your CI, and send it to the break-even card. Mushi Mushi never holds those keys.
+description: Measure what each app really costs with your own Supabase, GitHub, Sentry and AWS keys, on your machine or in CI. Mushi Mushi never holds the keys.
 robots:
   index: false
   follow: true
