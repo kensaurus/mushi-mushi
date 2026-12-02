@@ -4,6 +4,8 @@
  * records that member (decided_via 'slack'). Approving runs through the API
  * as the member; nothing runs for anyone else.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   APPROVE_ACTION,
@@ -15,6 +17,7 @@ import {
   notifyApprovalInSlack,
 } from '../../supabase/functions/_shared/slack-approval.ts'
 import type { ApprovalRow } from '../../supabase/functions/_shared/approvals.ts'
+import { AI_MARK_ID } from '../../supabase/functions/_shared/ai-text-mark.ts'
 import { makeFakeDb, type Row } from './__stubs__/fake-supabase.ts'
 
 const TEAM = 'T0TEAM01'
@@ -151,10 +154,26 @@ describe('approval card', () => {
     expect(JSON.stringify(blocks)).toContain('&lt;!channel&gt;')
   })
 
+  it("marks the fix agent's summary as AI-written, and only that", () => {
+    const quoted = buildApprovalBlocks(approval({ summary: 'Merge PR #195 in acme/app: Guard the empty cart' }), null) as Array<{ block_id?: string }>
+    expect(quoted.some((b) => b.block_id === AI_MARK_ID)).toBe(true)
+    const plain = buildApprovalBlocks(approval(), null) as Array<{ block_id?: string }>
+    expect(plain.some((b) => b.block_id === AI_MARK_ID)).toBe(false)
+  })
+
   it('posts the card to the project channel', async () => {
     const send = vi.fn(async () => ({ ok: true }))
     expect(await notifyApprovalInSlack(db(null) as never, approval(), { send, adminBaseUrl: null })).toBe(true)
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ channel: 'C0CHAN01', projectId: PROJECT }))
+  })
+
+  it('posts nothing for a project without its own channel', async () => {
+    const send = vi.fn(async () => ({ ok: true }))
+    const noChannel = db(null, {}, { project_settings: [{ project_id: PROJECT, slack_team_id: TEAM, slack_channel_id: null }] })
+    expect(await notifyApprovalInSlack(noChannel as never, approval(), { send, adminBaseUrl: null })).toBe(false)
+    const noSettings = db(null, {}, { project_settings: [] })
+    expect(await notifyApprovalInSlack(noSettings as never, approval(), { send, adminBaseUrl: null })).toBe(false)
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('never throws when Slack is not set up', async () => {
@@ -179,4 +198,18 @@ describe('apiApproveRunner', () => {
     expect(internalApproveUrl('https://x.supabase.co', '../admin')).toBeNull()
     expect(internalApproveUrl(null, APPROVAL)).toBeNull()
   })
+})
+
+describe('approval card wiring', () => {
+  const FN = resolve(__dirname, '../../supabase/functions')
+  const card =
+    /if \(created\) \{\s*runInBackground\(notifyApprovalInSlack\(db, approval, \{ send: sendBotMessage, adminBaseUrl: Deno\.env\.get\('ADMIN_BASE_URL'\) \}\), 'approval-slack-card'\);?\s*\}/
+
+  for (const route of ['api/routes/fix-merge-run.ts', 'api/routes/fix-dispatch.ts']) {
+    it(`${route} posts the card once, when a request is first stored`, () => {
+      const src = readFileSync(resolve(FN, route), 'utf8')
+      expect(src).toMatch(/const \{ approval, created \} = await requestApproval\(db, \{/)
+      expect(src).toMatch(card)
+    })
+  }
 })

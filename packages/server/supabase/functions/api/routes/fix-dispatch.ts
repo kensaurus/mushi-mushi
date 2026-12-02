@@ -44,6 +44,9 @@ import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { signalDispatchBlock } from '../../_shared/report-signal.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
 import { ApprovalsUnavailable, approvalPagePath, approvalRequiredBody, requestApproval } from '../../_shared/approvals.ts';
+import { notifyApprovalInSlack } from '../../_shared/slack-approval.ts';
+import { sendBotMessage } from '../../_shared/slack.ts';
+import { runInBackground } from '../../_shared/background.ts';
 import { consolePageUrl } from '../../_shared/console-page-url.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import {
@@ -344,7 +347,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // runs this function again as that person, with every check above.
   if (req.mode === 'ask') {
     try {
-      const { approval } = await requestApproval(db, {
+      const { approval, created } = await requestApproval(db, {
         projectId: body.projectId,
         kind: 'fix_dispatch',
         target: {
@@ -360,6 +363,9 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         userId,
         via: req.key?.via ?? null,
       });
+      if (created) {
+        runInBackground(notifyApprovalInSlack(db, approval, { send: sendBotMessage, adminBaseUrl: Deno.env.get('ADMIN_BASE_URL') }), 'approval-slack-card');
+      }
       return c.json(
         approvalRequiredBody(approval, consolePageUrl(approvalPagePath(approval.id)), 'start a fix agent on this report'),
         409,

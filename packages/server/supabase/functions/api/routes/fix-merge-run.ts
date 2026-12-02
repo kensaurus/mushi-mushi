@@ -25,6 +25,9 @@ import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shar
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
 import { ApprovalsUnavailable, approvalPagePath, approvalRequiredBody, requestApproval } from '../../_shared/approvals.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
+import { notifyApprovalInSlack } from '../../_shared/slack-approval.ts'
+import { sendBotMessage } from '../../_shared/slack.ts'
+import { runInBackground } from '../../_shared/background.ts'
 import { callerCanAccessProject } from '../shared.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -185,7 +188,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
       return { status: 502, body: { ok: false, error: { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the pull request on GitHub. Try again in a minute.' } } }
     }
     try {
-      const { approval } = await requestApproval(db, {
+      const { approval, created } = await requestApproval(db, {
         projectId: attempt.project_id,
         kind: 'fix_merge',
         target: { fixAttemptId: attempt.id, prNumber: attempt.pr_number, repo: `${ref.owner}/${ref.repo}`, headSha, mergeMethod: req.mergeMethod ?? 'squash' },
@@ -195,6 +198,9 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
         userId: req.userId,
         via: req.key?.via ?? null,
       })
+      if (created) {
+        runInBackground(notifyApprovalInSlack(db, approval, { send: sendBotMessage, adminBaseUrl: Deno.env.get('ADMIN_BASE_URL') }), 'approval-slack-card')
+      }
       return { status: 409, body: approvalRequiredBody(approval, consolePageUrl(approvalPagePath(approval.id)), 'merge this pull request') }
     } catch (err) {
       if (err instanceof ApprovalsUnavailable) {

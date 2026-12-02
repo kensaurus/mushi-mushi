@@ -46,6 +46,7 @@ export const AI_PART = {
   reason: 'the reason quoted here',
   answer: 'these answers',
   release_notes: 'these release notes',
+  fix_summary: 'the fix summary quoted here',
 } as const
 export type AiPart = (typeof AI_PART)[keyof typeof AI_PART]
 

@@ -26,6 +26,7 @@ import {
   type ApprovalRow,
 } from './approvals.ts'
 import { slackMemberForProject, type MemberRole, type SlackActor, type SlackRefusal } from './slack-identity.ts'
+import { AI_PART, withSlackAiBlock } from './ai-text-mark.ts'
 
 /** Roles that may approve: the same rule as the console (approvals.ts canApprove). */
 export const SLACK_APPROVER_ROLES: readonly MemberRole[] = (['owner', 'admin', 'member', 'viewer'] as const).filter((r) => canApprove(r))
@@ -70,11 +71,14 @@ export function buildApprovalBlocks(approval: ApprovalRow, adminBaseUrl: string 
   if (pageUrl) {
     elements.push({ type: 'button', text: { type: 'plain_text', text: 'Open in Mushi', emoji: true }, url: pageUrl, action_id: `open_approval:${approval.id}` })
   }
-  return [
+  const blocks: unknown[] = [
     { type: 'section', text: { type: 'mrkdwn', text: `*Waiting for your OK:* ${esc(approval.summary)}` } },
     { type: 'context', elements: [{ type: 'mrkdwn', text: `Asked by ${who}${via}. Waits until ${esc(approval.expires_at.slice(0, 16).replace('T', ' '))} UTC. Only linked Mushi members can answer.` }] },
     { type: 'actions', block_id: `mushi_approval_${approval.id}`, elements },
   ]
+  // A merge request quotes the fix agent's own summary after "Merge PR #n in
+  // owner/repo: " (fix-merge-run.ts), so the card says an AI wrote it.
+  return approval.kind === 'fix_merge' && /^Merge PR #\d+ in [^:]+: ./.test(approval.summary) ? withSlackAiBlock(blocks, AI_PART.fix_summary) : blocks
 }
 
 export interface NotifyDeps {
@@ -85,12 +89,15 @@ export interface NotifyDeps {
 /**
  * Post the approval card to the project's Slack channel. Best-effort: a
  * project without Slack, or a failed post, never blocks the request (the
- * console page always lists it).
+ * console page always lists it). A project with no channel of its own gets no
+ * card: the sender's env fallback channel belongs to the deployment, not to
+ * the project.
  */
 export async function notifyApprovalInSlack(db: SupabaseClient, approval: ApprovalRow, deps: NotifyDeps): Promise<boolean> {
   try {
     const { data } = await db.from('project_settings').select('slack_channel_id').eq('project_id', approval.project_id).maybeSingle()
-    const channel = (data as { slack_channel_id?: string | null } | null)?.slack_channel_id ?? undefined
+    const channel = (data as { slack_channel_id?: string | null } | null)?.slack_channel_id?.trim()
+    if (!channel) return false
     const res = await deps.send({
       text: `Waiting for your OK: ${approval.summary}`,
       blocks: buildApprovalBlocks(approval, deps.adminBaseUrl),
