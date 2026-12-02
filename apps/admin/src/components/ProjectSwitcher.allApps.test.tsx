@@ -213,6 +213,13 @@ describe('ProjectSwitcher — All apps', () => {
     expect(chip().textContent).toContain('All apps')
   })
 
+  it('keeps the open app on /checks and does not call that page one app', async () => {
+    await render(`/checks?project=${PROJECT_B}&apps=all`)
+    expect(chip().textContent).toContain('yen-yen')
+    expect(chip().textContent).not.toContain('All apps')
+    expect(chip().getAttribute('title')).not.toContain('one app at a time')
+  })
+
   it('opens when the one-app notice asks it to', async () => {
     await render(`/reports?project=${PROJECT_A}&apps=all`)
     expect(allRow()).toBeNull()

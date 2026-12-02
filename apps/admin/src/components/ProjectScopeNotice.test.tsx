@@ -111,6 +111,13 @@ describe('ProjectScopeNotice', () => {
     expect(notice()).toBeNull()
   })
 
+  // /checks lists this app's tests beside Providers (every app) and Mushi Mushi
+  // health (the product). "one app at a time: <name>" names only the open app.
+  it('stays quiet on /checks, whose cards are not all one app', async () => {
+    await render(`/checks?project=${PROJECT_A}&apps=all`)
+    expect(notice()).toBeNull()
+  })
+
   // ADR 0069: Home's one-app views moved under Apps, an every-app page; they still show one app.
   it('names the app on the Apps views that show one app', async () => {
     await render(`/portfolio?view=users&project=${PROJECT_A}&apps=all`)
