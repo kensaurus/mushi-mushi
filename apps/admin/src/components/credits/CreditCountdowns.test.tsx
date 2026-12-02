@@ -105,7 +105,7 @@ describe('CreditCountdowns expired key', () => {
   // Scorecard 2026-12-02: "Every key with an expiry date is being spent … expires in 0 days" over
   // two "Credits ended" cards.
   it('never says ended credits are being spent', async () => {
-    const ended = { ...KEY, enabled: true, state: 'on', creditsExpireAt: '2026-10-27T00:00:00Z' } as SpendDownKeyStatus
+    const ended: SpendDownKeyStatus = { ...KEY, enabled: true, state: 'expired', creditsExpireAt: '2026-10-27T00:00:00Z' }
     const text = await render(ended)
     expect(text).not.toMatch(/Every key .* is being spent/)
     expect(text).toContain('have ended, so nothing is being spent')
