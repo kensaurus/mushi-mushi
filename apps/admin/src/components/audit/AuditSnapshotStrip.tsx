@@ -9,6 +9,7 @@
 import { PageStatus } from '../ui'
 import type { AuditStats } from './types'
 import { auditLinks } from '../../lib/statCardLinks'
+import { auditActionLabel } from '../../lib/auditView'
 
 interface Props {
   stats: AuditStats
@@ -31,7 +32,7 @@ export function auditSentence(stats: AuditStats, latestActor?: string | null): s
   // The same actor label as the table row (2026-11-19: "by Mushi Mushi" here, "Test" in the row):
   // the row's name first, then the stats email, and "Mushi Mushi" only when neither knows anyone.
   const who = latestActor ?? stats.latestActorEmail ?? 'Mushi Mushi'
-  const latest = stats.latestAction ? `Latest: ${stats.latestAction} by ${who}.` : ''
+  const latest = stats.latestAction ? `Latest: ${auditActionLabel(stats.latestAction)} by ${who}.` : ''
   if (stats.events24h === 0) return `No changes in the last 24 hours.${latest ? ` ${latest}` : ''}`
   return latest || 'Changes in the last 24 hours are below.'
 }
