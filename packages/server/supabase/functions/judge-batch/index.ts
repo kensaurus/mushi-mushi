@@ -8,6 +8,7 @@ import { sendSlackNotification } from '../_shared/slack.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { recordPromptResult, checkPromotionEligibility, promoteCandidate, getPromptForStage, resolveJudgeWeights } from '../_shared/prompt-ab.ts'
 import { buildJudgeUserPrompt } from '../_shared/judge-prompt.ts'
+import { reportForModel } from '../_shared/report-for-model.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -203,7 +204,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
         const start = Date.now()
 
         try {
-          const USER_PROMPT = buildJudgeUserPrompt(report)
+          const USER_PROMPT = buildJudgeUserPrompt(reportForModel(report))
 
           // The app's own Claude key first, then its OpenAI key (judge_fallback_provider
           // 'none' turns that leg off), then the platform keys through the

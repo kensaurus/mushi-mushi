@@ -7,6 +7,7 @@
 
 import type { FirecrawlSearchResult } from './firecrawl.ts';
 import { sanitizeForLLM } from './sanitize.ts';
+import { reportForModel } from './report-for-model.ts';
 import { renderSpecContextEdge } from './spec-validation.ts';
 import { fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.ts';
 
@@ -86,6 +87,7 @@ export function buildUserPrompt(
   /** A known native SDK error's checks, an open native_config finding first (ADR 0086). */
   nativePlaybook = '',
 ): string {
+  report = reportForModel(report);
   const env = (report.environment ?? {}) as Record<string, unknown>;
   const consoleErrors = (Array.isArray(report.console_logs) ? (report.console_logs as Array<{ level: string; message: string }>) : [])
     .filter((l) => l.level === 'error' || l.level === 'warn')

@@ -10,6 +10,7 @@
  */
 
 import { scrubPii } from './pii-scrubber.ts'
+import { reportForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 
@@ -30,6 +31,7 @@ export interface JudgePromptReport {
 const scrub = (t: string) => sanitizeForLLM(scrubPii(t)).text
 
 export function buildJudgeUserPrompt(report: JudgePromptReport): string {
+  report = reportForModel(report)
   const original = [
     `Description: ${String(report.description ?? '').slice(0, 4000)}`,
     `User Category: ${String(report.user_category ?? '').slice(0, 128)}`,

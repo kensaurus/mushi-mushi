@@ -30,6 +30,31 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { RELEASE_NOTES_EFFORT, RELEASE_NOTES_FALLBACK, RELEASE_NOTES_MODEL, THINKING_HEADROOM_TOKENS } from '../_shared/models.ts'
 import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
+import { reportsForModel } from '../_shared/report-for-model.ts'
+
+/**
+ * The model never sees a reporter's name: each name becomes a token such as
+ * `REPORTER_1` in the prompt, and the tokens are swapped back for the names
+ * in the draft the model returns.
+ */
+export function reporterTokens(): { token: (name: string) => string; restore: (body: string) => string } {
+  const byName = new Map<string, string>()
+  return {
+    token: (name) => {
+      let t = byName.get(name)
+      if (!t) {
+        t = `REPORTER_${byName.size + 1}`
+        byName.set(name, t)
+      }
+      return t
+    },
+    restore: (body) => {
+      let out = body
+      for (const [name, t] of byName) out = out.replace(new RegExp(`\\b${t}\\b`, 'g'), () => name)
+      return out
+    },
+  }
+}
 
 const bodySchema = z.object({
   project_id: z.string().uuid(),
@@ -141,14 +166,16 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
     bodyMd = deterministicReleaseBody(reports)
   } else {
     // Build report summaries for the LLM (a person reviews this draft).
-    const reportSummaries = reports
+    // Report text is scrubbed and reporter names are tokens (reporterTokens).
+    const names = reporterTokens()
+    const reportSummaries = reportsForModel(reports)
       .map((r) => {
         const user = r.end_user_id ? userById.get(r.end_user_id) : null
-        const by = user?.display_name ?? (user ? `User-${user.id.slice(-4)}` : 'anonymous')
+        const by = user?.display_name ? names.token(user.display_name) : (user ? `User-${user.id.slice(-4)}` : 'anonymous')
         return `- [${r.severity}] ${r.summary ?? r.description?.slice(0, 80) ?? 'Untitled report'} (reported by ${by})`
       })
       .join('\n')
-    bodyMd = await deps.writeBody({ version, reportSummaries, reports, db, projectId: project_id })
+    bodyMd = names.restore(await deps.writeBody({ version, reportSummaries, reports, db, projectId: project_id }))
   }
 
   // Create the release row
@@ -241,7 +268,7 @@ ${reportSummaries || '(no reports in this window)'}
 Write a markdown changelog body that:
 1. Starts with a short summary paragraph (2-3 sentences about the overall release theme)
 2. Has a "## Bug fixes" section listing each fixed report in plain language with the reporter credited by name
-   Format each line as: "- Fixed [brief description]. Thanks [name]."
+   Format each line as: "- Fixed [brief description]. Thanks [name]." Write a REPORTER_<n> name exactly as given.
 3. If there are no reports, write a brief "No changes tracked for this release." note
 
 Keep it warm, human, and specific. Avoid developer jargon. Max 400 words.`,

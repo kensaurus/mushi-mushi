@@ -139,6 +139,7 @@ import {
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
+import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 
 const log = rootLog.child('fix-verifier')
 
@@ -456,7 +457,7 @@ async function runSecondJudge(
     // Gate 3 passed before the second review runs.
     ci: 'passed',
     diff,
-    scrub: (t) => sanitizeForLLM(t).text,
+    scrub: (t) => sanitizeForLLM(textForModel(t)).text,
   })
   const usageFor = (model: string, keySource: 'byok' | 'env') => ({
     functionName: 'fix-verifier',
@@ -586,7 +587,7 @@ export async function verifyOne(ctx: RunContext, candidate: Candidate): Promise<
     let report: Record<string, unknown> | null = null
     if (attempt.report_id) {
       const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).maybeSingle()
-      report = (data as Record<string, unknown> | null) ?? null
+      report = reportForModel((data as Record<string, unknown> | null) ?? null)
     }
     const files: PrFile[] = (listed?.files ?? []).map((f) => ({ ...f, previous_filename: f.previousFilename ?? null }))
     const lockfiles = lockfileAllowance(files, report as DependencyReportLike | null)

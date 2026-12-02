@@ -10,6 +10,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { reportsForModel } from './report-for-model.ts'
 
 export type FineTuningStatus =
   | 'pending'
@@ -116,7 +117,8 @@ export async function gatherTrainingSamples(
 
   const { data, error } = await query.limit(50_000)
   if (error) throw new Error(`gather samples failed: ${error.message}`)
-  return (data ?? []) as ExportSampleRow[]
+  // Scrubbed like every prompt: these rows leave for the training vendor.
+  return reportsForModel((data ?? []) as ExportSampleRow[])
 }
 
 /**
