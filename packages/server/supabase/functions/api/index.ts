@@ -864,6 +864,15 @@ registerPortfolioFunnelRoutes(app);
 // spend-ledger.ts (the org's bill imports): served by api-ext for the same
 // reason; a few calls a day.
 forwardToApiExt(['/v1/admin/orgs/:orgId/spend', '/v1/admin/orgs/:orgId/spend/imports', '/v1/admin/orgs/:orgId/spend/imports/:importId']);
+// break-even.ts (ADR 0098, each app's paying-customer target): served by api-loop (api size budget, 2026-12-02).
+forwardToApiLoop([
+  '/v1/admin/orgs/:orgId/break-even',
+  '/v1/admin/orgs/:orgId/break-even/sources',
+  '/v1/admin/orgs/:orgId/break-even/apps/:projectId',
+  '/v1/admin/orgs/:orgId/break-even/team',
+  '/v1/admin/orgs/:orgId/break-even/overrides',
+  '/v1/admin/orgs/:orgId/break-even/lines',
+]);
 // Store reviews as reports (store-review-intake.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop([
   '/v1/admin/projects/:id/store/reviews',

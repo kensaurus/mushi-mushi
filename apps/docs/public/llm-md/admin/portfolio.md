@@ -26,7 +26,7 @@ Mushi Mushi only **reads** your apps here. The page builds on each app's [Recipe
 
 ## What you see
 
-The page has five tabs. Each has its own address (`/portfolio?tab=spend`), so you can link to one.
+The page has six tabs. Each has its own address (`/portfolio?tab=spend`), so you can link to one.
 
 | Tab | What is on it |
 |-----|---------------|
@@ -34,6 +34,7 @@ The page has five tabs. Each has its own address (`/portfolio?tab=spend`), so yo
 | **Releases** | Releases, the funnel across apps and the CI runners summary |
 | **Payments** | Payments across apps |
 | **Spend & accounts** | Spend per app, accounts and resilience, shared resources and connected sources |
+| **Break-even** | How many paying customers each app needs to cover what it costs. See [Break-even per app](#break-even-per-app). |
 | **Digest** | The daily digest |
 
 The page covers every app, whichever one is selected, so its title carries an **All apps** label.
@@ -128,6 +129,67 @@ back. The file limit is 5 MB: export daily rather than hourly rows.
 The ledger shows each member only the apps they can see. An import for one app
 is listed to that app's members; an import matched by an `app` column is
 listed to the team.
+
+## Break-even per app
+
+**Tab:** `/portfolio?tab=break-even`. One row per app:
+
+| Column | What it means |
+|--------|---------------|
+| **Monthly cost** | What the app costs a month. **est.** and a confidence (high, medium, low) mark a figure that is not all measured or billed. |
+| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
+| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. **Set a price** until the app has one; **Never at this price** when each payer costs more than they bring. |
+| **Progress** | Paying now / target. |
+| **Still uncovered** | Monthly cost − paying now × margin per payer. |
+| **≈ Installs** | The payers still needed ÷ the download-to-paid conversion. The app's own measured conversion when RevenueCat reports new customers; otherwise the RevenueCat *State of Subscription Apps 2026* day-35 median for its category, labelled **benchmark**. |
+
+Below the apps, **Team costs not tied to one app** lists shared lines (a plan no app claims a share of, spend with no app tag), and **Total** adds them to the apps. Targets cover each app's own cost; the team costs are part of what the team pays, not of any app's target.
+
+**How?** opens every number's working: each cost line with its formula, inputs,
+source, confidence and date; the lines a better source replaced; the price
+arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
+A Supabase line also names the project the app is bound to and when Mushi
+last read it. If an app moved to a new project, **Wrong project? Change it**
+opens that app's settings, so it stops paying for the old one.
+
+### Where the cost comes from
+
+Each app's cost is a sum of lines. For each part of the cost the best line wins:
+
+1. **Your figure**: an owner or admin's own number for that line (**Use my figure**).
+2. **Bill**: an imported bill for that vendor (see [Import a bill](#spend-per-app)). It replaces every estimated line of the same vendor for that app.
+3. **Measured**: lines the [cost importer](/operating/cost-importer) posts from your own accounts.
+4. **Estimate**: what Mushi Mushi can work out on its own: its own AI spend for the app, your provider AI spend, CI minutes, one Supabase Pro plan per Supabase organization spread over its projects, the Sentry plan, the Apple Developer Program fee per App Store account, and RevenueCat's fee once the app's revenue passes RevenueCat's free threshold. A shared plan is split across the apps that use it, and the split is shown.
+
+Sources are labelled **Measured**, **Bill**, **Your figure**, **List price** (the vendor's public price, with the page and the date it was read), **From the repo** and **Assumption** (a guess until something measured replaces it).
+
+### Price per payer
+
+Set each app's price, billing period and channel mix (App Store, Google Play,
+Stripe) under **How?**. Fees, read from each vendor's page on the date shown:
+
+| Channel | Fee |
+|---------|-----|
+| App Store | 15% (App Store Small Business Program) |
+| Google Play | 15% for subscriptions (10% service fee + 5% billing fee in Japan, from 2026-09-30) |
+| Stripe (Japan) | 3.6% per card payment, +2% when currency conversion is needed |
+
+### Calibration
+
+Enter the team's known monthly total (from your bank or card statement) and the
+card shows what no line explains as **unattributed**, so a missing cost is
+visible rather than hidden.
+
+### Stripe
+
+To count Stripe payers, add a **Stripe** connected source with a restricted
+key (Stripe Dashboard → Developers → API keys → **Create restricted key**) that
+has **Read** on Products, Prices, Subscriptions and Checkout Sessions and
+nothing else. Name each app with an `app` metadata key on its Stripe prices or
+products, and bind the app with that value. Mushi Mushi refuses a secret key
+(`sk_…`) and keeps only counts per app: no customers, amounts or cards.
+
+Owners and admins edit prices, figures and the known total; members read.
 
 ## Daily digest
 
