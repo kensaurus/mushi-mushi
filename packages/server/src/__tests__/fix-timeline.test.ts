@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  ciConclusionStatus,
   dispatchEventStatus,
   mergeStoredFixTimeline,
   pendingDispatchEvents,
@@ -81,6 +82,18 @@ describe('synthesizeFixTimeline', () => {
     expect(events.find((e) => e.kind === 'ci_resolved')).toMatchObject({ label: 'CI failure', status: 'fail' })
   })
 
+  it('reads a skipped or neutral check as finished, not failed or running', () => {
+    for (const conclusion of ['skipped', 'neutral']) {
+      const ci = synthesizeFixTimeline(DISPATCH, { ...FIX, check_run_conclusion: conclusion }, NOW).find(
+        (e) => e.kind === 'ci_resolved' || e.kind === 'ci_started',
+      )
+      expect(ci, conclusion).toMatchObject({ kind: 'ci_resolved', label: `CI ${conclusion}`, status: 'ok' })
+    }
+    expect(ciConclusionStatus('skipped')).toBe('ok')
+    expect(ciConclusionStatus('failure')).toBe('fail')
+    expect(ciConclusionStatus('action_required')).toBe('pending')
+  })
+
   it('is chronological', () => {
     const at = synthesizeFixTimeline(DISPATCH, FIX, NOW).map((e) => Date.parse(e.at))
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -98,6 +111,22 @@ describe('mergeStoredFixTimeline', () => {
     expect(kinds.filter((k) => k === 'started')).toHaveLength(1)
     // A late ci-sync "closed" row must not hide branch / commit / PR.
     expect(kinds).toEqual(expect.arrayContaining(['dispatched', 'branch', 'commit', 'pr_opened', 'ci_resolved']))
+  })
+
+  it('a stored "CI skipped" row is not a failure (report ea4e16cd)', () => {
+    // The check_run webhook stored skipped as status fail, so the graph's
+    // accessible label said "status: fail" beside the visible "CI skipped".
+    const stored = [
+      { kind: 'ci_resolved' as const, at: '2026-10-02T01:56:24Z', label: 'CI skipped', detail: 'CLA', status: 'fail' as const },
+      { kind: 'ci_resolved' as const, at: '2026-10-02T01:56:25Z', label: 'CI neutral', status: 'fail' as const },
+      { kind: 'ci_resolved' as const, at: '2026-10-02T01:56:26Z', label: 'CI failure', status: 'fail' as const },
+    ]
+    const ci = mergeStoredFixTimeline(DISPATCH, FIX, stored, NOW).filter((e) => e.kind === 'ci_resolved')
+    expect(ci.map((e) => [e.label, e.status])).toEqual([
+      ['CI skipped', 'ok'],
+      ['CI neutral', 'ok'],
+      ['CI failure', 'fail'],
+    ])
   })
 
   it('a stored start suppresses the synthesised one', () => {

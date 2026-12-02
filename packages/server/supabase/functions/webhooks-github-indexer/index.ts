@@ -51,6 +51,7 @@ import {
   type GhJob,
 } from '../_shared/ci-jobs.ts';
 import { describeCiInfra, type FixCiInfra } from '../_shared/ci-infra.ts';
+import { ciConclusionStatus } from '../_shared/fix-timeline.ts';
 import { extractImportSpecifiers } from '../_shared/import-resolve.ts';
 import {
   chunkKey,
@@ -773,7 +774,7 @@ async function handleCheckRun(
     fix_attempt_id: attempt.id,
     project_id: attempt.project_id,
     kind: eventResolved ? 'ci_resolved' : 'ci_started',
-    status: eventResolved ? (eventConclusion === 'success' ? 'ok' : infra?.infra ? 'pending' : 'fail') : 'pending',
+    status: eventResolved ? (ciConclusionStatus(eventConclusion) === 'ok' ? 'ok' : infra?.infra ? 'pending' : 'fail') : 'pending',
     label: eventResolved
       ? infra?.infra
         ? `Tests did not run — ${describeCiInfra(infra)}`
