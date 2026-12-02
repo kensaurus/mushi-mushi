@@ -198,7 +198,16 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
                 <ol className="divide-y divide-edge-subtle" data-testid="home-needs-you">
                   {all.map((item, i) => (
                     <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0" data-testid={`home-needs-you-${item.id}`}>
-                      <p className="min-w-0 flex-1 text-sm text-fg">{item.text}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-fg">{item.text}</p>
+                        {item.steps && item.steps.length > 0 ? (
+                          <ol className="mt-1 list-decimal pl-4 text-xs text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
+                            {item.steps.map((step) => (
+                              <li key={step}>{step}</li>
+                            ))}
+                          </ol>
+                        ) : null}
+                      </div>
                       {/* One primary action: the costliest item; the rest stay quiet. */}
                       <Btn size="sm" variant={i === 0 && !primaryElsewhere ? 'primary' : 'ghost'} to={item.action.to} onClick={stayOnThisApp}>
                         {item.action.label}

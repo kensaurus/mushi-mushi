@@ -191,6 +191,21 @@ describe('NeedsYouCard', () => {
     expect(text()).not.toContain('Thing e.')
   })
 
+  it('shows each key repair for an automatic-fix outage and opens the keys page', async () => {
+    const row: NeedsYouItem = {
+      id: 'pipeline_autofix_no_agent',
+      impact: 76,
+      text: 'Automatic fixes are stopped. Key "main" is used up until 22 Nov.',
+      steps: ['Key "main": wait until 22 Nov, or add another Cursor key.'],
+      action: { label: 'Fix keys', to: '/credits#cursor-fix-bugs' },
+    }
+    await render(createElement(NeedsYouCard, { section: ok([row]) }))
+    const line = byTestId('home-needs-you-pipeline_autofix_no_agent')!
+    expect(line.textContent).toContain('Key "main" is used up until 22 Nov.')
+    expect(byTestId('home-needs-you-pipeline_autofix_no_agent-repairs')!.textContent).toContain('wait until 22 Nov, or add another Cursor key.')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/credits#cursor-fix-bugs')
+  })
+
   it('carries a stuck local worker with the way to the Workers tab (ADR 0048 amendment 2026-10-28)', async () => {
     const worker: NeedsYouItem = { id: 'worker_run_stuck:c1', impact: 85, text: 'Worker on your computer: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } }
     await render(createElement(NeedsYouCard, { section: ok([worker, need('a', 80)]) }))

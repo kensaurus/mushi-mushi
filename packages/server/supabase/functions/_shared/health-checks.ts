@@ -174,8 +174,9 @@ export function fromSetupGap(gap: SetupGap, checkedAt: string | null): HealthChe
   const status: HealthStatus = gap.status === 'gap' ? 'problem' : gap.status
   const id = checkIdOf(gap.id)
   // A gap with steps (a command to run on your own computer) is guided, with its page beside it.
+  // Key repairs are not the out-of-credits case: that one is labelled "See credits".
   const fix: HealthFix = gap.steps?.length
-    ? { kind: 'guided', label: GAP_GUIDED_LABEL[id] ?? 'Open', steps: [...gap.steps], to: gap.fixHref }
+    ? { kind: 'guided', label: gap.fixHref.includes('cursor-fix-bugs') ? 'Fix keys' : (GAP_GUIDED_LABEL[id] ?? 'Open'), steps: [...gap.steps], to: gap.fixHref }
     : { kind: 'one_click', label: GAP_FIX_LABEL[id] ?? 'Fix it', to: gap.fixHref }
   return {
     ...make(gap.id, gap.projectId, 'setup_gaps', status, gap.title, gap.summary, fix, checkedAt),

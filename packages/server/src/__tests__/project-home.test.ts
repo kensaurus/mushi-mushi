@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildActivity,
   buildNeedsYou,
+  withoutLiveAutofixCause,
   appAddresses,
   belongsToApp,
   buildSitemap,
@@ -285,6 +286,56 @@ describe('buildNeedsYou', () => {
       count: 4,
     })
     expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: pipeline.map((s) => ({ ...s, groups: s.groups.slice(0, 1) })), sdk: null, fixQueue: { needs_you: 0 } })).toEqual([])
+  })
+
+  it('names each Cursor key that stopped automatic fixes and shows its repair', () => {
+    const g = group('autofix_no_agent', '1 app: auto-fix is on but has no Cursor key to start fixes; no fix started in the last 2 days', 1)
+    g.items = [
+      {
+        id: 'p1',
+        projectId: 'p1',
+        reportId: null,
+        title: 'glot.it',
+        repo: null,
+        prNumber: null,
+        prUrl: null,
+        queueId: null,
+        since: '2026-10-27T00:00:00Z',
+        lastError: 'Automatic fixes are stopped. Key "main" is used up until 22 Nov.',
+        lastEventAt: null,
+        lastEventLabel: null,
+        failingChecks: [],
+        review: null,
+        blocked: {},
+        queueDetail: null,
+        repairs: ['Key "main": wait until 22 Nov, or add another Cursor key.'],
+      } as PipelineStage['groups'][number]['items'][number],
+    ]
+    const [row] = buildNeedsYou({
+      projectId: 'p1',
+      health: [],
+      criticalWaiting: 0,
+      pipeline: [stage('pr', 1, 1, [g])],
+      sdk: null,
+      fixQueue: { needs_you: 0 },
+    })
+    expect(row?.text).toContain('Automatic fixes are stopped.')
+    expect(row?.text).toContain('Key "main" is used up until 22 Nov.')
+    expect(row?.text).not.toMatch(/before it breaks|off or spend-down/)
+    expect((row as { steps?: string[] }).steps).toEqual(['Key "main": wait until 22 Nov, or add another Cursor key.'])
+    expect(row?.action).toEqual({ label: 'Fix keys', to: '/credits#cursor-fix-bugs' })
+    // A stored "Fix these first" row for the same cause does not hide the live repairs.
+    const withCause = buildNeedsYou({
+      projectId: 'p1',
+      health: [],
+      criticalWaiting: 0,
+      pipeline: [stage('pr', 1, 1, [{ ...g, rootCause: { checkId: 'autofix_agent_key', count: 1 } }])],
+      sdk: null,
+      fixQueue: { needs_you: 0 },
+      fixFirst: [{ id: 'autofix_agent_key' }],
+    })
+    expect(withCause[0]?.steps).toEqual(['Key "main": wait until 22 Nov, or add another Cursor key.'])
+    expect(withoutLiveAutofixCause([{ id: 'autofix_agent_key', key: 'autofix_agent_key', part: 'ai_keys', severity: 'critical', title: 'No Cursor key can start fixes', detail: '2 keys are off, used up, or have spend-down off.', affects: 1, fix: null }], withCause).map((f) => f.id)).toEqual([])
   })
 })
 

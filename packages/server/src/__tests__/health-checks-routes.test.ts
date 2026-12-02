@@ -61,6 +61,9 @@ let setupGaps: typeof import('../../supabase/functions/api/routes/setup-gaps.ts'
 
 const sdk = { fails: false }
 const doctorFails = { on: false }
+let dispatcher: Array<{ projectId: string; autofixOn: boolean; server: { agentKeys: number; offKeys: number; offKeyList?: Array<{ label: string | null; issue: string; until?: string }> } }> = [
+  { projectId: P1, autofixOn: true, server: { agentKeys: 0, offKeys: 1 } },
+]
 
 function deps(): Parameters<Routes['registerHealthCheckRoutes']>[1] {
   const setup = {
@@ -71,7 +74,7 @@ function deps(): Parameters<Routes['registerHealthCheckRoutes']>[1] {
     resolvePat: async () => null,
     platformToken: async () => null,
     githubGet: async () => ({ status: 200, scopes: null }),
-    readDispatchers: (async () => [{ projectId: P1, autofixOn: true, server: { agentKeys: 0, offKeys: 1 } }]) as never,
+    readDispatchers: (async () => dispatcher) as never,
   }
   return {
     now: () => NOW,
@@ -147,6 +150,7 @@ beforeEach(() => {
   state.auth = { method: 'jwt', keyProject: null }
   sdk.fails = false
   doctorFails.on = false
+  dispatcher = [{ projectId: P1, autofixOn: true, server: { agentKeys: 0, offKeys: 1 } }]
   setupGaps.clearSetupGapsCache()
   app = new Hono()
   routes.registerHealthCheckRoutes(app as never, deps())
@@ -174,6 +178,25 @@ describe('GET /v1/admin/health-checks', () => {
     expect(p.fixFirst[0]).toMatchObject({ affects: 24, status: 'problem', blocks: ['followups'] })
     expect(p.checks[0].status).toBe('problem')
     expect(json.data.pipelineRead).toBe(true)
+  })
+
+  it('names the Cursor key that stopped fixes and returns its repair', async () => {
+    dispatcher = [{
+      projectId: P1,
+      autofixOn: true,
+      server: { agentKeys: 0, offKeys: 1, offKeyList: [{ label: 'main', issue: 'used_up', until: '2026-11-22T06:00:00Z' }] },
+    }]
+    const { json } = await get(`/v1/admin/health-checks?projectId=${P1}`)
+    const check = json.data.projects[0].checks.find((c: { id: string }) => c.id === 'autofix_agent_key')
+    expect(check.detail).toContain('automatic fixes are stopped.')
+    expect(check.detail).toContain('Key "main" is used up until 22 Nov.')
+    expect(check.detail).not.toContain('off, used up, or have spend-down off')
+    expect(check.fix).toMatchObject({
+      kind: 'guided',
+      label: 'Fix keys',
+      to: '/credits#cursor-fix-bugs',
+      steps: ['Key "main": wait until 22 Nov, or add another Cursor key.'],
+    })
   })
 
   it('a source that fails or times out gives unknown rows, never problem and never missing', async () => {

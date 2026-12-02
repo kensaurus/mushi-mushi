@@ -70,7 +70,7 @@ const gh = {
   pat: 'pat-token' as string | null,
   platform: null as string | null,
 }
-let dispatcher: Array<{ projectId: string; autofixOn: boolean; server: { agentKeys: number; offKeys: number } }> | null = []
+let dispatcher: Array<{ projectId: string; autofixOn: boolean; server: { agentKeys: number; offKeys: number; offKeyList?: Array<{ label: string | null; issue: string; until?: string }> } }> | null = []
 
 function deps(): Parameters<Routes['registerSetupGapsRoutes']>[1] {
   return {
@@ -161,6 +161,20 @@ describe('GET /v1/admin/setup-gaps', () => {
     expect(gaps.some((g) => g.id.startsWith('platform_'))).toBe(false)
     expect(res.json.data.counts.gap).toBe(5)
     expect(res.json.data.projects[0].checkedAt).toBe(NOW.toISOString())
+  })
+
+  it('names the Cursor key that stopped fixes and returns its repair', async () => {
+    dispatcher = [{
+      projectId: P1,
+      autofixOn: true,
+      server: { agentKeys: 0, offKeys: 1, offKeyList: [{ label: 'main', issue: 'used_up', until: '2026-11-22T06:00:00Z' }] },
+    }]
+    const res = await get(`/v1/admin/setup-gaps?projectId=${P1}`)
+    const gap = byId(res.json.data.projects[0].gaps).get('autofix_agent_key')!
+    expect(gap.summary).toContain('automatic fixes are stopped.')
+    expect(gap.summary).toContain('Key "main" is used up until 22 Nov.')
+    expect(gap.summary).not.toContain('off, used up, or have spend-down off')
+    expect(gap.steps).toEqual(['Key "main": wait until 22 Nov, or add another Cursor key.'])
   })
 
   it('checks access first: an app the caller cannot open is a 404, and nothing is probed', async () => {

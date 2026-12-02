@@ -367,6 +367,8 @@ export interface NeedsYouItem {
   action: ConnectHint
   /** The number in `text`, for "+3 since you last looked" (only the Fixes queue row has one). */
   count?: number
+  /** What to do about each Cursor key, when automatic fixes are already stopped. */
+  steps?: string[]
 }
 
 export const NEEDS_YOU_MAX = 5
@@ -460,8 +462,23 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     for (const g of stage.groups) {
       if (g.tone !== 'stuck' || g.count === 0) continue
       if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
-      if (g.rootCause && shown.has(g.rootCause.checkId)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
+      // A live outage names each key and its repair. The pipeline group link
+      // only said a fix might not start, and listed every possible key problem.
+      if (g.id === 'autofix_no_agent') {
+        const mine = g.items.find((i) => i.projectId === input.projectId)
+        if (mine?.repairs && mine.repairs.length > 0 && mine.lastError) {
+          items.push({
+            id: `pipeline_${g.id}`,
+            impact: meta.impact,
+            text: mine.lastError,
+            steps: [...mine.repairs],
+            action: { label: 'Fix keys', to: '/credits#cursor-fix-bugs' },
+          })
+          continue
+        }
+      }
+      if (g.rootCause && shown.has(g.rootCause.checkId)) continue
       items.push({ id: `pipeline_${g.id}`, impact: meta.impact, text: `${g.label}.`, action: { label: meta.action, to: `${pipelineHref}&group=${encodeURIComponent(g.id)}` } })
     }
   }
@@ -493,6 +510,15 @@ export interface FixFirstItem {
   /** "<N> are waiting on this", when counted. */
   affects: number | null
   fix: HealthFix | null
+}
+
+/**
+ * The live outage row already names each key and its repair. Drop the same
+ * cause from Fix these first so Home does not say it twice.
+ */
+export function withoutLiveAutofixCause(fixFirst: FixFirstItem[], needsYou: NeedsYouItem[]): FixFirstItem[] {
+  const live = needsYou.some((n) => n.id === 'pipeline_autofix_no_agent' && (n.steps?.length ?? 0) > 0)
+  return live ? fixFirst.filter((f) => f.id !== 'autofix_agent_key') : fixFirst
 }
 
 /** At most three root causes, worst and most waited-on first (health-checks.ts rootCauses). */
