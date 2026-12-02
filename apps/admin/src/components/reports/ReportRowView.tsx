@@ -184,7 +184,7 @@ function ReportRowViewInner({
           aria-hidden="true"
         />
       </td>
-      <td className={`${REPORTS_TABLE_COL.checkbox} ${TABLE_CELL.pxLead} py-2 align-top pl-3`}>
+      <td className={`${REPORTS_TABLE_COL.checkbox} ${TABLE_CELL.pxLead} py-1.5 align-top pl-3`}>
         <input
           type="checkbox"
           checked={isSelected}
@@ -194,7 +194,7 @@ function ReportRowViewInner({
           className="h-3.5 w-3.5 accent-brand"
         />
       </td>
-      <td className={`${REPORTS_TABLE_COL.summary} ${TABLE_CELL.pxLead} py-2 align-top min-w-0 overflow-hidden ${isVariant ? 'pl-7' : ''}`}>
+      <td className={`${REPORTS_TABLE_COL.summary} ${TABLE_CELL.pxLead} py-1.5 align-top min-w-0 overflow-hidden ${isVariant ? 'pl-7' : ''}`}>
         {/* One unit per row (Gestalt proximity, 2026-11-27): the title, then the
             summary and meta line (source · app · path) 4px under it, 8px row padding. */}
         <div className="min-w-0 space-y-1">

@@ -32,6 +32,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
+import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
@@ -411,6 +412,24 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               ]}
             />
             {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
+            {/* ADR 0099: the score spread as a chart with an axis, not "11 need work · 31 OK · 31 good". */}
+            {counted.length > 1 ? (
+              <figure className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-1" data-testid="screens-score-spread">
+                <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
+                <figcaption className="text-2xs leading-relaxed text-fg-muted">
+                  <span className="block font-medium text-fg-secondary">Screens by score</span>
+                  <span className="block">
+                    <span className="text-danger-foreground">■</span> 1–4 need work {summary.bands.needsWork}
+                  </span>
+                  <span className="block">
+                    <span className="text-warn-foreground">■</span> 5–6 OK with problems {summary.bands.ok}
+                  </span>
+                  <span className="block">
+                    <span className="text-ok-foreground">■</span> 7–10 good {summary.bands.good}
+                  </span>
+                </figcaption>
+              </figure>
+            ) : null}
           </div>
           <ScreensCauses
             key={causeFilter}

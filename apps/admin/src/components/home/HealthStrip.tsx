@@ -96,11 +96,11 @@ function HealthTile({ signal: server }: { signal: HealthSignal }) {
   const tone = healthDisplayTone(s)
   return (
     <div
-      className="grid min-h-8 min-w-0 grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-1"
+      className="flex min-h-8 min-w-0 items-center gap-x-3 py-1"
       data-testid={`home-health-${s.id}`}
     >
-      <span className="truncate text-xs text-fg-secondary">{s.label}</span>
-      <div className="min-w-0">
+      <span className="w-36 shrink-0 truncate text-xs text-fg-secondary">{s.label}</span>
+      <div className="min-w-0 flex-1">
         {/* One link per light, on its value (ADR 0069). The state is the mark and its colour; the word stays for screen readers. */}
         <Link
           to={s.href}
@@ -113,7 +113,7 @@ function HealthTile({ signal: server }: { signal: HealthSignal }) {
         </Link>
         {showHealthDetail(s) && <p className="line-clamp-1 text-xs leading-snug text-fg-muted">{s.detail}</p>}
       </div>
-      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+      <div className="flex shrink-0 items-center justify-end gap-2 whitespace-nowrap">
         {s.at && (
           <span className="text-2xs tabular-nums text-fg-faint">
             {healthAtLabel(s.id)} <RelativeTime value={s.at} />

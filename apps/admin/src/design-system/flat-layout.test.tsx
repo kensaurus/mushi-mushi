@@ -10,7 +10,6 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -24,7 +23,7 @@ const MAX_LAYOUT_BOXES = 153
 /** `<Card>` / `<Section>` written inside another one in the same file. */
 const MAX_NESTED_SECTIONS = 12
 
-const SRC = fileURLToPath(new URL('..', import.meta.url))
+const SRC = join(__dirname, '..')
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
