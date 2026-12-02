@@ -49,6 +49,9 @@ describe('NavbarAuthChrome static markup', () => {
   it('gives a signed-in visitor "Open console" and no sign-in or sign-up', () => {
     expect(signedIn).toContain(`href="${ADMIN_CONSOLE_URL}/dashboard"`)
     expect(signedIn).toContain('>Open console<')
+    // "Open console" pushed the logo off the left edge at 360px; phones read "Console".
+    expect(signedIn).toContain('<span class="sm:hidden">Console</span>')
+    expect(signedIn).toContain('<span class="hidden sm:inline">Open console</span>')
     expect(signedIn).not.toMatch(/Sign in|Start free|\/login|\/signup/)
   })
 

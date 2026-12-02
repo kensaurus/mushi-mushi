@@ -153,7 +153,8 @@ export function NavbarAuthChrome() {
           href={`${ADMIN_CONSOLE}/dashboard`}
           className="rounded-full bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] shadow-[inset_0_-1px_0_rgba(255,255,255,0.15)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
-          Open console
+          <span className="sm:hidden">Console</span>
+          <span className="hidden sm:inline">Open console</span>
         </a>
 
         {/* Sign out — ghost, recedes behind the CTA */}
@@ -177,6 +178,8 @@ export function NavbarAuthChrome() {
   // visitor sees "Open console" and never the sign-in buttons, with no flash
   // and no hydration mismatch. The hint carries no identity, so this group
   // has no avatar. A stale hint costs one click: the console asks for sign-in.
+  // Below sm the button reads "Console": "Open console" pushed the logo 22px
+  // off the left edge at 360px (2026-12-02).
   //
   // Signed-out group. A first-time visitor needs something to try before an
   // account: "Free check" runs the no-account Production Check (/check).
@@ -193,7 +196,8 @@ export function NavbarAuthChrome() {
           href={`${ADMIN_CONSOLE}/dashboard`}
           className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
-          Open console
+          <span className="sm:hidden">Console</span>
+          <span className="hidden sm:inline">Open console</span>
         </a>
       </div>
       <div className="mushi-auth-signed-out flex items-center gap-1">

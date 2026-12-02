@@ -17,13 +17,13 @@
  * hashes this inline script like every other one.
  */
 
-export const SIGNED_IN_HINT_COOKIE = 'mushi_signed_in'
-/** Set on <html> when the hint is present. */
+/** @public Set on <html> when the hint is present; also read by the tests. */
 export const SIGNED_IN_ATTR = 'data-mushi-signed-in'
 
+// The cookie is `mushi_signed_in` (apps/admin/src/lib/signedInHint.ts).
 const HINT_RE = /(?:^|;\s*)mushi_signed_in=1(?:;|$)/
 
-/** True when a `document.cookie` string carries the hint. */
+/** @public True when a `document.cookie` string carries the hint. Tested directly. */
 export function hasSignedInHint(cookie: string): boolean {
   return HINT_RE.test(cookie)
 }

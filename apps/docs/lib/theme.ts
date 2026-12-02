@@ -21,6 +21,7 @@
  * step (scripts/docs-csp-hashes.mjs) hashes it into each page's policy.
  */
 
+/** @public The stored-preference key; the tests check it against the console's. */
 export const THEME_STORAGE_KEY = 'mushi:theme:v1'
 
 export const DOCS_NEXT_THEMES = {

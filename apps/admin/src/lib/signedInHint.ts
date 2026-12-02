@@ -27,9 +27,10 @@
 
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 
+/** @public The cookie name; the tests read it back. */
 export const SIGNED_IN_HINT_COOKIE = 'mushi_signed_in'
 /** Sliding lifetime of the hint, in seconds (30 days). */
-export const SIGNED_IN_HINT_MAX_AGE_S = 30 * 24 * 60 * 60
+const SIGNED_IN_HINT_MAX_AGE_S = 30 * 24 * 60 * 60
 const PARENT_DOMAIN = 'kensaur.us'
 
 interface HintLocation {
@@ -47,18 +48,18 @@ function attributes(loc: HintLocation, maxAge: number): string {
   return parts.join('; ')
 }
 
-/** The Set-Cookie string that marks this browser signed in. */
+/** @public The Set-Cookie string that marks this browser signed in. Tested directly. */
 export function signedInHintCookie(loc: HintLocation): string {
   return `${SIGNED_IN_HINT_COOKIE}=1; ${attributes(loc, SIGNED_IN_HINT_MAX_AGE_S)}`
 }
 
-/** The Set-Cookie string that removes the hint (same Domain/Path, or it would not match). */
+/** @public The Set-Cookie string that removes the hint (same Domain/Path, or it would not match). Tested directly. */
 export function clearedHintCookie(loc: HintLocation): string {
   return `${SIGNED_IN_HINT_COOKIE}=; ${attributes(loc, 0)}`
 }
 
 /**
- * What an auth event means for the hint: write it, clear it, or leave it.
+ * @public What an auth event means for the hint: write it, clear it, or leave it. Tested directly.
  * PASSWORD_RECOVERY and USER_UPDATED change nothing about being signed in.
  */
 export function hintActionFor(
