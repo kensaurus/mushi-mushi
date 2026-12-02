@@ -59,6 +59,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({
   DISPATCHABLE_CLOUD_AGENTS: new Set(['cursor_cloud', 'github_cloud_agent']),
+  FIX_WORKER_AGENTS: new Set(['claude_code', 'rest_fix_worker', 'llm']),
 }))
 vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({
   finalizeFixMerge: async () => {
@@ -353,8 +354,15 @@ describe('which fixes are due', () => {
     expect(db.table('fix_merge_gates')[0].run_id).toBe('other-run')
   })
 
-  it('ignores PRs that are not a cloud agent\'s', async () => {
-    seed({ fix_attempts: [attempt({ agent: 'claude_code' })] })
+  // ADR 0083: every agent kind's PR gets the proof gates, not only cloud agents'.
+  // Before, a claude_code (LLM path) or mcp (mushi work) PR was skipped here.
+  it('checks PRs from the LLM fix path and mushi work too, and ignores an unknown agent', async () => {
+    for (const agent of ['claude_code', 'llm', 'mcp']) {
+      seed({ fix_attempts: [attempt({ agent })] })
+      const { d } = deps()
+      expect((await worker.runFixVerifier(db as never, {}, d)).candidates, agent).toBe(1)
+    }
+    seed({ fix_attempts: [attempt({ agent: 'someone_else' })] })
     const { d } = deps()
     expect((await worker.runFixVerifier(db as never, {}, d)).candidates).toBe(0)
   })
