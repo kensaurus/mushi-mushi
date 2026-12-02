@@ -154,6 +154,14 @@ every report is read. Before this ADR:
 - Lessons stop reaching agents on deploy until an owner or admin approves them
   in the console (Lessons → Rules in use → Approve). A repo's existing
   `.mushi/lessons.json` keeps its old content until the next `sync-lessons`.
+  No lesson is grandfathered: that would serve model-written text nobody
+  read. The switch is visible instead: owners and admins get "N lessons are
+  waiting for your approval before agents can use them" in Home's Needs you
+  and on the Lessons page (count from the server; members see who approves).
+- The global stage2 candidate `v3-visual-layout` (50%, never evaluated or
+  approved) is demoted to a 0% draft by the migration; its row and history
+  stay. It serves again only after a golden-set eval of its hash and
+  `approve_prompt_rollout`.
 
 ## Rejected
 

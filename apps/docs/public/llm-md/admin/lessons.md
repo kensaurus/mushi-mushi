@@ -23,6 +23,14 @@ writes a fix: through the MCP tools `query_lessons` and `list_lessons`, or from
 `.mushi/lessons.json` in your repo. A model writes the lesson, so a person approves it
 before any agent sees it.
 
+**Lessons now need an approval before agents use them.** After the update that added
+approval, every lesson already in use waits for an owner or admin. Until someone approves
+it, no agent, MCP tool or `.mushi/lessons.json` sees it, so agents work without those
+rules. The Lessons page and Home say how many are waiting ("N lessons are waiting for
+your approval before agents can use them"). Open **Rules in use** and click **Approve** on
+each one you still want. Members see the same count and who can approve; they cannot
+approve.
+
 **First on the page:** one line on what the rules do and how things stand, with one
 button. When lessons wait for approval, the banner says how many and opens the rules list.
 Otherwise: **Promote N** when a recurring bug is ready to become a rule, **Review rules**
