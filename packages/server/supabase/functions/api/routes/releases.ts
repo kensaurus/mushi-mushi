@@ -739,7 +739,8 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
     let res = await unread(`${BASE}, ai_generated, ai_model, body_edited_at`)
     if (res.error) res = await unread(BASE)
 
-    const data = ((res.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+    // The select string is built at runtime, so its row type is unknown here.
+    const data = ((res.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({
       ...row,
       releases: withAiDisclosure(row.releases as Record<string, unknown> | null),
     }))
