@@ -57,6 +57,7 @@ import {
   parseClientId,
 } from '../../_shared/cli-auth-helpers.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
+import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 
 /** Generate a 9-char user-friendly code in the format XXXX-XXXX (RFC 8628 §6.1). */
 function generateUserCode(): string {
@@ -696,7 +697,8 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     // start`, and `mushi fixes merge`. mcp:write implies mcp:read at the gate, but
     // both are listed for explicit auditability. This endpoint is owner-gated, so
     // the key never carries more than the authenticated owner already has.
-    const WIZARD_SCOPES = requestedScopes ?? FULL_WIZARD_SCOPES
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088).
+    const WIZARD_SCOPES = withDispatchScope(requestedScopes ?? FULL_WIZARD_SCOPES)
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)
     const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawKey))
@@ -815,6 +817,9 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       }
       scopes = [...new Set(body.scopes as string[])]
     }
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088):
+    // `mushi fix` asks to start a fix agent, and a person approves it.
+    scopes = withDispatchScope(scopes)
     const LABEL_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
     let label = 'cli-login'
     if (body.label !== undefined) {

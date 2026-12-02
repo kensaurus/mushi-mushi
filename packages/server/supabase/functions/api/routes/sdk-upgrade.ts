@@ -427,7 +427,9 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
   // -------------------------------------------------------------------------
   // POST /:id/merge — merge the upgrade PR on GitHub and record the lifecycle
   // -------------------------------------------------------------------------
-  app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  // A person in the console merges (ADR 0088): an API key asks to merge only
+  // through POST /v1/admin/fixes/:id/merge, where a person approves it.
+  app.post('/v1/admin/projects/:pid/sdk-upgrade/:id/merge', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
     const jobId = c.req.param('id')!
@@ -435,6 +437,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
 
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
+    if (access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot merge.' } }, 403)
 
     const body = await c.req.json().catch(() => ({} as Record<string, unknown>))
     const mergeMethod: MergeMethod = (['squash', 'merge', 'rebase'].includes(body.method as string)

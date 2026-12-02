@@ -70,7 +70,12 @@ export async function decideApproval(
   decision: 'approve' | 'decline',
   reason: string,
 ): Promise<{ ok: true; approval: Approval | null } | { ok: false; message: string; approval: Approval | null }> {
-  const res = await apiFetchMutate<{ approval?: Approval }>(`${APPROVALS_PATH}/${encodeURIComponent(id)}/${decision}`, {
+  // Each path written out, so the route map (check:surface-parity) sees both.
+  const path =
+    decision === 'approve'
+      ? `/v1/admin/approvals/${encodeURIComponent(id)}/approve`
+      : `/v1/admin/approvals/${encodeURIComponent(id)}/decline`
+  const res = await apiFetchMutate<{ approval?: Approval }>(path, {
     method: 'POST',
     body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
   })
