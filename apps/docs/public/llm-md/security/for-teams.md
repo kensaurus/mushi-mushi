@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/for-teams
 
 ---
 title: Security for teams
-description: A trust overview for teams evaluating Mushi Mushi. Where report data goes, how the AI agents are fenced and gated, how merges and prompts are controlled, and what is not offered yet.
+description: For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet.
 ---
 
 # Security for teams

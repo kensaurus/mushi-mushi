@@ -2074,7 +2074,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "security/for-teams.md",
     keywords: ["security", "for-teams", "teams"],
     headings: ["Where your data goes", "How the AI agents are controlled", "Untrusted text stays data", "Agent code is checked by code, not only by models", "One merge gate for everyone", "Local agents run in a sandbox", "Prompts change only with a named approver", "Brakes that trip on their own"],
-    excerpt: "A trust overview for teams evaluating Mushi Mushi. Where report data goes, how the AI agents are fenced and gated, how merges and prompts are controlled, and what is not offered…",
+    excerpt: "For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet.",
   },
   {
     title: "No client data leakage: what we promise and how we enforce it",
