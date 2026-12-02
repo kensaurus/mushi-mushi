@@ -103,6 +103,7 @@ export const ja: MushiLocale = {
     stillStuckCta: '解決しない場合は報告する',
     errors: {
       noResponse: '応答がありません。接続を確認して、もう一度お試しください。',
+      notSetUp: 'アシスタントはまだ設定されていません。',
       generic: 'アシスタントに接続できませんでした。しばらくしてから、もう一度お試しください。',
     },
   },

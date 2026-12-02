@@ -104,11 +104,16 @@ data flagged for abuse review ("Safety Retention"); only the account setting
    OpenAI keep (up to 30 days for abuse checks, no training on API data),
    that Mushi asks for no-training OpenRouter providers, what the
    zero-retention routes do and the Safety Retention caveat, the cloud coding
-   agents that run on the customer's own key, and the assistant's key rule.
+   agents (on the customer's own key, or on Mushi's Cursor account when the
+   customer has none and one is set up), and the assistant's key rule. The
+   web widget tells users plainly when the assistant has no key.
 
 Every setting change is audited; viewers cannot change the AI privacy level.
 Code deployed before the migration reads the missing columns as their
-defaults (PostgREST `42703`), so the deploy order does not matter.
+defaults (PostgREST `42703`), and the console sends a new setting only when
+the user changes it, so existing saves keep working. Saving one of the new
+settings needs the migration: apply `20261202270000` before deploying `api`
+and the console.
 
 ## Consequences
 

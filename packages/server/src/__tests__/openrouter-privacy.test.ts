@@ -260,6 +260,15 @@ describe("platform: false (features that must not run on Mushi's key)", () => {
     expect(sent).toEqual([])
   })
 
+  it("Mushi's Claude, OpenAI and OpenRouter env keys are all set: still none is used", async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-ant-platform'
+    const claudeCall = vi.fn(async () => ({ text: 'claude' }))
+    await expect(failover.withAnthropicOrOpenAi(fakeDb(), P, claudeCall, openAiCall, FAST, { platform: false }))
+      .rejects.toMatchObject({ name: 'LlmFailoverError', code: 'NO_KEYS_CONFIGURED' })
+    expect(claudeCall).not.toHaveBeenCalled()
+    expect(sent).toEqual([])
+  })
+
   it('an own key that fails: ALL_KEYS_EXHAUSTED, never the platform key', async () => {
     answer = () => new Response(JSON.stringify({ error: { message: 'Insufficient credits' } }), { status: 402 })
     await expect(failover.withAnthropicOrOpenAi(fakeDb({ ownRouterKey: true }), P, null, openAiCall, FAST, { platform: false }))

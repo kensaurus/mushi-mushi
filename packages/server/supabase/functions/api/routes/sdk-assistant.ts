@@ -146,9 +146,8 @@ function normalizeReply(raw: z.infer<typeof ReplyLlmSchema>): Record<string, unk
  * 'unavailable' when the cap could not be checked: the caller then runs on
  * the project's own key only, never Mushi's (fails closed for Mushi's key).
  *
- * @internal Exported for tests only.
  */
-export async function claimRateLimit(db: SupabaseClient, projectId: string): Promise<'ok' | 'limited' | 'unavailable'> {
+async function claimRateLimit(db: SupabaseClient, projectId: string): Promise<'ok' | 'limited' | 'unavailable'> {
   const { error } = await db.rpc('scoped_rate_limit_claim', {
     p_user_id: projectId,
     p_scope: 'sdk-assistant',

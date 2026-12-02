@@ -29,11 +29,15 @@ import { platformLangfuseHost } from './langfuse-host.ts'
 
 const traceLog = log.child('trace')
 
+/** A value that is exactly a UUID (project, report, key ids). The card-number pattern ate their digit groups. */
+const UUID_ONLY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const scrubText = (text: string): string => (UUID_ONLY.test(text) ? text : scrubPii(text))
+
 function sanitizeTraceMetadata(metadata?: TraceMetadata): TraceMetadata | undefined {
   if (!metadata) return metadata
   const out: TraceMetadata = {}
   for (const [key, value] of Object.entries(metadata)) {
-    out[key] = typeof value === 'string' ? scrubPii(value) : value
+    out[key] = typeof value === 'string' ? scrubText(value) : value
   }
   return out
 }
@@ -44,7 +48,7 @@ function sanitizeTraceMetadata(metadata?: TraceMetadata): TraceMetadata | undefi
  * objects as JSON, error text), the span status message and score comments.
  * PII and secrets become [REDACTED_*] (pii-scrubber.ts), and text is cut to
  * a cap. Values Mushi writes itself and that the scrubber would mangle (ISO
- * times read as IPv6) pass as they are.
+ * times read as IPv6, UUIDs read as card numbers) pass as they are.
  */
 const LANGFUSE_TEXT_CAP = 1000
 const LANGFUSE_MESSAGE_CAP = 500
@@ -52,7 +56,7 @@ const UNSCRUBBED_ATTR = /(?:^|\.)completedAt$/
 
 /** @internal Exported for tests only. */
 export function langfuseSafeText(text: string, cap = LANGFUSE_TEXT_CAP): string {
-  const clean = scrubPii(text)
+  const clean = scrubText(text)
   return clean.length > cap ? `${clean.slice(0, cap - 1)}…` : clean
 }
 

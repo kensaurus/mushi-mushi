@@ -76,6 +76,8 @@ describe('AssistantConfigCard', () => {
     await flush()
     const put = api.apiFetch.mock.calls.find(([, init]) => init?.method === 'PUT')!
     expect(JSON.parse(put[1].body).suggestions).toEqual(['How do I pay', 'Where is it'])
+    // Unchanged, so not sent: saving works before the column exists.
+    expect(JSON.parse(put[1].body)).not.toHaveProperty('usePlatformKey')
   })
 
   it('a failed load explains why instead of spinning forever', async () => {

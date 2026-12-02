@@ -1267,6 +1267,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         threadId,
         context: currentPageContext,
       });
+      // The app has no AI key for the assistant: say so plainly instead of "no response".
+      if (!res.ok && res.error?.code === 'ASSISTANT_NEEDS_KEY') {
+        throw Object.assign(new Error(res.error.message), { code: 'ASSISTANT_NEEDS_KEY' });
+      }
       return res.ok ? (res.data ?? null) : null;
     },
   });

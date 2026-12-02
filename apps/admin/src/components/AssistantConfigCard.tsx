@@ -67,6 +67,9 @@ interface AssistantLogRow {
 export function AssistantConfigCard({ projectId }: { projectId: string }) {
   const toast = useToast()
   const [cfg, setCfg] = useState<AssistantConfig | null>(null)
+  // The loaded value: the toggle is sent only when it changed, so saving works
+  // on a database without migration 20261202270000.
+  const [savedPlatformKey, setSavedPlatformKey] = useState(false)
   // Raw text of the starter-questions field; parsed on save.
   const [suggestionsText, setSuggestionsText] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -83,6 +86,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
       .then((res) => {
         if (res.ok && res.data) {
           setCfg(res.data)
+          setSavedPlatformKey(res.data.usePlatformKey === true)
           setSuggestionsText(res.data.suggestions.join(', '))
         } else {
           // Was ignored, leaving "Loading assistant…" forever (QA bug 128).
@@ -111,7 +115,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
         greeting: cfg.greeting,
         suggestions: parseStarterQuestions(suggestionsText),
         knowledge: cfg.knowledge,
-        usePlatformKey: cfg.usePlatformKey,
+        ...(cfg.usePlatformKey !== savedPlatformKey ? { usePlatformKey: cfg.usePlatformKey } : {}),
       }),
     })
     setSaving(false)
@@ -123,7 +127,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
     } else {
       toast.error('Could not save assistant', describeActionError(res.error, 'Try again in a moment.'))
     }
-  }, [cfg, suggestionsText, projectId, toast, load])
+  }, [cfg, suggestionsText, savedPlatformKey, projectId, toast, load])
 
   const loadLogs = useCallback(() => {
     setLogsLoading(true)

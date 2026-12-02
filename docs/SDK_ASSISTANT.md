@@ -150,7 +150,7 @@ Mushi's AI key** in the assistant card (`project_settings.assistant_use_platform
 off by default, ADR 0097). The questions come from your app's users; on Mushi
 Mushi's key they go to Mushi Mushi's AI providers under Mushi Mushi's terms, so
 the project decides. With no own key and the setting off, the endpoint answers
-`503 ASSISTANT_NEEDS_KEY` and the widget shows its usual "no response" message.
+`503 ASSISTANT_NEEDS_KEY` and the web widget says "The assistant isn't set up yet." with its "File a report instead" link.
 Projects that had the assistant on before 2026-12-02 keep Mushi Mushi's key on
 (migration `20261202270000`). When the hourly cap cannot be checked, Mushi
 Mushi's key is not used; the project's own key still answers.

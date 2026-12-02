@@ -104,6 +104,7 @@ export const zh: MushiLocale = {
     stillStuckCta: '还没解决？反馈问题',
     errors: {
       noResponse: '没有回应 — 请检查网络后重试。',
+      notSetUp: '助手尚未设置。',
       generic: '无法连接助手，请稍后再试。',
     },
   },

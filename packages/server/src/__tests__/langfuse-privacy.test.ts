@@ -52,6 +52,21 @@ describe('nothing personal or secret reaches Langfuse', () => {
     expect(sent).toMatch(/completedAt","value":\{"stringValue":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"/)
   })
 
+  it('ids and model names reach Langfuse unchanged', async () => {
+    const projectId = '1000000a-0000-4000-8000-000000000000'
+    const reportId = '3f2a9c1e-7b4d-4e8a-9c3f-123456789012'
+    const trace = createTrace('t', { projectId, reportId })
+    trace.span('s').end({ model: 'claude-haiku-4.5', keyId: reportId })
+    await flush()
+    await trace.end()
+    const sent = calls.map((c) => c.body).join('
+')
+    expect(sent).toContain(projectId)
+    expect(sent).toContain(reportId)
+    expect(sent).toContain('claude-haiku-4.5')
+    expect(sent).not.toContain('REDACTED_CC')
+  })
+
   it('scrubs and caps score comments', async () => {
     await scoreExistingTrace('trace-1', 'helpful', 1, `${EMAIL} ${'x'.repeat(2000)}`)
     const body = JSON.parse(calls[0].body) as { comment: string }

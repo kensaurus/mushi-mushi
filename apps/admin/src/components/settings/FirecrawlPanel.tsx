@@ -114,7 +114,8 @@ export function FirecrawlPanel() {
       body: JSON.stringify({
         allowedDomains,
         maxPagesPerCall: pages,
-        zeroDataRetention: zdr,
+        // Only when changed: a database without migration 20261202270000 has no column for it.
+        ...(zdr !== savedZdr ? { zeroDataRetention: zdr } : {}),
       }),
     });
     setPending(false);

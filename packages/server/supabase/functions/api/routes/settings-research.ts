@@ -2160,6 +2160,12 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     const { error } = await db
       .from('project_settings')
       .upsert({ project_id: projectId, openrouter_privacy: level }, { onConflict: 'project_id' });
+    if (error?.code === 'PGRST204' || error?.code === '42703') {
+      return c.json(
+        { ok: false, error: { code: 'NOT_READY', message: 'This setting is not available yet. Try again after the next update.' } },
+        503,
+      );
+    }
     if (error) return dbError(c, error);
     clearOpenRouterPrivacyCache(projectId);
     await logAudit(db, projectId, userId, 'settings.updated', 'byok', 'ai-privacy', {

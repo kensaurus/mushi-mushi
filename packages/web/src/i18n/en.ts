@@ -103,6 +103,7 @@ export const en: MushiLocale = {
     stillStuckCta: 'Still stuck? File a report',
     errors: {
       noResponse: 'No response — check your connection and try again.',
+      notSetUp: "The assistant isn't set up yet.",
       generic: 'Could not reach the assistant. Try again in a moment.',
     },
   },
