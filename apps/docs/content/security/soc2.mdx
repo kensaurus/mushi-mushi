@@ -19,15 +19,15 @@ Mushi Mushi is **not SOC 2 certified** and no auditor has reviewed it. The serve
 
 The `soc2-evidence` edge function runs daily at 04:30 UTC and writes one row per project and check to `soc2_evidence`, with a `pass`, `warn` or `fail` status and the raw payload.
 
-Each row is stored under a short control code. Some codes do not match the Trust Services Criterion the check gives evidence for, so the last column says what each check relates to. Read that column, not the code.
+| Control | What is checked | Frequency |
+| --- | --- | --- |
+| CC6.1 Logical access | Every public table has RLS on (`fail` if one does not) and at least one policy. A table with RLS on and no policy can only be read by the service role, so it is a `warn` with the table listed, to confirm it is meant to be server-only | Daily |
+| C1.2 Confidential data disposal | The project has an explicit row in `project_retention_policies` (warns when defaults apply) | Daily |
+| CC7.2 Operational monitoring | `audit_logs` volume over the last 7 days | Daily |
+| P5.1 Data-subject requests | Pending access or erasure requests older than 30 days (`fail`) | Daily |
+| Your integrations | 7-day success ratio of the probes Mushi Mushi runs against your own integrations, such as Sentry or your Supabase project. This is not Mushi Mushi's own uptime, so it carries no availability (A1) code; for uptime see [Status & uptime](/operating/status) | Daily |
 
-| Stored code | What is checked | What it relates to | Frequency |
-| --- | --- | --- | --- |
-| `CC6.1` | `mushi_rls_coverage_snapshot()` lists every public table and whether RLS is enabled. It does not check that each table has a policy | CC6.1 logical access | Daily |
-| `CC6.7` | The project has an explicit row in `project_retention_policies` (warns when defaults apply) | C1.2 disposal of confidential data (not CC6.7, which covers transmitting and moving data) | Daily |
-| `CC7.2` | `audit_logs` volume over the last 7 days | CC7.2 monitoring | Daily |
-| `CC8.1` | Pending data-subject requests older than 30 days | The Privacy category (data-subject requests), not CC8.1 change management | Daily |
-| `A1.2` | 7-day success ratio of the project's integration health probes: the connections to your own tools, such as Sentry or your Supabase project | Integration health. It does not measure Mushi Mushi's own uptime or backups, so it is not A1.2 evidence; for uptime see [Status & uptime](/operating/status) | Daily |
+Older rows used other codes: `CC6.7` for the retention check, `CC8.1` for data-subject requests and `A1.2` for integration probes. Stored rows are never rewritten. The console and the Compliance overview show them under the codes above, and the raw evidence API returns each row with the code it was stored under.
 
 Other controls rely on the platform rather than on Mushi Mushi code:
 
@@ -69,7 +69,7 @@ Retention is set per project in **Compliance → Retention** and stored in `proj
 | `byok_audit_retention_days` | 365 | Must be greater than 0 |
 | `legal_hold` | off | When on, nothing in the project is deleted |
 
-On Mushi Mushi Cloud the daily `retention-sweep` job also applies your plan's window (Free 30 days, Builder 90, Studio 180) when the project has no explicit policy. It hard-deletes expired reports. When it deletes at least one report in a project, it writes an `audit_logs` row for that project with the count; a run that deletes nothing writes no row.
+On Mushi Mushi Cloud the daily `retention-sweep` job also applies your plan's window (Free 30 days, Builder 90, Studio 180) when the project has no explicit policy. It hard-deletes expired reports and writes one `audit_logs` row (`retention.sweep`) per project on every run, including runs that delete nothing. The row records the count, the window and where it came from (your policy, your plan, or the fallback), and an outcome: `swept`, `legal_hold` (nothing deleted), `skipped` (nothing deleted that day, with the error) or `partial` (a delete batch failed, with the error).
 
 ## DSAR (Data Subject Access Request)
 

@@ -34,7 +34,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 | **Encryption** | TLS in transit; Supabase disk encryption at rest; model and storage keys in Supabase Vault. Report columns are not encrypted separately | Live | [SOC 2 readiness](/security/soc2) |
 | **Audit log** | `audit_logs` records admin write actions per project, under RLS | Live | [SOC 2 readiness](/security/soc2) |
 | **DSAR tracking** | File and track data-subject requests per project in **Compliance → DSARs**. The row is the audit trail; you fulfil the request yourself | Live | [SOC 2 → DSAR](/security/soc2#dsar-data-subject-access-request) |
-| **SOC 2** | **Readiness, not certification.** A nightly job writes evidence snapshots for five checks (RLS, retention, audit-log volume, DSAR lag, integration health) that an auditor could start from. No third-party audit has been performed | Evidence collection live · certification not started | [SOC 2 readiness](/security/soc2) |
+| **SOC 2** | **Readiness, not certification.** A nightly job writes evidence snapshots for five checks (RLS and policies, retention, audit-log volume, data-subject request lag, integration health) that an auditor could start from. No third-party audit has been performed | Evidence collection live · certification not started | [SOC 2 readiness](/security/soc2) |
 
 ## Operational transparency
 
