@@ -21,7 +21,7 @@ The `soc2-evidence` edge function runs daily at 04:30 UTC and writes one row per
 
 | Control | What is checked | Frequency |
 | --- | --- | --- |
-| CC6.1 Logical access | Every public table has RLS on (`fail` if one does not) and at least one policy. A table with RLS on and no policy can only be read by the service role, so it is a `warn` with the table listed, to confirm it is meant to be server-only | Daily |
+| CC6.1 Logical access | Every public table has RLS on (`fail` if one does not), and clients reach data only through a policy. A table with RLS on and no policy passes as server-only when neither `anon` nor `authenticated` holds a SELECT, INSERT, UPDATE or DELETE grant on it; if a client role holds one, it is a `warn` with the table listed. Until the policy-aware check is deployed, this check reads RLS flags only and reports `warn`, never `pass` | Daily |
 | C1.2 Confidential data disposal | The project has an explicit row in `project_retention_policies` (warns when defaults apply) | Daily |
 | CC7.2 Operational monitoring | `audit_logs` volume over the last 7 days | Daily |
 | P5.1 Data-subject requests | Pending access or erasure requests older than 30 days (`fail`) | Daily |
