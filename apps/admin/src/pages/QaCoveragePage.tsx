@@ -7,7 +7,7 @@
  *
  * OVERVIEW:
  * - Story card grid: pass rate bar, last-run status chip, provider badge,
- *   "Run now" action that is disabled while a run is pending/queued.
+ *   "Run now" action (the words, with the play icon) that is disabled while a run is pending/queued.
  *   Open and Run are sibling buttons: the card is not a button wrapped
  *   around Run (axe nested-interactive).
  * - Story drawer: auto-opens after "Run now" and auto-polls every 3 s
@@ -212,15 +212,16 @@ export function StoryCard({
             <Btn
               size="sm"
               variant="ghost"
-              className="pointer-events-auto"
+              className="pointer-events-auto shrink-0"
               loading={isQueued}
               disabled={disabled}
               type="button"
               onClick={(e: React.MouseEvent) => { e.stopPropagation(); onRunNow(coverage.story_id) }}
-              aria-label={isQueued ? 'Run queued…' : `Run ${coverage.name} now`}
+              aria-label={isQueued ? `Queued…, ${coverage.name}` : `Run now, ${coverage.name}`}
               title={isQueued ? 'A run is already queued or in progress' : coverage.enabled ? 'Run it now' : 'Turn the test on first'}
             >
               {!isQueued && <IconPlay className="h-3 w-3" />}
+              {isQueued ? 'Queued…' : 'Run now'}
             </Btn>
           ) : null}
         </div>

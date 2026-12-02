@@ -2,6 +2,7 @@
  * FILE: apps/admin/src/pages/QaCoveragePage.storyCard.test.tsx
  * PURPOSE: Story card controls stay siblings. A card button that wraps Run
  *          fails axe nested-interactive. A skipped-only story shows no 0% rate.
+ *          The card's run control shows the words "Run now", not only a play icon.
  */
 
 import { act, createElement } from 'react'
@@ -53,10 +54,12 @@ describe('StoryCard controls', () => {
     })
 
     const open = host.querySelector('button[aria-label="Open Checkout"]')
-    const play = host.querySelector('button[aria-label="Run Checkout now"]')
+    const play = host.querySelector('button[aria-label="Run now, Checkout"]')
     const replay = host.querySelector('a[href="https://example.com/replay"]')
     expect(open).toBeTruthy()
     expect(play).toBeTruthy()
+    // The play glyph is not the name: the card shows the same words as the drawer.
+    expect(play!.textContent).toContain('Run now')
     expect(replay).toBeTruthy()
     expect(open!.contains(play!)).toBe(false)
     expect(open!.contains(replay!)).toBe(false)
@@ -74,6 +77,15 @@ describe('StoryCard controls', () => {
     await act(async () => { (play as HTMLButtonElement).click() })
     expect(onRunNow).toHaveBeenCalledWith('s1')
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('names a queued run in words', async () => {
+    await act(async () => {
+      root.render(createElement(StoryCard, { coverage, isQueued: true, onRunNow: vi.fn(), onSelect: vi.fn(), highlighted: false }))
+    })
+    const play = host.querySelector('button[aria-label="Queued…, Checkout"]')
+    expect(play?.textContent).toContain('Queued…')
+    expect(play?.textContent).not.toContain('Run now')
   })
 
   it('still shows a real 0% when finished runs failed', async () => {
