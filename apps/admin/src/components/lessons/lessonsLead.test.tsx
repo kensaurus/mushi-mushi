@@ -101,4 +101,24 @@ describe('LessonRuleRows', () => {
     act(() => retire.click())
     expect(onRetire).toHaveBeenCalledTimes(1)
   })
+
+  // The row showed "3×", a bar and "3 weeks ago" with the meaning only in hover text.
+  it('names the seen count beside its bar, and what the age is', () => {
+    const threeWeeksAgo = new Date(Date.now() - 21 * 24 * 60 * 60 * 1000).toISOString()
+    act(() =>
+      root.render(
+        createElement(LessonRuleRows, {
+          rows: [{ id: 'l1', rule_text: 'Always pass an idempotency key.', anti_pattern: null, severity: 'warn' as const, frequency: 3, last_reinforced_at: threeWeeksAgo, retired_at: null }],
+          retiring: null,
+          canEdit: true,
+          onRetire: vi.fn(),
+          onOpen: vi.fn(),
+        }),
+      ),
+    )
+    const row = host.querySelector('[data-testid="lesson-rule-row"]')!
+    const fill = row.querySelector('[data-testid="bar-cell-fill"]')
+    expect(fill?.parentElement?.parentElement?.textContent).toContain('Seen 3×')
+    expect(row.textContent).toMatch(/Last seen\s+3 weeks ago/)
+  })
 })
