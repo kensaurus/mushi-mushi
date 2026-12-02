@@ -4,7 +4,12 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { callerProjectIds } from '../shared.ts';
-import { CUSTOMIZABLE_PROMPT_STAGES, isCustomizablePromptStage } from '../../_shared/prompt-stages.ts';
+import {
+  CUSTOMIZABLE_PROMPT_STAGES,
+  isCustomizablePromptStage,
+  promptLabVisibilityFilter,
+  withholdBuiltInTemplate,
+} from '../../_shared/prompt-stages.ts';
 
 export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
@@ -158,22 +163,22 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
 
-    // Prompts: include global defaults (project_id IS NULL) + this user's own.
+    // Prompts: global defaults (project_id IS NULL) + this user's own, and
+    // only for a caller with at least one project (promptLabVisibilityFilter).
     // §4: also expose auto-generated metadata + parent_version_id so the
     // Prompt Lab UI can surface auto candidates and diff them against parent.
-    let promptsQuery = db
-      .from('prompt_versions')
-      .select(
-        'id, project_id, stage, version, prompt_template, is_active, is_candidate, traffic_percentage, avg_judge_score, total_evaluations, created_at, updated_at, auto_generated, auto_generation_metadata, parent_version_id',
-      )
-      .order('stage', { ascending: true })
-      .order('version', { ascending: true })
-      .limit(100);
-    promptsQuery =
-      projectIds.length === 0
-        ? promptsQuery.is('project_id', null)
-        : promptsQuery.or(`project_id.is.null,project_id.in.(${projectIds.join(',')})`);
-    const { data: prompts } = await promptsQuery;
+    const promptFilter = promptLabVisibilityFilter(projectIds);
+    const { data: prompts } = promptFilter
+      ? await db
+          .from('prompt_versions')
+          .select(
+            'id, project_id, stage, version, prompt_template, is_active, is_candidate, traffic_percentage, avg_judge_score, total_evaluations, created_at, updated_at, auto_generated, auto_generation_metadata, parent_version_id',
+          )
+          .or(promptFilter)
+          .order('stage', { ascending: true })
+          .order('version', { ascending: true })
+          .limit(100)
+      : { data: [] };
 
     // §2: per-prompt-version cost rollup so the Prompt Lab modal can
     // show "$ per evaluation" alongside avg judge score. Reads directly from
@@ -201,7 +206,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const promptsWithCost = (prompts ?? []).map((p) => {
       const agg = promptCostByVersion.get(p.version);
       return {
-        ...p,
+        ...withholdBuiltInTemplate(p),
         cost_usd_total: agg ? Math.round(agg.totalCostUsd * 10000) / 10000 : 0,
         avg_cost_usd:
           agg && agg.calls > 0

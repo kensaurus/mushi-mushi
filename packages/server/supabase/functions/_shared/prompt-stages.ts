@@ -28,3 +28,29 @@ type CustomizablePromptStage = (typeof CUSTOMIZABLE_PROMPT_STAGES)[number]
 export function isCustomizablePromptStage(stage: unknown): stage is CustomizablePromptStage {
   return typeof stage === 'string' && (CUSTOMIZABLE_PROMPT_STAGES as readonly string[]).includes(stage)
 }
+
+/**
+ * Which prompt_versions rows Prompt Lab may list for a caller, as a PostgREST
+ * `or` filter: the default prompts plus the versions of the caller's own
+ * projects. Null when the caller has no project: there is nothing for them to
+ * customise, so they see no prompt text. Prompts reach the console only
+ * through this route; the table is closed to the anon and authenticated roles
+ * (migration 20261202260000).
+ */
+export function promptLabVisibilityFilter(projectIds: readonly string[]): string | null {
+  if (projectIds.length === 0) return null
+  return `project_id.is.null,project_id.in.(${projectIds.join(',')})`
+}
+
+/**
+ * A default prompt's text is sent to the console only when its stage can be
+ * customised, because Clone copies that text into the project's own row. The
+ * console shows the other defaults as "Built-in" (score and traffic only), so
+ * their text stays on the server.
+ */
+export function withholdBuiltInTemplate<
+  T extends { project_id: string | null; stage: string; prompt_template: string },
+>(row: T): T {
+  if (row.project_id !== null || isCustomizablePromptStage(row.stage)) return row
+  return { ...row, prompt_template: '' }
+}
