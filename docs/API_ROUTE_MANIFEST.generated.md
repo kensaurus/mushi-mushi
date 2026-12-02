@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **896** routes.
+> Generated: 2026-12-02 · **901** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 248 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 446 |
+| `jwtAuth` | 451 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
 | `unknown` | 70 |
@@ -45,6 +45,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/ask-mushi/threads/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | GET | `/v1/admin/ask-mushi/threads/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | GET | `/v1/admin/audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
+| GET | `/v1/admin/audit/export` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
+| GET | `/v1/admin/audit/integrity` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
+| GET | `/v1/admin/audit/mcp-calls` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | GET | `/v1/admin/audit/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | GET | `/v1/admin/auth/manifest` | `public` | `packages/server/supabase/functions/api/routes/discovery.ts` |
 | POST | `/v1/admin/auth/register` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
@@ -303,6 +306,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/ops/slack-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | PUT | `/v1/admin/ops/slack-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | POST | `/v1/admin/ops/slack-settings/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
+| GET | `/v1/admin/org/:id/mcp-log-retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
+| PUT | `/v1/admin/org/:id/mcp-log-retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | GET | `/v1/admin/org/integrations/platform/:kind` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | PUT | `/v1/admin/org/integrations/platform/:kind` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | GET | `/v1/admin/orgs/:orgId/accounts` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |

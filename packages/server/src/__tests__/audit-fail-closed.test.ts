@@ -120,6 +120,15 @@ describe('API key revoke', () => {
     expect(rows('project_api_keys')[0]!.is_active).toBe(false)
     expect(rows('audit_logs').map((a) => a.action)).toEqual(['api_key.revoked'])
   })
+
+  it('records the IP the edge saw, never the X-Forwarded-For hop the client wrote', async () => {
+    const res = await app.request(`/v1/admin/projects/${P}/keys/${KEY}`, {
+      method: 'DELETE',
+      headers: { 'x-mushi-project-id': P, 'x-forwarded-for': '203.0.113.9, 198.51.100.7' },
+    })
+    expect(res.status).toBe(200)
+    expect(rows('audit_logs')[0]!.ip_address).toBe('198.51.100.7')
+  })
 })
 
 describe('member role change', () => {

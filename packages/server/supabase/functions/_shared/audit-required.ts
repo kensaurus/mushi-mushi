@@ -22,6 +22,7 @@ import type { Context } from 'npm:hono@4'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import type { AuditAction } from './audit.ts'
+import { forwardedClientIp } from './edge-proxy.ts'
 import { log } from './logger.ts'
 import { reportError } from './sentry.ts'
 
@@ -96,10 +97,14 @@ export async function logAuditRequired(db: SupabaseClient, entry: AuditEntry | A
   return { ids: rows.map((r) => r.id) }
 }
 
-function requestIp(c: Context): string | null {
-  const forwarded = c.req.header('x-forwarded-for')
-  const first = forwarded?.split(',')[0]?.trim()
-  return first || c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || null
+/**
+ * The caller's IP as the edge saw it: the IP `api` signed when it forwarded
+ * the request (routes in api-loop/api-ext), else Cloudflare's header or the
+ * rightmost X-Forwarded-For hop. Never the leftmost hop: the client writes it.
+ */
+function requestIp(c: Context): Promise<string | null> {
+  const secret = (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  return forwardedClientIp((name) => c.req.header(name), secret)
 }
 
 /**
@@ -110,10 +115,11 @@ function requestIp(c: Context): string | null {
  *   if (refused) return refused
  */
 export async function requireAudit(c: Context, db: SupabaseClient, entry: AuditEntry | AuditEntry[]): Promise<Response | null> {
+  const ip = await requestIp(c)
   const withRequest = (e: AuditEntry): AuditEntry => ({
     ...e,
     actorType: e.actorType ?? (c.get('authMethod') === 'apiKey' ? 'api_key' : 'user'),
-    ip: e.ip ?? requestIp(c),
+    ip: e.ip ?? ip,
     userAgent: e.userAgent ?? c.req.header('user-agent')?.slice(0, 300) ?? null,
   })
   try {

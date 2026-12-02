@@ -133,7 +133,9 @@ describe('GET /v1/admin/audit/export', () => {
     // fake database has no trigger, so here it carries no seq.)
     expect(db.table('audit_logs').filter((r) => r.action === 'audit.exported')).toHaveLength(1)
     expect(rows.filter((r) => r.action === 'audit.exported')).toHaveLength(1)
-    expect(rows[1]).toMatchObject({ chain_seq: 2, prev_hash: 'h1', row_hash: 'h2' })
+    // The fake sorts the seq-less export row first; index the chain rows.
+    const chain = rows.filter((r) => r.action !== 'audit.exported')
+    expect(chain[1]).toMatchObject({ chain_seq: 2, prev_hash: 'h1', row_hash: 'h2' })
     expect(lines.at(-1)).toMatchObject({ type: 'chain_head', intact: true, headHash: 'h3' })
   })
 
