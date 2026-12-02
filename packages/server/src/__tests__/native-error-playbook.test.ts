@@ -69,6 +69,8 @@ describe('matching', () => {
     expect(matchNativeErrorPlaybook('Error: The operation couldn’t be completed. (com.apple.AuthenticationServices.AuthorizationError error 1001.)')[0].entry.id).toBe('apple-signin-canceled-1001')
     expect(matchNativeErrorPlaybook('Error: User interaction is not allowed.')[0].entry.id).toBe('expo-secure-store-interaction-not-allowed')
     expect(matchNativeErrorPlaybook('Default FirebaseApp is not initialized in this process com.example.app.')[0].entry.id).toBe('firebase-not-configured')
+    // Firebase Core on iOS: "could not" comes before the plist name.
+    expect(matchNativeErrorPlaybook('`FirebaseApp.configure()` could not find a valid GoogleService-Info.plist in your project.')[0].entry.id).toBe('firebase-not-configured')
   })
 
   it('needs sign-in words beside a bare code or a generic constant', () => {
