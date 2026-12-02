@@ -37,7 +37,7 @@ import { TitleWithId } from '../components/TitleWithId'
 import { plainTitleOr } from '../lib/plainTitle'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
-import { fixQueueHeadline, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { fixQueueHeadline, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES } from '../lib/numberNames'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
@@ -64,6 +64,7 @@ export function FixesQueuePage() {
   // The first Needs you count this page showed for this app; a realtime reload that moves it says so (U1).
   const [firstNeedsYou, setFirstNeedsYou] = useState<{ projectId: string | null; n: number } | null>(null)
   if (data && firstNeedsYou?.projectId !== projectId) setFirstNeedsYou({ projectId, n: data.counts.needs_you })
+  const [doneOpen, setDoneOpen] = useState(false)
   const needsYouSince = sinceOpenedLine(firstNeedsYou?.projectId === projectId ? firstNeedsYou.n : null, data?.counts.needs_you ?? null)
   usePublishPageContext({
     route: '/fixes',
@@ -100,7 +101,8 @@ export function FixesQueuePage() {
           {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
           <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
           {SECTIONS.map((s) => {
-            const rows = data[s.id]
+            const allRows = data[s.id]
+            const rows = queueRowsShown(s.id, allRows, doneOpen)
             const count = data.counts[s.id]
             if (count === 0 && !s.empty) return null
             return (
@@ -124,9 +126,18 @@ export function FixesQueuePage() {
                     ))}
                   </ul>
                 )}
-                {rows.length < count ? (
+                {rows.length < allRows.length ? (
+                  <button
+                    type="button"
+                    onClick={() => setDoneOpen(true)}
+                    className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10"
+                    data-testid="fixes-queue-show-all"
+                  >
+                    Show all {allRows.length}
+                  </button>
+                ) : allRows.length < count ? (
                   <p className="text-2xs text-fg-muted">
-                    Showing the newest {rows.length} of {count}.{' '}
+                    Showing the newest {allRows.length} of {count}.{' '}
                     <Link to="/fixes?view=attempts" className="text-link underline-offset-2 hover:underline">
                       See every attempt
                     </Link>

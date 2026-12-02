@@ -53,3 +53,14 @@ export function fixQueueHeadline(counts: FixQueueCounts): string {
   if (counts.done > 0) parts.push(mushiFixedLine(counts.done))
   return parts.join(' ')
 }
+
+/** Fixed rows shown before "Show all": done work is proof, not a to-do list. */
+export const DONE_PREVIEW = 3
+
+/**
+ * The rows a Queue section lists. Fixed bugs show the newest three until opened: twelve
+ * equal "Live" rows pushed what needs you off the screen (scorecard 2026-12-02).
+ */
+export function queueRowsShown<T>(section: 'needs_you' | 'working' | 'done', rows: readonly T[], expanded: boolean): readonly T[] {
+  return section === 'done' && !expanded ? rows.slice(0, DONE_PREVIEW) : rows
+}
