@@ -266,10 +266,26 @@ describe('stdio server with MUSHI_FEATURES=chat', () => {
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true)
   })
 
-  it('refuses a write tool by name', async () => {
-    const c = await connect({ features: ['chat'], scopes: ['mcp:read', 'mcp:write'] })
-    const res = await c.callTool({ name: 'transition_status', arguments: { reportId: 'r1', status: 'fixed' } }).catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))
+  it('refuses a write tool by name, even after asking to turn its toolset on, and never calls the API', async () => {
+    // A read+write key: the chat filter, not the key, must keep writes out.
+    // A tool that is only switched off can be switched back on with
+    // enable_toolset; a write tool must be gone.
+    const apiCalls: string[] = []
+    const c = await connect({
+      features: ['chat'],
+      scopes: ['mcp:read', 'mcp:write'],
+      fetch: (async (url: string | URL | Request) => {
+        apiCalls.push(String(url))
+        return new Response(JSON.stringify({ ok: true, data: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }) as typeof fetch,
+    })
+    await c.callTool({ name: 'enable_toolset', arguments: { toolset: 'fixes' } }).catch(() => null)
+    expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('transition_status')
+    const res = await c
+      .callTool({ name: 'transition_status', arguments: { reportId: '00000000-0000-4000-8000-000000000001', status: 'fixed' } })
+      .catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))
     expect(res.isError).toBe(true)
+    expect(apiCalls).toEqual([])
   })
 
   it('keeps write tools for chat,probe', async () => {
