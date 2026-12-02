@@ -119,6 +119,8 @@ The screenshots showed that the space went to boxes, not to type:
   two columns split by a hairline, not two boxes in its card. `DetailRows`
   follows `ContainedBlock`: inside a card its rows keep their hairlines and
   lose the box (`boxed` keeps it); the Branch & PR timeline is such a card.
+  So is an open `DisclosurePanel`: the "Developer details" readouts on 36 pages
+  draw no box inside it, and their endpoints (`EndpointCodeRow`) lose theirs.
 - (b) The Compliance, Spend, SSO and Users snapshots are a `StatLineSection`
   (the section's name, its numbers on one line, how fresh they are), not tiles
   in a card. Accents become dots; the tiles' sub-lines and ⓘ become hover text.
