@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { PortfolioCard } from '../../lib/portfolioTypes'
+import type { PortfolioCard, PortfolioFindingsResponse } from '../../lib/portfolioTypes'
 import {
+  appProblemList,
   budgetText,
   appUrgency,
   cardStatusChips,
@@ -255,6 +256,51 @@ describe('sortPortfolioCards order toggle', () => {
   })
   it('or by name', () => {
     expect(sortPortfolioCards(apps, 'name').map((c) => c.name)).toEqual(['alpha', 'beta', 'gamma'])
+  })
+})
+
+describe('appProblemList', () => {
+  const findings = (over: Partial<PortfolioFindingsResponse>): PortfolioFindingsResponse => ({
+    organizationId: 'o',
+    generatedAt: '',
+    groups: [],
+    sdkSkew: [],
+    holes: [],
+    crossProject: [],
+    readErrors: [],
+    ...over,
+  })
+
+  it('keeps problems open in two or more apps and leaves a single-app problem out', () => {
+    const rows = appProblemList(
+      findings({
+        groups: [
+          { ruleId: 'spend_cap_unset', title: null, gate: 'radar', severity: 'warn', projectIds: ['a', 'b'], findingCount: 2, sampleMessage: 'No budget.', suggestedFix: 'Set one.' },
+          // The same app twice is still one app.
+          { ruleId: 'index_stale', title: null, gate: 'radar', severity: 'warn', projectIds: ['a', 'a'], findingCount: 2, sampleMessage: 'Stale.', suggestedFix: 'Re-index.' },
+        ],
+        crossProject: [
+          { id: '1', ruleId: 'recipe_incomplete', severity: 'info', projectIds: ['a'], resourceKey: null, message: 'alpha (app) has no version probe.', suggestedFix: 'Publish a version.json.' },
+          { id: '2', ruleId: 'auth_redirect_missing', severity: 'error', projectIds: ['a', 'b'], resourceKey: null, message: 'Login redirect missing.', suggestedFix: null },
+        ],
+        sdkSkew: [
+          { projectId: 'a', package: '@mushi-mushi/web', version: '1.0.0', latest: '1.1.0', status: 'behind', reason: 'On 1.0.0; 1.1.0 is out.' },
+          { projectId: 'b', package: '@mushi-mushi/web', version: '1.0.0', latest: '1.1.0', status: 'behind', reason: 'On 1.0.0; 1.1.0 is out.' },
+          { projectId: 'c', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi SDK has reported from this project yet.' },
+        ],
+        holes: [
+          { projectId: 'a', integration: 'sentry', siblingsWith: 2, reason: '' },
+          { projectId: 'b', integration: 'github', siblingsWith: 2, reason: '' },
+        ],
+      }),
+      (id) => ({ a: 'alpha', b: 'beta', c: 'gamma' }[id] ?? id),
+    )
+    expect(rows.map((r) => r.title)).toEqual([
+      'Login redirect missing',
+      '@mushi-mushi/web behind → 1.1.0',
+      'No Mushi Mushi spend cap',
+    ])
+    expect(rows.every((r) => new Set(r.projectIds).size >= 2)).toBe(true)
   })
 })
 

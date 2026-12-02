@@ -1,10 +1,11 @@
 /**
  * FILE: apps/admin/src/components/portfolio/portfolioView.ts
  * PURPOSE: Pure view helpers for the Portfolio page: card order, the radar
- *          and SDK labels, and the kind label. "Never checked" reads as
- *          "Not checked yet", never as a pass, and a column the server could
- *          not read (`card.unreadable`) reads "Could not read", never as $0,
- *          "Not set" or "None yet".
+ *          and SDK labels, the kind label, and the Fix once list. "Never
+ *          checked" reads as "Not checked yet", never as a pass, and a column
+ *          the server could not read (`card.unreadable`) reads "Could not
+ *          read", never as $0, "Not set" or "None yet". Fix once keeps a
+ *          problem only when it is open in two or more apps.
  */
 
 import type { BadgeTone } from '../ui'
@@ -416,6 +417,9 @@ export function mergeSameAppRows(rows: readonly FixOnceRow[]): FixOnceRow[] {
  * action. Worst first across all of them. The "Fix once" metric in the page's status strip is
  * this list's length, so the two never disagree (it counted the server's groups, 9, beside 8
  * rows once two rows with the same apps and action had merged).
+ *
+ * The section says it lists problems open in two or more apps. A row whose ids name one
+ * app (a checklist item, one SDK gap, one missing setup, or the same id twice) stays off it.
  */
 export function appProblemList(data: PortfolioFindingsResponse, nameOf: (projectId: string) => string): FixOnceRow[] {
   const fixOnce = mergeSameAppRows(fixOnceRows(data.groups, findingGroupTitle))
@@ -465,5 +469,5 @@ export function appProblemList(data: PortfolioFindingsResponse, nameOf: (project
       to: '/integrations',
     }),
   )
-  return sortProblemRows([...fixOnce, ...across, ...sdk, ...holes])
+  return sortProblemRows([...fixOnce, ...across, ...sdk, ...holes].filter((r) => new Set(r.projectIds.filter(Boolean)).size >= 2))
 }

@@ -216,7 +216,10 @@ describe('PortfolioFindings', () => {
           { projectId: 'a', package: '@mushi-mushi/web', version: '1.0.0', latest: '1.37.0', status: 'behind', reason: '' },
           { projectId: 'c', package: '@mushi-mushi/web', version: '1.2.0', latest: '1.37.0', status: 'behind', reason: '' },
         ],
-        holes: [{ projectId: 'd', integration: 'sentry', siblingsWith: 3, reason: '' }],
+        holes: [
+          { projectId: 'd', integration: 'sentry', siblingsWith: 3, reason: '' },
+          { projectId: 'b', integration: 'sentry', siblingsWith: 3, reason: '' },
+        ],
       }),
       iconFor,
       appOrder: ['a', 'b', 'c', 'd'],
