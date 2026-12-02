@@ -9,7 +9,17 @@ describe('budgetForecast', () => {
     expect(out.tone).toBe('over')
     expect(out.alert).toContain('At this pace the month ends near $101.00, over your $25.00 budget.')
     expect(out.alert).not.toMatch(/%/)
-    expect(out.alert).toContain('When actual spend this month reaches $25.00')
+    expect(out.alert).toContain("When this month's spend reaches $25.00, Mushi Mushi stops AI calls until the 1st.")
+  })
+
+  it('counts the estimate for calls not yet priced, and says the figure includes it', () => {
+    const est = { usd: 5, calls: 3 }
+    const out = budgetForecast({ budgetUsd: 50, forecastUsd: 36, fmt, unpricedEstimate: est })
+    // 36 alone is quiet; 36 + 5 reaches the 80% warning.
+    expect(out.tone).toBe('warn')
+    expect(out.alert).toContain('the month ends near $41.00')
+    expect(out.alert).toContain("When this month's spend, including an estimate for 3 calls not yet priced, reaches $50.00")
+    expect(budgetForecast({ budgetUsd: 50, forecastUsd: 36, fmt, unpricedEstimate: { usd: 0, calls: 0 } })).toEqual({ tone: 'ok', alert: null })
   })
 
   it('warns from 80% of the budget and is quiet below it', () => {

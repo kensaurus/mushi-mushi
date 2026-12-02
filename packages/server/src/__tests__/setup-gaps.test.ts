@@ -293,4 +293,9 @@ describe('llmBudgetGap (MUSHI-MUSHI-SERVER-3J, 2026-10-30)', () => {
     expect(llmBudgetGap(P, { budgetUsd: null, spendUsd: 0, over: false, resetsAt }).status).toBe('ok')
     expect(llmBudgetGap(P, undefined).status).toBe('unknown')
   })
+
+  it('says how much of the spend is an estimate for calls the price book could not price', () => {
+    const gap = llmBudgetGap(P, { budgetUsd: 50, spendUsd: 12, over: false, resetsAt, unpricedEstimateUsd: 2.4, unpricedCalls: 3 })
+    expect(gap.summary).toBe('$12.00 of $50.00 spent this month. That includes an estimated $2.40 for 3 calls not yet priced, counted at the most they could cost by the price book.')
+  })
 })

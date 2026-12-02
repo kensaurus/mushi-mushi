@@ -169,15 +169,17 @@ export function isClaudeModel(id: string): boolean {
 
 /**
  * The agent account would not run at all: spent usage, a model its plan
- * lacks, a lost sign-in. Cursor: "Increase limits", ActionRequiredError.
- * Claude Code (its own strings, 2.1.x): "You've hit your …", "You're out of
+ * lacks, a lost sign-in. Cursor: "Increase limits", ActionRequiredError, and
+ * "Authentication required. Please run 'agent login' first, or set
+ * CURSOR_API_KEY" (2026-12-01: recorded as "no change", it held 5 reports
+ * in the 7-day cooldown for a sign-in fault). Claude Code (its own strings, 2.1.x): "You've hit your …", "You're out of
  * usage credits", "… limit reached · resets …", "Credit balance is too low",
  * "Not logged in · Run /login", "Invalid API key · Please run /login", an
  * expired OAuth token, and a model it refuses ("There's an issue with the
  * selected model"): every next run would fail the same way.
  */
 export const AGENT_UNAVAILABLE =
-  /ActionRequiredError|Increase limits|usage limit|out of (?:extra )?(?:usage|credits)|Cannot use this model|You've (?:hit|reached) your|You're out of usage|(?:spend|usage) limit reached|limit reached\s*[·∙•]\s*resets|credit balance (?:is )?too low|run \/login|Invalid API key|OAuth token (?:has )?(?:expired|refresh failed|unavailable)|issue with the selected model/i
+  /ActionRequiredError|Increase limits|Authentication required\.? Please run '?(?:agent|cursor-agent) login'?|usage limit|out of (?:extra )?(?:usage|credits)|Cannot use this model|You've (?:hit|reached) your|You're out of usage|(?:spend|usage) limit reached|limit reached\s*[·∙•]\s*resets|credit balance (?:is )?too low|run \/login|Invalid API key|OAuth token (?:has )?(?:expired|refresh failed|unavailable)|issue with the selected model/i
 
 /**
  * True when an agent run ended because its

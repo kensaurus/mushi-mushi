@@ -22,7 +22,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, screenPath, type NativeNode } from './native-facts.js'
-import { fileScorecard, type ScorecardFileOutcome } from './scorecard.js'
+import { fileScorecard, settledShotHash, type ScorecardFileOutcome } from './scorecard.js'
 import { scorecardPageKey, typicalScore, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 import { consoleBaseUrl, type SyncConfig } from './sync.js'
 import { readBuild, type UploadBuild } from './build-info.js'
@@ -233,11 +233,16 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   const scores = new Map<string, UxPageScore>()
   const labels = screens.map((s) => s.facts.label)
   await pool(screens, opts.concurrency ?? 3, async (s) => {
+    // The picture's hash: an unchanged screen keeps its score from the cache (ADR 0072) instead of a new, different sample.
+    const shotHash = settledShotHash(s.folder)
     const ask = () =>
       api(
         cfg,
         `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/score`,
-        { method: 'POST', body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.facts.key) ?? [], app: opts.app ?? 'this app', about: opts.about, other_pages: labels.filter((l) => l !== s.facts.label) }) },
+        {
+          method: 'POST',
+          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.facts.key) ?? [], app: opts.app ?? 'this app', about: opts.about, other_pages: labels.filter((l) => l !== s.facts.label), ...(shotHash ? { shot_hash: shotHash } : {}) }),
+        },
         doFetch,
       )
     let r = await ask()

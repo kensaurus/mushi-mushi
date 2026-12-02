@@ -28,6 +28,7 @@
 
 import { agentCreditsSummary, agentCreditsTitle, CLAUDE_FOLLOWUPS_COMMAND, CLAUDE_WORK_COMMAND, shortDay, type AgentCreditsState } from './agent-credits.ts'
 import type { OffKey } from './pipeline-view.ts'
+import { unpricedEstimateNote } from './llm-budget.ts'
 import { createTtlCache } from './ttl-cache.ts'
 
 export type GapAudience = 'app_owner' | 'platform'
@@ -437,6 +438,10 @@ export interface LlmBudgetInput {
   over: boolean
   /** When the budget starts over (the 1st, 00:00 UTC). */
   resetsAt: string
+  /** The part of spendUsd estimated for calls the price book could not price. */
+  unpricedEstimateUsd?: number
+  unpricedCalls?: number
+  unestimatedCalls?: number
 }
 
 /**
@@ -449,14 +454,15 @@ export function llmBudgetGap(projectId: string, state: LlmBudgetInput | undefine
   if (!state) return { ...base, status: 'unknown', summary: 'Mushi could not read this month\'s AI spend.' }
   if (state.budgetUsd == null) return { ...base, status: 'ok', summary: 'No monthly AI budget is set.' }
   const money = (n: number) => `$${n.toFixed(2)}`
+  const estimated = unpricedEstimateNote(state)
   if (state.over) {
     return {
       ...base,
       status: 'gap',
-      summary: `This app spent ${money(state.spendUsd)} of its ${money(state.budgetUsd)} monthly AI budget, so Mushi stopped triaging and fixing its bugs until ${state.resetsAt.slice(0, 10)}. Raise the budget to start again now.`,
+      summary: `This app spent ${money(state.spendUsd)} of its ${money(state.budgetUsd)} monthly AI budget, so Mushi stopped triaging and fixing its bugs until ${state.resetsAt.slice(0, 10)}. Raise the budget to start again now.${estimated}`,
     }
   }
-  return { ...base, status: 'ok', summary: `${money(state.spendUsd)} of ${money(state.budgetUsd)} spent this month.` }
+  return { ...base, status: 'ok', summary: `${money(state.spendUsd)} of ${money(state.budgetUsd)} spent this month.${estimated}` }
 }
 
 // ── Lists ───────────────────────────────────────────────────────────────────

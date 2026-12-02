@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  budgetEstimateUsd,
   isKnownModel,
   priceLlmCall,
   priceUsageFor,
@@ -16,6 +17,7 @@ import {
   setLlmPriceSource,
   UsageByModel,
 } from '../../supabase/functions/_shared/llm-cost.ts'
+import { readLlmBudgetState } from '../../supabase/functions/_shared/llm-budget.ts'
 import { fixturePriceSource } from './fixtures/price-book.ts'
 
 const FUNCTIONS = resolve(__dirname, '../../supabase/functions')
@@ -149,6 +151,59 @@ describe('UsageByModel', () => {
     const ledger = new UsageByModel()
     expect(await ledger.rows()).toEqual([])
     expect(await ledger.totalCostUsd()).toBe(0)
+  })
+})
+
+describe('budgetEstimateUsd (budget only; the row stays unpriced)', () => {
+  const M = { inputTokens: 1_000_000, outputTokens: 1_000_000 }
+
+  it('a call whose lookup failed then is priced at its own model now', async () => {
+    setLlmPriceSource(fixturePriceSource())
+    expect(await budgetEstimateUsd({ model: 'claude-sonnet-5-5', ...M })).toBeCloseTo(12, 9)
+  })
+
+  it('a future id from a known provider counts at that provider\'s highest price for the same usage', async () => {
+    setLlmPriceSource(fixturePriceSource())
+    // Anthropic in the fixture book: opus-5-5 is 4 + 20 per 1M.
+    expect(await budgetEstimateUsd({ model: 'claude-made-up-9', ...M })).toBeCloseTo(24, 9)
+    // OpenAI: gpt-4.1 is 2 + 8 per 1M.
+    expect(await budgetEstimateUsd({ model: 'gpt-9-future', ...M })).toBeCloseTo(10, 9)
+  })
+
+  it('an id with no known provider counts at the highest price of any known model', async () => {
+    setLlmPriceSource(fixturePriceSource())
+    expect(await budgetEstimateUsd({ model: 'mystery-model', ...M })).toBeCloseTo(24, 9)
+    expect(await budgetEstimateUsd({ model: '', ...M })).toBeCloseTo(24, 9)
+  })
+
+  it('no estimate when the book cannot be reached or there is no price source', async () => {
+    setLlmPriceSource({ book: () => Promise.reject(new Error('price bridge 503')) })
+    expect(await budgetEstimateUsd({ model: 'claude-made-up-9', ...M })).toBeNull()
+    setLlmPriceSource(null)
+    expect(await budgetEstimateUsd({ model: 'claude-made-up-9', ...M })).toBeNull()
+  })
+
+  it('readLlmBudgetState charges a future model id against every app\'s budget', async () => {
+    setLlmPriceSource(fixturePriceSource())
+    const rows = [{ used_model: 'claude-made-up-9', input_tokens: 100_000, output_tokens: 100_000, cost_usd: null }]
+    const db = {
+      from(table: string) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const b: any = {
+          select: () => b, eq: () => b, gte: () => b, order: () => b, range: () => b, maybeSingle: () => b,
+          then: (resolve: (v: unknown) => void) => resolve({
+            data: table === 'project_settings' ? { monthly_llm_budget_usd: 2 } : table === 'llm_invocations' ? rows : [],
+            error: null,
+          }),
+        }
+        return b
+      },
+    }
+    const s = await readLlmBudgetState(db as never, 'any-app', new Date('2026-10-15T12:00:00Z'))
+    // 0.1M × $4 + 0.1M × $20 = $2.40 at the highest Anthropic price: over a $2 budget.
+    expect(s).toMatchObject({ unpricedCalls: 1, unestimatedCalls: 0, over: true })
+    expect(s.unpricedEstimateUsd).toBeCloseTo(2.4, 9)
+    expect(s.spendUsd).toBeCloseTo(2.4, 9)
   })
 })
 

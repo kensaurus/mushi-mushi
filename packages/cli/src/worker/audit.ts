@@ -417,7 +417,7 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     const inv = agentRun(agent, { mode: 'ask', workspace: wt, model, prompt })
     return runProc(inv.cmd, inv.args, {
       cwd: wt,
-      env: agentEnv(process.env, empty),
+      env: agentEnv(process.env, empty, inv.cmd),
       timeoutMs: ASK_TIMEOUT_MS,
       signal: o.signal,
       ...(inv.input !== undefined ? { input: inv.input } : {}),
