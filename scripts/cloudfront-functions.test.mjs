@@ -1001,3 +1001,39 @@ describe('cloudfront-mushi-console-headers (mushi.kensaur.us)', () => {
     assert.equal(run('/docs-bridge')['cross-origin-opener-policy'], undefined);
   });
 });
+
+describe('cloudfront-mushi-spa-response (old console path /mushi-mushi/admin/*)', () => {
+  const handler = loadHandler('cloudfront-mushi-spa-response.js');
+  const csp = () =>
+    handler({ request: { uri: '/mushi-mushi/admin/', headers: {} }, response: { statusCode: 200, headers: {} } })
+      .headers['content-security-policy'].value;
+  const directive = (name) => csp().split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+
+  it('allows scripts from this origin only: no inline script, no eval', () => {
+    assert.equal(directive('script-src'), "script-src 'self'");
+    assert.ok(!csp().includes("'unsafe-eval'"));
+  });
+});
+
+// Both console CSPs allow script files only. An inline <script> or an on*=
+// handler in a page the console serves would be blocked in the browser, so
+// catch it here instead.
+describe('console pages load every script from a file', () => {
+  const root = join(__dirname, '..');
+  const pages = ['apps/admin/index.html', 'apps/admin/legacy-origin/index.html'];
+  for (const page of pages) {
+    const html = readFileSync(join(root, page), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    it(`${page}: no inline script, no inline event handler, no javascript: URL`, () => {
+      const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+      assert.ok(scripts.length >= 1, 'expected at least one <script src>');
+      for (const [, attrs, body] of scripts) {
+        assert.match(attrs, /\bsrc\s*=/, `inline <script${attrs}> in ${page}`);
+        assert.equal(body.trim(), '', `<script${attrs}> has an inline body in ${page}`);
+      }
+      const tags = [...html.matchAll(/<[a-z][^>]*>/gi)].map((m) => m[0]);
+      const handlers = tags.filter((t) => /\son[a-z]+\s*=/i.test(t));
+      assert.deepEqual(handlers, [], `inline event handlers in ${page}`);
+      assert.ok(!/javascript:/i.test(html), `javascript: URL in ${page}`);
+    });
+  }
+});
