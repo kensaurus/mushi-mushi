@@ -140,7 +140,10 @@ describe('mcp/index.ts wiring', () => {
   })
 
   it('initialize and server/discover send the per-connection instructions', () => {
-    expect(SRC).toMatch(/instructions: instructionsForConnection\(SERVER_INSTRUCTIONS, ctx\)/)
-    expect(SRC).toMatch(/buildServerDiscoverResult\(\{ serverInfo: SERVER_INFO, instructions: instructionsForConnection\(SERVER_INSTRUCTIONS, ctx\) \}\)/)
+    // Both eras go through serverInstructionsFor, which adds the account-mode
+    // step to whichever base text the connection gets (chat or editor, ADR 0097).
+    expect(SRC).toMatch(/return instructionsForConnection\(isChatConnection\(ctx\) \? CHAT_SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS, ctx\)/)
+    expect(SRC).toMatch(/\n    instructions: serverInstructionsFor\(ctx\),/)
+    expect(SRC).toMatch(/buildServerDiscoverResult\(\{ serverInfo: SERVER_INFO, instructions: serverInstructionsFor\(ctx\) \}\)/)
   })
 })
