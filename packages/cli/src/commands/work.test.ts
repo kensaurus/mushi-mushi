@@ -40,6 +40,8 @@ import {
   classifyFailure,
   WORK_INFRA_PREFIX,
   workOne,
+  corruptCloneFetch,
+  git,
 } from './work.js'
 
 const R1 = '11111111-1111-4111-8111-111111111111'
@@ -730,5 +732,33 @@ describe('signInDetail (the console account check line)', () => {
   it('keeps the first line of a plain answer (cursor-agent status)', () => {
     expect(signInDetail('✓ Logged in as a***@g***.com\nmore')).toBe('✓ Logged in as a***@g***.com')
     expect(signInDetail('{ not json')).toBe('{ not json')
+  })
+})
+
+describe('a corrupt clone heals on fetch', () => {
+  const p = (o: Partial<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>) => ({ code: 0, stdout: '', stderr: '', timedOut: false, ...o })
+
+  it('knows a fetch that failed on the clone objects (host k, 2026-12-01, verbatim)', () => {
+    expect(corruptCloneFetch(p({ code: 128, stderr: 'fatal: pack has 58 unresolved deltas\nfatal: fetch-pack: invalid index-pack output' }))).toBe(true)
+    expect(corruptCloneFetch(p({ code: 1, stderr: 'error: object file .git/objects/4a/1b2c is empty' }))).toBe(true)
+    expect(corruptCloneFetch(p({ code: 128, stderr: "fatal: could not read Password for 'https://github.com': No such file or directory" }))).toBe(false)
+    expect(corruptCloneFetch(p({ code: 128, stderr: 'fatal: unable to access: Could not resolve host: github.com' }))).toBe(false)
+    expect(corruptCloneFetch(p({ code: 0, stderr: 'unresolved deltas' }))).toBe(false)
+  })
+
+  it('fetches once more with --refetch, and only for a corrupt clone', async () => {
+    const run = vi.fn()
+      .mockResolvedValueOnce(p({ code: 128, stderr: 'fatal: pack has 4 unresolved deltas' }))
+      .mockResolvedValueOnce(p({ code: 0, stdout: 'ok' }))
+    await expect(git('/r', ['fetch', '--quiet', 'origin', 'main'], run)).resolves.toBe('ok')
+    expect(run.mock.calls.map((c) => c[1])).toEqual([['fetch', '--quiet', 'origin', 'main'], ['fetch', '--refetch', '--quiet', 'origin', 'main']])
+
+    const net = vi.fn().mockResolvedValue(p({ code: 128, stderr: 'fatal: unable to access: Could not resolve host' }))
+    await expect(git('/r', ['fetch', 'origin'], net)).rejects.toThrow(/git fetch failed/)
+    expect(net).toHaveBeenCalledTimes(1)
+
+    const status = vi.fn().mockResolvedValue(p({ code: 128, stderr: 'fatal: bad object HEAD' }))
+    await expect(git('/r', ['status'], status)).rejects.toThrow(/git status failed/)
+    expect(status).toHaveBeenCalledTimes(1)
   })
 })

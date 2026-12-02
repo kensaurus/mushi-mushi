@@ -609,11 +609,28 @@ export async function clearWorktree(repoDir: string, wt: string): Promise<void> 
 const GIT_TIMEOUT_MS = 10 * 60_000
 const GIT_HOOK_TIMEOUT_MS = 25 * 60_000
 
+/**
+ * @internal Exported for tests only. A fetch that failed on the clone's own
+ * objects, not on the network or the remote: a pack whose deltas point at
+ * objects the clone lost ("pack has 58 unresolved deltas", "invalid
+ * index-pack output"), or an empty or missing object file. Host k's three
+ * audit clones failed every fetch this way for 20+ passes (2026-12-01).
+ */
+export function corruptCloneFetch(r: Pick<Proc, 'code' | 'stderr' | 'stdout'>): boolean {
+  if (r.code === 0) return false
+  return /unresolved deltas|invalid index-pack output|did not send all necessary objects|object file \S+ is empty|fatal: bad object|loose object \S+ .*is corrupt|packfile \S+ cannot be accessed/i.test(`${r.stderr}\n${r.stdout}`)
+}
+
 /** Used by the local worker (worker/conflicts.ts, worker/audit.ts). */
-export async function git(cwd: string, args: string[]): Promise<string> {
+export async function git(cwd: string, args: string[], run: typeof runProc = runProc): Promise<string> {
   const hooks = args[0] === 'commit' || args[0] === 'push'
   const limit = hooks ? GIT_HOOK_TIMEOUT_MS : GIT_TIMEOUT_MS
-  const r = await runProc('git', args, { cwd, timeoutMs: limit })
+  let r = await run('git', args, { cwd, timeoutMs: limit })
+  // A corrupt clone heals itself: fetch again with --refetch, which asks the
+  // remote for every object instead of trusting the ones on disk. Once.
+  if (args[0] === 'fetch' && !r.timedOut && corruptCloneFetch(r)) {
+    r = await run('git', ['fetch', '--refetch', ...args.slice(1)], { cwd, timeoutMs: limit })
+  }
   if (r.timedOut) {
     const what = hooks ? `the repo's ${args[0] === 'push' ? 'pre-push' : 'commit'} hook` : 'it'
     throw new MushiCliError('E_INTERNAL', `git ${args[0]} timed out after ${Math.round(limit / 60_000)} min (${what} did not finish); stopped it`)
