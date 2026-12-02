@@ -1,3 +1,5 @@
+import { withPlainWriting } from '../_shared/plain-writing.ts';
+import { guardProse } from '../_shared/prose-guard.ts';
 import { openAiProvider } from '../_shared/openai-compat.ts';
 import { generateText } from 'npm:ai@4';
 import { getServiceClient } from '../_shared/db.ts';
@@ -94,9 +96,9 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
         const span = trace.span(`digest.${project.name}`);
         const digestStart = Date.now();
         const intelSelection = await getPromptForStage(db, project.id, 'intelligence');
-        const intelSystemPrompt =
+        const intelSystemPrompt = withPlainWriting(
           intelSelection.promptTemplate ??
-          'You are a bug intelligence analyst. Write a concise weekly digest summarizing bug trends, fix velocity, areas of concern, and 2-3 actionable recommendations. Be specific and data-driven. Use Markdown with short paragraphs and bullet lists. Do NOT mention other tenants by name; benchmarks are anonymised aggregates.';
+          'You are a bug intelligence analyst. Write a concise weekly digest summarizing bug trends, fix velocity, areas of concern, and 2-3 actionable recommendations. Be specific and data-driven. Use Markdown with short paragraphs and bullet lists. Do NOT mention other tenants by name; benchmarks are anonymised aggregates.');
 
         let digest: string;
         let usage: { promptTokens?: number; completionTokens?: number } | undefined;
@@ -142,10 +144,17 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
             },
             { feature: 'intelligence-report', tier: 'fast' },
           );
-          digest = generation.result.text;
           usage = generation.result.usage;
           fallbackUsed = generation.fallbackUsed;
           usedModel = generation.model ?? (generation.usedProvider === 'openai' ? INTELLIGENCE_FALLBACK : INTELLIGENCE_MODEL);
+          // Chat wrapper stripped, AI tells counted and scored on the trace (Q8).
+          // Measure only: the digest model is not a cheap call to repeat.
+          digest = (await guardProse(generation.result.text, {
+            surface: 'digest',
+            model: usedModel,
+            promptVersion: intelSelection.promptVersion ?? null,
+            trace,
+          })).text;
         } catch (err) {
           const diagnostic = sanitizeLlmError(
             err instanceof LlmFailoverError ? `${err.code}: ${err.lastError}` : err,

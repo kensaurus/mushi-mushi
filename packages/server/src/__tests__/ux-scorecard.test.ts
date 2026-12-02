@@ -606,6 +606,21 @@ describe('rows and wire shapes', () => {
   })
 })
 
+describe('copy flags AI slop in the scored app (2026-12-02 .2)', () => {
+  it('names generic, padded or AI-sounding text as a copy red flag, as a quoted repeated pattern only', () => {
+    expect(UX_SCORECARD_PROMPT_VERSION >= 'ux-scorecard-2026-12-02.2').toBe(true)
+    const asks = UX_RUBRIC.copy.asks
+    expect(asks).toMatch(/generic, padded or AI-sounding text/)
+    expect(asks).toMatch(/filler intro/)
+    expect(asks).toMatch(/inflated words in place of what a thing does/)
+    expect(asks).toMatch(/look-alike cards/)
+    expect(asks).toMatch(/only as a repeated pattern you can quote from the page, never for a single word/)
+    // Generic for every app: no product, framework or platform named.
+    expect(asks).not.toMatch(/Mushi|React|iOS|Android|console/i)
+    expect(pageSystemPrompt()).toContain(asks)
+  })
+})
+
 describe('the versioned rubric file', () => {
   it('docs/ux-scorecard-rubric.md carries the current version, every dimension, every anchor and the system prompt verbatim', () => {
     const doc = readFileSync(resolve(__dirname, '../../../../docs/ux-scorecard-rubric.md'), 'utf8')

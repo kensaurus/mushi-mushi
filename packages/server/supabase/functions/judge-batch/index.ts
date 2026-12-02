@@ -1,3 +1,4 @@
+import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { generateObject } from 'npm:ai@4'
 import { z } from 'npm:zod@3'
@@ -176,8 +177,9 @@ Deno.serve(withSentry('judge-batch', async (req) => {
       // shifting A/B traffic decisions per report rather than per batch
       // (which breaks stable versioning in the evaluations table).
       const judgePromptSelection = await getPromptForStage(db, project.id, 'judge')
-      const SYSTEM_PROMPT = judgePromptSelection.promptTemplate
-        ?? `You are a senior QA engineer evaluating the quality of an automated bug classification. Be strict but fair.`
+      // Writing rules appended in code: a managed prompt row cannot drop them.
+      const SYSTEM_PROMPT = withPlainWriting(judgePromptSelection.promptTemplate
+        ?? `You are a senior QA engineer evaluating the quality of an automated bug classification. Be strict but fair.`)
       // Wave S (2026-04-23): the composite score weights now come from
       // `prompt_versions.judge_rubric` (per-project override) with the
       // historical 0.35/0.25/0.2/0.2 as fallback. resolveJudgeWeights

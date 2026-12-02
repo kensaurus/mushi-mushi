@@ -6,6 +6,9 @@ Supersedes the "Stay dense" rule in `docs/DESIGN-SYSTEM.md` and the 2026-06-01 /
 2026-11-16 type-floor notes in `theme-tokens.css` (12 px as the working size).
 [0071](0071-chips-have-an-edge-and-actions-take-an-intent-colour.md) intents and
 [0077](0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md) label shapes stand.
+Partly superseded 2026-12-02 by [0081](0081-lists-are-rows-and-numbers-are-one-line.md):
+decision 5 (StatCard tiles for a page's numbers), the first bullet of decision 7
+(Screens' big-number tiles) and the 28 px desktop target floor.
 Date: 2026-12-01
 
 Related:

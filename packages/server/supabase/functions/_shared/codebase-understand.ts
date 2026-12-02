@@ -4,6 +4,7 @@
  * unit-tested from packages/server/src/__tests__/codebase-understand.test.ts.
  */
 
+import { withPlainWriting } from './plain-writing.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { createEmbedding } from './embeddings.ts'
 import { formatCodeContext, type CodeContext } from './rag.ts'
@@ -297,7 +298,8 @@ export function buildCodebaseChatSystemPrompt(args: {
         ? '\nAssume the reader is new to the codebase — define jargon and avoid acronyms.\n'
         : ''
 
-  return [
+  // Writing rules last (_shared/plain-writing.ts), after the retrieved code.
+  return withPlainWriting([
     'You are a codebase understanding assistant for the Mushi admin console.',
     'Answer questions about the indexed repository using ONLY the code context below.',
     'Be plain-English, concise, and actionable. Use markdown for structure.',
@@ -320,7 +322,7 @@ export function buildCodebaseChatSystemPrompt(args: {
           )
           .join('\n')
       : '(none)',
-  ].join('\n')
+  ].join('\n'))
 }
 
 export function buildSummaryPrompt(args: {
@@ -333,7 +335,7 @@ export function buildSummaryPrompt(args: {
   const target = args.symbol_name
     ? `symbol \`${args.symbol_name}\` in \`${args.file_path}\``
     : `file \`${args.file_path}\``
-  return [
+  return withPlainWriting([
     `Explain ${target} in plain English for a developer onboarding to this codebase.`,
     'Cover: (1) what it is, (2) what it does in the app, (3) key relationships to other parts.',
     `Architectural layer: ${args.layer}.`,
@@ -343,7 +345,7 @@ export function buildSummaryPrompt(args: {
     args.content.slice(0, 4000),
   ]
     .filter(Boolean)
-    .join('\n')
+    .join('\n'))
 }
 
 export function isSummaryStale(cachedHash: string | null, currentHash: string | null): boolean {

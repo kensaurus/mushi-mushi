@@ -1,3 +1,4 @@
+import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { generateObject } from 'npm:ai@4';
 import { openAiProvider } from '../_shared/openai-compat.ts';
 import { z } from 'npm:zod@3';
@@ -426,7 +427,9 @@ Deno.serve(
 
       // Resolve prompt A/B test for stage2
       const promptSelection = await getPromptForStage(db, projectId, 'stage2');
-      const activeSystemPrompt = promptSelection.promptTemplate ?? SYSTEM_PROMPT;
+      // The writing rules are appended in code, so a managed or auto-tuned
+      // prompt row cannot drop them (_shared/plain-writing.ts).
+      const activeSystemPrompt = withPlainWriting(promptSelection.promptTemplate ?? SYSTEM_PROMPT);
 
       const scrubbedReport = scrubReport(report);
       const extraction =

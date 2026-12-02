@@ -46,6 +46,7 @@
  * POST /v1/admin/fixes/:id/verify.
  */
 
+import { withPlainWriting } from '../_shared/plain-writing.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
@@ -472,7 +473,7 @@ async function runSecondJudge(
   const judgeOn = async (key: ResolvedKey, model: string) => {
     const usageCtx = usageFor(model, key.source)
     try {
-      const out = await callJudge({ key, model, system: AGENT_PR_REVIEW_SYSTEM_PROMPT, prompt, abortSignal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) })
+      const out = await callJudge({ key, model, system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT), prompt, abortSignal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) })
       void recordLlmUsage(ctx.db, usageCtx, { result: out })
       return out
     } catch (err) {

@@ -19,6 +19,7 @@ import {
   type ChipToneKey,
 } from '../../lib/chipTone';
 import { ContainedBlock } from '../report-detail/ReportSurface';
+import { InsideCardContext } from '../../lib/insideCard';
 import { InfoHint } from './fields';
 import { RelativeTime, formatRelative } from './metrics';
 
@@ -278,7 +279,8 @@ export function Card({
         id={id}
         {...interactiveProps}
       >
-        {children}
+        {/* What sits inside a card draws no box of its own (ADR 0081: no card-in-card). */}
+        <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
       </div>
     )
   }
@@ -293,7 +295,8 @@ export function Card({
         id={id}
         {...interactiveProps}
       >
-        {children}
+        {/* What sits inside a card draws no box of its own (ADR 0081: no card-in-card). */}
+        <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
       </div>
     )
   }
@@ -309,7 +312,7 @@ export function Card({
       id={id}
       {...interactiveProps}
     >
-      {children}
+      <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
     </div>
   )
 }

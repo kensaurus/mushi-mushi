@@ -50,4 +50,6 @@ export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
 // inside one, the gap already spaces it, so the margin is dropped (a double
 // 32px gap under every page title, owner 2026-10-30).
 // 24 px between a page's sections (ADR 0078, the 8 px rhythm): white space groups, not borders.
-export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-6 [&>[data-page-header]]:mb-0'
+// The header sits 12 px over what it heads (its tabs, its numbers): the full 24 px read as a
+// gap between two sections (ADR 0081, 2026-12-02).
+export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-6 [&>[data-page-header]]:-mb-3'

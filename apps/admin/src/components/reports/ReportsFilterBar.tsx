@@ -2,9 +2,16 @@
  * FILE: apps/admin/src/components/reports/ReportsFilterBar.tsx
  * PURPOSE: Reports table filter controls plus `<ActiveFiltersRail>` for applied
  *          search, status/category/severity, and cross-page context chips.
+ *
+ *          ADR 0081 (owner 2026-12-02: "so much floating elements and
+ *          containers"): `embedded`, the bar is the list's own header, inside
+ *          the table's surface, not a card above it. The status and severity
+ *          chips and search stay on the row; the five selects (category,
+ *          platform, SDK, where, from) sit behind "More filters", which opens
+ *          by itself while one of them is set.
  */
 
-import type { ReactNode, RefObject } from 'react'
+import { useState, type ReactNode, type RefObject } from 'react'
 import { PhoneCollapse } from './PhoneCollapse'
 import { FilterSelect, Input, FILTER_SELECT_CLASS } from '../ui'
 import { ActiveFiltersRail, type ActiveFilter } from '../ActiveFiltersRail'
@@ -53,6 +60,8 @@ interface Props {
    * selects: one filter row, not two (owner, 2026-11-18).
    */
   quickFilters?: ReactNode
+  /** The list's own header (inside the page's list surface): no card of its own, a hairline under it. */
+  embedded?: boolean
 }
 
 export function ReportsFilterBar({
@@ -73,7 +82,12 @@ export function ReportsFilterBar({
   onClearAll,
   savedViews,
   quickFilters,
+  embedded = false,
 }: Props) {
+  // The selects behind "More filters": open while one of them is set, so a set filter is never hidden.
+  const moreSet = [category, platform, sdkPackage, origin, source].filter(Boolean).length
+  const [moreOpen, setMoreOpen] = useState(false)
+  const showMore = moreOpen || moreSet > 0
   // Compose the rail data: select-driven filters + bridged context chips.
   // Tone'd by semantic — severity uses warn/danger so a glance shows the
   // urgency band already applied; status uses neutral so the eye reads
@@ -150,15 +164,17 @@ export function ReportsFilterBar({
   const activeCount = railFilters.length + (searchInput ? 1 : 0)
 
   return (
-    <div className="mb-3 space-y-2">
+    <div className={embedded ? 'border-b border-edge-subtle' : 'mb-3 space-y-2'}>
       <PhoneCollapse label="Filters" hint={activeCount > 0 ? `${activeCount} on` : null} testId="reports-filters-collapse">
-      {/* One row: chips, search, selects. Sticky from lg, where it stays one or
+      {/* One row: chips, search, More filters. Sticky from lg, where it stays one or
           two lines; on a phone it would take the screen. */}
       <div
         // mushi-mushi-allowlist: the sticky filter strip, a toolbar rather than a content card
         className={
           quickFilters
-            ? 'z-10 flex flex-wrap items-center gap-2 rounded-card border border-edge-subtle bg-surface-raised/95 px-3 py-2.5 shadow-card backdrop-blur-sm lg:sticky lg:top-0'
+            ? embedded
+              ? 'z-10 flex flex-wrap items-center gap-2 bg-surface-raised/95 px-3 py-2 backdrop-blur-sm lg:sticky lg:top-0'
+              : 'z-10 flex flex-wrap items-center gap-2 rounded-card border border-edge-subtle bg-surface-raised/95 px-3 py-2 backdrop-blur-sm lg:sticky lg:top-0'
             : 'flex flex-wrap gap-2 items-center'
         }
         data-testid="reports-filter-row"
@@ -177,9 +193,36 @@ export function ReportsFilterBar({
           name="reports-search"
           autoComplete="off"
           aria-label="Search reports by summary or description"
-          className="w-64"
+          className="w-56"
         />
-        {/* Status and severity are filtered by the quick-filter chips. */}
+        <button
+          type="button"
+          aria-expanded={showMore}
+          aria-controls="reports-more-filters"
+          // Closing it while one of its filters is set would hide a set filter: it stays open.
+          onClick={() => setMoreOpen((v) => (moreSet > 0 ? true : !v))}
+          title={moreSet > 0 ? 'Clear these filters to fold them away' : undefined}
+          className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10"
+          data-testid="reports-more-filters-toggle"
+        >
+          <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${showMore ? 'rotate-90' : ''}`}>▸</span>
+          More filters{moreSet > 0 ? ` (${moreSet})` : ''}
+        </button>
+        {savedViews ? (
+          <div className="flex flex-wrap items-center gap-1 min-w-0">{savedViews}</div>
+        ) : null}
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={onClearAll}
+            className="ml-auto inline-flex min-h-8 items-center px-1 text-xs text-fg-muted underline hover:text-fg max-sm:min-h-10"
+          >
+            Clear all
+          </button>
+        )}
+        {/* Status and severity are filtered by the quick-filter chips. In the markup while
+            closed (hidden), so a closed group keeps its labels for tests and find-in-page. */}
+        <div id="reports-more-filters" className={showMore ? 'flex basis-full flex-wrap items-center gap-2' : 'hidden'} data-testid="reports-more-filters">
         <FilterSelect
           label="Category"
           value={category}
@@ -244,25 +287,16 @@ export function ReportsFilterBar({
             ))}
           </select>
         </label>
-        {savedViews ? (
-          <div className="flex flex-wrap items-center gap-1 min-w-0">{savedViews}</div>
-        ) : null}
-        {hasFilters && (
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="ml-auto text-2xs text-fg-faint hover:text-fg-muted underline"
-          >
-            Clear all
-          </button>
-        )}
+        </div>
       </div>
       </PhoneCollapse>
-      <ActiveFiltersRail
-        filters={railFilters}
-        onClearAll={onClearAll}
-        ariaLabel="Active report filters"
-      />
+      <div className={embedded && railFilters.length > 0 ? 'px-3 pb-2' : undefined}>
+        <ActiveFiltersRail
+          filters={railFilters}
+          onClearAll={onClearAll}
+          ariaLabel="Active report filters"
+        />
+      </div>
     </div>
   )
 }
