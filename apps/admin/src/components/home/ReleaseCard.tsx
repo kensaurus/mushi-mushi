@@ -92,7 +92,7 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
           {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
       </div>
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-overlay" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>
+      <div className="flex h-2.5 w-full overflow-hidden rounded-xs bg-surface-overlay" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>
         {parts.map((s) => (
           <span key={s} className={severityBar(s)} style={{ width: `${(waiting.counts[s] / waiting.total) * 100}%` }} />
         ))}

@@ -18,7 +18,6 @@ import {
   confidenceSegmentFilled,
 } from '../reports/reportMetricViz'
 import { BADGE_DOT, BADGE_DOT_LABEL, BADGE_TAG, CHIP_TONE, DOT_TONE, isDotTone } from '../../lib/chipTone'
-import { useInsideCard } from '../../lib/insideCard'
 
 // ─── ContainedBlock ───────────────────────────────────────────
 // Inset tinted card for contextual data blocks. Inside a `Card` it draws no
@@ -53,7 +52,7 @@ const IN_CARD_RULE: Record<BlockTone, string> = {
 export interface ContainedBlockProps {
   children: ReactNode
   tone?: BlockTone
-  /** Keep the box even inside a card (a code well that must read as one). Default: box only outside a card. */
+  /** Draw a frame (a code well that must read as one). Default: no frame (ADR 0099). */
   boxed?: boolean
   label?: string
   icon?: ReactNode
@@ -61,11 +60,12 @@ export interface ContainedBlockProps {
 }
 
 export function ContainedBlock({ children, tone = 'muted', label, icon, className = '', boxed }: ContainedBlockProps) {
-  const insideCard = useInsideCard()
-  const box = boxed ?? !insideCard
+  // ADR 0099: no well is a box, inside a card or out; a tinted one keeps its left rule.
+  // Only an explicit `boxed` (a code well that must read as one) draws a frame.
+  const box = boxed === true
   return (
     <div
-      className={`text-sm ${box ? `rounded-lg border px-4 py-3 ${BLOCK_TONE[tone]}` : IN_CARD_RULE[tone]} ${className}`}
+      className={`text-sm ${box ? `rounded-sm border px-3 py-2 ${BLOCK_TONE[tone]}` : IN_CARD_RULE[tone]} ${className}`}
       data-contained={box ? 'box' : 'flat'}
     >
       {label && (

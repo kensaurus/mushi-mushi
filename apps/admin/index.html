@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -39,7 +39,8 @@
     <meta name="description" content="The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source." />
     <meta name="keywords" content="AI debugging, vibe coding, plain-English diagnosis, bug fix, Cursor, Claude Code, MCP, developer tools, SDK, Sentry alternative" />
     <meta name="author" content="Mushi Mushi" />
-    <meta name="theme-color" content="#09090b" />
+    <!-- Light until the saved choice loads (ADR 0099): first paint is never dark unless the user chose dark. -->
+    <meta name="theme-color" content="#fafafa" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />

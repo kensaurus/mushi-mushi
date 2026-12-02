@@ -254,7 +254,7 @@ function HomeToday() {
               />
             </div>
           )}
-          <div className="grid items-start gap-3 lg:grid-cols-12 [&>*]:min-w-0">
+          <div className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-12 [&>*]:min-w-0">
             <div className="lg:col-span-5">
               <AppCard section={data.app} projectId={activeProjectId} canEdit={ent.canEditProject} onRefreshed={() => void reload()} />
             </div>
@@ -266,15 +266,15 @@ function HomeToday() {
           {/* Two stacked columns, not rows of pairs: a short card beside a
               tall one left 100-200 px of empty space (round-3 sweep
               2026-11-19). A card with nothing to show is not drawn. */}
-          <div className={`grid items-start gap-3 [&>*]:min-w-0 ${showLeft ? 'lg:grid-cols-2' : ''}`} data-testid="home-columns">
+          <div className={`grid items-start gap-x-8 gap-y-6 [&>*]:min-w-0 ${showLeft ? 'lg:grid-cols-2' : ''}`} data-testid="home-columns">
             {showLeft && cards && (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-6">
                 {cards.release && <ReleaseCard section={data.release} projectId={activeProjectId} />}
                 {cards.sitemap && <SitemapCard section={(shown ?? data).sitemap} />}
                 {cards.week && <WeekCard section={data.week} />}
               </div>
             )}
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-6">
               <AccessCard
                 section={data.access}
                 auditLog={ent.has('audit_log')}

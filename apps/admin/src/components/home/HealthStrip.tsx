@@ -24,12 +24,15 @@ export function HealthStrip({
   hideSetupConnect?: boolean
 }) {
   return (
-    <section aria-label="App health" data-testid="home-health" className="min-w-0">
+    // ADR 0099: the lights are rows of one ruled table (label, mark and value,
+    // when), not a grid of boxed tiles.
+    <section aria-label="App health" data-testid="home-health" className="layout-section min-w-0">
+      <PanelHeader title="Health" uppercase={false} level="section" as="h2" />
       <HomeSectionBody section={section} what="the app's health" notConnectedText="No health signals yet.">
         {(signals) => (
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 [&>*]:min-w-0">
-            {signals.map((s, i) => (
-              <li key={s.id} className={healthTileSpansRow(signals.length, i) ? 'sm:col-span-2' : undefined}>
+          <ul className="divide-y divide-rule-subtle">
+            {signals.map((s) => (
+              <li key={s.id} className="min-w-0">
                 <HealthTile signal={hideSetupConnect && isSdkSetupHref(s.connect?.to) ? { ...s, connect: null } : s} />
               </li>
             ))}
@@ -38,17 +41,6 @@ export function HealthStrip({
       </HomeSectionBody>
     </section>
   )
-}
-
-/**
- * @internal Exported for tests.
- * Two columns from `sm` up: with an odd count (five lights once the
- * first-time setup light exists) the last tile left an empty cell beside it
- * (UX review 2026-11-22). The last tile of an odd count takes the full row;
- * one column on phones never has a hole.
- */
-export function healthTileSpansRow(count: number, index: number): boolean {
-  return count > 1 && count % 2 === 1 && index === count - 1
 }
 
 /**
@@ -103,50 +95,52 @@ function HealthTile({ signal: server }: { signal: HealthSignal }) {
   }
   const tone = healthDisplayTone(s)
   return (
-    <Card className="flex h-full min-w-0 flex-col gap-1 p-3" data-testid={`home-health-${s.id}`}>
-      {/* One link per light, on its value: the label linked to the same page, two controls for one place (ADR 0069). */}
-      <PanelHeader className="mb-1" title={s.label} />
-      {/* The state is the value's mark and colour: a "Good" pill beside
-          "Passing" said it twice (round-2 sweep 2026-11-18). The word stays
-          for screen readers on the mark. */}
-      <Link
-        to={s.href}
-        className={`inline-flex min-w-0 items-center gap-1.5 text-base font-semibold leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
-        title={s.detail ?? undefined}
-        data-tone={tone}
-      >
-        <StatusGlyph tone={tone} label={s.status === 'error' ? 'Unknown' : LIGHT_WORD[s.light]} />
-        <span className="min-w-0">{s.headline}</span>
-      </Link>
-      {showHealthDetail(s) && <p className="line-clamp-2 text-xs leading-snug text-fg-muted">{s.detail}</p>}
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
-        {s.at ? (
-          <span className="text-2xs text-fg-faint">
+    <div
+      className="grid min-h-8 min-w-0 grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-1"
+      data-testid={`home-health-${s.id}`}
+    >
+      <span className="truncate text-xs text-fg-secondary">{s.label}</span>
+      <div className="min-w-0">
+        {/* One link per light, on its value (ADR 0069). The state is the mark and its colour; the word stays for screen readers. */}
+        <Link
+          to={s.href}
+          className={`inline-flex min-w-0 items-center gap-1.5 text-sm font-medium leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
+          title={s.detail ?? undefined}
+          data-tone={tone}
+        >
+          <StatusGlyph tone={tone} label={s.status === 'error' ? 'Unknown' : LIGHT_WORD[s.light]} />
+          <span className="min-w-0 truncate">{s.headline}</span>
+        </Link>
+        {showHealthDetail(s) && <p className="line-clamp-1 text-xs leading-snug text-fg-muted">{s.detail}</p>}
+      </div>
+      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+        {s.at && (
+          <span className="text-2xs tabular-nums text-fg-faint">
             {healthAtLabel(s.id)} <RelativeTime value={s.at} />
           </span>
-        ) : (
-          <span />
         )}
         {s.connect && (
-          <Btn size="sm" variant="ghost" to={homeConnectHref(s.connect)}>
+          <Btn size="sm" variant="link" to={homeConnectHref(s.connect)}>
             {s.connect.label}
           </Btn>
         )}
       </div>
-    </Card>
+    </div>
   )
 }
 
 export function HealthStripSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {[0, 1, 2, 3].map((i) => (
-        <Card key={i} className="space-y-2 p-3">
-          <Skeleton className="h-3 w-1/3" />
-          <Skeleton className="h-5 w-1/2" />
-          <Skeleton className="h-3 w-3/4" />
-        </Card>
-      ))}
-    </div>
+    <Card>
+      <PanelHeader title="Health" uppercase={false} level="section" as="h2" />
+      <div className="divide-y divide-rule-subtle">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex min-h-8 items-center gap-3 py-1">
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+        ))}
+      </div>
+    </Card>
   )
 }
