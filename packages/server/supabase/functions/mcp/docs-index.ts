@@ -1164,7 +1164,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/legal/subprocessors",
     markdown: "legal/subprocessors.md",
     keywords: ["legal", "subprocessors", "sub-processors"],
-    headings: ["Sub-processors of your data", "Services you connect yourself", "Where Mushi Mushi is the controller"],
+    headings: ["Sub-processors of your data", "Exceptions", "Services you connect yourself", "Where Mushi Mushi is the controller"],
     excerpt: "Who processes Mushi Mushi customer data, what each receives, where, on what transfer safeguard, and their own certifications. DPA Annex III.",
   },
   {

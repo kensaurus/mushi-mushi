@@ -19206,8 +19206,9 @@ affected processing until you confirm or change the instruction.
 
 **3.4 No training for anyone else.** We do not use Customer Personal Data to
 train or improve any model for anyone other than you, and we never use one
-customer's data for another. If an owner or admin of your organisation starts a
-fine-tune in the console, your data trains a model that only your project uses.
+customer's data for another. If an owner or admin of your organisation submits
+a fine-tune in the console, your data trains a model that only your project
+uses.
 
 **3.5 AI outputs.** Diagnoses, classifications and fix proposals come from AI
 models and can be wrong. Code changes are proposed as draft pull requests, and
@@ -19273,9 +19274,11 @@ within 5 business days, and your right to object runs from that notice.
 
 **7.6 Same protection, full liability.** Each sub-processor is bound by a written
 contract (usually its data processing terms) with data protection obligations
-that give the same level of protection as this DPA. Where a sub-processor's
-standard terms differ in a way that matters, for example how long it keeps
-backups, we say so on the sub-processor page. We remain fully liable to you for
+that give the same level of protection as this DPA, except where the
+sub-processor page states an exception. Where a sub-processor's standard terms
+differ in a way that matters, for example how long it keeps backups, or a
+contract is not yet in place, we say so on that page and limit what that
+sub-processor receives. We remain fully liable to you for
 each sub-processor's performance (Art. 28(4)).
 
 **7.7** On request, we give you a copy of a sub-processor's data protection
@@ -19302,8 +19305,8 @@ instruments such as APEC CBPR.
 Personal Data subject to the Swiss FADP, the SCCs with the Swiss terms in
 Annex IV apply now.
 
-**8.5 Onward transfers to the United States.** For each US sub-processor we keep
-at least one of: the EU SCCs (usually Module Three) in the sub-processor's data
+**8.5 Onward transfers to the United States.** Except where the sub-processor
+page states an exception, for each US sub-processor we keep at least one of: the EU SCCs (usually Module Three) in the sub-processor's data
 processing terms, with the UK and Swiss terms where they are relevant; or, for
 UK and Swiss data, the sub-processor's UK Extension or Swiss-US Data Privacy
 Framework certification.
@@ -19357,8 +19360,8 @@ requires it. Notice is not an admission of fault.
 
 ## 10. Return and deletion (Art. 28(3)(g))
 
-**10.1 During the term.** You can export Customer Personal Data through the
-console and the API, and delete reports, projects and individual people's data
+**10.1 During the term.** You can retrieve Customer Personal Data through the
+API and the console, and delete reports, projects and individual people's data
 at any time. Signed subject erasure is available through
 `POST /v1/sdk/erase-subject`. Retention windows apply as you set them
 (Annex I, section 7).
@@ -19555,7 +19558,8 @@ models for anyone other than you.
 
 | Data | How long |
 | --- | --- |
-| Reports and everything attached | Your plan's window (Free 30 days, Builder 90, Studio 180, Enterprise as agreed), or a shorter per-project policy, unless a legal hold is set |
+| Reports | Your plan's window (Free 30 days, Builder 90, Studio 180, Enterprise as agreed), or a shorter per-project policy, unless a legal hold is set. On the Free plan, a project's first report may be kept longer, so a new project is not empty |
+| Files attached to a report (screenshots, audio) | Deleted with the report, or at the latest when we confirm deletion under section 10.4 |
 | Voice audio | Deleted after transcription by default, or at the project's window |
 | After deletion | The copies in section 10.3 of the DPA |
 
@@ -19597,8 +19601,8 @@ announced in the [changelog](/changelog).
 - API keys stored only as SHA-256 hashes, with scopes; browser-exposed keys
   cannot use the MCP server.
 - OAuth with PKCE (S256) for MCP clients.
-- Your own model keys and integration secrets held in Supabase Vault and never
-  shown back in plain text ([BYOK](/security/byok)).
+- Model and storage keys you bring are held in Supabase Vault and never shown
+  back in plain text ([BYOK](/security/byok)).
 
 **Data minimisation in the SDK**
 
@@ -19729,7 +19733,8 @@ For Customers subject to Japan's Act on the Protection of Personal Information:
    us under APPI Art. 25; Annex II, the documents in section 13 and the audit
    right support that.
 2. **Re-entrustment abroad.** We re-entrust handling to the sub-processors in
-   Annex III, some of them in the United States. For each, we keep a contract
+   Annex III, some of them in the United States. For each, except where the
+   sub-processor page states an exception, we keep a contract
    that establishes the system (体制) required by APPI Enforcement Rules
    Art. 16(i), take the continuing measures in Rules Art. 18(1), and give you, on
    request, the information in Rules Art. 18(3).
@@ -20097,17 +20102,27 @@ Mushi Mushi has not audited them.
 | **Supabase, Inc.** (hosting on AWS) | Database, sign-in, file storage and server functions | Everything stored in the Service | AWS `ap-northeast-1` (Tokyo) | Storage stays in Japan. Remote vendor access: SCCs in [Supabase's DPA](https://supabase.com/legal/customer-resources/data-processing-addendum), including Module Three. Its terms allow backups and system logs to be kept up to 365 days after deletion | SOC 2 Type II, ISO 27001 ([security](https://supabase.com/security)) |
 | **OpenAI, L.L.C.** | Main AI model: triage, diagnosis, fixes, reviews, the console assistant, screenshot reading, voice transcription | Report text and logs, screenshots, audio, code snippets | United States | SCCs and the UK Addendum in OpenAI's data processing terms. Does not train on API data; keeps API data up to 30 days for abuse monitoring | SOC 2 Type II, ISO 27001, 27017, 27018, 27701 ([trust portal](https://trust.openai.com/)) |
 | **Anthropic, PBC** | Fallback AI model, fix verification, design scoring | As OpenAI, except audio | United States | SCC Modules Two and Three, with UK and Swiss terms, in [Anthropic's DPA](https://www.anthropic.com/legal/data-processing-addendum). Does not train on API data; deletes API data within 30 days by default | SOC 2 Type II, ISO 27001, ISO 42001 ([trust portal](https://trust.anthropic.com/)) |
-| **OpenRouter, Inc.** | Fallback router when the main model fails; forwards each call to the model provider in our route (OpenAI today) | As OpenAI, when it is used | United States | OpenRouter's standard DPA includes SCC Module Two and the UK Addendum. OpenRouter stores prompts only for accounts that turn on prompt logging | SOC 2 Type II ([trust portal](https://trust.openrouter.ai/)) |
+| **OpenRouter, Inc.** | Fallback router when the main model fails; forwards each call to the model provider in our route (OpenAI today) | As OpenAI, when it is used | United States | OpenRouter's standard DPA includes SCC Module Two and the UK Addendum. See the exceptions below. OpenRouter stores prompts only for accounts that turn on prompt logging | SOC 2 Type II ([trust portal](https://trust.openrouter.ai/)) |
 | **Langfuse GmbH** (ClickHouse, Inc. group) | Monitoring of AI cost and quality | Model-call metadata: model, token counts, timing, project and report IDs, with personal data patterns removed from metadata text. No prompt or response bodies | Japan (AWS Tokyo) | No transfer. The parent company is DPF certified | SOC 2 Type II, ISO 27001 ([security](https://langfuse.com/security)) |
 | **Functional Software, Inc.** (Sentry) | Error monitoring for our own services and the console | Stack traces with project and report IDs | United States | DPF | SOC 2 Type II, ISO 27001 ([security](https://sentry.io/security/)) |
 | **Plus Five Five, Inc.** (Resend) | Transactional email, including reporter status emails you turn on | Email address and the message about the report | United States | DPF (EU-US and UK, re-certification under review; no Swiss-US certification) | SOC 2 Type II ([security](https://resend.com/security)) |
 | **GitHub, Inc.** | The Mushi Mushi GitHub App: reads your repository and opens draft pull requests | Code, and the model-written summary of a report in the pull request | United States | DPF | SOC 2 Type II, ISO 27001 ([trust center](https://ghec.github.trust.page/)) |
 | **Browserbase, Inc.** | Remote browsers for QA stories, when you run one on Browserbase | The pages of your app a story visits | United States | Vendor's data processing terms | SOC 2 Type II ([trust center](https://trust.browserbase.com/)) |
-| **Mendable, Inc.** (Firecrawl) | Crawls of public pages you point us at, and the optional known-fix web search | Public URLs; for the known-fix search (off by default), an error message with IDs, URLs and long numbers removed, and in some fix dispatches a short excerpt of the report | United States | Limited data only. Firecrawl offers its DPA on its Enterprise plan | SOC 2 Type II, renewal in progress per the vendor ([security](https://docs.firecrawl.dev/security)) |
+| **Mendable, Inc.** (Firecrawl) | Crawls of public pages you point us at, and the optional known-fix web search | Public URLs; for the known-fix search (off by default), an error message with IDs, URLs and long numbers removed, and in some fix dispatches a short excerpt of the report | United States | No DPA in place. See the exceptions below | SOC 2 Type II, renewal in progress per the vendor ([security](https://docs.firecrawl.dev/security)) |
 | **Amazon Web Services, Inc.** | Hosting for the docs site and console files | No customer data (our own static files) | United States and global edge | Not applicable | SOC 2 Type II, ISO 27001 ([compliance](https://aws.amazon.com/compliance/soc-faqs/)) |
 
 A new AI provider, router destination or other vendor is added to this table,
 with notice, before it receives any customer data.
+
+## Exceptions
+
+Where a sub-processor's contract falls short of what the DPA describes, we say
+so here (DPA sections 7.6 and 8.5).
+
+| Sub-processor | Exception | What we do about it |
+| --- | --- | --- |
+| **Mendable, Inc.** (Firecrawl) | Firecrawl offers a DPA only on its Enterprise plan, and we are not on it, so there is no data processing contract with Firecrawl | It receives only public URLs and, when you turn on the known-fix search, error text with IDs, URLs and long numbers removed, and in some fix dispatches a short excerpt of the report. Leave the known-fix search off (the default) if you need every sub-processor under a DPA |
+| **OpenRouter, Inc.** | Its standard DPA has SCC Module Two (controller to processor). Module Three, which matches our role as your processor, is not in its standard terms | OpenRouter is used only when the main model fails. Add your own AI key (BYOK) to keep diagnosis, fix and review calls off it |
 
 ## Services you connect yourself
 
@@ -20227,7 +20242,10 @@ Everything you and your users send stays **yours**. You give us a
 non-exclusive, worldwide license to store, copy, sanitise, transmit to the
 sub-processors listed in the Privacy Policy, and process that data **only** to
 provide the Service to you, to keep it secure, and to meet legal duties. We do
-not train models on your reports or code. When you delete data, or your
+not train models on your reports or code for anyone else, and we never use one
+customer's data for another. If an owner or admin of your organization submits a
+fine-tune in the console, your data trains a model used only for your project.
+When you delete data, or your
 retention window passes, the license ends for that data and we delete it on the
 schedule in the Privacy Policy.
 

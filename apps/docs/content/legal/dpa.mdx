@@ -124,8 +124,9 @@ affected processing until you confirm or change the instruction.
 
 **3.4 No training for anyone else.** We do not use Customer Personal Data to
 train or improve any model for anyone other than you, and we never use one
-customer's data for another. If an owner or admin of your organisation starts a
-fine-tune in the console, your data trains a model that only your project uses.
+customer's data for another. If an owner or admin of your organisation submits
+a fine-tune in the console, your data trains a model that only your project
+uses.
 
 **3.5 AI outputs.** Diagnoses, classifications and fix proposals come from AI
 models and can be wrong. Code changes are proposed as draft pull requests, and
@@ -191,9 +192,11 @@ within 5 business days, and your right to object runs from that notice.
 
 **7.6 Same protection, full liability.** Each sub-processor is bound by a written
 contract (usually its data processing terms) with data protection obligations
-that give the same level of protection as this DPA. Where a sub-processor's
-standard terms differ in a way that matters, for example how long it keeps
-backups, we say so on the sub-processor page. We remain fully liable to you for
+that give the same level of protection as this DPA, except where the
+sub-processor page states an exception. Where a sub-processor's standard terms
+differ in a way that matters, for example how long it keeps backups, or a
+contract is not yet in place, we say so on that page and limit what that
+sub-processor receives. We remain fully liable to you for
 each sub-processor's performance (Art. 28(4)).
 
 **7.7** On request, we give you a copy of a sub-processor's data protection
@@ -220,8 +223,8 @@ instruments such as APEC CBPR.
 Personal Data subject to the Swiss FADP, the SCCs with the Swiss terms in
 Annex IV apply now.
 
-**8.5 Onward transfers to the United States.** For each US sub-processor we keep
-at least one of: the EU SCCs (usually Module Three) in the sub-processor's data
+**8.5 Onward transfers to the United States.** Except where the sub-processor
+page states an exception, for each US sub-processor we keep at least one of: the EU SCCs (usually Module Three) in the sub-processor's data
 processing terms, with the UK and Swiss terms where they are relevant; or, for
 UK and Swiss data, the sub-processor's UK Extension or Swiss-US Data Privacy
 Framework certification.
@@ -275,8 +278,8 @@ requires it. Notice is not an admission of fault.
 
 ## 10. Return and deletion (Art. 28(3)(g))
 
-**10.1 During the term.** You can export Customer Personal Data through the
-console and the API, and delete reports, projects and individual people's data
+**10.1 During the term.** You can retrieve Customer Personal Data through the
+API and the console, and delete reports, projects and individual people's data
 at any time. Signed subject erasure is available through
 `POST /v1/sdk/erase-subject`. Retention windows apply as you set them
 (Annex I, section 7).
@@ -473,7 +476,8 @@ models for anyone other than you.
 
 | Data | How long |
 | --- | --- |
-| Reports and everything attached | Your plan's window (Free 30 days, Builder 90, Studio 180, Enterprise as agreed), or a shorter per-project policy, unless a legal hold is set |
+| Reports | Your plan's window (Free 30 days, Builder 90, Studio 180, Enterprise as agreed), or a shorter per-project policy, unless a legal hold is set. On the Free plan, a project's first report may be kept longer, so a new project is not empty |
+| Files attached to a report (screenshots, audio) | Deleted with the report, or at the latest when we confirm deletion under section 10.4 |
 | Voice audio | Deleted after transcription by default, or at the project's window |
 | After deletion | The copies in section 10.3 of the DPA |
 
@@ -515,8 +519,8 @@ announced in the [changelog](/changelog).
 - API keys stored only as SHA-256 hashes, with scopes; browser-exposed keys
   cannot use the MCP server.
 - OAuth with PKCE (S256) for MCP clients.
-- Your own model keys and integration secrets held in Supabase Vault and never
-  shown back in plain text ([BYOK](/security/byok)).
+- Model and storage keys you bring are held in Supabase Vault and never shown
+  back in plain text ([BYOK](/security/byok)).
 
 **Data minimisation in the SDK**
 
@@ -647,7 +651,8 @@ For Customers subject to Japan's Act on the Protection of Personal Information:
    us under APPI Art. 25; Annex II, the documents in section 13 and the audit
    right support that.
 2. **Re-entrustment abroad.** We re-entrust handling to the sub-processors in
-   Annex III, some of them in the United States. For each, we keep a contract
+   Annex III, some of them in the United States. For each, except where the
+   sub-processor page states an exception, we keep a contract
    that establishes the system (体制) required by APPI Enforcement Rules
    Art. 16(i), take the continuing measures in Rules Art. 18(1), and give you, on
    request, the information in Rules Art. 18(3).

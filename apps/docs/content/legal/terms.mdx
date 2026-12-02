@@ -92,7 +92,10 @@ Everything you and your users send stays **yours**. You give us a
 non-exclusive, worldwide license to store, copy, sanitise, transmit to the
 sub-processors listed in the Privacy Policy, and process that data **only** to
 provide the Service to you, to keep it secure, and to meet legal duties. We do
-not train models on your reports or code. When you delete data, or your
+not train models on your reports or code for anyone else, and we never use one
+customer's data for another. If an owner or admin of your organization submits a
+fine-tune in the console, your data trains a model used only for your project.
+When you delete data, or your
 retention window passes, the license ends for that data and we delete it on the
 schedule in the Privacy Policy.
 
