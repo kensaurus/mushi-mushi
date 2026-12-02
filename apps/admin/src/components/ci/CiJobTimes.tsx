@@ -2,7 +2,8 @@
  * FILE: apps/admin/src/components/ci/CiJobTimes.tsx
  * PURPOSE: "Job times" on the CI page's Now view: per job type over the window, how long it usually
  *          runs (median), its slow runs (1 in 10 take longer than p90), the longest, the wait for a
- *          machine and how often it fails. Jobs failing 1 run in 5 or more lead, worst first (2026-11-17,
+ *          machine and how often it fails. The fail percent is code failures divided by the runs
+ *          on that row (`listedFailRate`), the same counts the row shows. Jobs failing 1 run in 5 or more lead, worst first (2026-11-17,
  *          "show important things first"); the rest stay slowest first. The same
  *          breakdown as GitHub's Actions performance metrics (run time, queue time, failure rate).
  *
@@ -17,7 +18,7 @@
 
 import { useMemo, useState } from 'react'
 import type { CiJobType } from '../../lib/ciTypes'
-import { formatSeconds, repoShortName } from '../../lib/ciView'
+import { formatSeconds, listedFailRate, repoShortName } from '../../lib/ciView'
 import { Btn, DataTableCell, DataTableHead } from '../ui'
 import { failClass, heatClass } from '../../lib/ciWeek'
 import { ciJobKey, ciRepoKey, useCiLink } from '../../lib/ciHighlight'
@@ -26,9 +27,22 @@ const SHOWN = 10
 /** A job failing this often leads the table. */
 const LEADS_AT = 0.2
 
+/**
+ * The fail share drawn for a job: code failures divided by its runs.
+ * Null when nothing finished testing and there is no code failure to count
+ * (the cell stays "–"). A stored failRate can exclude those unfinished runs.
+ */
+export function shownFailRate(t: Pick<CiJobType, 'runs' | 'codeFailures' | 'failRate'>): number | null {
+  if (t.failRate == null && t.codeFailures === 0) return null
+  return listedFailRate(t.codeFailures, t.runs) ?? t.failRate
+}
+
 /** @internal Exported for tests. Jobs failing 1 in 5 or more first (worst first), the rest in the server's order (slowest first). */
 export function failingFirst(byJob: readonly CiJobType[]): CiJobType[] {
-  const rate = (t: CiJobType) => ((t.failRate ?? 0) >= LEADS_AT ? (t.failRate ?? 0) : 0)
+  const rate = (t: CiJobType) => {
+    const share = shownFailRate(t) ?? 0
+    return share >= LEADS_AT ? share : 0
+  }
   return byJob.map((t, i) => ({ t, i })).sort((a, b) => rate(b.t) - rate(a.t) || a.i - b.i).map((x) => x.t)
 }
 
@@ -110,7 +124,8 @@ const CELL = 'inline-block min-w-12 rounded-xs px-1.5 py-0.5 text-right font-mon
  */
 function JobCard({ t, waitMax }: { t: CiJobType; waitMax: number }) {
   const link = useCiLink([ciJobKey(t.repo, t.job), ciRepoKey(t.repo)], ciJobKey(t.repo, t.job))
-  const failPct = t.failRate == null ? null : Math.round(t.failRate * 100)
+  const share = shownFailRate(t)
+  const failPct = share == null ? null : Math.round(share * 100)
   return (
     <li {...link} className={`${link.className} flex flex-col gap-1 py-1.5 text-xs`} data-testid="ci-job-times-card">
       <span className="flex min-w-0 items-start gap-2">
@@ -121,7 +136,7 @@ function JobCard({ t, waitMax }: { t: CiJobType; waitMax: number }) {
           </span>
         </span>
         {failPct != null && (
-          <span className={`${CELL} shrink-0 text-2xs ${failClass(t.failRate)}`} title="How often it fails">
+          <span className={`${CELL} shrink-0 text-2xs ${failClass(share)}`} title="How often it fails">
             {failPct}% fail
           </span>
         )}
@@ -141,7 +156,8 @@ function JobCard({ t, waitMax }: { t: CiJobType; waitMax: number }) {
 
 function JobRow({ t, scaleMax, waitMax }: { t: CiJobType; scaleMax: number; waitMax: number }) {
   const link = useCiLink([ciJobKey(t.repo, t.job), ciRepoKey(t.repo)], ciJobKey(t.repo, t.job))
-  const failPct = t.failRate == null ? null : Math.round(t.failRate * 100)
+  const share = shownFailRate(t)
+  const failPct = share == null ? null : Math.round(share * 100)
   const spread = jobSpread(t, scaleMax)
   return (
     <tr {...link} className={link.className}>
@@ -172,7 +188,7 @@ function JobRow({ t, scaleMax, waitMax }: { t: CiJobType; scaleMax: number; wait
       </DataTableCell>
       <DataTableCell align="right">
         <span className="inline-flex flex-wrap items-center justify-end gap-1">
-          {failPct == null ? <span>–</span> : <span className={`${CELL} ${failClass(t.failRate)}`}>{failPct}%</span>}
+          {failPct == null ? <span>–</span> : <span className={`${CELL} ${failClass(share)}`}>{failPct}%</span>}
           {t.infraFailures > 0 && <span className="text-2xs text-fg-faint" title="Jobs the test machine stopped">+{t.infraFailures} stopped</span>}
         </span>
       </DataTableCell>

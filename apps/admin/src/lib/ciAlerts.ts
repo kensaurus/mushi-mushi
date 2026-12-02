@@ -7,6 +7,9 @@
  * detail, one big number, the keys that light up the same app / job / machine elsewhere on the
  * page, the GitHub log when there is one, and the section to jump to. Every card comes from data
  * the page already reads (buildCiStatus, stats.byJob, repos); nothing is estimated here.
+ * A fail percent is the code failures divided by the runs that same card names.
+ * The stored failRate leaves out runs that never finished testing, so 12 of 13
+ * was printed as 100%, 3 of 5 as 75%, and 3 of 7 as 50%.
  *
  * Critical: a machine stopped reporting, a job type that keeps failing, an app under 70%.
  * Serious: an app under 80%, a job running past its usual time, jobs waiting over 5 minutes,
@@ -26,7 +29,7 @@
 import type { CiJob, CiOverview } from './ciTypes'
 import type { CiStatus } from './ciStatus'
 import { ciJobKey, ciJobKeys, ciRepoKey, ciRunnerKey, type CiKey } from './ciHighlight'
-import { jobOutcome, repoShortName } from './ciView'
+import { jobOutcome, listedFailRate, repoShortName } from './ciView'
 
 type CiAlertSeverity = 'critical' | 'serious'
 
@@ -187,10 +190,11 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
   for (const name of mergedNames) {
     const types = byName.get(name)!
     const failingJob = (j: CiJob) => types.some((t) => j.repo === t.repo && j.jobName === t.job) && jobOutcome(j) === 'code_failure'
-    const worst = [...types].sort((x, y) => (y.failRate ?? 0) - (x.failRate ?? 0))[0]!
+    const worst = [...types].sort((x, y) => (listedFailRate(y.codeFailures, y.runs) ?? 0) - (listedFailRate(x.codeFailures, x.runs) ?? 0))[0]!
     const apps = new Set(types.map((t) => t.repo)).size
     const fails = types.reduce((n, t) => n + t.codeFailures, 0)
     const runs = types.reduce((n, t) => n + t.runs, 0)
+    const share = listedFailRate(fails, runs) ?? 0
     out.push({
       id: `fails-many:${name}`,
       severity: 'critical',
@@ -200,23 +204,27 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       debugJobId: newestJob(overview.jobs, failingJob)?.id ?? null,
       title: `${worst.job} keeps failing`,
       detail: `${fails} of ${runs} runs failed across ${apps} apps.`,
-      metric: { value: String(Math.round((worst.failRate ?? 0) * 100)), unit: '% fail' },
+      metric: { value: String(Math.round(share * 100)), unit: '% fail' },
       keys: [...types.map((t) => ciJobKey(t.repo, t.job)), ...new Set(types.map((t) => ciRepoKey(t.repo)))],
       href: newestLog(overview.jobs, failingJob),
       jump: '#ci-job-times',
-      bars: types.map((t) => ({
-        key: ciRepoKey(t.repo),
-        label: appOf(overview, t.repo),
-        value: t.failRate ?? 0,
-        display: `${Math.round((t.failRate ?? 0) * 100)}%`,
-        severity: 'critical' as const,
-      })),
-      score: 2 + Math.min(1, types.reduce((m, t) => Math.max(m, t.codeFailures * (t.failRate ?? 0)), 0) / 10),
+      bars: types.map((t) => {
+        const appShare = listedFailRate(t.codeFailures, t.runs) ?? 0
+        return {
+          key: ciRepoKey(t.repo),
+          label: appOf(overview, t.repo),
+          value: appShare,
+          display: `${Math.round(appShare * 100)}%`,
+          severity: 'critical' as const,
+        }
+      }),
+      score: 2 + Math.min(1, types.reduce((m, t) => Math.max(m, t.codeFailures * (listedFailRate(t.codeFailures, t.runs) ?? 0)), 0) / 10),
     })
   }
   for (const t of keepsFailing) {
     if (mergedNames.has(nameOf(t))) continue
     const failingJob = (j: CiJob) => j.repo === t.repo && j.jobName === t.job && jobOutcome(j) === 'code_failure'
+    const share = listedFailRate(t.codeFailures, t.runs) ?? 0
     out.push({
       id: `fails:${t.repo}|${t.workflow}|${t.job}`,
       severity: 'critical',
@@ -226,12 +234,12 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       debugJobId: newestJob(overview.jobs, failingJob)?.id ?? null,
       title: `${t.job} keeps failing`,
       detail: `${t.codeFailures} of its last ${t.runs} runs failed${t.workflow ? ` · ${t.workflow}` : ''}.`,
-      metric: { value: String(Math.round((t.failRate ?? 0) * 100)), unit: '% fail' },
+      metric: { value: String(Math.round(share * 100)), unit: '% fail' },
       keys: [ciJobKey(t.repo, t.job), ciRepoKey(t.repo)],
       href: newestLog(overview.jobs, failingJob),
       jump: '#ci-job-times',
-      rate: t.failRate ?? 0,
-      score: 2 + Math.min(1, (t.codeFailures * (t.failRate ?? 0)) / 10),
+      rate: share,
+      score: 2 + Math.min(1, (t.codeFailures * share) / 10),
     })
   }
 
