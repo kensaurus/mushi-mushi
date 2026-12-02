@@ -57,9 +57,10 @@ The screenshots showed that the space went to boxes, not to type:
    beside the count. `StatCard` stays for dashboards that chart many numbers;
    a page that only states a few uses `StatLine`.
 3. **Say a thing once.** A sentence that repeats the section counts is for
-   screen readers only. A "fix first" list that the table also shows is one
-   line (the worst, with "Open the worst") with the next ones behind "Then N
-   more". A hint gets no bar of its own; it joins the pager line.
+   screen readers only. A "fix first" list that the table also shows is the
+   worst one on a line (with "Open the worst") and the next ones behind a
+   "Then N more" disclosure under it. A hint gets no bar of its own; it joins
+   the pager line.
 4. **Filters are the list's header.** On Bugs the filter row sits inside the
    list's surface, above the rows, and the rarely used selects (category,
    platform, SDK, where, from) are behind "More filters", which stays open
@@ -74,10 +75,15 @@ The screenshots showed that the space went to boxes, not to type:
 
 ## Consequences
 
-- At 1280 px a Fixes row is about 70 px (it was about 180 px with its box),
-  a Screens cause about 70 px (it was about 100 px), and the Bugs page reaches
-  the first row after one line of counts, one line of Fix first and one filter
-  row (it was four tiles, a three-row card and a two-row filter card).
+- Measured on the 1280 px screenshots of 2026-12-02: a Fixes row is about 71 px
+  from one row to the next (it was about 200 px with its "Proposed fix" box), and
+  a Screens cause about 69 px (it was about 110 px, with its buttons on a third
+  line; "Seen on" now ends the fix line so the title keeps line one). On Bugs the
+  counts share the tabs' line, Fix first is two lines (the worst, then "Then N
+  more"), and the filter header is two rows inside the list (the status and
+  severity chips, then search, More filters and saved views); it was four tiles,
+  a three-row card and a separate filter card. Bug rows stay 65 to 90 px: a row
+  with a summary and chips still takes three lines.
 - Titles cut to one line on a desktop. R2 (2026-11-18) had asked for two lines
   because one line cut titles mid-word; the whole title is on hover, in the
   row's preview and on the bug page. Phones keep two lines.
