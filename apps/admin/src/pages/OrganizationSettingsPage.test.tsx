@@ -1,8 +1,9 @@
 /**
  * FILE: apps/admin/src/pages/OrganizationSettingsPage.test.tsx
- * PURPOSE: Roster columns at phone width (report ab58a9ea).
- *          Active stays in the table below sm, a long email wraps in Member,
- *          and Remove / Leave stay inside the card at 390px.
+ * PURPOSE: Roster columns at phone width (report ab58a9ea) and the Actions
+ *          remove control (report d1630d72). Active stays in the table below
+ *          sm, a long email wraps in Member, Remove / Leave stay inside the
+ *          card at 390px, and Remove is a word on a 32px target.
  */
 
 import { createRequire } from 'node:module'
@@ -214,6 +215,22 @@ describe('team roster at phone width', () => {
 
     expect(table.querySelector('button[aria-label="Leave this team"]')).toBeTruthy()
     expect(table.querySelector(`button[aria-label="Remove ${LONG_EMAIL}"]`)).toBeTruthy()
+  })
+
+  // Report d1630d72: the Actions column's remove control was a 16px trash
+  // glyph. The name was only in aria-label, so the action was hard to
+  // recognise and the hit area stayed the size of the icon.
+  it('names member removal in words on a 32px target', () => {
+    render()
+    const table = rosterTable()
+    const removes = Array.from(table.querySelectorAll('button[aria-label^="Remove "]'))
+    expect(removes.length).toBeGreaterThan(0)
+    for (const button of removes) {
+      expect(button.textContent?.trim()).toBe('Remove')
+      expect(button.className).toContain('min-h-8')
+      expect(button.className).toContain('max-sm:min-h-10')
+      expect(button.className).toContain('max-sm:min-w-10')
+    }
   })
 
   // 2026-11-18: each invite's state is a status pill, and the counts are pills too.
