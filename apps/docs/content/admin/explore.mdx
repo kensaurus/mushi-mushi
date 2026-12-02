@@ -27,7 +27,7 @@ The page has five groups (URL `?tab=`):
 |------|------|---------|
 | **Summary** | Summary | Index health, file counts, last index attempt and error |
 | **Understand** | Ask · Tour · Domains · Knowledge | Chat with citations, guided walkthrough, business domains, wiki/docs knowledge merged into Ask |
-| **Map** | Graph · Layers · Diagram | Visual architecture map and an AI architecture diagram (detailed below) |
+| **Map** | Graph · Layers · Diagram · Heat | Visual architecture map, an AI architecture diagram and a heat map of where the open bugs are (detailed below) |
 | **Search** | Search | Semantic search (detailed below) |
 | **Index** | Index | Indexer debug: repo, webhook, embedding coverage, last error |
 
@@ -54,11 +54,22 @@ The same digest is the MCP tool `get_repo_digest`, on the default tool set.
 An AI drawing of the main parts of your app and how they connect. Mushi Mushi reads the repo on GitHub at the latest commit and asks the AI for the parts, their folders or files, and the links between them. Then Mushi Mushi checks every path against the real repo: a path that does not exist is removed and the part is marked, so a made-up file never becomes a link.
 
 - **Draw diagram** costs one AI call. Diagrams are stored per commit and never redrawn on their own, not even on a push: that would spend an AI call on commits that change nothing, and a public page must only show what you previewed. **Update to latest commit** draws only when there is a new commit; **Redraw** asks the AI again.
+- The diagram opens on at most nine groups (the smallest ones fold into **Other**), with arrows that count the calls between them. Click a group to see its parts; **All groups** goes back. The group with the most open bug reports gets a red edge. Diagrams drawn before 2 December 2026 stay one picture until you redraw them.
 - Click a part to read what it does and open its folder or file on GitHub at that commit.
 - Badges on each part count its open bug reports and its code findings from the last 30 days. Click the part to list them: reports open their detail page, findings open the file and line on GitHub. A report lands on a part through its stack trace or the files its fixes changed; reports and findings in files no part covers are counted under the diagram.
 - **Public page** (optional, owner or admin): share the diagram at `kensaur.us/mushi-mushi/r/<owner>/<repo>`. The preview shows exactly what becomes public: part names, descriptions and paths, never file contents. A private repo needs you to tick a consent box first. The page shows the commit it was drawn from, keeps showing that drawing until you publish again, and **Unpublish** removes it. Visitors can report a wrong or unwanted diagram privately: the report goes to Mushi Mushi's own inbox, never to a public issue. Once live, the card gives you a README badge to copy and a Markdown copy of the page for AI agents. Search engines index the page.
 - **From your editor:** the MCP tool `get_repo_diagram` returns the latest diagram; pass `overlay: true` to also get the open reports and findings on each part. It reads the stored drawing and never draws a new one.
 - **With an API key:** the preview, publish and unpublish routes take a key with `mcp:read` (preview) or `mcp:write` (publish, unpublish) as well as the console session. A key can publish a public repo's diagram. A private repo's diagram can only be published from the console, because the consent box is a person reading the preview.
+
+### Heat
+
+Where the bugs are. One folder at a time, every folder and file is a box: its size is its lines of code, its colour the number of open bug reports that point inside it (grey for none, darker red for more).
+
+- A report points at a file through its stack trace (matched onto your indexed files by whole folder names, so `lib/price.ts` matches `apps/web/lib/price.ts` but not `lib/myprice.ts`) and through the files its fixes changed. A report counts once per box, however many of its files sit inside.
+- Click a folder to open it; the path above the map goes back. A folder that holds only one folder opens straight through. Past 60 boxes, the smallest fold into one **smaller files** box.
+- **Hottest files here** lists the files in the open folder with the most open reports, then fix attempts and code findings from the last 90 days. Click a file to list its open reports and open it on GitHub.
+- Reports whose stack trace names no indexed file (a browser extension, a vendor bundle) are counted above the map as "not on any file".
+- Needs codebase indexing; sizes come from the analyzed file graph, or from the index itself before the first analysis.
 
 ### Graph
 
@@ -222,7 +233,7 @@ It does **not** understand:
 
 ## API reference
 
-The Explore page is backed by two project-scoped REST endpoints:
+The Explore page is backed by these project-scoped REST endpoints:
 
 ### `GET /v1/admin/projects/:id/codebase/explore`
 
@@ -323,6 +334,27 @@ Semantic search over vector embeddings.
 
 Similarity scores range from 0 to 1. Scores above 0.7 are usually highly relevant. Below 0.3 is coincidental overlap.
 
+### `GET /v1/admin/projects/:id/codebase/heat`
+
+The data behind **Map → Heat**. Read-only: no GitHub call and no AI. Arrays are parallel: index `i` of `lines`, `reports`, `fixes` and `findings` belongs to `paths[i]`.
+
+```json
+{
+  "paths": ["apps/web/lib/price.ts", "apps/web/pages/Cart.tsx"],
+  "lines": [120, 300],
+  "reports": [1, 2],
+  "fixes": [0, 1],
+  "findings": [0, 3],
+  "report_list": [{ "id": "uuid", "summary": "Cart total is wrong", "severity": "high", "status": "new", "paths": [0, 1] }],
+  "unplaced_reports": 4,
+  "source": "file_graph",
+  "window_days": 90,
+  "considered": { "reports": 7, "fixes": 1, "findings": 3 }
+}
+```
+
+`reports` counts open reports (not fixed, resolved, verified or dismissed; the newest 500). `fixes` and `findings` cover the last `window_days`. `source` is `index_rows` before the first analysis, when line counts come from the index.
+
 ---
 
 ## Troubleshooting
@@ -331,6 +363,6 @@ Similarity scores range from 0 to 1. Scores above 0.7 are usually highly relevan
 |---------|-------------|-----|
 | "Codebase not indexed yet" | No files in `project_codebase_files` | Turn on the Codebase indexing card, or run `mushi index <path>` |
 | Most files show as "Other" | Files are in non-standard directories | Narrow the repo's path filter to your source folders; re-index |
-| 0 import edges | Project uses only path aliases (`@/`, `~/`) | Import edges only resolve relative imports; switch to Symbols view for finer granularity |
+| 0 import edges | The graph predates alias resolution, or the aliases are not `@/`, `~/` or a workspace package name | Run **Analyze** once; imports through `@/`, `~/`, workspace packages and re-exports count after it |
 | Search returns no results | Missing OpenAI key for embeddings | **Settings → AI keys** → add an OpenAI key |
-| Slow graph render | Very large project (1,000+ files) | Use layer filter chips to scope down, or switch to Layers view |
+| Slow graph render | Very large project (1,000+ files) | Graph starts on folders; open only the ones you need, or switch to Layers view |
