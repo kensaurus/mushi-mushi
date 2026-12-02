@@ -123,7 +123,6 @@ export function precomputedClassification(fixture: DemoReportFixture): Record<st
       action: fixture.userIntent ?? '',
       expected: '',
       actual: d.summary,
-      emotion: '',
       category: fixture.category,
       severity: d.severity,
       confidence: d.confidence,

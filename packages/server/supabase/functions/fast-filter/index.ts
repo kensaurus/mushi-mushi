@@ -262,7 +262,7 @@ ${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosti
               messages,
             })
             // Parsed by stage1Schema already; the helper types it by the
-            // schema's input side (emotion has a .catch).
+            // schema's input side.
             return { ...r, object: r.object as Stage1Result }
           }
           const anthropic = createAnthropic({ apiKey: key.key })
@@ -369,7 +369,6 @@ ${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosti
         action: classification.action,
         expected: classification.expected,
         actual: classification.actual,
-        emotion: classification.emotion,
         evidence,
       },
       stage1_classification: classification,

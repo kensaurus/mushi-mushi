@@ -536,7 +536,6 @@ Deno.serve(
 - Action: ${extraction?.action ?? 'unknown'}
 - Expected: ${extraction?.expected ?? 'unknown'}
 - Actual: ${extraction?.actual ?? 'unknown'}
-- Emotion: ${extraction?.emotion || 'not captured'}
 - Stage 1 Category: ${extraction?.category ?? scrubbedReport.user_category}
 ${reporterCategoryHint(scrubbedReport, { trusted: true })}
 - Stage 1 Severity: ${extraction?.severity ?? 'unknown'}

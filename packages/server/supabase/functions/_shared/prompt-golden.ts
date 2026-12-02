@@ -149,7 +149,6 @@ export function stage2EvalUserPrompt(input: Record<string, unknown>): string {
 - Action: ${x.action ?? 'unknown'}
 - Expected: ${x.expected ?? 'unknown'}
 - Actual: ${x.actual ?? 'unknown'}
-- Emotion: not captured
 - Stage 1 Category: ${x.category ?? 'other'}
 - Stage 1 Severity: ${x.severity ?? 'unknown'}
 - Stage 1 Confidence: ${x.confidence ?? 'unknown'}
