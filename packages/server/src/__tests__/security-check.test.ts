@@ -686,4 +686,33 @@ describe('security check routes', () => {
     expect((await viewer.request(`/v1/admin/projects/${P}/security-check/scan`, { method: 'POST', body: '{}' })).status).toBe(403)
     expect((await viewer.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ liveTests: false }) })).status).toBe(403)
   })
+
+  it('accepting an advisor lint names the targets of the latest run, never later ones', async () => {
+    const lint = 'authenticated_security_definer_function_executable'
+    const db = seed({ security_check_runs: [{ id: 'run-1', project_id: P, status: 'done', trigger: 'manual', started_at: '2026-12-02T05:00:00Z', finished_at: '2026-12-02T05:01:00Z', summary: { findings: [{ target: { kind: 'advisor', name: lint }, targets: ['accept_invitation', 'get_my_rank'] }] } }] })
+    const { a } = app(db)
+    const put = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ overrides: { accepted: [{ target: `advisor:${lint}`, reason: 'Each checked caller-scoped', at: '2026-12-02' }] } }) })
+    expect(put.status).toBe(200)
+    expect((db.table('security_check_settings')[0]!.overrides as { accepted: unknown[] }).accepted).toEqual([
+      { target: `advisor:${lint}`, reason: 'Each checked caller-scoped', at: '2026-12-02', only: ['accept_invitation', 'get_my_rank'] },
+    ])
+  })
+})
+
+describe('an accepted advisor lint covers the targets it named', () => {
+  const lint = 'authenticated_security_definer_function_executable'
+  const lintsOf = (fns: string[]) => fns.map((name) => ({ name: lint, title: 'Signed-In Users Can Execute SECURITY DEFINER Function', level: 'WARN', metadata: { name, schema: 'public', type: 'function' } }))
+  const accepted = { accepted: [{ target: `advisor:${lint}`, reason: 'Each checked caller-scoped', at: '2026-12-02', only: ['a', 'b'] }] }
+
+  it('stays accepted while the targets are the ones accepted', () => {
+    const [f] = finalizeFindings(evaluateSnapshot({ relations: [], policies: [], buckets: [], storagePolicies: [], advisors: lintsOf(['a', 'b']) as never }), parseOverrides(accepted))
+    expect(f!.accepted).toEqual({ reason: 'Each checked caller-scoped', at: '2026-12-02' })
+  })
+
+  it('opens again, naming the new one, when a target appears after it was accepted', () => {
+    const [f] = finalizeFindings(evaluateSnapshot({ relations: [], policies: [], buckets: [], storagePolicies: [], advisors: lintsOf(['a', 'b', 'c']) as never }), parseOverrides(accepted))
+    expect(f!.accepted).toBeNull()
+    expect(f!.message).toContain('new since then: c')
+    expect(f!.facts.newSinceAccepted).toEqual(['c'])
+  })
 })

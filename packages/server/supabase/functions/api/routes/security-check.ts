@@ -161,7 +161,7 @@ const settingsSchema = z.object({
   publicKey: z.string().trim().max(2000).nullable().optional(),
   overrides: z.object({
     rules: z.record(z.object({ enabled: z.boolean().optional(), severity: z.enum(['high', 'medium', 'low']).optional(), reason: z.string().max(300).optional() })).optional(),
-    accepted: z.array(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })).max(200).optional(),
+    accepted: z.array(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), only: z.array(z.string().min(1).max(200)).max(500).optional() })).max(200).optional(),
   }).optional(),
   // null removes both logins.
   testLogins: z.object({ a: loginSchema, b: loginSchema }).nullable().optional(),
@@ -194,6 +194,16 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
     audit.publicKeySet = Boolean(body.publicKey)
   }
   if (body.overrides !== undefined) {
+    // Accepting an advisor lint covers the targets it named in the latest run, never ones that appear later.
+    const advisorAccepts = (body.overrides.accepted ?? []).filter((a) => a.target.startsWith('advisor:') && !a.only)
+    if (advisorAccepts.length) {
+      const last = await latestSecurityRun(db as never, access.projectId)
+      const seen = ((last?.summary as { findings?: Array<{ target?: { kind?: string; name?: string }; targets?: string[] }> } | null)?.findings ?? [])
+      for (const a of advisorAccepts) {
+        const f = seen.find((x) => x.target?.kind === 'advisor' && `advisor:${x.target.name}` === a.target)
+        a.only = Array.isArray(f?.targets) ? f!.targets!.slice(0, 500) : []
+      }
+    }
     const ov = parseOverrides(body.overrides)
     patch.overrides = ov
     audit.rulesOff = SEC_RULE_IDS.filter((id) => ov.rules?.[id]?.enabled === false)

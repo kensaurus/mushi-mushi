@@ -582,7 +582,7 @@ function advisorSeverity(level: string | null | undefined): SecSeverity {
 export function mergeAdvisors(findings: SecFinding[], advisors: readonly AdvisorLint[]): SecFinding[] {
   const out = [...findings]
   const byKey = new Map(out.map((f) => [f.key, f]))
-  const grouped = new Map<string, { lint: AdvisorLint; targets: string[] }>()
+  const grouped = new Map<string, { lint: AdvisorLint; targets: string[]; seen: Set<string> }>()
   for (const a of advisors) {
     if (!a?.name) continue
     const rule = ADVISOR_TO_RULE[a.name]
@@ -595,16 +595,19 @@ export function mergeAdvisors(findings: SecFinding[], advisors: readonly Advisor
         continue
       }
     }
-    const g = grouped.get(a.name) ?? { lint: a, targets: [] }
-    if (target && g.targets.length < 50 && !g.targets.includes(target)) g.targets.push(target)
+    const g = grouped.get(a.name) ?? { lint: a, targets: [], seen: new Set<string>() }
+    if (target && !g.seen.has(target)) {
+      g.seen.add(target)
+      if (g.targets.length < 50) g.targets.push(target)
+    }
     grouped.set(a.name, g)
   }
   for (const [name, g] of grouped) {
-    const where = g.targets.length ? ` (${g.targets.slice(0, 5).join(', ')}${g.targets.length > 5 ? `, and ${g.targets.length - 5} more` : ''})` : ''
+    const where = g.targets.length ? ` (${g.targets.slice(0, 5).join(', ')}${g.seen.size > 5 ? `, and ${g.seen.size - 5} more` : ''})` : ''
     const f = baseFinding(
       'supabase_advisor', 'advisor', name, advisorSeverity(g.lint.level),
       `${String(g.lint.title ?? name.replace(/_/g, ' ')).slice(0, 160)}${where}.`,
-      { lint: name, level: g.lint.level ?? null, targets: g.targets, remediation: g.lint.remediation ?? null },
+      { lint: name, level: g.lint.level ?? null, targets: g.targets, targetCount: g.seen.size, remediation: g.lint.remediation ?? null },
       null,
     )
     f.title = `Supabase advisor: ${String(g.lint.title ?? name.replace(/_/g, ' ')).slice(0, 120)}`
@@ -651,7 +654,11 @@ export function evaluateSnapshot(s: SecuritySnapshot): SecFinding[] {
 export interface SecurityOverrides {
   rules?: Partial<Record<SecRuleId, { enabled?: boolean; severity?: SecSeverity; reason?: string | null }>>
   /** Targets a person accepted as meant to be this way: "table:x", "bucket:y", "advisor:z". */
-  accepted?: Array<{ target: string; reason?: string | null; at?: string | null }>
+  /**
+   * `only`: for an advisor lint, the exact targets (functions, tables) that were
+   * accepted. A target that shows up later is not covered, so the finding opens again.
+   */
+  accepted?: Array<{ target: string; reason?: string | null; at?: string | null; only?: string[] | null }>
 }
 
 /** Parse untrusted JSON into overrides; unknown rules and "critical" are dropped. */
@@ -678,6 +685,9 @@ export function parseOverrides(raw: unknown): SecurityOverrides {
         reason: typeof (a as Record<string, unknown>).reason === 'string' ? String((a as Record<string, unknown>).reason).slice(0, 300) : null,
         // The day a person accepted it (YYYY-MM-DD), so the console can show how old the choice is.
         at: typeof at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : null,
+        only: Array.isArray((a as Record<string, unknown>).only)
+          ? ((a as Record<string, unknown>).only as unknown[]).filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 200).slice(0, 500)
+          : null,
       })
     }
   }
@@ -696,8 +706,21 @@ export function finalizeFindings(findings: readonly SecFinding[], overrides: Sec
     const severity = decideSeverity(rule, f.baseSeverity, f.evidence, ov)
     const tableOf = f.ruleId === 'policy_open_write' ? `table:${String(f.facts.table ?? f.target.name)}` : null
     const acc = overrides.accepted?.find((a) => a.target === `${f.target.kind}:${f.target.name}` || (tableOf && a.target === tableOf))
-    const accepted = ov?.enabled === false ? { reason: ov.reason ?? 'Rule turned off for this app.' } : acc ? { reason: acc.reason ?? 'Accepted for this app.', at: acc.at ?? null } : null
-    return { ...f, severity, accepted }
+    let accepted = ov?.enabled === false ? { reason: ov.reason ?? 'Rule turned off for this app.' } : acc ? { reason: acc.reason ?? 'Accepted for this app.', at: acc.at ?? null } : null
+    let message = f.message
+    let facts = f.facts
+    // An advisor lint accepted for named targets covers those targets only.
+    if (accepted && ov?.enabled !== false && acc?.only && f.target.kind === 'advisor') {
+      const targets = Array.isArray(f.facts.targets) ? (f.facts.targets as string[]) : []
+      const count = typeof f.facts.targetCount === 'number' ? f.facts.targetCount : targets.length
+      const added = targets.filter((t) => !acc.only!.includes(t))
+      if (added.length > 0 || count > targets.length) {
+        accepted = null
+        facts = { ...f.facts, newSinceAccepted: added.slice(0, 20) }
+        message = `${f.message} Accepted on ${acc.at ?? 'an earlier day'} for ${acc.only.length}; new since then: ${added.length ? added.slice(0, 5).join(', ') : `${count - targets.length} more`}.`
+      }
+    }
+    return { ...f, severity, accepted, message, facts }
   }).sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || a.key.localeCompare(b.key))
 }
 

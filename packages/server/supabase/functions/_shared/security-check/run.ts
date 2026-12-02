@@ -106,6 +106,8 @@ export interface SummaryFinding {
   advisors: string[]
   migration: string | null
   accepted: { reason: string | null; at?: string | null } | null
+  /** For an advisor lint: the targets it names (at most 50), so an acceptance can name them. */
+  targets?: string[]
   reportId: string | null
   /** filed | open | reopened | merged_still_open | dismissed | accepted | capped */
   state: string
@@ -443,7 +445,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   let mergedStillOpen = 0
   let capped = 0
   for (const f of findings) {
-    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, reportId: null, state: 'open' }
+    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...(f.target.kind === 'advisor' && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
     const prev = newest.get(f.key) ?? null
     if (f.accepted) {
       summaryFindings.push({ ...base, reportId: prev?.id ?? null, state: 'accepted' })
