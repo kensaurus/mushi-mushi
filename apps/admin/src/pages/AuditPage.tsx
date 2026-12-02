@@ -56,9 +56,11 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { BarCell } from '../components/signal/BarCell'
 import {
   AUDIT_OVERVIEW_ROWS,
+  auditActionLabel,
   auditActorLabel,
   auditCountTone,
   auditPagerVisible,
+  auditResourceView,
   groupAuditRuns,
   type AuditGroup,
 } from '../lib/auditView'
@@ -191,8 +193,26 @@ function actionTone(action: string): string {
   return 'bg-surface-overlay text-fg-secondary'
 }
 
-function auditResourceLabel(e: AuditEntry): string {
-  return `${e.resource_type}${e.resource_id ? `:${e.resource_id.slice(0, 8)}` : ''}`
+function AuditResource({ entry }: { entry: AuditEntry }) {
+  const view = auditResourceView(entry)
+  const className = 'truncate text-xs text-fg-secondary'
+  if (!view.href) {
+    return (
+      <span className={className} title={view.title}>
+        {view.label}
+      </span>
+    )
+  }
+  return (
+    <Link
+      to={view.href}
+      title={view.title}
+      className={`${className} text-link hover:underline`}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {view.label}
+    </Link>
+  )
 }
 
 function isExpandable(g: AuditGroup<AuditEntry>): boolean {
@@ -219,7 +239,9 @@ function AuditGroupTime({ group }: { group: AuditGroup<AuditEntry> }) {
 function AuditGroupAction({ group }: { group: AuditGroup<AuditEntry> }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <Badge className={`${actionTone(group.first.action)} font-mono`}>{group.first.action}</Badge>
+      <Badge className={actionTone(group.first.action)} title={group.first.action}>
+        {auditActionLabel(group.first.action, group.first.metadata)}
+      </Badge>
       {group.entries.length > 1 ? (
         <span className="text-2xs font-semibold text-fg-secondary tabular-nums" title={`${group.entries.length} identical changes in a row`}>
           ×{group.entries.length}
@@ -435,11 +457,9 @@ export function AuditPage() {
       {
         id: 'resource',
         header: 'Resource',
-        accessorFn: (g) => `${g.first.resource_type}${g.first.resource_id ? `:${g.first.resource_id}` : ''}`,
+        accessorFn: (g) => auditResourceView(g.first).label,
         enableSorting: true,
-        cell: ({ row }) => (
-          <span className="font-mono text-2xs text-fg-secondary whitespace-nowrap">{auditResourceLabel(row.original.first)}</span>
-        ),
+        cell: ({ row }) => <AuditResource entry={row.original.first} />,
       },
       {
         id: 'expand',
@@ -521,7 +541,7 @@ export function AuditPage() {
           <option value="">All actions</option>
           {ACTION_OPTIONS.filter(Boolean).map((o) => (
             <option key={o} value={o}>
-              {o}
+              {auditActionLabel(o)}
             </option>
           ))}
         </SelectField>
@@ -533,7 +553,7 @@ export function AuditPage() {
           <option value="">All resources</option>
           {RESOURCE_OPTIONS.filter(Boolean).map((o) => (
             <option key={o} value={o}>
-              {o}
+              {auditResourceView({ resource_type: o, resource_id: null }).label}
             </option>
           ))}
         </SelectField>
@@ -585,7 +605,7 @@ export function AuditPage() {
                 arr.push({
                   key: 'action',
                   label: 'Action',
-                  value: action,
+                  value: auditActionLabel(action),
                   onClear: () => updateParam('action', ''),
                   tone: 'info',
                 })
@@ -595,8 +615,8 @@ export function AuditPage() {
                   label: 'Outcome',
                   value:
                     outcome === 'failure'
-                      ? `Failures (${(stats.failActions ?? []).join(', ') || 'failure actions'})`
-                      : `Warnings (${(stats.warnActions ?? []).join(', ') || 'warning actions'})`,
+                      ? `Failures (${(stats.failActions ?? []).map((a) => auditActionLabel(a)).join(', ') || 'failure actions'})`
+                      : `Warnings (${(stats.warnActions ?? []).map((a) => auditActionLabel(a)).join(', ') || 'warning actions'})`,
                   onClear: () => updateParam('outcome', ''),
                   tone: outcome === 'failure' ? 'danger' : 'warn',
                 })
@@ -604,7 +624,7 @@ export function AuditPage() {
                 arr.push({
                   key: 'resource_type',
                   label: 'Resource',
-                  value: resourceType,
+                  value: auditResourceView({ resource_type: resourceType, resource_id: null }).label,
                   onClear: () => updateParam('resource_type', ''),
                 })
               if (actorType)
@@ -710,8 +730,10 @@ export function AuditPage() {
                   <AuditGroupTime group={group} />
                 </span>
                 <span className="w-full truncate text-fg-muted">{auditActorLabel(group.first)}</span>
-                <span className="w-full truncate font-mono text-2xs text-fg-secondary">{auditResourceLabel(group.first)}</span>
               </button>
+              <div className="mt-1 max-w-full">
+                <AuditResource entry={group.first} />
+              </div>
               {open ? (
                 <div className="mt-2">
                   <AuditGroupDetail group={group} />
@@ -914,7 +936,9 @@ export function AuditPage() {
             <h3 id="audit-top-action" className="text-xs font-semibold">Most frequent action (7d)</h3>
             {stats.topAction7d ? (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Badge className={`${actionTone(stats.topAction7d)} font-mono`}>{stats.topAction7d}</Badge>
+                <Badge className={actionTone(stats.topAction7d)} title={stats.topAction7d}>
+                  {auditActionLabel(stats.topAction7d)}
+                </Badge>
                 <span className="text-fg-muted">{topActionLabel(stats)}</span>
                 <ActionPill
                   tone="neutral"
