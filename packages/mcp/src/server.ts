@@ -84,6 +84,8 @@ import {
   screenshotBlocks,
   CHAT_PROMPTS,
   chatPromptText,
+  pageRepoDigest,
+  parseRepoDigestCursor,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -6153,18 +6155,27 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .describe('Glob patterns a file must match, e.g. ["src/**/*.ts", "*.md"]'),
         exclude: z.array(z.string()).max(50).optional().describe('Glob patterns to leave out, e.g. ["tests/"]'),
         ref: z.string().optional().describe('Branch, tag or commit SHA (default: the repo default branch)'),
+        cursor: z
+          .string()
+          .max(80)
+          .optional()
+          .describe('page.next_cursor from the previous page; send the same other arguments'),
       }),
     },
     async (args) => {
       const pid = args.projectId ?? projectId;
       if (!pid) throw new MushiApiError(400, 'MISSING_PROJECT', 'projectId is required');
+      const cursor = args.cursor ? parseRepoDigestCursor(args.cursor) : null;
+      if (args.cursor && !cursor) throw new MushiApiError(400, 'BAD_CURSOR', 'cursor must be a page.next_cursor value');
       const qs = new URLSearchParams();
       if (args.budgetTokens) qs.set('budget', String(args.budgetTokens));
       if (args.reportId) qs.set('report_id', args.reportId);
       if (args.path) qs.set('path', args.path);
       if (args.include?.length) qs.set('include', args.include.join(','));
       if (args.exclude?.length) qs.set('exclude', args.exclude.join(','));
-      if (args.ref) qs.set('ref', args.ref);
+      // A later page reads the commit the first page pinned (served from cache).
+      if (cursor) qs.set('ref', cursor.sha);
+      else if (args.ref) qs.set('ref', args.ref);
       const query = qs.toString();
       const data = await apiCall<unknown>(
         `/v1/admin/projects/${pid}/codebase/digest${query ? `?${query}` : ''}`,
@@ -6172,7 +6183,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         // The server reads up to a few hundred files from GitHub (60 s deadline).
         { minTimeoutMs: 90_000 },
       );
-      return jsonText(data);
+      return jsonText(pageRepoDigest(data, cursor?.offset ?? 0));
     },
   );
 

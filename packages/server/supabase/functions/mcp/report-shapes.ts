@@ -906,3 +906,73 @@ export function oversizedResultMessage(tool: string, chars: number): string | nu
   const hint = NARROW_HINTS[tool] ?? 'Narrow the request (a smaller limit or a shorter window) and call it again.'
   return `${tool} returned ${chars.toLocaleString('en-US')} characters, over the ${TOOL_RESULT_MAX_CHARS.toLocaleString('en-US')}-character limit for one result. ${hint}`
 }
+
+// ── Repo digest pages ────────────────────────────────────────────────────────
+
+/**
+ * One get_repo_digest result stays under this many characters, serialized.
+ * Claude Code shows an MCP result inline only up to 50,000 characters and
+ * writes a larger one to a file; claude.ai's limit is higher. The rest of the
+ * digest comes in later pages through `cursor`.
+ */
+export const REPO_DIGEST_PAGE_MAX_CHARS = 40_000
+/** Files listed on the first page; the count of the rest is given. */
+export const REPO_DIGEST_FILES_ON_FIRST_PAGE = 100
+
+const DIGEST_META_KEYS = [
+  'owner', 'repo', 'sha', 'ref', 'budget_tokens', 'total_tokens', 'eligible_files',
+  'dropped_counts', 'tree_truncated', 'tree_collapsed', 'scope', 'cached',
+] as const
+
+/** `<commit sha>:<character offset>`: later pages read the same commit. */
+export function parseRepoDigestCursor(cursor: string): { sha: string; offset: number } | null {
+  const m = /^([0-9a-f]{7,64}):(\d{1,9})$/i.exec(cursor.trim())
+  if (!m) return null
+  return { sha: m[1]!, offset: Number(m[2]) }
+}
+
+/**
+ * One page of a repo digest: the digest's summary fields, the files list on
+ * the first page, and the text from `offset`, cut at a line end so the whole
+ * page (pretty-printed JSON) stays under `maxChars`. `page.next_cursor` reads
+ * on; null on the last page.
+ */
+export function pageRepoDigest(data: unknown, offset = 0, maxChars = REPO_DIGEST_PAGE_MAX_CHARS): Record<string, unknown> {
+  const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  const text = typeof d.text === 'string' ? d.text : ''
+  const sha = typeof d.sha === 'string' ? d.sha : ''
+  const start = Math.min(Math.max(0, Math.floor(offset)), text.length)
+  const out: Record<string, unknown> = {}
+  for (const k of DIGEST_META_KEYS) if (k in d) out[k] = d[k]
+  if (start === 0) {
+    const files = Array.isArray(d.files) ? d.files : []
+    out.files = files.slice(0, REPO_DIGEST_FILES_ON_FIRST_PAGE)
+    if (files.length > REPO_DIGEST_FILES_ON_FIRST_PAGE) out.files_not_listed = files.length - REPO_DIGEST_FILES_ON_FIRST_PAGE
+    const redacted = Array.isArray(d.redacted) ? d.redacted : []
+    out.redacted = redacted.slice(0, 50)
+  }
+  const size = (end: number, next: string | null) =>
+    JSON.stringify({ ...out, page: pageInfo(start, end, next), text: text.slice(start, end) }, null, 2).length
+  const pageInfo = (from: number, end: number, next: string | null) => ({
+    from,
+    to: end,
+    total_chars: text.length,
+    next_cursor: next,
+    ...(next ? { next_step: 'More of the digest: call get_repo_digest again with the same arguments and this cursor.' } : {}),
+  })
+  const cursorAt = (end: number) => (end < text.length && sha ? `${sha}:${end}` : null)
+  let end = text.length
+  // Serialized text is longer than raw text (escapes), so shrink until it fits.
+  for (let i = 0; i < 20 && end > start && size(end, cursorAt(end)) > maxChars; i++) {
+    const over = size(end, cursorAt(end)) - maxChars
+    end = Math.max(start, end - Math.max(over, 64))
+  }
+  if (end < text.length && end > start) {
+    const lineEnd = text.lastIndexOf('\n', end - 1)
+    if (lineEnd + 1 > start + (end - start) / 2) end = lineEnd + 1
+  }
+  const next = cursorAt(end)
+  out.page = pageInfo(start, end, next)
+  out.text = text.slice(start, end)
+  return out
+}

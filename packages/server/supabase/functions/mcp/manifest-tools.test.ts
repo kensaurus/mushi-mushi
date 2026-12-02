@@ -1,4 +1,4 @@
-import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { buildManifestTools, manifestToolRequiresProject } from './manifest-tools.ts';
 
@@ -165,6 +165,34 @@ Deno.test('get_repo_digest maps the catalog arguments onto the digest route', as
   );
   assertEquals(tools.get_repo_digest.scope, 'mcp:read');
   assertEquals(tools.get_repo_digest.annotations?.readOnlyHint, true);
+});
+
+Deno.test('get_repo_digest answers in pages under the 50,000-character inline limit of Claude Code, pinned to one commit', async () => {
+  const sha = 'a'.repeat(40);
+  // A default 50,000-token digest is about 200,000 characters, with quotes and newlines to escape.
+  const line = 'export const value = "quoted";\tconsole.log(value)\n';
+  const text = line.repeat(Math.ceil(200_000 / line.length));
+  const files = Array.from({ length: 300 }, (_, i) => ({ path: `src/file-${i}.ts`, tokens: 500, truncated: false }));
+  const { tools, calls } = recordingTools(() => ({ sha, ref: 'main', total_tokens: 50_000, budget_tokens: 50_000, files, dropped: files, text }));
+  let page = (await tools.get_repo_digest.handler({}, CTX)) as { text: string; files?: unknown[]; dropped?: unknown; page: { next_cursor: string | null } };
+  let collected = '';
+  let pages = 0;
+  for (;;) {
+    pages++;
+    const serialized = JSON.stringify(page, null, 2).length;
+    if (serialized > 40_000) throw new Error(`page ${pages} is ${serialized} characters`);
+    if (pages === 1) assertEquals(page.files?.length, 100);
+    else assertEquals(page.files, undefined);
+    assertEquals(page.dropped, undefined);
+    collected += page.text;
+    if (!page.page.next_cursor) break;
+    page = (await tools.get_repo_digest.handler({ cursor: page.page.next_cursor }, CTX)) as typeof page;
+    if (pages > 20) throw new Error('too many pages');
+  }
+  assertEquals(collected, text);
+  // Every later page asks for the commit the first page pinned.
+  for (const call of calls.slice(1)) assertEquals(new URL(call.path, 'https://x').searchParams.get('ref'), sha);
+  await assertRejects(() => tools.get_repo_digest.handler({ cursor: 'not-a-cursor' }, CTX));
 });
 
 Deno.test('run-now tools POST to their run routes for the hinted project', async () => {
