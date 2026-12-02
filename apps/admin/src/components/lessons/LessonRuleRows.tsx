@@ -2,10 +2,11 @@
  * FILE: apps/admin/src/components/lessons/LessonRuleRows.tsx
  * PURPOSE: Rules in use as dense rows (console UX overhaul, 2026-11-19; they were tall cards):
  *
- *   ▲  Never call the payments API without an idempotency key…  [More]   ▇▇▇░ 12×   3d   Retire  ›
+ *   ▲  Never call the payments API without an idempotency key…  [More]   Seen ▇▇▇░ 12×   Last seen 3d   Retire  ›
  *
  *   - severity is a glyph with its word on hover (critical ▲ red, warning ◆ amber, note ■ blue);
- *   - "seen N×" is a bar on one scale for the whole list, so the rule that fires most reads first;
+ *   - "Seen N×" names the count; the bar beside it is that count on one scale for the whole list;
+ *   - "Last seen" names the age (when a report last reinforced the rule);
  *   - the rule is clamped to 2 lines with "More" to expand in place; › opens the full detail;
  *   - a lesson no owner or admin has approved says "Waiting for approval" and offers Approve:
  *     agents don't see it until then (ADR 0089).
@@ -108,12 +109,12 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 </button>
               ) : null}
             </div>
-            <span className="mt-0.5 hidden shrink-0 sm:inline-flex" title={`Seen ${r.frequency} ${r.frequency === 1 ? 'time' : 'times'}`}>
-              <BarCell value={r.frequency} max={max} text={`${r.frequency}×`} tone="info" widthClass="w-14" />
+            <span className="mt-0.5 hidden shrink-0 sm:inline-flex" title={`Seen ${r.frequency} ${r.frequency === 1 ? 'time' : 'times'}. A longer bar was seen more often.`}>
+              <BarCell value={r.frequency} max={max} text={`Seen ${r.frequency}×`} tone="info" widthClass="w-14" />
             </span>
-            {/* w-20 + nowrap: "4 weeks ago" wrapped onto three lines in w-10 (local check, 2026-11-19). */}
-            <span className="mt-0.5 w-20 shrink-0 whitespace-nowrap text-right text-2xs text-fg-muted tabular-nums" title="Last seen">
-              <RelativeTime value={r.last_reinforced_at} />
+            {/* nowrap, no fixed width: "Last seen 4 weeks ago" wrapped in w-20 (the old "4 weeks ago" box). */}
+            <span className="mt-0.5 shrink-0 whitespace-nowrap text-right text-2xs text-fg-muted tabular-nums" title="When a report last reinforced this rule">
+              Last seen <RelativeTime value={r.last_reinforced_at} />
             </span>
             {waiting && onApprove ? (
               <Btn
