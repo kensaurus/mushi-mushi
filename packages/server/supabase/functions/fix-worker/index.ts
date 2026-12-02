@@ -170,6 +170,7 @@ import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shar
 
 import { FIX_OUTPUT_CONTRACT, fixSchema, isEditEntry, type FixOutput } from '../_shared/fix-schema.ts';
 import { fixPrBody } from '../_shared/fix-agent-contract.ts';
+import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
 import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
@@ -1030,6 +1031,7 @@ ${
         // last fix's deploy state and open radar findings (≤ 4 KB in all).
         await loadFixRecipeBlock(db, dispatch.project_id, report),
         base ? { branch: base.branch, sha: base.sha } : null,
+        await nativePlaybookForReport(db, report, { quoteEvidence: true }),
       );
 
       // Resolve the fix-worker system prompt from `prompt_versions` (stage='fix').
@@ -2246,7 +2248,18 @@ async function dispatchToCloudAgent(
       dispatch.report_id,
       (report.category as string | null | undefined) ?? null,
     );
-  const basePrompt = buildUserPrompt(report, settings, codeContext, { ...repo, defaultBranch: baseRef }, [], inventoryAnchor, '');
+  const basePrompt = buildUserPrompt(
+    report,
+    settings,
+    codeContext,
+    { ...repo, defaultBranch: baseRef },
+    [],
+    inventoryAnchor,
+    '',
+    '',
+    null,
+    await nativePlaybookForReport(db, report, { quoteEvidence: true }),
+  );
   const earlier = await loadPriorAttemptsBlock(db, log, dispatch.report_id, fixAttemptId);
   const prompt = buildCloudAgentPrompt(earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt, {
     reportId: dispatch.report_id,
@@ -3366,6 +3379,8 @@ function buildUserPrompt(
   recipeBlock = '',
   /** Set when "Relevant code" holds whole files read at this commit (LLM path). */
   baseRef: { branch: string; sha: string } | null = null,
+  /** A known native SDK error's checks, an open native_config finding first (ADR 0086). */
+  nativePlaybook = '',
 ): string {
   const env = (report.environment ?? {}) as Record<string, unknown>;
   const consoleErrors = ((report.console_logs ?? []) as Array<{ level: string; message: string }>)
@@ -3440,7 +3455,7 @@ The local RAG was sparse OR this report has been judged "stubborn" in the past, 
 ${webResultsBlock(webSnippets)}
 `
     : ''
-}${recipeBlock ? `\n${recipeBlock}` : ''}
+}${recipeBlock ? `\n${recipeBlock}` : ''}${nativePlaybook ? `\n${nativePlaybook.trim()}\n` : ''}
 ## Your Task
 Output a structured fix plan. Touch the minimum number of files. Match the existing code style. If you change behavior, add or update a test. If you are not confident, set needsHumanReview=true.${
   baseRef
