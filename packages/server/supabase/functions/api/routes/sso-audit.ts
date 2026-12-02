@@ -7,7 +7,8 @@ import { requireFeature, resolveActiveEntitlement } from '../../_shared/entitlem
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
-import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
+import { dbError, resolveOwnedProject } from '../shared.ts';
+import { AUDIT_ADMIN_ONLY_MESSAGE, auditAdminOrgIds, auditAdminProjectIds, liveProjectIds } from './audit-trail.ts';
 import {
   AGENT_ACTOR_TYPES,
   AUDIT_FAIL_ACTIONS,
@@ -515,6 +516,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       planId: 'hobby',
       planDisplayName: 'Hobby',
       projectCount: 0,
+      canReadAudit: false,
       totalEvents: 0,
       events24h: 0,
       events7d: 0,
@@ -544,7 +546,12 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     const plan = entitlement?.plan;
     const auditLogEntitlement = entitlement?.hasFeature('audit_log') ?? false;
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    // Owners and admins only (ADR 0090): members and viewers get the empty
+    // card with canReadAudit false, and the console says who can see it.
+    const { admin: projectIds } = await auditAdminProjectIds(c, db, userId);
+    if (projectIds.length === 0) {
+      return c.json({ ok: true, data: { ...empty, projectId: project.id, projectName: project.name ?? null } });
+    }
     const now = Date.now();
     const since24h = new Date(now - 24 * 60 * 60 * 1000).toISOString();
     const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -655,6 +662,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         planId: plan?.id ?? 'hobby',
         planDisplayName: plan?.display_name ?? 'Hobby',
         projectCount: projectIds.length,
+        canReadAudit: true,
         totalEvents: totalEvents ?? 0,
         events24h: events24h ?? 0,
         events7d: events7d ?? 0,
@@ -679,7 +687,19 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/audit', jwtAuth, requireEeLicense('audit-export'), async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    // Owners and admins only (ADR 0090).
+    const { readable, admin: projectIds } = await auditAdminProjectIds(c, db, userId);
+    if (readable.length > 0 && projectIds.length === 0) {
+      return c.json({ ok: false, error: { code: 'AUDIT_ADMIN_ONLY', message: AUDIT_ADMIN_ONLY_MESSAGE } }, 403);
+    }
+    // ?project=deleted: rows of projects that no longer exist, in orgs where
+    // the caller is an owner or admin. They are kept after a project delete.
+    const deletedOnly = c.req.query('project') === 'deleted';
+    let deletedScope: { orgIds: string[]; live: string[] } | null = null;
+    if (deletedOnly) {
+      const orgIds = await auditAdminOrgIds(db, userId);
+      deletedScope = { orgIds, live: await liveProjectIds(db, orgIds) };
+    }
 
     const action = c.req.query('action');
     const resourceType = c.req.query('resource_type');
@@ -700,12 +720,17 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     let query = db
       .from('audit_logs')
       .select(
-        'id, project_id, actor_id, actor_email, actor_type, action, resource_type, resource_id, metadata, created_at',
+        'id, project_id, project_name, chain_seq, actor_id, actor_email, actor_type, action, resource_type, resource_id, metadata, created_at',
         { count: 'exact' },
       )
-      .in('project_id', projectIds)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
+    if (deletedScope) {
+      query = query.in('organization_id', deletedScope.orgIds);
+      if (deletedScope.live.length > 0) query = query.not('project_id', 'in', postgrestList(deletedScope.live));
+    } else {
+      query = query.in('project_id', projectIds);
+    }
 
     if (action) query = query.eq('action', action);
     if (resourceType) query = query.eq('resource_type', resourceType);
