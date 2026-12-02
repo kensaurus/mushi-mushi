@@ -46,12 +46,13 @@ describe('voice audio reaches speech-to-text only', () => {
   it('the Stage 1 schema asks for no emotion', () => {
     // The schema lives in _shared/stage1-prompt.ts (ADR 0089: fast-filter and
     // the golden-set runner share it); the Stage 2 prompt is built in
-    // classify-report and mirrored for the golden set in prompt-golden.ts.
+    // _shared/stage2-prompt.ts, which classify-report and the golden-set
+    // runner (prompt-eval.ts) both call.
     const s1 = files.find((f) => f.path === '_shared/stage1-prompt.ts')!
     const schema = s1.src.slice(s1.src.indexOf('const stage1Schema'), s1.src.indexOf('type Stage1Result'))
     expect(schema).toContain('symptom')
     expect(schema).not.toMatch(/emotion/i)
-    for (const path of ['classify-report/index.ts', '_shared/prompt-golden.ts', 'fast-filter/index.ts']) {
+    for (const path of ['classify-report/index.ts', '_shared/stage2-prompt.ts', '_shared/prompt-eval.ts', '_shared/prompt-golden.ts', 'fast-filter/index.ts']) {
       expect(files.find((f) => f.path === path)!.src, path).not.toMatch(/Emotion:|classification\.emotion/)
     }
   })

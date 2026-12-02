@@ -46,6 +46,7 @@ import { verifyEndUserToken, MUSHI_USER_TOKEN_HEADER } from '../../_shared/end-u
 import { projectConfigDenied } from '../helpers.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { scanForSecrets } from '../../_shared/secret-scan.ts'
+import { AI_HEADER, AI_PART, aiHeaderValue } from '../../_shared/ai-text-mark.ts'
 
 const log = rootLog.child('sdk-assistant')
 
@@ -308,7 +309,10 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
         meta: { kind: reply.kind },
       }).then(({ error }) => { if (error) log.warn('assistant_turn_insert_failed', { error: error.message }) })
 
-      return c.json({ ok: true, data: { ...reply, threadId } })
+      // The answer is model-written (EU AI Act Art. 50(2)): a header and a
+      // field mark it, and the widget shows the line.
+      c.header(AI_HEADER, aiHeaderValue(AI_PART.answer))
+      return c.json({ ok: true, data: { ...reply, threadId, ai_generated: true } })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       const latencyMs = Date.now() - started

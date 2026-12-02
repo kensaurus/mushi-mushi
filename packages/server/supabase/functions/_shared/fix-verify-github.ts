@@ -13,6 +13,7 @@
 
 import { fetchWithTimeout } from './http.ts'
 import { createPrFromFiles, ghFetch, openPullRequestForBranch } from './github-pr.ts'
+import { AI_AUTOMATION_LINE, withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from './ai-disclosure.ts'
 import { revertPrTitle } from './plain-title.ts'
 import type { GithubRepoRef } from './github.ts'
 import {
@@ -170,7 +171,7 @@ export async function openRevertPr(input: {
   const commit = (await ghFetch(`${api(ref)}/git/commits`, {
     method: 'POST',
     headers: h,
-    body: JSON.stringify({ message: `${revertPrTitle(input.title)}\n\nThis reverts the files of commit ${input.mergeSha}.`, tree: tree.sha, parents: [tip.object.sha] }),
+    body: JSON.stringify({ message: withAiGeneratedTrailer(`${revertPrTitle(input.title)}\n\nThis reverts the files of commit ${input.mergeSha}.`, 'revert'), tree: tree.sha, parents: [tip.object.sha] }),
   })) as { sha: string }
 
   const branch = revertBranchName(input.mergeSha)
@@ -189,8 +190,9 @@ export async function openRevertPr(input: {
     branch,
     // One short line (live walk 2026-12-01: nine revert PRs were titled with an agent's whole message).
     title: revertPrTitle(input.title),
-    body: revertPrBody({ signal: input.signal, detail: input.detail, prUrl: input.prUrl, mergeSha: input.mergeSha, fixTitle: input.title }),
-    labels: ['mushi-revert'],
+    // Marked as opened by Mushi on its own (EU AI Act Art. 50).
+    body: withAiGeneratedLine(revertPrBody({ signal: input.signal, detail: input.detail, prUrl: input.prUrl, mergeSha: input.mergeSha, fixTitle: input.title }), AI_AUTOMATION_LINE),
+    labels: withAiGeneratedLabel(['mushi-revert']),
     markReady: true,
     headSha: commit.sha,
   })

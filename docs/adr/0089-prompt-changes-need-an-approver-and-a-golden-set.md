@@ -91,13 +91,17 @@ every report is read. Before this ADR:
    constraint): a new judge prompt is activated by an owner/admin after the
    judge golden set.
 7. **Untrusted text is fenced.** Report text, console logs, classifier output
-   and judge reasoning go into `<report_data>`-style blocks via
-   `fenceUntrustedBlock`. The text is NFKC-normalised, invisible characters are
-   shown as `[U+…]`, and any opening or closing tag of the block's names (any
-   case or spacing, look-alike `<` or `/`, or HTML-entity form) is renamed, so
-   the text cannot close its block. The rule naming the blocks as data is
-   appended in code; a managed prompt row cannot drop it. The shared fence
-   helper planned for the other agent prompts can absorb this one.
+   and judge reasoning go into `<bug_report>` / `<pipeline_output>`-style
+   blocks through the one shared helper, `_shared/untrusted-fence.ts`
+   (`untrustedBlock`; byte copies in the CLI and MCP packages). The text is
+   capped, invisible characters are removed from prose and shown as `[U+…]`
+   in code, credential shapes are removed, and any opening or closing fence
+   tag (any case or spacing, look-alike letters, `<` or `/`, or HTML-entity
+   form) is renamed, so the text cannot close its block. The sentence naming
+   the blocks as data (`untrustedNote`) is in the user message, and the judge
+   system prompt adds it in code; a managed prompt row cannot drop it. The
+   golden-set eval builds its user messages with the production builders
+   (`buildStage1UserPrompt`, `buildStage2UserPrompt`, `buildJudgeUserPrompt`).
 8. **Selection is deterministic.** Baseline: the project's active row, else the
    global active row. Candidate: the newest approved, live, unarchived,
    non-judge row of the project; a global approved candidate applies when the

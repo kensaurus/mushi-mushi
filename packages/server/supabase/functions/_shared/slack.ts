@@ -44,6 +44,7 @@
  *   Do NOT put it in the repo or in project_settings — keep it as a Supabase secret.
  */
 
+import { AI_PART, hasSlackAiBlock, slackAiBlock, slackAiMetadata, slackTextAiBlocks, withPlainAiNotice, aiNamedField, type AiPart } from './ai-text-mark.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
 
@@ -96,10 +97,17 @@ export interface SlackReportPayload {
   consoleErrorCount?: number
   failedRequestCount?: number
   reproStepsCount?: number
+  /**
+   * False when no model wrote the summary (a heuristic classification).
+   * Otherwise the card carries the AI-generated line (EU AI Act Art. 50).
+   */
+  aiWritten?: boolean
 }
 
 interface SlackTextPayload {
   text: string
+  /** The part of `text` an AI wrote; the message then carries the AI-generated line and marker. */
+  ai?: AiPart
 }
 
 type SlackPayload = SlackReportPayload | SlackTextPayload
@@ -419,6 +427,12 @@ export function buildReportBlocks(payload: SlackReportPayload): unknown[] {
     elements: [{ type: 'mrkdwn', text: footerParts.join('  ·  ') }],
   })
 
+  // The headline, summary and root cause are model-written (EU AI Act
+  // Art. 50(2)). The block_id is the marker; chat.update keeps the block.
+  if (payload.aiWritten !== false && (title || summary || payload.rootCause?.trim())) {
+    blocks.push(slackAiBlock(AI_PART.summary))
+  }
+
   return blocks
 }
 
@@ -602,12 +616,15 @@ export async function sendSlackNotification(webhookUrl: string, payload: SlackPa
     await postToSlack(webhookUrl, { text: buildReportFallbackText(payload), blocks: buildReportBlocks(payload) })
     return
   }
-  await postToSlack(webhookUrl, { text: payload.text })
+  await postToSlack(webhookUrl, payload.ai ? { text: payload.text, blocks: slackTextAiBlocks(payload.text, payload.ai) } : { text: payload.text })
 }
 
-/** Typed passthrough for plain-text callers (judge drift alerts, intelligence reports). */
-export async function sendSlackText(webhookUrl: string, text: string): Promise<void> {
-  await postToSlack(webhookUrl, { text })
+/**
+ * Typed passthrough for plain-text callers (judge drift alerts, intelligence
+ * reports). Pass `ai` when an AI wrote part of the text.
+ */
+export async function sendSlackText(webhookUrl: string, text: string, ai?: AiPart): Promise<void> {
+  await postToSlack(webhookUrl, ai ? { text, blocks: slackTextAiBlocks(text, ai) } : { text })
 }
 
 // ─── Bot token path (chat.postMessage) ───────────────────────────────────────
@@ -632,6 +649,11 @@ export interface BotMessageOptions {
    */
   db?: unknown
   projectId?: string
+  /**
+   * The part of the message an AI wrote. Adds the AI-generated block (and
+   * message metadata) so a person and a parser can tell (EU AI Act Art. 50).
+   */
+  ai?: AiPart
 }
 
 export interface BotMessageResult {
@@ -721,17 +743,33 @@ export async function sendBotMessage(opts: BotMessageOptions): Promise<BotMessag
   if (opts.attachments?.length) body.attachments = opts.attachments
   else if (opts.blocks?.length) body.blocks = opts.blocks
   if (opts.threadTs) body.thread_ts = opts.threadTs
+  if (opts.ai) {
+    if (body.blocks) {
+      if (!hasSlackAiBlock(body.blocks as unknown[])) body.blocks = [...(body.blocks as unknown[]), slackAiBlock(opts.ai)]
+    } else {
+      body.blocks = slackTextAiBlocks(opts.text, opts.ai)
+    }
+    body.metadata = slackAiMetadata(opts.ai)
+  }
 
   try {
-    const res = await fetchWithTimeout('https://slack.com/api/chat.postMessage', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(body),
-    })
-    const json = await res.json() as { ok: boolean; ts?: string; error?: string }
+    const post = (b: Record<string, unknown>) =>
+      fetchWithTimeout('https://slack.com/api/chat.postMessage', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(b),
+      })
+    let json = await (await post(body)).json() as { ok: boolean; ts?: string; error?: string }
+    if (!json.ok && body.metadata && /metadata/.test(json.error ?? '')) {
+      // A workspace that refuses message metadata still gets the message;
+      // the AI-generated block stays as the marker.
+      const rest = { ...body }
+      delete rest.metadata
+      json = await (await post(rest)).json() as { ok: boolean; ts?: string; error?: string }
+    }
     if (!json.ok) {
       if (isSlackChannelUnusable(json.error)) {
         // The integration health probe reports this channel as down and the
@@ -791,6 +829,7 @@ export async function sendReportNotification(
       text: fallback,
       db: opts.db,
       projectId: opts.projectId ?? payload.projectId ?? undefined,
+      ai: hasSlackAiBlock(blocks) ? AI_PART.summary : undefined,
     })
     if (result.ok) return result.ts
     // Bot resolution failed (no token in vault/env) — fall through to webhook.
@@ -880,13 +919,14 @@ function truncate(input: string, max: number): string {
 export async function sendDiscordNotification(
   webhookUrl: string,
   text: string,
-  opts: { title?: string; color?: number } = {},
+  /** `ai`: the part an AI wrote; adds the AI-generated field (or line, without a title). */
+  opts: { title?: string; color?: number; ai?: AiPart } = {},
 ): Promise<{ ok: boolean; error?: string }> {
   if (!webhookUrl) return { ok: false, error: 'no_webhook_url' }
   try {
     const payload: Record<string, unknown> = opts.title
-      ? { embeds: [{ title: opts.title, description: text, color: opts.color ?? 0x57f287 }] }
-      : { content: text }
+      ? { embeds: [{ title: opts.title, description: text, color: opts.color ?? 0x57f287, ...(opts.ai ? { fields: [aiNamedField(opts.ai)] } : {}) }] }
+      : { content: opts.ai ? withPlainAiNotice(truncate(text, 1900), opts.ai) : text }
 
     const res = await fetchWithTimeout(webhookUrl, {
       method: 'POST',

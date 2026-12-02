@@ -273,6 +273,21 @@ describe('buildVoiceResultMessage', () => {
     expect(actions.elements![0].value).toBe(`${awaitingResult.sessionId}:${awaitingResult.confirmToken}`)
     expect(JSON.stringify(msg.blocks)).toContain('fix the login button on checkout')
   })
+  it('says an AI answers first, and marks the summary the intent model wrote (EU AI Act Art. 50)', () => {
+    const msg = core.buildVoiceResultMessage(awaitingResult as never)!
+    const blocks = msg.blocks as Array<{ type: string; block_id?: string; elements?: Array<{ text?: string }> }>
+    expect(blocks[0].type).toBe('context')
+    expect(blocks[0].elements![0].text).toBe("You're talking to Mushi Mushi's AI, not a person.")
+    expect(blocks.some((b) => b.block_id === 'mushi-ai-generated')).toBe(true)
+    expect(msg.text.startsWith("You're talking to Mushi Mushi's AI, not a person.")).toBe(true)
+    const created = core.buildVoiceResultMessage({
+      ...awaitingResult,
+      status: 'created',
+      reportId: 'r1',
+      message: "Filed.\n\nAI-generated: Mushi Mushi's AI wrote the report summary.",
+    } as never)!
+    expect((created.blocks as Array<{ block_id?: string }>).some((b) => b.block_id === 'mushi-ai-generated')).toBe(true)
+  })
   it('escapes mrkdwn control characters from the transcript', () => {
     const msg = core.buildVoiceResultMessage({ ...awaitingResult, transcript: 'a <b> & c' } as never)!
     expect(JSON.stringify(msg.blocks)).toContain('a &lt;b&gt; &amp; c')

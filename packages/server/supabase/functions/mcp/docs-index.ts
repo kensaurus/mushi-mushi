@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 251 pages, generated from llms.txt. @internal Exported for tests. */
+/** 252 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -2068,6 +2068,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Where Mushi Mushi Cloud stores data today (Tokyo, ap-northeast-1), how the region picked at project creation works, and what the SDK does about regions.",
   },
   {
+    title: "Security for teams",
+    url: docUrl("/security/for-teams"),
+    route: "/security/for-teams",
+    markdown: "security/for-teams.md",
+    keywords: ["security", "for-teams", "teams"],
+    headings: ["Where your data goes", "How the AI agents are controlled", "Untrusted text stays data", "Agent code is checked by code, not only by models", "One merge gate for everyone", "Local agents run in a sandbox", "Prompts change only with a named approver", "Brakes that trip on their own"],
+    excerpt: "For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet.",
+  },
+  {
     title: "No client data leakage: what we promise and how we enforce it",
     url: docUrl("/security/no-leakage-claim"),
     route: "/security/no-leakage-claim",
@@ -2082,7 +2091,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/security/prompt-injection",
     markdown: "security/prompt-injection.md",
     keywords: ["security", "prompt-injection", "prompt", "injection", "defence"],
-    headings: ["Defence layers", "1. Two-stage diagnosis (air gap)", "2. Text sanitizer for agent prompts", "3. Fenced user content", "4. Structured output", "5. Screenshots", "6. Regression suite", "What this does not cover"],
+    headings: ["Defence layers", "1. Two-stage diagnosis (air gap)", "2. Text sanitizer for agent prompts", "3. One fence for untrusted text", "4. Structured output", "5. Screenshots", "6. Regression suite", "What this does not cover"],
     excerpt: "How Mushi Mushi defends its LLM pipeline against prompt injection hidden in bug reports, screenshots and PR text, and the regression corpus that runs in CI.",
   },
   {
