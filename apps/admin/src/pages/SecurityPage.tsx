@@ -194,7 +194,7 @@ export function SecurityPage() {
         </Section>
       )}
 
-      {data?.available && data.supabaseConnected && data.settings && path && <LiveTestSettings path={path} settings={data.settings} onSaved={reload} />}
+      {data?.available && data.supabaseConnected && data.settings && projectId && <LiveTestSettings projectId={projectId} settings={data.settings} onSaved={reload} />}
     </div>
   )
 }
@@ -240,7 +240,7 @@ function FindingRow({ f, busy, onFix, onRetest, onAccept }: { f: SecFindingView;
   )
 }
 
-function LiveTestSettings({ path, settings, onSaved }: { path: string; settings: NonNullable<SecurityCheckResponse['settings']>; onSaved: () => void }) {
+function LiveTestSettings({ projectId, settings, onSaved }: { projectId: string; settings: NonNullable<SecurityCheckResponse['settings']>; onSaved: () => void }) {
   const toast = useToast()
   const [publicKey, setPublicKey] = useState('')
   const [a, setA] = useState({ email: '', password: '' })
@@ -249,7 +249,7 @@ function LiveTestSettings({ path, settings, onSaved }: { path: string; settings:
 
   const save = async (body: Record<string, unknown>, done: string) => {
     setSaving(true)
-    const res = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify(body) })
+    const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/security-check/settings`, { method: 'PUT', body: JSON.stringify(body) })
     setSaving(false)
     if (res.ok) {
       toast.success(done)
