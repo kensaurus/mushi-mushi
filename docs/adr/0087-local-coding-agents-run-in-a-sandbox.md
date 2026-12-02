@@ -113,7 +113,11 @@ judgement.
 8. **Audit lanes are read-only for both agents.** The code-read audit shows
    the worktree and the repo's git folders read-only. Claude Code gets only
    Read, Grep and Glob with `dontAsk`; Cursor runs in `--mode ask`; and a
-   Cursor audit does not run with the sandbox off.
+   Cursor audit does not run with the sandbox off (Cursor does not document
+   ask mode as blocking shell commands). Mushi writes no Cursor permission
+   file for these runs: one in the run's home could be rewritten by the agent
+   it is meant to limit, and one in the repo is the repo's own. The read-only
+   mounts are the control.
 9. **Windows and macOS.** There is no native sandbox on either yet: the
    worker refuses to open lanes there unless `"sandbox": "off"`. On Windows,
    the supported setup is the worker inside a WSL2 distro. In WSL the sandbox
