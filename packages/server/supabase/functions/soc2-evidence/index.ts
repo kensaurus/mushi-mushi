@@ -12,16 +12,16 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
  * `soc2_evidence` table. The admin Compliance page reads from this table to
  * produce the auditor-ready evidence pack.
  *
- * Controls covered (the SOC 2 Trust Services Criteria
- * relevant for a managed-cloud autofix platform):
+ * Checks written, by stored `control` code. Three codes do not name the
+ * criterion the check relates to; the codes are kept so each check's history
+ * stays in one series (apps/docs/content/security/soc2.mdx maps them):
  *
- *   CC2.1   System monitoring                — Sentry + Langfuse health
- *   CC6.1   Logical access controls          — RLS coverage on every table
- *   CC6.6   Encryption in transit            — HTTPS + Supabase TLS state
- *   CC6.7   Data retention                   — project_retention_policies coverage
- *   CC7.2   System operations / incidents    — recent audit_log volume
- *   CC8.1   Change management / data deletion — DSAR fulfilment lag
- *   A1.2    Availability                     — uptime against latest healthcheck
+ *   CC6.1   RLS enabled on every public table (flag only, not policy presence)
+ *   CC6.7   explicit project_retention_policies row → relates to C1.2 disposal
+ *   CC7.2   audit_log volume over 7 days
+ *   CC8.1   DSAR fulfilment lag → relates to the Privacy category, not CC8.1
+ *   A1.2    7-day success ratio of the project's integration health probes →
+ *           integration health, not Mushi's own uptime or backups
  *
  * Writes one row per (project, control). The result is intentionally
  * idempotent within a run — the unique key is (project_id, control, generated_at).

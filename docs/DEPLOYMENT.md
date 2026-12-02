@@ -258,39 +258,64 @@ roles, which also removes it from the GraphQL schema (`migration_progress`,
 
 ## 6. Backup, PITR, and data-integrity runbook
 
-### 6.1 Point-in-Time Recovery (PITR)
+### 6.1 Backups on the hosted project
 
-Supabase Pro projects include **7-day PITR** by default. Verify it is active
-before any data-destructive operation (retention sweeps, schema drops, large
+What the hosted project has today (checked 2026-12-02):
+
+- **Daily backups.** Supabase backs up every Pro, Team and Enterprise project
+  once a day. "Pro Plan projects can access the last 7 days of daily backups"
+  ([Supabase backups docs](https://supabase.com/docs/guides/platform/backups),
+  read 2026-12-02). The hosted project is on Pro, so the newest backup can be
+  up to a day old, and the oldest is 7 days back.
+- **Point-in-time recovery (PITR) is off.** PITR is **not** included in Pro.
+  It is a paid add-on: "Pro, Team and Enterprise Plan projects can enable PITR
+  as an add-on" (same page). Whether to buy it is an open owner decision.
+- **Storage is not in the backups.** "Database backups do not include objects
+  you store via the Storage API" (same page). Screenshots and replays in
+  Storage need their own copy.
+
+Before any data-destructive operation (retention sweeps, schema drops, large
 deletes):
 
-1. Open **Supabase Dashboard → Project → Settings → Database → Point in Time
-   Recovery**.
-2. Confirm PITR shows as **Enabled** with a recovery window of ≥ 7 days.
-3. If PITR is disabled: upgrade the project to Pro or enable it under Add-ons.
+1. Open **Supabase Dashboard → Project → Database → Backups**.
+2. Confirm the newest daily backup finished in the last 24 hours. If PITR has
+   been turned on, confirm it under **Point in Time** instead; turning PITR on
+   stops the daily backups.
+3. If losing up to a day of changes is not acceptable for this operation, take
+   a `pg_dump` first, or turn on the PITR add-on.
 
-> **D1 gate (SOC 2 retention cron):** The `mushi-soc2-retention-sweep` pg_cron
-> job (installed by migration `20260418001300_soc2_readiness.sql`) permanently
-> deletes `reports` and `audit_logs` rows according to `project_retention_policies`.
-> **PITR must be confirmed active before this cron runs in production.** If PITR
-> is not enabled, a runaway retention window could cause irrecoverable data loss
-> within a single cron cycle (daily at 03:30 UTC).
+> **Retention cron and backups:** The `mushi-soc2-retention-sweep` pg_cron job
+> (installed by migration `20260418001300_soc2_readiness.sql`) permanently
+> deletes `reports` and `audit_logs` rows according to `project_retention_policies`,
+> daily at 03:30 UTC. It runs in production today with daily backups only and
+> PITR off. A wrong retention window can therefore only be undone to the last
+> daily backup, which loses every change since that backup.
 >
 > To verify the cron is scheduled: `SELECT jobname, schedule FROM cron.job WHERE jobname = 'mushi-soc2-retention-sweep';`
 > To unschedule (pause): `SELECT cron.unschedule('mushi-soc2-retention-sweep');`
-> To re-schedule after PITR is confirmed: `SELECT cron.schedule('mushi-soc2-retention-sweep', '30 3 * * *', $$SELECT public.mushi_apply_retention();$$);`
+> To re-schedule: `SELECT cron.schedule('mushi-soc2-retention-sweep', '30 3 * * *', $$SELECT public.mushi_apply_retention();$$);`
 
-### 6.2 Restore procedure (PITR)
+### 6.2 Restore procedure
 
-To restore to a point in time using Supabase PITR:
+**From a daily backup (the hosted project today):**
 
-1. Open **Dashboard → Settings → Database → Point in Time Recovery**.
-2. Choose **Restore to a specific point in time** and select the target
-   timestamp (UTC). Allow up to 30 minutes for the restore to complete.
-3. After restore, run `supabase db push` to re-apply any migrations that
-   were pushed after the restore point (PITR restores data, not new DDL).
-4. Verify the restored state with `information_schema` queries or
+1. Open **Dashboard → Database → Backups** and pick the backup to restore.
+2. Confirm. The project is unavailable while the restore runs, and the
+   downtime grows with the database size. The dashboard shows a notification
+   when it finishes.
+3. Re-apply any migrations that were pushed after the backup was taken: the
+   backup restores the database as it was, without later DDL.
+4. Custom-role passwords are not in daily backups; reset them after the
+   restore.
+5. Verify the restored state with `information_schema` queries or
    `select_advisors(type: 'error')` via the Supabase MCP.
+
+**From PITR (only if the add-on is turned on):**
+
+1. Open **Dashboard → Database → Backups → Point in Time**.
+2. Select the target timestamp (UTC) and confirm.
+3. Re-apply any migrations pushed after the restore point (PITR restores data,
+   not new DDL), then verify as above.
 
 ### 6.3 Migration safety policy
 
@@ -299,8 +324,8 @@ To restore to a point in time using Supabase PITR:
   `scripts/check-destructive-migrations.mjs`.
 - Run `node scripts/check-destructive-migrations.mjs` before merging any PR that
   touches `packages/server/supabase/migrations/`.
-- Confirm PITR window before running any migration that installs a retention
-  cron or bulk-deletes data.
+- Confirm a recent backup (§6.1) before running any migration that installs a
+  retention cron or bulk-deletes data.
 
 ---
 
@@ -312,5 +337,5 @@ To restore to a point in time using Supabase PITR:
 - [ ] Any new/changed SQL migration has been applied to the target project and
       verified.
 - [ ] `pnpm changelog:check` is in sync.
-- [ ] **If the migration adds a retention cron or bulk delete:** confirm
-      PITR is active (§6.1) before enabling the cron in production.
+- [ ] **If the migration adds a retention cron or bulk delete:** confirm a
+      recent backup (§6.1) before enabling the cron in production.
