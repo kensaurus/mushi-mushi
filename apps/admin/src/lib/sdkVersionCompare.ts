@@ -5,6 +5,12 @@
  *          shows "v1.7.7 → v0.9.0" when the catalogue is stale.
  *          versionChipModel keeps the header Versions chip on the same
  *          release line as the app switcher (React Native is 0.x, web is 1.x).
+ *
+ * NOTES (review round 2, PR #1288, finding 1): `versionChipModel`'s
+ * unresolved-status fallback reads "SDK unverified", not "Latest SDK" — it
+ * never claims a verdict it can't back up. An explicit `deprecated` backend
+ * status is preserved even when `latestVersion` (the upgrade target) hasn't
+ * landed yet, instead of being swallowed by the "nothing is known" guard.
  */
 
 import type { SdkStatus } from '../components/SdkVersionBadge'
@@ -86,9 +92,9 @@ export function resolveSdkDisplay(input: {
 export interface VersionChipModel {
   version: string
   /** Wide header prefix. */
-  label: 'Latest SDK' | 'SDK update' | 'SDK deprecated' | 'Installed'
+  label: 'Latest SDK' | 'SDK update' | 'SDK deprecated' | 'Installed' | 'SDK unverified'
   /** Narrow header prefix. */
-  compactLabel: 'Latest' | 'Update' | 'Deprecated' | 'Installed'
+  compactLabel: 'Latest' | 'Update' | 'Deprecated' | 'Installed' | 'Unverified'
   /** True when the switcher would show an upgrade badge for this app. */
   upgrade: boolean
   packageName: string
@@ -113,13 +119,32 @@ export function versionChipModel(input: {
   }
   if (input.sdkPackage !== '@mushi-mushi/react-native') return web
 
+  // The fallback for an app whose status can't be resolved yet. It used to
+  // read "Latest SDK", which claimed a verdict ("this release is current for
+  // this app") the chip had no basis for — any RN app with a missing reading
+  // read as up to date (review finding 1, PR #1288).
   const pending: VersionChipModel = {
     version: input.rnVersion,
-    label: 'Latest SDK',
-    compactLabel: 'Latest',
+    label: 'SDK unverified',
+    compactLabel: 'Unverified',
     upgrade: false,
     packageName: '@mushi-mushi/react-native',
   }
+
+  // An explicit "deprecated" verdict from the backend is real signal even
+  // before an upgrade target (`latestVersion`) has landed in the catalog —
+  // the guard below would otherwise read the missing target as "nothing is
+  // known" and silently drop the deprecation back to `pending` (review
+  // finding 1, PR #1288).
+  if (input.backendStatus === 'deprecated' && input.observedVersion) {
+    return {
+      ...pending,
+      version: input.observedVersion,
+      label: 'SDK deprecated',
+      compactLabel: 'Deprecated',
+    }
+  }
+
   if (
     !input.observedVersion ||
     !input.latestVersion ||
@@ -148,7 +173,10 @@ export function versionChipModel(input: {
     return { ...pending, version: input.observedVersion, label: 'SDK deprecated', compactLabel: 'Deprecated' }
   }
   if (resolution.kind === 'up-to-date') {
-    return { ...pending, version: input.observedVersion }
+    // `pending`'s label is now "SDK unverified" (review finding 1); a
+    // resolved up-to-date app is verified, so it names the state explicitly
+    // rather than inheriting that fallback label.
+    return { ...pending, version: input.observedVersion, label: 'Latest SDK', compactLabel: 'Latest' }
   }
   if (resolution.kind === 'catalog-ahead') {
     // The installed build is newer than the published catalogue (the catalog

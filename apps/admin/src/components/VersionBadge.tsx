@@ -13,6 +13,11 @@
  *          the page they're on. The full changelog modal stays one click
  *          away via the "Read full changelog" footer link, preserving the
  *          existing flow.
+ *
+ * NOTES (review round 2, PR #1288): the `@mushi-mushi/react-native` catalog
+ * lookup (`latestRn`) only starts once it is actually needed — the active
+ * app is RN, or the popover (whose package list always shows it) is open —
+ * instead of on every header mount for every app (finding 3).
  */
 
 import {
@@ -291,9 +296,15 @@ function ChangelogHighlightRow({
 
 export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
   const [open, setOpen] = useState(false)
+  const isRnApp = projectSdk?.packageName === '@mushi-mushi/react-native'
   // The build constant goes stale after each npm release; the catalog doesn't.
   const latestWeb = usePublishedVersion('@mushi-mushi/web', __SDK_WEB_VERSION__)
-  const latestRn = usePublishedVersion('@mushi-mushi/react-native', __SDK_RN_VERSION__)
+  // Only the RN agreement fix (header pill for an RN app) and the open
+  // popover's package list actually display this — fetching it from every
+  // header mount, for every app, including a closed popover on a non-RN
+  // app, started a catalog lookup nothing on screen needed yet (review
+  // finding 3, PR #1288).
+  const latestRn = usePublishedVersion('@mushi-mushi/react-native', __SDK_RN_VERSION__, isRnApp || open)
   const chip: VersionChipModel = versionChipModel({
     sdkPackage: projectSdk?.packageName,
     observedVersion: projectSdk?.observedVersion,
@@ -305,10 +316,10 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
   const labelClass = chip.upgrade ? UPDATE_LABEL : SDK_LABEL
   const verClass = chip.upgrade ? UPDATE_VER : SDK_VER
   // The resolved chip status, in words — used for the tooltip and the
-  // accessible name as well as the visible label, so a deprecated or
-  // catalog-ahead ("Installed") app is never announced as "latest" (review
-  // finding 1, PR #1288). `chip.upgrade` alone collapses those three
-  // non-upgrade states into one.
+  // accessible name as well as the visible label, so a deprecated,
+  // catalog-ahead ("Installed"), or unresolved ("SDK unverified") app is
+  // never announced as "latest" (review finding 1, PR #1288). `chip.upgrade`
+  // alone collapses those four non-upgrade states into one.
   const chipStatusWord =
     chip.label === 'SDK update'
       ? 'update'
@@ -316,7 +327,9 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         ? 'deprecated'
         : chip.label === 'Installed'
           ? 'installed'
-          : 'latest'
+          : chip.label === 'SDK unverified'
+            ? 'unverified'
+            : 'latest'
   const chipTitle =
     chip.packageName === '@mushi-mushi/web'
       ? `Latest @mushi-mushi/web release ${chip.version} · Admin app ${__APP_VERSION__} · ${__BUILD_SHA__}. Your project's installed SDK is on Connect.`
@@ -326,7 +339,9 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           ? `${chip.packageName} ${chip.version} is deprecated for this app. Web SDK ${latestWeb} is a different release line.`
           : chip.label === 'Installed'
             ? `${chip.packageName} ${chip.version} is installed, ahead of the published catalog. Web SDK ${latestWeb} is a different release line.`
-            : `${chip.packageName} ${chip.version} is the latest for this app. Web SDK ${latestWeb} is a different release line.`
+            : chip.label === 'SDK unverified'
+              ? `${chip.packageName} status could not be verified for this app yet. Web SDK ${latestWeb} is a different release line.`
+              : `${chip.packageName} ${chip.version} is the latest for this app. Web SDK ${latestWeb} is a different release line.`
   // Hover opens the popover before the click lands, so a plain toggle closed
   // it again and the chip seemed to open nothing. A click right after a
   // hover-open keeps it open.

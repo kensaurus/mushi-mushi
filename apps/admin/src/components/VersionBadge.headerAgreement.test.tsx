@@ -4,10 +4,11 @@
 
 /**
  * FILE: apps/admin/src/components/VersionBadge.headerAgreement.test.tsx
- * PURPOSE: Review finding 3 (PR #1288): the header "Versions" chip
- *          (VersionBadge) and the app switcher's per-app SDK chip
- *          (ProjectSnapshotMeta → SdkVersionBadge) must agree on whether a
- *          React Native app needs an upgrade, and to which version.
+ * PURPOSE: Review finding 3 (PR #1288, round 1) and finding 2 (round 2):
+ *          the header "Versions" chip (VersionBadge) and the app switcher's
+ *          per-app SDK chip (ProjectSnapshotMeta → SdkVersionBadge) must
+ *          agree on whether a React Native app needs an upgrade, and to
+ *          which version — including after the active app changes.
  *
  * OVERVIEW:
  * - `sdkVersionCompare.test.ts` only exercises `versionChipModel` in
@@ -18,8 +19,15 @@
  * - This renders both real surfaces — `VersionBadge` and
  *   `ProjectSnapshotMeta` (which renders `SdkVersionBadge`, the switcher's
  *   per-row chip) — from one shared `ProjectSnapshot`, mapped into
- *   `VersionBadge`'s `projectSdk` prop the same way `Layout.tsx` does, and
- *   checks they land on the same verdict.
+ *   `VersionBadge`'s `projectSdk` prop via `projectSdkFromSnapshot`, the
+ *   same function `Layout.tsx` calls (not a hand-copy of its fields — review
+ *   finding 2, PR #1288 round 2: a test built on a copy would still pass if
+ *   `Layout.tsx` stopped calling this mapping, or mapped the wrong field).
+ * - `describe('switching the active app …')` below re-renders with a
+ *   second app's snapshot the way `Layout.tsx`'s `activeProjectSnapshot`
+ *   changes when `activeProjectId` changes (a `Map.get` by id), to catch a
+ *   regression where the header keeps showing the previous app's SDK after
+ *   a switch.
  *
  * DEPENDENCIES:
  * - `VersionBadge` reads several Vite `define` build-time constants
@@ -65,6 +73,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectSnapshot } from '../lib/projectSnapshotTypes'
+import { projectSdkFromSnapshot } from '../lib/projectSdkFromSnapshot'
 
 vi.mock('../lib/publishedVersion', () => ({
   usePublishedVersion: (_pkg: string, fallback: string) => fallback,
@@ -119,7 +128,15 @@ function rnSnapshot(overrides: Partial<ProjectSnapshot>): ProjectSnapshot {
   }
 }
 
-/** Renders both header surfaces exactly as Layout.tsx wires VersionBadge. */
+/**
+ * Renders both header surfaces exactly as Layout.tsx wires VersionBadge:
+ * `projectSdk` comes from `projectSdkFromSnapshot` — the same function
+ * `Layout.tsx` calls, not a copy of its field mapping (review finding 2, PR
+ * #1288 round 2). Calling this again on the same root (as the tests under
+ * "switching the active app" below do) mirrors how `Layout.tsx` re-renders
+ * `VersionBadge` with a new `activeProjectSnapshot` when `activeProjectId`
+ * changes — it must not keep showing the previous app's chip.
+ */
 function renderHeader(snapshot: ProjectSnapshot): HTMLElement {
   act(() => {
     root!.render(
@@ -131,12 +148,7 @@ function renderHeader(snapshot: ProjectSnapshot): HTMLElement {
           null,
           createElement(VersionBadge, {
             whatsNew,
-            projectSdk: {
-              packageName: snapshot.sdk_package,
-              observedVersion: snapshot.sdk_version,
-              latestVersion: snapshot.sdk_latest_version,
-              status: snapshot.sdk_status,
-            },
+            projectSdk: projectSdkFromSnapshot(snapshot),
           }),
           createElement(ProjectSnapshotMeta, { snapshot, compact: true, linkless: true }),
         ),
@@ -187,5 +199,56 @@ describe('header Versions chip tooltip/accessible name for non-upgrade states', 
     expect(chipButton.getAttribute('aria-label')).not.toContain('latest')
     expect(chipButton.getAttribute('title')).toContain('is installed, ahead of the published catalog')
     expect(chipButton.getAttribute('title')).not.toContain('is the latest for this app')
+  })
+
+  it('announces an app whose status cannot be resolved as unverified, not latest (review finding 1, PR #1288 round 2)', () => {
+    const el = renderHeader(rnSnapshot({ sdk_version: '0.24.0', sdk_latest_version: null, sdk_status: 'unknown' }))
+    const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!
+    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native unverified')
+    expect(chipButton.getAttribute('aria-label')).not.toContain('latest')
+    expect(chipButton.getAttribute('title')).toContain('status could not be verified')
+    expect(chipButton.getAttribute('title')).not.toContain('is the latest for this app')
+  })
+
+  it('preserves a deprecated verdict even without an upgrade target (review finding 1, PR #1288 round 2)', () => {
+    const el = renderHeader(rnSnapshot({ sdk_version: '0.20.0', sdk_latest_version: null, sdk_status: 'deprecated' }))
+    const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!
+    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native deprecated 0.20.0')
+    expect(chipButton.getAttribute('title')).toContain('is deprecated for this app')
+  })
+})
+
+describe('switching the active app keeps the chip and switcher in agreement (review finding 2, PR #1288 round 2)', () => {
+  it('updates the Versions chip to the newly active app instead of keeping the previous one', () => {
+    // First app: outdated RN, offers an upgrade.
+    let el = renderHeader(rnSnapshot({
+      id: 'app-a',
+      name: 'app-a',
+      slug: 'app-a',
+      sdk_version: '0.24.0',
+      sdk_latest_version: '0.26.1',
+      sdk_status: 'outdated',
+    }))
+    expect(el.querySelector('button[aria-haspopup="dialog"]')!.getAttribute('aria-label')).toContain(
+      '@mushi-mushi/react-native update 0.26.1',
+    )
+
+    // Switch the active app (Layout.tsx re-renders VersionBadge with the
+    // newly active project's snapshot): second app is current, no upgrade.
+    el = renderHeader(rnSnapshot({
+      id: 'app-b',
+      name: 'app-b',
+      slug: 'app-b',
+      sdk_version: '0.26.1',
+      sdk_latest_version: '0.26.1',
+      sdk_status: 'up-to-date',
+    }))
+
+    const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!
+    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native latest 0.26.1')
+    expect(chipButton.getAttribute('aria-label')).not.toContain('update')
+    // The switcher row must have moved on too — no upgrade badge left over
+    // from app-a.
+    expect(el.querySelector('[aria-label^="SDK upgrade available"]')).toBeNull()
   })
 })
