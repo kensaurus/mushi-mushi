@@ -36,11 +36,19 @@ export function privacyLine(level: OpenRouterPrivacy): string {
     case 'no_training':
       return 'Your OpenRouter keys only reach providers that don’t train on your data.';
     case 'zero_retention':
-      return 'Your OpenRouter keys only reach providers that keep nothing. Claude runs on Amazon Bedrock or Google Vertex and GPT on Microsoft Azure. Some models may be unavailable, and Mushi Mushi’s own AI keys are not used.';
+      return 'Your OpenRouter keys only reach providers that keep nothing.';
     default:
       return 'OpenRouter may send your requests to any provider for the model.';
   }
 }
+
+/**
+ * What "Keep nothing" changes, shown under the control (a row's purpose keeps
+ * only its first sentence, so this cannot live there).
+ * @internal Exported for unit tests.
+ */
+export const ZERO_RETENTION_NOTE =
+  'Claude runs on Amazon Bedrock or Google Vertex and GPT on Microsoft Azure. Some models may be unavailable, and Mushi Mushi’s own AI keys are not used for this app.';
 
 const HINT =
   'Applies to the OpenRouter keys you add here. Mushi Mushi’s own OpenRouter calls always ask for providers that don’t train. If no provider for a model meets the setting, the call fails with a clear error and nothing is sent elsewhere. "Keep nothing" uses OpenRouter’s zero data retention routing; providers may still keep data flagged for abuse review unless you also turn on "ZDR only" in your OpenRouter account.';
@@ -92,6 +100,7 @@ export function AiPrivacySection() {
           disabled={saving}
           onChange={(next) => void choose(next)}
         />
+        {level === 'zero_retention' ? <p className="text-2xs text-fg-muted">{ZERO_RETENTION_NOTE}</p> : null}
         {feedback ? <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip> : null}
       </SettingsRow>
     </SettingsList>

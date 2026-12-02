@@ -55,12 +55,14 @@ describe('AiPrivacySection', () => {
     await flush()
     expect(radio(container, "Don't train").getAttribute('aria-checked')).toBe('true')
     expect(container.textContent).toContain(privacyLine('no_training'))
+    expect(container.textContent).not.toContain('Mushi Mushi’s own AI keys are not used')
 
     act(() => radio(container, 'Keep nothing').click())
     await flush()
     const put = api.apiFetch.mock.calls.find(([, init]) => init?.method === 'PUT')!
     expect(put[0]).toBe('/v1/admin/byok/ai-privacy')
     expect(JSON.parse(put[1].body)).toEqual({ openRouterPrivacy: 'zero_retention' })
+    expect(container.textContent).toContain(privacyLine('zero_retention'))
     expect(container.textContent).toContain('Mushi Mushi’s own AI keys are not used')
   })
 

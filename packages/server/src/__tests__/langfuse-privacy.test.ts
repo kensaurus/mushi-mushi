@@ -59,8 +59,7 @@ describe('nothing personal or secret reaches Langfuse', () => {
     trace.span('s').end({ model: 'claude-haiku-4.5', keyId: reportId })
     await flush()
     await trace.end()
-    const sent = calls.map((c) => c.body).join('
-')
+    const sent = calls.map((c) => c.body).join(' ')
     expect(sent).toContain(projectId)
     expect(sent).toContain(reportId)
     expect(sent).toContain('claude-haiku-4.5')
