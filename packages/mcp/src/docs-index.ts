@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 251 pages, generated from llms.txt. @internal Exported for tests. */
+/** 252 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -2066,6 +2066,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["security", "data-residency", "data", "residency"],
     headings: ["Regions", "How the SDK routes", "Attestation", "Self-hosting", "GDPR notes"],
     excerpt: "Where Mushi Mushi Cloud stores data today (Tokyo, ap-northeast-1), how the region picked at project creation works, and what the SDK does about regions.",
+  },
+  {
+    title: "How local agents are isolated",
+    url: docUrl("/security/local-agents"),
+    route: "/security/local-agents",
+    markdown: "security/local-agents.md",
+    keywords: ["security", "local-agents", "local", "agents", "are", "isolated"],
+    headings: ["What runs in the sandbox", "What the sandbox can and cannot do", "Allowed hosts", "Proved before it is used", "Sign the agent in for the sandbox", "How the fix is pushed", "Audit lanes are read-only", "Set it up"],
+    excerpt: "How mushi work and local workers run Cursor and Claude Code, and the code they write, in a sandbox with no access to your files, keys or the open internet.",
   },
   {
     title: "No client data leakage: what we promise and how we enforce it",
