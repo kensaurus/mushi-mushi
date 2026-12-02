@@ -26,7 +26,7 @@ The importer reads them from your environment and sends Mushi Mushi lines like
 
 | Source | Needs | What it sends |
 |--------|-------|---------------|
-| **Supabase** | `SUPABASE_ACCESS_TOKEN` | Each organization's plan and each project's compute add-on: the plan once per organization, plus compute above the included credit. A project several apps share is split by the bytes each app's tables and storage buckets take (from the prefixes and buckets in your config). |
+| **Supabase** | `SUPABASE_ACCESS_TOKEN` | Each organization's plan and each project's compute add-on: the plan once per organization, plus compute above the included credit. A project several apps share is split by the bytes each app's tables and storage buckets take (from the prefixes and buckets in your config, or the table prefixes set on the break-even card). It is never divided by the number of apps: with nothing to split by, it posts no line and says so. |
 | **GitHub Actions** | `gh` signed in as the billing account | Your net Actions cost per repository for 30 days, from `/users//settings/billing/usage`, as a bill per app (it shows on the Spend tab too). |
 | **Sentry** | `SENTRY_AUTH_TOKEN` (org:read) | Accepted error events per Sentry project for 30 days. The plan price is split by each app's share. |
 | **AWS** | The AWS CLI with a read-only profile (`ce:GetCostAndUsage`, `cloudwatch:GetMetricStatistics`) | Cost Explorer by your cost-allocation tag (default `project`) as a bill per app. Until the tag has data: S3 split by bucket size, and the other services in one line not yet split by app. |

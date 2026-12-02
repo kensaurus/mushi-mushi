@@ -92,6 +92,21 @@ export const D35_BENCHMARK: Record<BenchmarkCategory, ListPrice> = {
   utilities: p(0.019, 'fraction of downloads', RC_REPORT, 'Day 35 download-to-paid by category, Utilities: median 1.87'),
 }
 
+const FED_H10 = 'https://www.federalreserve.gov/releases/h10/current/'
+
+/**
+ * The price an app is assumed to sell at while no connector reads one and no
+ * one has entered one: the median monthly price across all categories, labelled
+ * "assumed" wherever it is used.
+ */
+export const ASSUMED_MONTHLY_PRICE: ListPrice = p(8, 'USD a month', RC_REPORT, 'Monthly: Most common at $10, median risen from $7 to $8')
+
+/** Currencies a price may be entered in besides USD, with the rate it is converted at. */
+export const FX_PER_USD = {
+  JPY: { ...p(159.52, 'JPY per USD', FED_H10, 'JAPAN | YEN | [...] Nov. 27 | 159.5200 (H.10, released November 30, 2026)'), rateDate: '2026-11-27' },
+} as const satisfies Record<string, ListPrice & { rateDate: string }>
+export type ForeignCurrency = keyof typeof FX_PER_USD
+
 export function isBenchmarkCategory(v: unknown): v is BenchmarkCategory {
   return typeof v === 'string' && (BENCHMARK_CATEGORIES as readonly string[]).includes(v)
 }

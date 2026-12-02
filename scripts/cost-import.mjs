@@ -193,17 +193,23 @@ async function collectSupabase(ctx) {
       }
       // Split by the bytes each app's tables and buckets take. Bytes no app in
       // Mushi claims (another product, shared ops tables) stay a team line, so
-      // the apps that are listed are not charged for them.
+      // the apps that are listed are not charged for them. A shared project is
+      // never divided by the number of apps: with nothing to measure by, it
+      // posts no app line and Mushi's own estimate (by table prefix, labelled
+      // "share overstated" until prefixes are set) stays.
       const weights = Object.fromEntries(apps.map((s) => [s, 0]))
+      // Prefixes from the config, else the ones set on the break-even card.
+      const prefixesOf = (s) => cfgApps[s]?.tablePrefixes ?? ctx.bySlug.get(s)?.tablePrefixes ?? []
       // A project one app has to itself is all that app's, prefixed or not.
-      const measurable = apps.length > 1 && apps.some((s) => (cfgApps[s]?.tablePrefixes ?? []).length || (cfgApps[s]?.buckets ?? []).length)
-      let basis = apps.length === 1 ? 'not shared' : `even split across ${apps.length} apps (no table prefixes or buckets in the config)`
+      const measurable = apps.length > 1 && apps.some((s) => prefixesOf(s).length || (cfgApps[s]?.buckets ?? []).length)
+      let basis = apps.length === 1 ? 'not shared' : null
       let otherBytes = 0
+      let readFailed = false
       if (measurable) {
         try {
           const [tables, buckets] = await Promise.all([api.query(ref, TABLE_BYTES_SQL), api.query(ref, BUCKET_BYTES_SQL).catch(() => [])])
           for (const s of apps) {
-            const prefixes = cfgApps[s]?.tablePrefixes ?? []
+            const prefixes = prefixesOf(s)
             const bucketIds = new Set(cfgApps[s]?.buckets ?? [])
             weights[s] += tables.filter((t) => prefixes.some((p) => String(t.name).startsWith(p))).reduce((n, t) => n + Number(t.bytes), 0)
             weights[s] += buckets.filter((b) => bucketIds.has(b.bucket_id)).reduce((n, b) => n + Number(b.bytes), 0)
@@ -212,8 +218,15 @@ async function collectSupabase(ctx) {
           otherBytes = Math.max(0, total - Object.values(weights).reduce((n, w) => n + w, 0))
           if (Object.values(weights).some((w) => w > 0)) basis = 'measured: bytes of each app’s tables and storage buckets'
         } catch (err) {
-          notes.push(`supabase: table sizes of a shared project could not be read (${err.message}); split evenly.`)
+          readFailed = true
+          notes.push(`supabase: table sizes of a shared project could not be read (${err.message}); not split, so no app line was posted for it.`)
         }
+      }
+      if (basis === null) {
+        // A read that failed has its own note; prefixes that match nothing get this one.
+        if (measurable && !readFailed) notes.push(`supabase: the table prefixes and buckets of a project shared by ${apps.join(', ')} match nothing in it; not split, so no app line was posted for it.`)
+        if (!measurable) notes.push(`supabase: a project shared by ${apps.join(', ')} has no table prefixes or buckets (config supabase.apps.<slug>.tablePrefixes, or the break-even card); not split, so no app line was posted for it.`)
+        continue
       }
       if (otherBytes > 0) weights.__other = otherBytes
       const split = splitByWeight(c.usd, weights)

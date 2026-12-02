@@ -136,7 +136,7 @@ listed to the team.
 |--------|---------------|
 | **Monthly cost** | What the app costs a month. **est.** and a confidence (high, medium, low) mark a figure that is not all measured or billed. |
 | **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
-| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. **Set a price** until the app has one; **Never at this price** when each payer costs more than they bring. |
+| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. A target on the **assumed** price is marked. **Never at this price** when each payer costs more than they bring. A one-time price counts **sales a month** instead. |
 | **Progress** | Paying now / target. |
 | **Still uncovered** | Monthly cost − paying now × margin per payer. |
 | **≈ Installs** | The payers still needed ÷ the download-to-paid conversion. The app's own measured conversion when RevenueCat reports new customers; otherwise the RevenueCat *State of Subscription Apps 2026* day-35 median for its category, labelled **benchmark**. |
@@ -147,8 +147,9 @@ Below the apps, **Team costs not tied to one app** lists shared lines (a plan no
 source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
 A Supabase line also names the project the app is bound to and when Mushi
-last read it. If an app moved to a new project, **Wrong project? Change it**
-opens that app's settings, so it stops paying for the old one.
+last read it. If an app moved to a new project, **Wrong project? Change it in
+Connected sources** opens the Supabase source on the Spend tab, so the app
+stops paying for the old one.
 
 ### Where the cost comes from
 
@@ -163,8 +164,32 @@ Sources are labelled **Measured**, **Bill**, **Your figure**, **List price** (th
 
 ### Price per payer
 
-Set each app's price, billing period and channel mix (App Store, Google Play,
-Stripe) under **How?**. Fees, read from each vendor's page on the date shown:
+Each app's prices come from, in order:
+
+1. **A bound connector**: the products in the RevenueCat current offering, or
+   the list prices of the app's Stripe products. A RevenueCat project shared by
+   several apps is matched to each app by its Play Store package name, never
+   guessed.
+2. **Your figure**: the prices you enter under **How?** (amount, currency,
+   monthly, yearly, lifetime or pack). JPY prices are converted at the
+   [Federal Reserve H.10](https://www.federalreserve.gov/releases/h10/current/)
+   rate on the date shown. While a connector reads a price, your figures are
+   listed but not used.
+3. **Assumed**: the median monthly price in RevenueCat's *State of Subscription
+   Apps 2026* ($8), until a connector reads a price or you enter one. The card
+   marks every target on an assumed price.
+
+The arithmetic uses the monthly price, else the yearly one (÷ 12), else a
+lifetime unlock, else the smallest pack. The others are listed.
+
+**One-time prices** (a lifetime unlock or a credit pack) have no subscribers, so
+their target is **sales a month**: each sale's net counts once against the month
+it lands in. For a lifetime unlock the card shows the payback, how many months
+of one buyer's AI use a sale covers. A credit pack buys AI use whose cost is not
+counted yet; the card says so, because the real margin is lower than the
+arithmetic shows.
+
+Fees, read from each vendor's page on the date shown:
 
 | Channel | Fee |
 |---------|-----|
@@ -174,9 +199,25 @@ Stripe) under **How?**. Fees, read from each vendor's page on the date shown:
 
 ### Calibration
 
-Enter the team's known monthly total (from your bank or card statement) and the
-card shows what no line explains as **unattributed**, so a missing cost is
-visible rather than hidden.
+Enter your own estimate of what the team pays a month. The card labels it
+**your figure (estimate)**, not a bill, and shows the rest as **not yet
+imported**, naming every vendor with a cost line but no imported bill. A vendor
+with no line at all is in that figure too. Import their bills to shrink it.
+**Team costs not tied to one app** is a different thing: real lines that belong
+to no single app.
+
+### A Supabase project shared by several apps
+
+Set each app's **table prefixes** under **How?** (for example `app_`). The
+project's cost is then split by the share of tables each app's prefixes match,
+and the tables no app claims stay under **Team costs not tied to one app**. The
+[cost importer](/operating/cost-importer) splits by bytes instead, which is
+more exact.
+
+Without prefixes, a line carries the whole project and reads **share
+overstated**. So does an app whose table share is half the project or more. The
+card lists what to set to fix it. A shared project counts once in the team
+total, and is never divided by the number of apps.
 
 ### Stripe
 
@@ -185,9 +226,12 @@ key (Stripe Dashboard → Developers → API keys → **Create restricted key**)
 has **Read** on Products, Prices, Subscriptions and Checkout Sessions and
 nothing else. Name each app with an `app` metadata key on its Stripe prices or
 products, and bind the app with that value. Mushi Mushi refuses a secret key
-(`sk_…`) and keeps only counts per app: no customers, amounts or cards.
+(`sk_…`). It keeps counts per app and your products' list prices, so the
+break-even price comes from Stripe. It keeps no customers, payment amounts or
+cards. A product with metadata `kind: pack` sells a credit pack.
 
-Owners and admins edit prices, figures and the known total; members read.
+Owners and admins edit prices, table prefixes, figures and the estimate;
+members read.
 
 ## Daily digest
 

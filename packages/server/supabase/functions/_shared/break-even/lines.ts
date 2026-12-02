@@ -159,14 +159,43 @@ export function splitShared(
   })
 }
 
+/**
+ * The owner's own estimate of the monthly total against what the lines add up
+ * to. The estimate is not a bill, so the card calls it "your figure
+ * (estimate)" and the residual "not yet imported": `notBilled` names the
+ * vendors with a cost line but no imported bill, and a vendor with no line at
+ * all is in the residual too.
+ */
 export interface Calibration {
+  /** The owner's figure; always an estimate, never a bill. */
   knownMonthlyUsd: number
+  /** When the owner set it (YYYY-MM-DD), when known. */
+  knownAsOf: string | null
   attributedUsd: number
-  /** known − attributed: positive is cost no line explains yet; negative means the lines exceed what you pay. */
+  /** known − attributed: positive is cost not imported yet; negative means the lines exceed the owner's figure. */
   residualUsd: number
+  /** Vendors with a cost line above $0 and no imported bill, by display name. */
+  notBilled: string[]
 }
 
-export function calibrate(knownMonthlyUsd: number | null, attributedUsd: number): Calibration | null {
+/**
+ * Vendors with a fixed line above $0 and no imported bill line, sorted;
+ * `names` maps a vendor id to how it reads. A measured line or an owner's
+ * figure is not a bill, so its vendor is listed until its bill is imported.
+ */
+export function vendorsNotBilled(lines: Pick<CostLine, 'vendor' | 'source' | 'kind' | 'monthlyUsd'>[], names: Record<string, string> = {}): string[] {
+  const billed = new Set<string>()
+  const seen = new Set<string>()
+  for (const l of lines) {
+    if (l.kind !== 'fixed') continue
+    // A $0 line (a fee under its free threshold) leaves nothing to import.
+    if (l.monthlyUsd > 0) seen.add(l.vendor)
+    if (l.source === 'bill') billed.add(l.vendor)
+  }
+  return [...seen].filter((v) => !billed.has(v)).map((v) => names[v] ?? v).sort((a, b) => a.localeCompare(b))
+}
+
+export function calibrate(knownMonthlyUsd: number | null, attributedUsd: number, extra: { knownAsOf?: string | null; notBilled?: string[] } = {}): Calibration | null {
   if (knownMonthlyUsd === null || !Number.isFinite(knownMonthlyUsd) || knownMonthlyUsd < 0) return null
-  return { knownMonthlyUsd, attributedUsd, residualUsd: knownMonthlyUsd - attributedUsd }
+  return { knownMonthlyUsd, knownAsOf: extra.knownAsOf ?? null, attributedUsd, residualUsd: knownMonthlyUsd - attributedUsd, notBilled: extra.notBilled ?? [] }
 }

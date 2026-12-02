@@ -62,8 +62,25 @@ guessed "monthly cost" field would be wrong in a way nobody could check.
 - **Installs needed** use the app's own new-customer conversion when RevenueCat
   reports it, else the RevenueCat *State of Subscription Apps 2026* day-35
   median for the app's category, labelled as a benchmark with its link.
-- **Calibration.** The team may enter its known monthly total; the card shows
-  the residual as **unattributed**, so a cost the model misses is visible.
+- **Calibration.** The team may enter its own estimate of the monthly total.
+  It is labelled **your figure (estimate)**, never a bill, and the residual
+  reads **not yet imported**, naming every vendor with a cost line and no
+  imported bill, so a cost the model misses is visible without calling the
+  estimate a fact.
+- **Price.** In order: a price a bound connector reads (RevenueCat's current
+  offering, matched to the app by its Play Store package; Stripe's list prices
+  for the app), then the prices an owner enters (USD, or JPY converted at a
+  dated Federal Reserve rate), then an assumed median, labelled as assumed. A
+  price never comes from another repository's private catalog. The arithmetic
+  uses monthly, else yearly, else lifetime, else the smallest pack.
+- **One-time prices** use a payback model: sales a month = ceil(cost ÷ net per
+  sale); a lifetime unlock shows how many months of a buyer's use one sale
+  covers; a pack's AI cost is flagged as not counted.
+- **Shared Supabase project.** Split by each app's table prefixes (by bytes in
+  the cost importer), never by the number of apps. Tables no app claims stay a
+  team line. With nothing to split by, or a share of half the project or more,
+  the line is labelled share overstated and the follow-up is listed. The team
+  total counts a shared project once.
 - **Storage.** Four small tables (`break_even_app_inputs`,
   `break_even_org_inputs`, `cost_model_lines`, `cost_model_overrides`):
   members read their team's rows; writes go through the API as owner or admin

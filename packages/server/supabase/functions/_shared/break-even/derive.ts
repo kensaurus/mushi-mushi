@@ -13,8 +13,8 @@
 
 import type { getServiceClient } from '../db.ts'
 import { buildSpendLedger, type SpendLedgerResponse } from '../spend-ledger.ts'
-import { appCost, calibrate, resolveLines, splitShared, type AppCost, type Calibration, type CostLine, type CostSource, type Confidence, type LineKind } from './lines.ts'
-import { breakEven, combinePayers, type BreakEvenResult, type ChannelMix, type PayerSource, type PricePeriod } from './model.ts'
+import { appCost, calibrate, vendorsNotBilled, resolveLines, splitShared, type AppCost, type Calibration, type CostLine, type CostSource, type Confidence, type LineKind } from './lines.ts'
+import { breakEven, combinePayers, CURRENCIES, PRICE_PERIODS, priceOption, resolvePrices, type AppPrice, type BreakEvenResult, type ChannelMix, type Currency, type PayerSource, type PriceOption, type PricePeriod, type ResolvedPrices } from './model.ts'
 import { BENCHMARK_CATEGORIES, D35_BENCHMARK, isBenchmarkCategory, PRICES, type BenchmarkCategory, type ListPrice } from './vendor-fees.ts'
 import type { StripeAppFacts } from '../connectors/stripe.ts'
 
@@ -24,8 +24,12 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 const LEDGER_NOTE = 'last 30 days'
 
 export interface AppInputs {
-  priceUsd: number | null
-  period: PricePeriod
+  /** The prices entered on the card (they count only when no connector reads a price). */
+  prices: AppPrice[]
+  /** The prices the arithmetic draws from, their source, and the one it uses. */
+  price: ResolvedPrices
+  /** Table-name prefixes that are this app's on a shared Supabase project. */
+  tablePrefixes: string[]
   mix: ChannelMix
   /** False when the mix was guessed from the stores the app is in. */
   mixSet: boolean
@@ -61,9 +65,12 @@ export interface BreakEvenResponse {
     target: number | null
     appsWithTarget: number
     appsNever: number
-    appsNoPrice: number
+    /** Apps on the assumed price: no connector reads one and none is entered. */
+    appsPriceAssumed: number
     gapUsd: number | null
   }
+  /** Things to do so a figure stops being overstated, e.g. setting an app's table prefixes. */
+  followUps: string[]
   calibration: Calibration | null
   calibrationNote: string | null
   /** Read failures, named. */
@@ -108,8 +115,45 @@ export function billLineVendor(vendor: string, service: string): string {
   return m ? m[1].toLowerCase() : 'other'
 }
 
+const isCurrency = (v: unknown): v is Currency => (CURRENCIES as readonly unknown[]).includes(v)
+const isPeriod = (v: unknown): v is PricePeriod => (PRICE_PERIODS as readonly unknown[]).includes(v)
+
+/** The prices stored for an app on the card; anything malformed is dropped, never guessed. */
+export function enteredPrices(v: unknown): AppPrice[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((x) => {
+    const amount = num((x as Row | null)?.amount)
+    const { currency, period } = (x ?? {}) as Row
+    return amount !== null && amount > 0 && isCurrency(currency) && isPeriod(period) ? [{ amount, currency, period }] : []
+  }).slice(0, 12)
+}
+
+/** Table prefixes stored for an app; lower-case letters, digits and `_` only. */
+function prefixesOf(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9_]{1,40}$/.test(x)).slice(0, 10) : []
+}
+
+/** A RevenueCat product's period: P1M a month, P1Y a year, a non-consumable a lifetime unlock, a consumable a pack. */
+export function rcPeriod(p: { type?: string; duration?: string | null }): PricePeriod | null {
+  if (p.type === 'subscription') return p.duration === 'P1M' ? 'month' : p.duration === 'P1Y' ? 'year' : null
+  if (p.type === 'non_consumable' || p.type === 'one_time') return 'lifetime'
+  if (p.type === 'consumable') return 'pack'
+  return null
+}
+
+/** One price per (amount, currency, period): the same product on iOS and Android counts once. */
+function uniquePrices(list: PriceOption[]): PriceOption[] {
+  const seen = new Set<string>()
+  return list.filter((o) => {
+    const k = `${o.amount}|${o.currency}|${o.period}`
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
 /** How a vendor id reads in a line label. */
-const VENDOR_NAMES: Record<string, string> = { github: 'GitHub', aws: 'AWS', supabase: 'Supabase', sentry: 'Sentry', vercel: 'Vercel', anthropic: 'Anthropic', openai: 'OpenAI', apple: 'Apple', google: 'Google', revenuecat: 'RevenueCat', stripe: 'Stripe', cloudflare: 'Cloudflare' }
+const VENDOR_NAMES: Record<string, string> = { mushi: 'Mushi AI', llm_provider: 'AI provider', github: 'GitHub', aws: 'AWS', supabase: 'Supabase', sentry: 'Sentry', vercel: 'Vercel', anthropic: 'Anthropic', openai: 'OpenAI', apple: 'Apple', google: 'Google', revenuecat: 'RevenueCat', stripe: 'Stripe', cloudflare: 'Cloudflare' }
 
 export const COMPONENT_LABELS: Record<string, string> = {
   'llm.mushi': 'Mushi AI on this app',
@@ -143,6 +187,9 @@ export function guessMix(present: { appStore: boolean; play: boolean; stripe: bo
 interface RcFacts {
   rcProjectId?: string
   metrics?: { state: 'read'; items: Array<{ id: string; value: number }> } | { state: 'unknown'; reason: string }
+  apps?: Array<{ id: string; type: string; storeId: string | null }>
+  products?: { state: 'read'; items: Array<{ id: string; type: string; appId: string; storeIdentifier: string; price?: { currency: string; amount: number } | null; duration?: string | null }> } | { state: 'unknown'; reason: string }
+  offerings?: Array<{ isCurrent: boolean; packages?: Array<{ productIds: string[] }> }>
 }
 
 
@@ -215,31 +262,94 @@ export async function buildBreakEven(
     candidates.push(line({ projectId: b.projectId, component: `bill.${b.vendor}`, vendor: b.vendor, label: `${VENDOR_NAMES[b.vendor] ?? b.vendor} bill (imported)`, monthlyUsd: b.usd, formula: `Σ imported ${b.vendor} bill rows, ${LEDGER_NOTE}${b.services.size ? ` (${[...b.services].slice(0, 4).join(', ')})` : ''}`, source: 'bill', confidence: 'high', asOf: `${b.lastDay}T00:00:00Z`, origin: 'bill' }))
   }
 
-  // 3. Supabase projects: list-price assumption (Pro plan + Micro compute) split across the apps on each project.
+  // 3. Supabase projects: list-price assumption (Pro plan + Micro compute) per project. A project several
+  // apps share is split by each app's table prefixes, counted from the snapshot's table list, never
+  // divided by the number of apps bound to it. What no app claims stays a team line. An app with no
+  // prefix on a shared project carries everything no other app claims, labelled "share overstated"
+  // with the follow-up, and so does a measured share of half the project or more (a table count is a
+  // rough proxy for what the project costs). The team total counts a shared project once.
   // The ref and when it was read go on the line, so the drill-down can show which project an
   // app is bound to: a binding left on an old project charges the app for the wrong one.
+  const inputsOf = new Map(appInputs.rows.map((r) => [String(r.project_id), r]))
+  const nameOf = new Map(projects.map((p) => [p.id, p.name]))
+  const followUps: string[] = []
   const refApps = new Map<string, string[]>()
   const refSeen = new Map<string, string | null>()
+  const refTables = new Map<string, { names: string[]; at: string }>()
   for (const s of snaps.rows) {
     if (s.kind !== 'supabase' || !s.ok) continue
-    const res = ((s.snapshot as { resources?: Array<{ kind?: string; externalId?: string }> } | null)?.resources ?? [])
-    const ref = res.find((r) => r.kind === 'supabase_project')?.externalId
-    if (ref) {
-      refApps.set(ref, [...(refApps.get(ref) ?? []), String(s.project_id)])
-      refSeen.set(`${ref}:${s.project_id}`, (s.observed_at as string | null) ?? null)
-    }
+    const snap = s.snapshot as { resources?: Array<{ kind?: string; externalId?: string }>; facts?: { tables?: unknown } } | null
+    const ref = (snap?.resources ?? []).find((r) => r.kind === 'supabase_project')?.externalId
+    if (!ref) continue
+    refApps.set(ref, [...(refApps.get(ref) ?? []), String(s.project_id)])
+    const at = (s.observed_at as string | null) ?? ''
+    refSeen.set(`${ref}:${s.project_id}`, at || null)
+    const tables = Array.isArray(snap?.facts?.tables) ? (snap!.facts!.tables as Array<{ name?: unknown }>).map((t) => String(t?.name ?? '')).filter(Boolean) : null
+    if (tables && tables.length > 0 && at >= (refTables.get(ref)?.at ?? '')) refTables.set(ref, { names: tables, at })
   }
   if (refApps.size > 0) {
     const n = refApps.size
     const perRef = PRICES.supabaseMicroCompute.value + (PRICES.supabaseProPlan.value - PRICES.supabaseComputeCredit.value) / n
+    const planFormula = `Assumed Pro plan: ($${PRICES.supabaseProPlan.value} plan − $${PRICES.supabaseComputeCredit.value} compute credit) ÷ ${n} project${n === 1 ? '' : 's'} + $${PRICES.supabaseMicroCompute.value} Micro compute`
     for (const [ref, apps] of refApps) {
-      for (const s of splitShared(perRef, apps, null, '')) {
+      const prefixes = new Map(apps.map((a) => [a, prefixesOf(inputsOf.get(a)?.table_prefixes)]))
+      const anyPrefix = apps.some((a) => prefixes.get(a)!.length > 0)
+      const base = (pid: string) => ({ projectId: pid, component: 'supabase.project', vendor: 'supabase', source: 'assumption' as const, confidence: 'low' as const, asOf: nowIso, origin: 'estimator' as const })
+      const inputsFor = (pid: string, extra: CostLine['inputs'] = {}) => ({ projects: n, appsOnProject: apps.length, projectRef: ref, observedAt: refSeen.get(`${ref}:${pid}`) ?? null, ...extra })
+      if (apps.length === 1 && !anyPrefix) {
+        candidates.push(line({ ...base(apps[0]), monthlyUsd: perRef, formula: planFormula, inputs: inputsFor(apps[0]) }))
+        continue
+      }
+      const shareOf = (fraction: number, basis: string) => ({ key: `supabase:${ref}`, fraction, basis, totalUsd: round2(perRef) })
+      const overstated = (pid: string, why: string, followUp: string) => {
+        followUps.push(`${nameOf.get(pid) ?? pid}: ${followUp}`)
+        return { label: 'Supabase project (share overstated)', inputs: inputsFor(pid, { overstated: true, followUp }), why }
+      }
+      const tables = refTables.get(ref)?.names ?? null
+      if (!anyPrefix || !tables) {
+        // Nothing to measure with: each app carries the whole project, labelled, never ÷ the apps.
+        const why = !tables ? 'the table list of this project has not been read' : 'no app on it has table prefixes set'
+        for (const pid of apps) {
+          const o = overstated(pid, why, tables ? "set this app's table prefixes under How? to split the shared Supabase project" : 'the shared Supabase project could not be split: its table list has not been read yet')
+          candidates.push(line({ ...base(pid), label: o.label, monthlyUsd: perRef, formula: `${planFormula}: the whole project, shared by ${apps.length} apps (${why})`, inputs: o.inputs, share: shareOf(1, `share overstated: ${why}`) }))
+        }
+        continue
+      }
+      // Each table goes to the app with the longest matching prefix.
+      const count = new Map(apps.map((a) => [a, 0]))
+      let unclaimed = 0
+      for (const t of tables) {
+        let owner: string | null = null
+        let best = 0
+        for (const a of apps) for (const p of prefixes.get(a)!) if (t.startsWith(p) && p.length > best) { owner = a; best = p.length }
+        if (owner) count.set(owner, count.get(owner)! + 1)
+        else unclaimed++
+      }
+      const total = tables.length
+      const unprefixed = apps.filter((a) => prefixes.get(a)!.length === 0)
+      for (const pid of apps) {
+        const mine = count.get(pid)!
+        if (prefixes.get(pid)!.length === 0) {
+          const why = `no table prefix is set for this app, so it carries the ${unclaimed} of ${total} tables no other app claims`
+          const o = overstated(pid, why, "set this app's table prefixes under How? to split the shared Supabase project")
+          candidates.push(line({ ...base(pid), label: o.label, monthlyUsd: perRef * (unclaimed / total), formula: `${planFormula}, × ${unclaimed} of ${total} tables (${why})`, inputs: o.inputs, share: shareOf(unclaimed / total, `share overstated: ${why}`) }))
+          continue
+        }
+        const fraction = mine / total
+        const basis = `measured: ${mine} of ${total} tables by prefix (${prefixes.get(pid)!.join(', ')})`
+        const big = apps.length > 1 && fraction >= 0.5
+        const o = big ? overstated(pid, 'half or more of a shared project by table count', 'run the cost importer to split the shared Supabase project by bytes') : null
         candidates.push(line({
-          projectId: s.projectId, component: 'supabase.project', vendor: 'supabase', monthlyUsd: s.usd,
-          formula: `Assumed Pro plan: ($${PRICES.supabaseProPlan.value} plan − $${PRICES.supabaseComputeCredit.value} compute credit) ÷ ${n} project${n === 1 ? '' : 's'} + $${PRICES.supabaseMicroCompute.value} Micro compute${apps.length > 1 ? `, × ${round2(s.fraction * 100)}% share` : ''}`,
-          inputs: { projects: n, appsOnProject: apps.length, projectRef: ref, observedAt: refSeen.get(`${ref}:${s.projectId}`) ?? null }, source: 'assumption', confidence: 'low', asOf: nowIso, origin: 'estimator',
-          share: apps.length > 1 ? { key: `supabase:${ref}`, fraction: s.fraction, basis: s.basis, totalUsd: round2(perRef) } : null,
+          ...base(pid), ...(o ? { label: o.label } : {}), monthlyUsd: perRef * fraction, confidence: 'medium',
+          formula: `${planFormula}, × ${mine} of ${total} tables${o ? ` (share overstated: ${o.why})` : ''}`,
+          inputs: o?.inputs ?? inputsFor(pid, { tables: mine, tablesInProject: total }),
+          share: shareOf(fraction, o ? `${basis}; share overstated` : basis),
         }))
+      }
+      // Tables no app claims stay a team line, unless an app without prefixes already carries them.
+      if (unclaimed > 0 && unprefixed.length === 0) {
+        // The importer's byte-measured line for the same thing has the same component, so it replaces this one.
+        candidates.push(line({ projectId: null, component: `supabase.shared.${ref.slice(0, 8)}`, vendor: 'supabase', label: 'Supabase project tables no app claims', monthlyUsd: perRef * (unclaimed / total), formula: `${planFormula}, × ${unclaimed} of ${total} tables no app's prefix matches`, inputs: { projectRef: ref, tables: unclaimed, tablesInProject: total }, source: 'assumption', confidence: 'low', asOf: nowIso, origin: 'estimator', share: shareOf(unclaimed / total, 'tables no app claims') }))
       }
     }
   }
@@ -365,15 +475,68 @@ export async function buildBreakEven(
 
   const resolved = resolveLines(candidates)
 
+  // Prices a bound connector reads. RevenueCat: an app's own products, matched exactly (never guessed,
+  // so a RevenueCat project shared by several apps is split this way): products of the RevenueCat app
+  // whose store id is this app's Play package, and App Store products whose identifier is one of this
+  // app's in-app purchases in App Store Connect. Of those, the ones an offering sells: the current
+  // offering when it holds any of them, else every offering that does (a project shared by several
+  // apps has one current offering, and each other app is sold through its own).
+  // Stripe: the list prices of the app's bound products.
+  const playPackages = new Map<string, Set<string>>()
+  const ascProducts = new Map<string, Set<string>>()
+  for (const s of snaps.rows) {
+    if (!s.ok) continue
+    if (s.kind === 'play_console') {
+      const res = ((s.snapshot as { resources?: Array<{ externalId?: string }> } | null)?.resources ?? [])
+      const pkgs = res.map((r) => String(r.externalId ?? '')).filter((x) => x.startsWith('android:')).map((x) => x.slice('android:'.length))
+      if (pkgs.length) playPackages.set(String(s.project_id), new Set(pkgs))
+    }
+    if (s.kind === 'app_store_connect') {
+      const apps = ((s.snapshot as { facts?: { apps?: Array<{ projectId?: string; products?: { items?: Array<{ storeIdentifier?: string }> } }> } } | null)?.facts?.apps ?? [])
+        .filter((a) => a.projectId === undefined || a.projectId === String(s.project_id))
+      const ids = apps.flatMap((a) => (a.products?.items ?? []).map((x) => String(x.storeIdentifier ?? ''))).filter(Boolean)
+      if (ids.length) ascProducts.set(String(s.project_id), new Set(ids))
+    }
+  }
+  function connectorPrices(pid: string): PriceOption[] {
+    const out: PriceOption[] = []
+    const { facts, asOf, ok } = rcBound.has(pid) ? rcFactsOf(pid) : { facts: null, asOf: null, ok: false }
+    if (facts && ok && facts.products?.state === 'read') {
+      const pkgs = playPackages.get(pid) ?? new Set<string>()
+      const iap = ascProducts.get(pid) ?? new Set<string>()
+      const appType = new Map((facts.apps ?? []).map((a) => [a.id, a]))
+      const mine = new Set(facts.products.items.filter((pr) => {
+        const a = appType.get(pr.appId)
+        return !!a && ((a.type === 'play_store' && a.storeId !== null && pkgs.has(a.storeId)) || (a.type === 'app_store' && iap.has(pr.storeIdentifier)))
+      }).map((pr) => pr.id))
+      const offerings = (facts.offerings ?? []).filter((o) => (o.packages ?? []).some((p) => p.productIds.some((id) => mine.has(id))))
+      const sold = offerings.some((o) => o.isCurrent) ? offerings.filter((o) => o.isCurrent) : offerings
+      const inOffering = new Set(sold.flatMap((o) => (o.packages ?? []).flatMap((p) => p.productIds)))
+      for (const pr of facts.products.items) {
+        const period = rcPeriod(pr)
+        if (!mine.has(pr.id) || !inOffering.has(pr.id) || !pr.price || !period || !isCurrency(pr.price.currency)) continue
+        out.push(priceOption({ amount: pr.price.amount, currency: pr.price.currency, period }, { kind: 'revenuecat', ref: pr.storeIdentifier, asOf }))
+      }
+    }
+    const st = stripeBound.has(pid) ? snapOf('stripe', pid) : undefined
+    for (const lp of (st?.ok ? stripeFacts(pid)?.prices : null) ?? []) {
+      if (!isCurrency(lp.currency)) continue
+      const period: PricePeriod = lp.interval === 'once' ? (lp.pack ? 'pack' : 'lifetime') : lp.interval
+      out.push(priceOption({ amount: lp.amount, currency: lp.currency, period }, { kind: 'stripe', ref: lp.id, asOf: (st?.observed_at as string | null) ?? null }))
+    }
+    return uniquePrices(out)
+  }
+
   // 9. Per app: inputs, cost, payers, the arithmetic.
-  const inputsOf = new Map(appInputs.rows.map((r) => [String(r.project_id), r]))
   const apps: BreakEvenApp[] = projects.map((p) => {
     const r = inputsOf.get(p.id)
     const present = { appStore: ascApps.size > 0 && [...ascApps.values()].some((a) => a.includes(p.id)), play: playApps.has(p.id), stripe: stripeBound.has(p.id) }
     const mixSet = !!r && [r.mix_app_store, r.mix_play, r.mix_stripe].some((v) => num(v) !== null)
+    const entered = enteredPrices(r?.prices)
     const inputs: AppInputs = {
-      priceUsd: num(r?.price_usd),
-      period: r?.price_period === 'year' ? 'year' : 'month',
+      prices: entered,
+      price: resolvePrices(connectorPrices(p.id), entered),
+      tablePrefixes: prefixesOf(r?.table_prefixes),
       mix: mixSet ? { appStore: num(r?.mix_app_store) ?? 0, play: num(r?.mix_play) ?? 0, stripe: num(r?.mix_stripe) ?? 0 } : guessMix(present),
       mixSet,
       stripeFxShare: num(r?.stripe_fx_share) ?? 0,
@@ -389,7 +552,7 @@ export async function buildBreakEven(
     const newCustomers = rcBound.has(p.id) ? metric(rc, 'new_customers') : null
     const result = breakEven({
       monthlyCostUsd: cost && cost.fixed.length > 0 ? cost.monthlyUsd : null,
-      price: { amountUsd: inputs.priceUsd, period: inputs.period, mix: inputs.mix, stripeFxShare: inputs.stripeFxShare },
+      price: { amountUsd: inputs.price.chosen.amountUsd, period: inputs.price.chosen.period, mix: inputs.mix, stripeFxShare: inputs.stripeFxShare, origin: inputs.price.chosen.origin, fx: inputs.price.chosen.fx },
       variable: cost?.variable ? { medianUsd: cost.variable.monthlyUsd, p90Usd: cost.variable.p90Usd ?? null, basis: `${cost.variable.formula} (${cost.variable.source}, ${cost.variable.confidence} confidence)` } : null,
       payers,
       conversion: {
@@ -404,7 +567,18 @@ export async function buildBreakEven(
   // 10. Team totals; a shared payments source is counted once.
   const unattributedLines = resolved.lines.filter((l) => l.projectId === null && l.kind === 'fixed')
   const unattributedUsd = round2(unattributedLines.reduce((n, l) => n + l.monthlyUsd, 0))
-  const attributed = round2(apps.reduce((n, a) => n + (a.cost?.fixed.length ? a.cost.monthlyUsd : 0), 0))
+  // A shared resource counts at most once in the team total: apps that each carry an overstated
+  // share of it (and a team line for what no app claims) never add up past its whole cost.
+  const byShare = new Map<string, { sum: number; total: number }>()
+  for (const l of resolved.lines) {
+    if (l.kind !== 'fixed' || !l.share) continue
+    const cur = byShare.get(l.share.key) ?? { sum: 0, total: 0 }
+    cur.sum += l.monthlyUsd
+    cur.total = Math.max(cur.total, l.share.totalUsd)
+    byShare.set(l.share.key, cur)
+  }
+  const overcount = round2([...byShare.values()].reduce((n, s) => n + Math.max(0, s.sum - s.total), 0))
+  const attributed = round2(apps.reduce((n, a) => n + (a.cost?.fixed.length ? a.cost.monthlyUsd : 0), 0) - overcount)
   let payersNow: number | null = null
   const sharedSeen = new Set<string>()
   for (const a of apps) {
@@ -417,8 +591,10 @@ export async function buildBreakEven(
       }
     }
   }
-  const withTarget = apps.filter((a) => a.result.target !== null)
-  const gaps = apps.map((a) => a.result.gapUsd).filter((g): g is number => g !== null)
+  // A target on the assumed price is shown on its row, marked, but never added into the team's target or gap.
+  const counted = apps.filter((a) => a.inputs.price.source !== 'assumed')
+  const withTarget = counted.filter((a) => a.result.target !== null)
+  const gaps = counted.map((a) => a.result.gapUsd).filter((g): g is number => g !== null)
   const org = orgInputs.rows[0]
   const known = num(org?.known_monthly_total_usd)
 
@@ -435,10 +611,14 @@ export async function buildBreakEven(
       target: withTarget.length ? withTarget.reduce((n, a) => n + (a.result.target ?? 0), 0) : null,
       appsWithTarget: withTarget.length,
       appsNever: apps.filter((a) => a.result.state === 'never').length,
-      appsNoPrice: apps.filter((a) => a.result.state === 'no_price').length,
+      appsPriceAssumed: apps.filter((a) => a.inputs.price.source === 'assumed').length,
       gapUsd: gaps.length ? round2(gaps.reduce((n, g) => n + g, 0)) : null,
     },
-    calibration: calibrate(known, round2(attributed + unattributedUsd)),
+    followUps: [...new Set(followUps)],
+    calibration: calibrate(known, round2(attributed + unattributedUsd), {
+      knownAsOf: typeof org?.known_as_of === 'string' ? org.known_as_of : null,
+      notBilled: vendorsNotBilled(resolved.lines, VENDOR_NAMES),
+    }),
     calibrationNote: (org?.note as string | undefined) ?? null,
     readErrors,
     pricing: {

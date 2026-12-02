@@ -6,7 +6,7 @@
  */
 
 import type { BadgeTone } from '../ui/layout'
-import type { BreakEvenApp, BreakEvenResponse, CostLine, CostSource, PayerSource } from '../../lib/breakEvenTypes'
+import type { AppPrice, BreakEvenApp, BreakEvenResponse, CostLine, CostSource, PayerSource, PriceOption, PricePeriod } from '../../lib/breakEvenTypes'
 import { formatUsd } from './portfolioView'
 import { isPublicDemo } from '../../lib/publicDemo'
 
@@ -77,10 +77,18 @@ export function targetCell(a: BreakEvenApp): Cell {
     case 'no_price':
       return { text: 'Set a price', tone: 'neutral', title: 'A target needs the price one payer pays.' }
     case 'never':
-      return { text: 'Never at this price', tone: 'danger', title: `Each payer costs more than they bring: margin ${formatUsd(r.marginUsd ?? 0)} a month.` }
+      return { text: 'Never at this price', tone: 'danger', title: `Each ${r.unit === 'sale' ? 'sale' : 'payer'} costs more than it brings: margin ${formatUsd(r.marginUsd ?? 0)}.` }
     default: {
+      // A target on the assumed price is marked, so it never reads as the app's own.
+      const assumed = a.inputs.price.source === 'assumed'
+      const why = assumed ? ` On the assumed price (${priceOptionText(a.inputs.price.chosen)}): set the app's price under How?.` : ''
+      const tone = assumed ? ('warn' as const) : undefined
+      if (r.unit === 'sale') {
+        const what = a.inputs.price.chosen.period === 'pack' ? 'packs' : 'sales'
+        return { text: `${(r.target ?? 0).toLocaleString('en-US')} ${what}/mo`, tone, title: `A one-time price: ceil(${formatUsd(r.monthlyCostUsd ?? 0)} ÷ ${formatUsd(r.marginUsd ?? 0)} net per sale) ${what} a month.${r.caveat ? ` ${r.caveat}` : ''}${why}` }
+      }
       const p90 = r.p90Target === 'never' ? ' If payers cost what the p90 user costs, this price never breaks even.' : typeof r.p90Target === 'number' ? ` If payers cost what the p90 user costs: ${r.p90Target}.` : ''
-      return { text: (r.target ?? 0).toLocaleString('en-US'), title: `ceil(${formatUsd(r.monthlyCostUsd ?? 0)} ÷ ${formatUsd(r.marginUsd ?? 0)} margin per payer).${p90}` }
+      return { text: (r.target ?? 0).toLocaleString('en-US'), tone, title: `ceil(${formatUsd(r.monthlyCostUsd ?? 0)} ÷ ${formatUsd(r.marginUsd ?? 0)} margin per payer).${p90}${why}` }
     }
   }
 }
@@ -114,12 +122,44 @@ export function headline(d: BreakEvenResponse): string {
   parts.push(t.payersNow === null ? 'paying customers not connected' : `${plural(t.payersNow, 'paying customer')} now${partial}`)
   if (t.target !== null) parts.push(`target ${t.target.toLocaleString('en-US')} across ${plural(t.appsWithTarget, 'priced app')}`)
   if (t.gapUsd !== null && t.gapUsd > 0) parts.push(`${formatUsd(t.gapUsd)} a month still uncovered${partial}`)
-  if (t.appsNoPrice > 0) parts.push(`${plural(t.appsNoPrice, 'app')} without a price`)
+  if (t.appsPriceAssumed > 0) parts.push(`${plural(t.appsPriceAssumed, 'app')} on an assumed price`)
   return `${parts.join(' · ')}.`
 }
 
 export function hasAnyCost(d: BreakEvenResponse): boolean {
   return d.totals.appsWithCost > 0 || d.unattributed.lines.length > 0
+}
+
+const PER: Record<PricePeriod, string> = { month: 'a month', year: 'a year', lifetime: 'once (lifetime)', pack: 'a pack' }
+
+/** "$5.49 a month", "¥450 a month", "$3.49 a pack". */
+function priceText(p: AppPrice): string {
+  const amount = p.currency === 'JPY' ? `¥${Math.round(p.amount).toLocaleString('en-US')}` : `$${(Math.round(p.amount * 100) / 100).toFixed(2)}`
+  return `${amount} ${PER[p.period]}`
+}
+
+/** A price with its USD value when converted. */
+function priceOptionText(o: PriceOption): string {
+  return o.fx ? `${priceText(o)} (≈ ${formatUsd(o.amountUsd)} at ${o.fx.rate} per USD, ${o.fx.rateDate})` : priceText(o)
+}
+
+/** Where an app's prices come from, in words: the source order is connector, entered, assumed. */
+export function priceSourceText(a: BreakEvenApp): string {
+  const p = a.inputs.price
+  const others = p.options.filter((o) => o !== p.chosen && !(o.amount === p.chosen.amount && o.period === p.chosen.period && o.currency === p.chosen.currency))
+  const also = others.length ? ` Also sold: ${others.map(priceOptionText).join(', ')}.` : ''
+  const unused = p.enteredUnused.length ? ` Your prices (${p.enteredUnused.map(priceText).join(', ')}) are not used while a connector reads one.` : ''
+  switch (p.source) {
+    case 'revenuecat':
+    case 'stripe': {
+      const o = p.chosen.origin as Extract<PriceOption['origin'], { ref: string }>
+      return `${priceOptionText(p.chosen)} from ${p.source === 'revenuecat' ? 'the RevenueCat current offering' : 'Stripe'} (${o.ref}${o.asOf ? `, read ${shortDate(o.asOf)}` : ''}).${also}${unused}`
+    }
+    case 'entered':
+      return `${priceOptionText(p.chosen)}, your figure.${also}`
+    default:
+      return `${priceOptionText(p.chosen)}, assumed: the median monthly price in RevenueCat's State of Subscription Apps 2026 (read ${p.chosen.origin.kind === 'assumed' ? p.chosen.origin.readDate : ''}). No connector reads a price for this app and none is set. Set one below.`
+  }
 }
 
 export function shortDate(iso: string): string {
@@ -152,8 +192,10 @@ export function withoutDemo(d: BreakEvenResponse, demoIds: ReadonlySet<string>):
   const apps = d.apps.filter((a) => !isDemo(a))
   const cost = (a: BreakEvenApp) => (a.cost?.fixed.length ? a.cost.monthlyUsd : 0)
   const hiddenCost = hidden.reduce((n, a) => n + cost(a), 0)
-  const withTarget = apps.filter((a) => a.result.target !== null)
-  const gaps = apps.map((a) => a.result.gapUsd).filter((g): g is number => g !== null)
+  // As on the server: an app on the assumed price is not added into the team's target or gap.
+  const counted = apps.filter((a) => a.inputs.price.source !== 'assumed')
+  const withTarget = counted.filter((a) => a.result.target !== null)
+  const gaps = counted.map((a) => a.result.gapUsd).filter((g): g is number => g !== null)
   return {
     ...d,
     apps,
@@ -164,7 +206,7 @@ export function withoutDemo(d: BreakEvenResponse, demoIds: ReadonlySet<string>):
       target: withTarget.length ? withTarget.reduce((n, a) => n + (a.result.target ?? 0), 0) : null,
       appsWithTarget: withTarget.length,
       appsNever: apps.filter((a) => a.result.state === 'never').length,
-      appsNoPrice: apps.filter((a) => a.result.state === 'no_price').length,
+      appsPriceAssumed: apps.filter((a) => a.inputs.price.source === 'assumed').length,
       gapUsd: gaps.length ? Math.round(gaps.reduce((n, g) => n + g, 0) * 100) / 100 : null,
     },
     calibration: d.calibration ? { ...d.calibration, attributedUsd: d.calibration.attributedUsd - hiddenCost, residualUsd: d.calibration.residualUsd + hiddenCost } : null,

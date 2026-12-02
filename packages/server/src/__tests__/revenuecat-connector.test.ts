@@ -3,7 +3,8 @@
  * RevenueCat snapshot (ADR 0025), its approved actions, and the radar
  * answering the monetization rules from stored snapshots.
  *
- * Covers: products, entitlements with products, offerings with packages and
+ * Covers: products (with their indicative list price and duration, for the
+ * break-even price), entitlements with products, offerings with packages and
  * products, paywall ids; a list paged past what Mushi reads is truncated;
  * webhooks and metrics refused or rate-limited are `unknown`, never "none",
  * and never fail the snapshot; a webhook signing secret and URL query never
@@ -47,8 +48,8 @@ function vendor(opts: { webhooks?: number; metrics?: number; productsNext?: bool
     const u = new URL(url)
     if (u.pathname.endsWith('/apps')) return json(200, { items: [{ id: 'appYY', name: 'yen-yen', type: 'play_store', play_store: { package_name: 'app.yenyen' } }], next_page: null })
     if (u.pathname.endsWith('/products')) {
-      if (u.searchParams.get('starting_after')) return json(200, { items: [product('prod3', 'p3', 'appYY')], next_page: opts.productsNext ? `/v2/projects/${HUB}/products?starting_after=prod3` : null })
-      return json(200, { items: [product('prod1', 'pro_monthly:monthly', 'appYY')], next_page: `/v2/projects/${HUB}/products?starting_after=prod1` })
+      if (u.searchParams.get('starting_after')) return json(200, { items: [{ ...product('prod3', 'p3', 'appYY'), type: 'consumable', one_time: { is_consumable: true }, indicative_price: { object: 'indicative_price', currency: 'usd', country: 'US', amount_micros: 'not a number' } }], next_page: opts.productsNext ? `/v2/projects/${HUB}/products?starting_after=prod3` : null })
+      return json(200, { items: [{ ...product('prod1', 'pro_monthly:monthly', 'appYY'), subscription: { duration: 'P1M' }, indicative_price: { object: 'indicative_price', currency: 'USD', country: 'US', amount_micros: 3490000 } }], next_page: `/v2/projects/${HUB}/products?starting_after=prod1` })
     }
     if (u.pathname.endsWith('/entitlements')) return json(200, { items: [{ id: 'ent1', lookup_key: 'yenyen_pro', display_name: 'Pro', products: { items: [product('prod1', 'pro_monthly:monthly', 'appYY')], next_page: null } }] })
     if (u.pathname.endsWith('/offerings')) {
@@ -74,6 +75,9 @@ describe('RevenueCat snapshot', () => {
     const facts = (snap.facts.projects as Array<Record<string, any>>)[0]
     expect(facts.apps).toEqual([{ id: 'appYY', name: 'yen-yen', type: 'play_store', storeId: 'app.yenyen' }])
     expect(facts.products).toMatchObject({ state: 'read', truncated: false, items: [{ id: 'prod1' }, { id: 'prod3' }] })
+    // The list price and duration are kept for the break-even price; a price that is not a number is none.
+    expect(facts.products.items[0]).toMatchObject({ price: { currency: 'USD', amount: 3.49 }, duration: 'P1M' })
+    expect(facts.products.items[1]).toMatchObject({ type: 'consumable', price: null, duration: null })
     expect(facts.entitlements[0]).toMatchObject({ lookupKey: 'yenyen_pro', productIds: ['prod1'], productsTruncated: false })
     expect(facts.offerings[0]).toMatchObject({ lookupKey: 'yenyen_default', paywallId: 'pw1', packages: [{ id: 'pkg1', productIds: ['prod1'], truncated: false }] })
     expect(facts.webhooks).toEqual({ state: 'read', truncated: false, items: [{ id: 'wh1', name: 'kenji', url: 'wallet.example.co/functions/v1/rc', environment: 'production', appId: null, eventTypes: null }] })
