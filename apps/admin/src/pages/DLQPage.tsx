@@ -25,6 +25,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
 import { usePageData } from '../lib/usePageData'
+import { statsWithProjectPresence } from '../lib/projectPresence'
 import { QueueKpiRow } from '../components/dlq/QueueKpiRow'
 import { QueueStatusBanner } from '../components/dlq/QueueStatusBanner'
 import { QueueReadout } from '../components/dlq/QueueReadout'
@@ -96,7 +97,10 @@ export function DLQPage() {
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
   } = usePageData<QueueStats>('/v1/admin/queue/stats')
-  const stats = queueStats ?? EMPTY_QUEUE_STATS
+  // Empty stats say hasAnyProject: false. Painting them while /queue/stats
+  // is still in flight shows "No projects — queue empty" over an app that
+  // already has jobs. A resolved payload, including a real empty account, wins.
+  const stats = statsWithProjectPresence(queueStats, EMPTY_QUEUE_STATS)
 
   const loadAll = useCallback(async () => {
     setError(false)
