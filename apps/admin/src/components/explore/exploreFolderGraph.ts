@@ -263,9 +263,16 @@ export function closeFolder(open: ReadonlySet<string>, dir: string): Set<string>
   return next
 }
 
+/** Width over height the canvas roughly has; the grid of unconnected boxes aims for it. */
+const CANVAS_ASPECT = 1.75
+const GRID_CELL = { width: 224, height: 64 } as const
+
 /**
- * Positions, left to right along the edges. Above DAGRE_MAX_BOXES (someone
- * opened everything) a plain grid keeps the page responsive.
+ * Positions, left to right along the edges. Boxes with no edge at all sit in
+ * a grid under the connected ones, shaped like the canvas: with few known
+ * imports dagre would stack them in one tall column that fits as a strip.
+ * Above DAGRE_MAX_BOXES (someone opened everything) a plain grid keeps the
+ * page responsive.
  */
 export function layoutFolderView(view: FolderView): Map<string, { x: number; y: number }> {
   const positions = new Map<string, { x: number; y: number }>()
@@ -278,16 +285,39 @@ export function layoutFolderView(view: FolderView): Map<string, { x: number; y: 
     })
     return positions
   }
-  const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: 14, ranksep: 70, marginx: 8, marginy: 8 })
-  g.setDefaultEdgeLabel(() => ({}))
-  for (const b of view.boxes) g.setNode(b.id, { ...size(b) })
-  for (const e of view.edges) g.setEdge(e.source, e.target, { weight: Math.min(e.count, 20) })
-  dagre.layout(g)
-  for (const b of view.boxes) {
-    const n = g.node(b.id) as { x?: number; y?: number } | undefined
-    const s = size(b)
-    positions.set(b.id, { x: (n?.x ?? 0) - s.width / 2, y: (n?.y ?? 0) - s.height / 2 })
+  const linked = new Set<string>()
+  for (const e of view.edges) {
+    if (e.source === e.target) continue
+    linked.add(e.source)
+    linked.add(e.target)
+  }
+  const connected = view.boxes.filter((b) => linked.has(b.id))
+  const loose = view.boxes.filter((b) => !linked.has(b.id))
+
+  let bottom = 0
+  if (connected.length > 0) {
+    const g = new dagre.graphlib.Graph()
+    g.setGraph({ rankdir: 'LR', nodesep: 14, ranksep: 70, marginx: 8, marginy: 8 })
+    g.setDefaultEdgeLabel(() => ({}))
+    for (const b of connected) g.setNode(b.id, { ...size(b) })
+    for (const e of view.edges) {
+      if (e.source !== e.target) g.setEdge(e.source, e.target, { weight: Math.min(e.count, 20) })
+    }
+    dagre.layout(g)
+    for (const b of connected) {
+      const n = g.node(b.id) as { x?: number; y?: number } | undefined
+      const s = size(b)
+      const pos = { x: (n?.x ?? 0) - s.width / 2, y: (n?.y ?? 0) - s.height / 2 }
+      positions.set(b.id, pos)
+      bottom = Math.max(bottom, pos.y + s.height)
+    }
+    bottom += 48
+  }
+  if (loose.length > 0) {
+    const cols = Math.max(1, Math.ceil(Math.sqrt((loose.length * CANVAS_ASPECT * GRID_CELL.height) / GRID_CELL.width)))
+    loose.forEach((b, i) => {
+      positions.set(b.id, { x: 8 + (i % cols) * GRID_CELL.width, y: bottom + 8 + Math.floor(i / cols) * GRID_CELL.height })
+    })
   }
   return positions
 }
