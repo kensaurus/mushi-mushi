@@ -97,7 +97,7 @@ export function registerCodebaseRoutes(app: Hono<{ Variables: Variables }>): voi
     const { chunk, shouldIndex, sha256Hex } = await import('../../_shared/code-indexer.ts');
     const { createEmbedding } = await import('../../_shared/embeddings.ts');
     const { upsertCodebaseChunks } = await import('../../_shared/codebase-chunk-upsert.ts');
-    const { extractRelativeImports } = await import('../../_shared/codebase-graph-build.ts');
+    const { extractImportSpecifiers } = await import('../../_shared/import-resolve.ts');
 
     if (!shouldIndex(normalizedPath)) {
       return c.json({ ok: true, chunks: 0, skipped: 'unsupported_extension' });
@@ -106,7 +106,7 @@ export function registerCodebaseRoutes(app: Hono<{ Variables: Variables }>): voi
     const db = getServiceClient();
     const safeSource = pgSafeText(body.source);
     const chunks = chunk(normalizedPath, safeSource);
-    const imports = extractRelativeImports(safeSource);
+    const imports = extractImportSpecifiers(safeSource);
     let inserted = 0;
     for (const ch of chunks) {
       try {

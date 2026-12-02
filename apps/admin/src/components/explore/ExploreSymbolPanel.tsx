@@ -9,6 +9,7 @@ import { readVizToken } from '../../lib/vizTokens'
 import { LAYER_COLORS, LAYER_LABELS } from './exploreLayers'
 import type { CodebaseUnderstandError } from './exploreUnderstandTypes'
 import type { ExploreLayer, ExploreNode } from './exploreTypes'
+import { githubFileUrl } from './exploreGithub'
 
 interface Props {
   node: ExploreNode | null
@@ -20,6 +21,8 @@ interface Props {
   onFindSimilar?: (query: string) => void
   /** Seed the Ask tab with a question about this file */
   onAskAboutFile?: (filePath: string, symbolName: string | null) => void
+  /** The connected repo on GitHub, e.g. https://github.com/owner/repo; adds an "Open on GitHub" link. */
+  repoUrl?: string | null
 }
 
 type Complexity = { label: string; pct: number; color: string }
@@ -97,6 +100,7 @@ export function ExploreSymbolPanel({
   onViewInGraph,
   onFindSimilar,
   onAskAboutFile,
+  repoUrl,
 }: Props) {
   const ux = useExploreUx()
   const [summary, setSummary] = useState<string | null>(null)
@@ -145,6 +149,7 @@ export function ExploreSymbolPanel({
   }
 
   const { file_path, symbol_name, signature, line_start, line_end, language, layer, content_preview } = node.metadata
+  const githubUrl = githubFileUrl(repoUrl, file_path, line_start, line_end)
   const layerColor = LAYER_COLORS[layer as ExploreLayer]
   const layerLabel = LAYER_LABELS[layer as ExploreLayer] ?? layer
 
@@ -221,6 +226,17 @@ export function ExploreSymbolPanel({
           {file_path}
         </code>
         <CopyButton text={file_path} />
+        {githubUrl && (
+          <a
+            href={githubUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 text-2xs text-brand underline"
+            data-testid="explore-symbol-github"
+          >
+            GitHub
+          </a>
+        )}
       </div>
 
       {/* Metadata grid */}

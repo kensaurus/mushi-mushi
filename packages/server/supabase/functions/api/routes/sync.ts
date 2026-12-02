@@ -533,7 +533,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     const { chunk, shouldIndex, sha256Hex } = await import('../../_shared/code-indexer.ts')
     const { createEmbedding } = await import('../../_shared/embeddings.ts')
     const { upsertCodebaseChunks } = await import('../../_shared/codebase-chunk-upsert.ts')
-    const { extractRelativeImports } = await import('../../_shared/codebase-graph-build.ts')
+    const { extractImportSpecifiers } = await import('../../_shared/import-resolve.ts')
 
     if (!shouldIndex(filePath)) {
       return c.json({ ok: true, data: { chunks: 0, file_path: filePath, skipped: 'unsupported_extension' } })
@@ -541,7 +541,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
 
     const safeSource = pgSafeText(source)
     const chunks = chunk(filePath, safeSource)
-    const imports = extractRelativeImports(safeSource)
+    const imports = extractImportSpecifiers(safeSource)
     let inserted = 0
     const chunkErrors: string[] = []
     for (const ch of chunks) {

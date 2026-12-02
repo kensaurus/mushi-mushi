@@ -103,6 +103,15 @@ import {
   type LinkedRepoScope,
 } from '../_shared/fix-context.ts';
 import {
+  loadRepoGraph,
+  loadSignatures,
+  rankRepoMap,
+  renderRepoMap,
+  withRepoMapNeighbours,
+  REPO_MAP_LIMITS,
+  type RepoMapDb,
+} from '../_shared/repo-map.ts';
+import {
   editRetryPrompt,
   introducedText,
   isCommentOnlyFix,
@@ -3160,7 +3169,7 @@ async function assembleFullFileContext(
     .filter((fp) => fp.includes('/'))
     .slice(0, 3);
 
-  const candidates = rankContextCandidates({
+  const evidence = rankContextCandidates({
     literalHits,
     indexLiteralHits,
     framePaths: unmatchedFrames.filter((p) => underRepoGlobs(p, scope.targetGlobs)),
@@ -3168,6 +3177,26 @@ async function assembleFullFileContext(
     rag: ragFiles,
     attribute,
   });
+
+  // Repo map (_shared/repo-map.ts): files the evidence files import, or are
+  // imported by, join the candidates; the next ones are listed with their
+  // signatures. Needs the stored file graph (analyze worker, graph 1.1.0+).
+  let candidates = evidence;
+  let repoMap: ((exclude: ReadonlySet<string>, maxBytes: number) => string) | undefined;
+  let repoMapNote = 'no stored file graph';
+  try {
+    const graph = await loadRepoGraph(db as unknown as RepoMapDb, projectId);
+    if (graph) {
+      const ranking = rankRepoMap(graph, evidence, attribute);
+      candidates = withRepoMapNeighbours(evidence, ranking);
+      const listed = ranking.ranked.slice(0, REPO_MAP_LIMITS.maxMapFiles + REPO_MAP_LIMITS.maxAddedCandidates).map((r) => r.path);
+      const signatures = await loadSignatures(db as unknown as RepoMapDb, projectId, listed);
+      repoMap = (exclude, maxBytes) => renderRepoMap(ranking, signatures, exclude, maxBytes);
+      repoMapNote = `${ranking.ranked.length} connected files; added ${candidates.length - evidence.length}`;
+    }
+  } catch (err) {
+    repoMapNote = `repo map skipped: ${String(err).slice(0, 120)}`;
+  }
   const otherRepoPaths = [
     ...new Set([...ragFiles.map((f) => f.filePath), ...indexLiteralHits.keys(), ...frameRepoPaths]),
   ].filter((p) => attribute(p) === 'other');
@@ -3175,7 +3204,7 @@ async function assembleFullFileContext(
     ghToken && baseSha
       ? (path: string) => fetchBaseFileState(ghToken, repo.owner, repo.repo, baseSha, path)
       : null;
-  const built = await buildFullFileContext(candidates, readFile, FULL_CONTEXT_LIMITS);
+  const built = await buildFullFileContext(candidates, readFile, { ...FULL_CONTEXT_LIMITS, repoMap });
 
   log.info('fix context assembled', {
     literals,
@@ -3184,6 +3213,8 @@ async function assembleFullFileContext(
     codeSearchCalls: searchCalls,
     codeSearchUsable,
     candidates: candidates.length,
+    repoMap: repoMapNote,
+    repoMapBytes: built.repoMapBytes,
     linkedRepos: scope.otherRepoGlobs.length + 1,
     otherRepoPathsDropped: otherRepoPaths.slice(0, 10),
     shown: built.outcomes.filter((o) => o.shown === 'full').length,

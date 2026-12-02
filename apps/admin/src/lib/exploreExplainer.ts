@@ -11,6 +11,7 @@ type ExploreGuideTabId =
   | 'graph'
   | 'layers'
   | 'diagram'
+  | 'heat'
   | 'search'
   | 'index'
 
@@ -69,6 +70,12 @@ export const EXPLORE_ATLAS_TABS: ExploreTabDefinition[] = [
     label: 'Diagram',
     plain: 'An AI drawing of the main parts of your app and how they connect, with every path checked against the repo.',
     whenToUse: 'Getting the big picture of an app you did not write by hand. Needs a connected repo, not indexing.',
+  },
+  {
+    id: 'heat',
+    label: 'Heat',
+    plain: 'Folders and files sized by lines and coloured by the open bug reports that point at them (stack frames and fix files).',
+    whenToUse: 'Finding the part of the app that breaks most before you refactor or add tests.',
   },
   {
     id: 'search',

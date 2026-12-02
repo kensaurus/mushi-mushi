@@ -269,6 +269,10 @@ export interface ContextCandidate {
   ragSimilarity: number | null
   /** Index preview chunks: the fallback when the full file cannot be read. */
   previews: PreviewChunk[]
+  /** Import-graph closeness to the evidence files (repo-map.ts), 0 to 1.5. */
+  repoMapScore?: number
+  /** The evidence file this one is connected to by an import. */
+  neighbourOf?: { path: string; relation: 'imported by' | 'imports' }
 }
 
 // ---------------------------------------------------------------------------
@@ -355,7 +359,7 @@ export interface CandidateSources {
  * lost its context slot to a unit test, a Playwright spec and a README that
  * contain "Read on the app". They rank below source with the same evidence.
  */
-const TEST_OR_DOC_PENALTY = 2.5
+export const TEST_OR_DOC_PENALTY = 2.5
 const TEST_OR_DOC = /(^|\/)(__tests__|__mocks__|tests?|e2e|specs?|docs?)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$|\.(md|mdx)$/i
 
 export function isTestOrDocPath(path: string): boolean {
@@ -424,6 +428,13 @@ export interface FullContextOptions {
   maxTotalBytes?: number
   /** Lines of context on each side of a literal in an excerpt of an oversized file. */
   excerptRadius?: number
+  /**
+   * The repo-map section (repo-map.ts `renderRepoMap`), given the files read
+   * in full or in part and a byte cap. Its bytes come out of maxTotalBytes.
+   */
+  repoMap?: (exclude: ReadonlySet<string>, maxBytes: number) => string
+  /** Byte cap for the repo map (default 6 KB). */
+  repoMapMaxBytes?: number
 }
 
 export interface ContextFileOutcome {
@@ -441,6 +452,8 @@ export interface FullFileContext {
   shownCount: number
   /** Every base-branch state read (the same commit the PR branches from). */
   states: Map<string, BaseFileState>
+  /** Bytes of the repo-map section (0 when there is none). */
+  repoMapBytes: number
 }
 
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length
@@ -460,6 +473,9 @@ function describeSignals(c: ContextCandidate, verified: readonly string[]): stri
   const parts: string[] = []
   if (verified.length > 0) parts.push(`contains ${verified.map((l) => `\`${l}\``).join(', ')}`)
   if (c.inStack) parts.push('in the stack trace')
+  if (c.neighbourOf && verified.length === 0 && !c.inStack) {
+    parts.push(`${c.neighbourOf.relation} ${c.neighbourOf.path}`)
+  }
   return parts.length > 0 ? `; ${parts.join('; ')}` : ''
 }
 
@@ -550,7 +566,12 @@ export async function buildFullFileContext(
 
   const blocks: string[] = []
   const outcomes: ContextFileOutcome[] = []
-  let totalBytes = 0
+  // The repo map is written first so its bytes come out of the same budget.
+  const mapText = opts.repoMap
+    ? opts.repoMap(new Set(picked.map((c) => c.path)), Math.min(opts.repoMapMaxBytes ?? 6_000, Math.floor(maxTotalBytes / 10)))
+    : ''
+  const repoMapBytes = mapText ? utf8Bytes(mapText) : 0
+  let totalBytes = repoMapBytes
 
   const fallback = (c: ContextCandidate, why: string, lines?: string[], verified: string[] = []) => {
     const excerpt = lines ? renderExcerpt(c, lines, verified, radius, Math.min(maxFileBytes, 20_000), why) : null
@@ -615,12 +636,14 @@ export async function buildFullFileContext(
   if (notShown.length > 0 && blocks.length > 0) {
     blocks.push(`Not shown: ${notShown.map((o) => `${o.path} (${o.reason})`).join('; ')}.`)
   }
+  if (mapText) blocks.push(mapText)
 
   return {
     text: blocks.join('\n\n'),
     outcomes,
     shownCount: outcomes.filter((o) => o.shown !== 'omitted').length,
     states,
+    repoMapBytes,
   }
 }
 

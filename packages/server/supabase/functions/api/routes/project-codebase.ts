@@ -4,7 +4,12 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { dbError, callerProjectIds, resolveOwnedProject, callerCanAccessProject } from '../shared.ts';
-import { buildImportEdges, detectExploreLayer, getProjectCodebaseScope } from '../../_shared/codebase-understand.ts';
+import {
+  buildImportEdges,
+  detectExploreLayer,
+  getProjectCodebaseScope,
+  loadCompactFileGraph,
+} from '../../_shared/codebase-understand.ts';
 import { pathMatchesScope } from '../../_shared/codebase-scope.ts';
 import { unverifiedGithubInstallsAllowed } from '../../_shared/github-install-trust.ts';
 import { platformGithubTokenFor, resolveProjectGithubToken } from '../../_shared/github.ts';
@@ -22,6 +27,20 @@ import {
   type IndexCoverageState,
 } from '../../_shared/index-coverage.ts';
 import { resolveProjectPlan } from '../../_shared/quota.ts';
+import { buildCodebaseHeat, type HeatReportInput } from '../../_shared/codebase-heat.ts';
+import { DONE_REPORT_STATUSES } from '../../_shared/diagram-overlay.ts';
+import { reportFramePaths } from '../../_shared/report-seeds.ts';
+
+/** Heat map (codebase/heat): open reports, fixes and findings considered. */
+const HEAT_MAX_REPORTS = 500
+const HEAT_MAX_STACK_TEXT = 100
+const HEAT_MAX_FIXES = 1000
+const HEAT_MAX_FINDINGS = 2000
+const HEAT_WINDOW_DAYS = 90
+/** 100 UUIDs per `in.()` filter keeps the URL near 4 KB. */
+const HEAT_ID_CHUNK = 100
+/** Index rows read for line counts before the first analysis: 100 pages of 1000. */
+const HEAT_MAX_ROW_PAGES = 100
 import { projectOrgRow } from '../../_shared/project-org.ts';
 
 /** The project_repos columns the codebase stats read. */
@@ -830,6 +849,147 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     })
   })
 
+  // GET /v1/admin/projects/:id/codebase/heat — "where the bugs are" (B5):
+  // every indexed file with its lines, the open reports that point at it
+  // (stack frames matched onto indexed paths, plus files their fixes
+  // changed), fix attempts that changed it, and recent code findings.
+  // Read-only; no GitHub call, no LLM.
+  app.get('/v1/admin/projects/:id/codebase/heat', jwtAuth, async (c) => {
+    const projectId = c.req.param('id')!
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
+    }
+    const scope = await getProjectCodebaseScope(db, projectId)
+
+    // Sizes: the stored file graph has every file with its lines; before the
+    // analyze worker writes one, walk the index rows (max line_end per path).
+    // Only path and last line: a repo of 5,000 files has ~20,000 symbol rows
+    // and ~10 MB of previews the heat map does not need.
+    let files: Array<{ path: string; lines: number }> = []
+    let source: 'file_graph' | 'index_rows' = 'file_graph'
+    let partial = false
+    const fg = await loadCompactFileGraph(db, projectId)
+    if (fg) {
+      files = fg.paths.map((path, i) => ({ path, lines: fg.lines[i] ?? 0 }))
+    } else {
+      source = 'index_rows'
+      const byPath = new Map<string, number>()
+      let after: string | null = null
+      partial = true
+      for (let page = 0; page < HEAT_MAX_ROW_PAGES; page++) {
+        let query = db
+          .from('project_codebase_files')
+          .select('id, file_path, line_end')
+          .eq('project_id', projectId)
+          .is('tombstoned_at', null)
+        if (after !== null) query = query.gt('id', after)
+        const { data: rows, error: rowsErr } = await query.order('id', { ascending: true }).limit(1000)
+        if (rowsErr) {
+          return c.json({ ok: false, error: { code: 'INDEX_UNAVAILABLE', message: 'The code index could not be read. Try again in a minute.' } }, 503)
+        }
+        for (const r of rows ?? []) {
+          const end = Number(r.line_end ?? 0)
+          const path = r.file_path as string
+          byPath.set(path, Math.max(byPath.get(path) ?? 0, Number.isFinite(end) ? end : 0))
+        }
+        if (!rows || rows.length < 1000) {
+          partial = false
+          break
+        }
+        after = rows[rows.length - 1].id as string
+      }
+      files = [...byPath.entries()].map(([path, lines]) => ({ path, lines }))
+    }
+    files = files.filter((f) => pathMatchesScope(f.path, scope))
+
+    const { data: reportRows, error: reportErr } = await db
+      .from('reports')
+      .select('id, summary, severity, status, sentry_frames:custom_metadata->sentryFrames')
+      .eq('project_id', projectId)
+      .not('status', 'in', `(${DONE_REPORT_STATUSES.join(',')})`)
+      .order('created_at', { ascending: false })
+      .limit(HEAT_MAX_REPORTS)
+    if (reportErr) return dbError(c, reportErr)
+    const needStackText = (reportRows ?? [])
+      .filter((r) => !Array.isArray(r.sentry_frames) || (r.sentry_frames as unknown[]).length === 0)
+      .map((r) => r.id as string)
+      .slice(0, HEAT_MAX_STACK_TEXT)
+    const consoleLogsById = new Map<string, unknown>()
+    if (needStackText.length > 0) {
+      const { data: logRows, error: logErr } = await db.from('reports').select('id, console_logs').in('id', needStackText)
+      if (logErr) return dbError(c, logErr)
+      for (const l of logRows ?? []) consoleLogsById.set(l.id as string, l.console_logs)
+    }
+
+    const since = new Date(Date.now() - HEAT_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    const { data: fixRows, error: fixErr } = await db
+      .from('fix_attempts')
+      .select('files_changed')
+      .eq('project_id', projectId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(HEAT_MAX_FIXES)
+    if (fixErr) return dbError(c, fixErr)
+    // Placement uses every fix of an open report, however old, the same as
+    // the diagram overlay; the window above only bounds the `fixes` counts.
+    const fixFilesByReport = new Map<string, string[]>()
+    const openIds = (reportRows ?? []).map((r) => r.id as string)
+    for (let i = 0; i < openIds.length; i += HEAT_ID_CHUNK) {
+      const { data: placed, error: placedErr } = await db
+        .from('fix_attempts')
+        .select('report_id, files_changed')
+        .eq('project_id', projectId)
+        .in('report_id', openIds.slice(i, i + HEAT_ID_CHUNK))
+      if (placedErr) return dbError(c, placedErr)
+      for (const f of placed ?? []) {
+        const list = fixFilesByReport.get(f.report_id as string) ?? []
+        list.push(...(((f.files_changed ?? []) as string[]).filter(Boolean)))
+        fixFilesByReport.set(f.report_id as string, list)
+      }
+    }
+
+    const { data: findingRows, error: findingErr } = await db
+      .from('gate_findings')
+      .select('file_path')
+      .eq('project_id', projectId)
+      .eq('allowlisted', false)
+      .not('file_path', 'is', null)
+      .gte('created_at', since)
+      .limit(HEAT_MAX_FINDINGS)
+    if (findingErr) return dbError(c, findingErr)
+
+    const openReports: HeatReportInput[] = (reportRows ?? []).map((r) => ({
+      id: r.id as string,
+      summary: (r.summary as string | null) ?? null,
+      severity: (r.severity as string | null) ?? null,
+      status: (r.status as string | null) ?? null,
+      framePaths: reportFramePaths({
+        custom_metadata: { sentryFrames: r.sentry_frames },
+        console_logs: consoleLogsById.get(r.id as string) ?? null,
+      }),
+      fixFiles: fixFilesByReport.get(r.id as string) ?? [],
+    }))
+    const heat = buildCodebaseHeat({
+      files,
+      openReports,
+      fixAttempts: (fixRows ?? []) as Array<{ files_changed: string[] | null }>,
+      findings: (findingRows ?? []) as Array<{ file_path: string | null }>,
+    })
+    return c.json({
+      ok: true,
+      data: {
+        ...heat,
+        source,
+        partial,
+        window_days: HEAT_WINDOW_DAYS,
+        considered: { reports: openReports.length, fixes: (fixRows ?? []).length, findings: (findingRows ?? []).length },
+      },
+    })
+  })
+
   app.get('/v1/admin/projects/:id/codebase/explore', jwtAuth, async (c) => {
     const projectId = c.req.param('id')!
     const userId = c.get('userId') as string
@@ -915,10 +1075,54 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       }
     }
 
+    const inPrefix = (p: string) => !scopePrefix || p === scopePrefix || p.startsWith(`${scopePrefix}/`)
+
+    // Files: the stored graph's compact file layer. It has every indexed
+    // file and the import edges resolved at analyze time (aliases, workspace
+    // packages); the row read below is capped at 1000 rows by PostgREST and
+    // misses files whose chunks all carry a symbol. Sent as index pairs so a
+    // 8k-file repo stays well under a megabyte.
+    if (!includeSymbols) {
+      const fg = await loadCompactFileGraph(db, projectId)
+      if (fg) {
+        const keep: number[] = []
+        const newIndex = new Map<number, number>()
+        fg.paths.forEach((p, i) => {
+          if (inPrefix(p) && pathMatchesScope(p, scope)) {
+            newIndex.set(i, keep.length)
+            keep.push(i)
+          }
+        })
+        const edgePairs: number[] = []
+        for (let i = 0; i + 1 < fg.edges.length; i += 2) {
+          const a = newIndex.get(fg.edges[i])
+          const b = newIndex.get(fg.edges[i + 1])
+          if (a !== undefined && b !== undefined) edgePairs.push(a, b)
+        }
+        const paths = keep.map((i) => fg.paths[i])
+        const layerCounts: Record<string, number> = {}
+        for (const p of paths) {
+          const l = detectExploreLayer(p)
+          layerCounts[l] = (layerCounts[l] ?? 0) + 1
+        }
+        return c.json({
+          ok: true,
+          data: {
+            nodes: [],
+            edges: [],
+            file_graph: { paths, lines: keep.map((i) => fg.lines[i] ?? 0), edges: edgePairs, layer: paths.map(detectExploreLayer) },
+            layers: layerCounts,
+            total_files: fg.paths.length,
+            graph_source: 'file_graph',
+          },
+        })
+      }
+    }
+
     let query = db
       .from('project_codebase_files')
       // Include last_modified so the frontend can show file freshness.
-      .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview, last_modified')
+      .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview, last_modified, imports')
       .eq('project_id', projectId)
       .is('tombstoned_at', null)
       .order('file_path')
@@ -931,20 +1135,18 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     const { data: rows, error: dbErr } = await query
     if (dbErr) return dbError(c, dbErr)
 
-    let fileRows = (rows ?? []).filter((r) => pathMatchesScope(String(r.file_path), scope))
-    if (scopePrefix) {
-      fileRows = fileRows.filter(
-        (r) => String(r.file_path).startsWith(scopePrefix) || String(r.file_path) === scopePrefix,
-      )
-    }
+    const fileRows = (rows ?? []).filter((r) => pathMatchesScope(String(r.file_path), scope) && inPrefix(String(r.file_path)))
 
+    // File nodes are keyed by path, like the stored-graph branch and the
+    // Tour / Impact readers; symbol chunks keep their row id.
+    const nodeId = (r: { id: string; file_path: string; symbol_name: string | null }) => (r.symbol_name ? r.id : r.file_path)
     const nodes = fileRows.map((r) => {
       const layer = detectExploreLayer(r.file_path)
       const label = r.symbol_name
         ? `${r.file_path.split('/').pop()} · ${r.symbol_name}`
         : (r.file_path.split('/').pop() ?? r.file_path)
       return {
-        id: r.id,
+        id: nodeId(r),
         node_type: (r.symbol_name ? 'code_symbol' : 'code_file') as 'code_symbol' | 'code_file',
         label,
         metadata: {
@@ -963,10 +1165,11 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
 
     const builtEdges = buildImportEdges(
       fileRows.map((r) => ({
-        id: r.id,
+        id: nodeId(r),
         file_path: r.file_path,
         symbol_name: r.symbol_name,
         content_preview: r.content_preview,
+        imports: (r.imports as string[] | null) ?? null,
       })),
     )
     const edges = builtEdges.map((e) => ({

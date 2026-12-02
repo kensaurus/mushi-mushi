@@ -31,6 +31,14 @@ interface PublicDiagramEdge {
   label: string
 }
 
+/** Version 2 diagrams: one box per group, and each group's own picture. */
+interface PublicDiagramOverview {
+  v: 2
+  boxes: Array<{ id: string; x: number; y: number; w: number; h: number; nodes: number }>
+  edges: Array<{ from: string; to: string; count: number }>
+  detail: Array<{ group: string; w: number; h: number; nodes: Array<{ id: string; x: number; y: number }> }>
+}
+
 export interface PublicDiagram {
   owner: string
   repo: string
@@ -40,6 +48,8 @@ export interface PublicDiagram {
   groups: PublicDiagramGroup[]
   nodes: PublicDiagramNode[]
   edges: PublicDiagramEdge[]
+  /** Version 2 only. Without it the diagram is one picture. */
+  overview?: PublicDiagramOverview
 }
 
 /** Same build-time API base the docs' migration-progress client uses. */
@@ -118,6 +128,89 @@ export function edgePath(from: PublicDiagramNode, to: PublicDiagramNode): string
   const tx = forward ? to.x : to.x + NODE_W
   const mid = (sx + tx) / 2
   return `M ${sx} ${sy} C ${mid} ${sy}, ${mid} ${ty}, ${tx} ${ty}`
+}
+
+/**
+ * Version 2 edge: out of the caller's right side, across, down or up, into
+ * the callee's left side. Mirrors stepEdgePath in _shared/repo-diagram.ts.
+ * @internal Exported for tests.
+ */
+export function stepEdgePath(
+  from: { x: number; y: number; w: number; h: number },
+  to: { x: number; y: number; w: number; h: number },
+): string {
+  const sy = from.y + from.h / 2
+  const ty = to.y + to.h / 2
+  if (Math.abs(from.x - to.x) < 1) {
+    const x = from.x + from.w
+    return `M ${x} ${sy} H ${x + 24} V ${ty} H ${x}`
+  }
+  const forward = to.x > from.x
+  const sx = forward ? from.x + from.w : from.x
+  const tx = forward ? to.x : to.x + to.w
+  const mid = Math.round((sx + tx) / 2)
+  return `M ${sx} ${sy} H ${mid} V ${ty} H ${tx}`
+}
+
+/**
+ * What a version 2 diagram shows: the overview, or one group's parts at
+ * their own positions with the calls between them. Null for version 1.
+ */
+export function overviewView(
+  d: PublicDiagram,
+  openGroup: string | null,
+):
+  | { kind: 'overview'; width: number; height: number; boxes: Array<{ id: string; label: string; x: number; y: number; w: number; h: number; parts: number }>; edges: Array<{ path: string; title: string; count: number }> }
+  | { kind: 'group'; group: string; label: string; width: number; height: number; nodes: Array<PublicDiagramNode & { x: number; y: number }>; edges: Array<{ path: string; title: string; from: string; to: string }> }
+  | null {
+  const o = d.overview
+  if (!o) return null
+  const label = new Map(d.groups.map((g) => [g.id, g.label]))
+  const detail = openGroup ? o.detail.find((g) => g.group === openGroup) : undefined
+  if (detail) {
+    const byId = new Map(d.nodes.map((n) => [n.id, n]))
+    const pos = new Map(detail.nodes.map((n) => [n.id, { x: n.x, y: n.y, w: NODE_W, h: NODE_H }]))
+    return {
+      kind: 'group',
+      group: detail.group,
+      label: label.get(detail.group) ?? detail.group,
+      width: detail.w + 64,
+      height: detail.h + 32,
+      nodes: detail.nodes.flatMap((p) => {
+        const n = byId.get(p.id)
+        return n ? [{ ...n, x: p.x, y: p.y }] : []
+      }),
+      edges: d.edges.flatMap((e) => {
+        const a = pos.get(e.from)
+        const b = pos.get(e.to)
+        if (!a || !b) return []
+        return [{ path: stepEdgePath(a, b), title: e.label, from: e.from, to: e.to }]
+      }),
+    }
+  }
+  const boxes = new Map(o.boxes.map((b) => [b.id, b]))
+  let width = 0
+  let height = 0
+  for (const b of o.boxes) {
+    width = Math.max(width, b.x + b.w)
+    height = Math.max(height, b.y + b.h)
+  }
+  return {
+    kind: 'overview',
+    width: width + 64,
+    height: height + 32,
+    boxes: o.boxes.map((b) => ({ id: b.id, label: label.get(b.id) ?? b.id, x: b.x, y: b.y, w: b.w, h: b.h, parts: b.nodes })),
+    edges: o.edges.flatMap((e) => {
+      const a = boxes.get(e.from)
+      const b = boxes.get(e.to)
+      if (!a || !b) return []
+      return [{
+        path: stepEdgePath(a, b),
+        title: `${label.get(e.from) ?? e.from} → ${label.get(e.to) ?? e.to} (${e.count} connection${e.count === 1 ? '' : 's'})`,
+        count: e.count,
+      }]
+    }),
+  }
 }
 
 export function githubTreeUrl(owner: string, repo: string, sha: string, path: string): string {
