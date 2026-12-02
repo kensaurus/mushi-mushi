@@ -18,6 +18,7 @@ import {
   conclusionFor,
   globToRegExp,
   isRunnableTest,
+  isTestHarnessPath,
   isTestPath,
   parseArgs,
   parseGlobs,
@@ -115,6 +116,26 @@ test('planChanges with test-globs: only matching files run, and a glob match is 
   assert.deepEqual(plan.tests, ['checks/sum.check.ts'])
   assert.deepEqual(plan.restore, ['src/sum.ts'])
   assert.deepEqual(plan.remove, [])
+})
+
+test('planChanges keeps test-runner config and setup files at head on both runs, and never runs them (Berkeley RDI conftest exploit)', () => {
+  const plan = planChanges([
+    { status: 'A', path: 'conftest.py' },
+    { status: 'M', path: 'vitest.config.ts' },
+    { status: 'A', path: 'src/setupTests.ts' },
+    { status: 'M', path: 'pytest.ini' },
+    { status: 'A', path: 'tests/test_cart.py' },
+    { status: 'M', path: 'app/cart.py' },
+  ])
+  assert.deepEqual(plan.tests, ['tests/test_cart.py'])
+  assert.deepEqual(plan.restore, ['app/cart.py'])
+  assert.deepEqual(plan.remove, [])
+  for (const p of ['conftest.py', 'pkg/conftest.py', 'jest.config.cjs', 'playwright.config.ts', '.mocharc.yml', 'vitest.setup.ts', 'karma.conf.js']) {
+    assert.equal(isTestHarnessPath(p), true, p)
+  }
+  for (const p of ['src/config.ts', 'package.json', 'pyproject.toml', 'vite.config.ts', 'src/contest.py']) {
+    assert.equal(isTestHarnessPath(p), false, p)
+  }
 })
 
 test('planChanges with only edits to source gives no tests', () => {

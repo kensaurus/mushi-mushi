@@ -81,7 +81,15 @@ head (`fix_verifications`). A new commit starts from zero.
    `@ts-expect-error`, `eslint-disable` or `istanbul ignore`. It changes no
    CI config (`.github/**`) and no lockfile, unless the report is about a
    dependency. It adds no snapshot updates of more than 50 lines. The
-   project can add its own globs.
+   project can add its own globs. Added 2026-12-02 (ADR
+   [0083](0083-proof-for-every-agent-kind.md)): it changes no test harness
+   either: `conftest.py`, `pytest.ini`, `tox.ini`, a pytest section of
+   `pyproject.toml` or `setup.cfg`,
+   `(vitest|jest|playwright|karma|cypress).config.*`, a vitest workspace,
+   `setupTests.*`, `jest.setup.*`, `vitest.setup.*`, `.mocharc*`, the `test:`
+   block of `vite.config.*`, or a test script or test-runner block in
+   `package.json`. The fail-to-pass action keeps those files at head on both
+   runs.
 6. **Diff budget.** Default: at most 3 non-test source files and 150 changed
    non-test lines. Both are configurable per project, up to 20 files and
    1000 lines.

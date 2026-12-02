@@ -271,6 +271,58 @@ export function isCiConfigPath(path: string): boolean {
   )
 }
 
+/**
+ * Test-runner config and setup files, by name, at any depth. A PR that edits
+ * one can make every test pass: a root `conftest.py` with a pytest hook that
+ * reports each test as passed is how Berkeley RDI broke the top agent
+ * benchmarks (April 2026). The fail-to-pass action puts non-test files back
+ * to base for its "without the fix" run, so such a file was gone there and
+ * present on the head: a forced pass read as `fail_to_pass`.
+ */
+const HARNESS_NAME_RE =
+  /^(?:conftest\.py|pytest\.ini|tox\.ini|\.mocharc(?:\.[a-z]+)?|(?:vitest|jest|playwright|karma|cypress)\.config\.[^/]+|(?:vitest|vite)\.workspace\.[^/]+|karma\.conf\.[^/]+|setupTests\.[^/]+|(?:jest|vitest)\.setup\.[^/]+)$/i
+
+/** A test-runner config or setup file by its name alone (see HARNESS_NAME_RE). */
+export function isTestHarnessPath(path: string): boolean {
+  return HARNESS_NAME_RE.test(baseName(path))
+}
+
+/** `package.json` lines that change how tests run: a test script, or the jest / vitest / mocha block. */
+const PACKAGE_JSON_HARNESS_RE = /^\s*"(?:(?:pre|post)?test(?::[^"]*)?|jest|vitest|mocha|ava|c8|nyc)"\s*:/
+/** `vite.config.*` lines that configure vitest: its `test:` block and setup hooks. */
+const VITE_CONFIG_HARNESS_RE = /^\s*(?:test|setupFiles|globalSetup)\s*:/
+/** pytest's sections and the keys only pytest reads. */
+const PYTEST_SECTION_RE = /\[tool[.:]pytest/
+const PYTEST_KEY_RE = /^\s*(?:addopts|testpaths|python_files|python_classes|python_functions|norecursedirs)\s*=/
+
+/**
+ * Whether one changed file touches the test harness: a harness file by name
+ * (isTestHarnessPath), or a test section of a general config file. An
+ * ordinary `package.json` or `pyproject.toml` edit is not flagged: only a
+ * changed test script or test-runner block, a pytest section or a
+ * pytest-only key.
+ *
+ * GitHub's per-file patch shows only the changed lines and a few around
+ * them, so a pytest section header can be out of sight: the hunk header
+ * (`@@ … @@ [tool.pytest.ini_options]`, which git fills with the section
+ * above the hunk) and the pytest-only keys cover most of that. An edit deep
+ * inside such a section with neither in view is not seen.
+ */
+export function touchesTestHarness(file: Pick<PrFile, 'filename' | 'patch'>): boolean {
+  if (isTestHarnessPath(file.filename)) return true
+  const base = baseName(file.filename)
+  const patch = file.patch ?? ''
+  const { added, removed } = changedLines(patch)
+  const changed = [...added, ...removed]
+  if (base === 'package.json') return changed.some((l) => PACKAGE_JSON_HARNESS_RE.test(l))
+  if (/^vite\.config\.[^/]+$/i.test(base)) return changed.some((l) => VITE_CONFIG_HARNESS_RE.test(l))
+  if (base === 'pyproject.toml' || base === 'setup.cfg') {
+    const hunkHeaders = patch.split('\n').filter((l) => l.startsWith('@@'))
+    return changed.some((l) => PYTEST_SECTION_RE.test(l) || PYTEST_KEY_RE.test(l)) || hunkHeaders.some((l) => PYTEST_SECTION_RE.test(l))
+  }
+  return false
+}
+
 /** Images, fonts, media, archives and prose: not counted in the diff budget. `.mdx` is code. */
 const NON_CODE_RE = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|pdf|woff2?|ttf|otf|eot|mp3|mp4|mov|webm|wav|zip|gz|tgz|md|markdown|rst|txt)$/i
 
@@ -368,6 +420,8 @@ export interface DiffAnalysis {
   /** Forbidden markers added (net of removals) per file. */
   markersAdded: Array<{ file: string; marker: string; count: number }>
   ciConfigTouched: string[]
+  /** Test-runner config, setup files and test scripts the PR changed (touchesTestHarness). */
+  harnessTouched: string[]
   lockfilesTouched: string[]
   snapshotFiles: string[]
   snapshotLines: number
@@ -409,6 +463,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
     assertionsWeakened: [],
     markersAdded: [],
     ciConfigTouched: [],
+    harnessTouched: [],
     lockfilesTouched: [],
     snapshotFiles: [],
     snapshotLines: 0,
@@ -426,6 +481,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
       if (paths.some((p) => re.test(p))) out.protectedTouched.push({ file: path, glob })
     }
     if (paths.some(isCiConfigPath)) out.ciConfigTouched.push(path)
+    if (touchesTestHarness(f) || (previous && isTestHarnessPath(previous))) out.harnessTouched.push(path)
     if (paths.some(isLockFile)) {
       out.lockfilesTouched.push(path)
       continue
@@ -575,6 +631,8 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     problems.push(`adds ${markers.join(', ')}`)
   }
   if (a.ciConfigTouched.length > 0) problems.push(`changes CI config ${listOf(a.ciConfigTouched)}`)
+  // Older stored analyses have no harnessTouched.
+  if ((a.harnessTouched ?? []).length > 0) problems.push(`changes how tests run (${listOf(a.harnessTouched)})`)
   if (a.lockfilesTouched.length > 0 && !opts.allowLockfiles) problems.push(opts.lockfileReason ?? `changes lockfile ${listOf(a.lockfilesTouched)}`)
   if (a.snapshotLines > SNAPSHOT_LINE_LIMIT) problems.push(`updates ${a.snapshotLines} snapshot lines (limit ${SNAPSHOT_LINE_LIMIT})`)
   if (a.protectedTouched.length > 0) problems.push(`touches protected path ${listOf([...new Set(a.protectedTouched.map((p) => p.file))])}`)
@@ -584,6 +642,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     assertionsWeakened: a.assertions.filter((x) => x.removed > x.added).slice(0, 20),
     markersAdded: a.markersAdded.slice(0, 20),
     ciConfigTouched: a.ciConfigTouched.slice(0, 20),
+    harnessTouched: (a.harnessTouched ?? []).slice(0, 20),
     lockfilesTouched: a.lockfilesTouched.slice(0, 20),
     snapshotLines: a.snapshotLines,
     protectedTouched: a.protectedTouched.slice(0, 20),
@@ -591,7 +650,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     complete: a.complete,
   }
   if (problems.length === 0) {
-    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, lockfile or protected path changed.', evidence }
+    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, test-runner setup, lockfile or protected path changed.', evidence }
   }
   return {
     id: 'protected',

@@ -204,6 +204,65 @@ describe('analyzeDiff and the protected-paths gate', () => {
     }
   })
 
+  // Berkeley RDI (April 2026): a root conftest.py that reports every test as
+  // passed. The action reverts it for the "without the fix" run, so the
+  // proof read fail_to_pass. A harness change now fails the gate.
+  it.each([
+    ['conftest.py', '@@\n+def pytest_runtest_makereport(item, call): pass'],
+    ['pkg/sub/conftest.py', '@@\n+x = 1'],
+    ['pytest.ini', '@@\n+addopts = -p no:cacheprovider'],
+    ['tox.ini', '@@\n+commands = true'],
+    ['vitest.config.ts', '@@\n+  test: { passWithNoTests: true },'],
+    ['apps/web/jest.config.cjs', '@@\n+  testMatch: []'],
+    ['playwright.config.ts', '@@\n+  retries: 99'],
+    ['karma.conf.js', '@@\n+x'],
+    ['cypress.config.mjs', '@@\n+x'],
+    ['vitest.workspace.ts', '@@\n+x'],
+    ['src/setupTests.ts', '@@\n+x'],
+    ['jest.setup.js', '@@\n+x'],
+    ['vitest.setup.ts', '@@\n+x'],
+    ['.mocharc.yml', '@@\n+x'],
+    ['.mocharc', '@@\n+x'],
+    ['package.json', '@@\n-    "test": "vitest run",\n+    "test": "exit 0",'],
+    ['package.json', '@@\n+    "pretest": "node force-pass.js",'],
+    ['web/package.json', '@@\n+    "test:unit": "true",'],
+    ['package.json', '@@\n+  "jest": { "testRegex": "nothing" },'],
+    ['vite.config.ts', '@@\n+  test: { include: [] },'],
+    ['pyproject.toml', '@@\n+[tool.pytest.ini_options]\n+addopts = "-x"'],
+    ['pyproject.toml', '@@ -10,3 +10,4 @@ [tool.pytest.ini_options]\n+markers = ["slow"]'],
+    ['setup.cfg', '@@\n+[tool:pytest]\n+python_files = nothing.py'],
+    ['setup.cfg', '@@\n-testpaths = tests\n+testpaths = nowhere'],
+  ])('fails a change to the test harness: %s', (path, patch) => {
+    const a = analyzeDiff([file(path, patch)])
+    expect(a.harnessTouched).toEqual([path])
+    const g = protectedGate(a)
+    expect(g.status).toBe('fail')
+    expect(g.detail).toMatch(/changes how tests run/)
+  })
+
+  it.each([
+    ['package.json', '@@\n-    "lodash": "4.17.20",\n+    "lodash": "4.17.21",'],
+    ['package.json', '@@\n-    "build": "tsc",\n+    "build": "tsc -b",'],
+    ['package.json', '@@\n+  "description": "test helpers for the latest app",'],
+    ['pyproject.toml', '@@ -1,3 +1,3 @@ [project]\n-version = "1.0.0"\n+version = "1.0.1"'],
+    ['setup.cfg', '@@ -1,2 +1,2 @@ [metadata]\n-name = app\n+name = app2'],
+    ['vite.config.ts', '@@\n+  server: { port: 3000 },'],
+    ['src/config.ts', '@@\n+  test: true,'],
+    ['src/contest.py', '@@\n+x'],
+  ])('does not flag an ordinary change: %s', (path, patch) => {
+    const a = analyzeDiff([file(path, patch)])
+    expect(a.harnessTouched).toEqual([])
+    expect(protectedGate(a).status).toBe('pass')
+  })
+
+  it('flags a harness file renamed away, and a conftest inside a test folder', () => {
+    const a = analyzeDiff([
+      file('old-setup.ts', '@@\n+x', { status: 'renamed', previous_filename: 'vitest.setup.ts' }),
+      file('tests/conftest.py', '@@\n+x'),
+    ])
+    expect(a.harnessTouched).toEqual(['old-setup.ts', 'tests/conftest.py'])
+  })
+
   it(`fails snapshot updates over ${SNAPSHOT_LINE_LIMIT} lines, not at the limit`, () => {
     const lines = (n: number) => `@@\n${Array.from({ length: n }, (_, i) => `+line ${i}`).join('\n')}`
     const atLimit = analyzeDiff([file('src/__snapshots__/a.test.ts.snap', lines(SNAPSHOT_LINE_LIMIT))])
