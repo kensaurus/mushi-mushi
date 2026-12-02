@@ -437,6 +437,9 @@ export interface LlmBudgetInput {
   over: boolean
   /** When the budget starts over (the 1st, 00:00 UTC). */
   resetsAt: string
+  /** The part of spendUsd estimated for calls the price book could not price. */
+  unpricedEstimateUsd?: number
+  unpricedCalls?: number
 }
 
 /**
@@ -449,14 +452,18 @@ export function llmBudgetGap(projectId: string, state: LlmBudgetInput | undefine
   if (!state) return { ...base, status: 'unknown', summary: 'Mushi could not read this month\'s AI spend.' }
   if (state.budgetUsd == null) return { ...base, status: 'ok', summary: 'No monthly AI budget is set.' }
   const money = (n: number) => `$${n.toFixed(2)}`
+  const calls = state.unpricedCalls ?? 0
+  const estimated = (state.unpricedEstimateUsd ?? 0) > 0
+    ? ` That includes an estimated ${money(state.unpricedEstimateUsd ?? 0)} for ${calls} call${calls === 1 ? '' : 's'} not yet priced, counted at the most they could cost by the price book.`
+    : ''
   if (state.over) {
     return {
       ...base,
       status: 'gap',
-      summary: `This app spent ${money(state.spendUsd)} of its ${money(state.budgetUsd)} monthly AI budget, so Mushi stopped triaging and fixing its bugs until ${state.resetsAt.slice(0, 10)}. Raise the budget to start again now.`,
+      summary: `This app spent ${money(state.spendUsd)} of its ${money(state.budgetUsd)} monthly AI budget, so Mushi stopped triaging and fixing its bugs until ${state.resetsAt.slice(0, 10)}. Raise the budget to start again now.${estimated}`,
     }
   }
-  return { ...base, status: 'ok', summary: `${money(state.spendUsd)} of ${money(state.budgetUsd)} spent this month.` }
+  return { ...base, status: 'ok', summary: `${money(state.spendUsd)} of ${money(state.budgetUsd)} spent this month.${estimated}` }
 }
 
 // ── Lists ───────────────────────────────────────────────────────────────────
