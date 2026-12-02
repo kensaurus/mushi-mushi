@@ -273,6 +273,8 @@ export interface ContextCandidate {
   repoMapScore?: number
   /** The evidence file this one is connected to by an import. */
   neighbourOf?: { path: string; relation: 'imported by' | 'imports' }
+  /** Why the file was put first regardless of score (pinContextCandidate). */
+  pinned?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -412,6 +414,37 @@ export function rankContextCandidates(sources: CandidateSources): ContextCandida
     })
 }
 
+/**
+ * The config file a native_config report (ADR 0086) is about: the file that
+ * sets a key the plugin never reads. The fix is an edit to that file, yet no
+ * literal, stack frame or RAG hit points at it (glot.it's capacitor.config.ts
+ * set GoogleAuth.serverClientId; the error came from Play services). Null for
+ * any other report, and for a path that is not a plain repo-relative one.
+ */
+export function nativeConfigPath(report: { source?: unknown; environment?: unknown }): string | null {
+  if (report.source !== 'native_config') return null
+  const env = report.environment
+  if (!env || typeof env !== 'object') return null
+  const raw = (env as { configPath?: unknown }).configPath
+  if (typeof raw !== 'string') return null
+  const path = raw.trim().replace(/\\/g, '/').replace(/^\.?\/+/, '')
+  if (!path || /^[a-z]:/i.test(path) || path.split('/').some((seg) => seg === '..' || seg === '')) return null
+  return path
+}
+
+/**
+ * `path` first, ahead of every scored candidate, labelled with `why`. An
+ * existing candidate for it keeps its signals and moves up; otherwise a bare
+ * one is added. Call after the repo map, which re-sorts by score.
+ */
+export function pinContextCandidate(candidates: readonly ContextCandidate[], path: string, why: string): ContextCandidate[] {
+  const existing = candidates.find((c) => c.path === path)
+  const pinned: ContextCandidate = existing
+    ? { ...existing, pinned: why }
+    : { path, literals: [], inStack: false, ragSimilarity: null, previews: [], pinned: why }
+  return [pinned, ...candidates.filter((c) => c.path !== path)]
+}
+
 // ---------------------------------------------------------------------------
 // Full-file context
 // ---------------------------------------------------------------------------
@@ -471,6 +504,7 @@ function numbered(lines: readonly string[], firstLine: number, width: number): s
 
 function describeSignals(c: ContextCandidate, verified: readonly string[]): string {
   const parts: string[] = []
+  if (c.pinned) parts.push(c.pinned)
   if (verified.length > 0) parts.push(`contains ${verified.map((l) => `\`${l}\``).join(', ')}`)
   if (c.inStack) parts.push('in the stack trace')
   if (c.neighbourOf && verified.length === 0 && !c.inStack) {
@@ -604,7 +638,7 @@ export async function buildFullFileContext(
       continue
     }
     const verified = c.literals.filter((l) => state.contents.includes(l))
-    if (verified.length === 0 && c.literals.length > 0 && !c.inStack && c.ragSimilarity == null) {
+    if (verified.length === 0 && c.literals.length > 0 && !c.inStack && c.ragSimilarity == null && !c.pinned) {
       outcomes.push({ path: c.path, shown: 'omitted', reason: 'search hit does not contain the literal' })
       continue
     }

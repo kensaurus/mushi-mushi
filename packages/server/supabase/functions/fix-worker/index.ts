@@ -96,6 +96,8 @@ import {
   isLocaleFile,
   literalSearchTerms,
   localeKeysForText,
+  nativeConfigPath,
+  pinContextCandidate,
   rankContextCandidates,
   underRepoGlobs,
   FULL_CONTEXT_LIMITS,
@@ -520,7 +522,7 @@ Deno.serve(
         db
           .from('reports')
           .select(
-            'id, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
+            'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
               'stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, network_logs, ' +
               'judge_score, custom_metadata, lane',
           )
@@ -3196,6 +3198,12 @@ async function assembleFullFileContext(
     }
   } catch (err) {
     repoMapNote = `repo map skipped: ${String(err).slice(0, 120)}`;
+  }
+  // A Mushi Mushi config check (ADR 0086): the fix is in the config file the
+  // check read, which nothing above finds. It goes first.
+  const configPath = nativeConfigPath(report);
+  if (configPath && attribute(configPath) !== 'other') {
+    candidates = pinContextCandidate(candidates, configPath, 'the config file the Mushi Mushi check flagged');
   }
   const otherRepoPaths = [
     ...new Set([...ragFiles.map((f) => f.filePath), ...indexLiteralHits.keys(), ...frameRepoPaths]),
