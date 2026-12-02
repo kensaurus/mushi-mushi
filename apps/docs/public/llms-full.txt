@@ -1468,12 +1468,15 @@ Every field below is required. The rest of the body is optional.
 
 | Field | What to send |
 | --- | --- |
-| `projectId` | Your project ID. It must match the key's project. |
 | `category` | `bug`, `slow`, `visual`, `confusing`, `other`, `feedback`, `question` or `feature` |
 | `description` | What the user saw, in their words. Up to 5,000 characters. |
 | `reporterToken` | A random ID for the person reporting, with no name or email in it. Reports with the same token group together. |
 | `createdAt` | The time, in ISO 8601 with a time zone, for example `2026-11-18T09:00:00Z`. |
 | `environment` | `url`, `userAgent`, `platform`, `language`, `viewport` (`width`, `height`), `referrer`, `timestamp`, `timezone`. Send `""` or `0` when you have no value. |
+
+`projectId` is optional. The key belongs to one project, and Mushi uses that
+project. If you send `projectId`, it must be the key's project, or you get 400
+`PROJECT_MISMATCH`.
 
 Optional fields that make the diagnosis better: `severity`
 (`low` to `critical`), `consoleLogs`, `networkLogs`, `screenshotDataUrl`

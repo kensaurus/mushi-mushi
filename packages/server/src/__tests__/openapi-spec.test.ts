@@ -133,11 +133,16 @@ describe('OpenAPI spec: SDK-less ingest', () => {
 })
 
 describe('OpenAPI spec: the report schema matches the validators', () => {
-  it('requires exactly the fields reportSubmissionSchema requires', async () => {
+  it('requires exactly the fields reportSubmissionSchema requires, except projectId', async () => {
     const { components } = await fetchSpec()
     const shape = reportSubmissionSchema.shape as unknown as Record<string, { isOptional(): boolean }>
     // `id` is optional in the schema; every non-optional key must be listed.
-    expect([...components.schemas.ReportSubmission.required].sort()).toEqual(requiredKeys(shape))
+    // projectId is the one exception: ingestReport fills it in from the key
+    // before the schema runs (reportProjectFromKey), so callers may omit it.
+    expect([...components.schemas.ReportSubmission.required].sort()).toEqual(
+      requiredKeys(shape).filter((k) => k !== 'projectId'),
+    )
+    expect(components.schemas.ReportSubmission.properties.projectId.description).toMatch(/^Optional\./)
   })
 
   it('requires exactly the environment fields reportSubmissionSchema requires', async () => {

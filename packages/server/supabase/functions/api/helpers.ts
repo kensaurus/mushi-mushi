@@ -5,7 +5,7 @@ import { propagateRequestId } from '../_shared/internal-headers.ts';
 import { log } from '../_shared/logger.ts';
 import { checkIngestQuota } from '../_shared/quota.ts';
 import { getStorageAdapter } from '../_shared/storage.ts';
-import { reportSubmissionSchema } from '../_shared/schemas.ts';
+import { reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
 import { rejectionIssues, rejectionReason, rejectionSdkPackage } from '../_shared/report-rejection.ts';
 import { normalizeReportCategory } from '../_shared/report-category.ts';
 import { checkAntiGaming } from '../_shared/anti-gaming.ts';
@@ -332,6 +332,15 @@ export async function ingestReport(
       normalizedBody.description = annotated.length >= 20 ? annotated : annotated.padEnd(20, ' ');
     }
   }
+
+  // The key decides the project: fill projectId in when the body leaves it
+  // out, refuse a different one (reportProjectFromKey).
+  const project = reportProjectFromKey(projectId, normalizedBody.projectId);
+  if (!project.ok) {
+    logReportRejected(projectId, 'submission', [{ path: ['projectId'], code: 'project_mismatch' }], normalizedBody);
+    return { ok: false, error: project.error };
+  }
+  normalizedBody.projectId = project.projectId;
 
   const parsed = reportSubmissionSchema.safeParse(normalizedBody);
   if (!parsed.success) {
