@@ -57,25 +57,31 @@ export const SECURITY_RULES_VERSION: number = rulePack.version
 /**
  * Every relation in the API schema with its row level security state, what
  * anon and authenticated may do with it, its columns, and the columns that
- * reference auth.users (the row's owner).
+ * reference auth.users (the row's owner). has_any_column_privilege, not
+ * has_table_privilege: a table read through column grants alone is still
+ * readable (DELETE has no column grants).
  */
 export const SQL_SECURITY_RELATIONS = `
 select c.relname as name,
        case c.relkind when 'v' then 'view' when 'm' then 'matview' else 'table' end as kind,
        c.relrowsecurity as rls_enabled,
        coalesce(c.reloptions && array['security_invoker=true','security_invoker=on','security_invoker=1','security_invoker=yes'], false) as security_invoker,
-       has_table_privilege('anon', c.oid, 'SELECT') as anon_select,
-       has_table_privilege('anon', c.oid, 'INSERT') as anon_insert,
-       has_table_privilege('anon', c.oid, 'UPDATE') as anon_update,
+       has_any_column_privilege('anon', c.oid, 'SELECT') as anon_select,
+       has_any_column_privilege('anon', c.oid, 'INSERT') as anon_insert,
+       has_any_column_privilege('anon', c.oid, 'UPDATE') as anon_update,
        has_table_privilege('anon', c.oid, 'DELETE') as anon_delete,
-       has_table_privilege('authenticated', c.oid, 'SELECT') as auth_select,
-       has_table_privilege('authenticated', c.oid, 'INSERT') as auth_insert,
-       has_table_privilege('authenticated', c.oid, 'UPDATE') as auth_update,
+       has_any_column_privilege('authenticated', c.oid, 'SELECT') as auth_select,
+       has_any_column_privilege('authenticated', c.oid, 'INSERT') as auth_insert,
+       has_any_column_privilege('authenticated', c.oid, 'UPDATE') as auth_update,
        has_table_privilege('authenticated', c.oid, 'DELETE') as auth_delete,
        greatest(c.reltuples, 0)::bigint as row_estimate,
        coalesce((select array_agg(a.attname::text order by a.attnum)
                    from pg_attribute a
                   where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped), '{}') as columns,
+       coalesce((select array_agg(a.attname::text order by a.attnum)
+                   from pg_attribute a
+                  where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                    and has_column_privilege('anon', c.oid, a.attnum, 'SELECT')), '{}') as anon_columns,
        coalesce((select array_agg(distinct a.attname::text)
                    from pg_constraint k
                    join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any (k.conkey)
@@ -133,6 +139,8 @@ export interface RelationRow {
   auth_delete: boolean
   row_estimate: number
   columns: string[]
+  /** Columns the anon role may read (column grants included). */
+  anon_columns?: string[]
   owner_columns: string[]
 }
 
@@ -305,6 +313,17 @@ const SENSITIVE_COLUMN = /(^|_)(e?mail|phone|mobile|tel|password|passwd|pass_?ha
 /** Columns that name a row's owner when no foreign key says so. */
 const OWNER_NAME = /^(user_id|owner_id|profile_id|author_id|created_by|account_id|member_id|uid)$/i
 
+/**
+ * What the anon read test selects: `*` when anon may read every column, else
+ * the granted columns, because `select=*` is refused outright when one column
+ * is not granted, which would hide a readable table.
+ */
+export function probeSelectOf(rel: Pick<RelationRow, 'columns' | 'anon_columns'>): string {
+  const granted = (rel.anon_columns ?? []).filter((c) => /^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(c))
+  if (!rel.anon_columns || granted.length === 0 || rel.anon_columns.length >= (rel.columns ?? []).length) return '*'
+  return granted.slice(0, 60).join(',')
+}
+
 export function sensitiveColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => SENSITIVE_COLUMN.test(c)).slice(0, 12)
 }
@@ -423,13 +442,15 @@ export function evaluatePolicies(relations: readonly RelationRow[], policies: re
     const cmd = String(p.cmd).toUpperCase()
     const owner = ownerColumnOf(rel)
     const sensitive = sensitiveColumns(rel.columns)
+    // What the public key can actually read: a column anon is not granted is not exposed.
+    const anonSensitive = rel.anon_columns ? sensitiveColumns(rel.anon_columns) : sensitive
     const readsAll = (cmd === 'SELECT' || cmd === 'ALL') && isTrueExpr(p.qual)
 
-    if (readsAll && coversAnon(roles) && rel.anon_select && (owner || sensitive.length)) {
+    if (readsAll && coversAnon(roles) && rel.anon_select && (owner || anonSensitive.length)) {
       const f = baseFinding(
-        'policy_public_read_user_data', 'table', rel.name, sensitive.length ? 'high' : 'medium',
-        `Policy "${p.name}" lets anyone with your public key read every row of public.${rel.name}${sensitive.length ? `, including ${sensitive.slice(0, 4).join(', ')}` : ', and its rows belong to users'}.`,
-        { policy: p.name, cmd, roles, ownerColumn: owner, sensitiveColumns: sensitive, rowEstimate: rel.row_estimate },
+        'policy_public_read_user_data', 'table', rel.name, anonSensitive.length ? 'high' : 'medium',
+        `Policy "${p.name}" lets anyone with your public key read every row of public.${rel.name}${anonSensitive.length ? `, including ${anonSensitive.slice(0, 4).join(', ')}` : ', and its rows belong to users'}.`,
+        { policy: p.name, cmd, roles, ownerColumn: owner, sensitiveColumns: anonSensitive, rowEstimate: rel.row_estimate },
         migrationForPolicy(rel, { name: p.name, cmd: 'SELECT' }),
       )
       push(f)

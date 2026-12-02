@@ -24,6 +24,7 @@ import {
   finalizeFindings,
   migrationForRlsOff,
   parseOverrides,
+  probeSelectOf,
   reportForSecFinding,
   SECURITY_RULES,
   type PolicyRow,
@@ -417,6 +418,28 @@ const k = "${leaked}"
     expect(f.message).toContain('/assets/index-a1.js:2')
     expect(JSON.stringify(db.tables)).not.toContain(leaked)
     expect(JSON.stringify(s)).not.toContain(leaked)
+  })
+
+  it('a table anon reads through column grants is probed with those columns, because select=* is refused', async () => {
+    expect(probeSelectOf({ columns: ['id', 'email'], anon_columns: ['id', 'email'] })).toBe('*')
+    expect(probeSelectOf({ columns: ['id', 'email', 'name'], anon_columns: ['id', 'name'] })).toBe('id,name')
+    expect(probeSelectOf({ columns: ['id'] })).toBe('*')
+    const table = rel('profiles', { columns: ['id', 'user_id', 'email'], anon_columns: ['id', 'user_id'], owner_columns: ['user_id'] })
+    const db = seed()
+    const urls: string[] = []
+    const { d } = deps({ relations: [table], policies: [pol('profiles')], anonRows: {} }, {
+      probeFetch: async (url) => {
+        urls.push(url)
+        return url.includes('select=*')
+          ? new Response('{"code":"42501","message":"permission denied for table profiles"}', { status: 401 })
+          : new Response(JSON.stringify([{ id: 1, user_id: 'u' }]), { status: 200, headers: { 'content-range': '0-0/7' } })
+      },
+    })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(urls).toEqual([`https://${REF}.supabase.co/rest/v1/profiles?select=id%2Cuser_id&limit=1`])
+    const f = s.findings.find((x) => x.ruleId === 'policy_public_read_user_data')!
+    expect(f.evidence).toMatchObject({ reproduced: true, count: 7, columns: ['id', 'user_id'] })
+    expect(f.severity).toBe('high')
   })
 
   it('site URLs: recipe deploy targets first, then the configured sites; https only, no duplicates', () => {

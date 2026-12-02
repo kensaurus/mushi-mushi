@@ -90,10 +90,12 @@ export function countFromContentRange(h: string | null): number | null {
  * row came back. The body is hashed and its first row's keys kept; the
  * values are dropped here and go nowhere.
  */
-export async function anonReadProbe(target: ProbeTarget, table: string, fetcher: ProbeFetch, now: () => Date): Promise<ProbeEvidence> {
+export async function anonReadProbe(target: ProbeTarget, table: string, fetcher: ProbeFetch, now: () => Date, select = '*'): Promise<ProbeEvidence> {
   const at = now().toISOString()
   if (!IDENT_RE.test(table)) return { kind: 'anon_read', at, reproduced: null, detail: 'The table name cannot be tested safely.' }
-  const url = `${baseUrlOf(target.ref)}/rest/v1/${encodeURIComponent(table)}?select=*&limit=1`
+  // `*`, or the columns anon is granted (probeSelectOf): `*` is refused when one column is not granted.
+  const cols = select === '*' ? '*' : select.split(',').filter((c) => IDENT_RE.test(c)).join(',') || '*'
+  const url = `${baseUrlOf(target.ref)}/rest/v1/${encodeURIComponent(table)}?select=${cols === '*' ? '*' : encodeURIComponent(cols)}&limit=1`
   let res: Response
   try {
     // count=estimated: exact on small tables, the planner's figure on large ones, so a

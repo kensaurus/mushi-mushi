@@ -35,6 +35,7 @@ import {
   evaluateSnapshot,
   finalizeFindings,
   parseOverrides,
+  probeSelectOf,
   reportForSecFinding,
   SEC_CHECK_LABELS,
   SQL_SECURITY_BUCKETS,
@@ -338,6 +339,9 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     else for (const c of ['anon_read', 'anon_list', 'cross_user_read'] as const) notChecked.push({ check: c, reason: 'Mushi has no publishable key for this project. Add it under Security › Live tests.' })
   }
 
+  // What each relation's anon read test selects (column grants respected).
+  const selectOf = new Map((relations ?? []).map((r) => [r.name, probeSelectOf(r)]))
+
   // Findings each probe kind can prove, worst first, at most MAX_PROBES.
   const byPriority = [...findings].sort((a, b) => (b.baseSeverity === 'high' ? 1 : 0) - (a.baseSeverity === 'high' ? 1 : 0))
   if (target) {
@@ -345,7 +349,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     for (const f of byPriority) {
       if (n >= MAX_PROBES) break
       if (f.probe === 'anon_read' && (f.target.kind === 'table' || f.target.kind === 'view')) {
-        f.evidence = await anonReadProbe(target, f.target.name, deps.probeFetch, deps.now)
+        f.evidence = await anonReadProbe(target, f.target.name, deps.probeFetch, deps.now, selectOf.get(f.target.name) ?? '*')
         n++
       } else if (f.probe === 'anon_list' && f.target.kind === 'bucket') {
         f.evidence = await anonListProbe(target, f.target.name, deps.probeFetch, deps.now)
@@ -514,7 +518,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     let proof = `The check no longer finds it: ${SEC_CHECK_LABELS[RULE_CHECK[ruleId]].toLowerCase()} read this run show it gone.`
     let evidence: ProbeEvidence | null = null
     if (target && sc?.target?.name && (sc.probe === 'anon_read' || sc.probe === 'anon_list')) {
-      evidence = sc.probe === 'anon_read' ? await anonReadProbe(target, sc.target.name, deps.probeFetch, deps.now) : await anonListProbe(target, sc.target.name, deps.probeFetch, deps.now)
+      evidence = sc.probe === 'anon_read' ? await anonReadProbe(target, sc.target.name, deps.probeFetch, deps.now, selectOf.get(sc.target.name) ?? '*') : await anonListProbe(target, sc.target.name, deps.probeFetch, deps.now)
       if (evidence.reproduced === true) {
         warnings.push(`${sc.target.name}: the settings look fixed, but the live test still reproduces it, so it stays open.`)
         continue
