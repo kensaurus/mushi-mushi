@@ -135,8 +135,8 @@ export function mcpCallsCaption(scope: 'mine' | 'project', count: number, retent
 /** MCP tool calls: the project's (owners and admins) or the caller's own keys' (`mine`). */
 export function AuditMcpCalls({ scope }: { scope: 'project' | 'mine' }) {
   const [page, setPage] = useState(0)
-  const path = `/v1/admin/audit/mcp-calls?limit=${MCP_PAGE}&offset=${page * MCP_PAGE}${scope === 'mine' ? '&scope=mine' : ''}`
-  const { data, loading, error, errorCode, reload } = usePageData<McpCallsResponse>(path, { deps: [path] })
+  const mcpCallsPath = `/v1/admin/audit/mcp-calls?limit=${MCP_PAGE}&offset=${page * MCP_PAGE}${scope === 'mine' ? '&scope=mine' : ''}`
+  const { data, loading, error, errorCode, reload } = usePageData<McpCallsResponse>(mcpCallsPath, { deps: [mcpCallsPath] })
 
   const columns = useMemo<ColumnDef<McpCall, unknown>[]>(
     () => [
@@ -238,8 +238,8 @@ const OWN_PAGE = 25
  */
 export function AuditOwnActions() {
   const [page, setPage] = useState(0)
-  const path = `/v1/admin/audit?limit=${OWN_PAGE}&offset=${page * OWN_PAGE}`
-  const { data, loading, error, errorCode, reload } = usePageData<OwnAuditResponse>(path, { deps: [path] })
+  const ownActionsPath = `/v1/admin/audit?limit=${OWN_PAGE}&offset=${page * OWN_PAGE}`
+  const { data, loading, error, errorCode, reload } = usePageData<OwnAuditResponse>(ownActionsPath, { deps: [ownActionsPath] })
 
   const columns = useMemo<ColumnDef<OwnAuditRow, unknown>[]>(
     () => [
