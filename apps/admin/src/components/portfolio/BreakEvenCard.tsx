@@ -7,8 +7,10 @@
  * never a 0), the target = ceil(cost ÷ margin per payer), progress toward it,
  * the money still uncovered and ≈ installs at the app's own conversion or a
  * cited benchmark. Opening a row shows every cost line with its formula,
- * source, confidence and date, and the arithmetic. Owners and admins set the
- * price, the channel mix and their own figure for any line; others read.
+ * source, confidence and date, and the arithmetic. Prices come from a bound
+ * connector (RevenueCat, Stripe), else the ones entered here, else an assumed
+ * median, each labelled. Owners and admins enter prices, the channel mix,
+ * table prefixes and their own figure for any line; others read.
  *
  * Data: GET /v1/admin/orgs/:orgId/break-even
  *       PUT /v1/admin/orgs/:orgId/break-even/apps/:projectId  (owners and admins)
@@ -27,9 +29,9 @@ import type { IconFor } from './AppIconChips'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
 import { actionErrorText } from '../../lib/actionErrorText'
-import { BENCHMARK_CATEGORIES, type BenchmarkCategory, type BreakEvenApp, type BreakEvenResponse, type CostLine } from '../../lib/breakEvenTypes'
+import { BENCHMARK_CATEGORIES, CURRENCIES, PRICE_PERIODS, type BenchmarkCategory, type BreakEvenApp, type BreakEvenResponse, type CostLine, type Currency, type PricePeriod } from '../../lib/breakEvenTypes'
 import { formatUsd } from './portfolioView'
-import { CATEGORY_LABEL, costCell, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, pct, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
+import { CATEGORY_LABEL, costCell, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
 const TD = 'px-2 py-1.5 text-right font-mono tabular-nums'
 const TH = 'whitespace-nowrap px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
@@ -48,6 +50,9 @@ function ValueCell({ cell, testId }: { cell: Cell; testId?: string }) {
   }
   return <td className={`${TD} text-fg`} title={cell.title} data-testid={testId}>{cell.text}</td>
 }
+
+const PERIOD_LABEL: Record<PricePeriod, string> = { month: 'a month', year: 'a year', lifetime: 'lifetime (one-time)', pack: 'pack (one-time)' }
+const MAX_PRICES = 12
 
 /** A fee or other deduction reads as −$0.75, never $-0.75. */
 function signedUsd(n: number): string {
@@ -70,10 +75,11 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
       <td className="px-2 py-1.5 text-sm text-fg">
         {line.label}
         {line.share && <span className="block text-2xs text-fg-muted">{pct(line.share.fraction)} of {formatUsd(line.share.totalUsd)} shared · {line.share.basis}</span>}
+        {typeof line.inputs?.followUp === 'string' && <span className="block text-2xs text-fg-secondary" data-testid="break-even-followup">To fix: {line.inputs.followUp}.</span>}
         {binding && (
           <span className="block text-2xs text-fg-muted" data-testid="break-even-binding">
             Project <span className="font-mono">{binding.ref}</span>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
-            {line.projectId && <> · <Link className="text-link hover:underline" to={`/settings?project=${line.projectId}&tab=general`}>Wrong project? Change it</Link></>}
+            {line.projectId && <> · <Link className="text-link hover:underline" to="/portfolio?tab=spend#portfolio-connectors">Wrong project? Change it in Connected sources</Link></>}
           </span>
         )}
       </td>
@@ -99,20 +105,23 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
   )
 }
 
+interface PriceRow { amount: string; currency: Currency; period: PricePeriod }
+
 function PriceForm({ app, onSave }: { app: BreakEvenApp; onSave: (body: Record<string, unknown>) => Promise<void> }) {
   const i = app.inputs
-  const [price, setPrice] = useState(i.priceUsd === null ? '' : String(i.priceUsd))
-  const [period, setPeriod] = useState(i.period)
+  const [rows, setRows] = useState<PriceRow[]>(i.prices.length ? i.prices.map((p) => ({ amount: String(p.amount), currency: p.currency, period: p.period })) : [{ amount: '', currency: 'USD', period: 'month' }])
+  const [prefixes, setPrefixes] = useState(i.tablePrefixes.join(', '))
   const [mix, setMix] = useState({ appStore: String(Math.round(i.mix.appStore * 100)), play: String(Math.round(i.mix.play * 100)), stripe: String(Math.round(i.mix.stripe * 100)) })
   const [category, setCategory] = useState<BenchmarkCategory>(i.category)
   const [conv, setConv] = useState(i.conversionOverride === null ? '' : String(Math.round(i.conversionOverride * 10000) / 100))
   const [fx, setFx] = useState(String(Math.round(i.stripeFxShare * 100)))
   const n = (s: string) => (s.trim() === '' ? null : Number(s))
+  const setRow = (k: number, patch: Partial<PriceRow>) => setRows(rows.map((r, j) => (j === k ? { ...r, ...patch } : r)))
   const save = () => {
     const m = { appStore: (n(mix.appStore) ?? 0) / 100, play: (n(mix.play) ?? 0) / 100, stripe: (n(mix.stripe) ?? 0) / 100 }
     return onSave({
-      priceUsd: n(price),
-      period,
+      prices: rows.filter((r) => n(r.amount) !== null).map((r) => ({ amount: n(r.amount), currency: r.currency, period: r.period })),
+      tablePrefixes: prefixes.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
       mix: m.appStore + m.play + m.stripe > 0 ? m : null,
       stripeFxShare: Math.min(1, Math.max(0, (n(fx) ?? 0) / 100)),
       category,
@@ -120,26 +129,46 @@ function PriceForm({ app, onSave }: { app: BreakEvenApp; onSave: (body: Record<s
     })
   }
   return (
-    <fieldset className="flex flex-wrap items-end gap-3 border-t border-edge-subtle pt-2 text-sm" data-testid="break-even-price-form">
-      <legend className="pr-2 text-sm font-medium text-fg">Price and channels</legend>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Price (USD)<input aria-label="Price per payer, USD" className={INPUT} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Per
-        <select aria-label="Price period" className={INPUT} value={period} onChange={(e) => setPeriod(e.target.value as 'month' | 'year')}><option value="month">month</option><option value="year">year</option></select>
-      </label>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">App Store %<input aria-label="App Store share of payers, percent" className={INPUT} inputMode="decimal" value={mix.appStore} onChange={(e) => setMix({ ...mix, appStore: e.target.value })} /></label>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Google Play %<input aria-label="Google Play share of payers, percent" className={INPUT} inputMode="decimal" value={mix.play} onChange={(e) => setMix({ ...mix, play: e.target.value })} /></label>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Stripe %<input aria-label="Stripe share of payers, percent" className={INPUT} inputMode="decimal" value={mix.stripe} onChange={(e) => setMix({ ...mix, stripe: e.target.value })} /></label>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Stripe needing FX %<input aria-label="Share of Stripe payments needing a currency conversion, percent" className={INPUT} inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value)} /></label>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Category
-        <select aria-label="App category for the benchmark" className="rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm" value={category} onChange={(e) => setCategory(e.target.value as BenchmarkCategory)}>
-          {BENCHMARK_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
-        </select>
-      </label>
-      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Your conversion %<input aria-label="Your own download-to-paid conversion, percent" className={INPUT} inputMode="decimal" placeholder="benchmark" value={conv} onChange={(e) => setConv(e.target.value)} /></label>
-      <Btn size="sm" onClick={save}>Save</Btn>
-      {!i.mixSet && <p className="w-full text-xs text-fg-muted">The mix is a guess from the stores this app is in, until you set it.</p>}
+    <fieldset className="flex flex-col gap-2 border-t border-edge-subtle pt-2 text-sm" data-testid="break-even-price-form">
+      <legend className="pr-2 text-sm font-medium text-fg">Prices and channels</legend>
+      <p className="text-xs text-fg-muted">Prices a connected RevenueCat offering or Stripe product reports are used first. These count when none is read.</p>
+      {rows.map((r, k) => (
+        <div key={k} className="flex flex-wrap items-end gap-2" data-testid="break-even-price-row">
+          <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Price<input aria-label={`Price ${k + 1}, amount`} className={INPUT} inputMode="decimal" value={r.amount} onChange={(e) => setRow(k, { amount: e.target.value })} /></label>
+          <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Currency
+            <select aria-label={`Price ${k + 1}, currency`} className={INPUT} value={r.currency} onChange={(e) => setRow(k, { currency: e.target.value as Currency })}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          </label>
+          <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Paid
+            <select aria-label={`Price ${k + 1}, paid`} className="rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm" value={r.period} onChange={(e) => setRow(k, { period: e.target.value as PricePeriod })}>{PRICE_PERIODS.map((p) => <option key={p} value={p}>{PERIOD_LABEL[p]}</option>)}</select>
+          </label>
+          {rows.length > 1 && <Btn size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== k))}>Remove</Btn>}
+        </div>
+      ))}
+      {rows.length < MAX_PRICES && <span><Btn size="sm" variant="ghost" onClick={() => setRows([...rows, { amount: '', currency: 'USD', period: 'month' }])}>Add a price</Btn></span>}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">App Store %<input aria-label="App Store share of payers, percent" className={INPUT} inputMode="decimal" value={mix.appStore} onChange={(e) => setMix({ ...mix, appStore: e.target.value })} /></label>
+        <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Google Play %<input aria-label="Google Play share of payers, percent" className={INPUT} inputMode="decimal" value={mix.play} onChange={(e) => setMix({ ...mix, play: e.target.value })} /></label>
+        <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Stripe %<input aria-label="Stripe share of payers, percent" className={INPUT} inputMode="decimal" value={mix.stripe} onChange={(e) => setMix({ ...mix, stripe: e.target.value })} /></label>
+        <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Stripe needing FX %<input aria-label="Share of Stripe payments needing a currency conversion, percent" className={INPUT} inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value)} /></label>
+        <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Category
+          <select aria-label="App category for the benchmark" className="rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm" value={category} onChange={(e) => setCategory(e.target.value as BenchmarkCategory)}>
+            {BENCHMARK_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Your conversion %<input aria-label="Your own download-to-paid conversion, percent" className={INPUT} inputMode="decimal" placeholder="benchmark" value={conv} onChange={(e) => setConv(e.target.value)} /></label>
+        <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Table prefixes<input aria-label="This app's table prefixes on a shared Supabase project, comma-separated" className="w-48 rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm" placeholder="app_, app2_" value={prefixes} onChange={(e) => setPrefixes(e.target.value)} /></label>
+        <Btn size="sm" onClick={save}>Save</Btn>
+      </div>
+      {!i.mixSet && <p className="text-xs text-fg-muted">The mix is a guess from the stores this app is in, until you set it.</p>}
     </fieldset>
   )
+}
+
+/** A line of the arithmetic: money as $ (a deduction as −$0.75), a count or months as a number. */
+function formulaValue(f: { usd: number; unit?: 'count' | 'months' }): string {
+  if (f.unit === 'count') return f.usd.toLocaleString('en-US')
+  if (f.unit === 'months') return `${f.usd.toLocaleString('en-US')} mo`
+  return signedUsd(f.usd)
 }
 
 function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: BreakEvenApp; data: BreakEvenResponse; canEdit: boolean; onOverride: (l: CostLine, usd: number | null) => Promise<void>; onSaveInputs: (body: Record<string, unknown>) => Promise<void> }) {
@@ -183,12 +212,14 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
           <p className="text-sm font-medium text-fg">The arithmetic</p>
           <ul className="flex flex-col gap-0.5 text-sm" data-testid="break-even-arithmetic">
             {r.lines.map((f) => (
-              <li key={f.label} className="flex flex-wrap justify-between gap-2"><span className="text-fg-secondary">{f.label}: {f.formula}</span><span className="font-mono tabular-nums text-fg">{f.label === 'Target payers' ? f.usd : signedUsd(f.usd)}</span></li>
+              <li key={f.label} className="flex flex-wrap justify-between gap-2"><span className="text-fg-secondary">{f.label}: {f.formula}</span><span className="font-mono tabular-nums text-fg">{formulaValue(f)}</span></li>
             ))}
           </ul>
         </div>
       )}
+      {r.caveat && <p className="text-xs text-fg-secondary" data-testid="break-even-caveat">{r.caveat}</p>}
       <div className="flex flex-col gap-0.5 text-xs text-fg-muted">
+        <p data-testid="break-even-price-source">Price: {priceSourceText(app)}</p>
         <p>Payers: {r.payers.sources.length ? r.payers.sources.map(payerSourceText).join(' · ') : 'no payments source connected'}.</p>
         {r.installs && <p>Installs: {r.installs.conversion.label}{r.installs.conversion.url ? <> (<a className="underline" href={r.installs.conversion.url} target="_blank" rel="noreferrer">source</a>)</> : null}</p>}
         <p>
@@ -207,7 +238,7 @@ function KnownTotalForm({ current, onSave }: { current: number | null; onSave: (
   const [v, setV] = useState(current === null ? '' : String(current))
   return (
     <span className="inline-flex items-center gap-1">
-      <input aria-label="What the team pays a month, USD" className={INPUT} inputMode="decimal" placeholder="USD a month" value={v} onChange={(e) => setV(e.target.value)} />
+      <input aria-label="Your estimate of what the team pays a month, USD" className={INPUT} inputMode="decimal" placeholder="USD a month" value={v} onChange={(e) => setV(e.target.value)} />
       <Btn size="sm" variant="ghost" onClick={() => onSave(v.trim() === '' ? null : Number(v))}>Save</Btn>
     </span>
   )
@@ -233,7 +264,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
   const onOverride = (l: CostLine, usd: number | null) =>
     mutate(`${path}/overrides`, { projectId: l.projectId, component: l.component, vendor: l.vendor, monthlyUsd: usd, note: null }, usd === null ? 'Your figure is cleared.' : 'Your figure is saved and now wins over the estimate.', 'The figure could not be saved.')
   const onSaveInputs = (projectId: string) => (body: Record<string, unknown>) => mutate(`${path}/apps/${projectId}`, body, 'Price saved.', 'The price could not be saved.')
-  const onKnownTotal = (usd: number | null) => mutate(`${path}/team`, { knownMonthlyUsd: usd, knownAsOf: usd === null ? null : new Date().toISOString().slice(0, 10), note: null }, 'Known monthly total saved.', 'The total could not be saved.')
+  const onKnownTotal = (usd: number | null) => mutate(`${path}/team`, { knownMonthlyUsd: usd, knownAsOf: usd === null ? null : new Date().toISOString().slice(0, 10), note: null }, 'Your estimate is saved.', 'The total could not be saved.')
 
   const maxTarget = data ? data.apps.reduce((m, a) => Math.max(m, a.result.target ?? 0), 0) : 0
 
@@ -354,16 +385,22 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="break-even-calibration">
             {data.calibration ? (
               <span>
-                You pay {formatUsd(data.calibration.knownMonthlyUsd)} a month; the lines explain {formatUsd(data.calibration.attributedUsd)}.{' '}
+                Your figure (estimate): {formatUsd(data.calibration.knownMonthlyUsd)} a month{data.calibration.knownAsOf ? `, set ${data.calibration.knownAsOf}` : ''}. The lines add up to {formatUsd(data.calibration.attributedUsd)}.{' '}
                 {data.calibration.residualUsd >= 0
-                  ? <><strong className="text-fg">{formatUsd(data.calibration.residualUsd)} unattributed</strong>: cost no line explains yet.</>
-                  : <><strong className="text-fg">The lines are {formatUsd(-data.calibration.residualUsd)} over</strong> what you pay: some estimate is too high.</>}
+                  ? <><strong className="text-fg">{formatUsd(data.calibration.residualUsd)} not yet imported</strong>{data.calibration.notBilled.length ? <>. No imported bill yet from {data.calibration.notBilled.join(', ')}, or from any vendor with no line.</> : <>: vendors with no line yet.</>}</>
+                  : <><strong className="text-fg">The lines are {formatUsd(-data.calibration.residualUsd)} over</strong> your figure: an estimate, or your figure, is off.</>}
               </span>
             ) : (
-              <span>Add what the team actually pays a month to see how much the lines leave unexplained.</span>
+              <span>Add your estimate of what the team pays a month to see how much is not imported yet.</span>
             )}
             {canEdit && <KnownTotalForm current={data.calibration?.knownMonthlyUsd ?? null} onSave={onKnownTotal} />}
           </div>
+          {data.followUps.length > 0 && (
+            <div className="text-xs text-fg-secondary" data-testid="break-even-followups">
+              <p className="font-medium text-fg">To make the figures exact</p>
+              <ul className="list-disc pl-5">{data.followUps.map((f) => <li key={f}>{f}.</li>)}</ul>
+            </div>
+          )}
         </div>
       )}
     </Section>

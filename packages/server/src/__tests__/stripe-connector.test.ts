@@ -5,8 +5,10 @@
  * Covers: an app is named by price metadata, else product metadata; a
  * subscription with two items of one app counts once; one-time payers count
  * once per app in 30 days, from session metadata or line items; apps that are
- * not bound are ignored; a list paged past the cap is marked truncated; no
- * customer id, email or amount reaches the snapshot; a secret key is refused;
+ * not bound are ignored; a list paged past the cap is marked truncated; each
+ * bound app's list prices are kept (month, year, one-time; a pack by `kind`
+ * metadata; JPY in whole yen), metered and odd-interval prices are not; no
+ * customer id, email or payment amount reaches the snapshot; a secret key is refused;
  * only GETs on api.stripe.com are sent. Every id and count is made up.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -36,7 +38,23 @@ function vendor(opts: { subsHasMore?: boolean } = {}) {
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET' })
     const u = new URL(url)
-    if (u.pathname === '/v1/products') return json(200, { data: [{ id: 'prod_a', metadata: { app: 'alpha' } }, { id: 'prod_b', metadata: { app: 'beta' } }, { id: 'prod_x', metadata: {} }], has_more: false })
+    if (u.pathname === '/v1/products') return json(200, { data: [{ id: 'prod_a', metadata: { app: 'alpha' } }, { id: 'prod_b', metadata: { app: 'beta', kind: 'pack' } }, { id: 'prod_x', metadata: {} }], has_more: false })
+    if (u.pathname === '/v1/prices') {
+      return json(200, {
+        data: [
+          { id: 'price_am', product: 'prod_a', type: 'recurring', unit_amount: 349, currency: 'usd', recurring: { interval: 'month', interval_count: 1 }, metadata: {} },
+          { id: 'price_ay', product: 'prod_a', type: 'recurring', unit_amount: 2999, currency: 'usd', recurring: { interval: 'year', interval_count: 1 }, metadata: {} },
+          // Not a list price Mushi can use: metered, and every 3 months.
+          { id: 'price_metered', product: 'prod_a', type: 'recurring', unit_amount: 1, currency: 'usd', recurring: { interval: 'month', usage_type: 'metered' }, metadata: {} },
+          { id: 'price_q', product: 'prod_a', type: 'recurring', unit_amount: 1200, currency: 'usd', recurring: { interval: 'month', interval_count: 3 }, metadata: {} },
+          // Beta's product says `kind: pack`; JPY has no cents.
+          { id: 'price_bp', product: 'prod_b', type: 'one_time', unit_amount: 450, currency: 'jpy', metadata: {} },
+          // An app nobody bound.
+          { id: 'price_g', product: 'prod_x', type: 'one_time', unit_amount: 700, currency: 'usd', metadata: { app: 'gamma' } },
+        ],
+        has_more: false,
+      })
+    }
     if (u.pathname === '/v1/subscriptions') {
       return json(200, {
         data: [
@@ -77,12 +95,13 @@ describe('stripe connector', () => {
     const snap = await mod.stripeConnector.snapshot(ctx(v.fn) as never, BINDINGS)
     const facts = snap.facts as unknown as { apps: import('../../supabase/functions/_shared/connectors/stripe.ts').StripeAppFacts[]; truncated: Record<string, boolean> }
     expect(facts.apps).toEqual([
-      { app: 'alpha', activeSubscriptions: 1, oneTimePayers30d: 1 },
-      { app: 'beta', activeSubscriptions: 2, oneTimePayers30d: 1 },
+      { app: 'alpha', activeSubscriptions: 1, oneTimePayers30d: 1, prices: [{ id: 'price_am', amount: 3.49, currency: 'USD', interval: 'month', pack: false }, { id: 'price_ay', amount: 29.99, currency: 'USD', interval: 'year', pack: false }] },
+      { app: 'beta', activeSubscriptions: 2, oneTimePayers30d: 1, prices: [{ id: 'price_bp', amount: 450, currency: 'JPY', interval: 'once', pack: true }] },
     ])
-    expect(facts.truncated).toEqual({ products: false, subscriptions: false, sessions: false })
+    expect(facts.truncated).toEqual({ products: false, prices: false, subscriptions: false, sessions: false })
     const text = JSON.stringify(snap)
-    for (const secret of ['cus_secret', 'example.test', '999', '500', 'gamma']) expect(text).not.toContain(secret)
+    // List prices are kept; customers, emails and what anyone paid are not.
+    for (const secret of ['cus_secret', 'example.test', ':9.99,', ':999', '"500', 'amount_total', 'gamma', 'price_g', 'price_metered', 'price_q']) expect(text).not.toContain(secret)
     expect(v.calls.every((c) => c.method === 'GET' && c.url.startsWith('https://api.stripe.com/v1/'))).toBe(true)
     const sessions = v.calls.find((c) => c.url.includes('/checkout/sessions?'))!
     expect(new URL(sessions.url).searchParams.get('created[gte]')).toBe(String(NOW.getTime() / 1000 - 30 * 86_400))

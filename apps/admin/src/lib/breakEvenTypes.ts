@@ -31,6 +31,8 @@ interface FormulaLine {
   label: string
   formula: string
   usd: number
+  /** What `usd` counts when it is not money. */
+  unit?: 'count' | 'months'
 }
 
 export type PayerSource =
@@ -53,6 +55,10 @@ type BreakEvenState = 'no_cost' | 'no_price' | 'never' | 'covered' | 'short'
 
 interface BreakEvenResult {
   state: BreakEvenState
+  /** What the target counts: paying customers, or sales a month for a one-time price. */
+  unit: 'payer' | 'sale'
+  /** Why the margin is less certain than its arithmetic looks. */
+  caveat: string | null
   monthlyCostUsd: number | null
   net: { grossMonthlyUsd: number; feeRate: number; netMonthlyUsd: number; lines: FormulaLine[] } | null
   variableUsd: number
@@ -73,9 +79,34 @@ export const BENCHMARK_CATEGORIES = [
 ] as const
 export type BenchmarkCategory = (typeof BENCHMARK_CATEGORIES)[number]
 
+export const PRICE_PERIODS = ['month', 'year', 'lifetime', 'pack'] as const
+export type PricePeriod = (typeof PRICE_PERIODS)[number]
+export const CURRENCIES = ['USD', 'JPY'] as const
+export type Currency = (typeof CURRENCIES)[number]
+
+type PriceOrigin =
+  | { kind: 'revenuecat' | 'stripe'; ref: string; asOf: string | null }
+  | { kind: 'entered' }
+  | { kind: 'assumed'; url: string; readDate: string }
+
+export interface AppPrice {
+  amount: number
+  currency: Currency
+  period: PricePeriod
+}
+
+export interface PriceOption extends AppPrice {
+  origin: PriceOrigin
+  amountUsd: number
+  fx: { amount: number; currency: string; rate: number; rateDate: string; url: string } | null
+}
+
 interface AppInputs {
-  priceUsd: number | null
-  period: 'month' | 'year'
+  /** Prices entered on the card; they count only when no connector reads a price. */
+  prices: AppPrice[]
+  /** Source order: connector (RevenueCat, Stripe), then entered, then assumed. */
+  price: { source: PriceOrigin['kind']; options: PriceOption[]; chosen: PriceOption; enteredUnused: AppPrice[] }
+  tablePrefixes: string[]
   mix: { appStore: number; play: number; stripe: number }
   mixSet: boolean
   stripeFxShare: number
@@ -123,10 +154,12 @@ export interface BreakEvenResponse {
     target: number | null
     appsWithTarget: number
     appsNever: number
-    appsNoPrice: number
+    appsPriceAssumed: number
     gapUsd: number | null
   }
-  calibration: { knownMonthlyUsd: number; attributedUsd: number; residualUsd: number } | null
+  followUps: string[]
+  /** The owner's own estimate of the monthly total (never a bill) against the lines. */
+  calibration: { knownMonthlyUsd: number; knownAsOf: string | null; attributedUsd: number; residualUsd: number; notBilled: string[] } | null
   calibrationNote: string | null
   readErrors: string[]
   pricing: { fees: Record<string, ListPrice>; benchmark: Record<string, ListPrice> }

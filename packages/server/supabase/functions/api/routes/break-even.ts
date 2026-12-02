@@ -5,8 +5,8 @@
  *   GET  /v1/admin/orgs/:orgId/break-even                     adminOrApiKey(mcp:read)   every app's cost lines, payers, target
  *   GET  /v1/admin/orgs/:orgId/break-even/sources             adminOrApiKey(mcp:read), owner/admin
  *                                                             what the cost importer needs to read for each app
- *                                                             (repository, Supabase project ref, Sentry slugs)
- *   PUT  /v1/admin/orgs/:orgId/break-even/apps/:projectId     adminOrApiKey(mcp:write), owner/admin  price, channel mix, category
+ *                                                             (repository, Supabase project ref, table prefixes, Sentry slugs)
+ *   PUT  /v1/admin/orgs/:orgId/break-even/apps/:projectId     adminOrApiKey(mcp:write), owner/admin  prices, channel mix, category, table prefixes
  *   PUT  /v1/admin/orgs/:orgId/break-even/team                adminOrApiKey(mcp:write), owner/admin  the known monthly total
  *   PUT  /v1/admin/orgs/:orgId/break-even/overrides           adminOrApiKey(mcp:write), owner/admin  set or clear your own figure
  *   POST /v1/admin/orgs/:orgId/break-even/lines               adminOrApiKey(mcp:write), owner/admin  the importer's measured lines
@@ -25,6 +25,7 @@ import { readBodyCapped } from '../../_shared/read-body-capped.ts'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { buildBreakEven } from '../../_shared/break-even/derive.ts'
 import { BENCHMARK_CATEGORIES } from '../../_shared/break-even/vendor-fees.ts'
+import { CURRENCIES, PRICE_PERIODS } from '../../_shared/break-even/model.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { portfolioAccess } from './portfolio.ts'
@@ -52,9 +53,18 @@ export const defaultBreakEvenDeps: BreakEvenRouteDeps = {
 const money = z.number().finite().min(0).max(1_000_000)
 const fraction = z.number().finite().min(0).max(1)
 
+/** A price as sold. JPY is converted at the dated rate in vendor-fees.ts; nothing else is. */
+const priceSchema = z.object({
+  amount: z.number().finite().positive().max(10_000_000),
+  currency: z.enum(CURRENCIES),
+  period: z.enum(PRICE_PERIODS),
+}).strict()
+
 const appInputsSchema = z.object({
-  priceUsd: z.number().finite().positive().max(100_000).nullable(),
-  period: z.enum(['month', 'year']),
+  /** The app's prices; empty clears them. They count only when no connector reads a price. */
+  prices: boundedArray(priceSchema, 12),
+  /** Table-name prefixes that are this app's on a shared Supabase project. */
+  tablePrefixes: boundedArray(z.string().regex(/^[a-z0-9_]{1,40}$/, 'lower-case letters, digits and _ only'), 10).optional(),
   mix: z.object({ appStore: fraction, play: fraction, stripe: fraction }).nullable(),
   stripeFxShare: fraction,
   category: z.enum(BENCHMARK_CATEGORIES),
@@ -149,13 +159,15 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
     if (!(await isOrgAdmin(db, access.orgId, c.get('userId') as string))) return jsonError(c, 'FORBIDDEN', 'Only team owners and admins can read the importer sources.', 403)
     const ids = access.projectIds
     if (ids.length === 0) return c.json({ ok: true, data: { organizationId: access.orgId, apps: [] } })
-    const [{ data: projects, error: pErr }, { data: settings, error: sErr }] = await Promise.all([
+    const [{ data: projects, error: pErr }, { data: settings, error: sErr }, { data: inputs, error: iErr }] = await Promise.all([
       db.from('projects').select('id, name, slug').in('id', ids),
       // Non-secret columns only: no token, key or webhook secret leaves here.
       db.from('project_settings').select('project_id, github_repo_url, supabase_project_ref, sentry_org_slug, sentry_project_slug').in('project_id', ids),
+      db.from('break_even_app_inputs').select('project_id, table_prefixes').eq('organization_id', access.orgId).in('project_id', ids),
     ])
-    if (pErr || sErr) return jsonError(c, 'DB_ERROR', 'The apps could not be read. Try again in a minute.', 500)
+    if (pErr || sErr || iErr) return jsonError(c, 'DB_ERROR', 'The apps could not be read. Try again in a minute.', 500)
     const byId = new Map(((settings ?? []) as Array<Record<string, string | null>>).map((s) => [s.project_id, s]))
+    const prefixesOf = new Map(((inputs ?? []) as Array<{ project_id: string; table_prefixes: unknown }>).map((r) => [r.project_id, Array.isArray(r.table_prefixes) ? (r.table_prefixes as string[]) : []]))
     const repoOf = (url: string | null | undefined) => {
       const m = url ? /github\.com[/:]([^/]+)\/([^/.#?]+)/i.exec(url) : null
       return m ? `${m[1]}/${m[2]}` : null
@@ -172,6 +184,7 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
             slug: p.slug,
             repo: repoOf(s?.github_repo_url),
             supabaseRef: s?.supabase_project_ref ?? null,
+            tablePrefixes: prefixesOf.get(p.id) ?? [],
             sentry: s?.sentry_org_slug ? { org: s.sentry_org_slug, project: s.sentry_project_slug ?? null } : null,
           }
         }),
@@ -196,8 +209,9 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
     const { error } = await db.from('break_even_app_inputs').upsert({
       organization_id: access.orgId,
       project_id: projectId,
-      price_usd: b.priceUsd,
-      price_period: b.period,
+      prices: b.prices,
+      // Left out of the body: keep what is stored.
+      ...(b.tablePrefixes ? { table_prefixes: [...new Set(b.tablePrefixes)] } : {}),
       mix_app_store: b.mix?.appStore ?? null,
       mix_play: b.mix?.play ?? null,
       mix_stripe: b.mix?.stripe ?? null,

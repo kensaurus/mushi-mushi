@@ -115,3 +115,45 @@ test('a shared Supabase project is split by bytes, the bytes no app claims stay 
     else process.env.SUPABASE_ACCESS_TOKEN = realToken
   }
 })
+
+test('a shared Supabase project is never split by the number of apps: prefixes from the card are used, and with none no app line is posted', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cost-import-'))
+  const sources = join(dir, 'sources.json')
+  const config = join(dir, 'config.json')
+  const id = (n) => `00000000-0000-4000-8000-00000000000${n}`
+  const app = (n, slug, tablePrefixes) => ({ projectId: id(n), name: slug, slug, supabaseRef: 'sharedrefaaaaaaaaaaa', tablePrefixes })
+  writeFileSync(config, JSON.stringify({}))
+  const realFetch = globalThis.fetch
+  const realToken = process.env.SUPABASE_ACCESS_TOKEN
+  process.env.SUPABASE_ACCESS_TOKEN = 'test-token'
+  const ok = (body) => new Response(JSON.stringify(body), { status: 200 })
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    if (u.endsWith('/v1/projects')) return ok([{ id: 'sharedrefaaaaaaaaaaa', organization_slug: 'org1', status: 'ACTIVE_HEALTHY' }])
+    if (u.endsWith('/v1/organizations/org1')) return ok({ plan: 'pro' })
+    if (u.includes('/billing/addons')) return ok({ selected_addons: [] })
+    if (u.includes('/database/query')) return ok(JSON.parse(init.body).query.includes('storage.objects') ? [] : [{ name: 'x_rows', bytes: 300 }, { name: 'y_rows', bytes: 100 }, { name: 'ops', bytes: 600 }])
+    return new Response('{}', { status: 404 })
+  }
+  const runWith = async (apps) => {
+    writeFileSync(sources, JSON.stringify({ apps }))
+    return run(parseArgs(['--org', id(9), '--config', config, '--sources', sources, '--only', 'supabase', '--dry-run']), { now: new Date('2026-01-31T00:00:00Z') })
+  }
+  try {
+    // No prefixes anywhere: nothing to split by, so no app line (never $25 ÷ 2), and a note says how to fix it.
+    const none = await runWith([app(1, 'x', []), app(2, 'y', [])])
+    assert.deepEqual(none.lines.filter((l) => l.component === 'supabase.project'), [])
+    assert.ok(none.notes.some((n) => n.includes('shared by x, y') && n.includes('break-even card')))
+    // Prefixes set on the card (via /sources): split by bytes, 30% and 10%, the rest a team line.
+    const card = await runWith([app(1, 'x', ['x_']), app(2, 'y', ['y_'])])
+    const by = Object.fromEntries(card.lines.map((l) => [`${l.projectId ?? 'team'}|${l.component}`, l]))
+    assert.equal(by[`${id(1)}|supabase.project`].share.fraction, 0.3)
+    assert.equal(by[`${id(2)}|supabase.project`].share.fraction, 0.1)
+    assert.match(by[`${id(1)}|supabase.project`].share.basis, /^measured: bytes/)
+    assert.ok(by['team|supabase.shared.sharedre'])
+  } finally {
+    globalThis.fetch = realFetch
+    if (realToken === undefined) delete process.env.SUPABASE_ACCESS_TOKEN
+    else process.env.SUPABASE_ACCESS_TOKEN = realToken
+  }
+})

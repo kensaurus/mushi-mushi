@@ -6,12 +6,14 @@
  *
  * Reads, per snapshot, with a restricted key that can only read:
  *   GET /v1/products?active=true                            product → app
+ *   GET /v1/prices?active=true                              each app's list prices (the break-even price)
  *   GET /v1/subscriptions?status=active&expand[]=data.items.data.price
  *                                                           active subscriptions per app
  *   GET /v1/checkout/sessions?status=complete&created[gte]=30 days ago
  *   GET /v1/checkout/sessions/:id/line_items                one-time payers per app (mode=payment)
  *
- * Only counts leave this file: no customer id, email, amount or card is kept.
+ * Only counts and the products' list prices leave this file: no customer id,
+ * email, payment amount or card is kept.
  * A subscription counts once per app even with several items; a one-time
  * payer counts once per app per 30 days. Lists Stripe paged past what Mushi
  * reads are marked truncated, so the counts are a floor.
@@ -33,15 +35,47 @@ const MAX_SESSIONS = 100
 const WINDOW_DAYS = 30
 const READ_SCOPES = ['Products: read', 'Prices: read', 'Subscriptions: read', 'Checkout Sessions: read']
 
+/** A list price of the app (not a payment): a recurring one per month or year, or a one-time one. */
+export interface StripeListPrice {
+  id: string
+  /** In the currency's major unit (dollars, yen). */
+  amount: number
+  currency: string
+  /** `month` / `year` for a recurring price (interval_count 1); `once` for a one-time price; other intervals are skipped. */
+  interval: 'month' | 'year' | 'once'
+  /** A one-time price whose price or product metadata says `kind: pack` is a credit pack; any other is a lifetime unlock. */
+  pack: boolean
+}
+
 export interface StripeAppFacts {
   app: string
   activeSubscriptions: number
   oneTimePayers30d: number
+  /** Absent on snapshots taken before list prices were read. */
+  prices?: StripeListPrice[]
 }
 
 interface StripeFacts {
   apps: StripeAppFacts[]
-  truncated: { products: boolean; subscriptions: boolean; sessions: boolean }
+  truncated: { products: boolean; prices?: boolean; subscriptions: boolean; sessions: boolean }
+}
+
+/** Currencies Stripe counts in whole units (no cents). */
+const ZERO_DECIMAL = new Set(['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf'])
+/** List prices kept per app, at most. */
+const MAX_PRICES_PER_APP = 20
+
+/** A Stripe price as a list price, or null when it is not one Mushi can use (tiered, metered, odd interval). */
+export function listPriceOf(price: Obj, productMeta: unknown): StripeListPrice | null {
+  const unit = Number(price.unit_amount)
+  const currency = String(price.currency ?? '').toLowerCase()
+  if (!Number.isFinite(unit) || unit <= 0 || !/^[a-z]{3}$/.test(currency)) return null
+  const amount = ZERO_DECIMAL.has(currency) ? unit : unit / 100
+  const kind = (m: unknown) => (m as Obj | null)?.kind
+  if (price.type === 'one_time') return { id: String(price.id), amount, currency: currency.toUpperCase(), interval: 'once', pack: kind(price.metadata) === 'pack' || kind(productMeta) === 'pack' }
+  const r = price.recurring as Obj | null
+  if (!r || r.usage_type === 'metered' || Number(r.interval_count ?? 1) !== 1 || (r.interval !== 'month' && r.interval !== 'year')) return null
+  return { id: String(price.id), amount, currency: currency.toUpperCase(), interval: r.interval, pack: false }
 }
 
 type Obj = Record<string, any>
@@ -83,9 +117,24 @@ async function readStripe(ctx: ConnectorContext, appKeys: readonly string[]): Pr
   const wanted = new Set(appKeys)
   const products = await listAll(ctx, '/products?active=true')
   const productApp = new Map<string, string>()
+  const productMeta = new Map<string, unknown>()
   for (const p of products.items) {
     const a = appOf(p.metadata)
     if (a) productApp.set(String(p.id), a)
+    productMeta.set(String(p.id), p.metadata)
+  }
+
+  const priceList = await listAll(ctx, '/prices?active=true')
+  const pricesOf = new Map<string, StripeListPrice[]>()
+  for (const pr of priceList.items) {
+    const a = priceApp(pr, productApp)
+    if (!a || !wanted.has(a)) continue
+    const product = typeof pr.product === 'string' ? pr.product : pr.product?.id
+    const lp = listPriceOf(pr, product ? productMeta.get(product) : null)
+    if (!lp) continue
+    const list = pricesOf.get(a) ?? []
+    if (list.length < MAX_PRICES_PER_APP) list.push(lp)
+    pricesOf.set(a, list)
   }
 
   const subs = await listAll(ctx, '/subscriptions?status=active&expand[]=data.items.data.price')
@@ -127,8 +176,8 @@ async function readStripe(ctx: ConnectorContext, appKeys: readonly string[]): Pr
   }
 
   return {
-    apps: [...wanted].map((app) => ({ app, activeSubscriptions: subCount.get(app) ?? 0, oneTimePayers30d: payers.get(app)?.size ?? 0 })),
-    truncated: { products: products.truncated, subscriptions: subs.truncated, sessions: sessionsTruncated },
+    apps: [...wanted].map((app) => ({ app, activeSubscriptions: subCount.get(app) ?? 0, oneTimePayers30d: payers.get(app)?.size ?? 0, prices: pricesOf.get(app) ?? [] })),
+    truncated: { products: products.truncated, prices: priceList.truncated, subscriptions: subs.truncated, sessions: sessionsTruncated },
   }
 }
 
@@ -137,7 +186,7 @@ export const stripeConnector: RecipeConnector = {
   title: 'Stripe',
   capabilities: ['snapshot'],
   requiredScopes: { snapshot: READ_SCOPES },
-  credentialNote: 'Create a restricted key in Stripe (Developers → API keys → Create restricted key) with Read on Products, Prices, Subscriptions and Checkout Sessions and nothing else. Name each app with an `app` metadata key on its prices or products, and bind the app here with that value. Mushi keeps only counts per app: no customers, amounts or cards.',
+  credentialNote: 'Create a restricted key in Stripe (Developers → API keys → Create restricted key) with Read on Products, Prices, Subscriptions and Checkout Sessions and nothing else. Name each app with an `app` metadata key on its prices or products, and bind the app here with that value. Mushi keeps counts per app and the list prices of your products (for the break-even price): no customers, payment amounts or cards.',
   actions: [],
   async probe(ctx) {
     if (!ctx.readCredential) return notConnected('Add a Stripe restricted key with read access to Products, Prices, Subscriptions and Checkout Sessions.')

@@ -10,13 +10,17 @@
 -- already stores (metered AI, the spend ledger, connector snapshots); what is
 -- new is the place to keep:
 --
---   break_even_app_inputs   an app's price per payer, its channel mix (App
---                           Store / Google Play / Stripe), its category for
---                           the conversion benchmark, and an owner's own
---                           conversion figure.
---   break_even_org_inputs   the team's known monthly total (what it actually
---                           pays), so the card shows what no line explains
---                           yet as "unattributed" instead of forcing the sum.
+--   break_even_app_inputs   the prices an owner enters for an app (used only
+--                           when no bound connector reads one), its channel
+--                           mix (App Store / Google Play / Stripe), its
+--                           category for the conversion benchmark, an owner's
+--                           own conversion figure, and the table prefixes
+--                           that are the app's on a shared Supabase project.
+--   break_even_org_inputs   the team's own estimate of what it pays a month,
+--                           so the card shows how much no imported bill
+--                           explains yet ("not yet imported") instead of
+--                           forcing the sum. It is the owner's figure, not a
+--                           bill.
 --   cost_model_lines        measured lines posted by the cost importer
 --                           (scripts/cost-import.mjs): usage × list price,
 --                           with the share of a shared resource and its basis.
@@ -38,9 +42,11 @@
 create table if not exists public.break_even_app_inputs (
   organization_id uuid not null references public.organizations(id) on delete cascade,
   project_id uuid not null primary key references public.projects(id) on delete cascade,
-  -- Gross price one payer pays per period, in USD. Null: not set yet.
-  price_usd numeric(12, 2) check (price_usd is null or (price_usd > 0 and price_usd <= 100000)),
-  price_period text not null default 'month' check (price_period in ('month', 'year')),
+  -- The prices entered on the card: [{ amount, currency: USD|JPY, period: month|year|lifetime|pack }].
+  -- The API validates each entry; a connector's prices (RevenueCat, Stripe) win over these.
+  prices jsonb not null default '[]'::jsonb check (jsonb_typeof(prices) = 'array' and jsonb_array_length(prices) <= 12 and pg_column_size(prices) <= 4096),
+  -- Table-name prefixes that are this app's on a shared Supabase project (the split of its cost).
+  table_prefixes text[] not null default '{}' check (cardinality(table_prefixes) <= 10),
   -- Channel mix as weights; null means "guess from the stores the app is in".
   mix_app_store numeric(6, 4) check (mix_app_store is null or mix_app_store between 0 and 1),
   mix_play numeric(6, 4) check (mix_play is null or mix_play between 0 and 1),
@@ -58,7 +64,8 @@ create index if not exists break_even_app_inputs_org on public.break_even_app_in
 
 create table if not exists public.break_even_org_inputs (
   organization_id uuid primary key references public.organizations(id) on delete cascade,
-  -- What the team actually pays a month, across every app, when known.
+  -- The owner's own estimate of what the team pays a month, across every app.
+  -- Not a bill: the card labels it "your figure (estimate)".
   known_monthly_total_usd numeric(12, 2) check (known_monthly_total_usd is null or known_monthly_total_usd >= 0),
   known_as_of date,
   note text check (note is null or char_length(note) <= 500),
@@ -128,9 +135,9 @@ begin
 end $$;
 
 comment on table public.break_even_app_inputs is
-  'ADR 0098: an app''s price per payer, channel mix, benchmark category and conversion figure. Written only by api-loop for team owners and admins.';
+  'ADR 0098: an app''s entered prices, channel mix, benchmark category, conversion figure and Supabase table prefixes. Written only by api-loop for team owners and admins.';
 comment on table public.break_even_org_inputs is
-  'ADR 0098: the team''s known monthly total, for the unattributed residual. Written only by api-loop for team owners and admins.';
+  'ADR 0098: the owner''s own estimate of the team''s monthly total (not a bill), for the not-yet-imported residual. Written only by api-loop for team owners and admins.';
 comment on table public.cost_model_lines is
   'ADR 0098: measured cost lines posted by the cost importer (formula, inputs, source, confidence, share). Written only by api-loop.';
 comment on table public.cost_model_overrides is
