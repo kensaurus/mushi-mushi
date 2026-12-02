@@ -811,6 +811,7 @@ export function ExplorePage() {
           </div>
           <InlineProof className="font-mono tabular-nums border-0 bg-transparent px-0 py-0">
             {nodes.length}/{allNodes.length} nodes · {edges.length}/{allEdges.length} edges
+            {activeTab === 'graph' && folderView ? ` · ${folderView.boxes.length} boxes` : ''}
           </InlineProof>
         </div>
 

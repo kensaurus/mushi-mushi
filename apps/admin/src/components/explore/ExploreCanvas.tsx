@@ -323,7 +323,11 @@ interface Props {
   onNodeClick: NodeMouseHandler
   onPaneClick: () => void
   layerCounts?: Record<string, number>
-  /** Folder view: boxes on the canvas (folders and files). */
+  /**
+   * Folder view: boxes on the canvas (folders and files). The folder view
+   * always fits the canvas, so it draws no minimap: one would sit on top of
+   * boxes. The counts live in the page's readout above the canvas.
+   */
   boxCount?: number
   /** Changes whenever the picture changes shape (a folder opened or closed): refit. */
   layoutKey?: string
@@ -348,7 +352,6 @@ function InnerCanvas({
   flowNodes,
   flowEdges,
   nodeCount,
-  edgeCount,
   onNodeClick,
   onPaneClick,
   layerCounts,
@@ -389,6 +392,7 @@ function InnerCanvas({
     >
       <FitViewOnLoad nodeCount={nodeCount} layoutKey={layoutKey ?? String(nodeCount)} />
       <Background gap={24} color={dotGrid} />
+      {boxCount == null && (
       <MiniMap
         nodeColor={(node) => {
           const d = node.data as { node?: { metadata?: { layer?: string } }; color?: string }
@@ -407,6 +411,7 @@ function InnerCanvas({
         zoomable
         ariaLabel="Minimap"
       />
+      )}
       <Panel position="bottom-right">
         <ZoomControls />
       </Panel>
@@ -414,31 +419,6 @@ function InnerCanvas({
         <LayerLegend layerCounts={layerCounts} />
       </Panel>
 
-      <Panel position="top-left">
-        <div className="flex items-center gap-1.5 rounded-md border border-edge-subtle bg-surface-raised/90 backdrop-blur px-2.5 py-1 text-3xs text-fg-faint shadow-raised tabular-nums">
-          <span>{nodeCount.toLocaleString()} files</span>
-          {boxCount != null && boxCount !== nodeCount && (
-            <>
-              <span className="text-fg-faint/50">·</span>
-              <span>{boxCount.toLocaleString()} boxes</span>
-            </>
-          )}
-          {edgeCount > 0
-            ? (
-              <>
-                <span className="text-fg-faint/50">·</span>
-                <span>{edgeCount.toLocaleString()} edges</span>
-              </>
-            )
-            : nodeCount > 0 && (
-              <>
-                <span className="text-fg-faint/50">·</span>
-                <span className="text-fg-faint italic">no import edges</span>
-              </>
-            )
-          }
-        </div>
-      </Panel>
 
       {!hintDismissed && (
         <Panel position="top-center">
