@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-02T06:35:13.020Z",
+  "recordedBy": "pnpm prompts:eval",
+  "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
+  "inputs": {
+    "files": {
+      "packages/server/supabase/functions/_shared/stage1-prompt.ts": "a516de63167dc32e085d05d1a4b8a7f78bbf45e7701f13c0959381e8c21cbcb4",
+      "packages/server/supabase/functions/_shared/stage2-prompt.ts": "22485880af3b87a2bf70f41f5e10e2d90e056c65aff51f523ce78da7d74a4d88",
+      "packages/server/supabase/functions/_shared/classify-stage2-schema.ts": "39d332201015454b8fd0c3302056d9b988964acd8d7482b8dd5ca46e216b13aa",
+      "packages/server/supabase/functions/_shared/judge-prompt.ts": "940b1cf41d5397799d12cfcc6e5634d6ebbaaec423e9995df6d9845c8880dbc1",
+      "packages/server/supabase/functions/_shared/plain-writing.ts": "aa3593fbafd0e632170138db2be0330e63ebc18de6d8806a358bbaa05ae442c3",
+      "packages/server/supabase/functions/_shared/untrusted-fence.ts": "12a861eb5ed0e75e35bc21febb281e6e8f582cb68981634f766694d2fa0cd81f",
+      "packages/server/supabase/functions/_shared/prompt-golden.ts": "c37cd9d434bd0810ded8e8435ecaf71ccf7c9a954ab4a0b47cc43e03aed4addb",
+      "packages/server/supabase/functions/_shared/prompt-eval.ts": "719d3c931eeddbed39b2527669201b891ea300f95a2be703cedcd3c576779b85"
+    },
+    "models": {
+      "STAGE1_MODEL": "claude-haiku-4-5",
+      "STAGE1_FALLBACK": "gpt-6-luna",
+      "STAGE2_MODEL": "claude-sonnet-5-5",
+      "STAGE2_FALLBACK": "gpt-6.1-terra",
+      "STAGE2_EFFORT": "medium",
+      "JUDGE_MODEL": "claude-sonnet-5-5",
+      "JUDGE_FALLBACK": "gpt-6.1-terra",
+      "JUDGE_EFFORT": "low"
+    }
+  },
+  "stages": {
+    "stage1": {
+      "model": "claude-haiku-4-5",
+      "effort": "low",
+      "datasetId": "stage1-golden",
+      "datasetSha256": "397010d06fffdfe7109e63750077eb06075b2f0d735d04ec6a366a765bdc006d",
+      "caseCount": 16,
+      "passedCount": 14,
+      "score": 0.9375,
+      "minScore": 0.7,
+      "passed": true,
+      "previousScore": 0.9375,
+      "misses": [
+        {
+          "id": "s1-password-settings-maze",
+          "got": {
+            "category": "confusing",
+            "severity": "high"
+          }
+        },
+        {
+          "id": "s1-blurry-images",
+          "got": {
+            "category": "visual",
+            "severity": "high"
+          }
+        }
+      ]
+    },
+    "stage2": {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "datasetId": "stage2-golden",
+      "datasetSha256": "b726284e776eb2d0c6a61c8059177d523ed427404552d4f0a30ccc2168d2095d",
+      "caseCount": 12,
+      "passedCount": 12,
+      "score": 1,
+      "minScore": 0.7,
+      "passed": true,
+      "previousScore": 1,
+      "misses": []
+    },
+    "judge": {
+      "model": "claude-sonnet-5-5",
+      "effort": "low",
+      "datasetId": "judge-golden",
+      "datasetSha256": "fb5f176f7fbb8f3a54f76818a6097c78821c02a0a385e6c25eda4880581b678c",
+      "caseCount": 12,
+      "passedCount": 12,
+      "score": 1,
+      "minScore": 0.75,
+      "passed": true,
+      "previousScore": 1,
+      "misses": []
+    }
+  }
+}
