@@ -7,6 +7,7 @@ Related: ADR [0083](0083-proof-for-every-agent-kind.md) (proof before merge).
 Code: `apps/admin/legacy-origin/` (the old address), `scripts/cloudfront-mushi-console-router.js`
 and `scripts/cloudfront-mushi-console-headers.js` (the new origin's edge),
 `scripts/aws-setup-console-origin.mjs` (infra, plan by default),
+`scripts/supabase-auth-console-origin.mjs` (auth redirect list, plan by default),
 `packages/server/supabase/functions/api/cors-origins.ts` (API origins),
 `_shared/console-page-url.ts` (links the server builds),
 `_shared/docs-sync-token.ts` (what the docs site gets). Tests:
@@ -14,6 +15,7 @@ and `scripts/cloudfront-mushi-console-headers.js` (the new origin's edge),
 `api/cors-origins.test.ts` (deno), `packages/server/src/__tests__/console-page-url.test.ts`,
 `packages/server/src/__tests__/docs-sync-token.test.ts`,
 `scripts/cloudfront-functions.test.mjs`, `scripts/aws-setup-console-origin.test.mjs`,
+`scripts/supabase-auth-console-origin.test.mjs`,
 `packages/cli/src/console-url.test.ts`.
 
 ## Context
@@ -84,11 +86,17 @@ the console's own access token to the docs site.
 
 - People signed in at the old address sign in once on the new origin. Saved
   accounts do not move across origins by design.
-- Release order: infra and DNS; add `https://mushi.kensaur.us/**` to the auth
-  redirect list; deploy the console (the old address changes only once the new
-  one is live); deploy the API with the new CORS defaults; then set `site_url`,
-  drop the old redirect entries and update `ADMIN_BASE_URL` and the other
-  console URL secrets. Until then, server links that use `ADMIN_BASE_URL`
+- Release order: infra and DNS (`scripts/aws-setup-console-origin.mjs --apply`);
+  add `https://mushi.kensaur.us/**` to the auth redirect list
+  (`scripts/supabase-auth-console-origin.mjs --apply`, Management API
+  `PATCH /v1/projects/{ref}/config/auth`); deploy the console (the old address
+  changes only once the new one is live); deploy the API with the new CORS
+  defaults; then set `site_url` and drop the old redirect entries
+  (`scripts/supabase-auth-console-origin.mjs --finalize`) and update
+  `ADMIN_BASE_URL` and the other console URL secrets. Both scripts plan by
+  default and change nothing without a flag. localhost entries in the hosted
+  project's redirect list are left as they are: removing them is an owner
+  call, because it stops local console development against that project. Until then, server links that use `ADMIN_BASE_URL`
   directly take one extra hop through the old address.
 - The shared kensaur.us distribution (owned by `kensaurus/kensaur.us`
   `infra/edge/`) needs no change: its router keeps sending
