@@ -58,6 +58,7 @@ export interface RolloutApprovalState {
   evalRunId: string | null
 }
 
+/** A golden-set check older than this must be run again before approval. @internal Exported for tests. */
 export const CHECK_MAX_AGE_DAYS = 30
 export const MIN_REASON_CHARS = 10
 

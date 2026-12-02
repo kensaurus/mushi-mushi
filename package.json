@@ -264,6 +264,7 @@
       ".": {
         "entry": [
           "scripts/*.mjs!",
+          "scripts/prompts-eval.ts!",
           "scripts/cloudflare/*.mjs!",
           "scripts/marketing/*.mjs!",
           "scripts/docs-walkthroughs/overlay.js!",

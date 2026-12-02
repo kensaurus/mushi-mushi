@@ -30,7 +30,7 @@ export interface StepTest {
 /**
  * The share a test really gets. Since ADR 0089 a test serves only after an owner or admin
  * approved it; an unapproved row with a share set gets no reports. (`undefined` means an older
- * API that did not send the field.)
+ * API that did not send the field.) @internal Exported for tests.
  */
 export function servingShare(p: Pick<PromptVersion, 'traffic_percentage' | 'rollout_approved_at'>): number {
   if (p.rollout_approved_at === null) return 0
