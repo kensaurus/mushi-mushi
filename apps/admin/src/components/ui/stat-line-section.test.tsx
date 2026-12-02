@@ -9,7 +9,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
-import { StatLineSection, metricTooltipText, useStatLineItems, type StatTileLike } from './stat-line'
+import { StatLineSection, useStatLineItems, type StatTileLike } from './stat-line'
 
 function Strip({ tiles, title = 'Users snapshot' }: { tiles: StatTileLike[]; title?: string }) {
   const items = useStatLineItems(tiles)
@@ -49,10 +49,15 @@ describe('StatLineSection', () => {
     expect(render([]).querySelector('[data-testid="snap"]')).toBeNull()
   })
 
-  it('reads a structured tooltip as one sentence', () => {
-    expect(
-      metricTooltipText({ sections: [{ label: 'Shows', body: 'Paid seats.' }, { label: 'Counted', body: 'Now.' }], callout: { text: 'Check billing.' } }),
-    ).toBe('Shows: Paid seats. Counted: Now. Check billing.')
-    expect(metricTooltipText(undefined)).toBeUndefined()
+  it('reads a structured tile tooltip as one sentence of hover text', () => {
+    const host = render([
+      {
+        key: 'paid',
+        label: 'Paid users',
+        value: 3,
+        tooltip: { sections: [{ label: 'Shows', body: 'Paid seats.' }, { label: 'Counted', body: 'Now.' }], callout: { text: 'Check billing.' } },
+      },
+    ])
+    expect(host.querySelector('[data-testid="stat-paid"]')!.getAttribute('title')).toBe('Shows: Paid seats. Counted: Now. Check billing.')
   })
 })

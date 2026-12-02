@@ -162,7 +162,7 @@ const ACCENT_DOT: Record<string, keyof typeof DOT_TONE> = {
 }
 
 /** A structured tile tooltip as one plain sentence for hover and screen readers. */
-export function metricTooltipText(tooltip: string | MetricTooltipData | undefined): string | undefined {
+function metricTooltipText(tooltip: string | MetricTooltipData | undefined): string | undefined {
   if (!tooltip) return undefined
   if (typeof tooltip === 'string') return tooltip
   return [...tooltip.sections.map((s) => `${s.label}: ${s.body}`), tooltip.callout?.text].filter(Boolean).join(' ')
