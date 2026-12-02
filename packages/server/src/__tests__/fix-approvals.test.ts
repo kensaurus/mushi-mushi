@@ -190,7 +190,8 @@ describe('a key\'s fix dispatch waits for a person (ADR 0088)', () => {
     expect(res.status).toBe(409)
     expect(res.json.error.code).toBe('APPROVAL_REQUIRED')
     expect(res.json.data.approval).toMatchObject({ kind: 'fix_dispatch', status: 'pending' })
-    expect(res.json.data.approval.url).toMatch(/\/mushi-mushi\/admin\/approvals\?id=/)
+    // The console's own origin (ADR 0091), never the legacy shared-origin path.
+    expect(res.json.data.approval.url).toMatch(/^https:\/\/mushi\.kensaur\.us\/approvals\?id=/)
     expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
     expect(state.invoked).toEqual([])
     expect(db.table('approvals')).toEqual([
