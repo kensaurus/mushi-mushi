@@ -58,6 +58,9 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'mcp_log.pruned'
   | 'org.member_removed'
   | 'queue.breaker_released'
+  // Written by the work_claims trigger (migration 20261202220000), never by code.
+  | 'agent_run.started'
+  | 'agent_run.finished'
 
 export async function logAudit(
   db: SupabaseClient,

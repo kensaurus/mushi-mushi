@@ -11,6 +11,8 @@
 -- 4. Owners and admins read their project's log; members and strangers don't.
 -- 5. Only the two prune functions delete, and they leave a checkpoint and an
 --    audit row.
+-- 6. Every local agent run writes a start and an end row; a run whose start
+--    row cannot be written does not start.
 
 BEGIN;
 
@@ -376,12 +378,69 @@ BEGIN
   END IF;
 END $$;
 
--- ─── 6. Local agent runs are a fix_events kind ─────────────────────────────
+-- ─── 6. Every local agent run leaves a start and an end row ────────────────
+INSERT INTO public.work_hosts (id, owner_user_id, api_key_id, host_id, hostname, platform)
+VALUES ('a0d17000-0000-4000-8000-0000000000b1', 'a0d17000-0000-4000-8000-000000000001',
+        'a0d17000-0000-4000-8000-0000000000c1', 'host-1', 'dev-box', 'linux');
+INSERT INTO public.work_lanes (id, host_id, project_id, name, mode, concurrency, agent)
+VALUES ('a0d17000-0000-4000-8000-0000000000b2', 'a0d17000-0000-4000-8000-0000000000b1',
+        'a0d17000-0000-4000-8000-0000000000e1', 'lane-a', 'fix', 1, 'claude');
+
 DO $$
+DECLARE
+  v_before bigint;
+  v_meta jsonb;
 BEGIN
-  IF (SELECT pg_get_constraintdef(oid) FROM pg_constraint
-       WHERE conrelid = 'public.fix_events'::regclass AND conname = 'fix_events_kind_check') NOT LIKE '%''agent_run''%' THEN
-    RAISE EXCEPTION 'fix_events.kind must allow agent_run';
+  SELECT count(*) INTO v_before FROM public.audit_logs WHERE project_id = 'a0d17000-0000-4000-8000-0000000000e1';
+  INSERT INTO public.work_claims (id, kind, lane_id, host_id, project_id, status, from_queue, lease_until, claimed_at)
+  VALUES ('a0d17000-0000-4000-8000-0000000000b3', 'audit', 'a0d17000-0000-4000-8000-0000000000b2',
+          'a0d17000-0000-4000-8000-0000000000b1', 'a0d17000-0000-4000-8000-0000000000e1', 'active', false,
+          now() + interval '30 minutes', now() - interval '90 seconds');
+  -- A lease renewal is not a new event.
+  UPDATE public.work_claims SET lease_until = now() + interval '60 minutes' WHERE id = 'a0d17000-0000-4000-8000-0000000000b3';
+  UPDATE public.work_claims
+     SET status = 'done', outcome = 'failed', failure_kind = 'agent', detail = 'agent transcript text', finished_at = now()
+   WHERE id = 'a0d17000-0000-4000-8000-0000000000b3';
+
+  IF (SELECT count(*) FROM public.audit_logs WHERE project_id = 'a0d17000-0000-4000-8000-0000000000e1') <> v_before + 2 THEN
+    RAISE EXCEPTION 'a local run writes exactly two audit rows (start, end)';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.audit_logs
+                  WHERE action = 'agent_run.started' AND resource_id = 'a0d17000-0000-4000-8000-0000000000b3'
+                    AND actor_id = 'a0d17000-0000-4000-8000-000000000001' AND metadata->>'host' = 'dev-box'
+                    AND metadata->>'agent' = 'claude' AND metadata->>'kind' = 'audit') THEN
+    RAISE EXCEPTION 'the start row names the run, host, agent and the host owner';
+  END IF;
+  SELECT metadata INTO v_meta FROM public.audit_logs
+   WHERE action = 'agent_run.finished' AND resource_id = 'a0d17000-0000-4000-8000-0000000000b3';
+  IF v_meta IS NULL OR v_meta->>'outcome' <> 'failed' OR v_meta->>'failure_kind' <> 'agent'
+     OR (v_meta->>'duration_seconds')::int < 90 THEN
+    RAISE EXCEPTION 'the end row records outcome and duration: %', v_meta;
+  END IF;
+  IF v_meta::text LIKE '%transcript%' THEN
+    RAISE EXCEPTION 'the end row never carries the worker''s free-text detail';
+  END IF;
+  IF NOT (SELECT intact FROM public.audit_log_verify('a0d17000-0000-4000-8000-0000000000e1')) THEN
+    RAISE EXCEPTION 'run rows are sealed in the chain';
+  END IF;
+
+  -- No run starts without its record: with the audit insert refused, the claim fails.
+  ALTER TABLE public.audit_logs ADD CONSTRAINT audit_trail_test_refuse CHECK (action <> 'agent_run.started') NOT VALID;
+  BEGIN
+    INSERT INTO public.work_claims (id, kind, lane_id, host_id, project_id, status, from_queue, lease_until, claimed_at)
+    VALUES ('a0d17000-0000-4000-8000-0000000000b4', 'audit', 'a0d17000-0000-4000-8000-0000000000b2',
+            'a0d17000-0000-4000-8000-0000000000b1', 'a0d17000-0000-4000-8000-0000000000e1', 'active', false,
+            now() + interval '30 minutes', now());
+    RAISE EXCEPTION 'claim_without_record';
+  EXCEPTION
+    WHEN check_violation THEN NULL;
+    WHEN raise_exception THEN
+      IF SQLERRM = 'claim_without_record' THEN RAISE EXCEPTION 'a claim must fail when its audit row cannot be written'; END IF;
+      RAISE;
+  END;
+  ALTER TABLE public.audit_logs DROP CONSTRAINT audit_trail_test_refuse;
+  IF EXISTS (SELECT 1 FROM public.work_claims WHERE id = 'a0d17000-0000-4000-8000-0000000000b4') THEN
+    RAISE EXCEPTION 'the refused claim must not exist';
   END IF;
 END $$;
 

@@ -21,7 +21,7 @@
 --    writes an audit row saying what it removed.
 -- 4. Project owners and admins (and organization owners and admins, for a
 --    deleted project) can read their audit log and MCP call log under RLS.
--- 5. fix_events gains kind 'agent_run': one row per local agent run.
+-- 5. Every local agent run leaves an audit row when it starts and ends.
 --
 -- Limit, on purpose and documented: a database superuser can disable
 -- triggers and rebuild a chain. Export the chain head (every NDJSON export
@@ -660,32 +660,89 @@ revoke all on function public.audit_log_prune(uuid, timestamptz, text) from serv
 revoke all on function public.prune_mcp_tool_invocations() from service_role;
 revoke all on function public.prune_mcp_tool_invocations_audited() from service_role;
 
--- ─── 9. Local agent runs (fix_events kind 'agent_run') ─────────────────────
+-- ─── 9. Local agent runs: a record of every run, kept in the audit trail ───
 
-do $$
+-- Each local agent run is a work_claims row. That table changes as the run
+-- goes on, so it is not the record. This trigger writes one audit row when
+-- a run starts and one when it ends (done, or the lease expired), on every
+-- claim path, sealed in the hash chain. It stores who, where, which agent and
+-- how it ended; never the agent's transcript or the worker's free-text detail.
+-- A run cannot start without its row (the claim insert fails with it). The
+-- end row is best effort: refusing it would only leave the claim stuck.
+create or replace function public.work_claims_audit_run()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
-  v_def  text;
-  v_vals text[];
-  v_add  text[] := array['agent_run'];
+  v_host record;
+  v_lane record;
+  v_action text;
+  v_meta jsonb;
 begin
-  select pg_get_constraintdef(oid) into v_def
-    from pg_constraint
-   where conrelid = 'public.fix_events'::regclass
-     and conname = 'fix_events_kind_check';
-  if v_def is null then
-    raise exception 'fix_events_kind_check not found; refusing to guess the allowed kinds';
+  if tg_op = 'INSERT' then
+    v_action := 'agent_run.started';
+  elsif new.status is distinct from old.status and new.status <> 'active' then
+    v_action := 'agent_run.finished';
+  else
+    return new;
   end if;
-  select array_agg(distinct m[1] order by m[1]) into v_vals
-    from regexp_matches(v_def, '''([^'']+)''', 'g') as m;
-  if v_add <@ v_vals then
-    return;
+
+  select h.owner_user_id, h.hostname, h.platform, h.mushi_version into v_host
+    from public.work_hosts h where h.id = new.host_id;
+  select l.name, l.mode, l.agent, l.model into v_lane
+    from public.work_lanes l where l.id = new.lane_id;
+
+  v_meta := jsonb_strip_nulls(jsonb_build_object(
+    'claim_id', new.id,
+    'kind', new.kind,
+    'lane', v_lane.name,
+    'lane_mode', v_lane.mode,
+    'agent', v_lane.agent,
+    'model', v_lane.model,
+    'host', v_host.hostname,
+    'platform', v_host.platform,
+    'mushi_version', v_host.mushi_version,
+    'report_id', new.report_id,
+    'merge_queue_id', new.merge_queue_id,
+    'ux_run_id', new.ux_run_id,
+    'claimed_at', new.claimed_at
+  ));
+  if v_action = 'agent_run.finished' then
+    v_meta := v_meta || jsonb_strip_nulls(jsonb_build_object(
+      'status', new.status,
+      'outcome', new.outcome,
+      'failure_kind', new.failure_kind,
+      'fix_attempt_id', new.fix_attempt_id,
+      'pr_url', new.pr_url,
+      'finished_at', coalesce(new.finished_at, now()),
+      'duration_seconds', floor(extract(epoch from coalesce(new.finished_at, now()) - new.claimed_at))::bigint
+    ));
   end if;
-  execute 'alter table public.fix_events drop constraint fix_events_kind_check';
-  execute format(
-    'alter table public.fix_events add constraint fix_events_kind_check check (kind in (%s))',
-    (select string_agg(quote_literal(x), ', ' order by x) from (select distinct unnest(v_vals || v_add) as x) u)
-  );
-end $$;
+
+  if v_action = 'agent_run.started' then
+    insert into public.audit_logs (project_id, actor_id, actor_type, action, resource_type, resource_id, metadata)
+    values (new.project_id, coalesce(v_host.owner_user_id, '00000000-0000-0000-0000-000000000000'), 'api_key',
+            v_action, 'work_claim', new.id::text, v_meta);
+  else
+    begin
+      insert into public.audit_logs (project_id, actor_id, actor_type, action, resource_type, resource_id, metadata)
+      values (new.project_id, coalesce(v_host.owner_user_id, '00000000-0000-0000-0000-000000000000'), 'api_key',
+              v_action, 'work_claim', new.id::text, v_meta);
+    exception when others then
+      raise warning 'work_claims_audit_run: end-of-run audit row not written for claim %: %', new.id, sqlerrm;
+    end;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.work_claims_audit_run() from public, anon, authenticated;
+
+drop trigger if exists work_claims_audit_run on public.work_claims;
+create trigger work_claims_audit_run
+  after insert or update of status on public.work_claims
+  for each row execute function public.work_claims_audit_run();
 
 comment on table public.audit_logs is
   'ADR 0090: append-only, per-project hash chain (chain_seq, prev_hash, row_hash; audit_log_verify). Kept for the life of the account, after project deletion too; only audit_log_prune removes rows.';
