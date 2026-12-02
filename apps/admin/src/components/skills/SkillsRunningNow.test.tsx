@@ -13,8 +13,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillRun } from '../../lib/skillRuns'
 
-const state = vi.hoisted(() => ({ runs: [] as unknown[], pipelines: [] as unknown[] }))
-vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: { runs: state.runs, skills: [] } })) }))
+const state = vi.hoisted(() => ({
+  runs: [] as unknown[],
+  skills: [] as unknown[],
+  pipelines: [] as unknown[],
+}))
+vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: { runs: state.runs, skills: state.skills } })) }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: () => ({ data: { data: state.pipelines }, loading: false, error: null, reload: vi.fn(), isValidating: false, lastFetchedAt: null }),
 }))
@@ -34,6 +38,7 @@ const run = (over: Partial<SkillRun>): SkillRun => ({
   status: 'active',
   stop_reason: null,
   current_report_id: '11111111-2222-3333-4444-555555555555',
+  report_label: 'Checkout button does nothing',
   history: [],
   created_at: '2026-10-26T00:00:00Z',
   updated_at: '2026-10-27T01:00:00Z',
@@ -43,6 +48,7 @@ const run = (over: Partial<SkillRun>): SkillRun => ({
 const pipeline = (over: Record<string, unknown>) => ({
   id: 'pl1',
   report_id: '99999999-2222-3333-4444-555555555555',
+  report_label: 'Login form submits twice',
   root_skill_slug: 'workflow-fix-and-ship',
   chain_slugs: ['debug-error'],
   mode: 'handoff' as const,
@@ -90,13 +96,17 @@ describe('SkillsRunningNow', () => {
 
   it('links each run to its bug and offers one way to start more', async () => {
     state.runs = [run({})]
+    state.skills = [{ slug: 'audit-accessibility', label: 'Accessibility (WCAG 2.2 AA)' }]
     state.pipelines = []
     const onRunOnBug = vi.fn()
     await act(async () => {
       root.render(createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug })))
     })
     expect(host.textContent).toContain('Running now')
-    const bug = Array.from(host.querySelectorAll('a')).find((a) => a.textContent === 'Bug 11111111')!
+    expect(host.textContent).toContain('Accessibility (WCAG 2.2 AA)')
+    expect(host.textContent).not.toContain('audit-accessibility')
+    expect(host.textContent).not.toContain('Bug 11111111')
+    const bug = Array.from(host.querySelectorAll('a')).find((a) => a.textContent === 'Checkout button does nothing')!
     expect(bug.getAttribute('href')).toBe('/reports/11111111-2222-3333-4444-555555555555')
     const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Run a skill on a bug')!
     act(() => button.click())
@@ -105,6 +115,7 @@ describe('SkillsRunningNow', () => {
 
   it('says nothing has run yet on an app with no runs', async () => {
     state.runs = []
+    state.skills = []
     state.pipelines = []
     await act(async () => {
       root.render(createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {} })))

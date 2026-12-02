@@ -180,11 +180,15 @@ describe('SkillPipelinesPage catalog layout', () => {
     expect(host.textContent).not.toContain('Workflow 1')
   })
 
-  it('shows the slug only when it differs from the title', () => {
+  it('names each skill in words, not the hyphenated id', () => {
     render()
-    const monoTexts = [...host.querySelectorAll('p.font-mono')].map((p) => p.textContent)
-    expect(monoTexts).toContain('workflow-1')
-    expect(monoTexts).not.toContain('workflow-0')
+    const list = host.querySelector('[data-testid="skill-categories"]')!
+    expect(list.textContent).toContain('Workflow 0')
+    expect(list.textContent).toContain('Workflow 1')
+    expect(list.textContent).toContain('Audit UX')
+    expect(list.textContent).not.toContain('workflow-0')
+    expect(list.textContent).not.toContain('workflow-1')
+    expect(list.textContent).not.toContain('audit-ux')
   })
 })
 
