@@ -19,7 +19,7 @@ import {
 import { getActiveOrgIdSnapshot, isValidOrgId } from './activeOrg'
 import { coerceApiResult, errorFromBody, type ApiResult } from './apiEnvelope'
 import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGoodCache'
-import { forgetHasAnyProject } from './projectPresence'
+import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
 import type * as CrossTeamProject from './crossTeamProject'
 
 const authOptions = {
@@ -314,6 +314,7 @@ supabase.auth.onAuthStateChange((event, session) => {
   if (event === 'SIGNED_OUT' || (lastGoodUserId && userId && userId !== lastGoodUserId)) {
     clearLastGood()
     forgetHasAnyProject()
+    forgetProjectNames()
   }
   if (userId) lastGoodUserId = userId
 })
