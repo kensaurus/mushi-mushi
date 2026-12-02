@@ -30,6 +30,7 @@ import type { CiOverview } from '../../lib/ciTypes'
 import {
   buildCiStatus,
   durationWords,
+  brokeLabel,
   groupFailureCauses,
   groupFailures,
   type CiStatus,
@@ -673,7 +674,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
   // Draft PRs skip CI on purpose: one line under the list, never a failure each.
   const drafts = grouped.filter((g) => g.draftOnly)
   const { causes, singles } = useMemo(() => groupFailureCauses(grouped), [grouped])
-  const brokePrs = grouped.filter((g) => !g.draftOnly).length
+  const broke = brokeLabel(grouped)
   const maxWait = Math.max(1, ...status.apps.map((a) => a.waitP95S ?? 0))
   const maxRun = Math.max(1, ...status.apps.map((a) => a.runP50S ?? 0))
   const machines = status.allMachines
@@ -755,7 +756,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
         <section aria-labelledby="ci-broke" className="min-w-0">
           <h3 id="ci-broke" className={H3}>
             What broke in the last 2 hours
-            {brokePrs > 0 ? <StatusPill status="failed" label={`${brokePrs} PR${brokePrs === 1 ? '' : 's'}`} /> : <StatusPill status="passed" label="none" />}
+            {broke ? <StatusPill status="failed" label={broke} /> : <StatusPill status="passed" label="none" />}
           </h3>
           {(causes.length > 0 || singles.length > 0) && (
             <div className="flex flex-col gap-2" data-testid="ci-broke">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ciOverviewFixture, FIXTURE_NOW } from '../components/ci/__fixtures__/ciOverview'
 import type { CiJob, CiJobType, CiOverview } from './ciTypes'
-import { buildCiStatus, estimateLine, groupFailureCauses, groupFailures, groupWaiting, machineOfJob, specificLabels } from './ciStatus'
+import { brokeLabel, buildCiStatus, estimateLine, groupFailureCauses, groupFailures, groupWaiting, machineOfJob, specificLabels } from './ciStatus'
 
 const GLOT = 'kensaurus/glot.it'
 
@@ -249,5 +249,16 @@ describe('groupFailureCauses: same cause, one card', () => {
     const o = withJobs([failed({ id: 'f1', jobName: 'Security', runId: 80, prNumber: 801, failedStep: 'Dependency audit' })])
     const { causes } = groupFailureCauses(groupFailures(o, FIXTURE_NOW))
     expect(causes.find((c) => c.step === 'Dependency audit')).toBeUndefined()
+  })
+})
+
+// Scorecard 2026-12-02: the pill said "1 PR" over two rows, one per failed job.
+describe('brokeLabel', () => {
+  const group = (key: string, jobs: number, draftOnly = false) =>
+    ({ key, repo: 'r', app: 'a', prNumber: 1, branch: null, at: 0, summaries: [], draftOnly, broke: Array.from({ length: jobs }, () => ({ failure: {} as never, step: null })) })
+  it('counts the failed jobs when a PR has more than one', () => {
+    expect(brokeLabel([group('a', 2)])).toBe('1 PR · 2 jobs')
+    expect(brokeLabel([group('a', 1), group('b', 1)])).toBe('2 PRs')
+    expect(brokeLabel([group('a', 1, true)])).toBeNull()
   })
 })

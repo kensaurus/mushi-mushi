@@ -499,6 +499,18 @@ export interface FailureCause {
  * ("Dependency audit · 5 PRs · 3 apps"); everything else stays a single compact row. Only code
  * failures with a named step group: "the machine stopped" is never one cause across PRs.
  */
+/**
+ * The "What broke" pill: PRs and the failed jobs under them. It said "1 PR" over two rows, one
+ * per failed job (scorecard 2026-12-02), so the rows looked miscounted. Null when nothing broke.
+ */
+export function brokeLabel(groups: readonly FailureGroup[]): string | null {
+  const live = groups.filter((g) => !g.draftOnly)
+  if (live.length === 0) return null
+  const jobs = live.reduce((n, g) => n + g.broke.length, 0)
+  const prs = `${live.length} ${live.length === 1 ? 'PR' : 'PRs'}`
+  return jobs > live.length ? `${prs} · ${jobs} jobs` : prs
+}
+
 export function groupFailureCauses(groups: readonly FailureGroup[]): { causes: FailureCause[]; singles: Array<{ group: FailureGroup; failure: RecentFailure; step: string | null }> } {
   const byStep = new Map<string, Array<{ group: FailureGroup; failure: RecentFailure; step: string | null }>>()
   const loose: Array<{ group: FailureGroup; failure: RecentFailure; step: string | null }> = []
