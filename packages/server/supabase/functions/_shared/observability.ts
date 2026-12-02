@@ -29,13 +29,35 @@ import { platformLangfuseHost } from './langfuse-host.ts'
 
 const traceLog = log.child('trace')
 
+/** A value that is exactly a UUID (project, report, key ids). The card-number pattern ate their digit groups. */
+const UUID_ONLY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const scrubText = (text: string): string => (UUID_ONLY.test(text) ? text : scrubPii(text))
+
 function sanitizeTraceMetadata(metadata?: TraceMetadata): TraceMetadata | undefined {
   if (!metadata) return metadata
   const out: TraceMetadata = {}
   for (const [key, value] of Object.entries(metadata)) {
-    out[key] = typeof value === 'string' ? scrubPii(value) : value
+    out[key] = typeof value === 'string' ? scrubText(value) : value
   }
   return out
+}
+
+/**
+ * Langfuse Cloud has no server-side masking, so every text that leaves for
+ * it is scrubbed here, in one place: each span attribute (metadata, nested
+ * objects as JSON, error text), the span status message and score comments.
+ * PII and secrets become [REDACTED_*] (pii-scrubber.ts), and text is cut to
+ * a cap. Values Mushi writes itself and that the scrubber would mangle (ISO
+ * times read as IPv6, UUIDs read as card numbers) pass as they are.
+ */
+const LANGFUSE_TEXT_CAP = 1000
+const LANGFUSE_MESSAGE_CAP = 500
+const UNSCRUBBED_ATTR = /(?:^|\.)completedAt$/
+
+/** @internal Exported for tests only. */
+export function langfuseSafeText(text: string, cap = LANGFUSE_TEXT_CAP): string {
+  const clean = scrubText(text)
+  return clean.length > cap ? `${clean.slice(0, cap - 1)}…` : clean
 }
 
 function onLangfuseIngestFailure(context: string, err: unknown): void {
@@ -175,7 +197,13 @@ function attrs(entries: Record<string, unknown>): OtlpAttribute[] {
   const out: OtlpAttribute[] = []
   for (const [key, raw] of Object.entries(entries)) {
     const value = otlpValue(raw)
-    if (value) out.push({ key, value })
+    if (!value) continue
+    if ('stringValue' in value && !UNSCRUBBED_ATTR.test(key)) {
+      const cap = key.endsWith('status_message') ? LANGFUSE_MESSAGE_CAP : LANGFUSE_TEXT_CAP
+      out.push({ key, value: { stringValue: langfuseSafeText(value.stringValue, cap) } })
+    } else {
+      out.push({ key, value })
+    }
   }
   return out
 }
@@ -225,7 +253,7 @@ function exportSpans(spans: OtlpSpan[]): Promise<void> {
 }
 
 function postScore(traceId: string, name: string, value: number, comment?: string): Promise<void> {
-  return langfusePost('/scores', { traceId, name, value, ...(comment ? { comment } : {}) })
+  return langfusePost('/scores', { traceId, name, value, ...(comment ? { comment: langfuseSafeText(comment, LANGFUSE_MESSAGE_CAP) } : {}) })
 }
 
 const SPAN_KIND_INTERNAL = 1
@@ -254,7 +282,7 @@ export function createTrace(name: string, metadata?: TraceMetadata): Trace {
 
         if (isConfigured()) {
           const status = data?.error
-            ? { code: STATUS_ERROR, message: data.error }
+            ? { code: STATUS_ERROR, message: langfuseSafeText(String(data.error), LANGFUSE_MESSAGE_CAP) }
             : { code: STATUS_UNSET }
           const level = data?.error ? 'ERROR' : 'DEFAULT'
           // Spans sit directly under the trace, as they did with the ingestion

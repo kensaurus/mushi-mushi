@@ -104,6 +104,7 @@ export const es: MushiLocale = {
     aiNotice: 'Estás hablando con una IA, no con una persona. Las respuestas pueden tener errores.',
     errors: {
       noResponse: 'Sin respuesta — revisa tu conexión e inténtalo de nuevo.',
+      notSetUp: 'El asistente aún no está configurado.',
       generic: 'No se pudo contactar al asistente. Inténtalo en un momento.',
     },
   },

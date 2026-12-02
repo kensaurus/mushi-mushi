@@ -23,7 +23,7 @@ GDPR equivalent is an Art. 28 data processing agreement.
 
 | Data | Source | Why | Retention / deletion |
 |---|---|---|---|
-| Reporter key (`rk1_…`, a one-way hash of the device token) | Widget | Ties "Your reports" to the device without an account | With the report; erased by `DELETE /v1/sdk/me` |
+| Reporter key (`rk1_…`, a one-way hash of the device token) | Widget | Ties "Your reports" to the device without an account | With the report; erased with the reporter's reports by `POST /v1/sdk/erase-subject` from your backend (`DELETE /v1/sdk/me` only unlinks the device) |
 | Report text, chosen type, page path, app version, device/OS | Reporter | Triage and the reporter's own thread | Project retention policy (`retention-sweep`) |
 | Screenshot (password, card and `[data-private]` fields masked before capture; the reporter can remove it) | Reporter | Diagnosis | Same as the report; served back only as a 10-minute signed URL to the same reporter key |
 | Thread messages (developer replies, the reporter's answers) | Both sides | Two-way conversation | Same as the report |
@@ -77,10 +77,11 @@ branch names, the coding agent used, LLM output, or other reporters' content
    short-lived signed URLs for screenshots, encryption in transit and at rest,
    and the measures described at `/security` on the Mushi docs site.
 5. **Sub-processors / 再委託.** The Processor uses only the sub-processors in the
-   privacy policy, section 5, and gives notice there before adding one. The
-   Controller may object within [30] days.
-6. **Data subject requests.** The Processor provides `GET /v1/sdk/me/export` and
-   `DELETE /v1/sdk/me` and assists with requests within [10] business days.
+   privacy policy, section 5, and emails notice at least 30 days before adding
+   or replacing one. The Controller may object within those 30 days.
+6. **Data subject requests.** The Processor provides `GET /v1/sdk/me/export`,
+   `POST /v1/sdk/erase-subject` (erasure, called from the Controller's backend)
+   and `DELETE /v1/sdk/me` (unlinks a device) and assists with requests within [10] business days.
 7. **Breach notice.** The Processor notifies the Controller without undue delay,
    and within [72] hours of becoming aware of a breach affecting this data.
 8. **Supervision (APPI Art. 25).** The Controller may request a written report on

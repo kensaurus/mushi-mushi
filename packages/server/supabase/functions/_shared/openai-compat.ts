@@ -99,6 +99,8 @@ export function clearRefusedOpenAiParams(): void {
  *    it only for models it knows.
  *  - an optional sampling setting the model refuses (DROPPABLE_PARAMS) is
  *    dropped and the request retried once; the refusal is remembered per model.
+ *  - `store: false` unless the caller set `store`, so no completion is kept
+ *    on OpenAI's side (stored completions are opt-in; this pins it).
  * Only OpenAI's own host gets this: other OpenAI-compatible hosts may not know
  * the new name.
  *
@@ -114,6 +116,9 @@ export function withMaxCompletionTokens(inner: typeof fetch): typeof fetch {
     } catch {
       return inner(input, init)
     }
+    // Never kept on OpenAI's side for its dashboard or evals: chat completions
+    // default to store:false today, and saying so keeps it that way.
+    if (!('store' in body)) body.store = false
     if ('max_tokens' in body) {
       const { max_tokens, ...rest } = body
       if (rest.max_completion_tokens === undefined) rest.max_completion_tokens = max_tokens

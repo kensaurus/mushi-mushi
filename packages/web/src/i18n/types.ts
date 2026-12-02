@@ -162,6 +162,8 @@ export interface MushiLocale {
     aiNotice?: string;
     errors: {
       noResponse: string;
+      /** The app has no AI key for the assistant yet (server code ASSISTANT_NEEDS_KEY). */
+      notSetUp: string;
       generic: string;
     };
   };

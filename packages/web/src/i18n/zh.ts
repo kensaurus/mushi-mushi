@@ -105,6 +105,7 @@ export const zh: MushiLocale = {
     aiNotice: '你正在与 AI 对话，不是真人。回答可能有误。',
     errors: {
       noResponse: '没有回应 — 请检查网络后重试。',
+      notSetUp: '助手尚未设置。',
       generic: '无法连接助手，请稍后再试。',
     },
   },

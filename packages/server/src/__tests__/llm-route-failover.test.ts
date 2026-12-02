@@ -253,7 +253,8 @@ describe('platform calls follow the KENSAURUS AI route', () => {
     }, FAST)
     expect(seen).toEqual([
       { model: 'gpt-6-luna', reasoning_effort: 'none', store: false },
-      { model: 'openai/gpt-6-luna', reasoning: { effort: 'low' } },
+      // Every platform OpenRouter call asks for providers that don't train (ADR 0096).
+      { model: 'openai/gpt-6-luna', reasoning: { effort: 'low' }, provider: { data_collection: 'deny' } },
     ])
     // Outside a route call (an app's own key) nothing is added.
     expect(params.applyRouteParams({ model: 'gpt-6-luna' }, 'https://api.openai.com/v1/chat/completions')).toEqual({ model: 'gpt-6-luna' })

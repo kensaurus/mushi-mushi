@@ -1762,6 +1762,25 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     own.destroy();
   });
 
+  it("the assistant says it isn't set up when the app has no AI key, and still offers a report", async () => {
+    const onAssistantAsk = vi.fn().mockRejectedValue(Object.assign(new Error('needs key'), { code: 'ASSISTANT_NEEDS_KEY' }));
+    const w = new MushiWidget({}, { ...noopCallbacks, assistantEnabled: true, onAssistantAsk });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="toggle-more-nav"]')!.click();
+    q<HTMLButtonElement>(w, '[role="menuitem"][data-action="assistant"]')!.click();
+    await w.sendAssistantMessage('How do I export?');
+    const text = getShadow(w).textContent ?? '';
+    expect(text).toContain("The assistant isn't set up yet.");
+    expect(text).not.toContain('check your connection');
+    expect(text).toContain('File a report instead');
+
+    onAssistantAsk.mockRejectedValue(new Error('network'));
+    await w.sendAssistantMessage('Again?');
+    expect(getShadow(w).textContent).toContain('Could not reach the assistant');
+    w.destroy();
+  });
+
   it('a toast near the launcher opens the thread, and is suppressed with the launcher', async () => {
     const onReporterCommentsRequest = vi.fn().mockResolvedValue([]);
     const w = new MushiWidget({}, {

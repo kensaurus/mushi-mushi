@@ -143,7 +143,7 @@ function ragSkipReasonMessage(reason: RagSkipReason | 'ok', detail: string | und
   }
 }
 import { firecrawlSearch, type FirecrawlSearchResult } from '../_shared/firecrawl.ts';
-import { knownIssuesSearchEnabled } from '../_shared/known-issues.ts';
+import { knownIssueQuery, knownIssuesSearchEnabled } from '../_shared/known-issues.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { log as rootLog, type Logger } from '../_shared/logger.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
@@ -932,10 +932,16 @@ ${
       let webSearchOff = false;
       if (augmentReason) {
         try {
+          // Only the report's error message, with URLs, IDs and long numbers
+          // removed, goes to Firecrawl: never its summary or description
+          // (ADR 0096). A report with no such error gets no web search. And
+          // only on projects that opted in (known_issues_search_enabled).
           const symptom =
-            (report.summary as string | undefined) ?? (report.description as string | undefined)?.slice(0, 200) ?? (report.component as string | undefined) ?? '';
-          // Report text goes to Firecrawl only on projects that opted in
-          // (project_settings.known_issues_search_enabled, default off).
+            knownIssueQuery({
+              description: (report.description as string | null | undefined) ?? null,
+              customMetadata: (report.custom_metadata as Record<string, unknown> | null | undefined) ?? null,
+              consoleLogs: report.console_logs,
+            }) ?? '';
           const searchEnabled = symptom.length > 0 && (await knownIssuesSearchEnabled(db, dispatch.project_id));
           webSearchOff = symptom.length > 0 && !searchEnabled;
           if (searchEnabled) {

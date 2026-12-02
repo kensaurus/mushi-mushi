@@ -146,6 +146,36 @@ async function openaiFetch(key: string, path: string, init: RequestInit = {}): P
   return res
 }
 
+/**
+ * The uploaded training file stays at OpenAI until deleted (`/v1/files` is
+ * outside zero data retention), and the job no longer needs it once it has
+ * ended. So the poll that sees the end deletes it and records when on the
+ * job (`metrics.vendor_file_deleted_at`), once. A 404 means it is already
+ * gone. A failed delete never fails the poll; it is kept on the job
+ * (`metrics.vendor_file_delete_error`) so it can be seen and done by hand.
+ *
+ * @internal Exported for tests only.
+ */
+export async function deleteTrainingFile(db: SupabaseClient, job: FineTuningJobRow, apiKey: string): Promise<void> {
+  const metrics = (job.metrics ?? {}) as Record<string, unknown>
+  const fileId = typeof metrics.vendor_file_id === 'string' ? metrics.vendor_file_id : null
+  if (!fileId || metrics.vendor_file_deleted_at) return
+  let patch: Record<string, unknown>
+  try {
+    const res = await fetch(`${OPENAI_BASE}/files/${encodeURIComponent(fileId)}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${apiKey}` },
+    })
+    patch = res.ok || res.status === 404
+      ? { vendor_file_deleted_at: new Date().toISOString() }
+      : { vendor_file_delete_error: `HTTP ${res.status}` }
+  } catch (err) {
+    patch = { vendor_file_delete_error: String(err).slice(0, 200) }
+  }
+  const { error } = await db.from('fine_tuning_jobs').update({ metrics: { ...metrics, ...patch } }).eq('id', job.id)
+  if (error) console.warn('[fine-tune] could not record the training file delete', error.message)
+}
+
 const openaiAdapter: VendorAdapter = {
   async submit(db, job) {
     if (!job.export_storage_path) throw new Error('job has no export_storage_path — run export step first')
@@ -198,6 +228,9 @@ const openaiAdapter: VendorAdapter = {
     const res = await openaiFetch(apiKey, `/fine_tuning/jobs/${vendorJobId}`)
     const body = await res.json() as { status: string; fine_tuned_model: string | null; error?: { message?: string } | null }
 
+    if (body.status === 'succeeded' || body.status === 'failed' || body.status === 'cancelled') {
+      await deleteTrainingFile(db, job, apiKey)
+    }
     if (body.status === 'succeeded') {
       return { vendor: 'openai', status: 'succeeded', fineTunedModelId: body.fine_tuned_model, error: null, rawStatus: body.status }
     }
@@ -225,6 +258,8 @@ const openaiAdapter: VendorAdapter = {
         ],
         temperature: 0,
         response_format: { type: 'json_object' },
+        // Nothing kept on OpenAI's side (openai-store-false guard test).
+        store: false,
       }),
     })
     const body = await res.json() as { choices: Array<{ message: { content: string } }> }
