@@ -38,6 +38,8 @@ const MUSHI_CHECK_SOURCES: ReadonlySet<string> = new Set([
   'fresh_eyes',
   'code_audit',
   'ux_scorecard',
+  // Config keys the installed native plugin never reads (ADR 0086).
+  'native_config',
 ])
 
 /**

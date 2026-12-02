@@ -23,6 +23,8 @@ import { detectRuntimes, FLOOR_PINS, isRuntimeFile, type Runtime, type RuntimePi
 import { matchRuntimeAdvisory, mergeRuntimeAdvisories, RUNTIME_OSV_PACKAGE, runtimeAdvisoryFromRow, type RuntimeAdvisory } from './runtime-advisories.ts'
 import { endOfLifePins, groupMatches, radarResults, reportForGroup, severityFor, type ScanOutcome, type VulnGroup, type VulnMatch } from './vuln-watch.ts'
 import { RADAR_VULN_GATE, recordRun, type RadarRunSummary } from './radar/run.ts'
+import { runNativeConfigCheck, type NativeConfigRunSummary } from './native-config-db.ts'
+import type { PluginFacts } from './native-config/plugin-facts.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -105,6 +107,11 @@ export interface VulnWatchDeps {
   lease?: RunLease
   /** Packages checked per run; MAX_PACKAGES unless a test lowers it. */
   maxPackages?: number
+  /**
+   * The native config check (ADR 0086) rides this pass: same tree, same
+   * lockfiles. `false` turns it off (tests of the vulnerability path alone).
+   */
+  nativeConfig?: false | { factsCache?: Map<string, PluginFacts | null> }
 }
 
 export interface RunLease {
@@ -472,9 +479,11 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
   let read: RepoRead
   // Every path in the tree, when GitHub listed all of it: a row whose file is gone closes.
   let treePaths: Set<string> | null = null
+  let treeEntries: TreeEntry[] = []
   try {
     sha = (await deps.getDefaultHead(repo)).sha
     const tree = await deps.listTree(repo, sha)
+    treeEntries = tree.entries
     if (tree.truncated) warnings.push('GitHub listed only part of the repo tree, so some lockfiles may be missing.')
     else treePaths = new Set(tree.entries.map((e) => e.path))
     read = await readRepo(repo, sha, tree.entries, deps)
@@ -768,7 +777,24 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
     if (capped > 0) warnings.push(`${capped} more report${capped === 1 ? '' : 's'} wait for tomorrow (limit ${limit} a day; Settings or Mushi health → Code size → Known holes).`)
   }
 
+  // ADR 0086: config keys the installed native plugins never read. Its own
+  // failure is logged and recorded, never a failed vulnerability run.
+  let nativeConfig: NativeConfigRunSummary | { error: string } | null = null
+  if (deps.nativeConfig !== false) {
+    try {
+      nativeConfig = await runNativeConfigCheck(
+        db,
+        { projectId, repo, repoUrl: repo.repoUrl, sha, entries: treeEntries, treeComplete: treePaths != null, installed },
+        { readBlobs: deps.readBlobs, fetcher: deps.fetcher, now: deps.now, factsCache: deps.nativeConfig?.factsCache },
+      )
+    } catch (err) {
+      nativeConfig = { error: errText(err) }
+      vlog.warn('native config check failed', { projectId, err: errText(err) })
+    }
+  }
+
   const run = await record(sha, {
+    native_config: nativeConfig,
     lockfiles: outcome.lockfiles.slice(0, MAX_LOCKFILES),
     // What runs first (exact, then lines), floors last.
     runtimes: [...outcome.pins].sort((a, b) => Number(FLOOR_PINS.has(a.how)) - Number(FLOOR_PINS.has(b.how)) || Number(b.exact) - Number(a.exact))
