@@ -131,9 +131,119 @@ function LayerHeaderNode({
   )
 }
 
+/**
+ * A closed folder in the rolled-up graph: its path, how many files it holds,
+ * and a left rule in the colour of its most common layer. Clicking opens it.
+ */
+function FolderNodeChip({
+  data,
+}: {
+  data: {
+    path: string
+    label: string
+    fileCount: number
+    layer: ExploreLayer
+    isDimmed: boolean
+    isHighlighted: boolean
+    theme: 'dark' | 'light'
+    githubUrl: string | null
+  }
+}) {
+  const color = LAYER_COLORS[data.layer] ?? LAYER_COLORS.other
+  const chrome = exploreNodeChrome(data.theme, false)
+  const edge = data.isHighlighted ? color : chrome.borderColor
+  return (
+    <div
+      style={{
+        opacity: data.isDimmed ? 0.2 : 1,
+        borderLeft: `3px solid ${color}`,
+        borderTop: `1px solid ${edge}`,
+        borderRight: `1px solid ${edge}`,
+        borderBottom: `1px solid ${edge}`,
+        background: chrome.nodeBg,
+        borderRadius: '0 5px 5px 0',
+        width: 200,
+        transition: 'opacity 200ms var(--ease-stamp, ease)',
+      }}
+      className="flex items-center gap-2 pl-2 pr-1.5 py-1.5 text-2xs leading-tight cursor-pointer"
+      title={`Open ${data.path}/ (${data.fileCount.toLocaleString()} files)`}
+      data-testid="explore-folder-node"
+    >
+      <Handle type="target" position={Position.Left} className="!bg-transparent !border-0 !w-2 !h-2" />
+      <Handle type="source" position={Position.Right} className="!bg-transparent !border-0 !w-2 !h-2" />
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="shrink-0" style={{ color: chrome.subTextColor }} aria-hidden="true">
+        <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" strokeLinejoin="round" />
+      </svg>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-mono font-medium" style={{ color: chrome.textColor }}>{data.label}</span>
+        <span className="block tabular-nums" style={{ color: chrome.subTextColor }}>{data.fileCount.toLocaleString()} files</span>
+      </span>
+      {data.githubUrl && (
+        <a
+          href={data.githubUrl}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="nodrag shrink-0 rounded-sm px-1 text-3xs hover:underline"
+          style={{ color: chrome.subTextColor }}
+          aria-label={`Open ${data.path} on GitHub`}
+          title="Open on GitHub"
+        >
+          GitHub
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** Open folders, outermost first; the cross closes one (and everything inside it). */
+function OpenFolderCrumbs({
+  open,
+  onClose,
+  onReset,
+}: {
+  open: string[]
+  onClose?: (dir: string) => void
+  onReset?: () => void
+}) {
+  const shown = open.slice(-4)
+  const hidden = open.length - shown.length
+  return (
+    <div
+      className="flex max-w-[min(36rem,calc(100vw-6rem))] flex-wrap items-center gap-1 rounded-md border border-edge-subtle bg-surface-raised/90 backdrop-blur px-1.5 py-1 text-3xs text-fg-secondary shadow-raised"
+      data-testid="explore-open-folders"
+    >
+      <span className="px-1 text-fg-faint">Open</span>
+      {hidden > 0 && <span className="px-1 text-fg-faint tabular-nums">+{hidden}</span>}
+      {shown.map((dir) => (
+        <span key={dir} className="inline-flex items-center gap-0.5 font-mono">
+          <span className="max-w-[14rem] truncate" title={dir}>{dir}/</span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={() => onClose(dir)}
+              className="rounded-sm px-1 text-fg-faint hover:bg-surface-overlay hover:text-fg"
+              aria-label={`Close ${dir}`}
+              title={`Close ${dir}/`}
+            >
+              ×
+            </button>
+          )}
+        </span>
+      ))}
+      {onReset && (
+        <button type="button" onClick={onReset} className="ml-1 rounded-sm px-1 text-fg-muted underline hover:text-fg">
+          Reset
+        </button>
+      )}
+    </div>
+  )
+}
+
 const EXPLORE_NODE_TYPES = {
   default: ExploreNodeChip,
   layerHeader: LayerHeaderNode,
+  folder: FolderNodeChip,
 } as const
 
 const CANVAS_BG = {
@@ -257,19 +367,25 @@ interface Props {
   onNodeClick: NodeMouseHandler
   onPaneClick: () => void
   layerCounts?: Record<string, number>
+  /** Folder view: boxes on the canvas (folders and files), and the open folders. */
+  boxCount?: number
+  openFolders?: string[]
+  onCloseFolder?: (dir: string) => void
+  onResetFolders?: () => void
 }
 
-function FitViewOnLoad({ nodeCount }: { nodeCount: number }) {
+function FitViewOnLoad({ nodeCount, layoutKey }: { nodeCount: number; layoutKey: string }) {
   const { fitView } = useReactFlow()
-  const fittedRef = useRef(false)
+  const fittedRef = useRef<string | null>(null)
   useEffect(() => {
-    if (nodeCount > 0 && !fittedRef.current) {
-      fittedRef.current = true
-      // No minZoom constraint — let ReactFlow fit all content naturally
-      setTimeout(() => fitView({ duration: 500, padding: 0.08 }), 100)
+    // Refit when a folder opens or closes: the picture changes shape.
+    if (nodeCount > 0 && fittedRef.current !== layoutKey) {
+      fittedRef.current = layoutKey
+      const t = setTimeout(() => fitView({ duration: 400, padding: 0.08 }), 80)
+      return () => clearTimeout(t)
     }
-    if (nodeCount === 0) fittedRef.current = false
-  }, [nodeCount, fitView])
+    if (nodeCount === 0) fittedRef.current = null
+  }, [nodeCount, layoutKey, fitView])
   return null
 }
 
@@ -281,6 +397,10 @@ function InnerCanvas({
   onNodeClick,
   onPaneClick,
   layerCounts,
+  boxCount,
+  openFolders,
+  onCloseFolder,
+  onResetFolders,
 }: Props) {
   const [hintDismissed, setHintDismissed] = useState(false)
   const { resolved } = useTheme()
@@ -310,9 +430,11 @@ function InnerCanvas({
       zoomOnScroll
       nodeOrigin={[0, 0]}
       nodeTypes={EXPLORE_NODE_TYPES}
+      // Thousands of files when every folder is open: draw only what is on screen.
+      onlyRenderVisibleElements
       style={{ background: CANVAS_BG[resolved] }}
     >
-      <FitViewOnLoad nodeCount={nodeCount} />
+      <FitViewOnLoad nodeCount={nodeCount} layoutKey={`${boxCount ?? nodeCount}:${(openFolders ?? []).join('|')}`} />
       <Background gap={24} color={dotGrid} />
       <MiniMap
         nodeColor={(node) => {
@@ -340,8 +462,15 @@ function InnerCanvas({
       </Panel>
 
       <Panel position="top-left">
+        <div className="flex flex-col items-start gap-1">
         <div className="flex items-center gap-1.5 rounded-md border border-edge-subtle bg-surface-raised/90 backdrop-blur px-2.5 py-1 text-3xs text-fg-faint shadow-raised tabular-nums">
           <span>{nodeCount.toLocaleString()} files</span>
+          {boxCount != null && boxCount !== nodeCount && (
+            <>
+              <span className="text-fg-faint/50">·</span>
+              <span>{boxCount.toLocaleString()} boxes</span>
+            </>
+          )}
           {edgeCount > 0
             ? (
               <>
@@ -357,6 +486,10 @@ function InnerCanvas({
             )
           }
         </div>
+        {openFolders && openFolders.length > 0 && (
+          <OpenFolderCrumbs open={openFolders} onClose={onCloseFolder} onReset={onResetFolders} />
+        )}
+        </div>
       </Panel>
 
       {!hintDismissed && (
@@ -365,7 +498,7 @@ function InnerCanvas({
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="shrink-0 text-fg-faint" aria-hidden="true">
               <path d="M3 5l5-3 5 3v6l-5 3-5-3V5z" />
             </svg>
-            <span>Drag to pan · scroll to zoom · click a file for details</span>
+            <span>Drag to pan · scroll to zoom · click a folder to open it, a file for details</span>
             <button
               type="button"
               onClick={() => { setHintDismissed(true); rememberHintSeen() }}

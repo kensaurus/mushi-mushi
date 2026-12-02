@@ -84,7 +84,15 @@ import {
   type ExploreStats,
   type ExploreTabId,
 } from '../components/explore/ExploreStatsTypes'
-import type { ExploreEdge, ExploreLayer, ExploreNode, ExplorePayload, ExploreSearchHit } from '../components/explore/exploreTypes'
+import { expandFileGraph, type ExploreEdge, type ExploreLayer, type ExploreNode, type ExplorePayload, type ExploreSearchHit } from '../components/explore/exploreTypes'
+import {
+  autoOpenFolders,
+  closeFolder,
+  foldersToReveal,
+  layoutFolderView,
+  rollUpGraph,
+} from '../components/explore/exploreFolderGraph'
+import { githubTreeUrl } from '../components/explore/exploreGithub'
 import type { AskSeed, CodebaseCitation, TourStop } from '../components/explore/exploreUnderstandTypes'
 import {
   backendLayerDetail,
@@ -289,8 +297,14 @@ export function ExplorePage() {
     setActiveTab,
   })
 
-  const allNodes: ExploreNode[] = payload?.nodes ?? []
-  const allEdges: ExploreEdge[] = payload?.edges ?? []
+  // Files mode sends the stored graph's compact file layer: every file and
+  // its resolved imports, keyed by path.
+  const expanded = useMemo(
+    () => (payload?.file_graph ? expandFileGraph(payload.file_graph) : null),
+    [payload?.file_graph],
+  )
+  const allNodes: ExploreNode[] = useMemo(() => expanded?.nodes ?? payload?.nodes ?? [], [expanded, payload?.nodes])
+  const allEdges: ExploreEdge[] = useMemo(() => expanded?.edges ?? payload?.edges ?? [], [expanded, payload?.edges])
 
   const nodes = useMemo(() => {
     let result = allNodes
@@ -316,7 +330,79 @@ export function ExplorePage() {
 
   const positions = useMemo(() => exploreGridLayout(nodes), [nodes])
 
+  // Files mode draws folders that open (exploreFolderGraph.ts): about 40
+  // boxes first, laid out along the imports. Symbols keep the layer columns.
+  const folderMode = density === 'files'
+  const autoOpen = useMemo(() => (folderMode ? autoOpenFolders(nodes) : new Set<string>()), [folderMode, nodes])
+  const [openOverride, setOpenOverride] = useState<{ base: Set<string>; open: Set<string> } | null>(null)
+  // A new node set (filter, project, density) starts from its own automatic opening.
+  const openFolders = openOverride && openOverride.base === autoOpen ? openOverride.open : autoOpen
+  const setOpenFolders = useCallback(
+    (next: Set<string>) => setOpenOverride({ base: autoOpen, open: next }),
+    [autoOpen],
+  )
+  const folderView = useMemo(
+    () => (folderMode ? rollUpGraph(nodes, edges, openFolders) : null),
+    [folderMode, nodes, edges, openFolders],
+  )
+  const folderPositions = useMemo(() => (folderView ? layoutFolderView(folderView) : null), [folderView])
+
+  // Show a highlighted or selected file as itself: open the folders above it.
+  const revealPaths = useCallback(
+    (paths: string[]) => {
+      if (!folderMode || paths.length === 0 || paths.length > 12) return
+      const next = new Set(openFolders)
+      let changed = false
+      for (const p of paths) {
+        for (const d of foldersToReveal(p)) {
+          if (!next.has(d)) {
+            next.add(d)
+            changed = true
+          }
+        }
+      }
+      if (changed) setOpenFolders(next)
+    },
+    [folderMode, openFolders, setOpenFolders],
+  )
+
   const flowNodes: Node[] = useMemo(() => {
+    if (folderView && folderPositions) {
+      const highlightedPaths = highlightIds.size > 0
+        ? nodes.filter((n) => highlightIds.has(n.id)).map((n) => n.metadata.file_path)
+        : []
+      return folderView.boxes.map((b) => {
+        const pos = folderPositions.get(b.id) ?? { x: 0, y: 0 }
+        if (b.kind === 'file' && b.node) {
+          const isSelected = selectedNode?.id === b.node.id
+          const isDimmed = highlightIds.size > 0 && !highlightIds.has(b.node.id)
+          return {
+            id: b.id,
+            position: pos,
+            data: { node: b.node, isSelected, isDimmed, theme },
+            type: 'default',
+            style: { background: 'transparent', border: 'none', padding: 0, width: 'auto' },
+          } as unknown as Node
+        }
+        const isHighlighted = highlightedPaths.some((p) => p.startsWith(`${b.path}/`))
+        return {
+          id: b.id,
+          position: pos,
+          data: {
+            path: b.path,
+            label: b.label,
+            fileCount: b.fileCount,
+            layer: b.layer,
+            isDimmed: highlightIds.size > 0 && !isHighlighted,
+            isHighlighted,
+            theme,
+            githubUrl: githubTreeUrl(stats.repoUrl, b.path),
+          },
+          type: 'folder',
+          style: { background: 'transparent', border: 'none', padding: 0, width: 'auto' },
+        } as unknown as Node
+      })
+    }
     return nodes.map((n) => {
       const pos = positions.get(n.id) ?? { x: 0, y: 0 }
       const isSelected = selectedNode?.id === n.id
@@ -330,10 +416,11 @@ export function ExplorePage() {
         style: { background: 'transparent', border: 'none', padding: 0, width: 'auto' },
       } as unknown as Node
     })
-  }, [nodes, positions, selectedNode, highlightIds, theme])
+  }, [folderView, folderPositions, nodes, positions, selectedNode, highlightIds, theme, stats.repoUrl])
 
   const layerHeaderNodes: Node[] = useMemo(() => {
     const headers: Node[] = []
+    if (folderMode) return headers
     for (const layer of LAYER_ORDER) {
       const layerNodes = nodes.filter((n) => (n.metadata.layer as string) === layer)
       if (!layerNodes.length) continue
@@ -361,7 +448,7 @@ export function ExplorePage() {
       } as unknown as Node)
     }
     return headers
-  }, [nodes, positions])
+  }, [folderMode, nodes, positions])
 
   const nodeLayerMap = useMemo(() => {
     const m = new Map<string, ExploreLayer>()
@@ -370,6 +457,25 @@ export function ExplorePage() {
   }, [nodes])
 
   const flowEdges: Edge[] = useMemo(() => {
+    if (folderView) {
+      const layerOf = new Map(folderView.boxes.map((b) => [b.id, b.layer]))
+      const maxCount = Math.max(1, ...folderView.edges.map((e) => e.count))
+      return folderView.edges.map((e) => {
+        const color = LAYER_COLORS[layerOf.get(e.source) ?? 'other'] ?? LAYER_COLORS.other
+        return {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          markerEnd: { type: 'arrowclosed', width: 7, height: 7, color },
+          // More imports, a thicker line (1 to 4 px); the count is the hover text.
+          style: { stroke: color, strokeWidth: 1 + 3 * Math.sqrt(e.count / maxCount), opacity: highlightIds.size > 0 ? 0.15 : 0.45 },
+          label: e.count > 1 && folderView.edges.length <= 60 ? String(e.count) : undefined,
+          labelStyle: { fontSize: 11, fill: color },
+          labelBgStyle: { fillOpacity: 0 },
+          ariaLabel: `${e.count} import${e.count === 1 ? '' : 's'}`,
+        } as Edge
+      })
+    }
     return edges.map((e) => {
       const srcLayer = nodeLayerMap.get(e.source_node_id) ?? 'other'
       const color = LAYER_COLORS[srcLayer] ?? LAYER_COLORS.other
@@ -389,16 +495,22 @@ export function ExplorePage() {
         },
       } as Edge
     })
-  }, [edges, highlightIds, nodeLayerMap])
+  }, [folderView, edges, highlightIds, nodeLayerMap])
 
   const handleNodeClick = useCallback(
     (_: unknown, node: Node) => {
       if (node.id.startsWith('__hdr_')) return
+      if (node.type === 'folder') {
+        const next = new Set(openFolders)
+        next.add((node.data as { path: string }).path)
+        setOpenFolders(next)
+        return
+      }
       const match = allNodes.find((n) => n.id === node.id) ?? null
       setSelectedNode(match)
       setHighlightIds(new Set())
     },
-    [allNodes],
+    [allNodes, openFolders, setOpenFolders],
   )
 
   const handlePaneClick = useCallback(() => {
@@ -412,11 +524,17 @@ export function ExplorePage() {
 
   const handleSelectHit = useCallback(
     (hit: ExploreSearchHit) => {
-      const match = allNodes.find((n) => n.id === hit.id) ?? null
+      // A hit is a chunk row; file nodes are keyed by path.
+      const match =
+        allNodes.find((n) => n.id === hit.id) ??
+        allNodes.find((n) => n.metadata.file_path === hit.file_path && n.metadata.symbol_name === hit.symbol_name) ??
+        allNodes.find((n) => n.metadata.file_path === hit.file_path) ??
+        null
       setSelectedNode(match)
       setHighlightIds(new Set())
+      if (match) revealPaths([match.metadata.file_path])
     },
-    [allNodes],
+    [allNodes, revealPaths],
   )
 
   const handleViewInGraph = useCallback(() => {
@@ -456,19 +574,25 @@ export function ExplorePage() {
         null
       setSelectedNode(match)
       setHighlightIds(match ? new Set([match.id]) : new Set())
+      if (match) revealPaths([match.metadata.file_path])
       setActiveTab('graph')
     },
-    [allNodes, setActiveTab],
+    [allNodes, setActiveTab, revealPaths],
   )
 
   const handleTourStop = useCallback(
     (stop: TourStop) => {
       setTourStopOrder(stop.order)
-      setHighlightIds(new Set(stop.node_ids))
+      // Stops cached before file nodes were keyed by path still name row ids.
+      const paths = new Set(stop.file_paths)
+      const ids = new Set(stop.node_ids)
+      for (const n of allNodes) if (paths.has(n.metadata.file_path)) ids.add(n.id)
+      setHighlightIds(ids)
       setSelectedNode(null)
+      revealPaths([...paths])
       setActiveTab('graph')
     },
-    [setActiveTab],
+    [allNodes, setActiveTab, revealPaths],
   )
 
   const handleDomainFileClick = useCallback(
@@ -476,9 +600,10 @@ export function ExplorePage() {
       const match = allNodes.find((n) => n.metadata.file_path === filePath) ?? null
       setSelectedNode(match)
       setHighlightIds(match ? new Set([match.id]) : new Set())
+      if (match) revealPaths([filePath])
       setActiveTab('graph')
     },
-    [allNodes, setActiveTab],
+    [allNodes, setActiveTab, revealPaths],
   )
 
   const handleImpact = useCallback((nodeIds: Set<string>) => {
@@ -787,6 +912,10 @@ export function ExplorePage() {
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
         layerCounts={payload?.layers}
+        boxCount={folderView?.boxes.length}
+        openFolders={folderView?.open}
+        onCloseFolder={(dir) => setOpenFolders(closeFolder(openFolders, dir))}
+        onResetFolders={() => setOpenOverride(null)}
       />
       {selectedNode && (
         <ExploreSymbolPanel
@@ -796,6 +925,7 @@ export function ExplorePage() {
           onViewInGraph={handleViewInGraph}
           onFindSimilar={handleFindSimilar}
           onAskAboutFile={handleAskAboutFile}
+          repoUrl={stats.repoUrl}
         />
       )}
     </div>
@@ -820,6 +950,7 @@ export function ExplorePage() {
           onViewInGraph={handleViewInGraph}
           onFindSimilar={handleFindSimilar}
           onAskAboutFile={handleAskAboutFile}
+          repoUrl={stats.repoUrl}
         />
       )}
     </div>
@@ -1078,6 +1209,7 @@ export function ExplorePage() {
                 onViewInGraph={handleViewInGraph}
                 onFindSimilar={handleFindSimilar}
                 onAskAboutFile={handleAskAboutFile}
+                repoUrl={stats.repoUrl}
               />
             </div>
           )}

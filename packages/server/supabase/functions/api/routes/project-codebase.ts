@@ -955,7 +955,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
           data: {
             nodes: [],
             edges: [],
-            file_graph: { paths, lines: keep.map((i) => fg.lines[i] ?? 0), edges: edgePairs },
+            file_graph: { paths, lines: keep.map((i) => fg.lines[i] ?? 0), edges: edgePairs, layer: paths.map(detectExploreLayer) },
             layers: layerCounts,
             total_files: fg.paths.length,
             graph_source: 'file_graph',
