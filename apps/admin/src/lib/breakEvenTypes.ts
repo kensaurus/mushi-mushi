@@ -7,7 +7,7 @@
  */
 
 export type CostSource = 'override' | 'bill' | 'measured' | 'repo_derived' | 'list_price' | 'assumption'
-export type Confidence = 'high' | 'medium' | 'low'
+type Confidence = 'high' | 'medium' | 'low'
 type LineOrigin = 'override' | 'bill' | 'importer' | 'estimator'
 
 export interface CostLine {
@@ -42,7 +42,7 @@ type PayersNow =
   | { state: 'known'; count: number; sources: PayerSource[] }
   | { state: 'unknown'; reason: string; sources: PayerSource[] }
 
-export interface Conversion {
+interface Conversion {
   rate: number
   basis: 'override' | 'measured' | 'benchmark'
   label: string
