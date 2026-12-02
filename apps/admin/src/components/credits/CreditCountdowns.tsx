@@ -101,7 +101,12 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
     )
   }
 
-  const soonest = cards[0]
+  // Only a key with credits left is "being spent": with every card ended, the line said "Every
+  // key … is being spent. The soonest … expires in 0 days." over two "Credits ended" cards
+  // (scorecard 2026-12-02).
+  const live = cards.filter((c) => !isExpired(c))
+  const allEnded = live.length === 0
+  const soonest = live[0] ?? cards[0]
   const sentence = out
     ? `${agentCreditsTitle(out)}. ${creditsBackLine(out) ?? ''} Spend-down cannot help until then; the card below says what to do now.`.replace('  ', ' ')
     : idle.length > 0
@@ -110,13 +115,15 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
           // for a key someone else owns (2026-10-28).
           turnOn ? 'Turn it on so the credits fix bugs.' : whoCanTurnOn(idle.map((c) => keys.find((k) => k.id === c.id)))
         }`
-      : `Every key with an expiry date is being spent. The soonest, ${soonest.name}, ${soonest.verb} in ${plural(soonest.daysLeft, 'day')}.`
+      : allEnded
+        ? `The credits on ${cards.length === 1 ? 'your key with an expiry date have' : `all ${cards.length} keys with an expiry date have`} ended, so nothing is being spent. Add a new key or expiry date in Settings → AI keys.`
+        : `Every key with credits left is being spent. The soonest, ${soonest.name}, ${soonest.verb} in ${plural(soonest.daysLeft, 'day')}.`
 
   return (
     <div className="space-y-3" data-testid="credit-countdowns">
       <PageStatus
         // Spend-down off is a nudge (amber); only out of credits is a failure (red). Round-2 review.
-        tone={countdownStatusTone(Boolean(out), idle.length)}
+        tone={allEnded && !out ? 'warn' : countdownStatusTone(Boolean(out), idle.length)}
         sentence={sentence}
         ariaLabel="Expiring credits"
         action={
