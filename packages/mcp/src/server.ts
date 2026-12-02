@@ -1800,6 +1800,52 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
   );
 
+  // The security check for Supabase apps (ADR 0095): run, list, re-test.
+  server.registerTool(
+    'run_security_check',
+    {
+      title: titleOf('run_security_check'),
+      description: descOf('run_security_check'),
+      annotations: annotationsFor('run_security_check'),
+      inputSchema: PROJECT_ID_INPUT,
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/security-check/scan`, { method: 'POST', body: '{}' }));
+    },
+  );
+
+  server.registerTool(
+    'list_security_findings',
+    {
+      title: titleOf('list_security_findings'),
+      description: descOf('list_security_findings'),
+      annotations: annotationsFor('list_security_findings'),
+      inputSchema: PROJECT_ID_INPUT,
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/security-check`));
+    },
+  );
+
+  server.registerTool(
+    'verify_fix',
+    {
+      title: titleOf('verify_fix'),
+      description: descOf('verify_fix'),
+      annotations: annotationsFor('verify_fix'),
+      inputSchema: z.object({
+        projectId: z.string().optional().describe('Project UUID — defaults to the server-configured project when omitted'),
+        reportId: z.string().uuid().describe('The security_check report to re-test'),
+      }),
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/security-check/verify`, { method: 'POST', body: JSON.stringify({ reportId: args.reportId }) }));
+    },
+  );
+
   server.registerTool(
     'refresh_recipe',
     {

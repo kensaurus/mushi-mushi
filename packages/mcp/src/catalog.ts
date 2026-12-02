@@ -362,6 +362,34 @@ export const TOOL_CATALOG: ToolSpec[] = [
     useCase: 'I just renewed the certificate: check again now.',
   },
   {
+    name: 'run_security_check',
+    title: 'Run the security check',
+    description:
+      "Start the security check of this app's connected Supabase project now (ADR 0095): tables with row level security off, USING (true) policies that expose other users' rows or let anyone write, views that skip row level security, public buckets anyone can list, Supabase's own security advisor, and Supabase secret keys in the live site's JavaScript. On the app's own connected project only, it then runs read-only live tests: one row read with only the public key (kept: status, count, column names and a hash, never row data), a file listing with the public key, and, when two test logins are saved in the console, whether account A can read account B's rows. Severity critical needs a live test that reproduced it. It runs in the background: poll list_security_findings until lastRun changes. At most 6 runs an app an hour (429 RATE_LIMITED); 409 RUN_IN_PROGRESS while one runs. Optional projectId. Returns { queued, projectId, startedAt }. Write: it files reports; nothing in the Supabase project changes.",
+    scope: 'mcp:write',
+    hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
+    useCase: 'Is my Supabase data open to anyone with the public key?',
+  },
+  {
+    name: 'list_security_findings',
+    title: 'List security findings',
+    description:
+      "Return the security check's findings for one app (ADR 0095), open first then worst first: each with reportId, title, severity (critical only when a live test reproduced it), state (open | fixing | merged_retest_pending | merged_not_live = merged but the live project still shows it, apply the migration | closed_proven = a re-test proved it gone | dismissed | closed), ruleId, target, the live test's evidence (counts, column names, response hash; never row data), Supabase advisor lints that say the same, the proposed migration and the proof when closed. Also lastRun (checks run and not run, and the run's one-line result) and whether live tests and test logins are set (never the keys). An empty list means nothing was found in the checks that ran, not that the app is secure. Optional projectId. Read-only.",
+    scope: 'mcp:read',
+    hints: { readOnly: true, idempotent: true, openWorld: true },
+    returnsUntrusted: true,
+    useCase: 'What security problems does my Supabase app have, and which are proven?',
+  },
+  {
+    name: 'verify_fix',
+    title: 'Re-test a security fix',
+    description:
+      "Re-test one security finding after its fix merged and its migration was applied (ADR 0095). Starts a security check run of the finding's app; the report closes as closed_proven only when the re-test no longer reproduces it (a live test that reads no rows, or the database settings no longer showing it). A merged fix whose migration is not applied yet stays merged_not_live. Takes reportId (a security_check report) and optional projectId. Poll list_security_findings for the state. At most 6 runs an app an hour. Write: it can close the report; nothing in the Supabase project changes.",
+    scope: 'mcp:write',
+    hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
+    useCase: 'I applied the RLS migration: prove the hole is closed.',
+  },
+  {
     name: 'refresh_recipe',
     title: 'Refresh the app recipe',
     description:

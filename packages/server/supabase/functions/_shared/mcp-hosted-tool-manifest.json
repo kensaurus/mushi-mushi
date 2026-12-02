@@ -436,6 +436,31 @@
     "path": "/v1/admin/projects/{projectId}/radar/run",
     "hints": { "destructive": false, "idempotent": false }
   },
+  "run_security_check": {
+    "scope": "mcp:write",
+    "description": "Start the security check of the app's connected Supabase project (background; at most 6 an hour). Poll list_security_findings.",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/security-check/scan",
+    "body": {},
+    "hints": { "destructive": false, "idempotent": false }
+  },
+  "list_security_findings": {
+    "scope": "mcp:read",
+    "description": "The security check's findings, open first then worst first, with state, live-test evidence (never row data), proposed migration and proof when closed.",
+    "method": "GET",
+    "path": "/v1/admin/projects/{projectId}/security-check",
+    "requiresProject": true,
+    "hints": { "destructive": false, "idempotent": true }
+  },
+  "verify_fix": {
+    "scope": "mcp:write",
+    "description": "Re-test one security finding; it closes as closed_proven only when the re-test no longer reproduces it.",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/security-check/verify",
+    "required": ["reportId"],
+    "body": { "reportId": "{reportId}" },
+    "hints": { "destructive": false, "idempotent": false }
+  },
   "refresh_recipe": {
     "scope": "mcp:write",
     "description": "Re-read mushi.recipe.json and the design tokens from the repo and store a new recipe snapshot (at most once per 5 minutes).",
