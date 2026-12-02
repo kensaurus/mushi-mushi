@@ -37,7 +37,10 @@ export interface HeatTile {
   files: number
 }
 
-/** Tiles drawn per folder; the rest fold into one "N smaller files" tile. */
+/**
+ * Tiles drawn per folder; the rest fold into one "N smaller files" tile.
+ * @internal Exported for tests.
+ */
 export const MAX_HEAT_TILES = 60
 
 /**

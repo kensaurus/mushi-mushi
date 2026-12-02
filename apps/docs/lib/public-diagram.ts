@@ -133,6 +133,7 @@ export function edgePath(from: PublicDiagramNode, to: PublicDiagramNode): string
 /**
  * Version 2 edge: out of the caller's right side, across, down or up, into
  * the callee's left side. Mirrors stepEdgePath in _shared/repo-diagram.ts.
+ * @internal Exported for tests.
  */
 export function stepEdgePath(
   from: { x: number; y: number; w: number; h: number },

@@ -284,7 +284,10 @@ function groupTotals(graph: DiagramGraph, overlay: DiagramOverlayResponse | null
   return totals
 }
 
-/** The group with the most open reports, or null when none has any. Ties go to the first group. */
+/**
+ * The group with the most open reports, or null when none has any. Ties go to the first group.
+ * @internal Exported for tests.
+ */
 export function hottestGroup(graph: DiagramGraph, overlay: DiagramOverlayResponse | null): string | null {
   let best: string | null = null
   let bestCount = 0

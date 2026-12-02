@@ -105,6 +105,39 @@ describe('autoOpenFolders', () => {
   })
 })
 
+describe('5,000 files with their imports', () => {
+  // B1 acceptance: a 5,000-file repo with ~15,000 import edges rolls up,
+  // opens one folder and lays out in well under a frame budget per action.
+  it('rolls up, opens a folder and lays out in under a second each', () => {
+    const nodes: ExploreNode[] = []
+    for (let p = 0; p < 50; p++) {
+      for (let f = 0; f < 100; f++) nodes.push(file(`packages/p${p}/src/sub${f % 10}/f${f}.ts`))
+    }
+    const edges: ExploreEdge[] = []
+    for (let i = 0; i < nodes.length; i++) {
+      for (const step of [1, 37, 1013]) edges.push(edge(nodes[i].id, nodes[(i + step) % nodes.length].id))
+    }
+    const t0 = performance.now()
+    const open = autoOpenFolders(nodes)
+    const view = rollUpGraph(nodes, edges, open)
+    const positions = layoutFolderView(view)
+    const t1 = performance.now()
+    expect(t1 - t0).toBeLessThan(1000)
+    expect(positions.size).toBe(view.boxes.length)
+    // Edges between packages roll up to box-to-box edges, never one per file pair.
+    expect(view.edges.length).toBeGreaterThan(0)
+    expect(view.edges.length).toBeLessThanOrEqual(view.boxes.length * view.boxes.length)
+
+    // Opening one package: still one layout pass, still fast.
+    const opened = new Set([...open, 'packages/p0'])
+    const t2 = performance.now()
+    const deeper = rollUpGraph(nodes, edges, opened)
+    layoutFolderView(deeper)
+    expect(performance.now() - t2).toBeLessThan(1000)
+    expect(deeper.boxes.some((b) => b.path.startsWith('packages/p0/'))).toBe(true)
+  })
+})
+
 describe('autoOpenFolders on a phone', () => {
   it('aims for about a dozen boxes', () => {
     const nodes: ExploreNode[] = []
