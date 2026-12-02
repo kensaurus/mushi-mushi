@@ -35,8 +35,10 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: state.audit }))
 vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({ mergeGithubPullRequest: state.merge }))
 vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => ({
-  // The real reader of GitHub's `base.repo`: the merge gate keys on it.
-  baseRepoOf: (await importOriginal<typeof import('../../supabase/functions/_shared/github.ts')>()).baseRepoOf,
+  // The real readers on the stubbed fetch: `base.repo`, which the merge gate
+  // keys on, and the head's check runs and the PR's files, the gates every
+  // merge gets (ADR 0088).
+  ...(await importOriginal<typeof import('../../supabase/functions/_shared/github.ts')>()),
   parseGithubRepoUrl: (url: string | null) => {
     const m = url?.match(/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?\/?$/)
     return m ? { owner: m[1], repo: m[2] } : null
