@@ -18362,7 +18362,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 | **Encryption** | TLS in transit; Supabase disk encryption at rest; model and storage keys in Supabase Vault. Report columns are not encrypted separately | Live | [SOC 2 readiness](/security/soc2) |
 | **Audit log** | `audit_logs` records admin write actions per project, under RLS | Live | [SOC 2 readiness](/security/soc2) |
 | **DSAR tracking** | File and track data-subject requests per project in **Compliance → DSARs**. The row is the audit trail; you fulfil the request yourself | Live | [SOC 2 → DSAR](/security/soc2#dsar-data-subject-access-request) |
-| **SOC 2** | **Readiness, not certification.** A nightly job writes evidence snapshots for five controls (RLS, retention, audit-log volume, DSAR lag, availability) that an auditor could start from. No third-party audit has been performed | Evidence collection live · certification not started | [SOC 2 readiness](/security/soc2) |
+| **SOC 2** | **Readiness, not certification.** A nightly job writes evidence snapshots for five checks (RLS, retention, audit-log volume, DSAR lag, integration health) that an auditor could start from. No third-party audit has been performed | Evidence collection live · certification not started | [SOC 2 readiness](/security/soc2) |
 
 ## Operational transparency
 
@@ -18380,10 +18380,11 @@ on that. Every row links to the page with the mechanism and the evidence.
 
 Please do not open a public issue. Use either channel:
 
-1. **GitHub private vulnerability reporting** (preferred):
-   [github.com/kensaurus/mushi-mushi/security/advisories/new](https://github.com/kensaurus/mushi-mushi/security/advisories/new)
-2. **Email:** [kensaurus@gmail.com](mailto:kensaurus@gmail.com), subject
+1. **Email** (always open): [kensaurus@gmail.com](mailto:kensaurus@gmail.com), subject
    prefix `[mushi-security]`
+2. **GitHub private vulnerability reporting**, only when it is turned on for
+   the repository: [github.com/kensaurus/mushi-mushi/security/advisories/new](https://github.com/kensaurus/mushi-mushi/security/advisories/new)
+   shows a report form when it is. If it does not, use email.
 
 Acknowledgement within 2 days, triage within 7, and a fix for critical and
 high findings within 30. The full timeline, safe-harbor terms, and what to
@@ -18699,7 +18700,7 @@ There are two fix paths, and they treat code differently:
 
 - `project_retention_policies` — per-project data retention with `legal_hold` support
 - `data_subject_requests` — GDPR/CCPA DSR tracking
-- `soc2_evidence` — daily snapshots of the CC6.1, CC6.7, CC7.2, CC8.1 and A1.2 controls
+- `soc2_evidence` — daily snapshots of five evidence checks (RLS, retention, audit-log volume, DSAR lag, integration health); [SOC 2 readiness](/security/soc2#automated-controls) maps each to its criterion
 - `audit_logs` — all admin write actions
 - `byok_audit_log` — BYOK key add/rotate/remove/use events per project
 
@@ -18779,7 +18780,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/soc2
 
 ---
 title: SOC 2 readiness
-description: Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence for access, retention, DSAR and availability controls, retention per project, DSAR tracking.
+description: Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, audit-log volume, DSAR lag and integration health, retention per project, DSAR tracking, backups.
 ---
 
 # SOC 2 readiness
@@ -18792,15 +18793,17 @@ Mushi Mushi is **not SOC 2 certified** and no auditor has reviewed it. The serve
 
 ## Automated controls
 
-The `soc2-evidence` edge function runs daily at 04:30 UTC and writes one row per project and control to `soc2_evidence`, with a `pass`, `warn` or `fail` status and the raw payload.
+The `soc2-evidence` edge function runs daily at 04:30 UTC and writes one row per project and check to `soc2_evidence`, with a `pass`, `warn` or `fail` status and the raw payload.
 
-| Control | What is checked | Frequency |
-| --- | --- | --- |
-| CC6.1 Logical access | `mushi_rls_coverage_snapshot()` lists every public table and whether RLS is enabled | Daily |
-| CC6.7 Data retention | The project has an explicit row in `project_retention_policies` (warns when defaults apply) | Daily |
-| CC7.2 Operations | `audit_logs` volume over the last 7 days | Daily |
-| CC8.1 DSAR handling | Pending data-subject requests older than 30 days | Daily |
-| A1.2 Availability | 7-day uptime ratio from the health probes | Daily |
+Each row is stored under a short control code. Some codes do not match the Trust Services Criterion the check gives evidence for, so the last column says what each check relates to. Read that column, not the code.
+
+| Stored code | What is checked | What it relates to | Frequency |
+| --- | --- | --- | --- |
+| `CC6.1` | `mushi_rls_coverage_snapshot()` lists every public table and whether RLS is enabled. It does not check that each table has a policy | CC6.1 logical access | Daily |
+| `CC6.7` | The project has an explicit row in `project_retention_policies` (warns when defaults apply) | C1.2 disposal of confidential data (not CC6.7, which covers transmitting and moving data) | Daily |
+| `CC7.2` | `audit_logs` volume over the last 7 days | CC7.2 monitoring | Daily |
+| `CC8.1` | Pending data-subject requests older than 30 days | The Privacy category (data-subject requests), not CC8.1 change management | Daily |
+| `A1.2` | 7-day success ratio of the project's integration health probes: the connections to your own tools, such as Sentry or your Supabase project | Integration health. It does not measure Mushi Mushi's own uptime or backups, so it is not A1.2 evidence; for uptime see [Status & uptime](/operating/status) | Daily |
 
 Other controls rely on the platform rather than on Mushi Mushi code:
 
@@ -18808,7 +18811,7 @@ Other controls rely on the platform rather than on Mushi Mushi code:
 | --- | --- |
 | Encryption in transit | TLS on every Supabase endpoint |
 | Encryption at rest | Supabase disk encryption; model and storage credentials in Supabase Vault |
-| Backup / DR | Supabase backups and point-in-time recovery on the hosted project |
+| Backups | Supabase daily physical backups of the database, kept 7 days (Pro plan). Point-in-time recovery is not enabled, so a restore can lose up to a day of changes. Files in Storage (screenshots, replays) are not in these backups. No restore test has been recorded yet |
 
 ## Audit dashboard
 
@@ -18842,7 +18845,7 @@ Retention is set per project in **Compliance → Retention** and stored in `proj
 | `byok_audit_retention_days` | 365 | Must be greater than 0 |
 | `legal_hold` | off | When on, nothing in the project is deleted |
 
-On Mushi Mushi Cloud the daily `retention-sweep` job also applies your plan's window (Free 30 days, Builder 90, Studio 180) when the project has no explicit policy. It hard-deletes expired reports and writes one `audit_logs` row per project with the count.
+On Mushi Mushi Cloud the daily `retention-sweep` job also applies your plan's window (Free 30 days, Builder 90, Studio 180) when the project has no explicit policy. It hard-deletes expired reports. When it deletes at least one report in a project, it writes an `audit_logs` row for that project with the count; a run that deletes nothing writes no row.
 
 ## DSAR (Data Subject Access Request)
 
