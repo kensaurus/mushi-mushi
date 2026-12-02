@@ -75,6 +75,7 @@ import {
   cursorKeyForNewWork,
   cursorKeyRestUntil,
   resolveCursorApiKey,
+  resolveCursorApiKeyWithSource,
   stopCursorAgentLatestRun,
   takeOverPrFromSameReport,
   validateAgentOverride,
@@ -834,6 +835,87 @@ describe('resolveCursorApiKey', () => {
 
     const { db: noLegacy } = createFakeDb(() => ({ data: null }))
     expect(await resolveCursorApiKey(noLegacy, PROJECT)).toBe('crsr_shared')
+  })
+})
+
+describe('a refused Integrations key falls through to the pool (2026-12-02)', () => {
+  /** The app has an Integrations key and the organization a shared pool key. */
+  function appWithLegacyAndShared() {
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_shared', source: 'byok', hint: 'shrd', keyId: 'shared-1', shared: true, label: 'Team key' })
+    mocks.resolveLlmKeys.mockResolvedValue([{ key: 'crsr_shared', source: 'byok', hint: 'shrd', keyId: 'shared-1', shared: true, label: 'Team key' }])
+    return createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+  }
+  const input = (db: unknown) => ({
+    db: db as never, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
+    repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it',
+  })
+  const created = () => new Response(JSON.stringify({ agent: { id: 'bc-1', url: 'https://cursor.com/agents/bc-1' }, run: { id: 'run-1', status: 'CREATING' } }), { status: 201 })
+
+  it('dispatch goes again at once on the pool key, and the attempt records that key', async () => {
+    const { db } = appWithLegacyAndShared()
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return init.headers.Authorization === 'Bearer crsr_old'
+        ? new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 })
+        : created()
+    }))
+    const result = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db))
+    expect(seen).toEqual(['Bearer crsr_old', 'Bearer crsr_shared'])
+    expect(result.ref).toMatchObject({ key_id: 'shared-1', key_source: 'pool', legacy_key_refused: true })
+  })
+
+  it('a working Integrations key still pays before the shared pool, and the attempt says so', async () => {
+    const { db } = appWithLegacyAndShared()
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return created()
+    }))
+    const result = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db))
+    expect(seen).toEqual(['Bearer crsr_old'])
+    expect(result.ref).toMatchObject({ key_id: null, key_source: 'legacy' })
+    expect(result.ref).not.toHaveProperty('legacy_key_refused')
+  })
+
+  it("an app's own pool key stays first: the Integrations key is never sent", async () => {
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_app', source: 'byok', hint: 'app1', keyId: 'app-1', shared: false })
+    const { db } = createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return created()
+    }))
+    const result = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db))
+    expect(seen).toEqual(['Bearer crsr_app'])
+    expect(result.ref).toMatchObject({ key_id: 'app-1', key_source: 'pool' })
+  })
+
+  it('with no pool key to fall back on, the refusal is the error', async () => {
+    mocks.resolveLlmKey.mockResolvedValue(null)
+    const { db } = createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(getCloudAgentAdapter('cursor_cloud').dispatch(input(db))).rejects.toThrow(/Cursor API 401/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('resolveCursorApiKeyWithSource({ skipLegacy }) leaves the Integrations key out', async () => {
+    const { db } = appWithLegacyAndShared()
+    expect(await resolveCursorApiKeyWithSource(db, PROJECT)).toMatchObject({ source: 'legacy', keyId: null })
+    expect(await resolveCursorApiKeyWithSource(db, PROJECT, { skipLegacy: true })).toMatchObject({ source: 'pool', keyId: 'shared-1', label: 'Team key' })
   })
 })
 

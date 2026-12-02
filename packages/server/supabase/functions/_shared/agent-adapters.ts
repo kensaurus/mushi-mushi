@@ -28,10 +28,18 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isCursorKeyLimitError } from './spend-down.ts'
-import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
+import {
+  cursorKeyForNewWork,
+  cursorReachBlock,
+  isCursorKeyRefused,
+  resolveCursorApiKey,
+  resolveCursorApiKeyWithSource,
+  resolveVaultRef,
+  type CursorKeyPick,
+  type CursorKeySource,
+} from './cursor-keys.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
@@ -236,60 +244,8 @@ export class CloudAgentNotImplementedError extends Error {
 // Credentials
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function resolveVaultRef(db: SupabaseClient, ref: string | null | undefined): Promise<string | null> {
-  if (!ref) return null
-  if (!ref.startsWith('vault://')) return ref.length > 0 ? ref : null
-  const id = ref.slice('vault://'.length)
-  const { data, error } = await db.rpc('vault_get_secret', { secret_id: id })
-  if (error) return null
-  return typeof data === 'string' && data.length > 0 ? data : null
-}
-
-/**
- * Cursor key, in ADR 0023's order: the app's own pool row (`byok_keys`,
- * provider 'cursor') → its legacy `project_settings.cursor_api_key_ref`
- * (vault ref, what the Integrations page writes) → the organization's shared
- * pool row → the universal keys of its organization's owners (ADR 0031) →
- * env `CURSOR_API_KEY` (self-host).
- *
- * Until 2026-10-20 any pool row, shared included, came first, so adding a
- * shared Cursor key moved every app with a legacy key onto it (mushi-mushi
- * started billing another account). The spend-down worker reads the same
- * order (`_shared/spend-down-db.ts`).
- */
-export async function resolveCursorApiKey(db: SupabaseClient, projectId: string): Promise<string | null> {
-  return (await resolveCursorApiKeyWithSource(db, projectId))?.key ?? null
-}
-
-/**
- * The same pick as resolveCursorApiKey, plus where it came from: the
- * `byok_keys` id for a pool key, 'legacy' for the Integrations key, 'env'
- * for the self-host fallback. Review follow-ups (ADR 0032) record the key id
- * and poll the run with the same key.
- */
-export async function resolveCursorApiKeyWithSource(
-  db: SupabaseClient,
-  projectId: string,
-): Promise<{ key: string; keyId: string | null; source: 'pool' | 'legacy' | 'env' } | null> {
-  const resolved = await resolveLlmKey(db, projectId, 'cursor')
-  if (resolved?.source === 'byok' && resolved.key && !resolved.shared) {
-    return { key: resolved.key, keyId: resolved.keyId ?? null, source: 'pool' }
-  }
-
-  const { data } = await db
-    .from('project_settings')
-    .select('cursor_api_key_ref')
-    .eq('project_id', projectId)
-    .maybeSingle()
-  const ref = (data as { cursor_api_key_ref?: string | null } | null)?.cursor_api_key_ref ?? null
-  const fromRef = await resolveVaultRef(db, ref)
-  if (fromRef) return { key: fromRef, keyId: null, source: 'legacy' }
-
-  if (!resolved?.key) return null
-  return resolved.source === 'byok'
-    ? { key: resolved.key, keyId: resolved.keyId ?? null, source: 'pool' }
-    : { key: resolved.key, keyId: null, source: 'env' }
-}
+// The key order lives in cursor-keys.ts (the health probe reads it too).
+export { cursorKeyForNewWork, cursorReachBlock, resolveCursorApiKey, resolveCursorApiKeyWithSource }
 
 /**
  * How long a Cursor key Cursor refused for its plan's usage limit is skipped
@@ -298,17 +254,6 @@ export async function resolveCursorApiKeyWithSource(
  * after another; the used-up key stayed first and the next one idled.
  */
 const CURSOR_KEY_EXHAUSTED_MS = 6 * 3_600_000
-
-async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
-  const { data, error } = await db
-    .from('byok_keys')
-    .select('id')
-    .eq('provider_slug', 'cursor')
-    .gt('exhausted_until', new Date().toISOString())
-  // Before the column exists every key counts as available.
-  if (error) return new Set()
-  return new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id))
-}
 
 /**
  * The Cursor key spend-down named, when this project may use it. Null when
@@ -320,11 +265,11 @@ async function cursorKeyPinned(
   db: SupabaseClient,
   projectId: string,
   keyId: string,
-): Promise<{ key: string; keyId: string; source: 'pool' } | null> {
+): Promise<CursorKeyPick | null> {
   const ready = await ownerUserColumnReady(db)
   const { data, error } = await db
     .from('byok_keys')
-    .select(withOwnerUserColumn('id, provider_slug, project_id, organization_id, status, vault_secret_id, exhausted_until', ready))
+    .select(withOwnerUserColumn('id, provider_slug, project_id, organization_id, status, vault_secret_id, exhausted_until, label', ready))
     .eq('id', keyId)
     .maybeSingle()
   const row = data as {
@@ -336,6 +281,7 @@ async function cursorKeyPinned(
     status: string
     vault_secret_id: string | null
     exhausted_until?: string | null
+    label?: string | null
   } | null
   if (error || !row || row.provider_slug !== 'cursor' || row.status !== 'active') return null
   if (row.exhausted_until && Date.parse(row.exhausted_until) > Date.now()) return null
@@ -343,51 +289,7 @@ async function cursorKeyPinned(
   if (!keyScopeFor(row, owner)) return null
   const secret = await resolveVaultRef(db, row.vault_secret_id ? `vault://${row.vault_secret_id}` : null)
   if (!secret) return null
-  return { key: secret, keyId: row.id, source: 'pool' }
-}
-
-/**
- * The key for a new agent: the resolver's pick, or the next one when that one
- * is used up or, given the fix's repo, its account cannot reach it
- * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
- * when every key with a known reach list is blocked from the repo: no agent
- * would get far, so none is started.
- */
-export async function cursorKeyForNewWork(
-  db: SupabaseClient,
-  projectId: string,
-  opts: { repoUrl?: string | null } = {},
-): Promise<{ key: string; keyId: string | null; source: 'pool' | 'legacy' | 'env' } | null> {
-  const first = await resolveCursorApiKeyWithSource(db, projectId)
-  if (!first?.keyId) return first
-  const [exhausted, reach] = await Promise.all([
-    exhaustedCursorKeyIds(db),
-    opts.repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
-  ])
-  const blocked = (id: string) => canReach(reach.get(id) ?? null, opts.repoUrl ?? null) === false
-  if (!exhausted.has(first.keyId) && !blocked(first.keyId)) return first
-  const pool = await resolveLlmKeys(db, projectId, 'cursor')
-  const next = pool.find((c) => c.keyId && !exhausted.has(c.keyId) && !blocked(c.keyId))
-  if (next) {
-    if (blocked(first.keyId)) alog.info('Cursor key cannot reach the repo; using the next key', { skipped: first.keyId, next: next.keyId })
-    return { key: next.key, keyId: next.keyId ?? null, source: 'pool' }
-  }
-  // Every key that reaches the repo is used up: try the first that reaches anyway; Cursor answers for itself.
-  if (!blocked(first.keyId)) return first
-  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId))
-  return reaching ? { key: reaching.key, keyId: reaching.keyId ?? null, source: 'pool' } : null
-}
-
-/**
- * Before a Cursor fix starts (fix-worker, ahead of the fix attempt): why no
- * Cursor key can take it, or null when one can. Only a recorded "cannot
- * reach" blocks; a key never checked is tried.
- */
-export async function cursorReachBlock(db: SupabaseClient, projectId: string, repoUrl: string): Promise<string | null> {
-  const first = await resolveCursorApiKeyWithSource(db, projectId).catch(() => null)
-  if (!first?.keyId) return null
-  const picked = await cursorKeyForNewWork(db, projectId, { repoUrl }).catch(() => first)
-  return picked ? null : noReachMessage(repoKey(repoUrl) ?? repoUrl)
+  return { key: secret, keyId: row.id, source: 'pool', label: row.label ?? null }
 }
 
 /**
@@ -586,18 +488,40 @@ const cursorAdapter: CloudAgentAdapter = {
     // following key, and picks the report up again
     // (reportsToRetryAfterKeyLimit). A pin that is already unusable throws
     // before Cursor; that message is the same retry.
+    //
+    // The app's Integrations key comes before the shared pool (ADR 0023). When
+    // Cursor refuses it (401/403: revoked or deleted), the dispatch goes again
+    // at once on the pool without it, instead of failing every fix on a dead
+    // key (2026-12-02: two apps' Integrations keys answered 401). App-scoped
+    // pool keys still come first; they never reach this branch.
     let key = picked
-    for (let attempt = 0; ; attempt++) {
+    let legacyRefused = false
+    let limitSwaps = 0
+    for (;;) {
       try {
         const result = await cursorDispatchWithKey(input, { apiKey: key.key })
-        // The run is polled and cancelled with the key that started it.
-        return key.keyId ? { ...result, ref: { ...(result.ref ?? {}), key_id: key.keyId } } : result
+        // The run is polled and cancelled with the key that started it, and
+        // the attempt says which key paid.
+        return { ...result, ref: { ...(result.ref ?? {}), ...cursorPayerRef(key, legacyRefused) } }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
+        if (key.source === 'legacy' && !legacyRefused && isCursorKeyRefused(err)) {
+          legacyRefused = true
+          const next = await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: true })
+          if (!next?.key) throw err
+          alog.warn("Cursor refused the app's Integrations key; dispatching on the pool", {
+            status: (err as { status?: number }).status,
+            next: next.keyId,
+          })
+          key = next
+          continue
+        }
         if (!key.keyId || !isCursorKeyLimitError(message)) throw err
         await markCursorKeyExhausted(input.db, key.keyId, message)
         if (input.pinnedCursorKeyId) throw err
-        const next = attempt === 0 ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl }) : null
+        const next = limitSwaps++ === 0
+          ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: legacyRefused })
+          : null
         if (!next?.key || next.keyId === key.keyId) throw err
         alog.info('Cursor key used up; dispatching on the next key', { usedUp: key.keyId, next: next.keyId })
         key = next
@@ -610,6 +534,20 @@ const cursorAdapter: CloudAgentAdapter = {
     if (!apiKey) return { status: 'working', error: 'Cursor API key not configured' }
     return cursorPollWithKey(db, attempt, { apiKey })
   },
+}
+
+/**
+ * What a Cursor attempt records about the key that paid
+ * (`fix_attempts.external_agent_ref`): its `byok_keys` id (null for the
+ * Integrations key and the env key) and where it came from. Poll and cancel
+ * read `key_id`; the console and audits read both.
+ * @internal Exported for tests.
+ */
+export function cursorPayerRef(
+  key: Pick<CursorKeyPick, 'keyId' | 'source'>,
+  legacyRefused = false,
+): { key_id: string | null; key_source: CursorKeySource; legacy_key_refused?: true } {
+  return { key_id: key.keyId, key_source: key.source, ...(legacyRefused ? { legacy_key_refused: true as const } : {}) }
 }
 
 async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey: string }): Promise<CloudDispatchResult> {
