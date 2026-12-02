@@ -27,22 +27,13 @@ import { describeApiError } from '../../lib/humanizeApiError'
 import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { parseBudgetInput } from './budgetInput'
-import { budgetForecast } from './budgetForecast'
+import { budgetForecast, utcDayOfMonth, utcDaysInMonth } from './budgetForecast'
 import type { DailySpendSeries } from './dailySpendSeries'
 
 interface Props {
   projectId: string | null | undefined
   series: DailySpendSeries
   fmtSpend: (usd: number) => string
-}
-
-function daysInCurrentMonth(): number {
-  const now = new Date()
-  return new Date(now.getUTCFullYear(), now.getUTCMonth() + 1, 0).getUTCDate()
-}
-
-function daysElapsedInMonth(): number {
-  return new Date().getUTCDate()
 }
 
 /** 7-day Exponential Moving Average (α = 2 / (N+1), N=7). */
@@ -134,9 +125,12 @@ export function BudgetForecastCard({ projectId, series, fmtSpend }: Props) {
     void saveBudget(parsed.value)
   }, [budgetInput, budget, saveBudget])
 
-  // Compute forecasts
-  const daysTotal = daysInCurrentMonth()
-  const daysElapsed = daysElapsedInMonth()
+  // Compute forecasts. One UTC clock for both numbers so they cannot
+  // straddle midnight. Month length is UTC too: a local Date read back with
+  // getUTCDate() is one day short east of UTC (report 2dfd5f07).
+  const now = new Date()
+  const daysTotal = utcDaysInMonth(now)
+  const daysElapsed = utcDayOfMonth(now)
 
   const avg14dDaily = series.activeDays > 0 ? series.totalUsd / 14 : 0
   const linearForecast = avg14dDaily * daysTotal
