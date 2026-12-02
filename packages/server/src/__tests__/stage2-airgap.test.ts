@@ -20,7 +20,6 @@ interface Stage1Extraction {
   action?: string
   expected?: string
   actual?: string
-  emotion?: string | null
   category?: string
   severity?: string
   confidence?: number | string
@@ -77,7 +76,6 @@ function buildStage2Prompt(args: {
 - Action: ${extraction.action ?? 'unknown'}
 - Expected: ${extraction.expected ?? 'unknown'}
 - Actual: ${extraction.actual ?? 'unknown'}
-- Emotion: ${extraction.emotion ?? 'not captured'}
 - Stage 1 Category: ${extraction.category ?? args.scrubbedReport.user_category}
 - Stage 1 Severity: ${extraction.severity ?? 'unknown'}
 - Stage 1 Confidence: ${extraction.confidence ?? 'unknown'}

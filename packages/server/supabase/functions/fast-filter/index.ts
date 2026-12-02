@@ -44,10 +44,9 @@ const stage1Schema = z.object({
   action: z.string().describe('What the user was doing'),
   expected: z.string().describe('What the user expected'),
   actual: z.string().describe('What actually happened'),
-  // .catch('') prevents AI_NoObjectGeneratedError when the model returns null for this field.
-  // Both Anthropic and OpenAI structured-output modes reject anyOf[string, null] schemas;
-  // an empty string is semantically equivalent and survives schema validation on all providers.
-  emotion: z.string().catch('').describe('User emotion/frustration level, or empty string if not detectable'),
+  // No emotion field: Stage 1 infers nothing about the reporter's feelings
+  // (data minimisation; EU AI Act Art. 5(1)(f) bans emotion inference at work).
+  // Older rows may still hold extracted_symptoms.emotion; nothing reads it.
   category: z.enum(['bug', 'slow', 'visual', 'confusing', 'other']).describe('Issue category'),
   severity: z.enum(['critical', 'high', 'medium', 'low']).describe('Impact severity'),
   confidence: z.number().min(0).max(1).describe('Classification confidence'),
@@ -287,7 +286,7 @@ ${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosti
               messages,
             })
             // Parsed by stage1Schema already; the helper types it by the
-            // schema's input side (emotion has a .catch).
+            // schema's input side.
             return { ...r, object: r.object as Stage1Result }
           }
           const anthropic = createAnthropic({ apiKey: key.key })
@@ -394,7 +393,6 @@ ${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosti
         action: classification.action,
         expected: classification.expected,
         actual: classification.actual,
-        emotion: classification.emotion,
         evidence,
       },
       stage1_classification: classification,
