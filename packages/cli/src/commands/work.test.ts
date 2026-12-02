@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import {
   checkCursorSignIn,
   cursorSignInState,
-  statusArgs,
+  cursorKeySignIn,
+  fetchCursorKeyAccount,
   wrongAppReason,
   inLocalCooldown,
   installCommand,
@@ -48,6 +49,7 @@ import {
 } from './work.js'
 import { ensureMirror } from './work-push.js'
 import { emptyDir, openSandbox, prepareTarget, type RunFn, type Sandbox } from '../worker/sandbox.js'
+import { cursorStateFor } from '../worker/daemon.js'
 
 /** Repo code with no sandbox: what `sandbox: "off"` runs it with (no tokens, no credential helper). */
 const offBox = async (home: string): Promise<Sandbox> => ((await openSandbox({ setting: 'off', run: runProc, home })) as { sandbox: Sandbox }).sandbox
@@ -452,30 +454,66 @@ describe('checkCursorSignIn', () => {
     await expect(checkCursorSignIn(run, noWait)).resolves.toMatchObject({ state: 'signed_in' })
   })
 
-  it('passes CURSOR_API_KEY to the status check, which ignores the variable (host k, 2026-12-02), only with the opt-in (ADR 0087)', () => {
-    expect(statusArgs('cursor', ['status'], { CURSOR_API_KEY: ' crsr_abc ' }, true)).toEqual(['status', '--api-key', 'crsr_abc'])
-    expect(statusArgs('cursor', ['status'], {}, true)).toEqual(['status'])
-    expect(statusArgs('claude', ['auth', 'status'], { CURSOR_API_KEY: 'crsr_abc' }, true)).toEqual(['auth', 'status'])
-    // Without `cursorApiKey: true` the key in the environment is never used.
-    expect(statusArgs('cursor', ['status'], { CURSOR_API_KEY: 'crsr_abc' })).toEqual(['status'])
-  })
-
-  it('never reports the key back to the console', async () => {
-    const prev = process.env['CURSOR_API_KEY']
-    process.env['CURSOR_API_KEY'] = 'crsr_secret123'
-    try {
-      const run = answers({ code: 1, stderr: 'Invalid API key crsr_secret123' }, { code: 1, stderr: 'Invalid API key crsr_secret123' })
-      const r = await checkAgentSignIn('cursor', run, noWait, { cursorApiKey: true })
-      expect(run).toHaveBeenCalledWith('cursor-agent', ['status', '--api-key', 'crsr_secret123'], expect.anything())
-      expect(`${r.detail} ${r.output}`).not.toContain('crsr_secret123')
-      // No opt-in: the check never puts the key on a command line.
-      const plain = answers({ code: 1, stdout: 'Not logged in' }, { code: 1, stdout: 'Not logged in' })
-      await checkCursorSignIn(plain, noWait)
-      expect(plain).toHaveBeenCalledWith('cursor-agent', ['status'], expect.anything())
-    } finally {
-      if (prev === undefined) delete process.env['CURSOR_API_KEY']
-      else process.env['CURSOR_API_KEY'] = prev
+  describe('a machine that runs Cursor on an API key (ADR 0087)', () => {
+    const key = 'crsr_secret123'
+    const env = { CURSOR_API_KEY: ` ${key} ` }
+    // `cursor-agent status` answers "Not logged in" with --api-key or CURSOR_API_KEY (cursor-agent 2026.11.13).
+    const statusSaysOut = () => answers({ code: 0, stdout: 'Not logged in' }, { code: 0, stdout: 'Not logged in' })
+    const me = (...rs: Array<{ status: number; body?: unknown } | Error>) => {
+      const queue = [...rs]
+      return vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
+        const r = queue.shift()!
+        if (r instanceof Error) throw r
+        return new Response(JSON.stringify(r.body ?? {}), { status: r.status })
+      })
     }
+
+    it('reads the account from Cursor /v1/me, not from cursor-agent status', async () => {
+      const run = statusSaysOut()
+      const fetchImpl = me({ status: 200, body: { userEmail: 'worker.account@example.com', apiKeyName: 'k' } })
+      const r = await checkAgentSignIn('cursor', run, noWait, { cursorApiKey: true, env, fetchImpl: fetchImpl as unknown as typeof fetch })
+      expect(r.state).toBe('signed_in')
+      expect(cursorStateFor(r, 'worker.account@example.com')).toBe('signed_in')
+      expect(cursorStateFor(r, 'someone@else.com')).toBe('signed_out')
+      expect(r.detail).not.toContain('worker.account@example.com')
+      expect(run).not.toHaveBeenCalled()
+      const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
+      expect(url).toBe('https://api.cursor.com/v1/me')
+      expect((init.headers as Record<string, string>)['Authorization']).toBe(`Bearer ${key}`)
+    })
+
+    it('a refused key is signed out at once; no answer is unknown and asked once more', async () => {
+      const refused = me({ status: 401 })
+      await expect(checkAgentSignIn('cursor', statusSaysOut(), noWait, { cursorApiKey: true, env, fetchImpl: refused as unknown as typeof fetch })).resolves.toMatchObject({ state: 'signed_out' })
+      expect(refused).toHaveBeenCalledTimes(1)
+      const down = me(new Error('ECONNRESET'), { status: 503 })
+      await expect(checkAgentSignIn('cursor', statusSaysOut(), noWait, { cursorApiKey: true, env, fetchImpl: down as unknown as typeof fetch })).resolves.toMatchObject({
+        state: 'unknown',
+        detail: 'Cursor answered HTTP 503',
+      })
+      expect(down).toHaveBeenCalledTimes(2)
+      const slow = me(Object.assign(new Error('timeout'), { name: 'TimeoutError' }))
+      expect(cursorKeySignIn(await fetchCursorKeyAccount(key, slow as unknown as typeof fetch))).toMatchObject({ state: 'unknown', detail: 'timed out after 20 s' })
+    })
+
+    it('never puts the key on a command line or in the answer', async () => {
+      const run = statusSaysOut()
+      const r = await checkAgentSignIn('cursor', run, noWait, { cursorApiKey: true, env, fetchImpl: me({ status: 403, body: { error: key } }) as unknown as typeof fetch })
+      expect(`${r.detail} ${r.output}`).not.toContain(key)
+      expect(JSON.stringify(run.mock.calls)).not.toContain(key)
+    })
+
+    it('without the opt-in the key is never used: cursor-agent status decides', async () => {
+      const run = answers({ code: 0, stdout: 'Logged in as dev@example.com' })
+      const fetchImpl = me({ status: 200, body: { userEmail: 'dev@example.com' } })
+      await expect(checkAgentSignIn('cursor', run, noWait, { env, fetchImpl: fetchImpl as unknown as typeof fetch })).resolves.toMatchObject({ state: 'signed_in' })
+      expect(run).toHaveBeenCalledWith('cursor-agent', ['status'], expect.anything())
+      expect(fetchImpl).not.toHaveBeenCalled()
+      // A Claude Code machine never sends a Cursor key anywhere.
+      const claude = answers({ code: 0, stdout: '{"loggedIn":true}' })
+      await checkAgentSignIn('claude', claude, noWait, { cursorApiKey: true, env, fetchImpl: fetchImpl as unknown as typeof fetch })
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
   })
 
   it('reports signed out only when the retry says so too', async () => {
