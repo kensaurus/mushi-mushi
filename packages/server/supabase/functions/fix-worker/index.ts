@@ -189,6 +189,7 @@ import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec } from '../_shared/spec-validation.ts';
 import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
+import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts';
 import { loadFixRecipeBlock } from '../_shared/fix-recipe-block.ts';
 import { PRIOR_ATTEMPTS_MAX, priorAttemptsBlock } from '../_shared/prior-attempts.ts';
 import type { FollowupFinding } from '../_shared/review-followup.ts';
@@ -1492,7 +1493,8 @@ ${
           await fixBranchesOfOtherReports(db, dispatch.project_id, dispatch.report_id),
         );
       const prTitle = fix.summary;
-      const prBody = buildPrBody({ ...fix, files: prFiles }, dispatch.report_id, ((report as Record<string, unknown> | null)?.summary as string | null) ?? null);
+      // Marked AI-generated (EU AI Act Art. 50): a first line here, a label and a commit trailer below.
+      const prBody = withAiGeneratedLine(buildPrBody({ ...fix, files: prFiles }, dispatch.report_id, ((report as Record<string, unknown> | null)?.summary as string | null) ?? null));
       // One commit with every file, on top of the branch when it exists, its
       // tree built from the base commit the edits were applied to.
       const commit = await commitFixToBranch({
@@ -1501,17 +1503,20 @@ ${
         repo: repo.repo,
         branch: prBranch,
         baseSha: base.sha,
-        message: formatFixCommitMessage(
-          fix.summary,
-          dispatch.report_id,
-          (report as Record<string, unknown> | null)?.category as string | null,
-          // `Fixes <SHORT-ID>` for Sentry-linked reports (sentry-resolve-back.ts).
-          sentryFixesTrailers(await sentryShortIdsForReport(db, dispatch.project_id, dispatch.report_id)),
-          fix.rationale,
+        message: withAiGeneratedTrailer(
+          formatFixCommitMessage(
+            fix.summary,
+            dispatch.report_id,
+            (report as Record<string, unknown> | null)?.category as string | null,
+            // `Fixes <SHORT-ID>` for Sentry-linked reports (sentry-resolve-back.ts).
+            sentryFixesTrailers(await sentryShortIdsForReport(db, dispatch.project_id, dispatch.report_id)),
+            fix.rationale,
+          ),
+          usedModel,
         ),
         files: prFiles,
       });
-      const labels = fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review'];
+      const labels = withAiGeneratedLabel(fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review']);
       // A retry updates the bug's PR by number (no POST /pulls, so a PR a
       // person's token opened is reused too). When that PR closed meanwhile,
       // or for a first try, the branch gets a PR the usual way.

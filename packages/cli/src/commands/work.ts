@@ -37,6 +37,7 @@ import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskS
 import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
 import { fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.js'
+import { AI_GENERATED_LABEL, aiGeneratedTrailer, withAiGeneratedLine } from './ai-disclosure.js'
 
 /** Each run of the red-green check (with the fix, then without) stops after this long. */
 const RED_GREEN_TIMEOUT_MS = 5 * 60_000
@@ -410,6 +411,26 @@ const SUBJECT_MAX = 72
 const BODY_LINE_MAX = 100
 /** A line commitlint's parser reads as a footer ("token: …", "BREAKING CHANGE …"); a URL at a line start counts too. */
 const FOOTER_LIKE = /^(?:[\w-]+(?:\([^)]*\))?!?:|BREAKING[ -]CHANGE\b)/i
+
+/**
+ * Puts the `ai-generated` label on a PR `mushi work` opened (EU AI Act
+ * Art. 50). GitHub's add-labels endpoint creates the label on first use.
+ * Best effort: when the repo refuses it, the PR's first line and the commit
+ * trailer still mark the change.
+ * @internal Exported for tests only.
+ */
+export async function labelAiGenerated(
+  wt: string,
+  prUrl: string,
+  log: (line: string) => void,
+  run: (cmd: string, args: readonly string[], opts: { cwd?: string; timeoutMs?: number }) => Promise<Pick<Proc, 'code' | 'stdout' | 'stderr'>> = runProc,
+): Promise<boolean> {
+  const m = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/.exec(prUrl)
+  if (!m) return false
+  const r = await run('gh', ['api', '--method', 'POST', `repos/${m[1]}/${m[2]}/issues/${m[3]}/labels`, '-f', `labels[]=${AI_GENERATED_LABEL}`], { cwd: wt, timeoutMs: 60_000 })
+  if (r.code !== 0) log(`  label: ${AI_GENERATED_LABEL} not added (${failureTail(r, 200)}); the PR's first line and the commit trailer still say so`)
+  return r.code === 0
+}
 
 /**
  * A commit body config-conventional accepts: each paragraph wrapped at 100
@@ -1171,7 +1192,8 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     o.log(`  red-green: ${redGreenSaid}`)
     await commitWithHooks(
       wt,
-      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`)],
+      // The last -m is the trailer block: marked AI-generated (EU AI Act Art. 50).
+      ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, `Mushi report: ${detail.id}`, `Made by a local ${spec.label} agent through \`mushi work\`.`), '-m', aiGeneratedTrailer(spec.label)],
       o.log,
     )
     const sha = await git(wt, ['rev-parse', 'HEAD'])
@@ -1193,18 +1215,21 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     await pushWithHooks(wt, ['--quiet', '-u', 'origin', branch], o.log)
     stage = 'pr'
     o.onStage?.(stage)
-    const body = fixPrBody({
-      reportId: detail.id,
-      whatBroke: detail.summary,
-      whatChanged,
-      files: files.map((path) => ({ path })),
-      evidence,
-      checkedBy: [redGreenSaid, `Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`.`],
-      needsReview: redGreenConcern(redGreen),
-    })
+    const body = withAiGeneratedLine(
+      fixPrBody({
+        reportId: detail.id,
+        whatBroke: detail.summary,
+        whatChanged,
+        files: files.map((path) => ({ path })),
+        evidence,
+        checkedBy: [redGreenSaid, `Mushi's AI review reads it before it can merge. Made by a local ${spec.label} agent through \`mushi work\`.`],
+        needsReview: redGreenConcern(redGreen),
+      }),
+    )
     const pr = await runProc('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', prTitle(detail.summary, detail.id), '--body', body], { cwd: wt })
     const prUrl = pr.stdout.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0] ?? null
     if (!prUrl) throw new MushiCliError('E_INTERNAL', `gh pr create failed: ${failureTail(pr)}`)
+    await labelAiGenerated(wt, prUrl, o.log)
     await close(submitPayload({ branch, prUrl, commitSha: sha, filesChanged: files, linesChanged: lines, summary: whatChanged || prTitle(detail.summary, detail.id) }))
     // The AI review gate (ADR 0030) only queues cloud agents' PRs by itself.
     await api(`/v1/admin/fixes/${fixId}/review`, { method: 'POST', body: '{}' }).catch((err: unknown) =>
@@ -1310,7 +1335,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'])
-    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`)], o.log)
+    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), '-m', aiGeneratedTrailer(spec.label)], o.log)
     const sha = await git(wt, ['rev-parse', 'HEAD'])
     // Fast-forward only: a push rejected because the branch moved fails loudly.
     o.onStage?.('push')

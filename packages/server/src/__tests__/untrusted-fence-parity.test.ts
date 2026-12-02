@@ -10,18 +10,23 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const packages = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-const SOURCE = join(packages, 'server', 'supabase', 'functions', '_shared', 'untrusted-fence.ts')
-const COPIES = [join(packages, 'cli', 'src', 'commands', 'untrusted-fence.ts'), join(packages, 'mcp', 'src', 'untrusted-fence.ts')]
+const SHARED = join(packages, 'server', 'supabase', 'functions', '_shared')
 
-describe('untrusted-fence.ts copies', () => {
-  const source = readFileSync(SOURCE, 'utf8')
+/** Server helper → its byte copies, as repo paths (the helper's header names each one). */
+const HELPERS: Record<string, string[]> = {
+  'untrusted-fence.ts': ['packages/cli/src/commands/untrusted-fence.ts', 'packages/mcp/src/untrusted-fence.ts'],
+  // The same idea for the AI-generated label, line and trailer.
+  'ai-disclosure.ts': ['packages/cli/src/commands/ai-disclosure.ts'],
+}
 
-  it.each(COPIES)('%s matches the server helper byte for byte', (copy) => {
-    expect(readFileSync(copy, 'utf8')).toBe(source)
+describe.each(Object.entries(HELPERS))('%s copies', (name, copies) => {
+  const source = readFileSync(join(SHARED, name), 'utf8')
+
+  it.each(copies)('%s matches the server helper byte for byte', (copy) => {
+    expect(readFileSync(join(packages, '..', copy), 'utf8')).toBe(source)
   })
 
-  it('names both copies in its header, so whoever edits it finds them', () => {
-    expect(source).toContain('packages/cli/src/commands/untrusted-fence.ts')
-    expect(source).toContain('packages/mcp/src/untrusted-fence.ts')
+  it('names every copy in its header, so whoever edits it finds them', () => {
+    for (const copy of copies) expect(source).toContain(copy)
   })
 })

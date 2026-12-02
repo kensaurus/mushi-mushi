@@ -338,6 +338,10 @@
           "src/commands/untrusted-fence.ts": [
             "exports",
             "types"
+          ],
+          "src/commands/ai-disclosure.ts": [
+            "exports",
+            "types"
           ]
         }
       },
