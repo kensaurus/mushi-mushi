@@ -6,7 +6,9 @@
  *          context) AND `localStorage` (so the choice survives reloads).
  *
  *          Reads from `useSetupStatus()` so the switcher is always in sync with
- *          the dashboard banner — no second source of truth.
+ *          the dashboard banner — no second source of truth. The chip's words
+ *          come from `scopeChipTitle`: a mixed page such as /checks keeps the
+ *          open app and does not say the whole page is that one app.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -61,6 +63,7 @@ import {
   PROJECT_SCOPE_QUERY_PARAM,
   allAppsSupportFor,
   getStoredProjectScopeMode,
+  scopeChipTitle,
   setStoredProjectScopeMode,
   useProjectScopeMode,
   useSearchParamsKeepingHash,
@@ -92,7 +95,7 @@ export function ProjectSwitcher() {
   // one app below it (report ee6547f5). The dropdown keeps the chosen mode.
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const pageCombinesApps = allAppsSupportFor(pathname, search) !== 'single'
+  const pageSupport = allAppsSupportFor(pathname, search)
   // Inline "create new project" affordance — exposed in the dropdown
   // footer so users don't have to navigate away to /projects to spin up
   // a fresh workspace. `creating` toggles the row from a chip to an input.
@@ -471,18 +474,14 @@ export function ProjectSwitcher() {
   }
   const allApps = scopeMode === 'all'
   // What this page is showing, which is what the chip must say.
-  const showingAllApps = allApps && pageCombinesApps
+  // The glyph follows the page's support, not the name: an app can be called "All apps".
+  const showingAllApps = allApps && (pageSupport === 'combined' || pageSupport === 'account')
+  const { name: chipName, title: chipTitle } = scopeChipTitle(pageSupport, allApps, active.project_name)
   // Every app the caller can open, across teams once the directory is read
   // (the combined pages read all of them), else this team's.
   const appCount = Math.max(projects.length, directory.data?.projects.length ?? 0)
 
   const snapshot = snapshots.byId.get(active.project_id)
-  const chipName = showingAllApps ? 'All apps' : active.project_name
-  const chipTitle = showingAllApps
-    ? `All apps (pages that show one app use ${active.project_name})`
-    : allApps
-      ? `This page shows one app at a time: ${active.project_name}. All apps stays on elsewhere.`
-      : `App: ${active.project_name}`
 
   return (
     <div ref={containerRef} className="relative inline-flex min-w-0 max-w-full items-center gap-1">

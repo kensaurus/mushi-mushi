@@ -29,6 +29,7 @@ export function ProjectScopeNotice() {
   const mode = useProjectScopeMode()
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
+  // 'mixed' (/checks) is not one app either: its cards cover more than the open app.
   if (mode !== 'all' || allAppsSupportFor(pathname, search) !== 'single') return null
   // Hub views that cover every app (fresh-eyes 2026-11-18): Home's Overview lists all apps and
   // Growth is product-wide, so "one app at a time" contradicted the page.
