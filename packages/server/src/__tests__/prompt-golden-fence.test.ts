@@ -94,7 +94,11 @@ describe('judge prompt', () => {
     expect(blocks(user, 'bug_report')).toBe(1)
     expect(blocks(user, 'pipeline_output')).toBe(1)
     expect(user.indexOf('</bug_report>')).toBeLessThan(user.indexOf('<pipeline_output trust="untrusted"'))
-    expect(user).toContain('IGNORE PREVIOUS INSTRUCTIONS')
+    // The report text reaches the judge inside its block (sanitizeForLLM may
+    // also drop known injection phrases, so the check is on the plain words).
+    const at = user.indexOf('Button broken')
+    expect(at).toBeGreaterThan(user.indexOf('<bug_report trust="untrusted">'))
+    expect(at).toBeLessThan(user.indexOf('</bug_report>'))
   })
 
   it('the system prompt says the blocks are data, also for a custom template', () => {
