@@ -27,6 +27,7 @@ import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { appDiagnosticsSection, summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
+import { nativePlaybookForReport } from '../_shared/native-config-db.ts'
 import { STAGE1_FALLBACK } from '../_shared/models.ts'
 import { resolveStage1Model } from '../_shared/project-models.ts'
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
@@ -219,6 +220,11 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // a console.log/network URL cannot influence Stage 2's reasoning.
     const evidence = buildEvidence(scrubbedReport)
 
+    // A known native SDK error (ADR 0086): its meaning and ordered checks, an
+    // open native_config finding first. Stage 1 already reads the raw report,
+    // so the section may quote the matched words.
+    const nativePlaybook = await nativePlaybookForReport(db, { ...scrubbedReport, project_id: projectId }, { quoteEvidence: true })
+
     const userPrompt = `## User Report
 - Category: ${scrubbedReport.user_category}
 ${reporterCategoryHint(scrubbedReport, { trusted: false })}
@@ -229,7 +235,7 @@ ${scrubbedReport.user_intent ? `- Intent: ${scrubbedReport.user_intent}` : ''}
 - URL: ${env.url || 'unknown'}
 - Browser: ${env.userAgent || 'unknown'}
 ${consoleErrors ? `\n## Console Errors\n${consoleErrors}` : ''}
-${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosticsSection(scrubbedReport.custom_metadata)}`
+${failedRequests ? `\n## Failed Requests\n${failedRequests}` : ''}${appDiagnosticsSection(scrubbedReport.custom_metadata)}${nativePlaybook}`
 
     const startTime = Date.now()
     let classification: Stage1Result

@@ -288,6 +288,31 @@ describe('POST /v1/worker/heartbeat', () => {
 })
 
 describe('POST /v1/worker/claim', () => {
+  // ADR 0086: glot.it's GLOT-IT-EC (Sentry, `code: 10` only in the event extra)
+  // with an open native_config report: the local agent's fix packet names it first.
+  it('a known native error claims with the playbook and the open native_config report in its fix packet', async () => {
+    const s = await registered({
+      reports: [
+        report(1, {
+          source: 'sentry',
+          description: 'Error: Something went wrong\n\nEvent extra:\nbridge: sign-in-dead-end\ncode: 10',
+          console_logs: [{ level: 'error', message: 'Error: Something went wrong', stack: 'at win.androidBridge.onmessage' }],
+        }),
+        report(2, {
+          source: 'native_config',
+          summary: 'Android GoogleAuth ignores serverClientId in capacitor.config.ts',
+          environment: { pluginId: 'GoogleAuth', key: 'serverClientId', platforms: ['android'] },
+        }),
+      ],
+    })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    const claim = res.body.data.claim
+    expect(claim.report.id).toBe(R(1))
+    expect(claim.report.fix_packet).toContain('Google Sign-In on Android: DEVELOPER_ERROR (ApiException 10)')
+    expect(claim.report.fix_packet).toContain(`on Android, GoogleAuth never reads the config key serverClientId (report ${R(2)})`)
+  })
+
   it('the lease race: two lanes claiming at once never share a report', async () => {
     const s = await registered({ reports: [report(1, { severity: 'high' }), report(2)] })
     const [a, b] = await Promise.all([

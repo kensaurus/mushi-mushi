@@ -57,6 +57,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
+import { nativePlaybookForReport } from '../../_shared/native-config-db.ts'
 import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
@@ -481,10 +482,12 @@ async function claimPayload(db: Db, reportId: string) {
       if (!reviews.has(r.fix_attempt_id)) reviews.set(r.fix_attempt_id, r)
     }
   }
+  // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
+  const nativePlaybook = await nativePlaybookForReport(db, row, { quoteEvidence: true })
   let fixPacket: string | null = null
   try {
     // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
-    fixPacket = composeFixPacket(fixPacketContextFromReport(row), { task: 'none' })
+    fixPacket = composeFixPacket(fixPacketContextFromReport(row, { nativePlaybook }), { task: 'none' })
   } catch {
     fixPacket = null
   }

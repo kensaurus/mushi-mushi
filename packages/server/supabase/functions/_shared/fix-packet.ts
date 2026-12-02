@@ -50,6 +50,8 @@ export interface FixPacketContext {
   /** Blast-radius / inventory anchor label, when known. */
   blastRadius?: string | null
   bugOntologyTags?: string[] | null
+  /** A known native SDK error's checks, an open native_config finding first (native-config-db.ts nativePlaybookForReport, ADR 0086). */
+  nativePlaybook?: string | null
 }
 
 export interface FixPacketOptions {
@@ -135,6 +137,10 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
     sections.push(`## Relevant code\n${ragLines.join('\n\n')}`)
   }
 
+  if (ctx.nativePlaybook?.trim()) {
+    sections.push(ctx.nativePlaybook.trim())
+  }
+
   if (ctx.bugOntologyTags && ctx.bugOntologyTags.length > 0) {
     sections.push(`_Tags: ${ctx.bugOntologyTags.join(', ')}_`)
   }
@@ -171,7 +177,7 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
  */
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
-  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null } = {},
+  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null } = {},
 ): FixPacketContext {
   const s2 = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
   return {
@@ -189,5 +195,6 @@ export function fixPacketContextFromReport(
     ragFiles: extras.ragFiles ?? [],
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
+    nativePlaybook: extras.nativePlaybook ?? null,
   }
 }

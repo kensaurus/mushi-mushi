@@ -313,6 +313,26 @@ export function matchNativeErrorPlaybook(text: string): NativePlaybookMatch[] {
   return out.sort((a, b) => Number(b.strength === 'strong') - Number(a.strength === 'strong'))
 }
 
+/**
+ * The words a report carries that a signature can be in: its description
+ * (Sentry's "Event extra:" lines included), summary, and console messages
+ * and stacks (sentry-ingest puts the exception stack there).
+ */
+export function nativePlaybookText(report: { description?: unknown; summary?: unknown; console_logs?: unknown }): string {
+  const parts: string[] = []
+  if (typeof report.description === 'string') parts.push(report.description)
+  if (typeof report.summary === 'string') parts.push(report.summary)
+  if (Array.isArray(report.console_logs)) {
+    for (const l of report.console_logs.slice(0, 20)) {
+      if (!l || typeof l !== 'object') continue
+      const { message, stack } = l as { message?: unknown; stack?: unknown }
+      if (typeof message === 'string') parts.push(message)
+      if (typeof stack === 'string') parts.push(stack.slice(0, 4_000))
+    }
+  }
+  return parts.join('\n')
+}
+
 export interface NativeConfigFindingRef {
   reportId: string
   platforms: Array<'android' | 'ios'>

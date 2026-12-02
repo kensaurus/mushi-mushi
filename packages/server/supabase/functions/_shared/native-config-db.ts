@@ -28,6 +28,7 @@ import { isCapacitorConfigPath, parseCapacitorConfig, type ParsedCapacitorConfig
 import { checkNativeConfig, nativeConfigPatternKey, pluginCandidates, reportForFinding, shippedPlatforms, type NativeConfigFinding, type NativeConfigUnknown } from './native-config/check.ts'
 import { pluginFacts, PLUGIN_FACTS_VERSION, type Platform, type PluginFacts } from './native-config/plugin-facts.ts'
 import { fetchPackageFiles, type Fetcher } from './native-config/tarball.ts'
+import { matchNativeErrorPlaybook, nativeErrorPlaybookSection, nativePlaybookText } from './native-error-playbook.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -312,4 +313,40 @@ export async function openNativeConfigFindings(db: Db, projectId: string): Promi
     const platforms = (Array.isArray(env.platforms) ? env.platforms : []).filter((p): p is Platform => p === 'android' || p === 'ios')
     return [{ reportId: r.id, platforms, pluginId: env.pluginId, key: env.key, title: r.summary ?? `${env.pluginId} ignores ${env.key}` }]
   })
+}
+
+const PLAYBOOK_REPORT_COLUMNS = 'id, project_id, source, summary, description, console_logs'
+
+/**
+ * The known native error section for a report's diagnosis or fix prompt (ADR
+ * 0086 decision 7): '' when no signature matches, so an ordinary report costs
+ * no database read. A row without `console_logs` (a caller that selected
+ * fewer columns) is read again for the text. A match lists the app's open
+ * native_config reports as step 1. Never throws: a failure means no section.
+ *
+ * `quoteEvidence`: false for Stage 2 (air gap: Mushi's own text only), true
+ * where the prompt already holds the raw report (Stage 1, the fix prompts).
+ */
+export async function nativePlaybookForReport(
+  db: Db,
+  row: Record<string, unknown>,
+  opts: { quoteEvidence: boolean },
+): Promise<string> {
+  try {
+    if (row.source === NATIVE_CONFIG_SOURCE) return ''
+    let report = row
+    if (!('console_logs' in row) && typeof row.id === 'string') {
+      const { data } = await db.from('reports').select(PLAYBOOK_REPORT_COLUMNS).eq('id', row.id).maybeSingle()
+      if (data) report = { ...(data as Record<string, unknown>), ...row }
+      if (report.source === NATIVE_CONFIG_SOURCE) return ''
+    }
+    const text = nativePlaybookText(report)
+    if (matchNativeErrorPlaybook(text).length === 0) return ''
+    const projectId = typeof report.project_id === 'string' ? report.project_id : null
+    const findings = projectId ? await openNativeConfigFindings(db, projectId) : []
+    return nativeErrorPlaybookSection({ text, nativeConfigFindings: findings, quoteEvidence: opts.quoteEvidence })
+  } catch (err) {
+    nlog.warn('native playbook section failed', { reportId: row.id, error: err instanceof Error ? err.message : String(err) })
+    return ''
+  }
 }
