@@ -1,0 +1,547 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/security-check/run.ts
+ * PURPOSE: One app's security check run (ADR 0095): the I/O around check.ts
+ *          and probe.ts.
+ *
+ *   1. Take the app's lease (one run at a time; security_check_claim).
+ *   2. Proof of ownership: the app's connected Supabase project (its ref and
+ *      the app's own access token). No connection, no check, no live test.
+ *   3. Read the catalog through the hosted Supabase MCP with read_only=true:
+ *      relations, policies, buckets, storage policies, the security advisor.
+ *   4. Live tests on that same project only (https://<ref>.supabase.co), when
+ *      the app has not turned them off: anon read, anon list, the opt-in
+ *      two-account read, and the live site's scripts for secret keys.
+ *   5. Severity (decideSeverity: critical only with live evidence) and the
+ *      app's overrides (accepted findings are listed, never filed).
+ *   6. One `security_check` report per finding (pattern_key). A dismissed one
+ *      is never filed again; a proven-closed one that comes back reopens; a
+ *      merged fix that still reproduces stays "merged, not live yet".
+ *   7. A report whose finding is gone closes as verified with
+ *      custom_metadata.resolution.kind = 'security_recheck' and what proved
+ *      it, but only when the check that found it ran this time.
+ *
+ * Never kept: row contents, keys, logins, tokens. Nothing is ever written to
+ * the customer's project.
+ */
+
+import type { getServiceClient } from '../db.ts'
+import { log } from '../logger.ts'
+import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
+import { parseMcpSqlText } from '../connectors/supabase.ts'
+import { unwrapUntrusted } from '../supabase-mcp-client.ts'
+import {
+  emptyResultSentence,
+  evaluateServedKeys,
+  evaluateSnapshot,
+  finalizeFindings,
+  parseOverrides,
+  reportForSecFinding,
+  SEC_CHECK_LABELS,
+  SQL_SECURITY_BUCKETS,
+  SQL_SECURITY_POLICIES,
+  SQL_SECURITY_RELATIONS,
+  SQL_SECURITY_STORAGE_POLICIES,
+  type AdvisorLint,
+  type BucketRow,
+  type PolicyRow,
+  type ProbeEvidence,
+  type RelationRow,
+  type SecCheckId,
+  type SecFinding,
+  type SecRuleId,
+  type SecuritySnapshot,
+  type StoragePolicyRow,
+} from './check.ts'
+import { anonListProbe, anonReadProbe, assertPublicKey, crossUserProbe, MAX_PROBES, scanServedKeys, type ProbeFetch, type ProbeTarget, type TestLogin } from './probe.ts'
+
+type Db = ReturnType<typeof getServiceClient>
+
+const slog = log.child('security-check')
+
+export const SECURITY_CHECK_SOURCE = 'security_check'
+const MCP_URL = 'https://mcp.supabase.com/mcp'
+const REF_RE = /^[a-z0-9]{20}$/
+export const SEC_OPEN_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened', 'fixing', 'in_progress'] as const
+/** Merged by a fix, waiting for the re-test to prove it. */
+const MERGED_STATUS = 'fixed'
+const PROVEN_STATUSES = ['verified', 'resolved']
+/** New reports per run; the rest are listed on the page and filed next run. */
+export const MAX_NEW_REPORTS = 25
+export const RUN_LEASE_SEC = 600
+
+export type SecurityCheckTriggerAll = 'manual' | 'mcp' | 'cron' | 'fix_merged' | 'verify_fix'
+
+/** The hosted Supabase MCP, read-only, with the app's own token. */
+export interface SecurityMcp {
+  sql<T>(query: string): Promise<T[] | null>
+  tool(name: string, args?: Record<string, unknown>): Promise<{ text: string | null; error: string | null; status: number }>
+}
+
+export interface SecurityCheckDeps {
+  now: () => Date
+  lease?: {
+    claim: (db: Db, projectId: string) => Promise<string | null>
+    release: (db: Db, projectId: string, runId: string) => Promise<void>
+  }
+  resolvePat: (db: Db, projectId: string) => Promise<string | null>
+  mcpFor: (ref: string, pat: string) => SecurityMcp
+  /** Read a vault://… ref; null when it cannot be read. */
+  readSecret: (db: Db, ref: string | null) => Promise<string | null>
+  probeFetch: ProbeFetch
+  /** SSRF-guarded public GET for the site scan. */
+  fetchText: (url: string) => Promise<{ status: number; text: string } | null>
+}
+
+export interface SummaryFinding {
+  key: string
+  ruleId: SecRuleId
+  severity: SecFinding['severity']
+  title: string
+  message: string
+  target: SecFinding['target']
+  evidence: ProbeEvidence | null
+  probe: SecFinding['probe']
+  advisors: string[]
+  migration: string | null
+  accepted: { reason: string | null } | null
+  reportId: string | null
+  /** filed | open | reopened | merged_still_open | dismissed | accepted | capped */
+  state: string
+}
+
+export interface SecurityRunSummary {
+  status: 'done' | 'not_connected' | 'already_running' | 'error'
+  runId: string | null
+  checked: SecCheckId[]
+  notChecked: Array<{ check: SecCheckId; reason: string }>
+  findings: SummaryFinding[]
+  filed: number
+  reopened: number
+  closed: Array<{ reportId: string; key: string; proof: string }>
+  mergedStillOpen: number
+  capped: number
+  /** One line for the page: never "secure". */
+  sentence: string
+  warnings: string[]
+}
+
+// ── Live MCP ─────────────────────────────────────────────────────────────────
+
+export function liveSecurityMcp(fetchImpl: FetchLike): (ref: string, pat: string) => SecurityMcp {
+  return (ref, pat) => {
+    const url = `${MCP_URL}?project_ref=${encodeURIComponent(ref)}&read_only=true`
+    const tool: SecurityMcp['tool'] = async (name, args = {}) => {
+      const r = await mcpCallTool({ url, token: pat, fetchImpl, timeoutMs: 20_000 }, name, args)
+      if (r.status !== 200) return { status: r.status, text: null, error: `Supabase answered HTTP ${r.status}` }
+      if (r.error || !r.result) return { status: 200, text: null, error: r.error ?? 'Supabase MCP returned no result' }
+      const text = r.result.content?.[0]?.text ?? null
+      if (r.result.isError) return { status: 200, text: null, error: (text ?? 'tool error').slice(0, 200) }
+      return { status: 200, text, error: null }
+    }
+    return {
+      tool,
+      async sql<T>(query: string) {
+        const r = await tool('execute_sql', { query })
+        if (r.error || r.text == null) return null
+        return parseMcpSqlText(r.text) as T[] | null
+      },
+    }
+  }
+}
+
+/** get_advisors output → lints; null when unreadable. */
+export function parseAdvisors(text: string | null): AdvisorLint[] | null {
+  if (text == null) return null
+  let v: unknown
+  try {
+    v = JSON.parse(text)
+  } catch {
+    v = unwrapUntrusted(text)
+  }
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v)
+    } catch {
+      return null
+    }
+  }
+  const list = Array.isArray(v) ? v : Array.isArray((v as { lints?: unknown })?.lints) ? (v as { lints: unknown[] }).lints : null
+  if (!list) return null
+  return list.filter((l): l is AdvisorLint => Boolean(l && typeof (l as AdvisorLint).name === 'string'))
+}
+
+/** get_publishable_keys output → the first enabled publishable or anon key. */
+export function pickPublicKey(text: string | null): string | null {
+  if (text == null) return null
+  let v: unknown
+  try {
+    v = JSON.parse(text)
+  } catch {
+    v = unwrapUntrusted(text)
+  }
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v)
+    } catch {
+      return null
+    }
+  }
+  const list = (Array.isArray(v) ? v : Array.isArray((v as { keys?: unknown })?.keys) ? (v as { keys: unknown[] }).keys : []) as Array<Record<string, unknown>>
+  const usable = list.filter((k) => typeof k.api_key === 'string' && k.disabled !== true)
+  const pub = usable.find((k) => String(k.api_key).startsWith('sb_publishable_')) ?? usable.find((k) => /anon/i.test(String(k.name ?? k.type ?? '')))
+  const key = pub ? String(pub.api_key) : null
+  if (!key) return null
+  try {
+    assertPublicKey(key)
+  } catch {
+    return null
+  }
+  return key
+}
+
+// ── Run ──────────────────────────────────────────────────────────────────────
+
+const RULE_CHECK: Readonly<Record<SecRuleId, SecCheckId>> = {
+  rls_off_exposed: 'tables',
+  view_bypasses_rls: 'tables',
+  policy_public_read_user_data: 'policies',
+  policy_signed_in_read_all: 'policies',
+  policy_open_write: 'policies',
+  bucket_public_listing: 'storage',
+  supabase_advisor: 'advisors',
+  secret_key_in_client: 'served_keys',
+}
+
+function emptySummary(status: SecurityRunSummary['status'], runId: string | null, sentence: string): SecurityRunSummary {
+  return { status, runId, checked: [], notChecked: [], findings: [], filed: 0, reopened: 0, closed: [], mergedStillOpen: 0, capped: 0, sentence, warnings: [] }
+}
+
+export async function runSecurityCheck(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll): Promise<SecurityRunSummary> {
+  if (!deps.lease) return checkProject(db, projectId, deps, trigger)
+  const leaseId = await deps.lease.claim(db, projectId)
+  if (!leaseId) return emptySummary('already_running', null, 'A security check of this app is running. Its result appears here when it finishes.')
+  try {
+    return await checkProject(db, projectId, deps, trigger)
+  } finally {
+    await deps.lease.release(db, projectId, leaseId)
+  }
+}
+
+interface ExistingRow {
+  id: string
+  status: string
+  pattern_key: string | null
+  severity: string | null
+  environment: Record<string, unknown> | null
+  custom_metadata: Record<string, unknown> | null
+}
+
+async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll): Promise<SecurityRunSummary> {
+  const now = deps.now()
+  const nowIso = now.toISOString()
+  const { data: runRow, error: runErr } = await db.from('security_check_runs').insert({ project_id: projectId, trigger, status: 'running', started_at: nowIso }).select('id').maybeSingle()
+  if (runErr || !runRow) throw new Error(`could not record the run: ${runErr?.message ?? 'no row'}`)
+  const runId = (runRow as { id: string }).id
+  let summary: SecurityRunSummary
+  try {
+    summary = await doCheck(db, projectId, deps, runId)
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e).slice(0, 400)
+    slog.error('security check failed', { projectId, err: msg })
+    summary = { ...emptySummary('error', runId, 'The check stopped with an error. Nothing was changed.'), warnings: [msg] }
+  }
+  await db.from('security_check_runs').update({ status: summary.status === 'already_running' ? 'error' : summary.status, finished_at: deps.now().toISOString(), summary, error: summary.status === 'error' ? summary.warnings[0] ?? null : null }).eq('id', runId)
+  return summary
+}
+
+async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId: string): Promise<SecurityRunSummary> {
+  const nowIso = deps.now().toISOString()
+  const notChecked: SecurityRunSummary['notChecked'] = []
+  const checked: SecCheckId[] = []
+  const warnings: string[] = []
+
+  // ── 2. Proof of ownership ─────────────────────────────────────────────────
+  const { data: ps } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
+  const ref = (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
+  const pat = ref && REF_RE.test(ref) ? await deps.resolvePat(db, projectId).catch(() => null) : null
+  if (!ref || !REF_RE.test(ref) || !pat) {
+    return emptySummary('not_connected', runId, 'Connect your Supabase project (Connect › Supabase) to run the security check. Mushi tests only projects you connect with your own access token.')
+  }
+  const { data: settingsRow } = await db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref').eq('project_id', projectId).maybeSingle()
+  const settings = (settingsRow ?? {}) as Record<string, unknown>
+  const overrides = parseOverrides(settings.overrides)
+  const liveTests = settings.live_tests !== false
+
+  // ── 3. Catalog, read-only ─────────────────────────────────────────────────
+  const mcp = deps.mcpFor(ref, pat)
+  const [relations, policies, buckets, storagePolicies, advisorsRes] = await Promise.all([
+    mcp.sql<RelationRow>(SQL_SECURITY_RELATIONS),
+    mcp.sql<PolicyRow>(SQL_SECURITY_POLICIES),
+    mcp.sql<BucketRow>(SQL_SECURITY_BUCKETS),
+    mcp.sql<StoragePolicyRow>(SQL_SECURITY_STORAGE_POLICIES),
+    mcp.tool('get_advisors', { type: 'security' }),
+  ])
+  const snapshot: SecuritySnapshot = { relations, policies, buckets, storagePolicies, advisors: advisorsRes.error ? null : parseAdvisors(advisorsRes.text) }
+  const readOk: Record<SecCheckId, boolean> = {
+    tables: relations !== null,
+    policies: relations !== null && policies !== null,
+    storage: buckets !== null && storagePolicies !== null,
+    advisors: snapshot.advisors !== null,
+    served_keys: false,
+    anon_read: false,
+    cross_user_read: false,
+    anon_list: false,
+  }
+  for (const c of ['tables', 'policies', 'storage', 'advisors'] as const) {
+    if (readOk[c]) checked.push(c)
+    else notChecked.push({ check: c, reason: c === 'advisors' ? "Your access token could not read Supabase's advisor. Give it Advisors (Read)." : 'Mushi could not read this from your database. Check that your access token has Database (Read).' })
+  }
+  if (!readOk.tables) {
+    return { ...emptySummary('error', runId, 'Mushi could not read your database, so nothing was checked.'), notChecked, warnings: ['The read-only database query failed.'] }
+  }
+  let findings: SecFinding[] = evaluateSnapshot(snapshot)
+
+  // ── 4. Live tests ─────────────────────────────────────────────────────────
+  let target: ProbeTarget | null = null
+  if (!liveTests) {
+    for (const c of ['anon_read', 'anon_list', 'cross_user_read', 'served_keys'] as const) notChecked.push({ check: c, reason: 'Live tests are turned off for this app.' })
+  } else {
+    let key: string | null = null
+    const keysRes = await mcp.tool('get_publishable_keys', {})
+    key = keysRes.error ? null : pickPublicKey(keysRes.text)
+    if (!key && typeof settings.public_key === 'string') {
+      try {
+        assertPublicKey(settings.public_key)
+        key = settings.public_key
+      } catch {
+        warnings.push('The saved public key is a secret key, so it was not used. Replace it with the publishable (anon) key.')
+      }
+    }
+    if (key) target = { ref, publicKey: key }
+    else for (const c of ['anon_read', 'anon_list', 'cross_user_read'] as const) notChecked.push({ check: c, reason: 'Mushi has no publishable key for this project. Add it under Security › Live tests.' })
+  }
+
+  // Findings each probe kind can prove, worst first, at most MAX_PROBES.
+  const byPriority = [...findings].sort((a, b) => (b.baseSeverity === 'high' ? 1 : 0) - (a.baseSeverity === 'high' ? 1 : 0))
+  if (target) {
+    let n = 0
+    for (const f of byPriority) {
+      if (n >= MAX_PROBES) break
+      if (f.probe === 'anon_read' && (f.target.kind === 'table' || f.target.kind === 'view')) {
+        f.evidence = await anonReadProbe(target, f.target.name, deps.probeFetch, deps.now)
+        n++
+      } else if (f.probe === 'anon_list' && f.target.kind === 'bucket') {
+        f.evidence = await anonListProbe(target, f.target.name, deps.probeFetch, deps.now)
+        n++
+      }
+    }
+    checked.push('anon_read')
+    if (findings.some((f) => f.probe === 'anon_list')) checked.push('anon_list')
+
+    // Opt-in two-account test.
+    const refs = [settings.test_a_email_ref, settings.test_a_password_ref, settings.test_b_email_ref, settings.test_b_password_ref].map((r) => (typeof r === 'string' ? r : null))
+    if (refs.every(Boolean)) {
+      const [ae, ap, be, bp] = await Promise.all(refs.map((r) => deps.readSecret(db, r)))
+      if (ae && ap && be && bp) {
+        const candidates = findings.filter((f) => f.probe === 'cross_user_read' && f.ownerColumn).map((f) => ({ table: f.target.name, ownerColumn: f.ownerColumn! }))
+        const logins: { a: TestLogin; b: TestLogin } = { a: { email: ae, password: ap }, b: { email: be, password: bp } }
+        const results = candidates.length ? await crossUserProbe(target, logins, candidates, deps.probeFetch, deps.now) : new Map()
+        for (const f of findings) {
+          if (f.probe === 'cross_user_read' && results.has(f.target.name)) f.evidence = results.get(f.target.name)!
+        }
+        checked.push('cross_user_read')
+      } else {
+        notChecked.push({ check: 'cross_user_read', reason: 'The saved test logins could not be read. Save them again.' })
+      }
+    } else {
+      notChecked.push({ check: 'cross_user_read', reason: 'Add two test logins (Security › Live tests) to test whether one user can read another user’s rows.' })
+    }
+  }
+
+  // The live site's own scripts, for secret keys.
+  if (liveTests) {
+    const { data: snap } = await db.from('app_recipe_snapshots').select('manifest').eq('project_id', projectId).eq('is_current', true).maybeSingle()
+    const sites = siteUrlsOf((snap as { manifest?: unknown } | null)?.manifest ?? null)
+    if (sites.length === 0) {
+      notChecked.push({ check: 'served_keys', reason: 'No live site URL in mushi.recipe.json (deploy.targets[].url), so the site was not scanned.' })
+    } else {
+      let scanned = false
+      for (const site of sites.slice(0, 3)) {
+        const r = await scanServedKeys(site, deps.fetchText)
+        if (!r) {
+          warnings.push(`${site} could not be read.`)
+          continue
+        }
+        scanned = true
+        findings.push(...evaluateServedKeys(r.hits, site, nowIso))
+      }
+      if (scanned) {
+        checked.push('served_keys')
+        readOk.served_keys = true
+      } else notChecked.push({ check: 'served_keys', reason: 'Your live site could not be read.' })
+    }
+  }
+
+  findings = finalizeFindings(findings, overrides)
+
+  // ── 6/7. Reports ──────────────────────────────────────────────────────────
+  const { data: existingData, error: exErr } = await db
+    .from('reports')
+    .select('id, status, pattern_key, severity, environment, custom_metadata')
+    .eq('project_id', projectId)
+    .eq('source', SECURITY_CHECK_SOURCE)
+    .is('parent_report_id', null)
+    .order('created_at', { ascending: false })
+    .limit(1000)
+  if (exErr) throw new Error(`could not read security_check reports: ${exErr.message}`)
+  const existing = (existingData ?? []) as ExistingRow[]
+  const newest = new Map<string, ExistingRow>()
+  for (const r of existing) if (r.pattern_key && !newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
+
+  const summaryFindings: SummaryFinding[] = []
+  let filed = 0
+  let reopened = 0
+  let mergedStillOpen = 0
+  let capped = 0
+  for (const f of findings) {
+    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, reportId: null, state: 'open' }
+    const prev = newest.get(f.key) ?? null
+    if (f.accepted) {
+      summaryFindings.push({ ...base, reportId: prev?.id ?? null, state: 'accepted' })
+      continue
+    }
+    const r = reportForSecFinding(f)
+    if (prev && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
+      // Fresh evidence and severity on the open report.
+      await db.from('reports').update({ severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
+      summaryFindings.push({ ...base, reportId: prev.id, state: 'open' })
+      continue
+    }
+    if (prev && prev.status === 'dismissed') {
+      summaryFindings.push({ ...base, reportId: prev.id, state: 'dismissed' })
+      continue
+    }
+    if (prev && prev.status === MERGED_STATUS) {
+      // The fix merged, but the live project still shows it: the migration is not applied yet.
+      await db.from('reports').update({
+        updated_at: nowIso,
+        custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } },
+      }).eq('id', prev.id).eq('status', MERGED_STATUS)
+      mergedStillOpen++
+      summaryFindings.push({ ...base, reportId: prev.id, state: 'merged_still_open' })
+      continue
+    }
+    if (prev && PROVEN_STATUSES.includes(prev.status)) {
+      const { data: moved } = await db
+        .from('reports')
+        .update({ status: 'reopened', severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, runId } } })
+        .eq('id', prev.id)
+        .eq('status', prev.status)
+        .select('id')
+      if (moved && (moved as unknown[]).length) reopened++
+      summaryFindings.push({ ...base, reportId: prev.id, state: 'reopened' })
+      continue
+    }
+    if (filed >= MAX_NEW_REPORTS) {
+      capped++
+      summaryFindings.push({ ...base, state: 'capped' })
+      continue
+    }
+    const { data: report, error } = await db.from('reports').insert({
+      project_id: projectId,
+      source: SECURITY_CHECK_SOURCE,
+      category: 'bug',
+      description: r.description,
+      summary: r.summary,
+      component: r.component,
+      severity: r.severity,
+      status: 'classified',
+      confidence: 1,
+      bug_ontology_tags: ['security', f.ruleId],
+      pattern_key: r.pattern_key,
+      reporter_token_hash: 'cron:security-check',
+      environment: r.environment,
+    }).select('id').maybeSingle()
+    if (error?.code === '23505') {
+      summaryFindings.push({ ...base, state: 'open' })
+      continue
+    }
+    if (error || !report) {
+      warnings.push(`Report for ${f.title} not filed: ${(error?.message ?? 'no row').slice(0, 160)}`)
+      summaryFindings.push({ ...base, state: 'capped' })
+      continue
+    }
+    filed++
+    summaryFindings.push({ ...base, reportId: (report as { id: string }).id, state: 'filed' })
+  }
+
+  // Close what this run proves gone.
+  const present = new Set(findings.map((f) => f.key))
+  const closed: SecurityRunSummary['closed'] = []
+  for (const r of existing) {
+    if (!r.pattern_key || present.has(r.pattern_key) || newest.get(r.pattern_key)?.id !== r.id) continue
+    if (!(SEC_OPEN_STATUSES as readonly string[]).includes(r.status) && r.status !== MERGED_STATUS) continue
+    const sc = ((r.environment ?? {}) as { securityCheck?: { ruleId?: SecRuleId; target?: { kind?: string; name?: string }; probe?: string | null } }).securityCheck
+    const ruleId = sc?.ruleId
+    if (!ruleId || !(ruleId in RULE_CHECK) || !readOk[RULE_CHECK[ruleId]]) continue
+    let proof = `The check no longer finds it: ${SEC_CHECK_LABELS[RULE_CHECK[ruleId]].toLowerCase()} read this run show it gone.`
+    let evidence: ProbeEvidence | null = null
+    if (target && sc?.target?.name && (sc.probe === 'anon_read' || sc.probe === 'anon_list')) {
+      evidence = sc.probe === 'anon_read' ? await anonReadProbe(target, sc.target.name, deps.probeFetch, deps.now) : await anonListProbe(target, sc.target.name, deps.probeFetch, deps.now)
+      if (evidence.reproduced === true) {
+        warnings.push(`${sc.target.name}: the settings look fixed, but the live test still reproduces it, so it stays open.`)
+        continue
+      }
+      if (evidence.reproduced === false) proof = `Live test: ${evidence.detail}`
+    }
+    const { data: moved } = await db
+      .from('reports')
+      .update({
+        status: 'verified',
+        fixed_at: nowIso,
+        updated_at: nowIso,
+        custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'security_recheck', proof, evidence, runId, at: nowIso } },
+      })
+      .eq('id', r.id)
+      .eq('status', r.status)
+      .select('id')
+    if (moved && (moved as unknown[]).length) closed.push({ reportId: r.id, key: r.pattern_key, proof })
+  }
+
+  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed')
+  const sentence = open.length
+    ? `${open.length} finding${open.length === 1 ? '' : 's'}${open.some((f) => f.severity === 'critical') ? `, ${open.filter((f) => f.severity === 'critical').length} proven by a live test` : ''}.`
+    : emptyResultSentence(notChecked)
+  if (capped) warnings.push(`${capped} more finding${capped === 1 ? ' is' : 's are'} listed here and filed on the next run (limit ${MAX_NEW_REPORTS} a run).`)
+  slog.info('security check', { projectId, findings: findings.length, filed, reopened, closed: closed.length, notChecked: notChecked.length })
+  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings }
+}
+
+/** https deploy target URLs from the recipe manifest (untrusted repo text). */
+export function siteUrlsOf(manifest: unknown): string[] {
+  const m = (manifest && typeof manifest === 'object' ? manifest : {}) as { deploy?: { targets?: unknown } }
+  const out: string[] = []
+  for (const t of Array.isArray(m.deploy?.targets) ? (m.deploy!.targets as unknown[]).slice(0, 20) : []) {
+    const u = (t as { url?: unknown })?.url
+    if (typeof u !== 'string' || u.length > 2000) continue
+    try {
+      const url = new URL(u)
+      if (url.protocol === 'https:' && !out.includes(url.toString())) out.push(url.toString())
+    } catch {
+      // not a URL
+    }
+  }
+  return out
+}
+
+export const dbSecurityLease: NonNullable<SecurityCheckDeps['lease']> = {
+  claim: async (db, projectId) => {
+    const { data, error } = await db.rpc('security_check_claim', { p_project_id: projectId, p_ttl_seconds: RUN_LEASE_SEC })
+    if (error) throw new Error(`could not take the run lease: ${error.message}`)
+    return typeof data === 'string' ? data : null
+  },
+  release: async (db, projectId, runId) => {
+    const { error } = await db.rpc('security_check_release', { p_project_id: projectId, p_run_id: runId })
+    if (error) slog.warn('lease not released; it expires on its own', { projectId, err: error.message })
+  },
+}

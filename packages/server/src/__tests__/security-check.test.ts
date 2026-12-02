@@ -1,0 +1,523 @@
+/**
+ * FILE: security-check.test.ts
+ * PURPOSE: The security check for Supabase apps (ADR 0095), on made-up
+ *          fixtures and the fake database:
+ *          - detectors: row level security off, permissive policies, views,
+ *            public bucket listing, advisor lints joined per table;
+ *          - severity: never critical without the rule's own live evidence,
+ *            whatever the rule pack or an override says;
+ *          - live tests: keep counts, column names and a hash, never row data;
+ *            refuse a secret key;
+ *          - runner: files one report per finding; a dismissed one is never
+ *            filed again; a merged fix the live project still shows stays
+ *            "merged, not live yet"; a finding that is gone closes as
+ *            "Closed, proven" only when its check ran; a turned-off rule never
+ *            closes one; a check that could not read closes nothing;
+ *          (An agent's "already fixed" never closing one is in agent-verdict.test.ts.)
+ */
+
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import {
+  decideSeverity,
+  evaluateSnapshot,
+  finalizeFindings,
+  migrationForRlsOff,
+  parseOverrides,
+  reportForSecFinding,
+  SECURITY_RULES,
+  type PolicyRow,
+  type RelationRow,
+} from '../../supabase/functions/_shared/security-check/check.ts'
+import { anonListProbe, anonReadProbe, assertPublicKey } from '../../supabase/functions/_shared/security-check/probe.ts'
+import { findingState } from '../../supabase/functions/_shared/security-check/read.ts'
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({
+  getServiceClient: () => {
+    throw new Error('real getServiceClient must not be used in tests')
+  },
+}))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
+  adminOrApiKey: () => async (_c: unknown, next: () => Promise<void>) => next(),
+  apiKeyAuth: async (_c: unknown, next: () => Promise<void>) => next(),
+  jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
+}))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+
+let run: typeof import('../../supabase/functions/_shared/security-check/run.ts')
+let routes: typeof import('../../supabase/functions/api/routes/security-check.ts')
+let HonoCtor: typeof import('hono').Hono
+
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
+  run = await import('../../supabase/functions/_shared/security-check/run.ts')
+  routes = await import('../../supabase/functions/api/routes/security-check.ts')
+  HonoCtor = (await import('hono')).Hono
+})
+
+const P = '1000000c-0000-4000-8000-000000000000'
+const REF = 'abcdefghijklmnopqrst'
+const NOW = new Date('2026-12-02T05:40:00Z')
+const PUB = 'sb_publishable_' + 'p'.repeat(30)
+
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const jwt = (role: string) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ role, iss: 'supabase' })}.${'s'.repeat(43)}`
+
+function rel(name: string, over: Partial<RelationRow> = {}): RelationRow {
+  return {
+    name, kind: 'table', rls_enabled: true, security_invoker: false,
+    anon_select: true, anon_insert: true, anon_update: true, anon_delete: true,
+    auth_select: true, auth_insert: true, auth_update: true, auth_delete: true,
+    row_estimate: 10, columns: ['id', 'created_at'], owner_columns: [], ...over,
+  }
+}
+function pol(table: string, over: Partial<PolicyRow> = {}): PolicyRow {
+  return { table, name: `${table}_read`, permissive: true, roles: ['public'], cmd: 'SELECT', qual: 'true', with_check: null, ...over }
+}
+
+// ── Detectors ────────────────────────────────────────────────────────────────
+
+describe('detectors on fixtures', () => {
+  it('flags a client-reachable table with row level security off, and proposes owner policies, never a bare enable', () => {
+    const fs = evaluateSnapshot({ relations: [rel('notes', { rls_enabled: false, columns: ['id', 'user_id', 'body'], owner_columns: ['user_id'] })], policies: [], buckets: [], storagePolicies: [], advisors: [] })
+    expect(fs.map((f) => [f.ruleId, f.target.name, f.baseSeverity, f.probe])).toEqual([['rls_off_exposed', 'notes', 'high', 'anon_read']])
+    const m = fs[0]!.migration!
+    expect(m).toContain('enable row level security')
+    expect(m).toContain('for select to authenticated using ((select auth.uid()) = user_id)')
+  })
+
+  it('a table with no owner column gets no live SQL: a person writes the policy', () => {
+    const m = migrationForRlsOff({ name: 'settings', columns: ['id', 'value'], owner_columns: [] })
+    for (const line of m.split('\n')) expect(line.startsWith('--')).toBe(true)
+  })
+
+  it('ignores a table no client role can reach, and RLS-on tables with owner-only policies', () => {
+    const fs = evaluateSnapshot({
+      relations: [
+        rel('internal', { rls_enabled: false, anon_select: false, anon_insert: false, anon_update: false, anon_delete: false, auth_select: false, auth_insert: false, auth_update: false, auth_delete: false }),
+        rel('notes', { columns: ['id', 'user_id'], owner_columns: ['user_id'] }),
+      ],
+      policies: [pol('notes', { roles: ['authenticated'], qual: '(auth.uid() = user_id)' })],
+      buckets: [], storagePolicies: [], advisors: [],
+    })
+    expect(fs).toEqual([])
+  })
+
+  it('USING (true) is flagged only where it exposes user data, not on a public catalog', () => {
+    const fs = evaluateSnapshot({
+      relations: [rel('lessons', { columns: ['id', 'title'] }), rel('profiles', { columns: ['id', 'user_id', 'email'], owner_columns: ['user_id'] }), rel('progress', { columns: ['id', 'user_id', 'xp'], owner_columns: ['user_id'] })],
+      policies: [pol('lessons'), pol('profiles'), pol('progress', { roles: ['authenticated'] })],
+      buckets: [], storagePolicies: [], advisors: [],
+    })
+    expect(fs.map((f) => [f.ruleId, f.target.name, f.baseSeverity, f.probe])).toEqual([
+      ['policy_public_read_user_data', 'profiles', 'high', 'anon_read'],
+      ['policy_signed_in_read_all', 'progress', 'medium', 'cross_user_read'],
+    ])
+    expect(fs[1]!.ownerColumn).toBe('user_id')
+  })
+
+  it('open write policies: insert is medium, update/delete high, never probed', () => {
+    const fs = evaluateSnapshot({
+      relations: [rel('feedback'), rel('posts', { columns: ['id', 'user_id'], owner_columns: ['user_id'] })],
+      policies: [pol('feedback', { name: 'f_ins', cmd: 'INSERT', roles: ['anon'], qual: null, with_check: 'true' }), pol('posts', { name: 'p_upd', cmd: 'UPDATE', roles: ['authenticated'], qual: 'true' })],
+      buckets: [], storagePolicies: [], advisors: [],
+    })
+    expect(fs.map((f) => [f.ruleId, f.target.name, f.baseSeverity, f.probe])).toEqual([
+      ['policy_open_write', 'feedback.insert', 'medium', null],
+      ['policy_open_write', 'posts.update', 'high', null],
+    ])
+  })
+
+  it('views: definer views a client can read are flagged; security_invoker views are not', () => {
+    const fs = evaluateSnapshot({
+      relations: [rel('v_safe', { kind: 'view', security_invoker: true }), rel('v_open', { kind: 'view', security_invoker: false })],
+      policies: [], buckets: [], storagePolicies: [], advisors: [],
+    })
+    expect(fs.map((f) => [f.ruleId, f.target.name, f.migration])).toEqual([['view_bypasses_rls', 'v_open', 'alter view public.v_open set (security_invoker = true);']])
+  })
+
+  it('a public bucket is flagged only when a policy lets anyone list it', () => {
+    const fs = evaluateSnapshot({
+      relations: [], policies: [],
+      buckets: [{ id: 'avatars', name: 'avatars', public: true }, { id: 'images', name: 'images', public: true }, { id: 'private', name: 'private', public: false }],
+      storagePolicies: [{ name: 'list avatars', permissive: true, roles: ['public'], cmd: 'SELECT', qual: "(bucket_id = 'avatars'::text)" }],
+      advisors: [],
+    })
+    expect(fs.map((f) => [f.ruleId, f.target.name, f.probe])).toEqual([['bucket_public_listing', 'avatars', 'anon_list']])
+  })
+
+  it('an advisor lint about a flagged table joins that finding; others become one finding per lint', () => {
+    const fs = evaluateSnapshot({
+      relations: [rel('notes', { rls_enabled: false })], policies: [], buckets: [], storagePolicies: [],
+      advisors: [
+        { name: 'rls_disabled_in_public', level: 'ERROR', metadata: { name: 'notes', type: 'table' } },
+        { name: 'function_search_path_mutable', level: 'WARN', title: 'Function search path mutable', metadata: { name: 'f1' } },
+        { name: 'function_search_path_mutable', level: 'WARN', title: 'Function search path mutable', metadata: { name: 'f2' } },
+      ],
+    })
+    expect(fs.map((f) => [f.ruleId, f.target.name, f.advisors])).toEqual([
+      ['rls_off_exposed', 'notes', ['rls_disabled_in_public']],
+      ['supabase_advisor', 'function_search_path_mutable', ['function_search_path_mutable']],
+    ])
+    expect(fs[1]!.facts.targets).toEqual(['f1', 'f2'])
+    expect(fs[1]!.baseSeverity).toBe('medium')
+  })
+})
+
+// ── Severity ─────────────────────────────────────────────────────────────────
+
+describe('decideSeverity: critical only with live evidence', () => {
+  const rule = SECURITY_RULES.rls_off_exposed
+  const ev = (kind: 'anon_read' | 'anon_list', reproduced: boolean | null) => ({ kind, at: NOW.toISOString(), reproduced, detail: '' })
+
+  it('the rule pack itself never marks a settings-only finding critical', () => {
+    for (const r of Object.values(SECURITY_RULES)) expect(r.severity).not.toBe('critical')
+  })
+
+  it('settings alone, a failed test, an inconclusive test or another probe kind stay at most high', () => {
+    expect(decideSeverity(rule, 'high', null)).toBe('high')
+    expect(decideSeverity(rule, 'high', ev('anon_read', false))).toBe('high')
+    expect(decideSeverity(rule, 'high', ev('anon_read', null))).toBe('high')
+    expect(decideSeverity(rule, 'high', ev('anon_list', true))).toBe('high')
+    expect(decideSeverity(rule, 'critical' as never, null)).toBe('high')
+  })
+
+  it('the rule’s own live test raises it one step: high becomes critical, medium only high', () => {
+    expect(decideSeverity(rule, 'high', ev('anon_read', true))).toBe('critical')
+    expect(decideSeverity(SECURITY_RULES.policy_public_read_user_data, 'medium', ev('anon_read', true))).toBe('high')
+    expect(decideSeverity(SECURITY_RULES.bucket_public_listing, 'medium', ev('anon_list', true))).toBe('high')
+  })
+
+  it('an override can never set critical', () => {
+    const o = parseOverrides({ rules: { rls_off_exposed: { severity: 'critical' } } })
+    expect(o.rules?.rls_off_exposed?.severity).toBeUndefined()
+    expect(decideSeverity(rule, 'high', null, { severity: 'critical' })).toBe('high')
+    expect(decideSeverity(rule, 'high', ev('anon_read', true), { severity: 'low' })).toBe('low')
+  })
+})
+
+// ── Live tests ───────────────────────────────────────────────────────────────
+
+describe('live tests keep no row data', () => {
+  const target = { ref: REF, publicKey: PUB }
+  const SECRET_VALUE = 'person-a@example.test'
+
+  it('anon read keeps the count, column names and a hash, never values', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = []
+    const ev = await anonReadProbe(target, 'profiles', async (url, init) => {
+      calls.push({ url, init })
+      return new Response(JSON.stringify([{ id: 7, email: SECRET_VALUE }]), { status: 200, headers: { 'content-range': '0-0/42' } })
+    }, () => NOW)
+    expect(calls[0]!.url).toBe(`https://${REF}.supabase.co/rest/v1/profiles?select=*&limit=1`)
+    expect(calls[0]!.init?.method).toBe('GET')
+    expect(ev).toMatchObject({ kind: 'anon_read', reproduced: true, status: 200, count: 42, columns: ['email', 'id'] })
+    expect(ev.evidenceHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.stringify(ev)).not.toContain(SECRET_VALUE)
+    expect(JSON.stringify(ev)).not.toContain('"7"')
+  })
+
+  it('a refused or empty read does not reproduce', async () => {
+    const refused = await anonReadProbe(target, 'profiles', async () => new Response('{"message":"permission denied"}', { status: 401 }), () => NOW)
+    expect(refused.reproduced).toBe(false)
+    const empty = await anonReadProbe(target, 'profiles', async () => new Response('[]', { status: 200, headers: { 'content-range': '*/0' } }), () => NOW)
+    expect(empty.reproduced).toBe(false)
+    const weird = await anonReadProbe(target, 'profiles', async () => new Response('oops', { status: 500 }), () => NOW)
+    expect(weird.reproduced).toBeNull()
+  })
+
+  it('anon list keeps only how many names came back', async () => {
+    const ev = await anonListProbe(target, 'avatars', async () => new Response(JSON.stringify([{ name: 'person-a.png' }]), { status: 200 }), () => NOW)
+    expect(ev).toMatchObject({ kind: 'anon_list', reproduced: true, count: 1 })
+    expect(JSON.stringify(ev)).not.toContain('person-a')
+  })
+
+  it('never takes a secret key as the test key', () => {
+    expect(() => assertPublicKey('sb_secret_' + 'x'.repeat(30))).toThrow(/secret key/)
+    expect(() => assertPublicKey(jwt('service_role'))).toThrow(/secret key/)
+    expect(() => assertPublicKey(jwt('anon'))).not.toThrow()
+    expect(() => assertPublicKey(PUB)).not.toThrow()
+  })
+})
+
+// ── Runner ───────────────────────────────────────────────────────────────────
+
+interface World {
+  relations: RelationRow[] | null
+  policies: PolicyRow[] | null
+  /** table name → rows the public key can read */
+  anonRows: Record<string, number>
+}
+
+function seed(extra: Record<string, unknown[]> = {}): FakeDb {
+  return makeFakeDb(
+    {
+      project_settings: [{ project_id: P, supabase_project_ref: REF }],
+      security_check_settings: [],
+      security_check_runs: [],
+      app_recipe_snapshots: [],
+      reports: [],
+      ...extra,
+    } as never,
+    {
+      autoId: true,
+      partialUniques: {
+        reports: {
+          keys: ['project_id', 'pattern_key'],
+          where: (r) => r.source === 'security_check' && r.pattern_key != null && r.parent_report_id == null && (run.SEC_OPEN_STATUSES as readonly string[]).includes(String(r.status)),
+        },
+      },
+    },
+  )
+}
+
+function deps(world: World, over: Partial<import('../../supabase/functions/_shared/security-check/run.ts').SecurityCheckDeps> = {}) {
+  const probed: string[] = []
+  const d: import('../../supabase/functions/_shared/security-check/run.ts').SecurityCheckDeps = {
+    now: () => NOW,
+    resolvePat: async () => 'sbp_test_token',
+    mcpFor: (ref) => {
+      expect(ref).toBe(REF)
+      return {
+        async sql<T>(q: string) {
+          if (q.includes('pg_class') || q.includes('relrowsecurity')) return world.relations as T[] | null
+          if (q.includes('storage.buckets')) return [] as T[]
+          if (q.includes('storage') && q.includes('pg_policies')) return [] as T[]
+          if (q.includes('pg_policies')) return world.policies as T[] | null
+          return [] as T[]
+        },
+        async tool(name: string) {
+          if (name === 'get_advisors') return { status: 200, text: '{"lints":[]}', error: null }
+          if (name === 'get_publishable_keys') return { status: 200, text: JSON.stringify([{ name: 'default', api_key: PUB }]), error: null }
+          return { status: 200, text: null, error: 'unknown tool' }
+        },
+      }
+    },
+    readSecret: async () => null,
+    probeFetch: async (url, init) => {
+      probed.push(`${init?.method ?? 'GET'} ${url}`)
+      expect(url.startsWith(`https://${REF}.supabase.co/`)).toBe(true)
+      expect(init?.method === 'GET' || url.includes('/storage/v1/object/list/') || url.includes('/auth/v1/token')).toBe(true)
+      const table = decodeURIComponent(url.split('/rest/v1/')[1]?.split('?')[0] ?? '')
+      const n = world.anonRows[table] ?? 0
+      return n > 0
+        ? new Response(JSON.stringify([{ id: 1, secret_col: 'never-kept' }]), { status: 200, headers: { 'content-range': `0-0/${n}` } })
+        : new Response('[]', { status: 200, headers: { 'content-range': '*/0' } })
+    },
+    fetchText: async () => null,
+    ...over,
+  }
+  return { d, probed }
+}
+
+const OPEN_TABLE = (): RelationRow => rel('notes', { rls_enabled: false, columns: ['id', 'user_id', 'body'], owner_columns: ['user_id'] })
+const KEY = 'security_check:rls_off_exposed:table:notes'
+
+describe('runSecurityCheck', () => {
+  it('without a connected project it checks nothing and files nothing', async () => {
+    const db = seed({ project_settings: [{ project_id: P, supabase_project_ref: null }] })
+    const { d, probed } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.status).toBe('not_connected')
+    expect(probed).toEqual([])
+    expect(db.tables.reports).toEqual([])
+  })
+
+  it('files one critical report when the live test reproduces it, with no row data', async () => {
+    const db = seed()
+    const { d, probed } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.status).toBe('done')
+    expect(s.filed).toBe(1)
+    expect(probed).toEqual([`GET https://${REF}.supabase.co/rest/v1/notes?select=*&limit=1`])
+    const [r] = db.tables.reports as Array<Record<string, unknown>>
+    expect(r).toMatchObject({ source: 'security_check', status: 'classified', severity: 'critical', pattern_key: KEY, confidence: 1 })
+    expect(JSON.stringify(db.tables)).not.toContain('never-kept')
+    expect(s.notChecked.map((n) => n.check)).toContain('cross_user_read')
+  })
+
+  it('without live evidence the same finding is high, not critical', async () => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: false }] })
+    const { d, probed } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(probed).toEqual([])
+    expect((db.tables.reports as Array<Record<string, unknown>>)[0]!.severity).toBe('high')
+  })
+
+  it('a second run updates the open report instead of filing another', async () => {
+    const db = seed()
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    await run.runSecurityCheck(db as never, P, d, 'manual')
+    const s = await run.runSecurityCheck(db as never, P, d, 'cron')
+    expect(s.filed).toBe(0)
+    expect(db.tables.reports).toHaveLength(1)
+  })
+
+  it('a dismissed finding is never filed again', async () => {
+    const db = seed({ reports: [{ id: 'r-dis', project_id: P, source: 'security_check', status: 'dismissed', pattern_key: KEY, parent_report_id: null, environment: {}, created_at: '2026-12-01T00:00:00Z' }] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.filed).toBe(0)
+    expect(s.findings[0]!.state).toBe('dismissed')
+    expect(db.tables.reports).toHaveLength(1)
+  })
+
+  it('a merged fix the live project still shows stays "merged, not live yet"', async () => {
+    const db = seed({ reports: [{ id: 'r-fix', project_id: P, source: 'security_check', status: 'fixed', pattern_key: KEY, parent_report_id: null, environment: { securityCheck: { ruleId: 'rls_off_exposed', target: { kind: 'table', name: 'notes' }, probe: 'anon_read' } }, custom_metadata: {}, created_at: '2026-12-01T00:00:00Z' }] })
+    const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'fix_merged')
+    expect(s.mergedStillOpen).toBe(1)
+    const r = (db.tables.reports as Array<Record<string, unknown>>)[0]!
+    expect(r.status).toBe('fixed')
+    expect(findingState(r as never)).toBe('merged_not_live')
+  })
+
+  it('closes as "Closed, proven" once settings and the live test both show it gone', async () => {
+    const db = seed({ reports: [{ id: 'r-fix', project_id: P, source: 'security_check', status: 'fixed', pattern_key: KEY, parent_report_id: null, environment: { securityCheck: { ruleId: 'rls_off_exposed', target: { kind: 'table', name: 'notes' }, probe: 'anon_read' } }, custom_metadata: {}, created_at: '2026-12-01T00:00:00Z' }] })
+    const { d, probed } = deps({ relations: [rel('notes', { columns: ['id', 'user_id'], owner_columns: ['user_id'] })], policies: [], anonRows: {} })
+    const s = await run.runSecurityCheck(db as never, P, d, 'fix_merged')
+    expect(s.closed.map((c) => c.reportId)).toEqual(['r-fix'])
+    expect(probed).toEqual([`GET https://${REF}.supabase.co/rest/v1/notes?select=*&limit=1`])
+    const r = (db.tables.reports as Array<Record<string, unknown>>)[0]!
+    expect(r.status).toBe('verified')
+    expect((r.custom_metadata as { resolution: { kind: string; proof: string } }).resolution).toMatchObject({ kind: 'security_recheck' })
+    expect(findingState(r as never)).toBe('closed_proven')
+  })
+
+  it('does not close when the settings look fixed but the live test still reads rows', async () => {
+    const db = seed({ reports: [{ id: 'r-open', project_id: P, source: 'security_check', status: 'classified', pattern_key: KEY, parent_report_id: null, environment: { securityCheck: { ruleId: 'rls_off_exposed', target: { kind: 'table', name: 'notes' }, probe: 'anon_read' } }, created_at: '2026-12-01T00:00:00Z' }] })
+    const { d } = deps({ relations: [rel('notes', { columns: ['id', 'user_id'], owner_columns: ['user_id'] })], policies: [], anonRows: { notes: 2 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'cron')
+    expect(s.closed).toEqual([])
+    expect((db.tables.reports as Array<Record<string, unknown>>)[0]!.status).toBe('classified')
+  })
+
+  it('a check that could not read closes nothing', async () => {
+    const db = seed({ reports: [{ id: 'r-open', project_id: P, source: 'security_check', status: 'classified', pattern_key: 'security_check:policy_signed_in_read_all:table:progress', parent_report_id: null, environment: { securityCheck: { ruleId: 'policy_signed_in_read_all', target: { kind: 'table', name: 'progress' }, probe: 'cross_user_read' } }, created_at: '2026-12-01T00:00:00Z' }] })
+    const { d } = deps({ relations: [rel('progress', { columns: ['id', 'user_id'], owner_columns: ['user_id'] })], policies: null, anonRows: {} })
+    const s = await run.runSecurityCheck(db as never, P, d, 'cron')
+    expect(s.notChecked.map((n) => n.check)).toContain('policies')
+    expect(s.closed).toEqual([])
+    expect((db.tables.reports as Array<Record<string, unknown>>)[0]!.status).toBe('classified')
+  })
+
+  it('a turned-off rule files nothing new and never closes an open report', async () => {
+    const db = seed({
+      security_check_settings: [{ project_id: P, live_tests: true, overrides: { rules: { rls_off_exposed: { enabled: false, reason: 'test' } } } }],
+      reports: [{ id: 'r-open', project_id: P, source: 'security_check', status: 'classified', pattern_key: KEY, parent_report_id: null, environment: { securityCheck: { ruleId: 'rls_off_exposed', target: { kind: 'table', name: 'notes' }, probe: 'anon_read' } }, created_at: '2026-12-01T00:00:00Z' }],
+    })
+    const { d } = deps({ relations: [OPEN_TABLE(), rel('other', { rls_enabled: false })], policies: [], anonRows: { notes: 3, other: 1 } })
+    const s = await run.runSecurityCheck(db as never, P, d, 'cron')
+    expect(s.filed).toBe(0)
+    expect(s.closed).toEqual([])
+    expect(s.findings.every((f) => f.state === 'accepted')).toBe(true)
+    expect(db.tables.reports).toHaveLength(1)
+    expect((db.tables.reports as Array<Record<string, unknown>>)[0]!.status).toBe('classified')
+  })
+
+  it('an empty result never says "secure"', async () => {
+    const db = seed()
+    const { d } = deps({ relations: [rel('notes', { columns: ['id'] })], policies: [], anonRows: {} })
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    expect(s.sentence).toMatch(/^Nothing found in the checks that ran/)
+    expect(s.sentence.toLowerCase()).not.toContain('secure')
+  })
+
+  it('takes the lease and reports "already running" when another run holds it', async () => {
+    const db = seed()
+    const { d, probed } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
+    const s = await run.runSecurityCheck(db as never, P, { ...d, lease: { claim: async () => null, release: async () => undefined } }, 'manual')
+    expect(s.status).toBe('already_running')
+    expect(probed).toEqual([])
+    expect(db.tables.security_check_runs).toEqual([])
+  })
+})
+
+describe('report text', () => {
+  it('names the live evidence and the proposed migration, and no row values', () => {
+    const [f] = finalizeFindings(evaluateSnapshot({ relations: [OPEN_TABLE()], policies: [], buckets: [], storagePolicies: [], advisors: [] }), {})
+    const r = reportForSecFinding({ ...f!, evidence: { kind: 'anon_read', at: NOW.toISOString(), reproduced: true, count: 3, columns: ['body', 'id', 'user_id'], detail: 'A request with only the public key can read 3 rows (columns: body, id, user_id). Mushi kept no row data.' } })
+    expect(r.description).toContain('Live test (')
+    expect(r.description).toContain('Proposed migration')
+    expect(r.pattern_key).toBe(KEY)
+  })
+})
+
+describe('security check routes', () => {
+  function app(db: FakeDb, role: string | null = 'owner') {
+    const invoked: string[] = []
+    const stored: Array<{ column: string; value: string }> = []
+    const audits: unknown[] = []
+    const a = new HonoCtor()
+    a.use('*', async (c, next) => {
+      c.set('userId' as never, 'user-a' as never)
+      await next()
+    })
+    routes.registerSecurityCheckRoutes(a as never, {
+      ...routes.defaultSecurityRouteDeps,
+      getServiceClient: () => db as never,
+      jwtAuth: async (_c, next) => next(),
+      adminOrApiKeyRead: async (_c, next) => next(),
+      adminOrApiKeyWrite: async (_c, next) => next(),
+      callerCanAccessProject: (async () => ({ allowed: true, role })) as never,
+      claimRateLimit: (async () => ({ allowed: true })) as never,
+      logAudit: (async (...args: unknown[]) => { audits.push(args); return null }) as never,
+      storeSecret: (async (_db: unknown, projectId: string, kind: string, column: string, value: string) => {
+        stored.push({ column, value })
+        return `vault://mushi/integration/${projectId}/${kind}/${column}`
+      }) as never,
+      invoke: (id: string, trigger: string) => invoked.push(`${id}:${trigger}`),
+      now: () => NOW,
+    })
+    return { a, invoked, stored, audits }
+  }
+
+  it('refuses a secret key as the public key, and saves a publishable one', async () => {
+    const db = seed()
+    const { a } = app(db)
+    for (const key of ['sb_secret_' + 'x'.repeat(30), jwt('service_role')]) {
+      const res = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ publicKey: key }) })
+      expect(res.status).toBe(400)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('SECRET_DETECTED')
+    }
+    expect(db.table('security_check_settings')).toEqual([])
+    const ok = await a.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ publicKey: PUB }) })
+    expect(ok.status).toBe(200)
+  })
+
+  it('stores test logins as Vault refs and never returns a key, login or ref', async () => {
+    const db = seed()
+    const { a, stored, audits } = app(db)
+    const put = await a.request(`/v1/admin/projects/${P}/security-check/settings`, {
+      method: 'PUT',
+      body: JSON.stringify({ publicKey: PUB, testLogins: { a: { email: 'tester-a@example.test', password: 'pw-a-123' }, b: { email: 'tester-b@example.test', password: 'pw-b-123' } } }),
+    })
+    expect(put.status).toBe(200)
+    expect(stored.map((s) => s.column)).toEqual(['test_a_email', 'test_a_password', 'test_b_email', 'test_b_password'])
+    const row = db.table('security_check_settings')[0]!
+    expect(String(row.test_a_password_ref)).toMatch(/^vault:\/\//)
+    expect(JSON.stringify(row)).not.toContain('pw-a-123')
+    const get = await a.request(`/v1/admin/projects/${P}/security-check`)
+    const text = await get.text()
+    for (const secret of ['pw-a-123', 'tester-a@example.test', 'vault://', PUB]) expect(text).not.toContain(secret)
+    expect(JSON.parse(text).data.settings).toMatchObject({ publicKeySet: true, testLoginsSet: true })
+    expect(JSON.stringify(audits)).not.toContain('pw-a-123')
+  })
+
+  it('starts a check, re-tests only a security finding, and refuses viewers', async () => {
+    const db = seed({ reports: [{ id: '3000000c-0000-4000-8000-000000000000', project_id: P, source: 'security_check', status: 'fixed' }, { id: '4000000c-0000-4000-8000-000000000000', project_id: P, source: 'sdk', status: 'new' }] })
+    const { a, invoked } = app(db)
+    expect((await a.request(`/v1/admin/projects/${P}/security-check/scan`, { method: 'POST', body: '{}' })).status).toBe(202)
+    expect((await a.request(`/v1/admin/projects/${P}/security-check/verify`, { method: 'POST', body: JSON.stringify({ reportId: '3000000c-0000-4000-8000-000000000000' }) })).status).toBe(202)
+    expect((await a.request(`/v1/admin/projects/${P}/security-check/verify`, { method: 'POST', body: JSON.stringify({ reportId: '4000000c-0000-4000-8000-000000000000' }) })).status).toBe(404)
+    expect(invoked).toEqual([`${P}:manual`, `${P}:verify_fix`])
+
+    db.table('security_check_leases').push({ project_id: P, run_id: 'r', claimed_until: new Date(NOW.getTime() + 60_000).toISOString() })
+    const busy = await a.request(`/v1/admin/projects/${P}/security-check/scan`, { method: 'POST', body: '{}' })
+    expect(busy.status).toBe(409)
+    expect(busy.headers.get('Retry-After')).toBe('60')
+
+    const viewer = app(db, 'viewer').a
+    expect((await viewer.request(`/v1/admin/projects/${P}/security-check/scan`, { method: 'POST', body: '{}' })).status).toBe(403)
+    expect((await viewer.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ liveTests: false }) })).status).toBe(403)
+  })
+})

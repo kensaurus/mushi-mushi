@@ -409,6 +409,12 @@ verify_jwt = false
 [functions.vuln-watch]
 verify_jwt = false
 
+# security-check is invoked by pg_cron (mushi-security-check, 05:40 UTC), by
+# POST /v1/admin/projects/:id/security-check/scan through the internal caller
+# token, and when a security fix merges; requireServiceRoleAuth inside (ADR 0095).
+[functions.security-check]
+verify_jwt = false
+
 # 2026-09-22: the thirteen internal functions below were still deployed with
 # the platform default verify_jwt = true, so the gateway rejected the internal
 # caller token before requireServiceRoleAuth ran: anomaly-detector 401'd on
