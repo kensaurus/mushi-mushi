@@ -16,7 +16,7 @@ vi.mock('../../lib/usePageData', () => ({
   usePageData: () => ({ data: page.data, loading: false, error: null, reload }),
 }))
 
-import { McpAccountKeysList, accountKeyReach } from './McpAccountKeysList'
+import { McpAccountKeysList, accountKeyExpiryNote, accountKeyReach, reauthNotice } from './McpAccountKeysList'
 
 const KEYS = [
   { id: 'k1', prefix: 'mushi_aaaaaa', label: 'mcp-oauth-account', scopes: ['mcp:read', 'mcp:write'], created_at: '2026-10-12T00:00:00Z', last_seen_at: null, all_projects: true, projects: [] },
@@ -73,5 +73,36 @@ describe('McpAccountKeysList', () => {
     page.data = { keys: [] }
     act(() => root.render(createElement(McpAccountKeysList)))
     expect(host.querySelector('[data-testid="mcp-account-keys-empty"]')).not.toBeNull()
+  })
+})
+
+describe('sign-in again after the token change (ADR 0097)', () => {
+  const NOW = Date.parse('2026-12-02T08:00:00Z')
+
+  it('names the date older connections need one more sign-in', () => {
+    const text = reauthNotice('2027-01-01T08:00:00Z')!
+    expect(text).toMatch(/^Editor connections made before .+ need one sign-in again by .+\./)
+    expect(text).toContain('/mcp')
+    expect(reauthNotice(null)).toBeNull()
+    expect(reauthNotice('not a date')).toBeNull()
+  })
+
+  it('tells a one-time expiry from an hourly one that renews itself', () => {
+    expect(accountKeyExpiryNote({ expires_at: '2027-01-01T08:00:00Z' }, NOW)).toMatch(/^Sign in again from your editor by /)
+    expect(accountKeyExpiryNote({ expires_at: new Date(NOW + 3_000_000).toISOString() }, NOW)).toBe('Renews automatically while the client is connected')
+    expect(accountKeyExpiryNote({ expires_at: null }, NOW)).toBeNull()
+  })
+
+  it('shows the notice on the page when the API returns reauth_by', () => {
+    page.data = { keys: [{ ...KEYS[0], expires_at: '2027-01-01T08:00:00Z' }], reauth_by: '2027-01-01T08:00:00Z' }
+    act(() => root.render(createElement(McpAccountKeysList)))
+    expect(host.querySelector('[data-testid="mcp-reauth-notice"]')?.textContent).toMatch(/need one sign-in again by/)
+    expect(host.querySelector('[data-testid="mcp-account-key-expiry"]')?.textContent).toMatch(/Sign in again from your editor/)
+  })
+
+  it('shows no notice when nothing needs a sign-in', () => {
+    page.data = { keys: KEYS }
+    act(() => root.render(createElement(McpAccountKeysList)))
+    expect(host.querySelector('[data-testid="mcp-reauth-notice"]')).toBeNull()
   })
 })

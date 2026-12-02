@@ -16,7 +16,7 @@ your agent can read reports, pull fix context, and optionally dispatch fixes —
 without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
-**Catalog** tab lists every tool the server has (**147 tools**, 8 resources, 4 prompts).
+**Catalog** tab lists every tool the server has (**150 tools**, 8 resources, 6 prompts).
 An editor gets twelve of them by default (the `core` set) and turns on the rest when it
 asks, so the page says "12 on by default, 135 more if you ask". The numbers come from the
 catalog itself (`_shared/mcp-tool-counts.ts`, checked by a test against `catalog.ts`).
@@ -89,7 +89,10 @@ hosted HTTP block keeps `X-Mushi-Project-Id`, because the hosted server cannot r
 a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
 Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
-and docs tools ([guide](/quickstart/lovable-mcp)). Before 2026-11-30 the default was
+and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
+uses `?features=chat`: nineteen tools that only read, and the connection stays read-only whatever
+the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).
+Before 2026-11-30 the default was
 `triage,fixes,inventory,setup,docs`; that value still works.
 
 ---
@@ -176,6 +179,7 @@ MCP prompts orchestrate multiple tools into a single agent turn:
 - [Manage apps](/admin/projects): mint MCP API keys
 - [Connect](/admin/connect): unified SDK + MCP install hub
 - [MCP OAuth consent](/admin/mcp-auth): sign in from the editor instead of pasting a key
+- [Use Mushi Mushi in Claude](/quickstart/claude): the custom connector for claude.ai, Desktop and mobile
 - [SDKs → MCP](/sdks/mcp): `@mushi-mushi/mcp` package reference
 - [MCP tools reference](/sdks/mcp-tools): full catalog from `catalog.ts`
 - [Fix orchestrator](/concepts/fix-orchestrator): what happens after `dispatch_fix`

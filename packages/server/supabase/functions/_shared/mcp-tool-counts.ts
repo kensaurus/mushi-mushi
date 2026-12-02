@@ -22,7 +22,7 @@ export const MCP_TOOL_COUNTS = {
   /** The `core` tools a read-only key sees (the connection probe mints one). */
   onByDefaultReadOnly: 9,
   resources: 8,
-  prompts: 4,
+  prompts: 6,
 } as const
 
 /** Tools an editor can turn on when it asks (find_tools, enable_toolset, or MUSHI_FEATURES=all). */

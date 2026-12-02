@@ -118,3 +118,35 @@ export async function readOAuthParams(req: Request): Promise<Map<string, string>
   }
   return out
 }
+
+/**
+ * Presets whose connections only read (feature-groups.ts READ_ONLY_PRESETS;
+ * kept equal by mcp-oauth-consent.test.ts). A sign-in for such a URL asks for
+ * read access only.
+ */
+export const READ_ONLY_FEATURE_PRESETS: readonly string[] = ['chat']
+
+/** True when `resource` is an MCP URL whose ?features= names only read-only presets (`?features=chat`). */
+export function resourceAsksReadOnly(resource: string | null | undefined): boolean {
+  if (!resource) return false
+  let features: string | null
+  try {
+    features = new URL(resource).searchParams.get('features')
+  } catch {
+    return false
+  }
+  const names = (features ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  return names.length > 0 && names.every((n) => READ_ONLY_FEATURE_PRESETS.includes(n))
+}
+
+/**
+ * The key scopes an approval grants (ADR 0097). Write scopes need the request
+ * to ask for them AND the approver to allow them. `allowWrite` undefined is a
+ * console from before the opt-in: it keeps the old behaviour, except for a
+ * read-only (chat) URL, where write is never implied.
+ */
+export function approvedKeyScopes(requestedScope: string | null | undefined, resource: string | null | undefined, allowWrite: boolean | undefined): string[] {
+  const requested = mapOAuthScopeToKeyScopes(requestedScope)
+  const grantWrite = allowWrite ?? !resourceAsksReadOnly(resource)
+  return grantWrite ? requested : ['mcp:read']
+}

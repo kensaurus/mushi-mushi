@@ -93,6 +93,16 @@ connection reaches, and click **Approve**:
 | **Only the projects I pick** | An account key limited to the ticked projects | **Editor agents → Account keys** |
 | **One project** | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
 
+- **Tokens renew themselves.** The key a sign-in creates works for one hour;
+  the client swaps a single-use refresh token for a new one before then, so
+  you sign in once. Revoking the key in the console ends the connection, and
+  the client must sign in again.
+- **Connections made before the December 2026 sign-in update** had keys that
+  never expired. Each now expires 30 days after that update, so sign in again
+  once from your editor before then (in Claude Code, `/mcp`). The console's
+  **Editor agents** page shows the date.
+- Clients that publish a client metadata document (Claude and Claude Code do)
+  use its URL as their client ID; other clients register automatically.
 - An account key does in each project only what your role there allows. The
   agent calls `list_projects` and passes `projectId` (an id or the project's
   name) to project tools. The local server (`npx @mushi-mushi/mcp`) can skip
@@ -203,6 +213,11 @@ Self-hosting? Add one more line to `env`, pointing at your own server:
 On Mushi Mushi Cloud, leave it out.
 
 ## Manual setup: Claude Desktop
+
+Asking from Claude rather than coding? Add Mushi Mushi as a custom connector
+instead: no key, and it works in claude.ai and the mobile app too
+([Use Mushi Mushi in Claude](/quickstart/claude)). The config below runs the
+server on your computer with a key.
 
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
 (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):

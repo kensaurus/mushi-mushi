@@ -10,7 +10,8 @@
  * ENDPOINTS:
  *   POST /v1/mcp-oauth/register   (public)  — RFC 7591 dynamic client registration
  *   GET  /v1/mcp-oauth/authorize  (public)  — validates + 302 to console consent page
- *   POST /v1/mcp-oauth/token      (public)  — code + PKCE verifier → project API key
+ *   POST /v1/mcp-oauth/token      (public)  — code + PKCE verifier → project API key + refresh token;
+ *                                             refresh_token → rotated key + new refresh token
  *   GET  /v1/mcp-oauth/request    (jwtAuth) — consent page reads the pending transaction
  *   POST /v1/mcp-oauth/approve    (jwtAuth) — user approves one project, all projects or a
  *                                             chosen set; mints the key, returns redirect
@@ -41,7 +42,15 @@
  *                           (allowed_project_ids).
  *     An account key acts with the approver's real role in each project, so
  *     the minted key never exceeds the approver's access.
- *   - All public endpoints are per-IP rate-limited via scoped_rate_limit_claim.
+ *   - Access tokens last one hour; refresh tokens rotate and are single use,
+ *     and reusing one ends the connection (_shared/mcp-oauth-tokens.ts).
+ *   - client_id may be an https URL serving a client metadata document
+ *     (CIMD, _shared/mcp-oauth-cimd.ts), fetched under SSRF limits.
+ *   - `resource` (RFC 8707), when sent, must name this MCP server.
+ *   - Public endpoints are rate-limited via scoped_rate_limit_claim: per IP,
+ *     except inside a hosted AI client's shared egress, where register and
+ *     token are counted per client or user under a range ceiling
+ *     (_shared/mcp-oauth-egress.ts).
  *   - Every authorization response (code or error redirect) carries `iss`
  *     (RFC 9207), the issuer of the URL the client discovered — see
  *     mcpOAuthIssuerForResource. The AS metadata advertises it.
@@ -53,18 +62,34 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
-import { accessibleProjectIds, callerCanAccessProject } from '../shared.ts'
+import { accessibleProjectIds, callerCanAccessProject, userCanAccessProject } from '../shared.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
+import {
+  type OAuthRateClaim,
+  oauthRateClaims,
+  oauthSubjectClaimFor,
+} from '../../_shared/mcp-oauth-egress.ts'
+import { verifiedClientIp } from '../../_shared/edge-proxy.ts'
+import {
+  accessExpiresAtIso,
+  expiresInSeconds,
+  issueRefreshToken,
+  type OAuthKeyRow,
+  rotateRefreshToken,
+} from '../../_shared/mcp-oauth-tokens.ts'
+import { isCimdClientId, lookupClientUuid, resolveCimdClient } from '../../_shared/mcp-oauth-cimd.ts'
 import { evaluateTokenDelivery } from '../../_shared/cli-auth-helpers.ts'
 import {
   appendRedirectParams,
+  approvedKeyScopes,
   grantedScopeString,
+  resourceAsksReadOnly,
   isAllowedRedirectUri,
   mapOAuthScopeToKeyScopes,
   readOAuthParams,
   verifyPkceS256,
 } from '../../_shared/mcp-oauth-helpers.ts'
-import { mcpOAuthIssuerForResource } from '../../_shared/mcp-oauth-metadata.ts'
+import { isOwnMcpResource, mcpOAuthIssuerForResource, normalizeResource } from '../../_shared/mcp-oauth-metadata.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -75,10 +100,13 @@ export const MAX_SELECTED_PROJECTS = 200
 export type McpOAuthAccess = 'project' | 'account' | 'selected'
 
 export type ApproveRequest =
-  | { ok: true; txn: string; access: 'project'; projectId: string }
-  | { ok: true; txn: string; access: 'account' }
-  | { ok: true; txn: string; access: 'selected'; projectIds: string[] }
+  | ({ ok: true; txn: string; access: 'project'; projectId: string } & ApproveWrite)
+  | ({ ok: true; txn: string; access: 'account' } & ApproveWrite)
+  | ({ ok: true; txn: string; access: 'selected'; projectIds: string[] } & ApproveWrite)
   | { ok: false; message: string }
+
+/** `allow_write`: the approver ticked "also allow changes". Absent on consoles before ADR 0097's opt-in. */
+type ApproveWrite = { allowWrite?: boolean }
 
 /**
  * Parse POST /approve. `access` defaults to 'project' when only `project_id`
@@ -90,16 +118,19 @@ export function parseApproveRequest(body: unknown): ApproveRequest {
     access?: unknown
     project_id?: unknown
     project_ids?: unknown
+    allow_write?: unknown
   }
   const txn = typeof b.txn === 'string' ? b.txn.trim() : ''
   if (!UUID_RE.test(txn)) return { ok: false, message: 'txn must be a UUID' }
+  if (b.allow_write !== undefined && typeof b.allow_write !== 'boolean') return { ok: false, message: 'allow_write must be true or false' }
+  const write: ApproveWrite = typeof b.allow_write === 'boolean' ? { allowWrite: b.allow_write } : {}
   const access = b.access === undefined ? 'project' : b.access
   if (access === 'project') {
     const projectId = typeof b.project_id === 'string' ? b.project_id.trim() : ''
     if (!UUID_RE.test(projectId)) return { ok: false, message: 'project_id must be a UUID' }
-    return { ok: true, txn, access, projectId }
+    return { ok: true, txn, access, projectId, ...write }
   }
-  if (access === 'account') return { ok: true, txn, access }
+  if (access === 'account') return { ok: true, txn, access, ...write }
   if (access === 'selected') {
     const raw: unknown[] = Array.isArray(b.project_ids) ? b.project_ids : []
     if (raw.length === 0 || raw.some((v) => typeof v !== 'string')) {
@@ -110,7 +141,7 @@ export function parseApproveRequest(body: unknown): ApproveRequest {
       return { ok: false, message: `Select at most ${MAX_SELECTED_PROJECTS} projects, or choose all projects` }
     }
     if (!ids.every((id) => UUID_RE.test(id))) return { ok: false, message: 'project_ids must all be UUIDs' }
-    return { ok: true, txn, access, projectIds: ids }
+    return { ok: true, txn, access, projectIds: ids, ...write }
   }
   return { ok: false, message: "access must be 'project', 'account' or 'selected'" }
 }
@@ -160,6 +191,35 @@ function consentPageUrl(txnId: string): string {
   return consolePageUrl(`mcp-auth?txn=${txnId}`)
 }
 
+/**
+ * The caller's IP for register/token. Those arrive through the mcp function's
+ * proxy, where cf-connecting-ip is the proxy's own address; the proxy
+ * forwards the caller's IP with an HMAC, trusted only when it verifies.
+ */
+async function oauthCallerIp(c: { req: { header: (name: string) => string | undefined } }): Promise<string> {
+  const forwarded = await verifiedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))
+  return forwarded ?? extractClientIp(c as never)
+}
+
+/** Claim each bucket in turn; the first miss wins. */
+async function claimOAuthRate(
+  db: ReturnType<typeof getServiceClient>,
+  claims: readonly (OAuthRateClaim | null)[],
+  window: string,
+): Promise<{ retryAfterSeconds: number } | null> {
+  for (const claim of claims) {
+    if (!claim) continue
+    const miss = await claimIpRateLimit(db, claim.key, claim.scope, claim.maxPerWindow, window)
+    if (miss) return miss
+  }
+  return null
+}
+
+/** True when an RFC 8707 resource is absent or names this MCP server. */
+function resourceAccepted(resource: string | null | undefined, requestUrl: string): boolean {
+  return !resource || isOwnMcpResource(resource, new URL(requestUrl).origin)
+}
+
 export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): void {
   // ─── RFC 7591 dynamic client registration ─────────────────────────────────
   // POST /v1/mcp-oauth/register  (public)
@@ -167,13 +227,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
   // proof-of-possession, so no client_secret is issued.
   app.post('/v1/mcp-oauth/register', async (c) => {
     const db = getServiceClient()
-    const ip = extractClientIp(c)
-    const rateMiss = await claimIpRateLimit(db, ip, 'mcp_oauth_register', 20, '10 minutes')
-    if (rateMiss) {
-      c.header('Retry-After', String(rateMiss.retryAfterSeconds))
-      return c.json(oauthError('temporarily_unavailable', 'Too many registrations from this network. Try again shortly.'), 429)
-    }
-
+    const ip = await oauthCallerIp(c)
     const body = (await c.req.json().catch(() => ({}))) as {
       redirect_uris?: unknown
       client_name?: unknown
@@ -181,6 +235,15 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     const redirectUris = Array.isArray(body.redirect_uris)
       ? body.redirect_uris.filter((u): u is string => typeof u === 'string')
       : []
+    // Per IP; inside a hosted AI client's shared egress, the range ceiling
+    // only: every Claude user registers the same name and redirect URI, so
+    // no per-client key can tell them apart (CIMD clients skip this endpoint).
+    const rateMiss = await claimOAuthRate(db, oauthRateClaims(ip, 'mcp_oauth_register', 20), '10 minutes')
+    if (rateMiss) {
+      c.header('Retry-After', String(rateMiss.retryAfterSeconds))
+      return c.json(oauthError('temporarily_unavailable', 'Too many registrations from this network. Try again shortly.'), 429)
+    }
+
     if (redirectUris.length === 0 || redirectUris.length > 10) {
       return c.json(oauthError('invalid_redirect_uri', 'redirect_uris must contain 1–10 URIs'), 400)
     }
@@ -212,7 +275,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         client_name: clientName ?? undefined,
         redirect_uris: redirectUris,
         token_endpoint_auth_method: 'none',
-        grant_types: ['authorization_code'],
+        grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         client_id_issued_at: Math.floor(new Date(data.created_at).getTime() / 1000),
       },
@@ -228,6 +291,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
   // client with ?error=.
   app.get('/v1/mcp-oauth/authorize', async (c) => {
     const db = getServiceClient()
+    // The user's own browser lands here, so the limit stays per IP.
     const ip = extractClientIp(c)
     const rateMiss = await claimIpRateLimit(db, ip, 'mcp_oauth_authorize', 30, '10 minutes')
     if (rateMiss) {
@@ -239,18 +303,27 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     const clientId = q('client_id')
     const redirectUri = q('redirect_uri')
 
-    if (!UUID_RE.test(clientId)) {
-      return c.json(oauthError('invalid_client', 'Unknown client_id. Register first: POST /oauth/register'), 400)
+    // A registered uuid, or an https URL serving a client metadata document
+    // (CIMD): the document's redirect_uris are the registered ones.
+    let client: { client_id: string; redirect_uris: string[] } | null = null
+    if (isCimdClientId(clientId)) {
+      const resolved = await resolveCimdClient(db, clientId, Date.now())
+      if (!resolved.ok) {
+        return c.json(oauthError('invalid_client', `client_id metadata document refused: ${resolved.reason}`), 400)
+      }
+      client = { client_id: resolved.value.clientId, redirect_uris: resolved.value.redirectUris }
+    } else if (UUID_RE.test(clientId)) {
+      const { data } = await db
+        .from('mcp_oauth_clients')
+        .select('client_id, client_name, redirect_uris')
+        .eq('client_id', clientId)
+        .maybeSingle()
+      client = data as typeof client
     }
-    const { data: client } = await db
-      .from('mcp_oauth_clients')
-      .select('client_id, client_name, redirect_uris')
-      .eq('client_id', clientId)
-      .maybeSingle()
     if (!client) {
-      return c.json(oauthError('invalid_client', 'Unknown client_id. Register first: POST /oauth/register'), 400)
+      return c.json(oauthError('invalid_client', 'Unknown client_id. Register first (POST /oauth/register) or use an https client metadata document URL.'), 400)
     }
-    if (!redirectUri || !(client.redirect_uris as string[]).some((r) => redirectUriMatches(r, redirectUri))) {
+    if (!redirectUri || !client.redirect_uris.some((r) => redirectUriMatches(r, redirectUri))) {
       return c.json(oauthError('invalid_redirect_uri', 'redirect_uri does not match a registered URI for this client'), 400)
     }
 
@@ -268,11 +341,15 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     if (!codeChallenge || method !== 'S256') {
       return fail('invalid_request', 'PKCE with code_challenge_method=S256 is required')
     }
+    // RFC 8707: tokens are issued only for this MCP server.
+    if (!resourceAccepted(q('resource') || null, c.req.url)) {
+      return fail('invalid_target', "resource must be this server's MCP endpoint")
+    }
 
     const { data: txn, error: insertErr } = await db
       .from('mcp_oauth_requests')
       .insert({
-        client_id: clientId,
+        client_id: client.client_id,
         redirect_uri: redirectUri,
         state,
         scope: q('scope') || null,
@@ -313,7 +390,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       .is('user_id', null)
     const { data: row } = await db
       .from('mcp_oauth_requests')
-      .select('id, status, scope, redirect_uri, expires_at, user_id, token_claimed_at, mcp_oauth_clients ( client_name )')
+      .select('id, status, scope, resource, redirect_uri, expires_at, user_id, token_claimed_at, mcp_oauth_clients ( client_name, metadata_url )')
       .eq('id', txn)
       .maybeSingle()
     if (!row) {
@@ -326,8 +403,16 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No authorization request found — it may have expired.' } }, 404)
     }
     const expired = row.status === 'pending' && new Date(row.expires_at) < new Date()
-    const clientJoin = row.mcp_oauth_clients as { client_name: string | null } | Array<{ client_name: string | null }> | null
-    const clientName = Array.isArray(clientJoin) ? clientJoin[0]?.client_name : clientJoin?.client_name
+    type ClientJoin = { client_name: string | null; metadata_url?: string | null }
+    const clientJoin = row.mcp_oauth_clients as ClientJoin | ClientJoin[] | null
+    const clientRow = Array.isArray(clientJoin) ? clientJoin[0] : clientJoin
+    const clientName = clientRow?.client_name
+    // A CIMD client's name is self-asserted; the host serving its document is
+    // the identity the consent page shows next to it.
+    const clientIdHost = (() => {
+      if (!clientRow?.metadata_url) return null
+      try { return new URL(clientRow.metadata_url).host } catch { return null }
+    })()
     return c.json({
       ok: true,
       data: {
@@ -337,8 +422,14 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         // consent page says so instead of a bare "already handled".
         token_delivered: Boolean(row.token_claimed_at),
         client_name: clientName ?? 'Unnamed MCP client',
+        client_id_host: clientIdHost,
         scope: row.scope,
         granted_key_scopes: mapOAuthScopeToKeyScopes(row.scope),
+        // ADR 0097: write is an opt-in the consent page offers only when asked
+        // for, unticked for a read-only (chat) URL, which also starts on one
+        // project.
+        write_requested: mapOAuthScopeToKeyScopes(row.scope).includes('mcp:write'),
+        read_only_url: resourceAsksReadOnly(row.resource as string | null),
         redirect_host: (() => {
           try { return new URL(row.redirect_uri).host || row.redirect_uri } catch { return row.redirect_uri }
         })(),
@@ -363,7 +454,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     const db = getServiceClient()
     const { data: row } = await db
       .from('mcp_oauth_requests')
-      .select('id, status, scope, redirect_uri, state, resource, expires_at, user_id')
+      .select('id, client_id, status, scope, redirect_uri, state, resource, expires_at, user_id')
       .eq('id', txn)
       .eq('status', 'pending')
       .gt('expires_at', new Date().toISOString())
@@ -418,7 +509,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     }
 
-    const oauthKeyScopes = mapOAuthScopeToKeyScopes(row.scope)
+    const oauthKeyScopes = approvedKeyScopes(row.scope, row.resource, parsed.allowWrite)
     const keyScopes = projectId ? oauthKeyScopes : accountKeyScopes(oauthKeyScopes)
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)
@@ -439,6 +530,8 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     })))
     if (refused) return refused
 
+    // One hour from approval; the token exchange restarts the hour.
+    const expiresAt = accessExpiresAtIso(Date.now())
     const { error: keyErr } = await db.from('project_api_keys').insert(
       projectId
         ? {
@@ -449,6 +542,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
           label,
           scopes: keyScopes,
           is_active: true,
+          expires_at: expiresAt,
         }
         : {
           id: keyId,
@@ -460,10 +554,22 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
           is_org_scoped: true,
           owner_user_id: userId,
           allowed_project_ids: allowedProjectIds,
+          expires_at: expiresAt,
         },
     )
     if (keyErr) {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: keyErr.message } }, 500)
+    }
+    const refreshToken = await issueRefreshToken(db, {
+      apiKeyId: keyId,
+      clientId: row.client_id as string,
+      userId,
+      resource: row.resource ?? null,
+      nowMs: Date.now(),
+    })
+    if (!refreshToken) {
+      await db.from('project_api_keys').delete().eq('id', keyId)
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not issue a refresh token' } }, 500)
     }
 
     // Authorization code: 32 random bytes → 64-char hex; store only the hash.
@@ -484,6 +590,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         api_key_id: keyId,
         code_hash: codeHash,
         access_token_raw: rawKey,
+        refresh_token_raw: refreshToken,
       })
       .eq('id', row.id)
       .eq('status', 'pending')
@@ -558,27 +665,78 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
 
   // ─── Token endpoint ───────────────────────────────────────────────────────
   // POST /v1/mcp-oauth/token  (public)
-  // grant_type=authorization_code + code + code_verifier (+ client_id).
-  // Returns the minted project API key as the access token. No refresh_token
-  // and no expires_in: the key does not expire — it lives until revoked in
-  // the console, which is the same lifecycle as every other project API key.
+  //   grant_type=authorization_code + code + code_verifier (+ client_id)
+  //     → the connection's key as access_token (one hour) + a refresh token.
+  //   grant_type=refresh_token + refresh_token + client_id
+  //     → the same connection's key rotated (new value, one more hour) + a
+  //       new refresh token. The old refresh token is spent; presenting it
+  //       again ends the connection (ADR 0097).
+  // Form-urlencoded per RFC 6749; JSON is accepted too (readOAuthParams).
   app.post('/v1/mcp-oauth/token', async (c) => {
     const db = getServiceClient()
-    const ip = extractClientIp(c)
-    const rateMiss = await claimIpRateLimit(db, ip, 'mcp_oauth_token', 40, '1 minute')
-    if (rateMiss) {
-      c.header('Retry-After', String(rateMiss.retryAfterSeconds))
+    const ip = await oauthCallerIp(c)
+    const tooMany = (retryAfterSeconds: number) => {
+      c.header('Retry-After', String(retryAfterSeconds))
       return c.json(oauthError('temporarily_unavailable', 'Too many token requests — slow down.'), 429)
     }
+    // Per IP; inside a hosted AI client's shared egress, the range ceiling
+    // here and the user's own budget once the grant names the user.
+    const rateMiss = await claimOAuthRate(db, oauthRateClaims(ip, 'mcp_oauth_token', 40), '1 minute')
+    if (rateMiss) return tooMany(rateMiss.retryAfterSeconds)
 
     const params = await readOAuthParams(c.req.raw)
     const grantType = params.get('grant_type') ?? ''
+    const presentedClientId = (params.get('client_id') ?? '').trim()
+    const resource = (params.get('resource') ?? '').trim()
+    if (resource && !resourceAccepted(resource, c.req.url)) {
+      return c.json(oauthError('invalid_target', "resource must be this server's MCP endpoint"), 400)
+    }
+    const noStore = () => {
+      c.header('Cache-Control', 'no-store')
+      c.header('Pragma', 'no-cache')
+    }
+
+    if (grantType === 'refresh_token') {
+      const refreshToken = (params.get('refresh_token') ?? '').trim()
+      if (!refreshToken) return c.json(oauthError('invalid_request', 'refresh_token is required'), 400)
+      const clientUuid = presentedClientId ? await lookupClientUuid(db, presentedClientId) : null
+      const outcome = await rotateRefreshToken(db, {
+        refreshToken,
+        clientId: clientUuid,
+        nowMs: Date.now(),
+        stillAuthorized: (key, userId) => connectionStillAuthorized(db, key, userId),
+        rateLimit: (userId) => claimOAuthRate(db, [oauthSubjectClaimFor(ip, 'mcp_oauth_token', 40, userId)], '1 minute'),
+      })
+      if (!outcome.ok) {
+        if (outcome.error === 'temporarily_unavailable') return tooMany(outcome.retryAfterSeconds)
+        if (outcome.error === 'server_error') return c.json(oauthError('server_error', outcome.description), 500)
+        if (outcome.revoked) {
+          try {
+            log.warn('mcp_oauth.connection_revoked_on_refresh', { reason: outcome.description })
+          } catch { /* logging must never block the response */ }
+        }
+        return c.json(oauthError('invalid_grant', outcome.description), 400)
+      }
+      if (outcome.grace) {
+        try {
+          log.info('mcp_oauth.refresh_grace_hit', { client_id: clientUuid })
+        } catch { /* logging must never block the response */ }
+      }
+      noStore()
+      return c.json({
+        access_token: outcome.accessToken,
+        token_type: 'Bearer',
+        expires_in: outcome.expiresIn,
+        refresh_token: outcome.refreshToken,
+        scope: grantedScopeString(outcome.scopes),
+      })
+    }
+
     if (grantType !== 'authorization_code') {
-      return c.json(oauthError('unsupported_grant_type', 'Only authorization_code is supported (tokens do not expire, so no refresh_token is issued)'), 400)
+      return c.json(oauthError('unsupported_grant_type', 'Supported grant types: authorization_code, refresh_token'), 400)
     }
     const code = (params.get('code') ?? '').trim()
     const codeVerifier = (params.get('code_verifier') ?? '').trim()
-    const clientId = (params.get('client_id') ?? '').trim()
     const redirectUri = (params.get('redirect_uri') ?? '').trim()
     if (!code || !codeVerifier) {
       return c.json(oauthError('invalid_request', 'code and code_verifier are required'), 400)
@@ -587,24 +745,31 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     const codeHash = await sha256hex(code)
     const { data: row } = await db
       .from('mcp_oauth_requests')
-      .select('id, client_id, redirect_uri, scope, code_challenge, access_token_raw, token_claimed_at, expires_at, status, api_key_id')
+      .select('id, client_id, user_id, redirect_uri, scope, resource, code_challenge, access_token_raw, refresh_token_raw, token_claimed_at, expires_at, status, api_key_id')
       .eq('code_hash', codeHash)
       .eq('status', 'approved')
       .maybeSingle()
     if (!row) {
       return c.json(oauthError('invalid_grant', 'Unknown or already-used authorization code'), 400)
     }
+    const userMiss = await claimOAuthRate(db, [oauthSubjectClaimFor(ip, 'mcp_oauth_token', 40, String(row.user_id ?? row.id))], '1 minute')
+    if (userMiss) return tooMany(userMiss.retryAfterSeconds)
     if (new Date(row.expires_at) < new Date()) {
       return c.json(oauthError('invalid_grant', 'The authorization code has expired — restart the connection from your MCP client'), 400)
     }
     // Public client binding: the token request must present the same
     // client_id the code was issued to (OAuth 2.1 §4.1.3), and the same
-    // redirect_uri when one is echoed.
-    if (!clientId || clientId.toLowerCase() !== String(row.client_id).toLowerCase()) {
+    // redirect_uri when one is echoed. A CIMD client presents its URL.
+    const clientUuid = presentedClientId ? await lookupClientUuid(db, presentedClientId) : null
+    if (!clientUuid || clientUuid !== String(row.client_id).toLowerCase()) {
       return c.json(oauthError('invalid_grant', 'client_id does not match the authorization request'), 400)
     }
     if (redirectUri && redirectUri !== row.redirect_uri) {
       return c.json(oauthError('invalid_grant', 'redirect_uri does not match the authorization request'), 400)
+    }
+    // RFC 8707: a resource at the token endpoint must be the one authorized.
+    if (resource && row.resource && normalizeResource(resource) !== normalizeResource(row.resource)) {
+      return c.json(oauthError('invalid_target', 'resource does not match the authorization request'), 400)
     }
     if (!(await verifyPkceS256(codeVerifier, row.code_challenge))) {
       return c.json(oauthError('invalid_grant', 'PKCE verification failed'), 400)
@@ -615,8 +780,8 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       Date.now(),
     )
     if (delivery.action === 'invalid_grant') {
-      if (delivery.reason === 'grace_elapsed' && row.access_token_raw) {
-        await db.from('mcp_oauth_requests').update({ access_token_raw: null } as never).eq('id', row.id)
+      if (delivery.reason === 'grace_elapsed' && (row.access_token_raw || row.refresh_token_raw)) {
+        await db.from('mcp_oauth_requests').update({ access_token_raw: null, refresh_token_raw: null } as never).eq('id', row.id)
       }
       return c.json(oauthError('invalid_grant', 'The authorization code was already exchanged — restart the connection from your MCP client'), 400)
     }
@@ -632,19 +797,49 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
     }
 
     // Report the scopes the minted key actually carries: an account key drops
-    // report:write (account keys cannot ingest).
+    // report:write (account keys cannot ingest). The first exchange restarts
+    // the key's hour.
     let keyScopes = mapOAuthScopeToKeyScopes(row.scope)
+    let expiresIn: number | undefined
     if (row.api_key_id) {
-      const { data: key } = await db.from('project_api_keys').select('scopes').eq('id', row.api_key_id).maybeSingle()
+      const nowMs = Date.now()
+      if (delivery.firstClaim) {
+        await db.from('project_api_keys').update({ expires_at: accessExpiresAtIso(nowMs) }).eq('id', row.api_key_id)
+      }
+      const { data: key } = await db.from('project_api_keys').select('scopes, expires_at').eq('id', row.api_key_id).maybeSingle()
       if (Array.isArray(key?.scopes) && key.scopes.length > 0) keyScopes = key.scopes as string[]
+      expiresIn = expiresInSeconds(key?.expires_at as string | null | undefined, nowMs)
     }
 
-    c.header('Cache-Control', 'no-store')
-    c.header('Pragma', 'no-cache')
+    noStore()
     return c.json({
       access_token: row.access_token_raw,
       token_type: 'Bearer',
+      ...(expiresIn ? { expires_in: expiresIn } : {}),
+      ...(row.refresh_token_raw ? { refresh_token: row.refresh_token_raw } : {}),
       scope: grantedScopeString(keyScopes),
     })
   })
+}
+
+/**
+ * Whether the user who approved a connection may still hold it: a project key
+ * acts as that project's owner, so it needs owner or admin there still. An
+ * account key acts with the user's real role in each project on every call,
+ * so only its owner is checked. 'unknown' when the check could not be read.
+ */
+async function connectionStillAuthorized(
+  db: ReturnType<typeof getServiceClient>,
+  key: OAuthKeyRow,
+  userId: string,
+): Promise<boolean | 'unknown'> {
+  try {
+    if (key.project_id) {
+      const access = await userCanAccessProject(db, userId, key.project_id)
+      return access.allowed && (access.role === 'owner' || access.role === 'admin')
+    }
+    return !key.owner_user_id || key.owner_user_id === userId
+  } catch {
+    return 'unknown'
+  }
 }

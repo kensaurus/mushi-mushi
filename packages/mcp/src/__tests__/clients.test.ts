@@ -36,8 +36,22 @@ const ORG_INPUT = {
 }
 
 describe('MCP_CLIENTS registry', () => {
-  it('exports exactly 10 clients', () => {
-    expect(MCP_CLIENTS).toHaveLength(10)
+  it('exports exactly 11 clients', () => {
+    expect(MCP_CLIENTS).toHaveLength(11)
+  })
+
+  it('Claude is keyless: the hosted chat URL and connector steps, no key anywhere (ADR 0097)', () => {
+    const claude = getMcpClient('claude')
+    expect(claude.keyless).toBe(true)
+    expect(claude.transport).toBe('http')
+    const result = claude.build(SAMPLE_INPUT)
+    expect(result.kind).toBe('remote-url')
+    if (result.kind === 'remote-url') {
+      expect(result.url).toBe('https://kensaur.us/mushi-mushi/hosted-mcp/?features=chat')
+      expect(result.headerSnippet).toBe('')
+      expect(result.steps?.join(' ')).toMatch(/Add custom connector/)
+      expect(JSON.stringify(result)).not.toContain(SAMPLE_INPUT.apiKey)
+    }
   })
 
   it('Lovable is keyless: the hosted OAuth URL and steps, no key anywhere', () => {

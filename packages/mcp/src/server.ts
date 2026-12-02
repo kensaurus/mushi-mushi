@@ -37,6 +37,8 @@ import {
   DEPRECATED_TOOL_ALIASES,
   ENABLEABLE_TOOLSETS,
   TOOL_FEATURE_MAP,
+  featuresImplyReadOnly,
+  CHAT_SERVER_INSTRUCTIONS,
   type FeatureFilter,
 } from './feature-groups.js';
 import { FIND_TOOLS_DEFAULT_LIMIT, FIND_TOOLS_MAX_LIMIT, searchTools } from './tool-search.js';
@@ -75,6 +77,19 @@ import {
   similarityQueryOf,
   triageRecommendedActions,
   triageSummaryOf,
+  appHealthOf,
+  connectorDocDocumentOf,
+  connectorReportDocumentOf,
+  connectorSearchResultsOf,
+  parseConnectorId,
+  screenshotBlocks,
+  CHAT_PROMPTS,
+  chatPromptText,
+  pageRepoDigest,
+  parseRepoDigestCursor,
+  REPO_DIGEST_PAGE_LIMIT_CHARS,
+  REPO_DIGEST_TOOL_META,
+  repoDigestPageChars,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -900,7 +915,13 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       icons: [...MUSHI_SERVER_METADATA.icons],
     },
     // Returned in `initialize`; used to be null on stdio.
-    { instructions: config.instructions ?? MUSHI_SERVER_INSTRUCTIONS },
+    {
+      instructions:
+        config.instructions ??
+        (config.features && config.features !== 'all' && config.features.includes('chat')
+          ? CHAT_SERVER_INSTRUCTIONS
+          : MUSHI_SERVER_INSTRUCTIONS),
+    },
   );
 
   // Run every tool handler inside its own toolCallContext, so each API request
@@ -1060,6 +1081,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .describe(
             'Return every column the detail route has (LLM invocation log, storage paths, custom metadata, …) instead of the documented fields. Reporter identifiers are removed either way.',
           ),
+        includeScreenshot: z
+          .boolean()
+          .optional()
+          .describe("Also return the reporter's screenshot as an image (up to 96 KB). The screenshot_url field is returned either way."),
         projectId: z
           .string()
           .optional()
@@ -1071,7 +1096,11 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const { headers } = await projectScopeHeaders(args.projectId);
       const data = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${args.reportId}`, { headers });
       // Report bodies contain user-authored text — wrap with anti-injection delimiters.
-      return wrappedJsonResult({ report: projectReportDetail(data, args.includeRaw === true) }, 'report body');
+      const result = wrappedJsonResult({ report: projectReportDetail(data, args.includeRaw === true) }, 'report body');
+      if (args.includeScreenshot !== true) return result;
+      // Only this deployment's own Storage is fetched (report-shapes.ts screenshotFetchUrl).
+      const image = await screenshotBlocks(data.screenshot_url, new URL(apiEndpoint).origin, doFetch);
+      return { ...result, content: [...result.content, ...image] };
     },
   );
 
@@ -1082,8 +1111,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       description: descOf('get_report_timeline'),
       annotations: annotationsFor('get_report_timeline'),
       inputSchema: z.object({ reportId: z.string().describe('The report UUID') }),
+      outputSchema: z.looseObject({ report_id: z.string(), timeline: z.array(z.unknown()) }),
     },
-    async (args) => jsonText(await apiCall(`/v1/sync/reports/${args.reportId}/timeline`)),
+    async (args) => jsonResult(await apiCall(`/v1/sync/reports/${args.reportId}/timeline`)),
   );
 
   server.registerTool(
@@ -1762,6 +1792,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_radar'),
       description: descOf('get_radar'),
       annotations: annotationsFor('get_radar'),
+      outputSchema: z.looseObject({}),
       inputSchema: z.object({
         scope: z.enum(['project', 'organization']).optional().describe('project (default) or organization'),
         projectId: z.string().optional().describe('Project UUID — defaults to the server-configured project (scope project)'),
@@ -1775,10 +1806,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     async (args) => {
       if (args.scope === 'organization') {
         const org = encodeURIComponent(args.organizationId ?? 'current');
-        return jsonText(await apiCall(`/v1/admin/orgs/${org}/radar`));
+        return jsonResult(await apiCall(`/v1/admin/orgs/${org}/radar`));
       }
       const pid = await resolveProjectId(args.projectId);
-      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/radar`));
+      return jsonResult(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/radar`));
     },
   );
 
@@ -1932,13 +1963,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_timeline'),
       description: descOf('get_timeline'),
       annotations: annotationsFor('get_timeline'),
+      outputSchema: z.looseObject({}),
       inputSchema: z.object({
         projectId: z.string().optional().describe('Project UUID — defaults to the server-configured project when omitted'),
       }),
     },
     async (args) => {
       const pid = await resolveProjectId(args.projectId);
-      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/timeline?compact=1`));
+      return jsonResult(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/timeline?compact=1`));
     },
   );
 
@@ -3117,6 +3149,77 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
   );
 
+  // --- ChatGPT connector search / fetch (ADR 0097) -------------------------
+
+  const CONNECTOR_DOC_OUTPUT = z.object({
+    id: z.string(),
+    title: z.string(),
+    text: z.string(),
+    url: z.string(),
+    metadata: z.record(z.string(), z.string()),
+  });
+
+  server.registerTool(
+    'search',
+    {
+      title: titleOf('search'),
+      description: descOf('search'),
+      annotations: annotationsFor('search'),
+      inputSchema: z.object({
+        query: z.string().min(1).max(500).describe('What to look for, in plain words.'),
+      }),
+      outputSchema: z.object({
+        results: z.array(z.object({ id: z.string(), title: z.string(), url: z.string() })),
+      }),
+    },
+    async (args) => {
+      const [similar] = await Promise.allSettled([
+        apiCall<{ results?: Array<Record<string, unknown>> }>('/v1/admin/reports/similarity', {
+          method: 'POST',
+          body: JSON.stringify({ query: args.query, k: 8, threshold: 0.2, ...(projectId ? { projectId } : {}) }),
+        }),
+      ]);
+      const docs = searchMushiDocs(args.query, 3).map(({ title, url }) => ({ title, url }));
+      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : [];
+      // Plain JSON text: ChatGPT parses the text item as JSON, so no data
+      // delimiters here; fetch marks report text as user-submitted itself.
+      return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL }));
+    },
+  );
+
+  server.registerTool(
+    'fetch',
+    {
+      title: titleOf('fetch'),
+      description: descOf('fetch'),
+      annotations: annotationsFor('fetch'),
+      inputSchema: z.object({
+        id: z.string().min(1).max(2100).describe('An id from search: report:<uuid> or doc:<url>.'),
+      }),
+      outputSchema: CONNECTOR_DOC_OUTPUT,
+    },
+    async (args) => {
+      const target = parseConnectorId(args.id);
+      if (!target) {
+        throw new MushiApiError(400, 'INVALID_ID', `"${args.id.slice(0, 80)}" is not an id from search. Call search first and pass one of its ids.`);
+      }
+      if (target.kind === 'report') {
+        const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`);
+        return jsonResult(connectorReportDocumentOf(report, target.reportId, MUSHI_CONSOLE_URL));
+      }
+      const entry = findMushiDoc(target.page);
+      if (!entry) throw new MushiApiError(404, 'DOC_NOT_FOUND', 'No docs page matches that id. Call search again.');
+      const res = await doFetch(mushiDocMarkdownUrl(entry), {
+        headers: { Accept: 'text/markdown, text/plain;q=0.9' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) {
+        throw new MushiApiError(res.status, 'DOC_FETCH_FAILED', `The docs site answered ${res.status} for ${entry.url}. Open it in a browser instead.`);
+      }
+      return jsonResult(connectorDocDocumentOf(entry, await res.text()));
+    },
+  );
+
   // --- Sentry-like triage and project context tools -----------------------
 
   server.registerTool(
@@ -3268,6 +3371,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_report_evidence'),
       description: descOf('get_report_evidence'),
       annotations: annotationsFor('get_report_evidence'),
+      outputSchema: z.looseObject({ evidence: z.looseObject({}), reporter_thread: z.looseObject({}) }),
       inputSchema: z.object({
         reportId: z.string().describe('Report UUID.'),
       }),
@@ -3288,7 +3392,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         ? reportEvidenceOf(report, args.reportId)
         : { error: String((reportRes as PromiseRejectedResult).reason) };
 
-      return jsonText({
+      return jsonResult({
         evidence,
         reporter_thread: timeline ?? {
           error: String((timelineRes as PromiseRejectedResult).reason),
@@ -3594,6 +3698,45 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         );
       }
       return jsonResult({ ok: true, fixId: created.fixId });
+    },
+  );
+
+  server.registerTool(
+    'investigate_app',
+    {
+      title: titleOf('investigate_app'),
+      description: descOf('investigate_app'),
+      annotations: annotationsFor('investigate_app'),
+      inputSchema: z.object({
+        projectId: z
+          .string()
+          .optional()
+          .describe('Project UUID (defaults to the configured project; required when the key reaches several projects).'),
+      }),
+      // Loose: appHealthOf (report-shapes.ts) owns the full shape; these are
+      // the fields a chat client reads first (ADR 0097).
+      outputSchema: z.looseObject({
+        projectId: z.string().nullable(),
+        verdict: z.string(),
+        trend: z.looseObject({ last7Days: z.number(), previous7Days: z.number(), direction: z.string() }),
+        openIssues: z.number(),
+        topIssues: z.array(z.looseObject({ reportId: z.unknown(), summary: z.string(), reports: z.number() })),
+      }),
+    },
+    async (args) => {
+      const { projectId: pid, headers } = await projectScopeHeaders(args.projectId);
+      const [dashboard, reports] = await Promise.allSettled([
+        apiCall<Record<string, unknown>>('/v1/admin/dashboard', { headers }),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>('/v1/admin/reports?limit=100', { headers }),
+      ]);
+      if (dashboard.status === 'rejected' && reports.status === 'rejected') throw reports.reason;
+      return jsonResult(
+        appHealthOf({
+          dashboard: dashboard.status === 'fulfilled' ? dashboard.value : null,
+          reports: reports.status === 'fulfilled' ? (reports.value.reports ?? []) : [],
+          projectId: pid,
+        }),
+      );
     },
   );
 
@@ -4621,6 +4764,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_product_events_summary'),
       description: descOf('get_product_events_summary'),
       annotations: annotationsFor('get_product_events_summary'),
+      outputSchema: z.looseObject({}),
       inputSchema: z.object({
         windowDays: z
           .number()
@@ -4692,6 +4836,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_journeys'),
       description: descOf('get_journeys'),
       annotations: annotationsFor('get_journeys'),
+      outputSchema: z.looseObject({}),
       inputSchema: z.object({
         projectId: z.string().optional().describe('Project UUID — defaults to the server-configured project when omitted'),
         days: z.number().int().min(7).max(90).optional().describe('Window of visits: 7, 30 (default) or 90 days'),
@@ -4705,7 +4850,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       if (days === null) throw new MushiApiError(400, 'INVALID_DAYS', 'days must be 7, 30 or 90.');
       const pid = await resolveProjectId(args.projectId);
       const data = await apiCall<Record<string, unknown>>(`/v1/admin/projects/${encodeURIComponent(pid)}/journeys?days=${days}`);
-      return jsonText(journeysForAgent(data, { kind: args.kind, limit: args.limit, includeGraph: args.includeGraph }));
+      return jsonResult(journeysForAgent(data, { kind: args.kind, limit: args.limit, includeGraph: args.includeGraph }));
     },
   );
 
@@ -5037,6 +5182,21 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       ],
     }),
   );
+
+  // Chat prompts (ADR 0097), shared with the hosted server (report-shapes.ts).
+  for (const prompt of CHAT_PROMPTS) {
+    const shape: Record<string, z.ZodTypeAny> = {};
+    for (const arg of prompt.arguments) {
+      shape[arg.name] = arg.required ? z.string().describe(arg.description) : z.string().optional().describe(arg.description);
+    }
+    server.registerPrompt(
+      prompt.name,
+      { title: prompt.title, description: prompt.description, argsSchema: z.object(shape) },
+      (args: Record<string, unknown>) => ({
+        messages: [{ role: 'user', content: { type: 'text', text: chatPromptText(prompt.name, args) ?? '' } }],
+      }),
+    );
+  }
 
   // ── Phase 4: TDD / Story-mapping tools ──────────────────────────────────
 
@@ -5605,6 +5765,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_backend_health'),
       description: descOf('get_backend_health'),
       annotations: annotationsFor('get_backend_health'),
+      outputSchema: z.looseObject({ schema: z.unknown(), advisors: z.unknown(), logs: z.unknown() }),
       inputSchema: z.object({
         projectId: z
           .string()
@@ -5642,7 +5803,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
               ? { error: String(logsRes.reason) }
               : null,
       };
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return jsonResult(result);
     },
   );
 
@@ -6063,6 +6224,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       title: titleOf('get_repo_digest', CODEBASE_TOOL_CATALOG),
       description: descOf('get_repo_digest', CODEBASE_TOOL_CATALOG),
       annotations: annotationsFor('get_repo_digest', CODEBASE_TOOL_CATALOG),
+      _meta: { ...REPO_DIGEST_TOOL_META },
       inputSchema: z.object({
         projectId: z.string().optional().describe('Project UUID (defaults to configured project)'),
         reportId: z
@@ -6084,18 +6246,34 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .describe('Glob patterns a file must match, e.g. ["src/**/*.ts", "*.md"]'),
         exclude: z.array(z.string()).max(50).optional().describe('Glob patterns to leave out, e.g. ["tests/"]'),
         ref: z.string().optional().describe('Branch, tag or commit SHA (default: the repo default branch)'),
+        cursor: z
+          .string()
+          .max(80)
+          .optional()
+          .describe('page.next_cursor from the previous page; send the same other arguments'),
+        pageChars: z
+          .number()
+          .int()
+          .min(10_000)
+          .max(REPO_DIGEST_PAGE_LIMIT_CHARS)
+          .optional()
+          .describe('Characters per page (default 40,000, max 150,000); larger pages mean fewer calls'),
       }),
     },
     async (args) => {
       const pid = args.projectId ?? projectId;
       if (!pid) throw new MushiApiError(400, 'MISSING_PROJECT', 'projectId is required');
+      const cursor = args.cursor ? parseRepoDigestCursor(args.cursor) : null;
+      if (args.cursor && !cursor) throw new MushiApiError(400, 'BAD_CURSOR', 'cursor must be a page.next_cursor value');
       const qs = new URLSearchParams();
       if (args.budgetTokens) qs.set('budget', String(args.budgetTokens));
       if (args.reportId) qs.set('report_id', args.reportId);
       if (args.path) qs.set('path', args.path);
       if (args.include?.length) qs.set('include', args.include.join(','));
       if (args.exclude?.length) qs.set('exclude', args.exclude.join(','));
-      if (args.ref) qs.set('ref', args.ref);
+      // A later page reads the commit the first page pinned (served from cache).
+      if (cursor) qs.set('ref', cursor.sha);
+      else if (args.ref) qs.set('ref', args.ref);
       const query = qs.toString();
       const data = await apiCall<unknown>(
         `/v1/admin/projects/${pid}/codebase/digest${query ? `?${query}` : ''}`,
@@ -6103,7 +6281,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         // The server reads up to a few hundred files from GitHub (60 s deadline).
         { minTimeoutMs: 90_000 },
       );
-      return jsonText(data);
+      return jsonText(pageRepoDigest(data, cursor?.offset ?? 0, repoDigestPageChars(args.pageChars)));
     },
   );
 
@@ -6300,8 +6478,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   // undefined (default), every tool stays registered. When `scopes` is an
   // empty array, every tool is removed — the SDK then omits the `tools`
   // capability from the MCP handshake entirely.
-  const grantedScopes = config.scopes;
   const featureFilter = config.features ?? 'all';
+  // MUSHI_FEATURES=chat (only read-only presets) keeps the server read-only
+  // whatever the key's scope, the same rule as the hosted `?features=chat`.
+  const grantedScopes: readonly McpScope[] | undefined = featuresImplyReadOnly(featureFilter)
+    ? (config.scopes ?? (['mcp:read', 'mcp:write'] as const)).filter((s) => s === 'mcp:read')
+    : config.scopes;
   if (grantedScopes !== undefined || featureFilter !== 'all') {
     // Access the internal registry via a known-private field. This is
     // intentional: the SDK exposes no public "remove by name" method and

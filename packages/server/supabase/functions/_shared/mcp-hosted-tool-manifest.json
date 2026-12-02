@@ -425,9 +425,10 @@
   },
   "get_repo_digest": {
     "scope": "mcp:read",
-    "description": "Paste-ready repo digest (tree + files) at a pinned commit, cut to a token budget.",
+    "description": "Paste-ready repo digest (tree + files) at a pinned commit, cut to a token budget, in pages of at most 40,000 characters (cursor).",
     "method": "GET",
-    "path": "/v1/admin/projects/{projectId}/codebase/digest?budget={budgetTokens}&report_id={reportId}&path={path}&include={include}&exclude={exclude}&ref={ref}"
+    "path": "/v1/admin/projects/{projectId}/codebase/digest?budget={budgetTokens}&report_id={reportId}&path={path}&include={include}&exclude={exclude}&ref={ref}",
+    "transform": "repo_digest_page"
   },
   "get_repo_diagram": {
     "scope": "mcp:read",

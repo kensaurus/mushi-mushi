@@ -73,6 +73,15 @@ interface ApiKeyRow {
   projects: { name: string } | null
   last_seen_origin?: string | null
   browser_seen_at?: string | null
+  /** Refused after this time (MCP OAuth access tokens: one hour, ADR 0097). NULL = no expiry. */
+  expires_at?: string | null
+}
+
+/** True when a key row's expires_at has passed; also checked on a cached row. */
+function keyRowExpired(row: ApiKeyRow, nowMs = Date.now()): boolean {
+  if (!row.expires_at) return false
+  const t = Date.parse(row.expires_at)
+  return Number.isFinite(t) && t <= nowMs
 }
 
 /**
@@ -581,18 +590,18 @@ export function needsFreshKeyRow(accepted: readonly string[]): boolean {
 // left-join (`projects(name)` not `projects!inner(name)`) keeps org-scoped
 // keys (project_id = NULL).
 const API_KEY_COLUMNS =
-  'id, key_prefix, project_id, is_org_scoped, allowed_project_ids, is_active, scopes, owner_user_id, last_seen_origin, browser_seen_at, projects(name)'
+  'id, key_prefix, project_id, is_org_scoped, allowed_project_ids, is_active, scopes, owner_user_id, last_seen_origin, browser_seen_at, expires_at, projects(name)'
+/** The same without expires_at, for a database before migration 20261202280000 (42703 = no such column). */
+const API_KEY_COLUMNS_NO_EXPIRY = API_KEY_COLUMNS.replace(', expires_at', '')
 
 async function lookupActiveKeyRow(keyHash: string, opts: { maxAgeMs?: number } = {}): Promise<ApiKeyRow | null | 'unavailable'> {
   const now = Date.now()
   const hit = apiKeyRows.get(keyHash, now)
-  if (hit && (opts.maxAgeMs === undefined || now - hit.at <= opts.maxAgeMs)) return hit.value
-  const { data, error } = await getServiceClient()
-    .from('project_api_keys')
-    .select(API_KEY_COLUMNS)
-    .eq('key_hash', keyHash)
-    .eq('is_active', true)
-    .single()
+  if (hit && (opts.maxAgeMs === undefined || now - hit.at <= opts.maxAgeMs)) return keyRowExpired(hit.value) ? null : hit.value
+  const read = (columns: string) =>
+    getServiceClient().from('project_api_keys').select(columns).eq('key_hash', keyHash).eq('is_active', true).single()
+  let { data, error } = await read(API_KEY_COLUMNS)
+  if ((error as { code?: string } | null)?.code === '42703') ({ data, error } = await read(API_KEY_COLUMNS_NO_EXPIRY))
   if (error && !isNoRow(error)) return 'unavailable'
   if (!data) {
     // Revoked since it was cached: read-only calls on this worker see it too.
@@ -600,6 +609,7 @@ async function lookupActiveKeyRow(keyHash: string, opts: { maxAgeMs?: number } =
     return null
   }
   const row = data as unknown as ApiKeyRow
+  if (keyRowExpired(row)) return null
   apiKeyRows.set(keyHash, row)
   return row
 }

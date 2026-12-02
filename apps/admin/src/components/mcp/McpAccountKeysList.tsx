@@ -23,6 +23,8 @@ export interface AccountKeyRow {
   scopes: string[]
   created_at: string
   last_seen_at: string | null
+  /** MCP OAuth keys only (ADR 0097): one hour, renewed by the client; older connections get a one-time date. */
+  expires_at?: string | null
   all_projects: boolean
   projects: Array<{ id: string; name: string }>
 }
@@ -37,6 +39,33 @@ export function accountKeyReach(key: Pick<AccountKeyRow, 'all_projects' | 'proje
   return key.projects.map((p) => p.name).join(', ')
 }
 
+/**
+ * The one-time notice for editor connections made before refresh tokens
+ * (ADR 0097): they were given 30 days, so the cut-off is 30 days before the
+ * deadline. Null when the user has none.
+ * @internal Exported for tests only.
+ */
+export function reauthNotice(reauthBy: string | null | undefined): string | null {
+  if (!reauthBy) return null
+  const t = Date.parse(reauthBy)
+  if (!Number.isFinite(t)) return null
+  const madeBefore = new Date(t - 30 * 24 * 60 * 60 * 1000).toISOString()
+  return `Editor connections made before ${shortDate(madeBefore)} need one sign-in again by ${shortDate(reauthBy)}. Reconnect from your editor (in Claude Code, /mcp). Connections made since then renew themselves.`
+}
+
+/**
+ * A connection made before refresh tokens (ADR 0097) has a one-time expiry
+ * days away; a current one expires within the hour and renews itself.
+ * @internal Exported for tests only.
+ */
+export function accountKeyExpiryNote(key: Pick<AccountKeyRow, 'expires_at'>, nowMs = Date.now()): string | null {
+  if (!key.expires_at) return null
+  const t = Date.parse(key.expires_at)
+  if (!Number.isFinite(t)) return null
+  if (t - nowMs > 2 * 60 * 60 * 1000) return `Sign in again from your editor by ${shortDate(key.expires_at)}`
+  return 'Renews automatically while the client is connected'
+}
+
 function shortDate(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso : consoleDate(d)
@@ -44,7 +73,7 @@ function shortDate(iso: string): string {
 
 export function McpAccountKeysList() {
   const toast = useToast()
-  const { data, loading, error, reload } = usePageData<{ keys: AccountKeyRow[] }>('/v1/admin/mcp/account-keys', {
+  const { data, loading, error, reload } = usePageData<{ keys: AccountKeyRow[]; reauth_by?: string | null }>('/v1/admin/mcp/account-keys', {
     scope: 'none',
   })
   const [confirming, setConfirming] = useState<AccountKeyRow | null>(null)
@@ -67,16 +96,24 @@ export function McpAccountKeysList() {
   if (error) return <ErrorAlert message={`Could not load account keys: ${error}`} onRetry={reload} />
 
   const keys = data?.keys ?? []
+  const notice = reauthNotice(data?.reauth_by)
+  const noticeLine = notice ? (
+    <p className="text-xs text-fg-secondary" role="status" data-testid="mcp-reauth-notice">{notice}</p>
+  ) : null
   if (keys.length === 0) {
     return (
-      <p className="text-xs text-fg-muted" data-testid="mcp-account-keys-empty">
-        No account keys. Connecting an MCP client with “All my projects” or “Only the projects I pick” creates one here.
-      </p>
+      <>
+        {noticeLine}
+        <p className="text-xs text-fg-muted" data-testid="mcp-account-keys-empty">
+          No account keys. Connecting an MCP client with “All my projects” or “Only the projects I pick” creates one here.
+        </p>
+      </>
     )
   }
 
   return (
     <>
+      {noticeLine}
       <ul className="divide-y divide-edge-subtle rounded-lg border border-edge-subtle" data-testid="mcp-account-keys">
         {keys.map((key) => (
           <li key={key.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
@@ -88,6 +125,9 @@ export function McpAccountKeysList() {
               <p className="text-2xs text-fg-muted">
                 {accountKeyReach(key)} · {key.scopes.join(', ') || 'no scopes'} · created {shortDate(key.created_at)}
               </p>
+              {accountKeyExpiryNote(key) ? (
+                <p className="text-2xs text-fg-muted" data-testid="mcp-account-key-expiry">{accountKeyExpiryNote(key)}</p>
+              ) : null}
             </div>
             <Btn variant="ghost" size="sm" onClick={() => setConfirming(key)} aria-label={`Revoke ${key.label ?? 'account key'} ${key.prefix ?? ''}`}>
               Revoke
