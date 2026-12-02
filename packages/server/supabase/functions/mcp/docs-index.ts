@@ -543,7 +543,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/releases",
     markdown: "admin/releases.md",
     keywords: ["admin", "releases"],
-    headings: ["What it generates", "Creating a release", "Release automatically when you ship", "Batch tab: what ships next", "Release fields", "Related pages"],
+    headings: ["What it generates", "The AI mark on drafted notes", "Creating a release", "Release automatically when you ship", "Batch tab: what ships next", "Release fields", "Related pages"],
     excerpt: "The Releases page in the Mushi Mushi console drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.",
   },
   {
@@ -1794,7 +1794,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/assistant",
     markdown: "sdks/assistant.md",
     keywords: ["sdks", "assistant", "in-sdk", "ask"],
-    headings: ["What it does", "Enable it", "SDK surface (host app)", "Security (short)"],
+    headings: ["What it does", "AI disclosure", "Enable it", "SDK surface (host app)", "Security (short)"],
     excerpt: "The Mushi Mushi widget's Ask tab answers end users' questions from the current page and your knowledge corpus, using your own LLM key, with every turn logged.",
   },
   {
@@ -2146,7 +2146,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "security/soc2.md",
     keywords: ["security", "soc2", "soc", "readiness"],
     headings: ["Automated controls", "Audit dashboard", "Generating evidence manually", "Data retention policies", "DSAR (Data Subject Access Request)"],
-    excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence for access, retention, DSAR and availability controls, retention per project, DSAR tracking.",
+    excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, audit-log volume, DSAR lag and integration health, retention per project, DSAR…",
   },
   {
     title: "What leaves the browser",
