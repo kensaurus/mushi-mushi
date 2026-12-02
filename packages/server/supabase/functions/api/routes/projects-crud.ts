@@ -829,7 +829,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       topPriorityTo = '/projects?tab=list';
     } else {
       topPriority = 'healthy';
-      topPriorityLabel = `${projectCount} project${projectCount === 1 ? '' : 's'} ingesting · ${activeKeyCount} active key${activeKeyCount === 1 ? '' : 's'} · ${reports24h ?? 0} report${(reports24h ?? 0) === 1 ? '' : 's'} in 24h.`;
+      // neverIngestedCount is 0 here: every app has received a report. That is
+      // not "currently ingesting".
+      topPriorityLabel = `${projectCount} project${projectCount === 1 ? ' has' : 's have'} received a report · ${activeKeyCount} active key${activeKeyCount === 1 ? '' : 's'} · ${reports24h ?? 0} report${(reports24h ?? 0) === 1 ? '' : 's'} in 24h.`;
       topPriorityTo = '/reports';
     }
 
