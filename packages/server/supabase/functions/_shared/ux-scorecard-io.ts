@@ -10,7 +10,7 @@
  */
 
 import { z } from 'npm:zod@3'
-import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
+import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxDimension, type UxIssue, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
 import { findDuplicates, summarizeRun } from './ux-scorecard-stats.ts'
@@ -319,12 +319,13 @@ export function settleForRescore(settleMs: number | null | undefined, ctx: { pla
 
 /**
  * Pure: an earlier page's overall score under today's rules, from the slim
- * history read (its per-dimension scores and the facts the caps and the
- * counted dimensions need). Null when the row lacks them: the caller keeps
- * the stored score.
+ * history read (its per-dimension scores, its findings, and the facts the
+ * caps and the counted dimensions need). Null when the row lacks the scores:
+ * the caller keeps the stored score. A finding without a known dimension and
+ * severity cannot anchor (anchoredDimensions).
  */
 export function storedOverall(
-  h: { scores?: unknown; capped?: unknown; settleMs?: unknown; axe?: unknown; overflowX?: unknown; controls?: unknown; headings?: unknown; version?: unknown },
+  h: { scores?: unknown; capped?: unknown; settleMs?: unknown; axe?: unknown; overflowX?: unknown; controls?: unknown; headings?: unknown; version?: unknown; issues?: unknown },
   ctx: { platform?: string | null } = {},
 ): number | null {
   if (!h.scores || typeof h.scores !== 'object') return null
@@ -337,7 +338,13 @@ export function storedOverall(
   } as UxPageFacts
   const raw = rawScores({ scores: h.scores as UxPageScore['scores'], capped: (h.capped ?? {}) as UxPageScore['capped'] })
   if (UX_DIMENSIONS.some((d) => !Number.isFinite(raw[d]))) return null
-  return applyFacts(raw, facts).overall
+  const issues = (Array.isArray(h.issues) ? (h.issues as unknown[]) : []).flatMap((x): Array<Pick<UxIssue, 'dimension' | 'severity' | 'evidenceSeen'>> => {
+    const i = x && typeof x === 'object' ? (x as Record<string, unknown>) : {}
+    const dimension = (UX_DIMENSIONS as readonly unknown[]).includes(i.dimension) ? (i.dimension as UxDimension) : null
+    const severity = i.severity === 'high' || i.severity === 'medium' || i.severity === 'low' ? i.severity : null
+    return dimension && severity ? [{ dimension, severity, evidenceSeen: i.evidenceSeen === true }] : []
+  })
+  return applyFacts(raw, facts, issues).overall
 }
 
 /** Pure: a row read back from ux_surfaces as the rubric's ScoredPage, or null when unscored. */
