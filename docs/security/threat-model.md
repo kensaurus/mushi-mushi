@@ -155,15 +155,19 @@ Scope numbers refer to the
   Untrusted text cannot close or forge the fence. Before fencing, it
   normalises fullwidth and lookalike brackets, removes invisible characters
   and scrubs secrets. It caps size before it fences, so the closing tag always
-  survives truncation. Related code: `fn/_shared/sanitize.ts`,
-  `fn/_shared/fix-review.ts`, `fn/mcp/wrap-untrusted.ts` and
-  `packages/mcp/src/wrap-untrusted.ts`.
+  survives truncation. The fence is `fn/_shared/untrusted-fence.ts`. The
+  CLI (`packages/cli/src/commands/untrusted-fence.ts`) and the stdio MCP
+  server (`packages/mcp/src/untrusted-fence.ts`) carry byte copies, and a
+  parity test fails when they differ. Related code: `fn/_shared/sanitize.ts`,
+  `fn/mcp/wrap-untrusted.ts` and `packages/mcp/src/wrap-untrusted.ts`.
 - **Air gap.** Stage 2 never reads raw report text (`fn/classify-report/index.ts`).
 - **Structured output.** Classifiers and graders must return JSON that
   matches a zod schema. Anything else fails.
-- **Injection corpus.** More than 60 synthetic cases run through every prompt
-  builder above in CI (`packages/server/src/__tests__/`). A case that reaches
-  a prompt outside the fence fails the build.
+- **Injection corpus.** 82 synthetic cases
+  (`packages/server/src/__tests__/fixtures/injection-corpus.json`) run through
+  every prompt builder above in CI (`injection-corpus.test.ts` in the server,
+  CLI and MCP packages). A case that reaches a prompt outside the fence, or a
+  planted secret or env value that reaches it, fails the build.
 - **Live red-team script.** `scripts/redteam/run.mjs` sends the corpus
   through a test project end to end. It never runs against customer
   projects.
@@ -174,11 +178,13 @@ Scope numbers refer to the
   that:
   - deletes or weakens tests;
   - edits CI configuration;
-  - edits git hooks (husky, lefthook, pre-commit);
+  - edits git hooks (husky, lefthook, pre-commit) or install-time scripts
+    (`package.json` install and prepare scripts, `.pnpmfile.cjs`, `.npmrc`);
   - edits test-runner configuration or lockfiles;
   - touches a path the project marks as protected.
 
-  These checks are code, not model judgement.
+  These checks are code, not model judgement
+  (`packages/server/src/__tests__/agent-diff-gates.test.ts`).
 - **Draft PRs and two reviews.** Agent PRs open as drafts. An AI reviewer
   and a reviewer from a second model family read the fenced diff (ADR 0047).
 - **One merge gate for every caller** (`fn/_shared/gated-merge.ts`). The
@@ -195,8 +201,10 @@ Scope numbers refer to the
 - **AI disclosure.** Every agent-made PR carries the GitHub label
   `ai-generated` and an "AI-generated" line in its body. Agent commits carry
   an AI-generated trailer. This supports the transparency duty in Article 50
-  of the EU AI Act (`fn/_shared/fix-packet.ts`,
-  `packages/cli/src/commands/work.ts`).
+  of the EU AI Act (`fn/_shared/ai-disclosure.ts`, used by the fix-worker,
+  the cloud-agent path, merge trains, revert and test-generation PRs, and
+  `packages/cli/src/commands/work.ts`). A test fails when a new place that
+  opens a PR skips it without a stated reason.
 
 ### 5.3 Local agents
 
@@ -302,7 +310,7 @@ Framework columns use short names. Full titles are in the official lists:
 
 | # | Threat | LLM | Agentic | MCP | MAESTRO | Control | Enforced in |
 |---|---|---|---|---|---|---|---|
-| T1 | Report text tries to steer a model or coding agent | LLM01 Prompt Injection | ASI01 Agent goal hijack | MCP06 Prompt injection via contextual payloads | L1, L3 | Shared fence; air gap; zod output; injection corpus in CI; live red-team script | `fn/_shared/sanitize.ts`, `fn/classify-report/index.ts`, `fn/_shared/fix-packet.ts`, `packages/cli/src/commands/work.ts`, `scripts/redteam/run.mjs` |
+| T1 | Report text tries to steer a model or coding agent | LLM01 Prompt Injection | ASI01 Agent goal hijack | MCP06 Prompt injection via contextual payloads | L1, L3 | Shared fence; air gap; zod output; injection corpus in CI; live red-team script | `fn/_shared/untrusted-fence.ts`, `fn/_shared/sanitize.ts`, `fn/classify-report/index.ts`, `fn/_shared/fix-packet.ts`, `packages/cli/src/commands/work.ts`, `scripts/redteam/run.mjs` |
 | T2 | Untrusted text forges or closes the fence (lookalike brackets, invisible characters, truncation) | LLM01 | ASI01 | MCP06 | L3 | Fence normalises and strips before wrapping; caps size before fencing | `fn/_shared/sanitize.ts`, `fn/mcp/wrap-untrusted.ts` |
 | T3 | A coding agent reads credentials on the operator's machine | LLM02 Sensitive Information Disclosure | ASI03 Identity and privilege abuse; ASI05 Unexpected code execution | MCP01 Token mismanagement and secret exposure | L4 | Sandbox with no `HOME`, read-only mounts, egress allowlist; no vendor key by default | `packages/cli/src/commands/work.ts`, `packages/cli/src/commands/work-agents.ts` |
 | T4 | Agent-edited hooks or install scripts run with real tokens | LLM05 Improper Output Handling | ASI05 | MCP05 Command injection and execution | L4 | Mushi's git, hook and install steps use the scrubbed environment; diff gates refuse hook and lockfile edits | `packages/cli/src/commands/work.ts`, `fn/_shared/fix-verify.ts` |
@@ -319,7 +327,7 @@ Framework columns use short names. Full titles are in the official lists:
 | T15 | A tampered dependency, action or package changes behaviour | LLM03 Supply Chain | ASI04 Agentic supply chain | MCP04 Software supply chain and dependency tampering | L4 | SHA-pinned actions, release cooldown, gitleaks, CodeQL, Scorecard, npm provenance | `.github/workflows/`, `.github/SECURITY.md` |
 | T16 | A forged webhook triggers work | n/a | n/a | MCP07 | L4 | Signature checks with timestamps and replay windows | `fn/_shared/webhook-middleware.ts` |
 | T17 | The reviewer model is steered by text in the agent's own diff | LLM01 | ASI07 Insecure inter-agent communication | MCP06 | L3, L7 | Diff fenced for the reviewer; second model family; deterministic gates do not depend on the verdict | `fn/_shared/fix-review.ts`, `fn/fix-verifier/index.ts` |
-| T18 | People trust an agent's PR more than they should | LLM09 Misinformation | ASI09 | n/a | L7 | `ai-generated` label, PR body line and commit trailer; draft PRs; review before merge | `fn/_shared/fix-packet.ts`, `packages/cli/src/commands/work.ts` |
+| T18 | People trust an agent's PR more than they should | LLM09 Misinformation | ASI09 | n/a | L7 | `ai-generated` label, PR body line and commit trailer; draft PRs; review before merge | `fn/_shared/ai-disclosure.ts`, `packages/cli/src/commands/work.ts` |
 | T19 | Prompt text leaks | LLM07 System Prompt Leakage | n/a | n/a | L1 | The default prompts are public in this repository by design. No secret is ever placed in a prompt; the fence scrubs secrets from untrusted text | `fn/_shared/sanitize.ts` |
 
 ## 7. Residual risks and what is not covered
