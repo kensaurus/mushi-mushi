@@ -25,6 +25,7 @@
 
 
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
+import { withPlainWriting } from './plain-writing.ts'
 
 export interface FixPacketFile {
   path: string
@@ -157,10 +158,11 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
   }
 
   const packet = sections.join('\n\n')
-  if (packet.length > maxTotal) {
-    return packet.slice(0, maxTotal) + '\n\n_[fix packet truncated at budget limit]_'
-  }
-  return packet
+  const fitted = packet.length > maxTotal ? packet.slice(0, maxTotal) + '\n\n_[fix packet truncated at budget limit]_' : packet
+  // A packet handed to an agent carries the shared writing rules, after the
+  // cut (ADR 0084). One embedded in another prompt (`task: 'none'`) does not:
+  // that prompt appends them once, at its own end.
+  return (options.task ?? 'hand_off') === 'hand_off' ? withPlainWriting(fitted) : fitted
 }
 
 /**

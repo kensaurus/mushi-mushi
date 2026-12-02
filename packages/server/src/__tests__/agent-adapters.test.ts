@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 import { FIX_AGENT_CONTRACT } from '../../supabase/functions/_shared/fix-agent-contract.ts'
+import { PLAIN_WRITING_RULES } from '../../supabase/functions/_shared/plain-writing.ts'
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
@@ -171,6 +172,13 @@ describe('prompt + branch conventions', () => {
     expect(prompt).toContain(FIX_AGENT_CONTRACT)
     expect(prompt).toContain('## Relevant Code\ncode')
     expect(prompt).not.toMatch(/structured fix plan|needsHumanReview/)
+  })
+
+  // ADR 0084: the cloud agent's prompt ends with the shared writing rules, once.
+  it('a cloud agent prompt ends with the writing rules, once', () => {
+    const prompt = buildCloudAgentPrompt('## Bug Report\nx', { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'b', kind: 'cursor_cloud' })
+    expect(prompt.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+    expect(prompt.split(PLAIN_WRITING_RULES)).toHaveLength(2)
   })
 
   it('never asks for a speculative NEEDS_INVESTIGATION PR (cloud prompt and fix-worker prompt)', () => {

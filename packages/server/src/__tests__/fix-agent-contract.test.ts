@@ -12,6 +12,9 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection } from '../../supabase/functions/_shared/fix-agent-contract.ts'
 import { composeFixPacket } from '../../supabase/functions/_shared/fix-packet.ts'
+import { PLAIN_WRITING_RULES } from '../../supabase/functions/_shared/plain-writing.ts'
+import { readFileSync as readSrc } from 'node:fs'
+import { resolve as resolvePath } from 'node:path'
 
 const R = '11111111-1111-4111-8111-111111111111'
 
@@ -43,8 +46,20 @@ describe('every fix agent gets the same task, once', () => {
     expect(packet.match(/## Your task/g)).toHaveLength(1)
   })
 
+  // ADR 0084: the fix prompts this file's owner composes carry the shared
+  // writing rules once, at the very end, after any cut.
+  it('a handed-off packet ends with the writing rules, even when cut to its budget', () => {
+    const packet = composeFixPacket(ctx as never)
+    expect(packet.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+    expect(packet.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+    const cut = composeFixPacket(ctx as never, { maxTotalChars: 200 })
+    expect(cut).toContain('_[fix packet truncated at budget limit]_')
+    expect(cut.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+  })
+
   it('a local claim gets the packet with no task: its own prompt has one', () => {
     const packet = composeFixPacket(ctx as never, { task: 'none' })
+    expect(packet).not.toContain(PLAIN_WRITING_RULES)
     expect(packet).not.toMatch(/## Your task/i)
     expect(packet).not.toContain(FIX_AGENT_CONTRACT)
     expect(packet).toContain('price parsed as string')
@@ -128,5 +143,13 @@ describe('the fix PR body (plan Q7): what broke, what changed, how it was checke
     expect(fixPrBody({ reportId: R, whatBroke: 'x', whatChanged: 'y', files: [], evidence: null })).toContain('- Nothing was run before this pull request opened. CI checks it.')
     const noTest = fixPrBody({ reportId: R, whatBroke: 'x', whatChanged: 'y', files: [], evidence: parseEvidence('Evidence:\n- Test: none: only on a device') })
     expect(noTest).toContain('- No test: only on a device')
+  })
+})
+
+describe('the LLM fix path composes the writing rules after the output contract (ADR 0084)', () => {
+  it('wraps the system prompt it sends, managed prompt rows included', () => {
+    const fw = readSrc(resolvePath(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
+    expect(fw).toContain("import { withPlainWriting } from '../_shared/plain-writing.ts'")
+    expect(fw).toMatch(/const activeFixSystemPrompt = withPlainWriting\(`\$\{fixPromptSelection\.promptTemplate \?\? SYSTEM_PROMPT\}\\n\\n\$\{FIX_OUTPUT_CONTRACT\}`\)/)
   })
 })

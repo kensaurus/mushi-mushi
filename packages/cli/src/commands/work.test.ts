@@ -773,3 +773,15 @@ describe('a corrupt clone heals on fetch', () => {
     expect(status).toHaveBeenCalledTimes(1)
   })
 })
+
+// ADR 0084: the local fix prompt ends with the shared writing rules, after any cut.
+describe('buildLocalPrompt and the writing rules', () => {
+  it('ends with them once, even when the packet is cut', async () => {
+    const { PLAIN_WRITING_RULES } = await import('../lib/plain-writing.js')
+    const short = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: 'packet', earlier: '', baseRef: 'origin/main' })
+    expect(short.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+    expect(short.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+    const long = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: 'x'.repeat(200_000), earlier: '', baseRef: 'origin/main' })
+    expect(long.endsWith(PLAIN_WRITING_RULES)).toBe(true)
+  })
+})

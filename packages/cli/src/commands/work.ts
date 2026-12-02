@@ -35,6 +35,7 @@ import { capCandidates, collapseGroups, collapseRevertSql, goneNote, planBacklog
 import { filesNamedByReport, judgeNamedCommit } from './already-fixed-proof.js'
 import { FIX_AGENT_CONTRACT, changeSummary, fixPrBody, parseEvidence, stripTaskSection, type FixEvidence } from './fix-agent-contract.js'
 import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
+import { withPlainWriting } from '../lib/plain-writing.js'
 
 /** Each run of the red-green check (with the fix, then without) stops after this long. */
 const RED_GREEN_TIMEOUT_MS = 5 * 60_000
@@ -300,7 +301,8 @@ You are in a git worktree of the repository, branched from \`${p.baseRef}\`. Rea
 ${FIX_AGENT_CONTRACT}
 
 When you changed something, start your final message with one short paragraph: what broke and what you changed. Then the evidence footer.`
-  return body.length > PROMPT_MAX_CHARS ? `${body.slice(0, PROMPT_MAX_CHARS)}\n[cut]` : body
+  // The shared writing rules go after the cut, so a long packet never drops them (ADR 0084).
+  return withPlainWriting(body.length > PROMPT_MAX_CHARS ? `${body.slice(0, PROMPT_MAX_CHARS)}\n[cut]` : body)
 }
 
 /** @internal Exported for tests only. `Mushi verdict: already_fixed …` on one of the first lines of the agent's output. */

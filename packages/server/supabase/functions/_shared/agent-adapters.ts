@@ -42,6 +42,7 @@ import { enqueueFixReview } from './fix-review-db.ts'
 import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
 import { applyNoPrVerdict } from './agent-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
+import { withPlainWriting } from './plain-writing.ts'
 import {
   CursorApiError,
   buildV0WebhookSecret,
@@ -507,7 +508,8 @@ export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptC
     : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\`. In the description put the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
   // The LLM fix path's own task ("output a structured fix plan") is not this
   // agent's: it gets the shared contract instead (fix-agent-contract.ts).
-  return `${stripTaskSection(basePrompt)}
+  // The shared writing rules close the prompt (ADR 0084).
+  return withPlainWriting(`${stripTaskSection(basePrompt)}
 
 ## Cloud agent instructions (${agentLabel})
 You have the full repository \`${ctx.repoOwner}/${ctx.repoName}\` checked out. The "Relevant Code" above is a retrieval hint, not a boundary: read whatever you need.
@@ -520,7 +522,7 @@ ${step3}
 
 ${FIX_AGENT_CONTRACT}
 
-Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`
+Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)
 }
 
 /** Branch the agent is asked to use; the Cursor helper owns the prefix/validation rules. */

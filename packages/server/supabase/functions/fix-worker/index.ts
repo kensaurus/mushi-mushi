@@ -170,6 +170,7 @@ import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shar
 
 import { FIX_OUTPUT_CONTRACT, fixSchema, isEditEntry, type FixOutput } from '../_shared/fix-schema.ts';
 import { fixPrBody } from '../_shared/fix-agent-contract.ts';
+import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
 import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
@@ -1039,7 +1040,9 @@ ${
       // contract (find/replace edits) belongs to the worker, not the A/B
       // prompt, so it is appended to whichever prompt is active.
       const fixPromptSelection = await getPromptForStage(db, dispatch.project_id, 'fix');
-      const activeFixSystemPrompt = `${fixPromptSelection.promptTemplate ?? SYSTEM_PROMPT}\n\n${FIX_OUTPUT_CONTRACT}`;
+      // The output contract, then the shared writing rules (ADR 0084), after
+      // any managed or auto-tuned prompt row, so no prompt edit drops them.
+      const activeFixSystemPrompt = withPlainWriting(`${fixPromptSelection.promptTemplate ?? SYSTEM_PROMPT}\n\n${FIX_OUTPUT_CONTRACT}`);
       const fixPromptVersion = fixPromptSelection.promptVersion;
 
       // ---- 5. Call LLM with structured output (multi-key failover) ----------
