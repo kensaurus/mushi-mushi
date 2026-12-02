@@ -1176,7 +1176,8 @@ export function ExplorePage() {
         </>
       )}
 
-      {(activeTab === 'graph' || activeTab === 'layers') && (
+      {/* Every Map view: Diagram sat outside this gate from 2026-10-03 and drew nothing. */}
+      {isMapView(activeTab) && (
         <>
           {mapControls}
           {mapContent}
