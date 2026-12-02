@@ -18,8 +18,10 @@ import {
   failureTail,
   hookFailureDetail,
   isHookRejection,
-  pushWithHooks,
+  pushChecked,
+  checkAgentSignIn,
   commitWithHooks,
+  hostGitRun,
   agentEnv,
   branchNameFor,
   runProc,
@@ -44,6 +46,13 @@ import {
   corruptCloneFetch,
   git,
 } from './work.js'
+import { ensureMirror } from './work-push.js'
+import { emptyDir, openSandbox, prepareTarget, type RunFn, type Sandbox } from '../worker/sandbox.js'
+
+/** Repo code with no sandbox: what `sandbox: "off"` runs it with (no tokens, no credential helper). */
+const offBox = async (home: string): Promise<Sandbox> => ((await openSandbox({ setting: 'off', run: runProc, home })) as { sandbox: Sandbox }).sandbox
+/** A plain run for tests that check git and hook behaviour, not the environment. */
+const plainBox: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
 
 const R1 = '11111111-1111-4111-8111-111111111111'
 const R2 = '22222222-2222-4222-8222-222222222222'
@@ -443,10 +452,12 @@ describe('checkCursorSignIn', () => {
     await expect(checkCursorSignIn(run, noWait)).resolves.toMatchObject({ state: 'signed_in' })
   })
 
-  it('passes CURSOR_API_KEY to the status check, which ignores the variable (host k, 2026-12-02)', () => {
-    expect(statusArgs('cursor', ['status'], { CURSOR_API_KEY: ' crsr_abc ' })).toEqual(['status', '--api-key', 'crsr_abc'])
-    expect(statusArgs('cursor', ['status'], {})).toEqual(['status'])
-    expect(statusArgs('claude', ['auth', 'status'], { CURSOR_API_KEY: 'crsr_abc' })).toEqual(['auth', 'status'])
+  it('passes CURSOR_API_KEY to the status check, which ignores the variable (host k, 2026-12-02), only with the opt-in (ADR 0087)', () => {
+    expect(statusArgs('cursor', ['status'], { CURSOR_API_KEY: ' crsr_abc ' }, true)).toEqual(['status', '--api-key', 'crsr_abc'])
+    expect(statusArgs('cursor', ['status'], {}, true)).toEqual(['status'])
+    expect(statusArgs('claude', ['auth', 'status'], { CURSOR_API_KEY: 'crsr_abc' }, true)).toEqual(['auth', 'status'])
+    // Without `cursorApiKey: true` the key in the environment is never used.
+    expect(statusArgs('cursor', ['status'], { CURSOR_API_KEY: 'crsr_abc' })).toEqual(['status'])
   })
 
   it('never reports the key back to the console', async () => {
@@ -454,9 +465,13 @@ describe('checkCursorSignIn', () => {
     process.env['CURSOR_API_KEY'] = 'crsr_secret123'
     try {
       const run = answers({ code: 1, stderr: 'Invalid API key crsr_secret123' }, { code: 1, stderr: 'Invalid API key crsr_secret123' })
-      const r = await checkCursorSignIn(run, noWait)
+      const r = await checkAgentSignIn('cursor', run, noWait, { cursorApiKey: true })
       expect(run).toHaveBeenCalledWith('cursor-agent', ['status', '--api-key', 'crsr_secret123'], expect.anything())
       expect(`${r.detail} ${r.output}`).not.toContain('crsr_secret123')
+      // No opt-in: the check never puts the key on a command line.
+      const plain = answers({ code: 1, stdout: 'Not logged in' }, { code: 1, stdout: 'Not logged in' })
+      await checkCursorSignIn(plain, noWait)
+      expect(plain).toHaveBeenCalledWith('cursor-agent', ['status'], expect.anything())
     } finally {
       if (prev === undefined) delete process.env['CURSOR_API_KEY']
       else process.env['CURSOR_API_KEY'] = prev
@@ -510,9 +525,11 @@ describe('local workers (ADR 0048): infra failures never count against a report'
     expect(env.GIT_CONFIG_VALUE_0).toBe('')
   })
 
-  it('agentEnv hands CURSOR_API_KEY to cursor-agent runs only (host k runs Cursor on an API key)', () => {
+  it('agentEnv hands CURSOR_API_KEY to cursor-agent runs only, and only with the opt-in (host k runs Cursor on an API key; ADR 0087)', () => {
     const base = { PATH: '/bin', CURSOR_API_KEY: 'crsr_x', MUSHI_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' }
-    const cursor = agentEnv(base, '/tmp/empty', 'cursor-agent')
+    // Without `cursorApiKey: true` the agent never gets the key (it used to, whenever it was set).
+    expect(agentEnv(base, '/tmp/empty', 'cursor-agent').CURSOR_API_KEY).toBeUndefined()
+    const cursor = agentEnv(base, '/tmp/empty', 'cursor-agent', { cursorApiKey: true })
     expect(cursor.CURSOR_API_KEY).toBe('crsr_x')
     expect(cursor.MUSHI_API_KEY).toBeUndefined()
     expect(cursor.ANTHROPIC_API_KEY).toBeUndefined()
@@ -584,12 +601,14 @@ describe('a run stopped from the console (ADR 0048 amendment 2026-10-28)', () =>
     }) as never
     const ac = new AbortController()
     const stages: string[] = []
+    const sandbox = await offBox(root)
     try {
       const out = await workOne(api, { id: R1, summary: 'Total is wrong', category: 'bug' } as never, {
         repoDir: clone,
         agent: 'cursor',
         log: () => {},
         earlier: [],
+        sandbox,
         signal: ac.signal,
         onStage: (s) => {
           stages.push(s)
@@ -670,7 +689,7 @@ describe('commitWithHooks', () => {
     const { root, sh } = repoWithHook((r) => `#!/bin/sh\nif [ -f '${r}/.flaky-seen' ]; then exit 0; fi\ntouch '${r}/.flaky-seen'\necho '┃  typecheck-changed ❯ '\necho '🥊 typecheck-changed (3.25 seconds)'\nexit 1\n`)
     const logs: string[] = []
     try {
-      await commitWithHooks(root, ['-q', '-m', 'fix: a thing'], (l) => logs.push(l))
+      await commitWithHooks(root, ['-q', '-m', 'fix: a thing'], (l) => logs.push(l), plainBox)
       expect(sh(root, 'log', '--oneline').trim()).toContain('fix: a thing')
       expect(logs[0]).toContain('running the hooks once more')
       expect(logs[1]).toContain('passed the second time')
@@ -682,7 +701,7 @@ describe('commitWithHooks', () => {
   it.skipIf(process.platform === 'win32')("a pre-commit hook that fails twice is the change's failure", async () => {
     const { root, sh } = repoWithHook(() => `#!/bin/sh\necho '┃  typecheck-changed ❯ '\necho 'src/a.ts(3,1): error TS2322: nope'\necho '🥊 typecheck-changed (40 seconds)'\nexit 1\n`)
     try {
-      await expect(commitWithHooks(root, ['-q', '-m', 'fix: a thing'], () => {})).rejects.toThrow(/hook steps failed: typecheck-changed/)
+      await expect(commitWithHooks(root, ['-q', '-m', 'fix: a thing'], () => {}, plainBox)).rejects.toThrow(/hook steps failed: typecheck-changed/)
       expect(() => sh(root, 'log', '--oneline')).toThrow()
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -690,7 +709,10 @@ describe('commitWithHooks', () => {
   })
 })
 
-describe('pushWithHooks', () => {
+// ADR 0087: pushChecked replaced pushWithHooks. The pre-push hook still runs (in the
+// sandbox, through `git hook run`) and is retried once; the transfer itself runs
+// no hook. These are the old pushWithHooks cases, against the new path.
+describe('pushChecked', () => {
   const setup = (hook: (root: string) => string) => {
     const root = mkdtempSync(join(tmpdir(), 'mushi-work-push-'))
     const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString()
@@ -704,6 +726,12 @@ describe('pushWithHooks', () => {
     writeFileSync(join(clone, '.git', 'hooks', 'pre-push'), hook(root), { mode: 0o755 })
     return { root, clone, origin, sh }
   }
+  const push = async (root: string, clone: string, origin: string, log: (l: string) => void) => {
+    const target = await prepareTarget(hostGitRun, clone, clone)
+    const mirror = await ensureMirror({ repoDir: clone, commonDir: target.git!.commonDir, noHooksDir: emptyDir(root), run: runProc, root: join(root, 'push') })
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: clone }).toString().trim()
+    await pushChecked({ box: plainBox, target, mirror, url: origin, sha, branch: 'fix', localRef: 'refs/heads/main', remoteSha: null, log })
+  }
 
   it.skipIf(process.platform === 'win32')('runs a failed pre-push hook once more and pushes when it passes the second time', async () => {
     // Fails the first time (as a test under load does), passes the second.
@@ -711,7 +739,7 @@ describe('pushWithHooks', () => {
     const { root, clone, origin, sh } = setup((r) => `#!/bin/sh\nif [ -f '${r}/flaky-seen' ]; then exit 0; fi\ntouch '${r}/flaky-seen'\necho '┃  test ❯ '\necho ' FAIL  slow.test.ts > times out under load'\necho '🥊 test (60 seconds)'\nexit 1\n`)
     const logs: string[] = []
     try {
-      await pushWithHooks(clone, ['--quiet', 'origin', 'HEAD:refs/heads/fix'], (l) => logs.push(l))
+      await push(root, clone, origin, (l) => logs.push(l))
       expect(sh(origin, 'branch', '--list', 'fix').trim()).toContain('fix')
       expect(logs[0]).toContain('hook steps failed: test')
       expect(logs[1]).toContain('passed the second time')
@@ -723,7 +751,7 @@ describe('pushWithHooks', () => {
   it.skipIf(process.platform === 'win32')('a hook that fails twice is the change\'s failure, with the failing step named', async () => {
     const { root, clone, origin, sh } = setup(() => `#!/bin/sh\necho '┃  test ❯ '\necho ' FAIL  a.test.ts > breaks'\necho '🥊 test (2 seconds)'\nexit 1\n`)
     try {
-      await expect(pushWithHooks(clone, ['--quiet', 'origin', 'HEAD:refs/heads/fix'], () => {})).rejects.toThrow(/hook steps failed: test\. test: FAIL a\.test\.ts > breaks/)
+      await expect(push(root, clone, origin, () => {})).rejects.toThrow(/hook steps failed: test\. test: FAIL a\.test\.ts > breaks/)
       expect(sh(origin, 'branch', '--list', 'fix').trim()).toBe('')
     } finally {
       rmSync(root, { recursive: true, force: true })

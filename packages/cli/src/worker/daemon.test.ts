@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiResult } from '../cli-shared.js'
-import { assertWorkerKey, createDaemon, createHostReadings, cursorStateFor, fairOrder, infraBackoffMs, machineFailed, modelFor, workerHostId, type DaemonDeps } from './daemon.js'
+import { assertWorkerKey, createDaemon, createHostReadings, cursorStateFor, fairOrder, infraBackoffMs, machineFailed, modelFor, noSandboxProblem, workerHostId, type DaemonDeps } from './daemon.js'
 import type { WorkerConfig } from './protocol.js'
+import type { Sandbox } from './sandbox.js'
+
+/** A sandbox the daemon hands to its runs (the runs are fakes here, so it runs nothing). */
+const FAKE_SANDBOX = {
+  state: 'bwrap',
+  summary: 'bubblewrap sandbox (test)',
+  repo: () => async () => ({ code: 0, stdout: '', stderr: '', timedOut: false }),
+  agent: () => async () => ({ code: 0, stdout: '', stderr: '', timedOut: false }),
+  agentTool: () => async () => ({ code: 0, stdout: '', stderr: '', timedOut: false }),
+  agentSpawn: (_a: unknown, cmd: string, args: readonly string[]) => ({ file: cmd, args: [...args], env: {} }),
+  refused: () => [],
+  refusedCount: () => 0,
+  close: async () => undefined,
+} as unknown as Sandbox
 import type { HostIO } from '../runner/host.js'
 
 const P1 = '67a6453c-375d-41d7-833a-b33471159442'
@@ -46,6 +60,7 @@ function harness(opts: { heartbeat?: Reply | ((n: number) => Reply | undefined);
     resolveConflict: opts.resolveConflict ?? (async () => { throw new Error('unexpected conflict run') }),
     auditPass: opts.auditPass ?? (async () => { throw new Error('unexpected audit run') }),
     ...(opts.freshEyes ? { freshEyes: opts.freshEyes } : {}),
+    sandbox: FAKE_SANDBOX,
     ...opts.extra,
   }
   return { daemon: createDaemon(opts.config ?? CONFIG, deps), calls, runs, logs }
@@ -622,5 +637,36 @@ describe('the agent a lane asks for (ADR 0080)', () => {
   it('modelFor drops Claude Code aliases for Cursor', () => {
     expect(modelFor('cursor', 'opus')).toBeUndefined()
     expect(modelFor('cursor', 'claude-4.5-sonnet')).toBe('claude-4.5-sonnet')
+  })
+})
+
+describe('the sandbox, on the daemon (ADR 0087)', () => {
+  it('hands its sandbox to every fix run', async () => {
+    const { daemon, runs } = harness({ claim: [claimReply] })
+    await daemon.tick()
+    await daemon.settle()
+    expect(runs).toHaveLength(1)
+    expect(runs[0]![2].sandbox).toBe(FAKE_SANDBOX)
+  })
+
+  it('without a sandbox no agent starts: the claim fails at once as the machine's', async () => {
+    const { daemon, runs, calls } = harness({ claim: [claimReply], extra: { sandbox: undefined } })
+    await daemon.tick()
+    await daemon.settle()
+    expect(runs).toHaveLength(0)
+    const done = calls.find((c) => c.path === `/v1/worker/claims/${CLAIM}/done`)
+    expect(done?.body).toMatchObject({ outcome: 'failed', failureKind: 'infra', detail: expect.stringMatching(/no sandbox on this machine/) })
+  })
+
+  it('says in the heartbeat where the agents run', async () => {
+    const { daemon, calls } = harness({ extra: { sandboxStatus: { state: 'none', detail: 'bubblewrap (bwrap) is not installed. Install it' } } })
+    await daemon.tick()
+    expect((calls[0]!.body as { status: { sandbox: unknown } }).status.sandbox).toEqual({ state: 'none', detail: 'bubblewrap (bwrap) is not installed. Install it' })
+  })
+
+  it('keeps a lane out with a problem that says why and what to do', () => {
+    expect(noSandboxProblem('bubblewrap (bwrap) is not installed', 'Install it (sudo apt install bubblewrap).')).toBe(
+      'No sandbox for coding agents on this machine (bubblewrap (bwrap) is not installed), so this lane takes no work. Install it (sudo apt install bubblewrap).',
+    )
   })
 })
