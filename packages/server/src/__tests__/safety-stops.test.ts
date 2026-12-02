@@ -6,6 +6,8 @@
  * The SQL rules themselves run on PGlite in
  * automatic-safety-stops.runtime.test.ts.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
@@ -394,4 +396,30 @@ describe('Needs you', () => {
     expect(items[0]).toMatchObject({ id: 'safety_stop', count: 2, action: { label: 'Review' } })
     expect(items[0].text).toBe('Safety stop: 5 merged fixes broke something. (1 more stop)')
   })
+})
+
+describe('every path that starts or merges work asks (source ratchet)', () => {
+  // Behaviour is tested above and on PGlite; this keeps a refactor from
+  // dropping the question on a path that has no route test of its own.
+  const FN = resolve(__dirname, '../../supabase/functions')
+  const SITES: Array<{ file: string; call: string; before: string }> = [
+    // The fix worker asks before the health gate and before any model or git work.
+    { file: 'fix-worker/index.ts', call: "safetyCheck(db, dispatch.project_id, 'fix'", before: '1c. Stop the line' },
+    { file: '_shared/dispatch.ts', call: "safetyCheck(db, input.projectId, 'dispatch'", before: ".from('fix_dispatch_jobs')" },
+    { file: 'api/routes/fix-dispatch.ts', call: "safetyCheck(db, body.projectId, 'dispatch'", before: ".from('fix_dispatch_jobs')" },
+    { file: 'api/routes/work.ts', call: "safetyCheck(db as never, projectId, 'lane'", before: '' },
+    { file: '_shared/gated-merge.ts', call: "safetyCheck(db, input.projectId, person ? 'merge' : 'merge_auto')", before: 'mergeGithubPullRequest(input.token, ref' },
+    { file: '_shared/gated-merge.ts', call: "safetyCheck(db, input.projectId, 'merge_auto')", before: 'mergeGithubPullRequest(input.token, input.ref' },
+  ]
+  for (const site of SITES) {
+    it(`${site.file}: ${site.call.split('(')[0]}`, () => {
+      const src = readFileSync(resolve(FN, site.file), 'utf8')
+      const at = src.indexOf(site.call)
+      expect(at, `missing: ${site.call}`).toBeGreaterThan(0)
+      if (site.before) {
+        const later = src.indexOf(site.before, at)
+        expect(later, `${site.before} must come after the safety check`).toBeGreaterThan(at)
+      }
+    })
+  }
 })
