@@ -274,7 +274,7 @@ describe('ChecksPage signals (2026-11-18)', () => {
     const alert = q('checks-alert-qa-coverage')!
     expect(alert.getAttribute('data-severity')).toBe('serious')
     expect(alert.textContent).toContain('Scheduled tests')
-    expect(alert.textContent).toContain('1finding')
+    expect(alert.textContent).toContain('1 finding')
     // The number is the metric; the title does not repeat it (2026-11-18 round 2: "2 to fix" beside "2 findings").
     expect(alert.textContent).not.toContain('to fix')
     expect(alert.querySelector('a[href="/qa-coverage"]')?.textContent).toBe('Open')
