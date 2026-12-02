@@ -61,6 +61,7 @@ const FixesHubPage = lazy(() => import('./pages/FixesHubPage').then(m => ({ defa
 const VoicePage = lazy(() => import('./pages/VoicePage').then(m => ({ default: m.VoicePage })))
 const FullStackAuditPage = lazy(() => import('./pages/FullStackAuditPage').then(m => ({ default: m.FullStackAuditPage })))
 const ChecksPage = lazy(() => import('./pages/ChecksPage').then(m => ({ default: m.ChecksPage })))
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then(m => ({ default: m.ApprovalsPage })))
 const RecipePage = lazy(() => import('./pages/RecipePage').then(m => ({ default: m.RecipePage })))
 const CiPage = lazy(() => import('./pages/CiPage').then(m => ({ default: m.CiPage })))
 const OpsPage = lazy(() => import('./pages/OpsPage').then(m => ({ default: m.OpsPage })))
@@ -410,6 +411,8 @@ export function App() {
                   <Route path="/query" element={<OperatorRoute><QueryPage /></OperatorRoute>} />
                   <Route path="/research" element={<ResearchPage />} />
                   <Route path="/fixes" element={<FixesHubPage />} />
+                  {/* Merges and fixes an API key asked for, waiting for a person (ADR 0088). */}
+                  <Route path="/approvals" element={<ApprovalsPage />} />
                   <Route path="/voice" element={<VoicePage />} />
                   <Route path="/fullstack-audit" element={<FullStackAuditPage />} />
                   <Route path="/checks" element={<ChecksPage />} />
