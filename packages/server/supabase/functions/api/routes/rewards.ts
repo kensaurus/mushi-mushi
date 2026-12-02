@@ -36,7 +36,8 @@ import { jsonError, resolveAccessibleOrg } from '../shared.ts'
 import { canManageProjectSdkConfig } from '../helpers.ts'
 import { organizationHasPlanFeature } from '../../_shared/entitlements.ts'
 import { resolveOrgPlan } from '../../_shared/org-billing.ts'
-import { leaderboardSearchTerm, plainIssues, rewardsWriteDenial } from '../../_shared/rewards-admin.ts'
+import { tallyAwards, type AwardTally, leaderboardSearchTerm, plainIssues, rewardsWriteDenial } from '../../_shared/rewards-admin.ts'
+import { readAllPages } from '../../_shared/paged-read.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
 import { awardPointsForEndUser, basePointsFor, invalidateRuleCache } from '../../_shared/reputation.ts'
 import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
@@ -345,6 +346,42 @@ async function requireRewardsWriter(
   if (denial) return { ok: false, response: jsonError(c, denial.code, denial.message, denial.status) }
   return { ok: true, orgId: resolved.organizationId }
 }
+
+/**
+ * Every award in the window. A single `.limit(10000)` is capped at PostgREST
+ * max_rows (1,000), so the all-app total stopped early while a tester's stored
+ * points_30d kept growing.
+ */
+const AWARD_WINDOW_MAX_ROWS = 100_000
+
+async function loadAwardWindow(
+  db: ReturnType<typeof getServiceClient>,
+  orgId: string,
+  sinceIso: string,
+): Promise<AwardTally> {
+  const read = await readAllPages<{ end_user_id: string | null; points_awarded: number | null }>(
+    (from, to, count) =>
+      db
+        .from('end_user_activity')
+        .select('id, end_user_id, points_awarded', count ? { count } : undefined)
+        .eq('organization_id', orgId)
+        .gte('created_at', sinceIso)
+        .order('id', { ascending: true })
+        .range(from, to) as PromiseLike<{
+          data: Array<{ end_user_id: string | null; points_awarded: number | null }> | null
+          error: { message: string } | null
+          count?: number | null
+        }>,
+    { what: 'rewards activity window', maxRows: AWARD_WINDOW_MAX_ROWS, pageSize: 1000 },
+  )
+  return tallyAwards(read.rows)
+}
+
+const LEADERBOARD_COLUMNS = `
+  end_user_id, total_points, points_30d, points_lifetime, current_tier_id,
+  end_users!inner(id, external_user_id, display_name, anti_fraud_flags, last_seen_at, first_seen_at),
+  reward_tiers(slug, display_name)
+`
 
 /** Admin JWT supplies validated org; MCP API keys resolve org via bound project_id. */
 async function resolveRewardsOrgId(
@@ -864,7 +901,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       { data: orgRow },
       { count: rulesCount },
       { count: tiersCount },
-      { data: agg30d },
+      window30,
       { data: agg24h },
       { data: webhooks },
       { data: projects },
@@ -884,12 +921,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .select('id', { count: 'exact', head: true })
         .eq('organization_id', orgId)
         .eq('enabled', true),
-      db
-        .from('end_user_activity')
-        .select('end_user_id, points_awarded')
-        .eq('organization_id', orgId)
-        .gte('created_at', since30d)
-        .limit(10000),
+      loadAwardWindow(db, orgId, since30d),
       db
         .from('end_user_activity')
         .select('rejected_reason')
@@ -924,13 +956,6 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .limit(1)
         .maybeSingle(),
     ])
-
-    const distinctUsers = new Set<string>()
-    let totalPts = 0
-    for (const row of (agg30d ?? []) as Array<{ end_user_id: string; points_awarded: number | null }>) {
-      if (row.end_user_id) distinctUsers.add(row.end_user_id)
-      totalPts += row.points_awarded ?? 0
-    }
 
     const rows24h = (agg24h ?? []) as Array<{ rejected_reason: string | null }>
     const activity24hTotal = rows24h.length
@@ -973,8 +998,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     const enabledRulesCount = rulesCount ?? 0
     const enabledTiersCount = tiersCount ?? 0
-    const activeContributors30d = distinctUsers.size
-    const pointsAwarded30d = totalPts
+    const activeContributors30d = window30.contributors
+    const pointsAwarded30d = window30.total
     const enabledQuestsCount = questsCount ?? 0
     const openDisputes = openDisputesCount ?? 0
     const lastActivityAt =
@@ -1117,20 +1142,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .single(),
     ])
 
-    // Aggregate active contributors and points from end_user_activity manually
-    const { data: aggData } = await db
-      .from('end_user_activity')
-      .select('end_user_id, points_awarded')
-      .eq('organization_id', orgId)
-      .gte('created_at', since30d)
-      .limit(10000)
-
-    const distinctUsers = new Set<string>()
-    let totalPts = 0
-    for (const row of (aggData ?? []) as Array<{ end_user_id: string; points_awarded: number | null }>) {
-      if (row.end_user_id) distinctUsers.add(row.end_user_id)
-      totalPts += row.points_awarded ?? 0
-    }
+    // Same window as /stats. A capped .limit() made this total smaller than one tester.
+    const window30 = await loadAwardWindow(db, orgId, since30d)
 
     // Count tier holders
     const tierCounts: Record<string, number> = {}
@@ -1142,8 +1155,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     return c.json({
       ok: true,
       data: {
-        active_contributors_30d: distinctUsers.size,
-        points_awarded_30d: totalPts,
+        active_contributors_30d: window30.contributors,
+        points_awarded_30d: window30.total,
         tier_distribution: tierCounts,
         pending_payout_liability_usd: (payoutLiabilityRes.data as Record<string, number> | null)?.sum ?? 0,
       },
@@ -1478,15 +1491,42 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
 
     const orderCol = range === '30d' ? 'points_30d' : 'total_points'
+    const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+    // The stored column is not a 30-day sum. Rank the default board by the
+    // activity window so a tester cannot outscore the all-app total.
+    const window30 = range === '30d' ? await loadAwardWindow(db, orgId, since30d) : null
+    if (window30 && !search && !tierSlug) {
+      const ranked = [...window30.byUser.entries()]
+        .filter(([, pts]) => pts > 0)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      const page = ranked.slice(offset, offset + limit)
+      const ids = page.map(([id]) => id)
+      let rows: Array<Record<string, unknown>> = []
+      if (ids.length > 0) {
+        const { data, error } = await db
+          .from('end_user_points')
+          .select(LEADERBOARD_COLUMNS)
+          .eq('organization_id', orgId)
+          .in('end_user_id', ids)
+        if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+        const byId = new Map(
+          ((data ?? []) as Array<{ end_user_id: string }>).map((row) => [row.end_user_id, row]),
+        )
+        rows = page.flatMap(([id, pts]) => {
+          const row = byId.get(id)
+          return row ? [{ ...row, points_30d: pts }] : []
+        })
+      }
+      return c.json({
+        ok: true,
+        data: { data: rows, meta: { range, limit, offset, total: ranked.length } },
+      })
+    }
 
     // Build base query with optional tier filter
     let query = db
       .from('end_user_points')
-      .select(`
-        end_user_id, total_points, points_30d, points_lifetime, current_tier_id,
-        end_users!inner(id, external_user_id, display_name, anti_fraud_flags, last_seen_at, first_seen_at),
-        reward_tiers(slug, display_name)
-      `, { count: 'exact' })
+      .select(LEADERBOARD_COLUMNS, { count: 'exact' })
       .eq('organization_id', orgId)
       .order(orderCol, { ascending: false })
 
@@ -1517,9 +1557,13 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .range(offset, offset + limit - 1)
 
     if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    const rows = ((data ?? []) as Array<{ end_user_id: string; points_30d: number }>).map((row) =>
+      window30 ? { ...row, points_30d: window30.byUser.get(row.end_user_id) ?? 0 } : row,
+    )
+    if (window30) rows.sort((a, b) => b.points_30d - a.points_30d || a.end_user_id.localeCompare(b.end_user_id))
     return c.json({
       ok: true,
-      data: { data: data ?? [], meta: { range, limit, offset, total: count ?? 0 } },
+      data: { data: rows, meta: { range, limit, offset, total: count ?? 0 } },
     })
   })
 
