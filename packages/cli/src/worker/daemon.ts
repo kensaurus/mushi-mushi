@@ -26,8 +26,11 @@
  *
  *          Pull-only: no port is opened, and nothing from the server becomes a
  *          command or a path. The agent gets neither the worker key nor any
- *          other credential (agentEnv in commands/work.ts is unchanged). A key
- *          revoked in the console stops the daemon at its next heartbeat.
+ *          other credential. It runs in the sandbox (worker/sandbox.ts, ADR
+ *          0087), with the repo code it touches; with no working sandbox and
+ *          no explicit `"sandbox": "off"`, every lane stays out and the
+ *          heartbeat says why. A key revoked in the console stops the daemon
+ *          at its next heartbeat.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -61,7 +64,8 @@ import { repoOfRemote, resolveConflict } from './conflicts.js'
 import { runFreshEyesClaim } from './fresh-eyes.js'
 import { findCaptureSetup, runCaptureClaim } from './capture.js'
 import type { CaptureTarget } from './capture-protocol.js'
-import { createCursorLogin, type CursorLogin } from './cursor-login.js'
+import { createCursorLogin, spawnCursorLogin, type CursorLogin } from './cursor-login.js'
+import { openSandbox, type RunFn, type Sandbox, type SandboxSetting, type SandboxState } from './sandbox.js'
 import { createAgentWatch, fallbackLine, laneAgentFor, parseModelList, type AgentFallback, type AgentWatch } from './lane-agent.js'
 import {
   cleanLine,
@@ -162,6 +166,22 @@ export interface DaemonDeps {
   freshEyes?: (t: FreshEyesTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Takes a Screens capture on this machine's emulator (ADR 0079). Without it the daemon does not offer to take them. */
   capture?: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
+  /** Where agents and repo code run (ADR 0087). Without one no run starts: each fails at once as the machine's. */
+  sandbox?: Sandbox
+  /** What the heartbeat says about the sandbox: on, off on purpose, or none (and why). */
+  sandboxStatus?: SandboxStatus
+}
+
+/** The heartbeat's `sandbox` field (ADR 0087). */
+export interface SandboxStatus {
+  state: SandboxState
+  /** One plain line: what protects the machine, or why nothing does and how to fix it. */
+  detail: string
+}
+
+/** @internal Exported for tests only. The problem a lane shows when the machine has no sandbox and no opt-out. */
+export function noSandboxProblem(why: string, fix: string): string {
+  return `No sandbox for coding agents on this machine (${why}), so this lane takes no work. ${fix}`
 }
 
 /** What a P3 run reports back (conflicts and audit). */
@@ -288,6 +308,11 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   /** The account the agents must run as: worker.json's, until the console names another. */
   let account = deps.cursorAccount
   const agent: LocalAgent = deps.agent ?? 'cursor'
+  /** The sandbox every run gets; a run without one fails as the machine's (the lanes are kept out before that). */
+  const box = (): Sandbox => {
+    if (!deps.sandbox) throw new MushiCliError('E_INTERNAL', 'no sandbox on this machine; coding lanes take no work')
+    return deps.sandbox
+  }
   /** Run models the agent cannot use, said once each. */
   const model = (m: string | null | undefined, a: LocalAgent = agent): string | undefined => {
     const use = modelFor(a, m)
@@ -391,6 +416,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         ...(deps.agentWatch ? deps.agentWatch.report(now) : {}),
         // The switch the console asked for, with its approve link while that is the step: the server keeps it for the owner only.
         ...(deps.cursorLogin?.report() ? { cursorLogin: deps.cursorLogin.report() } : {}),
+        // Where the agents run (ADR 0087): the console shows it in plain words.
+        ...(deps.sandboxStatus ? { sandbox: { state: deps.sandboxStatus.state, detail: cleanLine(deps.sandboxStatus.detail) ?? '' } } : {}),
       },
       lanes: lanes.map((l) => {
         const { agentMs, ...counts } = l.counters
@@ -455,6 +482,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
           earlier: claim.earlier,
           signal: ac.signal,
           onStage: (stage) => setStage(track, stage, deps.now()),
+          sandbox: box(),
         })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -560,17 +588,20 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     lane.tracks.set(runId, track)
     say(lane, `follow-up ${f.prUrl ?? f.fixId}`)
     const runAgent = laneAgent(lane)
-    const run = deps
-      .followUpOne(api, f, {
-        repoDir: lane.local.repoDir,
-        agent: runAgent,
-        model: model(lane.config?.model, runAgent),
-        log: (l) => {
-          pushLog(track, l)
-          say(lane, l.trim())
-        },
-        onStage: (stage) => setStage(track, stage, deps.now()),
-      })
+    const run = Promise.resolve()
+      .then(() =>
+        deps.followUpOne(api, f, {
+          repoDir: lane.local.repoDir,
+          agent: runAgent,
+          model: model(lane.config?.model, runAgent),
+          log: (l) => {
+            pushLog(track, l)
+            say(lane, l.trim())
+          },
+          onStage: (stage) => setStage(track, stage, deps.now()),
+          sandbox: box(),
+        }),
+      )
       .then((r) => {
         lane.counters.runs++
         if (/^pushed /.test(r.outcome)) lane.counters.pushes++
@@ -675,11 +706,11 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       } else if (k.kind === 'conflict' && c.mode === 'conflicts') {
         const t = k.conflict
         startJob(lane, k.id, 'conflict', `conflict ${t.repo}#${t.prNumber} (${t.headRef} at ${t.headSha.slice(0, 7)})`, (signal, log) =>
-          (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal }),
+          (deps.resolveConflict ?? resolveConflict)(t, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal, sandbox: box() }),
         runAgent)
       } else if (k.kind === 'audit' && c.mode === 'audit') {
         startJob(lane, k.id, 'audit', `audit pass (${k.audit.findingsLeft} finding(s) left this hour)`, (signal, log) =>
-          (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal }),
+          (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal, sandbox: box() }),
         runAgent)
       } else if (k.kind === 'fresh_eyes' && deps.freshEyes) {
         // Any lane of the app runs it: the test needs no clone. Never log the target (it can hold passwords).
@@ -962,10 +993,25 @@ export function stopHint(platform: NodeJS.Platform): string {
   return 'Stop with Ctrl-C.'
 }
 
-export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent; anyRepo?: boolean } = {}): Promise<void> {
+export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent; anyRepo?: boolean; sandbox?: SandboxSetting; cursorApiKey?: boolean } = {}): Promise<void> {
   const cfg = loadWorkerConfig(opts.configPath)
   // `mushi work --daemon --agent` wins over worker.json's `agent`.
   const agent: LocalAgent = opts.agent ?? cfg.agent ?? 'cursor'
+  // Where agents and repo code run (ADR 0087), proved by its canary before any lane starts.
+  const cursorApiKey = opts.cursorApiKey ?? cfg.cursorApiKey ?? false
+  const opened = await openSandbox({
+    setting: opts.sandbox ?? cfg.sandbox ?? 'auto',
+    run: runProc,
+    allowHosts: cfg.sandboxAllowHosts ?? [],
+    passEnv: cfg.sandboxPassEnv ?? [],
+    cursorApiKey,
+    log: (l) => process.stdout.write(`worker: ${l}\n`),
+  })
+  const sandbox = opened.ok ? opened.sandbox : undefined
+  const sandboxStatus: SandboxStatus = opened.ok ? { state: opened.sandbox.state, detail: opened.sandbox.summary } : { state: 'none', detail: `${opened.why}. ${opened.fix}` }
+  process.stdout.write(`worker: sandbox: ${sandboxStatus.state === 'none' ? `none (${sandboxStatus.detail}); no lane takes work` : sandboxStatus.detail}\n`)
+  // An agent's own commands (sign-in check, model list, Cursor login) run where its runs do: the sandbox keeps a sign-in of its own.
+  const toolRun = (a: LocalAgent): RunFn => (sandbox ? sandbox.agentTool(a) : runProc)
   // A Cursor account and "Switch account" are Cursor's: a Claude Code worker checks `claude auth status` for its own lanes.
   const cursorAccount = agent === 'cursor' ? cfg.cursorAccount : undefined
   // ADR 0080: a lane may ask for Cursor on a Claude Code machine. Where cursor-agent is installed the
@@ -978,11 +1024,11 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     listed: cursorInstalled ? ['cursor'] : [],
     // Cursor on a Claude Code machine is narrowed to the account the console named, as on a Cursor machine.
     check: async (a) => {
-      const s = await checkAgentSignIn(a)
+      const s = await checkAgentSignIn(a, toolRun(a), undefined, { cursorApiKey })
       return a === 'cursor' ? { ...s, state: cursorStateFor(s, otherCursorAccount) } : s
     },
     listModels: async () => {
-      const r = await runProc('cursor-agent', ['models'], { timeoutMs: 60_000 })
+      const r = await toolRun('cursor')('cursor-agent', ['models'], { timeoutMs: 60_000 })
       return r.code === 0 ? parseModelList(r.stdout) : null
     },
     now: () => Date.now(),
@@ -1015,6 +1061,8 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     if (repo) repos.set(lane.name, repo)
     if (origin.code === 0 && origin.stdout.trim()) origins.set(lane.name, origin.stdout.trim())
   }
+  // No sandbox and no explicit opt-out: every lane stays out, and the console says why and how to fix it.
+  if (!opened.ok) for (const lane of cfg.lanes) if (!notReady.has(lane.name)) notReady.set(lane.name, noSandboxProblem(opened.why, opened.fix))
 
   const conf: CliConfig = { apiKey: key, endpoint }
   // A lane whose clone is not a repo the key's project is linked to stays out:
@@ -1044,14 +1092,22 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   let wake: () => void = () => undefined
   const readings = createHostReadings({
     ...(cursorAccount ? { cursorAccount } : {}),
-    // The account slot of the readings (and the heartbeat's `cursor` field) holds whichever agent runs.
-    ...(agent === 'cursor' ? {} : { checkCursor: () => checkAgentSignIn(agent) }),
+    // The account slot of the readings (and the heartbeat's `cursor` field) holds whichever agent runs, checked where its runs happen.
+    checkCursor: () => checkAgentSignIn(agent, toolRun(agent), undefined, { cursorApiKey }),
     now: () => Date.now(),
     log: (l) => process.stdout.write(`${l}\n`),
   })
   // "Switch account" from the console. It counts the daemon's runs, which exist once the daemon does.
   const live = { agents: () => 0 }
   const cursorLogin = createCursorLogin({
+    // In the sandbox the sign-in is the sandbox's own (ADR 0087).
+    ...(sandbox?.state === 'bwrap'
+      ? {
+          logout: () => toolRun('cursor')('cursor-agent', ['logout'], { timeoutMs: 60_000 }),
+          status: () => toolRun('cursor')('cursor-agent', ['status'], { timeoutMs: 120_000 }),
+          login: () => spawnCursorLogin(sandbox.agentSpawn('cursor', 'cursor-agent', ['login'])),
+        }
+      : {}),
     now: () => Date.now(),
     log: (l) => process.stdout.write(`${l}\n`),
     activeRuns: () => live.agents(),
@@ -1092,6 +1148,8 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     now: () => Date.now(),
     log: (l) => process.stdout.write(`${l}\n`),
     host: { hostId, hostname: nodeHostIO.hostname.split('.')[0]!.slice(0, 80) || 'host', platform, version: MUSHI_CLI_VERSION },
+    ...(sandbox ? { sandbox } : {}),
+    sandboxStatus,
     wake: () => wake(),
     repos,
     freshEyes: (t, o) => runFreshEyesClaim(t, { ...o, apiKey: key, endpoint }),
@@ -1129,6 +1187,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     wake = () => undefined
   }
   await daemon.settle()
+  await sandbox?.close()
   if (daemon.stopped && !daemon.stopped.startsWith('stopped by')) {
     throw new MushiCliError('E_AUTH_MISSING', `The worker stopped: ${daemon.stopped}.`, 'Set it up again with mushi worker install, or check the Workers tab on /pipeline.')
   }
