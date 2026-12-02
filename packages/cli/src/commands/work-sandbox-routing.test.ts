@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runProc, workOne } from './work.js'
+import { followUpOne, runProc, workOne } from './work.js'
 import type { RunFn, Sandbox } from '../worker/sandbox.js'
 
 const R1 = '11111111-1111-4111-8111-111111111111'
@@ -74,6 +74,50 @@ describe('workOne in the sandbox', () => {
       // The pushed commit holds the agent's file.
       expect(sh(origin, 'show', `bugfix/MUSHI-${R1}-local-cursor:fix.txt`).trim()).toBe('fixed it')
       expect(existsSync(join(root, '.cache', 'mushi', 'push'))).toBe(true)
+    } finally {
+      process.env['PATH'] = saved.PATH
+      process.env['HOME'] = saved.HOME
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 60_000)
+})
+
+describe('followUpOne in the sandbox', () => {
+  it.skipIf(process.platform === 'win32')('runs the agent, the commit and the pre-push hook in the sandbox, then pushes the PR branch with no hook on the host', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mushi-followup-box-'))
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'cursor-agent'), '#!/bin/sh\necho "reviewed" > review.txt\necho done\n', { mode: 0o755 })
+    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
+    const origin = join(root, 'origin.git')
+    sh(root, 'init', '-q', '--bare', '-b', 'main', origin)
+    const clone = join(root, 'clone')
+    sh(root, 'clone', '-q', origin, clone)
+    sh(clone, 'config', 'user.email', 'w@example.com')
+    sh(clone, 'config', 'user.name', 'worker')
+    sh(clone, 'commit', '-q', '--allow-empty', '-m', 'first')
+    sh(clone, 'push', '-q', 'origin', 'HEAD:main')
+    sh(clone, 'commit', '-q', '--allow-empty', '-m', 'the fix')
+    sh(clone, 'push', '-q', 'origin', 'HEAD:refs/heads/bugfix/MUSHI-x')
+    const head = sh(clone, 'rev-parse', 'HEAD')
+    const hookLog = join(root, 'hooks.log')
+    for (const h of ['pre-commit', 'pre-push']) writeFileSync(join(clone, '.git', 'hooks', h), `#!/bin/sh\necho ${h} >> '${hookLog}'\ncat > /dev/null\nexit 0\n`, { mode: 0o755 })
+    const saved = { PATH: process.env['PATH'], HOME: process.env['HOME'] }
+    process.env['PATH'] = `${bin}:${saved.PATH}`
+    process.env['HOME'] = root
+    const calls: string[][] = []
+    const claim = { branch: 'bugfix/MUSHI-x', headSha: head, round: 1, prompt: 'Fix what the review found.', findingsSent: 1, findingsDropped: 0 }
+    const api = (async (path: string) => (path.endsWith('/local-followup') ? claim : {})) as never
+    try {
+      const out = await followUpOne(api, { fixId: 'f1f1f1f1-0000-4000-8000-000000000000', prUrl: null } as never, { repoDir: clone, agent: 'cursor', log: () => {}, earlier: [], sandbox: recordingSandbox(calls) } as never)
+      expect(out.outcome).toMatch(/^pushed [0-9a-f]{7} \(round 1\)/)
+      const line = (c: string[]) => c.join(' ')
+      expect(calls.some((c) => line(c).startsWith('agent cursor-agent '))).toBe(true)
+      expect(calls.some((c) => line(c).startsWith('box git commit'))).toBe(true)
+      expect(calls.some((c) => line(c).startsWith('box git hook run --ignore-missing') && c.includes('pre-push'))).toBe(true)
+      // Each hook ran once, inside the sandbox; the push from the mirror ran none.
+      expect(readFileSync(hookLog, 'utf8').trim().split('\n')).toEqual(['pre-commit', 'pre-push'])
+      expect(sh(origin, 'show', 'bugfix/MUSHI-x:review.txt')).toBe('reviewed')
     } finally {
       process.env['PATH'] = saved.PATH
       process.env['HOME'] = saved.HOME
