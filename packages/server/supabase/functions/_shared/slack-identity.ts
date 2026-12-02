@@ -175,6 +175,7 @@ export async function redeemSlackLinkRequest(
     .eq('slack_user_id', row.slack_user_id)
     .maybeSingle()
   if (priorErr) return { ok: false, reason: 'unavailable' }
+  const priorUser = (prior as { user_id?: string } | null)?.user_id ?? null
   const { error: upErr } = await db.from('slack_user_links').upsert(
     {
       slack_team_id: row.slack_team_id,
@@ -185,7 +186,6 @@ export async function redeemSlackLinkRequest(
     { onConflict: 'slack_team_id,slack_user_id' },
   )
   if (upErr) return { ok: false, reason: 'unavailable' }
-  const priorUser = (prior as { user_id?: string } | null)?.user_id ?? null
   return { ok: true, teamId: row.slack_team_id, slackUserId: row.slack_user_id, replacedUserId: priorUser && priorUser !== userId ? priorUser : null }
 }
 
