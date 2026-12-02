@@ -5,6 +5,7 @@ import { log } from '../../_shared/logger.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { requireFeature, resolveActiveEntitlement } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
 import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
 import {
@@ -244,11 +245,30 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       oidc = { metadata_url: record.metadata_url, entity_id: record.entity_id };
     }
 
+    // Audit first (ADR 0090): an SSO change is recorded before anything is
+    // stored or registered. The rows below record how it ended.
+    const configId = crypto.randomUUID();
+    const refused = await requireAudit(c, db, {
+      projectId: project.id,
+      actorId: userId,
+      action: 'settings.updated',
+      resourceType: 'sso',
+      resourceId: configId,
+      metadata: {
+        action: 'sso_requested',
+        providerType: body.providerType,
+        providerName: body.providerName,
+        domains: body.domains ?? [],
+      },
+    });
+    if (refused) return refused;
+
     // First persist a row in 'pending' so the UI sees state immediately even if
     // the GoTrue call fails. We update the row to 'registered' on success.
     const { data: configRow, error: insertErr } = await db
       .from('enterprise_sso_configs')
       .insert({
+        id: configId,
         project_id: project.id,
         provider_type: body.providerType,
         provider_name: body.providerName,
@@ -439,6 +459,17 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('project_id', project.id)
       .maybeSingle();
     if (!config) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+
+    // Audit first (ADR 0090): the SSO provider is not removed without its record.
+    const refused = await requireAudit(c, db, {
+      projectId: project.id,
+      actorId: userId,
+      action: 'settings.deleted',
+      resourceType: 'sso',
+      resourceId: configId,
+      metadata: { action: 'sso_disable_requested', providerId: config.sso_provider_id ?? null },
+    });
+    if (refused) return refused;
 
     if (config.sso_provider_id) {
       const supabaseUrl = Deno.env.get('SUPABASE_URL')!;

@@ -8,6 +8,7 @@ import { currentRegion } from '../../_shared/region.ts';
 import { getStorageAdapter, getStorageAdapterForHealthCheck, invalidateStorageCache } from '../../_shared/storage.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import {
@@ -834,20 +835,33 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     ]) {
       if (k in body) updates[k] = body[k];
     }
+    // Audit records are kept at least 365 days (ADR 0090); the retention
+    // cron never prunes them sooner, so a shorter value is refused here.
+    if ('audit_retention_days' in updates) {
+      const days = Number(updates.audit_retention_days);
+      if (!Number.isInteger(days) || days < 365) {
+        return c.json(
+          { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Audit log retention is at least 365 days. Choose 365 or more.' } },
+          400,
+        );
+      }
+    }
+
+    // Audit first (ADR 0090): retention and legal hold decide what is deleted.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'compliance.retention.updated',
+      resourceType: 'project_retention_policies',
+      resourceId: projectId,
+      metadata: updates,
+    });
+    if (refused) return refused;
 
     const { error } = await db
       .from('project_retention_policies')
       .upsert(updates, { onConflict: 'project_id' });
     if (error) return dbError(c, error);
-    await logAudit(
-      db,
-      projectId,
-      userId,
-      'compliance.retention.updated',
-      'project_retention_policies',
-      projectId,
-      updates,
-    ).catch(() => {});
     return c.json({ ok: true });
   });
 
