@@ -239,6 +239,15 @@ describe('chat prompts', () => {
 
 // ── The stdio server end to end ─────────────────────────────────────────────
 
+/** The server behind the last connect(), to read which tools it holds. */
+let lastServer: ReturnType<typeof createMushiServer> | null = null
+
+/** Tool names the server holds at all: on, or only switched off. */
+function registeredToolNames(): string[] {
+  const internals = lastServer as unknown as { _registeredTools: Record<string, unknown> }
+  return Object.keys(internals._registeredTools)
+}
+
 async function connect(config: Partial<MushiServerConfig>): Promise<Client> {
   const server = createMushiServer({
     version: '0.0.0-test',
@@ -250,6 +259,7 @@ async function connect(config: Partial<MushiServerConfig>): Promise<Client> {
     }) as typeof fetch,
     ...config,
   })
+  lastServer = server
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   const c = new Client({ name: 'chat-connector-test', version: '0.0.0' }, { capabilities: {} })
   await Promise.all([server.connect(serverTransport), c.connect(clientTransport)])
@@ -279,8 +289,17 @@ describe('stdio server with MUSHI_FEATURES=chat', () => {
         return new Response(JSON.stringify({ ok: true, data: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }) as typeof fetch,
     })
-    await c.callTool({ name: 'enable_toolset', arguments: { toolset: 'fixes' } }).catch(() => null)
+    // enable_toolset is not on a chat connection, so asking for it fails.
+    const asked = await c
+      .callTool({ name: 'enable_toolset', arguments: { toolset: 'fixes' } })
+      .catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))
+    expect(asked.isError).toBe(true)
     expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('transition_status')
+    // Gone, not off: the server holds no write tool at all, so no later
+    // switch (enable_toolset or any other) can bring one back.
+    const writeTools = ALL_TOOLS.filter((t) => t.scope === 'mcp:write').map((t) => t.name)
+    expect(writeTools).toContain('transition_status')
+    expect(registeredToolNames().filter((n) => writeTools.includes(n))).toEqual([])
     const res = await c
       .callTool({ name: 'transition_status', arguments: { reportId: '00000000-0000-4000-8000-000000000001', status: 'fixed' } })
       .catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))
