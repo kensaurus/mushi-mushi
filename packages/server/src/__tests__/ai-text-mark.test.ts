@@ -213,6 +213,18 @@ describe('email', () => {
     expect(reporterTitleByAi({ summary: 'Login fails', title: null })).toBe(true)
     expect(reporterTitleByAi({ summary: '  ', title: null })).toBe(false)
   })
+
+  it("a Sentry-filed report: the classifier summary is AI-written, Sentry's own line is not", async () => {
+    const { reporterTitle, reporterTitleByAi } = await import('../../supabase/functions/_shared/reporter-copy.ts')
+    // As sentry-ingest files it: no title or summary, Sentry's issue title in the description.
+    const filed = { title: null, summary: null, description: 'TypeError: x is undefined in app/main (captured by Sentry — no user description)' }
+    expect(reporterTitle(filed)).toBe('TypeError: x is undefined in app/main (captured by Sentry — no user description)')
+    expect(reporterTitleByAi(filed)).toBe(false)
+    // After Stage 1/2 the title shown is the classifier's, so it is marked.
+    const classified = { ...filed, summary: 'Main view crashes on an undefined value', title: 'App crashes on load' }
+    expect(reporterTitle(classified)).toBe('Main view crashes on an undefined value')
+    expect(reporterTitleByAi(classified)).toBe(true)
+  })
 })
 
 describe('GitHub review comment', () => {

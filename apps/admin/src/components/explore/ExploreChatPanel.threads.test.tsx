@@ -59,4 +59,12 @@ describe('ExploreChatPanel threads', () => {
     expect(host.querySelector('[data-testid="explore-threads-empty"]')).toBeNull()
     expect(host.textContent).toContain('Auth flow')
   })
+
+  it('says it is an AI before the first answer (EU AI Act Art. 50)', async () => {
+    state.threads = []
+    await render()
+    const notice = host.querySelector('[data-ai-interaction-notice]')
+    expect(notice?.textContent).toContain("You're talking to Mushi Mushi's AI, not a person.")
+    expect(notice?.textContent).toContain("AI-generated: Mushi Mushi's AI wrote these answers.")
+  })
 })
