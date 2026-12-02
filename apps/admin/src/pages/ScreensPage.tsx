@@ -46,7 +46,7 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { runProvenance } from '../lib/screensProvenance'
+import { runProvenance, staleCheckNote } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeDismissed,
@@ -292,6 +292,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
   const pagesLine = pagesKnownLine(run)
+  // The newest check only: an older one picked on purpose is already labelled with its date.
+  const staleNote = runId ? null : staleCheckNote(run.started_at)
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
     <ScreensRunningCheck
@@ -357,6 +359,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               ) : ''}
               {run.status !== 'done' ? ` · ${run.status}` : ''}
             </p>
+            {staleNote ? (
+              <p className="flex flex-wrap items-center gap-x-2 border-l-2 border-warn pl-2 text-xs text-fg" role="status" data-testid="screens-stale">
+                <span>{staleNote}</span>
+                <button type="button" className="font-medium text-link underline-offset-2 hover:underline" onClick={() => set({ view: 'add' })}>
+                  Check new screens
+                </button>
+              </p>
+            ) : null}
             {/* The check's numbers on one line (ADR 0081, owner 2026-12-02): they were five tiles
                 100 px tall. Each tile's sub-line is the hover text and is read after the number;
                 Serious and On many screens open the list below, filtered. */}
