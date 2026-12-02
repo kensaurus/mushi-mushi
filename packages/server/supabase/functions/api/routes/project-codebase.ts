@@ -27,6 +27,17 @@ import {
   type IndexCoverageState,
 } from '../../_shared/index-coverage.ts';
 import { resolveProjectPlan } from '../../_shared/quota.ts';
+import { buildCodebaseHeat, type HeatReportInput } from '../../_shared/codebase-heat.ts';
+import { DONE_REPORT_STATUSES } from '../../_shared/diagram-overlay.ts';
+import { reportFramePaths } from '../../_shared/report-seeds.ts';
+import { listIndexedFileRows } from '../../_shared/codebase-graph-write.ts';
+
+/** Heat map (codebase/heat): open reports, fixes and findings considered. */
+const HEAT_MAX_REPORTS = 500
+const HEAT_MAX_STACK_TEXT = 100
+const HEAT_MAX_FIXES = 1000
+const HEAT_MAX_FINDINGS = 2000
+const HEAT_WINDOW_DAYS = 90
 import { projectOrgRow } from '../../_shared/project-org.ts';
 
 /** The project_repos columns the codebase stats read. */
@@ -831,6 +842,118 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         topPriority,
         topPriorityLabel,
         topPriorityTo,
+      },
+    })
+  })
+
+  // GET /v1/admin/projects/:id/codebase/heat — "where the bugs are" (B5):
+  // every indexed file with its lines, the open reports that point at it
+  // (stack frames matched onto indexed paths, plus files their fixes
+  // changed), fix attempts that changed it, and recent code findings.
+  // Read-only; no GitHub call, no LLM.
+  app.get('/v1/admin/projects/:id/codebase/heat', jwtAuth, async (c) => {
+    const projectId = c.req.param('id')!
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
+    }
+    const scope = await getProjectCodebaseScope(db, projectId)
+
+    // Sizes: the stored file graph has every file with its lines; before the
+    // analyze worker writes one, walk the index rows (max line_end per path).
+    let files: Array<{ path: string; lines: number }> = []
+    let source: 'file_graph' | 'index_rows' = 'file_graph'
+    const fg = await loadCompactFileGraph(db, projectId)
+    if (fg) {
+      files = fg.paths.map((path, i) => ({ path, lines: fg.lines[i] ?? 0 }))
+    } else {
+      source = 'index_rows'
+      try {
+        const { rows } = await listIndexedFileRows(db, projectId)
+        const byPath = new Map<string, number>()
+        for (const r of rows) {
+          const end = Number(r.line_end ?? 0)
+          byPath.set(r.file_path, Math.max(byPath.get(r.file_path) ?? 0, Number.isFinite(end) ? end : 0))
+        }
+        files = [...byPath.entries()].map(([path, lines]) => ({ path, lines }))
+      } catch {
+        return c.json({ ok: false, error: { code: 'INDEX_UNAVAILABLE', message: 'The code index could not be read. Try again in a minute.' } }, 503)
+      }
+    }
+    files = files.filter((f) => pathMatchesScope(f.path, scope))
+
+    const { data: reportRows, error: reportErr } = await db
+      .from('reports')
+      .select('id, summary, severity, status, sentry_frames:custom_metadata->sentryFrames')
+      .eq('project_id', projectId)
+      .not('status', 'in', `(${DONE_REPORT_STATUSES.join(',')})`)
+      .order('created_at', { ascending: false })
+      .limit(HEAT_MAX_REPORTS)
+    if (reportErr) return dbError(c, reportErr)
+    const needStackText = (reportRows ?? [])
+      .filter((r) => !Array.isArray(r.sentry_frames) || (r.sentry_frames as unknown[]).length === 0)
+      .map((r) => r.id as string)
+      .slice(0, HEAT_MAX_STACK_TEXT)
+    const consoleLogsById = new Map<string, unknown>()
+    if (needStackText.length > 0) {
+      const { data: logRows, error: logErr } = await db.from('reports').select('id, console_logs').in('id', needStackText)
+      if (logErr) return dbError(c, logErr)
+      for (const l of logRows ?? []) consoleLogsById.set(l.id as string, l.console_logs)
+    }
+
+    const since = new Date(Date.now() - HEAT_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    const { data: fixRows, error: fixErr } = await db
+      .from('fix_attempts')
+      .select('report_id, files_changed')
+      .eq('project_id', projectId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(HEAT_MAX_FIXES)
+    if (fixErr) return dbError(c, fixErr)
+    const fixFilesByReport = new Map<string, string[]>()
+    for (const f of fixRows ?? []) {
+      if (!f.report_id) continue
+      const list = fixFilesByReport.get(f.report_id as string) ?? []
+      list.push(...(((f.files_changed ?? []) as string[]).filter(Boolean)))
+      fixFilesByReport.set(f.report_id as string, list)
+    }
+
+    const { data: findingRows, error: findingErr } = await db
+      .from('gate_findings')
+      .select('file_path')
+      .eq('project_id', projectId)
+      .eq('allowlisted', false)
+      .not('file_path', 'is', null)
+      .gte('created_at', since)
+      .limit(HEAT_MAX_FINDINGS)
+    if (findingErr) return dbError(c, findingErr)
+
+    const openReports: HeatReportInput[] = (reportRows ?? []).map((r) => ({
+      id: r.id as string,
+      summary: (r.summary as string | null) ?? null,
+      severity: (r.severity as string | null) ?? null,
+      status: (r.status as string | null) ?? null,
+      framePaths: reportFramePaths({
+        custom_metadata: { sentryFrames: r.sentry_frames },
+        console_logs: consoleLogsById.get(r.id as string) ?? null,
+      }),
+      fixFiles: fixFilesByReport.get(r.id as string) ?? [],
+    }))
+    const heat = buildCodebaseHeat({
+      files,
+      openReports,
+      fixAttempts: (fixRows ?? []) as Array<{ files_changed: string[] | null }>,
+      findings: (findingRows ?? []) as Array<{ file_path: string | null }>,
+    })
+    return c.json({
+      ok: true,
+      data: {
+        ...heat,
+        source,
+        window_days: HEAT_WINDOW_DAYS,
+        considered: { reports: openReports.length, fixes: (fixRows ?? []).length, findings: (findingRows ?? []).length },
       },
     })
   })
