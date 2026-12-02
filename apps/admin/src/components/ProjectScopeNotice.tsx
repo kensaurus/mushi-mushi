@@ -10,6 +10,7 @@
 import { useLocation } from 'react-router-dom'
 import { useActiveProjectId } from './ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { readRememberedProjectName } from '../lib/projectPresence'
 import { allAppsSupportFor, requestOpenProjectSwitcher, useProjectScopeMode } from '../lib/projectScope'
 import { Callout } from './ui/fields'
 
@@ -43,20 +44,24 @@ export function ProjectScopeNotice() {
   // at first paint; the app's name fills in when setup loads. Returning null
   // until then inserted the line late and pushed the page down 28px
   // (layout shift on /reports and /fixes, mushi-ux audit 2026-10-24).
-  const name = setup.activeProject?.project_name ?? null
+  // A pulsing empty bar where the name goes left Scheduled tests under All
+  // apps with no app named for the whole setup request. Use the name from
+  // the last list, and with none yet say one app without a blank slot.
+  const liveName = setup.activeProject?.project_name?.trim() || null
+  const name = setup.data ? liveName : (liveName ?? readRememberedProjectName(activeProjectId))
   return (
     // A banner, not a footnote (report ee6547f5): the info Callout, so it has
     // an icon, an edge and padding instead of a tinted line (2026-11-27).
     <Callout tone="info" role="status" data-testid="project-scope-notice" className="mb-3 text-xs text-fg-secondary">
       <p className="flex flex-wrap items-center gap-x-1.5">
         <span>
-          This page shows one app at a time:{' '}
           {name ? (
-            <span className="font-medium text-fg">{name}</span>
+            <>
+              This page shows one app at a time: <span className="font-medium text-fg">{name}</span>.
+            </>
           ) : (
-            <span aria-hidden="true" className="inline-block h-3 w-20 rounded-xs bg-surface-overlay/60 align-middle motion-safe:animate-pulse" />
+            'This page shows one app at a time.'
           )}
-          .
         </span>
         <button
           type="button"

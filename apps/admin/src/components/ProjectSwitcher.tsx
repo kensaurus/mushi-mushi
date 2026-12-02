@@ -55,6 +55,7 @@ import { buildProjectSetupTooltip } from '../lib/projectMetaTooltips'
 import { headerDropdownPanelClass } from '../lib/appChrome'
 import { MetricTooltipContent, Tooltip } from './ui'
 import { offerProjectCreate } from '../lib/orgPermissions'
+import { readRememberedProjectName } from '../lib/projectPresence'
 import type { OrganizationSummary } from './OrgSwitcher'
 import { HeaderContextChip, HeaderContextChipLink, HeaderContextChipSkeleton } from './ui/chrome'
 import {
@@ -386,7 +387,9 @@ export function ProjectSwitcher() {
     // All apps is already known from the URL or storage. Waiting on
     // /v1/admin/setup to label the chip left it greyed on "Loading project"
     // for as long as that list took (and for good, if the fetch never settled).
-    if (scopeMode === 'all') {
+    // Only pages that actually combine apps: Scheduled tests shows one app,
+    // and "All apps" here left its name blank until the list arrived.
+    if (scopeMode === 'all' && pageCombinesApps) {
       // Clickable while the list is in flight: a fetch that never settles
       // (the reported grey pill) must still offer a retry. aria-busy is left
       // off so the control is not skipped as unavailable.
@@ -400,6 +403,30 @@ export function ProjectSwitcher() {
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <AllAppsGlyph size={14} />
               <span className="truncate">All apps</span>
+            </span>
+          }
+        />
+      )
+    }
+    const pendingId =
+      (isValidProjectId(searchParams.get(ACTIVE_PROJECT_QUERY_PARAM))
+        ? searchParams.get(ACTIVE_PROJECT_QUERY_PARAM)
+        : null) ?? getActiveProjectIdSnapshot()
+    const pendingName = readRememberedProjectName(pendingId)
+    if (pendingName) {
+      return (
+        <HeaderContextChip
+          data-testid="project-switcher-chip"
+          aria-label={`App: ${pendingName} — switch app`}
+          title={
+            scopeMode === 'all'
+              ? `This page shows one app at a time: ${pendingName}. All apps stays on elsewhere. The app list is still loading.`
+              : `App: ${pendingName}. The app list is still loading.`
+          }
+          onClick={() => setup.reload()}
+          label={
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{pendingName}</span>
             </span>
           }
         />

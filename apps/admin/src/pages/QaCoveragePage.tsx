@@ -27,6 +27,8 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { useSetupStatus } from '../lib/useSetupStatus'
+import { readRememberedProjectName } from '../lib/projectPresence'
 import { RunStrip, type RunStripDay } from '../components/qa-coverage/RunStrip'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
@@ -859,6 +861,13 @@ interface PendingReviewStory {
 
 export function QaCoveragePage() {
   const projectId = useActiveProjectId()
+  const setup = useSetupStatus(projectId)
+  // One app's tests, including while All apps is selected. The header names
+  // that app from the last setup list so the scope is not blank for the
+  // whole load.
+  const appName = setup.data
+    ? (setup.activeProject?.project_name?.trim() || null)
+    : readRememberedProjectName(projectId)
   const { has, canEditProject } = useEntitlements()
   const inventoryEnabled = has('inventory_v2')
   const { success: toastSuccess, error: toastError } = useToast()
@@ -1029,7 +1038,7 @@ export function QaCoveragePage() {
       <PageHeaderBar
         title="Scheduled tests"
         icon={<IconQaCoverage />}
-        projectScope={null}
+        projectScope={appName}
         withPageHero={false}
         helpTitle="About Scheduled tests"
         helpWhatIsIt="Automated user-story tests that run on a schedule via Playwright (local), Browserbase (cloud), or Firecrawl. Each story is a natural-language prompt or a full Playwright script. Results appear in the run history with screenshots and console logs."
