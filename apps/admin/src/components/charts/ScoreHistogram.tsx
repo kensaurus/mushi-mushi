@@ -15,9 +15,9 @@ const AXIS_W = 20
 const LABEL_H = 14
 const TOP = 12
 
-export type ScoreBand = 'needsWork' | 'ok' | 'good'
+type ScoreBand = 'needsWork' | 'ok' | 'good'
 
-export function scoreBand(score: number): ScoreBand {
+function scoreBand(score: number): ScoreBand {
   return score <= 4 ? 'needsWork' : score <= 6 ? 'ok' : 'good'
 }
 
@@ -28,7 +28,7 @@ const BAND_FILL: Record<ScoreBand, string> = {
 }
 
 /** @internal Exported for tests. Counts per score 1..10; scores outside are clamped. */
-export function scoreCounts(scores: readonly number[]): number[] {
+function scoreCounts(scores: readonly number[]): number[] {
   const counts = Array.from({ length: 10 }, () => 0)
   for (const s of scores) {
     if (!Number.isFinite(s)) continue

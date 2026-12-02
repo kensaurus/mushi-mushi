@@ -176,6 +176,7 @@ export function captureMode(
  * title: "◆ Sentry" + "sentry", "● User report" + "user", "◎ Mushi Mushi
  * check" + "mushi" sat on every row of the Bugs list (R2 sweep 2026-11-18).
  * The chip stays when it adds something (auto, server, shake, a trigger).
+ * @internal Exported for tests; `showCaptureChip` is what rows call.
  */
 export function captureRestatesSource(captureLabel: string, sourceKind: string): boolean {
   if (captureLabel === 'sentry') return sourceKind === 'sentry'

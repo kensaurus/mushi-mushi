@@ -35,7 +35,7 @@ Related:
   `lib/flatLayout.ts` (`flattenLayoutClasses`), `components/report-detail/ReportSurface.tsx`
   (`ContainedBlock`), `components/ui/forms.tsx` (`Btn` `link` variant, no lift),
   `components/settings/SettingsRow.tsx` (two columns), `components/charts/ScoreHistogram.tsx`.
-- Guard: `apps/admin/src/design-system/flat-layout.test.tsx` and `flat-layout-scan.ts`.
+- Guard: `apps/admin/src/design-system/flat-layout.test.tsx` (the scanner lives in that test).
 - First paint: `apps/admin/index.html` (`data-theme="light"`, light `theme-color`).
 - Docs: `docs/DESIGN-SYSTEM.md` ("Flat, ruled and dense"),
   `apps/admin/src/design-system/_design-system-README.md`.

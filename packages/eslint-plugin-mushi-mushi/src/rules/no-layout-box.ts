@@ -12,7 +12,7 @@
  * an error on each box. Lower the number when a sweep removes boxes; the
  * console's `flat-layout.test.tsx` fails until you do.
  *
- * The patterns are the ones in `apps/admin/src/design-system/flat-layout-scan.ts`,
+ * The patterns are the ones in `apps/admin/src/design-system/flat-layout.test.tsx`,
  * kept in step: both tests run the same cases.
  */
 
@@ -26,7 +26,7 @@ const LARGE_RADIUS = /(^|[\s:"'`{])rounded-(md|lg|xl|2xl|3xl|card)(\s|$|["'`}])/
 const ALL_ROUND_BORDER = /(^|\s|["'`])border(\s|$|["'`])/
 const TONE_EDGE = /border-(warn|danger|info|ok|brand|accent)|border-dashed|data-keep-frame/
 
-/** Files that define the primitives (and their CSS recipes) may draw frames; overlays keep a surface. */
+/** @internal Exported for tests. Files that define the primitives (and their CSS recipes) may draw frames; overlays keep a surface. */
 export function isExemptFile(path: string): boolean {
   const p = path.replace(/\\/g, '/')
   return (
@@ -37,7 +37,7 @@ export function isExemptFile(path: string): boolean {
   )
 }
 
-/** Offsets of hand-rolled neutral boxes in one file's source. */
+/** @internal Exported for tests. Offsets of hand-rolled neutral boxes in one file's source. */
 export function findLayoutBoxes(source: string): number[] {
   const hits: number[] = []
   for (const m of source.matchAll(BLOCK_OPEN)) {
