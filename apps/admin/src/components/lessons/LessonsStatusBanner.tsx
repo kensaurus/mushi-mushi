@@ -83,6 +83,24 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, plain
     )
   }
 
+  if (stats.topPriority === 'lessons_waiting') {
+    const n = stats.waitingApproval ?? 0
+    return (
+      <StatusBannerShell
+        tone="warn"
+        title={`${n} lesson${n === 1 ? '' : 's'} waiting for approval`}
+        subtitle="Agents don't see a lesson until an owner or admin approves it."
+        action={
+          onTab ? (
+            <Btn size="sm" variant="ghost" onClick={() => onTab('lessons')}>Review lessons</Btn>
+          ) : (
+            <Btn to="/lessons?tab=lessons" size="sm" variant="ghost">Review lessons</Btn>
+          )
+        }
+      />
+    )
+  }
+
   if (stats.topPriority === 'critical_lessons') {
     return (
       <StatusBannerShell

@@ -62,6 +62,8 @@ interface Lesson {
   last_reinforced_at: string
   promoted_at: string
   retired_at: string | null
+  /** Null: waiting for an owner or admin; agents don't see it (ADR 0089). */
+  approved_at?: string | null
   cluster_id: string | null
   mistake_clusters?: {
     name: string | null
@@ -138,6 +140,7 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
   )
   const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null)
   const [retiring, setRetiring] = useState<string | null>(null)
+  const [approving, setApproving] = useState<string | null>(null)
   const toast = useToast()
   const [showRetired, setShowRetired] = useState<'active' | 'retired'>('active')
 
@@ -174,6 +177,24 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
       setRetiring(null)
     }
   }, [reload, reloadRetired, onChanged, toast])
+
+  const handleApprove = useCallback(async (id: string) => {
+    setApproving(id)
+    try {
+      const res = await apiFetch(`/v1/admin/lessons/${id}/approve`, { method: 'POST' })
+      if (!res.ok) {
+        toast.error('Could not approve lesson', apiErrorText(res.error, 'Try again in a moment.'))
+        return
+      }
+      toast.success('Lesson approved', 'Agents can read it now.')
+      reload()
+      onChanged()
+    } catch {
+      toast.error('Could not approve lesson', 'Check your connection and try again.')
+    } finally {
+      setApproving(null)
+    }
+  }, [reload, onChanged, toast])
 
   if (error) return <ErrorAlert message={error} />
 
@@ -213,6 +234,8 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
           canEdit={canEditProject}
           onRetire={(l) => handleRetire(l.id, !!l.retired_at)}
           onOpen={setSelectedLesson}
+          approving={approving}
+          onApprove={(l) => handleApprove(l.id)}
         />
       )}
 
@@ -255,6 +278,19 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
               </div>
             )}
             <div className="pt-2 flex gap-2">
+              {!selectedLesson.retired_at && !selectedLesson.approved_at ? (
+                <Btn
+                  size="sm"
+                  disabled={!canEditProject || approving === selectedLesson.id}
+                  title={canEditProject ? 'Let agents read this lesson. Only owners and admins can approve.' : 'Viewers can read lessons but cannot change them.'}
+                  onClick={() => {
+                    handleApprove(selectedLesson.id)
+                    setSelectedLesson(null)
+                  }}
+                >
+                  Approve lesson
+                </Btn>
+              ) : null}
               <Btn
                 size="sm"
                 variant={selectedLesson.retired_at ? 'ghost' : 'danger'}
