@@ -129,6 +129,16 @@ interface CheckSignalInput {
 }
 
 /** The alert cards, worst first: failed, then findings (biggest first), then stale runs (oldest first). */
+const STALE_UNIT = 'since last run'
+
+/**
+ * Alerts for a passing check whose run is too old. The status line counts them too: it said
+ * "1 failed · 5 with findings" over seven cards (scorecard 2026-12-02), one card being an old pass.
+ */
+export function staleAlertCount(alerts: ReadonlyArray<Pick<SignalAlert, 'metric'>>): number {
+  return alerts.filter((a) => a.metric?.unit === STALE_UNIT).length
+}
+
 export function checkAlerts(cards: readonly CheckSignalInput[], baseline: CheckBaseline | null, now: number): SignalAlert[] {
   const failed: SignalAlert[] = []
   const found: Array<{ alert: SignalAlert; n: number }> = []
@@ -182,7 +192,7 @@ export function checkAlerts(cards: readonly CheckSignalInput[], baseline: CheckB
           label: `Stale ${age.short}`,
           title: `${c.label} has not run in ${age.days} days`,
           detail: 'Its last run passed, but that result is old. Run it again to trust it.',
-          metric: { value: age.short, unit: 'since last run' },
+          metric: { value: age.short, unit: STALE_UNIT },
           keys,
           action,
         },
