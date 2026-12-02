@@ -137,7 +137,7 @@ export function ScreensFindingActions({
   return (
     <div className={compact ? 'contents' : 'flex flex-col gap-2'} data-testid="finding-actions">
       {mark ? (
-        <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'shrink-0' : ''}`} data-testid="finding-mark">
+        <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`} data-testid="finding-mark">
           <span className="font-medium text-fg">{markLine(mark)}</span>
           {mark.note ? <span>“{mark.note}”</span> : null}
           {mark.verdict === 'bug' && mark.reportId ? (
@@ -152,7 +152,7 @@ export function ScreensFindingActions({
           ) : null}
         </p>
       ) : (
-        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'shrink-0' : ''}`}>
+        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`}>
           <Btn size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
             Confirm
           </Btn>

@@ -186,7 +186,7 @@ function CauseRow({
       {c.mark && causeDismissed(c) ? <p className={`${indent} text-xs text-fg-muted`}>{markLine(c.mark)}</p> : null}
       {/* Line two: the fix, then where it was seen (the title keeps line one's room). */}
       <div className={`${indent} flex min-w-0 flex-wrap items-start gap-x-3 sm:flex-nowrap`}>
-        <p className={`min-w-0 flex-1 text-sm text-fg-secondary ${more ? 'max-w-reading' : 'line-clamp-1'}`} id={`${id}-fix`}>
+        <p className={`min-w-0 flex-1 text-sm text-fg-secondary max-sm:basis-full ${more ? 'max-w-reading' : 'line-clamp-1'}`} id={`${id}-fix`}>
           <span className="font-medium text-fg">Fix: </span>
           {c.fix}
         </p>
