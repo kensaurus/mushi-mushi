@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/identity
 
 ---
 title: Sign-in and roles
-description: How Mushi Mushi controls who can sign in and who can change setup. Two-step sign-in a team can require, single sign-on on verified domains, owner and admin roles, and how agent commits are labelled.
+description: Who can sign in and who can change setup. Required two-step sign-in, single sign-on on verified domains, owner and admin roles, labelled agent commits.
 ---
 
 # Sign-in and roles

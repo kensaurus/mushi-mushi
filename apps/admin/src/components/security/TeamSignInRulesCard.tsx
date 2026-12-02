@@ -18,8 +18,8 @@ interface TeamSecurity {
   membersWithoutTwoStep: number | null
 }
 
-/** @internal Exported for tests. */
-export function teamSignInLine(s: TeamSecurity): string {
+/** The card's one status line. */
+function teamSignInLine(s: TeamSecurity): string {
   if (s.requireMfa) return 'Everyone in this team signs in with a code from an authenticator app.'
   if (s.membersWithoutTwoStep && s.membersWithoutTwoStep > 0) {
     const n = s.membersWithoutTwoStep

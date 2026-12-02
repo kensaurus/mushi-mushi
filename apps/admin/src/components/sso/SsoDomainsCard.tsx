@@ -112,7 +112,10 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
                 )}
               </div>
               {d.status !== 'verified' && d.recordValue && (
-                <div className="grid gap-1 sm:grid-cols-[auto_1fr] sm:items-center text-2xs">
+                <div
+                  // mushi-mushi-allowlist: label / value columns (auto + the rest of the row)
+                  className="grid gap-1 sm:grid-cols-[auto_1fr] sm:items-center text-2xs"
+                >
                   <span className="text-fg-muted">Name</span>
                   <CodeValue value={d.recordName} tone="url" />
                   <span className="text-fg-muted">TXT value</span>

@@ -7,7 +7,7 @@
 import { supabase } from './supabase'
 import { authRedirectUrl } from './authRedirect'
 
-/** The domain part of a work email, lower-cased; null when it is not an email. */
+/** @internal Exported for tests. The domain part of a work email, lower-cased; null when it is not an email. */
 export function ssoDomainFromEmail(email: string): string | null {
   const at = email.trim().lastIndexOf('@')
   if (at < 1) return null
@@ -15,7 +15,7 @@ export function ssoDomainFromEmail(email: string): string | null {
   return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(domain) ? domain : null
 }
 
-/** Plain sentence for a refused SSO start. */
+/** @internal Exported for tests. Plain sentence for a refused SSO start. */
 export function ssoErrorMessage(domain: string, raw: string | undefined): string {
   const text = (raw ?? '').toLowerCase()
   if (text.includes('no sso provider') || text.includes('not found') || text.includes('sso_provider_not_found')) {

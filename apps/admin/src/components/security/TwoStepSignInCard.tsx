@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Btn, Card } from '../ui'
-import { readTwoStepStatus, removeFactor, type TwoStepStatus } from '../../lib/mfa'
+import { readTwoStepStatus, removeFactor, TWO_STEP_READ_FAILED, type TwoStepStatus } from '../../lib/mfa'
 import { useToast } from '../../lib/toast'
 import { TwoStepCodePrompt, TwoStepEnrol } from './TwoStepSetup'
 
@@ -14,10 +14,17 @@ export function TwoStepSignInCard({ id }: { id?: string }) {
   const [status, setStatus] = useState<TwoStepStatus | null>(null)
   const [mode, setMode] = useState<'idle' | 'enrol' | 'confirm-off' | 'upgrade'>('idle')
   const [busy, setBusy] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
   const toast = useToast()
 
   const refresh = useCallback(() => {
-    void readTwoStepStatus().then(setStatus)
+    void readTwoStepStatus().then(
+      (s) => {
+        setReadFailed(false)
+        setStatus(s)
+      },
+      () => setReadFailed(true),
+    )
   }, [])
   useEffect(refresh, [refresh])
 
@@ -31,13 +38,15 @@ export function TwoStepSignInCard({ id }: { id?: string }) {
     refresh()
   }
 
-  const line = !status
+  const line = readFailed
+    ? TWO_STEP_READ_FAILED
+    : !status
     ? 'Checking…'
     : status.enrolled
       ? status.sessionIsTwoStep
         ? 'On. You enter a code from your authenticator app when you sign in.'
         : 'On, but this session has not used it yet. Enter a code to finish signing in.'
-      : 'Off. Add an authenticator app so a stolen password is not enough to sign in.'
+      : 'Off. Add an authenticator app so a password alone is not enough.'
 
   return (
     <Card id={id} className="p-3 space-y-2" data-testid="two-step-card">

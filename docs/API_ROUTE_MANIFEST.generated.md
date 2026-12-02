@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **896** routes.
+> Generated: 2026-12-02 · **902** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -10,7 +10,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | --- | ---: |
 | `adminOrApiKey` | 248 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 446 |
+| `jwtAuth` | 452 |
 | `jwtOrApiKey` | 1 |
 | `public` | 71 |
 | `unknown` | 70 |
@@ -693,6 +693,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/sso` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | POST | `/v1/admin/sso` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | DELETE | `/v1/admin/sso/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
+| GET | `/v1/admin/sso/domains` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| POST | `/v1/admin/sso/domains` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| DELETE | `/v1/admin/sso/domains/:domain` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| POST | `/v1/admin/sso/domains/verify` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
 | GET | `/v1/admin/sso/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | GET | `/v1/admin/stats` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/dashboard.ts` |
 | GET | `/v1/admin/storage` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
@@ -793,6 +797,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/org/:id/members/:userId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | PATCH | `/v1/org/:id/members/:userId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | GET | `/v1/org/:id/members/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
+| GET | `/v1/org/:id/security` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| PATCH | `/v1/org/:id/security` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
 | GET | `/v1/public/diagrams/:owner/:repo` | `public` | `packages/server/supabase/functions/api/routes/repo-diagram.ts` |
 | GET | `/v1/public/email/unsubscribe` | `public` | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/public/email/unsubscribe` | `unknown` | `packages/server/supabase/functions/api/routes/public.ts` |

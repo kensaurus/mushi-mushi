@@ -18,11 +18,13 @@ export interface TwoStepStatus {
   sessionIsTwoStep: boolean
 }
 
+/** Rejects when Supabase Auth cannot answer, so a failed read never looks like "not set up". */
 export async function readTwoStepStatus(): Promise<TwoStepStatus> {
-  const [{ data: factors }, { data: aal }] = await Promise.all([
+  const [{ data: factors, error: factorsError }, { data: aal, error: aalError }] = await Promise.all([
     supabase.auth.mfa.listFactors(),
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
   ])
+  if (factorsError || aalError) throw factorsError ?? aalError
   const verified = factors?.totp?.[0] ?? null
   return {
     enrolled: Boolean(verified),
@@ -30,6 +32,8 @@ export async function readTwoStepStatus(): Promise<TwoStepStatus> {
     sessionIsTwoStep: aal?.currentLevel === 'aal2',
   }
 }
+
+export const TWO_STEP_READ_FAILED = 'Could not check two-step sign-in. Reload the page to try again.'
 
 export interface Enrolment {
   factorId: string

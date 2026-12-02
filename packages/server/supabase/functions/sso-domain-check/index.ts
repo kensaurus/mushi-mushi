@@ -45,7 +45,7 @@ async function handler(req: Request): Promise<Response> {
       sync: (orgId) => syncOrgProviderDomains(db, orgId, gotrue),
       now: () => new Date(),
     })
-    slog.info('sso domain check done', summary)
+    slog.info('sso domain check done', { ...summary })
     return json({ ok: true, data: summary })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

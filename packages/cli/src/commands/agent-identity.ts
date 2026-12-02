@@ -16,6 +16,7 @@
  * stay either way.
  */
 
+/** @internal Exported for tests. */
 export const AGENT_AUTHOR_EMAIL = 'local-agent@mushi-mushi.invalid'
 
 export interface AgentRunIdentity {
@@ -36,7 +37,7 @@ function trailerValue(v: string): string {
   return v.replace(/[\r\n]/g, ' ').trim().slice(0, 120)
 }
 
-/** The trailer block, one `Key: value` per line, for the last `-m` paragraph. */
+/** @internal Exported for tests. The trailer block, one `Key: value` per line, for the last `-m` paragraph. */
 export function agentTrailers(input: { reportId?: string | null; agentLabel: string; identity?: AgentRunIdentity }): string {
   const lines: string[] = []
   if (input.reportId) lines.push(`Mushi-Report: ${trailerValue(input.reportId)}`)

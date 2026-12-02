@@ -9,19 +9,21 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../Modal'
 import { Btn } from '../ui'
-import { MFA_REQUIRED_EVENT, readTwoStepStatus, type TwoStepStatus } from '../../lib/mfa'
+import { MFA_REQUIRED_EVENT, readTwoStepStatus, TWO_STEP_READ_FAILED, type TwoStepStatus } from '../../lib/mfa'
 import { useAuth } from '../../lib/auth'
 import { TwoStepCodePrompt, TwoStepEnrol } from './TwoStepSetup'
 
 export function TwoStepRequiredHost() {
   const [status, setStatus] = useState<TwoStepStatus | null>(null)
   const [open, setOpen] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
   const { signOut } = useAuth()
 
   useEffect(() => {
     function handler() {
       setOpen(true)
-      void readTwoStepStatus().then(setStatus)
+      setReadFailed(false)
+      void readTwoStepStatus().then(setStatus, () => setReadFailed(true))
     }
     window.addEventListener(MFA_REQUIRED_EVENT, handler)
     return () => window.removeEventListener(MFA_REQUIRED_EVENT, handler)
@@ -37,6 +39,7 @@ export function TwoStepRequiredHost() {
   return (
     <Modal
       open
+      // mushi-mushi-allowlist: the team requires two-step sign-in, so this cannot be closed; Sign out is the only other way on
       onClose={() => {}}
       dismissible={false}
       hideCloseButton
@@ -52,7 +55,9 @@ export function TwoStepRequiredHost() {
       }
     >
       <div data-testid="two-step-required">
-        {!status ? (
+        {readFailed ? (
+          <p className="text-xs text-fg-muted">{TWO_STEP_READ_FAILED}</p>
+        ) : !status ? (
           <p className="text-xs text-fg-muted">Checking your account…</p>
         ) : status.enrolled && status.factorId ? (
           <TwoStepCodePrompt factorId={status.factorId} onDone={done} />
