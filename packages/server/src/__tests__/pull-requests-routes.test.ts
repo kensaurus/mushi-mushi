@@ -124,8 +124,7 @@ function stubGithub(): Array<{ url: string; auth: string | null }> {
     // merge gets (ADR 0088).
     if (url.includes('/check-runs')) return new Response(JSON.stringify({ check_runs: [{ name: 'test', status: 'completed', conclusion: 'success' }] }))
     if (/\/pulls\/\d+\/files/.test(url)) {
-      return new Response(JSON.stringify([{ filename: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@
-+a' }]))
+      return new Response(JSON.stringify([{ filename: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@\n+a' }]))
     }
     return new Response('{}', { status: 404 })
   }))

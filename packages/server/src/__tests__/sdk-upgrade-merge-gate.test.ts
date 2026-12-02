@@ -41,9 +41,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => 
     fetchPullRequest: async () => ({ number: 42, draft: false, state: 'open', merged: false, headSha: 'head42' }),
     // CI passed on the head and the PR bumps manifests only: the gates every merge gets (ADR 0088).
     readCommitChecks: async () => ({ runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] }),
-    fetchPullRequestFiles: async () => ({ files: [{ filename: 'package.json', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@
--a
-+b' }], complete: true }),
+    fetchPullRequestFiles: async () => ({ files: [{ filename: 'package.json', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-a\n+b' }], complete: true }),
   }
 })
 vi.mock('../../supabase/functions/_shared/fix-merge.ts', async (importOriginal) => {

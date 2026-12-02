@@ -26,8 +26,7 @@ const state = vi.hoisted(() => ({
   token: 'tok' as string | null,
   /** The head's checks and the PR's files: the gates every merge gets (ADR 0088). */
   checks: { runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] } as unknown,
-  files: { files: [{ filename: 'src/tone.ts', status: 'modified', additions: 3, deletions: 1, patch: '@@ -1 +1 @@
-+a' }], complete: true } as unknown,
+  files: { files: [{ filename: 'src/tone.ts', status: 'modified', additions: 3, deletions: 1, patch: '@@ -1 +1 @@\n+a' }], complete: true } as unknown,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
