@@ -843,19 +843,16 @@ describe('branch-only Cursor runs (mushi fix --no-auto-pr, cursor_auto_create_pr
   const ctx = { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: `bugfix/MUSHI-${REPORT}-cursor-cloud`, kind: 'cursor_cloud' as const }
 
   it('the prompt asks for a pushed branch and no pull request', () => {
-    const prompt = buildCloudAgentPrompt('## Bug Report
-x', { ...ctx, autoCreatePR: false })
+    const prompt = buildCloudAgentPrompt('## Bug Report\nx', { ...ctx, autoCreatePR: false })
     expect(prompt).toContain('Do not open a pull request')
     expect(prompt).not.toContain('Open the pull request as a DRAFT')
     expect(prompt).toContain(`Push your commits to \`bugfix/MUSHI-${REPORT}-cursor-cloud\``)
     expect(prompt).toContain(`Mushi report: ${REPORT}`)
-    const reuse = buildCloudAgentPrompt('## Bug Report
-x', { ...ctx, autoCreatePR: false, existingPr: { number: 7, url: 'https://github.com/o/r/pull/7', branch: 'fix/old' } })
+    const reuse = buildCloudAgentPrompt('## Bug Report\nx', { ...ctx, autoCreatePR: false, existingPr: { number: 7, url: 'https://github.com/o/r/pull/7', branch: 'fix/old' } })
     expect(reuse).not.toContain('Rewrite its description')
     expect(reuse).toContain('Do not open a pull request and do not edit #7')
     // Default: the draft PR, as before.
-    expect(buildCloudAgentPrompt('## Bug Report
-x', ctx)).toContain('Open the pull request as a DRAFT')
+    expect(buildCloudAgentPrompt('## Bug Report\nx', ctx)).toContain('Open the pull request as a DRAFT')
   })
 
   it('the request wins over the app setting; other agents always open a PR', () => {

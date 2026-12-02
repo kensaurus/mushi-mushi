@@ -154,7 +154,7 @@ describe('cursor-webhook — outcome mapping', () => {
     expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(0)
   })
 
-  it('FINISHED without a prUrl → completed_no_pr, with the branch the run used (a branch-only run's result)', async () => {
+  it("FINISHED without a prUrl → completed_no_pr, with the branch the run used (a branch-only run's result)", async () => {
     const { db } = attemptDb()
     await handleCursorWebhook(signedRequest({ id: AGENT_ID, status: 'FINISHED', summary: 'nothing to do' }), { db, secretFor })
     expect(mocks.apply.mock.calls[0][2]).toEqual({ kind: 'completed_no_pr', summary: 'nothing to do', branch: 'bugfix/MUSHI-r-cursor-cloud' })

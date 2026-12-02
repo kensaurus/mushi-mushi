@@ -536,8 +536,8 @@ Deno.serve(
           .select(
             'project_id, autofix_agent, autofix_max_lines, sandbox_provider, ' +
               'github_repo_url, github_default_branch, codebase_repo_url, fix_branch_template, ' +
-              'autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, ' +
-              'cursor_default_model, cursor_auto_create_pr, claude_default_model',
+              'autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, cursor_auto_create_pr, ' +
+              'cursor_default_model, claude_default_model',
           )
           .eq('project_id', dispatch.project_id)
           .single(),
