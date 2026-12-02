@@ -27,6 +27,8 @@ const CFG = {
   knowledge: '',
   knowledgeChars: 0,
   knowledgeCap: 40000,
+  usePlatformKey: false,
+  hasOwnKey: true,
 }
 
 async function flush(): Promise<void> {
@@ -85,6 +87,22 @@ describe('AssistantConfigCard', () => {
     await flush()
     expect(container.textContent).not.toContain('Loading assistant')
     expect(container.textContent).toContain('Only project owners and admins')
+  })
+
+  it("warns when the assistant is on with no key it may use, and saves the Mushi key toggle", async () => {
+    api.apiFetch.mockResolvedValue({ ok: true, data: { ...CFG, hasOwnKey: false } })
+    act(() => root.render(createElement(AssistantConfigCard, { projectId: 'p1' })))
+    await flush()
+    expect(container.textContent).toContain("The assistant can’t answer yet")
+
+    const toggle = container.querySelector('[aria-label^="Use Mushi Mushi"]') as HTMLElement
+    act(() => toggle.click())
+    await flush()
+    expect(container.textContent).not.toContain("The assistant can’t answer yet")
+    act(() => (Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Save assistant') as HTMLButtonElement).click())
+    await flush()
+    const put = api.apiFetch.mock.calls.find(([, init]) => init?.method === 'PUT')!
+    expect(JSON.parse(put[1].body).usePlatformKey).toBe(true)
   })
 
   it('parseStarterQuestions trims, drops empties and caps at six', () => {

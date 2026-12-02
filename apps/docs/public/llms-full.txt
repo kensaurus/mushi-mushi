@@ -18034,12 +18034,12 @@ When the Langfuse keys are set, LLM calls are traced to Langfuse with the model,
 cd packages/server
 npx supabase secrets set LANGFUSE_PUBLIC_KEY=pk-lf-…
 npx supabase secrets set LANGFUSE_SECRET_KEY=sk-lf-…
-npx supabase secrets set LANGFUSE_BASE_URL=https://cloud.langfuse.com
+npx supabase secrets set LANGFUSE_BASE_URL=https://jp.cloud.langfuse.com
 ```
 
 `LANGFUSE_BASE_URL` is the canonical name (matches root `.env.example`). Docker Compose and older snippets may use `LANGFUSE_HOST` — edge code accepts both.
 
-Replace `LANGFUSE_BASE_URL` with your self-hosted Langfuse URL if needed.
+Set `LANGFUSE_BASE_URL` to the region your keys belong to: `https://cloud.langfuse.com` (EU), `https://us.cloud.langfuse.com` (US), `https://jp.cloud.langfuse.com` (Japan), or your self-hosted URL. When it is unset, traces go to Japan. Keys from another region are then refused, and nothing is traced until you set the host.
 
   Which key paid for a call is recorded in `llm_invocations.key_source` (`byok` or `env`), not in Langfuse. See [BYOK](/security/byok).
 
@@ -18521,6 +18521,10 @@ Your own keys are used first (the app's, then your organization's shared keys, t
 
 OpenRouter has its own row. Calls that would go to OpenAI try your OpenAI keys first, then your OpenRouter keys, with OpenRouter's model names (`openai/gpt-5.4`). Speech-to-text and fine-tuning stay on OpenAI, because OpenRouter does not offer them. The OpenRouter row also shows the key's spending limit and usage, read from OpenRouter.
 
+**AI privacy** (Settings → AI keys) limits where your OpenRouter keys' calls go: **Don't train** sends OpenRouter `provider.data_collection: "deny"`; **Keep nothing** also sends `provider.zdr: true` and stops Mushi Mushi's own keys from being used for the app. A model with no matching provider fails with `AI_PRIVACY_NO_PROVIDER` instead of falling back. Mushi Mushi's own OpenRouter calls always send `data_collection: "deny"`. See the [privacy policy](/legal/privacy#5-sub-processors) for what each provider keeps.
+
+The in-app assistant in your app's widget runs on your own key. Mushi Mushi's key answers it only if you turn on **Use Mushi Mushi's AI key** in the assistant settings.
+
 ## Audit trail
 
 Key changes write a row to `byok_audit_log`:
@@ -18994,7 +18998,7 @@ description: What Mushi Mushi collects, why, who processes it, how long it is ke
   Operator details are set; a lawyer's review is pending.
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-11-29 · **Version:** 8. Version 8 moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
+**Effective date:** 2026-12-02 · **Version:** 9. Version 9 says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot), which run on your own key or installation under your contract with that vendor. It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads, and that Langfuse receives scrubbed, shortened text only. There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
 
 This policy covers **Mushi Mushi Cloud** (the hosted service at
 `kensaur.us/mushi-mushi`), the **admin console**, the **docs site**, the
@@ -19096,15 +19100,16 @@ cannot reach them, email us and we will forward the request.
 | Sub-processor | What they process | Location | Notes |
 | --- | --- | --- | --- |
 | **Supabase** (on AWS) | Database, auth, storage, edge functions — everything at rest | AWS `ap-northeast-1` (Tokyo) today. Dedicated US and EU clusters are planned; when they ship, a project's data stays in the [region chosen at creation](/security/data-residency) | Row-level security, nightly RLS check |
-| **Anthropic**, **OpenAI**, **OpenRouter** | Report text and logs (after PII scrubbing), screenshots, and code snippets sent for diagnosis, fixes and reviews; audio clips for voice transcription (OpenAI only) | US | **BYOK:** if you add your own model key, calls run against *your* provider account. Nothing is billed to or stored by Mushi Mushi's provider account. A diagnosis, fix or review call uses Mushi Mushi's own keys only when you have not added your own; the console's built-in assistant can run on Mushi Mushi's key even when you have added your own |
+| **Anthropic**, **OpenAI**, **OpenRouter** | Report text and logs (after PII scrubbing), screenshots, and code snippets sent for diagnosis, fixes and reviews; audio clips for voice transcription (OpenAI only); questions your app's users ask the in-app assistant, with the page they are on | US | **BYOK:** if you add your own model key, calls run against *your* provider account. Nothing is billed to or stored by Mushi Mushi's provider account. A diagnosis, fix or review call uses Mushi Mushi's own keys only when you have not added your own; the console's built-in assistant can run on Mushi Mushi's key even when you have added your own. The **in-app assistant** in your app's widget answers on your own key; it uses Mushi Mushi's key only if you turn on **Use Mushi Mushi's AI key** for that project. **What they keep.** Anthropic and OpenAI do not train on API data. They keep API inputs and outputs for up to 30 days to check for abuse, then delete them; Mushi Mushi asks OpenAI not to store responses (`store: false`). OpenRouter passes each call to a provider of the model, such as OpenAI, Anthropic or Google. Mushi Mushi's own OpenRouter calls ask only for providers that don't train on the data. For your own OpenRouter key, **Settings → AI keys → AI privacy** can limit calls to providers that don't train, or to OpenRouter's zero-data-retention routes, which keep nothing (Claude then runs on Amazon Bedrock or Google Vertex, GPT on Microsoft Azure). On those routes a provider may still keep data flagged for abuse review unless you also turn on "ZDR only" in your OpenRouter account. A model with no provider that meets the setting fails with an error; nothing is sent by a less private route |
 | **Resend** | Email address and the content of transactional email (verification, usage alerts, invitations, lifecycle nudges) | US | No marketing list, no tracking pixels |
 | **AWS S3 + CloudFront** | Static docs and console files; screenshots when you pick S3 as [BYO storage](/security/byo-storage) | US / your bucket's region | Public assets only, unless you bring your own bucket |
 | **Sentry** | Console error telemetry (section 2), and error reports from Mushi Mushi's own edge functions (stack traces with project and report IDs) | US | The SDK in your app never reports to our Sentry |
-| **Langfuse** | Trace metadata for each model call: model, token counts, latency, project and report IDs, with PII patterns scrubbed from metadata strings | Japan (Langfuse Cloud, AWS `ap-northeast-1` Tokyo) | Used to monitor model cost and quality |
+| **Langfuse** | Trace metadata for each model call: model, token counts, latency, project and report IDs, and short error and status text. Every text field is scrubbed of PII patterns and secrets and cut to a short length before it is sent; a web search keeps only the query's length and a hash, and a page address its path without the query string | Japan (Langfuse Cloud, AWS `ap-northeast-1` Tokyo) | Used to monitor model cost and quality |
 | **Browserbase** | The pages of your app that a QA story visits, when a story runs on the Browserbase provider | US | QA stories only |
 | **GitHub** | OAuth sign-in profile; repo metadata, code index and draft PRs when you connect a repository | US | Access is scoped to the repos you pick and revocable in GitHub settings |
 | **Stripe** | Billing name, email, card details (Stripe holds the card, we never see the full number), invoices | US | Paid plans only |
-| **Firecrawl** | Public URLs you point Mushi Mushi at (for example your own site) when running inventory, QA-coverage or story-mapping crawls; queries you run on the Research page; and, only if a project turns on **Search the web for known fixes**: the error message of a report with IDs, URLs and long numbers removed (plus the runtime name, such as `node`), searched in Firecrawl's developer index (GitHub issues, pull requests, READMEs, docs) and on GitHub and Stack Overflow after classification or when someone presses **Search again**, and, for a fix dispatch with little code context, the report summary or the first 200 characters of its description | US | Only pages you ask us to crawl. The known-fix search is off by default and set per project (Settings → Web tools) |
+| **Firecrawl** | Public URLs you point Mushi Mushi at (for example your own site) when running inventory, QA-coverage or story-mapping crawls; queries you run on the Research page; and, only if a project turns on **Search the web for known fixes**: the error message of a report with IDs, URLs and long numbers removed (plus the runtime name, such as `node`), searched in Firecrawl's developer index (GitHub issues, pull requests, READMEs, docs) and on GitHub and Stack Overflow after classification or when someone presses **Search again**, and, for a fix dispatch with little code context, the report summary or the first 200 characters of its description | US | Only pages you ask us to crawl. The known-fix search is off by default and set per project (Settings → Web tools). Mushi Mushi asks Firecrawl not to cache the pages it reads (`storeInCache: false`); a project whose Firecrawl plan has zero data retention can turn it on in Settings → Web tools, and Firecrawl then keeps nothing |
+| **Cloud coding agents**: Cursor (and the model it runs, such as xAI's Grok), GitHub Copilot coding agent | The report you hand to the agent and the repository it works in | US | Only when you connect your own Cursor key or GitHub installation and send a fix to it. The agent runs under your contract with that vendor, not as Mushi Mushi's sub-processor; its retention follows your account's settings there |
 | **Tremendous** | Gift-card delivery for Bounties testers: email, amount, and KYC data past the threshold | US | Bounties only |
 
 ## 6. International transfers and residency
@@ -28978,10 +28983,28 @@ admin can change it.
 
 If you pick OpenAI with no OpenAI key saved, the add-key form opens so you can add one first.
 
+**AI privacy** sets which providers your own OpenRouter keys may reach. Each change is
+recorded in the audit log.
+
+| Choice | What it does |
+| --- | --- |
+| **Any provider** (default) | OpenRouter may send a call to any provider of the model. |
+| **Don't train** | Only providers that don't train on your data. |
+| **Keep nothing** | Only OpenRouter's zero-data-retention routes. Claude runs on Amazon Bedrock or Google Vertex, GPT on Microsoft Azure, and some models may be unavailable. Mushi Mushi's own AI keys are not used for this app, because they can't promise zero retention. |
+
+If no provider for a model meets the choice, the call fails with a clear error
+(`AI_PRIVACY_NO_PROVIDER`) and nothing is sent by a less private route. On **Keep
+nothing**, a provider may still keep data flagged for abuse review unless you also turn on
+"ZDR only" in your OpenRouter account. Mushi Mushi's own OpenRouter calls always ask for
+providers that don't train.
+
 ### Web tools
 
-- **Firecrawl (web pages)**: your Firecrawl key, the websites it may read, and the pages
-  per lookup. Firecrawl reads public web pages while Mushi Mushi diagnoses a bug.
+- **Firecrawl (web pages)**: your Firecrawl key, the websites it may read, the pages
+  per lookup, and **Zero data retention**. Firecrawl reads public web pages while Mushi
+  Mushi diagnoses a bug. Mushi Mushi always asks Firecrawl not to cache those pages.
+  **Zero data retention** asks Firecrawl to keep nothing at all; it needs a Firecrawl plan
+  with zero data retention, and without one Firecrawl refuses the request.
 - **Known fixes on the web**: the **Search the web for known fixes** switch.
 - **Browserbase (cloud browser)**: runs [scheduled tests](/admin/qa-coverage) in a cloud
   browser when a story's provider is `browserbase`. Keys go through

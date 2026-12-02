@@ -142,8 +142,18 @@ host-app rebuild required.
 
 The assistant uses the project's own LLM key resolved via
 `withAnthropicOrOpenAi` → `resolveLlmKey` (`byok_keys` → legacy
-`project_settings` columns → platform env). Set keys in **Settings → API Keys**.
+`project_settings` columns → organization keys). Set keys in **Settings → AI keys**.
 Anthropic is primary; OpenAI is the structured-output fallback.
+
+Mushi Mushi's own key answers only when the project turns on **Use Mushi
+Mushi's AI key** in the assistant card (`project_settings.assistant_use_platform_key`,
+off by default, ADR 0097). The questions come from your app's users; on Mushi
+Mushi's key they go to Mushi Mushi's AI providers under Mushi Mushi's terms, so
+the project decides. With no own key and the setting off, the endpoint answers
+`503 ASSISTANT_NEEDS_KEY` and the widget shows its usual "no response" message.
+Projects that had the assistant on before 2026-12-02 keep Mushi Mushi's key on
+(migration `20261202270000`). When the hourly cap cannot be checked, Mushi
+Mushi's key is not used; the project's own key still answers.
 
 ---
 
@@ -231,7 +241,10 @@ Auth: `apiKeyAuth` (`X-Mushi-Api-Key` + `X-Mushi-Project`). Optional
 ```
 
 **Error codes:** `INVALID_JSON` (400), `EMPTY_MESSAGE` (400),
-`ASSISTANT_DISABLED` (403), `RATE_LIMITED` (429), `ASSISTANT_ERROR` (502).
+`ASSISTANT_DISABLED` (403), `RATE_LIMITED` (429), `ASSISTANT_ERROR` (502),
+`ASSISTANT_NEEDS_KEY` (503: no own AI key and Mushi Mushi's key is off),
+`ASSISTANT_UNAVAILABLE` (503: Mushi Mushi's key is on, there is no own key,
+and the hourly cap could not be checked).
 
 ### `GET /v1/admin/projects/:id/assistant`
 
@@ -270,9 +283,10 @@ The corpus and LLM keys are **never** included here — only display config.
 
 ## BYOK, cost & logging
 
-- **Key resolution:** `byok_keys` → legacy `project_settings.byok_*` → platform
-  env, via `resolveLlmKey`. Anthropic primary (`ASSIST_MODEL`), OpenAI fallback
-  (`ASSIST_FALLBACK`).
+- **Key resolution:** `byok_keys` → legacy `project_settings.byok_*` →
+  organization keys, via `resolveLlmKey`; Mushi Mushi's key only with
+  `assistant_use_platform_key` on. Anthropic primary (`ASSIST_MODEL`), OpenAI
+  fallback (`ASSIST_FALLBACK`).
 - **Metering:** `logLlmInvocation` records model, tokens, cost, latency, and
   key source for every turn (same telemetry surface as triage / Ask Mushi).
 - **Audit:** both the user message and the assistant reply are written to

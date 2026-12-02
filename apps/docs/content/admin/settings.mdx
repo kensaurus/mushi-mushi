@@ -91,10 +91,28 @@ admin can change it.
 
 If you pick OpenAI with no OpenAI key saved, the add-key form opens so you can add one first.
 
+**AI privacy** sets which providers your own OpenRouter keys may reach. Each change is
+recorded in the audit log.
+
+| Choice | What it does |
+| --- | --- |
+| **Any provider** (default) | OpenRouter may send a call to any provider of the model. |
+| **Don't train** | Only providers that don't train on your data. |
+| **Keep nothing** | Only OpenRouter's zero-data-retention routes. Claude runs on Amazon Bedrock or Google Vertex, GPT on Microsoft Azure, and some models may be unavailable. Mushi Mushi's own AI keys are not used for this app, because they can't promise zero retention. |
+
+If no provider for a model meets the choice, the call fails with a clear error
+(`AI_PRIVACY_NO_PROVIDER`) and nothing is sent by a less private route. On **Keep
+nothing**, a provider may still keep data flagged for abuse review unless you also turn on
+"ZDR only" in your OpenRouter account. Mushi Mushi's own OpenRouter calls always ask for
+providers that don't train.
+
 ### Web tools
 
-- **Firecrawl (web pages)**: your Firecrawl key, the websites it may read, and the pages
-  per lookup. Firecrawl reads public web pages while Mushi Mushi diagnoses a bug.
+- **Firecrawl (web pages)**: your Firecrawl key, the websites it may read, the pages
+  per lookup, and **Zero data retention**. Firecrawl reads public web pages while Mushi
+  Mushi diagnoses a bug. Mushi Mushi always asks Firecrawl not to cache those pages.
+  **Zero data retention** asks Firecrawl to keep nothing at all; it needs a Firecrawl plan
+  with zero data retention, and without one Firecrawl refuses the request.
 - **Known fixes on the web**: the **Search the web for known fixes** switch.
 - **Browserbase (cloud browser)**: runs [scheduled tests](/admin/qa-coverage) in a cloud
   browser when a story's provider is `browserbase`. Keys go through

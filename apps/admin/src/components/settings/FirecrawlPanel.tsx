@@ -2,8 +2,10 @@
  * FILE: apps/admin/src/components/settings/FirecrawlPanel.tsx
  * PURPOSE: Settings → Web tools → Firecrawl. Firecrawl reads public web pages
  *          (library docs, your live app) for Research, fix context and the
- *          library modernizer. Three rows: whether a key is set, which
- *          websites may be read, and how many pages one lookup may read.
+ *          library modernizer. Four rows: whether a key is set, which
+ *          websites may be read, how many pages one lookup may read, and
+ *          whether to ask Firecrawl to keep nothing (zero data retention,
+ *          ADR 0097). Firecrawl never caches the pages Mushi Mushi reads.
  *
  *          The key itself is added, tested and removed only in the AI keys
  *          tab: both used to write the same saved-keys pool, so two editors
@@ -14,9 +16,9 @@
 import { useState } from 'react';
 import { apiFetch } from '../../lib/supabase';
 import { usePageData } from '../../lib/usePageData';
-import { Btn, ErrorAlert, ResultChip } from '../ui';
+import { Btn, ErrorAlert, ResultChip, Toggle } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
-import { IconGlobe, IconGauge } from '../icons';
+import { IconGlobe, IconGauge, IconShield } from '../icons';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfigHelp } from '../ConfigHelp';
 import { SettingsChangeHint } from './SettingsChangeHint';
@@ -39,6 +41,8 @@ interface FirecrawlConfig {
   testedAt: string | null;
   allowedDomains: string[];
   maxPagesPerCall: number;
+  /** Ask Firecrawl to keep nothing. Needs a Firecrawl team with zero data retention. */
+  zeroDataRetention?: boolean;
 }
 
 const NAME = 'Firecrawl';
@@ -65,6 +69,7 @@ export function FirecrawlPanel() {
   const [pending, setPending] = useState(false);
   const [domainsDraft, setDomainsDraft] = useState<string | null>(null);
   const [pagesDraft, setPagesDraft] = useState<number | null>(null);
+  const [zdrDraft, setZdrDraft] = useState<boolean | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   if (cfg && domainsDraft === null) setDomainsDraft(cfg.allowedDomains.join('\n'));
@@ -72,15 +77,18 @@ export function FirecrawlPanel() {
 
   const savedDomains = cfg?.allowedDomains.join('\n') ?? '';
   const savedPages = cfg?.maxPagesPerCall ?? 5;
+  const savedZdr = cfg?.zeroDataRetention === true;
   const domains = domainsDraft ?? savedDomains;
   const pages = pagesDraft ?? savedPages;
+  const zdr = zdrDraft ?? savedZdr;
 
   const domainsDirty = !valuesEqual(domains, savedDomains);
   const pagesDirty = !valuesEqual(pages, savedPages);
-  const dirty = domainsDirty || pagesDirty;
+  const dirty = domainsDirty || pagesDirty || zdr !== savedZdr;
   const changeCount = countChangedFields([
     { current: domains, saved: savedDomains },
     { current: pages, saved: savedPages },
+    { current: zdr, saved: savedZdr },
   ]);
 
   function reload() {
@@ -91,6 +99,7 @@ export function FirecrawlPanel() {
   function resetDraft() {
     setDomainsDraft(savedDomains);
     setPagesDraft(savedPages);
+    setZdrDraft(savedZdr);
   }
 
   async function save() {
@@ -105,6 +114,7 @@ export function FirecrawlPanel() {
       body: JSON.stringify({
         allowedDomains,
         maxPagesPerCall: pages,
+        zeroDataRetention: zdr,
       }),
     });
     setPending(false);
@@ -116,6 +126,7 @@ export function FirecrawlPanel() {
       return;
     }
     setFeedback({ ok: true, message: 'Saved.' });
+    setZdrDraft(null);
     reload();
   }
 
@@ -156,7 +167,7 @@ export function FirecrawlPanel() {
     <>
       <SettingsList
         title="Firecrawl (web pages)"
-        description="Optional. Lets Mushi Mushi read public web pages, such as library docs, when it researches a bug or suggests a library update. Results are cached for a day."
+        description="Optional. Lets Mushi Mushi read public web pages, such as library docs, when it researches a bug or suggests a library update. Mushi Mushi keeps results for a day; Firecrawl is asked not to cache them."
       >
         <SettingsRow
           icon={<BrandIcon brand="firecrawl" size={18} decorative />}
@@ -214,6 +225,20 @@ export function FirecrawlPanel() {
             onChange={(e) => setPagesDraft(parseInt(e.target.value, 10))}
           />
           <SettingsChangeHint current={pages} saved={savedPages} kind="number" />
+        </SettingsRow>
+
+        <SettingsRow
+          icon={<IconShield size={16} />}
+          title="Zero data retention"
+          purpose="Ask Firecrawl to keep nothing from each request. Needs a Firecrawl plan with zero data retention; without it, Firecrawl refuses the request."
+          action={
+            <Toggle
+              ariaLabel="Ask Firecrawl to keep nothing"
+              checked={zdr}
+              onChange={(v) => setZdrDraft(v)}
+            />
+          }
+        >
           {feedback ? (
             <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip>
           ) : null}
