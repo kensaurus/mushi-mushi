@@ -490,7 +490,7 @@ export function commitBody(...paragraphs: string[]): string {
     .join('\n\n')
 }
 
-/** The agent's environment (no keys, no git credentials); it lives with the sandbox now. */
+/** @internal Exported for tests. The agent's environment (no keys, no git credentials); it lives with the sandbox now. */
 export { agentEnv } from '../worker/sandbox.js'
 
 // ─── process helpers ──────────────────────────────────────────────────────

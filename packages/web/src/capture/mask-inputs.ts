@@ -2,7 +2,7 @@ import type { MushiPrivacyConfig } from '@mushi-mushi/core';
 import { ALWAYS_REDACT_SELECTORS } from './screenshot';
 
 /**
- * Form values are masked in every screenshot unless the host opts out with
+ * @internal Exported for tests. Form values are masked in every screenshot unless the host opts out with
  * `privacy.unmaskInputs: true` (DPA review G-10). What a person typed into a
  * form (names, addresses, messages, search terms) is the most personal text
  * on a page, and a bug report almost never needs it. Labels, placeholders and

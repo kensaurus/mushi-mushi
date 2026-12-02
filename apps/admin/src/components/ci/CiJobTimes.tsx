@@ -28,7 +28,7 @@ const SHOWN = 10
 const LEADS_AT = 0.2
 
 /**
- * The fail share drawn for a job: code failures divided by its runs.
+ * @internal Exported for tests. The fail share drawn for a job: code failures divided by its runs.
  * Null when nothing finished testing and there is no code failure to count
  * (the cell stays "–"). A stored failRate can exclude those unfinished runs.
  */

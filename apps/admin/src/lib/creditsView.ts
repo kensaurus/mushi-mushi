@@ -90,7 +90,7 @@ export function spendDownUnused(k: Pick<KeyLike, 'state' | 'projects' | 'otherAp
   return k.state === 'active' && k.projects.length === 0 && (k.otherApps ?? 0) === 0 && !k.idleNote
 }
 
-/** On, inside the window, and an app sends bugs through it. */
+/** @internal Exported for tests. On, inside the window, and an app sends bugs through it. */
 export function spendDownPaying(k: Pick<KeyLike, 'state' | 'projects' | 'otherApps'>): boolean {
   return k.state === 'active' && (k.projects.length > 0 || (k.otherApps ?? 0) > 0)
 }

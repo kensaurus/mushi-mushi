@@ -148,7 +148,7 @@ function noGitCredentials(emptyDir: string): NodeJS.ProcessEnv {
 }
 
 /**
- * Repo code without a sandbox (`sandbox: "off"`): the machine's own home and
+ * @internal Exported for tests. Repo code without a sandbox (`sandbox: "off"`): the machine's own home and
  * global git config (for the commit's author), and nothing that holds a
  * credential: no token variables, no ssh agent, no git credential helper.
  * `pass` is the worker's explicit list (sandboxPassEnv).
@@ -163,7 +163,7 @@ export function repoEnvOff(base: NodeJS.ProcessEnv, emptyDir: string, pass: read
 }
 
 /**
- * The agent's environment: no Mushi, GitHub, cloud or model keys, and git /
+ * @internal Exported for tests. The agent's environment: no Mushi, GitHub, cloud or model keys, and git /
  * gh unable to reach the remote. Cursor's own sign-in lives in ~/.cursor,
  * Claude Code's in ~/.claude (so no ANTHROPIC_API_KEY: it runs on the plan
  * it is signed in to). The credential helper list is emptied too: Git for
@@ -198,13 +198,13 @@ export function agentEnv(base: NodeJS.ProcessEnv, emptyDir: string, cmd?: string
   }
 }
 
-/** Where the sandbox's own folders sit inside it. */
+/** @internal Exported for tests. Where the sandbox's own folders sit inside it. */
 export const BOX_HOME = '/run/mushi/home'
 const BOX_RT = '/run/mushi/rt'
 const BOX_PROXY_PORT = 3128
 const BOX_PROXY = `http://127.0.0.1:${BOX_PROXY_PORT}`
 
-/** Repo code inside the sandbox: its own home, the proxy, git with only the repo's short config. */
+/** @internal Exported for tests. Repo code inside the sandbox: its own home, the proxy, git with only the repo's short config. */
 export function repoEnvBox(base: NodeJS.ProcessEnv, pass: readonly string[] = []): NodeJS.ProcessEnv {
   return {
     ...pick(base, KEEP_ENV),
@@ -231,7 +231,7 @@ export function repoEnvBox(base: NodeJS.ProcessEnv, pass: readonly string[] = []
   }
 }
 
-/** What each agent needs beyond repo code's environment, inside the sandbox. */
+/** @internal Exported for tests. What each agent needs beyond repo code's environment, inside the sandbox. */
 export function agentExtraEnv(agent: LocalAgent, o: { claudeToken?: string | null; cursorApiKey?: string | null }): NodeJS.ProcessEnv {
   if (agent === 'claude') {
     return {
@@ -326,6 +326,7 @@ export interface BoxTarget {
   branchRef?: string | null
 }
 
+/** @internal Exported for tests. */
 export type Mount = { op: 'ro' | 'rw'; src: string; dest: string } | { op: 'tmpfs'; dest: string }
 
 /**

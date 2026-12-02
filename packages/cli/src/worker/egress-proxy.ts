@@ -58,7 +58,7 @@ export function validEgressHost(entry: string): boolean {
   return entry.length <= 253 && HOST_RE.test(entry.toLowerCase())
 }
 
-/** Whether `host` is on the list. Exact names, and `*.x` for names under x. */
+/** @internal Exported for tests. Whether `host` is on the list. Exact names, and `*.x` for names under x. */
 export function hostAllowed(host: string, list: readonly string[]): boolean {
   const h = host.toLowerCase().replace(/\.$/, '')
   if (!h || isIP(h)) return false

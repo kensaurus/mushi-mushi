@@ -11,6 +11,7 @@ const LEGACY_SOC2_CONTROL: Readonly<Record<string, string>> = {
   'A1.2': 'INTEGRATIONS',
 }
 
+/** @internal Exported for tests. */
 export function canonicalSoc2Control(control: string): string {
   return LEGACY_SOC2_CONTROL[control] ?? control
 }
