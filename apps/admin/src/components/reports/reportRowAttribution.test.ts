@@ -10,11 +10,15 @@ describe('reports a Mushi job filed itself', () => {
     const r = row('cron:library-modernizer')
     expect(captureMode(null, r).label).toBe('mushi')
     expect(captureMode(null, r).tooltip).toContain('dependency check (library-modernizer)')
-    expect(reporterWho(r).label).toBe('dependency check')
+    expect(reporterWho(r).label).toBe('Dependency check')
   })
 
-  it('names an unknown job by its id', () => {
-    expect(reporterWho(row('cron:new-job')).label).toBe('new-job')
+  // Scorecard 2026-12-02: a dependency-check row's chip read "vuln-watch". An unknown job reads as words.
+  it('names a job in words, never by its id', () => {
+    expect(reporterWho(row('cron:vuln-watch')).label).toBe('Dependency check')
+    expect(reporterWho(row('cron:new-job')).label).toBe('New job')
+    const named = { reporter_token_hash: null, reporter_display_name: 'vuln-watch' } as unknown as ReportRow
+    expect(reporterWho(named).label).toBe('Dependency check')
   })
 
   // 22 Sentry reports read "user · User opened the widget" (2026-10-09).

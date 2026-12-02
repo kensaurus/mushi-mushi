@@ -104,6 +104,7 @@ export type CaptureMode = { label: string; tone: string; tooltip: string }
 const MUSHI_JOBS: Record<string, string> = {
   'library-modernizer': 'dependency check',
   'status-reconciler': 'regression check',
+  'vuln-watch': 'dependency check',
 }
 
 /**
@@ -114,7 +115,7 @@ const MUSHI_JOBS: Record<string, string> = {
 function mushiJobFiler(row: Pick<ReportRow, 'reporter_token_hash'>): { job: string; label: string } | null {
   const m = /^cron:([a-z0-9-]+)$/.exec(row.reporter_token_hash ?? '')
   if (!m) return null
-  return { job: m[1], label: MUSHI_JOBS[m[1]] ?? m[1] }
+  return { job: m[1], label: MUSHI_JOBS[m[1]] ?? m[1].replace(/[-_]+/g, ' ') }
 }
 
 export function captureMode(
@@ -216,10 +217,11 @@ function intakeLabel(id: string): string {
 
 export function reporterWho(row: ReportRow): { label: string; tooltip: string; verified?: boolean } {
   const job = mushiJobFiler(row)
-  if (job) return { label: job.label, tooltip: `Mushi Mushi's ${job.label} (${job.job}) filed this report.` }
+  // The chip names the job in words ("Dependency check"), never its id ("vuln-watch", scorecard 2026-12-02).
+  if (job) return { label: job.label[0].toUpperCase() + job.label.slice(1), tooltip: `Mushi Mushi's ${job.label} (${job.job}) filed this report.` }
   if (row.reporter_display_name) {
     return {
-      label: row.reporter_display_name,
+      label: INTAKE_NAMES[row.reporter_display_name] ?? row.reporter_display_name,
       tooltip: row.reporter_jwt_verified
         ? 'Identity verified via signed JWT'
         : 'Reporter identity (unverified)',
