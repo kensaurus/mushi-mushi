@@ -3,6 +3,7 @@ import type { Context, Hono } from 'npm:hono@4';
 import { isSpendLimitField, SPEND_LIMIT_FIELDS, validateSpendLimit } from '../../_shared/autofix-budget.ts';
 import type { Variables } from '../types.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
+import { requireOrgRole } from '../../_shared/org-role.ts';
 
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
@@ -703,9 +704,10 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
-    // Viewers read settings; every key below changes the project.
-    const viewerDenied = denyViewerWrite(c, project.organization_role, 'change project settings');
-    if (viewerDenied) return viewerDenied;
+    // Members and viewers read settings; every key below changes how the
+    // app is set up, so only team owners and admins write (ADR 0093).
+    const roleDenied = requireOrgRole(c, project.organization_role, 'change project settings');
+    if (roleDenied) return roleDenied;
 
     const allowed = [
       'slack_webhook_url',

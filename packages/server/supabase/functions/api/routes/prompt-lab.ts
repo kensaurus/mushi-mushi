@@ -1,10 +1,25 @@
-import type { Hono } from 'npm:hono@4';
+import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
-import { callerProjectIds } from '../shared.ts';
+import { callerProjectIds, userCanAccessProject } from '../shared.ts';
+import { requireOrgRole } from '../../_shared/org-role.ts';
 import { CUSTOMIZABLE_PROMPT_STAGES, isCustomizablePromptStage } from '../../_shared/prompt-stages.ts';
+
+/**
+ * Prompt Lab writes change what the AI is told for every report of the app,
+ * so only team owners and admins make them (ADR 0093). Members read.
+ */
+async function promptWriteDenied(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  projectId: string,
+): Promise<Response | null> {
+  const access = await userCanAccessProject(db, userId, projectId);
+  return requireOrgRole(c, access.allowed ? access.role : null, 'change prompts');
+}
 
 export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
@@ -319,6 +334,8 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
       );
     const projectId =
       body.projectId && projectIds.includes(body.projectId) ? body.projectId : projectIds[0];
+    const roleDenied = await promptWriteDenied(c, db, userId, projectId);
+    if (roleDenied) return roleDenied;
 
     const { data, error } = await db
       .from('prompt_versions')
@@ -372,6 +389,8 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         409,
       );
     }
+    const patchDenied = await promptWriteDenied(c, db, userId, existing.project_id);
+    if (patchDenied) return patchDenied;
 
     const updates: Record<string, unknown> = {};
     if (typeof body.promptTemplate === 'string') updates.prompt_template = body.promptTemplate;
@@ -432,6 +451,8 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     if (!projectIds.includes(existing.project_id)) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
     }
+    const deleteDenied = await promptWriteDenied(c, db, userId, existing.project_id);
+    if (deleteDenied) return deleteDenied;
     if (existing.is_active) {
       return c.json(
         { ok: false, error: { code: 'IN_USE', message: 'Deactivate before deleting.' } },

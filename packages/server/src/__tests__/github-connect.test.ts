@@ -194,6 +194,14 @@ describe('POST /github/connect', () => {
     expect(new URL(data.authorizeUrl).searchParams.get('redirect_uri')).toBe('https://proj.supabase.co/functions/v1/api/v1/webhooks/github/app-authorize')
   })
 
+  // ADR 0093: connecting a repo is an integration write, so members are refused too.
+  it('refuses a member: only owners and admins connect a repo', async () => {
+    state.roles.set(`${USER}:${P}`, 'member')
+    const res = await app().request(`/v1/admin/projects/${P}/github/connect`, { method: 'POST' })
+    expect(res.status).toBe(403)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('ROLE_REQUIRED')
+  })
+
   it('refuses a viewer and a stranger', async () => {
     state.roles.set(`${USER}:${P}`, 'viewer')
     expect((await app().request(`/v1/admin/projects/${P}/github/connect`, { method: 'POST' })).status).toBe(403)

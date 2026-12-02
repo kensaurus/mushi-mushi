@@ -39,7 +39,7 @@ production**, free to read and to run for development/evaluation:
 | Capability | Where it lives today | EE in production |
 | ---------- | -------------------- | ---------------- |
 | SSO (SAML + OIDC self-service) | `supabase/functions/api/routes/sso-audit.ts`, `apps/admin/src/pages/SsoPage.tsx` | ✅ |
-| SCIM provisioning | Not yet built — roadmap, no endpoint exists today | ⏳ |
+| SCIM provisioning | Not offered (ADR 0093). Invite and remove people from Team. | — |
 | Audit-log ingest + export | audit ingest routes / tables | ✅ |
 | Retention policy CRUD (beyond the free 7-day window) | retention routes | ✅ |
 | Region pinning / data residency | `global.region` / `global.peerRegions` (Helm); single production cluster today, see [`/security/data-residency`](../../../apps/docs/content/security/data-residency.mdx) | ✅ |

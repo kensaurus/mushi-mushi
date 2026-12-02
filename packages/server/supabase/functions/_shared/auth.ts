@@ -12,6 +12,8 @@ import { keepAlive } from './background.ts'
 import { classifySdkOrigin, funnelStepForOriginKind, OriginWriteThrottle } from './sdk-origin.ts'
 import { emitFunnelStep, funnelStepMemo } from './funnel-steps.ts'
 import { createTtlCache } from './ttl-cache.ts'
+import { mfaDenial } from './mfa-policy.ts'
+export { requireOrgRole, isOrgAdminRole, ORG_ADMIN_ROLES } from './org-role.ts'
 
 export interface ProjectContext {
   projectId: string
@@ -852,14 +854,19 @@ export async function verifyUserToken(
   auth: ClaimsVerifier,
   token: string,
   jwks: Jwks | null = platformJwks(),
-): Promise<{ id: string; email: string | undefined } | null> {
+): Promise<{ id: string; email: string | undefined; aal?: string } | null> {
   try {
     const { data, error } = await auth.getClaims(token, jwks ? { jwks } : undefined)
     if (error || !data?.claims) return null
-    const { sub, role, email } = data.claims
+    const { sub, role, email, aal } = data.claims
     if (typeof sub !== 'string' || sub.length === 0) return null
     if (role !== 'authenticated') return null
-    return { id: sub, email: typeof email === 'string' ? email : undefined }
+    return {
+      id: sub,
+      email: typeof email === 'string' ? email : undefined,
+      // Assurance level: 'aal2' after a second factor (ADR 0093).
+      aal: typeof aal === 'string' ? aal : undefined,
+    }
   } catch {
     return null
   }
@@ -906,9 +913,16 @@ export async function jwtAuth(c: Context, next: Next) {
     return authError(c, 'INVALID_TOKEN', 'Invalid or expired auth token')
   }
 
+  // A member of a team that requires two-step sign-in needs an aal2
+  // session for every console call (ADR 0093). Checked before anything else
+  // runs for this request.
+  const mfaRefused = await mfaDenial(c, db, user.id, user.aal)
+  if (mfaRefused) return mfaRefused
+
   c.set('userId', user.id)
   c.set('userEmail', user.email)
   c.set('authMethod', 'jwt')
+  c.set('authAal', user.aal ?? 'aal1')
   applyLogContext(c, { authMethod: 'jwt', userId: user.id })
 
   // Membership activity heartbeat. The admin SPA stamps every API call

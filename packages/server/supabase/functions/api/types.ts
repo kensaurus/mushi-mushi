@@ -17,6 +17,8 @@ export interface Variables {
   // Previously declared as 'api_key', which type-checked but never matched the
   // runtime value, silently disabling any `authMethod === 'apiKey'` branch.
   authMethod: 'jwt' | 'apiKey'
+  /** Console session assurance level from the token ('aal1' | 'aal2'); JWT only (ADR 0093). */
+  authAal?: string
   projectId?: string
   projectName?: string
   apiKeyId?: string
