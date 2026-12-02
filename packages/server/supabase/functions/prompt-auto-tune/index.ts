@@ -37,6 +37,7 @@ import { PROMPT_TUNE_EFFORT, PROMPT_TUNE_FALLBACK, PROMPT_TUNE_MODEL } from '../
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { forkPublishedDefault } from '../_shared/prompt-stages.ts'
 
 ensureSentry('prompt-auto-tune')
 
@@ -413,7 +414,14 @@ async function processStage(
     if (!globalActive) {
       return { status: 'skipped', reason: 'no active prompt (neither project nor global)' }
     }
-    active = globalActive
+    // Fork from the text the repository publishes for this default, not the
+    // stored row: the candidate lands in the project's own row, which its
+    // owner reads, and a stored default can differ from the published one.
+    const forked = forkPublishedDefault(stage, globalActive as { id: string; version: string; prompt_template: string })
+    if (!forked) {
+      return { status: 'skipped', reason: 'global default has no published text to fork' }
+    }
+    active = forked
     forkedFromGlobal = true
   }
 

@@ -3,9 +3,11 @@
  * PURPOSE: Two read paths serve only what their callers need
  *          (migration 20261202260000):
  *          - Prompt text reaches the console only through Prompt Lab, and
- *            only for a caller with at least one project; a default
- *            prompt's text is sent only for stages that can be cloned. The
- *            prompt_versions table answers no client role directly.
+ *            only for a caller with at least one project. For a default
+ *            prompt it sends the text the repository publishes (stages that
+ *            can be cloned) or nothing, never the stored text; prompt-auto-tune
+ *            forks from the published text too. The prompt_versions table
+ *            answers no client role directly.
  *          - The cross-app reports RPC returns a tester's own reports without
  *            another project's API-key data (app_domain / last_seen_origin).
  *          The SQL behaviour itself is pinned by
@@ -18,9 +20,14 @@ import { describe, expect, it } from 'vitest'
 
 import {
   CUSTOMIZABLE_PROMPT_STAGES,
+  forkPublishedDefault,
   promptLabVisibilityFilter,
-  withholdBuiltInTemplate,
+  promptTextForConsole,
 } from '../../supabase/functions/_shared/prompt-stages.ts'
+import {
+  PUBLISHED_DEFAULT_PROMPT_KEYS,
+  publishedDefaultPrompt,
+} from '../../supabase/functions/_shared/published-default-prompts.ts'
 
 const SUPABASE = resolve(__dirname, '../../supabase')
 const MIGRATIONS = join(SUPABASE, 'migrations')
@@ -42,30 +49,72 @@ describe('promptLabVisibilityFilter', () => {
   })
 })
 
-describe('withholdBuiltInTemplate', () => {
-  const row = (project_id: string | null, stage: string) => ({
+describe('promptTextForConsole', () => {
+  // The stored text stands for a default that drifted from the published one.
+  const STORED = 'STORED TEXT THAT IS NOT PUBLISHED'
+  const row = (project_id: string | null, stage: string, version = 'v1-baseline') => ({
     id: `${stage}-${project_id ?? 'default'}`,
     project_id,
     stage,
-    prompt_template: 'TEMPLATE TEXT',
+    version,
+    prompt_template: STORED,
   })
 
-  it('keeps a default prompt’s text when the stage can be cloned', () => {
-    for (const stage of CUSTOMIZABLE_PROMPT_STAGES) {
-      expect(withholdBuiltInTemplate(row(null, stage)).prompt_template).toBe('TEMPLATE TEXT')
+  it('sends the published text, never the stored one, for a default that can be cloned', () => {
+    for (const key of PUBLISHED_DEFAULT_PROMPT_KEYS) {
+      const [stage, version] = key.split('/')
+      expect(CUSTOMIZABLE_PROMPT_STAGES as readonly string[]).toContain(stage)
+      const out = promptTextForConsole(row(null, stage, version))
+      expect(out.prompt_template).toBe(publishedDefaultPrompt(stage, version))
+      expect(out.prompt_template).not.toBe(STORED)
     }
+  })
+
+  it('every stage that can be cloned has a published default', () => {
+    for (const stage of CUSTOMIZABLE_PROMPT_STAGES) {
+      expect(PUBLISHED_DEFAULT_PROMPT_KEYS.some((k) => k.startsWith(`${stage}/`)), stage).toBe(true)
+    }
+  })
+
+  it('drops the text of a default the repository does not publish', () => {
+    const out = promptTextForConsole(row(null, 'fix', 'v1-baseline-auto-20261202'))
+    expect(out.prompt_template).toBe('')
+    expect(out.id).toBe('fix-default')
   })
 
   it('drops a default prompt’s text when the stage is built-in', () => {
     for (const stage of ['modernizer', 'prompt_tune', 'some_future_stage']) {
-      const out = withholdBuiltInTemplate(row(null, stage))
+      const out = promptTextForConsole(row(null, stage))
       expect(out.prompt_template).toBe('')
       expect(out.id).toBe(`${stage}-default`)
     }
   })
 
   it('keeps the text of the caller’s own project rows', () => {
-    expect(withholdBuiltInTemplate(row('p1', 'modernizer')).prompt_template).toBe('TEMPLATE TEXT')
+    expect(promptTextForConsole(row('p1', 'modernizer')).prompt_template).toBe(STORED)
+    expect(promptTextForConsole(row('p1', 'fix')).prompt_template).toBe(STORED)
+  })
+})
+
+describe('forkPublishedDefault (prompt-auto-tune)', () => {
+  const globalRow = { id: 'g1', version: 'v1-baseline', prompt_template: 'STORED TEXT THAT IS NOT PUBLISHED' }
+
+  it('forks from the published text, keeping the row’s id and version', () => {
+    expect(forkPublishedDefault('sentinel', { ...globalRow, version: 'v1' })).toEqual({
+      id: 'g1',
+      version: 'v1',
+      prompt_template: publishedDefaultPrompt('sentinel', 'v1'),
+    })
+  })
+
+  it('forks nothing when the repository publishes no text for that default', () => {
+    expect(forkPublishedDefault('fix', { ...globalRow, version: 'v9-unknown' })).toBeNull()
+  })
+
+  it('prompt-auto-tune forks a global default only through forkPublishedDefault', () => {
+    const src = readFileSync(join(SUPABASE, 'functions/prompt-auto-tune/index.ts'), 'utf8')
+    expect(src).toMatch(/forkPublishedDefault\(stage, globalActive/)
+    expect(src).not.toMatch(/active = globalActive\b/)
   })
 })
 
@@ -81,8 +130,8 @@ describe('Prompt Lab GET', () => {
     expect(body).not.toMatch(/\.is\('project_id',\s*null\)/)
   })
 
-  it('passes every returned prompt row through withholdBuiltInTemplate', () => {
-    expect(body).toMatch(/\.\.\.withholdBuiltInTemplate\(p\)/)
+  it('passes every returned prompt row through promptTextForConsole', () => {
+    expect(body).toMatch(/\.\.\.promptTextForConsole\(p\)/)
     expect(body).not.toMatch(/return \{\s*\.\.\.p,/)
   })
 })

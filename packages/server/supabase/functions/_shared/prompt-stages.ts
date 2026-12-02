@@ -10,6 +10,8 @@
  *          Mirrored in apps/admin/src/components/prompt-lab/types.ts
  *          (CUSTOMIZABLE_PROMPT_STAGES); keep the two lists equal.
  */
+import { publishedDefaultPrompt } from './published-default-prompts.ts'
+
 export const CUSTOMIZABLE_PROMPT_STAGES = [
   'stage1', // fast-filter
   'stage2', // classify-report, generate-synthetic
@@ -43,14 +45,34 @@ export function promptLabVisibilityFilter(projectIds: readonly string[]): string
 }
 
 /**
- * A default prompt's text is sent to the console only when its stage can be
- * customised, because Clone copies that text into the project's own row. The
- * console shows the other defaults as "Built-in" (score and traffic only), so
- * their text stays on the server.
+ * The prompt text the console gets for a row. A project's own row keeps its
+ * text. A default (project_id null) never sends its stored text:
+ * - for a stage that can be customised it sends the text the repository
+ *   publishes for that stage and version, because Clone copies it into the
+ *   project's own row. A stored default can differ from the published one,
+ *   and that text is not the caller's to read;
+ * - for any other stage, or a default the repository does not publish, it
+ *   sends ''. The console shows those as "Built-in" (score and traffic only).
  */
-export function withholdBuiltInTemplate<
-  T extends { project_id: string | null; stage: string; prompt_template: string },
+export function promptTextForConsole<
+  T extends { project_id: string | null; stage: string; version: string; prompt_template: string },
 >(row: T): T {
-  if (row.project_id !== null || isCustomizablePromptStage(row.stage)) return row
-  return { ...row, prompt_template: '' }
+  if (row.project_id !== null) return row
+  const published = isCustomizablePromptStage(row.stage) ? publishedDefaultPrompt(row.stage, row.version) : null
+  return { ...row, prompt_template: published ?? '' }
+}
+
+/**
+ * The base prompt-auto-tune forks for a project that has no prompt of its own:
+ * the default row with the text the repository publishes in place of the
+ * stored text, since the candidate lands in the project's own row. Null when
+ * the repository publishes no text for that stage and version (auto-tune then
+ * skips the stage).
+ */
+export function forkPublishedDefault<T extends { version: string; prompt_template: string }>(
+  stage: string,
+  row: T,
+): T | null {
+  const published = publishedDefaultPrompt(stage, row.version)
+  return published === null ? null : { ...row, prompt_template: published }
 }

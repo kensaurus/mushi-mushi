@@ -8,7 +8,7 @@ import {
   CUSTOMIZABLE_PROMPT_STAGES,
   isCustomizablePromptStage,
   promptLabVisibilityFilter,
-  withholdBuiltInTemplate,
+  promptTextForConsole,
 } from '../../_shared/prompt-stages.ts';
 
 export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -206,7 +206,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const promptsWithCost = (prompts ?? []).map((p) => {
       const agg = promptCostByVersion.get(p.version);
       return {
-        ...withholdBuiltInTemplate(p),
+        ...promptTextForConsole(p),
         cost_usd_total: agg ? Math.round(agg.totalCostUsd * 10000) / 10000 : 0,
         avg_cost_usd:
           agg && agg.calls > 0
