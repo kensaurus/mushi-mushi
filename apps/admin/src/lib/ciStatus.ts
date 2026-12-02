@@ -217,11 +217,37 @@ function runnersByMachine(overview: CiOverview): Map<string, Set<string>> {
   return out
 }
 
+/** "running 3 now", "idle", "offline": the same words as the machine tile. */
+function machineStateWord(m: Pick<MachineNow, 'stale' | 'running'>): string {
+  if (m.stale) return 'offline'
+  if (m.running > 0) return `running ${m.running} now`
+  return 'idle'
+}
+
 /**
- * Why the waiting jobs wait, read from this window's jobs: which machines have run a job
- * with the same runs-on labels. "3 jobs wait while 2 machines sit idle" was the first
- * question the page could not answer (owner, 2026-11-16): the idle ones are not set up
- * for those labels. No capacity figure exists, so it says "running N now", never "full".
+ * The line under the machine tiles. It names the idle machines that lack the
+ * label. It must not say no runner has the label: another idle machine may
+ * already carry it.
+ */
+export function missingLabelLine(names: readonly string[]): string {
+  return `${names.join(', ')} sit idle and are not set up for this label, which waiting jobs need.`
+}
+
+/** True when this machine's runners carry every label the waiting jobs need. */
+function carriesLabels(m: MachineNow, labels: readonly string[]): boolean {
+  if (m.kind !== 'self') return false
+  const has = new Set((m.labels ?? []).map((l) => l.toLowerCase()))
+  return labels.every((l) => has.has(l.toLowerCase()))
+}
+
+/**
+ * Why the waiting jobs wait. A machine counts as set up for the label when it
+ * ran such a job this week, or when its runners carry the label now. An idle
+ * machine that already has the label is not "no runner is set up" (the tiles
+ * show that machine as idle with the label). "3 jobs wait while 2 machines sit
+ * idle" was the first question the page could not answer (owner, 2026-11-16):
+ * the idle ones are not set up for those labels. No capacity figure exists, so
+ * it says "running N now", never "full".
  */
 function whyWaiting(overview: CiOverview, machines: MachineNow[], idle: string[]): string | null {
   // Grouped by the labels that pick a machine (specificLabels), the same as the waiting headers
@@ -243,17 +269,19 @@ function whyWaiting(overview: CiOverview, machines: MachineNow[], idle: string[]
     return null
   }
   const quoted = labels.map((l) => `“${l}”`).join(', ')
-  // Machines that ran a job with these labels this window.
+  // Machines that ran a job with these labels this window, plus machines whose
+  // runners carry the labels now (idle or offline still have the label).
   const takers = new Set<string>()
   for (const j of overview.jobs) {
     if (need(j) !== key) continue
     const m = machineOfJob(overview, j)
     if (m?.kind === 'self') takers.add(m.id)
   }
+  for (const m of machines) if (carriesLabels(m, labels)) takers.add(m.id)
   const them = jobs.length === 1 ? 'It needs' : 'They need'
   if (takers.size === 0) return `${them} a machine with the label ${quoted}, and none ran such a job this week: check that a runner is set up for it.`
   const takerMachines = machines.filter((m) => takers.has(m.id))
-  const takerText = takerMachines.map((m) => `${m.name} (running ${m.running} now)`).join(' and ')
+  const takerText = takerMachines.map((m) => `${m.name} (${machineStateWord(m)})`).join(' and ')
   const idleOthers = idle.filter((name) => !takerMachines.some((m) => m.name === name))
   const others = idleOthers.length
     ? ` ${idleOthers.join(' and ')} ${idleOthers.length === 1 ? 'is' : 'are'} idle but not set up for ${quoted}.`
