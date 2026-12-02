@@ -29,6 +29,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { apiKeyAuth, getOrgIdFromContext, jwtAuth, requireApiKeyScope, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -173,9 +174,7 @@ export const opsEventSchema = z
     kind: z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,3}$/, 'like payment.succeeded').max(60),
     title: z.string().trim().min(1).max(OPS_TITLE_MAX),
     body: z.string().trim().max(OPS_BODY_MAX).optional(),
-    facts: z
-      .array(z.object({ label: z.string().trim().min(1).max(OPS_FACT_LABEL_MAX), value: z.string().trim().min(1).max(OPS_FACT_VALUE_MAX) }).strict())
-      .max(OPS_FACTS_MAX)
+    facts: boundedArray(z.object({ label: z.string().trim().min(1).max(OPS_FACT_LABEL_MAX), value: z.string().trim().min(1).max(OPS_FACT_VALUE_MAX) }).strict(), OPS_FACTS_MAX)
       .optional(),
     url: httpsUrl.optional(),
     amount_minor: z.number().int().safe().optional(),

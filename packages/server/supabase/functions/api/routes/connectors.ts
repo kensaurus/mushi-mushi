@@ -19,6 +19,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -65,7 +66,7 @@ export const defaultConnectorDeps: ConnectorRouteDeps = {
   resolveCredential,
 }
 
-const configSchema = z.record(z.string().max(60), z.union([z.string().max(500), z.number(), z.boolean(), z.null()])).refine((c) => JSON.stringify(c).length <= 4096, 'config is over 4 KB')
+const configSchema = boundedRecord(z.string().max(60), z.union([z.string().max(500), z.number(), z.boolean(), z.null()]), 200).refine((c) => JSON.stringify(c).length <= 4096, 'config is over 4 KB')
 const bindingSchema = z.object({ projectId: z.string().uuid(), externalId: z.string().min(1).max(300), role: z.string().min(1).max(60).default('primary') })
 const createSchema = z.object({
   kind: z.string().max(40),
@@ -74,15 +75,15 @@ const createSchema = z.object({
   config: configSchema.default({}),
   readCredential: z.string().min(1).max(20_000).optional(),
   writeCredential: z.string().min(1).max(20_000).optional(),
-  bindings: z.array(bindingSchema).max(50).default([]),
+  bindings: boundedArray(bindingSchema, 50).default([]),
 }).strict()
 const patchSchema = z.object({
   displayName: z.string().min(1).max(120).optional(),
   config: configSchema.optional(),
-  enabledCapabilities: z.array(z.enum(CONNECTOR_CAPABILITIES)).max(4).optional(),
+  enabledCapabilities: boundedArray(z.enum(CONNECTOR_CAPABILITIES), 4).optional(),
   readCredential: z.string().min(1).max(20_000).optional(),
   writeCredential: z.string().min(1).max(20_000).nullable().optional(),
-  bindings: z.array(bindingSchema).max(50).optional(),
+  bindings: boundedArray(bindingSchema, 50).optional(),
 }).strict()
 
 async function requireOrgAdmin(c: Context, db: Db, orgId: string): Promise<Response | null> {

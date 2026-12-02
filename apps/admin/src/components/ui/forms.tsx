@@ -2,7 +2,7 @@ import React, { useState, useEffect, forwardRef } from 'react';
 import type { ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
 import { LabelHelp } from './layout';
-import { CHIP_TONE } from '../../lib/chipTone'
+import { CHIP_TONE, DOT_TONE } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
 
 
@@ -211,9 +211,9 @@ const BTN_BASE =
   'motion-safe:transition-[transform,opacity] motion-safe:duration-150 motion-safe:active:scale-[0.97]'
 
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
-// ADR 0078: a 40 px target on a phone (max-sm / coarse pointer); 28–36 px on a desktop.
+// ADR 0078: a 40 px target on a phone (max-sm / coarse pointer). ADR 0081: at least 32 px on a desktop.
 const BTN_SIZES = {
-  sm: 'px-2.5 py-1 text-xs gap-1.5 min-h-7 pointer-coarse:min-h-10 max-sm:min-h-10 max-sm:min-w-10',
+  sm: 'px-2.5 py-1 text-xs gap-1.5 min-h-8 pointer-coarse:min-h-10 max-sm:min-h-10 max-sm:min-w-10',
   md: 'px-3.5 py-2 text-sm gap-2 min-h-9 max-sm:min-h-10 max-sm:min-w-10',
 } as const
 
@@ -271,6 +271,18 @@ export function btnClassName({
 }): string {
   const v = intent ? ACTION_INTENT_VARIANT[intent] : variant
   return `${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[v]} ${className}`.trim()
+}
+
+/**
+ * A row action's intent as a dot, for the quiet row button (ADR 0081, 2026-12-02):
+ * every row's action is the same outline `sm` button, and the dot keeps the
+ * owner's hues (2026-11-27: Fix red, Triage yellow) without a filled block per
+ * row. Neutral and primary intents draw nothing.
+ */
+export function IntentDot({ intent }: { intent: ActionIntent }) {
+  const tone = intent === 'fix' ? DOT_TONE.danger : intent === 'triage' ? DOT_TONE.warn : null
+  if (!tone) return null
+  return <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone}`} data-intent={intent} />
 }
 
 export function Btn({

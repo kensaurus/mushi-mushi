@@ -139,7 +139,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     return () => window.clearInterval(t)
   }, [active.length, movingTrain, load])
 
-  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean }) => {
+  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean }) => {
     if (!projectId || !release) return
     const before = release
     setRelease({ ...release, ...patch })
@@ -265,6 +265,13 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             disabled={saving}
             onChange={(autoDecide) => void saveRelease({ autoDecide })}
           />
+          <Toggle
+            label="Merge without CI"
+            ariaLabel="Let Mushi Mushi merge a fix that no CI check tested"
+            checked={release.mergeWithoutCi === true}
+            disabled={saving}
+            onChange={(mergeWithoutCi) => void saveRelease({ mergeWithoutCi })}
+          />
         </div>
       )}
       {release?.autoDecide && (
@@ -355,7 +362,11 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
                 ))}
               </span>
               <span className="min-w-0 flex-auto wrap-break-word text-2xs text-fg-muted" title={r.detail ?? undefined}>
-                {r.detail ? withoutReasonCode(r.detail) : 'Queued.'} <span className="text-fg-faint">· <RelativeTime value={r.updated_at} /></span>
+                {r.detail ? withoutReasonCode(r.detail) : 'Queued.'}
+                {!many && r.proof && (
+                  <span className="text-fg-secondary" data-testid={`merge-queue-row-${r.id}-proof`}> {r.proof.label}.</span>
+                )}{' '}
+                <span className="text-fg-faint">· <RelativeTime value={r.updated_at} /></span>
               </span>
               {!many && (
                 <Btn variant="ghost" size="sm" className="shrink-0 pointer-coarse:min-h-11" aria-label={`Remove #${r.pr_number} from the queue`} loading={removing === r.id} onClick={() => void remove(r)}>

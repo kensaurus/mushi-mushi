@@ -136,19 +136,24 @@ export const fixSchema = z.object({
   // dispatch ended in review_failed. The worker applies the edits to the
   // file it fetched from the base branch (_shared/fix-edits.ts); a `find`
   // that does not match exactly once is fed back to the model, never guessed.
+  // Empty (2026-12-02, ADR 0083): the model found no cause in the code it was
+  // shown. Only with needsHumanReview; the worker records a needs_human
+  // verdict instead of a padded guard.
   files: z
     .array(z.union([editFileSchema, newFileSchema]))
-    .min(1)
     .max(10)
     .describe(
-      'Files to change. Keep the set minimal — adding test files is encouraged. An existing file takes `edits`; only a file that does not exist yet takes `contents`.',
+      'Files to change. Keep the set minimal; adding a test file is encouraged. An existing file takes `edits`; only a file that does not exist yet takes `contents`. Empty, with needsHumanReview=true, when you cannot find the cause in the code shown.',
     ),
 
   needsHumanReview: z
     .boolean()
     .describe(
-      'Set true when confidence is low or the fix touches security-sensitive code. No PR is opened; the proposal is kept for a human to review.',
+      'Set true when confidence is low or the fix touches security-sensitive code. A change still opens as a draft PR labelled needs-review; with files empty no PR is opened and the report waits for a person.',
     ),
+}).refine((fix) => fix.files.length > 0 || fix.needsHumanReview === true, {
+  message: 'files may be empty only with needsHumanReview=true (no cause found in the code shown)',
+  path: ['files'],
 })
 
 export type FixOutput = z.infer<typeof fixSchema>
@@ -169,4 +174,5 @@ export const FIX_OUTPUT_CONTRACT = `Output format (enforced by the worker, appli
 - "Relevant code" shows files marked "(full file …)": the complete current contents at the commit the PR branches from, with a line-number gutter ("  12 | ") that is NOT part of the file. Files marked "(preview only …)" or "(excerpt only …)" are partial.
 - You have the full file: change only what is needed, via find/replace. For an EXISTING file emit { path, edits: [{ find, replace }], reason }. Each \`find\` is copied verbatim from the file, without the gutter, and must occur exactly once in it; add surrounding lines until it is unique. Edits apply in order.
 - Emit { path, contents, reason } ONLY to create a NEW file that does not exist yet (for example a test). Never emit \`contents\` for an existing file.
-- Never rewrite a file you were not shown in full, and never write a \`find\` for text you have not seen. If the code you need is only in a preview, or not shown at all, set needsHumanReview=true and name the file and symbol you would need in the rationale.`
+- Never rewrite a file you were not shown in full, and never write a \`find\` for text you have not seen. If the code you need is only in a preview, or not shown at all, set needsHumanReview=true and name the file and symbol you would need in the rationale.
+- No cause found: return files: [] with needsHumanReview=true and say in the rationale what you would need. That is a valid answer. Never add a guard, a try/catch or a log line just to have a change.`

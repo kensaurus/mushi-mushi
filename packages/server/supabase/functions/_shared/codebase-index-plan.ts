@@ -57,7 +57,7 @@ export interface PlannedChunk {
   symbolName: string | null
   /** sha256 of the chunk body. */
   hash: string
-  /** Relative imports of the whole file this chunk belongs to. */
+  /** Import specifiers (relative and bare) of the whole file this chunk belongs to. */
   imports: string[]
 }
 

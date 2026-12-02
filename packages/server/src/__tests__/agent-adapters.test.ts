@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   fetchPullRequestFiles: vi.fn(async (..._args: unknown[]): Promise<unknown> => null),
 }))
 
+import { FIX_AGENT_CONTRACT } from '../../supabase/functions/_shared/fix-agent-contract.ts'
+import { PLAIN_WRITING_RULES } from '../../supabase/functions/_shared/plain-writing.ts'
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
@@ -161,6 +163,23 @@ describe('prompt + branch conventions', () => {
     // A run with no PR states its verdict on the first line (cloud-agent-no-pr.ts reads it).
     expect(prompt).toContain('`Mushi verdict: <verdict>`')
     for (const v of ['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human']) expect(prompt).toContain(`\`${v}\``)
+  })
+
+  // Plan Q4 (2026-12-02): the shared fix-agent contract, once.
+  it('a cloud agent gets the contract, and not the LLM path\'s "structured fix plan" task', () => {
+    const base = '## Bug Report\nx\n\n## Relevant Code\ncode\n\n## Your Task\nOutput a structured fix plan. If you are not confident, set needsHumanReview=true.'
+    const prompt = buildCloudAgentPrompt(base, { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'b', kind: 'cursor_cloud' })
+    expect(prompt).toContain(FIX_AGENT_CONTRACT)
+    expect(prompt).toContain('## Relevant Code\ncode')
+    expect(prompt).not.toMatch(/structured fix plan|needsHumanReview/)
+  })
+
+  // ADR 0084: the cloud agent's prompt ends with the shared writing rules, once.
+  it('a cloud agent prompt carries the writing rules once, before the contract; the verdict format is last', () => {
+    const prompt = buildCloudAgentPrompt('## Bug Report\nx', { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'b', kind: 'cursor_cloud' })
+    expect(prompt.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+    expect(prompt.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(prompt.indexOf(FIX_AGENT_CONTRACT))
+    expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\nMushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)).toBe(true)
   })
 
   it('never asks for a speculative NEEDS_INVESTIGATION PR (cloud prompt and fix-worker prompt)', () => {
@@ -342,9 +361,13 @@ describe('applyCloudAgentOutcome', () => {
     expect(mocks.notifyTeamFixEvent).toHaveBeenCalledWith(db, PROJECT, REPORT, 'fix_failed', expect.objectContaining({ failureCategory: 'already_fixed' }))
   })
 
-  it('an "already fixed" verdict resolves the report when nothing else is live for it (2026-10-24)', async () => {
+  // ADR 0082: the 2026-10-24 case was nine site-watch reports; the site
+  // watch's own clean re-check is the proof that still closes them.
+  it('an "already fixed" verdict resolves a site-watch report whose page loads cleanly again (2026-10-24)', async () => {
     const { db, queries } = createFakeDb((q) => {
       if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: REPORT, source: 'site_watch', created_at: '2026-10-24T00:00:00Z' } }
+      if (q.table === 'site_watch_pages' && q.op === 'select') return { data: [{ resolved_at: '2026-10-24T06:00:00Z' }] }
       if (q.table === 'reports' && q.op === 'update' && (q.payload as { status?: string })?.status === 'resolved') return { data: [{ id: REPORT }] }
       return { data: null, count: 0 }
     })
@@ -352,9 +375,22 @@ describe('applyCloudAgentOutcome', () => {
     const resolved = findQueries(queries, 'reports', 'update').find((q) => (q.payload as { status?: string }).status === 'resolved')
     expect(resolved).toBeTruthy()
     expect(hasFilter(resolved!, 'in', 'status')).toBe(true)
-    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toContain('Resolved: the agent found it already fixed')
+    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toContain('Resolved: already fixed, and confirmed')
     // The linked Sentry issue leaves Sentry's unresolved list too (2026-10-30).
     expect(mocks.resolveLinkedSentryIssues).toHaveBeenCalledWith(db, expect.objectContaining({ projectId: PROJECT, reportId: REPORT, prUrl: null }))
+  })
+
+  it('an "already fixed" verdict with nothing to confirm it leaves the report open and Sentry unresolved (ADR 0082)', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: REPORT, source: 'sdk', created_at: '2026-10-24T00:00:00Z' } }
+      if (q.table === 'reports' && q.op === 'update') return { data: [{ id: REPORT }] }
+      return { data: null, count: 0 }
+    })
+    await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Mushi verdict: already_fixed. I could not reproduce it.' })
+    expect(findQueries(queries, 'reports', 'update').some((q) => (q.payload as { status?: string }).status === 'resolved')).toBe(false)
+    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toContain('Says already fixed, waiting to confirm')
+    expect(mocks.resolveLinkedSentryIssues).not.toHaveBeenCalled()
   })
 
   it('an "already fixed" verdict leaves the report open while another attempt or PR is live', async () => {

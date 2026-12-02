@@ -97,8 +97,12 @@ overrides:
   'onnxruntime-web>protobufjs': '>=8.4.1'
   'qs@>=6.11.1 <=6.15.1': '>=6.15.2'
   'tar@<7': '>=7.4.3'
-  'ws@>=8.0.0 <8.21.0': '>=8.21.0'
-  'ws@>=7.0.0 <7.5.11': '>=7.5.11'
+  # GHSA-37g9-w4hg-h9qr (pong-flood memory DoS) is fixed in 8.23.0 / 7.5.14.
+  # The applied floors are package.json#pnpm.overrides (`ws@8`, `ws@7`); these
+  # dormant selectors stay at the same floors so activating this block cannot
+  # reinstall 8.21.0 / 7.5.13.
+  'ws@>=8.0.0 <8.23.0': '>=8.23.0 <9'
+  'ws@>=7.0.0 <7.5.14': '>=7.5.14 <8'
   'ws@>=6.0.0 <6.2.4': '>=6.2.4'
   'shell-quote@<=1.8.4': '1.10.0'
   'react-router@>=7.0.0 <7.15.0': '>=7.15.0'
@@ -116,13 +120,32 @@ patchedDependencies:
 auditConfig:
   ignoreGhsas:
     # zod <4.6.6 (GHSA-mrhx-c7xc-m3w5, high): memory exhaustion validating an
-    # oversized constrained collection. Every zod 4 copy is overridden to
-    # >=4.6.6 and the admin app moved to zod 4. The one left is zod 3.25.76 at
-    # apps__docs > @react-three/fiber > expo > @expo/cli > zod: there is no
-    # patched 3.x, @expo/cli needs the zod 3 API, and it only runs in the docs
-    # build; it never validates untrusted input.
-    # Remove when apps/docs drops @react-three/fiber or @expo/cli moves to zod 4.
+    # oversized constrained collection (zod 3 keeps one issue per bad element
+    # even after .max() fails). There is no patched 3.x. Every zod 4 copy is
+    # overridden to >=4.6.6 and the admin app is on zod 4. zod 3.25.76 is left:
+    #   - packages/server (direct, and npm:zod@3 in the edge functions).
+    #     MITIGATED for request bodies (2026-12-02): every list and map a
+    #     request body can carry is length-checked before its elements
+    #     (_shared/bounded-array.ts boundedArray / boundedRecord), so an
+    #     oversized body costs one issue, not one per entry. The guard
+    #     no-bare-zod-collections.test.ts fails on any bare z.array /
+    #     z.record / .array() in any edge function; its allowlist holds only
+    #     schemas that parse LLM replies to our own prompts. Behaviour tests:
+    #     untrusted-array-bounds.test.ts, sdk-activity-array-bounds.test.ts.
+    #     Remaining follow-up: the zod 4 upgrade itself (with ai@5).
+    #   - ai@4 > @ai-sdk/provider-utils@2 / @ai-sdk/ui-utils@1 and
+    #     zod-to-json-schema: they validate model responses from the allowlisted
+    #     AI hosts, not user input. NOT mitigated; leaves with the ai@5 move.
+    #   - @cursor/sdk 1.0.28 (optional peer of packages/agents): zod used inside
+    #     the SDK, never on Mushi request bodies. NOT mitigated; leaves when it
+    #     moves to zod 4.
+    #   - apps__docs > @react-three/fiber > expo > @expo/cli: docs build only,
+    #     never untrusted input.
+    # Remove when packages/server and the edge functions move to zod 4 (with
+    # ai@5 / @ai-sdk/*@2), @cursor/sdk moves to zod 4, and @expo/cli leaves docs.
     - 'GHSA-mrhx-c7xc-m3w5'
+    # react-router RSC-mode CSRF (GHSA-qwww-vcr4-c8h2): see the react-router
+    # note under minimumReleaseAgeExclude. Admin uses BrowserRouter, not RSC.
     - 'GHSA-qwww-vcr4-c8h2'
     # braces <=3.0.3 (GHSA-vfj7-8cjw-p6xm, high): no fixed release exists.
     # Reachability: only via @changesets/cli > @changesets/config > micromatch,
@@ -178,11 +201,6 @@ minimumReleaseAgeExclude:
   # examples/realworld/backend-express > express. Pinned exactly so the
   # exclusion admits only this release. Drop the entry after 2026-10-29.
   - 'body-parser@2.4.0'
-  # node-forge 1.4.2 (2026-10-27) clears GHSA-86w9-cpqp-85rv, GHSA-7wch-p9px-956x,
-  # GHSA-jc66-7q78-782g and the other <=1.4.0 highs (docs build only: apps/docs >
-  # @react-three/fiber > expo > @expo/cli; override in package.json). Pinned exactly so the exclusion admits only this release.
-  # Drop the entry after 2026-11-03.
-  - 'node-forge@1.4.2'
   # cross-spawn 7.1.2 (2026-11-29) clears GHSA-ghv9-86vm-4v8m (critical, >=7.0.0 <7.1.0)
   # on apps/docs > @react-three/fiber > expo > @expo/cli > @expo/spawn-async. Pinned
   # exactly so the exclusion admits only this release; override in package.json.

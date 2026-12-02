@@ -14,7 +14,13 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getIndexFingerprint, loadExploreGraph } from './codebase-understand.ts'
 import { invalidateCodebaseUnderstandCaches } from './codebase-impact-resolve.ts'
-import { buildGraphFromIndex, fingerprintFile, mergeGraphUpdate } from './codebase-graph-build.ts'
+import {
+  buildGraphFromIndex,
+  CODEBASE_GRAPH_VERSION,
+  compactFileGraph,
+  fingerprintFile,
+  mergeGraphUpdate,
+} from './codebase-graph-build.ts'
 import {
   listIndexedFilePaths,
   listIndexedFileRows,
@@ -192,11 +198,14 @@ export async function runCodebaseAnalyzeJob(
     const fingerprint = await getIndexFingerprint(db, projectId)
     const { data: graphMeta, error: graphMetaErr } = await db
       .from('project_codebase_graph')
-      .select('index_fingerprint')
+      .select('index_fingerprint, graph_version:graph->>version')
       .eq('project_id', projectId)
       .maybeSingle()
     if (graphMetaErr) throw new Error(`project_codebase_graph read failed: ${graphMetaErr.message}`)
-    if (graphMeta?.index_fingerprint === fingerprint) {
+    // A graph built by an older builder is rebuilt whole even when the index
+    // did not change: 1.1.0 added alias edges, line counts and `fileGraph`.
+    const builderChanged = Boolean(graphMeta) && graphMeta?.graph_version !== CODEBASE_GRAPH_VERSION
+    if (graphMeta?.index_fingerprint === fingerprint && !builderChanged) {
       await finishAnalyzeJob(db, jobId, { unchanged: true })
       return { ok: true, status: 'completed', pathsAnalyzed: 0 }
     }
@@ -219,7 +228,7 @@ export async function runCodebaseAnalyzeJob(
     const fileRows = allRows.filter((r) => !r.symbol_name)
     const symbolRows = allRows.filter((r) => r.symbol_name)
 
-    const changedPaths = (job.changed_paths as string[] | null) ?? []
+    const changedPaths = builderChanged ? [] : ((job.changed_paths as string[] | null) ?? [])
     const nextGraph = buildGraphFromIndex({
       projectName: project?.name ?? 'project',
       commitSha: repo?.commit_sha ?? null,
@@ -253,7 +262,8 @@ export async function runCodebaseAnalyzeJob(
     // it is not given, so a push that only admits written files used to
     // accumulate ghosts until the jsonb upsert timed out.
     const livePaths = await listIndexedFilePaths(db, projectId)
-    const pruned = pruneGraphToLivePaths(merged, livePaths)
+    const prunedGraph = pruneGraphToLivePaths(merged, livePaths)
+    const pruned = { ...prunedGraph, fileGraph: compactFileGraph(prunedGraph) }
 
     // RPC: 90s timeout, lz4 toast, advisory lock. A busy lock is requeued;
     // a statement timeout is retried once inside writeCodebaseGraph.

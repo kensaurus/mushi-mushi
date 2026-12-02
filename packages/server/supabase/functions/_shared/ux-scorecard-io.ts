@@ -10,7 +10,8 @@
  */
 
 import { z } from 'npm:zod@3'
-import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
+import { boundedArray, boundedRecord } from './bounded-array.ts'
+import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxDimension, type UxIssue, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
 import { findDuplicates, summarizeRun } from './ux-scorecard-stats.ts'
@@ -50,12 +51,12 @@ const Facts = z.object({
   label: z.string().max(300),
   title: z.string().max(300),
   breadcrumb: z.string().max(300).optional(),
-  headings: z.array(z.string().max(200)).max(40),
+  headings: boundedArray(z.string().max(200), 40),
   text: z.string().max(12_000),
-  controls: z.array(z.string().max(120)).max(120),
+  controls: boundedArray(z.string().max(120), 120),
   earlyText: z.string().max(4000).optional(),
   settleMs: z.number().int().min(0).max(600_000).nullable(),
-  axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: z.array(z.string().max(80)).max(30) }).nullable(),
+  axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: boundedArray(z.string().max(80), 30) }).nullable(),
   overflowX: z.boolean(),
   consoleErrors: z.number().int().min(0).max(10_000),
   cls: z.number().min(0).max(100),
@@ -80,12 +81,12 @@ const Issue = z.object({
 const Score = z.object({
   key: z.string().max(500),
   page: z.string().max(300),
-  scores: z.record(Dim, z.number().int().min(1).max(10)),
-  why: z.record(Dim, z.string().max(400)).default({}),
-  capped: z.record(Dim, z.number().int().min(1).max(10)).default({}),
+  scores: boundedRecord(Dim, z.number().int().min(1).max(10), UX_DIMENSIONS.length),
+  why: boundedRecord(Dim, z.string().max(400), UX_DIMENSIONS.length).default({}),
+  capped: boundedRecord(Dim, z.number().int().min(1).max(10), UX_DIMENSIONS.length).default({}),
   overall: z.number().int().min(1).max(10),
-  issues: z.array(Issue).max(5),
-  claims: z.array(z.object({ subject: z.string().max(200), value: z.string().max(300) })).max(12),
+  issues: boundedArray(Issue, 5),
+  claims: boundedArray(z.object({ subject: z.string().max(200), value: z.string().max(300) }), 12),
   promptVersion: z.string().max(80),
   /** The model that scored the page (kept through the run's final sync). */
   model: z.string().max(120).optional(),
@@ -101,7 +102,7 @@ const Cause = z.object({
   title: z.string().max(300),
   problem: z.string().max(800),
   fix: z.string().max(800),
-  pages: z.array(CausePage).min(1).max(UX_SCORECARD_MAX_PAGES),
+  pages: boundedArray(CausePage, UX_SCORECARD_MAX_PAGES, { min: 1 }),
   confidence: z.number().min(0).max(1),
   evidenceSeen: z.boolean(),
 })
@@ -111,7 +112,7 @@ export const UxScorecardPage = z.object({
   /** Scored on the caller's machine (a local transport); omit to score it on the server. */
   score: Score.nullable().optional(),
   /** Screenshot names already uploaded for this page. */
-  shots: z.array(z.string().max(160)).max(2).default([]),
+  shots: boundedArray(z.string().max(160), 2).default([]),
   /** Why this page could not be captured, when it could not. */
   error: z.string().max(500).optional(),
 })
@@ -132,11 +133,11 @@ export const UxScorecardSnapshot = z.object({
   started_at: z.string().datetime({ offset: true }),
   finished_at: z.string().datetime({ offset: true }).nullable().optional(),
   error: z.string().max(1000).nullable().optional(),
-  pages: z.array(UxScorecardPage).max(UX_SCORECARD_MAX_PAGES),
+  pages: boundedArray(UxScorecardPage, UX_SCORECARD_MAX_PAGES),
   /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
   ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */
-  causes: z.array(z.unknown()).max(5000).optional(),
+  causes: boundedArray(z.unknown(), 5000).optional(),
 }).transform(({ causes, ...rest }) => ({
   ...rest,
   causes: causes === undefined ? undefined : parseCauses(causes),
@@ -319,12 +320,13 @@ export function settleForRescore(settleMs: number | null | undefined, ctx: { pla
 
 /**
  * Pure: an earlier page's overall score under today's rules, from the slim
- * history read (its per-dimension scores and the facts the caps and the
- * counted dimensions need). Null when the row lacks them: the caller keeps
- * the stored score.
+ * history read (its per-dimension scores, its findings, and the facts the
+ * caps and the counted dimensions need). Null when the row lacks the scores:
+ * the caller keeps the stored score. A finding without a known dimension and
+ * severity cannot anchor (anchoredDimensions).
  */
 export function storedOverall(
-  h: { scores?: unknown; capped?: unknown; settleMs?: unknown; axe?: unknown; overflowX?: unknown; controls?: unknown; headings?: unknown; version?: unknown },
+  h: { scores?: unknown; capped?: unknown; settleMs?: unknown; axe?: unknown; overflowX?: unknown; controls?: unknown; headings?: unknown; version?: unknown; issues?: unknown },
   ctx: { platform?: string | null } = {},
 ): number | null {
   if (!h.scores || typeof h.scores !== 'object') return null
@@ -337,7 +339,13 @@ export function storedOverall(
   } as UxPageFacts
   const raw = rawScores({ scores: h.scores as UxPageScore['scores'], capped: (h.capped ?? {}) as UxPageScore['capped'] })
   if (UX_DIMENSIONS.some((d) => !Number.isFinite(raw[d]))) return null
-  return applyFacts(raw, facts).overall
+  const issues = (Array.isArray(h.issues) ? (h.issues as unknown[]) : []).flatMap((x): Array<Pick<UxIssue, 'dimension' | 'severity' | 'evidenceSeen'>> => {
+    const i = x && typeof x === 'object' ? (x as Record<string, unknown>) : {}
+    const dimension = (UX_DIMENSIONS as readonly unknown[]).includes(i.dimension) ? (i.dimension as UxDimension) : null
+    const severity = i.severity === 'high' || i.severity === 'medium' || i.severity === 'low' ? i.severity : null
+    return dimension && severity ? [{ dimension, severity, evidenceSeen: i.evidenceSeen === true }] : []
+  })
+  return applyFacts(raw, facts, issues).overall
 }
 
 /** Pure: a row read back from ux_surfaces as the rubric's ScoredPage, or null when unscored. */

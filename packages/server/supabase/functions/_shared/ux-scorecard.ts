@@ -21,10 +21,14 @@
  * uncapped; a page with no axe run and no screen hierarchy (no controls, no
  * headings) keeps its accessibility issues but not the score.
  *
+ * A low number drags the page only with evidence (2026-12-02): a measured
+ * fact that capped it, or a serious finding (high, evidence seen) that a
+ * person has not marked "not a problem" (anchoredDimensions).
+ *
  * No imports, no Deno or Node globals: vitest and Deno both load it as is.
  */
 
-export const UX_SCORECARD_PROMPT_VERSION = 'ux-scorecard-2026-12-01.1'
+export const UX_SCORECARD_PROMPT_VERSION = 'ux-scorecard-2026-12-02.2'
 
 export const UX_DIMENSIONS = ['clarity', 'hierarchy', 'consistency', 'states', 'truthfulness', 'copy', 'accessibility', 'performance'] as const
 export type UxDimension = (typeof UX_DIMENSIONS)[number]
@@ -38,7 +42,7 @@ export const UX_RUBRIC: Readonly<Record<UxDimension, { label: string; asks: stri
   },
   hierarchy: {
     label: 'Hierarchy and density',
-    asks: 'Does the most important information lead? Are there walls of equal-weight cards, several stacked rows of controls, nested tab rows, a primary action buried below the fold, or a mostly empty canvas?',
+    asks: 'Does the most important information lead? Red flags: the one thing to act on lost among walls of equal-weight cards, a primary action buried below the fold, a mostly empty canvas. A dense table, a row of metrics or a second row of tabs is not a problem by itself: say what the user misses or gets wrong because of the layout.',
   },
   consistency: {
     label: 'Consistency',
@@ -54,7 +58,7 @@ export const UX_RUBRIC: Readonly<Record<UxDimension, { label: string; asks: stri
   },
   copy: {
     label: 'Copy',
-    asks: 'Plain words. Red flags: raw machine values (ids, snake_case event codes, raw JSON errors, unformatted durations such as 2400m, too many decimals), jargon, developer-facing copy, a wrong or generic browser tab title, a breadcrumb that does not name where the page lives, the same thing named two ways.',
+    asks: 'Plain words. Red flags: raw machine values (ids, snake_case event codes, raw JSON errors, unformatted durations such as 2400m, too many decimals), jargon, developer-facing copy, a wrong or generic browser tab title, a breadcrumb that does not name where the page lives, the same thing named two ways. Also generic, padded or AI-sounding text: a filler intro that could open any app ("Welcome to your dashboard", "Here you can manage..."), inflated words in place of what a thing does (seamless, powerful, effortless, unlock, elevate, supercharge), the same decoration on every heading or card (an emoji on each, Title Case Everywhere), or a row of look-alike cards whose text says nothing specific to this app. Flag it only as a repeated pattern you can quote from the page, never for a single word.',
   },
   accessibility: {
     label: 'Accessibility',
@@ -229,7 +233,8 @@ export function pageSystemPrompt(): string {
     '- Every issue quotes its evidence: the exact text from the page (a label, a value, a title) or, for a purely visual problem, where it is on the screenshot.',
     '- Every issue has a concrete fix a developer can do. No taste notes ("could be nicer"), no "consider".',
     '- `cause`: when the problem probably comes from something shared (a component, a helper, the page chrome, a status mapper, a registry) name that thing in a few words, so the same cause on other pages is fixed once. Leave it empty for a problem of this page only.',
-    '- Severity: high when the problem misleads the user about their data or stops the page doing its job; medium when a user notices it and is slowed down; low for polish.',
+    '- Say in `problem` what the user misses, misreads or cannot do. "Busy", "dense" or "competes for attention" alone is not a problem.',
+    '- Severity: high when the problem misleads the user about their data or stops the page doing its job; medium when a user notices it and is slowed down; low for polish. A correct value that could be labelled better is never high.',
     '- `claims`: list the statuses and counts the page asserts about something (for example "Last sync: never", "3 of 3 healthy", "Linked"), so they can be compared with other pages.',
     "- Write every string of your answer in English, in plain words, whatever language the page is in. When you need the page's own words, quote them exactly, in quotes.",
     '- Before you report a problem with text or typography (spacing, joined or split words, wrapping, cut-off or missing characters), quote in `evidence` the exact text you saw on the screenshot. The page text below was read by code and may join or split words: judge spacing from the screenshot, never from that text alone.',
@@ -378,25 +383,60 @@ export function countedDimensions(f: Pick<UxPageFacts, 'settleMs' | 'axe' | 'con
 }
 
 /**
- * Pure: the page's overall score from the dimensions it counts (all eight
- * when none are named). A page is as good as its worst problem lets it be:
- * one terrible dimension drags it down as much as the average does
- * (0.5 × mean + 0.5 × min), rounded to a whole number.
+ * Pure: the dimensions whose low score is backed by evidence, so they may
+ * drag the page's overall score down (ADR 0067 corrections, 2026-12-02):
+ *
+ *   - a measured fact capped it: a settle time slower than 1.5 s
+ *     (performance), serious or critical axe results or a sideways scroll
+ *     (accessibility);
+ *   - or one of the page's findings in it is high impact with its evidence
+ *     seen on the page (what the console calls "serious").
+ *
+ * A low number with neither is the model's unanchored guess. The 21 Nov check
+ * of Mushi's console showed this: axe passed on 72 of 74 pages, yet
+ * accessibility was the weakest dimension on 27 of them, at 5–7 from pixels
+ * alone. Such a number still counts in the mean, but it cannot drag the page.
+ * Callers leave out findings a person marked "not a problem".
  */
-export function overallScore(scores: Record<UxDimension, number>, counted: readonly UxDimension[] = UX_DIMENSIONS): number {
+export function anchoredDimensions(
+  facts: Pick<UxPageFacts, 'settleMs' | 'axe' | 'overflowX'>,
+  issues: ReadonlyArray<Pick<UxIssue, 'dimension' | 'severity' | 'evidenceSeen'>>,
+): UxDimension[] {
+  const out = new Set<UxDimension>()
+  if (performanceCap(facts.settleMs) < 10) out.add('performance')
+  if (accessibilityCap(facts) < 10) out.add('accessibility')
+  for (const i of issues) if (i.severity === 'high' && i.evidenceSeen) out.add(i.dimension)
+  return UX_DIMENSIONS.filter((d) => out.has(d))
+}
+
+/**
+ * Pure: the page's overall score from the dimensions it counts (all eight
+ * when none are named). A page is as good as its worst evidenced problem lets
+ * it be: 0.5 × mean + 0.5 × the lowest anchored dimension (never above the
+ * mean), rounded to a whole number. With no anchored dimension it is the mean.
+ * `anchored` defaults to every counted dimension (the plain mean-and-min rule).
+ */
+export function overallScore(scores: Record<UxDimension, number>, counted: readonly UxDimension[] = UX_DIMENSIONS, anchored: readonly UxDimension[] = counted): number {
   const dims = counted.length ? counted : UX_DIMENSIONS
   const vals = dims.map((d) => scores[d])
   const mean = vals.reduce((a, b) => a + b, 0) / vals.length
-  const min = Math.min(...vals)
-  return Math.max(1, Math.min(10, Math.round(0.5 * mean + 0.5 * min)))
+  const floor = dims.filter((d) => anchored.includes(d)).map((d) => scores[d])
+  const low = floor.length ? Math.min(mean, ...floor) : mean
+  return Math.max(1, Math.min(10, Math.round(0.5 * mean + 0.5 * low)))
 }
 
 /**
  * Pure: the model's own numbers with the facts applied: performance and
  * accessibility capped by what was measured, the overall from the counted
- * dimensions. `raw` is what the model said (rawScores of a stored score).
+ * dimensions, dragged only by anchored ones (anchoredDimensions over
+ * `issues`, the findings that count). `raw` is what the model said
+ * (rawScores of a stored score).
  */
-export function applyFacts(raw: Record<UxDimension, number>, facts: UxPageFacts): { scores: Record<UxDimension, number>; capped: Partial<Record<UxDimension, number>>; overall: number } {
+export function applyFacts(
+  raw: Record<UxDimension, number>,
+  facts: UxPageFacts,
+  issues: ReadonlyArray<Pick<UxIssue, 'dimension' | 'severity' | 'evidenceSeen'>>,
+): { scores: Record<UxDimension, number>; capped: Partial<Record<UxDimension, number>>; overall: number } {
   const scores = { ...raw }
   const capped: Partial<Record<UxDimension, number>> = {}
   const caps: Partial<Record<UxDimension, number>> = { performance: performanceCap(facts.settleMs), accessibility: accessibilityCap(facts) }
@@ -406,7 +446,7 @@ export function applyFacts(raw: Record<UxDimension, number>, facts: UxPageFacts)
       scores[d] = cap
     }
   }
-  return { scores, capped, overall: overallScore(scores, countedDimensions(facts)) }
+  return { scores, capped, overall: overallScore(scores, countedDimensions(facts), anchoredDimensions(facts, issues)) }
 }
 
 /** Pure: what the model said for each dimension, before any fact capped it (NaN where a stored score lacks one). */
@@ -422,12 +462,16 @@ export function rawScores(s: Pick<UxPageScore, 'scores' | 'capped'>): Record<UxD
  * rewritten: a run scored under an older rule shows the corrected score when
  * it is read. Without the facts it was scored on, or with a dimension
  * missing, the score stays as stored and says so (`rescored: false`).
+ *
+ * `notCounted` names findings that no longer count (a person marked their
+ * cause "not a problem"): they stay on the page but cannot drag its score.
  */
-export function rescorePage(score: UxPageScore, facts: UxPageFacts | undefined): { score: UxPageScore; rescored: boolean } {
+export function rescorePage(score: UxPageScore, facts: UxPageFacts | undefined, notCounted?: (issue: UxIssue) => boolean): { score: UxPageScore; rescored: boolean } {
   if (!facts) return { score, rescored: false }
   const raw = rawScores(score)
   if (UX_DIMENSIONS.some((d) => !Number.isFinite(raw[d]))) return { score, rescored: false }
-  const applied = applyFacts(raw, facts)
+  const counting = notCounted ? score.issues.filter((i) => !notCounted(i)) : score.issues
+  const applied = applyFacts(raw, facts, counting)
   return { score: { ...score, scores: applied.scores, capped: applied.capped, overall: applied.overall }, rescored: true }
 }
 
@@ -460,7 +504,6 @@ export function parsePageAnswer(answer: unknown, facts: UxPageFacts): ParsedPage
     const w = typeof entry === 'object' && entry ? str((entry as Record<string, unknown>).why, 300) : ''
     if (w) why[d] = w
   }
-  const { scores, capped, overall } = applyFacts(raw, facts)
   const issues: UxIssue[] = []
   for (const raw of (Array.isArray(o.issues) ? o.issues : []) as Array<Record<string, unknown>>) {
     if (issues.length >= UX_SCORECARD_LIMITS.issues) break
@@ -484,6 +527,7 @@ export function parsePageAnswer(answer: unknown, facts: UxPageFacts): ParsedPage
     const value = str(raw?.value, 200)
     if (subject && value) claims.push({ subject, value })
   }
+  const { scores, capped, overall } = applyFacts(raw, facts, issues)
   return {
     ok: true,
     value: { key: facts.key, page: str(o.page, 200), scores, why, capped, overall, issues, claims, promptVersion: UX_SCORECARD_PROMPT_VERSION },

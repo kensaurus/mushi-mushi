@@ -287,8 +287,8 @@ async function uploadShots(cfg: SyncConfig, runId: string, folder: string, key: 
   return names
 }
 
-/** The settled screenshot's 64-bit perceptual hash, or null when there is none or it cannot be read. */
-function settledShotHash(folder: string): string | null {
+/** The settled screenshot's 64-bit perceptual hash, or null when there is none or it cannot be read. Sent as shot_hash (ADR 0072). */
+export function settledShotHash(folder: string): string | null {
   const file = join(folder, 'settled.png')
   if (!existsSync(file)) return null
   try {

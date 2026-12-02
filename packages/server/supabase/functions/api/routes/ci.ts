@@ -44,6 +44,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth, jwtAuth, requireApiKeyScope } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -283,7 +284,8 @@ async function ciCompare(c: Context, deps: CiRouteDeps): Promise<Response> {
 const costMachineSchema = z
   .object({
     name: z.string().trim().min(1).max(60),
-    runners: z.array(z.string().trim().min(1).max(100)).min(1).max(COST_BOUNDS.machineRunners),
+    // Length before elements (GHSA-mrhx-c7xc-m3w5): see _shared/bounded-array.ts.
+    runners: boundedArray(z.string().trim().min(1).max(100), COST_BOUNDS.machineRunners, { min: 1 }),
     wattsIdle: z.number().min(COST_BOUNDS.watts.min).max(COST_BOUNDS.watts.max).nullable().optional(),
     wattsLoad: z.number().min(COST_BOUNDS.watts.min).max(COST_BOUNDS.watts.max).nullable().optional(),
   })
@@ -301,7 +303,7 @@ export const costSettingsSchema = z
     plan: z.enum(COST_PLANS),
     includedMinutes: z.number().int().min(COST_BOUNDS.includedMinutes.min).max(COST_BOUNDS.includedMinutes.max),
     selfHostedFeePerMinuteUsd: z.number().min(COST_BOUNDS.selfHostedFeePerMinuteUsd.min).max(COST_BOUNDS.selfHostedFeePerMinuteUsd.max),
-    machines: z.array(costMachineSchema).max(COST_BOUNDS.machines),
+    machines: boundedArray(costMachineSchema, COST_BOUNDS.machines),
   })
   .strict()
   .refine((v) => v.wattsLoad >= v.wattsIdle, { message: 'must be at least the idle draw', path: ['wattsLoad'] })

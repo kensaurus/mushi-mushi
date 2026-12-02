@@ -29,6 +29,8 @@ describe('heldReason', () => {
     expect(heldReasonOf('Conflicts with the base branch; waits for a free conflict agent (2 ahead in this repo).')).toBe('merge conflict')
     expect(heldReasonOf('main is red too (Build); it rides a release train once main passes.')).toBe('base branch red')
     expect(heldReasonOf('CI fails on its own commit (Lint).')).toBe('CI red')
+    // ADR 0083: the merge backstop's sentence for a PR that weakens tests.
+    expect(heldReasonOf('The PR deletes test file src/a.test.ts; changes CI config .github/workflows/ci.yml. Undo those changes, or read the PR and merge it yourself.')).toBe('tests weakened')
   })
 
   it('says nothing for an empty or reasonless detail', () => {

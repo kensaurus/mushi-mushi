@@ -11,8 +11,11 @@ import {
   isDiagramPath,
   NODE_H,
   NODE_W,
+  overviewView,
   parseRepoFromLocation,
   reportWrongDiagram,
+  stepEdgePath,
+  type PublicDiagram,
   type PublicDiagramNode,
 } from './public-diagram'
 
@@ -100,5 +103,64 @@ describe('reportWrongDiagram', () => {
   it('leaves the part line out when no part is selected', () => {
     const out = reportWrongDiagram({ owner: 'a', repo: 'b', sha: 'c'.repeat(40) }, null)
     expect(out.via === 'email' && decodeURIComponent(out.href)).not.toContain('Part:')
+  })
+})
+
+describe('version 2 overview', () => {
+  const D: PublicDiagram = {
+    owner: 'acme',
+    repo: 'shop',
+    sha: 'abc1234',
+    generated_at: '2026-12-02T00:00:00Z',
+    groups: [
+      { id: 'web', label: 'Web app', x: 0, y: 0, w: 252, h: 200 },
+      { id: 'api', label: 'API', x: 324, y: 0, w: 252, h: 120 },
+    ],
+    nodes: [
+      { id: 'page', label: 'Page', group: 'web', path: 'apps/web', description: '', x: 16, y: 52 },
+      { id: 'form', label: 'Form', group: 'web', path: null, description: '', x: 16, y: 136 },
+      { id: 'route', label: 'Route', group: 'api', path: 'apps/api', description: '', x: 340, y: 52 },
+    ],
+    edges: [
+      { from: 'page', to: 'form', label: 'renders' },
+      { from: 'page', to: 'route', label: 'calls' },
+    ],
+    overview: {
+      v: 2,
+      boxes: [
+        { id: 'web', x: 0, y: 0, w: 220, h: 64, nodes: 2 },
+        { id: 'api', x: 316, y: 0, w: 220, h: 64, nodes: 1 },
+      ],
+      edges: [{ from: 'web', to: 'api', count: 1 }],
+      detail: [
+        { group: 'web', w: 512, h: 64, nodes: [{ id: 'page', x: 0, y: 0 }, { id: 'form', x: 292, y: 0 }] },
+        { group: 'api', w: 220, h: 64, nodes: [{ id: 'route', x: 0, y: 0 }] },
+      ],
+    },
+  }
+
+  it('draws orthogonal edges, like the server', () => {
+    expect(stepEdgePath({ x: 0, y: 0, w: 220, h: 64 }, { x: 316, y: 88, w: 220, h: 64 })).toBe('M 220 32 H 268 V 120 H 316')
+  })
+
+  it('opens on the group boxes and their connections', () => {
+    const v = overviewView(D, null)
+    expect(v?.kind).toBe('overview')
+    if (v?.kind !== 'overview') return
+    expect(v.boxes.map((b) => [b.label, b.parts])).toEqual([['Web app', 2], ['API', 1]])
+    expect(v.edges).toEqual([{ path: 'M 220 32 H 268 V 32 H 316', title: 'Web app → API (1 connection)', count: 1 }])
+  })
+
+  it('shows one group\'s parts at their own positions, with only the calls inside it', () => {
+    const v = overviewView(D, 'web')
+    expect(v?.kind).toBe('group')
+    if (v?.kind !== 'group') return
+    expect(v.nodes.map((n) => [n.id, n.x, n.y])).toEqual([['page', 0, 0], ['form', 292, 0]])
+    expect(v.edges.map((e) => `${e.from}>${e.to}`)).toEqual(['page>form'])
+  })
+
+  it('is null for a version 1 diagram, which stays one picture', () => {
+    const { overview: _overview, ...v1 } = D
+    expect(overviewView(v1, null)).toBeNull()
   })
 })

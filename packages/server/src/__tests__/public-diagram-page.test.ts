@@ -281,3 +281,45 @@ describe('public page store', () => {
     ])
   })
 })
+
+describe('renderPublicDiagramHtml, version 2', () => {
+  const V2: PublicDiagramPayload = {
+    ...PAYLOAD,
+    overview: {
+      v: 2,
+      boxes: [
+        { id: 'web', x: 0, y: 0, w: 220, h: 64, nodes: 1 },
+        { id: 'data', x: 316, y: 0, w: 220, h: 64, nodes: 1 },
+      ],
+      edges: [{ from: 'web', to: 'data', count: 1 }],
+      detail: [
+        { group: 'web', w: 220, h: 64, nodes: [{ id: 'ui', x: 0, y: 0 }] },
+        { group: 'data', w: 220, h: 64, nodes: [{ id: 'db', x: 0, y: 0 }] },
+      ],
+    },
+  }
+  const html = renderPublicDiagramHtml(V2)
+
+  it('shows the overview as an accessible image whose groups link to their sections', () => {
+    expect(html).toContain('role="img" aria-labelledby="overview-title overview-desc"')
+    expect(html).toContain('<title id="overview-title">Architecture overview of Acme/Shop.js</title>')
+    expect(html).toContain('<desc id="overview-desc">2 groups: Web app (1 parts), Data (1 parts). Each group links to its parts below.</desc>')
+    expect(html).toContain('<a href="#g-web">')
+    expect(html).toContain('<section class="group-detail" id="g-web">')
+    expect(html).toContain('<section class="group-detail" id="g-data">')
+    expect(html).toContain('<a href="#overview">Back to the overview</a>')
+  })
+
+  it('draws orthogonal edges and still links each part to GitHub, with no script', () => {
+    expect(html).toContain('d="M 220 32 H 268 V 32 H 316"')
+    expect(html).toContain(`https://github.com/Acme/Shop.js/tree/${SHA}/apps/web/src/checkout`)
+    expect(html).not.toMatch(/<script(?! type="application\/ld\+json")/)
+  })
+
+  it('leaves a version 1 page as one picture', () => {
+    const v1 = renderPublicDiagramHtml(PAYLOAD)
+    expect(v1).not.toContain('overview-title')
+    expect(v1).not.toContain('<section class="group-detail"')
+    expect(v1).toContain('aria-labelledby="diagram-title"')
+  })
+})

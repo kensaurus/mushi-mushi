@@ -1,6 +1,42 @@
 {
   "entries": [
     {
+      "id": "2026-12-02-code-map",
+      "date": "2026-12-02",
+      "title": "The Explore graph shows every file and how they really connect",
+      "summary": "The code graph now follows imports through path aliases like @/, workspace packages, re-exports and .js-to-.ts imports, and draws folders that open instead of thousands of loose files.",
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Graph starts with about 40 folders, laid out along the imports: what a folder imports sits to its right. Click a folder to open it; the bar at the top closes it again."
+        },
+        {
+          "tone": "feature",
+          "text": "Every file and folder links to GitHub, and a file opens at its lines."
+        },
+        {
+          "tone": "feature",
+          "text": "Map → Diagram opens on at most nine groups with the calls between them; click a group to see its parts. The public page works the same way."
+        },
+        {
+          "tone": "feature",
+          "text": "New Map → Heat: every folder and file sized by its lines and coloured by the open bug reports that point at it, with the hottest files listed beside it."
+        },
+        {
+          "tone": "fix",
+          "text": "Map → Diagram showed only its tab bar since early October; it draws again."
+        },
+        {
+          "tone": "feature",
+          "text": "Imports through @/ and ~/ aliases, workspace packages (@your-scope/core), re-exports and dynamic imports now count, so far fewer files show as unconnected."
+        },
+        {
+          "tone": "note",
+          "text": "Files are now identified by path. Tour stops, Impact and Domains highlight the same files as before; a saved tour finds its files by path. New connections appear after the next scheduled sweep or a manual Analyze."
+        }
+      ]
+    },
+    {
       "id": "2026-11-13-field-guide",
       "date": "2026-11-13",
       "title": "Meet Kenji, your field guide through setup",

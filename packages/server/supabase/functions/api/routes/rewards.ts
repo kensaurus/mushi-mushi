@@ -29,6 +29,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Context } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { apiKeyAuth, jwtAuth, adminOrApiKey } from '../../_shared/auth.ts'
 import { jsonError, resolveAccessibleOrg } from '../shared.ts'
@@ -65,7 +66,13 @@ const activityEventSchema = z.object({
   occurred_at: z.string().optional(),
 })
 
-const activityBatchSchema = z.object({
+/**
+ * POST /v1/sdk/activity body. The SDK key ships in apps, so `events` uses
+ * boundedArray: zod 3 keeps one issue per bad element past `.max()`
+ * (GHSA-mrhx-c7xc-m3w5, no patched 3.x).
+ * @internal Exported for tests.
+ */
+export const activityBatchSchema = z.object({
   user_id: z.string().min(1).max(512),
   user_traits: z.object({
     email: z.string().email().optional(),
@@ -77,7 +84,7 @@ const activityBatchSchema = z.object({
   /** P2: host-app JWT for monetary verification. Optional — if present,
    *  server calls verifyHostJwt and updates end_users.jwt_verified_at. */
   host_jwt: z.string().optional(),
-  events: z.array(activityEventSchema).min(1).max(100),
+  events: boundedArray(activityEventSchema, 100, { min: 1 }),
 })
 
 const rewardRuleUpsertSchema = z.object({
@@ -102,12 +109,17 @@ const rewardTierUpsertSchema = z.object({
   enabled: z.boolean().default(true),
 })
 
+/** @internal Exported for tests. PUT bodies: at most 200 rows, counted before any row is checked. */
+export const rewardRulesBatchSchema = boundedArray(rewardRuleUpsertSchema, 200)
+/** @internal Exported for tests. */
+export const rewardTiersBatchSchema = boundedArray(rewardTierUpsertSchema, 200)
+
 const webhookCreateSchema = z.object({
   url: z.string().url().refine((u) => u.startsWith('https://'), 'Must be HTTPS'),
   // Optional: when omitted we mint a cryptographically-strong secret and return
   // it once (API-key style). Hosts paste it into MUSHI_REWARDS_SECRET.
   secret: z.string().min(16).max(256).optional(),
-  events: z.array(z.string().max(80)).max(50).default(['reward.tier_changed']),
+  events: boundedArray(z.string().max(80), 50).default(['reward.tier_changed']),
 })
 
 /** Mint a URL-safe 32-byte webhook signing secret. */
@@ -1192,7 +1204,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body was not valid JSON.' } }, 400)
     }
 
-    const parsed = z.array(rewardRuleUpsertSchema).max(200).safeParse(raw)
+    const parsed = rewardRulesBatchSchema.safeParse(raw)
     if (!parsed.success) {
       return c.json({ ok: false, error: { code: 'INVALID_RULES', message: plainIssues('Check the rules:', parsed.error.issues), issues: parsed.error.issues } }, 422)
     }
@@ -1246,7 +1258,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body was not valid JSON.' } }, 400)
     }
 
-    const parsed = z.array(rewardTierUpsertSchema).max(200).safeParse(raw)
+    const parsed = rewardTiersBatchSchema.safeParse(raw)
     if (!parsed.success) {
       return c.json({ ok: false, error: { code: 'INVALID_TIERS', issues: parsed.error.issues } }, 422)
     }
@@ -1728,11 +1740,11 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     id: z.string().uuid().optional(),
     name: z.string().min(1).max(120),
     description: z.string().optional().nullable(),
-    steps: z.array(z.object({
+    steps: boundedArray(z.object({
       action: z.string().min(1).max(64),
       label: z.string().min(1).max(120),
       metadata_match: z.record(z.unknown()).optional().nullable(),
-    })).min(1).max(20),
+    }), 20, { min: 1 }),
     completion_points: z.number().int().min(0).default(0),
     expires_after_days: z.number().int().positive().nullable().default(null),
     enabled: z.boolean().default(true),
@@ -2180,10 +2192,10 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body was not valid JSON.' } }, 400)
     }
     const schema = z.object({
-      events: z.array(z.object({
+      events: boundedArray(z.object({
         action: z.string(),
         count: z.number().int().min(1).max(10000).default(1),
-      })).min(1).max(200),
+      }), 200, { min: 1 }),
     })
     const parsed = schema.safeParse(raw)
     if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)

@@ -16,6 +16,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { combinedFetchScope, useProjectScopeMode } from '../lib/projectScope'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import {
+  Card,
   EmptyState,
   RecommendedAction,
   Btn,
@@ -29,7 +30,6 @@ import { BulkBar } from '../components/reports/BulkBar'
 import { PhoneCollapse } from '../components/reports/PhoneCollapse'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
 import { usePageCopy } from '../lib/copy'
-import { HeroSearch } from '../components/illustrations/HeroIllustrations'
 import { HelpOverlay } from '../components/reports/HelpOverlay'
 import { ReportsFilterBar, type ContextChip } from '../components/reports/ReportsFilterBar'
 import { ReportsQuickFilters } from '../components/reports/ReportsQuickFilters'
@@ -872,6 +872,162 @@ export function ReportsPage() {
     )
   }
 
+  // The list's header: one element at one place in the tree, so a search that empties the
+  // list never remounts it (the field would lose focus while you type).
+  const filterBar = (
+    <ReportsFilterBar
+      embedded
+      searchInput={searchInput}
+      onSearchInputChange={setSearchInput}
+      searchInputRef={searchInputRef}
+      status={status}
+      category={category}
+      severity={severity}
+      platform={platform}
+      sdkPackage={sdkPackage}
+      origin={origin}
+      source={source}
+      days={days}
+      contextChips={contextChips}
+      hasFilters={hasFilters}
+      onSetFilter={setFilter}
+      onClearAll={() => {
+        setSearchInput('')
+        setSearchParams({})
+      }}
+      quickFilters={<ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} inline facets={data?.facets ?? null} note={chipNote} />}
+      savedViews={
+        <SavedViewsRow
+          scope="reports"
+          currentQuery={searchParams.toString()}
+          onApply={(q) => {
+            const next = new URLSearchParams(q)
+            setSearchParams(next)
+            setSearchInput(next.get('q') ?? '')
+          }}
+        />
+      }
+    />
+  )
+
+  const listLoading = loading || (total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
+  const listShowsTable = !listLoading && !error && !noOpenButSomeClosed && reports.length > 0
+  const listBody = (
+    listLoading ? (
+      <TableSkeleton rows={8} columns={6} showFilters={false} label="Loading reports" />
+    ) : error ? (
+      <PageLoadError error={error} resource="reports" onRetry={reload} />
+    ) : noOpenButSomeClosed ? (
+      <EmptyState
+        title="No open bugs."
+        description="Every bug is fixed or dismissed."
+        action={
+          <Btn size="sm" variant="ghost" onClick={() => setFilter('status', '')}>
+            Show all bugs
+          </Btn>
+        }
+      />
+    ) : reports.length === 0 && hasFilters ? (
+      <EmptyState
+        title="No reports match the selected filters."
+        description="Try clearing a filter or widening the time window in the search bar."
+        action={
+          hasFilters ? (
+            <Btn
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSearchInput('')
+                setSearchParams({})
+              }}
+            >
+              Clear all filters
+            </Btn>
+          ) : undefined
+        }
+      />
+    ) : reports.length === 0 ? (
+      // RecommendedAction above already shows the generic "No reports yet"
+      // headline. Slot a connectivity diagnostic underneath so users get
+      // the *answer* — "your SDK is reaching the wrong backend" / "your
+      // SDK has never authenticated" — instead of just being told to
+      // install something they almost certainly already have.
+      // Only renders when we have a project to diagnose; the legacy
+      // fallback (no active project) keeps the bare RecommendedAction.
+      // With zero reports and no filters the first-diagnosis block leads:
+      // one click sends a test report and renders the classification
+      // inline, so the empty state IS the aha rather than a link to it.
+      setup.activeProject ? (
+        <div className="space-y-4">
+          {!hasFilters && (
+            <FirstDiagnosisInline
+              surface="reports"
+              projectId={setup.activeProject.project_id}
+              projectName={setup.activeProject.project_name}
+              onDiagnosed={() => {
+                setup.reload()
+                reload()
+              }}
+            />
+          )}
+          <SdkConnectivityEmptyState
+            projectId={setup.activeProject.project_id}
+            projectName={setup.activeProject.project_name}
+            lastReportAt={null}
+            diagnostic={setup.getStep('sdk_installed')?.diagnostic ?? null}
+            adminHost={setup.data?.admin_endpoint_host ?? null}
+            // The card above has the page's one "Send test report" button.
+            hideTestCta={!hasFilters}
+            onTestReportSent={() => {
+              setup.reload()
+              reload()
+            }}
+          />
+        </div>
+      ) : null
+    ) : (
+      // `data-mushi-reports-queue` is the engagement sentinel. The
+      // pointerdown listener installed alongside `queueEngagedRef`
+      // promotes any click inside this container to "queue is engaged"
+      // so subsequent `[` / `]` paginate; a click anywhere else
+      // disengages so the global sidebar-collapse hotkey wins again.
+      <div data-mushi-reports-queue>
+        {sampleNote && (
+          <p className="px-3 pt-2 text-xs text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
+        )}
+        <ReportsTable
+          reports={reports}
+          total={total}
+          page={page}
+          totalPages={totalPages}
+          sort={sort}
+          dir={dir}
+          selected={selected}
+          cursor={cursor}
+          allSelected={allSelected}
+          someSelected={someSelected}
+          dispatching={dispatching}
+          groupCollapse={groupCollapse}
+          expandedGroups={expandedGroups}
+          onToggleGroup={toggleGroup}
+          onToggleSelectAll={toggleSelectAll}
+          onToggleSelect={toggleSelect}
+          onSetSort={setSort}
+          onSetCursor={setCursor}
+          onSetPage={setPage}
+          onOpen={handleOpen}
+          onCopyLink={handleCopyLink}
+          onDismiss={handleDismiss}
+          onDispatchFix={handleDispatchFix}
+          preflight={preflight}
+          preflightProjectId={allApps ? activeProjectId ?? '' : null}
+          groupedByApp={allApps}
+          bare
+        />
+      </div>
+    )
+  )
+
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-reports">
       <PageHeaderBar
@@ -924,7 +1080,27 @@ export function ReportsPage() {
             read as two helps (R2 sweep 2026-11-18). */}
       </PageHeaderBar>
 
-      {viewTabs}
+      {/* The view tabs and the severity counts share one line (ADR 0081): the counts were four tiles. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        {viewTabs}
+        <PhoneCollapse label="Severity counts" testId="reports-kpi-collapse">
+          <ReportsKpiStrip
+            scope={fetchScope}
+            activeSeverity={severity}
+            onFilter={(sev, windowDays) => {
+              // The count is non-dismissed reports of that severity
+              // from the window; open exactly that list.
+              const next = new URLSearchParams(searchParams)
+              for (const [k, v] of Object.entries(kpiTileFilter(sev || null, windowDays, { status, days }))) {
+                if (v) next.set(k, v)
+                else next.delete(k)
+              }
+              next.delete('page')
+              setSearchParams(next)
+            }}
+          />
+        </PhoneCollapse>
+      </div>
 
       {fileIssueOpen && !allApps && activeProjectId && (
         <ReportsFileIssue projectId={activeProjectId} projectName={projectName ?? null} onClose={() => setFileIssueOpen(false)} onFiled={reloadAll} />
@@ -946,35 +1122,12 @@ export function ReportsPage() {
               />
             ),
           },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            children: (
-              <PhoneCollapse label="Severity tiles" testId="reports-kpi-collapse">
-              <ReportsKpiStrip
-                scope={fetchScope}
-                activeSeverity={severity}
-                onFilter={(sev, windowDays) => {
-                  // The tile counts non-dismissed reports of that severity
-                  // from the window; open exactly that list.
-                  const next = new URLSearchParams(searchParams)
-                  for (const [k, v] of Object.entries(kpiTileFilter(sev || null, windowDays, { status, days }))) {
-                    if (v) next.set(k, v)
-                    else next.delete(k)
-                  }
-                  next.delete('page')
-                  setSearchParams(next)
-                }}
-              />
-              </PhoneCollapse>
-            ),
-          },
         ]}
       />
 
       {/* Which bug to fix first: worst severity, most people hit, no fix on the way (journeys 2026-10-27). */}
-      <FixFirstQueue scope={fetchScope} />
-
-      <DogfoodNarrativeBanner />
+      {/* The area line ("Most bugs come from …") is Fix first's second line, not a card (ADR 0081). */}
+      <FixFirstQueue scope={fetchScope} narrative={<DogfoodNarrativeBanner inline />} />
 
       {recommendation && (
         <RecommendedAction
@@ -986,41 +1139,6 @@ export function ReportsPage() {
           actions={total > 0 && recommendation.cta ? [{ ...recommendation.cta, tone: 'ghost' }] : undefined}
           tone={recommendation.tone}
         />
-      )}
-
-      {!emptyProject && (
-      <ReportsFilterBar
-        searchInput={searchInput}
-        onSearchInputChange={setSearchInput}
-        searchInputRef={searchInputRef}
-        status={status}
-        category={category}
-        severity={severity}
-        platform={platform}
-        sdkPackage={sdkPackage}
-        origin={origin}
-        source={source}
-        days={days}
-        contextChips={contextChips}
-        hasFilters={hasFilters}
-        onSetFilter={setFilter}
-        onClearAll={() => {
-          setSearchInput('')
-          setSearchParams({})
-        }}
-        quickFilters={<ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} inline facets={data?.facets ?? null} note={chipNote} />}
-        savedViews={
-          <SavedViewsRow
-            scope="reports"
-            currentQuery={searchParams.toString()}
-            onApply={(q) => {
-              const next = new URLSearchParams(q)
-              setSearchParams(next)
-              setSearchInput(next.get('q') ?? '')
-            }}
-          />
-        }
-      />
       )}
 
       <BulkBar
@@ -1076,119 +1194,15 @@ export function ReportsPage() {
         noun="new report"
       />
 
-      {loading || (total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStatsLoading) ? (
-        <TableSkeleton rows={8} columns={6} showFilters={false} label="Loading reports" />
-      ) : error ? (
-        <PageLoadError error={error} resource="reports" onRetry={reload} />
-      ) : noOpenButSomeClosed ? (
-        <EmptyState
-          icon={<HeroSearch accent="text-fg-faint" />}
-          title="No open bugs."
-          description="Every bug is fixed or dismissed."
-          action={
-            <Btn size="sm" variant="ghost" onClick={() => setFilter('status', '')}>
-              Show all bugs
-            </Btn>
-          }
-        />
-      ) : reports.length === 0 && hasFilters ? (
-        <EmptyState
-          icon={<HeroSearch accent="text-fg-faint" />}
-          title="No reports match the selected filters."
-          description="Try clearing a filter or widening the time window in the search bar."
-          action={
-            hasFilters ? (
-              <Btn
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setSearchInput('')
-                  setSearchParams({})
-                }}
-              >
-                Clear all filters
-              </Btn>
-            ) : undefined
-          }
-        />
-      ) : reports.length === 0 ? (
-        // RecommendedAction above already shows the generic "No reports yet"
-        // headline. Slot a connectivity diagnostic underneath so users get
-        // the *answer* — "your SDK is reaching the wrong backend" / "your
-        // SDK has never authenticated" — instead of just being told to
-        // install something they almost certainly already have.
-        // Only renders when we have a project to diagnose; the legacy
-        // fallback (no active project) keeps the bare RecommendedAction.
-        // With zero reports and no filters the first-diagnosis block leads:
-        // one click sends a test report and renders the classification
-        // inline, so the empty state IS the aha rather than a link to it.
-        setup.activeProject ? (
-          <div className="space-y-4">
-            {!hasFilters && (
-              <FirstDiagnosisInline
-                surface="reports"
-                projectId={setup.activeProject.project_id}
-                projectName={setup.activeProject.project_name}
-                onDiagnosed={() => {
-                  setup.reload()
-                  reload()
-                }}
-              />
-            )}
-            <SdkConnectivityEmptyState
-              projectId={setup.activeProject.project_id}
-              projectName={setup.activeProject.project_name}
-              lastReportAt={null}
-              diagnostic={setup.getStep('sdk_installed')?.diagnostic ?? null}
-              adminHost={setup.data?.admin_endpoint_host ?? null}
-              // The card above has the page's one "Send test report" button.
-              hideTestCta={!hasFilters}
-              onTestReportSent={() => {
-                setup.reload()
-                reload()
-              }}
-            />
-          </div>
-        ) : null
+      {emptyProject ? (
+        listBody
       ) : (
-        // `data-mushi-reports-queue` is the engagement sentinel. The
-        // pointerdown listener installed alongside `queueEngagedRef`
-        // promotes any click inside this container to "queue is engaged"
-        // so subsequent `[` / `]` paginate; a click anywhere else
-        // disengages so the global sidebar-collapse hotkey wins again.
-        <div data-mushi-reports-queue>
-          {sampleNote && (
-            <p className="mb-2 text-xs text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
-          )}
-          <ReportsTable
-            reports={reports}
-            total={total}
-            page={page}
-            totalPages={totalPages}
-            sort={sort}
-            dir={dir}
-            selected={selected}
-            cursor={cursor}
-            allSelected={allSelected}
-            someSelected={someSelected}
-            dispatching={dispatching}
-            groupCollapse={groupCollapse}
-            expandedGroups={expandedGroups}
-            onToggleGroup={toggleGroup}
-            onToggleSelectAll={toggleSelectAll}
-            onToggleSelect={toggleSelect}
-            onSetSort={setSort}
-            onSetCursor={setCursor}
-            onSetPage={setPage}
-            onOpen={handleOpen}
-            onCopyLink={handleCopyLink}
-            onDismiss={handleDismiss}
-            onDispatchFix={handleDispatchFix}
-            preflight={preflight}
-            preflightProjectId={allApps ? activeProjectId ?? '' : null}
-            groupedByApp={allApps}
-          />
-        </div>
+        // One surface for the list (ADR 0081): the filter bar is its header, the rows or the
+        // empty line its body, the pager its footer. The filter card used to float above it.
+        <Card data-testid="reports-list">
+          {filterBar}
+          {listShowsTable ? listBody : <div className="px-3 py-2">{listBody}</div>}
+        </Card>
       )}
 
       <ReportPreviewDrawer

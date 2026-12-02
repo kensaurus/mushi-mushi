@@ -800,7 +800,7 @@ export function AntiGamingPage() {
                     )}
                   </Btn>
                   {isOpen && isRecurring && (
-                    <ContainedBlock tone="muted" className="mx-2 mb-2 ml-32 space-y-1">
+                    <ContainedBlock tone="muted" className="mx-2 mb-2 space-y-1 sm:ml-32">
                       {events
                         .filter((e) => g.ids.includes(e.id))
                         .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
@@ -921,8 +921,9 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
   return (
     <Card className="overflow-hidden">
       <div className="p-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
+        {/* Wraps: on a phone the actions drop under the details instead of squeezing the reason to a few letters a line. */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-64">
             <div className="flex items-center gap-2 flex-wrap">
               {d.cross_account_flagged && (
                 <Badge tone="danger">cross-account</Badge>
@@ -957,7 +958,7 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
               First seen {consoleDate(d.created_at, { time: true })} · last activity {consoleDate(d.updated_at, { time: true })}
             </InlineProof>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 shrink-0 sm:justify-end">
             {offersThisIsMe(d) && (
               <Btn variant="ghost" size="sm" onClick={onThisIsMe} disabled={isBusy} className="text-fg-muted hover:text-ok">
                 This is me

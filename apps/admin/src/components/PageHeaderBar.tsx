@@ -4,10 +4,8 @@
  *          PageHeader + PageHelp combo into a single component.
  *
  * DESIGN:
- *   A single-line strip:
- *     PDCA chip · title [· project scope] · [right children] · copy-link
- *
- *   The optional description renders in a smaller line below.
+ *   Row one: section chip · title [· project scope] ........ [actions] · help · copy-link
+ *   Row two: the purpose, across the full width (ADR 0081).
  *
  *   When helpTitle/helpWhatIsIt are supplied, a "How this page works" button
  *   at the header's right edge opens them as a popover. They are also
@@ -191,13 +189,15 @@ export function PageHeaderBar({
       ? description
       : null
   return (
-    <div className="mb-6 w-full min-w-0" data-page-header="">
-      {/* flex-wrap: on a phone the actions drop under the title instead of
-          pushing past the column edge (they used to scroll <main> sideways
-          on /explore and /mcp at 390px and squeeze the title to one word
-          per line). */}
-      <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1.5">
+    <div className="mb-3 w-full min-w-0" data-page-header="">
+      {/* Row one: the section tag, the title and the page's actions on one line
+          (ADR 0081, 2026-12-02: the actions used to sit beside a narrow title
+          column and squeezed the purpose to two or three lines). flex-wrap: on a
+          phone the actions drop under the title instead of pushing past the
+          column edge (they used to scroll <main> sideways on /explore and /mcp
+          at 390px and squeeze the title to one word per line). */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-2.5 gap-y-1">
           {contextChip === undefined && chipKey ? (
             <span className="flex min-w-0"><HeaderPdcaChip chip={chipKey} title={title} /></span>
           ) : contextChip ? (
@@ -227,11 +227,6 @@ export function PageHeaderBar({
               )}
             </h2>
           </div>
-          {subtitle && (
-            <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty" data-testid="page-header-description">
-              {subtitle}
-            </p>
-          )}
         </div>
 
         {/* Right-side slot: the page's actions. "How this page works" sits at the edge (P2,
@@ -240,7 +235,7 @@ export function PageHeaderBar({
           // Phone (2026-11-18 fresh-eyes): the actions take the full row, left to right, with
           // help and the link pinned to its end, instead of a right-aligned stack that wrapped
           // into ragged rows ("now" alone, then ?/link on a third line).
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0 sm:justify-end">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 max-sm:order-2 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0 sm:justify-end">
             {children}
             <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 sm:ml-0">
               {hasHelp && helpTitle && helpWhatIsIt ? (
@@ -256,10 +251,18 @@ export function PageHeaderBar({
             </span>
           </div>
         )}
+
+        {/* Row two: the purpose across the full width, one line where it fits. On a phone it
+            comes straight under the title, before the actions that wrap there. */}
+        {subtitle && (
+          <p className="-mt-1 basis-full text-sm leading-relaxed text-fg-secondary text-pretty max-sm:order-1 max-sm:mt-0" data-testid="page-header-description">
+            {subtitle}
+          </p>
+        )}
       </div>
 
       {hubTabs ? (
-        <div className="mt-4 min-w-0" data-testid="page-header-hub-tabs">
+        <div className="mt-3 min-w-0" data-testid="page-header-hub-tabs">
           {hubTabs}
         </div>
       ) : null}

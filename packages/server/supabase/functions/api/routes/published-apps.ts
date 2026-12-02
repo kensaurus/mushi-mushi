@@ -18,6 +18,7 @@
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
@@ -38,11 +39,11 @@ const AppUpsertSchema = z.object({
   tagline:        z.string().max(140).optional(),
   description:    z.string().max(4000).optional(),
   hero_url:       z.string().url().optional().nullable(),
-  screenshots_urls: z.array(z.string().url()).max(8).optional(),
+  screenshots_urls: boundedArray(z.string().url(), 8).optional(),
   app_store_url:  z.string().url().optional().nullable(),
   play_store_url: z.string().url().optional().nullable(),
   web_url:        z.string().url().optional().nullable(),
-  platforms:      z.array(z.string().max(40)).max(20).optional(),
+  platforms:      boundedArray(z.string().max(40), 20).optional(),
   sentry_dsn:     z.string().optional().nullable(),
   auto_seer_analyze: z.boolean().optional(),
   slug:           z.string().regex(/^[a-z0-9][a-z0-9\-]{1,60}[a-z0-9]$/).optional(),
@@ -50,10 +51,10 @@ const AppUpsertSchema = z.object({
 
 const TargetingSchema = z.object({
   min_age:         z.number().int().min(13).max(100).optional().nullable(),
-  country_codes:   z.array(z.string().length(2)).max(300).optional(),
-  languages:       z.array(z.string().max(40)).max(200).optional(),
-  required_devices: z.array(z.record(z.unknown())).max(50).optional(),
-  expertise_tags:  z.array(z.string().max(60)).max(50).optional(),
+  country_codes:   boundedArray(z.string().length(2), 300).optional(),
+  languages:       boundedArray(z.string().max(40), 200).optional(),
+  required_devices: boundedArray(z.record(z.unknown()), 50).optional(),
+  expertise_tags:  boundedArray(z.string().max(60), 50).optional(),
   reputation_min:  z.number().int().min(0).optional(),
 })
 
@@ -66,7 +67,7 @@ const BountyRowSchema = z.object({
 })
 
 const BountiesUpsertSchema = z.object({
-  bounties: z.array(BountyRowSchema).min(1).max(20),
+  bounties: boundedArray(BountyRowSchema, 20, { min: 1 }),
 })
 
 const MarketplaceSettingsSchema = z.object({

@@ -52,6 +52,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const deps: ProcessDeps = {
   now: () => new Date(),
   classify: (db, reportId, projectId) => queueReportClassification(db as never, reportId, projectId),
+  confirmFixed: async (db, reportId, projectId) => {
+    const { confirmAlreadyFixedBySiteCheck } = await import('../_shared/agent-verdict.ts')
+    return confirmAlreadyFixedBySiteCheck(db as never, { reportId, projectId })
+  },
 }
 
 /** last_error is shown on the console card: a sentence, never a code. */

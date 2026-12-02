@@ -36,6 +36,11 @@ Before calling `dispatch_fix`:
 3. Show the user a one-paragraph summary of the proposed fix scope.
 4. Wait for explicit "yes" / "go ahead" / equivalent confirmation.
 
+## Writing what people read
+
+- PR text, commit messages, the `submit_fix_result` summary and replies to reporters are read by people. Lead with what broke and what changed, name the files and tests, and say which checks you ran with their result ("not run" when you skipped one).
+- No filler: no "not just X, but Y", no closing line that repeats the point, no "I hope this helps".
+
 ## Sentry vs Mushi
 
 Mushi sees **user-felt bugs** reported through its SDK (rage-clicks, console errors, network failures flagged by real users). Sentry sees thrown exceptions. They are complementary — use both when both are configured.

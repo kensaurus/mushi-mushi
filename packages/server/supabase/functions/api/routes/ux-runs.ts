@@ -17,6 +17,7 @@
 
 import type { Context, Hono } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
@@ -47,9 +48,7 @@ const READ_URL_TTL_SEC = 3600
 
 const Probe = z
   .object({
-    axe: z
-      .array(z.object({ id: z.string().max(80), impact: z.string().max(20).nullable(), help: z.string().max(300), count: z.number().int().min(0) }))
-      .max(60),
+    axe: boundedArray(z.object({ id: z.string().max(80), impact: z.string().max(20).nullable(), help: z.string().max(300), count: z.number().int().min(0) }), 60),
     overflowX: z.boolean(),
     smallTargets: z.number().int().min(0),
     consoleErrors: z.number().int().min(0),
@@ -57,21 +56,19 @@ const Probe = z
   })
   .nullable()
 
-const Judge = z
-  .array(
-    z.object({
-      viewport: z.string().max(20),
-      model: z.string().max(120),
-      preferred: z.enum(['before', 'after', 'tie']),
-      confidence: z.enum(['low', 'medium', 'high']),
-      summary: z.string().max(2000),
-      worse: z.array(z.object({ what: z.string().max(500), why: z.string().max(500) })).max(20).optional(),
-      better: z.array(z.object({ what: z.string().max(500), why: z.string().max(500) })).max(20).optional(),
-      error: z.string().max(500).optional(),
-    }),
-  )
-  .max(4)
-  .nullable()
+const Judge = boundedArray(
+  z.object({
+    viewport: z.string().max(20),
+    model: z.string().max(120),
+    preferred: z.enum(['before', 'after', 'tie']),
+    confidence: z.enum(['low', 'medium', 'high']),
+    summary: z.string().max(2000),
+    worse: boundedArray(z.object({ what: z.string().max(500), why: z.string().max(500) }), 20).optional(),
+    better: boundedArray(z.object({ what: z.string().max(500), why: z.string().max(500) }), 20).optional(),
+    error: z.string().max(500).optional(),
+  }),
+  4,
+).nullable()
 
 const Snapshot = z.object({
   // 'cloud' = the run executed on the host's CI (Plan 021 Phase 4), not on a laptop.
@@ -89,7 +86,7 @@ const Snapshot = z.object({
     .object({
       steps: z.number().int().min(0).max(100_000),
       last_step: z.string().max(300).nullable(),
-      files: z.array(z.string().max(300)).max(20),
+      files: boundedArray(z.string().max(300), 20),
       started_at: z.string().datetime(),
       timeout_ms: z.number().int().min(0).max(4 * 3_600_000).nullable(),
     })
@@ -120,9 +117,7 @@ const Snapshot = z.object({
     .optional(),
   started_at: z.string().datetime(),
   finished_at: z.string().datetime().nullable(),
-  surfaces: z
-    .array(
-      z.object({
+  surfaces: boundedArray(z.object({
         surface_key: z.string().regex(SURFACE_KEY_RE),
         kind: z.enum(['page', 'tab', 'dialog', 'menu']),
         path: z.string().startsWith('/').max(500),
@@ -138,22 +133,16 @@ const Snapshot = z.object({
           .object({ before: z.string().nullable(), after: z.string().nullable(), diff: z.string().nullable() })
           .partial()
           .optional(),
-        shots: z.record(z.string().max(200)).optional(),
+        shots: boundedRecord(z.string(), z.string().max(200), 20).optional(),
         // Small-steps mode: the screen's plan, one entry per step.
-        plan: z
-          .array(
-            z.object({
+        plan: boundedArray(z.object({
               text: z.string().max(300),
               status: z.enum(['pending', 'done', 'skipped', 'failed']),
               attempt: z.number().int().min(1).max(20).nullable().optional(),
-            }),
-          )
-          .max(8)
+            }), 8)
           .nullable()
           .optional(),
-        iterations: z
-          .array(
-            z.object({
+        iterations: boundedArray(z.object({
               n: z.number().int().min(1).max(20),
               agent: z.string().min(1).max(40),
               model: z.string().max(120).nullable(),
@@ -161,19 +150,15 @@ const Snapshot = z.object({
               outcome: z.enum(['accepted', 'rejected', 'agent_failed', 'capture_failed', 'no_change']),
               reason: z.string().max(1000).nullable(),
               commit_sha: z.string().regex(/^[0-9a-f]{7,40}$/).nullable(),
-              pixel_diff: z.record(z.number()).default({}),
+              pixel_diff: boundedRecord(z.string(), z.number(), 20).default({}),
               penalty_after: z.number().int().nullable().optional(),
               // What the agent did, one readable step per line ("[edit] app/page.tsx").
               steps: z.string().max(2000).nullable().optional(),
               // Small-steps mode: the plan step this attempt made.
               step: z.string().max(300).nullable().optional(),
-              shots: z.record(z.string().max(200)).optional(),
-            }),
-          )
-          .max(20),
-      }),
-    )
-    .max(300),
+              shots: boundedRecord(z.string(), z.string().max(200), 20).optional(),
+            }), 20),
+      }), 300),
 })
 
 export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -330,7 +315,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot sync UX runs.', 403)
-    const body = z.object({ names: z.array(z.string()).min(1).max(60) }).safeParse(await c.req.json().catch(() => null))
+    const body = z.object({ names: boundedArray(z.string(), 60, { min: 1 }) }).safeParse(await c.req.json().catch(() => null))
     if (!body.success) return jsonError(c, 'VALIDATION_ERROR', 'Send { names: ["<surface>/<before|after|diff>-<desktop|mobile>.png", …] }')
 
     const { data: run, error } = await db

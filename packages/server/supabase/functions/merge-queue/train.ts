@@ -16,7 +16,7 @@ import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { gatedTrainMerge, TrainMember } from '../_shared/gated-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
-import { MAX_CONFLICT_AGENTS, checkNameList, failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
+import { MAX_CONFLICT_AGENTS, NO_CI_DETAIL, checkNameList, failuresOnBase, nothingTested, splitRefusedMembers, type ChecksView } from '../_shared/merge-queue.ts'
 import { FOLLOWUP_MAX_PER_PR } from '../_shared/review-followup.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import {
@@ -55,6 +55,8 @@ export interface TrainDeps {
   now?: () => Date
   pull: (token: string, ref: GithubRepoRef, n: number) => Promise<PullRequestDetails | null>
   checks: (token: string, ref: GithubRepoRef, sha: string) => Promise<ChecksView>
+  /** The app lets a train merge when no CI ran on it (ADR 0083). Absent, or a failed read: it does not. */
+  mergeWithoutCi?: (db: SupabaseClient, projectId: string) => Promise<boolean>
   updateBranch: (token: string, ref: GithubRepoRef, n: number, headSha: string) => Promise<{ ok: boolean; conflict: boolean; message?: string }>
   /** Mark a draft PR ready for review, so its CI runs. */
   ready: (token: string, ref: GithubRepoRef, n: number) => Promise<{ ok: boolean; message?: string }>
@@ -291,6 +293,13 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
     return 'testing'
   }
   if (checks.failed.length) return redTrain(db, train, token, ref, checks.failed, settings, deps, head)
+  // Nothing tested the train (ADR 0083): it waits for CI, or for the app to
+  // allow merging without it. It holds its repo like any running train;
+  // rebuilding it would only open the same untested train again.
+  if (nothingTested(checks) && !(deps.mergeWithoutCi ? await deps.mergeWithoutCi(db, train.project_id).catch(() => false) : false)) {
+    await db.from('release_trains').update({ updated_at: now, head_sha: head, detail: NO_CI_DETAIL }).eq('id', train.id)
+    return 'testing'
+  }
   const gate = trainMergeGate({ mergeableState: pr.mergeableState, detail: train.detail, updatedAt: train.updated_at, now: deps.now?.() ?? new Date() })
   if (gate === 'hold') {
     await db.from('release_trains').update({ updated_at: now, detail: `${TRAIN_BLOCKED_DETAIL_PREFIX} a required check did not pass (a cancelled run reads as no failure). Re-run CI on #${train.pr_number}, or it is rebuilt in 30 minutes.` }).eq('id', train.id)
@@ -317,11 +326,19 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
   })
   if (!outcome.ok) {
     if (outcome.code === 'REVIEW_UNAVAILABLE') return 'testing'
+    // Nothing tested the train head, or its checks could not be read: wait, never rebuild.
+    if (outcome.code === 'NO_CI' || outcome.code === 'GITHUB_READ_FAILED') {
+      await db.from('release_trains').update({ updated_at: now, detail: outcome.message }).eq('id', train.id)
+      return 'testing'
+    }
     // A member lost its approval (a new commit, a hold): rebuild without it.
     await deps.closePr(token, ref, train.pr_number!, `Rebuilding this train: ${outcome.refused.map((r) => `#${r.prNumber}`).join(', ')} no longer pass the review gate.`)
     await deps.deleteBranch(token, ref, train.branch)
     await db.from('release_trains').update({ state: 'abandoned', updated_at: now, detail: outcome.message }).eq('id', train.id)
-    await setRows(db, train.members.map((m) => m.rowId), { state: 'queued', train_id: null, detail: null })
+    const split = splitRefusedMembers(train.members, outcome.refused)
+    await setRows(db, split.requeue, { state: 'queued', train_id: null, detail: null })
+    // A member whose own diff weakens tests is held, or every rebuild would take it again (ADR 0083).
+    for (const b of split.blocked) await setRows(db, [b.rowId], { state: 'blocked', train_id: null, detail: b.detail })
     return 'rebuild'
   }
   if (!outcome.result.merged) {

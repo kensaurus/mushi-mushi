@@ -21,3 +21,7 @@ report:
 4. Never call a tool that changes anything (`transition_status`,
    `reply_to_reporter`, `file_report`) without the user's yes in the same turn.
    Mark the report fixed only after the user confirms the fix is deployed.
+5. Write the PR text, commit messages and the `submit_fix_result` summary
+   plainly: what broke, what changed (name the files), and which tests you ran
+   with their result. No filler, no "not just X, but Y", no closing summary
+   line.

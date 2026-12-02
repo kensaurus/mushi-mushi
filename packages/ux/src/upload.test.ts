@@ -103,6 +103,31 @@ describe('uploadCaptures', () => {
     expect(progress[0]).toMatch(/version 2\.3\.1/)
   })
 
+  it('sends each screen the shot_hash of its settled picture, so an unchanged screen keeps its score (two twm checks of one build, 2026-12-01, sent none)', async () => {
+    const { PNG } = await import('pngjs')
+    const picture = new PNG({ width: 18, height: 16 })
+    for (let p = 0; p < picture.width * picture.height; p++) {
+      picture.data[p * 4] = picture.data[p * 4 + 1] = picture.data[p * 4 + 2] = (p * 7) % 256
+      picture.data[p * 4 + 3] = 255
+    }
+    const dir = captures({ welcome: { 'settled.png': PNG.sync.write(picture) } })
+    const scored: Array<Record<string, unknown>> = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const ok = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 })
+      if (url === 'https://api.test/v1/ux/captures') return ok({ runId: '20261202-100000-abcd', reservedUsd: null, uploads: [{ page: '/welcome', name: 'welcome/settled.png', signedUrl: 'https://storage.test/welcome/settled.png' }] })
+      if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) {
+        scored.push(JSON.parse(String(init.body)))
+        return ok({ score: { overall: 7 } })
+      }
+      if (url.endsWith('/group')) return ok({ causes: [] })
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
+    expect(scored).toHaveLength(1)
+    expect(scored[0]!.shot_hash).toMatch(/^[0-9a-f]{16}$/)
+  })
+
   it('stops with the reason when the captures are not accepted', async () => {
     const dir = captures({ welcome: { 'settled.png': png() } })
     const fetchImpl = (async () => new Response(JSON.stringify({ ok: false, error: { code: 'RUN_BUDGET_RESERVED', message: 'This run needs up to $0.13 of AI budget' } }), { status: 402 })) as unknown as typeof fetch

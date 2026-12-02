@@ -25,6 +25,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { boundedArray } from './bounded-array.ts'
 import { classifyCiJob, describeCiInfra, readFixCiInfra, summarizeCiJobs, type CiJobVerdict } from './ci-infra.ts'
 import { isLockFile, type ReviewFinding, type ReviewVerdict } from './fix-review.ts'
 import { matchFramePathsToTree } from './sentry-frames.ts'
@@ -172,23 +173,20 @@ export const verifySettingsPatchSchema = z
   .object({
     verified_auto_merge: z.boolean(),
     verified_auto_merge_daily_limit: z.number().int().min(VERIFY_LIMITS.dailyLimit.min).max(VERIFY_LIMITS.dailyLimit.max),
-    verify_runs_on: z
-      .array(z.string().regex(VERIFY_LIMITS.runsOn.label, 'each runner label is 1-64 letters, digits, ".", "_" or "-"'))
-      .min(1, 'verify_runs_on needs at least one label')
-      .max(VERIFY_LIMITS.runsOn.maxItems, `verify_runs_on has at most ${VERIFY_LIMITS.runsOn.maxItems} labels`),
+    verify_runs_on: boundedArray(z.string().regex(VERIFY_LIMITS.runsOn.label, 'each runner label is 1-64 letters, digits, ".", "_" or "-"'), VERIFY_LIMITS.runsOn.maxItems, { min: 1, minMessage: 'verify_runs_on needs at least one label', maxMessage: `verify_runs_on has at most ${VERIFY_LIMITS.runsOn.maxItems} labels` }),
     verify_test_command: testCommandSchema.nullable(),
     verify_max_files: z.number().int().min(VERIFY_LIMITS.maxFiles.min).max(VERIFY_LIMITS.maxFiles.max),
     verify_max_lines: z.number().int().min(VERIFY_LIMITS.maxLines.min).max(VERIFY_LIMITS.maxLines.max),
-    verify_protected_globs: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .max(VERIFY_LIMITS.protectedGlobs.maxLength)
-          .refine((s) => !CONTROL_RE.test(s), 'a glob must be one line'),
-      )
-      .max(VERIFY_LIMITS.protectedGlobs.maxItems, `verify_protected_globs has at most ${VERIFY_LIMITS.protectedGlobs.maxItems} globs`),
+    verify_protected_globs: boundedArray(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(VERIFY_LIMITS.protectedGlobs.maxLength)
+        .refine((s) => !CONTROL_RE.test(s), 'a glob must be one line'),
+      VERIFY_LIMITS.protectedGlobs.maxItems,
+      { maxMessage: `verify_protected_globs has at most ${VERIFY_LIMITS.protectedGlobs.maxItems} globs` },
+    ),
     verify_second_judge: z.enum(SECOND_JUDGE_CHOICES),
     verify_second_judge_model: z
       .string()
@@ -269,6 +267,58 @@ export function isCiConfigPath(path: string): boolean {
     /^\.buildkite\//.test(p) ||
     /^(\.gitlab-ci\.ya?ml|azure-pipelines\.ya?ml|bitbucket-pipelines\.ya?ml|Jenkinsfile|\.travis\.ya?ml)$/.test(p)
   )
+}
+
+/**
+ * Test-runner config and setup files, by name, at any depth. A PR that edits
+ * one can make every test pass: a root `conftest.py` with a pytest hook that
+ * reports each test as passed is how Berkeley RDI broke the top agent
+ * benchmarks (April 2026). The fail-to-pass action puts non-test files back
+ * to base for its "without the fix" run, so such a file was gone there and
+ * present on the head: a forced pass read as `fail_to_pass`.
+ */
+const HARNESS_NAME_RE =
+  /^(?:conftest\.py|pytest\.ini|tox\.ini|\.mocharc(?:\.[a-z]+)?|(?:vitest|jest|playwright|karma|cypress)\.config\.[^/]+|(?:vitest|vite)\.workspace\.[^/]+|karma\.conf\.[^/]+|setupTests\.[^/]+|(?:jest|vitest)\.setup\.[^/]+)$/i
+
+/** A test-runner config or setup file by its name alone (see HARNESS_NAME_RE). */
+export function isTestHarnessPath(path: string): boolean {
+  return HARNESS_NAME_RE.test(baseName(path))
+}
+
+/** `package.json` lines that change how tests run: a test script, or the jest / vitest / mocha block. */
+const PACKAGE_JSON_HARNESS_RE = /^\s*"(?:(?:pre|post)?test(?::[^"]*)?|jest|vitest|mocha|ava|c8|nyc)"\s*:/
+/** `vite.config.*` lines that configure vitest: its `test:` block and setup hooks. */
+const VITE_CONFIG_HARNESS_RE = /^\s*(?:test|setupFiles|globalSetup)\s*:/
+/** pytest's sections and the keys only pytest reads. */
+const PYTEST_SECTION_RE = /\[tool[.:]pytest/
+const PYTEST_KEY_RE = /^\s*(?:addopts|testpaths|python_files|python_classes|python_functions|norecursedirs)\s*=/
+
+/**
+ * Whether one changed file touches the test harness: a harness file by name
+ * (isTestHarnessPath), or a test section of a general config file. An
+ * ordinary `package.json` or `pyproject.toml` edit is not flagged: only a
+ * changed test script or test-runner block, a pytest section or a
+ * pytest-only key.
+ *
+ * GitHub's per-file patch shows only the changed lines and a few around
+ * them, so a pytest section header can be out of sight: the hunk header
+ * (`@@ … @@ [tool.pytest.ini_options]`, which git fills with the section
+ * above the hunk) and the pytest-only keys cover most of that. An edit deep
+ * inside such a section with neither in view is not seen.
+ */
+export function touchesTestHarness(file: Pick<PrFile, 'filename' | 'patch'>): boolean {
+  if (isTestHarnessPath(file.filename)) return true
+  const base = baseName(file.filename)
+  const patch = file.patch ?? ''
+  const { added, removed } = changedLines(patch)
+  const changed = [...added, ...removed]
+  if (base === 'package.json') return changed.some((l) => PACKAGE_JSON_HARNESS_RE.test(l))
+  if (/^vite\.config\.[^/]+$/i.test(base)) return changed.some((l) => VITE_CONFIG_HARNESS_RE.test(l))
+  if (base === 'pyproject.toml' || base === 'setup.cfg') {
+    const hunkHeaders = patch.split('\n').filter((l) => l.startsWith('@@'))
+    return changed.some((l) => PYTEST_SECTION_RE.test(l) || PYTEST_KEY_RE.test(l)) || hunkHeaders.some((l) => PYTEST_SECTION_RE.test(l))
+  }
+  return false
 }
 
 /** Images, fonts, media, archives and prose: not counted in the diff budget. `.mdx` is code. */
@@ -368,6 +418,8 @@ export interface DiffAnalysis {
   /** Forbidden markers added (net of removals) per file. */
   markersAdded: Array<{ file: string; marker: string; count: number }>
   ciConfigTouched: string[]
+  /** Test-runner config, setup files and test scripts the PR changed (touchesTestHarness). */
+  harnessTouched: string[]
   lockfilesTouched: string[]
   snapshotFiles: string[]
   snapshotLines: number
@@ -409,6 +461,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
     assertionsWeakened: [],
     markersAdded: [],
     ciConfigTouched: [],
+    harnessTouched: [],
     lockfilesTouched: [],
     snapshotFiles: [],
     snapshotLines: 0,
@@ -426,6 +479,7 @@ export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protect
       if (paths.some((p) => re.test(p))) out.protectedTouched.push({ file: path, glob })
     }
     if (paths.some(isCiConfigPath)) out.ciConfigTouched.push(path)
+    if (touchesTestHarness(f) || (previous && isTestHarnessPath(previous))) out.harnessTouched.push(path)
     if (paths.some(isLockFile)) {
       out.lockfilesTouched.push(path)
       continue
@@ -575,6 +629,8 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     problems.push(`adds ${markers.join(', ')}`)
   }
   if (a.ciConfigTouched.length > 0) problems.push(`changes CI config ${listOf(a.ciConfigTouched)}`)
+  // Older stored analyses have no harnessTouched.
+  if ((a.harnessTouched ?? []).length > 0) problems.push(`changes how tests run (${listOf(a.harnessTouched)})`)
   if (a.lockfilesTouched.length > 0 && !opts.allowLockfiles) problems.push(opts.lockfileReason ?? `changes lockfile ${listOf(a.lockfilesTouched)}`)
   if (a.snapshotLines > SNAPSHOT_LINE_LIMIT) problems.push(`updates ${a.snapshotLines} snapshot lines (limit ${SNAPSHOT_LINE_LIMIT})`)
   if (a.protectedTouched.length > 0) problems.push(`touches protected path ${listOf([...new Set(a.protectedTouched.map((p) => p.file))])}`)
@@ -584,6 +640,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     assertionsWeakened: a.assertions.filter((x) => x.removed > x.added).slice(0, 20),
     markersAdded: a.markersAdded.slice(0, 20),
     ciConfigTouched: a.ciConfigTouched.slice(0, 20),
+    harnessTouched: (a.harnessTouched ?? []).slice(0, 20),
     lockfilesTouched: a.lockfilesTouched.slice(0, 20),
     snapshotLines: a.snapshotLines,
     protectedTouched: a.protectedTouched.slice(0, 20),
@@ -591,7 +648,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     complete: a.complete,
   }
   if (problems.length === 0) {
-    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, lockfile or protected path changed.', evidence }
+    return { id: 'protected', status: 'pass', label: 'No tests weakened', detail: 'No test was deleted or weakened, and no CI config, test-runner setup, lockfile or protected path changed.', evidence }
   }
   return {
     id: 'protected',
@@ -651,7 +708,7 @@ export const verifyResultSchema = z.object({
   schema: z.literal(1),
   head_sha: z.string().regex(SHA_RE),
   base_sha: z.string().regex(SHA_RE).nullable().optional(),
-  tests: z.array(z.string().max(500)).max(500),
+  tests: boundedArray(z.string().max(500), 500),
   head: z.enum(VERIFY_HEAD_RESULTS),
   base: z.enum(VERIFY_BASE_RESULTS),
   verdict: z.enum(VERIFY_VERDICTS),
@@ -780,7 +837,7 @@ export function failToPassGate(checks: readonly VerifyCheckRunLike[], headSha: s
     status: 'pending',
     label: 'Waiting for Mushi verify',
     detail: workflowInstalled === true
-      ? 'The mushi-verify workflow has not reported on this commit yet; it runs on agent branches (cursor/, mushi/, copilot/).'
+      ? 'The mushi-verify workflow has not reported on this commit yet. It runs on cursor/, mushi/ and copilot/ branches and, since 2026-12-02, on any branch that names a Mushi report (*/MUSHI-*). A workflow added before then skips local and LLM fixes: update it from Settings, Fixes, Verified merge.'
       : 'Mushi could not tell whether the mushi-verify workflow is installed; it checks again in 10 minutes.',
   }
 }
@@ -1084,6 +1141,24 @@ export function readGates(value: unknown): VerifyGate[] {
     })
   }
   return out
+}
+
+export type ProofState = 'proven' | 'no_test' | 'failed' | 'not_run'
+
+/**
+ * The proof line a merge-queue row shows (ADR 0083): the fail-to-pass gate
+ * stored for the row's head. Show-only: a missing or failed proof does not
+ * hold the queue ("no test" is a valid state for a repo with few tests);
+ * a weakened test does (the protected-paths gate, checked at merge time).
+ */
+export function proofStateOf(gates: unknown): { state: ProofState; label: string } {
+  const g = readGates(gates).find((x) => x.id === 'fail_to_pass')
+  if (!g || g.status === 'pending' || g.status === 'not_set_up' || g.status === 'unavailable') {
+    return { state: 'not_run', label: g?.status === 'not_set_up' ? 'Proof: Mushi verify is not set up' : 'Proof: not run' }
+  }
+  if (g.status === 'pass') return { state: 'proven', label: 'Proof: a test fails without the fix and passes with it' }
+  if (g.evidence?.verdict === 'no_test') return { state: 'no_test', label: 'Proof: no test added or changed' }
+  return { state: 'failed', label: `Proof: ${g.label}` }
 }
 
 /**

@@ -99,10 +99,18 @@ export function registerPersonaRoutes(app: Hono<{ Variables: Variables }>): void
     const s = (settings.data ?? null) as { fresh_eyes_accounts?: unknown; fresh_eyes_account_hook_url?: string | null; fresh_eyes_account_hook_secret_id?: string | null } | null
     const mode = testAccountMode(s?.fresh_eyes_accounts)
     // The budget runs reserve from; a failed read shows as unknown, never as "no budget".
-    let budget: { monthlyUsd: number | null; spentUsd: number; heldUsd: number | null; resetsAt: string } | null = null
+    let budget: { monthlyUsd: number | null; spentUsd: number; estimatedUsd: number; estimatedCalls: number; heldUsd: number | null; resetsAt: string } | null = null
     try {
       const state = await readLlmBudgetState(db, a.projectId, now)
-      budget = { monthlyUsd: state.budgetUsd, spentUsd: Math.round(state.spendUsd * 100) / 100, heldUsd: await heldUsd(db, a.projectId, now), resetsAt: state.resetsAt }
+      budget = {
+        monthlyUsd: state.budgetUsd,
+        spentUsd: Math.round(state.spendUsd * 100) / 100,
+        // The part of spentUsd that is an estimate for calls not yet priced (llm-budget.ts).
+        estimatedUsd: Math.round(state.unpricedEstimateUsd * 100) / 100,
+        estimatedCalls: state.unpricedEstimateUsd > 0 ? state.unpricedCalls - state.unestimatedCalls : 0,
+        heldUsd: await heldUsd(db, a.projectId, now),
+        resetsAt: state.resetsAt,
+      }
     } catch {
       budget = null
     }

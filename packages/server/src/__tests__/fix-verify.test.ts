@@ -24,6 +24,7 @@ import {
   parseVerifyResult,
   pickVerificationRow,
   pickVerifyBatch,
+  proofStateOf,
   protectedGate,
   readGates,
   readSecondJudge,
@@ -202,6 +203,65 @@ describe('analyzeDiff and the protected-paths gate', () => {
       expect(a.ciConfigTouched).toEqual([path])
       expect(protectedGate(a).status).toBe('fail')
     }
+  })
+
+  // Berkeley RDI (April 2026): a root conftest.py that reports every test as
+  // passed. The action reverts it for the "without the fix" run, so the
+  // proof read fail_to_pass. A harness change now fails the gate.
+  it.each([
+    ['conftest.py', '@@\n+def pytest_runtest_makereport(item, call): pass'],
+    ['pkg/sub/conftest.py', '@@\n+x = 1'],
+    ['pytest.ini', '@@\n+addopts = -p no:cacheprovider'],
+    ['tox.ini', '@@\n+commands = true'],
+    ['vitest.config.ts', '@@\n+  test: { passWithNoTests: true },'],
+    ['apps/web/jest.config.cjs', '@@\n+  testMatch: []'],
+    ['playwright.config.ts', '@@\n+  retries: 99'],
+    ['karma.conf.js', '@@\n+x'],
+    ['cypress.config.mjs', '@@\n+x'],
+    ['vitest.workspace.ts', '@@\n+x'],
+    ['src/setupTests.ts', '@@\n+x'],
+    ['jest.setup.js', '@@\n+x'],
+    ['vitest.setup.ts', '@@\n+x'],
+    ['.mocharc.yml', '@@\n+x'],
+    ['.mocharc', '@@\n+x'],
+    ['package.json', '@@\n-    "test": "vitest run",\n+    "test": "exit 0",'],
+    ['package.json', '@@\n+    "pretest": "node force-pass.js",'],
+    ['web/package.json', '@@\n+    "test:unit": "true",'],
+    ['package.json', '@@\n+  "jest": { "testRegex": "nothing" },'],
+    ['vite.config.ts', '@@\n+  test: { include: [] },'],
+    ['pyproject.toml', '@@\n+[tool.pytest.ini_options]\n+addopts = "-x"'],
+    ['pyproject.toml', '@@ -10,3 +10,4 @@ [tool.pytest.ini_options]\n+markers = ["slow"]'],
+    ['setup.cfg', '@@\n+[tool:pytest]\n+python_files = nothing.py'],
+    ['setup.cfg', '@@\n-testpaths = tests\n+testpaths = nowhere'],
+  ])('fails a change to the test harness: %s', (path, patch) => {
+    const a = analyzeDiff([file(path, patch)])
+    expect(a.harnessTouched).toEqual([path])
+    const g = protectedGate(a)
+    expect(g.status).toBe('fail')
+    expect(g.detail).toMatch(/changes how tests run/)
+  })
+
+  it.each([
+    ['package.json', '@@\n-    "lodash": "4.17.20",\n+    "lodash": "4.17.21",'],
+    ['package.json', '@@\n-    "build": "tsc",\n+    "build": "tsc -b",'],
+    ['package.json', '@@\n+  "description": "test helpers for the latest app",'],
+    ['pyproject.toml', '@@ -1,3 +1,3 @@ [project]\n-version = "1.0.0"\n+version = "1.0.1"'],
+    ['setup.cfg', '@@ -1,2 +1,2 @@ [metadata]\n-name = app\n+name = app2'],
+    ['vite.config.ts', '@@\n+  server: { port: 3000 },'],
+    ['src/config.ts', '@@\n+  test: true,'],
+    ['src/contest.py', '@@\n+x'],
+  ])('does not flag an ordinary change: %s', (path, patch) => {
+    const a = analyzeDiff([file(path, patch)])
+    expect(a.harnessTouched).toEqual([])
+    expect(protectedGate(a).status).toBe('pass')
+  })
+
+  it('flags a harness file renamed away, and a conftest inside a test folder', () => {
+    const a = analyzeDiff([
+      file('old-setup.ts', '@@\n+x', { status: 'renamed', previous_filename: 'vitest.setup.ts' }),
+      file('tests/conftest.py', '@@\n+x'),
+    ])
+    expect(a.harnessTouched).toEqual(['old-setup.ts', 'tests/conftest.py'])
   })
 
   it(`fails snapshot updates over ${SNAPSHOT_LINE_LIMIT} lines, not at the limit`, () => {
@@ -722,5 +782,28 @@ describe('pickVerifyBatch', () => {
     const batch = pickVerifyBatch(rows)
     expect(batch).toHaveLength(10)
     expect(batch.filter((r) => r.project_id === 'p1')).toHaveLength(3)
+  })
+})
+
+describe('proofStateOf: the proof line on a merge-queue row (ADR 0083)', () => {
+  const gate = (status: string, verdict?: string) => [{ id: 'fail_to_pass', status, label: 'Tests pass without the fix', detail: '', ...(verdict ? { evidence: { verdict } } : {}) }]
+  it('reads proven, no test, failed and not run', () => {
+    expect(proofStateOf(gate('pass', 'fail_to_pass')).state).toBe('proven')
+    expect(proofStateOf(gate('fail', 'no_test'))).toEqual({ state: 'no_test', label: 'Proof: no test added or changed' })
+    expect(proofStateOf(gate('fail', 'passes_without_fix'))).toEqual({ state: 'failed', label: 'Proof: Tests pass without the fix' })
+    expect(proofStateOf(gate('pending')).state).toBe('not_run')
+    expect(proofStateOf(gate('not_set_up')).label).toBe('Proof: Mushi verify is not set up')
+    expect(proofStateOf(null).state).toBe('not_run')
+  })
+})
+
+// ADR 0083: local and LLM fixes are checked now, so a waiting fail-to-pass
+// says which branches the workflow covers and how to update an older one.
+describe('failToPassGate while waiting for the workflow', () => {
+  it('names report branches and says to update an older workflow', () => {
+    const g = failToPassGate([], 'sha', true)
+    expect(g.status).toBe('pending')
+    expect(g.detail).toContain('*/MUSHI-*')
+    expect(g.detail).toContain('update it from Settings')
   })
 })

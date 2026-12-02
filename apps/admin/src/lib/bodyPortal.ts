@@ -9,9 +9,14 @@
  *          bright, as if highlighted (owner report, 2026-10-24).
  */
 
+import { createElement } from 'react'
 import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
+import { InsideCardContext } from './insideCard'
 
+/** An overlay is never inside a card, even when the button that opened it is
+ *  (ADR 0081: its `ContainedBlock`s keep their box). */
 export function toBody(node: ReactNode): ReactNode {
-  return typeof document === 'undefined' ? node : createPortal(node, document.body)
+  const outsideCard = createElement(InsideCardContext.Provider, { value: false }, node)
+  return typeof document === 'undefined' ? outsideCard : createPortal(outsideCard, document.body)
 }

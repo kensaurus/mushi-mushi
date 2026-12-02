@@ -32,6 +32,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -281,7 +282,7 @@ const controllerSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
     owner: z.string().trim().max(80).default(''),
-    repos: z.array(z.string().regex(REPO_RE, 'owner/repo')).min(1).max(50),
+    repos: boundedArray(z.string().regex(REPO_RE, 'owner/repo'), 50, { min: 1 }),
     note: z.string().trim().max(200).nullable().optional(),
   })
   .strict()
@@ -290,9 +291,9 @@ export const policySchema = z
   .object({
     organizationId: z.string().uuid(),
     noPaidHostedOnPrivate: z.boolean(),
-    hostedAllowedRepos: z.array(z.string().regex(REPO_RE, 'owner/repo')).max(200),
-    externalControllers: z.array(controllerSchema).max(20),
-    standbyRunners: z.array(z.string().regex(/^[A-Za-z0-9._*-]{1,100}$/, 'a runner name or label, * for any characters')).max(100),
+    hostedAllowedRepos: boundedArray(z.string().regex(REPO_RE, 'owner/repo'), 200),
+    externalControllers: boundedArray(controllerSchema, 20),
+    standbyRunners: boundedArray(z.string().regex(/^[A-Za-z0-9._*-]{1,100}$/, 'a runner name or label, * for any characters'), 100),
     sourceNote: z.string().trim().max(300).nullable(),
   })
   .strict()

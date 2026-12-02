@@ -988,6 +988,68 @@ async function listCommitStatuses(token: string, ref: GithubRepoRef, gitRef: str
   }
 }
 
+/**
+ * Whether anything tested a commit: a check run that is not skipped (running
+ * or finished), or a commit status that reported a result. Null when GitHub
+ * could not be read. The merge path refuses a commit nothing tested unless
+ * the app allows it (ADR 0083).
+ */
+export async function commitWasTested(token: string, ref: GithubRepoRef, sha: string): Promise<boolean | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`,
+      { headers: githubAuthHeaders(token) },
+    )
+    if (!res.ok) return null
+    const body = (await res.json().catch(() => null)) as { check_runs?: Array<{ status?: string; conclusion?: string | null }> } | null
+    if (!body) return null
+    if ((body.check_runs ?? []).some((r) => !(r.status === 'completed' && r.conclusion === 'skipped'))) return true
+    return (await listCommitStatuses(token, ref, sha)).length > 0
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A commit an agent named as "already fixed": its full sha, commit date,
+ * changed files and whether the default branch contains it (ADR 0082). Null
+ * when it cannot be read (not in this repo, no access, GitHub down).
+ */
+export async function readNamedCommit(
+  token: string,
+  ref: GithubRepoRef,
+  sha: string,
+): Promise<{ sha: string; committedAt: string | null; files: string[]; onDefaultBranch: boolean } | null> {
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) return null
+  try {
+    const base = `https://api.github.com/repos/${ref.owner}/${ref.repo}`
+    const [repoRes, commitRes] = await Promise.all([
+      fetchWithTimeout(base, { headers: githubAuthHeaders(token) }),
+      fetchWithTimeout(`${base}/commits/${sha}`, { headers: githubAuthHeaders(token) }),
+    ])
+    if (!repoRes.ok || !commitRes.ok) return null
+    const branch = ((await repoRes.json().catch(() => null)) as { default_branch?: string } | null)?.default_branch
+    const commit = (await commitRes.json().catch(() => null)) as {
+      sha?: string
+      commit?: { committer?: { date?: string | null } | null } | null
+      files?: Array<{ filename?: string }>
+    } | null
+    if (!branch || !commit?.sha) return null
+    // base...head: "behind" or "identical" means the default branch has the commit.
+    const cmp = await fetchWithTimeout(`${base}/compare/${encodeURIComponent(branch)}...${commit.sha}`, { headers: githubAuthHeaders(token) })
+    if (!cmp.ok) return null
+    const status = ((await cmp.json().catch(() => null)) as { status?: string } | null)?.status
+    return {
+      sha: commit.sha,
+      committedAt: commit.commit?.committer?.date ?? null,
+      files: (commit.files ?? []).map((f) => f.filename ?? '').filter(Boolean),
+      onDefaultBranch: status === 'behind' || status === 'identical',
+    }
+  } catch {
+    return null
+  }
+}
+
 export interface WorkflowRunSnapshot {
   id: number
   name: string | null

@@ -8,6 +8,7 @@ export type ExploreTabId =
   | 'graph'
   | 'layers'
   | 'diagram'
+  | 'heat'
   | 'search'
   | 'index'
   | 'ask'

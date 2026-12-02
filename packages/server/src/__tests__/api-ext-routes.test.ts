@@ -59,6 +59,12 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'reporter-admin', register: 'registerReporterAdminRoutes', count: 8 },
   // 2026-12-01: api-ext within ~17 KB of its budget after b5; the Journey optimizer moved from it.
   { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
+  // 2026-12-02: the native config checks (ADR 0086) took api and api-ext past their budgets.
+  // work.ts (with work-status and work-collapse) moved from api-ext under the /v1/worker/* and /v1/admin/work/* forwards.
+  { file: 'work', register: 'registerWorkRoutes', count: 13 },
+  { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
+  { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
+  { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
 ]
 
 describe('route groups that run in api-loop', () => {
@@ -119,17 +125,19 @@ describe('route groups that run in api-ext', () => {
 
   // 2026-11-11 audit: a forward is a second edge invocation. The runner push
   // and the worker heartbeat (each about one a minute per machine) are served
-  // by `api` itself from small modules; api-ext keeps them for direct callers.
+  // by `api` itself from small modules; api-ext (runner) and api-loop (worker)
+  // keep them for direct callers.
   it('api serves the runner push and the worker heartbeat itself, before any forward catches them', () => {
     expect(api).toContain('registerRunnerIngestRoute(app);')
     expect(api).toContain('registerWorkerHeartbeatRoute(app);')
     expect(api).not.toContain("'/v1/ingest/runner'")
     // Hono runs handlers in registration order: the heartbeat must come before the /v1/worker/* forward.
-    expect(api.indexOf('registerWorkerHeartbeatRoute(app);')).toBeLessThan(api.indexOf("forwardToApiExt(['/v1/worker/*'"))
+    expect(api.indexOf('registerWorkerHeartbeatRoute(app);')).toBeLessThan(api.indexOf("forwardToApiLoop(['/v1/worker/*'"))
     expect(api).not.toContain('registerCiRoutes(app)')
     expect(api).not.toContain('registerWorkRoutes(app)')
     expect(ext).toContain('registerCiRoutes(app)')
-    expect(ext).toContain('registerWorkRoutes(app)')
+    expect(ext).not.toContain('registerWorkRoutes(app)')
+    expect(loop).toContain('registerWorkRoutes(app)')
     expect(fn('api/routes/ci.ts')).toContain('registerRunnerIngestRoute(app, deps)')
     expect(fn('api/routes/work.ts')).toContain('registerWorkerHeartbeatRoute(app, deps)')
   })

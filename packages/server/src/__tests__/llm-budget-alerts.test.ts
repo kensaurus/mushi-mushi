@@ -30,6 +30,12 @@ describe('budgetAlertTier / tierToSend', () => {
     const text = budgetAlertText({ projectId: 'p', projectName: 'glot.it', tier: 100, spendUsd: 50.2, budgetUsd: 50, resetsAt: '2026-11-01T00:00:00Z', consoleUrl: 'x' })
     expect(text).toContain('stopped AI triage, fixes and chat')
     expect(text).toContain('2026-11-01')
+    expect(text).not.toContain('estimated')
+  })
+
+  it('says how much of the spend is an estimate for unpriced calls', () => {
+    const text = budgetAlertText({ projectId: 'p', projectName: 'An app', tier: 80, spendUsd: 40, budgetUsd: 50, resetsAt: '2026-11-01T00:00:00Z', consoleUrl: 'x', unpricedEstimateUsd: 3.5, unpricedCalls: 1 })
+    expect(text).toContain('an estimated $3.50 for 1 call not yet priced')
   })
 })
 

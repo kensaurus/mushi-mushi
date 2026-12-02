@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,6 +7,7 @@ import { join } from 'node:path'
 import {
   checkCursorSignIn,
   cursorSignInState,
+  statusArgs,
   wrongAppReason,
   inLocalCooldown,
   installCommand,
@@ -39,6 +41,8 @@ import {
   classifyFailure,
   WORK_INFRA_PREFIX,
   workOne,
+  corruptCloneFetch,
+  git,
 } from './work.js'
 
 const R1 = '11111111-1111-4111-8111-111111111111'
@@ -115,8 +119,18 @@ describe('mushi work: branch, prompt and PR', () => {
     expect(prompt).not.toContain('Nit.')
     expect(prompt).toContain('Do NOT commit, push, open a pull request')
     expect(prompt).toContain('Mushi verdict: <verdict>')
-    expect(prompt).toContain("run the project's own checks for what you touched")
-    expect(prompt).toContain('they run once on the release train')
+    // The shared fix-agent contract (2026-12-02, plan Q4): failing test first, focused checks, evidence footer.
+    expect(prompt).toContain(FIX_AGENT_CONTRACT)
+    expect(prompt).toContain('run the tests of the files you changed and a typecheck of their package')
+    expect(prompt).toContain('Skip full suites and end-to-end runs')
+  })
+
+  it('a packet that ends with its own task gives the agent one task, not two (plan Q4)', () => {
+    const packet = `# Fix this Mushi report: ${R1}\n\n## Most likely cause\nx\n\n## Your task\nFix it.\n\n${FIX_AGENT_CONTRACT}\n\n## The pull request\nOpen one pull request.`
+    const prompt = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket: packet, earlier: '', baseRef: 'origin/main' })
+    expect(prompt.split('## How to fix it')).toHaveLength(2)
+    expect(prompt).not.toContain('Open one pull request')
+    expect(prompt).toContain('## Most likely cause')
   })
 
   it('falls back to the report fields when Mushi has no fix packet', () => {
@@ -429,6 +443,26 @@ describe('checkCursorSignIn', () => {
     await expect(checkCursorSignIn(run, noWait)).resolves.toMatchObject({ state: 'signed_in' })
   })
 
+  it('passes CURSOR_API_KEY to the status check, which ignores the variable (host k, 2026-12-02)', () => {
+    expect(statusArgs('cursor', ['status'], { CURSOR_API_KEY: ' crsr_abc ' })).toEqual(['status', '--api-key', 'crsr_abc'])
+    expect(statusArgs('cursor', ['status'], {})).toEqual(['status'])
+    expect(statusArgs('claude', ['auth', 'status'], { CURSOR_API_KEY: 'crsr_abc' })).toEqual(['auth', 'status'])
+  })
+
+  it('never reports the key back to the console', async () => {
+    const prev = process.env['CURSOR_API_KEY']
+    process.env['CURSOR_API_KEY'] = 'crsr_secret123'
+    try {
+      const run = answers({ code: 1, stderr: 'Invalid API key crsr_secret123' }, { code: 1, stderr: 'Invalid API key crsr_secret123' })
+      const r = await checkCursorSignIn(run, noWait)
+      expect(run).toHaveBeenCalledWith('cursor-agent', ['status', '--api-key', 'crsr_secret123'], expect.anything())
+      expect(`${r.detail} ${r.output}`).not.toContain('crsr_secret123')
+    } finally {
+      if (prev === undefined) delete process.env['CURSOR_API_KEY']
+      else process.env['CURSOR_API_KEY'] = prev
+    }
+  })
+
   it('reports signed out only when the retry says so too', async () => {
     const run = answers({ code: 1, stdout: 'Not logged in' }, { code: 1, stdout: 'Not logged in' })
     await expect(checkCursorSignIn(run, noWait)).resolves.toMatchObject({ state: 'signed_out' })
@@ -474,6 +508,16 @@ describe('local workers (ADR 0048): infra failures never count against a report'
     // GIT_CONFIG_KEY_0 names a git setting (credential.helper, emptied), not a secret.
     expect(Object.keys(env).filter((k) => /KEY|TOKEN|SECRET|CRED/i.test(k) && k !== 'GIT_CONFIG_KEY_0')).toEqual([])
     expect(env.GIT_CONFIG_VALUE_0).toBe('')
+  })
+
+  it('agentEnv hands CURSOR_API_KEY to cursor-agent runs only (host k runs Cursor on an API key)', () => {
+    const base = { PATH: '/bin', CURSOR_API_KEY: 'crsr_x', MUSHI_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' }
+    const cursor = agentEnv(base, '/tmp/empty', 'cursor-agent')
+    expect(cursor.CURSOR_API_KEY).toBe('crsr_x')
+    expect(cursor.MUSHI_API_KEY).toBeUndefined()
+    expect(cursor.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(agentEnv(base, '/tmp/empty', 'claude').CURSOR_API_KEY).toBeUndefined()
+    expect(agentEnv(base, '/tmp/empty').CURSOR_API_KEY).toBeUndefined()
   })
 })
 
@@ -699,5 +743,50 @@ describe('signInDetail (the console account check line)', () => {
   it('keeps the first line of a plain answer (cursor-agent status)', () => {
     expect(signInDetail('✓ Logged in as a***@g***.com\nmore')).toBe('✓ Logged in as a***@g***.com')
     expect(signInDetail('{ not json')).toBe('{ not json')
+  })
+})
+
+describe('a corrupt clone heals on fetch', () => {
+  const p = (o: Partial<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>) => ({ code: 0, stdout: '', stderr: '', timedOut: false, ...o })
+
+  it('knows a fetch that failed on the clone objects (host k, 2026-12-01, verbatim)', () => {
+    expect(corruptCloneFetch(p({ code: 128, stderr: 'fatal: pack has 58 unresolved deltas\nfatal: fetch-pack: invalid index-pack output' }))).toBe(true)
+    expect(corruptCloneFetch(p({ code: 1, stderr: 'error: object file .git/objects/4a/1b2c is empty' }))).toBe(true)
+    expect(corruptCloneFetch(p({ code: 128, stderr: "fatal: could not read Password for 'https://github.com': No such file or directory" }))).toBe(false)
+    expect(corruptCloneFetch(p({ code: 128, stderr: 'fatal: unable to access: Could not resolve host: github.com' }))).toBe(false)
+    expect(corruptCloneFetch(p({ code: 0, stderr: 'unresolved deltas' }))).toBe(false)
+  })
+
+  it('fetches once more with --refetch, and only for a corrupt clone', async () => {
+    const run = vi.fn()
+      .mockResolvedValueOnce(p({ code: 128, stderr: 'fatal: pack has 4 unresolved deltas' }))
+      .mockResolvedValueOnce(p({ code: 0, stdout: 'ok' }))
+    await expect(git('/r', ['fetch', '--quiet', 'origin', 'main'], run)).resolves.toBe('ok')
+    expect(run.mock.calls.map((c) => c[1])).toEqual([['fetch', '--quiet', 'origin', 'main'], ['fetch', '--refetch', '--quiet', 'origin', 'main']])
+
+    const net = vi.fn().mockResolvedValue(p({ code: 128, stderr: 'fatal: unable to access: Could not resolve host' }))
+    await expect(git('/r', ['fetch', 'origin'], net)).rejects.toThrow(/git fetch failed/)
+    expect(net).toHaveBeenCalledTimes(1)
+
+    const status = vi.fn().mockResolvedValue(p({ code: 128, stderr: 'fatal: bad object HEAD' }))
+    await expect(git('/r', ['status'], status)).rejects.toThrow(/git status failed/)
+    expect(status).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ADR 0084: the local fix prompt ends with the shared writing rules, after any cut.
+describe('buildLocalPrompt and the writing rules', () => {
+  // The output format stays the last instruction; the rules go right before the contract, and a cut reaches neither.
+  it('carries them once before the contract, and ends with the final-message format, even when the packet is cut', async () => {
+    const { PLAIN_WRITING_RULES } = await import('../lib/plain-writing.js')
+    const { FIX_AGENT_CONTRACT } = await import('./fix-agent-contract.js')
+    const last = 'When you changed something, start your final message with one short paragraph: what broke and what you changed. Then the evidence footer.'
+    for (const fixPacket of ['packet', 'x'.repeat(200_000)]) {
+      const prompt = buildLocalPrompt({ reportId: R1, summary: 's', fixPacket, earlier: '', baseRef: 'origin/main' })
+      expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\n${last}`)).toBe(true)
+      expect(prompt.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+      expect(prompt.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(prompt.indexOf(FIX_AGENT_CONTRACT))
+      expect(prompt.length).toBeLessThan(42_000 + PLAIN_WRITING_RULES.length)
+    }
   })
 })

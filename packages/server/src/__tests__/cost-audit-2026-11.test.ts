@@ -180,7 +180,7 @@ describe('the legacy 1536-d codebase embedding is neither written nor read', () 
     for (const rel of ['api/routes/codebase.ts', 'api/routes/sync.ts']) {
       const src = fn(rel)
       expect(src, rel).toContain('upsertCodebaseChunks(db, [')
-      expect(src, rel).toContain('extractRelativeImports(safeSource)')
+      expect(src, rel).toContain('extractImportSpecifiers(safeSource)')
     }
   })
 })

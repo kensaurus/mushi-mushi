@@ -16,27 +16,16 @@ import { spawnSync } from 'child_process'
 const __dir = fileURLToPath(new URL('.', import.meta.url))
 const ROOT = join(__dir, '..')
 
-/** Case-insensitive banned phrases from docs/marketing/VOICE.md */
-const BANNED = [
-  'empower',
-  'unlock',
-  'seamless',
-  'elevate',
-  'leverage',
-  'revolutionize',
-  'best-in-class',
-  'next generation',
-  'game changer',
-  'game-changer',
-  'disrupt',
-  'synergy',
-  'delightful user experience',
-  "we're excited to announce",
-  'we are excited to announce',
-  'book a demo',
-  'institutional memory',
-  'operator-grade',
-]
+/**
+ * Banned marketing and AI-slop phrases (docs/marketing/VOICE.md): the one list
+ * in packages/server/supabase/functions/_shared/prose-lexicon.json, shared
+ * with check-console-voice.mjs and the runtime counter on model output
+ * (_shared/prose-tells.ts). Patterns are regex sources with no word boundary,
+ * matched case-insensitively, as the substring match before them was.
+ */
+const BANNED = JSON.parse(
+  readFileSync(join(ROOT, 'packages/server/supabase/functions/_shared/prose-lexicon.json'), 'utf8'),
+).marketing.map((e) => ({ id: e.id, re: new RegExp(e.pattern, 'i') }))
 
 const STALE_TAGLINE = 'bug translation for vibe coders'
 
@@ -190,10 +179,10 @@ function read(rel) {
 for (const rel of ALL_SCAN_PATHS) {
   const content = read(rel)
   if (content === null) continue
-  const lower = content.toLowerCase()
-  for (const phrase of BANNED) {
-    if (lower.includes(phrase.toLowerCase())) {
-      failures.push(`${rel}\n      banned phrase: "${phrase}"`)
+  for (const { id, re } of BANNED) {
+    const m = content.match(re)
+    if (m) {
+      failures.push(`${rel}\n      banned phrase: "${m[0]}" (${id})`)
     }
   }
 }

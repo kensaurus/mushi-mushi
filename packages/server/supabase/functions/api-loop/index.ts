@@ -21,6 +21,10 @@
  *          Since 2026-12-01: "Use the same GitHub access as <app>"
  *          (github-share.ts) and Connections for every app (connections.ts).
  *
+ *          Since 2026-12-02 (native config checks, ADR 0086): local workers
+ *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
+ *          rewards, release notes and the OpenAPI document from `api`.
+ *
  *          Same contract as `api-ext`: `api` forwards these paths
  *          (`_shared/edge-proxy.ts`), so clients keep calling
  *          `/functions/v1/api/v1/...`. CORS stays in `api`; every route here
@@ -61,6 +65,10 @@ import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
 import { registerConnectionsRoutes } from '../api/routes/connections.ts'
 import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
+import { registerWorkRoutes } from '../api/routes/work.ts'
+import { registerRewardsRoutes } from '../api/routes/rewards.ts'
+import { registerReleasesRoutes } from '../api/routes/releases.ts'
+import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 
 ensureSentry('api-loop')
 
@@ -110,6 +118,12 @@ registerBugTrailRoutes(app)
 // "Use the same GitHub access as <app>" and Connections for every app (owner, 2026-12-01).
 registerGithubShareRoutes(app)
 registerConnectionsRoutes(app)
+// 2026-12-02: work.ts took api-ext past its upload budget (native config checks); rewards,
+// releases and the OpenAPI document moved from api for the same reason.
+registerWorkRoutes(app)
+registerRewardsRoutes(app)
+registerReleasesRoutes(app)
+registerOpenApiRoute(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

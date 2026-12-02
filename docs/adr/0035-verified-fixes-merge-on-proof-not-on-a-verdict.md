@@ -81,7 +81,15 @@ head (`fix_verifications`). A new commit starts from zero.
    `@ts-expect-error`, `eslint-disable` or `istanbul ignore`. It changes no
    CI config (`.github/**`) and no lockfile, unless the report is about a
    dependency. It adds no snapshot updates of more than 50 lines. The
-   project can add its own globs.
+   project can add its own globs. Added 2026-12-02 (ADR
+   [0083](0083-proof-for-every-agent-kind.md)): it changes no test harness
+   either: `conftest.py`, `pytest.ini`, `tox.ini`, a pytest section of
+   `pyproject.toml` or `setup.cfg`,
+   `(vitest|jest|playwright|karma|cypress).config.*`, a vitest workspace,
+   `setupTests.*`, `jest.setup.*`, `vitest.setup.*`, `.mocharc*`, the `test:`
+   block of `vite.config.*`, or a test script or test-runner block in
+   `package.json`. The fail-to-pass action keeps those files at head on both
+   runs.
 6. **Diff budget.** Default: at most 3 non-test source files and 150 changed
    non-test lines. Both are configurable per project, up to 20 files and
    1000 lines.
@@ -154,3 +162,7 @@ OpenAI-compatible candidates only, so it stays a different model family from
 the Opus review. The gate is `unavailable` only when that route has no key
 either. These calls are recorded but not debited from the wallet (billing a
 new path is an owner pricing decision).
+
+## Amendment 2026-12-02: every agent kind, and the harness (ADR [0083](0083-proof-for-every-agent-kind.md))
+
+fix-verifier now checks PRs from every agent kind, not only cloud agents: the LLM fix path (`claude_code`, `llm`, `rest_fix_worker`) and `mushi work` / MCP (`mcp`). The verify workflow template also runs on any branch that names a Mushi report (`*/MUSHI-*`). Gate 5 also protects test-harness files (see gate 5 above). Every service merge through `gated-merge.ts`, not only fix-verifier's, runs gate 5 and refuses a head no CI tested unless the app allows it.

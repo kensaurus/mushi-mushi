@@ -18,7 +18,7 @@
  * Every string is escaped. Pure: no I/O, no Deno globals.
  */
 
-import type { PublicDiagramPayload } from './repo-diagram.ts'
+import { stepEdgePath, type PublicDiagramPayload } from './repo-diagram.ts'
 
 const SITE = 'https://kensaur.us/mushi-mushi'
 const NODE_W = 220
@@ -182,20 +182,99 @@ function svg(d: PublicDiagramPayload): string {
     if (!from || !to) continue
     parts.push(`<path class="edge" d="${edgePath(from, to)}" marker-end="url(#arrow)"><title>${escapeHtml(`${from.label} → ${to.label}${e.label ? ` (${e.label})` : ''}`)}</title></path>`)
   }
-  for (const n of d.nodes) {
-    const [x, y] = [num(n.x), num(n.y)]
-    const label = escapeHtml(clip(n.label, 28))
-    const path = escapeHtml(n.path ? (n.path.length > 34 ? `…${n.path.slice(-33)}` : n.path) : '—')
-    const inner = [
-      `<rect class="node" x="${x}" y="${y}" width="${NODE_W}" height="${NODE_H}" rx="4"/>`,
-      `<text class="node-label" x="${x + 10}" y="${y + 26}">${label}</text>`,
-      `<text class="node-path" x="${x + 10}" y="${y + 46}">${path}</text>`,
-      `<title>${escapeHtml(n.description || n.label)}</title>`,
-    ].join('')
-    parts.push(n.path ? `<a href="${escapeHtml(treeUrl(d.owner, d.repo, d.sha, n.path))}">${inner}</a>` : `<g>${inner}</g>`)
-  }
+  for (const n of d.nodes) parts.push(partSvg(d, n, num(n.x), num(n.y)))
   parts.push('</svg>')
   return parts.join('\n')
+}
+
+/** One part: a box with its name and path, linked to the code on GitHub when it has a path. */
+function partSvg(d: PublicDiagramPayload, n: PublicDiagramPayload['nodes'][number], x: number, y: number): string {
+  const label = escapeHtml(clip(n.label, 28))
+  const path = escapeHtml(n.path ? (n.path.length > 34 ? `…${n.path.slice(-33)}` : n.path) : '—')
+  const inner = [
+    `<rect class="node" x="${x}" y="${y}" width="${NODE_W}" height="${NODE_H}" rx="4"/>`,
+    `<text class="node-label" x="${x + 10}" y="${y + 26}">${label}</text>`,
+    `<text class="node-path" x="${x + 10}" y="${y + 46}">${path}</text>`,
+    `<title>${escapeHtml(n.description || n.label)}</title>`,
+  ].join('')
+  return n.path ? `<a href="${escapeHtml(treeUrl(d.owner, d.repo, d.sha, n.path))}">${inner}</a>` : `<g>${inner}</g>`
+}
+
+const ARROW_DEFS =
+  '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" class="arrow"/></marker></defs>'
+
+/** A group id as an HTML id: slug characters only. */
+function groupAnchor(id: string): string {
+  return `g-${id.replace(/[^a-z0-9-]/gi, '')}`
+}
+
+/**
+ * Version 2: the overview (one box per group, linking to that group's
+ * section below) and one picture per group. Plain HTML anchors, so the
+ * drill-down works with JavaScript off.
+ */
+function overviewSvgs(d: PublicDiagramPayload): string {
+  const o = d.overview!
+  const label = new Map(d.groups.map((g) => [g.id, g.label]))
+  const boxes = new Map(o.boxes.map((b) => [b.id, { x: num(b.x), y: num(b.y), w: num(b.w), h: num(b.h), nodes: num(b.nodes) }]))
+  let width = 0
+  let height = 0
+  for (const b of boxes.values()) {
+    width = Math.max(width, b.x + b.w)
+    height = Math.max(height, b.y + b.h)
+  }
+  const summary = o.boxes.map((b) => `${label.get(b.id) ?? b.id} (${num(b.nodes)} parts)`).join(', ')
+  const parts: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width + 64}" height="${height + 32}" viewBox="-16 -16 ${width + 64} ${height + 32}" role="img" aria-labelledby="overview-title overview-desc">`,
+    `<title id="overview-title">${escapeHtml(`Architecture overview of ${d.owner}/${d.repo}`)}</title>`,
+    `<desc id="overview-desc">${escapeHtml(`${o.boxes.length} groups: ${summary}. Each group links to its parts below.`)}</desc>`,
+    ARROW_DEFS,
+  ]
+  for (const e of o.edges) {
+    const a = boxes.get(e.from)
+    const b = boxes.get(e.to)
+    if (!a || !b) continue
+    const count = num(e.count)
+    parts.push(
+      `<path class="edge" d="${stepEdgePath(a, b)}" marker-end="url(#arrow)"><title>${escapeHtml(`${label.get(e.from) ?? e.from} → ${label.get(e.to) ?? e.to} (${count} connection${count === 1 ? '' : 's'})`)}</title></path>`,
+    )
+  }
+  for (const b of o.boxes) {
+    const box = boxes.get(b.id)!
+    const name = label.get(b.id) ?? b.id
+    parts.push(
+      `<a href="#${groupAnchor(b.id)}"><rect class="node" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="4"/>` +
+        `<text class="node-label" x="${box.x + 10}" y="${box.y + 26}">${escapeHtml(clip(name, 28))}</text>` +
+        `<text class="node-path" x="${box.x + 10}" y="${box.y + 46}">${box.nodes} part${box.nodes === 1 ? '' : 's'}</text>` +
+        `<title>${escapeHtml(`Open ${name}`)}</title></a>`,
+    )
+  }
+  parts.push('</svg>')
+
+  const byId = new Map(d.nodes.map((n) => [n.id, n]))
+  const sections = o.detail.map((g) => {
+    const anchor = groupAnchor(g.group)
+    const name = label.get(g.group) ?? g.group
+    const pos = new Map(g.nodes.map((n) => [n.id, { x: num(n.x), y: num(n.y), w: NODE_W, h: NODE_H }]))
+    const svgParts: string[] = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${num(g.w) + 64}" height="${num(g.h) + 32}" viewBox="-16 -16 ${num(g.w) + 64} ${num(g.h) + 32}" role="img" aria-labelledby="${anchor}-title">`,
+      `<title id="${anchor}-title">${escapeHtml(`${name}: ${g.nodes.length} part${g.nodes.length === 1 ? '' : 's'}`)}</title>`,
+      ARROW_DEFS,
+    ]
+    for (const e of d.edges) {
+      const a = pos.get(e.from)
+      const b = pos.get(e.to)
+      if (!a || !b) continue
+      svgParts.push(`<path class="edge" d="${stepEdgePath(a, b)}" marker-end="url(#arrow)"><title>${escapeHtml(`${byId.get(e.from)?.label ?? e.from} → ${byId.get(e.to)?.label ?? e.to}${e.label ? ` (${e.label})` : ''}`)}</title></path>`)
+    }
+    for (const n of g.nodes) {
+      const part = byId.get(n.id)
+      if (part) svgParts.push(partSvg(d, part, num(n.x), num(n.y)))
+    }
+    svgParts.push('</svg>')
+    return `<section class="group-detail" id="${anchor}">\n<h3>${escapeHtml(name)}</h3>\n<div class="canvas">\n${svgParts.join('\n')}\n</div>\n<p class="meta"><a href="#overview">Back to the overview</a></p>\n</section>`
+  })
+  return `<div class="canvas" id="overview">\n${parts.join('\n')}\n</div>\n${sections.join('\n')}`
 }
 
 const STYLE = `
@@ -209,7 +288,7 @@ svg .node{fill:var(--paper);stroke:var(--rule)}svg a:hover .node,svg a:focus .no
 svg .node-label{fill:var(--ink);font-size:13px;font-weight:600}svg .node-path{fill:var(--muted);font-size:10px;font-family:ui-monospace,monospace}
 svg .edge{fill:none;stroke:var(--muted);stroke-opacity:.5;stroke-width:1.25}svg .arrow{fill:var(--muted)}
 ul.parts{list-style:none;padding:0;margin:0;display:grid;gap:.75rem}ul.parts li{border:1px solid var(--rule);border-radius:6px;padding:.6rem .8rem}
-code{font-family:ui-monospace,monospace;font-size:.85em}.group-name{color:var(--muted);font-size:.85rem}footer{border-top:1px solid var(--rule);margin-top:2.5rem;padding-top:1rem;color:var(--muted)}
+code{font-family:ui-monospace,monospace;font-size:.85em}h3{font-size:1rem;margin:1.5rem 0 0}.group-detail .canvas{margin-top:.5rem}svg a:hover rect.node,svg a:focus rect.node{stroke:var(--accent);stroke-width:2}.group-name{color:var(--muted);font-size:.85rem}footer{border-top:1px solid var(--rule);margin-top:2.5rem;padding-top:1rem;color:var(--muted)}
 `
 
 export function renderPublicDiagramHtml(d: PublicDiagramPayload): string {
@@ -283,9 +362,7 @@ export function renderPublicDiagramHtml(d: PublicDiagramPayload): string {
 <h1>${escapeHtml(`${d.owner}/${d.repo}`)}</h1>
 <p class="meta">Architecture drawn by AI from commit <a href="${escapeHtml(`${u.github}/tree/${encodeURIComponent(safeSha(d.sha))}`)}"><code>${escapeHtml(d.sha.slice(0, 7))}</code></a>${drawnText ? ` on ${escapeHtml(drawnText)}` : ''}. Every file path was checked against the repo at that commit. It can still be wrong about what a part does.</p>
 <p class="meta"><a href="${escapeHtml(u.interactive)}">Open the interactive view</a> · <a href="${escapeHtml(u.markdown)}">Markdown</a> · <a href="${escapeHtml(u.reportMailto)}">Report a wrong or unwanted diagram</a></p>
-<div class="canvas">
-${svg(d)}
-</div>
+${d.overview ? overviewSvgs(d) : `<div class="canvas">\n${svg(d)}\n</div>`}
 <h2>Parts</h2>
 <ul class="parts">
 ${partsList}

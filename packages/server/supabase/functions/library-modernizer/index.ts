@@ -27,6 +27,7 @@
  *   - LLM call uses BYOK Anthropic; project skipped if no key + no env fallback.
  */
 
+import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { Hono } from 'npm:hono@4'
 import { reconcileFixedFindings } from '../_shared/modernization-dispatch-db.ts'
 import { z } from 'npm:zod@3'
@@ -319,7 +320,7 @@ async function processRepo(
       model,
       keySource,
     })
-    const auditSystem = `You are a senior dependency auditor. Each dependency below is behind npm's latest stable release; the installed range and the latest version are facts from the npm registry, do not change them. Use the optional release-notes excerpts to set severity. Mark deprecated/yanked packages as 'deprecated'; otherwise 'major' (breaking) vs 'minor'. Do not judge security: known vulnerabilities are checked separately from advisory data. Return at most 8 findings — only flag genuinely actionable ones.`
+    const auditSystem = withPlainWriting(`You are a senior dependency auditor. Each dependency below is behind npm's latest stable release; the installed range and the latest version are facts from the npm registry, do not change them. Use the optional release-notes excerpts to set severity. Mark deprecated/yanked packages as 'deprecated'; otherwise 'major' (breaking) vs 'minor'. Do not judge security: known vulnerabilities are checked separately from advisory data. Return at most 8 findings — only flag genuinely actionable ones.`)
     const auditPrompt = `Manifest: ${manifestPath} (${manifestKind})\n\nDependencies (installed range → npm latest stable):\n${candidates.map((c) => `- ${c.name}: ${c.installed} → ${c.latest}`).join('\n')}\n\nRelease-notes excerpts (best-effort web scrape, may be empty):\n${releaseNotes.map((n) => `### ${n.name}\n${n.notes}`).join('\n\n') || '(no excerpts available — base your judgement on the version strings only)'}`
     // The app's own keys first, then the platform keys through the
     // library-modernizer route (provider and model from kenji).

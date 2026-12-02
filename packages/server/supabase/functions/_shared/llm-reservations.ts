@@ -34,7 +34,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { readLlmBudgetState, type LlmBudgetState } from './llm-budget.ts'
+import { readLlmBudgetState, unpricedEstimateNote, type LlmBudgetState } from './llm-budget.ts'
 
 /** One server-scored page (a Sonnet call with two screenshots), estimated high. */
 export const UX_SCORE_CALL_RESERVE_USD = 0.05
@@ -109,7 +109,7 @@ export async function reserveRunBudget(
     return {
       ok: false,
       code: 'LLM_BUDGET_EXCEEDED',
-      message: `This app has spent $${state.spendUsd.toFixed(2)} of its $${state.budgetUsd.toFixed(2)} monthly AI budget. Raise it on the Costs page, or it resets on ${state.resetsAt.slice(0, 10)}.`,
+      message: `This app has spent $${state.spendUsd.toFixed(2)} of its $${state.budgetUsd.toFixed(2)} monthly AI budget. Raise it on the Costs page, or it resets on ${state.resetsAt.slice(0, 10)}.${unpricedEstimateNote(state)}`,
       status: 402,
     }
   }

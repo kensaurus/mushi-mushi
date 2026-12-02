@@ -15,7 +15,7 @@ import { requireAuth } from '../middleware/auth.ts'
 import { requireProjectAccess } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 // One cost rule for the Costs page and the budget the LLM path enforces.
-import { resolveCostUsd } from '../../_shared/llm-budget.ts'
+import { readLlmBudgetState, resolveCostUsd } from '../../_shared/llm-budget.ts'
 import { providerForModel, setLlmPriceSource } from '../../_shared/llm-cost.ts'
 import { overrideRow, parsePriceOverride, writePriceOverride } from '../../_shared/price-override.ts'
 import { requireSuperAdmin } from '../../_shared/super-admin.ts'
@@ -307,6 +307,8 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
       unpricedCalls24h: 0,
       unpricedCallsOlder: 0,
       unpriced: [] as UnpricedModelRow[],
+      budgetEstimateUsd: 0,
+      budgetEstimateCalls: 0,
     }
 
     // A failed read answers with an error: an outage must not read as "$0".
@@ -338,7 +340,8 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
       // Every row of the last 30 days, page by page. `.limit(10000)` returned
       // at most PostgREST's 1,000 rows, so a busy project's spend was cut off
       // silently. A row's cost is its stored cost_usd (resolveCostUsd), the
-      // same rule the LLM budget enforces; NULL is unpriced and counted apart.
+      // same rule the LLM budget reads; NULL is unpriced and counted apart
+      // here (the budget alone charges it a conservative estimate, llm-budget.ts).
       ;[invRows, ledgerRows] = await Promise.all([
         readAllPages<InvRow>('llm_invocations', (from, to) =>
           db()
@@ -513,6 +516,19 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
       topPriorityTo = scoped('/cost?tab=breakdown')
     }
 
+    // What the monthly budget charges for calls not yet priced (llm-budget.ts),
+    // so the budget wording can say its figure includes an estimate. A failed
+    // read leaves it at 0: the page's own totals above are unaffected.
+    let budgetEstimateUsd = 0
+    let budgetEstimateCalls = 0
+    try {
+      const state = await readLlmBudgetState(db(), projectId, new Date(now))
+      budgetEstimateUsd = Math.round(state.unpricedEstimateUsd * 100) / 100
+      budgetEstimateCalls = state.unpricedEstimateUsd > 0 ? state.unpricedCalls - state.unestimatedCalls : 0
+    } catch {
+      // The budget path logs its own failures.
+    }
+
     return c.json({
       ok: true,
       data: {
@@ -549,6 +565,8 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
         unpricedCalls24h,
         unpricedCallsOlder: older.unpricedCalls,
         unpriced: groupUnpriced(unpricedRows),
+        budgetEstimateUsd,
+        budgetEstimateCalls,
         topPriority,
         topPriorityLabel,
         topPriorityTo,

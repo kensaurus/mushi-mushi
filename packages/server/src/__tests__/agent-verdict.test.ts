@@ -77,6 +77,19 @@ function world(opts: {
 
 const LINK = { id: 'l-1', external_id: '4501', archived_at: null, sentry_project_slug: 'glot-it' }
 
+/** A report filed 2026-12-01 09:00 that names src/cart/total.ts (ADR 0082 fixtures). */
+const REPORT_ROW = {
+  id: 'r-1',
+  source: 'sdk',
+  created_at: '2026-12-01T09:00:00Z',
+  summary: 'Cart total is NaN',
+  description: 'TypeError at src/cart/total.ts:42',
+  component: null,
+  stage2_analysis: null,
+}
+const COMMIT = { sha: '4f1e2d3c9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d', committedAt: '2026-12-01T12:00:00Z', files: ['src/cart/total.ts'], onDefaultBranch: true }
+const FIXING_COMMIT = async () => COMMIT
+
 describe('not_actionable', () => {
   it('archives the issue until it escalates, comments with the report link and the reason, records it once', async () => {
     const { db, queries } = world({ links: [LINK] })
@@ -208,6 +221,7 @@ describe('verdictReasonText', () => {
 describe('deferred already_fixed', () => {
   function attempts(opts: { verdict: Record<string, unknown> | null; closedCreatedAt: string; applied?: boolean }) {
     return createFakeDb((q: FakeQuery) => {
+      if (q.table === 'reports' && q.op === 'select') return { data: REPORT_ROW }
       if (q.table === 'fix_attempts' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: { created_at: opts.closedCreatedAt } }
       if (q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in')) return { data: opts.verdict ? [opts.verdict] : [] }
       if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
@@ -217,12 +231,25 @@ describe('deferred already_fixed', () => {
       return { data: null }
     })
   }
-  const VERDICT = { id: 'fa-1', agent: 'cursor_cloud', failure_category: 'already_fixed', completed_at: '2026-12-01T10:00:00Z' }
+  const VERDICT = {
+    id: 'fa-1',
+    agent: 'cursor_cloud',
+    failure_category: 'already_fixed',
+    completed_at: '2026-12-01T10:00:00Z',
+    error: 'Agent found nothing to change: fixed by 4f1e2d3c in src/cart/total.ts',
+  }
 
-  it('resolves the report when the PR it waited for closes unmerged', async () => {
+  // ADR 0082: the agent's word is not enough; the named commit is the proof here.
+  it('resolves the report when the PR it waited for closes unmerged and the named commit proves it', async () => {
     const { db, queries } = attempts({ verdict: VERDICT, closedCreatedAt: '2026-12-01T09:00:00Z' })
-    expect(await v.applyDeferredAlreadyFixed(db, { reportId: 'r-1', projectId: GLOT, closedAttemptId: 'fa-0' }, { credentials: creds })).toBe('resolved')
+    expect(await v.applyDeferredAlreadyFixed(db, { reportId: 'r-1', projectId: GLOT, closedAttemptId: 'fa-0' }, { credentials: creds, readCommit: FIXING_COMMIT })).toBe('resolved')
     expect(findQueries(queries, 'reports', 'update')[0].payload).toMatchObject({ status: 'resolved' })
+  })
+
+  it('parks it instead when nothing proves the verdict (ADR 0082)', async () => {
+    const { db, queries } = attempts({ verdict: { ...VERDICT, error: 'Agent found nothing to change: works for me' }, closedCreatedAt: '2026-12-01T09:00:00Z' })
+    expect(await v.applyDeferredAlreadyFixed(db, { reportId: 'r-1', projectId: GLOT, closedAttemptId: 'fa-0' }, { credentials: creds })).toBe('parked')
+    expect(findQueries(queries, 'reports', 'update')).toHaveLength(0)
   })
 
   it('leaves history alone: a verdict older than the closed attempt, one already applied, or a later different verdict', async () => {
@@ -284,5 +311,92 @@ describe('wiring', () => {
   it('the merge queue’s own close finishes a deferred already_fixed too', () => {
     const auto = readFileSync(resolve(__dirname, '../../supabase/functions/merge-queue/auto-decide.ts'), 'utf8')
     expect(auto.match(/await resolveDeferredVerdict\(db, a\)/g)).toHaveLength(2)
+  })
+})
+describe('already_fixed needs proof before it closes anything (ADR 0082)', () => {
+  function proofWorld(opts: { report?: Record<string, unknown>; pages?: Array<{ resolved_at: string | null }>; links?: unknown[] } = {}) {
+    return createFakeDb((q: FakeQuery) => {
+      if (q.table === 'reports' && q.op === 'select') return { data: { ...REPORT_ROW, ...(opts.report ?? {}) } }
+      if (q.table === 'reports' && q.op === 'update') return { data: [{ id: 'r-1' }] }
+      if (q.table === 'site_watch_pages' && q.op === 'select') return { data: opts.pages ?? [] }
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+      if (q.table === 'report_external_issues' && q.op === 'select') return { data: opts.links ?? [] }
+      if (q.table === 'project_settings' && q.op === 'select') return { data: { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [] } }
+      return { data: null }
+    })
+  }
+  const labels = (queries: FakeQuery[]) => findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)
+  const resolvedWrites = (queries: FakeQuery[]) => findQueries(queries, 'reports', 'update').filter((q) => (q.payload as { status?: string }).status === 'resolved')
+
+  it('the agent naming no commit parks the report: no status change, a "waiting to confirm" event', async () => {
+    const { db, queries } = proofWorld()
+    expect(await v.resolveAlreadyFixed(db, TARGET, '2026-12-02T00:00:00Z', { credentials: creds }, { reason: 'It works on main now.' })).toBe('parked')
+    expect(resolvedWrites(queries)).toHaveLength(0)
+    expect(labels(queries)).toContain('Says already fixed, waiting to confirm')
+    const ev = findQueries(queries, 'fix_events', 'insert')[0].payload as { detail: string }
+    expect(ev.detail).toContain('the agent named no commit')
+  })
+
+  it('a named commit that is older than the report, not on the default branch, or touches other files does not prove it', async () => {
+    for (const [commit, why] of [
+      [{ ...COMMIT, committedAt: '2026-11-30T12:00:00Z' }, 'older than the report'],
+      [{ ...COMMIT, onDefaultBranch: false }, 'not on the default branch'],
+      [{ ...COMMIT, files: ['README.md'] }, 'changes none of the files'],
+    ] as const) {
+      const { db, queries } = proofWorld()
+      expect(await v.resolveAlreadyFixed(db, TARGET, 'now', { credentials: creds, readCommit: async () => commit }, { reason: 'fixed in 4f1e2d3c' })).toBe('parked')
+      expect(resolvedWrites(queries)).toHaveLength(0)
+      expect((findQueries(queries, 'fix_events', 'insert')[0].payload as { detail: string }).detail).toContain(why)
+    }
+  })
+
+  it('a named commit on the default branch, newer than the report, that changes a file it names resolves it', async () => {
+    const { db, queries } = proofWorld()
+    expect(await v.resolveAlreadyFixed(db, TARGET, 'now', { credentials: creds, readCommit: FIXING_COMMIT }, { reason: 'Fixed by 4f1e2d3c.' })).toBe('resolved')
+    expect(resolvedWrites(queries)).toHaveLength(1)
+    expect(labels(queries)).toContain('Resolved: already fixed, and confirmed')
+  })
+
+  it('a site-watch report closes when its page loaded cleanly after it was filed (ADR 0076 reason kept)', async () => {
+    const clean = proofWorld({ report: { source: 'site_watch' }, pages: [{ resolved_at: '2026-12-01T10:00:00Z' }] })
+    expect(await v.resolveAlreadyFixed(clean.db, TARGET, 'now', { credentials: creds }, { reason: 'The page loads now.' })).toBe('resolved')
+    const stillBroken = proofWorld({ report: { source: 'site_watch' }, pages: [{ resolved_at: null }] })
+    expect(await v.resolveAlreadyFixed(stillBroken.db, TARGET, 'now', { credentials: creds }, { reason: 'The page loads now.' })).toBe('parked')
+    expect(resolvedWrites(stillBroken.queries)).toHaveLength(0)
+  })
+
+  it('a parked verdict comments on the Sentry issue once and never resolves it', async () => {
+    const { db, queries } = proofWorld({ links: [LINK] })
+    const s = sentry()
+    await v.applyNoPrVerdict(db, TARGET, { category: 'already_fixed', reason: 'works now' }, { credentials: creds, fetchImpl: s.fetchImpl, reportUrl })
+    const writes = s.calls.filter((c) => c.method !== 'GET')
+    expect(writes).toHaveLength(1)
+    expect(writes[0].url).toMatch(/\/comments\/$/)
+    expect(JSON.stringify(writes[0].body)).toContain('nothing has confirmed it yet')
+    expect(s.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body).includes('resolved'))).toBe(false)
+    expect(findQueries(queries, 'sentry_verdict_notes', 'insert')[0].payload).toMatchObject({ verdict: 'already_fixed' })
+  })
+
+  it('the site watch seeing the page clean again confirms a parked verdict', async () => {
+    const parked = { id: 'fa-1', agent: 'mcp', failure_category: 'already_fixed', completed_at: '2026-12-01T10:00:00Z', error: 'Agent found nothing to change: page loads' }
+    const { db, queries } = createFakeDb((q: FakeQuery) => {
+      if (q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in')) return { data: [parked] }
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+      if (q.table === 'fix_events' && q.op === 'select') return { data: [] }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: 'r-1', source: 'site_watch', created_at: '2026-12-01T09:00:00Z' } }
+      if (q.table === 'site_watch_pages' && q.op === 'select') return { data: pages }
+      if (q.table === 'reports' && q.op === 'update') return { data: [{ id: 'r-1' }] }
+      if (q.table === 'report_external_issues') return { data: [] }
+      return { data: null }
+    })
+    let pages = [{ resolved_at: '2026-12-02T00:00:00Z' }, { resolved_at: null as string | null }]
+    // One of its pages is still broken: nothing is written.
+    expect(await v.confirmAlreadyFixedBySiteCheck(db, { reportId: 'r-1', projectId: GLOT }, { credentials: creds })).toBe('parked')
+    expect(findQueries(queries, 'fix_events', 'insert')).toHaveLength(0)
+    pages = [{ resolved_at: '2026-12-02T00:00:00Z' }, { resolved_at: '2026-12-02T00:00:00Z' }]
+    expect(await v.confirmAlreadyFixedBySiteCheck(db, { reportId: 'r-1', projectId: GLOT }, { credentials: creds })).toBe('resolved')
+    expect(resolvedWrites(queries)).toHaveLength(1)
+    const other = createFakeDb((q: FakeQuery) => (q.table === 'fix_attempts' ? { data: [{ ...parked, failure_category: 'needs_human' }] } : { data: null }))
+    expect(await v.confirmAlreadyFixedBySiteCheck(other.db, { reportId: 'r-1', projectId: GLOT })).toBe('no_verdict')
   })
 })

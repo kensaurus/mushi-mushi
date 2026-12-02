@@ -11,7 +11,12 @@
  *            (colour + glyph, never colour alone), an optional right-side
  *            summary, and a link to that app's own view.
  *          - Collapsible; a group whose `defaultOpen` is false starts closed.
- *          - Dense: one 28px header row, no card padding (console-dense rule).
+ *          - Dense: one header row, no card padding (console-dense rule). When
+ *            the row is crowded (a phone, many counts) the counts and summary
+ *            wrap under the name; the app's name is never the part cut, since
+ *            with many apps it is the one thing that tells groups apart.
+ *          - Targets: the toggle and "Open →" are 32 px tall on a desktop and
+ *            40 px on a phone (ADR 0081).
  */
 
 import { useId, useState, type ReactNode } from 'react'
@@ -62,13 +67,13 @@ export function AppGroupSection({
       data-testid={testId ?? `app-group-${app.id}`}
       className="min-w-0 border-t border-edge-subtle first:border-t-0"
     >
-      <div className="flex min-h-7 min-w-0 items-center gap-2 py-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 py-0.5">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls={bodyId}
-          className="flex min-w-0 items-center gap-1.5 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className="flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 max-sm:min-h-10"
         >
           <span aria-hidden className={`inline-block w-3 text-fg-muted motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
             ▸
@@ -81,7 +86,9 @@ export function AppGroupSection({
               size={14}
             />
           ) : null}
-          <span className="truncate text-sm font-semibold text-fg">{app.name}</span>
+          <span className="truncate text-sm font-semibold text-fg" title={app.name}>
+            {app.name}
+          </span>
         </button>
         <span className="flex min-w-0 flex-wrap items-center gap-1">
           {chips.map((s) => (
@@ -98,7 +105,7 @@ export function AppGroupSection({
               onClick={() => {
                 if (app.id !== UNASSIGNED_APP_ID) openAppOnly(app.id)
               }}
-              className="text-fg-secondary underline-offset-2 hover:text-fg hover:underline"
+              className="inline-flex min-h-8 items-center px-1 text-fg-secondary underline-offset-2 hover:text-fg hover:underline max-sm:min-h-10"
               aria-label={`Open ${app.name} only`}
             >
               Open →

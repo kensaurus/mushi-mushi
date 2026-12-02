@@ -61,9 +61,11 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
         <span className="text-3xs text-fg-faint">as reported vs. after the fix</span>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* Two columns split by a hairline, not two boxes in the card (ADR 0081: no card-in-card).
+          On a phone they stack, split by a hairline across. */}
+      <div className="grid divide-edge-subtle max-sm:divide-y sm:grid-cols-2 sm:divide-x">
         {/* BEFORE — capture-time evidence */}
-        <div className="rounded-md border border-edge-subtle/70 p-2.5">
+        <div className="min-w-0 max-sm:pb-3 sm:pr-4" data-testid="before-after-before">
           <div className="mb-1.5 flex items-baseline justify-between gap-2">
             <span className="text-2xs font-semibold text-danger">Before</span>
             <span className="text-3xs text-fg-faint">
@@ -86,7 +88,9 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
               />
             </a>
           )}
-          <InlineProof>{report.summary || report.description}</InlineProof>
+          <p className="line-clamp-3 wrap-break-word text-xs text-fg-secondary" title={report.summary || report.description || undefined}>
+            {report.summary || report.description}
+          </p>
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
             {report.severity && <Chip>severity: {report.severity}</Chip>}
             <Chip>{report.category}</Chip>
@@ -99,7 +103,7 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
         </div>
 
         {/* AFTER — the fix outcome */}
-        <div className="rounded-md border border-edge-subtle/70 p-2.5">
+        <div className="min-w-0 max-sm:pt-3 sm:pl-4" data-testid="before-after-after">
           <div className="mb-1.5 flex items-baseline justify-between gap-2">
             <span className="text-2xs font-semibold text-ok">After</span>
             {closedAt && (

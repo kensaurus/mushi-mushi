@@ -33,6 +33,11 @@ describe('VERIFY_WORKFLOW_TEMPLATE', () => {
     expect(VERIFY_WORKFLOW_TEMPLATE).toBe(readFileSync(TEMPLATE_FILE, 'utf8'))
   })
 
+  // ADR 0083: local workers' branches (bugfix/MUSHI-<id>-local-<tag>) get the proof too.
+  it('runs on any branch that names a Mushi report, not only cursor/, mushi/ and copilot/', () => {
+    expect(VERIFY_WORKFLOW_TEMPLATE).toContain("contains(github.head_ref, '/MUSHI-')")
+  })
+
   it('has each substituted line, and the setup block, exactly once', () => {
     for (const line of [RUNS_ON_LINE, TEST_COMMAND_LINE, SETUP_BLOCK_START.trimEnd(), SETUP_BLOCK_END.trimEnd()]) {
       expect(VERIFY_WORKFLOW_TEMPLATE.split('\n').filter((l) => l === line)).toHaveLength(1)

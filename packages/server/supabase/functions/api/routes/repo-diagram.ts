@@ -57,6 +57,9 @@ import {
   fetchRepoVisibility,
   isValidRepoSlug,
   layoutDiagram,
+  layoutOverview,
+  canReuseDiagram,
+  DIAGRAM_PROMPT_VERSION,
   privateRepoNeedsConsoleMessage,
   publicDiagramPayload,
   publicPayloadHash,
@@ -404,7 +407,8 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
           .eq('project_id', projectId)
           .eq('commit_sha', pinned.sha)
           .maybeSingle()
-        if (existing) {
+        // A row drawn by an older prompt (no overview) is redrawn once.
+        if (existing && canReuseDiagram(existing as DiagramRow, force)) {
           const pub = await loadPublication(db, projectId)
           return c.json({ ok: true, data: { diagram: existing, publication: await publicationView(pub, existing as DiagramRow), permissions: diagramPermissions(access.role), reused: true } })
         }
@@ -517,7 +521,8 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
     if (graph.nodes.length === 0) {
       return c.json({ ok: false, error: { code: 'DIAGRAM_EMPTY', message: 'The model returned no components for this repo. Try again.' } }, 502)
     }
-    const laidOut = layoutDiagram(graph)
+    const flat = layoutDiagram(graph)
+    const laidOut = { ...flat, overview: layoutOverview(flat) }
     const now = new Date().toISOString()
     const { data: saved, error: saveErr } = await db
       .from('project_codebase_diagrams')
@@ -528,7 +533,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
           repo_owner: owner,
           repo_name: repo,
           graph: laidOut,
-          stats: { ...stats, input_tokens: inputTokens ?? null, output_tokens: outputTokens ?? null, digest_files: digest.files.length, ref: pinned.ref },
+          stats: { ...stats, prompt_version: DIAGRAM_PROMPT_VERSION, input_tokens: inputTokens ?? null, output_tokens: outputTokens ?? null, digest_files: digest.files.length, ref: pinned.ref },
           model: usedModel,
           generated_by: userId,
           updated_at: now,

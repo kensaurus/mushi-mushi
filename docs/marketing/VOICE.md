@@ -128,6 +128,12 @@ could live next to those three sentences, rewrite it.
 - "we're excited to announce" (just announce it)
 - "book a demo" (the live demo is one click; link to it)
 
+CI enforces this list from one file,
+`packages/server/supabase/functions/_shared/prose-lexicon.json` (`marketing`):
+`check:public-voice` on public pages, `check:console-voice` in the console
+(where "unlock" stays legal for plan screens), and a soft counter on model
+output (`_shared/prose-tells.ts`). Add a word there, not in a script.
+
 **Structural rules**
 
 - Lead with the verb or the noun, not with "We" or "Today".

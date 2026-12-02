@@ -13,6 +13,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -124,16 +125,16 @@ async function projectAccess(c: Context, db: Db, opts: { needAdmin?: boolean; ad
 
 const tokenEditSchema = z.object({
   path: z.string().min(1).max(300),
-  value: z.union([z.string().max(300), z.number(), z.array(z.string().max(80)).max(20)]),
+  value: z.union([z.string().max(300), z.number(), boundedArray(z.string().max(80), 20)]),
   set: z.string().max(80).optional(),
 })
 
 const rulePatchSchema = z.object({
   enabled: z.boolean().optional(),
   severity: z.enum(['info', 'warn', 'error']).optional(),
-  allowValues: z.array(z.string().max(100)).max(200).optional(),
-  allowFiles: z.array(z.string().max(300)).max(100).optional(),
-  primitives: z.record(z.string().max(40), z.string().max(80)).optional(),
+  allowValues: boundedArray(z.string().max(100), 200).optional(),
+  allowFiles: boundedArray(z.string().max(300), 100).optional(),
+  primitives: boundedRecord(z.string().max(40), z.string().max(80), 200).optional(),
 }).strict()
 
 function defaultChangeTitle(req: z.infer<typeof changeSchema>): string {
@@ -146,15 +147,15 @@ function defaultChangeTitle(req: z.infer<typeof changeSchema>): string {
 }
 
 const changeSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('tokens'), edits: z.array(tokenEditSchema).min(1).max(50), dryRun: z.boolean().optional(), title: z.string().max(120).optional() }),
-  z.object({ kind: z.literal('rules'), rules: z.record(z.enum(DESIGN_RULE_IDS), rulePatchSchema), dryRun: z.boolean().optional(), title: z.string().max(120).optional() }),
+  z.object({ kind: z.literal('tokens'), edits: boundedArray(tokenEditSchema, 50, { min: 1 }), dryRun: z.boolean().optional(), title: z.string().max(120).optional() }),
+  z.object({ kind: z.literal('rules'), rules: boundedRecord(z.enum(DESIGN_RULE_IDS), rulePatchSchema, DESIGN_RULE_IDS.length), dryRun: z.boolean().optional(), title: z.string().max(120).optional() }),
   z.object({ kind: z.literal('activate'), direction: z.string().min(1).max(80), dryRun: z.boolean().optional(), title: z.string().max(120).optional() }),
   z.object({
     kind: z.literal('duplicate'),
     from: z.string().min(1).max(80),
     name: z.string().regex(DIRECTION_NAME_RE),
     displayName: z.string().max(80).optional(),
-    edits: z.array(tokenEditSchema.omit({ set: true })).max(50).optional(),
+    edits: boundedArray(tokenEditSchema.omit({ set: true }), 50).optional(),
     dryRun: z.boolean().optional(),
     title: z.string().max(120).optional(),
   }),

@@ -424,6 +424,15 @@ describe('processCheck records suspects, files nothing', () => {
     expect(h.pages.every((p) => p.resolved_at === '2026-10-21T01:35:00.000Z')).toBe(true)
   })
 
+  // ADR 0082: the site watch's own clean re-check confirms a parked "already fixed" verdict.
+  it('a filed page that loads again asks the verdict side to confirm; a removed one does not', async () => {
+    const h = harness([filedRow('f1', '/pair'), filedRow('f2', '/old')])
+    const confirmFixed = vi.fn(async () => 'resolved')
+    await sw.processCheck(h.db, watch, [ok(`${BASE}/pair`), { ...ok(`${BASE}/old`), status: 'removed' }], { ...h.deps, confirmFixed }, 'c1')
+    expect(confirmFixed).toHaveBeenCalledTimes(1)
+    expect(confirmFixed).toHaveBeenCalledWith(h.db, 'r-f1', 'p1')
+  })
+
   it('stays quiet while a filed page is still broken', async () => {
     const h = harness([filedRow('f1', '/pair')])
     expect(await h.check([broken('/pair')], 'c1')).toEqual({ broken: 1, suspects: 0, resolved: 0 })

@@ -18,6 +18,7 @@
 
 import type { Context, Hono } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
@@ -156,7 +157,7 @@ async function readTimeline(db: Db, projectId: string) {
 const PinBody = z.object({
   version: z.string().trim().max(80).optional(),
   release_id: z.string().uuid().optional(),
-  surfaces: z.array(z.string().regex(SURFACE_KEY_RE)).max(240).optional(),
+  surfaces: boundedArray(z.string().regex(SURFACE_KEY_RE), 240).optional(),
 })
 
 export function registerUxTimelineRoutes(app: Hono<{ Variables: Variables }>): void {

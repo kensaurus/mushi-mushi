@@ -15,6 +15,7 @@
 
 import type { Context, Hono } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { dbError, jsonError } from '../shared.ts'
@@ -176,7 +177,7 @@ export function registerProjectGroupRoutes(app: Hono<{ Variables: Variables }>):
     const denied = await requireOrgAdmin(c, db, access.orgId)
     if (denied) return denied
     const body = z
-      .object({ project_ids: z.array(z.string().regex(UUID_RE)).max(500) })
+      .object({ project_ids: boundedArray(z.string().regex(UUID_RE), 500) })
       .safeParse(await c.req.json().catch(() => null))
     if (!body.success) return jsonError(c, 'VALIDATION_ERROR', 'Send { project_ids: [uuid, …] }.')
     const wanted = [...new Set(body.data.project_ids)]

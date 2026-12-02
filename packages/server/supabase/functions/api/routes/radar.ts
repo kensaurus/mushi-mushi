@@ -15,6 +15,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -71,19 +72,21 @@ async function projectAccess(c: Context, db: Db): Promise<{ ok: true; projectId:
   return { ok: true, projectId }
 }
 
-const ciPushSchema = z.object({
+/** @internal Exported for tests. */
+export const ciPushSchema = z.object({
   commitSha: z.string().regex(/^[0-9a-f]{7,64}$/i).optional(),
-  scanned: z.array(z.enum(RADAR_RULE_IDS)).max(20).default([]),
+  // Every list and map is length-checked before its elements (GHSA-mrhx-c7xc-m3w5).
+  scanned: boundedArray(z.enum(RADAR_RULE_IDS), 20).default([]),
   /** Scanned rules that covered only part of the repo (the CLI's file limit). */
-  partial: z.array(z.enum(RADAR_RULE_IDS)).max(20).default([]),
-  findings: z.array(z.object({
+  partial: boundedArray(z.enum(RADAR_RULE_IDS), 20).default([]),
+  findings: boundedArray(z.object({
     ruleId: z.enum(RADAR_RULE_IDS),
     filePath: z.string().min(1).max(400),
     line: z.number().int().min(1).max(10_000_000).optional(),
     /** key_in_client_bundle only: which kind of key, never the key. */
     kind: z.enum(SECRET_LABELS).optional(),
-  })).max(200).default([]),
-  files: z.record(z.string().max(400), z.string()).default({}),
+  }), 200).default([]),
+  files: boundedRecord(z.string().max(400), z.string(), MAX_CI_FILES, `at most ${MAX_CI_FILES} files`).default({}),
 })
 
 /** Server-written text for a CI finding: the CI sends where, Mushi says what. */
@@ -189,6 +192,11 @@ export function registerRadarRoutes(app: Hono<{ Variables: Variables }>, deps: R
       raw = await c.req.json()
     } catch {
       return jsonError(c, 'INVALID_JSON', 'Body must be valid JSON', 400)
+    }
+    // Too many files is still the 413 it was before the schema counted them.
+    const sentFiles = (raw as { files?: unknown } | null)?.files
+    if (sentFiles && typeof sentFiles === 'object' && Object.keys(sentFiles).length > MAX_CI_FILES) {
+      return jsonError(c, 'PAYLOAD_TOO_LARGE', 'At most 40 files and 1 MB in total.', 413)
     }
     const parsed = ciPushSchema.safeParse(raw)
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 500), 400)

@@ -118,17 +118,41 @@ describe('readLlmBudgetState', () => {
     expect(ops.map((o) => o.table)).toEqual(['project_settings'])
   })
 
-  it('an unpriced row adds no dollars; it is counted with its tokens', async () => {
-    const { db } = project(5, 1, (op) =>
-      op.table === 'llm_invocations'
-        ? { data: [
-            { used_model: 'claude-sonnet-5-5', input_tokens: 10, output_tokens: 10, cost_usd: 0.5 },
-            { used_model: 'claude-made-up-9', input_tokens: 1_000, output_tokens: 200, cost_usd: null },
-          ] }
-        : null,
-    )
-    const s = await budget.readLlmBudgetState(db as never, 'p1', NOW)
-    expect(s).toMatchObject({ spendUsd: 0.5, unpricedCalls: 1, unpricedTokens: 1_200, over: false })
+  const unpricedRows = (op: Op): Answer | null =>
+    op.table === 'llm_invocations'
+      ? { data: [
+          { used_model: 'claude-sonnet-5-5', input_tokens: 10, output_tokens: 10, cost_usd: 0.5 },
+          { used_model: 'claude-made-up-9', input_tokens: 1_000, output_tokens: 200, cost_usd: null },
+          { used_model: 'claude-made-up-9', input_tokens: 500, output_tokens: 100, cache_read_input_tokens: 40, cost_usd: null },
+        ] }
+      : null
+
+  it('unpriced rows count at the conservative estimate, one estimate per model', async () => {
+    const { db } = project(5, 1, unpricedRows)
+    const calls: unknown[] = []
+    const s = await budget.readLlmBudgetState(db as never, 'p1', NOW, async (c) => (calls.push(c), 2))
+    expect(s).toMatchObject({ spendUsd: 2.5, unpricedCalls: 2, unpricedTokens: 1_800, unpricedEstimateUsd: 2, unestimatedCalls: 0, over: false })
+    expect(calls).toEqual([
+      expect.objectContaining({ model: 'claude-made-up-9', inputTokens: 1_500, outputTokens: 300, cacheReadTokens: 40, cacheWriteTokens: 0 }),
+    ])
+  })
+
+  it('the estimate alone can put an app over its budget', async () => {
+    const { db } = project(5, 1, unpricedRows)
+    const s = await budget.readLlmBudgetState(db as never, 'p1', NOW, async () => 4.5)
+    expect(s).toMatchObject({ spendUsd: 5, over: true })
+  })
+
+  it('with no estimate (book unreachable) the calls are counted apart and add no dollars', async () => {
+    const { db } = project(5, 1, unpricedRows)
+    const s = await budget.readLlmBudgetState(db as never, 'p1', NOW, async () => null)
+    expect(s).toMatchObject({ spendUsd: 0.5, unpricedCalls: 2, unpricedEstimateUsd: 0, unestimatedCalls: 2, over: false })
+  })
+
+  it('a failing estimator never fails the budget read', async () => {
+    const { db } = project(5, 1, unpricedRows)
+    const s = await budget.readLlmBudgetState(db as never, 'p1', NOW, () => Promise.reject(new Error('boom')))
+    expect(s).toMatchObject({ spendUsd: 0.5, unestimatedCalls: 2 })
   })
 
   it('resolveCostUsd never re-prices: NULL stays unpriced', () => {

@@ -1,5 +1,5 @@
 import { z } from 'npm:zod@3'
-import { boundedArray } from './bounded-array.ts'
+import { boundedArray, boundedRecord } from './bounded-array.ts'
 
 // ---------------------------------------------------------------------------
 // Reporter identity (data contract)
@@ -163,10 +163,7 @@ export const reportSubmissionSchema = z.object({
    * count + value length so a runaway host can't blow up our jsonb
    * column with a megabyte of tag debris.
    */
-  tags: z.record(z.union([z.string().max(500), z.number(), z.boolean()]))
-    .refine((t) => Object.keys(t).length <= 64, {
-      message: 'tags: at most 64 keys allowed',
-    })
+  tags: boundedRecord(z.string(), z.union([z.string().max(500), z.number(), z.boolean()]), 64, 'tags: at most 64 keys allowed')
     .optional(),
 
   /**
@@ -191,7 +188,8 @@ export const reportSubmissionSchema = z.object({
       username: z.string().max(200).optional(),
       ip_address: z.string().max(80).optional(),
     }).optional(),
-    tags: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+    // The host's own Sentry tags: no SDK caps their count; 500 is far past any real scope.
+    tags: boundedRecord(z.string(), z.union([z.string(), z.number(), z.boolean()]), 500).optional(),
     breadcrumbs: boundedArray(z.object({
       timestamp: z.number().optional(),
       category: z.string().optional(),
@@ -274,19 +272,13 @@ export const discoveryEventSchema = z
       .startsWith('/', 'route must start with /'),
     page_title: z.string().max(300).nullish().transform((v) => v ?? null),
     dom_summary: z.string().max(240).nullish().transform((v) => v ?? null),
-    testids: z
-      .array(z.string().min(1).max(120))
-      .max(200)
+    testids: boundedArray(z.string().min(1).max(120), 200)
       .optional()
       .transform((v) => v ?? []),
-    network_paths: z
-      .array(z.string().min(1).max(200))
-      .max(200)
+    network_paths: boundedArray(z.string().min(1).max(200), 200)
       .optional()
       .transform((v) => v ?? []),
-    query_param_keys: z
-      .array(z.string().min(1).max(80))
-      .max(50)
+    query_param_keys: boundedArray(z.string().min(1).max(80), 50)
       .optional()
       .transform((v) => v ?? []),
     // SHA-256 hex of a stable user identifier, computed by the SDK so the
@@ -348,8 +340,7 @@ export const codeHealthFindingSchema = z.object({
   line: z.number().int().nonnegative().optional(),
   message: z.string().max(500),
   /** JSONB bag: e.g. { hint, budget } for god_file or { delta_kb, budget_kb } */
-  suggested_fix: z
-    .record(z.union([z.string(), z.number(), z.boolean(), z.null()]))
+  suggested_fix: boundedRecord(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]), 100)
     .optional(),
 })
 
@@ -406,22 +397,22 @@ export const runnerHeartbeatSchema = z
           .optional(),
       })
       .strict(),
-    runners: z
-      .array(
-        z
-          .object({
-            name: runnerNameSchema,
-            repo: runnerRepoSchema.nullable().optional(),
-            service: z.string().max(200).nullable().optional(),
-            active: z.boolean(),
-            restarts: z.number().int().min(0).max(1_000_000).nullable().optional(),
-            mem_current_mb: megabytes.nullable().optional(),
-            mem_max_mb: megabytes.nullable().optional(),
-            oom_kills: z.number().int().min(0).max(1_000_000).nullable().optional(),
-          })
-          .strict(),
-      )
-      .max(40, 'At most 40 runners per host'),
+    runners: boundedArray(
+      z
+        .object({
+          name: runnerNameSchema,
+          repo: runnerRepoSchema.nullable().optional(),
+          service: z.string().max(200).nullable().optional(),
+          active: z.boolean(),
+          restarts: z.number().int().min(0).max(1_000_000).nullable().optional(),
+          mem_current_mb: megabytes.nullable().optional(),
+          mem_max_mb: megabytes.nullable().optional(),
+          oom_kills: z.number().int().min(0).max(1_000_000).nullable().optional(),
+        })
+        .strict(),
+      40,
+      { maxMessage: 'At most 40 runners per host' },
+    ),
   })
   .strict()
 

@@ -6,7 +6,8 @@
  * Verified fixes (ADR 0035, Plan 024): an agent's PR merges on proof, not on
  * a model's verdict. Each tick this function:
  *
- *   1. picks cloud-agent fix attempts with an open PR whose latest completed
+ *   1. picks fix attempts of every agent kind (cloud agents, the LLM fix
+ *      path, `mushi work` and MCP, ADR 0083) with an open PR whose latest completed
  *      AI review is about the PR's head (`fix_attempts.commit_sha`) and that
  *      have no `fix_merge_gates` row for that head yet, or one older than
  *      10 minutes whose gates are not final; at most 10 a tick and 3 per app;
@@ -45,6 +46,7 @@
  * POST /v1/admin/fixes/:id/verify.
  */
 
+import { withPlainWriting } from '../_shared/plain-writing.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
@@ -67,7 +69,15 @@ import {
   type PullRequestFile,
 } from '../_shared/github.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
-import { DISPATCHABLE_CLOUD_AGENTS } from '../_shared/agent-adapters.ts'
+import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
+
+/**
+ * Every agent whose PR gets the proof gates (ADR 0083): cloud agents, the LLM
+ * fix path and `mushi work` / MCP (agent `mcp`). Before, only cloud agents'
+ * PRs were checked, so a local or LLM fix never got fail-to-pass or the
+ * test-weakening check.
+ */
+const VERIFIED_FIX_AGENTS: ReadonlySet<string> = new Set([...DISPATCHABLE_CLOUD_AGENTS, ...FIX_WORKER_AGENTS, 'mcp'])
 import { gatedMergePullRequest } from '../_shared/gated-merge.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import { reportFramePaths } from '../_shared/report-seeds.ts'
@@ -304,7 +314,7 @@ export async function loadCandidates(db: SupabaseClient, now: Date, opts: Verifi
     q = q.eq('id', opts.fixAttemptId)
   } else {
     q = q
-      .in('agent', [...DISPATCHABLE_CLOUD_AGENTS])
+      .in('agent', [...VERIFIED_FIX_AGENTS])
       .not('pr_url', 'is', null)
       .in('pr_state', ['open', 'draft'])
       .is('merged_at', null)
@@ -313,7 +323,7 @@ export async function loadCandidates(db: SupabaseClient, now: Date, opts: Verifi
   }
   const { data, error } = await q
   if (error) throw new Error(`candidate read failed: ${error.message}`)
-  const attempts = ((data ?? []) as AttemptRow[]).filter((a) => a.pr_url && !a.merged_at && DISPATCHABLE_CLOUD_AGENTS.has(a.agent))
+  const attempts = ((data ?? []) as AttemptRow[]).filter((a) => a.pr_url && !a.merged_at && VERIFIED_FIX_AGENTS.has(a.agent))
   if (attempts.length === 0) return []
   const ids = attempts.map((a) => a.id)
   const [reviews, verifications] = await Promise.all([
@@ -463,7 +473,7 @@ async function runSecondJudge(
   const judgeOn = async (key: ResolvedKey, model: string) => {
     const usageCtx = usageFor(model, key.source)
     try {
-      const out = await callJudge({ key, model, system: AGENT_PR_REVIEW_SYSTEM_PROMPT, prompt, abortSignal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) })
+      const out = await callJudge({ key, model, system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT), prompt, abortSignal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) })
       void recordLlmUsage(ctx.db, usageCtx, { result: out })
       return out
     } catch (err) {

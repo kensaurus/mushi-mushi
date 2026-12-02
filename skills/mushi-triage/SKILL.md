@@ -120,6 +120,20 @@ way to go:
   It returns `{ fixId, status }`; poll `get_fix_timeline { fixId }` for the PR
   link.
 
+## Writing what people read
+
+The PR title and body, commit messages, the `summary` you send with
+`submit_fix_result`, and any reply to the reporter are read by people. Write
+them plainly:
+
+- Lead with what broke and what changed. Name the file, the value or the
+  test instead of using adjectives.
+- Say which tests and checks you ran and what they printed. Say "not run"
+  for one you skipped.
+- Plain verbs. No "not just X, but Y", no closing line that repeats the
+  point, no "I hope this helps".
+- To the reporter: their words, no code terms, and what they will see now.
+
 ## Safety rules
 
 - Never call `dispatch_fix`, `transition_status`, `merge_fix`,

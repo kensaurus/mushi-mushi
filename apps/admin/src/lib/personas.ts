@@ -90,6 +90,9 @@ export interface TestAccountsSetting {
 interface PersonaBudget {
   monthlyUsd: number | null
   spentUsd: number
+  /** The part of spentUsd that is an estimate for calls not yet priced. */
+  estimatedUsd?: number
+  estimatedCalls?: number
   heldUsd: number | null
   resetsAt: string
 }
@@ -398,5 +401,7 @@ export function budgetLine(b: PersonaBudget | null): string {
   if (!b) return 'Budget unknown: it could not be read just now.'
   if (b.monthlyUsd == null) return 'No monthly AI budget; each test is capped by its persona.'
   const held = b.heldUsd != null && b.heldUsd > 0 ? ` · ${formatUsd(Math.round(b.heldUsd * 100) / 100)} held by running tests` : ''
-  return `This month: ${formatUsd(b.spentUsd)} of ${formatUsd(b.monthlyUsd)}${held}`
+  const calls = b.estimatedCalls ?? 0
+  const estimate = (b.estimatedUsd ?? 0) > 0 ? `, including an estimate for ${calls} call${calls === 1 ? '' : 's'} not yet priced` : ''
+  return `This month: ${formatUsd(b.spentUsd)} of ${formatUsd(b.monthlyUsd)}${estimate}${held}`
 }

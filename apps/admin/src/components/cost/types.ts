@@ -39,6 +39,9 @@ export interface CostStats {
   unpricedCalls24h: number
   unpricedCallsOlder: number
   unpriced: UnpricedModelRow[]
+  /** What the monthly budget charges for calls not yet priced (an estimate; 0 when none). */
+  budgetEstimateUsd: number
+  budgetEstimateCalls: number
   topPriority: CostTopPriority
   topPriorityLabel: string | null
   topPriorityTo: string | null
@@ -76,6 +79,8 @@ export const EMPTY_COST_STATS: CostStats = {
   unpricedCalls24h: 0,
   unpricedCallsOlder: 0,
   unpriced: [],
+  budgetEstimateUsd: 0,
+  budgetEstimateCalls: 0,
   topPriority: 'no_project',
   topPriorityLabel: null,
   topPriorityTo: null,

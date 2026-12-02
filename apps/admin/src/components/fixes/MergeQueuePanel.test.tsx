@@ -132,6 +132,32 @@ describe('MergeQueuePanel', () => {
     expect(host.querySelector('[data-testid="auto-decide-note"]')?.textContent).toContain('up to 3 tries per bug')
   })
 
+  it('"Merge without CI" is off by default and saves as one switch (ADR 0083)', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: false }])
+    const sw = host.querySelector('button[role="switch"][aria-label="Let Mushi Mushi merge a fix that no CI check tested"]') as HTMLButtonElement
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await act(async () => sw.click())
+    expect(mocks.saved).toEqual([{ mergeWithoutCi: true }])
+  })
+
+  it('shows the proof state of a row, and a held row that no CI tested says so (ADR 0083)', async () => {
+    await render()
+    await answer([
+      row({ id: 'q1', proof: { state: 'no_test', label: 'Proof: no test added or changed' } }),
+      row({
+        id: 'q2',
+        repo: 'o/other',
+        state: 'blocked',
+        detail: 'No CI check ran on this commit, so nothing tested the fix. Merge it yourself, or turn on "Merge without CI" for this app on the Fixes page.',
+        proof: { state: 'not_run', label: 'Proof: not run' },
+      }),
+    ])
+    expect(host.querySelector('[data-testid="merge-queue-row-q1-proof"]')?.textContent).toContain('Proof: no test added or changed')
+    expect(host.querySelector('[data-testid="merge-queue-row-q2-why"]')?.textContent).toBe('no CI')
+  })
+
   // Console polish 2026-11-22: the per-PR ✕ on a grouped line was ~20 px on a touch screen.
   it("gives each PR's remove button a name and a 44 px target on touch", async () => {
     await render()

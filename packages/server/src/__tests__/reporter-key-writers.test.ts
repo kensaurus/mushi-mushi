@@ -59,6 +59,7 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['_shared/sentry-ingest.ts reporter_token_hash', 'sentinel'], // 'sentry-webhook'
   ['api/routes/sdk-health.ts reporter_token_hash', 'sentinel'], // 'console:sdk-health' (fix task filed from the console)
   ['_shared/design-actions.ts reporter_token_hash', 'sentinel'], // 'cron:design-drift' (DESIGN_DRIFT_REPORTER), 'design-drift:file' (DESIGN_FILE_REPORTER)
+  ['_shared/native-config-db.ts reporter_token_hash', 'sentinel'], // 'cron:native-config' (native config check, ADR 0086)
   ['_shared/modernization-dispatch-db.ts reporter_token_hash', 'sentinel'], // 'console:modernization-dispatch'
   ['_shared/report-file.ts reporter_token_hash', 'sentinel'], // 'admin-filed' (no SDK reporter behind a filed report)
   ['_shared/sample-report.ts reporter_token_hash', 'sentinel'], // 'mushi-sample': the labelled sample bug a new project starts with, no reporter

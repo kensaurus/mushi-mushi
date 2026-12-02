@@ -28,6 +28,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -53,16 +54,11 @@ const ROLLOUT_JOB_COLUMNS = 'project_id, repo, workflow_path, kind, status, pr_u
 
 const shape = costFixRequestSchema.shape
 const bundleRequestSchema = z.object({
-  repos: z
-    .array(
-      z.object({
+  repos: boundedArray(z.object({
         projectId: shape.projectId,
         repo: shape.repo,
-        items: z.array(z.object({ workflowPath: shape.workflowPath, kind: shape.kind })).min(1).max(BUNDLE_MAX_ITEMS, `at most ${BUNDLE_MAX_ITEMS} fixes per repo`),
-      }),
-    )
-    .min(1)
-    .max(BUNDLE_MAX_REPOS, `at most ${BUNDLE_MAX_REPOS} repos per request`),
+        items: boundedArray(z.object({ workflowPath: shape.workflowPath, kind: shape.kind }), BUNDLE_MAX_ITEMS, { min: 1, maxMessage: `at most ${BUNDLE_MAX_ITEMS} fixes per repo` }),
+      }), BUNDLE_MAX_REPOS, { min: 1, maxMessage: `at most ${BUNDLE_MAX_REPOS} repos per request` }),
 })
 
 type Db = ReturnType<typeof getServiceClient>

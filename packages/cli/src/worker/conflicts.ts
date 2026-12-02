@@ -188,7 +188,7 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
       mkdirSync(empty, { recursive: true })
       const agent = o.agent ?? 'cursor'
       const inv = agentRun(agent, { mode: 'edit', workspace: wt, model: o.model, prompt: conflictPromptLocal({ repo: t.repo, prNumber: t.prNumber, base, files }) })
-      const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty), timeoutMs: CONFLICT_AGENT_TIMEOUT_MS, signal: o.signal, ...(inv.input !== undefined ? { input: inv.input } : {}) })
+      const run = await runProc(inv.cmd, inv.args, { cwd: wt, env: agentEnv(process.env, empty, inv.cmd), timeoutMs: CONFLICT_AGENT_TIMEOUT_MS, signal: o.signal, ...(inv.input !== undefined ? { input: inv.input } : {}) })
       if (o.signal?.aborted) {
         keep = true
         return { result: 'stopped', detail: `stopped (lost the lease); the worktree is kept in ${wt}` }

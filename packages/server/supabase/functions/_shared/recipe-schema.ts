@@ -10,6 +10,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from './bounded-array.ts'
 import { matchAny, matchGlob, normalizeRepoPath } from './recipe-glob.ts'
 import { scanForSecrets } from './secret-scan.ts'
 import type { RecipeIssue } from './recipe-types.ts'
@@ -34,7 +35,7 @@ const directionSchema = z
   .object({
     name: z.string().min(1).max(80),
     status: z.enum(['active', 'inactive']),
-    tokens: z.array(repoPath).min(1).max(20),
+    tokens: boundedArray(repoPath, 20, { min: 1 }),
     note: z.string().max(500).optional(),
   })
   .passthrough()
@@ -54,43 +55,41 @@ const ruleSchema = z
   .object({
     enabled: z.boolean().optional(),
     severity: severity.optional(),
-    allowValues: z.array(z.string().max(100)).max(200).optional(),
-    allowFiles: z.array(z.string().max(300)).max(100).optional(),
-    primitives: z.record(z.string().max(40), z.string().max(80)).optional(),
+    allowValues: boundedArray(z.string().max(100), 200).optional(),
+    allowFiles: boundedArray(z.string().max(300), 100).optional(),
+    primitives: boundedRecord(z.string().max(40), z.string().max(80), 200).optional(),
   })
   .passthrough()
 
 const designSchema = z
   .object({
-    tokens: z.array(tokenFileSchema).max(40).optional(),
-    css: z
-      .array(
-        z
-          .object({
-            path: repoPath,
-            role: z.string().optional(),
-            /** Selectors whose custom properties count, besides :root and @theme. */
-            scopes: z.array(z.string().min(1).max(300)).max(20).optional(),
-          })
-          .passthrough(),
-      )
-      .max(20)
-      .optional(),
+    tokens: boundedArray(tokenFileSchema, 40).optional(),
+    css: boundedArray(
+      z
+        .object({
+          path: repoPath,
+          role: z.string().optional(),
+          /** Selectors whose custom properties count, besides :root and @theme. */
+          scopes: boundedArray(z.string().min(1).max(300), 20).optional(),
+        })
+        .passthrough(),
+      20,
+    ).optional(),
     /** Candidate directions for comparison; tokens[] stays the only drift source. */
-    directions: z.array(directionSchema).max(20).optional(),
-    components: z.object({ globs: z.array(z.string().max(300)).max(40) }).passthrough().optional(),
+    directions: boundedArray(directionSchema, 20).optional(),
+    components: z.object({ globs: boundedArray(z.string().max(300), 40) }).passthrough().optional(),
     literalScan: z
       .object({
-        globs: z.array(z.string().max(300)).max(40).optional(),
-        ignore: z.array(z.string().max(300)).max(80).optional(),
+        globs: boundedArray(z.string().max(300), 40).optional(),
+        ignore: boundedArray(z.string().max(300), 80).optional(),
         /** Files that define token values; never judged (design-scan.ts DEFAULT_TOKEN_DEFINITION_GLOBS when absent). */
-        tokenDefinitions: z.array(z.string().max(300)).max(80).optional(),
+        tokenDefinitions: boundedArray(z.string().max(300), 80).optional(),
       })
       .passthrough()
       .optional(),
-    assets: z.array(z.object({ path: repoPath, kind: z.string().optional(), direction: z.string().max(80).optional() }).passthrough()).max(40).optional(),
-    contrast: z.array(contrastPairSchema).max(100).optional(),
-    rules: z.record(z.string(), ruleSchema).optional(),
+    assets: boundedArray(z.object({ path: repoPath, kind: z.string().optional(), direction: z.string().max(80).optional() }).passthrough(), 40).optional(),
+    contrast: boundedArray(contrastPairSchema, 100).optional(),
+    rules: boundedRecord(z.string(), ruleSchema, 200).optional(),
   })
   .passthrough()
 
@@ -104,12 +103,12 @@ export const recipeManifestSchema = z
     routes: z.object({ inventory: repoPath.optional() }).passthrough().optional(),
     gates: z
       .object({
-        budgets: z.record(z.string(), z.number()).optional(),
-        cadence: z.record(z.string(), z.string().max(20)).optional(),
+        budgets: boundedRecord(z.string(), z.number(), 200).optional(),
+        cadence: boundedRecord(z.string(), z.string().max(20), 200).optional(),
       })
       .passthrough()
       .optional(),
-    change: z.object({ allowPaths: z.array(z.string().max(300)).max(100).optional() }).passthrough().optional(),
+    change: z.object({ allowPaths: boundedArray(z.string().max(300), 100).optional() }).passthrough().optional(),
   })
   .passthrough()
 

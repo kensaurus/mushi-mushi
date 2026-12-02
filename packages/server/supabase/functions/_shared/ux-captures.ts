@@ -14,6 +14,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { boundedArray } from './bounded-array.ts'
 import { scorecardPageKey, UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
 import { parseViewport, scorecardShotPath, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardFacts, UX_SCORECARD_RUN_ID_RE } from './ux-scorecard-io.ts'
@@ -49,10 +50,7 @@ export const UxCapturesBody = z
     maxCostUsd: z.number().min(0.05).max(20).optional(),
     /** Which build the screens show: app version, build, OTA, commit, address, time, OS, model (ux-provenance.ts). */
     ...UxProvenanceFields,
-    pages: z
-      .array(z.object({ facts: UxScorecardFacts, shots: z.array(Shot).min(1).max(2) }))
-      .min(1)
-      .max(UX_CAPTURES_MAX_PAGES),
+    pages: boundedArray(z.object({ facts: UxScorecardFacts, shots: boundedArray(Shot, 2, { min: 1 }) }), UX_CAPTURES_MAX_PAGES, { min: 1 }),
   })
   .strict()
 export type UxCapturesBody = z.infer<typeof UxCapturesBody>

@@ -196,15 +196,17 @@ export async function enforceLlmBudget(
   if (!isBudgetedProvider(provider)) return;
   try {
     const state = await assertLlmBudget(db, projectId);
-    // Unpriced calls add no dollars to the budget (no price exists for
-    // them). Say so loudly, once per project per isolate, instead of
-    // letting the cap quietly undercount.
-    if (state.budgetUsd != null && state.unpricedCalls > 0 && !unpricedBudgetWarned.has(projectId)) {
+    // Unpriced calls count at a conservative estimate from the price book
+    // (llm-budget.ts). Only calls no estimate exists for (the book could not
+    // be reached, or no price source) add no dollars: say so loudly, once per
+    // project per isolate, instead of letting the cap quietly undercount.
+    if (state.budgetUsd != null && state.unestimatedCalls > 0 && !unpricedBudgetWarned.has(projectId)) {
       unpricedBudgetWarned.add(projectId);
       log.error('LLM budget leaves out unpriced calls', {
         projectId,
         provider,
         unpricedCalls: state.unpricedCalls,
+        unestimatedCalls: state.unestimatedCalls,
         unpricedTokens: state.unpricedTokens,
       });
     }

@@ -108,6 +108,8 @@ describe('an agent account that cannot run (out of usage, signed out)', () => {
       'API Error: 401 Invalid API key · Please run /login',
       'OAuth token has expired. Please obtain a new token or refresh your existing token.',
       "ActionRequiredError: Increase limits for faster responses You're out of usage",
+      // Cursor CLI 2026.12, verbatim, with no sign-in and no CURSOR_API_KEY.
+      "Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY environment variable.",
       // Claude Code 2.1.322, verbatim, for --model claude-opus-5-5-medium (a Cursor id).
       "There's an issue with the selected model (claude-opus-5-5-medium). It may not exist or you may not have access to it. Run --model to pick a different model.",
     ]) {

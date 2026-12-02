@@ -23,6 +23,7 @@
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { streamSSE } from 'npm:hono@4/streaming'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { createPrFromFiles, findOpenPrByHeadPrefix } from '../../_shared/github-pr.ts'
@@ -84,7 +85,7 @@ const editSchema = z.object({
 })
 const changeSchema = z.object({
   element: z.enum(RECIPE_CHANGE_ELEMENTS),
-  edits: z.array(editSchema).min(1).max(30),
+  edits: boundedArray(editSchema, 30, { min: 1 }),
   dryRun: z.boolean().default(true),
   /** false: create the job, answer 202 with its id, and open the PR in the background (the console follows the stream). */
   wait: z.boolean().default(true),
@@ -106,7 +107,7 @@ async function loadJob(db: Db, projectId: string, jobId: string): Promise<Recipe
 }
 const batchSchema = z.object({
   element: z.enum(RECIPE_CHANGE_ELEMENTS),
-  changes: z.array(z.object({ projectId: z.string().uuid(), edits: z.array(editSchema).min(1).max(30) })).min(1).max(MAX_BATCH_REPOS),
+  changes: boundedArray(z.object({ projectId: z.string().uuid(), edits: boundedArray(editSchema, 30, { min: 1 }) }), MAX_BATCH_REPOS, { min: 1 }),
   dryRun: z.boolean().default(true),
   title: z.string().min(1).max(120).optional(),
 }).strict()

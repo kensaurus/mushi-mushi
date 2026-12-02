@@ -82,6 +82,10 @@ class FakeApp {
   }
 }
 
+/** ADR 0082: the proof check a `gone` claim naming a fix attempt goes through. */
+const proofCheck = vi.fn(async (..._a: unknown[]): Promise<{ proof: unknown | null; missing: string }> => ({ proof: null, missing: '' }))
+const FIX_ID = '7000000f-0000-4000-8000-0000000000aa'
+
 function setup(
   seed: Record<string, Array<Record<string, unknown>>> = {},
   roles: Record<string, string | null> = { [P1]: 'member', [P2]: 'member' },
@@ -116,6 +120,7 @@ function setup(
       return { allowed: opts.rate?.allowed ?? true }
     },
     logAudit: (async () => {}) as never,
+    alreadyFixedProof: (...a) => proofCheck(...a),
     now: opts.now ?? (() => NOW),
   })
   return { db, app, inserted, accessMany }
@@ -283,6 +288,31 @@ describe('POST /v1/worker/heartbeat', () => {
 })
 
 describe('POST /v1/worker/claim', () => {
+  // ADR 0086: glot.it's GLOT-IT-EC (Sentry, `code: 10` only in the event extra)
+  // with an open native_config report: the local agent's fix packet names it first.
+  it('a known native error claims with the playbook and the open native_config report in its fix packet', async () => {
+    const s = await registered({
+      reports: [
+        report(1, {
+          source: 'sentry',
+          description: 'Error: Something went wrong\n\nEvent extra:\nbridge: sign-in-dead-end\ncode: 10',
+          console_logs: [{ level: 'error', message: 'Error: Something went wrong', stack: 'at win.androidBridge.onmessage' }],
+        }),
+        report(2, {
+          source: 'native_config',
+          summary: 'Android GoogleAuth ignores serverClientId in capacitor.config.ts',
+          environment: { pluginId: 'GoogleAuth', key: 'serverClientId', platforms: ['android'] },
+        }),
+      ],
+    })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    const claim = res.body.data.claim
+    expect(claim.report.id).toBe(R(1))
+    expect(claim.report.fix_packet).toContain('Google Sign-In on Android: DEVELOPER_ERROR (ApiException 10)')
+    expect(claim.report.fix_packet).toContain(`on Android, GoogleAuth never reads the config key serverClientId (report ${R(2)})`)
+  })
+
   it('the lease race: two lanes claiming at once never share a report', async () => {
     const s = await registered({ reports: [report(1, { severity: 'high' }), report(2)] })
     const [a, b] = await Promise.all([
@@ -440,6 +470,20 @@ describe('POST /v1/worker/claims/:id/done', () => {
     expect(s.db.table('reports').find((r) => r.id === R(1))).toMatchObject({ status: 'fixed' })
     expect(s.db.table('report_comments').map((n) => n.body)).toContain(reason)
     expect(s.db.table('work_claims').find((x) => x.id === c.body.data.claim.id)).toMatchObject({ outcome: 'gone' })
+  })
+
+  // ADR 0082: an agent's "already fixed" (the claim names its fix attempt) closes nothing on the agent's word.
+  it('a gone claim from an agent verdict closes the report only when the named commit is proven', async () => {
+    const reason = 'Closed by mushi work without an agent run: the agent found the fix already on origin/main in 4f1e2d3c.'
+    for (const [proof, status] of [[null, 'classified'], [{ kind: 'commit', detail: 'commit 4f1e2d3c changes src/a.ts' }, 'fixed']] as const) {
+      const s = await registered({ reports: [report(1)] })
+      const check = proofCheck.mockReset().mockResolvedValue({ proof, missing: 'the agent named no commit' })
+      const c = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+      s.db.table('fix_attempts').push({ id: FIX_ID, report_id: R(1), project_id: P1, status: 'failed', agent: 'mcp', created_at: '2026-10-27T10:00:00Z' })
+      await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: c.body.data.claim.id }, body: { outcome: 'gone', detail: reason, fixId: FIX_ID } })
+      expect(check).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ attemptId: FIX_ID, reportId: R(1), projectId: P1 }), reason)
+      expect(s.db.table('reports').find((r) => r.id === R(1))?.status).toBe(status)
+    }
   })
 
   it('a gone claim needs its reason, and never reopens or overrides a closed report', async () => {

@@ -21,6 +21,7 @@
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
@@ -44,6 +45,12 @@ import { projectOrgRow } from '../../_shared/project-org.ts'
 import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts'
 import { loadSeenVersion } from '../../_shared/seen-version.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
+
+/**
+ * @internal Exported for tests. A release's fulfilled tickets: at most 1,000
+ * ids, counted before any id is checked (GHSA-mrhx-c7xc-m3w5, _shared/bounded-array.ts).
+ */
+export const releaseTicketIdsSchema = boundedArray(z.string().uuid(), 1000)
 
 async function assertReleaseRowAccess(
   c: Parameters<typeof assertTargetProjectAccess>[0],
@@ -518,7 +525,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
     title: z.string().min(1).optional(),
     body_md: z.string().optional(),
     version: z.string().min(1).optional(),
-    fulfilled_ticket_ids: z.array(z.string().uuid()).max(1000).optional(),
+    fulfilled_ticket_ids: releaseTicketIdsSchema.optional(),
   })
 
   app.patch('/v1/admin/releases/:id', writeAuth, async (c) => {

@@ -10,6 +10,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { boundedArray } from './bounded-array.ts'
 import type { DetectorState, RadarSeverity } from './radar/types.ts'
 
 export type ListingRuleId = 'listing_drift' | 'listing_locale_out_of_sync' | 'listing_limit_exceeded'
@@ -37,7 +38,7 @@ export const storeManifestBlockSchema = z
     listingDir: z.string().max(300).optional(),
     ios: z.object({ bundleId: z.string().max(200).optional(), appleId: z.string().max(40).optional() }).passthrough().optional(),
     android: z.object({ package: z.string().max(200).optional() }).passthrough().optional(),
-    locales: z.array(z.string().max(20)).max(50).optional(),
+    locales: boundedArray(z.string().max(20), 50).optional(),
     brandName: z.string().max(120).optional(),
     privacyUrl: z.string().max(2000).optional(),
   })

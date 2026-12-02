@@ -28,6 +28,7 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { InsideCardContext } from '../../lib/insideCard'
 
 const POPOVER_GUTTER = 12 // px breathing room between popover and viewport edge
 const POPOVER_OFFSET = 6 // px gap between trigger and popover
@@ -188,32 +189,35 @@ export function AnchoredPopoverPanel({
 }) {
   const { open, popoverRef, popoverId, titleId, position, width } = state
   if (!open || typeof document === 'undefined') return null
+  // A popover is never inside a card, even when its trigger is (ADR 0081).
   return createPortal(
-    <div
-      ref={popoverRef}
-      id={popoverId}
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      style={{
-        position: 'fixed',
-        top: position?.top ?? 0,
-        left: position?.left ?? 0,
-        width,
-        maxWidth: `calc(100vw - ${POPOVER_GUTTER * 2}px)`,
-        maxHeight: position?.maxHeight ?? undefined,
-        // Hidden until the first measurement so it never flashes at (0,0).
-        visibility: position ? 'visible' : 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-      className={`z-(--z-top) rounded-md border outline-none tooltip-enter ${className}`}
-      onClick={(e) => e.stopPropagation()}
-      data-side={position?.side ?? 'bottom'}
-    >
-      {children}
-    </div>,
+    <InsideCardContext.Provider value={false}>
+      <div
+        ref={popoverRef}
+        id={popoverId}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        style={{
+          position: 'fixed',
+          top: position?.top ?? 0,
+          left: position?.left ?? 0,
+          width,
+          maxWidth: `calc(100vw - ${POPOVER_GUTTER * 2}px)`,
+          maxHeight: position?.maxHeight ?? undefined,
+          // Hidden until the first measurement so it never flashes at (0,0).
+          visibility: position ? 'visible' : 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+        className={`z-(--z-top) rounded-md border outline-none tooltip-enter ${className}`}
+        onClick={(e) => e.stopPropagation()}
+        data-side={position?.side ?? 'bottom'}
+      >
+        {children}
+      </div>
+    </InsideCardContext.Provider>,
     document.body,
   )
 }

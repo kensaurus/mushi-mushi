@@ -21,6 +21,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth, keyGrantsAnyScope, keyHasAgentScope, mcpKeyBrowserExposure } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -99,9 +100,9 @@ const devianceSchema = z.object({
   scannedLines: z.number().int().min(0).max(1_000_000_000),
   matchedFiles: z.number().int().min(0).max(1_000_000),
   truncated: z.boolean(),
-  counts: z.record(z.string().max(60), z.number().int().min(0).max(10_000_000)),
+  counts: boundedRecord(z.string().max(60), z.number().int().min(0).max(10_000_000), 500),
   score: z.number().min(0).max(100).nullable().optional(),
-  findings: z.array(z.object({
+  findings: boundedArray(z.object({
     ruleId: z.string().max(60),
     filePath: z.string().min(1).max(400),
     line: z.number().int().min(1).max(10_000_000),
@@ -109,22 +110,22 @@ const devianceSchema = z.object({
     value: z.string().max(200),
     message: z.string().max(500),
     suggestion: suggestionSchema.nullable(),
-  }).strict()).max(500),
+  }).strict(), 500),
 }).strict()
 
 const pushSchema = z.object({
   commitSha: z.string().regex(/^[0-9a-f]{7,64}$/i),
   branch: z.string().min(1).max(200).default('main'),
-  files: z.record(z.string().max(400), z.string()),
+  files: boundedRecord(z.string().max(400), z.string(), MAX_FILES, `at most ${MAX_FILES} files`),
   deviance: devianceSchema.optional(),
   // A CLI older than the shared engine: hex literals only, rule `off_token_literal`, no score.
   // Stored as a `ci_scan` run, which never becomes the shown score (isScanRun).
-  findings: z.array(z.object({
+  findings: boundedArray(z.object({
     ruleId: z.literal('off_token_literal'),
     filePath: z.string().min(1).max(400),
     line: z.number().int().min(1).max(10_000_000),
     value: z.string().max(100),
-  })).max(500).optional(),
+  }), 500).optional(),
   scannedFiles: z.number().int().min(0).max(1_000_000).optional(),
 }).strict()
 
@@ -227,7 +228,13 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
     const db = deps.getServiceClient()
     const limited = await rateLimited(c, db, projectId)
     if (limited) return limited
-    const parsed = pushSchema.safeParse(await c.req.json().catch(() => null))
+    const raw = await c.req.json().catch(() => null)
+    // Too many files is still the 413 it was before the schema counted them.
+    const sentFiles = (raw as { files?: unknown } | null)?.files
+    if (sentFiles && typeof sentFiles === 'object' && Object.keys(sentFiles).length > MAX_FILES) {
+      return jsonError(c, 'PAYLOAD_TOO_LARGE', `At most ${MAX_FILES} files and 4 MB in total.`, 413)
+    }
+    const parsed = pushSchema.safeParse(raw)
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 500), 400)
     const body = parsed.data
     const files = new Map<string, string>()
@@ -292,7 +299,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
     const db = deps.getServiceClient()
     const limited = await rateLimited(c, db, projectId)
     if (limited) return limited
-    const parsed = z.object({ events: z.array(eventSchema).min(1).max(50) }).strict().safeParse(await c.req.json().catch(() => null))
+    const parsed = z.object({ events: boundedArray(eventSchema, 50, { min: 1 }) }).strict().safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 500), 400)
     const now = deps.now().toISOString()
     let stored = 0
