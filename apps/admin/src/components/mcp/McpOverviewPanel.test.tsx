@@ -18,7 +18,7 @@ vi.mock('../../lib/mcpPageHelpers', () => ({
 vi.mock('./McpEndpointReadout', () => ({ McpEndpointReadout: () => null }))
 
 import { McpOverviewPanel } from './McpOverviewPanel'
-import { connectedEditors, keyHealthLine } from './connectedEditors'
+import { connectedEditors, distinctCallPhrases, keyHealthLine } from './connectedEditors'
 import { EMPTY_MCP_STATS, type McpKeyRow } from './types'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -49,6 +49,27 @@ describe('connectedEditors', () => {
       ['Claude Code', false],
       ['Cursor', true],
     ])
+  })
+
+  it('adds the key prefix when several editors share a label', () => {
+    const rows = connectedEditors([
+      key({ id: '1', key_prefix: 'mushi_aaa111', label: 'cli-login', scopes: ['mcp:read', 'mcp:write'], last_seen_at: '2026-10-20T10:00:00Z' }),
+      key({ id: '2', key_prefix: 'mushi_bbb222', label: 'cli-login', scopes: ['mcp:read', 'mcp:write'], last_seen_at: '2026-10-26T10:00:00Z' }),
+      key({ id: '3', key_prefix: 'mushi_ccc333', label: 'Cursor', scopes: ['mcp:read'], last_seen_at: '2026-10-27T10:00:00Z' }),
+    ])
+    expect(rows.map((e) => e.name)).toEqual(['Cursor', 'cli-login · mushi_bbb222', 'cli-login · mushi_aaa111'])
+  })
+})
+
+describe('distinctCallPhrases', () => {
+  it('adds a calendar stamp only when the relative phrase is shared', () => {
+    const isos = ['2026-10-20T10:00:00Z', '2026-10-26T11:30:00Z', '2026-11-02T08:00:00Z']
+    expect(distinctCallPhrases(isos, () => 'last week', (iso) => iso.slice(0, 10))).toEqual([
+      'last week · 2026-10-20',
+      'last week · 2026-10-26',
+      'last week · 2026-11-02',
+    ])
+    expect(distinctCallPhrases(isos, (iso) => iso, () => 'stamp')).toEqual(isos)
   })
 })
 
@@ -90,6 +111,20 @@ describe('McpOverviewPanel', () => {
         ),
       )
     })
+
+  it('names each cli-login key and a distinct last call when the relative time matches', () => {
+    render([
+      key({ id: '1', key_prefix: 'mushi_aaa111', label: 'cli-login', scopes: ['mcp:read', 'mcp:write'], last_seen_at: '2026-10-20T10:00:00Z' }),
+      key({ id: '2', key_prefix: 'mushi_bbb222', label: 'cli-login', scopes: ['mcp:read', 'mcp:write'], last_seen_at: '2026-10-26T11:30:00Z' }),
+    ])
+    const editors = Array.from(host.querySelectorAll('[aria-label="Connected editors"] li')).map((li) => li.textContent ?? '')
+    expect(editors).toHaveLength(2)
+    expect(editors.some((text) => text.includes('mushi_aaa111'))).toBe(true)
+    expect(editors.some((text) => text.includes('mushi_bbb222'))).toBe(true)
+    const calls = editors.map((text) => text.slice(text.indexOf('Last call')))
+    expect(new Set(calls).size).toBe(2)
+    expect(editors.every((text) => text.includes('Reads and fixes'))).toBe(true)
+  })
 
   it('puts connected editors first, then copyable prompts, then one key line', () => {
     render(KEYS)
