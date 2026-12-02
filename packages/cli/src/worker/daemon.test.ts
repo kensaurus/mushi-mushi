@@ -575,6 +575,65 @@ describe('the machine readings behind the gate', () => {
   })
 })
 
+describe('each agent reports its sign-in under its own name (2026-12-02)', () => {
+  const proc = (code: number | null, stdout = '', stderr = '') => ({ code, stdout, stderr, timedOut: false })
+  it('a Claude Code machine files `claude auth status` under checks.claude, never under cursor', async () => {
+    const r = createHostReadings({
+      agent: 'claude',
+      now: () => 0,
+      log: () => {},
+      memGb: () => 20,
+      run: async () => proc(0, '5000', ''),
+      checkCursor: async () => ({ state: 'signed_in', detail: 'logged in (claude.ai)', output: 'Logged in via claude.ai' }),
+    })
+    const got = await r.read()
+    expect(got.checks?.claude).toMatchObject({ result: 'expected', detail: 'logged in (claude.ai)' })
+    expect(got.checks?.cursor).toBeUndefined()
+  })
+
+  it("Cursor's own check rides beside it, with the account the console named", async () => {
+    const r = createHostReadings({
+      agent: 'claude',
+      now: () => 0,
+      log: () => {},
+      memGb: () => 20,
+      run: async () => proc(0, '5000', ''),
+      checkCursor: async () => ({ state: 'signed_in', detail: 'logged in (claude.ai)', output: '' }),
+      otherCursor: () => ({ result: 'expected', at: 0, detail: 'Logged in as k@example.com', account: 'k@example.com' }),
+    })
+    const got = await r.read()
+    expect(got.checks?.cursor).toMatchObject({ result: 'expected', account: 'k@example.com' })
+    expect(got.checks?.claude?.detail).toBe('logged in (claude.ai)')
+  })
+
+  it('the heartbeat sends checks.claude, and checks.cursor only from cursor-agent with its masked account', async () => {
+    const at = Date.parse('2026-10-27T11:59:00Z')
+    const { daemon, calls } = harness({
+      extra: { agent: 'claude' },
+      readings: { checks: { claude: { result: 'expected', at, detail: 'logged in (claude.ai)' } } },
+    })
+    await daemon.tick()
+    await daemon.tick()
+    const hb = calls.filter((c) => c.path === '/v1/worker/heartbeat')[1]!.body as { status: { checks: Record<string, unknown> } }
+    expect(hb.status.checks.claude).toMatchObject({ result: 'expected', detail: 'logged in (claude.ai)' })
+    expect(hb.status.checks).not.toHaveProperty('cursor')
+
+    const both = harness({
+      extra: { agent: 'claude' },
+      readings: {
+        checks: {
+          claude: { result: 'expected', at, detail: 'logged in (claude.ai)' },
+          cursor: { result: 'expected', at, detail: 'Logged in', account: 'kenji@example.com' },
+        },
+      },
+    })
+    await both.daemon.tick()
+    await both.daemon.tick()
+    const hb2 = both.calls.filter((c) => c.path === '/v1/worker/heartbeat')[1]!.body as { status: { checks: { cursor: { account: string | null } } } }
+    expect(hb2.status.checks.cursor.account).toBe('k***@e***.com')
+  })
+})
+
 describe('the agent a lane asks for (ADR 0080)', () => {
   const hbWith = (agent: unknown) =>
     ok({ hostId: 'h', guards: { max_agents: 6, min_free_mem_gb: 5, gh_floor: 800 }, lanes: [{ id: LANE, name: 'glot', projectId: P1, config: CFG, agent }], refused: [], renewed: [], lost: [] })

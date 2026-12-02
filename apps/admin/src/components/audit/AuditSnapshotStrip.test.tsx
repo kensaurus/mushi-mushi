@@ -31,18 +31,18 @@ afterEach(() => {
 describe('auditSentence', () => {
   it('names the latest change instead of repeating the numbers', () => {
     const s = auditSentence(stats({ events24h: 18, humanCount24h: 18, totalEvents: 65, latestAction: 'settings.updated', latestActorEmail: 'kenji@example.com' }))
-    expect(s).toBe('Latest: settings.updated by kenji@example.com.')
+    expect(s).toBe('Latest: Settings updated by kenji@example.com.')
     expect(s).not.toMatch(/18/)
     expect(auditSentence(stats({ events24h: 3, failCount24h: 1, totalEvents: 3 }))).toBe('Failed actions in the last 24 hours need a look.')
   })
   it('covers a quiet day and an empty log', () => {
     expect(auditSentence(stats({ totalEvents: 4 }))).toBe('No changes in the last 24 hours.')
     expect(auditSentence(stats({ totalEvents: 4, latestAction: 'api_key.created' }))).toBe(
-      'No changes in the last 24 hours. Latest: api_key.created by Mushi Mushi.',
+      'No changes in the last 24 hours. Latest: API key created by Mushi Mushi.',
     )
     // The table's actor label wins, so the sentence and the row name the same person (2026-11-19).
     expect(auditSentence(stats({ totalEvents: 4, latestAction: 'api_key.created' }), 'Test')).toBe(
-      'No changes in the last 24 hours. Latest: api_key.created by Test.',
+      'No changes in the last 24 hours. Latest: API key created by Test.',
     )
     expect(auditSentence(stats({}))).toMatch(/^Nothing recorded yet/)
   })

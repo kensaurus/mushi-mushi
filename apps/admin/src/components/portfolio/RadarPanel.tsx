@@ -5,9 +5,10 @@
  *
  * Each check that is not met is one row (2026-11-19, owner: "lead with what is wrong and one
  * button"): a status glyph (▲ serious, ◆ warning, ○ could not finish), the check's name, one
- * line of cause and the row's own fix. The dependency check holds one compact table of
- * upgrades (DependencyHolesTable) and a "Fix all" prompt, instead of fifteen sentences with a
- * copy icon each. Checks that never ran and passing checks sit in two closed disclosures.
+ * line of cause and the row's own fix. Each finding's "Copy fix prompt" is a labeled button
+ * (28px on a desktop, 40px on a phone, ADR 0078), not an icon. The dependency check holds one
+ * compact table of upgrades (DependencyHolesTable) and a "Fix all" prompt, instead of one
+ * button per hole. Checks that never ran and passing checks sit in two closed disclosures.
  * Mushi's own setup checks (gate `radar`) are listed on the Full-stack audit page.
  *
  * Data (fetched by the page and passed in, so the lead and this list read one response):
@@ -17,7 +18,7 @@
 
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Callout, CopyButton, Loading, Section, formatRelative } from '../ui'
+import { Btn, Callout, Loading, Section, formatRelative } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
@@ -191,16 +192,20 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
   )
 }
 
-/** A check's findings, each with its own copy icon; past three they sit behind a disclosure. */
+/**
+ * A check's findings, each with its own labeled "Copy fix prompt" (ADR 0078:
+ * visible name, 28px on a desktop, 40px on a phone). An icon-only 24px target
+ * failed that (report 17fad45c). Past three they sit behind a disclosure.
+ */
 function FindingList({ findings }: { findings: Detector['findings'] }) {
   const rows = (list: Detector['findings']) => (
     <ul className="flex flex-col gap-0.5 border-l-2 border-edge-subtle pl-2.5" data-testid="radar-findings">
       {list.map((f) => (
-        <li key={f.id} className="flex items-start justify-between gap-2 text-xs">
+        <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
           <span className="min-w-0 text-fg">{f.message}</span>
           {f.fix && (
             <span className="shrink-0">
-              <CopyButton value={`${f.message}\n\nFix: ${f.fix}`} label="Copy fix prompt" />
+              <CopyPromptButton text={`${f.message}\n\nFix: ${f.fix}`} label="Copy fix prompt" testId="copy-finding-prompt" />
             </span>
           )}
         </li>

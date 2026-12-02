@@ -947,6 +947,60 @@ describe('review fixes (PR #540 review)', () => {
     }
   })
 
+  it("W1b: Cursor refusing the app's Integrations key moves the follow-up to the next key once, and the row records that key", async () => {
+    const refused = () => new CursorApiError(401, 'unauthorized', 'Invalid API key')
+    const legacy = { ok: true as const, apiKey: 'crsr_old', keyId: null, cacheKey: `legacy:test-${Math.random()}`, source: 'legacy' as const }
+    const pool = { ok: true as const, apiKey: 'crsr_pool', keyId: 'key-pool', cacheKey: `key:test-${Math.random()}`, source: 'pool' as const }
+    const asked: Array<boolean | undefined> = []
+    const keyed = (over: Partial<FollowupDeps> = {}) =>
+      deps({
+        resolveKey: async (_db, args) => {
+          asked.push(args.skipLegacy)
+          return args.skipLegacy ? pool : legacy
+        },
+        listModels: async (apiKey) => {
+          if (apiKey === 'crsr_old') throw refused()
+          return MODELS
+        },
+        ...over,
+      })
+
+    // The model list is refused on the Integrations key: the pool key lists them and starts the agent.
+    const db = seed()
+    const d = keyed()
+    await runReviewFollowups(db as never, d)
+    expect(asked).toEqual([undefined, true])
+    expect(d.calls.create.map((c) => c.apiKey)).toEqual(['crsr_pool'])
+    expect(rowOf(db)).toMatchObject({ status: 'dispatched', key_id: 'key-pool', key_kind: 'pool' })
+
+    // The agent start is refused on the Integrations key: once more on the pool key.
+    asked.length = 0
+    const db2 = seed()
+    const d2 = keyed({
+      listModels: async () => MODELS,
+      createAgent: async (apiKey, input) => {
+        d2.calls.create.push({ apiKey, input: input as unknown as Record<string, unknown> })
+        if (apiKey === 'crsr_old') throw refused()
+        return { agent: { id: String(input.agentId), url: 'https://cursor.com/agents/x' }, run: { id: 'run-c1', agentId: String(input.agentId), status: 'CREATING' } }
+      },
+    })
+    await runReviewFollowups(db2 as never, d2)
+    expect(d2.calls.create.map((c) => c.apiKey)).toEqual(['crsr_old', 'crsr_pool'])
+    expect(rowOf(db2)).toMatchObject({ status: 'dispatched', key_id: 'key-pool', key_kind: 'pool' })
+
+    // No other key: the refusal stands as before (a Cursor 4xx is terminal).
+    const db3 = seed()
+    await runReviewFollowups(db3 as never, keyed({ resolveKey: async () => legacy, listModels: async () => MODELS, createAgent: async () => { throw refused() } }))
+    expect(rowOf(db3)).toMatchObject({ status: 'skipped', skip_reason: 'cursor_rejected' })
+
+    // A key the organization chose is never swapped.
+    const chosen = seed({ org: { review_followup_key_id: 'key-chosen' } })
+    asked.length = 0
+    await runReviewFollowups(chosen as never, keyed({ listModels: async () => MODELS, createAgent: async () => { throw refused() } }))
+    expect(asked).toEqual([undefined])
+    expect(rowOf(chosen)).toMatchObject({ status: 'skipped', skip_reason: 'cursor_rejected' })
+  })
+
   it('W2: a failed app read waits instead of skipping', async () => {
     const flags = { projects: false }
     const db = seed({}, { failRead: (t) => (flags.projects && t === 'projects' ? 'boom' : null) })

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { assertSafeOutboundUrl } from './inventory-guards.ts'
+import { cursorKeyForNewWork, onCursorKey } from './cursor-keys.ts'
 import {
   CURSOR_DEFAULT_MODEL,
   CursorApiError,
@@ -356,12 +357,13 @@ async function resolveCursorCredentials(
   db: SupabaseClient,
   projectId: string,
   pluginConfig: Record<string, unknown> | null,
-): Promise<{ apiKeyRef: string; model: string; autoCreatePR: boolean }> {
+): Promise<{ apiKeyRef: string; fromPlugin: boolean; model: string; autoCreatePR: boolean }> {
   // No iteration cap: one dispatch is one Cursor v1 run, so the plugin's
   // max_iterations and project_settings.cursor_max_iterations are retired
   // (owner decision 2026-10-10) and not read.
   const cfg = pluginConfig ?? {}
   let apiKeyRef = typeof cfg.api_key_ref === 'string' ? cfg.api_key_ref : ''
+  const fromPlugin = apiKeyRef !== ''
   let model = typeof cfg.model === 'string' ? cfg.model : 'composer-2.5'
   let autoCreatePR = cfg.auto_create_pr !== false
 
@@ -381,7 +383,33 @@ async function resolveCursorCredentials(
     if (row?.cursor_auto_create_pr === false) autoCreatePR = false
   }
 
-  return { apiKeyRef, model, autoCreatePR }
+  return { apiKeyRef, fromPlugin, model, autoCreatePR }
+}
+
+/**
+ * Start one Cursor agent for a plugin dispatch. The key is the plugin's own
+ * (its config) or the app's Integrations key. When Cursor refuses the
+ * Integrations key (401/403) the agent is started once more on the key the
+ * app's fixes use without it (cursor-keys.ts onCursorKey), as the cloud
+ * dispatch does; the plugin's own key is the user's choice and is never
+ * swapped. Answers the result and the key that started the agent.
+ * @internal Exported for tests.
+ */
+export async function createOnPluginCursorKey<T>(
+  db: SupabaseClient,
+  projectId: string,
+  o: { apiKey: string; fromPlugin: boolean; repoUrl: string },
+  create: (apiKey: string) => Promise<T>,
+): Promise<{ value: T; apiKey: string }> {
+  if (o.fromPlugin) return { value: await create(o.apiKey), apiKey: o.apiKey }
+  const done = await onCursorKey(
+    async ({ skipLegacy }) =>
+      skipLegacy ? cursorKeyForNewWork(db, projectId, { repoUrl: o.repoUrl, skipLegacy: true }) : { key: o.apiKey, keyId: null, source: 'legacy' },
+    (key) => create(key.key),
+  )
+  // Never null here: the first pick is the key the caller already holds.
+  if (!done) throw new Error('Cursor API key not configured')
+  return { value: done.value, apiKey: done.key.key }
 }
 
 async function deliverCursorAgent(
@@ -391,7 +419,7 @@ async function deliverCursorAgent(
   data: unknown,
   plugin: CursorPluginRow,
 ): Promise<void> {
-  const { apiKeyRef, model, autoCreatePR } = await resolveCursorCredentials(
+  const { apiKeyRef, fromPlugin, model, autoCreatePR } = await resolveCursorCredentials(
     db,
     projectId,
     plugin.config,
@@ -403,6 +431,7 @@ async function deliverCursorAgent(
     const resolvedApiKey = await resolveVaultRef(db, apiKeyRef)
     await deliverSkillPipelineStep(db, projectId, data, {
       apiKey: resolvedApiKey,
+      fromPlugin,
       model,
       autoCreatePR,
     })
@@ -484,23 +513,25 @@ async function deliverCursorAgent(
     // event re-uses the agent id and gets Cursor's 409 agent_id_conflict
     // instead of a second agent burning credit.
     const agentIdSeed = `plugin:${projectId}:${event}:${reportId}`
-    const created = await createCursorAgentV1(
-      { apiKey: resolvedApiKey },
-      {
-        prompt,
-        repoUrl,
-        agentId: await deterministicCursorAgentId(agentIdSeed),
-        name: `Mushi ${event} ${reportId.slice(0, 8)}`,
-        model,
-        autoCreatePR,
-        skipReviewerRequest: true,
-        envVars: {
-          MUSHI_PROJECT_ID: projectId,
-          MUSHI_REPORT_ID: reportId,
-          MUSHI_EVENT: event,
+    const agentIdFor = await deterministicCursorAgentId(agentIdSeed)
+    const { value: created } = await createOnPluginCursorKey(db, projectId, { apiKey: resolvedApiKey, fromPlugin, repoUrl }, (key) =>
+      createCursorAgentV1(
+        { apiKey: key },
+        {
+          prompt,
+          repoUrl,
+          agentId: agentIdFor,
+          name: `Mushi ${event} ${reportId.slice(0, 8)}`,
+          model,
+          autoCreatePR,
+          skipReviewerRequest: true,
+          envVars: {
+            MUSHI_PROJECT_ID: projectId,
+            MUSHI_REPORT_ID: reportId,
+            MUSHI_EVENT: event,
+          },
         },
-      },
-    )
+      ))
     httpStatus = created.httpStatus
     agentId = created.agent.id
     dispatchStatus = 'ok'
@@ -555,7 +586,7 @@ async function deliverSkillPipelineStep(
   db: SupabaseClient,
   projectId: string,
   data: unknown,
-  opts: { apiKey: string; model: string; autoCreatePR: boolean },
+  opts: { apiKey: string; fromPlugin: boolean; model: string; autoCreatePR: boolean },
 ): Promise<void> {
   const d = data as SkillPipelineStepPayload
   if (!d?.runId || d.stepIndex === undefined || !d.skillSlug) {
@@ -618,18 +649,23 @@ async function deliverSkillPipelineStep(
   const promptWithBranch = `${prompt}\n\nPush your work to a branch named \`${branchHint}\` and open the pull request as a DRAFT.`
   const agentIdSeed = `skill-pipeline:${d.runId}:${d.stepIndex}`
   try {
-    const created = await createCursorAgentV1(
-      { apiKey: resolvedApiKey },
-      {
-        prompt: promptWithBranch,
-        repoUrl,
-        agentId: await deterministicCursorAgentId(agentIdSeed),
-        name: `Mushi skill ${d.skillSlug.slice(0, 40)} #${d.stepIndex + 1}`,
-        model: opts.model || CURSOR_DEFAULT_MODEL,
-        autoCreatePR: opts.autoCreatePR,
-        skipReviewerRequest: true,
-      },
-    )
+    const stepAgentId = await deterministicCursorAgentId(agentIdSeed)
+    const started = await createOnPluginCursorKey(db, projectId, { apiKey: resolvedApiKey, fromPlugin: opts.fromPlugin, repoUrl }, (key) =>
+      createCursorAgentV1(
+        { apiKey: key },
+        {
+          prompt: promptWithBranch,
+          repoUrl,
+          agentId: stepAgentId,
+          name: `Mushi skill ${d.skillSlug.slice(0, 40)} #${d.stepIndex + 1}`,
+          model: opts.model || CURSOR_DEFAULT_MODEL,
+          autoCreatePR: opts.autoCreatePR,
+          skipReviewerRequest: true,
+        },
+      ))
+    // The run is stopped (below) with the key that started it.
+    resolvedApiKey = started.apiKey
+    const created = started.value
     agentId = created.agent.id
     runId = created.run?.id ?? null
     httpStatus = created.httpStatus

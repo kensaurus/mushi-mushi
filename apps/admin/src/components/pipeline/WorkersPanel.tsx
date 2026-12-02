@@ -170,7 +170,10 @@ const CURSOR_RESULT: Record<string, { text: string; status: RunStatus }> = {
 
 interface HostTelemetry {
   checks?: {
+    /** `cursor-agent status` only. */
     cursor?: { result: string; ageSec: number; detail: string; account: string | null }
+    /** `claude auth status`, on a Claude Code machine. */
+    claude?: { result: string; ageSec: number; detail: string }
     gh?: { result: string; ageSec: number; detail: string }
   }
   slots?: Array<{ lane: string; runId: string; kind: string; ageSec: number; stage: RunStage; stageSec: number }>
@@ -207,7 +210,12 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
   }
   const stale = !host.online || host.revoked
   const lag = stale ? heartbeatAgeSec(host, now) : 0
-  const cur = t.checks?.cursor
+  // The machine's own agent's check. A Claude Code machine reports `claude`; a CLI from before
+  // 2026-12-02 filed it under `cursor` with no account. Cursor's check beside it is never shown as it.
+  const cur: { result: string; ageSec: number; detail: string; account?: string | null } | undefined =
+    workerAgentLabel(host.status) === 'Claude Code'
+      ? (t.checks?.claude ?? (t.checks?.cursor && !t.checks.cursor.account ? t.checks.cursor : undefined))
+      : t.checks?.cursor
   const gh = t.checks?.gh
   const curMeta = cur ? (CURSOR_RESULT[cur.result] ?? CURSOR_RESULT.unclear!) : null
   return (

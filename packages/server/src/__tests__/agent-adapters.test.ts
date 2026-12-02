@@ -73,16 +73,19 @@ import {
   pinnedCursorKeyIdFromDispatch,
   pollResultToOutcome,
   cursorKeyForNewWork,
+  cursorKeyForRun,
   cursorKeyRestUntil,
   discloseCloudPr,
+  cursorPayerOfError,
   resolveCursorApiKey,
+  resolveCursorApiKeyWithSource,
   stopCursorAgentLatestRun,
   takeOverPrFromSameReport,
   validateAgentOverride,
 } from '../../supabase/functions/_shared/agent-adapters.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { isSpendDownPinnedKeyUnavailable, spendDownDispatchMetadata } from '../../supabase/functions/_shared/spend-down.ts'
-import { deterministicCursorAgentId } from '../../supabase/functions/_shared/cursor-cloud.ts'
+import { cursorAutoCreatePrForDispatch, deterministicCursorAgentId } from '../../supabase/functions/_shared/cursor-cloud.ts'
 
 const REPORT = '0f7f2b1a-1111-4222-8333-444455556666'
 const PROJECT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
@@ -835,6 +838,195 @@ describe('resolveCursorApiKey', () => {
 
     const { db: noLegacy } = createFakeDb(() => ({ data: null }))
     expect(await resolveCursorApiKey(noLegacy, PROJECT)).toBe('crsr_shared')
+  })
+})
+
+describe('branch-only Cursor runs (mushi fix --no-auto-pr, cursor_auto_create_pr)', () => {
+  const ctx = { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: `bugfix/MUSHI-${REPORT}-cursor-cloud`, kind: 'cursor_cloud' as const }
+
+  it('the prompt asks for a pushed branch and no pull request', () => {
+    const prompt = buildCloudAgentPrompt('## Bug Report\nx', { ...ctx, autoCreatePR: false })
+    expect(prompt).toContain('Do not open a pull request')
+    expect(prompt).not.toContain('Open the pull request as a DRAFT')
+    expect(prompt).toContain(`Push your commits to \`bugfix/MUSHI-${REPORT}-cursor-cloud\``)
+    expect(prompt).toContain(`Mushi report: ${REPORT}`)
+    const reuse = buildCloudAgentPrompt('## Bug Report\nx', { ...ctx, autoCreatePR: false, existingPr: { number: 7, url: 'https://github.com/o/r/pull/7', branch: 'fix/old' } })
+    expect(reuse).not.toContain('Rewrite its description')
+    expect(reuse).toContain('Do not open a pull request and do not edit #7')
+    // Default: the draft PR, as before.
+    expect(buildCloudAgentPrompt('## Bug Report\nx', ctx)).toContain('Open the pull request as a DRAFT')
+  })
+
+  it('the request wins over the app setting; other agents always open a PR', () => {
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', { auto_create_pr: false }, true)).toBe(false)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', { auto_create_pr: true }, false)).toBe(true)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', {}, false)).toBe(false)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', {}, null)).toBe(true)
+    expect(cursorAutoCreatePrForDispatch('cursor_cloud', null, undefined)).toBe(true)
+    expect(cursorAutoCreatePrForDispatch('github_cloud_agent', { auto_create_pr: false }, false)).toBe(true)
+  })
+
+  it('dispatch tells Cursor autoCreatePR false and marks the attempt branch-only', async () => {
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_pool', source: 'byok', hint: 'pool', keyId: 'app-1' })
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ agent: { id: 'bc-1', url: 'https://cursor.com/agents/bc-1' }, run: { id: 'run-1', status: 'CREATING' } }), { status: 201 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { db } = createFakeDb(() => ({ data: null }))
+    const res = await getCloudAgentAdapter('cursor_cloud').dispatch({
+      db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
+      repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it', autoCreatePR: false,
+    })
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string) as Record<string, unknown>
+    expect(body.autoCreatePR).toBe(false)
+    expect(res.ref).toMatchObject({ auto_create_pr: false })
+  })
+
+  it('a branch-only run that finishes without a PR is done, not failed, and notifies no failure', async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: { external_agent_ref: { auto_create_pr: false } } }
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      return { data: null }
+    })
+    const res = await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Fixed the null check.', branch: 'bugfix/x' })
+    expect(res).toEqual({ applied: true })
+    const close = findQueries(queries, 'fix_attempts', 'update')[0]
+    expect(close.payload).toMatchObject({ status: 'completed_no_pr', branch: 'bugfix/x' })
+    expect(close.payload).not.toHaveProperty('failure_category')
+    expect(findQueries(queries, 'fix_dispatch_jobs', 'update')[0].payload).toMatchObject({ status: 'completed_no_pr' })
+    expect(findQueries(queries, 'reports', 'update')).toHaveLength(0)
+    expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ kind: 'branch', status: 'ok' })
+    expect(mocks.notifyTeamFixEvent).not.toHaveBeenCalled()
+  })
+
+  it('fix-worker reads the app setting and hands the choice to the prompt and the adapter', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
+    expect(src).toContain('cursor_auto_create_pr')
+    expect(src).toContain('const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);')
+    expect(src.match(/^\s+autoCreatePR,$/gm)?.length).toBe(2)
+  })
+})
+
+describe('a refused Integrations key falls through to the pool (2026-12-02)', () => {
+  /** The app has an Integrations key and the organization a shared pool key. */
+  function appWithLegacyAndShared() {
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_shared', source: 'byok', hint: 'shrd', keyId: 'shared-1', shared: true, label: 'Team key' })
+    mocks.resolveLlmKeys.mockResolvedValue([{ key: 'crsr_shared', source: 'byok', hint: 'shrd', keyId: 'shared-1', shared: true, label: 'Team key' }])
+    return createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+  }
+  const input = (db: unknown) => ({
+    db: db as never, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
+    repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it',
+  })
+  const created = () => new Response(JSON.stringify({ agent: { id: 'bc-1', url: 'https://cursor.com/agents/bc-1' }, run: { id: 'run-1', status: 'CREATING' } }), { status: 201 })
+
+  it('dispatch goes again at once on the pool key, and the attempt records that key', async () => {
+    const { db } = appWithLegacyAndShared()
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return init.headers.Authorization === 'Bearer crsr_old'
+        ? new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 })
+        : created()
+    }))
+    const result = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db))
+    expect(seen).toEqual(['Bearer crsr_old', 'Bearer crsr_shared'])
+    expect(result.ref).toMatchObject({ key_id: 'shared-1', key_source: 'pool', legacy_key_refused: true })
+  })
+
+  it('a working Integrations key still pays before the shared pool, and the attempt says so', async () => {
+    const { db } = appWithLegacyAndShared()
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return created()
+    }))
+    const result = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db))
+    expect(seen).toEqual(['Bearer crsr_old'])
+    expect(result.ref).toMatchObject({ key_id: null, key_source: 'legacy' })
+    expect(result.ref).not.toHaveProperty('legacy_key_refused')
+  })
+
+  it("an app's own pool key stays first: the Integrations key is never sent", async () => {
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_app', source: 'byok', hint: 'app1', keyId: 'app-1', shared: false })
+    const { db } = createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return created()
+    }))
+    const result = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db))
+    expect(seen).toEqual(['Bearer crsr_app'])
+    expect(result.ref).toMatchObject({ key_id: 'app-1', key_source: 'pool' })
+  })
+
+  it('with no pool key to fall back on, the refusal is the error', async () => {
+    mocks.resolveLlmKey.mockResolvedValue(null)
+    const { db } = createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(getCloudAgentAdapter('cursor_cloud').dispatch(input(db))).rejects.toThrow(/Cursor API 401/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed dispatch names the key Cursor answered for, so the failed attempt records who paid', async () => {
+    // Integrations key refused, the pool key then refused for usage, nothing left to try.
+    const { db } = appWithLegacyAndShared()
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) =>
+      init.headers.Authorization === 'Bearer crsr_old'
+        ? new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 })
+        : new Response(JSON.stringify({ error: { code: 'usage_limit_exceeded', message: 'On-demand usage is required.' } }), { status: 400 }),
+    ))
+    const err = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db)).then(() => null, (e: unknown) => e)
+    expect(err).toBeInstanceOf(Error)
+    expect(cursorPayerOfError(err)).toEqual({ key_id: 'shared-1', key_source: 'pool', legacy_key_refused: true })
+
+    // Integrations key refused and no pool key: the refused key is named.
+    mocks.resolveLlmKey.mockResolvedValue(null)
+    const { db: alone } = createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: { cursor_api_key_ref: 'vault://sec-old' } }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_old' }
+      return { data: null }
+    })
+    const legacyErr = await getCloudAgentAdapter('cursor_cloud').dispatch(input(alone)).then(() => null, (e: unknown) => e)
+    expect(cursorPayerOfError(legacyErr)).toEqual({ key_id: null, key_source: 'legacy' })
+    expect(cursorPayerOfError(new Error('not from Cursor'))).toBeNull()
+  })
+
+  it('fix-worker stores the payer on a failed attempt and on the dispatch', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
+    expect(src).toContain('const cloudPayer = cursorPayerOfError(err);')
+    expect(src).toContain("...(cloudPayer ? { external_agent_ref: { kind: 'cursor_cloud', ...cloudPayer } } : {}),")
+    expect(src).toContain('keySource: result.ref.key_source')
+  })
+
+  it('a run is read back with its own key: never the Integrations key once Cursor refused it, or for a pool or server run', async () => {
+    const { db } = appWithLegacyAndShared()
+    // Started on the Integrations key, or recorded before keys were: that key.
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: null, key_source: 'legacy' })).toBe('crsr_old')
+    expect(await cursorKeyForRun(db, PROJECT, null)).toBe('crsr_old')
+    // The Integrations key was refused and the run went on the pool; its row is gone since.
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: 'deleted-row', key_source: 'pool', legacy_key_refused: true })).toBe('crsr_shared')
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: null, key_source: 'env', legacy_key_refused: true })).toBe('crsr_shared')
+    expect(await cursorKeyForRun(db, PROJECT, { key_id: null, key_source: 'pool' })).toBe('crsr_shared')
+  })
+
+  it('resolveCursorApiKeyWithSource({ skipLegacy }) leaves the Integrations key out', async () => {
+    const { db } = appWithLegacyAndShared()
+    expect(await resolveCursorApiKeyWithSource(db, PROJECT)).toMatchObject({ source: 'legacy', keyId: null })
+    expect(await resolveCursorApiKeyWithSource(db, PROJECT, { skipLegacy: true })).toMatchObject({ source: 'pool', keyId: 'shared-1', label: 'Team key' })
   })
 })
 

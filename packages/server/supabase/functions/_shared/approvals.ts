@@ -48,6 +48,8 @@ export interface FixDispatchTarget {
   agent?: string | null
   targetRepoId?: string | null
   cursorModel?: string | null
+  /** false = branch only, no pull request (`mushi fix --no-auto-pr`). */
+  cursorAutoCreatePR?: boolean | null
   inventoryActionNodeId?: string | null
 }
 

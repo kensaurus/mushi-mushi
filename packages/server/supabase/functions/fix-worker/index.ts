@@ -163,11 +163,12 @@ import {
   cloudAgentBranchName,
   getCloudAgentAdapter,
   isDispatchableCloudAgent,
+  cursorPayerOfError,
   cursorReachBlock,
   pinnedCursorKeyIdFromDispatch,
   recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
-import { cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
+import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef } from '../_shared/github-branch.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
 import { githubJobScope } from '../_shared/github-job-scope.ts';
@@ -573,7 +574,7 @@ Deno.serve(
           .select(
             'project_id, autofix_agent, autofix_max_lines, sandbox_provider, ' +
               'github_repo_url, github_default_branch, codebase_repo_url, fix_branch_template, ' +
-              'autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, ' +
+              'autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd, cursor_auto_create_pr, ' +
               'cursor_default_model, claude_default_model',
           )
           .eq('project_id', dispatch.project_id)
@@ -1877,6 +1878,9 @@ ${
         log.error('Fix worker failed', logFields);
       }
 
+      // A Cursor dispatch that failed still names the key Cursor answered for,
+      // so "who paid" reads back on failed attempts too.
+      const cloudPayer = cursorPayerOfError(err);
       await db
         .from('fix_attempts')
         .update({
@@ -1884,6 +1888,7 @@ ${
           error: errMsg.slice(0, 1000),
           failure_category: failureCategory,
           completed_at: new Date().toISOString(),
+          ...(cloudPayer ? { external_agent_ref: { kind: 'cursor_cloud', ...cloudPayer } } : {}),
         })
         .eq('id', fixAttemptId);
 
@@ -2338,6 +2343,9 @@ async function dispatchToCloudAgent(
     await nativePlaybookForReport(db, report, { quoteEvidence: true }),
   );
   const earlier = await loadPriorAttemptsBlock(db, log, dispatch.report_id, fixAttemptId);
+  // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
+  // off): the request wins, then the setting. The prompt and Cursor both hear it.
+  const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
   const prompt = buildCloudAgentPrompt(earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt, {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
@@ -2346,6 +2354,7 @@ async function dispatchToCloudAgent(
     branchName,
     kind: requestedAgent,
     existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
+    autoCreatePR,
   });
   const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
@@ -2374,6 +2383,7 @@ async function dispatchToCloudAgent(
     branchName,
     model,
     name: `Mushi fix ${dispatch.report_id.slice(0, 8)}`,
+    autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
   });
   dispatchSpan.end({
@@ -2427,6 +2437,10 @@ async function dispatchToCloudAgent(
           externalRunId: result.externalRunId ?? null,
           statusUrl: result.statusUrl ?? null,
           branchName,
+          // Which key paid (Cursor): its byok_keys id, or null for the Integrations / env key.
+          ...(result.ref && 'key_source' in result.ref
+            ? { keyId: result.ref.key_id ?? null, keySource: result.ref.key_source }
+            : {}),
         },
       },
     })

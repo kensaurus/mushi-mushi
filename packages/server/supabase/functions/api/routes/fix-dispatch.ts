@@ -88,6 +88,12 @@ export interface FixDispatchBody {
   // --model` has sent it since the CLI gained the flag; until
   // 2026-10-20 the route dropped it and the project default won.
   cursorModel?: string | null;
+  // false = branch-only for this one Cursor dispatch: the agent pushes
+  // a branch and opens no pull request. `mushi fix --no-auto-pr` has
+  // sent it since the CLI gained the flag; until 2026-12-02 the route
+  // dropped it and every Cursor run opened a PR. Absent = the app's
+  // cursor_auto_create_pr setting.
+  cursorAutoCreatePR?: boolean | null;
 }
 
 export interface FixDispatchRequest {
@@ -170,6 +176,17 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       400,
     );
   }
+
+  if (body.cursorAutoCreatePR != null && typeof body.cursorAutoCreatePR !== 'boolean') {
+    return c.json(
+      {
+        ok: false,
+        error: { code: 'INVALID_AUTO_CREATE_PR', message: 'cursorAutoCreatePR must be true or false' },
+      },
+      400,
+    );
+  }
+  const autoCreatePr = typeof body.cursorAutoCreatePR === 'boolean' ? body.cursorAutoCreatePR : null;
 
   const db = getServiceClient();
 
@@ -355,6 +372,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
           agent: agentOverride ?? null,
           targetRepoId: targetRepo?.id ?? null,
           cursorModel,
+          ...(autoCreatePr !== null ? { cursorAutoCreatePR: autoCreatePr } : {}),
           inventoryActionNodeId: body.inventoryActionNodeId ?? null,
         },
         summary: `Start a fix agent on report ${body.reportId.slice(0, 8)}${agentOverride ? ` (${agentOverride})` : ''}`,
@@ -409,6 +427,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         ...(req.confirmedVia ? { confirmed_via: req.confirmedVia } : {}),
         ...(agentOverride ? { agent_override: agentOverride } : {}),
         ...(cursorModel ? { model_override: cursorModel } : {}),
+        ...(autoCreatePr !== null ? { auto_create_pr: autoCreatePr } : {}),
         ...(targetRepo
           ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
           : {}),

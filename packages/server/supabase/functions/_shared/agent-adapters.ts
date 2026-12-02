@@ -28,10 +28,18 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isCursorKeyLimitError } from './spend-down.ts'
-import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
+import {
+  cursorKeyForNewWork,
+  cursorReachBlock,
+  isCursorKeyRefused,
+  resolveCursorApiKey,
+  resolveCursorApiKeyWithSource,
+  resolveVaultRef,
+  type CursorKeyPick,
+  type CursorKeySource,
+} from './cursor-keys.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
@@ -181,6 +189,12 @@ export interface CloudDispatchInput {
    * after its cooldown, which would bill the key spend-down skipped.
    */
   pinnedCursorKeyId?: string
+  /**
+   * false = branch-only: the agent pushes a branch and Cursor opens no pull
+   * request (`mushi fix --no-auto-pr`, or the app's `cursor_auto_create_pr`).
+   * Default true. Cursor only; GitHub's agent always opens a draft.
+   */
+  autoCreatePR?: boolean
 }
 
 /**
@@ -237,60 +251,8 @@ export class CloudAgentNotImplementedError extends Error {
 // Credentials
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function resolveVaultRef(db: SupabaseClient, ref: string | null | undefined): Promise<string | null> {
-  if (!ref) return null
-  if (!ref.startsWith('vault://')) return ref.length > 0 ? ref : null
-  const id = ref.slice('vault://'.length)
-  const { data, error } = await db.rpc('vault_get_secret', { secret_id: id })
-  if (error) return null
-  return typeof data === 'string' && data.length > 0 ? data : null
-}
-
-/**
- * Cursor key, in ADR 0023's order: the app's own pool row (`byok_keys`,
- * provider 'cursor') → its legacy `project_settings.cursor_api_key_ref`
- * (vault ref, what the Integrations page writes) → the organization's shared
- * pool row → the universal keys of its organization's owners (ADR 0031) →
- * env `CURSOR_API_KEY` (self-host).
- *
- * Until 2026-10-20 any pool row, shared included, came first, so adding a
- * shared Cursor key moved every app with a legacy key onto it (mushi-mushi
- * started billing another account). The spend-down worker reads the same
- * order (`_shared/spend-down-db.ts`).
- */
-export async function resolveCursorApiKey(db: SupabaseClient, projectId: string): Promise<string | null> {
-  return (await resolveCursorApiKeyWithSource(db, projectId))?.key ?? null
-}
-
-/**
- * The same pick as resolveCursorApiKey, plus where it came from: the
- * `byok_keys` id for a pool key, 'legacy' for the Integrations key, 'env'
- * for the self-host fallback. Review follow-ups (ADR 0032) record the key id
- * and poll the run with the same key.
- */
-export async function resolveCursorApiKeyWithSource(
-  db: SupabaseClient,
-  projectId: string,
-): Promise<{ key: string; keyId: string | null; source: 'pool' | 'legacy' | 'env' } | null> {
-  const resolved = await resolveLlmKey(db, projectId, 'cursor')
-  if (resolved?.source === 'byok' && resolved.key && !resolved.shared) {
-    return { key: resolved.key, keyId: resolved.keyId ?? null, source: 'pool' }
-  }
-
-  const { data } = await db
-    .from('project_settings')
-    .select('cursor_api_key_ref')
-    .eq('project_id', projectId)
-    .maybeSingle()
-  const ref = (data as { cursor_api_key_ref?: string | null } | null)?.cursor_api_key_ref ?? null
-  const fromRef = await resolveVaultRef(db, ref)
-  if (fromRef) return { key: fromRef, keyId: null, source: 'legacy' }
-
-  if (!resolved?.key) return null
-  return resolved.source === 'byok'
-    ? { key: resolved.key, keyId: resolved.keyId ?? null, source: 'pool' }
-    : { key: resolved.key, keyId: null, source: 'env' }
-}
+// The key order lives in cursor-keys.ts (the health probe reads it too).
+export { cursorKeyForNewWork, cursorReachBlock, resolveCursorApiKey, resolveCursorApiKeyWithSource }
 
 /**
  * How long a Cursor key Cursor refused for its plan's usage limit is skipped
@@ -299,17 +261,6 @@ export async function resolveCursorApiKeyWithSource(
  * after another; the used-up key stayed first and the next one idled.
  */
 const CURSOR_KEY_EXHAUSTED_MS = 6 * 3_600_000
-
-async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
-  const { data, error } = await db
-    .from('byok_keys')
-    .select('id')
-    .eq('provider_slug', 'cursor')
-    .gt('exhausted_until', new Date().toISOString())
-  // Before the column exists every key counts as available.
-  if (error) return new Set()
-  return new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id))
-}
 
 /**
  * The Cursor key spend-down named, when this project may use it. Null when
@@ -321,11 +272,11 @@ async function cursorKeyPinned(
   db: SupabaseClient,
   projectId: string,
   keyId: string,
-): Promise<{ key: string; keyId: string; source: 'pool' } | null> {
+): Promise<CursorKeyPick | null> {
   const ready = await ownerUserColumnReady(db)
   const { data, error } = await db
     .from('byok_keys')
-    .select(withOwnerUserColumn('id, provider_slug, project_id, organization_id, status, vault_secret_id, exhausted_until', ready))
+    .select(withOwnerUserColumn('id, provider_slug, project_id, organization_id, status, vault_secret_id, exhausted_until, label', ready))
     .eq('id', keyId)
     .maybeSingle()
   const row = data as {
@@ -337,6 +288,7 @@ async function cursorKeyPinned(
     status: string
     vault_secret_id: string | null
     exhausted_until?: string | null
+    label?: string | null
   } | null
   if (error || !row || row.provider_slug !== 'cursor' || row.status !== 'active') return null
   if (row.exhausted_until && Date.parse(row.exhausted_until) > Date.now()) return null
@@ -344,51 +296,7 @@ async function cursorKeyPinned(
   if (!keyScopeFor(row, owner)) return null
   const secret = await resolveVaultRef(db, row.vault_secret_id ? `vault://${row.vault_secret_id}` : null)
   if (!secret) return null
-  return { key: secret, keyId: row.id, source: 'pool' }
-}
-
-/**
- * The key for a new agent: the resolver's pick, or the next one when that one
- * is used up or, given the fix's repo, its account cannot reach it
- * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
- * when every key with a known reach list is blocked from the repo: no agent
- * would get far, so none is started.
- */
-export async function cursorKeyForNewWork(
-  db: SupabaseClient,
-  projectId: string,
-  opts: { repoUrl?: string | null } = {},
-): Promise<{ key: string; keyId: string | null; source: 'pool' | 'legacy' | 'env' } | null> {
-  const first = await resolveCursorApiKeyWithSource(db, projectId)
-  if (!first?.keyId) return first
-  const [exhausted, reach] = await Promise.all([
-    exhaustedCursorKeyIds(db),
-    opts.repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
-  ])
-  const blocked = (id: string) => canReach(reach.get(id) ?? null, opts.repoUrl ?? null) === false
-  if (!exhausted.has(first.keyId) && !blocked(first.keyId)) return first
-  const pool = await resolveLlmKeys(db, projectId, 'cursor')
-  const next = pool.find((c) => c.keyId && !exhausted.has(c.keyId) && !blocked(c.keyId))
-  if (next) {
-    if (blocked(first.keyId)) alog.info('Cursor key cannot reach the repo; using the next key', { skipped: first.keyId, next: next.keyId })
-    return { key: next.key, keyId: next.keyId ?? null, source: 'pool' }
-  }
-  // Every key that reaches the repo is used up: try the first that reaches anyway; Cursor answers for itself.
-  if (!blocked(first.keyId)) return first
-  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId))
-  return reaching ? { key: reaching.key, keyId: reaching.keyId ?? null, source: 'pool' } : null
-}
-
-/**
- * Before a Cursor fix starts (fix-worker, ahead of the fix attempt): why no
- * Cursor key can take it, or null when one can. Only a recorded "cannot
- * reach" blocks; a key never checked is tried.
- */
-export async function cursorReachBlock(db: SupabaseClient, projectId: string, repoUrl: string): Promise<string | null> {
-  const first = await resolveCursorApiKeyWithSource(db, projectId).catch(() => null)
-  if (!first?.keyId) return null
-  const picked = await cursorKeyForNewWork(db, projectId, { repoUrl }).catch(() => first)
-  return picked ? null : noReachMessage(repoKey(repoUrl) ?? repoUrl)
+  return { key: secret, keyId: row.id, source: 'pool', label: row.label ?? null }
 }
 
 /**
@@ -429,18 +337,26 @@ async function markRunKeyExhausted(db: SupabaseClient, target: CloudAgentOutcome
   if (keyId) await markCursorKeyExhausted(db, keyId, reason)
 }
 
-/** The key a run was started with (recorded on the attempt), else the resolver's pick. */
-async function cursorKeyForRun(db: SupabaseClient, projectId: string, ref: unknown): Promise<string | null> {
-  const keyId = (ref as { key_id?: unknown } | null)?.key_id
-  if (typeof keyId === 'string' && keyId) {
-    const { data } = await db.from('byok_keys').select('vault_secret_id, provider_slug').eq('id', keyId).maybeSingle()
+/**
+ * The key a run was started with (recorded on the attempt), else the
+ * resolver's pick. A run that recorded Cursor refusing the app's Integrations
+ * key (`legacy_key_refused`), or that ran on a pool or server key, is never
+ * read back with the Integrations key: that key cannot see the run, and a
+ * refused one answers 401 on every poll.
+ * @internal Exported for tests.
+ */
+export async function cursorKeyForRun(db: SupabaseClient, projectId: string, ref: unknown): Promise<string | null> {
+  const r = (ref ?? {}) as { key_id?: unknown; key_source?: unknown; legacy_key_refused?: unknown }
+  if (typeof r.key_id === 'string' && r.key_id) {
+    const { data } = await db.from('byok_keys').select('vault_secret_id, provider_slug').eq('id', r.key_id).maybeSingle()
     const row = data as { vault_secret_id?: string | null; provider_slug?: string } | null
     if (row?.provider_slug === 'cursor' && row.vault_secret_id) {
       const key = await resolveVaultRef(db, `vault://${row.vault_secret_id}`)
       if (key) return key
     }
   }
-  return resolveCursorApiKey(db, projectId)
+  const skipLegacy = r.legacy_key_refused === true || r.key_source === 'pool' || r.key_source === 'env'
+  return (await resolveCursorApiKeyWithSource(db, projectId, { skipLegacy }))?.key ?? null
 }
 
 /**
@@ -488,6 +404,11 @@ export interface CloudAgentPromptContext {
    * link to the new one (fix-supersede.ts).
    */
   existingPr?: { number: number; url: string; branch: string } | null
+  /**
+   * false = branch-only (CloudDispatchInput.autoCreatePR): the prompt asks for
+   * a pushed branch and no pull request. Default true.
+   */
+  autoCreatePR?: boolean
 }
 
 /**
@@ -504,7 +425,12 @@ export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptC
   const step1 = pr
     ? `1. This bug already has an open draft pull request: #${pr.number} (${pr.url}) on the branch \`${pr.branch}\`. Check out \`${pr.branch}\`, bring it up to date with \`${ctx.baseRef}\`, and push your commits there so they land on #${pr.number}. Do not open a second pull request for this bug. If the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it.`
     : `1. Start from \`${ctx.baseRef}\`. Create the branch \`${ctx.branchName}\` and push your commits there (if the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it).`
-  const step3 = pr
+  const branchOnly = ctx.autoCreatePR === false
+  const step3 = branchOnly
+    ? pr
+      ? `3. Do not open a pull request and do not edit #${pr.number}: this run is branch-only. Push your commits to \`${pr.branch}\` and stop. Put the line \`Mushi report: ${ctx.reportId}\` in your last commit message, then say what broke and what you changed in your final message, with the evidence footer.`
+      : `3. Do not open a pull request: this run is branch-only, and a person opens it. Push your commits to \`${ctx.branchName}\` and stop. Put the line \`Mushi report: ${ctx.reportId}\` in your last commit message, then say what broke and what you changed in your final message, with the evidence footer.`
+    : pr
     ? `3. Keep #${pr.number} a DRAFT against \`${ctx.baseRef}\`. Rewrite its description: keep the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
     : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\`. In the description put the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
   // The LLM fix path's own task ("output a structured fix plan") is not this
@@ -587,18 +513,43 @@ const cursorAdapter: CloudAgentAdapter = {
     // following key, and picks the report up again
     // (reportsToRetryAfterKeyLimit). A pin that is already unusable throws
     // before Cursor; that message is the same retry.
+    //
+    // The app's Integrations key comes before the shared pool (ADR 0023). When
+    // Cursor refuses it (401/403: revoked or deleted), the dispatch goes again
+    // at once on the pool without it, instead of failing every fix on a dead
+    // key (2026-12-02: two apps' Integrations keys answered 401). App-scoped
+    // pool keys still come first; they never reach this branch.
     let key = picked
-    for (let attempt = 0; ; attempt++) {
+    let legacyRefused = false
+    let limitSwaps = 0
+    for (;;) {
       try {
         const result = await cursorDispatchWithKey(input, { apiKey: key.key })
-        // The run is polled and cancelled with the key that started it.
-        return key.keyId ? { ...result, ref: { ...(result.ref ?? {}), key_id: key.keyId } } : result
+        // The run is polled and cancelled with the key that started it, and
+        // the attempt says which key paid.
+        return { ...result, ref: { ...(result.ref ?? {}), ...cursorPayerRef(key, legacyRefused) } }
       } catch (err) {
+        // A failed dispatch still says which key Cursor answered for, so the
+        // failed attempt records it too (fix-worker reads cursorPayerOfError).
+        attachCursorPayer(err, cursorPayerRef(key, legacyRefused))
         const message = err instanceof Error ? err.message : String(err)
+        if (key.source === 'legacy' && !legacyRefused && isCursorKeyRefused(err)) {
+          legacyRefused = true
+          const next = await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: true })
+          if (!next?.key) throw err
+          alog.warn("Cursor refused the app's Integrations key; dispatching on the pool", {
+            status: (err as { status?: number }).status,
+            next: next.keyId,
+          })
+          key = next
+          continue
+        }
         if (!key.keyId || !isCursorKeyLimitError(message)) throw err
         await markCursorKeyExhausted(input.db, key.keyId, message)
         if (input.pinnedCursorKeyId) throw err
-        const next = attempt === 0 ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl }) : null
+        const next = limitSwaps++ === 0
+          ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: legacyRefused })
+          : null
         if (!next?.key || next.keyId === key.keyId) throw err
         alog.info('Cursor key used up; dispatching on the next key', { usedUp: key.keyId, next: next.keyId })
         key = next
@@ -613,6 +564,44 @@ const cursorAdapter: CloudAgentAdapter = {
   },
 }
 
+/**
+ * What a Cursor attempt records about the key that paid
+ * (`fix_attempts.external_agent_ref`): its `byok_keys` id (null for the
+ * Integrations key and the env key) and where it came from. Poll and cancel
+ * read `key_id`; the console and audits read both.
+ * @internal Exported for tests.
+ */
+export function cursorPayerRef(
+  key: Pick<CursorKeyPick, 'keyId' | 'source'>,
+  legacyRefused = false,
+): { key_id: string | null; key_source: CursorKeySource; legacy_key_refused?: true } {
+  return { key_id: key.keyId, key_source: key.source, ...(legacyRefused ? { legacy_key_refused: true as const } : {}) }
+}
+
+export type CursorPayerRef = ReturnType<typeof cursorPayerRef>
+
+const PAYER = Symbol.for('mushi.cursorPayer')
+
+function attachCursorPayer(err: unknown, payer: CursorPayerRef): void {
+  if (err && typeof err === 'object') (err as Record<symbol, unknown>)[PAYER] = payer
+}
+
+/**
+ * The key a failed Cursor dispatch was sent with (attached by the adapter),
+ * or null when the error did not come from a Cursor call. fix-worker stores
+ * it on the failed attempt, so "which account paid" reads back on failures.
+ */
+export function cursorPayerOfError(err: unknown): CursorPayerRef | null {
+  if (!err || typeof err !== 'object') return null
+  const payer = (err as Record<symbol, unknown>)[PAYER]
+  return payer && typeof payer === 'object' ? (payer as CursorPayerRef) : null
+}
+
+/** Marks a branch-only run on the attempt, so its finish without a PR is read as the expected result. */
+function branchOnlyRef(input: Pick<CloudDispatchInput, 'autoCreatePR'>): { auto_create_pr?: false } {
+  return input.autoCreatePR === false ? { auto_create_pr: false } : {}
+}
+
 async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey: string }): Promise<CloudDispatchResult> {
 
   if (preferV0WebhookPath()) {
@@ -624,14 +613,14 @@ async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey
       ref: input.baseRef,
       branchName: input.branchName,
       model: input.model,
-      autoCreatePr: true,
+      autoCreatePr: input.autoCreatePR ?? true,
       webhook: { url: cursorWebhookCallbackUrl(input.projectId), secret },
     })
     return {
       externalAgentId: created.id,
       statusUrl: created.target?.url,
       prUrl: created.target?.prUrl ?? null,
-      ref: { api: 'v0', webhook: true },
+      ref: { api: 'v0', webhook: true, ...branchOnlyRef(input) },
     }
   }
 
@@ -650,7 +639,7 @@ Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fi
       agentId,
       name: input.name ?? `Mushi fix ${input.reportId.slice(0, 8)}`,
       model: input.model,
-      autoCreatePR: true,
+      autoCreatePR: input.autoCreatePR ?? true,
       skipReviewerRequest: true,
     })
     return {
@@ -658,7 +647,7 @@ Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fi
       externalRunId: created.run.id,
       statusUrl: created.agent.url,
       prUrl: extractCursorPrUrl(created.run),
-      ref: { api: 'v1', runStatus: created.run.status },
+      ref: { api: 'v1', runStatus: created.run.status, ...branchOnlyRef(input) },
     }
   } catch (err) {
     // Same dispatchId re-POSTed (sweeper re-invoke, lost response):
@@ -671,7 +660,7 @@ Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fi
         externalRunId: existing.latestRunId,
         statusUrl: existing.url,
         prUrl: null,
-        ref: { api: 'v1', reused: true },
+        ref: { api: 'v1', reused: true, ...branchOnlyRef(input) },
       }
     }
     throw err
@@ -807,7 +796,12 @@ export type CloudAgentOutcome =
        */
       agentFinished?: boolean
     }
-  | { kind: 'completed_no_pr'; summary?: string | null }
+  | {
+      kind: 'completed_no_pr'
+      summary?: string | null
+      /** The branch the run pushed, when the vendor says (a branch-only run's result). */
+      branch?: string | null
+    }
   | { kind: 'failed'; error: string; failureCategory?: string | null }
 
 export interface CloudAgentOutcomeTarget {
@@ -1197,6 +1191,12 @@ export async function applyCloudAgentOutcome(
     await markRunKeyExhausted(db, target, outcome.error)
   }
   const noPr = isFailure ? null : classifyNoPrSummary(outcome.summary)
+  // A branch-only run (`mushi fix --no-auto-pr`, cursor_auto_create_pr off)
+  // finishing without a PR did what it was asked: it is not a failure, and it
+  // does not count against the bug's tries. An explicit verdict still wins.
+  if (!isFailure && !noPr?.category && (await attemptIsBranchOnly(db, target.attemptId))) {
+    return await applyBranchOnlyFinish(db, target, outcome as Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>, now)
+  }
   const errorText = isFailure ? outcome.error.slice(0, 1000) : noPrErrorText(noPr!).slice(0, 1000)
   const failureCategory = isFailure
     ? failureCategoryFor(target.agent, outcome.failureCategory)
@@ -1278,6 +1278,53 @@ export async function applyCloudAgentOutcome(
   return { applied: true }
 }
 
+
+async function attemptIsBranchOnly(db: SupabaseClient, attemptId: string): Promise<boolean> {
+  const { data } = await db.from('fix_attempts').select('external_agent_ref').eq('id', attemptId).maybeSingle()
+  return (data as { external_agent_ref?: { auto_create_pr?: unknown } | null } | null)?.external_agent_ref?.auto_create_pr === false
+}
+
+/** The branch-only run finished: close the attempt and job as done without a PR, say which branch. */
+async function applyBranchOnlyFinish(
+  db: SupabaseClient,
+  target: CloudAgentOutcomeTarget,
+  outcome: Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>,
+  now: string,
+): Promise<CloudAgentOutcomeResult> {
+  const branch = outcome.branch ?? null
+  const { data: closed, error } = await db
+    .from('fix_attempts')
+    .update({
+      status: 'completed_no_pr',
+      ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
+      ...(branch ? { branch } : {}),
+      completed_at: now,
+    })
+    .eq('id', target.attemptId)
+    .in('status', OPEN_ATTEMPT_STATUSES)
+    .select('id')
+  if (error) {
+    alog.error('fix_attempts close failed', { attemptId: target.attemptId, error: error.message })
+    return { applied: false, reason: 'update_failed' }
+  }
+  if (!closed || closed.length === 0) return { applied: false, reason: 'not_open' }
+  await db
+    .from('fix_dispatch_jobs')
+    .update({ status: 'completed_no_pr', finished_at: now })
+    .eq('fix_attempt_id', target.attemptId)
+    .in('status', ['queued', 'running'])
+  await insertFixEvent(db, {
+    fix_attempt_id: target.attemptId,
+    project_id: target.projectId,
+    kind: 'branch',
+    status: 'ok',
+    label: branch ? `Agent pushed ${branch}; no pull request was asked for` : 'Agent finished; no pull request was asked for',
+    detail: branch,
+    dedupe_key: `cloud-final:${target.attemptId}`,
+    payload: { agent: target.agent, branch_only: true, ...(branch ? { branch } : {}) },
+  })
+  return { applied: true }
+}
 
 /**
  * A cloud agent opened a PR that only adds notes. Record the PR on the attempt
@@ -1501,7 +1548,7 @@ async function insertFixEvent(
   row: {
     fix_attempt_id: string
     project_id: string
-    kind: 'dispatched' | 'pr_opened' | 'failed' | 'completed'
+    kind: 'dispatched' | 'pr_opened' | 'failed' | 'completed' | 'branch'
     status: 'ok' | 'fail' | 'pending'
     label: string
     detail?: string | null
@@ -1618,7 +1665,7 @@ export function pollResultToOutcome(poll: CloudPollResult): CloudAgentOutcome | 
     case 'completed':
       return poll.prUrl
         ? { kind: 'pr_opened', prUrl: poll.prUrl, branch: poll.branch ?? null, summary: poll.summary ?? null, agentFinished: true }
-        : { kind: 'completed_no_pr', summary: poll.summary ?? null }
+        : { kind: 'completed_no_pr', summary: poll.summary ?? null, ...(poll.branch ? { branch: poll.branch } : {}) }
     case 'cancelled':
       return { kind: 'failed', error: poll.error ?? 'Cloud agent run was cancelled' }
     case 'failed':

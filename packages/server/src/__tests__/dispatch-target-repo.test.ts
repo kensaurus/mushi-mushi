@@ -214,3 +214,24 @@ describe('POST /v1/admin/fixes/dispatch cursorModel', () => {
   })
 })
 
+
+describe('POST /v1/admin/fixes/dispatch cursorAutoCreatePR (mushi fix --no-auto-pr)', () => {
+  it('stores false as dispatch_metadata.auto_create_pr, so the run is branch-only', async () => {
+    const { db, app } = setup()
+    const res = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, agent: 'cursor_cloud', cursorAutoCreatePR: false })
+    expect(res.status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toMatchObject({ trigger: 'manual', auto_create_pr: false })
+  })
+
+  it('leaves it out when the caller did not say, and refuses a value that is not true or false', async () => {
+    const { db, app } = setup()
+    const res = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT })
+    expect(res.status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).not.toHaveProperty('auto_create_pr')
+    for (const bad of ['false', 0, 'no']) {
+      const r = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, cursorAutoCreatePR: bad })
+      expect(r.status, String(bad)).toBe(400)
+      expect(r.body.error?.code).toBe('INVALID_AUTO_CREATE_PR')
+    }
+  })
+})

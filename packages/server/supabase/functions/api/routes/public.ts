@@ -418,6 +418,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   app.post('/v1/reports', apiKeyAuth, async (c) => {
     try {
       const projectId = c.get('projectId') as string;
+      // A body that is not JSON is the client's mistake: answer 400, and do
+      // not log it as an unhandled server error (Sentry MUSHI-MUSHI-SERVER-4E).
       let body: Record<string, any>;
       try {
         body = await c.req.json();
