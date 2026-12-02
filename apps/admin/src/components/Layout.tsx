@@ -2,6 +2,12 @@
  * FILE: apps/admin/src/components/Layout.tsx
  * PURPOSE: App shell — sectioned sidebar with SVG icons, active indicator bar,
  *          responsive mobile drawer, skip-nav a11y link.
+ *
+ * NOTES (review round 2, PR #1288, finding 2): the Versions chip's
+ * `projectSdk` prop comes from `../lib/projectSdkFromSnapshot` (shared with
+ * `VersionBadge.headerAgreement.test.tsx`) rather than a mapping inlined
+ * here, so a test can exercise the exact function this component calls
+ * instead of a copy of it that could drift silently.
  */
 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -19,6 +25,7 @@ import { NavRailLink, railBadgeText, railDescriptionId } from './sidebar/NavRail
 import { workspaceSectionAttention } from '../lib/workspaceNavMeta'
 import { checkSectionAttention, actSectionAttention, doSectionAttention, planSectionAttention, startSectionAttention, workspaceSlicesAttention } from '../lib/extendedNavMeta'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
+import { projectSdkFromSnapshot } from '../lib/projectSdkFromSnapshot'
 import { readJudgeStaleHours } from '../lib/judgeFreshness'
 import { useEntitlements } from '../lib/useEntitlements'
 import { UpgradePill } from './billing/UpgradeNudge'
@@ -1101,7 +1108,10 @@ export function Layout({ children }: { children: ReactNode }) {
               />
             </div>
             <div className="min-w-0 shrink">
-              <VersionBadge whatsNew={whatsNew} />
+              <VersionBadge
+                whatsNew={whatsNew}
+                projectSdk={projectSdkFromSnapshot(activeProjectSnapshot)}
+              />
             </div>
             <span className="hidden xl:block h-5 w-px shrink-0 bg-edge-subtle" aria-hidden />
             <div className="flex min-w-0 items-center gap-1">
