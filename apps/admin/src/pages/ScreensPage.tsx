@@ -31,7 +31,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatCard, ScoreBadge } from '../components/ui'
+import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
@@ -338,42 +338,67 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <PastChecks projectId={projectId} data={data!} current={run.local_run_id} appName={appName} onOpen={(id) => openCheck(id, { view: null })} />
       ) : (
         <>
-          <p className="text-sm text-fg-secondary" data-testid="screens-check-line">
-            <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span> · {runProvenance(run, appName)}
-            {pagesLine ? (
-              <>
-                {' · '}
-                <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
-              </>
-            ) : ''}
-            {run.status !== 'done' ? ` · ${run.status}` : ''}
-          </p>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5" data-testid="screens-summary">
-            <StatCard label="Screens" value={summary.screens} detail={summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates'} />
-            <StatCard
-              label="Typical score"
-              value={summary.typical != null ? `${summary.typical}/10` : '—'}
-              detail={`${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`}
-            />
-            {/* R6: how often the review was right, from your marks on every check. */}
-            <StatCard label="Accuracy" value={accuracy.value} detail={accuracy.detail} />
-            {/* Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted. */}
-            <StatCard label="Serious problems" value={liveCount(seriousCauses)} detail="High impact, seen on the screen" to={filterLink('serious')} linkText="Show the serious problems" />
-            <StatCard
-              label="On many screens"
-              value={liveCount(manyCauses)}
-              detail={contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
-              to={filterLink('many')}
-              linkText="Show the problems on many screens"
-            />
-          </div>
-          {compare && compared && compare.compared > 0 ? (
-            <p className="text-sm text-fg-secondary" data-testid="screens-compare">
-              {/* The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's. */}
-              Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
+          {/* Which check, its numbers and how it compares: one block, 4 px apart, not three sections 24 px apart. */}
+          <div className="flex flex-col gap-1">
+            <p className="text-sm text-fg-secondary" data-testid="screens-check-line">
+              <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span> · {runProvenance(run, appName)}
+              {pagesLine ? (
+                <>
+                  {' · '}
+                  <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
+                </>
+              ) : ''}
+              {run.status !== 'done' ? ` · ${run.status}` : ''}
             </p>
-          ) : null}
-          {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
+            {/* The check's numbers on one line (ADR 0081, owner 2026-12-02): they were five tiles
+                100 px tall. Each tile's sub-line is the hover text and is read after the number;
+                Serious and On many screens open the list below, filtered. */}
+            <StatLine
+              data-testid="screens-summary"
+              label="This check in numbers"
+              items={[
+                {
+                  key: 'screens',
+                  label: 'Screens',
+                  value: summary.screens,
+                  detail: summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates',
+                },
+                {
+                  key: 'typical',
+                  label: 'Typical score',
+                  value: summary.typical != null ? `${summary.typical}/10` : '—',
+                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`,
+                },
+                // R6: how often the review was right, from your marks on every check.
+                { key: 'accuracy', label: 'Accuracy', value: accuracy.value, detail: accuracy.detail },
+                // Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted.
+                {
+                  key: 'serious',
+                  label: 'Serious problems',
+                  value: liveCount(seriousCauses),
+                  dot: liveCount(seriousCauses) > 0 ? 'danger' : undefined,
+                  detail: 'High impact, seen on the screen',
+                  to: filterLink('serious'),
+                  linkText: 'Show the serious problems',
+                },
+                {
+                  key: 'many',
+                  label: 'On many screens',
+                  value: liveCount(manyCauses),
+                  detail: contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens',
+                  to: filterLink('many'),
+                  linkText: 'Show the problems on many screens',
+                },
+              ]}
+            />
+            {compare && compared && compare.compared > 0 ? (
+              <p className="text-sm text-fg-secondary" data-testid="screens-compare">
+                {/* The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's. */}
+                Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
+              </p>
+            ) : null}
+            {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
+          </div>
           <ScreensCauses
             key={causeFilter}
             causes={listedCauses}

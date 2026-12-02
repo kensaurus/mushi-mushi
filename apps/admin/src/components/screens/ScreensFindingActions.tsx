@@ -8,6 +8,11 @@
  *          later check shows it ("Marked not a problem on 1 Dec") and a "not
  *          a problem" is not counted.
  *
+ * `compact` (the "Fix these first" rows, ADR 0081): the three verdicts stay
+ * buttons on the row's line, "Copy its address" moves under More, and the
+ * parts lay out in the row itself (`display: contents`), so the "why" form
+ * takes a full line under the row instead of widening the buttons' column.
+ *
  * Data: PUT/DELETE /v1/admin/projects/:pid/ux-scorecard-marks; "Make it a
  *       bug" files the one cause through POST …/ux-scorecard/:runId/file
  *       ({ causes: [cause], cap: 1, chosen: true }), which keeps the verdict.
@@ -16,6 +21,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
+import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { apiFetchMutate } from '../../lib/supabase'
 import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScorecardCause } from '../../lib/uxScorecard'
 
@@ -45,6 +51,7 @@ export function ScreensFindingActions({
   cause,
   screenKey,
   onChanged,
+  compact = false,
 }: {
   projectId: string
   /** The check this finding is shown in. */
@@ -54,6 +61,8 @@ export function ScreensFindingActions({
   screenKey?: string | null
   /** A verdict was saved or taken back: read the check again. */
   onChanged: () => void
+  /** A list row: copy under More, laid out in the caller's flex row. */
+  compact?: boolean
 }) {
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState<NotAProblemReason>('capture_fault')
@@ -126,9 +135,9 @@ export function ScreensFindingActions({
 
   const link = 'inline-flex min-h-8 items-center rounded-md px-2 text-xs font-medium text-brand hover:bg-surface-overlay hover:underline disabled:opacity-50 max-sm:min-h-10'
   return (
-    <div className="flex flex-col gap-2" data-testid="finding-actions">
+    <div className={compact ? 'contents' : 'flex flex-col gap-2'} data-testid="finding-actions">
       {mark ? (
-        <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="finding-mark">
+        <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'shrink-0' : ''}`} data-testid="finding-mark">
           <span className="font-medium text-fg">{markLine(mark)}</span>
           {mark.note ? <span>“{mark.note}”</span> : null}
           {mark.verdict === 'bug' && mark.reportId ? (
@@ -143,7 +152,7 @@ export function ScreensFindingActions({
           ) : null}
         </p>
       ) : (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'shrink-0' : ''}`}>
           <Btn size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
             Confirm
           </Btn>
@@ -153,13 +162,28 @@ export function ScreensFindingActions({
           <Btn size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
             Make it a bug
           </Btn>
-          <button type="button" className={link} onClick={() => void copy()} data-testid="finding-copy-link">
-            {copied ? 'Address copied' : 'Copy its address'}
-          </button>
+          {compact ? (
+            <MoreActionsMenu
+              label="This problem"
+              testId="finding-more"
+              actions={[{ key: 'copy', label: copied ? 'Address copied' : 'Copy its address', onSelect: () => void copy(), testId: 'finding-copy-link' }]}
+            />
+          ) : null}
+          {/* The menu closes on a pick, so the copy is confirmed beside it. */}
+          {compact && copied ? (
+            <span role="status" className="text-xs text-fg-muted">
+              Address copied
+            </span>
+          ) : null}
+          {compact ? null : (
+            <button type="button" className={link} onClick={() => void copy()} data-testid="finding-copy-link">
+              {copied ? 'Address copied' : 'Copy its address'}
+            </button>
+          )}
         </div>
       )}
       {asking && !mark ? (
-        <div id={`${id}-why`} className="flex max-w-reading flex-col gap-2 rounded-md border border-edge-subtle bg-surface p-3" data-testid="finding-why">
+        <div id={`${id}-why`} className={`flex max-w-reading flex-col gap-2 rounded-md border border-edge-subtle bg-surface p-3 ${compact ? 'basis-full' : ''}`} data-testid="finding-why">
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-sm font-medium text-fg">Why is it not a problem?</legend>
             {NOT_A_PROBLEM_REASONS.map((r) => (
@@ -191,7 +215,7 @@ export function ScreensFindingActions({
         </div>
       ) : null}
       {error ? (
-        <p className="text-xs text-danger" role="alert">
+        <p className={`text-xs text-danger ${compact ? 'basis-full' : ''}`} role="alert">
           {error}
         </p>
       ) : null}
