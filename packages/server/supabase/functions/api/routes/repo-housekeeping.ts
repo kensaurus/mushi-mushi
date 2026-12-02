@@ -33,6 +33,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -288,7 +289,7 @@ const requestSchema = z
   .object({
     action: z.enum(['delete_branches', 'close_prs', 'set_delete_branch_on_merge']),
     repo: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'owner/repo'),
-    keys: z.array(z.string().min(1).max(300)).min(1).max(MAX_HOUSEKEEPING_ITEMS).optional(),
+    keys: boundedArray(z.string().min(1).max(300), MAX_HOUSEKEEPING_ITEMS, { min: 1 }).optional(),
     staleDays: z.number().int().optional(),
     reason: z.string().trim().max(500).optional(),
   })
@@ -371,7 +372,7 @@ async function requestRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
 
 const restoreSchema = z
   .object({
-    itemIds: z.array(z.string().regex(UUID_RE, 'uuid')).min(1).max(MAX_HOUSEKEEPING_ITEMS),
+    itemIds: boundedArray(z.string().regex(UUID_RE, 'uuid'), MAX_HOUSEKEEPING_ITEMS, { min: 1 }),
     reason: z.string().trim().max(500).optional(),
   })
   .strict()

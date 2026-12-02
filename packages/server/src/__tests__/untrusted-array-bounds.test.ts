@@ -6,7 +6,9 @@
  *          after checking every entry (GHSA-mrhx-c7xc-m3w5, no patched 3.x).
  *          An oversized body must cost a handful of issues, not one per entry
  *          (`_shared/bounded-array.ts`). One block per route group:
- *          /v1/sdk/events, radar CI push, CI cost settings, releases, rewards.
+ *          /v1/sdk/events, radar CI push, CI cost settings, releases, rewards,
+ *          the SDK report body. no-bare-zod-collections.test.ts keeps every
+ *          other route on the same helpers.
  */
 
 import { describe, expect, it, vi } from 'vitest'
@@ -23,6 +25,7 @@ const { ciPushSchema } = await import('../../supabase/functions/api/routes/radar
 const { costSettingsSchema } = await import('../../supabase/functions/api/routes/ci.ts')
 const { releaseTicketIdsSchema } = await import('../../supabase/functions/api/routes/releases.ts')
 const { rewardRulesBatchSchema, rewardTiersBatchSchema } = await import('../../supabase/functions/api/routes/rewards.ts')
+const { reportSubmissionSchema } = await import('../../supabase/functions/_shared/schemas.ts')
 const { boundedRecord } = await import('../../supabase/functions/_shared/bounded-array.ts')
 const { z } = await import('zod')
 
@@ -88,6 +91,24 @@ describe('rewards admin batches', () => {
     expect(issues(rewardRulesBatchSchema.safeParse(times(MANY, {})))).toBe(1)
     expect(issues(rewardTiersBatchSchema.safeParse(times(MANY, {})))).toBe(1)
     expect(rewardRulesBatchSchema.safeParse([{ action: 'x', base_points: 1 }]).success).toBe(true)
+  })
+})
+
+describe('SDK report body (SDK key)', () => {
+  // Only the field under test matters: the rest of the report is left out,
+  // so count the issues on that field's path.
+  const report = { projectId: 'p', category: 'bug', description: 'The save button does nothing when tapped.' }
+  const on = (field: string, r: { success: boolean; error?: { issues: { path: (string | number)[] }[] } }) =>
+    r.success ? 0 : r.error!.issues.filter((i) => i.path[0] === field).length
+  it('stops at the tag, Sentry tag and log caps', () => {
+    expect(on('tags', reportSubmissionSchema.safeParse({ ...report, tags: keyed(MANY, {}) }))).toBe(1)
+    expect(on('sentryContext', reportSubmissionSchema.safeParse({ ...report, sentryContext: { tags: keyed(MANY, {}) } }))).toBe(1)
+    expect(on('consoleLogs', reportSubmissionSchema.safeParse({ ...report, consoleLogs: times(MANY, {}) }))).toBe(1)
+  })
+  it('still takes what the SDKs send: 64 tags, 50 breadcrumbs', () => {
+    const crumbs = times(50, { timestamp: 1, category: 'ui', message: 'tap' })
+    const r = reportSubmissionSchema.safeParse({ ...report, tags: keyed(64, 'v'), sentryContext: { tags: keyed(64, 'v'), breadcrumbs: crumbs } })
+    expect(on('tags', r) + on('sentryContext', r)).toBe(0)
   })
 })
 

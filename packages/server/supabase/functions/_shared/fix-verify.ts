@@ -25,6 +25,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { boundedArray } from './bounded-array.ts'
 import { classifyCiJob, describeCiInfra, readFixCiInfra, summarizeCiJobs, type CiJobVerdict } from './ci-infra.ts'
 import { isLockFile, type ReviewFinding, type ReviewVerdict } from './fix-review.ts'
 import { matchFramePathsToTree } from './sentry-frames.ts'
@@ -172,23 +173,20 @@ export const verifySettingsPatchSchema = z
   .object({
     verified_auto_merge: z.boolean(),
     verified_auto_merge_daily_limit: z.number().int().min(VERIFY_LIMITS.dailyLimit.min).max(VERIFY_LIMITS.dailyLimit.max),
-    verify_runs_on: z
-      .array(z.string().regex(VERIFY_LIMITS.runsOn.label, 'each runner label is 1-64 letters, digits, ".", "_" or "-"'))
-      .min(1, 'verify_runs_on needs at least one label')
-      .max(VERIFY_LIMITS.runsOn.maxItems, `verify_runs_on has at most ${VERIFY_LIMITS.runsOn.maxItems} labels`),
+    verify_runs_on: boundedArray(z.string().regex(VERIFY_LIMITS.runsOn.label, 'each runner label is 1-64 letters, digits, ".", "_" or "-"'), VERIFY_LIMITS.runsOn.maxItems, { min: 1, minMessage: 'verify_runs_on needs at least one label', maxMessage: `verify_runs_on has at most ${VERIFY_LIMITS.runsOn.maxItems} labels` }),
     verify_test_command: testCommandSchema.nullable(),
     verify_max_files: z.number().int().min(VERIFY_LIMITS.maxFiles.min).max(VERIFY_LIMITS.maxFiles.max),
     verify_max_lines: z.number().int().min(VERIFY_LIMITS.maxLines.min).max(VERIFY_LIMITS.maxLines.max),
-    verify_protected_globs: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .max(VERIFY_LIMITS.protectedGlobs.maxLength)
-          .refine((s) => !CONTROL_RE.test(s), 'a glob must be one line'),
-      )
-      .max(VERIFY_LIMITS.protectedGlobs.maxItems, `verify_protected_globs has at most ${VERIFY_LIMITS.protectedGlobs.maxItems} globs`),
+    verify_protected_globs: boundedArray(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(VERIFY_LIMITS.protectedGlobs.maxLength)
+        .refine((s) => !CONTROL_RE.test(s), 'a glob must be one line'),
+      VERIFY_LIMITS.protectedGlobs.maxItems,
+      { maxMessage: `verify_protected_globs has at most ${VERIFY_LIMITS.protectedGlobs.maxItems} globs` },
+    ),
     verify_second_judge: z.enum(SECOND_JUDGE_CHOICES),
     verify_second_judge_model: z
       .string()
@@ -710,7 +708,7 @@ export const verifyResultSchema = z.object({
   schema: z.literal(1),
   head_sha: z.string().regex(SHA_RE),
   base_sha: z.string().regex(SHA_RE).nullable().optional(),
-  tests: z.array(z.string().max(500)).max(500),
+  tests: boundedArray(z.string().max(500), 500),
   head: z.enum(VERIFY_HEAD_RESULTS),
   base: z.enum(VERIFY_BASE_RESULTS),
   verdict: z.enum(VERIFY_VERDICTS),

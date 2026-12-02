@@ -24,6 +24,7 @@
 
 import type { Hono, Context } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -69,7 +70,7 @@ const intakeBodySchema = z
     mime: z.string().trim().max(64).optional(),
     filename: z.string().trim().max(200).optional(),
     duration_sec: z.number().positive().max(3600).optional(),
-    languages: z.array(z.string().trim().min(2).max(8)).max(4).optional(),
+    languages: boundedArray(z.string().trim().min(2).max(8), 4).optional(),
   })
   .strict()
   .superRefine((body, ctx) => {

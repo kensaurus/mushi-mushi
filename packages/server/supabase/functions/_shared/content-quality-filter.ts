@@ -9,6 +9,7 @@
 
 import { z } from 'npm:zod@3'
 
+import { boundedArray } from './bounded-array.ts'
 /** Most ids one call may name. */
 export const BULK_DISMISS_MAX_IDS = 500
 /** Most rows one call may dismiss; a larger match is dismissed in runs. */
@@ -51,7 +52,7 @@ type RowFilter = {
 
 export const bulkDismissBodySchema = z
   .object({
-    ids: z.array(z.string().uuid()).min(1).max(BULK_DISMISS_MAX_IDS).optional(),
+    ids: boundedArray(z.string().uuid(), BULK_DISMISS_MAX_IDS, { min: 1 }).optional(),
     filter: dismissFilterSchema.optional(),
     /** Why these rows are noise. Required unless this is a dry run. */
     reason: z.string().trim().max(500).optional(),

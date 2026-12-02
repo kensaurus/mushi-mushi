@@ -23,6 +23,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -223,7 +224,7 @@ export const billPushSchema = z
     ownerType: z.enum(['User', 'Organization']).optional(),
     year: z.number().int().min(2020).max(2100),
     month: z.number().int().min(1).max(12),
-    items: z.array(usageItemSchema).max(MAX_USAGE_ITEMS),
+    items: boundedArray(usageItemSchema, MAX_USAGE_ITEMS),
   })
   .strict()
 

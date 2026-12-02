@@ -17,6 +17,7 @@
 
 import type { Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -48,7 +49,7 @@ export const defaultFunnelDeps: FunnelRouteDeps = {
 const EVENT = /^[a-z][a-z0-9_]{1,63}$/
 
 const definitionSchema = z.object({
-  steps: z.array(z.string().regex(EVENT, 'event names are lowercase letters, digits and _')).min(2).max(8)
+  steps: boundedArray(z.string().regex(EVENT, 'event names are lowercase letters, digits and _'), 8, { min: 2 })
     .refine((s) => new Set(s).size === s.length, 'each step must be a different event'),
   window: z.enum(['1d', '7d', '30d']).default('7d'),
   lookbackDays: z.number().int().min(1).max(365).default(30),
