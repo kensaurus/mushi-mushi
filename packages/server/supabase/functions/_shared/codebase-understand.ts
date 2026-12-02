@@ -8,6 +8,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { createEmbedding } from './embeddings.ts'
 import { formatCodeContext, type CodeContext } from './rag.ts'
 import { pathMatchesScope, type CodebaseScopeSettings } from './codebase-scope.ts'
+import { createImportResolver, extractImportSpecifiers } from './import-resolve.ts'
+import type { CompactFileGraph } from './codebase-graph-build.ts'
 
 export interface CodebaseCitation {
   file_path: string
@@ -85,65 +87,95 @@ export function detectExploreLayer(filePath: string): ExploreLayer {
   return 'other'
 }
 
-const IMPORT_RE = /(?:import\s+(?:[^'"]+\s+from\s+)?['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))/g
-
-export function extractRelativeImports(content: string): string[] {
-  const imports: string[] = []
-  let m: RegExpExecArray | null
-  IMPORT_RE.lastIndex = 0
-  while ((m = IMPORT_RE.exec(content)) !== null) {
-    const p = m[1] ?? m[2]
-    if (p && p.startsWith('.')) imports.push(p)
-  }
-  return imports
+/** Rows the row-based edge build reads (the fallback when no stored graph exists). */
+export interface ImportEdgeRow {
+  id: string
+  file_path: string
+  symbol_name: string | null
+  content_preview: string | null
+  /** Specifiers of the whole file, stored at index time. */
+  imports?: string[] | null
 }
 
-export function resolveRelative(fromPath: string, importPath: string): string {
-  const dir = fromPath.split('/').slice(0, -1).join('/')
-  const segments = [...(dir ? dir.split('/') : []), ...importPath.split('/')]
-  const resolved: string[] = []
-  for (const seg of segments) {
-    if (seg === '..') resolved.pop()
-    else if (seg !== '.') resolved.push(seg)
+/**
+ * File-to-file import edges from index rows. Each file's stored `imports`
+ * plus the specifiers in its preview, resolved by import-resolve.ts (aliases,
+ * workspace packages, `.js` → `.ts`, index files). Symbol rows add nothing:
+ * their imports repeat the file's.
+ */
+export function buildImportEdges(rows: ImportEdgeRow[]): ExploreGraphEdge[] {
+  const fileRows = rows.filter((r) => !r.symbol_name)
+  const nodeByPath = new Map(fileRows.map((r) => [r.file_path, r.id]))
+  const specsById = new Map<string, Set<string>>()
+  const bare: string[] = []
+  for (const row of fileRows) {
+    const specs = new Set<string>(row.imports ?? [])
+    if (row.content_preview) for (const s of extractImportSpecifiers(row.content_preview)) specs.add(s)
+    for (const s of specs) if (!s.startsWith('.')) bare.push(s)
+    specsById.set(row.id, specs)
   }
-  return resolved.join('/')
-}
-
-export function buildImportEdges(
-  rows: Array<{ id: string; file_path: string; symbol_name: string | null; content_preview: string | null }>,
-): ExploreGraphEdge[] {
-  const nodeByPath = new Map(
-    rows.filter((r) => !r.symbol_name).map((r) => [r.file_path, r.id]),
-  )
+  const resolver = createImportResolver(nodeByPath.keys(), { specifiers: bare })
   const edges: ExploreGraphEdge[] = []
   const seen = new Set<string>()
-
-  for (const row of rows) {
-    // Edges are file to file: a symbol chunk's preview may repeat the file's
-    // imports, and scanning it would add work and symbol-sourced edges.
-    if (row.symbol_name || !row.content_preview) continue
-    for (const imp of extractRelativeImports(row.content_preview)) {
-      const resolved = resolveRelative(row.file_path, imp)
-      const targetId =
-        nodeByPath.get(resolved) ??
-        nodeByPath.get(resolved + '.ts') ??
-        nodeByPath.get(resolved + '.tsx') ??
-        nodeByPath.get(resolved + '.js') ??
-        nodeByPath.get(resolved + '/index.ts') ??
-        nodeByPath.get(resolved + '/index.tsx')
+  for (const row of fileRows) {
+    for (const imp of specsById.get(row.id) ?? []) {
+      const target = resolver.resolve(row.file_path, imp)
+      const targetId = target ? nodeByPath.get(target) : undefined
       if (!targetId || targetId === row.id) continue
       const key = `${row.id}→${targetId}`
-      if (seen.has(key) || edges.length >= 2000) continue
+      if (seen.has(key)) continue
       seen.add(key)
-      edges.push({
-        id: key,
-        source_node_id: row.id,
-        target_node_id: targetId,
-        edge_type: 'imports',
-      })
+      edges.push({ id: key, source_node_id: row.id, target_node_id: targetId, edge_type: 'imports' })
     }
   }
   return edges
+}
+
+/**
+ * Explore nodes and edges from a stored graph's compact file layer. Node ids
+ * are the file paths, so the files view, the Tour and Impact agree on them.
+ */
+export function exploreGraphFromFileGraph(
+  fg: CompactFileGraph,
+  keep: (path: string) => boolean = () => true,
+): { nodes: ExploreGraphNode[]; edges: ExploreGraphEdge[]; lines: Map<string, number> } {
+  const nodes: ExploreGraphNode[] = []
+  const kept = new Set<number>()
+  const lines = new Map<string, number>()
+  fg.paths.forEach((p, i) => {
+    if (!keep(p)) return
+    kept.add(i)
+    if (fg.lines[i]) lines.set(p, fg.lines[i])
+    nodes.push({
+      id: p,
+      label: p.split('/').pop() ?? p,
+      node_type: 'code_file',
+      metadata: { file_path: p, symbol_name: null, layer: detectExploreLayer(p), content_preview: null },
+    })
+  })
+  const edges: ExploreGraphEdge[] = []
+  for (let i = 0; i + 1 < fg.edges.length; i += 2) {
+    const a = fg.edges[i]
+    const b = fg.edges[i + 1]
+    if (!kept.has(a) || !kept.has(b)) continue
+    const s = fg.paths[a]
+    const t = fg.paths[b]
+    edges.push({ id: `${s}→${t}`, source_node_id: s, target_node_id: t, edge_type: 'imports' })
+  }
+  return { nodes, edges, lines }
+}
+
+/** A stored compact file graph, or null when none was built yet (or the read failed). */
+export async function loadCompactFileGraph(db: SupabaseClient, projectId: string): Promise<CompactFileGraph | null> {
+  const { data, error } = await db
+    .from('project_codebase_graph')
+    .select('file_graph:graph->fileGraph')
+    .eq('project_id', projectId)
+    .maybeSingle()
+  if (error || !data) return null
+  const fg = (data as { file_graph?: unknown }).file_graph as CompactFileGraph | null | undefined
+  if (!fg || fg.v !== 1 || !Array.isArray(fg.paths) || !Array.isArray(fg.edges)) return null
+  return fg
 }
 
 /** Topological-ish ordering: config/lib first, ui/backend next, tests last. */
@@ -460,10 +492,20 @@ export async function loadExploreGraph(
 ): Promise<{ nodes: ExploreGraphNode[]; edges: ExploreGraphEdge[] }> {
   const scope = await getProjectCodebaseScope(db, projectId)
   const pathPrefix = opts?.scopePrefix?.trim() || null
+  const inPrefix = (p: string) => !pathPrefix || p === pathPrefix || p.startsWith(`${pathPrefix}/`)
+
+  // The stored graph covers every indexed file; the row read below is capped
+  // by PostgREST's max_rows (1000) and has no row for a file whose chunks
+  // all carry a symbol.
+  const fg = await loadCompactFileGraph(db, projectId)
+  if (fg) {
+    const { nodes, edges } = exploreGraphFromFileGraph(fg, (p) => inPrefix(p) && pathMatchesScope(p, scope))
+    return { nodes, edges }
+  }
 
   let query = db
     .from('project_codebase_files')
-    .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview, last_modified')
+    .select('id, file_path, symbol_name, content_preview, imports')
     .eq('project_id', projectId)
     .is('tombstoned_at', null)
     .is('symbol_name', null)
@@ -478,8 +520,9 @@ export async function loadExploreGraph(
 
   const fileRows = (rows ?? []).filter((r) => pathMatchesScope(String(r.file_path), scope))
 
+  // Ids are paths, as in the stored-graph branch.
   const nodes: ExploreGraphNode[] = fileRows.map((r) => ({
-    id: r.id,
+    id: r.file_path,
     node_type: 'code_file' as const,
     label: r.file_path.split('/').pop() ?? r.file_path,
     metadata: {
@@ -490,7 +533,7 @@ export async function loadExploreGraph(
     },
   }))
 
-  const edges = buildImportEdges(fileRows)
+  const edges = buildImportEdges(fileRows.map((r) => ({ ...r, id: r.file_path })))
   return { nodes, edges }
 }
 

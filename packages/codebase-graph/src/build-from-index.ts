@@ -1,16 +1,10 @@
-import { scanImportSpecifiers } from './imports'
+import { createImportResolver, extractImportSpecifiers } from './import-resolve'
 import type { IndexedFileRow, KnowledgeGraph, KnowledgeGraphEdge, KnowledgeGraphNode } from './types'
 
-function resolveRelative(fromPath: string, importPath: string): string {
-  const dir = fromPath.split('/').slice(0, -1).join('/')
-  const segments = [...(dir ? dir.split('/') : []), ...importPath.split('/')]
-  const resolved: string[] = []
-  for (const seg of segments) {
-    if (seg === '..') resolved.pop()
-    else if (seg !== '.') resolved.push(seg)
-  }
-  return resolved.join('/')
-}
+export { extractImportSpecifiers } from './import-resolve'
+
+/** Same as the server's CODEBASE_GRAPH_VERSION. */
+export const CODEBASE_GRAPH_VERSION = '1.1.0'
 
 function detectLayer(filePath: string): string {
   const p = filePath.toLowerCase().replace(/\\/g, '/')
@@ -22,39 +16,16 @@ function detectLayer(filePath: string): string {
   return 'other'
 }
 
-/** Relative import specifiers in `content`, in order, without duplicates. */
-export function extractRelativeImports(content: string): string[] {
-  const seen = new Set<string>()
-  for (const p of scanImportSpecifiers(content)) {
-    if (p.startsWith('.')) seen.add(p)
-  }
-  return [...seen]
-}
-
-const RESOLVE_SUFFIXES = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js']
-
-function resolveImportTarget(pathToId: Map<string, string>, fromPath: string, imp: string): string | undefined {
-  const resolved = resolveRelative(fromPath, imp)
-  // TS ESM imports name the emitted file: './x.js' is ./x.ts on disk.
-  const bases = /\.jsx?$/.test(resolved) ? [resolved, resolved.replace(/\.jsx?$/, '')] : [resolved]
-  for (const base of bases) {
-    for (const suffix of RESOLVE_SUFFIXES) {
-      const id = pathToId.get(base + suffix)
-      if (id) return id
-    }
-  }
-  return undefined
-}
-
 /**
  * Build a UA-shaped graph from indexed file rows (file + symbol nodes).
  *
  * Every indexed path gets a file node. A file whose chunks all carry a symbol
  * has no symbol-less row, so it gets a synthetic `file:<path>` node; before,
  * such files had no node and lost every import edge. Imports come from each
- * row's `imports` (extracted from the whole file at index time), falling back
- * to the 600-character preview of a symbol-less row for rows indexed before
- * that column existed.
+ * row's `imports` (extracted from the whole file at index time) plus the
+ * specifiers in a symbol-less row's 600-character preview, and resolve
+ * through import-resolve.ts (relative, `.js` → `.ts`, index files, `@/`-style
+ * aliases, workspace packages).
  */
 export function buildGraphFromIndex(args: {
   projectName: string
@@ -111,30 +82,51 @@ export function buildGraphFromIndex(args: {
     }
   }
 
-  const importsByPath = new Map<string, string[]>()
+  // Every row of a file carries the whole file's imports (index time); the
+  // plain row's 600-character preview adds the specifiers of rows stored
+  // before bare specifiers were kept (aliases, workspace packages).
+  const importsByPath = new Map<string, Set<string>>()
+  const addImports = (path: string, specs: Iterable<string>) => {
+    const set = importsByPath.get(path) ?? new Set<string>()
+    for (const s of specs) set.add(s)
+    importsByPath.set(path, set)
+  }
   for (const row of [...plainRows, ...symbolRows]) {
-    if (row.imports && row.imports.length > 0 && !importsByPath.has(row.file_path)) {
-      importsByPath.set(row.file_path, row.imports)
-    }
+    if (row.imports && row.imports.length > 0 && !importsByPath.has(row.file_path)) addImports(row.file_path, row.imports)
   }
   for (const row of plainRows) {
-    if (!importsByPath.has(row.file_path) && row.content_preview) {
-      importsByPath.set(row.file_path, extractRelativeImports(row.content_preview))
-    }
+    if (row.content_preview) addImports(row.file_path, extractImportSpecifiers(row.content_preview))
   }
+
+  const bare: string[] = []
+  for (const specs of importsByPath.values()) for (const s of specs) if (!s.startsWith('.')) bare.push(s)
+  const resolver = createImportResolver(pathToId.keys(), { specifiers: bare })
 
   const seenEdges = new Set<string>()
   for (const [filePath, imports] of importsByPath) {
     const sourceId = pathToId.get(filePath)
     if (!sourceId) continue
     for (const imp of imports) {
-      const targetId = resolveImportTarget(pathToId, filePath, imp)
+      const targetPath = resolver.resolve(filePath, imp)
+      const targetId = targetPath ? pathToId.get(targetPath) : undefined
       if (!targetId || targetId === sourceId) continue
       const key = `${sourceId}>${targetId}`
       if (seenEdges.has(key)) continue
       seenEdges.add(key)
       edges.push({ source: sourceId, target: targetId, type: 'imports', direction: 'directed' })
     }
+  }
+
+  // Lines per file: the furthest line any chunk of it reaches.
+  const linesByPath = new Map<string, number>()
+  for (const row of [...plainRows, ...symbolRows]) {
+    const end = row.line_end ?? 0
+    if (end > (linesByPath.get(row.file_path) ?? 0)) linesByPath.set(row.file_path, end)
+  }
+  for (const n of nodes) {
+    if (n.type !== 'file' || !n.filePath) continue
+    const lines = linesByPath.get(n.filePath)
+    if (lines) n.metadata = { ...n.metadata, lines }
   }
 
   const layerMap = new Map<string, string[]>()
@@ -145,7 +137,7 @@ export function buildGraphFromIndex(args: {
   }
 
   return {
-    version: '1.0.0',
+    version: CODEBASE_GRAPH_VERSION,
     kind: 'codebase',
     project: {
       name: args.projectName,

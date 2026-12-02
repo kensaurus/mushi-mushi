@@ -4,7 +4,12 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { dbError, callerProjectIds, resolveOwnedProject, callerCanAccessProject } from '../shared.ts';
-import { buildImportEdges, detectExploreLayer, getProjectCodebaseScope } from '../../_shared/codebase-understand.ts';
+import {
+  buildImportEdges,
+  detectExploreLayer,
+  getProjectCodebaseScope,
+  loadCompactFileGraph,
+} from '../../_shared/codebase-understand.ts';
 import { pathMatchesScope } from '../../_shared/codebase-scope.ts';
 import { unverifiedGithubInstallsAllowed } from '../../_shared/github-install-trust.ts';
 import { platformGithubTokenFor, resolveProjectGithubToken } from '../../_shared/github.ts';
@@ -915,10 +920,54 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       }
     }
 
+    const inPrefix = (p: string) => !scopePrefix || p === scopePrefix || p.startsWith(`${scopePrefix}/`)
+
+    // Files: the stored graph's compact file layer. It has every indexed
+    // file and the import edges resolved at analyze time (aliases, workspace
+    // packages); the row read below is capped at 1000 rows by PostgREST and
+    // misses files whose chunks all carry a symbol. Sent as index pairs so a
+    // 8k-file repo stays well under a megabyte.
+    if (!includeSymbols) {
+      const fg = await loadCompactFileGraph(db, projectId)
+      if (fg) {
+        const keep: number[] = []
+        const newIndex = new Map<number, number>()
+        fg.paths.forEach((p, i) => {
+          if (inPrefix(p) && pathMatchesScope(p, scope)) {
+            newIndex.set(i, keep.length)
+            keep.push(i)
+          }
+        })
+        const edgePairs: number[] = []
+        for (let i = 0; i + 1 < fg.edges.length; i += 2) {
+          const a = newIndex.get(fg.edges[i])
+          const b = newIndex.get(fg.edges[i + 1])
+          if (a !== undefined && b !== undefined) edgePairs.push(a, b)
+        }
+        const paths = keep.map((i) => fg.paths[i])
+        const layerCounts: Record<string, number> = {}
+        for (const p of paths) {
+          const l = detectExploreLayer(p)
+          layerCounts[l] = (layerCounts[l] ?? 0) + 1
+        }
+        return c.json({
+          ok: true,
+          data: {
+            nodes: [],
+            edges: [],
+            file_graph: { paths, lines: keep.map((i) => fg.lines[i] ?? 0), edges: edgePairs },
+            layers: layerCounts,
+            total_files: fg.paths.length,
+            graph_source: 'file_graph',
+          },
+        })
+      }
+    }
+
     let query = db
       .from('project_codebase_files')
       // Include last_modified so the frontend can show file freshness.
-      .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview, last_modified')
+      .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview, last_modified, imports')
       .eq('project_id', projectId)
       .is('tombstoned_at', null)
       .order('file_path')
@@ -931,20 +980,18 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     const { data: rows, error: dbErr } = await query
     if (dbErr) return dbError(c, dbErr)
 
-    let fileRows = (rows ?? []).filter((r) => pathMatchesScope(String(r.file_path), scope))
-    if (scopePrefix) {
-      fileRows = fileRows.filter(
-        (r) => String(r.file_path).startsWith(scopePrefix) || String(r.file_path) === scopePrefix,
-      )
-    }
+    const fileRows = (rows ?? []).filter((r) => pathMatchesScope(String(r.file_path), scope) && inPrefix(String(r.file_path)))
 
+    // File nodes are keyed by path, like the stored-graph branch and the
+    // Tour / Impact readers; symbol chunks keep their row id.
+    const nodeId = (r: { id: string; file_path: string; symbol_name: string | null }) => (r.symbol_name ? r.id : r.file_path)
     const nodes = fileRows.map((r) => {
       const layer = detectExploreLayer(r.file_path)
       const label = r.symbol_name
         ? `${r.file_path.split('/').pop()} · ${r.symbol_name}`
         : (r.file_path.split('/').pop() ?? r.file_path)
       return {
-        id: r.id,
+        id: nodeId(r),
         node_type: (r.symbol_name ? 'code_symbol' : 'code_file') as 'code_symbol' | 'code_file',
         label,
         metadata: {
@@ -963,10 +1010,11 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
 
     const builtEdges = buildImportEdges(
       fileRows.map((r) => ({
-        id: r.id,
+        id: nodeId(r),
         file_path: r.file_path,
         symbol_name: r.symbol_name,
         content_preview: r.content_preview,
+        imports: (r.imports as string[] | null) ?? null,
       })),
     )
     const edges = builtEdges.map((e) => ({

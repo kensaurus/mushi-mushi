@@ -13,7 +13,9 @@
 
 import { describe, it, expect } from 'vitest'
 import * as deno from '../../supabase/functions/_shared/codebase-graph-build.ts'
+import * as denoResolve from '../../supabase/functions/_shared/import-resolve.ts'
 import * as pkg from '../../../codebase-graph/src/build-from-index'
+import * as pkgResolve from '../../../codebase-graph/src/import-resolve'
 import { fingerprintFile as pkgFingerprint } from '../../../codebase-graph/src/fingerprint'
 import type { IndexedFileRow } from '../../../codebase-graph/src/types'
 
@@ -72,10 +74,38 @@ describe('codebase graph builders agree', () => {
     }
   })
 
-  it('same relative-import extraction', () => {
-    const src = "import a from './a'\nimport b from 'b'\nconst c = require('../c')\nimport a2 from './a'"
-    expect(deno.extractRelativeImports(src)).toEqual(['./a', '../c'])
-    expect(pkg.extractRelativeImports(src)).toEqual(['./a', '../c'])
+  it('same import extraction', () => {
+    const src = [
+      "import a from './a'",
+      "import b from 'b'",
+      "const c = require('../c')",
+      "import a2 from './a'",
+      "export * from '@/d'",
+    ].join('\n')
+    expect(denoResolve.extractImportSpecifiers(src)).toEqual(['./a', 'b', '../c', '@/d'])
+    expect(pkgResolve.extractImportSpecifiers(src)).toEqual(denoResolve.extractImportSpecifiers(src))
+  })
+
+  it('same import resolution', () => {
+    const paths = ['apps/web/src/lib/a.ts', 'apps/web/src/page.tsx', 'packages/core/src/index.ts', 'packages/ui/src/button.tsx']
+    const specifiers = ['@acme/core', '@acme/ui/button', '@/lib/a']
+    const cases: Array<[string, string]> = [
+      ['apps/web/src/page.tsx', '@/lib/a'],
+      ['apps/web/src/page.tsx', '@acme/core'],
+      ['apps/web/src/page.tsx', '@acme/ui/button'],
+      ['apps/web/src/page.tsx', './lib/a.js'],
+      ['apps/web/src/page.tsx', 'react'],
+    ]
+    const d = denoResolve.createImportResolver(paths, { specifiers })
+    const p = pkgResolve.createImportResolver(paths, { specifiers })
+    for (const [from, spec] of cases) expect(p.resolve(from, spec)).toEqual(d.resolve(from, spec))
+    expect(cases.map(([from, spec]) => d.resolve(from, spec))).toEqual([
+      'apps/web/src/lib/a.ts',
+      'packages/core/src/index.ts',
+      'packages/ui/src/button.tsx',
+      'apps/web/src/lib/a.ts',
+      undefined,
+    ])
   })
 
   it('same incremental merge', () => {

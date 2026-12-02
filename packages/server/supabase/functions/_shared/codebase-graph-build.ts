@@ -3,6 +3,15 @@
  * Concepts from Understand-Anything @understand-anything/core (MIT).
  */
 
+import { createImportResolver, extractImportSpecifiers, scanImportSpecifiers } from './import-resolve.ts'
+
+/**
+ * Bumped when the build changes what it stores, so the analyze runner
+ * rebuilds a stored graph whose index did not change. 1.1.0 (2026-12-02):
+ * alias and workspace-package edges, per-file line counts, `fileGraph`.
+ */
+export const CODEBASE_GRAPH_VERSION = '1.1.0'
+
 export interface IndexedFileRow {
   id: string
   file_path: string
@@ -49,21 +58,57 @@ export interface KnowledgeGraph {
   nodes: KnowledgeGraphNode[]
   edges: KnowledgeGraphEdge[]
   layers: Array<{ id: string; name: string; nodeIds: string[] }>
+  /** Files and their import edges only, for readers that cannot load the whole document. */
+  fileGraph?: CompactFileGraph
 }
 
-const IMPORT_RE = /(?:import\s+(?:[^'"]+\s+from\s+)?['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))/g
+/**
+ * The file layer of a graph in a compact form: the Explore files view, the
+ * Tour, Impact and the repo map read this through `graph->fileGraph`, so
+ * PostgREST sends well under a megabyte instead of the multi-megabyte
+ * document with every symbol.
+ */
+export interface CompactFileGraph {
+  v: 1
+  /** File paths, sorted. */
+  paths: string[]
+  /** Line count per path (same index); 0 when unknown. */
+  lines: number[]
+  /** Import edges as flat index pairs into `paths`: [from, to, from, to, …]. */
+  edges: number[]
+}
+
+/** The compact file layer of `graph` (call after merges and pruning). */
+export function compactFileGraph(graph: Pick<KnowledgeGraph, 'nodes' | 'edges'>): CompactFileGraph {
+  const files = graph.nodes.filter((n) => n.type === 'file' && n.filePath)
+  const paths = [...new Set(files.map((n) => n.filePath as string))].sort()
+  const index = new Map(paths.map((p, i) => [p, i]))
+  const pathById = new Map(files.map((n) => [n.id, n.filePath as string]))
+  const lines = paths.map(() => 0)
+  for (const n of files) {
+    const l = Number(n.metadata?.lines ?? 0)
+    if (l > 0) lines[index.get(n.filePath as string)!] = l
+  }
+  const edges: number[] = []
+  const seen = new Set<string>()
+  for (const e of graph.edges) {
+    if (e.type !== 'imports') continue
+    const a = index.get(pathById.get(e.source) ?? '')
+    const b = index.get(pathById.get(e.target) ?? '')
+    if (a === undefined || b === undefined || a === b) continue
+    const key = `${a}>${b}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    edges.push(a, b)
+  }
+  return { v: 1, paths, lines, edges }
+}
+
 const EXPORT_RE = /^\s*export\s+/m
 
 export function fingerprintFile(row: IndexedFileRow) {
   const preview = row.content_preview ?? ''
-  let importCount = row.imports?.length ?? 0
-  if (!row.imports) {
-    let m: RegExpExecArray | null
-    IMPORT_RE.lastIndex = 0
-    while ((m = IMPORT_RE.exec(preview)) !== null) {
-      if (m[1] ?? m[2]) importCount++
-    }
-  }
+  const importCount = row.imports ? row.imports.length : scanImportSpecifiers(preview).length
   return {
     filePath: row.file_path,
     contentHash: row.content_hash ?? hashString(preview),
@@ -81,17 +126,6 @@ function hashString(input: string): string {
   return (h >>> 0).toString(16)
 }
 
-function resolveRelative(fromPath: string, importPath: string): string {
-  const dir = fromPath.split('/').slice(0, -1).join('/')
-  const segments = [...(dir ? dir.split('/') : []), ...importPath.split('/')]
-  const resolved: string[] = []
-  for (const seg of segments) {
-    if (seg === '..') resolved.pop()
-    else if (seg !== '.') resolved.push(seg)
-  }
-  return resolved.join('/')
-}
-
 function detectLayer(filePath: string): string {
   const p = filePath.toLowerCase().replace(/\\/g, '/')
   if (/(^|\/)(tests?|__tests?__|spec)\//.test(p)) return 'test'
@@ -102,42 +136,16 @@ function detectLayer(filePath: string): string {
   return 'other'
 }
 
-/** Relative import specifiers in `content`, in order, without duplicates. */
-export function extractRelativeImports(content: string): string[] {
-  const seen = new Set<string>()
-  let m: RegExpExecArray | null
-  IMPORT_RE.lastIndex = 0
-  while ((m = IMPORT_RE.exec(content)) !== null) {
-    const p = m[1] ?? m[2]
-    if (p && p.startsWith('.')) seen.add(p)
-  }
-  return [...seen]
-}
-
-const RESOLVE_SUFFIXES = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js']
-
-function resolveImportTarget(pathToId: Map<string, string>, fromPath: string, imp: string): string | undefined {
-  const resolved = resolveRelative(fromPath, imp)
-  // TS ESM imports name the emitted file: './x.js' is ./x.ts on disk.
-  const bases = /\.jsx?$/.test(resolved) ? [resolved, resolved.replace(/\.jsx?$/, '')] : [resolved]
-  for (const base of bases) {
-    for (const suffix of RESOLVE_SUFFIXES) {
-      const id = pathToId.get(base + suffix)
-      if (id) return id
-    }
-  }
-  return undefined
-}
-
 /**
  * Build a UA-shaped graph from indexed file rows (file + symbol nodes).
  *
  * Every indexed path gets a file node. A file whose chunks all carry a symbol
  * has no symbol-less row, so it gets a synthetic `file:<path>` node; before,
  * such files had no node and lost every import edge. Imports come from each
- * row's `imports` (extracted from the whole file at index time), falling back
- * to the 600-character preview of a symbol-less row for rows indexed before
- * that column existed.
+ * row's `imports` (extracted from the whole file at index time) plus the
+ * specifiers in a symbol-less row's 600-character preview, and resolve
+ * through import-resolve.ts (relative, `.js` → `.ts`, index files, `@/`-style
+ * aliases, workspace packages).
  */
 export function buildGraphFromIndex(args: {
   projectName: string
@@ -194,30 +202,51 @@ export function buildGraphFromIndex(args: {
     }
   }
 
-  const importsByPath = new Map<string, string[]>()
+  // Every row of a file carries the whole file's imports (index time); the
+  // plain row's 600-character preview adds the specifiers of rows stored
+  // before bare specifiers were kept (aliases, workspace packages).
+  const importsByPath = new Map<string, Set<string>>()
+  const addImports = (path: string, specs: Iterable<string>) => {
+    const set = importsByPath.get(path) ?? new Set<string>()
+    for (const s of specs) set.add(s)
+    importsByPath.set(path, set)
+  }
   for (const row of [...plainRows, ...symbolRows]) {
-    if (row.imports && row.imports.length > 0 && !importsByPath.has(row.file_path)) {
-      importsByPath.set(row.file_path, row.imports)
-    }
+    if (row.imports && row.imports.length > 0 && !importsByPath.has(row.file_path)) addImports(row.file_path, row.imports)
   }
   for (const row of plainRows) {
-    if (!importsByPath.has(row.file_path) && row.content_preview) {
-      importsByPath.set(row.file_path, extractRelativeImports(row.content_preview))
-    }
+    if (row.content_preview) addImports(row.file_path, extractImportSpecifiers(row.content_preview))
   }
+
+  const bare: string[] = []
+  for (const specs of importsByPath.values()) for (const s of specs) if (!s.startsWith('.')) bare.push(s)
+  const resolver = createImportResolver(pathToId.keys(), { specifiers: bare })
 
   const seenEdges = new Set<string>()
   for (const [filePath, imports] of importsByPath) {
     const sourceId = pathToId.get(filePath)
     if (!sourceId) continue
     for (const imp of imports) {
-      const targetId = resolveImportTarget(pathToId, filePath, imp)
+      const targetPath = resolver.resolve(filePath, imp)
+      const targetId = targetPath ? pathToId.get(targetPath) : undefined
       if (!targetId || targetId === sourceId) continue
       const key = `${sourceId}>${targetId}`
       if (seenEdges.has(key)) continue
       seenEdges.add(key)
       edges.push({ source: sourceId, target: targetId, type: 'imports', direction: 'directed' })
     }
+  }
+
+  // Lines per file: the furthest line any chunk of it reaches.
+  const linesByPath = new Map<string, number>()
+  for (const row of [...plainRows, ...symbolRows]) {
+    const end = row.line_end ?? 0
+    if (end > (linesByPath.get(row.file_path) ?? 0)) linesByPath.set(row.file_path, end)
+  }
+  for (const n of nodes) {
+    if (n.type !== 'file' || !n.filePath) continue
+    const lines = linesByPath.get(n.filePath)
+    if (lines) n.metadata = { ...n.metadata, lines }
   }
 
   const layerMap = new Map<string, string[]>()
@@ -228,7 +257,7 @@ export function buildGraphFromIndex(args: {
   }
 
   return {
-    version: '1.0.0',
+    version: CODEBASE_GRAPH_VERSION,
     kind: 'codebase',
     project: {
       name: args.projectName,
