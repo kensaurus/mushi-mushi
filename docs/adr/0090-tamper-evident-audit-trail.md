@@ -143,3 +143,22 @@ matter cannot happen without it. Before this ADR:
 - **Making every `logAudit` fail closed.** Report triage and classification
   write thousands of rows; stopping them on an audit outage would take the
   product down for actions a reviewer does not ask to block.
+
+## Evidence follow-ups (2026-12-02, SOC 2 readiness review)
+
+- **Retention sweep rows every day.** `retention-sweep` writes one
+  `retention.sweep` row per project on every run, with `outcome` (`swept`,
+  `legal_hold`, `skipped`, `partial`) and `deleted_count`, zero included.
+  Before, a day with nothing to delete left no row, so the disposal control
+  left no proof that it ran. A failed write goes to Sentry and the counter.
+- **Control ids match the criteria.** `soc2-evidence` writes C1.2 (disposal,
+  was CC6.7), P5.1 (data subject requests, was CC8.1) and `INTEGRATIONS` (the
+  customer's integration probe ratio, was A1.2; it is not Mushi's
+  availability). Old rows keep their ids; the Compliance overview skips the
+  retired ids (`_shared/soc2-controls.ts`). CC6.1 reads
+  `mushi_rls_policy_coverage_snapshot()` and warns on a table with RLS on and
+  no policy.
+- **Control-job history kept 400 days.** Migration 20261202220100 keeps
+  `cron.job_run_details` for the jobs in `cron_history_control_jobs()`
+  (retention, evidence, alerting, safety stops) for 400 days; other jobs keep
+  7 days. History deleted before the migration is not recovered.

@@ -3,6 +3,9 @@ import { log } from '../_shared/logger.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { SOC2_CONTROL } from '../_shared/soc2-controls.ts'
+
+declare const Deno: { serve(handler: (req: Request) => Response | Promise<Response>): void }
 
 /**
  * SOC 2 Type 1 evidence collector.
@@ -12,17 +15,21 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
  * `soc2_evidence` table. The admin Compliance page reads from this table to
  * produce the auditor-ready evidence pack.
  *
- * Controls covered (the SOC 2 Trust Services Criteria
- * relevant for a managed-cloud autofix platform):
+ * Controls written (ids in _shared/soc2-controls.ts):
  *
- *   CC2.1   System monitoring                — Sentry + Langfuse health
- *   CC6.1   Logical access controls          — RLS coverage on every table
- *   CC6.6   Encryption in transit            — HTTPS + Supabase TLS state
- *   CC6.7   Data retention                   — project_retention_policies coverage
- *   CC7.2   System operations / incidents    — recent audit_log volume
- *   CC8.1   Change management / data deletion — DSAR fulfilment lag
- *   A1.2    Availability                     — uptime against latest healthcheck
+ *   CC6.1        Logical access     — every public table has RLS on (fail if
+ *                                     not) and at least one policy (warn if
+ *                                     RLS is on with no policy: deny-all)
+ *   C1.2         Disposal           — the project has an explicit retention policy
+ *   CC7.2        Monitoring         — recent audit_log volume
+ *   P5.1         Data subject requests — pending requests older than 30 days
+ *                                     (access P5.1, erasure P4.3)
+ *   INTEGRATIONS Your integrations  — 7-day success ratio of the health probes
+ *                                     Mushi runs against the customer's own
+ *                                     integrations. Not a Mushi availability
+ *                                     control, so it carries no A1 id.
  *
+ * Until 2026-12-02 these were labelled CC6.7, CC8.1 and A1.2 (wrong criteria).
  * Writes one row per (project, control). The result is intentionally
  * idempotent within a run — the unique key is (project_id, control, generated_at).
  */
@@ -35,7 +42,7 @@ interface ControlResult {
   payload: Record<string, unknown>
 }
 
-Deno.serve(withSentry('soc2-evidence', async (req) => {
+const handler = withSentry('soc2-evidence', async (req: Request) => {
   // SEC-1 (Wave S1 / D-14): unified internal auth.
   const unauthorized = requireServiceRoleAuth(req)
   if (unauthorized) return unauthorized
@@ -94,34 +101,69 @@ Deno.serve(withSentry('soc2-evidence', async (req) => {
       status: 500,
     })
   }
-}))
+})
 
-async function collectControlsForProject(
+// Guarded so vitest can import the collector without a Deno runtime.
+if (typeof Deno !== 'undefined') Deno.serve(handler)
+
+interface RlsCoverageRow {
+  table_name: string
+  rls_enabled: boolean
+  /** Absent when only the older snapshot function is deployed. */
+  policy_count?: number
+}
+
+/**
+ * RLS coverage with policy counts. Falls back to the older snapshot (RLS flag
+ * only) while the migration that adds the policy-aware function is not yet
+ * applied, and says so in the payload instead of reading as a pass.
+ */
+async function rlsCoverage(db: ReturnType<typeof getServiceClient>): Promise<{ rows: RlsCoverageRow[]; policiesMeasured: boolean }> {
+  const withPolicies = await db.rpc('mushi_rls_policy_coverage_snapshot')
+  if (!withPolicies.error) return { rows: (withPolicies.data ?? []) as RlsCoverageRow[], policiesMeasured: true }
+  const flagOnly = await db.rpc('mushi_rls_coverage_snapshot')
+  return { rows: (flagOnly.data ?? []) as RlsCoverageRow[], policiesMeasured: false }
+}
+
+export async function collectControlsForProject(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
 ): Promise<ControlResult[]> {
   const results: ControlResult[] = []
 
-  // CC6.1 — RLS coverage. Verify every public table has RLS enabled. Failure
-  // is a hard fail; a missing RLS policy is a SOC 2 audit-blocking finding.
-  const { data: rlsRows } = await db.rpc('mushi_rls_coverage_snapshot').select()
-  const tablesWithoutRls = (rlsRows ?? []).filter((r: any) => r.rls_enabled === false)
+  // CC6.1 — RLS coverage. A public table without RLS is a hard fail. RLS on
+  // with no policy denies every client role (only service_role reads it):
+  // often intended, but it must be a reviewed choice, so it is a warn.
+  const { rows: rlsRows, policiesMeasured } = await rlsCoverage(db)
+  const tablesWithoutRls = rlsRows.filter((r) => r.rls_enabled === false).map((r) => r.table_name)
+  const tablesWithoutPolicy = policiesMeasured
+    ? rlsRows.filter((r) => r.rls_enabled === true && (r.policy_count ?? 0) === 0).map((r) => r.table_name)
+    : []
   results.push({
-    control: 'CC6.1',
-    control_label: 'Logical & physical access — RLS coverage',
-    status: tablesWithoutRls.length === 0 ? 'pass' : 'fail',
-    payload: { tables_without_rls: tablesWithoutRls.map((r: any) => r.table_name) },
+    control: SOC2_CONTROL.access,
+    control_label: 'Logical access — RLS on every table, each with a policy',
+    status: tablesWithoutRls.length > 0 ? 'fail' : tablesWithoutPolicy.length > 0 || !policiesMeasured ? 'warn' : 'pass',
+    payload: {
+      tables_checked: rlsRows.length,
+      tables_without_rls: tablesWithoutRls,
+      tables_without_policy: tablesWithoutPolicy,
+      policies_measured: policiesMeasured,
+      ...(tablesWithoutPolicy.length > 0
+        ? { note: 'RLS is on but no policy exists, so only the service role can read these tables. Confirm each one is meant to be server-only.' }
+        : {}),
+    },
   })
 
-  // CC6.7 — retention. Project must have an explicit retention policy row.
+  // C1.2 — disposal of confidential information: the project has an explicit
+  // retention policy row (the daily retention sweep applies it).
   const { data: retentionRow } = await db
     .from('project_retention_policies')
     .select('reports_retention_days, audit_retention_days, legal_hold')
     .eq('project_id', projectId)
     .maybeSingle()
   results.push({
-    control: 'CC6.7',
-    control_label: 'Data retention windows',
+    control: SOC2_CONTROL.disposal,
+    control_label: 'Confidential data disposal — retention windows',
     status: retentionRow ? 'pass' : 'warn',
     payload: retentionRow
       ? { ...retentionRow, default_used: false }
@@ -137,14 +179,14 @@ async function collectControlsForProject(
     .eq('project_id', projectId)
     .gte('created_at', since)
   results.push({
-    control: 'CC7.2',
+    control: SOC2_CONTROL.monitoring,
     control_label: 'Operational monitoring — audit_log volume (7d)',
     status: (auditCount ?? 0) > 0 ? 'pass' : 'warn',
     payload: { audit_log_rows_7d: auditCount ?? 0 },
   })
 
-  // CC8.1 — DSAR fulfilment lag. Pending DSARs older than 30 days are a hard
-  // fail (regulatory obligation under GDPR Article 12).
+  // P5.1 / P4.3 — data subject requests (access, erasure). Pending requests
+  // older than 30 days are a hard fail (GDPR Article 12).
   const dsarSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
   const { data: stalDsars } = await db
     .from('data_subject_requests')
@@ -153,18 +195,17 @@ async function collectControlsForProject(
     .eq('status', 'pending')
     .lt('created_at', dsarSince)
   results.push({
-    control: 'CC8.1',
-    control_label: 'DSAR fulfilment lag (>30 days)',
+    control: SOC2_CONTROL.dataSubjectRequests,
+    control_label: 'Privacy — data subject requests answered within 30 days',
     status: (stalDsars ?? []).length === 0 ? 'pass' : 'fail',
     payload: { overdue_dsars: (stalDsars ?? []).length, ids: (stalDsars ?? []).map((d) => d.id) },
   })
 
-  // A1.2 — availability. Compute the 7-day uptime ratio across the
-  // integration_health_history probe ticks for this project. SOC 2 doesn't
-  // mandate a specific SLA but >=99% is the convention auditors expect to
-  // see; <90% is a hard fail. When we have no probe data at all we mark
-  // `warn` so the auditor knows to follow up rather than reading silence as
-  // green.
+  // INTEGRATIONS — the 7-day success ratio of the probes Mushi runs against
+  // this project's own integrations (integration_health_history). It is
+  // evidence about the customer's integrations, not Mushi's availability, so
+  // it carries no A1 id (it was mislabelled A1.2 until 2026-12-02). >=99% is
+  // a pass, <90% a fail; no probe data is a warn so silence never reads green.
   const probeSince = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
   // Uptime ratio uses count-only queries (head: true) so it stays accurate
   // regardless of how many probe ticks the project has accumulated. With a
@@ -226,8 +267,8 @@ async function collectControlsForProject(
   else if (uptime !== null && uptime < 0.9) availabilityStatus = 'fail'
   else availabilityStatus = 'warn'
   results.push({
-    control: 'A1.2',
-    control_label: 'Availability — 7d probe uptime',
+    control: SOC2_CONTROL.integrationProbes,
+    control_label: 'Your integrations — 7-day probe success (not Mushi uptime)',
     status: availabilityStatus,
     payload: {
       uptime_ratio: uptime,

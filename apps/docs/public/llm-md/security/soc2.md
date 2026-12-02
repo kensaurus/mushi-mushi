@@ -21,11 +21,15 @@ The `soc2-evidence` edge function runs daily at 04:30 UTC and writes one row per
 
 | Control | What is checked | Frequency |
 | --- | --- | --- |
-| CC6.1 Logical access | `mushi_rls_coverage_snapshot()` lists every public table and whether RLS is enabled | Daily |
-| CC6.7 Data retention | The project has an explicit row in `project_retention_policies` (warns when defaults apply) | Daily |
+| CC6.1 Logical access | `mushi_rls_policy_coverage_snapshot()` lists every public table, whether RLS is on, and how many policies it has. RLS off fails; RLS on with no policy (only the service role can read the table) warns, so each one is a reviewed choice | Daily |
+| C1.2 Disposal | The project has an explicit row in `project_retention_policies` (warns when defaults apply) | Daily |
 | CC7.2 Operations | `audit_logs` volume over the last 7 days | Daily |
-| CC8.1 DSAR handling | Pending data-subject requests older than 30 days | Daily |
-| A1.2 Availability | 7-day uptime ratio from the health probes | Daily |
+| P5.1 Data subject requests | Pending access or erasure requests older than 30 days | Daily |
+| INTEGRATIONS | 7-day success ratio of the probes Mushi Mushi runs against your own integrations. This is evidence about your integrations, not Mushi Mushi's availability, so it has no A1 id | Daily |
+
+Before 2026-12-02 these rows were labelled CC6.7, CC8.1 and A1.2. Old rows keep those ids as history; the Compliance overview counts only the current ids.
+
+The run history of these scheduled controls (retention, evidence, alerting, safety stops) is kept for 400 days in `cron.job_run_details`; other scheduled jobs keep 7 days.
 
 Other controls rely on the platform rather than on Mushi Mushi code:
 
@@ -67,7 +71,7 @@ Retention is set per project in **Compliance → Retention** and stored in `proj
 | `byok_audit_retention_days` | 365 | Must be greater than 0 |
 | `legal_hold` | off | When on, nothing in the project is deleted |
 
-On Mushi Mushi Cloud the daily `retention-sweep` job also applies your plan's window (Free 30 days, Builder 90, Studio 180) when the project has no explicit policy. It hard-deletes expired reports and writes one `audit_logs` row per project with the count.
+On Mushi Mushi Cloud the daily `retention-sweep` job also applies your plan's window (Free 30 days, Builder 90, Studio 180) when the project has no explicit policy. It hard-deletes expired reports and writes one `audit_logs` row per project on every run, with the count, including days with nothing to delete and projects on legal hold.
 
 ## DSAR (Data Subject Access Request)
 

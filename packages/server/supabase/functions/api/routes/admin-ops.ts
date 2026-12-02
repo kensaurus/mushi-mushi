@@ -38,6 +38,7 @@ import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { resolveActiveEntitlement } from '../../_shared/entitlements.ts';
 import { resolveProjectRetention } from '../../_shared/retention-policy.ts';
+import { isRetiredSoc2Control } from '../../_shared/soc2-controls.ts';
 import { antiGamingListScope, requestedOwnedProject } from '../../_shared/anti-gaming-scope.ts';
 import { canManageDataGovernance, manageableProjectIds } from '../../_shared/data-governance-role.ts';
 import { readReporterUpdateFunnel, type FunnelNotificationRow, type ReporterUpdateFunnel } from '../../_shared/reporter-update-funnel.ts';
@@ -696,6 +697,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const latestByControl = new Map<string, { status: string; generated_at: string }>();
     for (const row of evidenceRows ?? []) {
+      // Ids relabelled on 2026-12-02 stay in history but no longer count.
+      if (isRetiredSoc2Control(row.control as string)) continue;
       const key = `${row.project_id}:${row.control}`;
       const existing = latestByControl.get(key);
       if (!existing || existing.generated_at < row.generated_at) {

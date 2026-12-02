@@ -357,6 +357,9 @@ export function CompliancePage() {
   const latestEvidenceByControl = useMemo(() => {
     const map = new Map<string, Evidence>()
     for (const ev of evidence) {
+      // Relabelled 2026-12-02 (C1.2, P5.1, INTEGRATIONS replace them); mirror of
+      // RETIRED_SOC2_CONTROLS in the server's _shared/soc2-controls.ts.
+      if (ev.control === 'CC6.7' || ev.control === 'CC8.1' || ev.control === 'A1.2') continue
       const key = `${ev.project_id}:${ev.control}`
       const existing = map.get(key)
       if (!existing || existing.generated_at < ev.generated_at) map.set(key, ev)
