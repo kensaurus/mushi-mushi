@@ -96,10 +96,20 @@ interface DiagramEdge {
   label: string
 }
 
+/** Version 2 diagrams (2026-12-02): one box per group, and each group's own picture. */
+interface DiagramOverview {
+  v: 2
+  boxes: Array<{ id: string; x: number; y: number; w: number; h: number; nodes: number }>
+  edges: Array<{ from: string; to: string; count: number }>
+  detail: Array<{ group: string; w: number; h: number; nodes: Array<{ id: string; x: number; y: number }> }>
+}
+
 export interface DiagramGraph {
   groups: DiagramGroup[]
   nodes: DiagramNode[]
   edges: DiagramEdge[]
+  /** Absent on diagrams drawn before version 2: those render as one picture. */
+  overview?: DiagramOverview
 }
 
 interface DiagramRow {
@@ -201,8 +211,12 @@ const DIAGRAM_NODE_W = 220
 const DIAGRAM_NODE_H = 64
 
 export interface DiagramFlowData extends Record<string, unknown> {
-  kind: 'group' | 'component'
+  kind: 'group' | 'component' | 'overviewGroup'
   label: string
+  /** Overview box: parts in the group. */
+  parts?: number
+  /** Overview box: the group with the most open bug reports (one at most). */
+  accent?: boolean
   description?: string
   path?: string | null
   pathInvalid?: boolean
@@ -255,6 +269,133 @@ export function diagramToFlow(
     animated: selectedId !== null && (e.from === selectedId || e.to === selectedId),
   }))
   return { nodes: [...groupNodes, ...componentNodes], edges }
+}
+
+/** Open reports and findings per group, summed over its parts. */
+function groupTotals(graph: DiagramGraph, overlay: DiagramOverlayResponse | null): Map<string, { reports: number; findings: number }> {
+  const totals = new Map<string, { reports: number; findings: number }>()
+  for (const n of graph.nodes) {
+    const o = overlay?.nodes[n.id]
+    const t = totals.get(n.group) ?? { reports: 0, findings: 0 }
+    t.reports += o?.report_count ?? 0
+    t.findings += o?.finding_count ?? 0
+    totals.set(n.group, t)
+  }
+  return totals
+}
+
+/** The group with the most open reports, or null when none has any. Ties go to the first group. */
+export function hottestGroup(graph: DiagramGraph, overlay: DiagramOverlayResponse | null): string | null {
+  let best: string | null = null
+  let bestCount = 0
+  const totals = groupTotals(graph, overlay)
+  for (const g of graph.groups) {
+    const n = totals.get(g.id)?.reports ?? 0
+    if (n > bestCount) {
+      best = g.id
+      bestCount = n
+    }
+  }
+  return best
+}
+
+/**
+ * Version 2 overview: one box per group (at most nine), the calls between
+ * groups as orthogonal edges with their count. Report counts come from the
+ * overlay, so they stay in the console and never reach the public page.
+ */
+export function overviewToFlow(
+  graph: DiagramGraph,
+  overlay: DiagramOverlayResponse | null = null,
+): { nodes: Node<DiagramFlowData>[]; edges: Edge[] } {
+  const o = graph.overview
+  if (!o) return { nodes: [], edges: [] }
+  const label = new Map(graph.groups.map((g) => [g.id, g.label]))
+  const totals = groupTotals(graph, overlay)
+  const hot = hottestGroup(graph, overlay)
+  const nodes: Node<DiagramFlowData>[] = o.boxes.map((b) => ({
+    id: `group:${b.id}`,
+    type: 'diagramOverviewGroup',
+    position: { x: b.x, y: b.y },
+    data: {
+      kind: 'overviewGroup',
+      label: label.get(b.id) ?? b.id,
+      parts: b.nodes,
+      reportCount: totals.get(b.id)?.reports ?? 0,
+      findingCount: totals.get(b.id)?.findings ?? 0,
+      accent: b.id === hot,
+    },
+    style: { width: b.w, height: b.h },
+    draggable: false,
+  }))
+  const edges: Edge[] = o.edges.map((e) => ({
+    id: `group:${e.from}->group:${e.to}`,
+    source: `group:${e.from}`,
+    target: `group:${e.to}`,
+    type: 'step',
+    label: e.count > 1 ? String(e.count) : undefined,
+    ariaLabel: `${label.get(e.from) ?? e.from} to ${label.get(e.to) ?? e.to}: ${e.count} connection${e.count === 1 ? '' : 's'}`,
+  }))
+  return { nodes, edges }
+}
+
+/** Version 2 drill-down: one group's parts, laid out along the calls between them. */
+export function groupDetailToFlow(
+  graph: DiagramGraph,
+  groupId: string,
+  selectedId: string | null,
+  overlay: DiagramOverlayResponse | null = null,
+): { nodes: Node<DiagramFlowData>[]; edges: Edge[]; external: Array<{ group: string; label: string; count: number }> } {
+  const detail = graph.overview?.detail.find((d) => d.group === groupId)
+  if (!detail) return { nodes: [], edges: [], external: [] }
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  const inGroup = new Set(detail.nodes.map((n) => n.id))
+  const nodes: Node<DiagramFlowData>[] = detail.nodes.flatMap((p) => {
+    const n = byId.get(p.id)
+    if (!n) return []
+    return [{
+      id: n.id,
+      type: 'diagramComponent',
+      position: { x: p.x, y: p.y },
+      data: {
+        kind: 'component',
+        label: n.label,
+        description: n.description,
+        path: n.path,
+        pathInvalid: n.path_invalid === true,
+        selected: n.id === selectedId,
+        reportCount: overlay?.nodes[n.id]?.report_count ?? 0,
+        findingCount: overlay?.nodes[n.id]?.finding_count ?? 0,
+      },
+      style: { width: DIAGRAM_NODE_W, height: DIAGRAM_NODE_H },
+      draggable: false,
+    }]
+  })
+  const edges: Edge[] = graph.edges
+    .filter((e) => inGroup.has(e.from) && inGroup.has(e.to))
+    .map((e) => ({
+      id: `${e.from}->${e.to}`,
+      source: e.from,
+      target: e.to,
+      type: 'step',
+      label: e.label || undefined,
+      animated: selectedId !== null && (e.from === selectedId || e.to === selectedId),
+    }))
+  // Calls that leave the group, summed per other group: shown as text beside the picture.
+  const label = new Map(graph.groups.map((g) => [g.id, g.label]))
+  const external = new Map<string, number>()
+  for (const e of graph.edges) {
+    const a = inGroup.has(e.from)
+    const b = inGroup.has(e.to)
+    if (a === b) continue
+    const other = byId.get(a ? e.to : e.from)?.group
+    if (other) external.set(other, (external.get(other) ?? 0) + 1)
+  }
+  return {
+    nodes,
+    edges,
+    external: [...external.entries()].map(([group, count]) => ({ group, label: label.get(group) ?? group, count })),
+  }
 }
 
 /** A link to the file or folder on GitHub at the diagram's commit. */

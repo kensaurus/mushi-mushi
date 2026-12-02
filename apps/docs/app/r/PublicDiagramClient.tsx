@@ -16,6 +16,7 @@ import {
   githubTreeUrl,
   NODE_H,
   NODE_W,
+  overviewView,
   parseRepoFromLocation,
   PUBLIC_API_URL,
   reportWrongDiagram,
@@ -121,6 +122,56 @@ function ReportDiagramButton({
   )
 }
 
+/** One part: name and path; selecting it shows its description and GitHub link below. */
+function PartNode({
+  node: n,
+  x,
+  y,
+  selected,
+  onSelect,
+}: {
+  node: PublicDiagram['nodes'][number]
+  x: number
+  y: number
+  selected: boolean
+  onSelect: (id: string | null) => void
+}) {
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={n.label}
+      className="cursor-pointer"
+      onClick={() => onSelect(selected ? null : n.id)}
+      onKeyDown={(ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault()
+          onSelect(selected ? null : n.id)
+        }
+      }}
+    >
+      <rect
+        x={x}
+        y={y}
+        width={NODE_W}
+        height={NODE_H}
+        rx={4}
+        fill="var(--mushi-paper)"
+        stroke={selected ? 'var(--mushi-vermillion)' : 'var(--mushi-rule)'}
+        strokeWidth={selected ? 2 : 1}
+      />
+      <text x={x + 10} y={y + 26} fontSize={13} fontWeight={600} fill="var(--mushi-ink)">
+        {n.label.length > 28 ? `${n.label.slice(0, 27)}…` : n.label}
+      </text>
+      <text x={x + 10} y={y + 46} fontSize={10} fontFamily="monospace" fill="var(--mushi-ink-muted)">
+        {n.path ? (n.path.length > 34 ? `…${n.path.slice(-33)}` : n.path) : '—'}
+      </text>
+      <title>{n.description || n.label}</title>
+    </g>
+  )
+}
+
 function DiagramView({
   diagram,
   selectedId,
@@ -132,6 +183,9 @@ function DiagramView({
 }) {
   const size = useMemo(() => canvasSize(diagram), [diagram])
   const byId = useMemo(() => new Map(diagram.nodes.map((n) => [n.id, n])), [diagram])
+  // Version 2: the overview first; a group opens to its parts.
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
+  const view = useMemo(() => overviewView(diagram, openGroup), [diagram, openGroup])
   const selected = selectedId ? byId.get(selectedId) ?? null : null
   const drawnOn = new Date(diagram.generated_at).toLocaleDateString('en-US', { dateStyle: 'medium' })
 
@@ -157,6 +211,128 @@ function DiagramView({
         </p>
       </header>
 
+      {view && (
+        <nav className="flex flex-wrap items-center gap-2 text-sm text-mushi-ink-muted" aria-label="Diagram level">
+          {view.kind === 'group' ? (
+            <>
+              <button
+                type="button"
+                className="underline decoration-mushi-rule underline-offset-2 hover:text-mushi-ink"
+                onClick={() => {
+                  setOpenGroup(null)
+                  onSelect(null)
+                }}
+              >
+                All groups
+              </button>
+              <span aria-hidden="true">›</span>
+              <span className="font-semibold text-mushi-ink">{view.label}</span>
+            </>
+          ) : (
+            <span>
+              {view.boxes.length} groups. Open one to see its parts.
+            </span>
+          )}
+        </nav>
+      )}
+
+      {view?.kind === 'overview' && (
+        <div className="overflow-x-auto rounded-md border border-mushi-rule bg-mushi-paper-wash">
+          <svg
+            width={view.width}
+            height={view.height}
+            viewBox={`-16 -16 ${view.width} ${view.height}`}
+            role="img"
+            aria-labelledby="mushi-overview-title mushi-overview-desc"
+          >
+            <title id="mushi-overview-title">{`Architecture overview of ${diagram.owner}/${diagram.repo}`}</title>
+            <desc id="mushi-overview-desc">
+              {`${view.boxes.length} groups: ${view.boxes.map((b) => `${b.label} (${b.parts} parts)`).join(', ')}.`}
+            </desc>
+            <defs>
+              <marker id="mushi-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--mushi-ink-muted)" />
+              </marker>
+            </defs>
+            {view.edges.map((e) => (
+              <path
+                key={e.path}
+                d={e.path}
+                fill="none"
+                stroke="var(--mushi-ink-muted)"
+                strokeOpacity={0.55}
+                strokeWidth={Math.min(1.25 + e.count * 0.25, 3)}
+                markerEnd="url(#mushi-arrow)"
+              >
+                <title>{e.title}</title>
+              </path>
+            ))}
+            {view.boxes.map((b) => (
+              <g
+                key={b.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Open ${b.label}, ${b.parts} parts`}
+                className="cursor-pointer"
+                onClick={() => setOpenGroup(b.id)}
+                onKeyDown={(ev) => {
+                  if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault()
+                    setOpenGroup(b.id)
+                  }
+                }}
+              >
+                <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={4} fill="var(--mushi-paper)" stroke="var(--mushi-rule)" />
+                <text x={b.x + 10} y={b.y + 26} fontSize={13} fontWeight={600} fill="var(--mushi-ink)">
+                  {b.label.length > 28 ? `${b.label.slice(0, 27)}…` : b.label}
+                </text>
+                <text x={b.x + 10} y={b.y + 46} fontSize={11} fill="var(--mushi-ink-muted)">
+                  {b.parts} part{b.parts === 1 ? '' : 's'}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </div>
+      )}
+
+      {view?.kind === 'group' && (
+        <div className="overflow-x-auto rounded-md border border-mushi-rule bg-mushi-paper-wash">
+          <svg
+            width={view.width}
+            height={view.height}
+            viewBox={`-16 -16 ${view.width} ${view.height}`}
+            role="img"
+            aria-label={`${view.label}: ${view.nodes.length} parts`}
+          >
+            <defs>
+              <marker id="mushi-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--mushi-ink-muted)" />
+              </marker>
+            </defs>
+            {view.edges.map((e) => {
+              const active = selectedId === e.from || selectedId === e.to
+              return (
+                <path
+                  key={`${e.from}-${e.to}`}
+                  d={e.path}
+                  fill="none"
+                  stroke={active ? 'var(--mushi-vermillion)' : 'var(--mushi-ink-muted)'}
+                  strokeOpacity={active ? 1 : 0.45}
+                  strokeWidth={active ? 2 : 1.25}
+                  markerEnd="url(#mushi-arrow)"
+                >
+                  <title>{e.title}</title>
+                </path>
+              )
+            })}
+            {view.nodes.map((n) => (
+              <PartNode key={n.id} node={n} x={n.x} y={n.y} selected={n.id === selectedId} onSelect={onSelect} />
+            ))}
+          </svg>
+        </div>
+      )}
+
+      {!view && (
       <div className="overflow-x-auto rounded-md border border-mushi-rule bg-mushi-paper-wash">
         <svg
           width={size.width}
@@ -197,46 +373,12 @@ function DiagramView({
               </path>
             )
           })}
-          {diagram.nodes.map((n) => {
-            const isSelected = n.id === selectedId
-            return (
-              <g
-                key={n.id}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isSelected}
-                aria-label={n.label}
-                className="cursor-pointer"
-                onClick={() => onSelect(isSelected ? null : n.id)}
-                onKeyDown={(ev) => {
-                  if (ev.key === 'Enter' || ev.key === ' ') {
-                    ev.preventDefault()
-                    onSelect(isSelected ? null : n.id)
-                  }
-                }}
-              >
-                <rect
-                  x={n.x}
-                  y={n.y}
-                  width={NODE_W}
-                  height={NODE_H}
-                  rx={4}
-                  fill="var(--mushi-paper)"
-                  stroke={isSelected ? 'var(--mushi-vermillion)' : 'var(--mushi-rule)'}
-                  strokeWidth={isSelected ? 2 : 1}
-                />
-                <text x={n.x + 10} y={n.y + 26} fontSize={13} fontWeight={600} fill="var(--mushi-ink)">
-                  {n.label.length > 28 ? `${n.label.slice(0, 27)}…` : n.label}
-                </text>
-                <text x={n.x + 10} y={n.y + 46} fontSize={10} fontFamily="monospace" fill="var(--mushi-ink-muted)">
-                  {n.path ? (n.path.length > 34 ? `…${n.path.slice(-33)}` : n.path) : '—'}
-                </text>
-                <title>{n.description || n.label}</title>
-              </g>
-            )
-          })}
+          {diagram.nodes.map((n) => (
+            <PartNode key={n.id} node={n} x={n.x} y={n.y} selected={n.id === selectedId} onSelect={onSelect} />
+          ))}
         </svg>
       </div>
+      )}
 
       {selected && (
         <section className="space-y-1 rounded-md border border-mushi-rule p-4" aria-live="polite">
