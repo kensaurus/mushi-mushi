@@ -22,6 +22,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
@@ -160,8 +161,9 @@ const settingsSchema = z.object({
   liveTests: z.boolean().optional(),
   publicKey: z.string().trim().max(2000).nullable().optional(),
   overrides: z.object({
-    rules: z.record(z.object({ enabled: z.boolean().optional(), severity: z.enum(['high', 'medium', 'low']).optional(), reason: z.string().max(300).optional() })).optional(),
-    accepted: z.array(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), only: z.array(z.string().min(1).max(200)).max(500).optional() })).max(200).optional(),
+    // One entry per rule id; parseOverrides drops ids it does not know.
+    rules: boundedRecord(z.string().max(100), z.object({ enabled: z.boolean().optional(), severity: z.enum(['high', 'medium', 'low']).optional(), reason: z.string().max(300).optional() }), 200).optional(),
+    accepted: boundedArray(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), only: boundedArray(z.string().min(1).max(200), 500).optional() }), 200).optional(),
   }).optional(),
   // null removes both logins.
   testLogins: z.object({ a: loginSchema, b: loginSchema }).nullable().optional(),
