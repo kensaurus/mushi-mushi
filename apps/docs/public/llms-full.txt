@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 251
+Pages: 252
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -20572,6 +20572,107 @@ trust.
 
 ---
 
+## Cost importer
+
+Source: https://kensaur.us/mushi-mushi/docs/operating/cost-importer
+
+---
+title: Cost importer
+description: Measure what each app really costs with your own Supabase, GitHub, Sentry and AWS credentials, on your machine or in your CI, and send it to the break-even card. Mushi Mushi never holds those keys.
+robots:
+  index: false
+  follow: true
+---
+
+# Cost importer
+
+The [break-even card](/admin/portfolio#break-even-per-app) starts from what
+Mushi Mushi can estimate alone. The cost importer replaces those estimates with
+measured figures. It is a script, `scripts/cost-import.mjs` in the Mushi Mushi
+repository. It runs where your credentials already are (your laptop or your
+CI) and posts only the results.
+
+Mushi Mushi never receives your AWS, GitHub, Sentry or Supabase credentials.
+The importer reads them from your environment and sends Mushi Mushi lines like
+"Supabase project, $12.40 a month, this formula, measured".
+
+## What it reads
+
+| Source | Needs | What it sends |
+|--------|-------|---------------|
+| **Supabase** | `SUPABASE_ACCESS_TOKEN` | Each organization's plan and each project's compute add-on: the plan once per organization, plus compute above the included credit. A project several apps share is split by the bytes each app's tables and storage buckets take (from the prefixes and buckets in your config). |
+| **GitHub Actions** | `gh` signed in as the billing account | Your net Actions cost per repository for 30 days, from `/users//settings/billing/usage`, as a bill per app (it shows on the Spend tab too). |
+| **Sentry** | `SENTRY_AUTH_TOKEN` (org:read) | Accepted error events per Sentry project for 30 days. The plan price is split by each app's share. |
+| **AWS** | The AWS CLI with a read-only profile (`ce:GetCostAndUsage`, `cloudwatch:GetMetricStatistics`) | Cost Explorer by your cost-allocation tag (default `project`) as a bill per app. Until the tag has data: S3 split by bucket size, and the other services in one line not yet split by app. |
+| **App usage** | `SUPABASE_ACCESS_TOKEN`, a read-only SQL query in your config | The AI cost per active user (median and p90 over 30 days), priced from each provider's list price. This is the variable cost per payer. |
+| **Fixed** | Your config | Plans with no usage API: a crawler plan, domains, a design tool. |
+
+Every line carries its formula, its inputs, its source (measured or list price),
+its confidence, the date, and how a shared cost was split.
+
+## Run it
+
+1. In Mushi Mushi, create an account-level API key with the `mcp:write` scope
+   (**Settings → API keys**). Its owner must be a team owner or admin.
+2. Copy `scripts/cost-import.example.json` to a private place outside the
+   repository and fill in your mapping: which app uses which tables, buckets,
+   repositories, Sentry projects and AWS tag values.
+3. Dry-run it and read the result:
+
+   ```bash
+   MUSHI_API_KEY=mushi_… node scripts/cost-import.mjs \
+     --org <your team id> --config ~/private/cost-import.json \
+     --dry-run --out ~/private/cost-lines.json
+   ```
+
+4. Run it without `--dry-run` to post. Re-running replaces the lines it posted
+   before. A source that fails keeps its older lines and says why. Bills
+   replace the days they cover.
+
+`--only supabase,github` runs some sources. Under CI (`CI=true`) it prints
+counts, never amounts.
+
+## Your config
+
+```json
+{
+  "github": { "user": "your-billing-user", "repos": { "repo-name": "app-slug" } },
+  "sentry": { "org": "your-org", "planUsd": 26, "projects": { "sentry-project": "app-slug" } },
+  "supabase": {
+    "apps": {
+      "app-slug": { "ref": "abcdefghijklmnopqrst", "tablePrefixes": ["app_"], "buckets": ["app-media"] }
+    }
+  },
+  "aws": { "tagKey": "project", "region": "ap-northeast-1", "buckets": { "app-media-bucket": "app-slug" } },
+  "appUsage": [
+    {
+      "app": "app-slug",
+      "supabaseRef": "abcdefghijklmnopqrst",
+      "sql": "select user_id, model, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens, count(*) as calls from app_ai_usage where created_at > now() - interval '30 days' group by user_id, model"
+    }
+  ],
+  "fixed": [
+    { "component": "crawler", "vendor": "crawler", "label": "Crawler plan", "monthlyUsd": 16, "formula": "Hobby plan, list price" }
+  ]
+}
+```
+
+Apps are named by their slug in Mushi Mushi. Repositories, Supabase projects
+and Sentry projects already set on an app (**Settings → Integrations**) are
+used without a mapping; the config only adds what Mushi Mushi cannot know.
+The usage query runs read-only and must return `user_id`, `model`,
+`input_tokens` and `output_tokens` (and optionally `calls`). A model with no
+list price in `scripts/lib/model-prices.mjs` is counted as $0 and the line says
+how many calls that was.
+
+## Keep it private
+
+The config, the dry-run output and your figures belong to you. Keep them out
+of any repository. Mushi Mushi stores the posted lines in your team's data,
+which only your team's members can read.
+
+---
+
 ## Deployment & releases
 
 Source: https://kensaur.us/mushi-mushi/docs/operating/deployment
@@ -26425,7 +26526,7 @@ Mushi Mushi only **reads** your apps here. The page builds on each app's [Recipe
 
 ## What you see
 
-The page has five tabs. Each has its own address (`/portfolio?tab=spend`), so you can link to one.
+The page has six tabs. Each has its own address (`/portfolio?tab=spend`), so you can link to one.
 
 | Tab | What is on it |
 |-----|---------------|
@@ -26433,6 +26534,7 @@ The page has five tabs. Each has its own address (`/portfolio?tab=spend`), so yo
 | **Releases** | Releases, the funnel across apps and the CI runners summary |
 | **Payments** | Payments across apps |
 | **Spend & accounts** | Spend per app, accounts and resilience, shared resources and connected sources |
+| **Break-even** | How many paying customers each app needs to cover what it costs. See [Break-even per app](#break-even-per-app). |
 | **Digest** | The daily digest |
 
 The page covers every app, whichever one is selected, so its title carries an **All apps** label.
@@ -26527,6 +26629,62 @@ back. The file limit is 5 MB: export daily rather than hourly rows.
 The ledger shows each member only the apps they can see. An import for one app
 is listed to that app's members; an import matched by an `app` column is
 listed to the team.
+
+## Break-even per app
+
+**Tab:** `/portfolio?tab=break-even`. One row per app:
+
+| Column | What it means |
+|--------|---------------|
+| **Monthly cost** | What the app costs a month. **est.** and a confidence (high, medium, low) mark a figure that is not all measured or billed. |
+| **Paying now** | Active paying customers from RevenueCat or Stripe. **Not connected** when neither is set up, never 0. **Shared** when several apps sell through one RevenueCat project and RevenueCat cannot say which app a subscriber belongs to. |
+| **Target payers** | ⌈monthly cost ÷ (net price per payer − variable cost per payer)⌉. **Set a price** until the app has one; **Never at this price** when each payer costs more than they bring. |
+| **Progress** | Paying now / target. |
+| **Still uncovered** | Monthly cost − paying now × margin per payer. |
+| **≈ Installs** | The payers still needed ÷ the download-to-paid conversion. The app's own measured conversion when RevenueCat reports new customers; otherwise the RevenueCat *State of Subscription Apps 2026* day-35 median for its category, labelled **benchmark**. |
+
+**How?** opens every number's working: each cost line with its formula, inputs,
+source, confidence and date; the lines a better source replaced; the price
+arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
+
+### Where the cost comes from
+
+Each app's cost is a sum of lines. For each part of the cost the best line wins:
+
+1. **Your figure**: an owner or admin's own number for that line (**Use my figure**).
+2. **Bill**: an imported bill for that vendor (see [Import a bill](#spend-per-app)). It replaces every estimated line of the same vendor for that app.
+3. **Measured**: lines the [cost importer](/operating/cost-importer) posts from your own accounts.
+4. **Estimate**: what Mushi Mushi can work out on its own: its own AI spend for the app, your provider AI spend, CI minutes, one Supabase Pro plan per Supabase organization spread over its projects, the Sentry plan, the Apple Developer Program fee per App Store account, and RevenueCat's fee once the app's revenue passes RevenueCat's free threshold. A shared plan is split across the apps that use it, and the split is shown.
+
+Sources are labelled **Measured**, **Bill**, **Your figure**, **List price** (the vendor's public price, with the page and the date it was read), **From the repo** and **Assumption** (a guess until something measured replaces it).
+
+### Price per payer
+
+Set each app's price, billing period and channel mix (App Store, Google Play,
+Stripe) under **How?**. Fees, read from each vendor's page on the date shown:
+
+| Channel | Fee |
+|---------|-----|
+| App Store | 15% (App Store Small Business Program) |
+| Google Play | 15% for subscriptions (10% service fee + 5% billing fee in Japan, from 2026-09-30) |
+| Stripe (Japan) | 3.6% per card payment, +2% when currency conversion is needed |
+
+### Calibration
+
+Enter the team's known monthly total (from your bank or card statement) and the
+card shows what no line explains as **unattributed**, so a missing cost is
+visible rather than hidden.
+
+### Stripe
+
+To count Stripe payers, add a **Stripe** connected source with a restricted
+key (Stripe Dashboard → Developers → API keys → **Create restricted key**) that
+has **Read** on Products, Prices, Subscriptions and Checkout Sessions and
+nothing else. Name each app with an `app` metadata key on its Stripe prices or
+products, and bind the app with that value. Mushi Mushi refuses a secret key
+(`sk_…`) and keeps only counts per app: no customers, amounts or cards.
+
+Owners and admins edit prices, figures and the known total; members read.
 
 ## Daily digest
 

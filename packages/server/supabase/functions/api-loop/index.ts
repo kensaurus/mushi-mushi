@@ -20,6 +20,7 @@
  *
  *          Since 2026-12-01: "Use the same GitHub access as <app>"
  *          (github-share.ts) and Connections for every app (connections.ts).
+ *          Since 2026-12-02: the break-even card (break-even.ts, ADR 0098).
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
@@ -69,6 +70,7 @@ import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
+import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 
 ensureSentry('api-loop')
 
@@ -124,6 +126,8 @@ registerWorkRoutes(app)
 registerRewardsRoutes(app)
 registerReleasesRoutes(app)
 registerOpenApiRoute(app)
+// Each app's paying-customer target from its cost lines (ADR 0098, 2026-12-02).
+registerBreakEvenRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
