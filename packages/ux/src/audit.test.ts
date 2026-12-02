@@ -197,9 +197,9 @@ describe('reportBodyFor', () => {
       ...findingsFromProbes(screen, desktop, { ...clean, overflowX: true }),
       ...findingsFromProbes(screen, mobile, { ...clean, overflowX: true }),
     ])
-    const body = reportBodyFor(f, 'https://mushi.kensaur.us')
+    const body = reportBodyFor(f, 'https://kensaur.us/mushi-mushi/admin')
     expect(body.title).toBe('Bugs: The page scrolls sideways at 1440px wide')
-    expect(body.description).toContain('Page: https://mushi.kensaur.us/reports')
+    expect(body.description).toContain('Page: https://kensaur.us/mushi-mushi/admin/reports')
     expect(body.description).toContain('desktop 1440x900, phone 390x844')
     expect(body.description).toContain('Done when:')
     expect(body.description).toContain(auditMarker(f.fingerprint))

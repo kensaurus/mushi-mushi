@@ -212,7 +212,7 @@ describe('GET /v1/webhooks/github/app-authorize', () => {
 
   it('returns a grant for the installations the person can reach', async () => {
     const loc = await callback({ code: 'abc', state: await goodState() })
-    expect(loc.pathname).toBe('/mushi-mushi/admin/onboarding')
+    expect(loc.pathname).toBe('/onboarding')
     expect(loc.searchParams.get('project')).toBe(P)
     const grant = decodeURIComponent(loc.hash.replace('#gh_grant=', ''))
     expect(await connect.openConnectGrant(SECRET, grant, NOW)).toMatchObject({ ok: true, grant: { p: P, u: USER, i: [7], r: [101, 102], g: 'kensaurus' } })
