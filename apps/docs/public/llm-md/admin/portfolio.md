@@ -143,6 +143,8 @@ listed to the team.
 | **Still uncovered** | Monthly cost − paying now × margin per payer. |
 | **≈ Installs** | The payers still needed ÷ the download-to-paid conversion. The app's own measured conversion when RevenueCat reports new customers; otherwise the RevenueCat *State of Subscription Apps 2026* day-35 median for its category, labelled **benchmark**. |
 
+Below the apps, **Team costs not tied to one app** lists shared lines (a plan no app claims a share of, spend with no app tag), and **Total** adds them to the apps. Targets cover each app's own cost; the team costs are part of what the team pays, not of any app's target.
+
 **How?** opens every number's working: each cost line with its formula, inputs,
 source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.

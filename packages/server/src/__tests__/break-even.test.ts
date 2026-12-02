@@ -390,3 +390,49 @@ describe('break-even routes', () => {
     expect(JSON.stringify(res.body)).not.toContain('never-returned')
   })
 })
+
+describe('the cost importer against the real routes and bill parser', () => {
+  // scripts/cost-import.mjs is plain Node; these tests hand its output to the
+  // server code it talks to, so a renamed field fails here and not on the
+  // owner's first run.
+  it('reads the /sources answer, and its lines pass POST /lines', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const importer = await import('../../../../scripts/cost-import.mjs')
+    const a = harness(seed())
+    const sources = await a.call('GET', `${base}/sources`)
+    expect(sources.status).toBe(200)
+    const dir = mkdtempSync(join(tmpdir(), 'be-contract-'))
+    writeFileSync(join(dir, 'sources.json'), JSON.stringify(sources.body.data))
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ fixed: [
+      { app: 'alpha', component: 'domain', vendor: 'registrar', label: 'Domain', monthlyUsd: 1.5, formula: '$18 a year ÷ 12' },
+      { component: 'crawler', vendor: 'crawler', label: 'Crawler plan', monthlyUsd: 16 },
+    ] }))
+    const r = await importer.run(importer.parseArgs(['--org', ORG, '--config', join(dir, 'config.json'), '--sources', join(dir, 'sources.json'), '--only', 'fixed', '--dry-run']), { now: new Date('2026-11-15T00:00:00Z') })
+    expect(r.lines.map((l: { projectId: string | null }) => l.projectId)).toEqual([P1, null])
+    const posted = await a.call('POST', `${base}/lines`, { body: { lines: r.lines.map(importer.clampLine), replaceComponents: ['domain', 'crawler'] } })
+    expect(posted.status).toBe(200)
+    expect(posted.body.data.saved).toBe(2)
+  })
+
+  it('its bill CSV is read by the bill import as generic rows, with the vendor prefix kept and the app matched by slug', async () => {
+    const importer = await import('../../../../scripts/cost-import.mjs')
+    const { parseBillCsv, aggregateBill } = await import('../../supabase/functions/_shared/spend-bill-csv.ts')
+    const csv = importer.billCsv([
+      { date: '2026-11-10', service: 'github:actions_linux', cost: 1.25, quantity: 200, unit: 'Minutes', app: 'alpha' },
+      { date: '2026-11-11', service: 'github:actions_macos', cost: 0.75, quantity: 10, unit: 'Minutes', app: 'Beta' },
+    ])
+    const bill = parseBillCsv(csv)
+    expect(bill.ok).toBe(true)
+    if (!bill.ok) return
+    expect(bill.bill.format).toBe('generic')
+    expect(bill.bill.rows.map((x) => [x.service, x.app])).toEqual([['github:actions_linux', 'alpha'], ['github:actions_macos', 'Beta']])
+    const bySlug = new Map([['alpha', P1], ['beta', P2]])
+    const agg = aggregateBill(bill.bill.rows, (name) => (name ? bySlug.get(name.trim().toLowerCase()) ?? null : null))
+    expect(agg.unmatched).toBe(0)
+    expect(agg.totalUsd).toBeCloseTo(2, 6)
+    // The break-even card files that bill under GitHub, so it replaces the CI estimate.
+    expect(derive.billLineVendor('other', 'github:actions_linux')).toBe('github')
+  })
+})

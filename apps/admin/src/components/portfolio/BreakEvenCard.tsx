@@ -326,7 +326,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                     </tr>
                   )}
                   <tr className="border-t border-edge font-semibold text-fg" data-testid="break-even-total">
-                    <td className="px-2 py-1.5">All apps</td>
+                    <td className="px-2 py-1.5" title="Every app, plus the team costs not tied to one app. Targets cover the app rows only.">Total</td>
                     <td className={TD}>{formatUsd(data.totals.monthlyCostUsd)}</td>
                     <td className={TD}>{data.totals.payersNow === null ? <span className="font-sans font-normal text-fg-muted">Not connected</span> : data.totals.payersNow}</td>
                     <td className={TD}>{data.totals.target ?? '—'}</td>
