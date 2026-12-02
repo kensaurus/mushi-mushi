@@ -2,12 +2,20 @@
  * FILE: packages/server/src/__tests__/published-default-prompts.test.ts
  * PURPOSE: Prompt Lab shows and clones the published text of a global default
  *          prompt (_shared/published-default-prompts.ts), never the stored
- *          row. "Published" means: the literal the seed migration writes for
+ *          row. "Published" means: the literal the latest migration writes for
  *          that stage and version, which is what a fresh install holds. This
  *          test reads each literal from its migration and requires the entry
  *          to equal it, so an edit on either side fails here.
+ *
+ *          20261202260100 moves nine defaults to the wording the hosted
+ *          service runs, but only where a row still holds the earlier seed
+ *          text (matched by md5), so an operator's edit survives. The md5
+ *          guards are checked against those earlier literals here; the
+ *          migration's behaviour on a fresh, a hosted and an edited database
+ *          was run on bare Postgres before it landed.
  */
 
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -22,18 +30,29 @@ const SEED = '20260418002000_phase1_backfill_seed.sql'
 const EXPANSION = '20260422110000_prompt_registry_expansion.sql'
 const V3 = '20260423050000_seed_stage2_v3_visual_layout.sql'
 const MANAGED = '20260511120200_seed_managed_prompts.sql'
+const RECONCILE = '20261202260100_publish_hosted_default_prompts.sql'
 const SIX = ['judge', 'intelligence', 'fix', 'nl_plan', 'nl_summary', 'synthetic']
 
-/** stage/version → the migration that seeds it and the text right before its literal. */
+/** stage/version → the latest migration that writes its text, and the text right before the literal. */
 const SOURCES: Array<[string, string, RegExp]> = [
-  // 20260422110000 replaces the phase-1 placeholder for stage1 v1-baseline.
-  ['stage1/v1-baseline', EXPANSION, /set prompt_template = /],
-  ['stage1/v2-experiment', SEED, /\('stage1', 'v2-experiment',/],
   ['stage2/v1-baseline', SEED, /\('stage2', 'v1-baseline',/],
   ['stage2/v2-experiment', SEED, /\('stage2', 'v2-experiment',/],
   ['stage2/v3-visual-layout', V3, /'stage2',\s*'v3-visual-layout',/],
+  // 20261202260100 publishes the hosted wording and repeats the stage1 step.
+  ...['stage1/v1-baseline', 'stage1/v2-experiment', ...SIX.map((s) => `${s}/v1-baseline`), 'inventory-propose/v1', 'sentinel/v1'].map(
+    (k): [string, string, RegExp] => {
+      const [s, v] = k.split('/')
+      return [k, RECONCILE, new RegExp(`\\('${s}', '${v}', '[0-9a-f]{32}',`)]
+    },
+  ),
+  ...SIX.map((s): [string, string, RegExp] => [`${s}/v2-experiment`, RECONCILE, new RegExp(`\\('${s}', 'v2-experiment',(?= \\$p\\$)`)]),
+]
+
+/** Each guarded update in 20261202260100: the text it expects to replace, as an earlier seed wrote it. */
+const REPLACES: Array<[string, string, RegExp]> = [
+  ['stage1/v1-baseline', SEED, /\('stage1', 'v1-baseline',/],
+  ['stage1/v2-experiment', SEED, /\('stage1', 'v2-experiment',/],
   ...SIX.map((s): [string, string, RegExp] => [`${s}/v1-baseline`, EXPANSION, new RegExp(`'${s}', 'v1-baseline',`)]),
-  ...SIX.map((s): [string, string, RegExp] => [`${s}/v2-experiment`, EXPANSION, new RegExp(`\\('${s}',\\s+(?=')`)]),
   ['inventory-propose/v1', MANAGED, /'inventory-propose',\s*'v1',/],
   ['sentinel/v1', MANAGED, /'sentinel',\s*'v1',/],
 ]
@@ -73,6 +92,23 @@ describe('published default prompts', () => {
     expect(text).not.toBeNull()
     expect(text!.length).toBeGreaterThan(50)
     expect(text).toBe(literalAfter(sql, anchor))
+  })
+
+  // A wrong md5 would leave a fresh install on the old text while the map
+  // claims the new one.
+  it.each(REPLACES)('20261202260100 replaces %s only where it holds the text %s wrote', (key, file, anchor) => {
+    const [stage, version] = key.split('/')
+    const earlier = literalAfter(readFileSync(join(MIGRATIONS, file), 'utf8').replace(/\r\n/g, '\n'), anchor)
+    const reconcile = readFileSync(join(MIGRATIONS, RECONCILE), 'utf8')
+    const row = new RegExp(`\\('${stage}', '${version}', '([0-9a-f]{32})',`).exec(reconcile)
+    expect(row, `${key} has a guarded update`).not.toBeNull()
+    expect(row![1]).toBe(createHash('md5').update(earlier, 'utf8').digest('hex'))
+    expect(earlier).not.toBe(publishedDefaultPrompt(stage, version))
+  })
+
+  it('the helm copy of 20261202260100 is identical', () => {
+    const helm = resolve(__dirname, '../../../../deploy/helm/migrations', RECONCILE)
+    expect(readFileSync(helm, 'utf8')).toBe(readFileSync(join(MIGRATIONS, RECONCILE), 'utf8'))
   })
 
   it('publishes nothing for an unknown stage or version', () => {
