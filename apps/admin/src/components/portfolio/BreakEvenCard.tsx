@@ -120,8 +120,8 @@ function PriceForm({ app, onSave }: { app: BreakEvenApp; onSave: (body: Record<s
     })
   }
   return (
-    <fieldset className="flex flex-wrap items-end gap-3 rounded-md border border-edge-subtle p-3 text-sm" data-testid="break-even-price-form">
-      <legend className="px-1 text-sm font-medium text-fg">Price and channels</legend>
+    <fieldset className="flex flex-wrap items-end gap-3 border-t border-edge-subtle pt-2 text-sm" data-testid="break-even-price-form">
+      <legend className="pr-2 text-sm font-medium text-fg">Price and channels</legend>
       <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Price (USD)<input aria-label="Price per payer, USD" className={INPUT} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
       <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Per
         <select aria-label="Price period" className={INPUT} value={period} onChange={(e) => setPeriod(e.target.value as 'month' | 'year')}><option value="month">month</option><option value="year">year</option></select>
