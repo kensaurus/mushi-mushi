@@ -521,6 +521,22 @@
   background-color: transparent;
 }
 
+/* A tinted callout box (warn / danger / info / ok / brand edge) keeps its colour as
+   a 2 px rule at its start and its tint, without the frame or the radius
+   (ADR 0099; the Callout and status banner primitives draw the same). */
+#main-content :is(div, section, article, li, aside, details, figure, ul, ol)[class~='border']:is(
+    [class~='rounded-lg'],
+    [class~='rounded-xl'],
+    [class~='rounded-2xl'],
+    [class~='rounded-3xl'],
+    [class~='rounded-card'],
+    [class~='rounded-md']
+  ):is([class*='border-warn'], [class*='border-danger'], [class*='border-info'], [class*='border-ok'], [class*='border-brand']):not([data-keep-frame]):not([class~='inline-flex']) {
+  border-width: 0 0 0 2px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .panel-row {
   display: flex;
   align-items: center;

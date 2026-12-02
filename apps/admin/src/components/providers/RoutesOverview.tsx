@@ -85,7 +85,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
     <section aria-label="Overview" className="flex flex-col gap-2" data-testid="routes-overview">
       <p
         role="status"
-        className="flex items-start gap-2 rounded-md border border-edge bg-surface-raised px-2.5 py-1.5 text-xs font-semibold text-fg"
+        className="flex items-start gap-2 py-1 text-xs font-semibold text-fg"
         data-testid="routes-status-line"
         data-tone={status.tone}
       >
@@ -118,9 +118,11 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
                   <span className="text-3xs text-fg-muted">No account for it on kenji yet, so there is no health check or switch. Turn its steps off in each order instead.</span>
                 </span>
               ) : (
+                // One loud button per page is the exception, not one per provider: switching
+                // back on is the primary step; switching off is a quiet ghost button (ADR 0099).
                 <Btn
                   size="sm"
-                  variant={h.killed ? 'primary' : 'danger'}
+                  variant={h.killed ? 'primary' : 'ghost'}
                   loading={isBusy}
                   disabled={isBusy}
                   onClick={() => setConfirm({ h, enabled: h.killed })}
