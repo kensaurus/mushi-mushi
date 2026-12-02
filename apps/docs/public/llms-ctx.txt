@@ -572,7 +572,11 @@ Keys are scoped at mint time. Use separate keys for SDK ingest vs IDE/MCP — ne
 | --- | --- | --- |
 | **`report:write`** | Web/React/RN SDK, CI ingest | Submit bug reports, SDK heartbeat |
 | **`mcp:read`** | Cursor MCP (read-only) | List reports, `get_fix_context`, lessons, docs search |
-| **`mcp:write`** | Cursor MCP (full), CLI fix dispatch | Everything in read + `dispatch_fix`, `merge_fix`, QA triggers |
+| **`mcp:write`** | Cursor MCP (full), the CLI | Everything in read + status changes, QA triggers. Not merges |
+| **`fixes:dispatch`** | The CLI, MCP | Ask to start a fix agent (`dispatch_fix`, `mushi fix`). A person approves each one. On by default for `mcp:write` keys |
+| **`fixes:merge`** | The CLI, MCP | Ask to merge a fix (`merge_fix`, `mushi fixes merge`). A person approves each one. Off until an owner turns it on per key |
+
+See [Waiting for your OK](/admin/approvals).
 
   MCP brings its own intelligence — you do **not** need a separate OpenAI or Anthropic key for Mushi Mushi MCP tools. You still need a Mushi Mushi project + MCP-scoped API key.
 
