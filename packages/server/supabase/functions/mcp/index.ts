@@ -3223,14 +3223,22 @@ async function proxyMcpOauthPost(
 }
 
 function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_REQUEST, invalidToken = false): Response {
-  const metadataUrl = mcpProtectedResourceMetadataUrl(new URL(req.url), req.headers)
+  const reqUrl = new URL(req.url)
+  // A read-only URL (?features=chat or read_only=1) asks the client to sign in
+  // for mcp:read only, in the 401 and in the metadata it points at. Claude
+  // sends the metadata's resource (no query), so the scope is the signal the
+  // consent page sees.
+  const readOnlyUrl =
+    reqUrl.searchParams.get('read_only') === '1' ||
+    (reqUrl.searchParams.has('features') && featuresImplyReadOnly(parseFeaturesParam(reqUrl.searchParams.get('features'))))
+  const metadataUrl = mcpProtectedResourceMetadataUrl(reqUrl, req.headers, { readOnly: readOnlyUrl })
   return new Response(
     JSON.stringify({ jsonrpc: '2.0', id: null, error: { code, message } }),
     {
       status: 401,
       headers: {
         'Content-Type': 'application/json',
-        'WWW-Authenticate': bearerWwwAuthenticateResourceMetadata(metadataUrl, { invalidToken }),
+        'WWW-Authenticate': bearerWwwAuthenticateResourceMetadata(metadataUrl, { invalidToken, ...(readOnlyUrl ? { scope: 'mcp:read' } : {}) }),
         ...CORS_HEADERS,
       },
     },

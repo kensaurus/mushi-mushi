@@ -120,7 +120,7 @@ describe('hosted mcp function', () => {
     expect(resolveAuth).toMatch(/row\.expires_at && Date\.parse\(row\.expires_at\) <= Date\.now\(\)\)\s*\{\s*throw new InvalidTokenError\(/)
     expect(resolveAuth).toContain("throw new InvalidTokenError('Invalid or revoked API key')")
     expect(src).toContain('unauthorizedJsonRpc(req, e.message, e.code, err instanceof InvalidTokenError)')
-    expect(src).toContain('bearerWwwAuthenticateResourceMetadata(metadataUrl, { invalidToken })')
+    expect(src).toContain("bearerWwwAuthenticateResourceMetadata(metadataUrl, { invalidToken, ...(readOnlyUrl ? { scope: 'mcp:read' } : {}) })")
   })
 
   it('falls back to the old columns before the migration', () => {

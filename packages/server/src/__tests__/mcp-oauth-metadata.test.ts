@@ -275,3 +275,22 @@ describe('response headers', () => {
     expect(meta.MCP_OAUTH_METADATA_HEADERS.Vary).toContain('X-Amz-Cf-Id')
   })
 })
+
+describe('read-only URLs ask for read access only (ADR 0097)', () => {
+  it('the 401 of a read-only URL points at metadata that lists mcp:read only, with the same resource', () => {
+    productionEnv()
+    const url = meta.mcpProtectedResourceMetadataUrl(runtimeUrl(''), DIRECT, { readOnly: true })
+    expect(url).toBe(`${FN_BASE}/.well-known/oauth-protected-resource?read_only=1`)
+    const ro = parse(meta.mcpOAuthDiscoveryDocument(runtimeUrl('/.well-known/oauth-protected-resource?read_only=1'), DIRECT))
+    const full = parse(meta.mcpOAuthDiscoveryDocument(runtimeUrl('/.well-known/oauth-protected-resource'), DIRECT))
+    expect(ro.scopes_supported).toEqual(['mcp:read'])
+    expect(full.scopes_supported).toEqual(expect.arrayContaining(['mcp:read', 'mcp:write']))
+    expect(ro.resource).toBe(full.resource)
+  })
+
+  it('the WWW-Authenticate header names scope="mcp:read" when asked', () => {
+    expect(meta.bearerWwwAuthenticateResourceMetadata('https://x/.well-known/oauth-protected-resource', { scope: 'mcp:read' })).toBe(
+      'Bearer resource_metadata="https://x/.well-known/oauth-protected-resource", scope="mcp:read"',
+    )
+  })
+})

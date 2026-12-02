@@ -83,7 +83,9 @@ import { isCimdClientId, lookupClientUuid, resolveCimdClient } from '../../_shar
 import { evaluateTokenDelivery } from '../../_shared/cli-auth-helpers.ts'
 import {
   appendRedirectParams,
+  approvedKeyScopes,
   grantedScopeString,
+  resourceAsksReadOnly,
   isAllowedRedirectUri,
   mapOAuthScopeToKeyScopes,
   readOAuthParams,
@@ -100,10 +102,13 @@ export const MAX_SELECTED_PROJECTS = 200
 export type McpOAuthAccess = 'project' | 'account' | 'selected'
 
 export type ApproveRequest =
-  | { ok: true; txn: string; access: 'project'; projectId: string }
-  | { ok: true; txn: string; access: 'account' }
-  | { ok: true; txn: string; access: 'selected'; projectIds: string[] }
+  | ({ ok: true; txn: string; access: 'project'; projectId: string } & ApproveWrite)
+  | ({ ok: true; txn: string; access: 'account' } & ApproveWrite)
+  | ({ ok: true; txn: string; access: 'selected'; projectIds: string[] } & ApproveWrite)
   | { ok: false; message: string }
+
+/** `allow_write`: the approver ticked "also allow changes". Absent on consoles before ADR 0097's opt-in. */
+type ApproveWrite = { allowWrite?: boolean }
 
 /**
  * Parse POST /approve. `access` defaults to 'project' when only `project_id`
@@ -115,16 +120,19 @@ export function parseApproveRequest(body: unknown): ApproveRequest {
     access?: unknown
     project_id?: unknown
     project_ids?: unknown
+    allow_write?: unknown
   }
   const txn = typeof b.txn === 'string' ? b.txn.trim() : ''
   if (!UUID_RE.test(txn)) return { ok: false, message: 'txn must be a UUID' }
+  if (b.allow_write !== undefined && typeof b.allow_write !== 'boolean') return { ok: false, message: 'allow_write must be true or false' }
+  const write: ApproveWrite = typeof b.allow_write === 'boolean' ? { allowWrite: b.allow_write } : {}
   const access = b.access === undefined ? 'project' : b.access
   if (access === 'project') {
     const projectId = typeof b.project_id === 'string' ? b.project_id.trim() : ''
     if (!UUID_RE.test(projectId)) return { ok: false, message: 'project_id must be a UUID' }
-    return { ok: true, txn, access, projectId }
+    return { ok: true, txn, access, projectId, ...write }
   }
-  if (access === 'account') return { ok: true, txn, access }
+  if (access === 'account') return { ok: true, txn, access, ...write }
   if (access === 'selected') {
     const raw: unknown[] = Array.isArray(b.project_ids) ? b.project_ids : []
     if (raw.length === 0 || raw.some((v) => typeof v !== 'string')) {
@@ -135,7 +143,7 @@ export function parseApproveRequest(body: unknown): ApproveRequest {
       return { ok: false, message: `Select at most ${MAX_SELECTED_PROJECTS} projects, or choose all projects` }
     }
     if (!ids.every((id) => UUID_RE.test(id))) return { ok: false, message: 'project_ids must all be UUIDs' }
-    return { ok: true, txn, access, projectIds: ids }
+    return { ok: true, txn, access, projectIds: ids, ...write }
   }
   return { ok: false, message: "access must be 'project', 'account' or 'selected'" }
 }
@@ -388,7 +396,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       .is('user_id', null)
     const { data: row } = await db
       .from('mcp_oauth_requests')
-      .select('id, status, scope, redirect_uri, expires_at, user_id, token_claimed_at, mcp_oauth_clients ( client_name, metadata_url )')
+      .select('id, status, scope, resource, redirect_uri, expires_at, user_id, token_claimed_at, mcp_oauth_clients ( client_name, metadata_url )')
       .eq('id', txn)
       .maybeSingle()
     if (!row) {
@@ -423,6 +431,11 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         client_id_host: clientIdHost,
         scope: row.scope,
         granted_key_scopes: mapOAuthScopeToKeyScopes(row.scope),
+        // ADR 0097: write is an opt-in the consent page offers only when asked
+        // for, unticked for a read-only (chat) URL, which also starts on one
+        // project.
+        write_requested: mapOAuthScopeToKeyScopes(row.scope).includes('mcp:write'),
+        read_only_url: resourceAsksReadOnly(row.resource as string | null),
         redirect_host: (() => {
           try { return new URL(row.redirect_uri).host || row.redirect_uri } catch { return row.redirect_uri }
         })(),
@@ -502,7 +515,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     }
 
-    const oauthKeyScopes = mapOAuthScopeToKeyScopes(row.scope)
+    const oauthKeyScopes = approvedKeyScopes(row.scope, row.resource, parsed.allowWrite)
     const keyScopes = projectId ? oauthKeyScopes : accountKeyScopes(oauthKeyScopes)
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)

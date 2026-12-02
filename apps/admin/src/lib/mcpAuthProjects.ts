@@ -58,22 +58,43 @@ export function mcpAuthAccessPlan(
   return { visible, connectable, modes, defaultMode }
 }
 
+/**
+ * Where the consent form starts (ADR 0097). A read-only sign-in (a
+ * `?features=chat` URL, or a client that asked for read access only) starts
+ * on one project, and write stays off until the user ticks it. Otherwise the
+ * plan's default, with write on when the client asked for it, as before.
+ * `writeRequested` undefined: an older server that cannot tell, so nothing
+ * changes.
+ */
+export function mcpAuthConsentDefaults(
+  txn: { write_requested?: boolean; read_only_url?: boolean },
+  plan: McpAuthAccessPlan,
+): { access: McpAuthAccess | null; selectedIds: string[]; allowWrite: boolean } {
+  const readOnly = txn.read_only_url === true || txn.write_requested === false
+  if (readOnly && plan.visible.length > 0) {
+    return { access: 'selected', selectedIds: [plan.visible[0].id], allowWrite: false }
+  }
+  return { access: plan.defaultMode, selectedIds: [], allowWrite: txn.write_requested !== false }
+}
+
 /** POST /v1/mcp-oauth/approve body for the chosen access, or null while incomplete. */
 export function mcpAuthApproveBody(
   txn: string,
   access: McpAuthAccess,
-  choice: { projectId?: string; selectedIds?: readonly string[] },
+  choice: { projectId?: string; selectedIds?: readonly string[]; allowWrite?: boolean },
 ): Record<string, unknown> | null {
-  if (access === 'account') return { txn, access }
+  const write = typeof choice.allowWrite === 'boolean' ? { allow_write: choice.allowWrite } : {}
+  if (access === 'account') return { txn, access, ...write }
   if (access === 'selected') {
     const ids = [...new Set(choice.selectedIds ?? [])]
-    return ids.length > 0 ? { txn, access, project_ids: ids } : null
+    return ids.length > 0 ? { txn, access, project_ids: ids, ...write } : null
   }
-  return choice.projectId ? { txn, access, project_id: choice.projectId } : null
+  return choice.projectId ? { txn, access, project_id: choice.projectId, ...write } : null
 }
 
-/** Scopes the minted key will carry: an account key never ingests reports. */
-export function mcpAuthGrantedScopes(scopes: readonly string[], access: McpAuthAccess): string[] {
+/** Scopes the minted key will carry: an account key never ingests reports; without write allowed, read only. */
+export function mcpAuthGrantedScopes(scopes: readonly string[], access: McpAuthAccess, allowWrite = true): string[] {
+  if (!allowWrite) return ['mcp:read']
   if (access === 'project') return [...scopes]
   const agent = scopes.filter((s) => s === 'mcp:read' || s === 'mcp:write')
   return agent.length > 0 ? agent : ['mcp:read']

@@ -101,7 +101,9 @@ export function buildOAuthProtectedResourceMetadata(url: URL, headers: Headers):
     resource: bareResourceWithSlash ? `${base}/` : base,
     authorization_servers: [base],
     bearer_methods_supported: ['header'],
-    scopes_supported: SCOPES_SUPPORTED,
+    // A read-only URL's 401 points here with ?read_only=1: a client that
+    // ignores the 401's scope still asks for read access only (ADR 0097).
+    scopes_supported: url.searchParams.get('read_only') === '1' ? ['mcp:read'] : SCOPES_SUPPORTED,
     resource_documentation: RESOURCE_DOCUMENTATION,
   })
 }
@@ -228,8 +230,8 @@ export function mcpOAuthIssuer(url: URL, headers: Headers): string {
 }
 
 /** RFC 9728 Protected Resource Metadata document URL for the resource this request addressed. */
-export function mcpProtectedResourceMetadataUrl(url: URL, headers: Headers): string {
-  return `${mcpResourceBase(url, headers)}/.well-known/oauth-protected-resource`
+export function mcpProtectedResourceMetadataUrl(url: URL, headers: Headers, opts: { readOnly?: boolean } = {}): string {
+  return `${mcpResourceBase(url, headers)}/.well-known/oauth-protected-resource${opts.readOnly ? '?read_only=1' : ''}`
 }
 
 /**
@@ -237,9 +239,16 @@ export function mcpProtectedResourceMetadataUrl(url: URL, headers: Headers): str
  * the request carried a token that was refused (expired, revoked, unknown),
  * `error="invalid_token"` (RFC 6750 §3.1) tells the client to refresh.
  */
-export function bearerWwwAuthenticateResourceMetadata(metadataUrl: string, opts: { invalidToken?: boolean } = {}): string {
+export function bearerWwwAuthenticateResourceMetadata(
+  metadataUrl: string,
+  opts: { invalidToken?: boolean; scope?: string } = {},
+): string {
+  // `scope`: what this URL needs. MCP clients ask for the scope named here
+  // before scopes_supported, so a read-only (?features=chat) URL signs in
+  // for mcp:read only (ADR 0097).
+  const scope = opts.scope ? `, scope="${opts.scope}"` : ''
   const error = opts.invalidToken ? ', error="invalid_token"' : ''
-  return `Bearer resource_metadata="${metadataUrl}"${error}`
+  return `Bearer resource_metadata="${metadataUrl}"${scope}${error}`
 }
 
 /**

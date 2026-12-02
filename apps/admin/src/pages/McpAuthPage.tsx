@@ -41,6 +41,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 import {
   mcpAuthAccessPlan,
   mcpAuthApproveBody,
+  mcpAuthConsentDefaults,
   mcpAuthGrantedScopes,
   mcpAuthHandledMessage,
   type McpAuthAccess,
@@ -56,6 +57,10 @@ type TxnInfo = {
   /** CIMD clients (ADR 0097): the host serving the client's metadata document, which vouches for its name. */
   client_id_host?: string | null
   granted_key_scopes: string[]
+  /** The client asked for write (mcp:write). Absent on older servers. */
+  write_requested?: boolean
+  /** The sign-in came from a read-only URL (?features=chat). Absent on older servers. */
+  read_only_url?: boolean
   redirect_host: string
 }
 
@@ -148,6 +153,7 @@ export function McpAuthPage() {
   const [access, setAccess] = useState<McpAuthAccess>('account')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [selectedProject, setSelectedProject] = useState('')
+  const [allowWrite, setAllowWrite] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -184,7 +190,10 @@ export function McpAuthPage() {
       const accessPlan = mcpAuthAccessPlan(projRes)
       setProjectsLoadFailed(!projRes?.ok)
       setPlan(accessPlan)
-      if (accessPlan.defaultMode) setAccess(accessPlan.defaultMode)
+      const defaults = mcpAuthConsentDefaults(txnRes.data, accessPlan)
+      if (defaults.access) setAccess(defaults.access)
+      setSelectedIds(defaults.selectedIds)
+      setAllowWrite(defaults.allowWrite)
       if (accessPlan.connectable.length === 1) setSelectedProject(accessPlan.connectable[0].id)
       setState('ready')
     })()
@@ -193,7 +202,9 @@ export function McpAuthPage() {
     }
   }, [txn])
 
-  const approveBody = mcpAuthApproveBody(txn, access, { projectId: selectedProject, selectedIds })
+  // Send allow_write only to a server that offers the choice (write_requested set).
+  const writeChoice = typeof txnInfo?.write_requested === 'boolean' ? { allowWrite: txnInfo.write_requested && allowWrite } : {}
+  const approveBody = mcpAuthApproveBody(txn, access, { projectId: selectedProject, selectedIds, ...writeChoice })
 
   function toggleSelected(id: string) {
     setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
@@ -302,7 +313,11 @@ export function McpAuthPage() {
     )
   }
 
-  const grantedScopes = mcpAuthGrantedScopes(txnInfo?.granted_key_scopes ?? ['mcp:read'], access)
+  const grantedScopes = mcpAuthGrantedScopes(
+    txnInfo?.granted_key_scopes ?? ['mcp:read'],
+    access,
+    txnInfo?.write_requested === true ? allowWrite : true,
+  )
   const visible = plan?.visible ?? []
   const modes = plan?.modes ?? []
   const keyNote =
@@ -343,6 +358,23 @@ export function McpAuthPage() {
               </li>
             ))}
           </ul>
+          {txnInfo?.write_requested === true ? (
+            <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-fg">
+              <input
+                type="checkbox"
+                checked={allowWrite}
+                onChange={(e) => setAllowWrite(e.target.checked)}
+                className="mt-0.5 accent-brand"
+                data-testid="mcp-auth-allow-write"
+              />
+              <span>
+                Also allow changes: start fixes, change report status, run admin tools
+                {txnInfo.read_only_url ? (
+                  <span className="block text-2xs text-fg-muted">This connection was set up to read only; leave this off unless you need it.</span>
+                ) : null}
+              </span>
+            </label>
+          ) : null}
           <p className="mt-3 text-2xs text-fg-muted">
             {keyNote} After approval you'll be sent back to{' '}
             <code className="font-mono">{txnInfo?.redirect_host}</code>.

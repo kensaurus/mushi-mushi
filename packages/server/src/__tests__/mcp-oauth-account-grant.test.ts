@@ -252,3 +252,78 @@ describe('parseApproveRequest', () => {
     expect(routes.accountKeyScopes(['report:write'])).toEqual(['mcp:read'])
   })
 })
+
+describe('read-only sign-ins and the write opt-in (ADR 0097)', () => {
+  const CHAT = 'https://kensaur.us/mushi-mushi/hosted-mcp/?features=chat'
+  function seedChat(scope = 'mcp:read mcp:write', resource: string | null = CHAT): FakeDb {
+    const db = seed(scope)
+    db.table('mcp_oauth_requests')[0].resource = resource
+    return db
+  }
+
+  it('a ?features=chat sign-in mints a read-only key even when the client asked for write, unless write is ticked', async () => {
+    state.db = seedChat()
+    const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_OWNED] } })
+    expect(res.status).toBe(200)
+    expect(keys()[0].scopes).toEqual(['mcp:read'])
+
+    state.db = seedChat()
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_OWNED], allow_write: true } })
+    expect(keys()[0].scopes).toEqual(['mcp:read', 'mcp:write'])
+  })
+
+  it('allow_write false drops write from any sign-in; allow_write true cannot add what the client never asked for', async () => {
+    state.db = seedChat('mcp:read mcp:write', null)
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: false } })
+    expect(keys()[0].scopes).toEqual(['mcp:read'])
+
+    state.db = seedChat('mcp:read', null)
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: true } })
+    expect(keys()[0].scopes).toEqual(['mcp:read'])
+  })
+
+  it('an editor sign-in from a console without the opt-in keeps write, as before', async () => {
+    state.db = seedChat('mcp:read mcp:write', 'https://kensaur.us/mushi-mushi/hosted-mcp/')
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account' } })
+    expect(keys()[0].scopes).toEqual(['mcp:read', 'mcp:write'])
+  })
+
+  it('rejects a non-boolean allow_write', () => {
+    expect(routes.parseApproveRequest({ txn: TXN, access: 'account', allow_write: 'yes' }).ok).toBe(false)
+    expect(routes.parseApproveRequest({ txn: TXN, access: 'account', allow_write: false })).toEqual({ ok: true, txn: TXN, access: 'account', allowWrite: false })
+  })
+
+  it('the request tells the consent page whether write was asked for and whether the URL is read only', async () => {
+    state.db = seedChat()
+    const a = app()
+    const route = a.routes.find((r) => r.method === 'GET' && r.path === '/v1/mcp-oauth/request')!
+    const vars: Record<string, unknown> = { userId: USER }
+    const c = {
+      req: { query: (k: string) => (k === 'txn' ? TXN : undefined), header: () => undefined },
+      get: (k: string) => vars[k],
+      set: (k: string, v: unknown) => { vars[k] = v },
+      json: (body: unknown, status = 200) => ({ body, status }),
+    }
+    const res = (await route.handlers[route.handlers.length - 1](c)) as { body: { data: Record<string, unknown> } }
+    expect(res.body.data).toMatchObject({ write_requested: true, read_only_url: true })
+  })
+
+  it('the read-only presets match the MCP server, and resource parsing needs every feature to be read only', async () => {
+    const helpers = await import('../../supabase/functions/_shared/mcp-oauth-helpers.ts')
+    const groups = await import('../../supabase/functions/mcp/feature-groups.ts')
+    expect([...helpers.READ_ONLY_FEATURE_PRESETS]).toEqual([...groups.READ_ONLY_PRESETS])
+    expect(helpers.resourceAsksReadOnly(CHAT)).toBe(true)
+    expect(helpers.resourceAsksReadOnly('https://kensaur.us/mushi-mushi/hosted-mcp/?features=chat,triage')).toBe(false)
+    expect(helpers.resourceAsksReadOnly('https://kensaur.us/mushi-mushi/hosted-mcp/')).toBe(false)
+    expect(helpers.resourceAsksReadOnly('not a url')).toBe(false)
+    expect(helpers.resourceAsksReadOnly(null)).toBe(false)
+  })
+
+  it('a new client is never approved without the consent page: authorize only ever redirects to it', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../../supabase/functions/api/routes/mcp-oauth.ts', import.meta.url), 'utf8')
+    const authorize = src.slice(src.indexOf("app.get('/v1/mcp-oauth/authorize'"), src.indexOf('// ─── Consent page: read'))
+    expect(authorize).toContain('return c.redirect(consentPageUrl(txn.id), 302)')
+    expect(authorize).not.toMatch(/code:|authorization_code|issueRefreshToken|project_api_keys/)
+  })
+})
