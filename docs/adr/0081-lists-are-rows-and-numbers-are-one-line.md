@@ -116,7 +116,9 @@ The screenshots showed that the space went to boxes, not to type:
   its hue. Outside a card it keeps its box; `boxed` keeps it inside one. A
   modal, drawer or popover is never inside a card, even when its trigger is
   (`toBody` and `AnchoredPopover` reset it). The bug page's Before → After is
-  two columns split by a hairline, not two boxes in its card.
+  two columns split by a hairline, not two boxes in its card. `DetailRows`
+  follows `ContainedBlock`: inside a card its rows keep their hairlines and
+  lose the box (`boxed` keeps it); the Branch & PR timeline is such a card.
 - (b) The Compliance, Spend, SSO and Users snapshots are a `StatLineSection`
   (the section's name, its numbers on one line, how fresh they are), not tiles
   in a card. Accents become dots; the tiles' sub-lines and ⓘ become hover text.
