@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  ciCheckEvent,
   ciConclusionStatus,
   dispatchEventStatus,
   mergeStoredFixTimeline,
@@ -92,6 +93,32 @@ describe('synthesizeFixTimeline', () => {
     expect(ciConclusionStatus('skipped')).toBe('ok')
     expect(ciConclusionStatus('failure')).toBe('fail')
     expect(ciConclusionStatus('action_required')).toBe('pending')
+  })
+
+  it('maps a check conclusion to one event kind and status on every path', () => {
+    expect(ciCheckEvent('action_required', 'completed')).toEqual({
+      kind: 'ci_started',
+      status: 'pending',
+      label: 'CI action required',
+    })
+    expect(ciCheckEvent('skipped')).toEqual({ kind: 'ci_resolved', status: 'ok', label: 'CI skipped' })
+    expect(ciCheckEvent('failure')).toEqual({ kind: 'ci_resolved', status: 'fail', label: 'CI failure' })
+    expect(ciCheckEvent('', 'in_progress')).toEqual({ kind: 'ci_started', status: 'pending', label: 'CI in progress' })
+    const synth = synthesizeFixTimeline(
+      DISPATCH,
+      { ...FIX, check_run_status: 'completed', check_run_conclusion: 'action_required' },
+      NOW,
+    ).find((e) => e.kind === 'ci_resolved' || e.kind === 'ci_started')
+    expect(synth).toMatchObject(ciCheckEvent('action_required', 'completed'))
+  })
+
+  it('the repo activity route and the check_run webhook use the shared check mapping', () => {
+    const route = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/query-fixes-repo.ts'), 'utf8')
+    const hook = readFileSync(resolve(__dirname, '../../supabase/functions/webhooks-github-indexer/index.ts'), 'utf8')
+    expect(route).toContain('...ciCheckEvent(f.check_run_conclusion)')
+    expect(route).not.toMatch(/kind: 'ci_resolved',\s*label: `CI \$\{concl\}`/)
+    expect(hook).toContain('kind: ciEvent.kind')
+    expect(hook).toContain("status: infraStop ? 'pending' : ciEvent.status")
   })
 
   it('is chronological', () => {

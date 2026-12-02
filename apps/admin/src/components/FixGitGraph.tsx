@@ -156,7 +156,11 @@ function tooltipFor(
   agentModel?: string | null,
 ): string {
   const parts = [kindLabel(e.kind)]
-  if (e.status) parts.push(`status: ${e.status}`)
+  if (e.label && e.label !== parts[0]) parts.push(e.label)
+  // A CI label already names the conclusion; its `ok` status cannot tell
+  // "skipped" from "success", so it stays a colour only (report ea4e16cd).
+  const isCi = e.kind === 'ci_started' || e.kind === 'ci_resolved'
+  if (e.status && !isCi) parts.push(`status: ${e.status}`)
   parts.push(new Date(e.at).toISOString())
   if (e.detail && e.detail !== agentModel) parts.push(e.detail)
   if (e.kind === 'started' && agentModel) parts.push(`model: ${agentModel}`)

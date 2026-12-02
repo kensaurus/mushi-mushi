@@ -91,6 +91,24 @@ export function ciConclusionStatus(conclusion: string | null | undefined): FixTi
   return 'pending'
 }
 
+/**
+ * The timeline event for one check state. Synthesis, the repo activity route
+ * and the check_run webhook all use it, so a conclusion such as
+ * `action_required` (still waiting on a person) is `ci_started` / pending on
+ * every path instead of `ci_resolved` / fail on some.
+ */
+export function ciCheckEvent(
+  conclusion: string | null | undefined,
+  runStatus?: string | null,
+): { kind: 'ci_started' | 'ci_resolved'; status: FixTimelineStatus; label: string } {
+  const c = (conclusion ?? '').toLowerCase()
+  const status = ciConclusionStatus(c)
+  const label = c
+    ? `CI ${c.replace(/_/g, ' ')}`
+    : `CI ${runStatus ? runStatus.toLowerCase().replace(/_/g, ' ') : 'running'}`
+  return { kind: status === 'pending' ? 'ci_started' : 'ci_resolved', status, label }
+}
+
 /** A dispatch is only "pending" until a worker picks it up. */
 export function dispatchEventStatus(
   dispatch: TimelineDispatchRow,
@@ -211,16 +229,9 @@ export function synthesizeFixTimeline(
   if (infraEvent) {
     events.push(infraEvent)
   } else if (fix.check_run_status || fix.check_run_conclusion) {
-    const conclusion = (fix.check_run_conclusion ?? '').toLowerCase()
-    const ciStatus = ciConclusionStatus(conclusion)
     events.push({
-      kind: ciStatus === 'pending' ? 'ci_started' : 'ci_resolved',
+      ...ciCheckEvent(fix.check_run_conclusion, fix.check_run_status),
       at: fix.check_run_updated_at ?? fix.completed_at ?? fix.started_at ?? fix.created_at,
-      label:
-        ciStatus === 'pending'
-          ? `CI ${fix.check_run_status?.replace(/_/g, ' ') ?? 'running'}`
-          : `CI ${conclusion.replace(/_/g, ' ')}`,
-      status: ciStatus,
     })
   }
   if (fix.status === 'completed') {
