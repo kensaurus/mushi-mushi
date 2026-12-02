@@ -175,10 +175,11 @@ describe('prompt + branch conventions', () => {
   })
 
   // ADR 0084: the cloud agent's prompt ends with the shared writing rules, once.
-  it('a cloud agent prompt ends with the writing rules, once', () => {
+  it('a cloud agent prompt carries the writing rules once, before the contract; the verdict format is last', () => {
     const prompt = buildCloudAgentPrompt('## Bug Report\nx', { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'b', kind: 'cursor_cloud' })
-    expect(prompt.endsWith(PLAIN_WRITING_RULES)).toBe(true)
     expect(prompt.split(PLAIN_WRITING_RULES)).toHaveLength(2)
+    expect(prompt.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(prompt.indexOf(FIX_AGENT_CONTRACT))
+    expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\nMushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)).toBe(true)
   })
 
   it('never asks for a speculative NEEDS_INVESTIGATION PR (cloud prompt and fix-worker prompt)', () => {

@@ -172,6 +172,7 @@ import { FIX_OUTPUT_CONTRACT, fixSchema, isEditEntry, type FixOutput } from '../
 import { fixPrBody } from '../_shared/fix-agent-contract.ts';
 import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { withPlainWriting } from '../_shared/plain-writing.ts';
+import { guardProse } from '../_shared/prose-guard.ts';
 import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
 import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
@@ -1042,9 +1043,10 @@ ${
       // contract (find/replace edits) belongs to the worker, not the A/B
       // prompt, so it is appended to whichever prompt is active.
       const fixPromptSelection = await getPromptForStage(db, dispatch.project_id, 'fix');
-      // The output contract, then the shared writing rules (ADR 0084), after
-      // any managed or auto-tuned prompt row, so no prompt edit drops them.
-      const activeFixSystemPrompt = withPlainWriting(`${fixPromptSelection.promptTemplate ?? SYSTEM_PROMPT}\n\n${FIX_OUTPUT_CONTRACT}`);
+      // The shared writing rules (ADR 0084) on the prompt, a managed or
+      // auto-tuned row included, so no prompt edit drops them; then the strict
+      // output format, which stays the last instruction.
+      const activeFixSystemPrompt = `${withPlainWriting(fixPromptSelection.promptTemplate ?? SYSTEM_PROMPT)}\n\n${FIX_OUTPUT_CONTRACT}`;
       const fixPromptVersion = fixPromptSelection.promptVersion;
 
       // ---- 5. Call LLM with structured output (multi-key failover) ----------
@@ -1296,6 +1298,10 @@ ${
 
       // The retry may answer "nothing to change" too.
       if (fix.files.length === 0) return await noChange(fix);
+      // The rationale becomes the PR's "what changed" and the commit body:
+      // strip chat residue and count its AI tells (ADR 0084). Measure only:
+      // no rewrite call, and it never throws.
+      fix = { ...fix, rationale: (await guardProse(fix.rationale, { surface: 'fix_rationale', model: usedModel, promptVersion: fixPromptVersion, trace })).text };
       // A comment is not a fix: stop any proposal whose every changed line is
       // a comment or blank, flagged or not, before anything reaches GitHub.
       if (isCommentOnlyFix(fix.files)) {
