@@ -334,6 +334,18 @@
           "src/recipe/engine/**": [
             "exports",
             "types"
+          ],
+          "src/commands/untrusted-fence.ts": [
+            "exports",
+            "types"
+          ]
+        }
+      },
+      "packages/mcp": {
+        "ignoreIssues": {
+          "src/untrusted-fence.ts": [
+            "exports",
+            "types"
           ]
         }
       },
