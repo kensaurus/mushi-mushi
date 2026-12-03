@@ -20,6 +20,8 @@
  * DEPENDENCIES: pdca.ts (PdcaStageId type only)
  */
 
+import { isConsentFocusPath } from './focusMode'
+import { legacyHubRoutes } from './pageHubs'
 import type { PdcaStageId } from './pdca'
 import type { FeatureFlag } from './useEntitlements'
 
@@ -1262,6 +1264,35 @@ export function routeFallbackTitle(pathname: string): string | null {
     if (re.test(pathname)) return label
   }
   return null
+}
+
+/** What the tab and breadcrumb call a URL that is not a page. */
+export const MISSING_PAGE_TITLE = 'Page not found'
+
+/** Checkout returns. They redirect, so they are not missing pages. */
+const TRANSIENT_REDIRECTS = ['/billing/success', '/billing/cancel']
+
+let legacyRedirectPaths: ReadonlySet<string> | null = null
+
+function isLegacyRedirect(pathname: string): boolean {
+  if (!legacyRedirectPaths) legacyRedirectPaths = new Set(legacyHubRoutes().map((r) => r.path))
+  return legacyRedirectPaths.has(pathname)
+}
+
+/**
+ * Label for the browser tab and the breadcrumb.
+ * A known page uses its registry name. A URL that is not a page, including
+ * the super-admin directory, is "Page not found", so that tab is
+ * distinguishable and the directory does not name itself for everyone else.
+ * A redirect and a consent page stay null: they are real addresses.
+ */
+export function routeChromeLabel(pathname: string): string | null {
+  const named = routeFallbackTitle(pathname)
+  if (named) return named
+  if (isConsentFocusPath(pathname)) return null
+  if (TRANSIENT_REDIRECTS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null
+  if (isLegacyRedirect(pathname)) return null
+  return MISSING_PAGE_TITLE
 }
 
 /**

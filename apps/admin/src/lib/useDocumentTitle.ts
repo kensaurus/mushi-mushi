@@ -9,15 +9,16 @@
  *
  *            ${contextTitle} — Mushi Mushi   (contextTitle is "Page · App", clipped at 60)
  *
- *          Route fallbacks come from `routeFallbackTitle()` in navRegistry.ts
- *          so sidebar / palette / tab labels never drift.
+ *          Route fallbacks come from `routeChromeLabel()` in navRegistry.ts
+ *          so sidebar / palette / tab labels never drift. A URL that is not
+ *          a page is titled "Page not found" instead of the product sentence.
  *
  *          Call this exactly once, from `<Layout>`.
  */
 
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { routeFallbackTitle } from './navRegistry'
+import { routeChromeLabel } from './navRegistry'
 import { hubViewLabel } from './pageHubs'
 import { usePageContext } from './pageContext'
 
@@ -26,7 +27,7 @@ const DEFAULT_TITLE = 'Mushi Mushi — the bug button for apps built with AI'
 
 /** The route's sidebar name, plus the hub view when it is not the first ("Team · Billing"). */
 function fallbackTitle(pathname: string, search: string): string | null {
-  const page = routeFallbackTitle(pathname)
+  const page = routeChromeLabel(pathname)
   const view = page ? hubViewLabel(pathname, search) : null
   return page && view ? `${page} · ${view}` : page
 }

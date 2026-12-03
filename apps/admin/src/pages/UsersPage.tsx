@@ -39,6 +39,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Drawer } from '../components/Drawer'
 import { usePageCopy } from '../lib/copy'
+import { usePublishPageContext } from '../lib/pageContext'
 import { EditorialErrorState } from '../components/EditorialErrorState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { UsersReadout } from '../components/users/UsersReadout'
@@ -126,6 +127,9 @@ const USERS_PAGE_SIZE = 100
 export function UsersPage() {
   const copy = usePageCopy('/users')
   const { isSuperAdmin, loading: entitlementsLoading } = useEntitlements()
+  // Everyone else sees the same "Page not found" chrome as a missing URL.
+  // The directory name is published only once this viewer is a super-admin.
+  usePublishPageContext(isSuperAdmin ? { route: '/users', title: 'All users' } : null)
 
   const [search, setSearch] = useState('')
   const [planFilter, setPlanFilter] = useState('')
