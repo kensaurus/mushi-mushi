@@ -2,7 +2,7 @@
   "name": "mushi-debugger",
   "displayName": "Mushi Mushi",
   "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in Claude Code. Inside Claude Code: the hosted MCP server, a mushi-debugger subagent, and the Mushi Mushi skills for setup, triage, health checks and debugging, tests, SDK upgrades and a free live-site check",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": {
     "name": "kensaurus",
     "url": "https://github.com/kensaurus/mushi-mushi"

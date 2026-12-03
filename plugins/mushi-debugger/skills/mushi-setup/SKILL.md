@@ -130,19 +130,11 @@ React, `initMushi()` for vanilla). Paste it at the app entry point. If the
 snippet was lost, each framework page under
 `https://kensaur.us/mushi-mushi/docs/sdks` has it.
 
-## Step 3 — Wire the MCP server into the editor
+## Step 3 — Sign in to the MCP server
 
-```bash
-npx mushi-mushi setup --ide cursor    # or: claude | continue | zed
-```
-
-Cursor gets `.cursor/mcp.json`; Claude Code gets `.mcp.json` at the repo root
-(Claude Code asks the user to approve it on first use). Both default to the
-hosted server: the user signs in from the editor's MCP panel and no key is
-written to the repo, so the file is safe to commit. Preview first with
-`--dry-run` — it signs nothing in and writes nothing.
-
-Multiple projects in one workspace: `npx mushi-mushi setup --all-projects`.
+This plugin includes the hosted Mushi Mushi MCP server, `mushi`. Run `/mcp`
+in Claude Code and sign in to `mushi` (browser OAuth). No key is written to
+the repo.
 
 ## Step 4 — Verify end-to-end
 

@@ -46,5 +46,4 @@ fix using the `mushi` MCP tools plus this repo's code.
 - Never mark a report resolved without either a merged fix or the user's
   explicit say-so; use `transition_status` honestly.
 - If the MCP server is not connected, tell the user to run `/mcp` and sign
-  in to `mushi` (browser OAuth — no API key needed), or
-  `npx mushi-mushi setup --ide claude` from the terminal.
+  in to `mushi` (browser OAuth — no API key needed).

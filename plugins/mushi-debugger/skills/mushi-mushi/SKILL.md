@@ -56,13 +56,10 @@ React, Vue, Svelte, Angular and Node import from `mushi-mushi/react`, `/vue`,
 `/svelte`, `/angular` and `/node`; [`mushi-setup`](../mushi-setup/SKILL.md)
 has the full table.
 
-### 2. Connect your editor
+### 2. Sign in to the MCP server
 
-```bash
-npx mushi-mushi setup --ide cursor   # or: --ide claude
-```
-
-Then ask your agent: *"what's broken in prod?"*
+Run `/mcp` and sign in to `mushi`, the server this plugin includes. Then ask
+your agent: *"what's broken in prod?"*
 
 ### 3. The CLI (optional)
 
@@ -71,41 +68,9 @@ it often, `npm install -g @mushi-mushi/cli` gives you the short `mushi`.
 
 ## MCP server
 
-`npx mushi-mushi setup --ide …` writes this for you. By hand, the hosted
-server needs no key in the repo: you sign in from the editor's MCP panel, so
-the file is safe to commit (`.cursor/mcp.json` for Cursor, `.mcp.json` for
-Claude Code):
-
-```json
-{
-  "mcpServers": {
-    "mushi": {
-      "type": "http",
-      "url": "https://kensaur.us/mushi-mushi/hosted-mcp/"
-    }
-  }
-}
-```
-
-The local stdio server is the fallback for editors without remote MCP, or for
-a self-hosted API. It needs a project key with the `mcp:read` scope
-(`mcp:write` to dispatch fixes); keep a config that holds a real key out of
-git:
-
-```json
-{
-  "mcpServers": {
-    "mushi": {
-      "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@latest"],
-      "env": {
-        "MUSHI_API_KEY": "YOUR_API_KEY",
-        "MUSHI_PROJECT_ID": "<project-id>"
-      }
-    }
-  }
-}
-```
+This plugin includes the hosted Mushi Mushi MCP server, `mushi`
+(`https://kensaur.us/mushi-mushi/hosted-mcp/`). There is nothing to add: in
+Claude Code, run `/mcp` and sign in to `mushi` (browser OAuth, no API key).
 
 Tools you will reach for first:
 
@@ -125,9 +90,9 @@ Tools you will reach for first:
 |----------|-------|-------------|
 | `VITE_MUSHI_PROJECT_ID` / `NEXT_PUBLIC_MUSHI_PROJECT_ID` / … | The app's `.env.local` | Project id, with the framework's public prefix (the wizard writes it) |
 | `VITE_MUSHI_API_KEY` / `NEXT_PUBLIC_MUSHI_API_KEY` / … | The app's `.env.local` | Ingest-only key: it can send reports, never read them |
-| `MUSHI_API_KEY` | stdio MCP server, CI | Project key (starts with `mushi_`) with `mcp:read` or `mcp:write` |
-| `MUSHI_PROJECT_ID` | stdio MCP server, CI | Project UUID from the console |
-| `MUSHI_API_ENDPOINT` | stdio MCP server, CLI | Self-hosted API URL; leave unset for Mushi Cloud |
+| `MUSHI_API_KEY` | CI, the CLI | Project key (starts with `mushi_`) with `mcp:read` or `mcp:write` |
+| `MUSHI_PROJECT_ID` | CI, the CLI | Project UUID from the console |
+| `MUSHI_API_ENDPOINT` | CLI | Self-hosted API URL; leave unset for Mushi Cloud |
 | `MUSHI_BYOK_KEY` | Shell | One-shot input for `mushi keys add`, so the key stays out of shell history |
 
 ## Console pages

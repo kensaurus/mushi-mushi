@@ -229,7 +229,7 @@ From the editor, `test_notification_channel` sends the same test ping.
 |-------|-----|
 | `UNAUTHENTICATED` / 401 | Sign in again from the editor's MCP panel, or mint a new `mcp:read` key |
 | `INSUFFICIENT_SCOPE` / 403 | The key lacks `mcp:write`; mint one with it for write tools |
-| `PROJECT_REQUIRED` | Pass `projectId`, or set `MUSHI_PROJECT_ID` for the stdio server |
+| `PROJECT_REQUIRED` | Pass `projectId` to the tool |
 | `ALL_KEYS_EXHAUSTED` / 429 | Add a backup LLM key (see above) |
 
 ## Common error messages

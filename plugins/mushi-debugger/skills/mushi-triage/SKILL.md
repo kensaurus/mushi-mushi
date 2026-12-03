@@ -12,9 +12,8 @@ Investigate a user-felt bug report end to end with the Mushi Mushi MCP server,
 then decide on a fix with the user. Do **not** call `dispatch_fix` until the
 user has confirmed the fix scope.
 
-The MCP server must be connected. If it is not, run
-`npx mushi-mushi setup --ide cursor` (or `--ide claude`) and sign in from the
-editor's MCP panel; see [`mushi-setup`](../mushi-setup/SKILL.md).
+The MCP server must be connected. If it is not, run `/mcp` and sign in to
+`mushi` (it comes with this plugin); see [`mushi-setup`](../mushi-setup/SKILL.md).
 
 ## When to use
 
