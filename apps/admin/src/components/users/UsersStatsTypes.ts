@@ -12,6 +12,10 @@ export interface UsersStats {
   churn_last_30d: number
 }
 
+/**
+ * @internal Test fixture: all-zero metrics. The page passes `null` while metrics load,
+ * so a zero is never shown as a real result.
+ */
 export const EMPTY_USERS_STATS: UsersStats = {
   total_users: 0,
   paid_users: 0,
