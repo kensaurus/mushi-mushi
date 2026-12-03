@@ -73,6 +73,8 @@ import {
   pickOpenAiReviewModel,
   pickReviewModel,
   READY_AFTER_REVIEW_LABEL,
+  LEFT_DRAFT_LABEL,
+  mayReadyDraft,
   READY_WITHOUT_REVIEW_LABEL,
   readiesOnVerdict,
   readReviewSettings,
@@ -520,6 +522,35 @@ describe('readying the PR so host CI runs (drafts skip CI)', () => {
     const summary = await runAgentPrReview(db, {}, d)
     expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
     expect(payloads(queries).some((u) => u.status === 'completed')).toBe(true)
+  })
+
+  // 2026-12-03: a "merge" review readied local worker drafts, then Decide for me merged them
+  // with no person asked. Only an app that turned it on gets them readied.
+  it('a local worker’s draft stays a draft on "merge" unless the app lets Mushi ready it', async () => {
+    const LOCAL = { ...ATTEMPT, agent: 'mcp', branch: 'bugfix/MUSHI-x-local-cursor', branch_name: 'bugfix/MUSHI-x-local-cursor' }
+    const off = scripted({ attempt: LOCAL })
+    const d = deps({ ...verdict(MERGE), fetchPr: async () => PR })
+    const summary = await runAgentPrReview(off.db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
+    expect(d.calls.ready).toEqual([])
+    expect(eventLabels(off.queries)).toContain(LEFT_DRAFT_LABEL)
+    expect(eventLabels(off.queries)).not.toContain(READY_AFTER_REVIEW_LABEL)
+
+    const on = scripted({ attempt: LOCAL, settings: { agent_pr_review_enabled: true, ready_local_worker_drafts: true } })
+    const d2 = deps({ ...verdict(MERGE), fetchPr: async () => PR })
+    await runAgentPrReview(on.db, {}, d2)
+    expect(d2.calls.ready).toEqual([194])
+    expect(eventLabels(on.queries)).toContain(READY_AFTER_REVIEW_LABEL)
+  })
+
+  it('mayReadyDraft: Mushi’s own agents always; others by the setting; as before when the column is missing', async () => {
+    const read = (result: unknown) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => result }) }) }) }) as never
+    expect(await mayReadyDraft(read({ data: null, error: null }), { agent: 'cursor_cloud', project_id: 'p1' })).toBe(true)
+    expect(await mayReadyDraft(read({ data: null, error: null }), { agent: 'claude_code', project_id: 'p1' })).toBe(true)
+    expect(await mayReadyDraft(read({ data: null, error: null }), { agent: 'mcp', project_id: 'p1' })).toBe(false)
+    expect(await mayReadyDraft(read({ data: { ready_local_worker_drafts: true }, error: null }), { agent: 'mcp', project_id: 'p1' })).toBe(true)
+    expect(await mayReadyDraft(read({ data: null, error: { code: '42703' } }), { agent: 'mcp', project_id: 'p1' })).toBe(true)
+    expect(await mayReadyDraft(read({ data: null, error: { code: 'XX000' } }), { agent: 'mcp', project_id: 'p1' })).toBe(false)
   })
 
   it('readiesOnVerdict: the rule in one place', () => {
