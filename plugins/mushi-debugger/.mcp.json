@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "mushi": {
+      "type": "http",
+      "url": "https://kensaur.us/mushi-mushi/hosted-mcp/"
+    }
+  }
+}
