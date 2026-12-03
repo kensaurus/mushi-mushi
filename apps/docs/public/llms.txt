@@ -161,7 +161,9 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Mushi Mushi とは（日本語）](https://kensaur.us/mushi-mushi/docs/ja): Mushi Mushi は、アプリに「問題を報告」ボタンを追加し、届いた不具合の原因と直し方を AI が説明するオープンソースのツールです。無料プランはアプリ 3 本・月 300 件の診断まで。
 - [Launch Week](https://kensaur.us/mushi-mushi/docs/launch-week): How Mushi Mushi launches now. One public post per release (Show HN, then Product Hunt), the gate each release must pass, and what we publish after.
 - [Legal](https://kensaur.us/mushi-mushi/docs/legal): Privacy policy and terms of service for Mushi Mushi Cloud, the SDKs, and the tester program.
+- [Data Processing Addendum](https://kensaur.us/mushi-mushi/docs/legal/dpa): Mushi Mushi's self-serve Data Processing Addendum: part of the Terms, no signature needed. GDPR Art. 28, EU SCCs, UK, Swiss, Japan APPI and CCPA terms.
 - [Privacy Policy](https://kensaur.us/mushi-mushi/docs/legal/privacy): What Mushi Mushi collects, why, who processes it, how long it is kept, and how to exercise your rights under GDPR and Japan's APPI.
+- [Sub-processors](https://kensaur.us/mushi-mushi/docs/legal/subprocessors): Who processes Mushi Mushi customer data, what each receives, where, on what transfer safeguard, and their own certifications. DPA Annex III.
 - [Terms of Service](https://kensaur.us/mushi-mushi/docs/legal/terms): The terms for Mushi Mushi Cloud, the admin console, the SDKs and the Bounties tester marketplace. Plans, limits, AI-output disclaimer, licenses and liability.
 - [特定商取引法に基づく表記](https://kensaur.us/mushi-mushi/docs/legal/tokushoho): Mushi Mushi Cloud の特定商取引法に基づく表記。販売事業者、所在地、連絡先、料金（米ドル建て）、支払時期、自動更新と解約の方法、返金の扱いを記載しています。
 - [Migration guides](https://kensaur.us/mushi-mushi/docs/migrations): Step-by-step guides for moving an app onto Mushi Mushi from Sentry, Instabug, Shake, LogRocket, BugHerd or Pendo, or between React, Vue and mobile runtimes.
@@ -267,6 +269,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [No client data leakage: what we promise and how we enforce it](https://kensaur.us/mushi-mushi/docs/security/no-leakage-claim): Explicit enumeration of Mushi Mushi's privacy boundaries, the gaps we've closed, and the controls that keep client data isolated.
 - [Prompt-injection defence](https://kensaur.us/mushi-mushi/docs/security/prompt-injection): How Mushi Mushi defends its LLM pipeline against prompt injection hidden in bug reports, screenshots and PR text, and the regression corpus that runs in CI.
 - [SOC 2 readiness](https://kensaur.us/mushi-mushi/docs/security/soc2): Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence for access, retention, DSAR and availability controls, retention per project, DSAR tracking.
+- [Trust](https://kensaur.us/mushi-mushi/docs/security/trust): Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. The controls in place, sub-processors, the DPA, and what is not done yet.
 - [What leaves the browser](https://kensaur.us/mushi-mushi/docs/security/what-leaves-the-browser): What the Mushi Mushi web SDK sends with a bug report, where each part is filtered, and how to keep private pages out of reports.
 - [Self-hosting quickstart](https://kensaur.us/mushi-mushi/docs/self-hosting): Run Mushi Mushi on your own Supabase project, from zero to the first diagnosis, with one command. Every feature on, no usage limits.
 - [Host the console](https://kensaur.us/mushi-mushi/docs/self-hosting/admin-spa): Serve the Mushi Mushi console yourself: a static build, a Docker image or Compose. Build it with your backend address, or connect it on first open.

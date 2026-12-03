@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 251 pages, generated from llms.txt. @internal Exported for tests. */
+/** 254 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -1141,6 +1141,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Privacy policy and terms of service for Mushi Mushi Cloud, the SDKs, and the tester program.",
   },
   {
+    title: "Data Processing Addendum",
+    url: docUrl("/legal/dpa"),
+    route: "/legal/dpa",
+    markdown: "legal/dpa.md",
+    keywords: ["legal", "dpa", "data", "processing", "addendum"],
+    headings: ["How this DPA works", "Parties", "1. Scope, roles and precedence", "2. Details of the processing", "3. Instructions (GDPR Art. 28(3)(a))", "4. Your obligations", "5. Confidentiality (Art. 28(3)(b))", "6. Security (Art. 28(3)(c), Art. 32)"],
+    excerpt: "Mushi Mushi's self-serve Data Processing Addendum: part of the Terms, no signature needed. GDPR Art. 28, EU SCCs, UK, Swiss, Japan APPI and CCPA terms.",
+  },
+  {
     title: "Privacy Policy",
     url: docUrl("/legal/privacy"),
     route: "/legal/privacy",
@@ -1148,6 +1157,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["legal", "privacy", "policy"],
     headings: ["1. Who is responsible", "2. What data we handle, in one table", "3. Data where Mushi Mushi is the controller…", "4. Data where Mushi Mushi is the processor [#4-data-where-mushi-is-the…", "5. Sub-processors", "6. International transfers and residency", "7. Retention", "8. Your rights and how to use them"],
     excerpt: "What Mushi Mushi collects, why, who processes it, how long it is kept, and how to exercise your rights under GDPR and Japan's APPI.",
+  },
+  {
+    title: "Sub-processors",
+    url: docUrl("/legal/subprocessors"),
+    route: "/legal/subprocessors",
+    markdown: "legal/subprocessors.md",
+    keywords: ["legal", "subprocessors", "sub-processors"],
+    headings: ["Sub-processors of your data", "Exceptions", "Services you connect yourself", "Where Mushi Mushi is the controller"],
+    excerpt: "Who processes Mushi Mushi customer data, what each receives, where, on what transfer safeguard, and their own certifications. DPA Annex III.",
   },
   {
     title: "Terms of Service",
@@ -2093,6 +2111,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["security", "soc2", "soc", "readiness"],
     headings: ["Automated controls", "Audit dashboard", "Generating evidence manually", "Data retention policies", "DSAR (Data Subject Access Request)"],
     excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence for access, retention, DSAR and availability controls, retention per project, DSAR tracking.",
+  },
+  {
+    title: "Trust",
+    url: docUrl("/security/trust"),
+    route: "/security/trust",
+    markdown: "security/trust.md",
+    keywords: ["security", "trust"],
+    headings: ["Not done yet", "Legal documents", "Controls in place", "Sub-processors and their certifications", "Policies", "Security questionnaires"],
+    excerpt: "Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. The controls in place, sub-processors, the DPA, and what is not done yet.",
   },
   {
     title: "What leaves the browser",
