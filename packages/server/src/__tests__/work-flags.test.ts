@@ -190,6 +190,14 @@ describe('deriveWorkerFlags: the 2026-10-28 incident', () => {
     expect(kinds).toContain('machine_busy')
   })
 
+  // Scorecard 2026-12-02: Home's Needs you read "load 21.6 on 3 cores", a raw machine value.
+  // The title says it in words; the Workers host row still shows the load figure.
+  it('names an overloaded machine in plain words, without the load figure', () => {
+    const busy = flags.find((f) => f.kind === 'machine_busy')!
+    expect(busy.title).toBe('alienware is overloaded: it has about twice the work its 16 cores can run')
+    expect(busy.title).not.toMatch(/load \d/)
+  })
+
   it('does not call the credits idle while an agent works', () => {
     expect(kinds).not.toContain('credits_idle')
   })

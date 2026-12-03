@@ -248,6 +248,12 @@ function ageSince(iso: string | null | undefined, now: Date): number | null {
 
 const lanePart = (n: number) => (n === 1 ? '1 lane' : `${n} lanes`)
 
+/** "twice", "3 times": a machine's load as a multiple of its cores, in words (never "load 21.6"). */
+function timesWord(ratio: number): string {
+  const n = Math.max(2, Math.round(ratio))
+  return n === 2 ? 'twice' : `${n} times`
+}
+
 /** Every flag, worst first (danger, then the longest-standing). */
 export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
   const { now } = input
@@ -401,7 +407,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         kind: 'machine_busy',
         severity: 'warn',
         ...base(host, null),
-        title: `${host.hostname} is overloaded: load ${load} on ${cores} cores`,
+        title: `${host.hostname} is overloaded: it has about ${timesWord(load / cores)} the work its ${cores} cores can run`,
         cause: 'Under this load account checks and the repos\' git hooks time out, and every run takes longer. Run fewer agents at once (this machine\'s limits), or stop what else runs there.',
         sinceSec: null,
         actions: [{ kind: 'copy_command', label: 'See what runs', command: posix(host.platform) ? 'uptime; ps -eo pid,pcpu,etime,args --sort=-pcpu | head -15' : 'Get-Process | Sort-Object CPU -Descending | Select-Object -First 15' }],
