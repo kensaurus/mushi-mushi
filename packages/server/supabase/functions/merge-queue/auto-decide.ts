@@ -254,6 +254,8 @@ export async function runAutoDecide(
         prAttempts: a.report_id ? (siblings.get(a.report_id) ?? []).length : 1,
         now,
       })
+      // A draft is not done: it is queued once someone marks it ready (GitHub's live flag, every tick).
+      if (decision.do === 'queue' && pr.draft) decision = { do: 'wait', reason: 'The AI review says merge, but it is a draft: it is queued once someone marks it ready for review on GitHub.' }
       line(decision)
       if (opts.dryRun) continue
 
