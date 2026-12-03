@@ -101,6 +101,52 @@ function errMessage(err: unknown): string {
   return (err as Error)?.message ?? String(err)
 }
 
+type GithubRead<T> = { ok: true; value: T; at: string } | { ok: false; error: string }
+
+interface GithubReads {
+  stack: SdkStack | null
+  ci: GithubRead<{ head: { branch: string; sha: string }; run: WorkflowRunSnapshot | null }>
+  names: GithubRead<string[]>
+}
+
+/**
+ * The live GitHub reads of one recipe: the repo's stack, the default head's CI
+ * run, and the Actions env names. They do not depend on each other, so they
+ * run side by side (one after another they were about 3 s of a repo-connected
+ * app's 4 s compose, and the Apps page waits for its slowest app). Never
+ * rejects: each read's failure is kept for the card that shows it.
+ */
+async function readGithub(deps: ComposeDeps, projectId: string, repo: RecipeRepo, nowMs: number): Promise<GithubReads> {
+  const stack = (async (): Promise<SdkStack | null> => {
+    if (!deps.detectStack) return null
+    const hit = stackCache.get(projectId)
+    if (hit && nowMs - hit.at < STACK_CACHE_MS) return hit.value
+    try {
+      const value = await deps.detectStack(repo)
+      stackCache.set(projectId, { at: nowMs, value })
+      if (stackCache.size > 500) stackCache.delete(stackCache.keys().next().value as string)
+      return value
+    } catch {
+      return null
+    }
+  })()
+  const ci = (async (): Promise<GithubReads['ci']> => {
+    try {
+      const head = await cached(`head:${projectId}`, nowMs, () => deps.getDefaultHead(repo))
+      const runRead = await cachedAt(`ci:${projectId}:${head.sha}`, nowMs, () => deps.fetchWorkflowRun(repo, head.branch, head.sha))
+      return { ok: true, value: { head, run: runRead.value }, at: runRead.at }
+    } catch (err) {
+      return { ok: false, error: errMessage(err) }
+    }
+  })()
+  const names = cachedAt(`env:${projectId}`, nowMs, () => deps.listActionsNames(repo)).then(
+    (r): GithubReads['names'] => ({ ok: true, value: r.value, at: r.at }),
+    (err): GithubReads['names'] => ({ ok: false, error: errMessage(err) }),
+  )
+  const [s, c, n] = await Promise.all([stack, ci, names])
+  return { stack: s, ci: c, names: n }
+}
+
 /** Latest completed run per gate among the given rows (rows newest first). */
 export function latestPerGate<T extends Pick<GateRunRow, 'gate' | 'status'>>(rows: T[]): T[] {
   const seen = new Map<string, T>()
@@ -389,6 +435,8 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   const project = (projectRes.data ?? null) as { slug?: string | null; organization_id?: string | null } | null
   const settings = (settingsRes.data ?? {}) as Record<string, string | null>
   const manifest = (snapshot?.manifest ?? null) as RecipeManifest | null
+  // GitHub (live, cached 5 min) starts now and runs while the database reads below do.
+  const github = repo.ok ? readGithub(deps, projectId, repo.repo, now.getTime()) : null
 
   // Newest finished run per gate, read per gate (P-1). design_drift is read on
   // its own, latest SCAN only, so refreshes, CI pushes of other branches and
@@ -478,22 +526,8 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   // The env names follow the repo's real stack (Expo, Vite, Next.js), read
   // from its package.json files. A failed read falls back to the slug and
   // never fails the recipe.
-  let detectedStack: SdkStack | null = null
-  if (repo.ok && deps.detectStack) {
-    const hit = stackCache.get(projectId)
-    if (hit && now.getTime() - hit.at < STACK_CACHE_MS) {
-      detectedStack = hit.value
-    } else {
-      try {
-        detectedStack = await deps.detectStack(repo.repo)
-        stackCache.set(projectId, { at: now.getTime(), value: detectedStack })
-        if (stackCache.size > 500) stackCache.delete(stackCache.keys().next().value as string)
-      } catch {
-        detectedStack = null
-      }
-    }
-  }
-  const requiredEnv = deps.requiredEnvNames(project?.slug ?? null, detectedStack)
+  const gh = github ? await github : null
+  const requiredEnv = deps.requiredEnvNames(project?.slug ?? null, gh?.stack ?? null)
   let ciInput: ElementInput = { key: 'ci', repoConnected: false, tokenAvailable: false, fetchError: null, run: null }
   let envInput: ElementInput = { key: 'env', repoConnected: false, tokenAvailable: false, fetchError: null, required: requiredEnv, missing: null }
   let ciDetail: Record<string, unknown> = {}
@@ -501,27 +535,24 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   /** When CI runs and env names were really read from GitHub (the cache keeps the first read time). */
   let ciReadAt: string | null = null
   let envReadAt: string | null = null
-  if (repo.ok) {
-    const nowMs = now.getTime()
-    try {
-      const head = await cached(`head:${projectId}`, nowMs, () => deps.getDefaultHead(repo.repo))
-      const runRead = await cachedAt(`ci:${projectId}:${head.sha}`, nowMs, () => deps.fetchWorkflowRun(repo.repo, head.branch, head.sha))
-      const run = runRead.value
-      ciReadAt = runRead.at
+  if (gh) {
+    if (gh.ci.ok) {
+      const { head, run } = gh.ci.value
+      ciReadAt = gh.ci.at
       ciInput = { key: 'ci', repoConnected: true, tokenAvailable: true, fetchError: null, run: run ? { status: run.status, conclusion: run.conclusion, updatedAt: run.updatedAt, name: run.name } : null, driftFindings: driftOf('ci_drift') }
       ciDetail = { branch: head.branch, headSha: head.sha, run }
-    } catch (err) {
-      ciInput = { key: 'ci', repoConnected: true, tokenAvailable: true, fetchError: errMessage(err), run: null }
+    } else {
+      ciInput = { key: 'ci', repoConnected: true, tokenAvailable: true, fetchError: gh.ci.error, run: null }
     }
-    try {
-      const namesRead = await cachedAt(`env:${projectId}`, nowMs, () => deps.listActionsNames(repo.repo))
-      presentNames = namesRead.value
-      envReadAt = namesRead.at
-      envInput = { key: 'env', repoConnected: true, tokenAvailable: true, fetchError: null, required: requiredEnv, missing: requiredEnv.filter((n) => !presentNames!.includes(n)), driftFindings: driftOf('env_drift') }
-    } catch (err) {
-      envInput = { key: 'env', repoConnected: true, tokenAvailable: true, fetchError: errMessage(err), required: requiredEnv, missing: null }
+    if (gh.names.ok) {
+      const names = gh.names.value
+      presentNames = names
+      envReadAt = gh.names.at
+      envInput = { key: 'env', repoConnected: true, tokenAvailable: true, fetchError: null, required: requiredEnv, missing: requiredEnv.filter((n) => !names.includes(n)), driftFindings: driftOf('env_drift') }
+    } else {
+      envInput = { key: 'env', repoConnected: true, tokenAvailable: true, fetchError: gh.names.error, required: requiredEnv, missing: null }
     }
-  } else {
+  } else if (!repo.ok) {
     ciInput = { key: 'ci', repoConnected: repo.repoConnected, tokenAvailable: repo.tokenAvailable, fetchError: null, run: null }
     envInput = { key: 'env', repoConnected: repo.repoConnected, tokenAvailable: repo.tokenAvailable, fetchError: null, required: requiredEnv, missing: null }
   }

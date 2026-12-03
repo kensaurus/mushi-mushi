@@ -246,6 +246,26 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
     expect(res.headers['Server-Timing']).toMatch(/spend;dur=\d+/)
   })
 
+  it('composes each card beside the batch reads, not after them, and times it', async () => {
+    // The cards composed only after every batch read and the findings (about 0.9 s live, 2026-12-03).
+    const log: string[] = []
+    const real = compose.composeRecipe
+    const { app } = harness(seed({}, { readDelayMs: (table) => (log.push(`db:${table}`), 0) }), {
+      composeRecipe: (async (db: never, deps: never, id: string) => {
+        log.push('compose')
+        return real(db, deps, id)
+      }) as never,
+    })
+    const res = await app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
+    expect(res.status).toBe(200)
+    expect(res.body.data.cards.filter((c: { error: string | null }) => c.error === null)).toHaveLength(7)
+    // ci_jobs is one of the batch reads (today's CI failures).
+    expect(log).toContain('db:ci_jobs')
+    expect(log.indexOf('compose')).toBeGreaterThan(-1)
+    expect(log.indexOf('compose')).toBeLessThan(log.indexOf('db:ci_jobs'))
+    expect(res.headers['Server-Timing']).toMatch(/compose;dur=\d+/)
+  })
+
   it('finds the latest SDK release even when the catalog is longer than one 1,000-row response', async () => {
     // 1,200 older releases come first in the table: a single capped read would never reach 1.29.0.
     const old = Array.from({ length: 1_200 }, (_, i) => ({ package: '@mushi-mushi/node', version: `0.${i}.0`, deprecated: false }))
