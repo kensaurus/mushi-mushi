@@ -97,6 +97,31 @@ async function cachedAt<T>(key: string, now: number, fn: () => Promise<T>): Prom
   return { value, at: new Date(now).toISOString() }
 }
 
+/**
+ * @internal Exported for tests.
+ * Live GitHub requests allowed at once across every recipe this isolate composes. The Apps page
+ * composes a whole page of apps together (portfolio.ts) and each runs its reads side by side, so
+ * a cold 25-app page would open about 75 requests in one burst; GitHub's secondary rate limit
+ * punishes bursts. Capping the requests, not the apps, keeps the database reads parallel (4 apps
+ * at a time took three waves for 10 apps, 13.9 s). Cache hits take no slot.
+ */
+export const GITHUB_IN_FLIGHT = 8
+let githubActive = 0
+const githubWaiting: Array<() => void> = []
+
+async function withGithubSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (githubActive < GITHUB_IN_FLIGHT) githubActive++
+  else await new Promise<void>((take) => githubWaiting.push(take))
+  try {
+    return await fn()
+  } finally {
+    // Hand the slot straight to the next waiter, so a new caller can never slip past the cap.
+    const next = githubWaiting.shift()
+    if (next) next()
+    else githubActive--
+  }
+}
+
 function errMessage(err: unknown): string {
   return (err as Error)?.message ?? String(err)
 }
@@ -122,7 +147,8 @@ async function readGithub(deps: ComposeDeps, projectId: string, repo: RecipeRepo
     const hit = stackCache.get(projectId)
     if (hit && nowMs - hit.at < STACK_CACHE_MS) return hit.value
     try {
-      const value = await deps.detectStack(repo)
+      const detect = deps.detectStack
+      const value = await withGithubSlot(() => detect(repo))
       stackCache.set(projectId, { at: nowMs, value })
       if (stackCache.size > 500) stackCache.delete(stackCache.keys().next().value as string)
       return value
@@ -132,14 +158,14 @@ async function readGithub(deps: ComposeDeps, projectId: string, repo: RecipeRepo
   })()
   const ci = (async (): Promise<GithubReads['ci']> => {
     try {
-      const head = await cached(`head:${projectId}`, nowMs, () => deps.getDefaultHead(repo))
-      const runRead = await cachedAt(`ci:${projectId}:${head.sha}`, nowMs, () => deps.fetchWorkflowRun(repo, head.branch, head.sha))
+      const head = await cached(`head:${projectId}`, nowMs, () => withGithubSlot(() => deps.getDefaultHead(repo)))
+      const runRead = await cachedAt(`ci:${projectId}:${head.sha}`, nowMs, () => withGithubSlot(() => deps.fetchWorkflowRun(repo, head.branch, head.sha)))
       return { ok: true, value: { head, run: runRead.value }, at: runRead.at }
     } catch (err) {
       return { ok: false, error: errMessage(err) }
     }
   })()
-  const names = cachedAt(`env:${projectId}`, nowMs, () => deps.listActionsNames(repo)).then(
+  const names = cachedAt(`env:${projectId}`, nowMs, () => withGithubSlot(() => deps.listActionsNames(repo))).then(
     (r): GithubReads['names'] => ({ ok: true, value: r.value, at: r.at }),
     (err): GithubReads['names'] => ({ ok: false, error: errMessage(err) }),
   )

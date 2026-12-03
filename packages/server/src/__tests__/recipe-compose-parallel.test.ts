@@ -97,4 +97,37 @@ describe('composeRecipe: the GitHub reads run side by side', () => {
     expect(response.elements.env.lastCheckedAt).toBeNull()
     expect(response.elements.ci.facts).toMatchObject({ branch: 'main', conclusion: 'success' })
   })
+
+  // The Apps page composes a page of apps at once: a cold 12-app page opened 36 GitHub requests
+  // together. Requests are capped, not apps, so the database reads stay parallel.
+  it('keeps at most GITHUB_IN_FLIGHT GitHub requests open across apps, and every card still answers', async () => {
+    let open = 0
+    let most = 0
+    const answers: Array<() => void> = []
+    const held = <T,>(value: T) => () => {
+      open++
+      most = Math.max(most, open)
+      return new Promise<T>((resolve) => answers.push(() => (open--, resolve(value))))
+    }
+    const runs = Array.from({ length: 12 }, (_, i) => {
+      const pid = `30000002-0000-4000-8000-${String(i).padStart(12, '0')}`
+      const { db, deps } = setup(pid, { head: held({ branch: 'main', sha: 'h1' }), names: held(['NEXT_PUBLIC_MUSHI_PROJECT_ID']) })
+      Object.assign(deps, { detectStack: vi.fn(held(null)), fetchWorkflowRun: vi.fn(held(RUN)) })
+      return compose.composeRecipe(db as never, deps as never, pid)
+    })
+    let done = false
+    const all = Promise.all(runs).finally(() => (done = true))
+    // Answer one request at a time, so the next ones queue behind the cap.
+    while (!done) {
+      await vi.waitFor(() => expect(answers.length > 0 || done).toBe(true))
+      answers.shift()?.()
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    const results = await all
+    expect(most).toBe(compose.GITHUB_IN_FLIGHT)
+    for (const { response } of results) {
+      expect(response.elements.ci.facts).toMatchObject({ branch: 'main', conclusion: 'success' })
+      expect(response.elements.env.state).toBe('ok')
+    }
+  })
 })
