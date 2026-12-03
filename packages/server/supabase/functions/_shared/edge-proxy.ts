@@ -93,10 +93,16 @@ export async function forwardedClientIp(
 /**
  * The URL in `fn` for a request `api` received. `apiPath` is the path after
  * the function's `/api` base (for example `/v1/admin/ci/overview`).
+ * `/openapi.json` is the one forwarded path outside `/v1/`: the public spec
+ * moved to `api-loop` (size split, 2026-12-02) and clients request it at
+ * `/functions/v1/api/openapi.json`. Exact match only, so a lookalike path
+ * cannot slip past the `/v1/` guard.
  */
 export function proxyTargetUrl(supabaseUrl: string, fn: string, apiPath: string, search: string): string {
   if (!/^[a-z][a-z0-9-]*$/.test(fn)) throw new Error(`bad function name: ${fn}`)
-  if (!apiPath.startsWith('/v1/')) throw new Error(`only /v1/ paths are forwarded: ${apiPath}`)
+  if (!apiPath.startsWith('/v1/') && apiPath !== '/openapi.json') {
+    throw new Error(`only /v1/ paths are forwarded: ${apiPath}`)
+  }
   return `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/${fn}${apiPath}${search}`
 }
 
