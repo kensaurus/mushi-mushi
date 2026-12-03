@@ -117,12 +117,12 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
           {waiting && <p className="text-xs font-medium text-fg">{waiting}</p>}
         </div>
         {fix?.kind === 'one_click' && (
-          <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} to={fix.to} onClick={stayOnThisApp}>
+          <Btn size="sm" variant={quiet ? 'link' : 'primary'} to={fix.to} onClick={stayOnThisApp}>
             {fix.label}
           </Btn>
         )}
         {fix?.kind === 'guided' && fix.to && (
-          <Btn size="sm" variant="ghost" to={fix.to} onClick={stayOnThisApp}>
+          <Btn size="sm" variant="link" to={fix.to} onClick={stayOnThisApp}>
             {fix.label}
           </Btn>
         )}
@@ -143,7 +143,7 @@ function FixFirst({ section, quiet }: { section: HomeSection<FixFirstItem[]> | u
   const items = section?.status === 'ok' ? (section.data ?? []) : []
   if (items.length === 0) return null
   return (
-    <div className="mb-3 rounded-md border border-edge-subtle p-2" data-testid="home-fix-first">
+    <div className="mb-2 border-b border-rule-subtle pb-2" data-testid="home-fix-first">
       <p className="mb-1 text-2xs font-semibold text-fg-secondary">Fix these first</p>
       <ol className="divide-y divide-edge-subtle">
         {items.slice(0, 3).map((item) => (
@@ -195,9 +195,9 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
                   Nothing else needs you right now.
                 </p>
               ) : (
-                <ol className="divide-y divide-edge-subtle" data-testid="home-needs-you">
+                <ol className="divide-y divide-rule-subtle" data-testid="home-needs-you">
                   {all.map((item, i) => (
-                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0" data-testid={`home-needs-you-${item.id}`}>
+                    <li key={item.id} className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5" data-testid={`home-needs-you-${item.id}`}>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm text-fg">{item.text}</p>
                         {item.steps && item.steps.length > 0 ? (
@@ -208,8 +208,8 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
                           </ol>
                         ) : null}
                       </div>
-                      {/* One primary action: the costliest item; the rest stay quiet. */}
-                      <Btn size="sm" variant={i === 0 && !primaryElsewhere ? 'primary' : 'ghost'} to={item.action.to} onClick={stayOnThisApp}>
+                      {/* One primary action: the costliest item; the rest are text links (ADR 0099). */}
+                      <Btn size="sm" variant={i === 0 && !primaryElsewhere ? 'primary' : 'link'} to={item.action.to} onClick={stayOnThisApp}>
                         {item.action.label}
                       </Btn>
                     </li>

@@ -273,7 +273,7 @@ describe('GET /v1/admin/projects/:id/home', () => {
     const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
     expect(asked).toEqual([`u1:${P}`])
     const needs = d.needsYou.data as Array<{ id: string; text: string; action: { to: string } }>
-    expect(needs.find((n) => n.id === 'worker_run_stuck:c1')).toMatchObject({ text: 'Worker on your computer: glot: a run has held an agent space for 4 h.', action: { to: `/pipeline?tab=workers&project=${P}` } })
+    expect(needs.find((n) => n.id === 'worker_run_stuck:c1')).toMatchObject({ text: expect.stringMatching(/^Local worker: glot: a run has held an agent space for 4 h\./), action: { to: `/pipeline?tab=workers&project=${P}` } })
     // A failed worker read is named, never shown as "no problems".
     const failing = setup({ workerFlags: async () => { throw new Error('work_lanes: timeout') } })
     expect((await failing.app.call('GET', '/v1/admin/projects/:id/home')).body.data!.partial).toEqual(['workers'])

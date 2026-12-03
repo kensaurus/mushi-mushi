@@ -184,9 +184,9 @@ describe('helpers', () => {
 
 describe('Home Pages card count', () => {
   it('counts only pages with their own visits, bugs or broken flag', async () => {
-    const { shownPages } = await import('../home/SitemapCard')
+    const { countedPages } = await import('../home/SitemapCard')
     const page = (path: string, views: number, bugs = 0) => ({ path, label: path, depth: path === '/' ? 0 : 1, views, bugs, broken: false })
     // SBC on 2026-11-13: Home row with nothing, three pages with bugs, three distinct pages.
-    expect(shownPages({ pages: [page('/', 0), page('/company', 0, 2), page('/closing', 0, 1), page('/settings', 0, 1)], totalPages: 3, sampled: false })).toBe(3)
+    expect(countedPages({ pages: [page('/', 0), page('/company', 0, 2), page('/closing', 0, 1), page('/settings', 0, 1)], totalPages: 3, sampled: false })).toHaveLength(3)
   })
 })

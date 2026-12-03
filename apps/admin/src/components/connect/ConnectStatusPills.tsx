@@ -82,3 +82,16 @@ export function connectPills(input: ConnectPillsInput): ConnectPill[] {
     },
   ]
 }
+
+/** A done step's state as the row shows it: done, or done once but silent for over a week. */
+type ConnectStepState = 'done' | 'silent' | 'open'
+
+/**
+ * Whether a connected step is still in use, from its own last call: a step that has not called
+ * Mushi for over a week (the SDK scale's "cold") is "silent", not a green tick. Connect showed
+ * every step ticked beside an editor whose last call was days old (scorecard 2026-12-02).
+ */
+export function connectStepState(connected: boolean, lastSeenAt: string | null | undefined, now: number = Date.now()): ConnectStepState {
+  if (!connected) return 'open'
+  return sdkFreshness(lastSeenAt, now) === 'cold' ? 'silent' : 'done'
+}

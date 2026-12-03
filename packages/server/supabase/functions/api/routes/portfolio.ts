@@ -612,6 +612,13 @@ export async function buildPortfolio(
   const due = iconsDue(pageProjects, now, { force: opts.forceIcons })
   const iconTask = due.length > 0 && deps.refreshIcons ? deps.refreshIcons(db, due, now) : undefined
 
+  // Each card's recipe needs only the app's id, so it composes beside the batch reads
+  // below instead of after them. Settled per card here: one app failing never fails the page.
+  const composing = timed('compose', mapBounded(pageProjects, COMPOSE_CONCURRENCY, (p) => deps.composeRecipe(db, deps.compose, p.id).then(
+    (r) => ({ ok: true as const, response: r.response }),
+    (err: unknown) => ({ ok: false as const, error: (err as Error)?.message ?? String(err) }),
+  )))
+
   const errs: ReadErrors = []
   const since = new Date(now.getTime() - 30 * 86400_000).toISOString()
   const [runs, sdk, openReports, spend, presence, declaredKind, releases, ciFails] = await Promise.all([
@@ -628,7 +635,8 @@ export async function buildPortfolio(
   const skew = sdk ? sdkSkew(pageIds, sdk.observations, sdk.latest) : []
   const freshIcons = opts.forceIcons && iconTask ? await settleWithin(iconTask, ICON_FORCE_WAIT_MS) : null
 
-  const cards = await mapBounded(pageProjects, COMPOSE_CONCURRENCY, async (p): Promise<PortfolioCard> => {
+  const composed = await composing
+  const cards = pageProjects.map((p, i): PortfolioCard => {
     const sdkEntries: SdkSkewEntry[] = skew.filter((s) => s.projectId === p.id)
     // Without the declared kind or the SDK list the kind is unknown, not guessed from half the inputs.
     const kind = declaredKind && sdk
@@ -652,15 +660,15 @@ export async function buildPortfolio(
       unreadable: unreadableFor(p.id, errs, releases),
       ciFailsToday: ciFailsFor(p.id, ciFails, presence),
     }
-    try {
-      const { response } = await deps.composeRecipe(db, deps.compose, p.id)
+    const c = composed[i]!
+    if (c.ok) {
+      const { response } = c
       const elements: Partial<Record<RecipeElementKey, ElementState>> = {}
       for (const k of RECIPE_ELEMENT_KEYS) elements[k] = response.elements[k].state
       return { ...base, worst: response.worst, elements, error: null, needsLook: cardProblems(response.elements, RECIPE_ELEMENT_KEYS) }
-    } catch (err) {
-      plog.warn('portfolio card failed', { projectId: p.id, err: (err as Error)?.message ?? String(err) })
-      return { ...base, worst: 'error', elements: {}, error: 'The recipe for this project could not be composed. Open its App blueprint page for detail.', needsLook: [] }
     }
+    plog.warn('portfolio card failed', { projectId: p.id, err: c.error })
+    return { ...base, worst: 'error', elements: {}, error: 'The recipe for this project could not be composed. Open its App blueprint page for detail.', needsLook: [] }
   })
 
   return {

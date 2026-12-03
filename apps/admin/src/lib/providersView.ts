@@ -213,7 +213,7 @@ function needsWord(p: ProviderAccount): string {
  * console has for them (turn an off account on). Down and warning accounts also have their alert
  * cards below, with their own actions.
  */
-export function providersLead(providers: readonly ProviderAccount[]): {
+export function providersLead(providers: readonly ProviderAccount[], openIncidents = 0): {
   sentence: string
   tone: 'ok' | 'warn' | 'danger' | 'neutral'
   working: number
@@ -238,9 +238,12 @@ export function providersLead(providers: readonly ProviderAccount[]): {
   }
   if (needLook.length === 0) {
     const on = providers.length - off.length
+    // An open incident is a live problem: never an all-clear beside it (scorecard 2026-12-02:
+    // "All 3 switched-on accounts are working" over an open auth incident).
+    const incidentNote = openIncidents > 0 ? ` ${openIncidents === 1 ? '1 incident is' : `${openIncidents} incidents are`} still open: see the alerts below.` : ''
     return {
-      sentence: `${on === 1 ? 'The switched-on account is working.' : `All ${on} switched-on accounts are working.`}${offNote}`,
-      tone: 'ok',
+      sentence: `${on === 1 ? 'The switched-on account passed its last check.' : `All ${on} switched-on accounts passed their last check.`}${incidentNote}${offNote}`,
+      tone: openIncidents > 0 ? 'warn' : 'ok',
       working,
       needLook,
       turnOn: null,

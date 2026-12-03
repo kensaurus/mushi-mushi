@@ -10,7 +10,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CheckCardView } from './checkCardStatus'
-import { baselineSnapshot, checkAlerts, countChange, readBaseline, signalCount, staleness, STALE_DAYS, writeBaseline } from './checkSignals'
+import { baselineSnapshot, checkAlerts, countChange, readBaseline, signalCount, staleAlertCount, staleness, STALE_DAYS, writeBaseline } from './checkSignals'
 
 const NOW = Date.parse('2026-11-18T12:00:00Z')
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString()
@@ -90,6 +90,8 @@ describe('checkAlerts', () => {
     expect(alerts[1]).toMatchObject({ severity: 'serious', label: 'Getting worse', metric: { value: '5', unit: 'findings · ▲ +3' } })
     expect(alerts[2]?.metric).toEqual({ value: '2', unit: 'findings' })
     expect(alerts[3]).toMatchObject({ label: 'Stale 20d', metric: { value: '20d', unit: 'since last run' } })
+    // Scorecard 2026-12-02: the status line counted failed and findings only, one fewer than the cards.
+    expect(staleAlertCount(alerts)).toBe(2)
   })
 
   it('never alerts on a check that was not read, has not run, is not set up, or only watches', () => {

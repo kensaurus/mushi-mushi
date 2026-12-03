@@ -23,7 +23,8 @@ const base = {
 
 describe('Slack bot status', () => {
   it('says what is missing, with a shape', () => {
-    expect(slackBotStatus(base)).toEqual({ glyph: '●', label: 'On · 2 of 3 channels', tone: 'ok' })
+    // Scorecard 2026-12-02: "On · 3 of 3 channels" beside the app's "Not connected" bug alerts read as one Slack.
+    expect(slackBotStatus(base)).toEqual({ glyph: '●', label: 'On for every app · 2 of 3 team channels', tone: 'ok' })
     expect(slackBotStatus({ ...base, botToken: false })).toMatchObject({ glyph: '○', label: 'Not connected' })
     expect(slackBotStatus({ ...base, signingSecret: false })).toMatchObject({ glyph: '▲', tone: 'warn' })
     expect(slackBotStatus({ ...base, channels: { payments: null, releases: null, alerts: null } })).toMatchObject({ label: 'Needs at least one channel' })

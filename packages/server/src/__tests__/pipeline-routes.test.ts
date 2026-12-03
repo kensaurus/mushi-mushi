@@ -221,7 +221,7 @@ describe('GET /v1/admin/pipeline', () => {
     const d = (res.body.data as { dispatchers: Array<{ name: string; opener: string; server: { agentKeys: number; offKeys: number } }> }).dispatchers
     expect(d).toEqual([expect.objectContaining({ name: 'glot.it', opener: 'server', server: expect.objectContaining({ agentKeys: 0, offKeys: 1 }) })])
     expect(byId.reported.groups.map((g) => g.id)).toEqual(['intake_rejected', 'triage_slow'])
-    expect(byId.reported.groups[0].label).toBe('4 reports: refused by the server (400) in 7 days')
+    expect(byId.reported.groups[0].label).toBe('The server refused 4 reports in 7 days')
     // P2's PR is not in this app's picture.
     expect(byId.train.count).toBe(0)
     expect(data.trains).toMatchObject([{ repo: 'kensaurus/glot.it', failed: 1 }])

@@ -71,6 +71,19 @@ describe('AlertCards', () => {
     expect(host.querySelector('[role="status"]')?.textContent).toContain('All clear')
   })
 
+  // Scorecard 2026-12-02: "4hits" and "<$0.01lost" in the page text and to screen readers.
+  it('spaces a word unit from its number, and keeps a one-letter unit tight', () => {
+    const host = mount(
+      createElement(AlertCards, {
+        alerts: [{ ...alert('w', 'serious'), metric: { value: '4', unit: 'hits' } }, alert('d', 'serious')],
+        emptyText: null,
+        testIdPrefix: 'u',
+      }),
+    )
+    expect(host.querySelector('[data-testid="u-alert-w"]')?.textContent).toContain('4 hits')
+    expect(host.querySelector('[data-testid="u-alert-d"]')?.textContent).toContain('14d')
+  })
+
   it('renders nothing when there are no alerts and no empty text', () => {
     const host = mount(createElement(AlertCards, { alerts: [], emptyText: null }))
     expect(host.querySelector('[data-testid="signal-alerts"]')).toBeNull()

@@ -28,15 +28,16 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, Card, EmptySectionMessage, EmptyState, FreshnessPill, Badge } from '../components/ui'
+import { Btn, EmptySectionMessage, EmptyState, FreshnessPill, Badge } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix'
 import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
 import { TitleWithId } from '../components/TitleWithId'
+import { bugTitle } from '../lib/plainTitle'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
-import { fixQueueHeadline, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { fixQueueHeadline, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES } from '../lib/numberNames'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
@@ -63,6 +64,7 @@ export function FixesQueuePage() {
   // The first Needs you count this page showed for this app; a realtime reload that moves it says so (U1).
   const [firstNeedsYou, setFirstNeedsYou] = useState<{ projectId: string | null; n: number } | null>(null)
   if (data && firstNeedsYou?.projectId !== projectId) setFirstNeedsYou({ projectId, n: data.counts.needs_you })
+  const [doneOpen, setDoneOpen] = useState(false)
   const needsYouSince = sinceOpenedLine(firstNeedsYou?.projectId === projectId ? firstNeedsYou.n : null, data?.counts.needs_you ?? null)
   usePublishPageContext({
     route: '/fixes',
@@ -99,12 +101,14 @@ export function FixesQueuePage() {
           {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
           <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
           {SECTIONS.map((s) => {
-            const rows = data[s.id]
+            const allRows = data[s.id]
+            const rows = queueRowsShown(s.id, allRows, doneOpen)
             const count = data.counts[s.id]
             if (count === 0 && !s.empty) return null
             return (
-              <section key={s.id} aria-label={s.title} className="space-y-1.5" data-testid={`fixes-queue-${s.id}`}>
-                <h2 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-fg">
+              // ADR 0099: the section is its heading on a rule and a list of hairline rows; no card around the list.
+              <section key={s.id} aria-label={s.title} className="layout-section" data-testid={`fixes-queue-${s.id}`}>
+                <h2 className="mb-1 flex flex-wrap items-baseline gap-2 text-sm font-semibold text-fg">
                   {s.title}
                   <span className="text-xs font-normal tabular-nums text-fg-muted">{count}</span>
                   {s.id === 'needs_you' && needsYouSince && (
@@ -116,17 +120,24 @@ export function FixesQueuePage() {
                 {count === 0 ? (
                   <EmptySectionMessage text={s.empty ?? ''} />
                 ) : (
-                  <Card>
-                    <ul className="divide-y divide-edge-subtle">
-                      {rows.map((row) => (
-                        <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} />
-                      ))}
-                    </ul>
-                  </Card>
+                  <ul className="divide-y divide-rule-subtle">
+                    {rows.map((row, i) => (
+                      <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={i === 0} />
+                    ))}
+                  </ul>
                 )}
-                {rows.length < count ? (
+                {rows.length < allRows.length ? (
+                  <button
+                    type="button"
+                    onClick={() => setDoneOpen(true)}
+                    className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10"
+                    data-testid="fixes-queue-show-all"
+                  >
+                    Show all {allRows.length}
+                  </button>
+                ) : allRows.length < count ? (
                   <p className="text-2xs text-fg-muted">
-                    Showing the newest {rows.length} of {count}.{' '}
+                    Showing the newest {allRows.length} of {count}.{' '}
                     <Link to="/fixes?view=attempts" className="text-link underline-offset-2 hover:underline">
                       See every attempt
                     </Link>
@@ -141,14 +152,14 @@ export function FixesQueuePage() {
   )
 }
 
-function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: string | null; onChanged: () => void }) {
+function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; projectId: string | null; onChanged: () => void; primary: boolean }) {
   const bugPath = reportDetailPath(row.report_id, projectId)
   const state = row.bug_state
   const fix = row.attempt ? proposedFixContent(row.attempt) : null
   const [open, setOpen] = useState(false)
   const detailId = `fixes-queue-fix-${row.report_id}`
   return (
-    <li className="px-3 py-2 sm:px-4" data-testid="fixes-queue-row" data-state={state.state}>
+    <li className="py-1.5" data-testid="fixes-queue-row" data-state={state.state}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
         {/* A fixed column, so the titles line up and the state reads down the list. */}
         <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold sm:min-w-24">
@@ -160,14 +171,15 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
           title={row.title ?? undefined}
           className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline sm:line-clamp-1"
         >
-          {row.title ? <TitleWithId text={row.title} /> : 'Untitled bug'}
+          {/* One plain line (lib/plainTitle): the bug's own long description stays on hover and in the bug. */}
+          {row.title ? <TitleWithId text={bugTitle(row.title, 90)} /> : 'Untitled bug'}
         </Link>
         {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
         <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full">
           {state.agent_verdict ? (
-            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} />
+            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} lead={primary} />
           ) : (
-            <MainAction state={state} bugPath={bugPath} />
+            <MainAction state={state} bugPath={bugPath} primary={primary} />
           )}
         </div>
       </div>
@@ -206,13 +218,15 @@ function QueueRow({ row, projectId, onChanged }: { row: FixQueueRow; projectId: 
  * runs a coding agent or reads evidence opens the bug, whose header has the
  * same button behind its confirm and preflight (BugStateBar).
  */
-function MainAction({ state, bugPath }: { state: BugState; bugPath: string }) {
+function MainAction({ state, bugPath, primary }: { state: BugState; bugPath: string; primary: boolean }) {
   const { action } = state
+  // One primary action per section (ADR 0099): the first row's; the rest read as bordered controls.
+  const lead = primary ? ('primary' as const) : ('ghost' as const)
   const common = { size: 'sm' as const, className: 'shrink-0', 'data-testid': 'fixes-queue-action' }
   switch (action.kind) {
     case 'review_pr':
       return action.url ? (
-        <Btn {...common} variant="primary" href={action.url}>
+        <Btn {...common} variant={lead} href={action.url}>
           {action.label} ↗
         </Btn>
       ) : (
@@ -220,7 +234,7 @@ function MainAction({ state, bugPath }: { state: BugState; bugPath: string }) {
       )
     case 'connect_key':
       return (
-        <Btn {...common} variant="primary" to={connectKeyHref(action.provider)}>
+        <Btn {...common} variant={lead} to={connectKeyHref(action.provider)}>
           {action.label}
         </Btn>
       )
@@ -228,7 +242,7 @@ function MainAction({ state, bugPath }: { state: BugState; bugPath: string }) {
     case 'triage':
     case 'retry_diagnosis':
       return (
-        <Btn {...common} variant={action.kind === 'retry' ? 'primary' : 'ghost'} to={bugPath}>
+        <Btn {...common} variant={action.kind === 'retry' ? lead : 'ghost'} to={bugPath}>
           {action.label}
         </Btn>
       )

@@ -17,6 +17,7 @@ import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection, type Se
 import { severityTrafficBg } from '../../lib/severityTraffic'
 import { HomeSectionBody } from './HomeSectionBody'
 import { stuckViewHref } from '../../lib/stuckView'
+import { StatusGlyph } from '../signal/StatusGlyph'
 
 /** The traffic-light fill for a severity ("not rated yet" is the palette's unscored grey). */
 function severityBar(s: SeverityKey): string {
@@ -36,6 +37,40 @@ export function releaseIsEmpty(r: Pick<HomeRelease, 'stations' | 'train'>): bool
   return !r.train && r.stations.every((s) => s.count === 0 && s.stuck === 0)
 }
 
+/**
+ * @internal Exported for tests.
+ * What the stations count, when it could be read as the open-bug bar or the week's deploys:
+ * "54 waiting + 6 being written" sat beside "53 open bugs", and "Deployed 0" beside "51 deploys
+ * seen this week" (scorecard 2026-12-02). The stations follow Mushi fix work, so they say so.
+ */
+export function releaseScopeNote(r: Pick<HomeRelease, 'stations' | 'waiting'>): string {
+  const inFlight = r.stations.filter((s) => s.id === 'waiting' || s.id === 'fix').reduce((n, s) => n + s.count, 0)
+  const open = r.waiting?.total
+  const differs = open != null && open !== inFlight
+  return differs
+    ? `The stations follow Mushi fix work (${inFlight} on the way), so Deployed counts fixes, not every deploy. Open bugs (${open}) counts bugs still waiting on a decision.`
+    : 'The stations follow Mushi fix work, so Deployed counts fixes, not every deploy.'
+}
+
+/**
+ * @internal Exported for tests.
+ * One status line from the stations' own stuck counts. Health read "Passing" in green while the
+ * stations carried "11 stuck" and "16 stuck" in small type (scorecard 2026-12-02): the stuck work
+ * is said once, in words, where the release is. Null when nothing is stuck.
+ */
+export function releaseStuckLine(stations: HomeRelease['stations']): string | null {
+  const stuck = stations.filter((s) => s.stuck > 0)
+  const total = stuck.reduce((n, s) => n + s.stuck, 0)
+  if (total === 0) return null
+  return `${total} stuck: ${stuck.map((s) => `${s.stuck} ${stationInSentence(s)}`).join(', ')}.`
+}
+
+/** A station's label mid-sentence: "waiting for a fix", "in CI" (lowercasing the acronym read "1 cI"). */
+function stationInSentence(s: HomeRelease['stations'][number]): string {
+  if (s.id === 'ci') return 'in CI'
+  return /^[A-Z][a-z]/.test(s.label) ? `${s.label.charAt(0).toLowerCase()}${s.label.slice(1)}` : s.label
+}
+
 export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeRelease>; projectId: string }) {
   const pipelineHref = `/pipeline?project=${encodeURIComponent(projectId)}`
   return (
@@ -44,7 +79,21 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
       <HomeSectionBody section={section} what="the release" notConnectedText="Connect your GitHub repo to see fixes move toward a release.">
         {(r) => (
           <div className="space-y-4">
-            {releaseIsEmpty(r) ? null : <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />}
+            {releaseIsEmpty(r) ? null : (
+              <>
+                {releaseStuckLine(r.stations) && (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-warn-foreground" data-testid="home-release-stuck">
+                    <StatusGlyph tone="warn" />
+                    <span>{releaseStuckLine(r.stations)}</span>
+                    <Link to={stuckViewHref(projectId)} className="text-xs font-medium underline underline-offset-2">
+                      See what is stuck
+                    </Link>
+                  </p>
+                )}
+                <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />
+                <p className="text-2xs text-fg-muted" data-testid="home-release-scope">{releaseScopeNote(r)}</p>
+              </>
+            )}
             <div className="grid gap-2 text-xs text-fg-secondary sm:grid-cols-2">
               <p>
                 {releaseIsEmpty(r) ? (
@@ -92,7 +141,7 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
           {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
       </div>
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-overlay" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>
+      <div className="flex h-2.5 w-full overflow-hidden rounded-xs bg-surface-overlay" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>
         {parts.map((s) => (
           <span key={s} className={severityBar(s)} style={{ width: `${(waiting.counts[s] / waiting.total) * 100}%` }} />
         ))}

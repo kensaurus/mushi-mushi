@@ -12,6 +12,19 @@ Authoritative catalog for Design System v2 primitives used in the operator conso
 
 **Rule of thumb:** never hand-roll `bg-*-muted text-*`, opacity chips (`bg-ok/15 text-ok`) or a grey `bg-surface-overlay` chip. Use a tone from `CHIP_TONE` (`ok · warn · danger · info · accent · brand · medium · neutral`) through a primitive below. Each tone is a tinted fill + its `*-foreground` ink + `inset-ring inset-ring-<tone>-edge`. The ring is inset, so chips never grow. For soft selected/pressed chips use `SELECTED_TONE` / `SELECTED_TONE_IDLE`. Prefer `editorial-*` utilities over raw `var(--mushi-*)` in operator TSX.
 
+### Flat, ruled layout (2026-12-02, ADR 0099)
+
+| You need | Use | Not |
+|----------|-----|-----|
+| A page section | `<Section title>` or `<Card>`: a heading on a 1 px rule, no surface | a `rounded-* border bg-surface-raised p-4` div |
+| A group inside a section | a nested `<Card>` (draws nothing) or rows with `divide-y divide-rule-subtle` | a card in a card, a `ContainedBlock` box |
+| Tiles in a grid | rows of one table, or `.layout-grid` (column hairlines) | a grid of bordered tiles |
+| A hairline | `border-rule` (section) / `border-rule-subtle` (rows, cells) | `border-edge` boxes |
+| A secondary action | `<Btn variant="ghost">` on a row, `<Btn variant="link">` for text | a second primary in the section |
+| A distribution or trend | `ScoreHistogram`, `StackedShareBar`, a chart with an axis tick and baseline | "11 need work · 31 OK · 31 good" prose |
+
+Radius is for controls only (≤ 6 px). Guard: the `mushi-mushi/no-layout-box` lint rule fails a file with more hand-rolled rounded boxes than its number in `flat-layout-baseline.json`, and `src/design-system/flat-layout.test.tsx` (render checks, plus the baseline must equal each file's count) makes you lower that number when you remove a box; `MAX_LAYOUT_BOXES` (214) and `MAX_NESTED_SECTIONS` only go down. A leftover neutral box in page content is drawn flat by the transitional net in `styles/components.css`; a tinted one keeps its tint and a 2 px leading rule; `data-keep-frame` keeps its frame.
+
 ### Label, count, banner and action primitives (2026-12-01, ADR 0077; actions ADR 0071)
 
 | You need | Use | Not |

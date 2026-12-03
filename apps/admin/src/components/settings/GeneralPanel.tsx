@@ -303,8 +303,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
       >
         <SettingsRow
           icon={<BrandIcon brand="slack" size={18} decorative />}
-          title="Slack channel"
-          purpose="Posts each new bug with Review and Fix buttons. Fix progress replies in the same thread."
+          title="Bug alerts in Slack"
+          purpose="Posts each new bug with Review and Fix buttons. Not the team Slack bot."
           status={slackStatus}
           action={
             canTestSlack ? (

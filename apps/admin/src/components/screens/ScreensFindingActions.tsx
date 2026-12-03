@@ -205,7 +205,7 @@ export function ScreensFindingActions({
         </div>
       )}
       {asking && !mark ? (
-        <div id={`${id}-why`} className={`flex max-w-reading flex-col gap-2 rounded-md border border-edge-subtle bg-surface p-3 ${compact ? 'basis-full sm:ml-12' : ''}`} data-testid="finding-why">
+        <div id={`${id}-why`} className={`flex max-w-reading flex-col gap-2 border-l-2 border-rule py-1 pl-3 ${compact ? 'basis-full sm:ml-12' : ''}`} data-testid="finding-why">
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-sm font-medium text-fg">Why is it not a problem?</legend>
             {NOT_A_PROBLEM_REASONS.map((r) => (

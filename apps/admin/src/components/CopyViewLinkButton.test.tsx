@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 vi.mock('./ui', () => ({ Tooltip: ({ children }: { children: ReactNode }) => children }))
 
-import { CopyViewLinkButton } from './CopyViewLinkButton'
+import { CopyViewLinkButton, copyLinkLabel } from './CopyViewLinkButton'
 
 let container: HTMLDivElement
 let root: Root
@@ -40,7 +40,7 @@ describe('CopyViewLinkButton', () => {
   it('shows a visible "Copy link" label next to the icon', () => {
     act(() => root.render(createElement(CopyViewLinkButton)))
     const button = container.querySelector('button')
-    expect(button?.getAttribute('aria-label')).toBe('Copy link to this filtered view')
+    expect(button?.getAttribute('aria-label')).toMatch(/^Copy link to this /)
     expect(button?.textContent?.trim()).toBe('Copy link')
   })
 
@@ -75,5 +75,19 @@ describe('CopyViewLinkButton', () => {
     })
     expect(button.textContent?.trim()).toBe('Copied')
     expect(button.getAttribute('aria-label')).toBe('View link copied')
+  })
+
+  // Scorecard 2026-12-03: Connect and Settings, which have no filters, offered to copy 'this filtered view'.
+  it('says filtered view only when the URL carries a filter', () => {
+    expect(copyLinkLabel('')).toBe('Copy link to this page')
+    expect(copyLinkLabel('?project=p1&org=o1')).toBe('Copy link to this page')
+    expect(copyLinkLabel('?project=p1&status=open')).toBe('Copy link to this filtered view')
+    expect(copyLinkLabel('?tab=signals')).toBe('Copy link to this filtered view')
+  })
+
+  it('labels the button for the page it is on', () => {
+    window.history.replaceState(null, '', '/settings?project=p1')
+    act(() => root.render(createElement(CopyViewLinkButton)))
+    expect(container.querySelector('button')?.getAttribute('aria-label')).toBe('Copy link to this page')
   })
 })

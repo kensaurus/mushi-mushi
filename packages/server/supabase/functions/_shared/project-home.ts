@@ -450,8 +450,11 @@ export function lessonsWaitingSentence(n: number): string {
  */
 const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed'])
 
-/** Worker problems take at most this many Needs you rows; the rest are counted in the last one. */
-const WORKER_ITEMS_MAX = 2
+/**
+ * Worker problems take one Needs you row, the worst, and it counts the rest: two rows of one
+ * machine's troubles pushed the bugs that need you down the list (scorecard 2026-12-02).
+ */
+const WORKER_ITEMS_MAX = 1
 
 /** At most NEEDS_YOU_MAX items, highest impact first; each one sentence and one button. */
 export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
@@ -527,7 +530,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const workersHref = `/pipeline?tab=workers&project=${encodeURIComponent(input.projectId)}`
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
-    items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Worker on your computer: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+    items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
   }
   if (input.lessonsWaiting && input.lessonsWaiting > 0) {
     items.push({

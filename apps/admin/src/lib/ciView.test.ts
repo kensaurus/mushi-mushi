@@ -27,6 +27,7 @@ import {
   slowestJobs,
   timelinePct,
   waitingHint,
+  githubFoldLine,
 } from './ciView'
 import type { CiJob } from './ciTypes'
 import { FIXTURE_JOBS, FIXTURE_NOW, ciOverviewFixture, emptyCiOverview } from '../components/ci/__fixtures__/ciOverview'
@@ -453,5 +454,14 @@ describe('splitQuietLanes', () => {
   it('folds nothing on a short timeline or to save a single row', () => {
     expect(splitQuietLanes([busy[0], lane('q1', ['passed']), lane('q2', ['passed'])]).quiet).toEqual([])
     expect(splitQuietLanes([...busy, busy[0], busy[1], lane('q1', ['passed'])]).quiet).toEqual([])
+  })
+})
+
+// Scorecard 2026-12-02: "13 jobs, none failed" in the fold sat under two failed runs shown above it.
+describe('githubFoldLine', () => {
+  const lane = (n: number) => ({ bars: Array.from({ length: n }, () => ({ outcome: 'passed' })) }) as never
+  it('says the folded jobs are the extra ones, and points at the failures shown', () => {
+    expect(githubFoldLine([lane(10), lane(3)], 2)).toBe("13 more jobs on GitHub's machines, none of them failed (2 failed jobs are shown above) · show each row")
+    expect(githubFoldLine([lane(1)], 0)).toBe("1 more job on GitHub's machines, none failed · show each row")
   })
 })

@@ -263,7 +263,7 @@ export function ProvidersPage() {
   const alerts = useMemo(() => (snapshot ? buildAlerts(snapshot, now) : []), [snapshot, now])
   const history = useMemo(() => (snapshot ? buildHistory(snapshot.route_changes, snapshot.provider_changes) : []), [snapshot])
   const troubled = providers.filter((p) => p.enabled && (providerState(p) === 'down' || providerState(p) === 'warn')).length
-  const lead = useMemo(() => providersLead(providers), [providers])
+  const lead = useMemo(() => providersLead(providers, snapshot?.incidents.length ?? 0), [providers, snapshot])
   const openIncidents = snapshot?.incidents.length ?? 0
 
   usePublishPageContext({
@@ -369,6 +369,7 @@ export function ProvidersPage() {
                         label: 'Need a look',
                         value: lead.needLook.length,
                         tone: lead.needLook.length > 0 ? 'warn' : 'neutral',
+                        // The hint counts what the number counts (scorecard 2026-12-02: it named "off" too).
                         hint: 'Switched-on accounts that are down, warning or not checked. Switched-off accounts are not counted.',
                         to: tabHref('providers'),
                       },
