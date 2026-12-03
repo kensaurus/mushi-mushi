@@ -456,6 +456,29 @@ describe('POST /v1/worker/claim', () => {
     expect(b.body.data.claim.report.id).toBe(R(5))
   })
 
+  // 2026-10-29 / 2026-11-16: one report's own branch broke every run on the
+  // machine; the lane backoff reset whenever another report ran fine.
+  it('leaves out a ranked report whose runs keep failing on the machine; a queued one still goes', async () => {
+    const s = await registered({ reports: [report(1, { severity: 'critical' }), report(2), report(3, { status: 'fixing' })] })
+    const hostId = s.db.table('work_hosts')[0]!.id
+    const ended = (id: string, reportId: string, minAgo: number, over: Record<string, unknown>) => ({
+      id, lane_id: s.laneA, host_id: hostId, project_id: P1, report_id: reportId, kind: 'fix', status: 'done', from_queue: false,
+      claimed_at: new Date(NOW.getTime() - (minAgo + 1) * 60_000).toISOString(), finished_at: new Date(NOW.getTime() - minAgo * 60_000).toISOString(),
+      lease_until: new Date(NOW.getTime() - minAgo * 60_000).toISOString(), auto_requeued: true, ...over,
+    })
+    for (let i = 0; i < 8; i++) s.db.table('work_claims').push(ended(`loop${i}`, R(1), 30 + 10 * i, { outcome: 'failed', failure_kind: 'infra', detail: "failed: git worktree failed: fatal: 'bugfix/x' is already used by worktree" }))
+    // The lane's newest run opened a PR, so the lane itself is not backing off.
+    s.db.table('work_claims').push(ended('ok', R(3), 5, { outcome: 'pr_opened', failure_kind: null, detail: 'pull request opened' }))
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(2) } })
+
+    // A person queues it again (after fixing the machine): the queue is the override.
+    s.db.table('work_lanes').find((l) => l.id === s.laneA)!.concurrency = 4
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const queued = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+  })
+
   it('a paused lane takes nothing', async () => {
     const s = await registered({ reports: [report(1)] })
     s.db.table('work_lanes').find((l) => l.id === s.laneA)!.paused = true
