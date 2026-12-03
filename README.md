@@ -14,5 +14,5 @@ What the plugin adds:
 - Skills for setup, triage, debugging, tests, SDK upgrades and a free live-site check.
 
 - Docs: https://kensaur.us/mushi-mushi/docs
-- Privacy: https://kensaur.us/mushi-mushi/privacy
+- Privacy: https://kensaur.us/mushi-mushi/docs/legal/privacy
 - Support: https://github.com/kensaurus/mushi-mushi/issues
