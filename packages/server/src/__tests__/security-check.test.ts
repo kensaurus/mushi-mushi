@@ -2,8 +2,9 @@
  * FILE: security-check.test.ts
  * PURPOSE: The security check for Supabase apps (ADR 0095), on made-up
  *          fixtures and the fake database:
- *          - detectors: row level security off, permissive policies, views,
- *            public bucket listing, advisor lints joined per table;
+ *          - detectors: row level security off, permissive policies, views
+ *            and materialized views, public bucket listing, advisor lints
+ *            joined per table;
  *          - severity: never critical without the rule's own live evidence,
  *            whatever the rule pack or an override says;
  *          - live tests: keep counts, column names and a hash, never row data;
@@ -136,6 +137,25 @@ describe('detectors on fixtures', () => {
       policies: [], buckets: [], storagePolicies: [], advisors: [],
     })
     expect(fs.map((f) => [f.ruleId, f.target.name, f.migration])).toEqual([['view_bypasses_rls', 'v_open', 'alter view public.v_open set (security_invoker = true);']])
+  })
+
+  it('materialized views a client can read are flagged; ones with no client grant are not', () => {
+    const open = rel('tester_leaderboard_30d', {
+      kind: 'matview', rls_enabled: false,
+      anon_insert: false, anon_update: false, anon_delete: false,
+      auth_insert: false, auth_update: false, auth_delete: false,
+    })
+    const closed = rel('qa_story_coverage_24h', {
+      kind: 'matview', rls_enabled: false,
+      anon_select: false, anon_insert: false, anon_update: false, anon_delete: false,
+      auth_select: false, auth_insert: false, auth_update: false, auth_delete: false,
+    })
+    const fs = evaluateSnapshot({ relations: [open, closed], policies: [], buckets: [], storagePolicies: [], advisors: [] })
+    expect(fs.map((f) => [f.ruleId, f.target.name, f.migration])).toEqual([[
+      'view_bypasses_rls',
+      'tester_leaderboard_30d',
+      'revoke select on public.tester_leaderboard_30d from anon, authenticated;\n-- A materialized view has no row level security; serve it through a function that checks the caller.',
+    ]])
   })
 
   it('a public bucket is flagged only when a policy lets anyone list it', () => {
