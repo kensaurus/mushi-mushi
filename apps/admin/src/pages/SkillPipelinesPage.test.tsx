@@ -11,7 +11,8 @@
  *          editable after a no-match query. Also QA 245: `?tab=foo` renders
  *          the catalog instead of crashing. The Sources form keeps a visible
  *          GitHub repository label (with an owner/repo hint) and a Branch
- *          label after the placeholders are covered.
+ *          label, with a visible hint that tags are accepted, after the
+ *          placeholders are covered.
  */
 
 import { act, createElement } from 'react'
@@ -249,6 +250,7 @@ describe('SkillPipelinesPage sources form', () => {
     expectVisibleFieldLabel(repo!, 'GitHub repository')
     expectVisibleFieldLabel(branch!, 'Branch')
     expectAssociatedHint(repo!, /owner\/repo/)
+    expectAssociatedHint(branch!, /tags are accepted/i)
 
     type(repo!, 'kensaurus/skills')
     type(branch!, 'develop')
@@ -257,6 +259,7 @@ describe('SkillPipelinesPage sources form', () => {
     expectVisibleFieldLabel(repo!, 'GitHub repository')
     expectVisibleFieldLabel(branch!, 'Branch')
     expectAssociatedHint(repo!, /owner\/repo/)
+    expectAssociatedHint(branch!, /tags are accepted/i)
   })
 })
 

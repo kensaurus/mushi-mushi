@@ -1535,7 +1535,9 @@ function SourcesTab({
             {/* Bordered fields with a placeholder short enough for 390 px
                 ("kensaurus/ski" was cut, round-3 review 2026-11-19).
                 The placeholder is not the name, and it disappears once a
-                value is entered, so the format stays in the hint below. */}
+                value is entered, so the format stays in the hint below.
+                The branch field also takes a tag; that stays in its own
+                hint, because a title tooltip is easy to miss. */}
             <div className="min-w-0 flex-1 basis-48">
               <Input
                 type="text"
@@ -1551,7 +1553,7 @@ function SourcesTab({
                 type="text"
                 label="Branch"
                 placeholder="main"
-                title="Git branch or tag (default: main)"
+                aria-describedby="skill-source-ref-hint"
                 value={ref}
                 onChange={(e) => setRef(e.target.value)}
               />
@@ -1562,6 +1564,9 @@ function SourcesTab({
           </div>
           <p id="skill-source-repo-format" className="text-2xs text-fg-muted">
             Format: owner/repo
+          </p>
+          <p id="skill-source-ref-hint" className="text-2xs text-fg-muted">
+            Tags are accepted
           </p>
         </div>
       </SurfacePanel>
