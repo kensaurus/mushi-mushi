@@ -306,7 +306,7 @@ export function toolBinds(o: {
 }
 
 /** The coding agents' commands a sandbox pins (pinAgentBins). */
-export const PINNED_AGENT_BINS = ['cursor-agent', 'agent', 'claude'] as const
+const PINNED_AGENT_BINS = ['cursor-agent', 'agent', 'claude'] as const
 
 /**
  * @internal Exported for tests. Each agent command, by the real path it had
