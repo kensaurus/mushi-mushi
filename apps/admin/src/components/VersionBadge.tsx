@@ -327,7 +327,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         ? 'deprecated'
         : chip.label === 'Installed'
           ? 'installed'
-            : chip.label === 'SDK unverified'
+          : chip.label === 'SDK unverified'
             ? `unverified, ${chip.versionSource}`
             : 'latest'
   const chipTitle =
