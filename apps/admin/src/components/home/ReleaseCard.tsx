@@ -62,7 +62,13 @@ export function releaseStuckLine(stations: HomeRelease['stations']): string | nu
   const stuck = stations.filter((s) => s.stuck > 0)
   const total = stuck.reduce((n, s) => n + s.stuck, 0)
   if (total === 0) return null
-  return `${total} stuck: ${stuck.map((s) => `${s.stuck} ${s.label.charAt(0).toLowerCase()}${s.label.slice(1)}`).join(', ')}.`
+  return `${total} stuck: ${stuck.map((s) => `${s.stuck} ${stationInSentence(s)}`).join(', ')}.`
+}
+
+/** A station's label mid-sentence: "waiting for a fix", "in CI" (lowercasing the acronym read "1 cI"). */
+function stationInSentence(s: HomeRelease['stations'][number]): string {
+  if (s.id === 'ci') return 'in CI'
+  return /^[A-Z][a-z]/.test(s.label) ? `${s.label.charAt(0).toLowerCase()}${s.label.slice(1)}` : s.label
 }
 
 export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeRelease>; projectId: string }) {

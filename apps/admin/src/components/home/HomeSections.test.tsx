@@ -333,6 +333,11 @@ describe('ReleaseCard', () => {
     expect(releaseStuckLine(stations.map((s) => ({ ...s, stuck: 0 })))).toBeNull()
   })
 
+  it('keeps an acronym station whole in the stuck line', () => {
+    const stations = release().stations.map((s) => ({ ...s, stuck: s.id === 'ci' || s.id === 'train' ? 1 : 0 }))
+    expect(releaseStuckLine(stations)).toBe('2 stuck: 1 in CI, 1 waiting to merge.')
+  })
+
   // Fresh-eyes sweep 2026-11-18: five "0" chips said one fact five times.
   it('collapses an untouched release to one "No fix PRs yet" line', async () => {
     const zero = release({ stations: release().stations.map((s) => ({ ...s, count: 0, stuck: 0 })), train: null })
