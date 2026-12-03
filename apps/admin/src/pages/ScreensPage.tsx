@@ -44,7 +44,7 @@ import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
+import { downloadScreensZip, keepShotUrls, lastAttemptFor } from '../lib/screens'
 import { runProvenance } from '../lib/screensProvenance'
 import {
   accuracyLabel,
@@ -137,13 +137,15 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const screens: MapScreen[] = useMemo(() => {
     if (!data) return []
     const rows = new Map(data.rows.map((r) => [r.key, r]))
-    const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(data.shots ?? {})])]
+    // A reload keeps each picture's URL while it lives, so the browser does not download it again.
+    const shots = keepShotUrls(data.shots)
+    const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(shots ?? {})])]
     return keys.map((key) => {
       const row = rows.get(key) ?? null
       const unscored = data.unscored?.find((u) => u.key === key)
       const label = row?.label ?? unscored?.label ?? key
       // A page that did not finish loading is shown, never scored or counted (batch 4).
-      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored) }
+      return { key, label, url: shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored) }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's

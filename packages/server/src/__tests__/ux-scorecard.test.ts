@@ -572,6 +572,32 @@ describe('rows and wire shapes', () => {
     expect(io.parseViewport('99x900')).toBeNull()
   })
 
+  it('a screenshot keeps its read URL while it has time left, so the browser keeps the picture (storage egress 2026-12-02)', async () => {
+    const io = await import('../../supabase/functions/_shared/ux-scorecard-io.ts')
+    const memo: import('../../supabase/functions/_shared/ux-scorecard-io.ts').ShotUrlMemo = new Map()
+    const signed: string[][] = []
+    let n = 0
+    const sign = async (paths: string[]) => {
+      signed.push(paths)
+      return paths.map((path) => ({ path, signedUrl: `https://s/${path}?token=${++n}` }))
+    }
+    const opts = (now: number) => ({ now, ttlSec: 3600, minLeftSec: 1200, max: 3 })
+    const first = await io.shotReadUrls(memo, ['a', 'b'], sign, opts(0))
+    expect(first.get('a')).toBe('https://s/a?token=1')
+    // 39 minutes on: both still have over 20 minutes, so nothing is signed again.
+    const again = await io.shotReadUrls(memo, ['a', 'b'], sign, opts(39 * 60_000))
+    expect(again).toEqual(first)
+    expect(signed).toEqual([['a', 'b']])
+    // 41 minutes on: under 20 minutes left, so a new URL.
+    const later = await io.shotReadUrls(memo, ['a'], sign, opts(41 * 60_000))
+    expect(later.get('a')).toBe('https://s/a?token=3')
+    // A failed signing leaves the picture out; the memo never grows past `max`.
+    await io.shotReadUrls(memo, ['c', 'd', 'e'], async () => [], opts(0))
+    await io.shotReadUrls(memo, ['c', 'd', 'e'], sign, opts(41 * 60_000))
+    expect(memo.size).toBe(3)
+    expect(memo.has('b')).toBe(false)
+  })
+
   it('a snapshot parses, and its run and page rows carry the score and the counts', async () => {
     const io = await import('../../supabase/functions/_shared/ux-scorecard-io.ts')
     const r = parsePageAnswer(answer(), facts())
