@@ -36,7 +36,7 @@
  *                                          one or two rows; answers the fresh queue
  *     PATCH  /v1/admin/work/hosts/:id      host guards (console session, the host's owner)
  *     DELETE /v1/admin/work/hosts/:id      revoke a host and its key (console session, the owner)
- *     POST   /v1/admin/work/key            { projectIds, label? } mint a worker:run key (mcp:write)
+ *     POST   /v1/admin/work/key            { projectIds, label?, expiresInDays? } mint a worker:run key (mcp:write)
  *     GET    /v1/admin/work/code-audit/backlog, POST …/code-audit/collapse: work-collapse.ts
  *            (`mushi work --collapse-backlog`, ADR 0065)
  *     GET    /v1/admin/work/stats, POST …/claims/:id/stop, POST …/hosts/:id/recheck: work-status.ts
@@ -54,10 +54,11 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
-import { nativePlaybookForReport } from '../../_shared/native-config-db.ts'
+import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
 import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
@@ -100,6 +101,7 @@ import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-lo
 import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
+import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 
 const wlog = log.child('work-routes')
 
@@ -125,6 +127,8 @@ type QueueMove = (typeof QUEUE_MOVES)[number]
 const CLOSED_STATUSES = new Set(['fixed', 'verified', 'dismissed'])
 export const WORKER_KEY_SCOPES = ['worker:run'] as const
 export const WORKER_KEY_MINTS_PER_HOUR = 10
+/** How long a worker key may live, in days; left out, the key lasts until it is revoked. */
+export const WORKER_KEY_EXPIRY_DAYS = [1, 7, 30, 90] as const
 const CLAIMS_PER_MINUTE = 30
 const RECENT_DAYS = 7
 
@@ -155,6 +159,8 @@ export interface WorkRouteDeps {
    * Injectable for tests.
    */
   alreadyFixedProof?: (db: Db, target: { attemptId: string; reportId: string; projectId: string; agent: string }, reason: string) => Promise<{ proof: unknown | null; missing: string }>
+  /** Safety stops and kill switches for a lane's claim (ADR 0092); injectable for tests. */
+  safety?: (db: Db, projectId: string, laneId: string) => Promise<SafetyVerdict>
   now: () => Date
 }
 
@@ -175,6 +181,7 @@ export const defaultWorkRouteDeps: WorkRouteDeps = {
     isOperator: isOperatorUser,
     hookAccount: hookAccountFor,
   }),
+  safety: (db, projectId, laneId) => safetyCheck(db as never, projectId, 'lane', { laneId, log: wlog }),
   now: () => new Date(),
 }
 
@@ -590,6 +597,11 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }
   }
+  // Safety stops and kill switches (ADR 0092): no code work while the app,
+  // or this lane, is stopped. Captures and first-time user tests above change
+  // no code, so they still run. The work_claims insert trigger refuses it too.
+  const safety = await (deps.safety ?? defaultWorkRouteDeps.safety!)(db, lane.project_id, lane.id)
+  if (!safety.allowed) return c.json({ ok: true, data: { claim: null, reason: safety.reason, safety: safety.code } })
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg)
 
@@ -1330,6 +1342,21 @@ async function deleteHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const now = deps.now().toISOString()
   const host = await ownedHost(c, db, c.req.param('id') ?? '')
   if (host instanceof Refusal) return host.response
+  // Audit first (ADR 0090): revoking the worker revokes its key. One row per
+  // app the key could reach.
+  const { data: keyRow } = await db.from('project_api_keys').select('key_prefix, allowed_project_ids').eq('id', host.api_key_id).maybeSingle()
+  const keyProjects = ((keyRow as { allowed_project_ids?: string[] | null } | null)?.allowed_project_ids ?? []).filter((id) => UUID_RE.test(id))
+  if (keyProjects.length > 0) {
+    const refused = await requireAudit(c as never, db as never, keyProjects.map((projectId) => ({
+      projectId,
+      actorId: c.get('userId') as string,
+      action: 'api_key.revoked' as const,
+      resourceType: 'project_api_key',
+      resourceId: host.api_key_id,
+      metadata: { source: 'worker_revoked', host: host.hostname ?? host.host_id ?? host.id, key_prefix: (keyRow as { key_prefix?: string } | null)?.key_prefix ?? null },
+    })))
+    if (refused) return refused
+  }
   const { error } = await db.from('work_hosts').update({ revoked_at: now, updated_at: now }).eq('id', host.id)
   if (error) return err(c, 'DB_ERROR', 'The worker could not be revoked.', 500)
   // Its key goes too: it was minted for this worker, and a revoked host must
@@ -1346,9 +1373,15 @@ async function deleteHost(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
 async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const userId = c.get('userId') as string
-  const body = (await c.req.json().catch(() => ({}))) as { projectIds?: unknown; label?: unknown }
+  const body = (await c.req.json().catch(() => ({}))) as { projectIds?: unknown; label?: unknown; expiresInDays?: unknown }
   const projectIds = Array.isArray(body.projectIds) ? [...new Set(body.projectIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)).map((x) => x.toLowerCase()))] : []
   if (projectIds.length === 0 || projectIds.length > 50) return err(c, 'VALIDATION_ERROR', 'projectIds must list 1 to 50 app ids the worker may serve.', 400)
+  const days = body.expiresInDays
+  if (days != null && !(WORKER_KEY_EXPIRY_DAYS as readonly unknown[]).includes(days)) {
+    return err(c, 'VALIDATION_ERROR', `expiresInDays must be one of ${WORKER_KEY_EXPIRY_DAYS.join(', ')}, or left out for a key that lasts until it is revoked.`, 400)
+  }
+  // Auth refuses the key after this time like a revoked one (_shared/auth.ts keyRowExpired).
+  const expiresAt = typeof days === 'number' ? new Date(deps.now().getTime() + days * 86_400_000).toISOString() : null
   for (const projectId of projectIds) {
     const access = await deps.access(c, db, userId, projectId)
     if (!access.allowed) return err(c, 'FORBIDDEN', `This caller cannot reach app ${projectId}, so a worker key for it cannot be made here.`, 403)
@@ -1360,9 +1393,21 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const label = `worker:${(raw.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'host').slice(0, 48)}`
   const key = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
   const prefix = key.slice(0, 12)
+  const keyId = crypto.randomUUID()
+  // Audit first (ADR 0090): one row per app the key reaches, before it exists.
+  const refused = await requireAudit(c as never, db as never, projectIds.map((projectId) => ({
+    projectId,
+    actorId: userId,
+    action: 'api_key.created' as const,
+    resourceType: 'project_api_key',
+    resourceId: keyId,
+    metadata: { source: 'worker_key', scopes: [...WORKER_KEY_SCOPES], key_prefix: prefix, label, projects: projectIds.length, expires_at: expiresAt },
+  })))
+  if (refused) return refused
   const { data, error } = await db
     .from('project_api_keys')
     .insert({
+      id: keyId,
       key_hash: await hashApiKey(key),
       key_prefix: prefix,
       label,
@@ -1371,6 +1416,8 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       is_org_scoped: true,
       owner_user_id: userId,
       allowed_project_ids: projectIds,
+      // Only when chosen: a key without expiry is written as before.
+      ...(expiresAt ? { expires_at: expiresAt } : {}),
     })
     .select('id')
     .single()
@@ -1378,12 +1425,9 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     wlog.error('worker key mint failed', { err: error.message })
     return err(c, 'DB_ERROR', 'The worker key could not be created.', 500)
   }
-  const id = (data as { id?: string } | null)?.id ?? undefined
-  for (const projectId of projectIds) {
-    void deps.logAudit(db, projectId, userId, 'api_key.created', 'project_api_key', id, { source: 'worker_key', scopes: [...WORKER_KEY_SCOPES], key_prefix: prefix, label, projects: projectIds.length }, { actorType: c.get('authMethod') === 'apiKey' ? 'api_key' : 'user' }).catch(() => {})
-  }
+  const id = (data as { id?: string } | null)?.id ?? keyId
   // Shown once; Mushi keeps only its hash.
-  return c.json({ ok: true, data: { id, key, prefix, scopes: [...WORKER_KEY_SCOPES], label, projectIds } }, 201)
+  return c.json({ ok: true, data: { id, key, prefix, scopes: [...WORKER_KEY_SCOPES], label, projectIds, expiresAt } }, 201)
 }
 
 export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: WorkRouteDeps = defaultWorkRouteDeps): void {

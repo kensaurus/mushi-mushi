@@ -137,7 +137,7 @@ describe('a server-scored run keeps its screenshots', () => {
       expect(scorer.uploaded?.get('/queue')).toEqual(['queue/early.png', 'queue/settled.png'])
       await syncScorecard(cfg, {
         runId: '20261121-130357-tfwt',
-        url: 'https://kensaur.us/mushi-mushi/admin/',
+        url: 'https://mushi.kensaur.us/',
         viewport: { width: 1440, height: 900 },
         scoredBy: 'server',
         startedAt: '2026-11-21T13:03:57Z',

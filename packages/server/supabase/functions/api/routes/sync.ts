@@ -487,6 +487,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .select('id, rule_text, anti_pattern, summary_paragraph, severity, frequency, last_reinforced_at, cluster_id, promoted_at')
       .eq('id', id)
       .eq('project_id', projectId)   // prevent cross-project read
+      .not('approved_at', 'is', null) // ADR 0089 §11: approved lessons only
       .maybeSingle()
 
     if (error) {

@@ -20,6 +20,7 @@ import { EditorialErrorState } from './components/EditorialErrorState'
 import { NOT_FOUND_GUIDE } from './lib/fieldGuide'
 import { ToastProvider } from './lib/toast'
 import { UpgradePromptHost } from './components/billing/UpgradePrompt'
+import { TwoStepRequiredHost } from './components/security/TwoStepRequiredHost'
 import { loginPathForLocation } from './lib/authRedirect'
 import { mcpManualRedirectTarget } from './lib/mcpManualRedirect'
 import { OfflineBanner } from './components/OfflineBanner'
@@ -59,8 +60,10 @@ const ResearchPage = lazy(() => import('./pages/ResearchPage').then(m => ({ defa
 // Timeline are its views now, and /pipeline, /repo, /timeline redirect there.
 const FixesHubPage = lazy(() => import('./pages/FixesHubPage').then(m => ({ default: m.FixesHubPage })))
 const VoicePage = lazy(() => import('./pages/VoicePage').then(m => ({ default: m.VoicePage })))
+const SlackLinkPage = lazy(() => import('./pages/SlackLinkPage').then(m => ({ default: m.SlackLinkPage })))
 const FullStackAuditPage = lazy(() => import('./pages/FullStackAuditPage').then(m => ({ default: m.FullStackAuditPage })))
 const ChecksPage = lazy(() => import('./pages/ChecksPage').then(m => ({ default: m.ChecksPage })))
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then(m => ({ default: m.ApprovalsPage })))
 const RecipePage = lazy(() => import('./pages/RecipePage').then(m => ({ default: m.RecipePage })))
 const CiPage = lazy(() => import('./pages/CiPage').then(m => ({ default: m.CiPage })))
 const OpsPage = lazy(() => import('./pages/OpsPage').then(m => ({ default: m.OpsPage })))
@@ -71,6 +74,7 @@ const TeamPage = lazy(() => import('./pages/TeamPage').then(m => ({ default: m.T
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
 const UxRunsPage = lazy(() => import('./pages/UxRunsPage').then(m => ({ default: m.UxRunsPage })))
 const ScreensPage = lazy(() => import('./pages/ScreensPage').then(m => ({ default: m.ScreensPage })))
+const SecurityPage = lazy(() => import('./pages/SecurityPage').then(m => ({ default: m.SecurityPage })))
 const FirstUserTestPage = lazy(() => import('./pages/FirstUserTestPage').then(m => ({ default: m.FirstUserTestPage })))
 const PersonasPage = lazy(() => import('./pages/PersonasPage').then(m => ({ default: m.PersonasPage })))
 const JourneysPage = lazy(() => import('./pages/JourneysPage').then(m => ({ default: m.JourneysPage })))
@@ -305,6 +309,7 @@ export function App() {
       <ResilienceLayer />
       <MushiSelfMount />
       <UpgradePromptHost />
+      <TwoStepRequiredHost />
       <PasswordRecoveryGate>
       {/* Outer ErrorBoundary — catches render errors on PUBLIC pages too
           (PublicHomePage, LoginPage, ResetPasswordPage, the invite-accept
@@ -410,6 +415,8 @@ export function App() {
                   <Route path="/query" element={<OperatorRoute><QueryPage /></OperatorRoute>} />
                   <Route path="/research" element={<ResearchPage />} />
                   <Route path="/fixes" element={<FixesHubPage />} />
+                  {/* Merges and fixes an API key asked for, waiting for a person (ADR 0088). */}
+                  <Route path="/approvals" element={<ApprovalsPage />} />
                   <Route path="/voice" element={<VoicePage />} />
                   <Route path="/fullstack-audit" element={<FullStackAuditPage />} />
                   <Route path="/checks" element={<ChecksPage />} />
@@ -421,6 +428,7 @@ export function App() {
                   <Route path="/design" element={<DesignPage />} />
                   <Route path="/ux-runs" element={<UxRunsPage />} />
                   <Route path="/screens" element={<ScreensPage />} />
+                  <Route path="/security" element={<SecurityPage />} />
                   <Route path="/first-user-test" element={<FirstUserTestPage />} />
                   <Route path="/personas" element={<PersonasPage />} />
                   <Route path="/journeys" element={<JourneysPage />} />
@@ -467,6 +475,8 @@ export function App() {
                   <Route path="/skills" element={<SkillPipelinesPage />} />
                   <Route path="/experiments" element={<ExperimentsPage />} />
                   <Route path="/notifications" element={<NotificationsPage />} />
+                  {/* ADR 0093: finish linking a Slack user to your account (one-time link from a Slack button). */}
+                  <Route path="/slack/link" element={<SlackLinkPage />} />
                   <Route path="/org/:slug/settings/*" element={<OrganizationSettingsPage />} />
                   {/* To-do (/inbox, /todo) retired into the Fixes queue (ADR 0075 batch 2): legacyHubRoutes redirects them with the query kept. */}
                   <Route path="/explore" element={<ExplorePage />} />

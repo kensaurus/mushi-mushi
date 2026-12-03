@@ -8,6 +8,8 @@ module.exports = [
     // not per page view; shared logic already lives in core/reporter-ui.
     // 2026-11-22: +0.3 kB for the console's colour and corner (runtime-widget.ts,
     // ADR 0068): one GET /v1/sdk/config at start and a code-wins merge.
-    limit: '23.8 KB',
+    // 2026-12-02: +0.2 kB for the EU AI Act Art. 50 lines: the assistant says it is an AI,
+    // and the inbox says when an AI wrote the report titles (measured 23.88 kB).
+    limit: '24 KB',
   },
 ]

@@ -358,3 +358,64 @@ describe('MushiBottomSheet thread', () => {
     expect(screenText()).toContain(REPORT.title as string)
   })
 })
+
+// EU AI Act Art. 50(1): the Ask tab says it is an AI, and operator props
+// (label, greeting) cannot replace or hide that.
+describe('MushiBottomSheet Ask tab AI notice', () => {
+  const notice = () => [...walk(tree)].find((el) => el.props.testID === 'mushi-ai-notice')
+
+  it('shows the notice at first view and after a reply, whatever the label and greeting', async () => {
+    const askAssistant = vi.fn(async () => ({ kind: 'answer' as const, text: 'Tap Settings, then Profile.' }))
+    mushi = { ...makeClient(), askAssistant } as typeof mushi
+    props = {
+      visible: true,
+      onClose: () => undefined,
+      preferredTab: 'assistant',
+      assistantEnabled: true,
+      assistantLabel: 'Help',
+      assistantGreeting: 'Hi! I am Sam from support.',
+    }
+    renderOnce()
+    await flush()
+    expect(textOf(notice())).toBe(t.assistant.aiNotice)
+    expect(t.assistant.aiNotice).toMatch(/AI/)
+    expect(screenText()).toContain('Hi! I am Sam from support.')
+
+    const input = [...walk(tree)].find((el) => el.type === 'TextInput' && el.props.placeholder === t.assistant.inputPlaceholder)!
+    ;(input.props.onChangeText as (v: string) => void)('How do I change my name?')
+    rt.dirty = false
+    renderOnce()
+    pressByText('↑')
+    await flush()
+    expect(askAssistant).toHaveBeenCalled()
+    expect(screenText()).toContain('Tap Settings, then Profile.')
+    expect(textOf(notice())).toBe(t.assistant.aiNotice)
+  })
+})
+
+describe('MushiBottomSheet AI notices (EU AI Act Art. 50)', () => {
+  const byTestId = (id: string) => [...walk(tree)].find((el) => el.props.testID === id)
+
+  it('says once under the list that an AI wrote the titles, only when one did', async () => {
+    mushi.listMyReports = vi.fn(async () => [{ ...REPORT, title_ai_generated: true }])
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox' }
+    renderOnce()
+    await flush()
+    expect(textOf(byTestId('mushi-ai-titles'))).toBe('Titles are written by AI.')
+
+    rt.slots = []
+    mushi = makeClient()
+    renderOnce()
+    await flush()
+    expect(screenText()).toContain(REPORT.title as string)
+    expect(byTestId('mushi-ai-titles')).toBeUndefined()
+  })
+
+  it('the assistant says it is an AI, even with a host greeting', async () => {
+    props = { visible: true, onClose: () => undefined, preferredTab: 'assistant', assistantEnabled: true, assistantGreeting: 'Hi! Ask me anything.' }
+    renderOnce()
+    await flush()
+    expect(textOf(byTestId('mushi-ai-notice'))).toBe("You're chatting with an AI, not a person. Answers can be wrong.")
+    expect(screenText()).toContain('Hi! Ask me anything.')
+  })
+})

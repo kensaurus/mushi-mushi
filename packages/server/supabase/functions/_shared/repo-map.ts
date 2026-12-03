@@ -54,9 +54,17 @@ const ITERATIONS = 40
 /** Walking back to a file's importers counts half as much as following its imports. */
 const BACK_WEIGHT = 0.5
 
+/**
+ * Seed weight of a file the report names as the place to fix (a native_config
+ * report's config file): as strong as three literal hits, the most any
+ * evidence file gets, so the walk starts mostly from it.
+ */
+const PINNED_SEED_WEIGHT = 9
+
 /** How strongly a candidate's own evidence points at it (0 = none to seed from). */
 function evidenceWeight(c: ContextCandidate): number {
   const w = 3 * Math.min(c.literals.length, 3) + (c.inStack ? 2 : 0)
+  if (c.pinned) return Math.max(w, PINNED_SEED_WEIGHT)
   return isTestOrDocPath(c.path) ? w / 4 : w
 }
 

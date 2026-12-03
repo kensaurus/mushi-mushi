@@ -562,7 +562,7 @@ const SETTINGS_FIRECRAWL: ConfigDoc[] = [
     summary:
       'Off by default. When on, Mushi Mushi sends the error message from each error report to Firecrawl to search GitHub and Stack Overflow for known fixes.',
     howItWorks:
-      "After a report is classified, Mushi Mushi takes its error message (the Sentry error line or the first console error), removes IDs, URLs and long numbers, and sends what is left (plus the runtime name, such as node) to Firecrawl: its developer index of GitHub issues, pull requests, READMEs and docs first, then a search limited to github.com and stackoverflow.com. The top results appear on the report as \"Others who hit this\". It runs once per report and again when someone presses Search again, only for reports with a real exception, and needs a Firecrawl key (yours, or Mushi Mushi's shared one). The same setting lets a fix started with little code context send the report summary (or the first 200 characters of its description) to find related fixes. About 2-5 Firecrawl credits per lookup.",
+      "After a report is classified, Mushi Mushi takes its error message (the Sentry error line or the first console error), removes IDs, URLs and long numbers, and sends what is left (plus the runtime name, such as node) to Firecrawl: its developer index of GitHub issues, pull requests, READMEs and docs first, then a search limited to github.com and stackoverflow.com. The top results appear on the report as \"Others who hit this\". It runs once per report and again when someone presses Search again, only for reports with a real exception, and needs a Firecrawl key (yours, or Mushi Mushi's shared one). The same setting lets a fix started with little code context search with the same error message. The report's summary and description never go to Firecrawl. About 2-5 Firecrawl credits per lookup.",
     default: { value: 'false (nothing is sent)' },
     recommended: {
       value: "off for apps whose error messages can hold personal data; on otherwise",
@@ -1486,23 +1486,20 @@ const STORAGE: ConfigDoc[] = [
 const COMPLIANCE: ConfigDoc[] = [
   {
     id: 'compliance.residency.region',
-    label: 'Data residency region',
+    label: 'Where data is stored',
     summary:
-      "Pins your project's data to a specific geographic region — `us`, `eu`, `jp`, or `self` (BYO storage).",
+      'Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.',
     howItWorks:
-      'On first set, Mushi Mushi pins the project to this region: a trigger copies it into `region_routing`, and the API’s region router sends that project’s requests to the matching regional deployment. It does not check where your storage bucket lives. Once pinned, change attempts return 409 with `code: REGION_LOCKED`. To migrate, open a support ticket so the data move can be audited.',
-    default: { value: 'unpinned' },
+      'Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.',
+    default: { value: 'Tokyo (Mushi Cloud)' },
     backend: {
       table: 'projects',
       column: 'data_residency_region',
-      endpoint: 'PUT /v1/admin/residency/{projectId}',
-      readBy: [
-        'projects_sync_region_routing trigger → region_routing',
-        'api edge function (regionRouter in _shared/region.ts)',
-      ],
+      endpoint: 'GET /v1/admin/residency',
+      readBy: ['Compliance page (read only)'],
     },
     whenToChange:
-      "Set on day 1 if compliance demands it (HIPAA, GDPR, J-SOX). Don't set speculatively — the lock-out is real and reversal is manual.",
+      'There is nothing to change on Mushi Cloud. If your contract needs data in another region, self-host Mushi in that region.',
     learnMore: {
       label: 'Configuration reference',
       href: 'https://github.com/kensaurus/mushi-mushi/blob/master/docs/CONFIG_REFERENCE.md',

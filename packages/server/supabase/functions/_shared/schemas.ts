@@ -27,6 +27,26 @@ export type ReporterIdentity = z.infer<typeof reporterIdentitySchema>
 // ---------------------------------------------------------------------------
 // Report submission (from SDK)
 // ---------------------------------------------------------------------------
+
+/**
+ * An ingest key belongs to one project, so a report's project is the key's.
+ * A body may leave projectId out (it is filled in from the key) or repeat the
+ * key's project; any other value is refused. ingestReport() applies this
+ * before reportSubmissionSchema, which keeps projectId required.
+ */
+export function reportProjectFromKey(
+  keyProjectId: string,
+  bodyProjectId: unknown,
+): { ok: true; projectId: string } | { ok: false; error: string } {
+  if (bodyProjectId === undefined || bodyProjectId === null || bodyProjectId === '' || bodyProjectId === keyProjectId) {
+    return { ok: true, projectId: keyProjectId }
+  }
+  return {
+    ok: false,
+    error: "projectId: does not match the API key's project. Leave it out, or send the key's project id.",
+  }
+}
+
 export const reportSubmissionSchema = z.object({
   id: z.string().optional(),
   projectId: z.string(),

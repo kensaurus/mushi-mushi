@@ -85,6 +85,28 @@ export const PR_CLOSED_UNMERGED_LABEL = 'PR closed without merge'
 
 /** How long a report may sit in 'fixing' with no live attempt before the sweep acts. */
 export const FIXING_GRACE_MS = 30 * 60_000
+/**
+ * How long a report whose fix PR was folded into a batch PR stays in Fixing
+ * with no live attempt of its own (reports.custom_metadata.folded_into).
+ */
+export const FOLD_HOLD_MS = 14 * 24 * 60 * 60_000
+
+/** reports.custom_metadata.folded_into: the batch PR a closed fix PR was folded into. */
+export interface FoldedInto {
+  pr_number: number
+  pr_url: string
+  /** The fix PR that was closed. */
+  from_pr_number: number | null
+  at: string
+}
+
+export function foldedIntoOf(meta: unknown): FoldedInto | null {
+  const f = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).folded_into : null
+  if (!f || typeof f !== 'object') return null
+  const o = f as Record<string, unknown>
+  if (typeof o.pr_number !== 'number' || typeof o.pr_url !== 'string' || typeof o.at !== 'string' || !Number.isFinite(Date.parse(o.at))) return null
+  return { pr_number: o.pr_number, pr_url: o.pr_url, from_pr_number: typeof o.from_pr_number === 'number' ? o.from_pr_number : null, at: o.at }
+}
 /** A PR whose state Mushi has never read for this long is reported, not trusted. */
 export const PR_UNREAD_LIMIT_MS = 24 * 60 * 60_000
 
@@ -104,7 +126,7 @@ export interface FixingAttemptView {
 }
 
 export type FixingReportVerdict =
-  | { action: 'keep'; reason: 'not_fixing' | 'no_attempts' | 'attempt_live' | 'pr_open' | 'grace' | 'already_flagged' }
+  | { action: 'keep'; reason: 'not_fixing' | 'no_attempts' | 'attempt_live' | 'pr_open' | 'grace' | 'already_flagged' | 'folded' }
   | { action: 'finalize_merged'; attemptId: string }
   | { action: 'flag_unreadable'; attemptId: string; processingError: string }
   | { action: 'revert'; processingError: string }
@@ -122,7 +144,7 @@ export type FixingReportVerdict =
  * A report with no attempts at all was set to 'fixing' by a human; leave it.
  */
 export function decideFixingReport(input: {
-  report: { status: string | null; updated_at: string | null; processing_error: string | null }
+  report: { status: string | null; updated_at: string | null; processing_error: string | null; custom_metadata?: unknown }
   attempts: FixingAttemptView[]
   now: Date
 }): FixingReportVerdict {
@@ -158,6 +180,11 @@ export function decideFixingReport(input: {
 
   const touched = Date.parse(report.updated_at ?? '')
   if (Number.isFinite(touched) && nowMs - touched < FIXING_GRACE_MS) return { action: 'keep', reason: 'grace' }
+  // Its PR was folded into a batch PR that lists the report: the batch is the
+  // live fix. Held for FOLD_HOLD_MS; the release sweep promotes it once the
+  // batch merges.
+  const folded = foldedIntoOf(report.custom_metadata)
+  if (folded && nowMs - Date.parse(folded.at) < FOLD_HOLD_MS) return { action: 'keep', reason: 'folded' }
   return { action: 'revert', processingError: FIX_STALLED_NO_LIVE_ATTEMPT }
 }
 

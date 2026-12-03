@@ -409,6 +409,21 @@ export interface NeedsYouInput {
    * Home, Fixes and To-do (outside review §4.11, ADR 0075 batch 2).
    */
   fixQueue?: { needs_you: number } | null
+  /**
+   * Active lessons no owner or admin has approved yet (ADR 0089 §11); agents
+   * read none of them. Counted only for owners and admins, who can approve.
+   */
+  lessonsWaiting?: number | null
+  /**
+   * Open automatic safety stops (ADR 0092), oldest first. Always the first
+   * row: nothing new starts until an owner or admin resets them.
+   */
+  safetyStops?: ReadonlyArray<{ id: string; scope: string; message: string }> | null
+}
+
+/** One sentence for lessons waiting, the same on Home and the Lessons page. */
+export function lessonsWaitingSentence(n: number): string {
+  return `${plural(n, 'lesson')} ${n === 1 ? 'is' : 'are'} waiting for your approval before agents can use ${n === 1 ? 'it' : 'them'}.`
 }
 
 /**
@@ -428,6 +443,17 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const pipelineHref = `/pipeline?project=${encodeURIComponent(input.projectId)}`
   const sig = (id: HealthId) => input.health.find((h) => h.id === id && h.status === 'ok')
 
+  const stops = input.safetyStops ?? []
+  if (stops.length) {
+    const more = stops.length > 1 ? ` (${plural(stops.length - 1, 'more stop')})` : ''
+    items.push({
+      id: 'safety_stop',
+      impact: 110,
+      count: stops.length,
+      text: `Safety stop: ${stops[0].message}${more}`,
+      action: { label: 'Review', to: `/health?view=safety&project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
   const site = sig('site')
   if (site?.light === 'bad') items.push({ id: 'site_broken', impact: 100, text: `Your live site has ${site.headline}.`, action: { label: 'See pages', to: site.href } })
   if (input.criticalWaiting && input.criticalWaiting > 0) {
@@ -471,6 +497,15 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
     items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Worker on your computer: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+  }
+  if (input.lessonsWaiting && input.lessonsWaiting > 0) {
+    items.push({
+      id: 'lessons_waiting',
+      impact: 60,
+      count: input.lessonsWaiting,
+      text: lessonsWaitingSentence(input.lessonsWaiting),
+      action: { label: 'Review lessons', to: `/lessons?tab=lessons&project=${encodeURIComponent(input.projectId)}` },
+    })
   }
   if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {
     const range = input.sdk.version && input.sdk.latest ? ` from ${input.sdk.version} to ${input.sdk.latest}` : ''

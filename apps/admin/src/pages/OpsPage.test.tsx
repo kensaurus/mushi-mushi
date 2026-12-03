@@ -202,6 +202,24 @@ describe('OpsPage', () => {
     expect(order).toEqual(['ops-needs-look', 'ops-today', 'ops-coverage'])
   })
 
+  it('says two failures when one thread lists two failed App Store builds', () => {
+    state.feed = {
+      ...feed(),
+      events: [
+        ev({ id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed (100)', facts: [{ label: 'Build', value: '100' }], thread_key: 'appstore:bundle', occurred_at: '2026-11-17T03:00:00Z' }),
+        ev({ id: 'b2', parent_id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed (101)', facts: [{ label: 'Build', value: '101' }], thread_key: 'appstore:bundle', occurred_at: '2026-11-17T04:00:00Z' }),
+      ],
+    }
+    render()
+    const box = host.querySelector('[data-testid="ops-needs-look-danger"]')!
+    expect(box.querySelector('[data-testid="ops-needs-look-danger-count"]')!.textContent).toBe('2')
+    expect(box.textContent).toContain('failures')
+    expect(box.querySelector('[data-testid="ops-event-b1"]')).not.toBeNull()
+    expect(box.querySelector('[data-testid="ops-event-b2"]')).not.toBeNull()
+    expect(box.querySelector('[aria-label="Acknowledge: App Store submission failed (100)"]')).not.toBeNull()
+    expect(box.querySelector('[aria-label="Acknowledge: App Store submission failed (101)"]')).not.toBeNull()
+  })
+
   it('groups an app\'s info rows with a bulk Acknowledge, and shows a repeated event once', async () => {
     state.feed = {
       ...feed(),

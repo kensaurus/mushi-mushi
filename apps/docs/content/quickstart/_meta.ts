@@ -5,6 +5,7 @@ export default {
   mobile: 'Your phone app (Expo, React Native, Capacitor)',
   'team-setup': 'Team setup checklist',
   'lovable-mcp': 'Lovable, Claude Code, Cursor',
+  claude: 'Claude (web, Desktop, mobile)',
   'bolt-mcp': 'Bolt connector',
   replit: 'Replit',
   'cli-console-loop': 'CLI ↔ console loop',

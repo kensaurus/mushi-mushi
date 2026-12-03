@@ -1,5 +1,6 @@
 import type { MushiPrivacyConfig } from '@mushi-mushi/core';
 import { ALWAYS_REDACT_SELECTORS, type ScreenshotFailureReason } from './screenshot';
+import { maskFormValues, shouldMaskInputs } from './mask-inputs';
 
 /**
  * The DOM capture itself, loaded on demand (the first screenshot) so it costs
@@ -168,6 +169,9 @@ async function buildPrivacySafeDocument(privacy?: MushiPrivacyConfig): Promise<E
       maskElement(el as HTMLElement);
     }
   }
+
+  // Typed form values, unless the host opted out (privacy.unmaskInputs).
+  if (shouldMaskInputs(privacy)) maskFormValues(clone);
 
   return clone;
 }

@@ -2,6 +2,8 @@
  * FILE: packages/server/supabase/functions/_shared/rewards-admin.ts
  * PURPOSE: Pure decisions for the admin Rewards routes (api/routes/rewards.ts),
  *          kept free of Deno and network imports so they are unit-testable.
+ *          tallyAwards is the 30-day window the status line and the leaderboard
+ *          both show: the stored points_30d column only ever increases.
  */
 
 /** Why a caller may not change the rewards program, or null when they may. */
@@ -69,4 +71,34 @@ export function leaderboardSearchTerm(raw: string | null | undefined): string {
     .trim()
     .toLowerCase()
     .slice(0, 64)
+}
+
+export interface AwardRow {
+  end_user_id?: string | null
+  points_awarded?: number | null
+}
+
+export interface AwardTally {
+  /** Sum of points_awarded over the rows. */
+  total: number
+  /** Distinct end users with a row. */
+  contributors: number
+  byUser: Map<string, number>
+}
+
+/**
+ * Sum awards from the activity log. points_30d on end_user_points is a running
+ * total (the daily recount was never built), so one tester's column can exceed
+ * the team's last 30 days. The status line and the 30-day board both use this.
+ */
+export function tallyAwards(rows: readonly AwardRow[]): AwardTally {
+  const byUser = new Map<string, number>()
+  let total = 0
+  for (const row of rows) {
+    const pts = row.points_awarded ?? 0
+    total += pts
+    if (!row.end_user_id) continue
+    byUser.set(row.end_user_id, (byUser.get(row.end_user_id) ?? 0) + pts)
+  }
+  return { total, contributors: byUser.size, byUser }
 }

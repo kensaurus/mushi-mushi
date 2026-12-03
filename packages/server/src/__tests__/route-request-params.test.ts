@@ -46,6 +46,7 @@ describe('route params on the OpenAI family', () => {
       reasoning_effort: 'low',
       temperature: 0.2,
       max_completion_tokens: 900,
+      store: false,
     })
   })
 
@@ -64,8 +65,9 @@ describe('route params on the OpenAI family', () => {
       max_completion_tokens: 50,
       temperature: 1,
       reasoning_effort: 'none',
+      store: false,
     })
-    expect(await sentBody(undefined, { model: 'gpt-6-luna', max_tokens: 50 })).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 50 })
+    expect(await sentBody(undefined, { model: 'gpt-6-luna', max_tokens: 50 })).toEqual({ model: 'gpt-6-luna', max_completion_tokens: 50, store: false })
   })
 })
 

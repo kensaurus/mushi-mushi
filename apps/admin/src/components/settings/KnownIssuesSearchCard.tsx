@@ -72,7 +72,7 @@ export function KnownIssuesSearchCard({ projectId, id }: { projectId: string | n
           // One line + (i): the full rule ran four lines (round-3 review 2026-11-19).
           <span className="inline-flex flex-wrap items-center gap-x-1.5">
             <span>Off by default. Searches GitHub and Stack Overflow for fixes to the same error, through Firecrawl.</span>
-            <InfoHint content="When on, Mushi Mushi sends the error message from each error report to Firecrawl, with IDs, URLs and long numbers removed, to search GitHub and Stack Overflow (issues, merged fixes, docs) for known fixes, after classification and when someone presses Search again. The top results appear on the report under “Others who hit this”. A fix started with little code context also sends the report summary (or the start of its description) to find related fixes." />
+            <InfoHint content="When on, Mushi Mushi sends the error message from each error report to Firecrawl, with IDs, URLs and long numbers removed, to search GitHub and Stack Overflow (issues, merged fixes, docs) for known fixes, after classification and when someone presses Search again. The top results appear on the report under “Others who hit this”. A fix started with little code context sends the same error message to find related fixes. The report's summary and description never go to Firecrawl." />
           </span>
         }
         action={

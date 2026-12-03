@@ -1,3 +1,4 @@
+import { AI_PART } from './ai-text-mark.ts'
 import { emailProviderConfigured, sendTransactionalEmail } from './email.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
@@ -471,12 +472,17 @@ async function ensureUnsubscribeToken(
   return token
 }
 
-/** Title / summary of a report, for the email body. Null on any error. */
-async function reportTitleFor(db: SupabaseClient, reportId: string): Promise<string | null> {
+/**
+ * Title / summary of a report, for the email body, and whether a model wrote
+ * it (the classifier's title or summary) rather than the reporter. Null title
+ * on any error.
+ */
+async function reportTitleFor(db: SupabaseClient, reportId: string): Promise<{ title: string | null; byAi: boolean }> {
   const { data } = await db.from('reports').select('title, summary, description').eq('id', reportId).maybeSingle()
   const r = data as { title?: string | null; summary?: string | null; description?: string | null } | null
+  const byAi = Boolean(r?.title?.trim() || r?.summary?.trim())
   const text = r?.title || r?.summary || r?.description || ''
-  return text.trim() ? text.trim() : null
+  return { title: text.trim() ? text.trim() : null, byAi }
 }
 
 /**
@@ -517,10 +523,13 @@ async function deliverEmail(
 
   const token = await ensureUnsubscribeToken(db, target.projectId, target.reporterTokenHash, ctx.prefs)
   if (!token) return { status: 'failed', reason: 'unsubscribe_token_unavailable' }
+  const reportTitle = await reportTitleFor(db, target.reportId)
+  const titleByAi = Boolean(reportTitle.title && reportTitle.byAi)
   const email = buildReporterUpdateEmail({
     type: target.type,
     appName: ctx.settings.appName,
-    reportTitle: await reportTitleFor(db, target.reportId),
+    reportTitle: reportTitle.title,
+    reportTitleByAi: titleByAi,
     message: target.message,
     unsubscribeUrl: unsubscribeUrl(reporterEmailApiBase(), token),
     unsubscribePageUrl: emailPageUrl(reporterEmailPageBase(), 'unsubscribe', token),
@@ -531,6 +540,8 @@ async function deliverEmail(
     text: email.text,
     headers: email.headers,
     tags: { kind: 'reporter_update', type: target.type },
+    // The builder placed the line under the title; this adds the header.
+    ai: titleByAi ? AI_PART.title : undefined,
   })
   if (result.ok) return { status: 'sent' }
   if (result.reason === 'no_sender' || result.reason === 'no_api_key') return { status: 'skipped', reason: 'not_configured' }

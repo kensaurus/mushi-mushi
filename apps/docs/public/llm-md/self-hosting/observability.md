@@ -19,12 +19,12 @@ When the Langfuse keys are set, LLM calls are traced to Langfuse with the model,
 cd packages/server
 npx supabase secrets set LANGFUSE_PUBLIC_KEY=pk-lf-…
 npx supabase secrets set LANGFUSE_SECRET_KEY=sk-lf-…
-npx supabase secrets set LANGFUSE_BASE_URL=https://cloud.langfuse.com
+npx supabase secrets set LANGFUSE_BASE_URL=https://jp.cloud.langfuse.com
 ```
 
 `LANGFUSE_BASE_URL` is the canonical name (matches root `.env.example`). Docker Compose and older snippets may use `LANGFUSE_HOST` — edge code accepts both.
 
-Replace `LANGFUSE_BASE_URL` with your self-hosted Langfuse URL if needed.
+Set `LANGFUSE_BASE_URL` to the region your keys belong to: `https://cloud.langfuse.com` (EU), `https://us.cloud.langfuse.com` (US), `https://jp.cloud.langfuse.com` (Japan), or your self-hosted URL. When it is unset, traces go to Japan. Keys from another region are then refused, and nothing is traced until you set the host.
 
   Which key paid for a call is recorded in `llm_invocations.key_source` (`byok` or `env`), not in Langfuse. See [BYOK](/security/byok).
 

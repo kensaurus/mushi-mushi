@@ -83,7 +83,7 @@ function Message({ title, body }: { title: string; body: string }) {
     <div className="space-y-3">
       <h1 className="text-2xl font-bold tracking-tight text-mushi-ink">{title}</h1>
       <p className="text-sm text-mushi-ink-muted">{body}</p>
-      <SignupLink href="https://kensaur.us/mushi-mushi/admin/signup?src=diagram" />
+      <SignupLink href="https://mushi.kensaur.us/signup?src=diagram" />
     </div>
   )
 }

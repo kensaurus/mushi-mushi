@@ -65,7 +65,10 @@ export interface SlotTelemetry {
 }
 
 export interface HostChecks {
+  /** `cursor-agent status` only: the default's check on a Cursor machine, or Cursor's beside it on a Claude Code machine. */
   cursor?: { result: CursorCheckResult; ageSec: number; detail: string; account: string | null }
+  /** `claude auth status` on a Claude Code machine (CLI 2026-12-02 on; older CLIs filed it under cursor). */
+  claude?: { result: CursorCheckResult; ageSec: number; detail: string }
   gh?: { result: GhCheckResult; ageSec: number; detail: string }
   notReady?: Array<{ lane: string; problem: string }>
 }
@@ -178,8 +181,14 @@ export function cleanSlots(raw: unknown): SlotTelemetry[] {
   return out
 }
 
-/** The host's checks: the Cursor account, gh, and lanes that could not start. */
-export function cleanChecks(raw: unknown): HostChecks {
+/**
+ * The host's checks: each agent's sign-in under its own name, gh, and lanes
+ * that could not start. `agent` is the machine's default (status.agent): a
+ * CLI from before 2026-12-02 filed a Claude Code machine's `claude auth
+ * status` under `cursor`, with no account; it is moved to `claude`, so the
+ * console never reads a Claude sign-in as the Cursor account.
+ */
+export function cleanChecks(raw: unknown, agent?: unknown): HostChecks {
   const out: HostChecks = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   const c = raw as Record<string, unknown>
@@ -189,6 +198,15 @@ export function cleanChecks(raw: unknown): HostChecks {
   if (cur && curResult && curAge !== null) {
     const account = typeof cur.account === 'string' && MASKED_ACCOUNT_RE.test(cur.account) ? cur.account : null
     out.cursor = { result: curResult, ageSec: curAge, detail: cleanLogLine(cur.detail) ?? '', account }
+  }
+  const cl = c.claude as Record<string, unknown> | undefined
+  const clResult = oneOf(CURSOR_CHECK_RESULTS, cl?.result)
+  const clAge = seconds(cl?.ageSec)
+  if (cl && clResult && clAge !== null) out.claude = { result: clResult, ageSec: clAge, detail: cleanLogLine(cl.detail) ?? '' }
+  if (agent === 'claude' && !out.claude && out.cursor && out.cursor.account === null) {
+    const { account: _none, ...claude } = out.cursor
+    out.claude = claude
+    delete out.cursor
   }
   const gh = c.gh as Record<string, unknown> | undefined
   const ghResult = oneOf(GH_CHECK_RESULTS, gh?.result)
@@ -214,7 +232,7 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   const s = raw as Record<string, unknown>
   const out: Record<string, unknown> = {}
-  const checks = cleanChecks(s.checks)
+  const checks = cleanChecks(s.checks, s.agent)
   if (Object.keys(checks).length) out.checks = checks
   const slots = cleanSlots(s.slots)
   if (Array.isArray(s.slots)) out.slots = slots
@@ -224,7 +242,21 @@ export function cleanHostTelemetry(raw: unknown): Record<string, unknown> {
   if (Object.keys(agentChecks).length) out.agentChecks = agentChecks
   const models = cleanAgentModels(s.models)
   if (Object.keys(models).length) out.models = models
+  const sandbox = cleanSandbox(s.sandbox)
+  if (sandbox) out.sandbox = sandbox
   return out
+}
+
+/** Where a machine's coding agents run (ADR 0087): the bubblewrap sandbox, off on purpose, or none (its lanes take no work). */
+export const SANDBOX_STATES = ['bwrap', 'off', 'none'] as const
+
+/** The heartbeat's `status.sandbox`: a closed word and one cleaned line; null when missing or malformed (an older worker). */
+export function cleanSandbox(raw: unknown): { state: (typeof SANDBOX_STATES)[number]; detail: string } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const v = raw as Record<string, unknown>
+  const state = oneOf(SANDBOX_STATES, v.state)
+  if (!state) return null
+  return { state, detail: cleanLogLine(v.detail) ?? '' }
 }
 
 const AGENTS = ['cursor', 'claude'] as const

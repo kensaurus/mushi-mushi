@@ -101,6 +101,17 @@ describe('compactSource', () => {
     }
   })
 
+  it('compacts a file that only names a directive in a string or regex', () => {
+    const src = '// rules for the reviewer\nconst rule = "do not add @ts-ignore or @ts-expect-error"\nconst re = /@ts-nocheck|@deno-types/\n'
+    const out = compact(src)
+    assert.ok(!out.includes('rules for the reviewer'))
+    assert.ok(out.includes('"do not add @ts-ignore or @ts-expect-error"'))
+    assert.ok(out.includes('/@ts-nocheck|@deno-types/'))
+    // A real directive comment anywhere in the same file still keeps it as written.
+    const withDirective = `${src}function f() {\n  // @ts-expect-error untyped import\n  return g()\n}\n`
+    assert.equal(compact(withDirective), withDirective)
+  })
+
   it('minifies JSON and leaves other files alone', () => {
     assert.equal(compact('{\n  "a": [1, 2]\n}\n', 'x/data.json'), '{"a":[1,2]}')
     assert.equal(compact('  raw  text\n', 'x/notes.txt'), '  raw  text\n')

@@ -13,6 +13,7 @@ import {
   THINKING_HEADROOM_TOKENS,
 } from './models.ts'
 import { claudeGenerateObject, claudeGenerateText } from './claude-messages.ts'
+import { reportsForModel } from './report-for-model.ts'
 import { withLlmUsage } from './llm-usage.ts'
 import { getPromptForStage } from './prompt-ab.ts'
 
@@ -343,7 +344,7 @@ export async function executeNaturalLanguageQuery(
   const nlSummarySelection = await getPromptForStage(db, projectId0, 'nl_summary')
   const summarySystem = withPlainWriting(nlSummarySelection.promptTemplate
     ?? 'Summarize these query results in 2-3 sentences for a developer. Never invent numbers not in the input.')
-  const summaryPrompt = `Question: ${question}\nResults (${results.length} rows): ${JSON.stringify(results.slice(0, 20))}`
+  const summaryPrompt = `Question: ${question}\nResults (${results.length} rows): ${JSON.stringify(reportsForModel(results.slice(0, 20)))}`
   /** One recorded summary call. A route's Claude model is 5.x, which only the Messages path takes. */
   const summarize = (key: ResolvedKey, family: 'anthropic' | 'openai') => {
     const model = key.model ?? (family === 'anthropic' ? NL_QUERY_SUMMARY_MODEL : NL_QUERY_SUMMARY_FALLBACK)

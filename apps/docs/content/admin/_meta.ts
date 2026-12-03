@@ -30,6 +30,7 @@ export default {
   fixes: 'Fixes',
   pipeline: 'Pipeline',
   'verified-merge': 'Verified merge',
+  approvals: 'Waiting for your OK',
   repo: 'Pull requests',
   explore: 'Code map',
   'ux-runs': 'UX runs',
@@ -38,6 +39,7 @@ export default {
 
   '-- Verify': { type: 'separator', title: '4 · Verify' },
   screens: 'Screens',
+  security: 'Security check',
   checks: 'Checks',
   'qa-coverage': 'Scheduled tests',
   inventory: 'User stories',
@@ -48,6 +50,7 @@ export default {
   'code-health': 'Code size',
   drift: 'Schema changes',
   anomalies: 'Unusual spikes',
+  'safety-stops': 'Safety stops',
   design: 'Design system',
   content: 'Content checks',
   judge: 'Triage grading',

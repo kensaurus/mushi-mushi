@@ -54,7 +54,7 @@ const ENV: Record<string, string> = {
   GITHUB_APP_CLIENT_SECRET: 'shh',
   SUPABASE_URL: 'https://proj.supabase.co',
   MUSHI_GITHUB_CONNECT_SECRET: SECRET,
-  ADMIN_BASE_URL: 'https://kensaur.us/mushi-mushi/admin',
+  ADMIN_BASE_URL: 'https://mushi.kensaur.us',
 }
 
 let connect: typeof import('../../supabase/functions/_shared/github-connect.ts')
@@ -194,6 +194,14 @@ describe('POST /github/connect', () => {
     expect(new URL(data.authorizeUrl).searchParams.get('redirect_uri')).toBe('https://proj.supabase.co/functions/v1/api/v1/webhooks/github/app-authorize')
   })
 
+  // ADR 0093: connecting a repo is an integration write, so members are refused too.
+  it('refuses a member: only owners and admins connect a repo', async () => {
+    state.roles.set(`${USER}:${P}`, 'member')
+    const res = await app().request(`/v1/admin/projects/${P}/github/connect`, { method: 'POST' })
+    expect(res.status).toBe(403)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('ROLE_REQUIRED')
+  })
+
   it('refuses a viewer and a stranger', async () => {
     state.roles.set(`${USER}:${P}`, 'viewer')
     expect((await app().request(`/v1/admin/projects/${P}/github/connect`, { method: 'POST' })).status).toBe(403)
@@ -212,7 +220,7 @@ describe('GET /v1/webhooks/github/app-authorize', () => {
 
   it('returns a grant for the installations the person can reach', async () => {
     const loc = await callback({ code: 'abc', state: await goodState() })
-    expect(loc.pathname).toBe('/mushi-mushi/admin/onboarding')
+    expect(loc.pathname).toBe('/onboarding')
     expect(loc.searchParams.get('project')).toBe(P)
     const grant = decodeURIComponent(loc.hash.replace('#gh_grant=', ''))
     expect(await connect.openConnectGrant(SECRET, grant, NOW)).toMatchObject({ ok: true, grant: { p: P, u: USER, i: [7], r: [101, 102], g: 'kensaurus' } })

@@ -78,9 +78,12 @@ const ESTABLISHED: Fixture = {
 // ask (Screens refused 6 of 8 apps because no tab could store an address).
 // +16 words (2026-12-01, U13): the "For every app" heading and its one line, which mark the
 // account-wide tools (onboarding emails, the team Slack bot) that were already on General.
+// +1 control and +16 words (2026-12-02, ADR 0093): "Two-step sign-in" in "For every app",
+// one status line and one "Turn on" button. The console has no personal account page, and a
+// team that requires two-step sign-in links here to set it up.
 const BUDGET = {
-  fresh: { controls: 34, words: 380 },
-  established: { controls: 35 },
+  fresh: { controls: 35, words: 394 },
+  established: { controls: 36 },
 }
 
 const state = vi.hoisted(() => ({ fx: null as unknown as Fixture }))
@@ -92,6 +95,8 @@ function dataFor(path: string): unknown {
   if (path === '/v1/admin/settings') return fx.settings
   if (path === '/v1/admin/byok/keys') return { keys: [], legacyKeys: [], sharing: null, universal: null }
   // A new app starts at "Diagnose only" (ADR 0075 §5); an owner may change it.
+  // Nobody has linked a Slack account (ADR 0093): the card has nothing to manage.
+  if (path === '/v1/admin/slack/links') return { links: [] }
   if (path === `/v1/admin/projects/${PROJECT}/autofix`) return { autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true }
   return null
 }
@@ -103,7 +108,16 @@ vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async (path: string) => ({ ok: true, data: dataFor(path) })),
   apiFetchMutate: vi.fn(async () => ({ ok: true, data: null })),
   invalidateApiCache: () => {},
-  supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      // A brand-new account has no authenticator app yet (two-step card, ADR 0093).
+      mfa: {
+        listFactors: async () => ({ data: { all: [], totp: [] }, error: null }),
+        getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }),
+      },
+    },
+  },
 }))
 vi.mock('../lib/useSetupStatus', () => ({
   useSetupStatus: () => ({ activeProject: { project_name: state.fx.stats.projectName, project_slug: state.fx.stats.projectName } }),

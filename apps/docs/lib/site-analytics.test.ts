@@ -323,7 +323,7 @@ describe('firstTouchReservedProps', () => {
 
 describe('CTA links', () => {
   it('classifies signup and connect hrefs', () => {
-    expect(ctaHrefKind('https://kensaur.us/mushi-mushi/admin/signup?src=landing-hero')).toBe('signup')
+    expect(ctaHrefKind('https://mushi.kensaur.us/signup?src=landing-hero')).toBe('signup')
     expect(ctaHrefKind('/signup')).toBe('signup')
     expect(ctaHrefKind('/connect')).toBe('connect')
     expect(ctaHrefKind('/quickstart/incident-loop')).toBeNull()

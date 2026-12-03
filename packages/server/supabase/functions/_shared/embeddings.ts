@@ -1,8 +1,10 @@
 import { getServiceClient } from './db.ts'
-import { openAiCompatibleModelId } from './openai-model-id.ts'
+import { textForModel } from './report-for-model.ts'
+import { isOpenRouterBaseUrl, openAiCompatibleModelId } from './openai-model-id.ts'
+import { openRouterPrivacyFields, rewritePrivacy404, type OpenRouterPrivacy } from './openrouter-privacy.ts'
 import { createTrace } from './observability.ts'
 import { log } from './logger.ts'
-import { markKeyStatus, markKeyUsed, resolveLlmKey } from './byok.ts'
+import { markKeyStatus, markKeyUsed, projectOpenRouterPrivacy, resolveLlmKey } from './byok.ts'
 import { extractLlmUsage, recordLlmUsage } from './llm-usage.ts'
 
 const embLog = log.child('embeddings')
@@ -32,6 +34,13 @@ interface ResolvedOpenAi {
   source: 'byok' | 'env'
   /** byok_keys row id; undefined for the legacy project_settings ref and env. */
   keyId?: string
+  /**
+   * OpenRouter data policy for this key (openrouter-privacy.ts): the
+   * project's setting for its own key, 'no_training' for the platform key.
+   * Sent only when `baseUrl` is OpenRouter's, which reads `provider` on
+   * /embeddings too (checked live 2026-12-02: `only` and `zdr` both apply).
+   */
+  privacy?: OpenRouterPrivacy
 }
 
 /**
@@ -148,9 +157,17 @@ async function resolveOpenAiUncached(projectId?: string): Promise<ResolvedOpenAi
           baseUrl: normalizeOpenAiBaseUrl(r.baseUrl),
           source: r.source,
           keyId: r.keyId,
+          privacy: r.source === 'env' ? 'no_training' : r.openRouterPrivacy,
         }
       }
+      // Zero data retention: Mushi's own key can't promise it (ADR 0096).
+      if ((await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
+        throw new Error(
+          "Embeddings need the project's own AI key: its AI privacy setting is zero data retention, which Mushi's own key can't promise.",
+        )
+      }
     } catch (err) {
+      if (String(err).includes('zero data retention')) throw err
       embLog.warn('BYOK OpenAI resolve failed; falling back to env', { projectId, err: String(err).slice(0, 120) })
     }
   }
@@ -164,6 +181,8 @@ function resolveEnvOpenAi(): ResolvedOpenAi | null {
     key: envKey,
     baseUrl: normalizeOpenAiBaseUrl(Deno.env.get('OPENAI_BASE_URL') ?? 'https://api.openai.com'),
     source: 'env',
+    // Mushi's own OpenRouter calls ask for no-training providers (ADR 0096).
+    privacy: 'no_training',
   }
 }
 
@@ -399,7 +418,8 @@ async function fetchEmbedding(
   input: string | string[],
 ): Promise<Response> {
   const truncatedInput = Array.isArray(input) ? input.map((t) => capForEmbedding(t)) : capForEmbedding(input)
-  return await fetch(`${resolved.baseUrl}/v1/embeddings`, {
+  const privacy = isOpenRouterBaseUrl(resolved.baseUrl) ? openRouterPrivacyFields(resolved.privacy ?? 'off') : null
+  const res = await fetch(`${resolved.baseUrl}/v1/embeddings`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -410,8 +430,11 @@ async function fetchEmbedding(
       model: openAiCompatibleModelId(embeddingModel, resolved.baseUrl),
       input: truncatedInput,
       dimensions: DEFAULT_DIMENSIONS,
+      ...(privacy ? { provider: privacy } : {}),
     }),
   })
+  // No provider met the data policy: a plain error, never another key.
+  return privacy ? await rewritePrivacy404(res, resolved.privacy ?? 'off') : res
 }
 
 export async function createEmbedding(
@@ -666,6 +689,8 @@ export async function generateAndStoreEmbedding(
   modelOrOpts?: string | EmbeddingOptions,
   legacyOpts?: EmbeddingOptions,
 ): Promise<void> {
+  // Report text leaves for the embedding provider scrubbed, like every prompt.
+  text = textForModel(text)
   const opts: EmbeddingOptions = typeof modelOrOpts === 'string'
     ? { model: modelOrOpts, ...(legacyOpts ?? {}) }
     : { ...(modelOrOpts ?? {}) }

@@ -38,14 +38,16 @@ var AS_METADATA = JSON.stringify({
   token_endpoint: FN_BASE + '/oauth/token',
   registration_endpoint: FN_BASE + '/oauth/register',
   jwks_uri: RESOURCE + '/.well-known/jwks.json',
-  scopes_supported: ['mcp:read', 'mcp:write'],
+  scopes_supported: ['mcp:read', 'mcp:write', 'offline_access'],
   response_types_supported: ['code'],
   response_modes_supported: ['query'],
-  grant_types_supported: ['authorization_code', 'client_credentials'],
+  grant_types_supported: ['authorization_code', 'refresh_token', 'client_credentials'],
   token_endpoint_auth_methods_supported: ['client_secret_post', 'none'],
   code_challenge_methods_supported: ['S256'],
   // RFC 9207: authorization responses carry iss (api/routes/mcp-oauth.ts).
   authorization_response_iss_parameter_supported: true,
+  // An https client_id URL (CIMD) is accepted (_shared/mcp-oauth-cimd.ts).
+  client_id_metadata_document_supported: true,
 })
 
 function prmFor(uri) {

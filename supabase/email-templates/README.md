@@ -43,7 +43,7 @@ Variables (Go template syntax — Supabase substitutes at send time):
                                  the link instead because the admin console
                                  doesn't have a manual code-entry screen).
   - `{{ .TokenHash }}`       — PKCE token hash (for verifyOtp flow).
-  - `{{ .SiteURL }}`         — configured Site URL (e.g. https://kensaur.us/mushi-mushi/admin).
+  - `{{ .SiteURL }}`         — configured Site URL (e.g. https://mushi.kensaur.us).
   - `{{ .Email }}`           — recipient address.
   - `{{ .Data }}`            — user metadata (use `{{ .Data.full_name }}` etc.).
   - `{{ .RedirectTo }}`      — the `redirectTo` param passed at send time.

@@ -111,6 +111,7 @@ const ICONS: Record<McpClientId, (p: IconProps) => ReactNode> = {
   cline: IconCline,
   'claude-code': IconClaude,
   'claude-desktop': IconClaude,
+  claude: IconClaude,
   zed: IconZed,
   any: IconAnyClient,
   lovable: IconLovable,

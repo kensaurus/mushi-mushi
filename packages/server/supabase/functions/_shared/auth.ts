@@ -12,6 +12,7 @@ import { keepAlive } from './background.ts'
 import { classifySdkOrigin, funnelStepForOriginKind, OriginWriteThrottle } from './sdk-origin.ts'
 import { emitFunnelStep, funnelStepMemo } from './funnel-steps.ts'
 import { createTtlCache } from './ttl-cache.ts'
+import { mfaDenial } from './mfa-policy.ts'
 
 export interface ProjectContext {
   projectId: string
@@ -72,6 +73,15 @@ interface ApiKeyRow {
   projects: { name: string } | null
   last_seen_origin?: string | null
   browser_seen_at?: string | null
+  /** Refused after this time (MCP OAuth access tokens: one hour, ADR 0097). NULL = no expiry. */
+  expires_at?: string | null
+}
+
+/** True when a key row's expires_at has passed; also checked on a cached row. */
+function keyRowExpired(row: ApiKeyRow, nowMs = Date.now()): boolean {
+  if (!row.expires_at) return false
+  const t = Date.parse(row.expires_at)
+  return Number.isFinite(t) && t <= nowMs
 }
 
 /**
@@ -562,33 +572,58 @@ function recordOrgMemberActivity(opts: {
 const API_KEY_CACHE_MS = 30_000
 const apiKeyRows = createTtlCache<ApiKeyRow>(API_KEY_CACHE_MS, 2_000)
 
+/**
+ * A call that needs a write scope (merge, dispatch, change settings, run a
+ * worker) uses a key row read at most this long ago (ADR 0088), so a revoked
+ * or narrowed key stops writing within 2 s instead of 30 s. Read-only calls
+ * and SDK ingest keep API_KEY_CACHE_MS.
+ */
+export const WRITE_KEY_MAX_AGE_MS = 2_000
+const WRITE_SCOPES: ReadonlySet<string> = new Set(['mcp:write', 'fixes:merge', 'fixes:dispatch', 'worker:run', 'ops:write', 'runner:write', 'voice:write'])
+
+/** Whether a route's accepted scopes include a write scope (the key row must then be fresh). */
+export function needsFreshKeyRow(accepted: readonly string[]): boolean {
+  return accepted.some((s) => WRITE_SCOPES.has(s))
+}
+
 // One select for both middlewares, so one cached row serves either. A
 // left-join (`projects(name)` not `projects!inner(name)`) keeps org-scoped
 // keys (project_id = NULL).
 const API_KEY_COLUMNS =
-  'id, key_prefix, project_id, is_org_scoped, allowed_project_ids, is_active, scopes, owner_user_id, last_seen_origin, browser_seen_at, projects(name)'
+  'id, key_prefix, project_id, is_org_scoped, allowed_project_ids, is_active, scopes, owner_user_id, last_seen_origin, browser_seen_at, expires_at, projects(name)'
+/** The same without expires_at, for a database before migration 20261202280000 (42703 = no such column). */
+const API_KEY_COLUMNS_NO_EXPIRY = API_KEY_COLUMNS.replace(', expires_at', '')
 
-async function lookupActiveKeyRow(keyHash: string): Promise<ApiKeyRow | null | 'unavailable'> {
-  const hit = apiKeyRows.get(keyHash)
-  if (hit) return hit.value
-  const { data, error } = await getServiceClient()
-    .from('project_api_keys')
-    .select(API_KEY_COLUMNS)
-    .eq('key_hash', keyHash)
-    .eq('is_active', true)
-    .single()
+async function lookupActiveKeyRow(keyHash: string, opts: { maxAgeMs?: number } = {}): Promise<ApiKeyRow | null | 'unavailable'> {
+  const now = Date.now()
+  const hit = apiKeyRows.get(keyHash, now)
+  if (hit && (opts.maxAgeMs === undefined || now - hit.at <= opts.maxAgeMs)) return keyRowExpired(hit.value) ? null : hit.value
+  const read = (columns: string) =>
+    getServiceClient().from('project_api_keys').select(columns).eq('key_hash', keyHash).eq('is_active', true).single()
+  let { data, error } = await read(API_KEY_COLUMNS)
+  if ((error as { code?: string } | null)?.code === '42703') ({ data, error } = await read(API_KEY_COLUMNS_NO_EXPIRY))
   if (error && !isNoRow(error)) return 'unavailable'
-  if (!data) return null
+  if (!data) {
+    // Revoked since it was cached: read-only calls on this worker see it too.
+    apiKeyRows.delete(keyHash)
+    return null
+  }
   const row = data as unknown as ApiKeyRow
+  if (keyRowExpired(row)) return null
   apiKeyRows.set(keyHash, row)
   return row
 }
 
-async function lookupActiveApiKey(apiKey: string): Promise<ApiKeyRow | null | 'unavailable'> {
-  return lookupActiveKeyRow(await hashApiKey(apiKey))
+async function lookupActiveApiKey(apiKey: string, opts: { maxAgeMs?: number } = {}): Promise<ApiKeyRow | null | 'unavailable'> {
+  return lookupActiveKeyRow(await hashApiKey(apiKey), opts)
 }
 
-const isAgentScope = (scope: McpScope): boolean => scope === 'mcp:read' || scope === 'mcp:write'
+/**
+ * Scopes an agent holds (the CLI, MCP): refused when the key has been seen in
+ * a browser. fixes:merge and fixes:dispatch are agent scopes too (ADR 0088).
+ */
+const isAgentScope = (scope: McpScope): boolean =>
+  scope === 'mcp:read' || scope === 'mcp:write' || scope === 'fixes:merge' || scope === 'fixes:dispatch'
 
 /** True iff the key's scopes satisfy ANY of the accepted scopes (mcp:write implies mcp:read). */
 export function keyGrantsAnyScope(scopes: string[], accepted: readonly McpScope[]): boolean {
@@ -605,28 +640,44 @@ export function keyHasAgentScope(scopes: readonly string[]): boolean {
   return keyGrantsAnyScope([...scopes], ['mcp:read'])
 }
 
+/**
+ * The 403 text for a key without the scope a route needs. fixes:merge and
+ * fixes:dispatch (ADR 0088) say exactly where an owner turns them on.
+ */
+export function insufficientScopeMessage(scopes: readonly string[], accepted: readonly string[]): string {
+  const have = scopes.length ? scopes.map((s) => `"${s}"`).join(', ') : 'no scopes'
+  const wanted = accepted.length === 1 ? `"${accepted[0]}"` : `one of ${accepted.map((s) => `"${s}"`).join(', ')}`
+  if (accepted.includes('fixes:merge') || accepted.includes('fixes:dispatch')) {
+    const merge = accepted.includes('fixes:merge')
+    const toggle = merge ? 'Can ask to merge' : 'Can ask to start fixes'
+    return (
+      `This API key has ${have} but ${merge ? 'merging a fix' : 'starting a fix agent'} needs ${wanted}, which mcp:write does not include. ` +
+      `A project owner or admin can turn it on: console → Projects → your app → Keys → "${toggle}" on this key` +
+      (merge ? '. ' : ' (or run `mushi login --upgrade-scope` for a new CLI key that has it). ') +
+      `A person still approves each ${merge ? 'merge' : 'fix'} in the console.`
+    )
+  }
+  return (
+    `This API key has ${have} but this needs ${wanted}. ` +
+    'From the CLI, run `mushi login --upgrade-scope` (add `--project-id <id>` for another app); in the console, create a key with that scope on Connect.'
+  )
+}
+
 async function authenticateApiKey(
   c: Context,
   apiKey: string,
   requiredScope: McpScope | readonly McpScope[],
 ): Promise<Response | null> {
-  const keyRow = await lookupActiveApiKey(apiKey)
+  const accepted: readonly McpScope[] = Array.isArray(requiredScope) ? requiredScope : [requiredScope as McpScope]
+  const keyRow = await lookupActiveApiKey(apiKey, needsFreshKeyRow(accepted) ? { maxAgeMs: WRITE_KEY_MAX_AGE_MS } : {})
   if (keyRow === 'unavailable') return authError(c, 'AUTH_UNAVAILABLE', KEY_CHECK_UNAVAILABLE, 503)
   if (!keyRow) {
     return authError(c, 'INVALID_API_KEY', 'Invalid or revoked API key')
   }
 
-  const accepted: readonly McpScope[] = Array.isArray(requiredScope) ? requiredScope : [requiredScope as McpScope]
   const scopes = keyRow.scopes ?? []
   if (!keyGrantsAnyScope(scopes, accepted)) {
-    const wanted = accepted.length === 1 ? `"${accepted[0]}"` : `one of ${accepted.map((s) => `"${s}"`).join(', ')}`
-    return authError(
-      c,
-      'INSUFFICIENT_SCOPE',
-      `This API key has ${scopes.length ? scopes.map((s) => `"${s}"`).join(', ') : 'no scopes'} but this needs ${wanted}. ` +
-        'From the CLI, run `mushi login --upgrade-scope` (add `--project-id <id>` for another app); in the console, create a key with that scope on Connect.',
-      403,
-    )
+    return authError(c, 'INSUFFICIENT_SCOPE', insufficientScopeMessage(scopes, accepted), 403)
   }
 
   if (accepted.some(isAgentScope)) {
@@ -852,14 +903,19 @@ export async function verifyUserToken(
   auth: ClaimsVerifier,
   token: string,
   jwks: Jwks | null = platformJwks(),
-): Promise<{ id: string; email: string | undefined } | null> {
+): Promise<{ id: string; email: string | undefined; aal?: string } | null> {
   try {
     const { data, error } = await auth.getClaims(token, jwks ? { jwks } : undefined)
     if (error || !data?.claims) return null
-    const { sub, role, email } = data.claims
+    const { sub, role, email, aal } = data.claims
     if (typeof sub !== 'string' || sub.length === 0) return null
     if (role !== 'authenticated') return null
-    return { id: sub, email: typeof email === 'string' ? email : undefined }
+    return {
+      id: sub,
+      email: typeof email === 'string' ? email : undefined,
+      // Assurance level: 'aal2' after a second factor (ADR 0093).
+      aal: typeof aal === 'string' ? aal : undefined,
+    }
   } catch {
     return null
   }
@@ -906,9 +962,16 @@ export async function jwtAuth(c: Context, next: Next) {
     return authError(c, 'INVALID_TOKEN', 'Invalid or expired auth token')
   }
 
+  // A member of a team that requires two-step sign-in needs an aal2
+  // session for every console call (ADR 0093). Checked before anything else
+  // runs for this request.
+  const mfaRefused = await mfaDenial(c, db, user.id, user.aal)
+  if (mfaRefused) return mfaRefused
+
   c.set('userId', user.id)
   c.set('userEmail', user.email)
   c.set('authMethod', 'jwt')
+  c.set('authAal', user.aal ?? 'aal1')
   applyLogContext(c, { authMethod: 'jwt', userId: user.id })
 
   // Membership activity heartbeat. The admin SPA stamps every API call
@@ -939,7 +1002,9 @@ export async function jwtAuth(c: Context, next: Next) {
  * app server's key for its operational events (POST /v1/ops/events, the Ops
  * hub): that route only, refused from a browser, implied by nothing.
  */
-export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write'
+// fixes:merge / fixes:dispatch (ADR 0088): ask Mushi to merge a fix PR / start
+// a fix agent. Not implied by mcp:write; a person approves each one.
+export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write' | 'fixes:merge' | 'fixes:dispatch'
 
 interface AdminOrApiKeyOptions {
   /**

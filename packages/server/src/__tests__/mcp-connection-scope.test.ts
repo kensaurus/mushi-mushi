@@ -117,7 +117,8 @@ describe('mcp/index.ts wiring', () => {
     const auth = fn('resolveAuth')
     expect(auth).not.toMatch(/'X-Mushi-Project-Id': row\.project_id/)
     expect(auth).toMatch(/projectId \? \{ \.\.\.keyHeaders, 'X-Mushi-Project-Id': projectId \} : keyHeaders/)
-    expect(auth).toMatch(/select=project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids/)
+    expect(auth).toMatch(/&select=\$\{columns\}/)
+    expect(auth).toMatch(/readKey\('project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids,expires_at'\)/)
     expect(auth).toMatch(/limitedToProjects: Array\.isArray\(row\.allowed_project_ids\)/)
     expect(auth).toMatch(/accountMode: !projectId/)
   })
@@ -140,7 +141,10 @@ describe('mcp/index.ts wiring', () => {
   })
 
   it('initialize and server/discover send the per-connection instructions', () => {
-    expect(SRC).toMatch(/instructions: instructionsForConnection\(SERVER_INSTRUCTIONS, ctx\)/)
-    expect(SRC).toMatch(/buildServerDiscoverResult\(\{ serverInfo: SERVER_INFO, instructions: instructionsForConnection\(SERVER_INSTRUCTIONS, ctx\) \}\)/)
+    // Both eras go through serverInstructionsFor, which adds the account-mode
+    // step to whichever base text the connection gets (chat or editor, ADR 0097).
+    expect(SRC).toMatch(/return instructionsForConnection\(isChatConnection\(ctx\) \? CHAT_SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS, ctx\)/)
+    expect(SRC).toMatch(/\n    instructions: serverInstructionsFor\(ctx\),/)
+    expect(SRC).toMatch(/buildServerDiscoverResult\(\{ serverInfo: SERVER_INFO, instructions: serverInstructionsFor\(ctx\) \}\)/)
   })
 })

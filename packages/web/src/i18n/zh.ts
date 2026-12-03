@@ -102,8 +102,10 @@ export const zh: MushiLocale = {
     thinking: '思考中…',
     fileReportCta: '改为反馈错误',
     stillStuckCta: '还没解决？反馈问题',
+    aiNotice: '你正在与 AI 对话，不是真人。回答可能有误。',
     errors: {
       noResponse: '没有回应 — 请检查网络后重试。',
+      notSetUp: '助手尚未设置。',
       generic: '无法连接助手，请稍后再试。',
     },
   },
@@ -111,6 +113,7 @@ export const zh: MushiLocale = {
     reports: {
       title: '你的反馈',
       loading: '正在加载反馈…',
+      aiTitlesNote: '标题由 AI 撰写。',
     },
     roadmap: {
       title: '社区想法',

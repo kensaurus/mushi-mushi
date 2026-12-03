@@ -287,6 +287,43 @@ describe('POST /v1/worker/heartbeat', () => {
   })
 })
 
+// ADR 0092: an open safety stop or a kill switch holds a lane's code work.
+describe('POST /v1/worker/claim under safety stops', () => {
+  it('an app-wide stop gives no claim and says why; nothing is leased', async () => {
+    const s = await registered({ reports: [report(1)] })
+    s.db.table('safety_stops').push({ id: 'st1', project_id: P1, scope: 'project', message: '5 merged fixes broke something in the last 24 hours.', reset_at: null })
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data.claim).toBeNull()
+    expect(res.body.data.safety).toBe('SAFETY_STOP')
+    expect(res.body.data.reason).toContain('5 merged fixes broke something')
+    expect(s.db.table('work_claims').filter((c) => c.status === 'active')).toEqual([])
+    expect(s.db.rpcCalls.find((r) => r.fn === 'safety_check')?.args).toMatchObject({ p_project: P1, p_action: 'lane', p_lane: s.laneA })
+  })
+
+  it('a lane stop holds that lane only', async () => {
+    const s = await registered({ reports: [report(1)] })
+    s.db.table('safety_stops').push({ id: 'st2', project_id: P1, scope: `lane:${s.laneA}`, message: 'Local lane "glot-a" failed 8 times in a row.', reset_at: null })
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim).toBeNull()
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })).body.data.claim.report.id).toBe(R(1))
+  })
+
+  it('the fix kill switch holds every lane of the app; a reset stop does not', async () => {
+    const s = await registered({ reports: [report(1)] })
+    s.db.table('safety_stops').push({ id: 'st3', project_id: P1, scope: 'project', message: 'old', reset_at: '2026-10-27T11:00:00Z' })
+    s.db.table('automation_switches').push({ project_id: P1, fix_paused: true, dispatch_paused: false, merge_paused: false, llm_paused: false })
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data).toMatchObject({ claim: null, safety: 'PROJECT_PAUSED' })
+  })
+
+  it('a safety check that cannot be read gives no claim (fail closed)', async () => {
+    const s = await registered({ reports: [report(1)] })
+    ;(s.db.options as { rpcError?: (fn: string) => { code: string; message: string } | null }).rpcError = (fn) =>
+      fn === 'safety_check' ? { code: 'XX000', message: 'connection reset' } : null
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data).toMatchObject({ claim: null, safety: 'SAFETY_UNAVAILABLE' })
+  })
+})
+
 describe('POST /v1/worker/claim', () => {
   // ADR 0086: glot.it's GLOT-IT-EC (Sentry, `code: 10` only in the event extra)
   // with an open native_config report: the local agent's fix packet names it first.
@@ -601,6 +638,23 @@ describe('console routes', () => {
     expect(s.db.table('project_api_keys')[0]).toMatchObject({ scopes: ['worker:run'], is_org_scoped: true, allowed_project_ids: [P1], owner_user_id: 'u1', label: 'worker:alienware' })
     expect(ok.body.data.key).toMatch(/^mushi_/)
     expect(s.db.table('project_api_keys')[0]!.key_hash).not.toBe(ok.body.data.key)
+  })
+
+  it('a worker key may be given a lifetime from the fixed choices; left out, it has none', async () => {
+    const s = setup()
+    const week = await s.app.call('POST', '/v1/admin/work/key', { body: { projectIds: [P1], label: 'a', expiresInDays: 7 }, vars: { authMethod: 'jwt' } })
+    expect(week.status).toBe(201)
+    const at = new Date(NOW.getTime() + 7 * 86_400_000).toISOString()
+    expect(week.body.data.expiresAt).toBe(at)
+    expect(s.db.table('project_api_keys')[0]).toMatchObject({ expires_at: at })
+    const forever = await s.app.call('POST', '/v1/admin/work/key', { body: { projectIds: [P1], label: 'b' }, vars: { authMethod: 'jwt' } })
+    expect(forever.body.data.expiresAt).toBeNull()
+    expect(s.db.table('project_api_keys')[1]).not.toHaveProperty('expires_at')
+    for (const bad of [0, 3, -7, '7', 365]) {
+      const refused = await s.app.call('POST', '/v1/admin/work/key', { body: { projectIds: [P1], expiresInDays: bad }, vars: { authMethod: 'jwt' } })
+      expect(refused.status).toBe(400)
+    }
+    expect(s.db.table('project_api_keys')).toHaveLength(2)
   })
 })
 

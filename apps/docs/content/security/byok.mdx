@@ -53,6 +53,10 @@ Your own keys are used first (the app's, then your organization's shared keys, t
 
 OpenRouter has its own row. Calls that would go to OpenAI try your OpenAI keys first, then your OpenRouter keys, with OpenRouter's model names (`openai/gpt-5.4`). Speech-to-text and fine-tuning stay on OpenAI, because OpenRouter does not offer them. The OpenRouter row also shows the key's spending limit and usage, read from OpenRouter.
 
+**AI privacy** (Settings → AI keys) limits where your OpenRouter keys' calls go: **Don't train** sends OpenRouter `provider.data_collection: "deny"`; **Keep nothing** also sends `provider.zdr: true` and stops Mushi Mushi's own keys from being used for the app. A model with no matching provider fails with `AI_PRIVACY_NO_PROVIDER` instead of falling back. Mushi Mushi's own OpenRouter calls always send `data_collection: "deny"`. See the [privacy policy](/legal/privacy#5-sub-processors) for what each provider keeps.
+
+The in-app assistant in your app's widget runs on your own key. Mushi Mushi's key answers it only if you turn on **Use Mushi Mushi's AI key** in the assistant settings.
+
 ## Audit trail
 
 Key changes write a row to `byok_audit_log`:

@@ -1,16 +1,17 @@
 /**
  * FILE: apps/admin/src/components/audit/AuditStatusBanner.tsx
- * PURPOSE: Audit trail health — entitlement, failures, freshness, actor mix.
+ * PURPOSE: Audit trail health — failures, freshness, actor mix. Every plan
+ *          keeps an audit log (ADR 0090), so there is no plan banner.
  */
 
 import { Btn, RelativeTime } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import type { AuditStats, AuditTabId } from './types'
+import { auditActionLabel } from '../../lib/auditView'
 
 /** Nominal audit activity is covered by the page hero + snapshot — skip the banner. */
 export function isAuditStatusBannerCritical(stats: AuditStats): boolean {
   if (!stats.projectId) return true
-  if (!stats.auditLogEntitlement) return true
   if (stats.failCount24h > 0) return true
   if (stats.warnCount24h > 0) return true
   return false
@@ -39,25 +40,12 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
     )
   }
 
-  if (!stats.auditLogEntitlement) {
-    return (
-      <StatusBannerShell
-        tone="warn"
-        title="Audit log needs Builder or higher"
-        subtitle={`${stats.planDisplayName} on ${projectLabel} doesn't include append-only audit history — upgrade to export SOC 2 evidence.`}
-        action={
-          <Btn to="/billing?tab=plans" size="sm" variant="ghost">View plans</Btn>
-        }
-      />
-    )
-  }
-
   if (stats.failCount24h > 0) {
     return (
       <StatusBannerShell
         tone="danger"
         title={`${stats.failCount24h} failure event${stats.failCount24h === 1 ? '' : 's'} in the last 24h`}
-        subtitle="fix.failed and integration.disconnected rows block a clean audit cycle — triage before your next review."
+        subtitle="Failed fixes and disconnected integrations need a look before the next review."
         action={
           onFilterFailures ? (
             <Btn size="sm" variant="ghost" onClick={onFilterFailures}>
@@ -138,7 +126,7 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
       subtitle={
         <>
           {stats.humanCount24h} human · {stats.agentCount24h} agent · {stats.systemCount24h} system
-          {stats.latestAction ? <> · latest {stats.latestAction}</> : null}
+          {stats.latestAction ? <> · latest {auditActionLabel(stats.latestAction)}</> : null}
         </>
       }
       action={

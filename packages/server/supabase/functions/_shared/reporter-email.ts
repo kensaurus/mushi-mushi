@@ -15,6 +15,7 @@
  */
 
 import type { NotificationType } from './notifications.ts'
+import { AI_PART, aiNotice } from './ai-text-mark.ts'
 
 /** At most this many reporter emails per reporter per rolling 24 h. */
 export const EMAIL_MAX_PER_REPORTER_PER_DAY = 3
@@ -122,7 +123,7 @@ export function reporterEmailApiBase(): string {
  */
 export function reporterEmailPageBase(): string {
   const env = (globalThis as { Deno?: { env: { get(key: string): string | undefined } } }).Deno?.env
-  const base = env?.get('MUSHI_ADMIN_URL') ?? env?.get('SITE_URL') ?? 'https://kensaur.us/mushi-mushi/admin'
+  const base = env?.get('MUSHI_ADMIN_URL') ?? env?.get('SITE_URL') ?? 'https://mushi.kensaur.us'
   return base.replace(/\/+$/, '')
 }
 
@@ -191,11 +192,15 @@ export function buildReporterUpdateEmail(input: {
   type: NotificationType
   appName: string | null
   reportTitle: string | null
+  /** True when the title is the classifier's words, not the reporter's (EU AI Act Art. 50(2)). */
+  reportTitleByAi?: boolean
   message: string
 } & UnsubscribeLinks): BuiltEmail {
   const app = appLabel(input.appName)
   const subject = `${app}: ${SUBJECTS[input.type] ?? 'An update on your report'}`
-  const title = input.reportTitle ? `Your report: "${clip(input.reportTitle, 120)}"\n\n` : ''
+  const title = input.reportTitle
+    ? `Your report: "${clip(input.reportTitle, 120)}"\n${input.reportTitleByAi ? `${aiNotice(AI_PART.title)}\n` : ''}\n`
+    : ''
   const text =
     `${title}${clip(input.message, 2000)}\n\n` +
     `Open ${app} and look in "Your reports" to reply.\n\n` +
@@ -206,7 +211,7 @@ export function buildReporterUpdateEmail(input: {
 /** The daily digest: updates that were held back by the frequency cap. */
 export function buildReporterDigestEmail(input: {
   appName: string | null
-  items: Array<{ reportTitle: string | null; message: string }>
+  items: Array<{ reportTitle: string | null; reportTitleByAi?: boolean; message: string }>
 } & UnsubscribeLinks): BuiltEmail {
   const app = appLabel(input.appName)
   const n = input.items.length
@@ -215,8 +220,9 @@ export function buildReporterDigestEmail(input: {
     const title = it.reportTitle ? `"${clip(it.reportTitle, 80)}": ` : ''
     return `- ${title}${clip(it.message, 300)}`
   })
+  const aiLine = input.items.some((it) => it.reportTitle && it.reportTitleByAi) ? `${aiNotice(AI_PART.titles)}\n\n` : ''
   const text =
-    `Here is what changed on your reports today.\n\n${lines.join('\n')}\n\n` +
+    `Here is what changed on your reports today.\n\n${lines.join('\n')}\n\n${aiLine}` +
     `Open ${app} and look in "Your reports" for details.\n\n` +
     `--\n${FOOTER(app, input.unsubscribePageUrl)}\n`
   return { subject, text, headers: listUnsubscribeHeaders(input.unsubscribeUrl) }

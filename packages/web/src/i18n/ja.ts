@@ -101,8 +101,10 @@ export const ja: MushiLocale = {
     thinking: '考え中…',
     fileReportCta: '不具合として報告する',
     stillStuckCta: '解決しない場合は報告する',
+    aiNotice: 'AI と会話しています（人ではありません）。回答が間違っていることがあります。',
     errors: {
       noResponse: '応答がありません。接続を確認して、もう一度お試しください。',
+      notSetUp: 'アシスタントはまだ設定されていません。',
       generic: 'アシスタントに接続できませんでした。しばらくしてから、もう一度お試しください。',
     },
   },
@@ -110,6 +112,7 @@ export const ja: MushiLocale = {
     reports: {
       title: 'あなたの報告',
       loading: '報告を読み込み中…',
+      aiTitlesNote: 'タイトルは AI が書いています。',
     },
     roadmap: {
       title: 'コミュニティのアイデア',

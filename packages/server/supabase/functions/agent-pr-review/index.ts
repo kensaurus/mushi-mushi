@@ -67,6 +67,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveLlmKey, type ResolvedKey } from '../_shared/byok.ts'
+import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { isClaudeRefusal, resolveClaudeModel } from '../_shared/claude-request.ts'
 import { isQuotaMessage } from '../_shared/llm-quota.ts'
@@ -87,10 +88,12 @@ import {
   type PullRequestFile,
 } from '../_shared/github.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
+import { githubJobScope } from '../_shared/github-job-scope.ts'
 import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
 import { AGENT_PR_REVIEW_EFFORT, AGENT_PR_REVIEW_MODEL, OPENAI_PRIMARY } from '../_shared/models.ts'
 import { enqueueFixReview } from '../_shared/fix-review-db.ts'
 import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
+import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
   agentPrReviewSchema,
@@ -263,9 +266,12 @@ export interface ReviewRunOptions {
 // Default I/O
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** A token limited to the PR's repo and the review's permissions (github-job-scope.ts, ADR 0088). */
 async function defaultResolveGithubToken(db: SupabaseClient, attempt: AttemptRow): Promise<string | null> {
+  const pr = parsePullRequestUrl(canonicalPrUrl(attempt.pr_url) ?? '')
+  if (!pr) return null
   const installationId = await installationIdForAttempt(db, attempt)
-  return resolveProjectGithubToken(db, attempt.project_id, installationId)
+  return resolveProjectGithubToken(db, attempt.project_id, installationId, { scope: githubJobScope('pr_review', `${pr.owner}/${pr.repo}`) })
 }
 
 /**
@@ -380,7 +386,7 @@ async function defaultCallModel(input: ModelCallInput): Promise<ModelCallResult>
 /** Console base for the report link; ADMIN_BASE_URL wins when it is an https URL. */
 function defaultConsoleBaseUrl(): string {
   const env = typeof Deno !== 'undefined' ? Deno.env.get('ADMIN_BASE_URL') : undefined
-  return env && /^https:\/\//.test(env) ? env.replace(/\/$/, '') : 'https://kensaur.us/mushi-mushi/admin'
+  return env && /^https:\/\//.test(env) ? env.replace(/\/$/, '') : 'https://mushi.kensaur.us'
 }
 
 function githubHeaders(token: string): Record<string, string> {
@@ -798,7 +804,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   let report: Record<string, unknown> | null = null
   if (attempt.report_id) {
     const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).maybeSingle()
-    report = (data as Record<string, unknown> | null) ?? null
+    report = reportForModel((data as Record<string, unknown> | null) ?? null)
   }
   const prompt = buildReviewPrompt({
     report: reportContext(report),
@@ -811,7 +817,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     },
     ci: ciPromptText(ci),
     diff,
-    scrub: (t) => sanitizeForLLM(t).text,
+    scrub: (t) => sanitizeForLLM(textForModel(t)).text,
   })
 
   const usageCtx = {
@@ -825,7 +831,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   } as const
   let result: ModelCallResult
   try {
-    result = await (deps.callModel ?? defaultCallModel)({
+    // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
+    const call = deps.callModel ?? defaultCallModel
+    result = await runWithKeyPrivacy(key, () => call({
       apiKey: key.key,
       provider: key.reviewProvider,
       ...(key.baseUrl ? { baseUrl: key.baseUrl } : {}),
@@ -833,7 +841,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT),
       prompt,
       abortSignal: AbortSignal.timeout(REVIEW_CALL_TIMEOUT_MS + 5_000),
-    })
+    }))
   } catch (err) {
     // A failed call can still have spent tokens (a schema-invalid answer):
     // record it before anything else.

@@ -15,6 +15,7 @@ import { Btn, Badge, SegmentedControl } from '../../components/ui'
 import { TableSkeleton } from '../../components/skeletons/TableSkeleton'
 import { TesterPageIntro } from '../../components/tester/tester-ui'
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 
 interface BountyTier {
   action: string
@@ -298,7 +299,7 @@ function AppCard({ app, onJoin, onLeave, acting }: {
           </a>
         )}
         <a
-          href={`/mushi-mushi/testers/apps/${app.slug}/`}
+          href={`${RESOLVED_PUBLIC_ORIGIN}/mushi-mushi/testers/apps/${app.slug}/`}
           target="_blank" rel="noreferrer"
           className="text-xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
         >

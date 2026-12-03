@@ -4,7 +4,7 @@
  *
  * OVERVIEW:
  * - Connect-style readout for /audit with copyable admin endpoints
- * - Highlights auditLogEntitlement and the most recent audit event metadata
+ * - Says who can read the log and shows the most recent audit event metadata
  *
  * DEPENDENCIES:
  * - ReadoutSection, EndpointCodeRow, DetailRows, Section, RESOLVED_EXTERNAL_API_URL
@@ -19,6 +19,7 @@ import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { AuditStats } from './types'
 import { IconGlobe, IconHealth } from '../icons'
+import { auditActionLabel } from '../../lib/auditView'
 
 interface Props {
   stats: AuditStats
@@ -33,11 +34,9 @@ export function AuditReadout({ stats, fetchedAt, isValidating }: Props) {
 
   const rows: DetailRowItem[] = [
     {
-      label: 'Audit log entitlement',
-      value: stats.auditLogEntitlement
-        ? `${stats.planDisplayName} — enabled`
-        : `${stats.planDisplayName} — upgrade required`,
-      tone: stats.auditLogEntitlement ? 'ok' : 'warn',
+      label: 'Who can read it',
+      value: 'Owners and admins, on every plan',
+      tone: 'ok',
       wrap: true,
     },
     {
@@ -54,7 +53,7 @@ export function AuditReadout({ stats, fetchedAt, isValidating }: Props) {
     {
       label: 'Latest event',
       value: stats.latestEventAt
-        ? `${stats.latestAction ?? 'unknown'} · ${stats.latestActorEmail ?? 'system'}`
+        ? `${stats.latestAction ? auditActionLabel(stats.latestAction) : 'unknown'} · ${stats.latestActorEmail ?? 'system'}`
         : 'No events yet',
       tone: stats.latestEventAt ? 'ok' : 'muted',
       wrap: true,
@@ -62,9 +61,8 @@ export function AuditReadout({ stats, fetchedAt, isValidating }: Props) {
     {
       label: 'Top action (7d)',
       value: stats.topAction7d
-        ? `${stats.topAction7d} (${stats.topAction7dCount})`
+        ? `${auditActionLabel(stats.topAction7d)} (${stats.topAction7dCount})`
         : '—',
-      mono: true,
       wrap: true,
       tone: stats.topAction7d ? 'info' : 'muted',
     },

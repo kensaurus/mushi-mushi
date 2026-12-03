@@ -22,7 +22,7 @@ date: 2026-06-17
   are in [9 signups in 5 months](/blog/nine-signups-what-the-data-said).
   Correction, 2026-10-29: the Friday item named `mushimushi.dev`, a domain this
   project never owned. `mushi login` opens the console at
-  `kensaur.us/mushi-mushi/admin` and you approve a code there; no key paste.
+  `mushi.kensaur.us` and you approve a code there; no key paste.
 
 Mushi Mushi has been shipping quietly for a year. This week we stop doing that.
 

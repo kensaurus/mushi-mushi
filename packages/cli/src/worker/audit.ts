@@ -35,16 +35,24 @@
  *          own cache (~/.cache/mushi/audit/<lane>.json). The audit reads the
  *          default branch in a detached worktree, so the clone's checkout is
  *          never touched.
+ *
+ *          Read-only for real (ADR 0087): in the bubblewrap sandbox the model
+ *          sees the worktree and the repo's git folders read-only, and the
+ *          package script of step 2 runs in the sandbox with no credentials.
+ *          Claude Code also gets only Read, Grep and Glob. With the sandbox
+ *          off, Cursor does not run here: its ask mode does not promise to
+ *          block shell commands.
  */
 
 import { closeSync, constants as fsConstants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { agentEnv, clearWorktree, defaultBranch, failureTail, git, installCommand, installDeps, runProc, type Api } from '../commands/work.js'
+import { clearWorktree, defaultBranch, failureTail, git, hostGitRun, installCommand, installDeps, type Api } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { parseAuditCheck, recheckReport } from '../commands/work-recheck.js'
 import { absentHeldByWrapper, patternRoot } from './audit-patterns.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
+import { prepareTarget, type BoxTarget, type Sandbox } from './sandbox.js'
 
 /** One model call; the 2026-10-26 loop needed a hard stop at 15 min. */
 const ASK_TIMEOUT_MS = 15 * 60_000
@@ -355,6 +363,16 @@ interface AuditRunOptions {
   propose?: boolean
   log: (line: string) => void
   signal?: AbortSignal
+  /** Where the model and the repo's scripts run (ADR 0087). */
+  sandbox: Sandbox
+}
+
+/** @internal Exported for tests only. Why this audit may not run on this machine, or null. */
+export function auditRefusal(sandbox: Pick<Sandbox, 'state'>, agent: LocalAgent): string | null {
+  if (sandbox.state === 'off' && agent === 'cursor') {
+    return 'A code-read audit with the Cursor agent needs the sandbox: Cursor\'s ask mode does not promise to block shell commands, so it does not run with "sandbox": "off". Set this lane to Claude Code, or turn the sandbox on (see "How local agents are isolated").'
+  }
+  return null
 }
 
 type FileResult = 'filed' | 'merged' | 'deferred' | 'duplicate' | 'capped' | 'refused' | 'error'
@@ -398,7 +416,6 @@ export function recheckSweep(list: RecheckList, wt: string, readFile: (path: str
 export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): Promise<AuditOutcome> {
   const root = join(homedir(), '.cache', 'mushi', 'audit', basename(o.repoDir))
   const wt = join(root, o.laneName)
-  const empty = join(tmpdir(), `mushi-audit-${process.pid}`)
   let state = loadAuditState(o.laneName)
   const fileOne = async (body: FindingBody): Promise<FileResult> => {
     try {
@@ -417,13 +434,15 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     }
   }
   const agent = o.agent ?? 'cursor'
+  /** The worktree as the model sees it: read-only, with the repo's git folders read-only too. */
+  let readOnly: BoxTarget | null = null
   const ask = async (model: string | undefined, prompt: string) => {
+    if (!readOnly) throw new Error('the audit worktree is not ready')
     const inv = agentRun(agent, { mode: 'ask', workspace: wt, model, prompt })
-    return runProc(inv.cmd, inv.args, {
+    return o.sandbox.agent(agent, readOnly)(inv.cmd, inv.args, {
       cwd: wt,
-      env: agentEnv(process.env, empty, inv.cmd),
       timeoutMs: ASK_TIMEOUT_MS,
-      signal: o.signal,
+      ...(o.signal ? { signal: o.signal } : {}),
       ...(inv.input !== undefined ? { input: inv.input } : {}),
     })
   }
@@ -442,12 +461,17 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     saveAuditState(o.laneName, state)
     if (state.pending.length) return { result: filed ? 'filed' : 'no_change', detail: `filed ${filed} waiting finding(s); ${state.pending.length} still wait for the hourly cap` }
 
+    const refusal = auditRefusal(o.sandbox, agent)
+    if (refusal) return { result: 'failed', failureKind: 'infra', detail: refusal }
     const base = await defaultBranch(o.repoDir)
     await git(o.repoDir, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`])
     mkdirSync(root, { recursive: true })
-    mkdirSync(empty, { recursive: true })
     await clearWorktree(o.repoDir, wt)
     await git(o.repoDir, ['worktree', 'add', '--detach', wt, `refs/remotes/origin/${base}`])
+    const target = await prepareTarget(hostGitRun, o.repoDir, wt)
+    readOnly = { ...target, readOnly: true }
+    // The package script of a check is repo code: it runs in the sandbox, with no credentials.
+    const box = o.sandbox.repo(target)
     let swept = ''
     /** Findings whose missing pattern is in a shared wrapper around the line: rooted there (ADR 0065). */
     const wrapperRoot = new Map<Proposal, string>()
@@ -510,11 +534,11 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
         const pm = installCommand((f) => existsSync(join(wt, f)))?.[0] ?? 'npm'
         if (pkg.scripts?.[p.check.script]) {
           if (!depsReady) {
-            await installDeps(wt, o.log)
+            await installDeps(wt, o.log, box)
             depsReady = true
           }
           scriptRuns++
-          const run = await runProc(pm, ['run', p.check.script], { cwd: wt, timeoutMs: SCRIPT_TIMEOUT_MS, signal: o.signal })
+          const run = await box(pm, ['run', p.check.script], { cwd: wt, timeoutMs: SCRIPT_TIMEOUT_MS, ...(o.signal ? { signal: o.signal } : {}) })
           ok = scriptReproduces(run, p.file, p.check.expect)
         }
       }

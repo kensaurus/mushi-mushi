@@ -31,7 +31,7 @@ export function useLessonsUx(): LessonsUxFlags {
 
 /** Quick mode: land on the tab that matches lesson memory posture. */
 export function resolveQuickLessonsTab(stats: LessonsStats): LessonsTabId {
-  if (stats.topPriority === 'critical_lessons') return 'lessons'
+  if (stats.topPriority === 'lessons_waiting' || stats.topPriority === 'critical_lessons') return 'lessons'
   if (stats.topPriority === 'candidates_ready' || stats.topPriority === 'no_lessons') return 'clusters'
   if (stats.activeLessons > 0) return 'lessons'
   if (stats.readyToPromote > 0) return 'clusters'

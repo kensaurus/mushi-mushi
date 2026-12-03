@@ -9,6 +9,7 @@
 import type { getServiceClient } from './db.ts'
 import { fetchPullRequest, installationIdForAttempt, parseGithubRepoUrl, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { closePullRequest, reopenPullRequest } from './fix-close.ts'
+import { githubJobScope } from './github-job-scope.ts'
 import type { RevertGithub } from './revert-prs.ts'
 
 function prOf(url: string) {
@@ -19,7 +20,14 @@ function prOf(url: string) {
 
 export function liveRevertGithub(db: ReturnType<typeof getServiceClient>): RevertGithub {
   return {
-    token: async (projectId, prUrl) => resolveProjectGithubToken(db, projectId, await installationIdForAttempt(db, { project_id: projectId, pr_url: prUrl })),
+    // A token limited to the revert PR's repo and Pull requests: write (ADR 0088).
+    token: async (projectId, prUrl) => {
+      const pr = prOf(prUrl)
+      if (!pr) return null
+      return resolveProjectGithubToken(db, projectId, await installationIdForAttempt(db, { project_id: projectId, pr_url: prUrl }), {
+        scope: githubJobScope('revert_pr', `${pr.ref.owner}/${pr.ref.repo}`),
+      })
+    },
     pull: async (token, prUrl) => {
       const pr = prOf(prUrl)
       if (!pr) return null

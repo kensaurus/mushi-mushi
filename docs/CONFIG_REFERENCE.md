@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-01._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-02._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -411,7 +411,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Off by default. When on, Mushi Mushi sends the error message from each error report to Firecrawl to search GitHub and Stack Overflow for known fixes.
 
-**How it works** — After a report is classified, Mushi Mushi takes its error message (the Sentry error line or the first console error), removes IDs, URLs and long numbers, and sends what is left (plus the runtime name, such as node) to Firecrawl: its developer index of GitHub issues, pull requests, READMEs and docs first, then a search limited to github.com and stackoverflow.com. The top results appear on the report as "Others who hit this". It runs once per report and again when someone presses Search again, only for reports with a real exception, and needs a Firecrawl key (yours, or Mushi Mushi's shared one). The same setting lets a fix started with little code context send the report summary (or the first 200 characters of its description) to find related fixes. About 2-5 Firecrawl credits per lookup.
+**How it works** — After a report is classified, Mushi Mushi takes its error message (the Sentry error line or the first console error), removes IDs, URLs and long numbers, and sends what is left (plus the runtime name, such as node) to Firecrawl: its developer index of GitHub issues, pull requests, READMEs and docs first, then a search limited to github.com and stackoverflow.com. The top results appear on the report as "Others who hit this". It runs once per report and again when someone presses Search again, only for reports with a real exception, and needs a Firecrawl key (yours, or Mushi Mushi's shared one). The same setting lets a fix started with little code context search with the same error message. The report's summary and description never go to Firecrawl. About 2-5 Firecrawl credits per lookup.
 
 **Default** — `false (nothing is sent)`
 
@@ -1271,21 +1271,21 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 <a id="compliance"></a>
 
-### Data residency region
+### Where data is stored
 
 <a id="compliance-residency-region"></a>
 
 `compliance.residency.region`
 
-**Summary** — Pins your project's data to a specific geographic region — `us`, `eu`, `jp`, or `self` (BYO storage).
+**Summary** — Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.
 
-**How it works** — On first set, Mushi Mushi pins the project to this region: a trigger copies it into `region_routing`, and the API’s region router sends that project’s requests to the matching regional deployment. It does not check where your storage bucket lives. Once pinned, change attempts return 409 with `code: REGION_LOCKED`. To migrate, open a support ticket so the data move can be audited.
+**How it works** — Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.
 
-**Default** — `unpinned`
+**Default** — `Tokyo (Mushi Cloud)`
 
-**Where it lives** — table `projects.data_residency_region` · endpoint `PUT /v1/admin/residency/{projectId}` · read by `projects_sync_region_routing trigger → region_routing`, `api edge function (regionRouter in _shared/region.ts)`
+**Where it lives** — table `projects.data_residency_region` · endpoint `GET /v1/admin/residency` · read by `Compliance page (read only)`
 
-**When to change** — Set on day 1 if compliance demands it (HIPAA, GDPR, J-SOX). Don't set speculatively — the lock-out is real and reversal is manual.
+**When to change** — There is nothing to change on Mushi Cloud. If your contract needs data in another region, self-host Mushi in that region.
 
 **Learn more** — [Configuration reference](https://github.com/kensaurus/mushi-mushi/blob/master/docs/CONFIG_REFERENCE.md)
 

@@ -100,8 +100,10 @@ export async function syncRevertPrs(
   for (const pr of prs) {
     const projectId = pr.rows[0]!.project_id
     try {
-      if (!tokens.has(projectId)) tokens.set(projectId, await gh.token(projectId, pr.url).catch(() => null))
-      const token = tokens.get(projectId)
+      // One token per project and repo: the token is limited to the PR's repo (ADR 0088).
+      const tokenKey = `${projectId}|${pr.url.split('/pull/')[0]!.toLowerCase()}`
+      if (!tokens.has(tokenKey)) tokens.set(tokenKey, await gh.token(projectId, pr.url).catch(() => null))
+      const token = tokens.get(tokenKey)
       const live = token ? await gh.pull(token, pr.url) : null
       if (!live) {
         out.unread++

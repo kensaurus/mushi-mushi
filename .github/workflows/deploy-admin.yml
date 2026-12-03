@@ -1,11 +1,20 @@
 ##
 # FILE: deploy-admin.yml
 # PURPOSE: Build and deploy the Mushi Mushi admin console to S3 + CloudFront
-#          at kensaur.us/mushi-mushi
+#          on its own origin, https://mushi.kensaur.us (ADR 0091), and keep
+#          the old address https://kensaur.us/mushi-mushi/admin/ as a page
+#          that clears the console's storage there and forwards.
 #
 # OVERVIEW:
-# - Builds the Vite SPA with cloud Supabase credentials
-# - Syncs immutable assets (JS/CSS) with long cache, HTML with no-cache
+# - Builds the Vite SPA with cloud Supabase credentials, served from "/"
+# - Syncs it to s3://kensaur.us-mushi-mushi/console/ (immutable assets with a
+#   long cache, HTML/sw.js/version.json with no-cache), behind the
+#   mushi.kensaur.us distribution that scripts/aws-setup-console-origin.mjs
+#   creates; publishes that distribution's two functions
+# - Only after the new origin serves this build: replaces index.html, sw.js
+#   and legacy-redirect.js under the old prefix with apps/admin/legacy-origin/
+#   (old hashed assets and icons stay, so open tabs and sibling-app footers
+#   keep working until the page forwards them)
 # - Publishes the code of the Mushi-owned CloudFront Functions
 #   (mushi-mushi-spa-response, hosted-MCP router + well-known). It never
 #   writes the distribution config: kensaurus/kensaur.us `infra/edge/` owns
@@ -13,8 +22,10 @@
 # - Invalidates CloudFront cache and runs a health check
 #
 # DEPENDENCIES:
-# - S3 bucket: kensaur.us-mushi-mushi (ap-northeast-1)
-# - CloudFront distribution: kensaur.us (E246VQ1C9QYZVB)
+# - S3 bucket: kensaur.us-mushi-mushi (ap-northeast-1): console/ (new origin)
+#   and mushi-mushi/admin/ (old address)
+# - CloudFront distributions: mushi.kensaur.us (found by alias; set up by
+#   scripts/aws-setup-console-origin.mjs --apply) and kensaur.us (E246VQ1C9QYZVB)
 # - GitHub Secrets: AWS_ROLE_ARN (GitHub OIDC role — see AWS setup below),
 #   CLOUDFRONT_DISTRIBUTION_ID, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
 #   VITE_CLOUD_SUPABASE_ANON_KEY, VITE_SENTRY_DSN, SENTRY_AUTH_TOKEN
@@ -52,6 +63,7 @@ on:
     paths:
       - 'apps/admin/**'
       - 'scripts/cloudfront-mushi-*'
+      - 'scripts/aws-setup-console-origin.mjs'
       - 'scripts/aws-setup-hosted-mcp.mjs'
       - 'scripts/hosted-mcp-oauth-metadata.json'
   workflow_dispatch:
@@ -66,9 +78,13 @@ permissions:
 env:
   AWS_REGION: ap-northeast-1
   S3_BUCKET: kensaur.us-mushi-mushi
-  # Admin SPA lives under /mushi-mushi/admin/. Routing for /mushi-mushi/* is
-  # owned by kensaurus/kensaur.us `infra/edge/`, not this workflow.
-  S3_PREFIX: mushi-mushi/admin
+  # The console has its own origin (ADR 0091): the mushi.kensaur.us
+  # distribution reads s3://kensaur.us-mushi-mushi/console/.
+  S3_PREFIX: console
+  CONSOLE_HOST: mushi.kensaur.us
+  # The old address. Routing for /mushi-mushi/* is owned by
+  # kensaurus/kensaur.us `infra/edge/`; this workflow only writes files there.
+  LEGACY_PREFIX: mushi-mushi/admin
 
 jobs:
   deploy:
@@ -167,10 +183,10 @@ jobs:
           VITE_MUSHI_SELF_PROJECT_ID: ${{ secrets.MUSHI_SELF_PROJECT_ID }}
           VITE_MUSHI_SELF_API_KEY: ${{ secrets.MUSHI_SELF_API_KEY }}
           VITE_MUSHI_SELF_API_ENDPOINT: ${{ secrets.MUSHI_SELF_API_ENDPOINT }}
-          # CloudFront serves this build under /mushi-mushi/admin/, so all asset URLs
-          # and the React Router basename must be prefixed accordingly. Local
-          # dev and other deployments leave this unset and serve from /.
-          VITE_BASE_PATH: /mushi-mushi/admin/
+          # The console is served from the root of its own origin
+          # (https://mushi.kensaur.us, ADR 0091). Self-hosters who serve it
+          # under a sub-path still set VITE_BASE_PATH for their build.
+          VITE_BASE_PATH: /
           # Sentry — DSN baked into bundle, auth token + org/project let the
           # Vite plugin upload sourcemaps. VITE_RELEASE tags the release so
           # Sentry can group events by version and resolve them automatically.
@@ -215,6 +231,11 @@ jobs:
             '{version: $version, buildDate: $buildDate, commit: $commit}' \
             > apps/admin/dist/version.json
 
+      - name: Drop local-only pages from the hosted build
+        # qa-kpi-harness.html is a localhost QA tool that reads the console's
+        # session; the hosted origin serves the console and nothing else (ADR 0091).
+        run: rm -f apps/admin/dist/qa-kpi-harness.html
+
       - name: Configure AWS credentials (OIDC)
         # Uses GitHub OIDC to assume the deploy role — no long-lived IAM keys.
         # Requires AWS_ROLE_ARN secret and the one-time AWS OIDC setup described
@@ -223,6 +244,21 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Find the console distribution
+        # Before any upload: without the mushi.kensaur.us distribution the old
+        # address would forward people to a host that does not answer.
+        id: console_dist
+        run: |
+          ID=$(aws cloudfront list-distributions \
+            --query "DistributionList.Items[?Aliases.Items && contains(Aliases.Items, '${CONSOLE_HOST}')].Id | [0]" \
+            --output text)
+          if [ -z "$ID" ] || [ "$ID" = "None" ]; then
+            echo "::error::No CloudFront distribution serves ${CONSOLE_HOST}. Run 'node scripts/aws-setup-console-origin.mjs --apply' once (ADR 0091), then re-run this deploy."
+            exit 1
+          fi
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "::notice::Console distribution $ID"
 
       # AWS CLI filters are fnmatch patterns joined onto the source root, and
       # `*` crosses `/`: "*.js" already matches assets/x.js, while "**/*.js"
@@ -301,7 +337,64 @@ jobs:
         # (FunctionSizeLimitExceeded — broke this workflow on 2026-07-03).
         # Deploy stripped artifacts so source comments never break deploys;
         # exits 1 while there is still headroom if a function outgrows the gate.
-        run: node scripts/build-cf-function.mjs scripts/cloudfront-mushi-spa-response.js
+        run: node scripts/build-cf-function.mjs scripts/cloudfront-mushi-spa-response.js scripts/cloudfront-mushi-console-router.js scripts/cloudfront-mushi-console-headers.js
+
+      - name: Publish the console origin functions
+        # Code only: scripts/aws-setup-console-origin.mjs created them and
+        # attached them to the mushi.kensaur.us distribution.
+        run: |
+          for pair in "mushi-console-router:cloudfront-mushi-console-router.js" "mushi-console-headers:cloudfront-mushi-console-headers.js"; do
+            NAME="${pair%%:*}"; FILE="scripts/.cf-dist/${pair#*:}"
+            ETAG=$(aws cloudfront describe-function --name "$NAME" --region us-east-1 --query ETag --output text)
+            aws cloudfront update-function --name "$NAME" --if-match "$ETAG" \
+              --function-config '{"Comment":"mushi.kensaur.us (ADR 0091)","Runtime":"cloudfront-js-2.0"}' \
+              --function-code "fileb://$FILE" --region us-east-1 > /dev/null
+            ETAG=$(aws cloudfront describe-function --name "$NAME" --region us-east-1 --query ETag --output text)
+            aws cloudfront publish-function --name "$NAME" --if-match "$ETAG" --region us-east-1 > /dev/null
+            echo "published $NAME"
+          done
+
+      - name: Invalidate the console origin
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id ${{ steps.console_dist.outputs.id }} \
+            --paths "/*" \
+            --region us-east-1
+
+      - name: Wait until the console origin serves this build
+        # The old address forwards here, so it must not change before this
+        # build is live on mushi.kensaur.us.
+        env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+        run: |
+          for i in $(seq 1 20); do
+            LIVE=$(curl -fsS "https://${CONSOLE_HOST}/version.json?ts=$(date +%s)" | jq -r '.version // empty' || true)
+            if [ "$LIVE" = "$APP_VERSION" ]; then
+              echo "::notice::${CONSOLE_HOST} serves $LIVE"
+              exit 0
+            fi
+            echo "waiting for ${CONSOLE_HOST} ($i/20): live='$LIVE' want='$APP_VERSION'"
+            sleep 15
+          done
+          echo "::error::${CONSOLE_HOST} did not serve $APP_VERSION; the old address was left unchanged."
+          exit 1
+
+      - name: Retire the old address (clear storage there, forward)
+        # index.html (every old route rewrites to it), the forwarding script
+        # and the service-worker kill switch. Hashed assets and icons under
+        # the old prefix stay: open tabs keep loading until they are forwarded,
+        # and sibling apps still show the old favicon URL.
+        run: |
+          for f in index.html legacy-redirect.js sw.js; do
+            case "$f" in
+              *.html) TYPE="text/html; charset=utf-8" ;;
+              *) TYPE="application/javascript" ;;
+            esac
+            aws s3 cp "apps/admin/legacy-origin/$f" "s3://${{ env.S3_BUCKET }}/${{ env.LEGACY_PREFIX }}/$f" \
+              --cache-control "public, max-age=0, must-revalidate" \
+              --content-type "$TYPE"
+          done
+          aws s3 rm "s3://${{ env.S3_BUCKET }}/${{ env.LEGACY_PREFIX }}/qa-kpi-harness.html"
 
       # The routing functions (mushi-mushi-spa-router, mushi-mushi-apex-redirect,
       # kensaur-default-viewer) and every association are owned by
@@ -373,13 +466,11 @@ jobs:
       - name: Post-deploy health check
         run: |
           sleep 10
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://kensaur.us/mushi-mushi/admin/version.json" || echo "000")
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "::warning::Health check returned HTTP $HTTP_CODE — CloudFront may still be propagating"
-            exit 0
-          fi
-          DEPLOYED=$(curl -s "https://kensaur.us/mushi-mushi/admin/version.json" | jq -r '.version // "unknown"')
+          DEPLOYED=$(curl -fsS "https://${CONSOLE_HOST}/version.json" | jq -r '.version // "unknown"')
           echo "Deployed version: $DEPLOYED"
+          if ! curl -fsS "https://kensaur.us/${LEGACY_PREFIX}/reports" | grep -q 'legacy-redirect.js'; then
+            echo "::warning::The old address does not serve the forwarding page yet (CloudFront may still be propagating)."
+          fi
 
       - name: Record the deploy for Mushi Mushi (GitHub deployment)
         # Home and Pipeline said "No deploy seen yet" for mushi-mushi (2026-11-16): Mushi

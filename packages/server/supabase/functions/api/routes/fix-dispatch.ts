@@ -17,6 +17,7 @@ import {
 } from '../../_shared/entitlements.ts';
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { reportHasActiveWorkClaim } from '../../_shared/work-claims.ts';
+import { safetyCheck, safetyStopFromDbError } from '../../_shared/safety-stops.ts';
 import { emitFirstFixDispatched } from '../../_shared/funnel-steps.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
@@ -42,6 +43,12 @@ import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject } fr
 import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { signalDispatchBlock } from '../../_shared/report-signal.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
+import { ApprovalsUnavailable, approvalPagePath, approvalRequiredBody, requestApproval } from '../../_shared/approvals.ts';
+import { notifyApprovalInSlack } from '../../_shared/slack-approval.ts';
+import { sendBotMessage } from '../../_shared/slack.ts';
+import { runInBackground } from '../../_shared/background.ts';
+import { consolePageUrl } from '../../_shared/console-page-url.ts';
+import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -52,370 +59,491 @@ import {
   type SdkConfigRow,
 } from '../helpers.ts';
 
+/** POST /v1/admin/fixes/dispatch body. */
+export interface FixDispatchBody {
+  reportId?: string;
+  projectId?: string;
+  /** MCP servers send the override as `agent`; console sends `agentOverride`. */
+  agent?: string;
+  // Spec-traceability (whitepaper §2.10): MCP / A2A callers that
+  // already know the inventory Action they want repaired can pass
+  // it explicitly. When absent, the fix-worker walks the
+  // `reports_against` graph edge and recovers it on its own. The
+  // override skips one round-trip on the hot path AND lets a
+  // calling agent fix an action that hasn't yet been auto-linked
+  // by classify-report (e.g. a freshly ingested inventory).
+  inventoryActionNodeId?: string;
+  // Agent override: allow callers to specify which agent to use
+  // (e.g. 'claude_code', 'cursor_cloud', 'github_cloud_agent').
+  // Validated against ALLOWED_AGENT_OVERRIDES; unknown values are a
+  // 400 UNSUPPORTED_AGENT, 'auto' means the project default.
+  agentOverride?: string;
+  // Which linked repo (project_repos.id) the fix goes to. Omitted or
+  // null => fix-worker picks the project's primary repo, as before.
+  // Path-glob routing cannot tell two repos apart when both own
+  // `src/**`, or when a bundled backend's frames are `dist/*.mjs`.
+  targetRepoId?: string | null;
+  // Cursor model spec for this one dispatch (`id?param=value&…`, the
+  // same shape as project_settings.cursor_default_model). `mushi fix
+  // --model` has sent it since the CLI gained the flag; until
+  // 2026-10-20 the route dropped it and the project default won.
+  cursorModel?: string | null;
+  // false = branch-only for this one Cursor dispatch: the agent pushes
+  // a branch and opens no pull request. `mushi fix --no-auto-pr` has
+  // sent it since the CLI gained the flag; until 2026-12-02 the route
+  // dropped it and every Cursor run opened a PR. Absent = the app's
+  // cursor_auto_create_pr setting.
+  cursorAutoCreatePR?: boolean | null;
+}
+
+export interface FixDispatchRequest {
+  /** The person (or the key's owner) the fix is started for. */
+  userId: string;
+  body: FixDispatchBody;
+  mode: 'act' | 'ask';
+  /** For 'ask': the key that asked. */
+  key?: { id: string | null; prefix: string | null; via: string | null };
+  /** The approval this dispatch runs for (kept on the job). */
+  approvalId?: string | null;
+  /** How a person confirmed a key's dispatch without the console. */
+  confirmedVia?: 'mcp_elicitation' | null;
+}
+
+/**
+ * Start a fix agent on a report (POST /v1/admin/fixes/dispatch), shared by the
+ * route and by an approved approval (approvals.ts, ADR 0088). `mode: 'ask'`
+ * runs every check, then stores an approval and answers 409
+ * APPROVAL_REQUIRED instead of queueing the job.
+ */
+export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promise<Response> {
+  const { userId, body } = req;
+  if (!body.reportId || !body.projectId) {
+    return c.json(
+      {
+        ok: false,
+        error: { code: 'MISSING_FIELDS', message: 'reportId and projectId required' },
+      },
+      400,
+    );
+  }
+  // Defensive: reject ids that aren't UUID-shaped before they hit
+  // pg's UUID type (else pg returns 22P02 + we waste a round-trip).
+  // Mirrors the UUID_RE in _shared/auth.ts but inlined to avoid
+  // dragging the helper into yet another route module.
+  if (
+    body.inventoryActionNodeId !== undefined &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      body.inventoryActionNodeId,
+    )
+  ) {
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'INVALID_INVENTORY_ACTION_ID',
+          message: 'inventoryActionNodeId must be a UUID',
+        },
+      },
+      400,
+    );
+  }
+  const targetRepoId = body.targetRepoId ?? null;
+  if (
+    targetRepoId !== null &&
+    (typeof targetRepoId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetRepoId))
+  ) {
+    return c.json(
+      {
+        ok: false,
+        error: { code: 'INVALID_TARGET_REPO_ID', message: 'targetRepoId must be a UUID' },
+      },
+      400,
+    );
+  }
+
+  const cursorModel =
+    typeof body.cursorModel === 'string' && body.cursorModel.trim() !== '' ? body.cursorModel.trim() : null;
+  if (body.cursorModel != null && (cursorModel === null || !parseCursorModelSpec(cursorModel))) {
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'INVALID_CURSOR_MODEL',
+          message: 'cursorModel must be a Cursor model id, optionally with ?param=value pairs',
+        },
+      },
+      400,
+    );
+  }
+
+  if (body.cursorAutoCreatePR != null && typeof body.cursorAutoCreatePR !== 'boolean') {
+    return c.json(
+      {
+        ok: false,
+        error: { code: 'INVALID_AUTO_CREATE_PR', message: 'cursorAutoCreatePR must be true or false' },
+      },
+      400,
+    );
+  }
+  const autoCreatePr = typeof body.cursorAutoCreatePR === 'boolean' ? body.cursorAutoCreatePR : null;
+
+  const db = getServiceClient();
+
+  // Authorisation chain (Teams v1):
+  //   1. Direct project owner.
+  //   2. Org-scoped membership (any role can dispatch — same gate as
+  //      legacy project_members which didn't role-check either).
+  //   3. Per-project membership (legacy multi-collaborator projects).
+  // Centralised in callerCanAccessProject so we don't drift from the
+  // other dispatch / read endpoints; a project-bound API key is also held
+  // to its own project there.
+  const access = await callerCanAccessProject(c, db, userId, body.projectId);
+  if (!access.allowed) {
+    return c.json(
+      { ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } },
+      403,
+    );
+  }
+
+  // The report must belong to the project being dispatched for. Without
+  // this, a member of one project could queue a fix for another tenant's
+  // report: fix-worker loads the report by id and would feed its contents
+  // into a PR on the caller's repo and flip its status.
+  const { data: ownReport, error: reportErr } = await db
+    .from('reports')
+    .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
+    .eq('id', body.reportId)
+    .eq('project_id', body.projectId)
+    .maybeSingle();
+  if (reportErr) return dbError(c, reportErr);
+  if (!ownReport) {
+    return c.json(
+      { ok: false, error: { code: 'REPORT_NOT_FOUND', message: 'Report not found in this project' } },
+      404,
+    );
+  }
+
+  // A machine guess has no Fix until a person promotes it (ADR 0075 §7).
+  const signalBlock = signalDispatchBlock(ownReport as { lane?: string | null });
+  if (signalBlock) {
+    return c.json({ ok: false, error: { code: 'SIGNAL_NOT_PROMOTED', message: signalBlock } }, 409);
+  }
+
+  // The reporter filed a feature request: no auto-fix until a human
+  // re-categorizes it as a bug (featureRequestDispatchBlock).
+  const featureBlock = featureRequestDispatchBlock(ownReport);
+  if (featureBlock) {
+    return c.json({ ok: false, error: { code: 'FEATURE_REQUEST', message: featureBlock } }, 409);
+  }
+
+  // Never re-dispatch a report a merged PR already fixed, or one a human
+  // dismissed: the console's bulk "Retry failed" posts here once per
+  // report, so this one check guards every retry path (glot.it
+  // 2026-10-04 would have re-run 4 fixed bugs).
+  const { data: mergedAttempts, error: mergedErr } = await db
+    .from('fix_attempts')
+    .select('id, report_id, pr_number, pr_state, merged_at, created_at')
+    .eq('report_id', body.reportId)
+    .limit(50);
+  if (mergedErr) return dbError(c, mergedErr);
+  const resolvedBlock = fixDispatchResolvedBlock(ownReport, mergedAttempts ?? []);
+  if (resolvedBlock) {
+    return c.json({ ok: false, error: resolvedBlock }, 409);
+  }
+
+  const { data: settings, error: settingsErr } = await db
+    .from('project_settings')
+    .select('autofix_enabled')
+    .eq('project_id', body.projectId)
+    .maybeSingle();
+  if (settingsErr) return dbError(c, settingsErr);
+  if (!settings?.autofix_enabled) {
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'AUTOFIX_DISABLED',
+          message: 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.',
+        },
+      },
+      400,
+    );
+  }
+
+  // Safety stops and kill switches (ADR 0092). 423: the app is locked
+  // until an owner or admin resets the stop or turns the switch back on.
+  const safety = await safetyCheck(db, body.projectId, 'dispatch', { log });
+  if (!safety.allowed) {
+    return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423);
+  }
+
+  // Scope the in-flight check to (project_id, report_id). Reports are
+  // project-scoped, so two different projects must be allowed to dispatch
+  // jobs concurrently even if their report_id values happen to coincide.
+  const { data: existing } = await db
+    .from('fix_dispatch_jobs')
+    .select('id, status')
+    .eq('project_id', body.projectId)
+    .eq('report_id', body.reportId)
+    .in('status', ['queued', 'running'])
+    .limit(1);
+  if (existing?.length) {
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'ALREADY_DISPATCHED',
+          message: 'A fix dispatch is already in progress for this report',
+          dispatchId: existing[0].id,
+        },
+      },
+      409,
+    );
+  }
+  // A local worker holds it (ADR 0048): its agent is on the report now.
+  if ((await reportHasActiveWorkClaim(db, body.reportId)) !== false) {
+    return c.json(
+      { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'A local worker (mushi work) holds this report right now, or its lease could not be read. Try again later.' } },
+      409,
+    );
+  }
+
+  // Validate the agent override against the shared allow-list
+  // (_shared/agent-adapters.ts ALLOWED_AGENT_OVERRIDES). Accept BOTH body
+  // keys: the MCP servers send `agent`, the console sends `agentOverride`
+  // — reading only the latter silently dropped every MCP agent selection
+  // (2026-08-16 audit P1-1). Unknown values are now a 400
+  // UNSUPPORTED_AGENT instead of a silent null: the old coercion
+  // downgraded `mushi fix --agent cursor_cloud` to the project default
+  // without a word (2026-09-12 audit row 34). 'auto' still means "project
+  // default"; runnable cloud agents (cursor_cloud, github_cloud_agent)
+  // are dispatched by fix-worker through _shared/agent-adapters.ts.
+  const rawAgent =
+    (typeof body.agentOverride === 'string' && body.agentOverride) ||
+    (typeof body.agent === 'string' && body.agent) ||
+    null;
+  const agentValidation = validateAgentOverride(rawAgent);
+  if (!agentValidation.ok) {
+    return c.json(
+      { ok: false, error: { code: agentValidation.code, message: agentValidation.message } },
+      400,
+    );
+  }
+  const agentOverride = agentValidation.agent;
+
+  // The chosen repo must be linked to this project. Checked after the
+  // membership gate so a non-member cannot probe other projects' repo
+  // ids. fix-worker re-checks project_id when it resolves the repo.
+  let targetRepo: { id: string; repo_url: string } | null = null;
+  if (targetRepoId) {
+    const { data: repoRow, error: repoErr } = await db
+      .from('project_repos')
+      .select('id, repo_url')
+      .eq('id', targetRepoId)
+      .eq('project_id', body.projectId)
+      .maybeSingle();
+    if (repoErr) return dbError(c, repoErr);
+    if (!repoRow) {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: 'TARGET_REPO_NOT_IN_PROJECT',
+            message: 'targetRepoId is not a repo linked to this project',
+          },
+        },
+        400,
+      );
+    }
+    targetRepo = repoRow as { id: string; repo_url: string };
+  }
+
+  // ADR 0088: an API key (MCP, the CLI, a script) only ASKS to start a fix
+  // agent. The request waits for a person's OK in the console; approving it
+  // runs this function again as that person, with every check above.
+  if (req.mode === 'ask') {
+    try {
+      const { approval, created } = await requestApproval(db, {
+        projectId: body.projectId,
+        kind: 'fix_dispatch',
+        target: {
+          reportId: body.reportId,
+          agent: agentOverride ?? null,
+          targetRepoId: targetRepo?.id ?? null,
+          cursorModel,
+          ...(autoCreatePr !== null ? { cursorAutoCreatePR: autoCreatePr } : {}),
+          inventoryActionNodeId: body.inventoryActionNodeId ?? null,
+        },
+        summary: `Start a fix agent on report ${body.reportId.slice(0, 8)}${agentOverride ? ` (${agentOverride})` : ''}`,
+        keyId: req.key?.id ?? null,
+        keyPrefix: req.key?.prefix ?? null,
+        userId,
+        via: req.key?.via ?? null,
+      });
+      if (created) {
+        runInBackground(notifyApprovalInSlack(db, approval, { send: sendBotMessage, adminBaseUrl: Deno.env.get('ADMIN_BASE_URL') }), 'approval-slack-card');
+      }
+      return c.json(
+        approvalRequiredBody(approval, consolePageUrl(approvalPagePath(approval.id)), 'start a fix agent on this report'),
+        409,
+      );
+    } catch (err) {
+      if (err instanceof ApprovalsUnavailable) {
+        return c.json(
+          {
+            ok: false,
+            error: {
+              code: 'APPROVALS_UNAVAILABLE',
+              message: 'Mushi could not store the request for approval, so it did not start a fix. Try again in a minute.',
+            },
+          },
+          503,
+        );
+      }
+      throw err;
+    }
+  }
+
+  const { data: job, error: insertErr } = await db
+    .from('fix_dispatch_jobs')
+    .insert({
+      project_id: body.projectId,
+      report_id: body.reportId,
+      requested_by: userId,
+      status: 'queued',
+      // Spec-traceability: persist the caller's anchor when supplied,
+      // so the worker doesn't need to walk the graph for it. NULL =>
+      // worker derives from `reports_against`.
+      inventory_action_node_id: body.inventoryActionNodeId ?? null,
+      // Agent override persisted into dispatch_metadata so the worker
+      // can honour the caller's preference without a separate round-trip.
+      // A person asked for this fix (console, CLI, MCP), so the auto-fix
+      // caps do not block it — fix-worker reads `trigger`.
+      // `target_repo_id` is the key fix-worker's resolveRepo() reads.
+      dispatch_metadata: {
+        trigger: 'manual',
+        ...(req.approvalId ? { approval_id: req.approvalId } : {}),
+        ...(req.confirmedVia ? { confirmed_via: req.confirmedVia } : {}),
+        ...(agentOverride ? { agent_override: agentOverride } : {}),
+        ...(cursorModel ? { model_override: cursorModel } : {}),
+        ...(autoCreatePr !== null ? { auto_create_pr: autoCreatePr } : {}),
+        ...(targetRepo
+          ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
+          : {}),
+      },
+    })
+    .select('id, status, created_at')
+    .single();
+  if (insertErr || !job) {
+    const stopped = safetyStopFromDbError(insertErr);
+    if (stopped) return c.json({ ok: false, error: { code: stopped.code, message: stopped.reason } }, 423);
+    return c.json(
+      {
+        ok: false,
+        error: { code: 'DISPATCH_FAILED', message: insertErr?.message ?? 'Could not enqueue' },
+      },
+      500,
+    );
+  }
+
+  // Fire-and-forget invoke of the fix-worker Edge Function. We deliberately
+  // do not await — the SSE stream above is the channel the UI uses to track
+  // progress. EdgeRuntime.waitUntil keeps the worker alive after the
+  // dispatch response returns. If the worker invocation fails, the dispatch
+  // row sits in 'queued' until fix_dispatch_sweeper() (pg_cron, every
+  // minute) re-invokes it after a 2-minute grace window — see migration
+  // 20260724000001_fix_dispatch_sweeper_requeue_primaries.
+  invokeFixWorker(job.id, c.get('requestId') as string | undefined).catch((err) => {
+    log.warn('fix-dispatch worker invocation failed', {
+      dispatchId: job.id,
+      err: String(err),
+    });
+  });
+
+  // New-user path step (funnel-steps.ts); the person who asked is the actor.
+  emitFirstFixDispatched(db, {
+    projectId: body.projectId,
+    reportId: body.reportId,
+    dispatchId: job.id,
+    actorUserId: userId ?? null,
+  });
+
+  // Show the person what auto-fix has spent: a manual dispatch runs past
+  // the caps, so the caller should see the 30-day spend and whether a cap
+  // is already reached. A failed read is reported, not shown as $0.
+  let budget: Record<string, unknown>;
+  try {
+    const { data: capSettings, error: capErr } = await db
+      .from('project_settings')
+      .select('autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd')
+      .eq('project_id', body.projectId)
+      .maybeSingle();
+    if (capErr) throw new Error(capErr.message);
+    const check = await checkAutofixBudget(
+      db,
+      body.projectId,
+      {
+        autofix_max_spend_usd: (capSettings?.autofix_max_spend_usd as number | null) ?? null,
+        autofix_max_dispatches_per_day: (capSettings?.autofix_max_dispatches_per_day as number | null) ?? null,
+        autofix_approval_cost_threshold_usd:
+          (capSettings?.autofix_approval_cost_threshold_usd as number | null) ?? null,
+      },
+      { trigger: 'manual', excludeDispatchId: job.id },
+    );
+    budget = {
+      spendUsd30d: Math.round(check.spendUsd30d * 10_000) / 10_000,
+      maxSpendUsd: check.maxSpendUsd,
+      dispatchesToday: check.dispatchesToday,
+      maxDispatchesPerDay: check.maxDispatchesPerDay,
+      capExceeded: check.capExceeded,
+    };
+  } catch (err) {
+    log.warn('fix-dispatch budget summary unavailable', { err: String(err) });
+    budget = { error: 'Auto-fix spend could not be read' };
+  }
+
+  return c.json({
+    ok: true,
+    data: {
+      dispatchId: job.id,
+      status: job.status,
+      createdAt: job.created_at,
+      targetRepoId: targetRepo?.id ?? null,
+      budget,
+    },
+  });
+}
+
 export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
   // FIX DISPATCH (V5.3 §2.10) — admin-triggered, queue-based
   // ============================================================
 
-  app.post('/v1/admin/fixes/dispatch', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/admin/fixes/dispatch', adminOrApiKey({ scope: 'fixes:dispatch' }), async (c) => {
     return withIdempotency(c, async () => {
     try {
       const userId = c.get('userId') as string;
-      const body = (await c.req.json().catch(() => ({}))) as {
-        reportId?: string;
-        projectId?: string;
-        /** MCP servers send the override as `agent`; console sends `agentOverride`. */
-        agent?: string;
-        // Spec-traceability (whitepaper §2.10): MCP / A2A callers that
-        // already know the inventory Action they want repaired can pass
-        // it explicitly. When absent, the fix-worker walks the
-        // `reports_against` graph edge and recovers it on its own. The
-        // override skips one round-trip on the hot path AND lets a
-        // calling agent fix an action that hasn't yet been auto-linked
-        // by classify-report (e.g. a freshly ingested inventory).
-        inventoryActionNodeId?: string;
-        // Agent override: allow callers to specify which agent to use
-        // (e.g. 'claude_code', 'cursor_cloud', 'github_cloud_agent').
-        // Validated against ALLOWED_AGENT_OVERRIDES; unknown values are a
-        // 400 UNSUPPORTED_AGENT, 'auto' means the project default.
-        agentOverride?: string;
-        // Which linked repo (project_repos.id) the fix goes to. Omitted or
-        // null => fix-worker picks the project's primary repo, as before.
-        // Path-glob routing cannot tell two repos apart when both own
-        // `src/**`, or when a bundled backend's frames are `dist/*.mjs`.
-        targetRepoId?: string | null;
-        // Cursor model spec for this one dispatch (`id?param=value&…`, the
-        // same shape as project_settings.cursor_default_model). `mushi fix
-        // --model` has sent it since the CLI gained the flag; until
-        // 2026-10-20 the route dropped it and the project default won.
-        cursorModel?: string | null;
-      };
-      if (!body.reportId || !body.projectId) {
-        return c.json(
-          {
-            ok: false,
-            error: { code: 'MISSING_FIELDS', message: 'reportId and projectId required' },
-          },
-          400,
-        );
+      const body = (await c.req.json().catch(() => ({}))) as FixDispatchBody;
+      // ADR 0088: a console session starts the fix. An API key needs
+      // fixes:dispatch and only asks (a person approves in the console),
+      // unless the hosted MCP server signed that the person accepted an MCP
+      // elicitation for exactly this report and key.
+      let mode: 'act' | 'ask' = 'act';
+      let confirmedVia: 'mcp_elicitation' | null = null;
+      const keyId = (c.get('apiKeyId') as string | undefined) ?? null;
+      if (c.get('authMethod') !== 'jwt') {
+        const confirmed = typeof body.reportId === 'string' &&
+          (await verifyPersonConfirmation(c.req.header(PERSON_CONFIRMED_HEADER), { action: 'fix_dispatch', target: body.reportId, keyId }));
+        if (confirmed) confirmedVia = 'mcp_elicitation';
+        else mode = 'ask';
       }
-      // Defensive: reject ids that aren't UUID-shaped before they hit
-      // pg's UUID type (else pg returns 22P02 + we waste a round-trip).
-      // Mirrors the UUID_RE in _shared/auth.ts but inlined to avoid
-      // dragging the helper into yet another route module.
-      if (
-        body.inventoryActionNodeId !== undefined &&
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          body.inventoryActionNodeId,
-        )
-      ) {
-        return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'INVALID_INVENTORY_ACTION_ID',
-              message: 'inventoryActionNodeId must be a UUID',
-            },
-          },
-          400,
-        );
-      }
-      const targetRepoId = body.targetRepoId ?? null;
-      if (
-        targetRepoId !== null &&
-        (typeof targetRepoId !== 'string' ||
-          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetRepoId))
-      ) {
-        return c.json(
-          {
-            ok: false,
-            error: { code: 'INVALID_TARGET_REPO_ID', message: 'targetRepoId must be a UUID' },
-          },
-          400,
-        );
-      }
-
-      const cursorModel =
-        typeof body.cursorModel === 'string' && body.cursorModel.trim() !== '' ? body.cursorModel.trim() : null;
-      if (body.cursorModel != null && (cursorModel === null || !parseCursorModelSpec(cursorModel))) {
-        return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'INVALID_CURSOR_MODEL',
-              message: 'cursorModel must be a Cursor model id, optionally with ?param=value pairs',
-            },
-          },
-          400,
-        );
-      }
-
-      const db = getServiceClient();
-
-      // Authorisation chain (Teams v1):
-      //   1. Direct project owner.
-      //   2. Org-scoped membership (any role can dispatch — same gate as
-      //      legacy project_members which didn't role-check either).
-      //   3. Per-project membership (legacy multi-collaborator projects).
-      // Centralised in callerCanAccessProject so we don't drift from the
-      // other dispatch / read endpoints; a project-bound API key is also held
-      // to its own project there.
-      const access = await callerCanAccessProject(c, db, userId, body.projectId);
-      if (!access.allowed) {
-        return c.json(
-          { ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } },
-          403,
-        );
-      }
-
-      // The report must belong to the project being dispatched for. Without
-      // this, a member of one project could queue a fix for another tenant's
-      // report: fix-worker loads the report by id and would feed its contents
-      // into a PR on the caller's repo and flip its status.
-      const { data: ownReport, error: reportErr } = await db
-        .from('reports')
-        .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
-        .eq('id', body.reportId)
-        .eq('project_id', body.projectId)
-        .maybeSingle();
-      if (reportErr) return dbError(c, reportErr);
-      if (!ownReport) {
-        return c.json(
-          { ok: false, error: { code: 'REPORT_NOT_FOUND', message: 'Report not found in this project' } },
-          404,
-        );
-      }
-
-      // A machine guess has no Fix until a person promotes it (ADR 0075 §7).
-      const signalBlock = signalDispatchBlock(ownReport as { lane?: string | null });
-      if (signalBlock) {
-        return c.json({ ok: false, error: { code: 'SIGNAL_NOT_PROMOTED', message: signalBlock } }, 409);
-      }
-
-      // The reporter filed a feature request: no auto-fix until a human
-      // re-categorizes it as a bug (featureRequestDispatchBlock).
-      const featureBlock = featureRequestDispatchBlock(ownReport);
-      if (featureBlock) {
-        return c.json({ ok: false, error: { code: 'FEATURE_REQUEST', message: featureBlock } }, 409);
-      }
-
-      // Never re-dispatch a report a merged PR already fixed, or one a human
-      // dismissed: the console's bulk "Retry failed" posts here once per
-      // report, so this one check guards every retry path (glot.it
-      // 2026-10-04 would have re-run 4 fixed bugs).
-      const { data: mergedAttempts, error: mergedErr } = await db
-        .from('fix_attempts')
-        .select('id, report_id, pr_number, pr_state, merged_at, created_at')
-        .eq('report_id', body.reportId)
-        .limit(50);
-      if (mergedErr) return dbError(c, mergedErr);
-      const resolvedBlock = fixDispatchResolvedBlock(ownReport, mergedAttempts ?? []);
-      if (resolvedBlock) {
-        return c.json({ ok: false, error: resolvedBlock }, 409);
-      }
-
-      const { data: settings, error: settingsErr } = await db
-        .from('project_settings')
-        .select('autofix_enabled')
-        .eq('project_id', body.projectId)
-        .maybeSingle();
-      if (settingsErr) return dbError(c, settingsErr);
-      if (!settings?.autofix_enabled) {
-        return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'AUTOFIX_DISABLED',
-              message: 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.',
-            },
-          },
-          400,
-        );
-      }
-
-      // Scope the in-flight check to (project_id, report_id). Reports are
-      // project-scoped, so two different projects must be allowed to dispatch
-      // jobs concurrently even if their report_id values happen to coincide.
-      const { data: existing } = await db
-        .from('fix_dispatch_jobs')
-        .select('id, status')
-        .eq('project_id', body.projectId)
-        .eq('report_id', body.reportId)
-        .in('status', ['queued', 'running'])
-        .limit(1);
-      if (existing?.length) {
-        return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'ALREADY_DISPATCHED',
-              message: 'A fix dispatch is already in progress for this report',
-              dispatchId: existing[0].id,
-            },
-          },
-          409,
-        );
-      }
-      // A local worker holds it (ADR 0048): its agent is on the report now.
-      if ((await reportHasActiveWorkClaim(db, body.reportId)) !== false) {
-        return c.json(
-          { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'A local worker (mushi work) holds this report right now, or its lease could not be read. Try again later.' } },
-          409,
-        );
-      }
-
-      // Validate the agent override against the shared allow-list
-      // (_shared/agent-adapters.ts ALLOWED_AGENT_OVERRIDES). Accept BOTH body
-      // keys: the MCP servers send `agent`, the console sends `agentOverride`
-      // — reading only the latter silently dropped every MCP agent selection
-      // (2026-08-16 audit P1-1). Unknown values are now a 400
-      // UNSUPPORTED_AGENT instead of a silent null: the old coercion
-      // downgraded `mushi fix --agent cursor_cloud` to the project default
-      // without a word (2026-09-12 audit row 34). 'auto' still means "project
-      // default"; runnable cloud agents (cursor_cloud, github_cloud_agent)
-      // are dispatched by fix-worker through _shared/agent-adapters.ts.
-      const rawAgent =
-        (typeof body.agentOverride === 'string' && body.agentOverride) ||
-        (typeof body.agent === 'string' && body.agent) ||
-        null;
-      const agentValidation = validateAgentOverride(rawAgent);
-      if (!agentValidation.ok) {
-        return c.json(
-          { ok: false, error: { code: agentValidation.code, message: agentValidation.message } },
-          400,
-        );
-      }
-      const agentOverride = agentValidation.agent;
-
-      // The chosen repo must be linked to this project. Checked after the
-      // membership gate so a non-member cannot probe other projects' repo
-      // ids. fix-worker re-checks project_id when it resolves the repo.
-      let targetRepo: { id: string; repo_url: string } | null = null;
-      if (targetRepoId) {
-        const { data: repoRow, error: repoErr } = await db
-          .from('project_repos')
-          .select('id, repo_url')
-          .eq('id', targetRepoId)
-          .eq('project_id', body.projectId)
-          .maybeSingle();
-        if (repoErr) return dbError(c, repoErr);
-        if (!repoRow) {
-          return c.json(
-            {
-              ok: false,
-              error: {
-                code: 'TARGET_REPO_NOT_IN_PROJECT',
-                message: 'targetRepoId is not a repo linked to this project',
-              },
-            },
-            400,
-          );
-        }
-        targetRepo = repoRow as { id: string; repo_url: string };
-      }
-
-      const { data: job, error: insertErr } = await db
-        .from('fix_dispatch_jobs')
-        .insert({
-          project_id: body.projectId,
-          report_id: body.reportId,
-          requested_by: userId,
-          status: 'queued',
-          // Spec-traceability: persist the caller's anchor when supplied,
-          // so the worker doesn't need to walk the graph for it. NULL =>
-          // worker derives from `reports_against`.
-          inventory_action_node_id: body.inventoryActionNodeId ?? null,
-          // Agent override persisted into dispatch_metadata so the worker
-          // can honour the caller's preference without a separate round-trip.
-          // A person asked for this fix (console, CLI, MCP), so the auto-fix
-          // caps do not block it — fix-worker reads `trigger`.
-          // `target_repo_id` is the key fix-worker's resolveRepo() reads.
-          dispatch_metadata: {
-            trigger: 'manual',
-            ...(agentOverride ? { agent_override: agentOverride } : {}),
-            ...(cursorModel ? { model_override: cursorModel } : {}),
-            ...(targetRepo
-              ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
-              : {}),
-          },
-        })
-        .select('id, status, created_at')
-        .single();
-      if (insertErr || !job) {
-        return c.json(
-          {
-            ok: false,
-            error: { code: 'DISPATCH_FAILED', message: insertErr?.message ?? 'Could not enqueue' },
-          },
-          500,
-        );
-      }
-
-      // Fire-and-forget invoke of the fix-worker Edge Function. We deliberately
-      // do not await — the SSE stream above is the channel the UI uses to track
-      // progress. EdgeRuntime.waitUntil keeps the worker alive after the
-      // dispatch response returns. If the worker invocation fails, the dispatch
-      // row sits in 'queued' until fix_dispatch_sweeper() (pg_cron, every
-      // minute) re-invokes it after a 2-minute grace window — see migration
-      // 20260724000001_fix_dispatch_sweeper_requeue_primaries.
-      invokeFixWorker(job.id, c.get('requestId') as string | undefined).catch((err) => {
-        log.warn('fix-dispatch worker invocation failed', {
-          dispatchId: job.id,
-          err: String(err),
-        });
-      });
-
-      // New-user path step (funnel-steps.ts); the person who asked is the actor.
-      emitFirstFixDispatched(db, {
-        projectId: body.projectId,
-        reportId: body.reportId,
-        dispatchId: job.id,
-        actorUserId: userId ?? null,
-      });
-
-      // Show the person what auto-fix has spent: a manual dispatch runs past
-      // the caps, so the caller should see the 30-day spend and whether a cap
-      // is already reached. A failed read is reported, not shown as $0.
-      let budget: Record<string, unknown>;
-      try {
-        const { data: capSettings, error: capErr } = await db
-          .from('project_settings')
-          .select('autofix_max_spend_usd, autofix_max_dispatches_per_day, autofix_approval_cost_threshold_usd')
-          .eq('project_id', body.projectId)
-          .maybeSingle();
-        if (capErr) throw new Error(capErr.message);
-        const check = await checkAutofixBudget(
-          db,
-          body.projectId,
-          {
-            autofix_max_spend_usd: (capSettings?.autofix_max_spend_usd as number | null) ?? null,
-            autofix_max_dispatches_per_day: (capSettings?.autofix_max_dispatches_per_day as number | null) ?? null,
-            autofix_approval_cost_threshold_usd:
-              (capSettings?.autofix_approval_cost_threshold_usd as number | null) ?? null,
-          },
-          { trigger: 'manual', excludeDispatchId: job.id },
-        );
-        budget = {
-          spendUsd30d: Math.round(check.spendUsd30d * 10_000) / 10_000,
-          maxSpendUsd: check.maxSpendUsd,
-          dispatchesToday: check.dispatchesToday,
-          maxDispatchesPerDay: check.maxDispatchesPerDay,
-          capExceeded: check.capExceeded,
-        };
-      } catch (err) {
-        log.warn('fix-dispatch budget summary unavailable', { err: String(err) });
-        budget = { error: 'Auto-fix spend could not be read' };
-      }
-
-      return c.json({
-        ok: true,
-        data: {
-          dispatchId: job.id,
-          status: job.status,
-          createdAt: job.created_at,
-          targetRepoId: targetRepo?.id ?? null,
-          budget,
-        },
+      return await runFixDispatch(c, {
+        userId,
+        body,
+        mode,
+        confirmedVia,
+        key: { id: keyId, prefix: (c.get('apiKeyPrefix') as string | undefined) ?? null, via: c.req.header('X-Mushi-Client') ?? null },
       });
     } catch (err) {
       // Temporary: the dispatch endpoint was returning 500 via the Hono

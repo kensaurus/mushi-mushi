@@ -26,7 +26,7 @@ import type { getServiceClient } from './db.ts'
 import { finalizeFixMerge, type FixAttemptMergeRow } from './fix-merge.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
-import { findShippingRelease, isRevertTitle, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
+import { findShippingRelease, isRevertTitle, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
 import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -69,7 +69,7 @@ export function prNumberOfAttempt(a: { pr_url: string | null; pr_number: number 
 export async function findReleaseForClosedFix(
   gh: ShipGithub,
   repo: string,
-  fix: Pick<PullFacts, 'number' | 'headSha' | 'createdAt'>,
+  fix: Pick<PullFacts, 'number' | 'headSha' | 'createdAt'> & { reportId?: string | null },
   now: Date,
   windowDays = SHIP_WINDOW_DAYS,
 ): Promise<ShipMatch | null> {
@@ -81,8 +81,8 @@ export async function findReleaseForClosedFix(
   const merged = await gh.mergedInto(repo, base, new Date(windowStart).toISOString())
   if (!merged) return null
   const pool = merged.filter((r) => r.number !== fix.number && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
-  const listed = pool.filter((r) => prReference(r.title, r.body, fix.number) === 'listed')
-  const releaseLike = pool.filter((r) => !listed.includes(r) && looksLikeRelease(r) && prReference(r.title, r.body, fix.number) !== 'replaced')
+  const listed = pool.filter((r) => prReference(r.title, r.body, fix.number, fix.reportId) === 'listed')
+  const releaseLike = pool.filter((r) => !listed.includes(r) && looksLikeRelease(r) && prReference(r.title, r.body, fix.number, fix.reportId) !== 'replaced')
   const pick = [...listed, ...releaseLike].slice(0, MAX_RELEASES_READ)
   let fixLines: AddedLines | null | undefined
   for (const r of pick) {
@@ -95,6 +95,47 @@ export async function findReleaseForClosedFix(
     if (m) return m
   }
   return null
+}
+
+/** The batch PR a closed fix PR was folded into. */
+export interface FoldTarget {
+  number: number
+  url: string
+}
+
+/**
+ * Was this closed fix PR folded into another PR (F8, 2026-12-02)? A person
+ * folds reviewed fix PRs into one batch PR and closes them; the batch body
+ * lists each folded report as a `Mushi report: <uuid>` line. Looks at the
+ * repo's open PRs, then at PRs merged into the default branch since the fix
+ * opened. The fix PR itself never counts. Null when nothing lists the report
+ * or GitHub could not be read; never throws.
+ */
+export async function findFoldingPr(
+  gh: ShipGithub,
+  attempt: Pick<ShipAttemptRow, 'report_id' | 'pr_url' | 'pr_number' | 'created_at'>,
+  now: Date,
+): Promise<FoldTarget | null> {
+  try {
+    const repo = repoOfPrUrl(attempt.pr_url)
+    const n = prNumberOfAttempt(attempt)
+    if (!repo || !attempt.report_id) return null
+    const lists = (p: { number: number; body: string | null }) => p.number !== n && listsMushiReport(p.body, attempt.report_id)
+    const open = (await gh.openPulls(repo)) ?? []
+    const hit = open.find(lists)
+    if (hit) return { number: hit.number, url: hit.url }
+    const base = await gh.defaultBranch(repo)
+    if (!base) return null
+    const windowStart = now.getTime() - SHIP_WINDOW_DAYS * DAY_MS
+    const created = attempt.created_at ? Date.parse(attempt.created_at) : NaN
+    const since = Math.max(windowStart, Number.isFinite(created) ? created : 0)
+    const merged = (await gh.mergedInto(repo, base, new Date(windowStart).toISOString())) ?? []
+    const shipped = merged.find((r) => !!r.mergedAt && Date.parse(r.mergedAt) >= since && !isRevertTitle(r.title) && lists(r))
+    return shipped ? { number: shipped.number, url: shipped.url } : null
+  } catch (err) {
+    log.warn('folded-PR check failed (non-fatal)', { prUrl: attempt.pr_url, err: err instanceof Error ? err.message : String(err) })
+    return null
+  }
 }
 
 /**
@@ -156,7 +197,7 @@ export async function shipCheckClosedFix(
     if (!repo || !n || attempt.merged_at) return { match: null, promoted: false }
     const pull = opts.pull ?? (await gh.pull(repo, n))
     if (!pull || pull.merged || pull.state !== 'closed') return { match: null, promoted: false }
-    const match = await findReleaseForClosedFix(gh, repo, pull, opts.now, opts.windowDays)
+    const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays)
     if (!match || opts.dryRun) return { match, promoted: false }
     const { promoted } = await promoteShippedFix(db, attempt, match, repo)
     return { match, promoted }
@@ -270,13 +311,13 @@ export async function shipScanMergedPr(
     let promoted = 0
     for (const a of attempts) {
       const n = prNumberOfAttempt(a) as number
-      const ref = prReference(release.title, release.body, n)
+      const ref = prReference(release.title, release.body, n, a.report_id)
       const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
       if (!carried && ref !== 'listed') continue
       if (reads++ >= MAX_FIX_READS || gh.exhausted) break
       const pull = await gh.pull(repo, n)
       if (!pull || pull.merged || pull.state !== 'closed') continue
-      const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt }
+      const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt, reportId: a.report_id }
       let match = findShippingRelease(fix, [facts], { defaultBranch: base })
       if (!match && ref === 'listed') {
         const fixLines = await gh.addedLines(repo, n)

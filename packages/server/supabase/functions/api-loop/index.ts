@@ -20,10 +20,12 @@
  *
  *          Since 2026-12-01: "Use the same GitHub access as <app>"
  *          (github-share.ts) and Connections for every app (connections.ts).
+ *          Since 2026-12-02: the break-even card (break-even.ts, ADR 0098).
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
  *          rewards, release notes and the OpenAPI document from `api`.
+ *          Later that day the safety stop view and controls (ADR 0092) from `api`.
  *
  *          Same contract as `api-ext`: `api` forwards these paths
  *          (`_shared/edge-proxy.ts`), so clients keep calling
@@ -58,6 +60,7 @@ import { registerConnectorRoutes } from '../api/routes/connectors.ts'
 import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
 import { registerSentryPolicyRoutes } from '../api/routes/sentry-policy.ts'
 import { registerVulnerabilityRoutes } from '../api/routes/vulnerabilities.ts'
+import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
@@ -69,6 +72,12 @@ import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
+import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
+import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
+import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
+import { registerIdentityRoutes } from '../api/routes/identity.ts'
+import { registerSafetyRoutes } from '../api/routes/safety.ts'
+import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 
 ensureSentry('api-loop')
 
@@ -107,6 +116,7 @@ registerConnectorRoutes(app)
 registerSentryImportRoutes(app)
 registerSentryPolicyRoutes(app)
 registerVulnerabilityRoutes(app)
+registerSecurityCheckRoutes(app)
 registerRepoHousekeepingRoutes(app)
 // Moved for the api upload budget again when the Sentry intake guard landed (2026-12-01).
 registerRepoDiagramRoutes(app)
@@ -124,6 +134,18 @@ registerWorkRoutes(app)
 registerRewardsRoutes(app)
 registerReleasesRoutes(app)
 registerOpenApiRoute(app)
+// Prompt Lab golden-set checks, approvals, proposals and drift (ADR 0089, 2026-12-02).
+registerPromptGovernanceRoutes(app)
+// DSAR export and erase buttons in Compliance (G-14), added 2026-12-02 with api near its budget.
+registerDsarActionRoutes(app)
+// ADR 0093: link a Slack user to your Mushi account.
+registerSlackLinkRoutes(app)
+// ADR 0093: team sign-in rules and SSO domain proof.
+registerIdentityRoutes(app)
+// Safety stops, switches and thresholds (ADR 0092), moved from api for its upload budget.
+registerSafetyRoutes(app)
+// Each app's paying-customer target from its cost lines (ADR 0098, 2026-12-02).
+registerBreakEvenRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

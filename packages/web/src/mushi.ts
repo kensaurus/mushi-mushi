@@ -71,6 +71,7 @@ import {
 } from './capture';
 import { createReplayCapture, type ReplayCapture } from './capture/replay';
 import { ALWAYS_REDACT_SELECTORS, type ScreenshotFailureReason } from './capture/screenshot';
+import { tabShareMaskSelectors } from './capture/mask-inputs';
 // Rare paths load on demand (code-split in the ESM build): markup and tab
 // share only cost bytes for reporters who use them. Compression stays static —
 // it runs at submit, where an offline chunk fetch would drop the screenshot.
@@ -1009,13 +1010,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           const p = activeConfig.privacy;
           import('./capture/display-capture')
             .then(
-              (m) => m.grabMaskedTabFrame(stream, [
-                ALWAYS_REDACT_SELECTORS,
-                '[data-mushi-redact]',
-                ...(p?.redactSelectors ?? []),
-                ...(p?.maskSelectors ?? []),
-                ...(p?.blockSelectors ?? []),
-              ]),
+              (m) => m.grabMaskedTabFrame(stream, tabShareMaskSelectors(p)),
               (err: unknown) => {
                 // Module failed to load: never leave a granted share running.
                 void stream.then((s) => s.getTracks().forEach((t) => t.stop()), () => {});
@@ -1267,6 +1262,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         threadId,
         context: currentPageContext,
       });
+      // The app has no AI key for the assistant: say so plainly instead of "no response".
+      if (!res.ok && res.error?.code === 'ASSISTANT_NEEDS_KEY') {
+        throw Object.assign(new Error(res.error.message), { code: 'ASSISTANT_NEEDS_KEY' });
+      }
       return res.ok ? (res.data ?? null) : null;
     },
   });

@@ -20,7 +20,7 @@ type Db = ReturnType<typeof getServiceClient>
 
 /** Console link for the digest; ADMIN_BASE_URL wins when set. Read at call time (no module-level env). */
 export function digestConsoleUrl(): string {
-  let base = 'https://kensaur.us/mushi-mushi/admin'
+  let base = 'https://mushi.kensaur.us'
   try {
     const env = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env?.get('ADMIN_BASE_URL')
     if (env && /^https:\/\//.test(env)) base = env.replace(/\/$/, '')

@@ -84,9 +84,10 @@ describe('MUSHI-MUSHI-SERVER-9 regression — Opus 4.7 + generateObject + thinki
     // bumped to 2000. Pin that here so a future "let's tighten the
     // reasoning cap" PR doesn't silently re-fire SERVER-9 with a different
     // underlying cause but the same Sentry fingerprint.
-    const src = readFileSync(resolve(FUNCTIONS_ROOT, 'judge-batch/index.ts'), 'utf8')
+    // ADR 0089 moved the judge schema to _shared/judge-prompt.ts.
+    const src = readFileSync(resolve(FUNCTIONS_ROOT, '_shared/judge-prompt.ts'), 'utf8')
     const match = src.match(/reasoning:\s*z\.string\(\)\.max\((\d+)\)/)
-    expect(match, 'reasoning field with .max(N) should exist in judge-batch/index.ts').not.toBeNull()
+    expect(match, 'reasoning field with .max(N) should exist in _shared/judge-prompt.ts').not.toBeNull()
     const cap = Number(match![1])
     expect(cap).toBeGreaterThanOrEqual(2000)
   })

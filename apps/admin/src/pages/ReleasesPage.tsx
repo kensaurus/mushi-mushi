@@ -84,6 +84,11 @@ interface Release {
   created_at: string
   updated_at: string
   credits?: Credit[]
+  /** An AI model drafted body_md (EU AI Act Art. 50(2)); stays true after edits. */
+  ai_generated?: boolean
+  ai_model?: string | null
+  /** Set when a person changed body_md; end users then stop seeing "Drafted with AI". */
+  body_edited_at?: string | null
 }
 
 interface Credit {
@@ -333,6 +338,14 @@ function ReleaseDrawer({
             )}
           </span>
         </div>
+
+        {detailRelease.ai_generated && (
+          <p className="text-xs text-fg-secondary" data-ai-generated="true" data-testid="release-ai-drafted">
+            {detailRelease.body_edited_at
+              ? `Drafted with AI${detailRelease.ai_model ? ` (${detailRelease.ai_model})` : ''}, then edited by a person.`
+              : `Drafted with AI${detailRelease.ai_model ? ` (${detailRelease.ai_model})` : ''}. Your users see "Drafted with AI" until you edit the changelog.`}
+          </p>
+        )}
 
         {release.fixed_report_ids.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-muted">

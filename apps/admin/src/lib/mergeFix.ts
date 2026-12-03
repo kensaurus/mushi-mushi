@@ -1,9 +1,12 @@
 /**
  * Console-initiated PR merge — calls POST /v1/admin/fixes/:id/merge.
  * User-confirmed; same post-merge bookkeeping as the GitHub webhook.
+ * Every gate runs on the server (ADR 0088); only an owner or admin can merge
+ * past a failed one, with a reason.
  */
 
 import { apiFetch } from './supabase'
+import { mergeRefusalFrom, type MergeRefusal } from './mergeGates'
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 
@@ -14,12 +17,14 @@ export interface MergeFixResult {
   error?: string
   /** Server error code; `REVIEW_HOLD` when the AI review says hold (ADR 0030). */
   code?: string
+  /** Every gate that refused the merge, and whether this person may merge past them (ADR 0088). */
+  refusal?: MergeRefusal
 }
 
 export async function mergeFixAttempt(
   fixId: string,
   mergeMethod: MergeMethod = 'squash',
-  opts: { override?: boolean; overrideReason?: string; confirmPendingReview?: boolean } = {},
+  opts: { override?: boolean; overrideReason?: string } = {},
 ): Promise<MergeFixResult> {
   const res = await apiFetch<{
     merged?: boolean
@@ -31,7 +36,6 @@ export async function mergeFixAttempt(
       mergeMethod,
       ...(opts.override ? { override: true } : {}),
       ...(opts.overrideReason ? { overrideReason: opts.overrideReason } : {}),
-      ...(opts.confirmPendingReview ? { confirmPendingReview: true } : {}),
     }),
   })
 
@@ -40,6 +44,7 @@ export async function mergeFixAttempt(
       ok: false,
       error: res.error?.message ?? 'Merge failed',
       code: res.error?.code,
+      refusal: mergeRefusalFrom(res, 'Merge failed') ?? undefined,
     }
   }
 

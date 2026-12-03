@@ -32,7 +32,9 @@ import { loadConfig } from '../config.js'
 import { MushiCliError } from '../errors.js'
 import { isKeychainEnabled, tryDeleteWorkerKey, trySaveWorkerKey } from '../keychain.js'
 import { parseLocalAgent } from './work-agents.js'
+import { runProc } from './work.js'
 import { assertWorkerKey, readWorkerKey } from '../worker/daemon.js'
+import { openSandbox, parseSandboxSetting, saveClaudeToken } from '../worker/sandbox.js'
 import { flagLines, type WorkerFlagView } from '../worker/flags-view.js'
 import { parseLanesConf, SYSTEMD_UNIT_NAME, systemdUnit, WINDOWS_STARTUP_FILE, WINDOWS_TASK_NAME, windowsStartupScript, windowsTaskArgs, windowsWorkerLogPath } from '../worker/install.js'
 import { loadWorkerConfig, MODEL_RE, validateWorkerConfig, WORKER_CONFIG_PATH, WORKER_KEY_PATH, type LocalLane, type WorkerConfig } from '../worker/protocol.js'
@@ -132,12 +134,14 @@ export function registerWorkerCommands(program: Command): void {
     .option('--stop-at <time>', 'Every lane stops taking reports at this time when it first registers (ISO, e.g. 2026-10-31T14:59:00Z); change it in the console later')
     .option('--cursor-account <email>', 'Spend only this Cursor account: a CLI signed in as anyone else counts as signed out')
     .option('--agent <name>', 'The coding agent every lane runs: cursor (default) or claude (Claude Code, signed in with claude auth login)')
+    .option('--sandbox <mode>', 'Where agents run: auto (default: the bubblewrap sandbox, or no work) or off (no sandbox, on purpose; the console warns)')
+    .option('--cursor-api-key', "Hand CURSOR_API_KEY from the worker's environment to Cursor runs (off unless set)")
     .option('--endpoint <url>', 'API endpoint (default: the CLI login\'s)')
     .option('--key-stdin', 'Read a worker key made in the console (Workers tab) from stdin instead of creating one')
     .option('--no-service', 'Write the lanes file and key only')
     .option('--yes', 'Do not ask before writing')
     .option('--dry-run', 'Print what would be written; write nothing')
-    .action(async (opts: { lanesConf?: string; cloneRoot?: string; lane?: string; project?: string; repoDir?: string; model?: string; stopAt?: string; cursorAccount?: string; agent?: string; endpoint?: string; keyStdin?: boolean; service: boolean; yes?: boolean; dryRun?: boolean }) => {
+    .action(async (opts: { lanesConf?: string; cloneRoot?: string; lane?: string; project?: string; repoDir?: string; model?: string; stopAt?: string; cursorAccount?: string; agent?: string; endpoint?: string; keyStdin?: boolean; service: boolean; yes?: boolean; dryRun?: boolean; sandbox?: string; cursorApiKey?: boolean }) => {
       const cli = loadConfig()
       const endpoint = opts.endpoint ?? process.env['MUSHI_API_ENDPOINT'] ?? cli.endpoint
       let stopAt: string | null = null
@@ -148,7 +152,8 @@ export function registerWorkerCommands(program: Command): void {
       }
       const lanes = lanesFromOptions(opts).map((l) => (stopAt ? { ...l, initial: { ...l.initial, stop_at: stopAt } } : l))
       const agent = opts.agent === undefined ? undefined : parseLocalAgent(opts.agent)
-      const cfg = validateWorkerConfig({ version: 1, ...(endpoint ? { endpoint } : {}), ...(opts.cursorAccount ? { cursorAccount: opts.cursorAccount } : {}), ...(agent ? { agent } : {}), lanes })
+      const sandbox = opts.sandbox === undefined ? undefined : parseSandboxSetting(opts.sandbox, '--sandbox')
+      const cfg = validateWorkerConfig({ version: 1, ...(endpoint ? { endpoint } : {}), ...(opts.cursorAccount ? { cursorAccount: opts.cursorAccount } : {}), ...(agent ? { agent } : {}), ...(sandbox ? { sandbox } : {}), ...(opts.cursorApiKey ? { cursorApiKey: true } : {}), lanes })
       const projectIds = [...new Set(cfg.lanes.map((l) => l.projectId))]
       const node = process.execPath
       const cli0 = cliPath()
@@ -165,6 +170,11 @@ export function registerWorkerCommands(program: Command): void {
       printLanes(cfg)
       if (cfg.agent === 'claude') console.log('Agent: Claude Code (claude -p) on the plan it is signed in to; lane models that are not Claude ids are not used.')
       if (cfg.cursorAccount && cfg.agent !== 'claude') console.log(`Cursor: spends only ${cfg.cursorAccount}; signed in as anyone else, the worker waits.`)
+      console.log(
+        cfg.sandbox === 'off'
+          ? 'Sandbox: OFF. Agents and the code they write run as you and can read your files; the console shows a warning.'
+          : 'Sandbox: on (bubblewrap). Without a working one, lanes take no work. Sign the agent in for it once: mushi worker sandbox-login --agent ' + (cfg.agent ?? 'cursor'),
+      )
       const keySource = process.env['MUSHI_WORKER_KEY'] ? 'MUSHI_WORKER_KEY' : opts.keyStdin ? 'stdin' : `a new worker key for ${projectIds.length} app(s), made with your CLI login`
       console.log(`\nKey: ${keySource}; stored in ${isKeychainEnabled() ? 'the OS keychain' : `${WORKER_KEY_PATH} (mode 0600; no keychain here)`}. It can only take reports and record their fixes.`)
       if (service?.kind === 'systemd') {
@@ -228,6 +238,44 @@ export function registerWorkerCommands(program: Command): void {
         else installWindowsStartup(node, cli0)
       }
       console.log('The console shows this worker on Pipeline → Workers within a minute of its first heartbeat.')
+    })
+
+  worker
+    .command('sandbox-login')
+    .description('Sign a coding agent in for the sandbox: its runs read a sign-in of their own, never your ~/.claude or ~/.cursor (ADR 0087)')
+    .requiredOption('--agent <name>', 'cursor (runs cursor-agent login in the sandbox) or claude (keeps the token from claude setup-token)')
+    .option('--token-stdin', 'claude: read the token from stdin instead of asking')
+    .option('--worker-config <path>', 'The worker config whose sandbox settings to use', WORKER_CONFIG_PATH)
+    .action(async (opts: { agent: string; tokenStdin?: boolean; workerConfig: string }) => {
+      const agent = parseLocalAgent(opts.agent)
+      if (agent === 'claude') {
+        let token = opts.tokenStdin ? await readStdinKey() : ''
+        if (!token) {
+          if (!process.stdin.isTTY) throw new MushiCliError('E_INVALID_INPUT', 'No token: pass it on stdin with --token-stdin.', 'claude setup-token, then: mushi worker sandbox-login --agent claude --token-stdin < token.txt')
+          const answer = await p.password({ message: 'Paste the token `claude setup-token` printed' })
+          if (typeof answer !== 'string') return
+          token = answer
+        }
+        const file = saveClaudeToken(token)
+        console.log(`Saved the Claude Code token in ${file} (mode 0600). Claude Code runs in the sandbox use it; restart the worker.`)
+        return
+      }
+      const cfg = existsSync(opts.workerConfig) ? loadWorkerConfig(opts.workerConfig) : null
+      const opened = await openSandbox({ setting: cfg?.sandbox ?? 'auto', run: runProc, allowHosts: cfg?.sandboxAllowHosts ?? [], log: (l) => console.log(l) })
+      if (!opened.ok) throw new MushiCliError('E_INVALID_INPUT', `No sandbox here: ${opened.why}.`, opened.fix)
+      try {
+        if (opened.sandbox.state !== 'bwrap') {
+          console.log('The sandbox is off in the worker config, so Cursor runs use your own sign-in: cursor-agent login.')
+          return
+        }
+        console.log('Signing the Cursor CLI in for the sandbox. Open the link it prints and approve.')
+        const how = opened.sandbox.agentSpawn('cursor', 'cursor-agent', ['login'])
+        const r = spawnSync(how.file, how.args, { env: how.env, stdio: 'inherit' })
+        if (r.status !== 0) throw new MushiCliError('E_AUTH_MISSING', `cursor-agent login in the sandbox ended with ${r.status ?? r.signal}.`)
+        console.log('Signed in. Restart the worker so it checks the sign-in again.')
+      } finally {
+        await opened.sandbox.close()
+      }
     })
 
   worker

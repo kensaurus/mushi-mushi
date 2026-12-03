@@ -3,7 +3,9 @@
  * PURPOSE: The editors that actually talk to Mushi, for the top of Editor
  *          agents (console journeys 2026-10-27): every live key with an MCP
  *          scope that has called at least once, newest call first. SDK-only
- *          keys (report:write) are never an editor.
+ *          keys (report:write) are never an editor. Several `mushi login`
+ *          keys share the label "cli-login"; a repeated name gains its key
+ *          prefix so each row names one key.
  */
 
 import type { McpKeyRow, McpStats } from './types'
@@ -22,17 +24,51 @@ function isEditorKey(k: McpKeyRow): boolean {
   return scopes.includes('mcp:read') || scopes.includes('mcp:write')
 }
 
+function editorName(k: McpKeyRow): string {
+  return k.label?.trim() || `Key ${k.key_prefix}`
+}
+
 export function connectedEditors(keys: readonly McpKeyRow[]): ConnectedEditor[] {
-  return keys
+  const rows = keys
     .filter((k) => k.is_active && !k.revoked && isEditorKey(k) && k.last_seen_at)
     .map((k) => ({
       id: k.id,
-      name: k.label?.trim() || `Key ${k.key_prefix}`,
+      name: editorName(k),
       lastCallAt: k.last_seen_at as string,
       host: k.last_seen_endpoint_host ?? null,
       canWrite: (k.scopes ?? []).includes('mcp:write'),
+      prefix: k.key_prefix.trim(),
     }))
     .sort((a, b) => b.lastCallAt.localeCompare(a.lastCallAt))
+
+  const nameCount = new Map<string, number>()
+  for (const row of rows) nameCount.set(row.name, (nameCount.get(row.name) ?? 0) + 1)
+
+  return rows.map(({ prefix, ...row }) => {
+    const shared = (nameCount.get(row.name) ?? 0) > 1
+    const name = shared && prefix && !row.name.includes(prefix) ? `${row.name} · ${prefix}` : row.name
+    return { ...row, name }
+  })
+}
+
+/**
+ * Visible last-call phrases. A shared relative phrase ("last week") hides
+ * which key called when, so those rows also get `stamp` (a calendar time).
+ */
+export function distinctCallPhrases(
+  isos: readonly string[],
+  phrase: (iso: string) => string,
+  stamp: (iso: string) => string,
+): string[] {
+  const phrases = isos.map((iso) => phrase(iso))
+  const count = new Map<string, number>()
+  for (const p of phrases) count.set(p, (count.get(p) ?? 0) + 1)
+  return phrases.map((p, i) => {
+    if ((count.get(p) ?? 0) < 2) return p
+    const extra = stamp(isos[i] ?? '').trim()
+    if (!extra || p.includes(extra)) return p
+    return `${p} · ${extra}`
+  })
 }
 
 /** Key health in one line instead of six tiles. */

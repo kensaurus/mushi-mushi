@@ -10,6 +10,7 @@
 
 import manifest from '../_shared/mcp-hosted-tool-manifest.json' with { type: 'json' };
 import { MCP_DISCOVERY } from '../_shared/mcp-server-card.ts';
+import { pageRepoDigest, parseRepoDigestCursor, REPO_DIGEST_TOOL_META, repoDigestPageChars } from './report-shapes.ts';
 
 export interface ManifestToolDef {
   scope: 'mcp:read' | 'mcp:write';
@@ -42,7 +43,8 @@ export interface ManifestToolDef {
     | 'submit_fix_result'
     | 'codebase_chat'
     | 'skills_list'
-    | 'repo_diagram';
+    | 'repo_diagram'
+    | 'repo_digest_page';
   /**
    * Optional MCP annotation overrides (production-readiness audit item #18).
    * Every manifest tool used to get a bare `{ readOnlyHint, openWorldHint }`
@@ -71,6 +73,8 @@ export interface ToolDef {
   /** The catalog's outputSchema — the handler's result must match it (see `wrap` and the transforms). */
   outputSchema?: Record<string, unknown>;
   annotations?: Record<string, unknown>;
+  /** tools/list `_meta` (get_repo_digest: anthropic/maxResultSizeChars). */
+  _meta?: Record<string, unknown>;
   handler: ToolHandler;
 }
 
@@ -253,6 +257,7 @@ export function buildManifestTools(deps: {
       inputSchema: canonical?.inputSchema ?? { type: 'object', properties: {} },
       ...(canonical?.outputSchema ? { outputSchema: canonical.outputSchema } : {}),
       annotations,
+      ...(spec.transform === 'repo_digest_page' ? { _meta: { ...REPO_DIGEST_TOOL_META } } : {}),
       handler: async (args, ctx) => {
         for (const req of spec.required ?? []) {
           // Strings must be non-empty; numbers, booleans and arrays (points,
@@ -427,6 +432,20 @@ export function buildManifestTools(deps: {
             );
           }
           return { ok: true, fixId: created.fixId };
+        }
+
+        if (spec.transform === 'repo_digest_page') {
+          // Pages of at most 40,000 characters (report-shapes.ts); a later
+          // page reads the commit the first one pinned, from the digest cache.
+          const rawCursor = typeof args.cursor === 'string' && args.cursor.trim() ? args.cursor : null;
+          const cursor = rawCursor ? parseRepoDigestCursor(rawCursor) : null;
+          if (rawCursor && !cursor) throw new McpError(ERR_INVALID_PARAMS, 'cursor must be a page.next_cursor value');
+          const pageArgs = cursor ? { ...args, ref: cursor.sha } : args;
+          const named = typeof args.projectId === 'string' && args.projectId ? args.projectId : undefined;
+          const data = await apiCall(interpolatePath(spec.path, pageArgs, ctx), {
+            headers: named ? { ...ctx.authHeaders, 'X-Mushi-Project-Id': named } : ctx.authHeaders,
+          });
+          return pageRepoDigest(data, cursor?.offset ?? 0, repoDigestPageChars(args.pageChars));
         }
 
         if (spec.transform === 'repo_diagram') {

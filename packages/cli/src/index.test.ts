@@ -362,17 +362,16 @@ describe('lessons list — response shape handling', () => {
 })
 
 describe('sync-lessons output shape', () => {
-  it('LessonsJson schema_version is always "1"', () => {
-    // Verify the constant shape the file writer uses
-    const output = {
-      schema_version: '1' as const,
-      project_id: 'proj-123',
-      generated_at: new Date().toISOString(),
-      lessons: [
-        { id: 'l1', rule: 'No bare awaits', severity: 'critical' as const, frequency: 3, last_reinforced: '2026-05-20' },
-      ],
-    }
-    expect(output.schema_version).toBe('1')
+  // Schema 2 (ADR 0089 §11): a notice and fenced lesson text. This test used to
+  // assert a local literal; it now checks the writer itself (lessons.test.ts has the rest).
+  it('LessonsJson schema_version is "2" from the real writer', async () => {
+    const { buildLessonsFile } = await import('./commands/lessons.js')
+    const output = buildLessonsFile(
+      [{ id: 'l1', rule_text: 'No bare awaits', severity: 'critical', frequency: 3, last_reinforced_at: '2026-05-20T00:00:00Z' }],
+      'proj-123',
+      new Date().toISOString(),
+    )
+    expect(output.schema_version).toBe('2')
     expect(output.lessons[0].severity).toBe('critical')
   })
 })

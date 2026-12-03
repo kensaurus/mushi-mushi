@@ -236,6 +236,8 @@ export async function readProjectHome(
   userId: string | null = null,
   /** Filled with each section's milliseconds since the call began (Server-Timing and the slow-call log). */
   timings: Record<string, number> = {},
+  /** The caller's role on this project; owners and admins see lessons waiting for their approval. */
+  role: string | null = null,
 ) {
   const id = project.id
   const now = deps.now()
@@ -319,7 +321,19 @@ export async function readProjectHome(
   const activationP = project.organization_id
     ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
     : null
+  // Open automatic safety stops (ADR 0092): Needs you's first row.
+  const safetyStopsP = settle(
+    rows<{ id: string; scope: string; message: string }>(
+      'safety_stops',
+      db.from('safety_stops').select('id, scope, message').eq('project_id', id).is('reset_at', null).order('tripped_at', { ascending: true }).limit(20),
+    ),
+  )
   const fixQueueP = deps.fixQueueCounts ? timed('fixQueue', settle(within(deps.fixQueueCounts(db, id, now), 'fixes queue', depMs))) : null
+  // Lessons no owner or admin has approved yet reach no agent (ADR 0089 §11).
+  // Only the people who can approve them are told.
+  const lessonsWaitingP = role === 'owner' || role === 'admin'
+    ? settle(count('lessons', db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', id).is('retired_at', null).is('approved_at', null)))
+    : null
   // The site light's latency, read beside the watch rather than after it.
   const latenciesP = rows<{ latency_ms: number | null }>(
     'synthetic_runs',
@@ -575,10 +589,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -675,6 +689,7 @@ export async function readProjectHome(
   const fixFirstItems = checks ? buildFixFirst(attachAffects(checks, (stages ?? []).flatMap((s) => s.groups))) : []
   const fixFirst = healthRead && !healthRead.ok ? errorSection<typeof fixFirstItems>(healthRead.error) : okSection(fixFirstItems)
   const sdkFreshness = access.ok ? access.value.sdk : null
+  const safetyStops = await safetyStopsP
   const needsYou = okSection(
     buildNeedsYou({
       projectId: id,
@@ -685,6 +700,8 @@ export async function readProjectHome(
       workers: workers.ok ? workers.value : null,
       fixFirst: fixFirstItems,
       fixQueue: fixQueue?.ok ? fixQueue.value : null,
+      lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
+      safetyStops: safetyStops.ok ? safetyStops.value : null,
     }),
   )
 
@@ -740,7 +757,7 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     if ('response' in p) return p.response
     const timings: Record<string, number> = {}
     const started = performance.now()
-    const data = await readProjectHome(db, p.project, deps, c.get('userId') as string, timings)
+    const data = await readProjectHome(db, p.project, deps, c.get('userId') as string, timings, p.role)
     const total = Math.round(performance.now() - started)
     // Which section held Home up: DevTools shows Server-Timing on the request.
     c.header('Server-Timing', [...Object.entries(timings).map(([name, ms]) => `${name};dur=${ms}`), `total;dur=${total}`].join(', '))

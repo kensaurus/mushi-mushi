@@ -27,11 +27,14 @@ import {
   preFixReportStatus,
   shouldRevertReportOnPrClose,
   type FixingAttemptView,
+  type FoldedInto,
+  FOLD_HOLD_MS,
 } from './fix-loop-status.ts';
 import { resolveLinkedSentryIssues } from './sentry-resolve-back.ts';
 import { applyDeferredAlreadyFixed } from './agent-verdict.ts';
 import { keepAlive } from './background.ts';
 import { closeReportPipelines } from './report-pipelines-close.ts';
+import { invokeSecurityCheck } from './security-check/invoke.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -293,7 +296,7 @@ export async function finalizeFixMerge(
 
   const { data: report } = await db
     .from('reports')
-    .select('id, status, reporter_token_hash')
+    .select('id, status, reporter_token_hash, source')
     .eq('id', attempt.report_id)
     .eq('project_id', attempt.project_id)
     .maybeSingle();
@@ -312,6 +315,12 @@ export async function finalizeFixMerge(
       reportStatus = 'fixed';
       resolveExternal = true;
     }
+  }
+
+  // A security finding's fix merged: re-test it now (ADR 0095). It closes as
+  // "Closed, proven" only when the re-test no longer reproduces it.
+  if (justMerged && (report as { source?: string | null } | null)?.source === 'security_check') {
+    invokeSecurityCheck(attempt.project_id, 'fix_merged');
   }
 
   // External trackers, in the background so a GitHub merge webhook still
@@ -459,9 +468,11 @@ export async function finalizeFixMerge(
 export async function finalizeFixClosedUnmerged(
   db: Db,
   attempt: FixAttemptMergeRow,
-  meta: { prNumber?: number | null; closedAt?: string | null; source: 'ci_sync' | 'webhook' | 'console' | 'superseded' },
-): Promise<{ justClosed: boolean; reportStatus: string | null }> {
+  meta: CloseUnmergedMeta,
+): Promise<{ justClosed: boolean; reportStatus: string | null; foldedInto?: { number: number; url: string } }> {
   const result = await closeUnmergedBookkeeping(db, attempt, meta);
+  // Folded into a batch PR: the report stays in Fixing behind the batch.
+  if (result.foldedInto) return result;
   // An agent said "already fixed" while this PR was open, so the report
   // waited (ADR 0076): with the PR closed unmerged, resolve it now. After the
   // status revert, so it starts from the report's pre-fix status.
@@ -476,11 +487,23 @@ export async function finalizeFixClosedUnmerged(
   return result;
 }
 
+export interface CloseUnmergedMeta {
+  prNumber?: number | null;
+  closedAt?: string | null;
+  source: 'ci_sync' | 'webhook' | 'console' | 'superseded';
+  /**
+   * The PR this one was folded into, if any (fix-release-ship.ts
+   * findFoldingPr: an open or merged PR whose body lists the report as
+   * `Mushi report: <uuid>`). Asked only when the report would leave Fixing.
+   */
+  findFold?: () => Promise<{ number: number; url: string } | null>;
+}
+
 async function closeUnmergedBookkeeping(
   db: Db,
   attempt: FixAttemptMergeRow,
-  meta: { prNumber?: number | null; closedAt?: string | null; source: 'ci_sync' | 'webhook' | 'console' | 'superseded' },
-): Promise<{ justClosed: boolean; reportStatus: string | null }> {
+  meta: CloseUnmergedMeta,
+): Promise<{ justClosed: boolean; reportStatus: string | null; foldedInto?: { number: number; url: string } }> {
   const { data: closedRow, error: closeErr } = await db
     .from('fix_attempts')
     .update({ pr_state: 'closed', updated_at: new Date().toISOString() })
@@ -532,6 +555,43 @@ async function closeUnmergedBookkeeping(
     return { justClosed, reportStatus: report.status };
   }
 
+  // F8 (2026-12-02): a fix PR closed because it was folded into a batch PR is
+  // not a rejected fix. The report stays in Fixing behind the batch, which the
+  // fixing sweep holds (decideFixingReport, FOLD_HOLD_MS) and the release
+  // sweep promotes once the batch merges.
+  const fold = meta.findFold ? await meta.findFold().catch(() => null) : null;
+  if (fold) {
+    const at = new Date().toISOString();
+    const prNumber = meta.prNumber ?? attempt.pr_number ?? null;
+    const foldedInto: FoldedInto = { pr_number: fold.number, pr_url: fold.url, from_pr_number: prNumber, at };
+    const { data: kept, error: keepErr } = await db
+      .from('reports')
+      .update({ custom_metadata: { ...((report.custom_metadata as Record<string, unknown> | null) ?? {}), folded_into: foldedInto }, updated_at: at })
+      .eq('id', attempt.report_id)
+      .eq('project_id', attempt.project_id)
+      .eq('status', 'fixing')
+      .select('id')
+      .maybeSingle();
+    if (keepErr) log.error('folded-PR note on report failed', { reportId: attempt.report_id, err: keepErr.message });
+    if (kept) {
+      const { error: eventErr } = await db.from('fix_events').insert({
+        fix_attempt_id: attempt.id,
+        project_id: attempt.project_id,
+        kind: 'pr_state_changed',
+        status: 'pending',
+        label: `Folded into #${fold.number}`,
+        detail: prNumber ? `#${prNumber} closed; the bug stays in Fixing until #${fold.number} ships` : `The bug stays in Fixing until #${fold.number} ships`,
+        at,
+        dedupe_key: `pr_folded:${attempt.id}:${fold.number}`,
+        payload: { state: 'closed', merged: false, folded_into: fold.number, folded_into_url: fold.url, source: meta.source },
+      });
+      if (eventErr && eventErr.code !== '23505') {
+        log.error('fix_events insert failed for folded PR', { fixAttemptId: attempt.id, err: eventErr.message });
+      }
+      return { justClosed, reportStatus: 'fixing', foldedInto: fold };
+    }
+  }
+
   // ADR 0063: never back to `new`; a rejected fix of Mushi's own finding waits for a recheck.
   const now = new Date().toISOString();
   const next = closedUnmergedReportStatus(report, attempt, now);
@@ -562,6 +622,114 @@ async function closeUnmergedBookkeeping(
   }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: String(e) }));
 
   return { justClosed, reportStatus: nextStatus };
+}
+
+/** Most reports one batch PR body can bring back to Fixing. */
+const LATE_FOLD_MAX = 100;
+
+/**
+ * A batch PR opened (or gained its report lines) after the fix PRs it folds
+ * were closed: those closes found no batch, so their reports left Fixing.
+ * Bring each listed report back to Fixing behind the batch, as a close that
+ * finds the batch does (closeUnmergedBookkeeping). Only a report still in the
+ * status that close gave it, whose newest fix PR is in this repository, was
+ * closed unmerged within FOLD_HOLD_MS, and that has no live attempt. Returns
+ * the reports it moved.
+ */
+export async function holdReportsFoldedLate(
+  db: Db,
+  o: { repo: string; batch: { number: number; url: string }; reportIds: string[]; projectIds: string[]; now: Date },
+): Promise<string[]> {
+  const ids = [...new Set(o.reportIds)].slice(0, LATE_FOLD_MAX);
+  if (ids.length === 0 || o.projectIds.length === 0) return [];
+  const [reportsRes, attemptsRes] = await Promise.all([
+    db
+      .from('reports')
+      .select('id, project_id, status, custom_metadata, fix_pr_url')
+      .in('id', ids)
+      .in('project_id', o.projectIds)
+      .in('status', ['classified', 'triaged']),
+    db
+      .from('fix_attempts')
+      .select('id, project_id, report_id, status, branch, pr_url, pr_number, pr_state, merged_at, updated_at, created_at')
+      .in('report_id', ids)
+      .in('project_id', o.projectIds)
+      .order('created_at', { ascending: false }),
+  ]);
+  const readErr = reportsRes.error ?? attemptsRes.error;
+  if (readErr) {
+    log.error('late fold: read failed', { batch: o.batch.number, err: readErr.message });
+    return [];
+  }
+  type AttemptRow = {
+    id: string; report_id: string; status: string | null; branch: string | null; pr_url: string | null;
+    pr_number: number | null; pr_state: string | null; merged_at: string | null; updated_at: string | null;
+  };
+  const byReport = new Map<string, AttemptRow[]>();
+  for (const a of (attemptsRes.data ?? []) as AttemptRow[]) byReport.set(a.report_id, [...(byReport.get(a.report_id) ?? []), a]);
+
+  const moved: string[] = [];
+  for (const report of (reportsRes.data ?? []) as Array<{
+    id: string; project_id: string; status: string; custom_metadata: Record<string, unknown> | null; fix_pr_url: string | null;
+  }>) {
+    const attempts = byReport.get(report.id) ?? [];
+    const live = attempts.some(
+      (a) => a.merged_at || a.status === 'queued' || a.status === 'running' || (a.pr_url && (!a.pr_state || a.pr_state === 'open' || a.pr_state === 'draft')),
+    );
+    const fix = attempts.find((a) => a.pr_url);
+    if (live || !fix || fix.pr_state !== 'closed') continue;
+    if (!fix.pr_url!.toLowerCase().includes(`github.com/${o.repo.toLowerCase()}/pull/`) || fix.pr_number === o.batch.number) continue;
+    const closedAt = Date.parse(fix.updated_at ?? '');
+    if (!Number.isFinite(closedAt) || o.now.getTime() - closedAt > FOLD_HOLD_MS) continue;
+
+    const at = o.now.toISOString();
+    const foldedInto: FoldedInto = { pr_number: o.batch.number, pr_url: o.batch.url, from_pr_number: fix.pr_number, at };
+    const meta: Record<string, unknown> = { ...(report.custom_metadata ?? {}), folded_into: foldedInto };
+    // The close counted this PR as a rejected fix (ADR 0063); it was not one.
+    const rejected = meta.fix_rejected as { count?: number; pr_url?: string | null } | undefined;
+    if (rejected && rejected.pr_url === fix.pr_url) {
+      const count = (Number(rejected.count) || 1) - 1;
+      if (count > 0) meta.fix_rejected = { ...rejected, count };
+      else delete meta.fix_rejected;
+    }
+    const { data: kept, error: keepErr } = await db
+      .from('reports')
+      .update({
+        status: 'fixing',
+        updated_at: at,
+        custom_metadata: meta,
+        ...(report.fix_pr_url ? {} : { fix_pr_url: fix.pr_url, fix_branch: fix.branch }),
+      })
+      .eq('id', report.id)
+      .eq('project_id', report.project_id)
+      .eq('status', report.status)
+      .select('id')
+      .maybeSingle();
+    if (keepErr) log.error('late fold: report update failed', { reportId: report.id, err: keepErr.message });
+    if (!kept) continue;
+    moved.push(report.id);
+
+    const { error: eventErr } = await db.from('fix_events').insert({
+      fix_attempt_id: fix.id,
+      project_id: report.project_id,
+      kind: 'pr_state_changed',
+      status: 'pending',
+      label: `Folded into #${o.batch.number}`,
+      detail: fix.pr_number ? `#${fix.pr_number} closed; the bug is back in Fixing until #${o.batch.number} ships` : `The bug is back in Fixing until #${o.batch.number} ships`,
+      at,
+      dedupe_key: `pr_folded:${fix.id}:${o.batch.number}`,
+      payload: { state: 'closed', merged: false, folded_into: o.batch.number, folded_into_url: o.batch.url, source: 'webhook' },
+    });
+    if (eventErr && eventErr.code !== '23505') {
+      log.error('fix_events insert failed for folded PR', { fixAttemptId: fix.id, err: eventErr.message });
+    }
+    dispatchPluginEventDetached(db, report.project_id, 'report.status_changed', {
+      report: { id: report.id, status: 'fixing' },
+      previousStatus: report.status,
+      actor: { kind: 'system' },
+    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: String(e) }));
+  }
+  return moved;
 }
 
 export interface FixingReconcileSummary {
@@ -596,7 +764,7 @@ export async function reconcileStuckFixingReports(
   for (let page = 0; page < RECONCILE_MAX_PAGES; page++) {
     const { data: reports, error } = await db
       .from('reports')
-      .select('id, project_id, status, updated_at, processing_error, category, severity, stage1_classification, fix_pr_url')
+      .select('id, project_id, status, updated_at, processing_error, category, severity, stage1_classification, fix_pr_url, custom_metadata')
       .eq('status', 'fixing')
       .lt('updated_at', cutoff)
       .order('updated_at', { ascending: true })
@@ -624,6 +792,7 @@ interface FixingReportRow {
   severity: string | null;
   stage1_classification: unknown;
   fix_pr_url: string | null;
+  custom_metadata?: unknown;
 }
 
 /** Applies each report's verdict; returns how many rows left the 'fixing' scan. */

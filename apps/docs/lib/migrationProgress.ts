@@ -12,11 +12,13 @@
  *     reserves that right because it owns the storage namespace.
  *
  * SECURITY POSTURE
- *   - The docs site never holds a Supabase refresh token. We get a
- *     short-lived ACCESS token from the admin console via a postMessage
- *     bridge (see openAdminAuthBridge). Tokens live in sessionStorage so
- *     they expire with the tab; the merge logic falls back to localStorage
- *     when the token has not been issued yet.
+ *   - The docs site never holds a console session. It lives on kensaur.us,
+ *     an origin shared with other apps, while the console has its own
+ *     origin (ADR 0091). The console's /docs-bridge popup hands us a docs
+ *     sync token instead: it expires within an hour and only the
+ *     /v1/admin/migrations/progress routes accept it. It lives in
+ *     sessionStorage so it also ends with the tab; the merge logic falls
+ *     back to localStorage when no token has been issued yet.
  *   - The bridge validates: (a) `event.origin` is in the admin allowlist,
  *     (b) `event.data.type` is the exact magic string,
  *     (c) `event.data.nonce` matches the nonce we sent.
@@ -57,11 +59,11 @@ export interface DocsAuthSession {
 const SESSION_KEY = 'mushi:docs:auth'
 const NONCE_KEY = 'mushi:docs:bridge-nonce'
 
+// The console's own origin (ADR 0091). It no longer lives under kensaur.us.
 const DEFAULT_ADMIN_ORIGIN =
-  process.env.NEXT_PUBLIC_MUSHI_ADMIN_ORIGIN ?? 'https://kensaur.us'
+  process.env.NEXT_PUBLIC_MUSHI_ADMIN_ORIGIN ?? 'https://mushi.kensaur.us'
 const DEFAULT_ADMIN_BRIDGE_PATH =
-  process.env.NEXT_PUBLIC_MUSHI_ADMIN_BRIDGE_PATH ??
-  '/mushi-mushi/admin/docs-bridge'
+  process.env.NEXT_PUBLIC_MUSHI_ADMIN_BRIDGE_PATH ?? '/docs-bridge'
 /** Admin console root, from the same env as the sign-in bridge (the bridge path minus `/docs-bridge`). */
 export const ADMIN_CONSOLE_URL = `${DEFAULT_ADMIN_ORIGIN.replace(/\/$/, '')}${DEFAULT_ADMIN_BRIDGE_PATH.replace(/\/docs-bridge\/?$/, '')}`
 const DEFAULT_API_URL =
@@ -69,14 +71,14 @@ const DEFAULT_API_URL =
   'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
 
 // Allowlist mirrors `MUSHI_ADMIN_ORIGIN_ALLOWLIST` defaults in
-// packages/server/supabase/functions/api/index.ts. Extending this list also
-// requires extending the server-side allowlist; the bridge will reject any
-// origin not present in BOTH.
+// packages/server/supabase/functions/api/cors-origins.ts. Extending this list
+// also requires extending the server-side allowlist; the bridge will reject
+// any origin not present in BOTH. The shared kensaur.us origin is not a
+// console and may not answer the bridge.
 const ALLOWED_ADMIN_ORIGINS = new Set<string>(
   [
     DEFAULT_ADMIN_ORIGIN,
-    'https://kensaur.us',
-    'https://www.kensaur.us',
+    'https://mushi.kensaur.us',
     'http://localhost:6464',
     'http://127.0.0.1:6464',
     'http://localhost:5173',

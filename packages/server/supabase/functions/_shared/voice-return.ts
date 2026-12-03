@@ -13,6 +13,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { AI_PART, withAiInteractionLine, withPlainAiNotice } from './ai-text-mark.ts'
 import { sendBotMessage } from './slack.ts'
 import { sendTelegramMessage } from './telegram.ts'
 import { sendWebPushToUser } from './web-push.ts'
@@ -99,6 +100,12 @@ export async function notifyVoiceSessionsForReport(
 
     for (const session of sessions) {
       const summary = (session.summary ?? session.transcript ?? `report ${reportId.slice(0, 8)}…`).slice(0, 200)
+      // The intent model wrote the summary (EU AI Act Art. 50(2)); a bare transcript is the person's words.
+      const ai = session.summary ? AI_PART.summary : undefined
+      // The first follow-up on a session (still 'dispatched') opens with the
+      // line that an AI answers (EU AI Act Art. 50(1); AG-F5).
+      const first = session.status === 'dispatched'
+      const opening = (text: string) => (first ? withAiInteractionLine(text) : text)
       const channel = session.channel ?? {}
       const tasks: Promise<unknown>[] = []
 
@@ -107,10 +114,11 @@ export async function notifyVoiceSessionsForReport(
         tasks.push(
           sendBotMessage({
             channel: slackChannelId,
-            text: voiceReturnText(event, summary, details, 'slack'),
+            text: opening(voiceReturnText(event, summary, details, 'slack')),
             threadTs: str(channel.slackThreadTs) ?? null,
             db,
             projectId,
+            ai,
           }),
         )
       }
@@ -118,7 +126,7 @@ export async function notifyVoiceSessionsForReport(
       const telegramChatId = str(channel.telegramChatId)
       if (telegramChatId) {
         tasks.push(
-          sendTelegramMessage(db, projectId, telegramChatId, voiceReturnText(event, summary, details, 'plain'), {
+          sendTelegramMessage(db, projectId, telegramChatId, opening(ai ? withPlainAiNotice(voiceReturnText(event, summary, details, 'plain'), ai) : voiceReturnText(event, summary, details, 'plain')), {
             replyToMessageId: num(channel.telegramMessageId),
           }),
         )
@@ -130,9 +138,10 @@ export async function notifyVoiceSessionsForReport(
           sendWebPushToUser(db, userId, {
             title:
               event === 'fix_pr_opened' ? 'Draft PR ready' : event === 'fix_failed' ? 'Fix attempt failed' : 'Fix merged',
-            body: summary,
+            body: opening(ai ? withPlainAiNotice(summary, ai) : summary),
             url: details.prUrl,
             tag: `voice-${session.id}`,
+            aiGenerated: Boolean(ai),
           }),
         )
       }
