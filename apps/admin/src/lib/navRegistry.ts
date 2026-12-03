@@ -1200,6 +1200,8 @@ const EXTRA_ROUTE_TITLE_MATCHERS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/mcp\/manual$/, 'Editor agents'],
   [/^\/org\/.+\/settings/, 'Organization settings'],
   [/^\/invite\/accept$/, 'Accept invite'],
+  // Inside <Layout> with no registry row: without a name it read "Page not found".
+  [/^\/slack\/link$/, 'Link Slack account'],
   [/^\/login$/, 'Sign in'],
   [/^\/reset-password$/, 'Reset password'],
   [/^\/tester\/apps$/, 'Tester · Apps'],

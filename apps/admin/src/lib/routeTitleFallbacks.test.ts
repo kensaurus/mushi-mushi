@@ -3,8 +3,10 @@
  * PURPOSE: Lock-step tests for navRegistry-derived document title fallbacks.
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildRouteTitleMatchers, routeChromeLabel, routeFallbackTitle } from './navRegistry'
+import { buildRouteTitleMatchers, MISSING_PAGE_TITLE, routeChromeLabel, routeFallbackTitle } from './navRegistry'
 
 describe('routeFallbackTitle', () => {
   it('uses IA nav labels from the registry', () => {
@@ -44,5 +46,22 @@ describe('routeFallbackTitle', () => {
     for (const [re] of matchers) {
       expect(re).toBeInstanceOf(RegExp)
     }
+  })
+})
+
+// The tab title and breadcrumb name a URL with no matcher "Page not found". Every page
+// inside <Layout> must have a name, or a real page reads as missing (/slack/link did).
+describe('every page inside the console layout has a name', () => {
+  it('routeChromeLabel names each <Layout> route in App.tsx', () => {
+    const app = readFileSync(resolve(__dirname, '../App.tsx'), 'utf8')
+    const layout = app.slice(app.indexOf('<Layout>'), app.indexOf('</Layout>'))
+    const paths = [...layout.matchAll(/<Route\s+path="(\/[^"]*)"/g)].map((m) => m[1])
+    expect(paths.length).toBeGreaterThan(40)
+    // /users answers everyone but a super-admin with a 404, so it is unnamed on purpose.
+    const unnamed = paths
+      .filter((p) => p !== '/users')
+      .map((p) => p.replace(/:[^/]+/g, 'x1').replace(/\/\*$/, ''))
+      .filter((p) => routeChromeLabel(p) === MISSING_PAGE_TITLE)
+    expect(unnamed).toEqual([])
   })
 })
