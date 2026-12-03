@@ -43,7 +43,6 @@ import { EditorialErrorState } from '../components/EditorialErrorState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { UsersReadout } from '../components/users/UsersReadout'
 import { UsersSnapshotStrip } from '../components/users/UsersSnapshotStrip'
-import { EMPTY_USERS_STATS } from '../components/users/UsersStatsTypes'
 import { CHIP_TONE } from '../lib/chipTone'
 interface SuperAdminUser {
   user_id: string
@@ -164,7 +163,7 @@ export function UsersPage() {
   const metricsPath = isSuperAdmin ? '/v1/super-admin/metrics' : null
   const { data: metrics, lastFetchedAt: metricsFetchedAt, isValidating: metricsValidating } =
     usePageData<SuperAdminMetrics>(metricsPath)
-  const usersStats = metrics ?? EMPTY_USERS_STATS
+  const usersStats = metrics ?? null
 
   if (entitlementsLoading) {
     return <Loading text="Checking access…" />

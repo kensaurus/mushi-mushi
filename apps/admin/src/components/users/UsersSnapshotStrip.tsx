@@ -33,7 +33,8 @@ import {
 import { usersLinks } from '../../lib/statCardLinks'
 
 interface Props {
-  stats: UsersStats
+  /** `null` while the metrics load: every number reads "—", never a zero. */
+  stats: UsersStats | null
   fetchedAt: string | null
   isValidating?: boolean
   sectionTitle?: string
@@ -47,7 +48,21 @@ export function UsersSnapshotStrip({
   sectionTitle = 'Users snapshot',
 }: Props) {
   // Six numbers on one line (wrapping on a phone), not two rows of three tiles in a card (ADR 0081).
-  const items = useStatLineItems([
+  const items = useStatLineItems(stats ? loadedTiles(stats) : LOADING_TILES)
+  return <StatLineSection title={sectionTitle} items={items} freshness={{ at: fetchedAt, isValidating }} data-testid="users-snapshot" />
+}
+
+const LOADING_TILES = [
+  { key: 'total-signups', label: 'Total signups' },
+  { key: 'paid-users', label: 'Paid users' },
+  { key: 'mrr', label: 'MRR (USD)' },
+  { key: 'signups-7d', label: 'Signups · 7d' },
+  { key: 'signups-30d', label: 'Signups · 30d' },
+  { key: 'churn-30d', label: 'Churn · 30d' },
+].map((t) => ({ ...t, value: '—', detail: 'Loading…' }))
+
+function loadedTiles(stats: UsersStats) {
+  return [
     { key: 'total-signups', label: 'Total signups', value: stats.total_users ?? '—', tooltip: totalSignupsTooltip(stats), detail: totalSignupsDetail(), to: usersLinks.totalSignups },
     { key: 'paid-users', label: 'Paid users', value: stats.paid_users ?? '—', tooltip: paidUsersTooltip(stats), detail: paidUsersDetail(stats), to: usersLinks.paidUsers },
     { key: 'mrr', label: 'MRR (USD)', value: `$${stats.mrr_usd.toLocaleString()}`, tooltip: mrrTooltip(stats), detail: mrrDetail(), to: usersLinks.mrr },
@@ -62,6 +77,5 @@ export function UsersSnapshotStrip({
       detail: churn30dDetail(),
       to: usersLinks.churn30d,
     },
-  ])
-  return <StatLineSection title={sectionTitle} items={items} freshness={{ at: fetchedAt, isValidating }} data-testid="users-snapshot" />
+  ]
 }

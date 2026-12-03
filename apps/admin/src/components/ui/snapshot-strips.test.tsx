@@ -41,3 +41,15 @@ describe('snapshot strips on an empty project', () => {
     expect(section.querySelector('.rounded-card, .card-elevated')).toBeNull()
   })
 })
+
+describe('users snapshot while the metrics load', () => {
+  it('shows a dash for every number and never "0" or "No paid users"', () => {
+    const section = render(<UsersSnapshotStrip stats={null} fetchedAt={null} />).querySelector('[data-testid="users-snapshot"]')!
+    for (const k of ['total-signups', 'paid-users', 'mrr', 'signups-7d', 'signups-30d', 'churn-30d']) {
+      const item = section.querySelector(`[data-testid="stat-${k}"]`)!
+      expect(item.textContent, k).toContain('—')
+      expect(item.textContent, k).not.toMatch(/\b0\b/)
+    }
+    expect(section.innerHTML).not.toContain('No paid users')
+  })
+})
