@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/pages/ActivityPage.tsx
- * PURPOSE: Per-project activity dashboard — sessions, page views, DAU trend,
- *          user split (identified vs. anonymous), top routes.
+ * PURPOSE: Per-project activity dashboard — sessions, page views, DAU trend
+ *          (date and user-count axes, one value per day), user split
+ *          (identified vs. anonymous), top routes.
  *
  * Data: GET /v1/admin/activity?window=30 → project_activity_summary RPC.
  * Auth: jwtAuth (active project from x-project-id header via apiFetch).
@@ -20,6 +21,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { LineSparkline } from '../components/charts'
+import { ChartAccessibleSummary, sparklineSummaryRows } from '../components/charts/ChartAccessibleSummary'
 import { IconHealth } from '../components/icons'
 import { identitySplit, type UserSplitPayload } from '../lib/activityIdentitySplit'
 
@@ -166,7 +168,10 @@ export function ActivityPage() {
 // ─── Dashboard ───────────────────────────────────────────────────────────────
 
 function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInstalled: boolean }) {
-  const dauValues = (data.dau_series ?? []).map((p) => p.dau)
+  const dauSeries = data.dau_series ?? []
+  const dauValues = dauSeries.map((p) => p.dau)
+  const dauDays = dauSeries.map((p) => p.day)
+  const dauCaption = `Daily active users, last ${data.window_days} days`
 
   const split = identitySplit(data.user_split)
   const identifiedPct = split.identifiedPct ?? 0
@@ -197,7 +202,24 @@ function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInst
       {/* DAU Sparkline */}
       {dauValues.length > 0 && (
         <Section title={`Daily Active Users — last ${data.window_days}d`}>
-          <LineSparkline values={dauValues} height={64} />
+          <LineSparkline
+            values={dauValues}
+            timestamps={dauDays}
+            height={64}
+            showAxes
+            showRangeSummary
+            valueFormat="count"
+            yAxisCaption="Users"
+            ariaLabel={dauCaption}
+          />
+          <ChartAccessibleSummary
+            caption={dauCaption}
+            columns={[
+              { key: 'period', label: 'Date' },
+              { key: 'value', label: 'Users' },
+            ]}
+            rows={sparklineSummaryRows(dauDays, dauValues)}
+          />
           <div className="mt-2 flex gap-4 text-xs text-fg-muted">
             <span>Peak: {Math.max(...dauValues)}</span>
             <span>Avg: {Math.round(dauValues.reduce((a, b) => a + b, 0) / dauValues.length)}</span>

@@ -72,6 +72,43 @@ async function render(page: () => ReturnType<typeof ActivityPage>) {
 }
 
 describe('Home views', () => {
+  it('Daily Active Users shows date and user-count axes and each day\'s value', async () => {
+    data.byPath = {
+      '/v1/admin/activity': {
+        window_days: 30,
+        sessions: 23,
+        completed_sessions: 10,
+        unique_devices: 8,
+        identified_users: 3,
+        avg_page_views: 2,
+        avg_session_minutes: 4,
+        dau_series: [
+          { day: '2026-11-01', dau: 4 },
+          { day: '2026-11-02', dau: 12 },
+          { day: '2026-11-03', dau: 7 },
+        ],
+        top_routes: [],
+        reports: { total: 1, open: 1, critical: 0, high: 0 },
+        user_split: { identified: 3, anonymous: 5 },
+      },
+    }
+    await render(ActivityPage)
+    const text = container.textContent ?? ''
+    expect(text).toContain('Nov 1')
+    expect(text).toContain('Nov 2')
+    expect(text).toContain('Nov 3')
+    const yLabels = [...container.querySelectorAll('.leading-none')].map((el) => el.textContent)
+    expect(yLabels).toEqual(expect.arrayContaining(['15', '10', '5', '0']))
+    const table = container.querySelector('table')
+    expect(table?.textContent).toContain('2026-11-01')
+    expect(table?.textContent).toContain('2026-11-02')
+    expect(table?.textContent).toContain('2026-11-03')
+    expect(table?.textContent).toContain('4')
+    expect(table?.textContent).toContain('12')
+    expect(table?.textContent).toContain('7')
+    expect(container.querySelector('[aria-label="Daily active users, last 30 days"]')).toBeTruthy()
+  })
+
   it('User activity names the window its session counts cover', async () => {
     data.byPath = {
       '/v1/admin/activity': {
