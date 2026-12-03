@@ -44,9 +44,13 @@ describe('shell chrome static contract', () => {
     // The favicon already conveys "project"; the word belongs in the tooltip.
     expect(project).not.toContain('kicker="Project"')
     // One app: the tooltip names it as an app (all-apps modes have their
-    // own titles, so the chip takes a precomputed `chipTitle`).
+    // own titles, so the chip takes a precomputed `chipTitle`). The words
+    // live in `scopeChipTitle` (lib/projectScope.ts), which the switcher
+    // feeds the open app's name.
     expect(project).toContain('title={chipTitle}')
-    expect(project).toMatch(/: `App: \$\{active\.project_name\}`/)
+    expect(project).toMatch(/scopeChipTitle\([^)]*active\.project_name\)/)
+    const scope = readFileSync(resolve(root, 'lib/projectScope.ts'), 'utf8')
+    expect(scope).toMatch(/return \{ name: appName, title: `App: \$\{appName\}` \}/)
   })
 
   it('chrome-top-row lives in @layer components so hidden md:flex wins on mobile', () => {
