@@ -246,6 +246,25 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(JSON.stringify(d.sitemap.data)).not.toContain('/login')
   })
 
+  // Scorecard 2026-12-02: "51 deploys seen this week" counted deploy checks; glot.it read
+  // "13 deploys" from checks that saw no version at all.
+  it('Recent activity counts the versions the deploy checks saw, not the checks', async () => {
+    const { app, db } = setup()
+    db.table('deploy_observations').push(
+      { id: 'd2', project_id: P, observed_at: ago(2), observed_version: 'v1.103.0', ok: true },
+      { id: 'd3', project_id: P, observed_at: ago(1), observed_version: 'v1.104.0', ok: true },
+      { id: 'd4', project_id: P, observed_at: ago(1), observed_version: null, ok: true },
+      { id: 'd5', project_id: P, observed_at: ago(1), observed_version: 'v1.105.0', ok: false },
+    )
+    const lines = ((await app.call('GET', '/v1/admin/projects/:id/home')).body.data!.activity.data as Array<{ id: string; text: string }>)
+    expect(lines.find((l) => l.id === 'deploys_week')?.text).toMatch(/^2 new versions went live this week/)
+
+    const none = setup()
+    none.db.table('deploy_observations').splice(0, Infinity, { id: 'd1', project_id: P, observed_at: ago(1), observed_version: null, ok: true })
+    const quiet = (await none.app.call('GET', '/v1/admin/projects/:id/home')).body.data!.activity.data as Array<{ id: string }>
+    expect(quiet.map((l) => l.id)).not.toContain('deploys_week')
+  })
+
   it('a failed read makes only its own section an error', async () => {
     const { app } = setup({ failRead: (t) => (t === 'site_watches' ? 'site_watches: timeout' : null) })
     state.pipelineFails = true

@@ -834,7 +834,12 @@ export function buildActivity(c: {
   mergedToday: number
   mergedWeek: number
   prsOpenedWeek: number
-  deploysWeek: number
+  /**
+   * New versions the deploy checks saw live this week. Not the checks: a row of
+   * deploy_observations is one check, so "52 deploys seen" counted 52 checks of
+   * 32 versions, and an app whose checks see no version read "13 deploys".
+   */
+  versionsWeek: number
   lastDeploy: { at: string; version: string | null } | null
 }): ActivityLine[] {
   const lines: ActivityLine[] = []
@@ -843,9 +848,9 @@ export function buildActivity(c: {
   if (c.prsOpenedWeek > 0) lines.push({ id: 'prs_week', text: `${plural(c.prsOpenedWeek, 'fix PR')} opened this week`, to: '/fixes?tab=attempts' })
   if (c.reportsToday > 0) lines.push({ id: 'reports_today', text: `${plural(c.reportsToday, 'bug report')} came in today`, to: '/reports?days=1' })
   else if (c.reportsWeek > 0) lines.push({ id: 'reports_week', text: `${plural(c.reportsWeek, 'bug report')} came in this week`, to: '/reports?days=7' })
-  if (c.deploysWeek > 0) {
+  if (c.versionsWeek > 0) {
     const v = c.lastDeploy?.version ? `, latest ${c.lastDeploy.version}` : ''
-    lines.push({ id: 'deploys_week', text: `${plural(c.deploysWeek, 'deploy')} seen this week${v}`, to: '/releases' })
+    lines.push({ id: 'deploys_week', text: `${plural(c.versionsWeek, 'new version')} went live this week${v}`, to: '/releases' })
   }
   return lines
 }
