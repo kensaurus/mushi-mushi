@@ -1381,7 +1381,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "operating/cost-importer.md",
     keywords: ["operating", "cost-importer", "cost", "importer"],
     headings: ["What it reads", "Run it", "Your config", "Keep it private"],
-    excerpt: "Measure what each app really costs with your own Supabase, GitHub, Sentry and AWS credentials, on your machine or in your CI, and send it to the break-even card. Mushi Mushi never…",
+    excerpt: "Measure what each app really costs with your own Supabase, GitHub, Sentry and AWS keys, on your machine or in CI. Mushi Mushi never holds the keys.",
   },
   {
     title: "Deployment & releases",
