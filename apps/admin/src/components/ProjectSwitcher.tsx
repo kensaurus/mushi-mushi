@@ -389,7 +389,7 @@ export function ProjectSwitcher() {
     // for as long as that list took (and for good, if the fetch never settled).
     // Only pages that actually combine apps: Scheduled tests shows one app,
     // and "All apps" here left its name blank until the list arrived.
-    if (scopeMode === 'all' && pageCombinesApps) {
+    if (scopeMode === 'all' && (pageSupport === 'combined' || pageSupport === 'account')) {
       // Clickable while the list is in flight: a fetch that never settles
       // (the reported grey pill) must still offer a retry. aria-busy is left
       // off so the control is not skipped as unavailable.
