@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { buildRouteTitleMatchers, routeFallbackTitle } from './navRegistry'
+import { buildRouteTitleMatchers, routeChromeLabel, routeFallbackTitle } from './navRegistry'
 
 describe('routeFallbackTitle', () => {
   it('uses IA nav labels from the registry', () => {
@@ -23,6 +23,15 @@ describe('routeFallbackTitle', () => {
 
   it('returns null for unknown paths', () => {
     expect(routeFallbackTitle('/totally-unknown-route')).toBeNull()
+  })
+
+  it('names a missing page in the tab and breadcrumb, and leaves real addresses unnamed', () => {
+    expect(routeChromeLabel('/this-page-does-not-exist')).toBe('Page not found')
+    expect(routeChromeLabel('/users')).toBe('Page not found')
+    expect(routeChromeLabel('/mcp-auth')).toBeNull()
+    expect(routeChromeLabel('/billing')).toBeNull()
+    expect(routeChromeLabel('/billing/success')).toBeNull()
+    expect(routeChromeLabel('/reports')).toBe('Bugs')
   })
 
   it('does not name super-admin pages, which answer everyone else with a 404', () => {
