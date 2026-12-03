@@ -327,8 +327,8 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         ? 'deprecated'
         : chip.label === 'Installed'
           ? 'installed'
-          : chip.label === 'SDK unverified'
-            ? 'unverified'
+            : chip.label === 'SDK unverified'
+            ? `unverified, ${chip.versionSource}`
             : 'latest'
   const chipTitle =
     chip.packageName === '@mushi-mushi/web'
@@ -340,7 +340,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           : chip.label === 'Installed'
             ? `${chip.packageName} ${chip.version} is installed, ahead of the published catalog. Web SDK ${latestWeb} is a different release line.`
             : chip.label === 'SDK unverified'
-              ? `${chip.packageName} status could not be verified for this app yet. Web SDK ${latestWeb} is a different release line.`
+              ? `${chip.packageName} status could not be verified for this app yet (${chip.versionSource === 'installed' ? `installed ${chip.version}` : `published ${chip.version}; no installed version reported`}). Web SDK ${latestWeb} is a different release line.`
               : `${chip.packageName} ${chip.version} is the latest for this app. Web SDK ${latestWeb} is a different release line.`
   // Hover opens the popover before the click lands, so a plain toggle closed
   // it again and the chip seemed to open nothing. A click right after a
