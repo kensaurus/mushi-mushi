@@ -191,10 +191,15 @@ function minutesOf(s: number): number {
   return Math.max(1, Math.round(s / 60))
 }
 
-/** "18 / 16 min", or "2 min" with no usual time yet. */
-function runLabel(r: Pick<RunningNow, 'elapsedS' | 'usualS'>): string {
+/**
+ * @internal Exported for tests.
+ * "18 / 16 min", or "2 min" with no usual time yet. Under a minute each side says its own unit:
+ * "8 / 1 min" said a 21 s job usually takes a minute, beside "usually 21 s" (scorecard 2026-12-03).
+ */
+export function runLabel(r: Pick<RunningNow, 'elapsedS' | 'usualS'>): string {
   if (r.elapsedS == null) return 'starting'
   if (r.usualS == null) return durationWords(r.elapsedS)
+  if (r.elapsedS < 60 || r.usualS < 60) return `${durationWords(r.elapsedS)} / ${durationWords(r.usualS)}`
   return `${minutesOf(r.elapsedS)} / ${minutesOf(r.usualS)} min`
 }
 
