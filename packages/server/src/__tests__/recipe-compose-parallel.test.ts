@@ -25,8 +25,8 @@ beforeAll(async () => {
 })
 
 const NOW = new Date('2026-12-03T04:00:00Z')
-const repo = { ref: { owner: 'kensaurus', repo: 'app' }, token: 't', repoUrl: 'https://github.com/kensaurus/app', defaultBranchHint: 'main' }
-const RUN = { status: 'completed', conclusion: 'success', updatedAt: '2026-12-03T03:00:00Z', name: 'ci', htmlUrl: 'https://github.com/kensaurus/app/actions/runs/1' }
+const repo = { ref: { owner: 'acme', repo: 'app' }, token: 't', repoUrl: 'https://github.com/acme/app', defaultBranchHint: 'main' }
+const RUN = { status: 'completed', conclusion: 'success', updatedAt: '2026-12-03T03:00:00Z', name: 'ci', htmlUrl: 'https://github.com/acme/app/actions/runs/1' }
 
 function setup(pid: string, gh: { head?: () => Promise<{ branch: string; sha: string }>; names?: () => Promise<string[]> } = {}) {
   const log: string[] = []
