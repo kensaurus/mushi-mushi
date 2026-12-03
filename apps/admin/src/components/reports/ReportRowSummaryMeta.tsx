@@ -1,18 +1,19 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Tooltip, Badge } from '../ui'
+import { Tooltip, Badge, CopyButton } from '../ui'
 import { IconBolt } from '../icons'
 import { ReportCodeText } from './ReportCodeText'
 import type { ReportRow } from './types'
 import { reportSourceKind } from '../../lib/reportSourceKind'
 import {
   captureMode,
-  captureRestatesSource,
+  showCaptureChip,
   inferReportLayer,
   LAYER_PILL,
   reporterWho,
   resolveReportPath,
   routePathname,
+  sentryIssueIdFromPath,
   type ReportLayer,
 } from './reportRowAttribution'
 import { CHIP_TONE } from '../../lib/chipTone'
@@ -46,10 +47,12 @@ export function ReportTagChips({ row, className = '', oneLine = false }: { row: 
   const screenshotUrl = (rowAny['screenshot_url'] as string | undefined) ?? null
 
   if (!pagePath && !hasScreenshot && !area) return null
+  const sentryIssue = sentryIssueIdFromPath(pagePath)
 
   return (
     <div className={`flex min-w-0 items-center gap-1 ${oneLine ? 'flex-nowrap' : 'flex-wrap'} ${className}`}>
-      {pagePath && (
+      {sentryIssue && <SentryIssueChip id={sentryIssue} />}
+      {pagePath && !sentryIssue && (
         <Tooltip portal content={`Activity for page: ${pagePath}`}>
           <Link
             to={`/activity?route=${encodeURIComponent(pagePath)}`}
@@ -137,7 +140,7 @@ export function ReportRowMeta({ row, oneLine = false }: Props) {
   const whoRepeatsSource = kind === 'backlog' || (!who.verified && who.label.toLowerCase().includes(capture.label.toLowerCase()))
   const captureTooltip = whoRepeatsSource && kind !== 'backlog' ? `${capture.tooltip} · ${who.tooltip}` : capture.tooltip
   // The source tag before the title already says "Sentry" / "User report" / "Backlog".
-  const showCapture = kind !== 'backlog' && !captureRestatesSource(capture.label, kind)
+  const showCapture = showCaptureChip(capture.label, kind)
   const { path, fullTitle } = resolveReportPath(row)
   const traceShort = row.sentry_trace_id ? `${row.sentry_trace_id.slice(0, 7)}…` : null
   const sdkDetail = row.sdk_package
@@ -188,7 +191,12 @@ export function ReportRowMeta({ row, oneLine = false }: Props) {
           </MetaChip>
         </>
       )}
-      {path && (
+      {path && sentryIssueIdFromPath(path) ? (
+        <>
+          {app || showCapture || !whoRepeatsSource ? META_SEP : null}
+          <SentryIssueChip id={sentryIssueIdFromPath(path)!} />
+        </>
+      ) : path && (
         <>
           {app || showCapture || !whoRepeatsSource ? META_SEP : null}
           <Tooltip portal content={[fullTitle, sdkDetail].filter(Boolean).join(' · ') || path}>
@@ -221,6 +229,16 @@ export function ReportRowMeta({ row, oneLine = false }: Props) {
         </Tooltip>
       )}
     </div>
+  )
+}
+
+/** "Sentry issue" with the id behind a copy button, never a raw /issues/<id>/ path. */
+function SentryIssueChip({ id }: { id: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-fg-secondary" data-testid="report-sentry-issue" onClick={(e) => e.stopPropagation()}>
+      Sentry issue
+      <CopyButton value={id} size="sm" label={`Copy Sentry issue id ${id}`} />
+    </span>
   )
 }
 

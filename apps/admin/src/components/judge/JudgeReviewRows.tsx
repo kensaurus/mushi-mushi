@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/components/judge/JudgeReviewRows.tsx
  * PURPOSE: Disagreements as a review queue (console UX overhaul, 2026-11-19): one compact row per
- *          report, its grade as a bar, the grader's reason in one line, and the decision in the
+ *          report, its grade labeled ("Grade 49%"), the diagnosis and the grader named on the
+ *          fields they differ on, the grader's reason in one line, and the decision in the
  *          same row: "Accept grader's view" / "Keep diagnosis" (lib/judgeReview.ts), or
  *          "Open report" when the server can't offer them. A reviewed row turns into a ✓ pill.
  *          Used by Overview ("Worst disagreements") and Evaluations → Disagreements only.
@@ -16,7 +17,7 @@ import { apiFetch } from '../../lib/supabase'
 import { apiErrorText } from '../../lib/apiErrorText'
 import { useToast } from '../../lib/toast'
 import { LINK_ACCENT } from '../../lib/chipTone'
-import { firstSentence, patchWords, reviewBody, type ReviewChoice, type ReviewRowFields } from '../../lib/judgeReview'
+import { disagreementPositions, firstSentence, patchWords, reviewBody, type ReviewChoice, type ReviewRowFields } from '../../lib/judgeReview'
 
 export interface ReviewRow extends ReviewRowFields {
   id: string
@@ -83,6 +84,7 @@ export function JudgeReviewRows({
         const reason = firstSentence(r.judge_reasoning)
         const grade = r.judge_score != null ? Math.round(r.judge_score * 100) : null
         const changes = patchWords(r.grader_patch)
+        const positions = disagreementPositions(r)
         return (
           <li key={r.id} className="flex min-w-0 flex-col gap-1 py-1.5 sm:flex-row sm:items-center sm:gap-3" data-testid="judge-review-row" data-reviewed={reviewed || undefined}>
             <div className="min-w-0 flex-1">
@@ -92,9 +94,15 @@ export function JudgeReviewRows({
                 </Link>
                 {grade != null ? (
                   // A disagreement can still earn a high grade, so the bar is neutral, not red.
-                  <BarCell value={grade} max={100} text={`${grade}%`} widthClass="w-12" className="shrink-0" />
+                  // The number is a grade: a bare "49%" does not say so.
+                  <BarCell value={grade} max={100} text={`Grade ${grade}%`} widthClass="w-12" className="shrink-0" />
                 ) : null}
               </div>
+              {positions ? (
+                <p className="text-2xs text-fg-secondary" data-testid="judge-review-positions">
+                  {positions}
+                </p>
+              ) : null}
               {reason ? (
                 <p className="truncate text-2xs text-fg-secondary" title={r.judge_reasoning ?? undefined} data-testid="judge-review-reason">
                   {reason}

@@ -12,13 +12,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ coverage: [] as unknown[] }))
+const mocks = vi.hoisted(() => ({ coverage: [] as unknown[], loading: false }))
 
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ has: () => false, canEditProject: true }) }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
-    const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }
+    const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: mocks.loading, error: null }
     if (!path) return { ...base, data: null }
     if (path.endsWith('/qa-coverage/stats')) {
       return { ...base, data: { hasAnyProject: true, projectId: 'p1', projectName: 'Shop', totalStories: 0, enabledStories: 0, topPriority: 'no_stories', topPriorityLabel: null } }
@@ -29,11 +29,13 @@ vi.mock('../lib/usePageData', () => ({
 }))
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined, useRealtimeReload: () => undefined }))
 vi.mock('../components/PageHeaderBar', () => ({
-  PageHeaderBar: ({ title, children }: { title: string; children?: unknown }) =>
-    createElement('header', { 'data-testid': 'header' }, title, children as never),
+  PageHeaderBar: ({ title, projectScope, children }: { title: string; projectScope?: string | null; children?: unknown }) =>
+    createElement('header', { 'data-testid': 'header' }, title, projectScope ? ` · ${projectScope}` : '', children as never),
 }))
 
 import { QaCoveragePage } from './QaCoveragePage'
+import { rememberProjectNames } from '../lib/projectPresence'
+import { setStoredProjectScopeMode } from '../lib/projectScope'
 import { ToastProvider } from '../lib/toast'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -42,6 +44,9 @@ let root: Root
 let host: HTMLDivElement
 
 beforeEach(() => {
+  mocks.loading = false
+  mocks.coverage = []
+  window.localStorage.clear()
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -83,6 +88,27 @@ describe('QaCoveragePage with no scheduled tests', () => {
     expect(text).not.toContain('`')
     expect(details.querySelector('code')?.textContent).toBe('mushi qa run')
     expect(details.querySelector('[class*="bg-warn"]')).toBeNull()
+  })
+})
+
+describe('QaCoveragePage while the list is loading under All apps', () => {
+  it('names the app in the header instead of leaving the scope blank', async () => {
+    mocks.loading = true
+    rememberProjectNames([{ id: 'p1', name: 'glot.it' }])
+    setStoredProjectScopeMode('all')
+    await act(async () => {
+      root.render(
+        createElement(
+          MemoryRouter,
+          { initialEntries: ['/qa-coverage?apps=all'] },
+          createElement(ToastProvider, null, createElement(QaCoveragePage)),
+        ),
+      )
+    })
+    const header = host.querySelector('[data-testid="header"]')!.textContent ?? ''
+    expect(header).toContain('Scheduled tests')
+    expect(header).toContain('glot.it')
+    expect(host.querySelector('[aria-label="Loading scheduled tests"]')).not.toBeNull()
   })
 })
 

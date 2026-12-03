@@ -72,6 +72,10 @@ const STAGE_LABEL: Record<StageKey, string> = {
   paid: 'Paid',
 }
 
+// Stages that count views rather than people: the next stage's share of
+// them is no drop-off (47 views and 1 signup is not 98% of visitors lost).
+const COUNTS_VIEWS: ReadonlySet<StageKey> = new Set(['visits'])
+
 interface FunnelWeek extends Record<StageKey, number> {
   /** ISO week start (YYYY-MM-DD), as company_funnel_weekly returns it. */
   week_start: string
@@ -195,7 +199,7 @@ export function GrowthPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Pick a source to filter the weekly table. Drop-off is measured between adjacent stages within the same week.'
+          'Pick a source to filter the weekly table. Drop-off is measured between adjacent stages within the same week, from Signups on: page views are not people.'
         }
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
@@ -347,7 +351,7 @@ export function GrowthPage() {
                   <span className="text-fg-muted">
                     {shownStages.map((stage, i) => (
                       <span key={stage} className="whitespace-nowrap">
-                        {i > 0 ? ' → ' : ''}
+                        {i === 0 ? '' : COUNTS_VIEWS.has(shownStages[i - 1]) ? ' · ' : ' → '}
                         {STAGE_LABEL[stage]} <span className="tabular-nums text-fg">{fmt(w[stage] ?? 0)}</span>
                       </span>
                     ))}
@@ -375,7 +379,7 @@ export function GrowthPage() {
                         const value = w[stage] ?? 0
                         // Drop-off from the funnel's previous stage, hidden or not.
                         const at = STAGES.indexOf(stage)
-                        const prev = at > 0 ? (w[STAGES[at - 1]] ?? 0) : null
+                        const prev = at > 0 && !COUNTS_VIEWS.has(STAGES[at - 1]) ? (w[STAGES[at - 1]] ?? 0) : null
                         const drop = prev == null ? null : dropOff(prev, value)
                         return (
                           <td key={stage} className="py-2 px-2 text-right tabular-nums">
@@ -394,7 +398,7 @@ export function GrowthPage() {
               </table>
             </div>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-faint">
-              <span>Under each number: share lost from the stage before, same week. Newest week first.</span>
+              <span>Under each number: share lost from the stage before, same week. Page views count views, not people, so Signups has none. Newest week first.</span>
               {emptyWeeks.length > 0 && (
                 <button type="button" className="text-link hover:underline" onClick={() => setShowEmptyWeeks((v) => !v)} data-testid="growth-empty-weeks-toggle">
                   {showEmptyWeeks ? 'Hide empty weeks' : `Show ${emptyWeeks.length} empty ${emptyWeeks.length === 1 ? 'week' : 'weeks'}`}

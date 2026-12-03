@@ -460,7 +460,8 @@ describe('who opens fixes', () => {
       problem: null,
     })
     expect(glot.opener).toBe('nobody')
-    expect(glot.problem).toBe('Auto-fix is on but has no Cursor key to start fixes (1 Cursor key off or spend-down off); no fix started in the last 2 days')
+    expect(glot.problem).toBe('Automatic fixes are stopped. A key without a name is turned off.')
+    expect(glot.server.offKeyList).toEqual([{ label: null, issue: 'turned_off' }])
     // Auto-fix off and a key that does not serve it: no problem to report.
     expect(quiet).toMatchObject({ autofixOn: false, opener: 'nobody', problem: null, server: { agentKeys: 0, offKeys: 0 } })
   })
@@ -488,6 +489,10 @@ describe('who opens fixes', () => {
     expect(started(3)).toMatch(/; 3 fixes started in the last 2 days$/)
     expect(dispatcherGroup(buildDispatchers(base), NOW)!.items.map((i) => i.id)).toEqual(['p2'])
     expect(group.items.find((i) => i.id === P)?.queueDetail).toBe('The apps on your own computer opened 0 in 24h (1 running).')
+    expect(group.items.find((i) => i.id === 'p2')).toMatchObject({
+      lastError: 'Automatic fixes are stopped. A key without a name is turned off.',
+      repairs: ['A key without a name: turn it back on, or add a new Cursor key.'],
+    })
     const stages = withDispatcherGroup(run(), group)
     const pr = stages.find((s) => s.id === 'pr')!
     expect(pr.groups[0].id).toBe('autofix_no_agent')
@@ -540,7 +545,7 @@ describe('intake rejects', () => {
     const s = summarizeIntake([row()], [P, 'p2'], '2026-10-26', NOW)
     const g = intakeGroup(s, new Map([[P, 'yen-yen']]))!
     expect(g).toMatchObject({ id: 'intake_rejected', stage: 'reported', tone: 'stuck', count: 3, settings: { to: '/connect#connect-sdk-health' } })
-    expect(g.label).toBe('3 reports: refused by the server (400) in 7 days')
+    expect(g.label).toBe('The server refused 3 reports in 7 days')
     expect(g.items).toHaveLength(1)
     expect(g.items[0]).toMatchObject({ title: 'yen-yen: 3 reports rejected', lastError: 'fingerprintHash:invalid_string ×3', queueDetail: 'Sent by @mushi-mushi/react-native.' })
     const reported = withDispatcherGroup(run(), g).find((x) => x.id === 'reported')!

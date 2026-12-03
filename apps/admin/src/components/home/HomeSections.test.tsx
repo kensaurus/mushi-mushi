@@ -20,9 +20,9 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: api.fetch }))
 vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 
-import { HealthStrip, healthAtLabel, healthTileSpansRow, showHealthDetail } from './HealthStrip'
+import { HealthStrip, healthAtLabel, showHealthDetail } from './HealthStrip'
 import { NeedsYouCard } from './NeedsYouCard'
-import { ReleaseCard, releaseIsEmpty } from './ReleaseCard'
+import { ReleaseCard, releaseIsEmpty, releaseScopeNote, releaseStuckLine } from './ReleaseCard'
 import { SitemapCard } from './SitemapCard'
 import { WeekCard } from './WeekCard'
 import { ActivityCard } from './ActivityCard'
@@ -123,20 +123,15 @@ describe('HealthStrip', () => {
 const need = (id: string, impact: number): NeedsYouItem => ({ id, impact, text: `Thing ${id}.`, action: { label: 'Open', to: `/${id}` } })
 
 describe('HealthStrip layout and times', () => {
-  it('leaves no empty cell in two columns: the last tile of an odd count takes the row', () => {
-    const spans = (n: number) => Array.from({ length: n }, (_, i) => healthTileSpansRow(n, i))
-    expect(spans(4)).toEqual([false, false, false, false])
-    expect(spans(5)).toEqual([false, false, false, false, true])
-    expect(spans(6)).toEqual([false, false, false, false, false, false])
-    expect(spans(1)).toEqual([false])
-  })
-
-  it('renders five lights with the last one spanning the row', async () => {
+  // ADR 0099: the lights are rows of one ruled table, so an odd count leaves no hole.
+  it('renders five lights as five rows of one table, each with its label and value', async () => {
     const ids = ['site', 'errors', 'sdk', 'ci', 'setup'] as const
     await render(createElement(HealthStrip, { section: ok(ids.map((id) => signal({ id }))) }))
-    const items = Array.from(container.querySelectorAll('[data-testid="home-health"] li'))
+    const table = container.querySelector('[data-testid="home-health"] ul')!
+    const items = Array.from(table.children)
     expect(items).toHaveLength(5)
-    expect(items.map((li) => li.className.includes('sm:col-span-2'))).toEqual([false, false, false, false, true])
+    expect(table.className).toContain('divide-y')
+    for (const id of ids) expect(byTestId(`home-health-${id}`)!.querySelector('a[data-tone]')).toBeTruthy()
   })
 
   it('says what the time is: the site light reads "Checked <when>", not a bare time', async () => {
@@ -191,11 +186,26 @@ describe('NeedsYouCard', () => {
     expect(text()).not.toContain('Thing e.')
   })
 
+  it('shows each key repair for an automatic-fix outage and opens the keys page', async () => {
+    const row: NeedsYouItem = {
+      id: 'pipeline_autofix_no_agent',
+      impact: 76,
+      text: 'Automatic fixes are stopped. Key "main" is used up until 22 Nov.',
+      steps: ['Key "main": wait until 22 Nov, or add another Cursor key.'],
+      action: { label: 'Fix keys', to: '/credits#cursor-fix-bugs' },
+    }
+    await render(createElement(NeedsYouCard, { section: ok([row]) }))
+    const line = byTestId('home-needs-you-pipeline_autofix_no_agent')!
+    expect(line.textContent).toContain('Key "main" is used up until 22 Nov.')
+    expect(byTestId('home-needs-you-pipeline_autofix_no_agent-repairs')!.textContent).toContain('wait until 22 Nov, or add another Cursor key.')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/credits#cursor-fix-bugs')
+  })
+
   it('carries a stuck local worker with the way to the Workers tab (ADR 0048 amendment 2026-10-28)', async () => {
-    const worker: NeedsYouItem = { id: 'worker_run_stuck:c1', impact: 85, text: 'Worker on your computer: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } }
+    const worker: NeedsYouItem = { id: 'worker_run_stuck:c1', impact: 85, text: 'Local worker: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } }
     await render(createElement(NeedsYouCard, { section: ok([worker, need('a', 80)]) }))
     const row = byTestId('home-needs-you-worker_run_stuck:c1')!
-    expect(row.textContent).toContain('Worker on your computer: glot: a run has held an agent space for 4 h.')
+    expect(row.textContent).toContain('Local worker: glot: a run has held an agent space for 4 h.')
     expect(row.querySelector('a')!.getAttribute('href')).toBe('/pipeline?tab=workers&project=p1')
   })
 
@@ -317,6 +327,32 @@ describe('ReleaseCard', () => {
     expect(hrefs()).toEqual(expect.arrayContaining(['/reports?status=open&severity=critical', '/reports?status=open&severity=low', '/reports?status=open']))
   })
 
+  // Scorecard 2026-12-02: "54 waiting + 6 being written" beside "53 open bugs", "Deployed 0" beside
+  // "51 deploys seen this week". The stations say they count fix work.
+  it('says the stations count fix work, apart from open bugs and every deploy', async () => {
+    const r = release({ stations: [{ id: 'waiting', label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix', label: 'Being written or reviewed', count: 6, stuck: 5 }, ...release().stations.slice(1)] })
+    await render(createElement(ReleaseCard, { section: ok(r), projectId: P }))
+    const note = byTestId('home-release-scope')!.textContent!
+    expect(note).toContain('Deployed counts fixes, not every deploy')
+    expect(note).toContain('60 on the way')
+    expect(note).toContain('Open bugs (10)')
+    expect(releaseScopeNote({ stations: r.stations, waiting: { counts: r.waiting!.counts, total: 60 } })).not.toContain('Open bugs')
+  })
+
+  // Scorecard 2026-12-02: Health read "Passing" while the stations carried "11 stuck" and "16 stuck"
+  // in small type. The stuck work is one line, from the same station counts.
+  it('says the stuck work in one line, from the stations it sums', async () => {
+    const stations = [{ id: 'waiting' as const, label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix' as const, label: 'Being written or reviewed', count: 6, stuck: 16 }, ...release().stations.slice(2).map((s) => ({ ...s, stuck: 0 }))]
+    await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
+    expect(byTestId('home-release-stuck')!.textContent).toContain('27 stuck: 11 waiting for a fix, 16 being written or reviewed.')
+    expect(releaseStuckLine(stations.map((s) => ({ ...s, stuck: 0 })))).toBeNull()
+  })
+
+  it('keeps an acronym station whole in the stuck line', () => {
+    const stations = release().stations.map((s) => ({ ...s, stuck: s.id === 'ci' || s.id === 'train' ? 1 : 0 }))
+    expect(releaseStuckLine(stations)).toBe('2 stuck: 1 in CI, 1 waiting to merge.')
+  })
+
   // Fresh-eyes sweep 2026-11-18: five "0" chips said one fact five times.
   it('collapses an untouched release to one "No fix PRs yet" line', async () => {
     const zero = release({ stations: release().stations.map((s) => ({ ...s, count: 0, stuck: 0 })), train: null })
@@ -361,6 +397,27 @@ describe('SitemapCard', () => {
     expect(rows[3].textContent).toContain('Broken')
     expect(text()).toContain('4 of 9 pages')
     expect(text()).toContain('latest 5,000 page views')
+  })
+
+  // Scorecard 2026-12-02: five rows listed over "3 of 3 pages". The footer counts the rows shown.
+  it('lists exactly the pages its footer counts', async () => {
+    const tree: HomeSitemap = {
+      pages: [
+        { path: '/', label: 'Home', depth: 0, views: 0, bugs: 0, broken: false },
+        { path: '/app', label: 'app', depth: 1, views: 0, bugs: 0, broken: false },
+        { path: '/app/admin/dashboard', label: 'dashboard', depth: 2, views: 0, bugs: 2, broken: false },
+        { path: '/app/admin/reports/:id', label: ':id', depth: 2, views: 0, bugs: 1, broken: false },
+        { path: '/app/admin/audit', label: 'audit', depth: 2, views: 0, bugs: 1, broken: false },
+      ],
+      totalPages: 3,
+      sampled: false,
+    }
+    await render(createElement(SitemapCard, { section: ok(tree) }))
+    const rows = byTestId('home-sitemap')!.querySelectorAll('li')
+    expect(rows).toHaveLength(3)
+    expect(text()).toContain('3 of 3 pages')
+    expect(text()).not.toContain('Home (/)')
+    expect(rows[0].className).toContain('pl-0')
   })
 
   it('says what fills the map when nothing has', async () => {
@@ -415,7 +472,9 @@ describe('WeekCard sparkline', () => {
     expect(bars).toHaveLength(14)
     expect([...bars].filter((b) => b.getAttribute('data-week') === 'this')).toHaveLength(7)
     // The tallest day fills the height; an empty day is a 1 px tick, not a gap.
-    expect(bars[12]!.getAttribute('height')).toBe('16')
+    expect(bars[12]!.getAttribute('height')).toBe(spark.getAttribute('height'))
+    // The y-axis tick names the busiest day.
+    expect(spark.querySelector('text')?.textContent).toBe('4')
     expect(bars[0]!.getAttribute('height')).toBe('1')
     // A row without a series (an older server) draws nothing.
     expect(byTestId('home-week-spark-Fixes merged')).toBeNull()

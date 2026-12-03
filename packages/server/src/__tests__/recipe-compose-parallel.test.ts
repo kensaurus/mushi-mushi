@@ -1,0 +1,133 @@
+/**
+ * The recipe's live GitHub reads run side by side (2026-12-03). One after
+ * another (stack, then the default head, then its CI run, then the Actions
+ * env names, after every database read) they were about 3 s of a
+ * repo-connected app's 4 s compose, and the Apps page waits for its slowest
+ * app. Proven by start order, not by a clock: the env names and the stack are
+ * read while the default head has not answered yet, and GitHub is asked
+ * before the database reads that follow the first round.
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({
+  getServiceClient: () => {
+    throw new Error('real getServiceClient must not be used in tests')
+  },
+}))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+
+let compose: typeof import('../../supabase/functions/api/routes/recipe-compose.ts')
+
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
+  compose = await import('../../supabase/functions/api/routes/recipe-compose.ts')
+})
+
+const NOW = new Date('2026-12-03T04:00:00Z')
+const repo = { ref: { owner: 'acme', repo: 'app' }, token: 't', repoUrl: 'https://github.com/acme/app', defaultBranchHint: 'main' }
+const RUN = { status: 'completed', conclusion: 'success', updatedAt: '2026-12-03T03:00:00Z', name: 'ci', htmlUrl: 'https://github.com/acme/app/actions/runs/1' }
+
+function setup(pid: string, gh: { head?: () => Promise<{ branch: string; sha: string }>; names?: () => Promise<string[]> } = {}) {
+  const log: string[] = []
+  const db = makeFakeDb(
+    {
+      projects: [{ id: pid, slug: 'app', organization_id: null }],
+      project_settings: [{ project_id: pid, sentry_dsn: 'https://x@sentry.io/1' }],
+    },
+    { readDelayMs: (table) => (log.push(`db:${table}`), 0) },
+  )
+  const deps = {
+    resolveRepo: vi.fn(async () => ({ ok: true as const, repo })),
+    detectStack: vi.fn(async () => (log.push('gh:stack'), null)),
+    getDefaultHead: vi.fn(() => (log.push('gh:head'), gh.head ? gh.head() : Promise.resolve({ branch: 'main', sha: 'h1' }))),
+    fetchWorkflowRun: vi.fn(async () => (log.push('gh:run'), RUN)),
+    listActionsNames: vi.fn(() => (log.push('gh:names'), gh.names ? gh.names() : Promise.resolve(['NEXT_PUBLIC_MUSHI_PROJECT_ID']))),
+    requiredEnvNames: () => ['NEXT_PUBLIC_MUSHI_PROJECT_ID'],
+    now: () => NOW,
+  }
+  return { db, deps, log }
+}
+
+describe('composeRecipe: the GitHub reads run side by side', () => {
+  it('reads the env names and the stack while the default head has not answered', async () => {
+    const pid = '30000001-0000-4000-8000-000000000001'
+    let answerHead!: (h: { branch: string; sha: string }) => void
+    const { db, deps } = setup(pid, { head: () => new Promise((r) => (answerHead = r)) })
+    const composed = compose.composeRecipe(db as never, deps as never, pid)
+    await vi.waitFor(() => expect(deps.getDefaultHead).toHaveBeenCalledTimes(1))
+    // Serial, these waited for the head and its CI run.
+    expect(deps.listActionsNames).toHaveBeenCalledTimes(1)
+    expect(deps.detectStack).toHaveBeenCalledTimes(1)
+    expect(deps.fetchWorkflowRun).not.toHaveBeenCalled()
+    answerHead({ branch: 'main', sha: 'h1' })
+    const { response } = await composed
+    // Same answer as before: the CI run of that head, the env names checked when they were read.
+    expect(deps.fetchWorkflowRun).toHaveBeenCalledWith(repo, 'main', 'h1')
+    expect(response.elements.ci.facts).toMatchObject({ branch: 'main', conclusion: 'success' })
+    expect(response.elements.env.state).toBe('ok')
+    expect(response.elements.env.lastCheckedAt).toBe(NOW.toISOString())
+  })
+
+  it('asks GitHub before the database reads that follow the first round', async () => {
+    const pid = '30000001-0000-4000-8000-000000000002'
+    const { db, deps, log } = setup(pid)
+    await compose.composeRecipe(db as never, deps as never, pid)
+    for (const later of ['db:metric_series', 'db:integration_health_history', 'db:releases']) {
+      expect(log, later).toContain(later)
+      for (const gh of ['gh:head', 'gh:names', 'gh:stack']) expect(log.indexOf(gh), `${gh} before ${later}`).toBeLessThan(log.indexOf(later))
+    }
+  })
+
+  it('a failed CI read does not stop the env names, and each card names its own failure', async () => {
+    const pid = '30000001-0000-4000-8000-000000000003'
+    const { db, deps } = setup(pid, { head: () => Promise.reject(new Error('GitHub 502')) })
+    const { response } = await compose.composeRecipe(db as never, deps as never, pid)
+    expect(response.elements.ci.state).not.toBe('ok')
+    expect(response.elements.ci.lastCheckedAt).toBeNull()
+    expect(response.elements.env.state).toBe('ok')
+    expect(deps.listActionsNames).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed env-name read does not stop the CI read', async () => {
+    const pid = '30000001-0000-4000-8000-000000000004'
+    const { db, deps } = setup(pid, { names: () => Promise.reject(new Error('GitHub 403')) })
+    const { response } = await compose.composeRecipe(db as never, deps as never, pid)
+    expect(response.elements.env.state).not.toBe('ok')
+    expect(response.elements.env.lastCheckedAt).toBeNull()
+    expect(response.elements.ci.facts).toMatchObject({ branch: 'main', conclusion: 'success' })
+  })
+
+  // The Apps page composes a page of apps at once: a cold 12-app page opened 36 GitHub requests
+  // together. Requests are capped, not apps, so the database reads stay parallel.
+  it('keeps at most GITHUB_IN_FLIGHT GitHub requests open across apps, and every card still answers', async () => {
+    let open = 0
+    let most = 0
+    const answers: Array<() => void> = []
+    const held = <T,>(value: T) => () => {
+      open++
+      most = Math.max(most, open)
+      return new Promise<T>((resolve) => answers.push(() => (open--, resolve(value))))
+    }
+    const runs = Array.from({ length: 12 }, (_, i) => {
+      const pid = `30000002-0000-4000-8000-${String(i).padStart(12, '0')}`
+      const { db, deps } = setup(pid, { head: held({ branch: 'main', sha: 'h1' }), names: held(['NEXT_PUBLIC_MUSHI_PROJECT_ID']) })
+      Object.assign(deps, { detectStack: vi.fn(held(null)), fetchWorkflowRun: vi.fn(held(RUN)) })
+      return compose.composeRecipe(db as never, deps as never, pid)
+    })
+    let done = false
+    const all = Promise.all(runs).finally(() => (done = true))
+    // Answer one request at a time, so the next ones queue behind the cap.
+    while (!done) {
+      await vi.waitFor(() => expect(answers.length > 0 || done).toBe(true))
+      answers.shift()?.()
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    const results = await all
+    expect(most).toBe(compose.GITHUB_IN_FLIGHT)
+    for (const { response } of results) {
+      expect(response.elements.ci.facts).toMatchObject({ branch: 'main', conclusion: 'success' })
+      expect(response.elements.env.state).toBe('ok')
+    }
+  })
+})

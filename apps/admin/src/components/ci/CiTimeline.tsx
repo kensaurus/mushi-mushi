@@ -29,6 +29,7 @@ import {
   type CiJobOutcome,
   type CiTimeline as Timeline,
   type CiTimelineBar,
+  githubFoldLine,
 } from '../../lib/ciView'
 import { useNow } from '../../lib/useNow'
 import { ciJobKey, ciRepoKey, ciRunnerKey, useCiLink } from '../../lib/ciHighlight'
@@ -243,7 +244,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
   // GitHub-hosted 2 to 10 read as near-identical rows (2026-11-18): clean ones fold into one row.
   const github = foldGithubLanes(visible)
   const lanes = showGithub ? visible : github.shown
-  const githubJobs = github.rest.reduce((n, l) => n + l.bars.length, 0)
+  const shownFailed = github.shown.reduce((n, l) => n + l.bars.filter((b) => b.outcome === 'code_failure' || b.outcome === 'infra').length, 0)
   const liveCount = leadingLiveLaneCount(lanes)
   const ticks = useMemo(
     () => Array.from({ length: TICK_STEPS + 1 }, (_, i) => timeline.from + ((timeline.to - timeline.from) * i) / TICK_STEPS),
@@ -341,7 +342,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
                     aria-expanded={showGithub}
                     onClick={() => setShowGithub((v) => !v)}
                   >
-                    {showGithub ? 'Fold the clean GitHub-hosted rows' : `${githubJobs} ${githubJobs === 1 ? 'job' : 'jobs'}, none failed · show each row`}
+                    {showGithub ? 'Fold the clean GitHub-hosted rows' : githubFoldLine(github.rest, shownFailed)}
                   </button>
                 </li>
               )}

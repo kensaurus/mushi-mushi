@@ -1,8 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * The flow map's labels are too small to read at normal width (owner,
- * 2026-11-18), so the top paths read as a ranked list: most visits first,
+ * The top paths read as a ranked list (owner, 2026-11-18): most visits first,
  * a bar on the busiest path's scale, and a sentence for screen readers.
  */
 import { act, createElement } from 'react'

@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  ciCheckEvent,
+  ciConclusionStatus,
   dispatchEventStatus,
   mergeStoredFixTimeline,
   pendingDispatchEvents,
@@ -81,6 +83,44 @@ describe('synthesizeFixTimeline', () => {
     expect(events.find((e) => e.kind === 'ci_resolved')).toMatchObject({ label: 'CI failure', status: 'fail' })
   })
 
+  it('reads a skipped or neutral check as finished, not failed or running', () => {
+    for (const conclusion of ['skipped', 'neutral']) {
+      const ci = synthesizeFixTimeline(DISPATCH, { ...FIX, check_run_conclusion: conclusion }, NOW).find(
+        (e) => e.kind === 'ci_resolved' || e.kind === 'ci_started',
+      )
+      expect(ci, conclusion).toMatchObject({ kind: 'ci_resolved', label: `CI ${conclusion}`, status: 'ok' })
+    }
+    expect(ciConclusionStatus('skipped')).toBe('ok')
+    expect(ciConclusionStatus('failure')).toBe('fail')
+    expect(ciConclusionStatus('action_required')).toBe('pending')
+  })
+
+  it('maps a check conclusion to one event kind and status on every path', () => {
+    expect(ciCheckEvent('action_required', 'completed')).toEqual({
+      kind: 'ci_started',
+      status: 'pending',
+      label: 'CI action required',
+    })
+    expect(ciCheckEvent('skipped')).toEqual({ kind: 'ci_resolved', status: 'ok', label: 'CI skipped' })
+    expect(ciCheckEvent('failure')).toEqual({ kind: 'ci_resolved', status: 'fail', label: 'CI failure' })
+    expect(ciCheckEvent('', 'in_progress')).toEqual({ kind: 'ci_started', status: 'pending', label: 'CI in progress' })
+    const synth = synthesizeFixTimeline(
+      DISPATCH,
+      { ...FIX, check_run_status: 'completed', check_run_conclusion: 'action_required' },
+      NOW,
+    ).find((e) => e.kind === 'ci_resolved' || e.kind === 'ci_started')
+    expect(synth).toMatchObject(ciCheckEvent('action_required', 'completed'))
+  })
+
+  it('the repo activity route and the check_run webhook use the shared check mapping', () => {
+    const route = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/query-fixes-repo.ts'), 'utf8')
+    const hook = readFileSync(resolve(__dirname, '../../supabase/functions/webhooks-github-indexer/index.ts'), 'utf8')
+    expect(route).toContain('...ciCheckEvent(f.check_run_conclusion)')
+    expect(route).not.toMatch(/kind: 'ci_resolved',\s*label: `CI \$\{concl\}`/)
+    expect(hook).toContain('kind: ciEvent.kind')
+    expect(hook).toContain("status: infraStop ? 'pending' : ciEvent.status")
+  })
+
   it('is chronological', () => {
     const at = synthesizeFixTimeline(DISPATCH, FIX, NOW).map((e) => Date.parse(e.at))
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -98,6 +138,22 @@ describe('mergeStoredFixTimeline', () => {
     expect(kinds.filter((k) => k === 'started')).toHaveLength(1)
     // A late ci-sync "closed" row must not hide branch / commit / PR.
     expect(kinds).toEqual(expect.arrayContaining(['dispatched', 'branch', 'commit', 'pr_opened', 'ci_resolved']))
+  })
+
+  it('a stored "CI skipped" row is not a failure (report ea4e16cd)', () => {
+    // The check_run webhook stored skipped as status fail, so the graph's
+    // accessible label said "status: fail" beside the visible "CI skipped".
+    const stored = [
+      { kind: 'ci_resolved' as const, at: '2026-10-02T01:56:24Z', label: 'CI skipped', detail: 'CLA', status: 'fail' as const },
+      { kind: 'ci_resolved' as const, at: '2026-10-02T01:56:25Z', label: 'CI neutral', status: 'fail' as const },
+      { kind: 'ci_resolved' as const, at: '2026-10-02T01:56:26Z', label: 'CI failure', status: 'fail' as const },
+    ]
+    const ci = mergeStoredFixTimeline(DISPATCH, FIX, stored, NOW).filter((e) => e.kind === 'ci_resolved')
+    expect(ci.map((e) => [e.label, e.status])).toEqual([
+      ['CI skipped', 'ok'],
+      ['CI neutral', 'ok'],
+      ['CI failure', 'fail'],
+    ])
   })
 
   it('a stored start suppresses the synthesised one', () => {

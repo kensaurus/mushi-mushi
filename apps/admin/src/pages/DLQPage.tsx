@@ -25,6 +25,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
 import { usePageData } from '../lib/usePageData'
+import { statsWithProjectPresence } from '../lib/projectPresence'
 import { QueueKpiRow } from '../components/dlq/QueueKpiRow'
 import { QueueStatusBanner } from '../components/dlq/QueueStatusBanner'
 import { QueueReadout } from '../components/dlq/QueueReadout'
@@ -34,6 +35,7 @@ import { QueueStageBreakdown } from '../components/dlq/QueueStageBreakdown'
 import { QueueItemCard } from '../components/dlq/QueueItemCard'
 import {
   STATUS_OPTIONS,
+  queueEmptyLine,
   queueStageLabel,
   queueStatusLabel,
   type QueueItem,
@@ -96,7 +98,10 @@ export function DLQPage() {
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
   } = usePageData<QueueStats>('/v1/admin/queue/stats')
-  const stats = queueStats ?? EMPTY_QUEUE_STATS
+  // Empty stats say hasAnyProject: false. Painting them while /queue/stats
+  // is still in flight shows "No projects — queue empty" over an app that
+  // already has jobs. A resolved payload, including a real empty account, wins.
+  const stats = statsWithProjectPresence(queueStats, EMPTY_QUEUE_STATS)
 
   const loadAll = useCallback(async () => {
     setError(false)
@@ -376,9 +381,9 @@ export function DLQPage() {
       ) : error ? (
         <ErrorAlert message="Failed to load queue items." onRetry={loadAll} />
       ) : items.length === 0 ? (
-        // One line: the quiet line above already says 0 dead letter; the 3-line card said it again (round 3).
+        // One line: the quiet line above already says the count; the 3-line card said it again (round 3).
         <p className="text-xs text-fg-muted" data-testid="queue-empty-line">
-          Nothing in {filter.replace(/_/g, ' ')} right now.
+          {queueEmptyLine(filter)}
         </p>
       ) : (
         <>

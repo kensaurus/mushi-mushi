@@ -238,15 +238,25 @@ describe('the line under the Bugs title', () => {
     expect(bugsPurpose(live)).toContain('0 from people')
     expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('1 from people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
     expect(bugsSourceLine(undefined)).toBeNull()
-    expect(bugsPurpose(undefined)).toBe('Bugs in your app, worst first. Open one to see the proof and fix it.')
+    expect(bugsPurpose(undefined)).toBe('Bugs in your app. Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.')
+  })
+
+  // Scorecard 2026-12-02: "Worst first" over a Fix first card that (by design) leads with a
+  // person's Medium bug ahead of a High check finding. The subtitle says the real order.
+  it('names the order Fix first uses: people before checks, then severity', () => {
+    const purpose = bugsPurpose({ user: 3, sentry: 1, check: 48 })
+    expect(purpose).toContain('bugs people ran into before check findings')
+    expect(purpose).not.toMatch(/(^|\. )Worst first\./)
   })
 })
 
 describe('openChipNote', () => {
   it('says what Open adds up to and what it leaves out', () => {
     expect(openChipNote({ openCount: 13, byStatus: { classified: 12, reopened: 1, fixing: 5, fixed: 315 } })).toBe(
-      'Open 13 = Classified 12 + Reopened 1. Fixing 5 is not in Open: a fix is already under way.',
+      'Open 13: 12 classified and 1 reopened. 5 bugs have a fix under way, so they are under Fixing, not Open.',
     )
+    // Scorecard 2026-12-02: "Open 53 = Classified 53." restated the chip as an equation.
+    expect(openChipNote({ openCount: 53, byStatus: { classified: 53, fixing: 1 } })).toBe('1 bug has a fix under way, so it is under Fixing, not Open.')
     expect(openChipNote({ openCount: 4, byStatus: { classified: 4 } })).toBeNull()
     expect(openChipNote(null)).toBeNull()
   })

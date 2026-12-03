@@ -449,28 +449,92 @@
    CARD DEPTH
 --------------------------------------------------------------------------- */
 
-.card-elevated {
-  background:
-    linear-gradient(
-      180deg,
-      var(--card-elevated-bg-from) 0%,
-      var(--card-elevated-bg-to) 100%
-    );
-  border: 1px solid var(--color-edge-subtle);
-  /* One radius for every content surface (ADR 0078). */
-  border-radius: var(--radius-card);
-  box-shadow:
-    var(--shadow-card),
-    inset 0 1px 0 var(--card-elevated-inset-highlight);
-}
-
-/* Diet chrome — flat bordered panels (Supabase Settings / Add-ons pattern) */
+/* In @layer components so a page's utilities (border-t-2, pt-0) still win. */
+@layer components {
+/* ADR 0099 (2026-12-02): the console is flat and ruled. A section is a
+   heading over a hairline; it has no fill, no side borders, no radius and no
+   shadow, and a section inside a section draws nothing of its own. The old
+   recipe names stay so existing call sites render flat without a diff. */
+.layout-section,
+.card-elevated,
 .card-flat,
 .panel {
-  background-color: var(--color-panel);
-  border: 1px solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-panel);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--color-rule);
+  border-radius: 0;
+  box-shadow: none;
+  padding-top: 0.625rem;
+}
+
+/* A section nested in a section: no frame, no rule. Siblings in a list or a
+   grid are told apart by a hairline between them, not by a box each. */
+.layout-nested {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Tiles in a grid read as cells of one ruled table: each keeps the top rule
+   and gets a short column rule on its left, except the first in a row. */
+.layout-grid {
+  column-gap: 0;
+}
+.layout-grid > * {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  border-left: 1px solid var(--color-rule-subtle);
+}
+.layout-grid > *:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+}
+
+/* Transitional net (ADR 0099, burned down by the mushi-mushi/no-layout-box
+   ratchet): a hand-rolled neutral box in page content, a div / section / li
+   with an all-round border and a large radius, draws as a ruled block instead.
+   Tinted boxes (warn / danger / info / ok / brand edges) keep their frame:
+   they are callouts, and their colour is the message. */
+#main-content :is(div, section, article, li, aside, details, figure, ul, ol)[class~='border']:is(
+    [class~='rounded-lg'],
+    [class~='rounded-xl'],
+    [class~='rounded-2xl'],
+    [class~='rounded-3xl'],
+    [class~='rounded-card'],
+    [class~='rounded-md']
+  ):not([class*='border-warn']):not([class*='border-danger']):not([class*='border-info']):not([class*='border-ok']):not([class*='border-brand']):not([class*='border-dashed']):not([data-keep-frame]):not([class~='inline-flex']) {
+  border-width: 1px 0 0 0;
+  border-color: var(--color-rule-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+#main-content :is(div, section, article, li, aside, details, figure)[class~='border']:is(
+    [class~='rounded-lg'],
+    [class~='rounded-xl'],
+    [class~='rounded-2xl'],
+    [class~='rounded-3xl'],
+    [class~='rounded-card'],
+    [class~='rounded-md']
+  ):is([class~='bg-surface-raised'], [class~='bg-surface-overlay'], [class~='bg-surface'], [class~='bg-panel']):not([data-keep-frame]):not([class~='inline-flex']) {
+  background-color: transparent;
+}
+
+/* A tinted callout box (warn / danger / info / ok / brand edge) keeps its colour as
+   a 2 px rule at its start and its tint, without the frame or the radius
+   (ADR 0099; the Callout and status banner primitives draw the same). */
+#main-content :is(div, section, article, li, aside, details, figure, ul, ol)[class~='border']:is(
+    [class~='rounded-lg'],
+    [class~='rounded-xl'],
+    [class~='rounded-2xl'],
+    [class~='rounded-3xl'],
+    [class~='rounded-card'],
+    [class~='rounded-md']
+  ):is([class*='border-warn'], [class*='border-danger'], [class*='border-info'], [class*='border-ok'], [class*='border-brand']):not([data-keep-frame]):not([class~='inline-flex']) {
+  border-width: 0 0 0 2px;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .panel-row {

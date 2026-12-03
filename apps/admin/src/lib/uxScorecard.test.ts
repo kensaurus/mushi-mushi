@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  downloadAllLabel,
   causeIsSerious,
   causeScreenList,
   cancelSiteCheckPath,
@@ -305,5 +306,16 @@ describe('splitCauseTitle', () => {
   it('keeps a title with nothing to split, and a short bracket inside a sentence', () => {
     expect(splitCauseTitle('Offline lanes appear to be taking reports')).toEqual({ short: 'Offline lanes appear to be taking reports', detail: null })
     expect(splitCauseTitle('Ok (x)')).toEqual({ short: 'Ok (x)', detail: null })
+  })
+})
+
+// Scorecard 2026-12-02: "Screens 73 · 1 duplicate set aside" beside "Download all 74".
+describe('downloadAllLabel', () => {
+  const shot = (sameAs: string | null, scored = true) => ({ url: 'https://cdn.test/a.png', row: scored ? { sameAs } : null })
+  it('names the pictures the Screens count sets aside', () => {
+    expect(downloadAllLabel([shot(null), shot(null), shot('/a')])).toBe('Download all 3 (with 1 duplicate)')
+    expect(downloadAllLabel([shot(null), shot(null, false)])).toBe('Download all 2 (with 1 not scored)')
+    expect(downloadAllLabel([shot(null), shot(null)])).toBe('Download all 2')
+    expect(downloadAllLabel([{ url: null, row: null }])).toBe('Download all')
   })
 })

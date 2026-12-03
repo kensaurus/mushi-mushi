@@ -106,6 +106,24 @@ describe('SetupGapsSection', () => {
     expect(state.paths.at(-1)).toBe(`/v1/admin/setup-gaps?projectId=${P}&refresh=1`)
   })
 
+  it('says automatic fixes are stopped and names the key and its repair', async () => {
+    const stopped: SetupGap = {
+      ...gap('autofix_agent_key', 'gap', '/credits#cursor-fix-bugs'),
+      title: 'No Cursor key can start fixes',
+      summary: 'Auto-fix is on, but no Cursor key can start an agent, so automatic fixes are stopped. Key "main" is used up until 22 Nov.',
+      steps: ['Key "main": wait until 22 Nov, or add another Cursor key.'],
+    }
+    state.data = response([stopped])
+    await render()
+    const status = q('setup-gaps-status')!.textContent ?? ''
+    expect(status).toContain('Automatic fixes are stopped.')
+    expect(status).not.toContain('before it breaks')
+    const line = q('setup-gap-autofix_agent_key')!
+    expect(line.textContent).toContain('Key "main" is used up until 22 Nov.')
+    expect(line.textContent).toContain('Key "main": wait until 22 Nov, or add another Cursor key.')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/credits#cursor-fix-bugs')
+  })
+
   it('shows loading and error states, and nothing without an app', async () => {
     state.data = null
     state.loading = true

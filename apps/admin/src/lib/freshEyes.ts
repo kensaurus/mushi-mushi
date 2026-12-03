@@ -5,6 +5,10 @@
  *          tries one goal and the time it takes. Run now queues a test that
  *          a computer of the user's runs; the page says plainly when none can.
  *          A test can play one of the app's personas (ADR 0073, lib/personas.ts).
+ *          Look around and "file what stops them" both stop at the sign-up
+ *          page, so the untouched default task for those modes is a visit
+ *          that can finish there. Signing up with a test account keeps the
+ *          signup task, which that mode can attempt.
  */
 
 import type { PersonaFields } from './personas'
@@ -113,6 +117,31 @@ export interface FreshEyesRunDetail {
   reports: Array<{ id: string; title: string; status: string; severity: string | null; created_at: string }>
 }
 
+/** The server's default task (fresh-eyes-queue.ts DEFAULT_FRESH_EYES_GOAL). */
+export const DEFAULT_FRESH_EYES_GOAL = 'sign up and start using the app'
+/**
+ * What a visitor can finish when the run stops at the sign-up page.
+ * Look around and "file what stops them" both stop there.
+ */
+export const PRE_SIGNUP_FRESH_EYES_GOAL = 'see what the app does and find where to start'
+
+export type FreshEyesRunMode = 'look' | 'file' | 'account'
+
+/**
+ * The task the form shows for a mode, until the person types their own.
+ * A mode that stops at the sign-up page does not ask the visitor to sign up
+ * and use the app. A custom goal, including a persona's, is kept.
+ */
+export function freshEyesGoalForMode(mode: FreshEyesRunMode, goal: string): string {
+  const text = goal.trim()
+  if (mode === 'account') {
+    if (!text || text === PRE_SIGNUP_FRESH_EYES_GOAL) return DEFAULT_FRESH_EYES_GOAL
+    return text
+  }
+  if (!text || text === DEFAULT_FRESH_EYES_GOAL) return PRE_SIGNUP_FRESH_EYES_GOAL
+  return text
+}
+
 export const STALL_LABEL: Record<FreshEyesStallReason, string> = {
   signup_wall: 'Needs an account to go on',
   captcha: 'Stopped by a captcha',
@@ -138,13 +167,15 @@ export function formatSeconds(s: number | null | undefined): string {
 }
 
 /** The run in one line: how many sessions got there, how long, how many steps. */
-export function runHeadline(r: Pick<FreshEyesRunListItem, 'reached' | 'counts' | 'ttfv_seconds' | 'steps' | 'stalled_at' | 'status' | 'detail'>): string {
+export function runHeadline(r: Pick<FreshEyesRunListItem, 'reached' | 'counts' | 'ttfv_seconds' | 'steps' | 'stalled_at' | 'status' | 'detail' | 'dry_run'>): string {
   const sessions = r.counts?.sessions ?? 0
   if (r.status === 'queued') return 'Waiting for your computer'
   if (r.status === 'running') return 'Running on your computer'
   if (r.status === 'stopped') return r.detail ?? 'Stopped'
   if (r.status === 'failed' && !r.counts?.sessions) return r.detail ?? 'Failed before it started'
   if ((r.reached ?? 0) > 0) return `${r.reached} of ${sessions} reached the goal · ${formatSeconds(r.ttfv_seconds)} · ${r.steps ?? 0} steps`
+  // Looking around stops at the sign-up page on purpose: that is the end of the visit, not a failed signup.
+  if (r.dry_run && r.stalled_at?.reason === 'signup_wall') return `Stopped at the sign-up page (${r.stalled_at.screen}), as far as looking around goes`
   if (r.stalled_at) return `Stalled at ${r.stalled_at.screen}: ${STALL_LABEL[r.stalled_at.reason].toLowerCase()}`
   return `None of ${sessions} reached the goal`
 }

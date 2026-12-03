@@ -140,9 +140,10 @@ function ScreenTile({
       onClick={onClick}
       aria-pressed={active}
       title={screen.key}
-      className={`group flex w-full flex-col overflow-hidden rounded-card border bg-surface-raised text-left shadow-card motion-safe:transition-[transform,opacity] motion-safe:duration-150 hover:border-edge hover:shadow-raised motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${active ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle'} ${sameAsLabel ? 'opacity-60' : ''}`}
+      // ADR 0099: a tile is the picture (with a hairline) and its caption on the page, not a card.
+      className={`group flex w-full flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${active ? 'outline-2 outline-offset-2 outline-brand' : ''} ${sameAsLabel ? 'opacity-60' : ''}`}
     >
-      <span className={`relative block w-full overflow-hidden border-b border-edge-subtle bg-surface-overlay ${shape === 'landscape' ? 'aspect-[16/10]' : 'aspect-[9/16]'}`}>
+      <span className={`relative block w-full overflow-hidden border border-rule bg-surface-overlay group-hover:border-fg-muted ${shape === 'landscape' ? 'aspect-[16/10]' : 'aspect-[9/16]'}`}>
         {screen.url ? (
           <img
             src={screen.url}
@@ -163,7 +164,7 @@ function ScreenTile({
           </span>
         ) : null}
       </span>
-      <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+      <span className="flex min-w-0 flex-col gap-0.5 pt-1.5">
         <span className="truncate text-sm font-semibold text-fg">{screen.label}</span>
         <span className={`flex min-w-0 items-center gap-1.5 text-xs ${problems.serious > 0 ? 'font-medium text-fg-secondary' : 'text-fg-muted'}`}>
           {problems.serious > 0 ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE.danger}`} /> : null}
@@ -203,7 +204,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
       ref={ref}
       // [&>*]:shrink-0: in the capped, scrolling column a child with overflow-hidden (the picture) would shrink to nothing.
       // mushi-mushi-allowlist: a sticky <aside> with a ref for scrollIntoView; Card is a div without one
-      className="flex min-w-0 flex-col gap-5 rounded-card border border-edge-subtle bg-surface-raised p-4 shadow-card sm:p-5 lg:sticky lg:top-4 lg:max-h-screen lg:w-panel lg:shrink-0 lg:overflow-y-auto [&>*]:shrink-0"
+      className="flex min-w-0 flex-col gap-4 border-t border-rule pt-3 lg:sticky lg:top-4 lg:max-h-screen lg:w-panel lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0 [&>*]:shrink-0"
       aria-label={`${screen.label}: review`}
       data-testid="screen-review"
     >
@@ -217,7 +218,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
         </Btn>
       </div>
       {screen.url ? (
-        <button type="button" onClick={() => setFull((v) => !v)} className="block w-full overflow-hidden rounded-lg border border-edge-subtle" aria-label={full ? 'Show smaller' : 'Show full size'}>
+        <button type="button" onClick={() => setFull((v) => !v)} className="block w-full overflow-hidden border border-rule" aria-label={full ? 'Show smaller' : 'Show full size'}>
           <img src={screen.url} alt={screen.label} className={full ? 'h-auto w-full' : 'h-auto max-h-72 w-full object-cover object-top'} />
         </button>
       ) : null}
@@ -274,7 +275,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
                 {issues.map((i, n) => (
                   <li
                     key={n}
-                    className={`rounded-lg border bg-surface p-3.5 ${i.causeKey && i.causeKey === focusFinding ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle'} ${i.dismissed ? 'opacity-60' : ''}`}
+                    className={`border-t border-rule-subtle py-2.5 first:border-t-0 ${i.causeKey && i.causeKey === focusFinding ? 'bg-surface-hover' : ''} ${i.dismissed ? 'opacity-60' : ''}`}
                     data-testid="screen-issue"
                     data-finding={i.causeKey ?? undefined}
                   >

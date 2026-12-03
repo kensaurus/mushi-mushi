@@ -55,8 +55,11 @@ export function bugsSourceLine(bySourceKind: Record<string, number> | null | und
 /** The Bugs page's subtitle: the source line, never a claim that people ran into them. */
 export function bugsPurpose(bySourceKind: Record<string, number> | null | undefined): string {
   const line = bugsSourceLine(bySourceKind)
-  const lead = 'Worst first. Open one to see the proof and fix it.'
-  return line ? `${line}. ${lead}` : `Bugs in your app, worst first. Open one to see the proof and fix it.`
+  // Fix first ranks bugs people ran into before check findings, then by severity
+  // (lib/fixFirst.ts). "Worst first" alone sent readers looking for the one High
+  // check finding at the top (scorecard 2026-12-02).
+  const lead = 'Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.'
+  return line ? `${line}. ${lead}` : `Bugs in your app. ${lead}`
 }
 
 /**
@@ -65,6 +68,10 @@ export function bugsPurpose(bySourceKind: Record<string, number> | null | undefi
  * Open is every bug still waiting on a decision; a bug being fixed waits on
  * its fix, so it is counted apart. Null when there is nothing to explain.
  */
+function joinParts(xs: string[]): string {
+  return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+}
+
 export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'byStatus'> | null | undefined): string | null {
   if (!facets || facets.openCount == null) return null
   const by = facets.byStatus ?? {}
@@ -77,9 +84,11 @@ export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'bySta
   ).filter(([, v]) => v > 0)
   const fixing = by.fixing ?? 0
   if (fixing === 0 && parts.length <= 1) return null
-  const sum = parts.length > 0 ? ` = ${parts.map(([l, v]) => `${l} ${v}`).join(' + ')}` : ''
-  const apart = fixing > 0 ? ` Fixing ${fixing} is not in Open: a fix is already under way.` : ''
-  return `Open ${facets.openCount}${sum}.${apart}`
+  // Plain sentences, not an equation ("Open 53 = Classified 53. Fixing 3 is not in Open",
+  // scorecard 2026-12-02). A single part restates the chip, so it is left out.
+  const made = parts.length > 1 ? `Open ${facets.openCount}: ${joinParts(parts.map(([l, v]) => `${v} ${l.toLowerCase()}`))}.` : ''
+  const apart = fixing > 0 ? `${fixing} ${fixing === 1 ? 'bug has' : 'bugs have'} a fix under way, so ${fixing === 1 ? 'it is' : 'they are'} under Fixing, not Open.` : ''
+  return [made, apart].filter(Boolean).join(' ')
 }
 
 /**

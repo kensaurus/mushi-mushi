@@ -45,3 +45,13 @@ export function plainTitle(raw: string | null | undefined, max = PLAIN_TITLE_MAX
 export function plainTitleOr(raw: string | null | undefined, fallback: string, max = PLAIN_TITLE_MAX): string {
   return plainTitle(raw, max) || fallback
 }
+
+/**
+ * A bug's one-line title. An audit finding's summary is "Title — Description", so only the
+ * part before the dash is the title (scorecard 2026-12-02). Not part of `plainTitle`: a PR
+ * title such as "release: b10 — density" keeps its second half.
+ */
+export function bugTitle(raw: string, max = PLAIN_TITLE_MAX): string {
+  const dash = raw.indexOf(' — ')
+  return plainTitleOr(dash >= 12 ? raw.slice(0, dash) : raw, raw, max)
+}

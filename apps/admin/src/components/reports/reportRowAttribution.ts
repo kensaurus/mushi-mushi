@@ -88,12 +88,23 @@ export function resolveReportPath(row: ReportRow): { path: string | null; fullTi
   return { path: null, fullTitle: null }
 }
 
+/**
+ * The Sentry issue id when a "page" is really a Sentry issue address ("/issues/7877967514/"),
+ * else null. Rows showed that path as if it were a page in the app (scorecard 2026-12-02); it
+ * reads "Sentry issue" with the id behind a copy button.
+ */
+export function sentryIssueIdFromPath(path: string | null | undefined): string | null {
+  const m = /^\/(?:organizations\/[^/]+\/)?issues\/(\d+)\/?$/.exec(path ?? '')
+  return m ? m[1] : null
+}
+
 export type CaptureMode = { label: string; tone: string; tooltip: string }
 
 /** What a scheduled Mushi job that files its own reports does, in plain words. */
 const MUSHI_JOBS: Record<string, string> = {
   'library-modernizer': 'dependency check',
   'status-reconciler': 'regression check',
+  'vuln-watch': 'dependency check',
 }
 
 /**
@@ -104,7 +115,7 @@ const MUSHI_JOBS: Record<string, string> = {
 function mushiJobFiler(row: Pick<ReportRow, 'reporter_token_hash'>): { job: string; label: string } | null {
   const m = /^cron:([a-z0-9-]+)$/.exec(row.reporter_token_hash ?? '')
   if (!m) return null
-  return { job: m[1], label: MUSHI_JOBS[m[1]] ?? m[1] }
+  return { job: m[1], label: MUSHI_JOBS[m[1]] ?? m[1].replace(/[-_]+/g, ' ') }
 }
 
 export function captureMode(
@@ -166,6 +177,7 @@ export function captureMode(
  * title: "◆ Sentry" + "sentry", "● User report" + "user", "◎ Mushi Mushi
  * check" + "mushi" sat on every row of the Bugs list (R2 sweep 2026-11-18).
  * The chip stays when it adds something (auto, server, shake, a trigger).
+ * @internal Exported for tests; `showCaptureChip` is what rows call.
  */
 export function captureRestatesSource(captureLabel: string, sourceKind: string): boolean {
   if (captureLabel === 'sentry') return sourceKind === 'sentry'
@@ -174,12 +186,42 @@ export function captureRestatesSource(captureLabel: string, sourceKind: string):
   return false
 }
 
+/**
+ * Whether the row shows its capture chip. "user" means a person opened the widget, so a
+ * check or backlog finding never wears it: check rows read "Mushi Mushi check · user"
+ * (scorecard 2026-12-02).
+ */
+export function showCaptureChip(captureLabel: string, sourceKind: string): boolean {
+  if (sourceKind === 'backlog') return false
+  if (captureRestatesSource(captureLabel, sourceKind)) return false
+  return !(captureLabel === 'user' && sourceKind !== 'user')
+}
+
+/** Plain names for the intakes that file reports under a name instead of a key. */
+const INTAKE_NAMES: Record<string, string> = {
+  'ux-scorecard': 'Design review',
+  'vuln-watch': 'Dependency check',
+  'admin-filed': 'Filed in the console',
+  'site-audit': 'Site check',
+  cloudwatch: 'CloudWatch alarm',
+  'sentry-webhook': 'Sentry',
+}
+
+/** "vuln-watch" reads "Dependency check"; an unknown intake reads "Some intake" from its id. */
+function intakeLabel(id: string): string {
+  const known = INTAKE_NAMES[id]
+  if (known) return known
+  const words = id.replace(/[-_]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : id
+}
+
 export function reporterWho(row: ReportRow): { label: string; tooltip: string; verified?: boolean } {
   const job = mushiJobFiler(row)
-  if (job) return { label: job.label, tooltip: `Mushi Mushi's ${job.label} (${job.job}) filed this report.` }
+  // The chip names the job in words ("Dependency check"), never its id ("vuln-watch", scorecard 2026-12-02).
+  if (job) return { label: job.label[0].toUpperCase() + job.label.slice(1), tooltip: `Mushi Mushi's ${job.label} (${job.job}) filed this report.` }
   if (row.reporter_display_name) {
     return {
-      label: row.reporter_display_name,
+      label: INTAKE_NAMES[row.reporter_display_name] ?? row.reporter_display_name,
       tooltip: row.reporter_jwt_verified
         ? 'Identity verified via signed JWT'
         : 'Reporter identity (unverified)',
@@ -195,7 +237,9 @@ export function reporterWho(row: ReportRow): { label: string; tooltip: string; v
   // key: cutting it to 6 characters read "anon·cloudw" (round-3 sweep
   // 2026-11-19). It shows whole, as what filed the report.
   if (row.reporter_token_hash && !isReporterKeyHash(row.reporter_token_hash)) {
-    return { label: row.reporter_token_hash, tooltip: `Filed by the ${row.reporter_token_hash} intake, not a person` }
+    // The id stays in the tooltip; the chip says what filed it (scorecard 2026-12-02: "vuln-watch").
+    const id = row.reporter_token_hash
+    return { label: intakeLabel(id), tooltip: `Filed by ${intakeLabel(id)} (${id}), not a person` }
   }
   if (row.reporter_token_hash) {
     const hex = shortReporterKey(row.reporter_token_hash, 6)

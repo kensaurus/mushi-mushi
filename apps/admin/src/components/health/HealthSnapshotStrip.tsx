@@ -7,6 +7,7 @@
  *          that fixes it ("1 scheduled job is overdue: Weekly summary · Run now"), and each number
  *          is a picture: calls as an ok / backup / failed split, failed calls against the 5%
  *          line, one status mark per job. Never green while a job is overdue (2026-11-18).
+ *          With no AI calls in the window the error rate is "—", not a green 0%.
  */
 
 import { Link } from 'react-router-dom'
@@ -218,6 +219,14 @@ export function HealthSnapshotStrip({
       </Btn>
     ) : undefined
   const errorScale = Math.max(ERROR_CRIT_PCT * 2, stats.errorRatePct)
+  const noCalls = stats.totalCalls === 0
+  const errorTone: PageStatusTone = noCalls
+    ? 'neutral'
+    : stats.errorRatePct > ERROR_CRIT_PCT
+      ? 'danger'
+      : stats.errorRatePct > 0
+        ? 'warn'
+        : 'ok'
   return (
     <PageStatus
       ariaLabel="Mushi Mushi health status"
@@ -245,9 +254,11 @@ export function HealthSnapshotStrip({
         },
         {
           label: statLabels?.errors ?? 'Failed calls',
-          value: `${stats.errorRatePct}%`,
-          tone: stats.errorRatePct > ERROR_CRIT_PCT ? 'danger' : stats.errorRatePct > 0 ? 'warn' : 'ok',
-          hint: `Share of AI calls that returned an error; the tick is the ${ERROR_CRIT_PCT}% line. A call that switched to a backup model is not counted here.`,
+          value: noCalls ? '—' : `${stats.errorRatePct}%`,
+          tone: errorTone,
+          hint: noCalls
+            ? 'No AI calls in this window, so there is no error rate.'
+            : `Share of AI calls that returned an error; the tick is the ${ERROR_CRIT_PCT}% line. A call that switched to a backup model is not counted here.`,
           to: healthLinks.errorRate,
           visual:
             stats.totalCalls > 0 ? (

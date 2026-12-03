@@ -19,6 +19,7 @@ vi.mock('../../lib/useSdkUpgrade', () => ({
 import { ProjectNextStepsPanel } from './ProjectNextStepsPanel'
 import { rankProjectNeeds, stuckAppsSummary } from './projectNextSteps'
 import { projectsSnapshotFigures } from './ProjectsSnapshotStrip'
+import { projectsAllClearCopy } from './ingestClaim'
 import { EMPTY_PROJECTS_STATS } from './types'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -94,7 +95,29 @@ describe('projectsSnapshotFigures', () => {
 
   it('holds only numbers: no "Viewing" tile', () => {
     const labels = projectsSnapshotFigures(EMPTY_PROJECTS_STATS).map((f) => f.label)
-    expect(labels).toEqual(['Apps', 'Ingesting', 'SDK connected', 'Active keys', 'Reports · 24h'])
+    expect(labels).toEqual(['Apps', 'With reports', 'SDK connected', 'Active keys', 'Reports · 24h'])
+  })
+
+  it('does not call 10 apps ingesting when the only count is that none never received a report', () => {
+    const figures = projectsSnapshotFigures({
+      ...EMPTY_PROJECTS_STATS,
+      projectCount: 10,
+      projectsWithReports: 10,
+      neverIngestedCount: 0,
+      reportsLast24h: 0,
+      sdkConnectedCount: 10,
+      activeKeyCount: 10,
+      topPriority: 'healthy',
+    })
+    const reported = figures.find((f) => f.label === 'Ingesting' || f.label === 'With reports')
+    expect(reported?.value).toBe(10)
+    const spoken = `${reported?.label} ${reported?.value}. ${reported?.hint}`
+    expect(spoken).not.toMatch(/ingesting/i)
+    expect(spoken).not.toContain('0 never received a report')
+    expect(spoken.toLowerCase()).toContain('received a report')
+    const clear = projectsAllClearCopy({ reportsLast24h: 0 })
+    expect(`${clear.title} ${clear.description}`).not.toMatch(/ingesting|recent reports/i)
+    expect(clear.description).toContain('No reports in the last 24 hours')
   })
 })
 

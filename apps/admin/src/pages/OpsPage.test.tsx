@@ -202,6 +202,24 @@ describe('OpsPage', () => {
     expect(order).toEqual(['ops-needs-look', 'ops-today', 'ops-coverage'])
   })
 
+  // Scorecard 2026-12-02: an open "A live call was rejected" above a resolved one with the same
+  // title read as one incident shown both failing and resolved.
+  it('says an open problem is a new incident when the last one like it ended, and what Acknowledge does', () => {
+    const title = 'A live call was rejected: bad key'
+    state.feed = {
+      ...feed(),
+      events: [
+        ev({ id: 'open', kind: 'provider.incident', title, thread_key: 'provider:14', occurred_at: '2026-11-17T03:00:00Z' }),
+        ev({ id: 'end', kind: 'provider.recovered', parent_id: 'old', severity: 'resolved', title: 'No more failed calls', occurred_at: '2026-11-16T22:00:00Z' }),
+        ev({ id: 'old', kind: 'provider.incident', title, thread_key: 'provider:13', occurred_at: '2026-11-16T16:00:00Z' }),
+      ],
+    }
+    render()
+    const facts = [...host.querySelectorAll('[data-testid="ops-needs-look"] [data-testid="ops-facts-open"] li')].map((li) => li.textContent)
+    expect(facts).toEqual(['A new incident: the last one ended 7h ago'])
+    expect(host.querySelector('[data-testid="ops-needs-look-note"]')!.textContent).toBe('Acknowledge marks a row as seen, here and in Slack, and takes it off this list.')
+  })
+
   it('says two failures when one thread lists two failed App Store builds', () => {
     state.feed = {
       ...feed(),

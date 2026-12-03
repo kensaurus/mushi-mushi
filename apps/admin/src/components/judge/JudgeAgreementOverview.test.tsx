@@ -115,6 +115,43 @@ describe('JudgeAgreementOverview', () => {
     expect(q.get('limit')).toBe('3')
     expect(Date.parse(q.get('to')!) - Date.parse(q.get('from')!)).toBe(14 * 86_400_000)
   })
+
+  it('names the diagnosis and the grader on a disagreement, and labels the grade', () => {
+    mocks.evaluations = [
+      {
+        id: 'e1',
+        report_id: 'r1',
+        judge_score: 0.49,
+        judge_reasoning: 'The checkout crash is a visual break, and it is high severity.',
+        report_summary: 'Pay button does nothing',
+        report_category: 'bug',
+        report_severity: 'medium',
+        report_component: '/checkout',
+        grader_patch: { category: 'visual', severity: 'high', component: 'Cart' },
+        reviewed: false,
+        created_at: '2026-10-25T00:00:00Z',
+      },
+    ]
+    act(() =>
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(JudgeAgreementOverview, {
+            weeks: [
+              { weekStart: '2026-10-12', graded: 4, agreed: 4 },
+              { weekStart: '2026-10-19', graded: 10, agreed: 6 },
+            ],
+            windowDays: 14,
+          }),
+        ),
+      ),
+    )
+    const row = host.querySelector('[data-testid="judge-review-row"]')!
+    expect(row.textContent).toContain('Grade 49%')
+    expect(row.textContent).toContain('Diagnosis: Category bug · Severity medium · Area /checkout')
+    expect(row.textContent).toContain('Grader: Category visual · Severity high · Area Cart')
+  })
 })
 
 describe('JudgeAgreementOverview with one graded week', () => {

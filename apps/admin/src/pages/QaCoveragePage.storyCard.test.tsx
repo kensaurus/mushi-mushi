@@ -2,8 +2,14 @@
  * FILE: apps/admin/src/pages/QaCoveragePage.storyCard.test.tsx
  * PURPOSE: Story card controls stay siblings. A card button that wraps Run
  *          fails axe nested-interactive. A skipped-only story shows no 0% rate.
+ *          The card's run control shows the words "Run now", not only a play icon,
+ *          and sets its own 32 px minimum size. A Chromium check, when the browser
+ *          is installed, measures the control at least 24 x 24 px.
  */
 
+import { createRequire } from 'node:module'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -53,10 +59,12 @@ describe('StoryCard controls', () => {
     })
 
     const open = host.querySelector('button[aria-label="Open Checkout"]')
-    const play = host.querySelector('button[aria-label="Run Checkout now"]')
+    const play = host.querySelector('button[aria-label="Run now, Checkout"]')
     const replay = host.querySelector('a[href="https://example.com/replay"]')
     expect(open).toBeTruthy()
     expect(play).toBeTruthy()
+    // The play glyph is not the name: the card shows the same words as the drawer.
+    expect(play!.textContent).toContain('Run now')
     expect(replay).toBeTruthy()
     expect(open!.contains(play!)).toBe(false)
     expect(open!.contains(replay!)).toBe(false)
@@ -74,6 +82,73 @@ describe('StoryCard controls', () => {
     await act(async () => { (play as HTMLButtonElement).click() })
     expect(onRunNow).toHaveBeenCalledWith('s1')
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('names a queued run in words', async () => {
+    await act(async () => {
+      root.render(createElement(StoryCard, { coverage, isQueued: true, onRunNow: vi.fn(), onSelect: vi.fn(), highlighted: false }))
+    })
+    const play = host.querySelector('button[aria-label="Queued…, Checkout"]')
+    expect(play?.textContent).toContain('Queued…')
+    expect(play?.textContent).not.toContain('Run now')
+  })
+
+  it('gives the run control its own minimum size', async () => {
+    await act(async () => {
+      root.render(createElement(StoryCard, { coverage, isQueued: false, onRunNow: vi.fn(), onSelect: vi.fn(), highlighted: false }))
+    })
+    const tokens = (host.querySelector('button[aria-label="Run now, Checkout"]')?.getAttribute('class') ?? '').split(/\s+/)
+    expect(tokens).toContain('min-h-8')
+    expect(tokens).toContain('min-w-8')
+  })
+
+  // The unit job does not install a browser. Skip there; run wherever Chromium is present.
+  const chromiumBin = (() => {
+    try {
+      const { chromium } = createRequire(import.meta.url)('playwright') as {
+        chromium: { executablePath: () => string }
+      }
+      const bin = chromium.executablePath()
+      return existsSync(bin) ? bin : null
+    } catch {
+      return null
+    }
+  })()
+
+  it.skipIf(!chromiumBin)('renders the run control at least 24 x 24 px', async () => {
+    await act(async () => {
+      root.render(createElement(StoryCard, { coverage, isQueued: false, onRunNow: vi.fn(), onSelect: vi.fn(), highlighted: false }))
+    })
+    const classNames = new Set<string>()
+    for (const el of [host, ...Array.from(host.querySelectorAll('*'))]) {
+      for (const token of (el.getAttribute('class') ?? '').split(/\s+/)) if (token) classNames.add(token)
+    }
+    const require = createRequire(import.meta.url)
+    const fromVite = createRequire(require.resolve('@tailwindcss/vite'))
+    const { compile } = await import(fromVite.resolve('@tailwindcss/node')) as {
+      compile: (css: string, options: { base: string, onDependency: () => void }) => Promise<{ build: (candidates: string[]) => string }>
+    }
+    const compiler = await compile('@import "tailwindcss";\n', { base: join(__dirname, '../..'), onDependency() {} })
+    const utilityCss = compiler.build([...classNames])
+
+    const { chromium } = require('playwright') as {
+      chromium: { launch: () => Promise<{ newPage: (opts: { viewport: { width: number, height: number } }) => Promise<PwPage>, close: () => Promise<void> }> }
+    }
+    const browser = await chromium.launch()
+    try {
+      for (const width of [1280, 390]) {
+        const page = await browser.newPage({ viewport: { width, height: 900 } })
+        await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${utilityCss}</style></head><body style="margin:0"><div style="width:320px">${host.innerHTML}</div></body></html>`, { waitUntil: 'load' })
+        const box = await page.evaluate(() => {
+          const r = document.querySelector('button[aria-label="Run now, Checkout"]')!.getBoundingClientRect()
+          return { width: r.width, height: r.height }
+        })
+        expect(box.width, `${width}px ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(24)
+        expect(box.height, `${width}px ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(24)
+      }
+    } finally {
+      await browser.close()
+    }
   })
 
   it('still shows a real 0% when finished runs failed', async () => {
@@ -114,3 +189,8 @@ describe('StoryCard controls', () => {
     expect([...reason.querySelectorAll('button')].some((b) => b.textContent?.includes('Run in the cloud'))).toBe(false)
   })
 })
+
+interface PwPage {
+  setContent: (html: string, opts: { waitUntil: 'load' }) => Promise<void>
+  evaluate: <T>(fn: () => T) => Promise<T>
+}

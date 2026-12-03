@@ -145,7 +145,7 @@ export function SecurityPage() {
 
       {active.length > 0 && (
         <Section title="Open findings">
-          <ul className="flex flex-col gap-3" data-testid="security-findings">
+          <ul className="divide-y divide-rule-subtle" data-testid="security-findings">
             {active.map((f) => (
               <FindingRow key={f.reportId} f={f} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => retest(f)} onAccept={(reason) => accept(f, reason)} />
             ))}
@@ -204,7 +204,7 @@ function FindingRow({ f, busy, onFix, onRetest, onAccept }: { f: SecFindingView;
   const [reason, setReason] = useState('')
   const sev = f.severity ? SEVERITY_LABEL[f.severity] : null
   return (
-    <li className="rounded-md border border-edge-subtle p-3" data-testid="security-finding">
+    <li className="py-3 first:pt-0 last:pb-0" data-testid="security-finding">
       <div className="flex flex-wrap items-center gap-2">
         {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
         <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>

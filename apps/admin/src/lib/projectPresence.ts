@@ -48,6 +48,70 @@ export function forgetHasAnyProject(): void {
 }
 
 /**
+ * App id → name from the last setup list, so a full reload can name the app
+ * before `/v1/admin/setup` returns. Scheduled tests under All apps otherwise
+ * showed an empty name for the whole request.
+ */
+const PROJECT_NAMES_KEY = 'mushi:project_names'
+const MAX_PROJECT_NAMES = 40
+
+function readProjectNames(): Record<string, string> {
+  try {
+    const raw = typeof window === 'undefined' ? null : window.localStorage.getItem(PROJECT_NAMES_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: Record<string, string> = {}
+    for (const [id, name] of Object.entries(parsed)) {
+      if (typeof name === 'string' && name.trim()) out[id] = name.trim()
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+/** The name last seen for this app, or null when this browser has not loaded it. */
+export function readRememberedProjectName(projectId: string | null | undefined): string | null {
+  if (!projectId) return null
+  return readProjectNames()[projectId] ?? null
+}
+
+/** Remember names from a setup response. Idempotent when nothing changed. */
+export function rememberProjectNames(rows: readonly { id: string; name: string }[]): void {
+  if (typeof window === 'undefined' || rows.length === 0) return
+  const map = readProjectNames()
+  let changed = false
+  for (const row of rows) {
+    const id = row.id.trim()
+    const name = row.name.trim()
+    if (!id || !name || id.length > 80 || name.length > 200) continue
+    if (map[id] === name) continue
+    map[id] = name
+    changed = true
+  }
+  if (!changed) return
+  const ids = Object.keys(map)
+  if (ids.length > MAX_PROJECT_NAMES) {
+    for (const id of ids.slice(0, ids.length - MAX_PROJECT_NAMES)) delete map[id]
+  }
+  try {
+    window.localStorage.setItem(PROJECT_NAMES_KEY, JSON.stringify(map))
+  } catch {
+    /* non-fatal */
+  }
+}
+
+/** Sign-out: the next account must not see this one's app names. */
+export function forgetProjectNames(): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.removeItem(PROJECT_NAMES_KEY)
+  } catch {
+    /* non-fatal */
+  }
+}
+
+/**
  * Pure derivation shared by useSetupStatus and useActivationStatus: a
  * resolved response is the truth and is remembered; otherwise the remembered
  * answer stands in, and with nothing remembered we assume a project exists

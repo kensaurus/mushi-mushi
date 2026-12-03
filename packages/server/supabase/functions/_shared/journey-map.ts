@@ -372,8 +372,8 @@ export function buildJourneyMap(input: JourneyInput): JourneyMap {
       kind: 'loop',
       severity: n >= 15 ? 'high' : n >= 8 ? 'medium' : 'low',
       pages: mostly ? [b, a, instead] : [b, a],
-      title: mostly ? `People open ${b} by mistake and go to ${instead} instead` : `People open ${b}, come straight back and try another page`,
-      detail: `${n} times people went from ${a} to ${b}, came back within ${BOUNCE_MS / 1000} seconds and then opened a different page (${Math.round((n / out) * 100)}% of moves from ${a} to ${b})${mostly ? `, most often ${instead}` : ''}. ${b} is not what they expected from the link.`,
+      title: mostly ? `People open ${b}, come straight back and then open ${instead}` : `People open ${b}, come straight back and try another page`,
+      detail: `${n} times people went from ${a} to ${b}, came back within ${BOUNCE_MS / 1000} seconds and then opened a different page (${Math.round((n / out) * 100)}% of moves from ${a} to ${b})${mostly ? `, most often ${instead}` : ''}. The visits do not show why. One possible reason: ${b} may not be what the link on ${a} led them to expect.`,
       suggestion: mostly
         ? `On ${a}, make the way to ${instead} easier to see, and make the link to ${b} say what is there.`
         : `Make the link to ${b} on ${a} say what is there, or put what people look for on ${b}.`,

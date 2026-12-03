@@ -27,6 +27,7 @@ import { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
 import { isProjectStorageSecretRef } from './vault-ref.ts'
 import { toPublicSupabaseUrl } from './public-url.ts'
+import { missingStorageCredentialMessage } from './storage-credential-message.ts'
 
 const storageLog = log.child('storage')
 
@@ -283,7 +284,7 @@ export async function getStorageAdapterForHealthCheck(
     if (!hasAccess || !hasSecret) {
       // Return a broken adapter that immediately fails its own probe so the
       // healthCheck route can produce a coherent debug log rather than throwing.
-      const missingMsg = `Missing vault secret: ${!hasAccess ? 'access_key' : ''}${!hasAccess && !hasSecret ? '+' : ''}${!hasSecret ? 'secret_key' : ''}`
+      const missingMsg = missingStorageCredentialMessage({ access: hasAccess, secret: hasSecret })
       return {
         adapter: {
           upload: async () => { throw new Error(missingMsg) },

@@ -51,6 +51,7 @@ import {
   type GhJob,
 } from '../_shared/ci-jobs.ts';
 import { describeCiInfra, type FixCiInfra } from '../_shared/ci-infra.ts';
+import { ciCheckEvent } from '../_shared/fix-timeline.ts';
 import { extractImportSpecifiers } from '../_shared/import-resolve.ts';
 import {
   chunkKey,
@@ -768,17 +769,15 @@ async function handleCheckRun(
     },
   });
   const eventResolved = eventConclusion.length > 0;
+  const ciEvent = ciCheckEvent(eventConclusion, eventStatus);
+  const infraStop = ciEvent.status === 'fail' && infra?.infra;
 
   await emitFixEvent(db, {
     fix_attempt_id: attempt.id,
     project_id: attempt.project_id,
-    kind: eventResolved ? 'ci_resolved' : 'ci_started',
-    status: eventResolved ? (eventConclusion === 'success' ? 'ok' : infra?.infra ? 'pending' : 'fail') : 'pending',
-    label: eventResolved
-      ? infra?.infra
-        ? `Tests did not run — ${describeCiInfra(infra)}`
-        : `CI ${eventConclusion}`
-      : `CI ${eventStatus.replace(/_/g, ' ') || 'running'}`,
+    kind: ciEvent.kind,
+    status: infraStop ? 'pending' : ciEvent.status,
+    label: infraStop ? `Tests did not run — ${describeCiInfra(infra)}` : ciEvent.label,
     detail: run.name ?? null,
     at: run.completed_at ?? run.started_at ?? new Date().toISOString(),
     dedupe_key: `check_run:${run.id ?? deliveryId}:${eventResolved ? 'done' : 'start'}`,

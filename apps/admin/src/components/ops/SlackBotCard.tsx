@@ -34,7 +34,9 @@ export function slackBotStatus(s: OpsSlackSettings): { glyph: string; label: str
   if (!s.signingSecret) return { glyph: '▲', label: 'Needs the signing secret for buttons and commands', tone: 'warn' }
   if (channels === 0) return { glyph: '▲', label: 'Needs at least one channel', tone: 'warn' }
   if (!s.enabled) return { glyph: '○', label: 'Saved, switched off', tone: 'neutral' }
-  return { glyph: '●', label: `On · ${channels} of 3 channels`, tone: 'ok' }
+  // Says what it covers: beside the app's bug alerts ("Not connected"), a bare "On" read as the
+  // same Slack contradicting itself (scorecard 2026-12-02).
+  return { glyph: '●', label: `On for every app · ${channels} of 3 team channels`, tone: 'ok' }
 }
 
 export function SlackBotCard({ id }: { id?: string }) {
@@ -123,7 +125,7 @@ export function SlackBotCard({ id }: { id?: string }) {
     <Card id={id} className="scroll-mt-6 space-y-3 p-4" data-testid="ops-slack-bot">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-fg">Slack bot</h2>
+          <h2 className="text-sm font-semibold text-fg">Team Slack bot</h2>
           <p className="max-w-prose text-xs text-fg-muted">
             Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. One bot for every app.{' '}
             <a href={docsUrl('/integrations/ops-hub#slack-bot')} target="_blank" rel="noopener noreferrer" className={`font-medium ${LINK_ACCENT}`}>
@@ -172,7 +174,13 @@ export function SlackBotCard({ id }: { id?: string }) {
             onChange={(e) => setBotToken(e.target.value)}
             disabled={disabled}
           />
-          {data.teamId && <p className="mt-0.5 text-2xs text-fg-secondary">Workspace {data.teamId}</p>}
+          {/* The workspace id is setup detail: behind a copy button, not row text (scorecard 2026-12-02). */}
+          {data.teamId && (
+            <p className="mt-0.5 flex items-center gap-1 text-2xs text-fg-secondary" data-testid="ops-slack-workspace">
+              Installed in your Slack workspace
+              <CopyButton value={data.teamId} size="sm" label="Copy Slack workspace id" />
+            </p>
+          )}
         </div>
         <SecretInput
           label={`Signing secret${data.signingSecret ? ' (saved)' : ''}`}

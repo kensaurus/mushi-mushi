@@ -99,6 +99,26 @@ describe('GrowthPage', () => {
     expect(text).toContain('Signups (3 wk)')
   })
 
+  // Page views count views, not people: 47 views and 1 signup is no 98% drop-off.
+  it('shows no drop-off from page views to signups', async () => {
+    data.byPath = {
+      '/v1/admin/growth/funnel': {
+        data: {
+          weeks: [week('2026-11-16', { visits: 47, signups: 1, projects: 1 })],
+          by_source: [],
+          generated_at: '2026-11-18T13:27:15Z',
+        },
+      },
+      '/v1/admin/growth/daily': { data: { days: [], by_src: [] } },
+    }
+    const text = await render()
+    const heads = Array.from(container.querySelectorAll('thead th')).map((th) => th.textContent)
+    const cells = Array.from(container.querySelectorAll('tbody tr td')).map((td) => td.textContent)
+    expect(cells[heads.indexOf('Signups')]).toBe('1')
+    expect(text).not.toContain('−98%')
+    expect(container.querySelector('[data-testid="growth-funnel-phone"]')!.textContent).not.toMatch(/Page views \d+ →/)
+  })
+
   // Round-3 sweep 2026-11-19: four 0 tiles, and empty weeks filling the table.
   it('folds an all-zero week into one line and hides empty weeks behind a toggle', async () => {
     data.byPath = {

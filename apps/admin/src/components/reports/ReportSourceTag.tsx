@@ -13,7 +13,7 @@ export function ReportSourceTag({ report, className = '' }: { report: ReportSour
   const meta = REPORT_SOURCE_META[kind]
   return (
     <Badge
-      className={`inline-flex shrink-0 items-center gap-1 rounded-sm border border-edge-subtle px-1 py-px text-2xs font-medium leading-tight ${meta.tone} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1 text-2xs font-medium leading-tight ${meta.tone} ${className}`}
       title={meta.hint}
       data-testid="report-source-tag"
       data-source-kind={kind}

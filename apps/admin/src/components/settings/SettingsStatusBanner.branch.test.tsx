@@ -72,8 +72,14 @@ describe('SettingsStatusBanner branch pattern', () => {
   it('only tidy-up left: an info line, not a red banner', () => {
     render({
       keySummary: { attention: 0, expiring: 0, checking: 0, working: 3, replaced: 1, off: 0, duplicate: 1, total: 5 },
+      onTab: () => {},
     })
     expect(host.textContent).toContain('2 keys to tidy up')
+    // Scorecard 2026-12-02: "Nothing is broken" under a primary yellow button contradicted itself.
+    expect(host.textContent).not.toContain('Nothing is broken')
+    const tidy = host.querySelector('[data-testid="settings-banner-tidy"]')
+    expect(tidy?.textContent).toBe('Review keys')
+    expect(tidy?.className).not.toContain('bg-brand')
   })
 
   it('rides under "The bug widget is off", which still leads', () => {

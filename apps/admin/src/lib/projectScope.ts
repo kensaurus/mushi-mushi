@@ -18,9 +18,10 @@
  * links), otherwise the stored choice (in-app links drop the query string;
  * ProjectSwitcher writes the param back). Picking an app clears both.
  *
- * Pages opt in through ALL_APPS_ROUTES and read `useProjectScope()`. On any
- * other page Layout shows ProjectScopeNotice: "This page shows one app at a
- * time", never an error.
+ * Pages opt in through ALL_APPS_ROUTES and read `useProjectScope()`. On a
+ * one-app page Layout shows ProjectScopeNotice: "This page shows one app at
+ * a time", never an error. A mixed page (/checks) shows neither that notice
+ * nor an All apps chip: some of its cards are one app, some are not.
  */
 
 import { useCallback, useSyncExternalStore } from 'react'
@@ -81,7 +82,7 @@ const ALL_APPS_EXACT: readonly string[] = ['/reports']
  */
 const ACCOUNT_WIDE_ROUTE_PREFIXES: readonly string[] = ['/portfolio', '/projects', '/org/', '/providers', '/users', '/docs-bridge', '/feedback', '/ops']
 
-type AllAppsSupport = 'combined' | 'account' | 'single'
+type AllAppsSupport = 'combined' | 'account' | 'single' | 'mixed'
 
 function matchesRoute(pathname: string, route: string): boolean {
   if (route.endsWith('/')) return pathname.startsWith(route)
@@ -104,6 +105,14 @@ const TEAM_ACCOUNT_WIDE_VIEWS: readonly string[] = ['members']
 const APPS_ONE_APP_VIEWS: readonly string[] = ['users', 'funnels', 'insights']
 
 /**
+ * Pages that mix one app's data with other scopes. The one-app notice would
+ * name only the open app. /checks lists that app's tests next to Providers
+ * (every app) and Mushi Mushi health (the product, and this app's code).
+ * The header chip still names the app those one-app cards use.
+ */
+const MIXED_SCOPE_EXACT: readonly string[] = ['/checks']
+
+/**
  * How a route behaves in all-apps mode. `search` defaults to the current URL's
  * query; it only matters for the Team and Apps pages' views.
  */
@@ -121,7 +130,26 @@ export function allAppsSupportFor(pathname: string, search?: string): AllAppsSup
   if (ALL_APPS_EXACT.includes(pathname)) return 'combined'
   if (ALL_APPS_ROUTES.some((r) => matchesRoute(pathname, r))) return 'combined'
   if (ACCOUNT_WIDE_ROUTE_PREFIXES.some((r) => matchesRoute(pathname, r))) return 'account'
+  if (MIXED_SCOPE_EXACT.includes(pathname)) return 'mixed'
   return 'single'
+}
+
+/**
+ * Header chip while the switcher is in All apps. Combined and account pages
+ * say "All apps". A mixed page keeps the open app's name and does not claim
+ * the whole page is that one app. One-app pages name the app they show.
+ */
+export function scopeChipTitle(support: AllAppsSupport, allApps: boolean, appName: string): { name: string; title: string } {
+  if (allApps && (support === 'combined' || support === 'account')) {
+    return { name: 'All apps', title: `All apps (pages that show one app use ${appName})` }
+  }
+  if (allApps && support === 'mixed') {
+    return { name: appName, title: `App: ${appName}. All apps stays on elsewhere.` }
+  }
+  if (allApps) {
+    return { name: appName, title: `This page shows one app at a time: ${appName}. All apps stays on elsewhere.` }
+  }
+  return { name: appName, title: `App: ${appName}` }
 }
 
 // ── Store ───────────────────────────────────────────────────────────────────

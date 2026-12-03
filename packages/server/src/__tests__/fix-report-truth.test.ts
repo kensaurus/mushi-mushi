@@ -191,6 +191,16 @@ describe('reportTitle', () => {
     expect(reportTitle({ summary: null, description: 'a'.repeat(90) })).toBe(`${'a'.repeat(80)}…`)
     expect(reportTitle(null)).toBeNull()
   })
+
+  // Scorecard 2026-12-02: Fixes rows read an audit finding's whole "Title. — Description…" as the title.
+  it('keeps one line: the title of a "title — description" summary, cut at its first sentence', () => {
+    expect(reportTitle({ summary: 'Small icon-only controls are hard to identify across pages — The controls are small icons without labels' })).toBe(
+      'Small icon-only controls are hard to identify across pages',
+    )
+    expect(reportTitle({ summary: 'Across 12 pages, the copy control is an icon only. — The control appears as an icon' })).toBe('Across 12 pages, the copy control is an icon only')
+    expect(reportTitle({ summary: 'Audio breaks on iOS. It happens after a call.' })).toBe('Audio breaks on iOS')
+    expect(reportTitle({ summary: 'A — b' })).toBe('A — b')
+  })
 })
 
 describe('countFixesForArea', () => {

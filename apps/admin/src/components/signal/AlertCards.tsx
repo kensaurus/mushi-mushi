@@ -53,6 +53,9 @@ export interface SignalAlert {
   action?: SignalAlertAction
 }
 
+/** A one-letter unit ("14d") sits tight to its number; a word unit ("4 hits") is spaced. */
+const metricUnitSpaced = (unit: string) => unit.trim().length > 1
+
 /** Cards on a narrow screen before "Show more". */
 const SHOWN_NARROW = 3
 /** "Show 2 more problems": the visible words lead the name (WCAG 2.5.3), the noun says what. */
@@ -114,17 +117,16 @@ function AlertCard({
   return (
     <li
       {...link}
-      className={`${link.className} ci-rise group relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-md border py-2 pr-2.5 pl-3.5 motion-safe:hover:-translate-y-0.5 ${pinnable ? 'cursor-pointer' : ''} ${narrowHidden ? 'hidden @xl:flex' : ''} ${
-        critical ? 'border-danger/55 bg-danger-muted' : 'border-warn/55 bg-warn-muted'
-      }`}
+      /* ADR 0099: a ruled cell, not a tinted card: the tone is the 2 px bar at its start. */
+      className={`${link.className} ci-rise group relative flex min-w-0 flex-col gap-1 py-1.5 pr-2.5 pl-3.5 hover:bg-surface-hover ${pinnable ? 'cursor-pointer' : ''} ${narrowHidden ? 'hidden @xl:flex' : ''}`}
       style={{ animationDelay: `${index * 60}ms` }}
       data-testid={`${testIdPrefix}-alert-${alert.id}`}
       data-severity={alert.severity}
     >
-      <span className={`absolute inset-y-0 left-0 w-1 ${critical ? 'bg-danger' : 'bg-warn'}`} aria-hidden="true" />
+      <span className={`absolute inset-y-0 left-0 w-0.5 ${critical ? 'bg-danger' : 'bg-warn'}`} aria-hidden="true" />
       <span className="flex items-center gap-1.5">
         <StatusGlyph tone={critical ? 'danger' : 'warn'} pulse={critical} />
-        <span className={`text-3xs font-bold tracking-wider uppercase ${critical ? 'text-danger-foreground' : 'text-warn-foreground'}`}>
+        <span className={`text-2xs font-semibold ${critical ? 'text-danger-foreground' : 'text-warn-foreground'}`}>
           {critical ? 'Critical' : alert.label}
         </span>
         {alert.app && <span className="ml-auto truncate text-3xs font-medium text-fg-secondary">{alert.app}</span>}
@@ -144,8 +146,11 @@ function AlertCard({
       <span className="text-xs leading-snug text-fg-secondary">{alert.detail}</span>
       <span className="mt-auto flex items-end justify-between gap-2 pt-1">
         <span className="leading-none">
-          <span className="font-mono text-xl font-extrabold text-fg tabular-nums">{alert.metric.value}</span>
-          <span className="ml-0.5 text-2xs font-semibold text-fg-secondary">{alert.metric.unit}</span>
+          <span className="font-mono text-lg font-bold text-fg tabular-nums">{alert.metric.value}</span>
+          {/* A word unit is its own word ("4 hits"); a margin alone read "4hits" to a screen reader. */}
+          <span className={`${metricUnitSpaced(alert.metric.unit) ? '' : 'ml-0.5 '}text-2xs font-semibold text-fg-secondary`}>
+            {metricUnitSpaced(alert.metric.unit) ? ` ${alert.metric.unit}` : alert.metric.unit}
+          </span>
         </span>
         <span className="flex gap-1" onClick={(e) => e.stopPropagation()}>
           {alert.action && <ActionLink action={alert.action} />}
@@ -212,8 +217,8 @@ export function AlertCards({
   const critical = alerts.filter((a) => a.severity === 'critical').length
   const grid =
     columns === 6
-      ? 'grid grid-cols-1 gap-2 @xl:grid-cols-2 @4xl:grid-cols-3 @min-[96rem]:grid-cols-6'
-      : 'grid grid-cols-1 gap-2 @xl:grid-cols-2 @4xl:grid-cols-3'
+      ? 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:grid-cols-3 @min-[96rem]:grid-cols-6'
+      : 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:grid-cols-3'
 
   if (alerts.length === 0 && emptyText == null && !(pinned && showPinned)) return null
 
@@ -221,7 +226,7 @@ export function AlertCards({
     <section aria-label={label} className="flex flex-col gap-2" data-testid={`${testIdPrefix}-alerts`}>
       {alerts.length === 0 ? (
         emptyText != null && (
-          <p className="ci-rise flex items-center gap-2 rounded-md border border-ok/45 bg-ok-muted px-3 py-2 text-sm font-semibold text-fg" role="status">
+          <p className="ci-rise flex items-center gap-2 py-1 text-sm font-semibold text-fg" role="status">
             <IconCheck size={15} className="text-ok" />
             {emptyText}
           </p>
@@ -258,7 +263,7 @@ export function AlertCards({
       )}
       {pinned && showPinned && (
         <p
-          className="ci-rise flex items-center gap-2 rounded-md border border-dashed border-accent bg-accent-muted/40 px-2.5 py-1 text-xs"
+          className="ci-rise flex items-center gap-2 border-l-2 border-accent py-1 pl-2.5 text-xs"
           aria-live="polite"
           data-testid={`${testIdPrefix}-pinned`}
         >
