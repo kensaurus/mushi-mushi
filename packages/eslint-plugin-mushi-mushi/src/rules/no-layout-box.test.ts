@@ -6,7 +6,7 @@ import tsParser from '@typescript-eslint/parser'
 ;(RuleTester as unknown as { describe: typeof describe }).describe = describe
 ;(RuleTester as unknown as { it: typeof it }).it = it
 
-import rule, { findLayoutBoxes, isExemptFile } from './no-layout-box.js'
+import rule, { classNameValue, findLayoutBoxes, isExemptFile } from './no-layout-box.js'
 
 const tester = new RuleTester({
   languageOptions: {
@@ -25,6 +25,28 @@ describe('no-layout-box', () => {
     expect(findLayoutBoxes('<div className="rounded-lg border border-warn-edge p-4">a</div>')).toHaveLength(0)
     expect(findLayoutBoxes('<button className="rounded-md border px-2">a</button>')).toHaveLength(0)
     expect(findLayoutBoxes('<div className="border-t rounded-sm">a</div>')).toHaveLength(0)
+  })
+
+  // CodeQL js/polynomial-redos: the className capture was a backtracking regex. The scan must return
+  // what that regex captured, and stay linear on a tag full of `className={{`.
+  it('reads the className value the way the old pattern did, without backtracking', () => {
+    const OLD = /className=(\{[\s\S]*\}|"[^"]*"|'[^']*')/
+    const cases = [
+      ' className="rounded-lg border p-4"',
+      " className='rounded-lg border'",
+      ' className={cn("rounded-lg border", x && "p-2")} data-x={y}',
+      ' className={`rounded-card border ${x}`}',
+      ' className={}',
+      ' className={ a } style={{ width: 1 }}',
+      ' id="a" className="open',
+      ' className={open className="b"',
+      ' title="x"',
+    ]
+    for (const c of cases) expect(classNameValue(c), c).toBe(OLD.exec(c)?.[1])
+    const hostile = ' ' + 'className={{'.repeat(50_000)
+    const started = performance.now()
+    expect(classNameValue(hostile)).toBeUndefined()
+    expect(performance.now() - started).toBeLessThan(1_000)
   })
 
   it('exempts the primitives, tests and overlays', () => {

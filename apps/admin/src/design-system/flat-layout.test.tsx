@@ -45,12 +45,32 @@ interface LayoutBoxHit {
   snippet: string
 }
 
+/** A tag's className value, scanned as in the lint rule's classNameValue (no backtracking regex). */
+function classNameValue(attrs: string): string | undefined {
+  const key = 'className='
+  // Each search runs once: the last `}` up front, and a quote that never closes is not looked for again.
+  const lastBrace = attrs.lastIndexOf('}')
+  const unclosed = new Set<string>()
+  for (let i = attrs.indexOf(key); i >= 0; i = attrs.indexOf(key, i + 1)) {
+    const start = i + key.length
+    const open = attrs[start] ?? ''
+    let end = -1
+    if (open === '{') end = lastBrace
+    else if ((open === '"' || open === "'") && !unclosed.has(open)) {
+      end = attrs.indexOf(open, start + 1)
+      if (end < 0) unclosed.add(open)
+    }
+    if (end > start) return attrs.slice(start, end + 1)
+  }
+  return undefined
+}
+
 /** Hand-rolled neutral boxes in one file's source. */
 function findLayoutBoxes(source: string): LayoutBoxHit[] {
   const hits: LayoutBoxHit[] = []
   for (const m of source.matchAll(BLOCK_OPEN)) {
     const attrs = m[2] ?? ''
-    const cls = /className=(\{[\s\S]*\}|"[^"]*"|'[^']*')/.exec(attrs)?.[1]
+    const cls = classNameValue(attrs)
     if (!cls) continue
     if (!LARGE_RADIUS.test(cls) || !ALL_ROUND_BORDER.test(cls) || TONE_EDGE.test(attrs)) continue
     const line = source.slice(0, m.index).split('\n').length
