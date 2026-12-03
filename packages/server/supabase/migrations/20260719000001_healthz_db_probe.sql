@@ -14,6 +14,7 @@ CREATE OR REPLACE FUNCTION public.get_db_epoch_ms()
   LANGUAGE sql
   SECURITY DEFINER
   STABLE
+  SET search_path = ''
 AS $$
   SELECT EXTRACT(EPOCH FROM clock_timestamp())::bigint * 1000;
 $$;
