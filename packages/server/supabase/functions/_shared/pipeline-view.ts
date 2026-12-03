@@ -1398,7 +1398,7 @@ export function intakeGroup(summary: IntakeSummary | null, names: Map<string, st
     id: 'intake_rejected',
     stage: 'reported',
     tone: 'stuck',
-    label: `${plural(total, 'report')}: refused by the server (400) in 7 days`,
+    label: `The server refused ${plural(total, 'report')} in 7 days`,
     count: total,
     // Counts, not waiting items: no age to report for the stage.
     oldestAt: null,

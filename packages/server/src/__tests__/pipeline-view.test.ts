@@ -540,7 +540,7 @@ describe('intake rejects', () => {
     const s = summarizeIntake([row()], [P, 'p2'], '2026-10-26', NOW)
     const g = intakeGroup(s, new Map([[P, 'yen-yen']]))!
     expect(g).toMatchObject({ id: 'intake_rejected', stage: 'reported', tone: 'stuck', count: 3, settings: { to: '/connect#connect-sdk-health' } })
-    expect(g.label).toBe('3 reports: refused by the server (400) in 7 days')
+    expect(g.label).toBe('The server refused 3 reports in 7 days')
     expect(g.items).toHaveLength(1)
     expect(g.items[0]).toMatchObject({ title: 'yen-yen: 3 reports rejected', lastError: 'fingerprintHash:invalid_string ×3', queueDetail: 'Sent by @mushi-mushi/react-native.' })
     const reported = withDispatcherGroup(run(), g).find((x) => x.id === 'reported')!
