@@ -86,6 +86,24 @@ export interface JourneyLayout {
 }
 
 /** @internal Exported for tests. */
+/** Space around the map inside its frame, in px. */
+export const JOURNEY_FRAME_PAD = 16
+
+/**
+ * How the map sits in its frame. It is fitted when it fits with room to spare
+ * (fitView's padding needs about 8%); otherwise it stays at 100% from the start
+ * page and pans, and `wider` / `taller` say which way more of it lies, so the
+ * frame can show that. Before 2026-12-03 a wide map was cut at the right edge
+ * with nothing saying it could be dragged.
+ */
+export function journeyFrameFit(box: { width: number; height: number }, map: { width: number; height: number }): { fit: boolean; wider: boolean; taller: boolean } {
+  const pad = JOURNEY_FRAME_PAD
+  if (box.width <= 0 || box.height <= 0 || map.width <= 0 || map.height <= 0) return { fit: true, wider: false, taller: false }
+  const zoom = Math.min((box.width - pad * 2) / map.width, (box.height - pad * 2) / map.height, JOURNEY_FIT_MAX_ZOOM)
+  if (zoom >= 1.08) return { fit: true, wider: false, taller: false }
+  return { fit: false, wider: map.width + pad * 2 > box.width, taller: map.height + pad * 2 > box.height }
+}
+
 export function edgeWidth(moves: number, maxMoves: number): number {
   if (moves <= 0 || maxMoves <= 0) return 1
   return Math.round((1 + (6 * Math.log1p(moves)) / Math.log1p(maxMoves)) * 10) / 10

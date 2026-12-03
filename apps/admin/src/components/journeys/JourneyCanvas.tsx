@@ -9,17 +9,18 @@
  *
  *          Page names and move counts are text-sm and the map never zooms
  *          below 100%, so they stay at 14px. Real moves follow dagre's
- *          polyline. A link nobody used draws only while its page is selected.
+ *          polyline. A link nobody used draws only while its page is selected. A map
+ *          bigger than its frame says which way to drag for the rest.
  */
 
-import { createContext, memo, useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { BaseEdge, EdgeLabelRenderer, Handle, Panel, Position, ReactFlow, ReactFlowProvider, getSmoothStepPath, useReactFlow, type EdgeProps, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { FlowCanvasBackground } from '../flow-primitives/FlowCanvasBackground'
 import { TONE_HEX } from '../flow-primitives/flowTokens'
 import { readVizToken } from '../../lib/vizTokens'
 import { KIND_LABEL, percent, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
-import { buildJourneyLayout, journeyEdgePath, journeyRoute, showJourneyEdge, JOURNEY_FIT_MAX_ZOOM, JOURNEY_LABEL_CLASS, JOURNEY_MIN_ZOOM, type JourneyEdgeData, type JourneyNodeData } from './journeyLayout'
+import { buildJourneyLayout, journeyEdgePath, journeyFrameFit, journeyRoute, showJourneyEdge, JOURNEY_FIT_MAX_ZOOM, JOURNEY_FRAME_PAD, JOURNEY_LABEL_CLASS, JOURNEY_MIN_ZOOM, type JourneyEdgeData, type JourneyNodeData } from './journeyLayout'
 import { Badge } from '../ui'
 
 const HANDLE_CLS = '!h-1.5 !w-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent'
@@ -127,20 +128,26 @@ function JourneyEdgeInner({ id, sourceX, sourceY, targetX, targetY, sourcePositi
   )
 }
 
-/** Fits a short map. A wide one stays at 100%, pinned to the start page, and pans. */
-function JourneyViewport({ width, height, frame }: { width: number; height: number; frame: RefObject<HTMLDivElement | null> }) {
+type Overflow = { wider: boolean; taller: boolean }
+
+/** Fits a short map. A wide one stays at 100%, pinned to the start page, and pans; `onOverflow` says which way more lies. */
+function JourneyViewport({ width, height, frame, onOverflow }: { width: number; height: number; frame: RefObject<HTMLDivElement | null>; onOverflow: (o: Overflow) => void }) {
   const rf = useReactFlow()
   useEffect(() => {
-    const pad = 16
-    const boxW = frame.current?.clientWidth ?? 0
-    const boxH = frame.current?.clientHeight ?? 0
-    const fit = boxW > 0 && boxH > 0 && width > 0 && height > 0
-      ? Math.min((boxW - pad * 2) / width, (boxH - pad * 2) / height, JOURNEY_FIT_MAX_ZOOM)
-      : JOURNEY_FIT_MAX_ZOOM
-    // Padding in fitView needs a little spare room. Otherwise stay at 100% on the start page.
-    if (fit >= 1.08) void rf.fitView({ padding: 0.08, minZoom: JOURNEY_MIN_ZOOM, maxZoom: JOURNEY_FIT_MAX_ZOOM, duration: 0 })
-    else void rf.setViewport({ x: pad, y: pad, zoom: JOURNEY_MIN_ZOOM })
-  }, [rf, frame, width, height])
+    const place = () => {
+      const box = { width: frame.current?.clientWidth ?? 0, height: frame.current?.clientHeight ?? 0 }
+      const f = journeyFrameFit(box, { width, height })
+      if (f.fit) void rf.fitView({ padding: 0.08, minZoom: JOURNEY_MIN_ZOOM, maxZoom: JOURNEY_FIT_MAX_ZOOM, duration: 0 })
+      else void rf.setViewport({ x: JOURNEY_FRAME_PAD, y: JOURNEY_FRAME_PAD, zoom: JOURNEY_MIN_ZOOM })
+      onOverflow({ wider: f.wider, taller: f.taller })
+    }
+    place()
+    // The column narrows with the window or the findings panel.
+    if (typeof ResizeObserver === 'undefined' || !frame.current) return
+    const ro = new ResizeObserver(place)
+    ro.observe(frame.current)
+    return () => ro.disconnect()
+  }, [rf, frame, width, height, onOverflow])
   return null
 }
 
@@ -159,6 +166,8 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Pr
   const layout = useMemo(() => buildJourneyLayout(map, hasScan, findings), [map, hasScan, findings])
   const selection = useMemo(() => ({ selected, onSelect }), [selected, onSelect])
   const frame = useRef<HTMLDivElement>(null)
+  const [overflow, setOverflow] = useState<Overflow>({ wider: false, taller: false })
+  const onOverflow = useMemo(() => (o: Overflow) => setOverflow((p) => (p.wider === o.wider && p.taller === o.taller ? p : o)), [])
   // At 100% zoom the frame shows the whole layout until 640px, then the rest pans.
   const height = Math.min(640, Math.max(280, layout.height + 40))
   return (
@@ -185,12 +194,19 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Pr
             maxZoom={1.6}
             onPaneClick={() => onSelect(null)}
           >
-            <JourneyViewport width={layout.width} height={layout.height} frame={frame} />
+            <JourneyViewport width={layout.width} height={layout.height} frame={frame} onOverflow={onOverflow} />
             <FlowCanvasBackground />
             {layout.mode === 'sitemap' && (
               <Panel position="top-left">
                 <span className="rounded-sm bg-surface-raised/90 px-1.5 py-px text-2xs text-fg-muted">
                   Site hierarchy from the scan. Real paths appear once visits are recorded.
+                </span>
+              </Panel>
+            )}
+            {(overflow.wider || overflow.taller) && (
+              <Panel position="bottom-right">
+                <span className="rounded-sm bg-surface-raised/90 px-1.5 py-px text-2xs text-fg-muted" data-testid="journey-pan-hint">
+                  Drag the map to see more {overflow.wider ? 'to the right' : 'below'}
                 </span>
               </Panel>
             )}
