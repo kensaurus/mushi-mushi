@@ -995,7 +995,6 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // The caller's worker keys that no live machine uses: minted and never installed, or
   // left by a machine set up again. Only the Workers page lists machines, so such a key
   // was revocable only from the MCP page's account keys (2026-12-03: three were missed).
-  const used = new Set(((mine.data ?? []) as HostRow[]).filter((h) => !h.revoked_at).map((h) => h.api_key_id))
   const { data: keyRows } = await db
     .from('project_api_keys')
     .select('id, key_prefix, label, scopes, created_at, last_seen_at, expires_at')
@@ -1003,9 +1002,17 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     .eq('is_org_scoped', true)
     .eq('is_active', true)
     .limit(200)
-  const idleKeys = ((keyRows ?? []) as Array<{ id: string; key_prefix: string | null; label: string | null; scopes: string[] | null; created_at: string; last_seen_at: string | null; expires_at: string | null }>)
-    .filter((k) => (k.scopes ?? []).includes('worker:run') && !used.has(k.id) && !(k.expires_at && Date.parse(k.expires_at) <= now.getTime()))
-    .map((k) => ({ id: k.id, prefix: k.key_prefix, label: k.label, createdAt: k.created_at, lastSeenAt: k.last_seen_at, expiresAt: k.expires_at }))
+  const workerKeys = ((keyRows ?? []) as Array<{ id: string; key_prefix: string | null; label: string | null; scopes: string[] | null; created_at: string; last_seen_at: string | null; expires_at: string | null }>)
+    .filter((k) => (k.scopes ?? []).includes('worker:run') && !(k.expires_at && Date.parse(k.expires_at) <= now.getTime()))
+  // In use = any unrevoked machine on the key, whoever registered it. A failed read offers no key:
+  // revoking a key a machine still runs on stops that worker.
+  const inUse = workerKeys.length
+    ? await db.from('work_hosts').select('api_key_id').in('api_key_id', workerKeys.map((k) => k.id)).is('revoked_at', null)
+    : { data: [], error: null }
+  const used = new Set(((inUse.data ?? []) as Array<{ api_key_id: string }>).map((h) => h.api_key_id))
+  const idleKeys = inUse.error
+    ? []
+    : workerKeys.filter((k) => !used.has(k.id)).map((k) => ({ id: k.id, prefix: k.key_prefix, label: k.label, createdAt: k.created_at, lastSeenAt: k.last_seen_at, expiresAt: k.expires_at }))
   // The Cursor account each machine spends (ADR 0048 amendment 2026-10-28), read on its own: missing columns read as none.
   const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown }>()
   if (hosts.size) {

@@ -737,6 +737,10 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(res.body.data.idleKeys).toEqual([
       { id: 'a0000001-0000-4000-8000-000000000000', prefix: 'mushi_a00000', label: 'worker:a000', createdAt: '2026-10-27T00:00:00Z', lastSeenAt: null, expiresAt: null },
     ])
+    // A machine someone else registered with the key still counts as using it.
+    s.db.table('work_hosts')[0]!.owner_user_id = 'u2'
+    const shared = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    expect(shared.body.data.idleKeys.map((k: { id: string }) => k.id)).toEqual(['a0000001-0000-4000-8000-000000000000'])
     // Its machine revoked, the key shows up to be revoked too.
     s.db.table('work_hosts')[0]!.revoked_at = '2026-10-27T11:00:00Z'
     const after = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
