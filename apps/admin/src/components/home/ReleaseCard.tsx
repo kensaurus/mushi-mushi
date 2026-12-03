@@ -17,6 +17,7 @@ import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection, type Se
 import { severityTrafficBg } from '../../lib/severityTraffic'
 import { HomeSectionBody } from './HomeSectionBody'
 import { stuckViewHref } from '../../lib/stuckView'
+import { StatusGlyph } from '../signal/StatusGlyph'
 
 /** The traffic-light fill for a severity ("not rated yet" is the palette's unscored grey). */
 function severityBar(s: SeverityKey): string {
@@ -51,6 +52,19 @@ export function releaseScopeNote(r: Pick<HomeRelease, 'stations' | 'waiting'>): 
     : 'The stations follow Mushi fix work, so Deployed counts fixes, not every deploy.'
 }
 
+/**
+ * @internal Exported for tests.
+ * One status line from the stations' own stuck counts. Health read "Passing" in green while the
+ * stations carried "11 stuck" and "16 stuck" in small type (scorecard 2026-12-02): the stuck work
+ * is said once, in words, where the release is. Null when nothing is stuck.
+ */
+export function releaseStuckLine(stations: HomeRelease['stations']): string | null {
+  const stuck = stations.filter((s) => s.stuck > 0)
+  const total = stuck.reduce((n, s) => n + s.stuck, 0)
+  if (total === 0) return null
+  return `${total} stuck: ${stuck.map((s) => `${s.stuck} ${s.label.charAt(0).toLowerCase()}${s.label.slice(1)}`).join(', ')}.`
+}
+
 export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeRelease>; projectId: string }) {
   const pipelineHref = `/pipeline?project=${encodeURIComponent(projectId)}`
   return (
@@ -61,6 +75,15 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
           <div className="space-y-4">
             {releaseIsEmpty(r) ? null : (
               <>
+                {releaseStuckLine(r.stations) && (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-warn-foreground" data-testid="home-release-stuck">
+                    <StatusGlyph tone="warn" />
+                    <span>{releaseStuckLine(r.stations)}</span>
+                    <Link to={stuckViewHref(projectId)} className="text-xs font-medium underline underline-offset-2">
+                      See what is stuck
+                    </Link>
+                  </p>
+                )}
                 <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />
                 <p className="text-2xs text-fg-muted" data-testid="home-release-scope">{releaseScopeNote(r)}</p>
               </>

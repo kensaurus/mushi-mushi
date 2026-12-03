@@ -22,7 +22,7 @@ vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 
 import { HealthStrip, healthAtLabel, showHealthDetail } from './HealthStrip'
 import { NeedsYouCard } from './NeedsYouCard'
-import { ReleaseCard, releaseIsEmpty, releaseScopeNote } from './ReleaseCard'
+import { ReleaseCard, releaseIsEmpty, releaseScopeNote, releaseStuckLine } from './ReleaseCard'
 import { SitemapCard } from './SitemapCard'
 import { WeekCard } from './WeekCard'
 import { ActivityCard } from './ActivityCard'
@@ -322,6 +322,15 @@ describe('ReleaseCard', () => {
     expect(note).toContain('60 on the way')
     expect(note).toContain('Open bugs (10)')
     expect(releaseScopeNote({ stations: r.stations, waiting: { counts: r.waiting!.counts, total: 60 } })).not.toContain('Open bugs')
+  })
+
+  // Scorecard 2026-12-02: Health read "Passing" while the stations carried "11 stuck" and "16 stuck"
+  // in small type. The stuck work is one line, from the same station counts.
+  it('says the stuck work in one line, from the stations it sums', async () => {
+    const stations = [{ id: 'waiting' as const, label: 'Waiting for a fix', count: 54, stuck: 11 }, { id: 'fix' as const, label: 'Being written or reviewed', count: 6, stuck: 16 }, ...release().stations.slice(2).map((s) => ({ ...s, stuck: 0 }))]
+    await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
+    expect(byTestId('home-release-stuck')!.textContent).toContain('27 stuck: 11 waiting for a fix, 16 being written or reviewed.')
+    expect(releaseStuckLine(stations.map((s) => ({ ...s, stuck: 0 })))).toBeNull()
   })
 
   // Fresh-eyes sweep 2026-11-18: five "0" chips said one fact five times.
