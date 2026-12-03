@@ -1,16 +1,6 @@
 ---
 name: mushi-mushi
 description: "Find out what is broken in your live app and get it fixed, in plain words, with Mushi Mushi. Start here: it explains the loop and routes to the right Mushi Mushi skill for setup, triage, debugging, tests, SDK upgrades or a free check of a live site. Use when a user says the app is broken or a button does nothing, when you want to check a live Lovable, Bolt, Cursor or Claude Code app for broken pages, or to install the Mushi Mushi report button, MCP server or keys."
-triggers:
-  - "mushi mushi"
-  - "setup mushi"
-  - "install mushi"
-  - "mushi api key"
-  - "mushi sdk"
-  - "mushi mcp"
-  - "byok key"
-  - "tdd scenario"
-  - "story mapper"
 license: MIT
 ---
 
@@ -109,7 +99,7 @@ git:
       "command": "npx",
       "args": ["-y", "@mushi-mushi/mcp@latest"],
       "env": {
-        "MUSHI_API_KEY": "mushi_...",
+        "MUSHI_API_KEY": "YOUR_API_KEY",
         "MUSHI_PROJECT_ID": "<project-id>"
       }
     }

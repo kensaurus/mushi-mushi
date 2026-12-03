@@ -1,14 +1,6 @@
 ---
 name: mushi-sdk-upgrade
 description: "Upgrade the Mushi Mushi SDK in a host app and apply what changed: the mushi-mushi 1.x package, older scoped @mushi-mushi/* installs, renamed options (beforeSend, tunnel, ignoreErrors), and the rule that mushi-mushi 0.x is only the old setup command, not the SDK. Use when Dependabot, mushi upgrade --check, the console or MCP check_sdk_version says the SDK is outdated, when moving from @mushi-mushi/* to mushi-mushi, or when reports are blocked by an ad blocker."
-triggers:
-  - "mushi sdk upgrade"
-  - "upgrade mushi"
-  - "update mushi sdk"
-  - "mushi outdated"
-  - "mushi tunnel"
-  - "ignoreErrors mushi"
-  - "switch to mushi-mushi package"
 license: MIT
 ---
 

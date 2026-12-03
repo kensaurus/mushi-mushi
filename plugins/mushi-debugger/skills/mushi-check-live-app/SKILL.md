@@ -1,12 +1,6 @@
 ---
 name: mushi-check-live-app
 description: "Check a live web app for what visitors hit but never report: broken links and images, pages that don't load, placeholder titles like 'Lovable App', errors on load. Free, no sign-up. Use when the user says their app is broken, users are leaving, or before sharing a Lovable, Bolt or Vite app."
-triggers:
-  - "check my live app"
-  - "my app is broken"
-  - "users are leaving"
-  - "broken links"
-  - "production check"
 license: MIT
 ---
 

@@ -6,15 +6,6 @@ description: >-
   Use when "set up mushi", "install mushi", "add mushi to this project",
   "mushi onboarding", "wire mushi into cursor/claude", or when a repo has no
   Mushi SDK yet and the user wants bug capture + AI diagnosis.
-triggers:
-  - "set up mushi"
-  - "install mushi"
-  - "add mushi to this project"
-  - "mushi onboarding"
-  - "mushi setup"
-  - "wire mushi mcp"
-  - "connect mushi to cursor"
-  - "connect mushi to claude code"
 license: MIT
 ---
 

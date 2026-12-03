@@ -1,24 +1,6 @@
 ---
 name: mushi-debug
 description: "Check whether a Mushi Mushi install works, then find what is broken: a pass/fail health check (CLI sign-in, API, report pipeline, AI key pool, scheduled QA runs), followed by targeted fixes when reports do not arrive, MCP tools fail, LLM keys run out, story mapping or generated tests fail, Slack stays quiet or the auto-improve loop stops. Use when asked 'is mushi working', 'mushi health check', 'check mushi pipeline' or 'mushi deploy check', when Mushi is broken or silent, or right after setup."
-triggers:
-  - "is mushi working"
-  - "mushi health check"
-  - "mushi health"
-  - "check mushi pipeline"
-  - "mushi deploy check"
-  - "mushi status check"
-  - "verify mushi running"
-  - "pipeline not responding"
-  - "mushi not working"
-  - "sdk not reporting"
-  - "story map failed"
-  - "qa story failing"
-  - "api key exhausted"
-  - "inventory not accepted"
-  - "pdca not running"
-  - "debug mushi"
-  - "fix mushi"
 license: MIT
 ---
 
@@ -171,8 +153,8 @@ through `MUSHI_BYOK_KEY` so it stays out of shell history and the process list
 (a lower `--priority` number is tried first):
 
 ```bash
-MUSHI_BYOK_KEY="$ANTHROPIC_API_KEY" mushi keys add --provider anthropic --label backup --priority 200
-MUSHI_BYOK_KEY="$OPENAI_API_KEY" mushi keys add --provider openai --label openai-backup --priority 300
+MUSHI_BYOK_KEY="YOUR_ANTHROPIC_API_KEY" mushi keys add --provider anthropic --label backup --priority 200
+MUSHI_BYOK_KEY="YOUR_OPENAI_API_KEY" mushi keys add --provider openai --label openai-backup --priority 300
 ```
 
 `mushi keys test <key-id>` probes one key. In the console the pool lives under
@@ -186,7 +168,7 @@ MUSHI_BYOK_KEY="$OPENAI_API_KEY" mushi keys add --provider openai --label openai
    and read `error_message`.
 2. Common causes:
    - No Firecrawl key: add one under **Settings → AI keys**, or
-     `MUSHI_BYOK_KEY="$FIRECRAWL_API_KEY" mushi keys add --provider firecrawl`.
+     `MUSHI_BYOK_KEY="YOUR_FIRECRAWL_API_KEY" mushi keys add --provider firecrawl`.
    - The URL is localhost or behind a login: map the public URL, or use the
      Browserbase provider (`--provider browserbase`) with session cookies.
    - The LLM key pool is exhausted: see above.

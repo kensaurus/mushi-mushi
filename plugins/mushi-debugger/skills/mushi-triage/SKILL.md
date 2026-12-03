@@ -1,13 +1,6 @@
 ---
 name: mushi-triage
 description: "Triage a user's bug report end to end from the editor with the Mushi Mushi MCP tools: survey the queue, pull the evidence (screenshot, console, network, the user's words), read the plain-English diagnosis, similar past bugs and blast radius, then decide with the user whether to fix it here or dispatch a fix agent. Use when a user reports a bug, when asked 'what's broken', 'what should I fix next' or 'triage this report', or when a Mushi report id is at hand."
-triggers:
-  - "triage mushi report"
-  - "what's broken in prod"
-  - "what should i fix next"
-  - "mushi bug report"
-  - "investigate mushi report"
-  - "fix a mushi report"
 license: MIT
 ---
 

@@ -1,23 +1,6 @@
 ---
 name: mushi-test
 description: "Test a live app with Mushi Mushi and prove the whole loop works: send a report and check its plain-English diagnosis, map user stories from the live URL, generate Playwright tests, approve and run them, and let the auto-improve loop rewrite failing ones. Use when asked to run, generate, review or improve Mushi tests, check QA coverage, test the Mushi integration, run a Mushi e2e or smoke test, verify the full pipeline, or after deploying changes."
-triggers:
-  - "run tdd tests"
-  - "generate tests for my stories"
-  - "check qa coverage"
-  - "improve failing tests"
-  - "test my app with mushi"
-  - "review generated tests"
-  - "map user stories"
-  - "qa story"
-  - "test mushi integration"
-  - "mushi integration"
-  - "mushi integration test"
-  - "mushi e2e"
-  - "mushi smoke test"
-  - "verify full pipeline"
-  - "does mushi work end-to-end"
-  - "full mushi pipeline check"
 license: MIT
 ---
 
