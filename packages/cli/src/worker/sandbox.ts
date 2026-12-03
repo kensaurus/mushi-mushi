@@ -305,6 +305,28 @@ export function toolBinds(o: {
   return all.filter((p) => !all.some((q) => q !== p && within(q, p)))
 }
 
+/** The coding agents' commands a sandbox pins (pinAgentBins). */
+export const PINNED_AGENT_BINS = ['cursor-agent', 'agent', 'claude'] as const
+
+/**
+ * @internal Exported for tests. Each agent command, by the real path it had
+ * when the sandbox opened. toolBinds shows that install read-only, and a run
+ * starts that file, not the name on PATH. The Cursor CLI updates itself by
+ * repointing ~/.local/bin/cursor-agent at a new version folder: on 2026-12-03
+ * an update made outside the worker did that, the sandbox showed only the old
+ * folder, and every run failed with "spawn cursor-agent ENOENT" until the link
+ * was put back. A pinned run keeps the version the sandbox was proven with;
+ * a restart takes the new one.
+ */
+export function pinAgentBins(which: (name: string) => string | null, realpath: (p: string) => string): Map<string, string> {
+  const pinned = new Map<string, string>()
+  for (const name of PINNED_AGENT_BINS) {
+    const link = which(name)
+    if (link) pinned.set(name, realpath(link))
+  }
+  return pinned
+}
+
 /** The git folders of one worktree, read on the host right after `git worktree add` (before any agent ran). */
 interface GitDirs {
   /** The repo's shared .git folder (objects, refs, config). */
@@ -825,6 +847,13 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
   }
   const nodeExec = realpath(process.execPath)
   const tools = toolBinds({ home, pathDirs, bins: ['claude', 'cursor-agent', 'agent', 'node', 'npm', 'npx', 'pnpm', 'yarn', 'corepack', 'git'], nodeExec, which: (n) => which(n, pathDirs), realpath })
+  const pinned = pinAgentBins((n) => which(n, pathDirs), realpath)
+  // A pinned file removed since (an old version cleaned up): the name, as before.
+  const binFor = (cmd: string): string => {
+    const p = pinned.get(cmd)
+    return p && existsSync(p) ? p : cmd
+  }
+  for (const [name, p] of pinned) if (p !== which(name, pathDirs)) o.log?.(`  sandbox: ${name} pinned to ${p}`)
   /**
    * Each agent's sign-in home: only its sign-in, status and model-list
    * commands run in it (no report text). A run never gets it: see freshHome.
@@ -916,7 +945,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     const guard = t.git && t.repoDir && !t.readOnly ? t.git.commonDir : null
     if (t.branchRef) runBranches.add(t.branchRef)
     const before = guard ? await refsOf(guard) : null
-    const r = await o.run(bwrap, bwrapArgs(mounts, opts.cwd ?? t.wt, nodeExec, [cmd, ...args]), { ...opts, cwd: opts.cwd ?? t.wt, env: { ...env, ...callerEnv(opts.env) } })
+    const r = await o.run(bwrap, bwrapArgs(mounts, opts.cwd ?? t.wt, nodeExec, [binFor(cmd), ...args]), { ...opts, cwd: opts.cwd ?? t.wt, env: { ...env, ...callerEnv(opts.env) } })
     if (guard && before) {
       const { putBack, moved } = refChanges(before, await refsOf(guard), runBranches)
       for (const name of putBack) {
@@ -989,7 +1018,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     agentTool: (agent) => boxed(homes[agent], agentEnvFor(agent), toolTarget(agent)),
     agentSpawn: (agent, cmd, args) => {
       const mounts = boxMounts({ home, sandboxHome: homes[agent], runDir, tools, target: toolTarget(agent), sanitizedConfig: null, exists })
-      return { file: bwrap, args: bwrapArgs(mounts, BOX_HOME, nodeExec, [cmd, ...args]), env: agentEnvFor(agent) }
+      return { file: bwrap, args: bwrapArgs(mounts, BOX_HOME, nodeExec, [binFor(cmd), ...args]), env: agentEnvFor(agent) }
     },
     refused: () => proxy.refused(),
     refusedCount: () => proxy.refusedCount(),
