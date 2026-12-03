@@ -185,6 +185,31 @@ export interface FeedThreadItem {
   thread: ThreadView
   /** Every event this row stands for: the thread itself plus identical copies folded into it. */
   ids: string[]
+  /**
+   * An open problem only: when the last incident like it (same app, kind and title) ended, before
+   * this one started. Null when there was none on this page.
+   */
+  lastEndedAt?: string | null
+}
+
+/**
+ * When the last incident like this open one (same app, kind and title) ended before it started.
+ * The same "A live call was rejected" came back the day after the last one ended, and the open
+ * card sat above a resolved row with the same title and no word that they were two incidents
+ * (scorecard 2026-12-02: read as "failing now" beside "resolved").
+ */
+function lastEndedBefore(open: ThreadView, threads: readonly ThreadView[]): string | null {
+  const e = open.event
+  const start = Date.parse(e.occurred_at)
+  let best: string | null = null
+  for (const t of threads) {
+    if (t === open || t.event.project_id !== e.project_id || t.event.kind !== e.kind || t.event.title !== e.title) continue
+    for (const r of t.replies) {
+      if (r.severity !== 'resolved' || !(Date.parse(r.occurred_at) <= start)) continue
+      if (!best || Date.parse(r.occurred_at) > Date.parse(best)) best = r.occurred_at
+    }
+  }
+  return best
 }
 
 export interface FeedGroupItem {
@@ -226,7 +251,7 @@ export function arrangeFeed(events: OpsEvent[]): ArrangedFeed {
   const pinned = threads
     .filter(needsLook)
     .sort((a, b) => rank(a.event.severity) - rank(b.event.severity) || Date.parse(b.event.occurred_at) - Date.parse(a.event.occurred_at))
-    .map((thread): FeedThreadItem => ({ kind: 'thread', thread, ids: [thread.event.id] }))
+    .map((thread): FeedThreadItem => ({ kind: 'thread', thread, ids: [thread.event.id], lastEndedAt: lastEndedBefore(thread, threads) }))
 
   const singles: FeedThreadItem[] = []
   const seen = new Map<string, FeedThreadItem>()

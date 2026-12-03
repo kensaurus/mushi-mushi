@@ -125,6 +125,26 @@ describe('needsLookView', () => {
     expect(view.count).toBe(view.failures.length + view.warnings.length)
     expect(view.count).toBe(3)
   })
+
+  // Scorecard 2026-12-02: an open "A live call was rejected" sat above a resolved row with the same
+  // title; they were two incidents (provider:13 ended, provider:14 open), and nothing said so.
+  it('names when the last incident like an open one ended, so the two are not read as one', () => {
+    const title = 'A live call was rejected: bad key'
+    const kind = 'provider.incident'
+    const events = [
+      ev({ id: 'open', kind, title, thread_key: 'provider:14', occurred_at: '2026-11-17T04:00:00Z' }),
+      ev({ id: 'end13', kind: 'provider.recovered', parent_id: 'old', severity: 'resolved', title: 'No more failed calls', occurred_at: '2026-11-16T22:15:00Z' }),
+      ev({ id: 'old', kind, title, thread_key: 'provider:13', occurred_at: '2026-11-16T16:00:00Z' }),
+      ev({ id: 'end12', kind: 'provider.recovered', parent_id: 'older', severity: 'resolved', title: 'No more failed calls', occurred_at: '2026-11-15T22:15:00Z' }),
+      ev({ id: 'older', kind, title, thread_key: 'provider:12', occurred_at: '2026-11-15T16:00:00Z' }),
+      // Another app's incident with the same title is not this one's history.
+      ev({ id: 'other', project_id: 'p2', kind, title, occurred_at: '2026-11-16T23:00:00Z' }),
+      ev({ id: 'endOther', project_id: 'p2', kind: 'provider.recovered', parent_id: 'other', severity: 'resolved', title: 'No more failed calls', occurred_at: '2026-11-17T03:00:00Z' }),
+    ]
+    const view = needsLookView(events)
+    expect(view.failures.map((i) => [i.thread.event.id, i.lastEndedAt])).toEqual([['open', '2026-11-16T22:15:00Z']])
+    expect(needsLookView([events[0]!]).failures[0]!.lastEndedAt).toBeNull()
+  })
 })
 
 describe('splitOpsColumns', () => {

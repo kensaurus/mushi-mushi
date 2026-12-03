@@ -64,6 +64,7 @@ function EventRow({
   inGroup = false,
   slackEnabled,
   severityHeaded = false,
+  lastEndedAt = null,
 }: {
   e: OpsEvent
   app: OpsApp | undefined
@@ -80,6 +81,8 @@ function EventRow({
   slackEnabled: boolean
   /** The row sits under a heading that already names its severity ("2 failures"). */
   severityHeaded?: boolean
+  /** An open problem: when the last incident like it ended (lib/opsView lastEndedAt). */
+  lastEndedAt?: string | null
 }) {
   const sev = SEVERITY_META[e.severity]
   const slack = slackState(e)
@@ -89,7 +92,9 @@ function EventRow({
   // Under a "1 warning" heading a "Level: error" fact classified the row a second, different way
   // (round 3): the heading's severity is the one shown; the source's level stays on hover.
   const levelFact = e.facts.find((f) => /^level$/i.test(f.label))
-  const facts = [amountFact(e), ...e.facts.filter((f) => !(severityHeaded && f === levelFact)).map((f) => `${f.label}: ${f.value}`)].filter(
+  // Two incidents with one title read as one unless the open card says the last one ended.
+  const again = lastEndedAt ? `A new incident: the last one ended ${agoText(lastEndedAt, now)}` : null
+  const facts = [again, amountFact(e), ...e.facts.filter((f) => !(severityHeaded && f === levelFact)).map((f) => `${f.label}: ${f.value}`)].filter(
     (f): f is string => Boolean(f),
   )
   return (
@@ -183,7 +188,7 @@ function ThreadItem({ item, ctx, inGroup = false }: { item: FeedThreadItem; ctx:
   const ackThis = item.ids.length > 1 ? () => onAckMany(item.ids) : onAck
   return (
     <>
-      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} />
+      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} />
       {replies.length > 0 && (
         <ol className="ml-8 pb-1" aria-label={`Replies to ${event.title}`}>
           {replies.map((r) => (
@@ -296,6 +301,12 @@ export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> 
     <section aria-label={`Needs a look: ${view.count}`} id="ops-needs-look" data-testid="ops-needs-look" className="space-y-3">
       {group('danger', view.failures, ['failure', 'failures'])}
       {group('warn', view.warnings, ['warning', 'warnings'])}
+      {/* Every row has Acknowledge; say once what it does (scorecard 2026-12-02). */}
+      {rest.canAck && (
+        <p className="text-2xs text-fg-secondary" data-testid="ops-needs-look-note">
+          Acknowledge marks a row as seen, here and in Slack, and takes it off this list.
+        </p>
+      )}
     </section>
   )
 }
