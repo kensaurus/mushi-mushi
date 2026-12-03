@@ -9,6 +9,7 @@
   "homepage": "https://kensaur.us/mushi-mushi/docs",
   "repository": "https://github.com/kensaurus/mushi-mushi",
   "license": "MIT",
+  "privacyPolicyUrl": "https://kensaur.us/mushi-mushi/privacy",
   "keywords": ["debugging", "bug-reports", "mcp", "triage", "skills"],
   "mcpServers": "./.mcp.json"
 }
