@@ -992,6 +992,20 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (byId.error || mine.error) return err(c, 'DB_ERROR', 'Could not read the workers.', 500)
   const hosts = new Map<string, HostRow>()
   for (const h of [...((byId.data ?? []) as HostRow[]), ...((mine.data ?? []) as HostRow[])]) hosts.set(h.id, h)
+  // The caller's worker keys that no live machine uses: minted and never installed, or
+  // left by a machine set up again. Only the Workers page lists machines, so such a key
+  // was revocable only from the MCP page's account keys (2026-12-03: three were missed).
+  const used = new Set(((mine.data ?? []) as HostRow[]).filter((h) => !h.revoked_at).map((h) => h.api_key_id))
+  const { data: keyRows } = await db
+    .from('project_api_keys')
+    .select('id, key_prefix, label, scopes, created_at, last_seen_at, expires_at')
+    .eq('owner_user_id', userId)
+    .eq('is_org_scoped', true)
+    .eq('is_active', true)
+    .limit(200)
+  const idleKeys = ((keyRows ?? []) as Array<{ id: string; key_prefix: string | null; label: string | null; scopes: string[] | null; created_at: string; last_seen_at: string | null; expires_at: string | null }>)
+    .filter((k) => (k.scopes ?? []).includes('worker:run') && !used.has(k.id) && !(k.expires_at && Date.parse(k.expires_at) <= now.getTime()))
+    .map((k) => ({ id: k.id, prefix: k.key_prefix, label: k.label, createdAt: k.created_at, lastSeenAt: k.last_seen_at, expiresAt: k.expires_at }))
   // The Cursor account each machine spends (ADR 0048 amendment 2026-10-28), read on its own: missing columns read as none.
   const accounts = new Map<string, { cursor_account: string | null; cursor_login: unknown }>()
   if (hosts.size) {
@@ -1059,6 +1073,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       projects: projectIds.map((id) => ({ id, name: names.get(id) ?? id.slice(0, 8) })),
       // Worst first; the same list the sidebar badge, Home and the CLI read (work-flags.ts).
       flags,
+      // Revoke one with DELETE /v1/admin/mcp/account-keys/:id (its owner only, audited).
+      idleKeys,
       hosts: [...hosts.values()].map((h) => ({
         id: h.id,
         hostname: h.hostname,

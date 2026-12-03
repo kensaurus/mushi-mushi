@@ -716,6 +716,32 @@ describe('the coding agent per app (ADR 0080)', () => {
     expect(host.status.models).toEqual({ cursor: ['grok-4.7-xhigh-fast'] })
     expect(res.body.data.lanes[0].agent).toBeNull()
   })
+
+  // 2026-12-03: worker keys minted for a machine that never ran (or one set up again) were
+  // revocable only from the MCP page; the Workers page listed machines, not keys.
+  it('lists the caller’s own worker keys that no live machine uses, and nobody else’s', async () => {
+    const s = await registered()
+    const key = (id: string, over: Record<string, unknown> = {}) => ({
+      id, key_prefix: `mushi_${id.slice(0, 6)}`, label: `worker:${id.slice(0, 4)}`, scopes: ['worker:run'], owner_user_id: 'u1', is_org_scoped: true, is_active: true,
+      created_at: '2026-10-27T00:00:00Z', last_seen_at: null, expires_at: null, ...over,
+    })
+    s.db.table('project_api_keys').push(
+      key(KEY), // the registered machine's own key: in use
+      key('a0000001-0000-4000-8000-000000000000'), // never installed
+      key('a0000002-0000-4000-8000-000000000000', { owner_user_id: 'u2' }), // a teammate's
+      key('a0000003-0000-4000-8000-000000000000', { scopes: ['mcp:read'] }), // not a worker key
+      key('a0000004-0000-4000-8000-000000000000', { is_active: false }), // revoked
+      key('a0000005-0000-4000-8000-000000000000', { expires_at: '2026-10-27T11:00:00Z' }), // expired
+    )
+    const res = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    expect(res.body.data.idleKeys).toEqual([
+      { id: 'a0000001-0000-4000-8000-000000000000', prefix: 'mushi_a00000', label: 'worker:a000', createdAt: '2026-10-27T00:00:00Z', lastSeenAt: null, expiresAt: null },
+    ])
+    // Its machine revoked, the key shows up to be revoked too.
+    s.db.table('work_hosts')[0]!.revoked_at = '2026-10-27T11:00:00Z'
+    const after = await s.app.call('GET', '/v1/admin/work/lanes', { vars: jwt })
+    expect(after.body.data.idleKeys.map((k: { id: string }) => k.id)).toEqual([KEY, 'a0000001-0000-4000-8000-000000000000'])
+  })
 })
 
 describe('reading lanes before the agent column exists (migration 20261201210000)', () => {

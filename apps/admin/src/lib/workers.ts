@@ -142,6 +142,18 @@ export interface WorkLanesData {
   lanes: WorkerLane[]
   /** Worst first (the server's work-flags.ts); missing from a server that predates them. */
   flags?: WorkerFlag[]
+  /** The caller's own worker keys that no live machine uses; missing from a server that predates them. */
+  idleKeys?: WorkerIdleKey[]
+}
+
+/** A worker key minted and never installed, or left by a machine that was set up again or revoked. */
+export interface WorkerIdleKey {
+  id: string
+  prefix: string | null
+  label: string | null
+  createdAt: string
+  lastSeenAt: string | null
+  expiresAt: string | null
 }
 
 /** Where a run is (ADR 0048 amendment 2026-10-28). */
@@ -399,6 +411,12 @@ export async function patchHostGuards(hostId: string, guards: Partial<HostGuards
 export async function revokeHost(hostId: string): Promise<WriteResult> {
   const res = await apiFetch<{ id: string; revoked: boolean }>(`/v1/admin/work/hosts/${encodeURIComponent(hostId)}`, { method: 'DELETE', scope: 'enumeration' })
   return res.ok ? { ok: true, message: 'Revoked. The worker stops at its next heartbeat.' } : fail(res)
+}
+
+/** Revoke a worker key no machine uses (an account key: its owner only, audited server-side). */
+export async function revokeWorkerKey(keyId: string): Promise<WriteResult> {
+  const res = await apiFetch<{ revoked: number }>(`/v1/admin/mcp/account-keys/${encodeURIComponent(keyId)}`, { method: 'DELETE', scope: 'enumeration' })
+  return res.ok ? { ok: true, message: 'Revoked. Nothing can use that key any more.' } : fail(res)
 }
 
 /** "Stop this run": the claim ends now; the machine stops the agent at its next heartbeat. */
