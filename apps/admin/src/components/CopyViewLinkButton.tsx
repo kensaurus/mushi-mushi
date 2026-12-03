@@ -18,9 +18,23 @@ import { useToast } from '../lib/toast'
 import { currentAdminViewUrl } from '../lib/reportUrl'
 import { Tooltip } from './ui'
 
+/** Scope params pick the app or team; anything else in the query is a filter or a chosen view. */
+const SCOPE_PARAMS = new Set(['project', 'org'])
+
+/**
+ * @internal Exported for tests.
+ * The label says "filtered view" only when the URL carries one: pages without filters offered to copy
+ * "this filtered view" (scorecard 2026-12-03).
+ */
+export function copyLinkLabel(search: string): string {
+  for (const key of new URLSearchParams(search).keys()) if (!SCOPE_PARAMS.has(key)) return 'Copy link to this filtered view'
+  return 'Copy link to this page'
+}
+
 export function CopyViewLinkButton() {
   const toast = useToast()
   const [copied, setCopied] = useState(false)
+  const label = copyLinkLabel(typeof window === 'undefined' ? '' : window.location.search)
 
   const copy = async () => {
     const url = currentAdminViewUrl()
@@ -35,11 +49,11 @@ export function CopyViewLinkButton() {
   }
 
   return (
-    <Tooltip content={copied ? 'View link copied' : 'Copy link to this filtered view'}>
+    <Tooltip content={copied ? 'View link copied' : label}>
       <button
         type="button"
         onClick={copy}
-        aria-label={copied ? 'View link copied' : 'Copy link to this filtered view'}
+        aria-label={copied ? 'View link copied' : label}
         className={`inline-flex h-7 shrink-0 max-sm:h-10 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium border border-edge-subtle bg-surface-raised/60 shadow-card motion-safe:transition-opacity hover:border-brand/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
           copied ? 'text-ok hover:text-ok' : 'text-fg-muted hover:text-fg'
         }`}
