@@ -446,6 +446,38 @@ export function migrationForRlsOff(rel: Pick<RelationRow, 'name' | 'columns' | '
   return [`alter table ${t} enable row level security;`, ...ownerPolicies(rel.name, owner, ['select', 'insert', 'update', 'delete'])].join('\n')
 }
 
+/**
+ * Draft migration for Supabase advisor extension_in_public: move every
+ * relocatable extension out of public. pg_net on Supabase is not relocatable
+ * and may keep the lint after this runs.
+ */
+export function migrationForExtensionsInPublic(extensionNames?: readonly string[]): string {
+  const note = extensionNames?.length
+    ? `-- Advisor named: ${extensionNames.join(', ')}. Extensions that refuse SET SCHEMA (for example pg_net on hosted Supabase) are skipped.\n`
+    : '-- Moves every relocatable extension still in public into the extensions schema.\n'
+  return `${note}create schema if not exists extensions;
+grant usage on schema extensions to anon, authenticated, service_role, postgres;
+
+do $$
+declare
+  ext text;
+begin
+  for ext in
+    select e.extname
+    from pg_extension e
+    join pg_namespace n on n.oid = e.extnamespace
+    where n.nspname = 'public' and e.extrelocatable
+  loop
+    begin
+      execute format('alter extension %I set schema extensions', ext);
+    exception
+      when feature_not_supported or object_not_in_prerequisite_state then
+        raise notice 'left extension % where it is: %', ext, sqlerrm;
+    end;
+  end loop;
+end $$;`
+}
+
 function migrationForPolicy(rel: Pick<RelationRow, 'name' | 'columns' | 'owner_columns'>, policy: Pick<PolicyRow, 'name' | 'cmd'>): string {
   const owner = ownerColumnOf(rel)
   const drop = `drop policy if exists ${qi(policy.name)} on public.${qi(rel.name)};`
@@ -644,11 +676,15 @@ export function mergeAdvisors(findings: SecFinding[], advisors: readonly Advisor
   }
   for (const [name, g] of grouped) {
     const where = g.targets.length ? ` (${g.targets.slice(0, 5).join(', ')}${g.seen.size > 5 ? `, and ${g.seen.size - 5} more` : ''})` : ''
+    const migration =
+      name === 'extension_in_public'
+        ? migrationForExtensionsInPublic(g.targets.length ? g.targets : undefined)
+        : null
     const f = baseFinding(
       'supabase_advisor', 'advisor', name, advisorSeverity(g.lint.level),
       `${String(g.lint.title ?? name.replace(/_/g, ' ')).slice(0, 160)}${where}.`,
       { lint: name, level: g.lint.level ?? null, targets: g.targets, targetCount: g.seen.size, remediation: g.lint.remediation ?? null },
-      null,
+      migration,
     )
     f.title = `Supabase advisor: ${String(g.lint.title ?? name.replace(/_/g, ' ')).slice(0, 120)}`
     f.advisors = [name]

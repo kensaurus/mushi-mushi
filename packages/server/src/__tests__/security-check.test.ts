@@ -23,6 +23,7 @@ import {
   decideSeverity,
   evaluateSnapshot,
   finalizeFindings,
+  migrationForExtensionsInPublic,
   migrationForRlsOff,
   parseOverrides,
   probeSelectOf,
@@ -163,6 +164,15 @@ describe('detectors on fixtures', () => {
     ])
     expect(fs[1]!.facts.targets).toEqual(['f1', 'f2'])
     expect(fs[1]!.baseSeverity).toBe('medium')
+  })
+
+  it('extension_in_public includes a draft migration that moves relocatable extensions', () => {
+    const [f] = evaluateSnapshot({
+      relations: [], policies: [], buckets: [], storagePolicies: [],
+      advisors: [{ name: 'extension_in_public', level: 'WARN', title: 'Extension in Public', metadata: { name: 'vector' } }],
+    })
+    expect(f!.migration).toBe(migrationForExtensionsInPublic(['vector']))
+    expect(f!.migration).toMatch(/extrelocatable/)
   })
 })
 
