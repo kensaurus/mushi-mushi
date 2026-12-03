@@ -57,7 +57,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
     c.set('authMethod', state.authMethod)
     if (state.keyId) {
       c.set('apiKeyId', state.keyId)
-      c.set('apiKeyPrefix', 'mushi_abc123')
+      c.set('apiKeyPrefix', 'mushi_test01')
     }
     await next()
   }
@@ -137,7 +137,7 @@ beforeEach(() => {
       fix_dispatch_jobs: [],
       approvals: [],
       project_api_keys: [
-        { id: KEY_ID, project_id: PROJECT, key_prefix: 'mushi_abc123', is_active: true, scopes: ['report:write', 'mcp:read', 'mcp:write', 'fixes:dispatch'] },
+        { id: KEY_ID, project_id: PROJECT, key_prefix: 'mushi_test01', is_active: true, scopes: ['report:write', 'mcp:read', 'mcp:write', 'fixes:dispatch'] },
         { id: OTHER_KEY, project_id: PROJECT, key_prefix: 'mushi_sdk000', is_active: true, scopes: ['report:write'] },
       ],
     },
@@ -195,7 +195,7 @@ describe('a key\'s fix dispatch waits for a person (ADR 0088)', () => {
     expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
     expect(state.invoked).toEqual([])
     expect(db.table('approvals')).toEqual([
-      expect.objectContaining({ project_id: PROJECT, kind: 'fix_dispatch', status: 'pending', requested_by_key_id: KEY_ID, requested_by_key_prefix: 'mushi_abc123' }),
+      expect.objectContaining({ project_id: PROJECT, kind: 'fix_dispatch', status: 'pending', requested_by_key_id: KEY_ID, requested_by_key_prefix: 'mushi_test01' }),
     ])
     const again = await ask()
     expect(again.json.data.approval.id).toBe(res.json.data.approval.id)
@@ -290,7 +290,7 @@ describe('POST /v1/admin/approvals/:id/approve and /decline', () => {
     const id = await pending()
     const read = await call('GET', `/v1/admin/approvals/${id}`)
     expect(read.status).toBe(200)
-    expect(read.json.data.approval).toMatchObject({ id, status: 'pending', requestedBy: { keyPrefix: 'mushi_abc123' } })
+    expect(read.json.data.approval).toMatchObject({ id, status: 'pending', requestedBy: { keyPrefix: 'mushi_test01' } })
     state.projects = [OTHER_PROJECT]
     expect((await call('GET', `/v1/admin/approvals/${id}`)).status).toBe(404)
     asPerson('owner')

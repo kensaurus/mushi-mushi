@@ -40,7 +40,7 @@ function approval(over: Partial<ApprovalRow> = {}): ApprovalRow {
     summary: 'Merge PR #195 in acme/app',
     requested_by_key_id: null,
     requested_by_user_id: null,
-    requested_by_key_prefix: 'mushi_abc123',
+    requested_by_key_prefix: 'mushi_test01',
     requested_via: 'mcp',
     status: 'pending',
     approver_user_id: null,

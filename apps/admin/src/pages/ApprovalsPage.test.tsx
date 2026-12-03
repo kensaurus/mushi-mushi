@@ -45,7 +45,7 @@ function approval(over: Partial<Approval> = {}): Approval {
     target: { fixAttemptId: 'f1', prNumber: 42, repo: 'acme/app', headSha: 'sha1' },
     summary: 'Merge PR #42 in acme/app: fix lesson crash',
     status: 'pending',
-    requestedBy: { keyPrefix: 'mushi_abc123', userId: 'u1', via: 'mcp' },
+    requestedBy: { keyPrefix: 'mushi_test01', userId: 'u1', via: 'mcp' },
     approverUserId: null,
     decidedVia: null,
     reason: null,
@@ -97,7 +97,7 @@ describe('ApprovalsPage', () => {
     expect(container.querySelector('[data-testid="approvals-status"]')!.textContent).toBe('1 request is waiting for your OK.')
     const row = container.querySelector('[data-testid="approval-a1"]')!
     expect(row.textContent).toContain('Merge PR #42 in acme/app')
-    expect(row.textContent).toContain('key mushi_abc123… (mcp)')
+    expect(row.textContent).toContain('key mushi_test01… (mcp)')
     expect(row.textContent).toContain('expires')
 
     const note = row.querySelector('input') as HTMLInputElement

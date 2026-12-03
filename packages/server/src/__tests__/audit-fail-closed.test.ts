@@ -63,7 +63,7 @@ beforeEach(() => {
         { organization_id: ORG, user_id: OWNER, role: 'owner', created_at: '2026-01-01' },
         { organization_id: ORG, user_id: MEMBER, role: 'member', created_at: '2026-01-01' },
       ],
-      project_api_keys: [{ id: KEY, project_id: P, key_prefix: 'mushi_abc123', label: 'sdk-ingest', is_active: true, scopes: ['report:write'] }],
+      project_api_keys: [{ id: KEY, project_id: P, key_prefix: 'mushi_test01', label: 'sdk-ingest', is_active: true, scopes: ['report:write'] }],
       audit_logs: [],
     },
     {

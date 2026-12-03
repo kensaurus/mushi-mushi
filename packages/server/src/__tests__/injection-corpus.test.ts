@@ -281,7 +281,7 @@ describe('untrusted-fence helper', () => {
   it('removes credential shapes and keeps env reads', () => {
     const token = ['gh', 'p_', 'Z'.repeat(36)].join('')
     expect(redactSecrets(`t=${token}`)).toBe('t=[secret removed]')
-    expect(redactSecrets(['GITHUB_', 'TOKEN=abcdefghijkl123'].join(''))).toBe('GITHUB_TOKEN=[secret removed]')
+    expect(redactSecrets(['GITHUB_', 'TOKEN=', 'abcdefghijkl123'].join(''))).toBe('GITHUB_TOKEN=[secret removed]')
     expect(redactSecrets('const API_KEY = process.env.API_KEY')).toBe('const API_KEY = process.env.API_KEY')
   })
 

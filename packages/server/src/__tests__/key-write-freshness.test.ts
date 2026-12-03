@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 const ROW = {
   id: 'key-1',
-  key_prefix: 'mushi_abc123',
+  key_prefix: 'mushi_test01',
   project_id: 'proj-1',
   is_org_scoped: false,
   allowed_project_ids: null,
