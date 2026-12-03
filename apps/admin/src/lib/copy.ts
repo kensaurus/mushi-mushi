@@ -1725,7 +1725,8 @@ export function renderDogfoodNarrative(params: {
   // The component is a package or area name ("next"): "next is your most
   // fragile area" read as a broken sentence (owner, 2026-11-18). The banner
   // shows the name as a code chip after plain words.
-  const lead = 'Most bugs come from'
+  // Not "Most bugs come from": 4 of 16 open bugs is the largest share, not most of them (scorecard 2026-12-03).
+  const lead = 'The most reported area is'
   const counted = `${componentReports} ${reportsWord} in the last 14 days.`
 
   let fixes: string
