@@ -11,7 +11,9 @@
  * - UsersStats from ./UsersStatsTypes
  *
  * USAGE:
- * - Mount via PagePosture on UsersPage with metrics from GET /v1/super-admin/metrics
+ * - Mount via PagePosture on UsersPage with metrics from GET /v1/super-admin/metrics.
+ *   Pass that request's loading and error: a pending request shows placeholders,
+ *   and a failure with no data says unavailable.
  */
 
 import { StatLineSection, useStatLineItems } from '../ui'
@@ -33,10 +35,14 @@ import {
 import { usersLinks } from '../../lib/statCardLinks'
 
 interface Props {
-  /** `null` while the metrics load: every number reads "—", never a zero. */
+  /** Metrics once the request has returned them. `null` is not a zero result. */
   stats: UsersStats | null
   fetchedAt: string | null
   isValidating?: boolean
+  /** True while the metrics request has not settled. */
+  loading?: boolean
+  /** Set when the metrics request failed. With no data, every metric says unavailable. */
+  error?: string | null
   sectionTitle?: string
   hint?: string
 }
@@ -45,21 +51,29 @@ export function UsersSnapshotStrip({
   stats,
   fetchedAt,
   isValidating,
+  loading = false,
+  error = null,
   sectionTitle = 'Users snapshot',
 }: Props) {
   // Six numbers on one line (wrapping on a phone), not two rows of three tiles in a card (ADR 0081).
-  const items = useStatLineItems(stats ? loadedTiles(stats) : LOADING_TILES)
+  // Missing metrics are placeholders only while the request is still in flight. A failure
+  // with no data is unavailable, so a stuck request cannot keep reading as "Loading…".
+  const pending = !stats && !error && (loading || Boolean(isValidating))
+  const items = useStatLineItems(stats ? loadedTiles(stats) : pending ? LOADING_TILES : UNAVAILABLE_TILES)
   return <StatLineSection title={sectionTitle} items={items} freshness={{ at: fetchedAt, isValidating }} data-testid="users-snapshot" />
 }
 
-const LOADING_TILES = [
+const METRIC_LABELS = [
   { key: 'total-signups', label: 'Total signups' },
   { key: 'paid-users', label: 'Paid users' },
   { key: 'mrr', label: 'MRR (USD)' },
   { key: 'signups-7d', label: 'Signups · 7d' },
   { key: 'signups-30d', label: 'Signups · 30d' },
   { key: 'churn-30d', label: 'Churn · 30d' },
-].map((t) => ({ ...t, value: '—', detail: 'Loading…' }))
+]
+
+const LOADING_TILES = METRIC_LABELS.map((t) => ({ ...t, value: '—', detail: 'Loading…' }))
+const UNAVAILABLE_TILES = METRIC_LABELS.map((t) => ({ ...t, value: 'Unavailable' }))
 
 function loadedTiles(stats: UsersStats) {
   return [

@@ -161,8 +161,13 @@ export function UsersPage() {
     usePageData<UserListResponse>(usersPath, { deps: [queryString] })
 
   const metricsPath = isSuperAdmin ? '/v1/super-admin/metrics' : null
-  const { data: metrics, lastFetchedAt: metricsFetchedAt, isValidating: metricsValidating } =
-    usePageData<SuperAdminMetrics>(metricsPath)
+  const {
+    data: metrics,
+    loading: metricsLoading,
+    error: metricsError,
+    lastFetchedAt: metricsFetchedAt,
+    isValidating: metricsValidating,
+  } = usePageData<SuperAdminMetrics>(metricsPath)
   const usersStats = metrics ?? null
 
   if (entitlementsLoading) {
@@ -221,6 +226,8 @@ export function UsersPage() {
                 stats={usersStats}
                 fetchedAt={metricsFetchedAt}
                 isValidating={metricsValidating}
+                loading={metricsLoading}
+                error={metricsError}
               />
             ),
           },
