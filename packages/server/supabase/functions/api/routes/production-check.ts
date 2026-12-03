@@ -51,7 +51,7 @@ export const CHECKS_PER_DAY = 100
 /** A running check older than this is treated as failed (its isolate died). */
 export const RUNNING_STALE_MS = 2 * 60_000
 const REPORT_PAGE = 'https://kensaur.us/mushi-mushi/docs/check'
-const SIGNUP_FROM_EMAIL = 'https://kensaur.us/mushi-mushi/admin/signup?src=check-email'
+const SIGNUP_FROM_EMAIL = 'https://mushi.kensaur.us/signup?src=check-email'
 /** Findings shown in the email itself; the rest are in the report. */
 export const EMAIL_MAX_FINDINGS = 5
 /** Fixed actor for the global daily budget in scoped_rate_limits. */

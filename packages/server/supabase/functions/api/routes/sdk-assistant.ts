@@ -14,9 +14,15 @@
  *   - The system prompt hard-forbids revealing secrets, env vars, source, or
  *     internal IDs, and treats the user's message as untrusted data (prompt-
  *     injection resistant).
- *   - BYOK: the LLM call resolves the project's own key via withAnthropicOrOpenAi
- *     (byok_keys → legacy → platform env). Usage is metered + logged.
- *   - apiKeyAuth scopes every call to one project. Per-project hourly rate cap.
+ *   - Keys: the project's own AI key via withAnthropicOrOpenAi (byok_keys →
+ *     legacy → organization). Mushi's own key answers only when the project
+ *     turned on `assistant_use_platform_key` (off by default, ADR 0096): the
+ *     questions come from the app's end users, and on Mushi's key they go to
+ *     Mushi's AI vendors under Mushi's terms. With neither, the route answers
+ *     ASSISTANT_NEEDS_KEY. Usage is metered + logged.
+ *   - apiKeyAuth scopes every call to one project. Per-project hourly rate
+ *     cap; when the cap cannot be checked, Mushi's key is not used (fails
+ *     closed), and the project's own key still answers.
  *   - Every turn is persisted to sdk_assistant_messages (audit / abuse triage).
  */
 
@@ -40,12 +46,14 @@ import { claudeGenerateObject } from '../../_shared/claude-messages.ts'
 import { logLlmInvocation } from '../../_shared/telemetry.ts'
 import { createTrace } from '../../_shared/observability.ts'
 import { tagLangfuseTrace } from '../../_shared/sentry.ts'
-import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts'
+import { LlmFailoverError, withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts'
+import { projectHasOwnLlmKey } from '../../_shared/byok.ts'
 import { generateValidatedObject } from '../../_shared/structured-output.ts'
 import { verifyEndUserToken, MUSHI_USER_TOKEN_HEADER } from '../../_shared/end-user-identity.ts'
 import { projectConfigDenied } from '../helpers.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { scanForSecrets } from '../../_shared/secret-scan.ts'
+import { AI_HEADER, AI_PART, aiHeaderValue } from '../../_shared/ai-text-mark.ts'
 
 const log = rootLog.child('sdk-assistant')
 
@@ -134,20 +142,37 @@ function normalizeReply(raw: z.infer<typeof ReplyLlmSchema>): Record<string, unk
   return { kind: 'answer', text, ...(steps.length ? { steps } : {}) }
 }
 
-/** Per-project hourly cap. Reuses scoped_rate_limit_claim with the project id. */
-async function claimRateLimit(db: SupabaseClient, projectId: string): Promise<boolean> {
+/**
+ * Per-project hourly cap. Reuses scoped_rate_limit_claim with the project id.
+ * 'unavailable' when the cap could not be checked: the caller then runs on
+ * the project's own key only, never Mushi's (fails closed for Mushi's key).
+ *
+ */
+async function claimRateLimit(db: SupabaseClient, projectId: string): Promise<'ok' | 'limited' | 'unavailable'> {
   const { error } = await db.rpc('scoped_rate_limit_claim', {
     p_user_id: projectId,
     p_scope: 'sdk-assistant',
     p_max_per_window: 240,
     p_window: '1 hour',
   })
-  if (!error) return true
-  if ((error.message ?? '').includes('rate_limit_exceeded')) return false
-  // RPC missing/other error → fail open (don't block a paying customer on an
-  // infra hiccup); the BYOK key + token budget still bound spend.
+  if (!error) return 'ok'
+  if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
   log.warn('rate_limit_rpc_failed', { error: error.message })
-  return true
+  return 'unavailable'
+}
+
+type AssistantSettings = {
+  assistant_enabled?: boolean | null
+  assistant_knowledge?: string | null
+  assistant_use_platform_key?: boolean | null
+}
+
+/** The assistant columns, tolerating a database without `assistant_use_platform_key` yet (migration 20261202270000). */
+async function readAssistantSettings(db: SupabaseClient, projectId: string): Promise<AssistantSettings | null> {
+  const read = (cols: string) => db.from('project_settings').select(cols).eq('project_id', projectId).maybeSingle()
+  let res = await read('assistant_enabled, assistant_knowledge, assistant_use_platform_key')
+  if (res.error?.code === '42703') res = await read('assistant_enabled, assistant_knowledge')
+  return (res.data ?? null) as AssistantSettings | null
 }
 
 export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -165,12 +190,8 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
     if (!message) return c.json({ ok: false, error: { code: 'EMPTY_MESSAGE' } }, 400)
 
     // Load assistant config + app name in one pass.
-    const [{ data: settings }, { data: project }] = await Promise.all([
-      db
-        .from('project_settings')
-        .select('assistant_enabled, assistant_knowledge')
-        .eq('project_id', projectId)
-        .maybeSingle(),
+    const [settings, { data: project }] = await Promise.all([
+      readAssistantSettings(db, projectId),
       db.from('projects').select('name').eq('id', projectId).maybeSingle(),
     ])
 
@@ -178,9 +199,13 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
       return c.json({ ok: false, error: { code: 'ASSISTANT_DISABLED', message: 'The assistant is not enabled for this project.' } }, 403)
     }
 
-    if (!(await claimRateLimit(db, projectId))) {
+    const rate = await claimRateLimit(db, projectId)
+    if (rate === 'limited') {
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Assistant hourly limit reached. Try again later.' } }, 429)
     }
+    // Mushi's key only when the project turned it on, and only while the cap can be checked.
+    const platformOn = settings.assistant_use_platform_key === true
+    const platform = platformOn && rate === 'ok'
 
     // Optional verified identity — used for audit/abuse triage only. We do NOT
     // fetch user-specific data, so a forged/absent token cannot leak anything.
@@ -255,6 +280,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
           })
         },
         { feature: 'sdk-assistant', tier: 'fast' },
+        { platform },
       )
       const { result, usedProvider } = routed
       usedModel = routed.model ?? (usedProvider === 'openai' ? ASSIST_FALLBACK : ASSIST_MODEL)
@@ -305,10 +331,15 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
         cost_usd: costUsd,
         latency_ms: latencyMs,
         langfuse_trace_id: trace.id,
-        meta: { kind: reply.kind },
+        // EU AI Act Art. 50(2): the stored reply is marked as AI output.
+        meta: { kind: reply.kind, ai_generated: true },
       }).then(({ error }) => { if (error) log.warn('assistant_turn_insert_failed', { error: error.message }) })
 
-      return c.json({ ok: true, data: { ...reply, threadId } })
+      // The answer is model-written (EU AI Act Art. 50(2)): a header and the
+      // ai_generated field (plus the model) mark it; the SDK sets
+      // data-ai-generated on the reply from it.
+      c.header(AI_HEADER, aiHeaderValue(AI_PART.answer))
+      return c.json({ ok: true, data: { ...reply, threadId, ai_generated: true, model: usedModel } })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       const latencyMs = Date.now() - started
@@ -328,6 +359,13 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
         langfuseTraceId: trace.id,
         keySource,
       })
+      if (err instanceof LlmFailoverError && err.code === 'NO_KEYS_CONFIGURED') {
+        // No own key, and Mushi's key is off (or the cap could not be checked).
+        log.warn('sdk_assistant_needs_key', { projectId, platformOn, rate })
+        return platformOn && rate === 'unavailable'
+          ? c.json({ ok: false, error: { code: 'ASSISTANT_UNAVAILABLE', message: 'The assistant is busy. Try again in a minute.' } }, 503)
+          : c.json({ ok: false, error: { code: 'ASSISTANT_NEEDS_KEY', message: "The assistant isn't set up yet. The app's team needs to add an AI key." } }, 503)
+      }
       log.error('sdk_assistant_llm_error', { projectId, error: msg })
       return c.json({ ok: false, error: { code: 'ASSISTANT_ERROR', message: 'The assistant is temporarily unavailable.' } }, 502)
     }
@@ -343,17 +381,20 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
     const db = getServiceClient()
     const denied = await projectConfigDenied(c, db, projectId, userId, 'view the assistant settings')
     if (denied) return denied
-    const { data, error } = await db
-      .from('project_settings')
-      .select('assistant_enabled, assistant_label, assistant_greeting, assistant_suggestions, assistant_knowledge')
-      .eq('project_id', projectId)
-      .maybeSingle()
+    const cols = 'assistant_enabled, assistant_label, assistant_greeting, assistant_suggestions, assistant_knowledge'
+    const read = (select: string) => db.from('project_settings').select(select).eq('project_id', projectId).maybeSingle()
+    let { data, error } = await read(`${cols}, assistant_use_platform_key`)
+    if (error?.code === '42703') ({ data, error } = await read(cols))
     if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
     const row = (data ?? {}) as Record<string, unknown>
+    const hasOwnKey = await projectHasOwnLlmKey(db, projectId).catch(() => false)
     return c.json({
       ok: true,
       data: {
         enabled: (row.assistant_enabled as boolean) ?? false,
+        // Off by default: end users' questions run on the project's own AI key (ADR 0096).
+        usePlatformKey: row.assistant_use_platform_key === true,
+        hasOwnKey,
         label: (row.assistant_label as string) ?? 'Ask',
         greeting: (row.assistant_greeting as string) ?? null,
         suggestions: Array.isArray(row.assistant_suggestions) ? row.assistant_suggestions : [],
@@ -379,6 +420,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
     const updates: Record<string, unknown> = {}
 
     if (typeof body.enabled === 'boolean') updates.assistant_enabled = body.enabled
+    if (typeof body.usePlatformKey === 'boolean') updates.assistant_use_platform_key = body.usePlatformKey
     if (typeof body.label === 'string') {
       const t = body.label.trim()
       updates.assistant_label = t ? t.slice(0, 24) : null
@@ -415,6 +457,8 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
 
     await logAudit(db, projectId, userId, 'settings.updated', 'assistant_config', undefined, {
       fields: Object.keys(updates),
+      // Who turned Mushi's key on or off for end users' questions, and to what.
+      ...('assistant_use_platform_key' in updates ? { usePlatformKey: updates.assistant_use_platform_key } : {}),
     }).catch(() => {})
 
     return c.json({ ok: true, data: { updated: Object.keys(updates) } })

@@ -92,7 +92,7 @@ describe('notifyOperator Slack routing (Kensaurus Bot channels, 2026-11-17)', ()
     expect(JSON.stringify(body)).toContain('*Plan:* Pro')
   })
 
-  it('sends Slack the personal-data-free version when one is given', async () => {
+  it('sends Slack the personal-data-free version when one is given, and Discord only the title and a pointer', async () => {
     envVars.SLACK_ALERTS_WEBHOOK_URL = 'https://hooks.slack.com/services/alerts'
     envVars.OPERATOR_DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1/x'
     await notifyOperator({
@@ -106,7 +106,12 @@ describe('notifyOperator Slack routing (Kensaurus Bot channels, 2026-11-17)', ()
     const slack = String(slackCalls()[0]![1]!.body)
     expect(slack).not.toContain('example.com')
     expect(slack).not.toContain('charged twice')
+    // Discord is a third-party chat with its own retention: a notice that
+    // carries personal data sends it the title and a pointer to the console.
     const discord = String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('https://discord.com/'))![1]!.body)
-    expect(discord).toContain('charged twice')
+    expect(discord).toContain('Support ticket')
+    expect(discord).toContain('Open the console to read it.')
+    expect(discord).not.toContain('example.com')
+    expect(discord).not.toContain('charged twice')
   })
 })

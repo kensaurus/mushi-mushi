@@ -54,7 +54,7 @@ your hosting provider to take you offline, and will publicly credit your
 work:
 
 - Test only against your own self-hosted instance, the public demo at
-  <https://kensaur.us/mushi-mushi/admin/>, or accounts you own.
+  <https://mushi.kensaur.us/>, or accounts you own.
 - Do not access, exfiltrate, or modify data belonging to other users.
 - Do not run automated scanning that affects availability for others
   (rate-limit your tooling, exclude `/health`).
@@ -185,10 +185,10 @@ These signals never block or delay the wizard — they time out silently after
 
 ### Where data lives
 
-- **Reports & telemetry** — Supabase Postgres in the `us-west-1` region.
-- **Session replays** — Supabase Storage, same region. Lifecycle policy
-  trims replays older than 30 days unless explicitly retained from the
-  admin console.
+- **Reports & telemetry** — Supabase Postgres in Tokyo (AWS `ap-northeast-1`).
+  There is no region choice.
+- **Session replays** — Supabase Storage, same region. They are kept and
+  deleted with their report (see report retention).
 - **Inbound webhook bodies** — only a SHA-256 hash + `delivery_id` of
   the body is persisted (`webhook_audit_log`). The full body is
   processed in memory and discarded.

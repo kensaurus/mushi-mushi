@@ -216,6 +216,12 @@ describe('verdictReasonText', () => {
     expect(v.verdictReasonText('x'.repeat(400)).length).toBe(300)
     expect(v.verdictReasonText(null)).toBe('')
   })
+
+  it("the Sentry comment marks the agent's quoted words as AI-generated, and only when it quotes them (EU AI Act Art. 50(2))", () => {
+    const quoted = v.verdictCommentText('needs_human', 'The fix needs a product call.', 'https://console.test/r/1', false)
+    expect(quoted.split('\n')).toContain("AI-generated: Mushi Mushi's AI wrote the reason quoted here.")
+    expect(v.verdictCommentText('needs_human', '', 'https://console.test/r/1', false)).not.toContain('AI-generated:')
+  })
 })
 
 describe('deferred already_fixed', () => {
@@ -363,6 +369,13 @@ describe('already_fixed needs proof before it closes anything (ADR 0082)', () =>
     const stillBroken = proofWorld({ report: { source: 'site_watch' }, pages: [{ resolved_at: null }] })
     expect(await v.resolveAlreadyFixed(stillBroken.db, TARGET, 'now', { credentials: creds }, { reason: 'The page loads now.' })).toBe('parked')
     expect(resolvedWrites(stillBroken.queries)).toHaveLength(0)
+  })
+
+  it('a security finding is never closed by a named commit, only by its own re-test (ADR 0095)', async () => {
+    const { db, queries } = proofWorld({ report: { source: 'security_check' } })
+    expect(await v.resolveAlreadyFixed(db, TARGET, 'now', { credentials: creds, readCommit: FIXING_COMMIT }, { reason: 'Fixed by 4f1e2d3c.' })).toBe('parked')
+    expect(resolvedWrites(queries)).toHaveLength(0)
+    expect((findQueries(queries, 'fix_events', 'insert')[0].payload as { detail: string }).detail).toContain('security check re-tests it')
   })
 
   it('a parked verdict comments on the Sentry issue once and never resolves it', async () => {

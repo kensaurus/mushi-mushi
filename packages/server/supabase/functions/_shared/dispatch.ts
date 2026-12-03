@@ -9,6 +9,8 @@
  *              - in-flight dedupe (project_id, report_id)
  *              - the local-worker lease (ADR 0048): a report a
  *                `mushi work --daemon` lane holds is not dispatched
+ *              - automatic safety stops and kill switches (ADR 0092,
+ *                safety-stops.ts): no new fix while one is on
  *              - inserting the fix_dispatch_jobs row
  *              - fire-and-forget invoke of the fix-worker
  *
@@ -26,6 +28,7 @@ import { fixDispatchResolvedBlock } from './fix-report-truth.ts'
 import type { DispatchTrigger } from './autofix-budget.ts'
 import { reportHasActiveWorkClaim } from './work-claims.ts'
 import { emitFirstFixDispatched } from './funnel-steps.ts'
+import { safetyCheck, safetyStopFromDbError } from './safety-stops.ts'
 
 export interface DispatchResult {
   ok: boolean
@@ -41,6 +44,10 @@ export interface DispatchResult {
     | 'ALREADY_FIXED'
     | 'REPORT_DISMISSED'
     | 'SIGNAL_NOT_PROMOTED'
+    | 'SAFETY_STOP'
+    | 'PROJECT_PAUSED'
+    | 'PLATFORM_PAUSED'
+    | 'SAFETY_UNAVAILABLE'
   message?: string
 }
 
@@ -120,6 +127,13 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
     }
   }
 
+  // Safety stops and kill switches (ADR 0092): checked for every caller, a
+  // person's dispatch included. The insert trigger refuses it too.
+  const safety = await safetyCheck(db, input.projectId, 'dispatch', { log: { error: (m, meta) => log.error(m, { scope: 'dispatch', ...meta }) } })
+  if (!safety.allowed) {
+    return { ok: false, code: safety.code, message: safety.reason }
+  }
+
   // A reporter's feature request is not a defect to auto-fix until a human
   // re-categorizes it (Slack card, Linear agent, modernizer all land here).
   const { data: report } = await db
@@ -191,6 +205,8 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
     .select('id, status, created_at')
     .single()
   if (insertErr || !job) {
+    const stopped = safetyStopFromDbError(insertErr)
+    if (stopped) return { ok: false, code: stopped.code, message: stopped.reason }
     return {
       ok: false,
       code: 'DISPATCH_FAILED',

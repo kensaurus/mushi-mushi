@@ -357,14 +357,17 @@ function buildSpec(apiBase: string): Record<string, unknown> {
           type: 'object',
           description:
             'One bug report. The SDKs fill this in for you; send it yourself from a server, a script or a no-code tool. Unknown top-level keys are accepted but not stored (extra keys inside environment are kept).',
-          required: ['projectId', 'category', 'description', 'reporterToken', 'createdAt', 'environment'],
+          required: ['category', 'description', 'reporterToken', 'createdAt', 'environment'],
           additionalProperties: true,
           properties: {
             id: {
               type: 'string',
               description: 'Optional client id for safe retries (a UUID, or any string, mapped to one). A repeat of a stored id returns that report.',
             },
-            projectId: { type: 'string', description: 'Your project id. Must match the key’s project (else 400 PROJECT_MISMATCH).' },
+            projectId: {
+              type: 'string',
+              description: 'Optional. The key’s project is used when you leave it out. If you send it, it must be the key’s project (else 400 PROJECT_MISMATCH).',
+            },
             category: {
               type: 'string',
               enum: [...REPORT_CATEGORY_UNION],

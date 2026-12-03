@@ -15,6 +15,7 @@ import { plainApiError } from '../../lib/humanizeApiError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetch } from '../../lib/supabase'
 import { getActiveProjectIdSnapshot } from '../../lib/activeProject'
+import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 import { useToast } from '../../lib/toast'
 import {
   Section,
@@ -386,7 +387,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
   const visibility = app?.visibility ?? 'draft'
   const isLive = visibility === 'public'
   const marketplaceUrl = app
-    ? `${window.location.origin}/mushi-mushi/testers/apps/${app.slug}/`
+    ? `${RESOLVED_PUBLIC_ORIGIN}/mushi-mushi/testers/apps/${app.slug}/`
     : null
   const publishBlocked = publishBlockedReason(app != null, name)
 

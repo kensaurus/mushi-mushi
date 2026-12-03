@@ -26,6 +26,16 @@ describe('console-url', () => {
     expect(normalizeConsoleBase('http://localhost:6464/')).toBe('http://localhost:6464')
   })
 
+  it('uses the console origin, not the shared kensaur.us one', () => {
+    expect(HOSTED_CONSOLE_BASE).toBe('https://mushi.kensaur.us')
+  })
+
+  it('reads a saved old console address as the new one', () => {
+    expect(normalizeConsoleBase('https://kensaur.us/mushi-mushi/admin/')).toBe('https://mushi.kensaur.us')
+    expect(normalizeConsoleBase('https://www.kensaur.us/mushi-mushi/admin')).toBe('https://mushi.kensaur.us')
+    expect(normalizeConsoleBase('https://mushi.example.com/admin/')).toBe('https://mushi.example.com/admin')
+  })
+
   it('builds console paths', () => {
     expect(consoleUrl('http://localhost:6464', '/projects')).toBe('http://localhost:6464/projects')
     expect(consoleUrl(HOSTED_CONSOLE_BASE, 'onboarding?tab=verify')).toBe(

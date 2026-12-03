@@ -6,7 +6,9 @@
  *
  *   - severity is a glyph with its word on hover (critical ▲ red, warning ◆ amber, note ■ blue);
  *   - "seen N×" is a bar on one scale for the whole list, so the rule that fires most reads first;
- *   - the rule is clamped to 2 lines with "More" to expand in place; › opens the full detail.
+ *   - the rule is clamped to 2 lines with "More" to expand in place; › opens the full detail;
+ *   - a lesson no owner or admin has approved says "Waiting for approval" and offers Approve:
+ *     agents don't see it until then (ADR 0089).
  */
 
 import { useState } from 'react'
@@ -23,6 +25,13 @@ export interface LessonRuleRow {
   frequency: number
   last_reinforced_at: string
   retired_at: string | null
+  /** Null: waiting for an owner or admin; agents don't see it. */
+  approved_at?: string | null
+}
+
+/** @internal Exported for tests. Active and not approved yet. */
+export function lessonWaitsForApproval(row: Pick<LessonRuleRow, 'approved_at' | 'retired_at'>): boolean {
+  return !row.retired_at && !row.approved_at
 }
 
 /** @internal Exported for tests. A rule's severity as a glyph tone and a word. */
@@ -43,12 +52,19 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   canEdit,
   onRetire,
   onOpen,
+  approving = null,
+  onApprove,
+  canApprove = canEdit,
 }: {
   rows: readonly T[]
   retiring: string | null
   canEdit: boolean
   onRetire: (row: T) => void
   onOpen: (row: T) => void
+  approving?: string | null
+  onApprove?: (row: T) => void
+  /** Owners and admins only; members and viewers see the label but cannot approve. */
+  canApprove?: boolean
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const max = seenScale(rows)
@@ -65,8 +81,9 @@ export function LessonRuleRows<T extends LessonRuleRow>({
       {rows.map((r) => {
         const sev = lessonSeverity(r.severity)
         const open = expanded.has(r.id)
+        const waiting = lessonWaitsForApproval(r)
         return (
-          <li key={r.id} className="flex min-w-0 items-start gap-2 bg-surface px-2.5 py-1.5 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity}>
+          <li key={r.id} className="flex min-w-0 items-start gap-2 bg-surface px-2.5 py-1.5 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
             <span className="mt-0.5 shrink-0" title={sev.word}>
               <StatusGlyph tone={r.retired_at ? 'off' : sev.tone} label={sev.word} />
             </span>
@@ -74,6 +91,11 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               <p className={`text-xs font-medium text-fg ${open ? 'whitespace-pre-line' : 'line-clamp-2'}`} data-testid="lesson-rule-text">
                 {r.rule_text}
               </p>
+              {waiting ? (
+                <p className="mt-0.5 text-2xs font-medium text-warn" data-testid="lesson-waiting">
+                  Waiting for approval. Agents don't see it yet.
+                </p>
+              ) : null}
               {open && r.anti_pattern ? <p className="mt-0.5 text-2xs text-fg-secondary">Avoid: {r.anti_pattern}</p> : null}
               {r.rule_text.length > 140 || r.anti_pattern ? (
                 <button
@@ -93,6 +115,18 @@ export function LessonRuleRows<T extends LessonRuleRow>({
             <span className="mt-0.5 w-20 shrink-0 whitespace-nowrap text-right text-2xs text-fg-muted tabular-nums" title="Last seen">
               <RelativeTime value={r.last_reinforced_at} />
             </span>
+            {waiting && onApprove ? (
+              <Btn
+                size="sm"
+                className="shrink-0"
+                disabled={approving === r.id || !canApprove}
+                loading={approving === r.id}
+                title={canApprove ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
+                onClick={() => onApprove(r)}
+              >
+                Approve
+              </Btn>
+            ) : null}
             <Btn
               size="sm"
               variant="ghost"

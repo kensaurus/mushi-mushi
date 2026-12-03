@@ -181,6 +181,15 @@ export function reporterTitle(report: { title?: string | null; summary?: string 
   return clip(candidate, 120)
 }
 
+/**
+ * True when reporterTitle picked a model-written field (the classifier's
+ * summary or title) rather than the reporter's own words. A reporter who
+ * sees it is told an AI wrote it (EU AI Act Art. 50(2)).
+ */
+export function reporterTitleByAi(report: { title?: string | null; summary?: string | null }): boolean {
+  return Boolean(report.summary?.trim() || report.title?.trim())
+}
+
 /** Page path from the captured environment (no query string, no host). */
 export function reporterPagePath(environment: unknown): string | null {
   const env = (environment ?? {}) as Record<string, unknown>

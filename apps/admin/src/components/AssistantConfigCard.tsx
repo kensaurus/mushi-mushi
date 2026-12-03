@@ -11,6 +11,10 @@
  *   Security note surfaced to the user: the knowledge text is sent to the LLM,
  *   and the backend hard-rejects anything that looks like a secret (PUT returns
  *   SECRET_DETECTED). The assistant never reads user data, source, or env.
+ *
+ *   Which key answers: the project's own AI key. "Use Mushi Mushi's AI key"
+ *   (off by default, ADR 0096) lets Mushi's key answer when the project has
+ *   none; the card warns when the assistant is on with no key it may use.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
@@ -41,6 +45,10 @@ interface AssistantConfig {
   knowledge: string
   knowledgeChars: number
   knowledgeCap: number
+  /** Let Mushi Mushi's own AI key answer when the project has none. Off by default. */
+  usePlatformKey: boolean
+  /** The project has an AI key of its own (Settings → AI keys). */
+  hasOwnKey: boolean
 }
 
 interface AssistantLogRow {
@@ -59,6 +67,9 @@ interface AssistantLogRow {
 export function AssistantConfigCard({ projectId }: { projectId: string }) {
   const toast = useToast()
   const [cfg, setCfg] = useState<AssistantConfig | null>(null)
+  // The loaded value: the toggle is sent only when it changed, so saving works
+  // on a database without migration 20261202270000.
+  const [savedPlatformKey, setSavedPlatformKey] = useState(false)
   // Raw text of the starter-questions field; parsed on save.
   const [suggestionsText, setSuggestionsText] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -75,6 +86,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
       .then((res) => {
         if (res.ok && res.data) {
           setCfg(res.data)
+          setSavedPlatformKey(res.data.usePlatformKey === true)
           setSuggestionsText(res.data.suggestions.join(', '))
         } else {
           // Was ignored, leaving "Loading assistant…" forever (QA bug 128).
@@ -103,6 +115,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
         greeting: cfg.greeting,
         suggestions: parseStarterQuestions(suggestionsText),
         knowledge: cfg.knowledge,
+        ...(cfg.usePlatformKey !== savedPlatformKey ? { usePlatformKey: cfg.usePlatformKey } : {}),
       }),
     })
     setSaving(false)
@@ -114,7 +127,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
     } else {
       toast.error('Could not save assistant', describeActionError(res.error, 'Try again in a moment.'))
     }
-  }, [cfg, suggestionsText, projectId, toast, load])
+  }, [cfg, suggestionsText, savedPlatformKey, projectId, toast, load])
 
   const loadLogs = useCallback(() => {
     setLogsLoading(true)
@@ -181,6 +194,28 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
             onChange={(e) => setSuggestionsText(e.target.value)}
           />
 
+          <div className="flex items-start justify-between gap-3 border-t border-edge-subtle pt-3">
+            <div className="min-w-0">
+              <div className="text-2xs font-medium text-fg">Use Mushi Mushi&rsquo;s AI key</div>
+              <div className="text-2xs text-fg-muted">
+                The assistant answers with your project&rsquo;s own AI key. Turn this on to let
+                Mushi Mushi&rsquo;s key answer when you have none. Your users&rsquo; questions then
+                go to Mushi Mushi&rsquo;s AI providers.
+              </div>
+            </div>
+            <Toggle
+              ariaLabel="Use Mushi Mushi's AI key for the assistant"
+              checked={cfg.usePlatformKey}
+              onChange={(v) => patch({ usePlatformKey: v })}
+            />
+          </div>
+          {!cfg.hasOwnKey && !cfg.usePlatformKey && (
+            <Callout tone="warn" label="No AI key">
+              The assistant can&rsquo;t answer yet. Add an AI key in Settings &rarr; AI keys, or
+              turn on Mushi Mushi&rsquo;s AI key above.
+            </Callout>
+          )}
+
           <details
             className="border-t border-edge-subtle pt-3 group"
             open={advancedOpen}
@@ -206,7 +241,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
                 />
                 <div className="text-3xs text-fg-faint mt-1">
                   {cfg.knowledge.length.toLocaleString()} / {cfg.knowledgeCap.toLocaleString()} chars ·
-                  uses your project’s BYOK key · every turn is logged
+                  {cfg.usePlatformKey ? 'uses your AI key, or Mushi Mushi’s when you have none' : 'uses your project’s AI key'} · every turn is logged
                 </div>
               </div>
 

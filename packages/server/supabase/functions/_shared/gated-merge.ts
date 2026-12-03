@@ -20,22 +20,35 @@
  *
  *          No other file calls `mergeGithubPullRequest` (a test scans for it).
  *
+ *          Every caller (console, API key, MCP, service) is held to the same
+ *          gates (ADR 0088), on the exact head it merges:
+ *            - for a fix PR, an AI review verdict on this head (none, a stale
+ *              one or one still running is refused), and no hold on any
+ *              review (a person's own PR has no AI review to wait for);
+ *            - CI ran on this head and passed (required checks when the base
+ *              branch names them; "Merge without CI" lets an untested head
+ *              through, never a failing one);
+ *            - the diff weakens no test and touches no protected path.
+ *          Only a person in the console who is an owner or admin can merge
+ *          past a failed gate, with a reason that goes to the audit log
+ *          (`override` + `overrideReason`). An API key or MCP never can.
+ *
  *          A service caller (`caller: 'service'`, the fix-verifier worker's
- *          verified merge, ADR 0035) can never override a hold or merge past
- *          a pending review, whatever else it passes; it merges only a PR
- *          whose current Opus verdict on this exact head is "merge", and only
- *          the head it names (`expectedHeadSha`), and only a commit some
- *          CI tested, unless the app allows merging without CI (ADR 0083).
+ *          verified merge, ADR 0035) never overrides anything; it also needs
+ *          the verdict to be "merge" and names the head it checked
+ *          (`expectedHeadSha`).
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { mergeGithubPullRequest, type MergeMethod } from './fix-merge.ts'
-import { commitWasTested, fetchPullRequest, fetchPullRequestFiles, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { commitWasTested, fetchPullRequest, fetchPullRequestFiles, readCommitChecks, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
 import { analyzeDiff, lockfileAllowance, protectedGate, verifySettingsFromRow, type DependencyReportLike, type PrFile } from './fix-verify.ts'
-import { NO_CI_DETAIL } from './merge-queue.ts'
-import { connectedRepoRefs, sameRepo } from './github-pr-checks.ts'
+import { NO_CI_DETAIL, checkNameList, checksView, nothingTested } from './merge-queue.ts'
+import { connectedRepoRefs, requiredChecks, sameRepo } from './github-pr-checks.ts'
 import { decidePrGate, loadReviewsForPr, type GateCaller, type GateEvaluation } from './fix-review-db.ts'
+import { overrideRefusal } from './fix-review.ts'
 import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
+import { safetyCheck } from './safety-stops.ts'
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
@@ -45,7 +58,7 @@ export interface GatedMergeInput extends GateCaller {
   /** The fix attempt being merged, when the caller knows it (the fix route). */
   fixAttemptId?: string | null
   /** The PR the caller already read from GitHub (head and base repo); fetched when omitted. */
-  pull?: Pick<PullRequestSnapshot, 'headSha' | 'baseRepoId' | 'baseRepoFullName'>
+  pull?: Pick<PullRequestSnapshot, 'headSha' | 'baseRepoId' | 'baseRepoFullName'> & { baseRef?: string | null }
   merge: { mergeMethod: MergeMethod; commitTitle?: string; commitMessage?: string }
   /**
    * 'service': Mushi itself is merging (no person, no key). The override and
@@ -56,6 +69,12 @@ export interface GatedMergeInput extends GateCaller {
   reason?: string
   /** The head the caller checked; any other head is refused (409 HEAD_MOVED) and GitHub merges only this one. */
   expectedHeadSha?: string | null
+  /**
+   * Run every gate and stop before the merge (ADR 0088): an API key's merge
+   * request is checked first, so a request a gate already refuses never
+   * waits for a person. The answer carries `checkedOnly: true`.
+   */
+  checkOnly?: boolean
 }
 
 /**
@@ -129,6 +148,67 @@ async function weakenedTestsRefusal(
 }
 
 /**
+ * Every merge's CI check (ADR 0088): CI ran on this exact head and passed.
+ * When the base branch names required checks only those hold (as GitHub
+ * does); otherwise every check but ADVISORY_CHECKS does. A head nothing
+ * tested passes only when the app allows a merge without CI (ADR 0083); a
+ * failing or running check never does.
+ */
+async function ciRefusal(
+  db: SupabaseClient,
+  token: string,
+  ref: GithubRepoRef,
+  projectId: string,
+  sha: string,
+  baseRef: string | null | undefined,
+): Promise<GateFailure | null> {
+  const read = await readCommitChecks(token, ref, sha)
+  if (!read) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the checks on this commit; it tries again.', overridable: false }
+  const required = baseRef ? new Set(await requiredChecks(token, ref, baseRef).catch(() => [] as string[])) : new Set<string>()
+  const view = checksView(read.runs, required, read.statuses)
+  if (view.failed.length > 0) {
+    return { code: 'CI_FAILED', message: `CI failed on this commit: ${checkNameList(view.failed)}. Fix it, or have an owner or admin merge anyway with a reason.`, overridable: true }
+  }
+  if (view.pending > 0) {
+    return { code: 'CI_PENDING', message: `CI is still running on this commit (${view.pending} check${view.pending === 1 ? '' : 's'} left). Merge once it passes.`, overridable: true }
+  }
+  if (nothingTested(view) && !(await mergeWithoutCiAllowed(db, projectId))) {
+    return { code: 'NO_CI', message: NO_CI_DETAIL, overridable: true }
+  }
+  return null
+}
+
+/** One gate that refused, and whether a console owner/admin may merge past it with a reason. */
+export interface GateFailure {
+  code: string
+  message: string
+  overridable: boolean
+}
+
+/**
+ * The AI review gate every caller gets (ADR 0088): a finished verdict about
+ * this exact head. "No review", "skipped", "failed" and "about an older
+ * commit" all refuse; a person can merge past it from the console.
+ */
+function reviewOnHeadRefusal(review: GateEvaluation['review'] | null, currentHead: string | null): GateFailure | null {
+  if (!review || !review.verdict || review.state === 'not_reviewed' || review.state === 'skipped' || review.state === 'failed' || review.state === 'queued') {
+    return {
+      code: 'REVIEW_MISSING',
+      message: 'No AI review has finished on this pull request, so Mushi will not merge it. Start a review from the fix, or have an owner or admin merge anyway with a reason.',
+      overridable: true,
+    }
+  }
+  if (review.stale || (currentHead && review.headSha && review.headSha !== currentHead)) {
+    return {
+      code: 'REVIEW_STALE',
+      message: 'The AI review is about an older commit. Wait for the review of the new commits, or have an owner or admin merge anyway with a reason.',
+      overridable: true,
+    }
+  }
+  return null
+}
+
+/**
  * A train member the gate refused. `blocked`: its own diff weakens tests, so
  * a rebuild must leave it out instead of queueing it again (ADR 0083).
  */
@@ -144,7 +224,17 @@ const SERVICE_CALLER: GateCaller = { override: false, overrideReason: null, conf
 type MergeResult = Awaited<ReturnType<typeof mergeGithubPullRequest>>
 
 export type GatedMergeOutcome =
-  | { ok: false; status: 400 | 403 | 404 | 409 | 502 | 503; code: string; message: string; review: GateEvaluation['review'] | null }
+  | {
+      ok: false
+      status: 400 | 403 | 404 | 409 | 423 | 502 | 503
+      code: string
+      message: string
+      review: GateEvaluation['review'] | null
+      /** Every gate that refused this head (ADR 0088). */
+      gates?: GateFailure[]
+      /** A console owner/admin may merge past them with `override` + `overrideReason`. */
+      overridable?: boolean
+    }
   | {
       ok: true
       /** GitHub's answer; `merged: false` (conflict, moved head, blocked) is the caller's to report. */
@@ -152,6 +242,9 @@ export type GatedMergeOutcome =
       gate: Extract<GateEvaluation, { ok: true }>
       /** Spread into the caller's audit metadata. */
       audit: Record<string, unknown>
+      /** `checkOnly`: every gate passed on `checkedHead`; nothing was merged. */
+      checkedOnly?: true
+      checkedHead?: string | null
     }
 
 /**
@@ -159,6 +252,14 @@ export type GatedMergeOutcome =
  * errors other than the refusals it maps), so callers keep their 502 path.
  */
 export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMergeInput): Promise<GatedMergeOutcome> {
+  // Safety stops and kill switches (ADR 0092), before anything else. Mushi,
+  // an API key or an MCP client is held by an open stop and the merge switch;
+  // a person in the console only by the merge switch.
+  const person = input.caller !== 'service' && input.authMethod === 'jwt'
+  const safety = await safetyCheck(db, input.projectId, person ? 'merge' : 'merge_auto')
+  if (!safety.allowed) {
+    return { ok: false, status: safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423, code: safety.code, message: safety.reason, review: null }
+  }
   let pull = input.pull ?? null
   if (!pull) {
     try {
@@ -219,8 +320,12 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     number: input.number,
     fixAttemptId: input.fixAttemptId ?? null,
   })
+  // Only a console owner or admin is ever offered the override.
+  const canOverride = !service && input.authMethod === 'jwt' && (input.role === 'owner' || input.role === 'admin')
   const gate = decidePrGate(found, currentHead, service ? SERVICE_CALLER : input, input.fixAttemptId ?? null)
-  if (!gate.ok) return gate
+  if (!gate.ok) {
+    return { ...gate, overridable: canOverride && (gate.code === 'REVIEW_HOLD' || gate.code === 'REVIEW_PENDING') }
+  }
   // A service merge needs a current "merge" verdict on this exact head: no
   // review, a stale one or a fix-first is a person's call (ADR 0035).
   if (service && (gate.review.state !== 'merge' || gate.review.headSha !== currentHead || gate.overridden || gate.mergedBeforeReview)) {
@@ -232,40 +337,70 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       review: gate.review,
     }
   }
-  if (service && currentHead) {
-    const untested = await untestedRefusal(db, input.token, ref, input.projectId, currentHead)
-    if (untested) return { ok: false, status: untested.code === 'NO_CI' ? 409 : 502, code: untested.code, message: untested.message, review: gate.review }
+  // The gates every caller gets (ADR 0088), all on the head being merged.
+  const failures: GateFailure[] = []
+  // The AI review gate is for code Mushi's agents wrote: a fix PR (a fix
+  // attempt or a review names it). A person's own PR merged from the Pull
+  // requests page, or an SDK upgrade, has no AI review to wait for; the
+  // person who clicks merge is its reviewer, and CI and the test checks
+  // still hold. An API key can merge only fixes, so a key always gets it.
+  const agentPr = input.fixAttemptId != null || gate.attemptIds.length > 0 || found.rows.length > 0
+  if (!service && agentPr) {
+    const unreviewed = reviewOnHeadRefusal(gate.review, currentHead)
+    if (unreviewed) failures.push(unreviewed)
+  }
+  if (currentHead) {
+    const ci = await ciRefusal(db, input.token, ref, input.projectId, currentHead, pull.baseRef)
+    if (ci) failures.push(ci)
     const weakened = await weakenedTestsRefusal(db, input.token, ref, input.projectId, input.number, input.fixAttemptId)
-    if (weakened) return { ok: false, status: weakened.code === 'TESTS_WEAKENED' ? 409 : 502, code: weakened.code, message: weakened.message, review: gate.review }
+    if (weakened) failures.push({ ...weakened, overridable: weakened.code === 'TESTS_WEAKENED' })
+  } else {
+    failures.push({ code: 'GITHUB_READ_FAILED', message: 'GitHub did not say which commit this pull request is on, so Mushi cannot check it; it tries again.', overridable: false })
+  }
+  const hard = failures.find((f) => !f.overridable)
+  if (hard) {
+    return { ok: false, status: hard.code === 'GITHUB_READ_FAILED' ? 502 : 409, code: hard.code, message: hard.message, review: gate.review, gates: failures, overridable: false }
+  }
+  let gateOverrides: string[] = []
+  if (failures.length > 0) {
+    if (service || !input.override) {
+      const first = failures[0]!
+      return { ok: false, status: 409, code: first.code, message: first.message, review: gate.review, gates: failures, overridable: canOverride }
+    }
+    const refusal = overrideRefusal({ authMethod: input.authMethod, role: input.role, reason: input.overrideReason })
+    if (refusal) return { ok: false, ...refusal, review: gate.review, gates: failures, overridable: false }
+    gateOverrides = failures.map((f) => f.code)
   }
 
-  const linked = gate.reviewIds.length > 0
+  // The gates ran on currentHead: pin GitHub's merge to it, so commits pushed
+  // after the check make GitHub refuse instead of merging unchecked code.
+  const mergedHead = input.expectedHeadSha ?? currentHead
+  if (input.checkOnly) {
+    return { ok: true, result: { merged: false, alreadyMerged: false } as MergeResult, gate, audit: {}, checkedOnly: true, checkedHead: mergedHead }
+  }
   const result = await mergeGithubPullRequest(input.token, ref, input.number, {
     ...input.merge,
-    // Pin the commit whenever a review is linked or the caller named one:
-    // new commits after the check make GitHub refuse instead of merging code
-    // nobody reviewed.
-    ...(input.expectedHeadSha ? { sha: input.expectedHeadSha } : linked ? { sha: gate.expectedHeadSha ?? currentHead } : {}),
+    ...(mergedHead ? { sha: mergedHead } : {}),
   })
 
   // Every merge Mushi makes records the head it merged and the merge commit
   // on the linked fix attempts (ADR 0035), here where every merge route and
   // the fix-verifier pass, so the 72-hour regression watch cannot miss one.
-  const mergedHead = input.expectedHeadSha ?? (linked ? (gate.expectedHeadSha ?? currentHead) : currentHead)
   if (result.merged && !result.alreadyMerged && result.sha && mergedHead && gate.attemptIds.length > 0) {
     await recordMergedHeads(db, gate.attemptIds, mergedHead, result.sha)
   }
 
-  const audit: Record<string, unknown> = linked || gate.attemptIds.length > 0 || service
-    ? {
-        fix_attempt_ids: gate.attemptIds,
-        review_state: gate.review.state,
-        merged_head_sha: input.expectedHeadSha ?? (linked ? (gate.expectedHeadSha ?? currentHead) : null),
-        ...(service ? { merged_by: 'service', service_reason: input.reason ?? null } : {}),
-        ...(gate.overridden ? { review_override: true, override_reason: input.overrideReason } : {}),
-        ...(gate.mergedBeforeReview ? { merged_before_review: true } : {}),
-      }
-    : {}
+  // Every merge is audited with the head it merged and how it passed the gates.
+  const audit: Record<string, unknown> = {
+    fix_attempt_ids: gate.attemptIds,
+    review_state: gate.review.state,
+    merged_head_sha: mergedHead,
+    auth_method: service ? 'service' : (input.authMethod ?? null),
+    ...(service ? { merged_by: 'service', service_reason: input.reason ?? null } : {}),
+    ...(gate.overridden ? { review_override: true, override_reason: input.overrideReason } : {}),
+    ...(gate.mergedBeforeReview ? { merged_before_review: true, override_reason: input.overrideReason } : {}),
+    ...(gateOverrides.length > 0 ? { gate_overrides: gateOverrides, override_reason: input.overrideReason } : {}),
+  }
   return { ok: true, result, gate, audit }
 }
 
@@ -290,7 +425,7 @@ export interface TrainMember {
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED'; message: string; refused: TrainRefusal[] }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -306,6 +441,9 @@ export async function gatedTrainMerge(
   db: SupabaseClient,
   input: { projectId: string; token: string; ref: GithubRepoRef; trainPr: number; trainHeadSha: string; members: TrainMember[]; commitTitle?: string; mergeMethod?: 'merge' | 'squash' },
 ): Promise<GatedTrainOutcome> {
+  // A train is Mushi merging on its own (ADR 0092).
+  const safety = await safetyCheck(db, input.projectId, 'merge_auto')
+  if (!safety.allowed) return { ok: false, code: safety.code, message: safety.reason, refused: [] }
   const own = await connectedRepoRefs(db, input.projectId)
   if (!own.some((r) => sameRepo(r, input.ref))) {
     return { ok: false, code: 'REPO_NOT_IN_PROJECT', message: `${input.ref.owner}/${input.ref.repo} is not one of this project's repositories.`, refused: [] }

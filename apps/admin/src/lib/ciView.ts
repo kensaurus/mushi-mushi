@@ -3,8 +3,9 @@
  * PURPOSE: Pure reads of the CI overview for /ci, the Portfolio card and the
  *          fix loop (Plan 022, ADR 0033): job outcome, the Waiting → Running →
  *          Finished queue, the per-runner timeline, queue position for a PR,
- *          runner families, and plain-words durations. No React, so every
- *          rule is unit-tested.
+ *          runner families, plain-words durations, and the fail percent
+ *          (`listedFailRate`: code failures divided by the runs listed beside
+ *          them). No React, so every rule is unit-tested.
  */
 
 import type { CiHost, CiJob, CiOverview } from './ciTypes'
@@ -27,6 +28,16 @@ export function formatSeconds(seconds: number | null | undefined): string {
 export function formatPercent(rate: number | null | undefined): string {
   if (rate == null || !Number.isFinite(rate)) return '—'
   return `${Math.round(rate * 100)}%`
+}
+
+/**
+ * Code failures divided by the runs listed beside them. Null when there are no runs.
+ * The fail percent on /ci uses this, so it matches the failed-run count and the total.
+ * A stored `failRate` leaves out runs that never finished testing, which showed 12 of 13 as 100%.
+ */
+export function listedFailRate(codeFailures: number, runs: number): number | null {
+  if (runs <= 0) return null
+  return codeFailures / runs
 }
 
 function ms(iso: string | null | undefined): number | null {

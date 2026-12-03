@@ -3,7 +3,9 @@
  * PURPOSE: Pure helpers over GET /v1/admin/inventory/:projectId/findings
  *          (every plan, ADR 0018): the open findings of the newest run per
  *          gate, and the one-click spend-cap suggestion carried by a
- *          `spend_cap_unset` finding (server: _shared/radar.ts).
+ *          `spend_cap_unset` finding (server: _shared/radar.ts). A full page
+ *          of runs is not a missing check: the route appends every check's
+ *          latest run. Only a full page of findings (500) makes totals a floor.
  */
 
 import type { GateFinding } from '../components/inventory/GateFindingCard'
@@ -19,16 +21,20 @@ interface GateRunRow {
   summary?: unknown
 }
 
-/** The findings route returns at most this many runs and findings (api/routes/inventory.ts). */
-export const FINDINGS_ROUTE_MAX_RUNS = 50
+/**
+ * Findings still stop at 500 (api/routes/inventory.ts). The same route pages
+ * the newest runs at 50, then appends every check's latest finished run
+ * (`loadLatestGateRuns`), so a full page of runs does not mean a check is missing.
+ */
 const FINDINGS_ROUTE_MAX_FINDINGS = 500
 
 /**
- * True when the route's caps were reached: a check that last ran before the
- * newest 50 runs is then missing, so "nothing open" cannot be claimed.
+ * True when the findings page is full. Open totals counted from it are then a
+ * floor. Run count is not a signal: the route already includes each check's
+ * latest run, including one that last ran before the newest 50.
  */
 export function findingsReadTruncated(payload: GateFindingsPayload): boolean {
-  return payload.runs.length >= FINDINGS_ROUTE_MAX_RUNS || payload.findings.length >= FINDINGS_ROUTE_MAX_FINDINGS
+  return payload.findings.length >= FINDINGS_ROUTE_MAX_FINDINGS
 }
 
 /**

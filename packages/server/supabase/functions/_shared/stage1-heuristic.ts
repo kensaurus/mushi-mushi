@@ -20,7 +20,6 @@ export interface HeuristicStage1Result {
   action: string
   expected: string
   actual: string
-  emotion: string
   category: Stage1Category
   severity: Stage1Severity
   confidence: number
@@ -77,7 +76,6 @@ export function heuristicStage1Classification(report: {
     action: clip(String(report.user_intent ?? 'Using the app')) || 'Using the app',
     expected: 'The action should complete without an error',
     actual: description,
-    emotion: '',
     category,
     severity,
     // Below the default 0.85 auto-finalize threshold; the caller still

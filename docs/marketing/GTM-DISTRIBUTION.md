@@ -102,7 +102,7 @@ flowchart TB
 **Install paths visitors can take:**
 
 1. **One-click Connect** — `https://kensaur.us/mushi-mushi/docs/connect` (minted key in
-   console) or admin **Connect & Update** at `https://kensaur.us/mushi-mushi/admin`.
+   console) or admin **Connect & Update** at `https://mushi.kensaur.us`.
 2. **Setup wizard** — `npx mushi-mushi setup --ide cursor|claude|vscode`.
 3. **npm stdio** — `npx -y @mushi-mushi/mcp@latest` + three env vars.
 4. **Hosted HTTP** — Streamable MCP at `dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp`.
@@ -221,7 +221,7 @@ Marketplace bundle (separate submission — see marketplace checklist).
 | Surface | Path |
 | --- | --- |
 | Public Connect | `apps/docs/app/connect/page.tsx` → `https://kensaur.us/mushi-mushi/docs/connect` |
-| Admin Connect | `apps/admin` ConnectStudio → `https://kensaur.us/mushi-mushi/admin` |
+| Admin Connect | `apps/admin` ConnectStudio → `https://mushi.kensaur.us` |
 | Shared client registry | `packages/mcp/src/clients.ts` (`MCP_CLIENTS`, deeplink encoders) |
 
 ### Keyless “Try the demo” (optional)

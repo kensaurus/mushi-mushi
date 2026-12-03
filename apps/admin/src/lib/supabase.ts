@@ -423,6 +423,12 @@ async function doFetch<T>(
       // body still propagates to the caller via the JSON.parse below so
       // callers that want their own inline UI (the gated *pages* render
       // <UpgradePrompt> in-place anyway) keep working.
+      // Two-step sign-in required by the team (ADR 0093): one root-mounted
+      // <TwoStepRequiredHost> asks for the code or sets the app up, then
+      // the page reloads its data.
+      if (res.status === 403 && body.includes('"MFA_REQUIRED"') && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mushi:mfa-required'))
+      }
       if (res.status === 402) {
         try {
           const parsed = JSON.parse(body) as {

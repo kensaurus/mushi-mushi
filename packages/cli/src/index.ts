@@ -105,7 +105,7 @@ Exit codes:
   2  configuration error (missing credentials or endpoint)
   3  not found (resource does not exist)
 
-Console: https://kensaur.us/mushi-mushi/admin
+Console: https://mushi.kensaur.us
 Docs:    https://github.com/kensaurus/mushi-mushi`)
 
 // Register every command group, in the original declaration order so the

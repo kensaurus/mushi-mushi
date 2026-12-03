@@ -134,6 +134,7 @@ import {
   type FollowupSettings,
 } from '../_shared/review-followup-db.ts'
 import { markCursorKeyExhausted, resolveCursorApiKeyWithSource } from '../_shared/agent-adapters.ts'
+import { isCursorKeyRefused } from '../_shared/cursor-keys.ts'
 import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
 
@@ -194,7 +195,7 @@ interface AttemptRow {
 export interface FollowupDeps {
   now?: () => Date
   newRunId?: () => string
-  resolveKey?: (db: SupabaseClient, args: { projectId: string; organizationId: string; keyId: string | null }) => Promise<FollowupKey>
+  resolveKey?: (db: SupabaseClient, args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean }) => Promise<FollowupKey>
   /** Polling: the key that started the run. */
   keyForRun?: (db: SupabaseClient, row: FollowupRow, organizationId: string) => Promise<FollowupKey>
   listModels?: (apiKey: string) => Promise<CursorModelInfo[]>
@@ -256,15 +257,16 @@ async function defaultGithubToken(db: SupabaseClient, attempt: AttemptRow): Prom
  * key (`review_followup_key_id`; a universal key only when it serves this
  * app, ADR 0031), else the key the app's fixes use (the resolver: own pool
  * key, legacy Integrations key, shared key, the organization owners'
- * universal keys).
+ * universal keys). `skipLegacy`: Cursor refused the Integrations key, so it
+ * is left out (cursor-keys.ts).
  */
 export async function resolveFollowupKey(
   db: SupabaseClient,
-  args: { projectId: string; organizationId: string; keyId: string | null },
+  args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean },
 ): Promise<FollowupKey> {
   // A universal key must serve this app (ADR 0031), checked per dispatch.
   if (args.keyId) return cursorKeyById(db, args.keyId, args.organizationId, { projectId: args.projectId })
-  const resolved = await resolveCursorApiKeyWithSource(db, args.projectId)
+  const resolved = await resolveCursorApiKeyWithSource(db, args.projectId, { skipLegacy: args.skipLegacy === true })
   if (!resolved) return { ok: false, reason: 'no_cursor_key' }
   // The env key is the platform's own Cursor account. The repo has no
   // self-host flag to tell a self-hoster's env key apart, so follow-ups never
@@ -594,8 +596,23 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
   const isCiRepair = gate.kind === 'ci_repair'
 
   // The key that pays, then the model it may run (fail closed).
-  const key = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId })
-  if (!key.ok) return wait(key.reason)
+  const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId })
+  if (!firstKey.ok) return wait(firstKey.reason)
+  let key = firstKey
+  // Cursor refused the app's Integrations key (401/403): go on, once, with the
+  // key the app's fixes use without it, as the cloud dispatch does
+  // (cursor-keys.ts). A key the organization chose is never swapped.
+  let legacyRefused = false
+  const organizationId = ctx.organizationId
+  const dropRefusedLegacy = async (err: unknown): Promise<boolean> => {
+    if (legacyRefused || key.source !== 'legacy' || settings.keyId || !isCursorKeyRefused(err)) return false
+    const next = await d.resolveKey(db, { projectId: row.project_id, organizationId, keyId: null, skipLegacy: true })
+    if (!next.ok || next.source === 'legacy') return false
+    legacyRefused = true
+    log.warn("Cursor refused the app's Integrations key; the follow-up uses the next key", { followupId: row.id, next: next.keyId })
+    key = next
+    return true
+  }
   const { spec, escalated } = followupModelSpec({
     model: settings.model,
     escalationModel: settings.escalationModel,
@@ -604,11 +621,14 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
   })
   let model: string | null = null
   if (spec) {
-    let models: CursorModelInfo[]
-    try {
-      models = await cursorModelsCached(key.cacheKey, key.apiKey, now, d.listModels)
-    } catch (err) {
-      return wait('models_unavailable', err instanceof Error ? err.message.slice(0, 300) : String(err))
+    let models: CursorModelInfo[] | null = null
+    while (!models) {
+      try {
+        models = await cursorModelsCached(key.cacheKey, key.apiKey, now, d.listModels)
+      } catch (err) {
+        if (await dropRefusedLegacy(err)) continue
+        return wait('models_unavailable', err instanceof Error ? err.message.slice(0, 300) : String(err))
+      }
     }
     const check = validateCursorModel(spec, models)
     if (!check.ok) return wait(check.reason, check.detail)
@@ -698,39 +718,42 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
   const agentId = await deterministicCursorAgentId(`review-followup:${row.id}`)
   const input = followupAgentInput({ prompt: promptText, repoUrl, prUrl, agentId, model, reportId: row.report_id, kind: isCiRepair ? 'ci_repair' : 'findings' })
 
-  let created: { agentId: string; runId: string | null; url: string | null }
-  try {
-    const res = await d.createAgent(key.apiKey, input)
-    created = { agentId: res.agent.id, runId: res.run.id, url: res.agent.url ?? null }
-  } catch (err) {
-    if (err instanceof CursorApiError && err.status === 409 && err.code === 'agent_id_conflict') {
-      // A lost response or a retried tick: the agent exists, adopt it.
-      try {
-        const existing = await d.getAgent(key.apiKey, agentId)
-        created = { agentId: existing.id, runId: existing.latestRunId ?? null, url: existing.url ?? null }
-      } catch (readErr) {
-        return wait('cursor_error', readErr instanceof Error ? readErr.message.slice(0, 300) : String(readErr))
+  let created: { agentId: string; runId: string | null; url: string | null } | null = null
+  while (!created) {
+    try {
+      const res = await d.createAgent(key.apiKey, input)
+      created = { agentId: res.agent.id, runId: res.run.id, url: res.agent.url ?? null }
+    } catch (err) {
+      if (await dropRefusedLegacy(err)) continue
+      if (err instanceof CursorApiError && err.status === 409 && err.code === 'agent_id_conflict') {
+        // A lost response or a retried tick: the agent exists, adopt it.
+        try {
+          const existing = await d.getAgent(key.apiKey, agentId)
+          created = { agentId: existing.id, runId: existing.latestRunId ?? null, url: existing.url ?? null }
+        } catch (readErr) {
+          return wait('cursor_error', readErr instanceof Error ? readErr.message.slice(0, 300) : String(readErr))
+        }
+      } else if (err instanceof CursorApiError && err.status === 409) {
+        // agent_busy (one active run per agent): try again next tick.
+        return wait('agent_busy', err.message.slice(0, 300))
+      } else if (err instanceof CursorApiError && isCursorKeyLimitError(err.message)) {
+        // The account reached its plan's limit: mark the key for every path and wait (it may come back, or another key may be chosen).
+        if (key.keyId) await markCursorKeyExhausted(db, key.keyId, err.message)
+        return wait('key_used_up', err.message.slice(0, 300))
+      } else if (err instanceof CursorApiError && err.status >= 400 && err.status < 500 && err.status !== 429) {
+        // Cursor refused the request itself (bad model, no repo access, …): the
+        // same request would be refused again. Shown in the console as is.
+        return finish({ action: 'skip', reason: 'cursor_rejected', detail: err.message.slice(0, 300) }, { findings_dropped: droppedCount })
+      } else {
+        // 5xx, 429 or the network: back off 2^failures × 10 min, at most 6 h.
+        // Counted apart from claims, so waits for other reasons (caps, limits)
+        // do not lengthen it.
+        const failures = (row.cursor_failures ?? 0) + 1
+        return wait('cursor_unavailable', err instanceof Error ? err.message.slice(0, 300) : String(err), {
+          cursor_failures: failures,
+          queued_at: new Date(now.getTime() + cursorBackoffMs(failures)).toISOString(),
+        })
       }
-    } else if (err instanceof CursorApiError && err.status === 409) {
-      // agent_busy (one active run per agent): try again next tick.
-      return wait('agent_busy', err.message.slice(0, 300))
-    } else if (err instanceof CursorApiError && isCursorKeyLimitError(err.message)) {
-      // The account reached its plan's limit: mark the key for every path and wait (it may come back, or another key may be chosen).
-      if (key.keyId) await markCursorKeyExhausted(db, key.keyId, err.message)
-      return wait('key_used_up', err.message.slice(0, 300))
-    } else if (err instanceof CursorApiError && err.status >= 400 && err.status < 500 && err.status !== 429) {
-      // Cursor refused the request itself (bad model, no repo access, …): the
-      // same request would be refused again. Shown in the console as is.
-      return finish({ action: 'skip', reason: 'cursor_rejected', detail: err.message.slice(0, 300) }, { findings_dropped: droppedCount })
-    } else {
-      // 5xx, 429 or the network: back off 2^failures × 10 min, at most 6 h.
-      // Counted apart from claims, so waits for other reasons (caps, limits)
-      // do not lengthen it.
-      const failures = (row.cursor_failures ?? 0) + 1
-      return wait('cursor_unavailable', err instanceof Error ? err.message.slice(0, 300) : String(err), {
-        cursor_failures: failures,
-        queued_at: new Date(now.getTime() + cursorBackoffMs(failures)).toISOString(),
-      })
     }
   }
 

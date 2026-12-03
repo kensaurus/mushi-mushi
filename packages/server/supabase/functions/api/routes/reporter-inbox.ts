@@ -32,6 +32,7 @@ import {
   reporterEventPreview,
   reporterPagePath,
   reporterTitle,
+  reporterTitleByAi,
   timelineKindForNotification,
   type ReporterNotificationRow,
 } from '../../_shared/reporter-copy.ts';
@@ -230,6 +231,8 @@ async function shapeRow(
     id: own.id,
     status: effective.status,
     title: reporterTitle(own),
+    // True when the title is the classifier's words: the widget marks it (EU AI Act Art. 50(2)).
+    title_ai_generated: reporterTitleByAi(own),
     // Kept for SDKs up to 1.28, which title rows from these.
     summary: own.summary,
     description: own.description,

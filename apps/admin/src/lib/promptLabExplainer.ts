@@ -21,18 +21,18 @@ export const PROMPT_LAB_WORKFLOW: PromptLabWorkflowStep[] = [
   },
   {
     id: 'ab',
-    label: '3. A/B at low traffic',
-    plain: 'Set Traffic % to 5–10 on the candidate so most users still hit the safe baseline.',
+    label: '3. Check, then test on a few reports',
+    plain: 'Run the golden-set check. When it passes, an owner or admin approves 5–10% of reports for the copy.',
   },
   {
     id: 'promote',
-    label: '4. Promote when judge ≥ 80%',
-    plain: 'When the candidate beats the active prompt on judge score, promote it to 100% traffic.',
+    label: '4. Approve the switch',
+    plain: 'When the copy grades better than the one in use, an owner or admin approves the switch. Nothing switches on its own.',
   },
 ]
 
 export const PROMPT_LAB_EXPLAINER_SUMMARY =
-  'Prompt Lab is where you tune the LLM instructions that classify bugs and draft fixes. Every change should go through clone → small A/B → judge score → promote — never edit the live prompt without a scored candidate.'
+  'Tune the AI instructions that sort bugs and write fixes. A version never changes: an edit saves a new one at 0%. Each new version passes a golden-set check and an owner or admin approves it before it gets reports.'
 
 export const PROMPT_STAGE_PLAIN: Record<string, string> = {
   stage1: 'Fast filter — cheap spam gate before full classification',

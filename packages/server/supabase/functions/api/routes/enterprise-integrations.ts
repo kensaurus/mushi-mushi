@@ -19,12 +19,15 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 
 import { registerSsoAuditRoutes } from './sso-audit.ts';
+import { registerAuditTrailRoutes } from './audit-trail.ts';
 import { registerIntegrationsRoutes } from './integrations.ts';
 import { registerPluginsMarketplaceRoutes } from './plugins-marketplace.ts';
 import { registerIntelligenceSyntheticRoutes } from './intelligence-synthetic.ts';
 import { registerHealthRoutes } from './health.ts';
 
 export function registerEnterpriseIntegrationsRoutes(app: Hono<{ Variables: Variables }>): void {
+  // Before sso-audit: its /v1/admin/audit list must not shadow the audit-trail paths.
+  registerAuditTrailRoutes(app);
   registerSsoAuditRoutes(app);
   // Fine-tuning (fine-tuning.ts) is served by api-ext since 2026-11-27 (api size budget); api forwards its paths.
   registerIntegrationsRoutes(app);

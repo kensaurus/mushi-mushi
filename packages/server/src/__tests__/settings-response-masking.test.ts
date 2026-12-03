@@ -35,7 +35,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   dbError: (c: { json: (b: unknown, s: number) => unknown }, err: { message: string }) =>
     c.json({ ok: false, error: { code: 'DB_ERROR', message: err.message } }, 500),
-  resolveOwnedProject: async () => ({ project: { id: PROJECT, name: 'p', role: 'owner' } }),
+  resolveOwnedProject: async () => ({ project: { id: PROJECT, name: 'p', organization_role: 'owner' } }),
   ownedProjectIds: async () => [PROJECT],
   callerProjectIds: async () => [PROJECT],
   requireProjectAdmin: () => null,

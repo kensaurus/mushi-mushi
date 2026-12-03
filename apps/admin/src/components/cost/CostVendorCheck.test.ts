@@ -50,7 +50,7 @@ describe('upgradeHintText', () => {
       included_diagnoses_per_month: 1000,
       retention_days: 90,
       feature_flags: { audit_log: true, email_support: true },
-    })).toBe('Get 1,000 diagnoses a month, 90 days of history, an audit log and email support on')
+    })).toBe('Get 1,000 diagnoses a month, 90 days of history and email support on')
     expect(upgradeHintText({ display_name: 'X', monthly_price_usd: 5, retention_days: 30, feature_flags: {} })).toBe('Get 30 days of history on')
   })
 })

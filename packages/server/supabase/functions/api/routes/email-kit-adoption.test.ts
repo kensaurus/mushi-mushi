@@ -10,7 +10,7 @@ import { signUnsubscribeToken } from '../../_shared/lifecycle-unsubscribe.ts'
 import { buildBudgetAlertEmail, buildQuotaAlertEmail } from '../../_shared/usage-alert-email.ts'
 import { MAIL_SENDER, escapeMailHtml } from '../../_shared/kensaurus-spine/mail.ts'
 
-const ADMIN = 'https://kensaur.us/mushi-mushi/admin'
+const ADMIN = 'https://mushi.kensaur.us'
 const API = 'https://jghcferpoaqntpfqvayf.supabase.co/functions/v1/api'
 const PHONE = /070|\+81|\+65|8459/
 

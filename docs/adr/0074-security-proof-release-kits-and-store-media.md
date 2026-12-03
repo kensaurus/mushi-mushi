@@ -269,3 +269,10 @@ write key for rollouts since Plan 020 Phase 4.
   never run against a live Apple account (no credentials in this change).
 - Until P1's `ux_baselines` lands, kits are built from UX-run thumbnails,
   which may not line up with releases exactly.
+
+## Note (2026-12-02): "Mushi never runs a scanner" superseded by ADR 0095
+
+ADR [0095](0095-security-check-for-supabase-apps.md): Mushi runs its own
+security check (its own rule pack) against an app's connected Supabase
+project. Mushi still never bundles or hosts Semgrep registry rules or opengrep
+rules, and the lanes in this ADR still run in the host's own CI.

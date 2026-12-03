@@ -186,6 +186,9 @@ describe('ingestVoice', () => {
     expect(result.reportId).toBeDefined()
     expect(result.confirmToken).toBeUndefined()
     expect(result.message).toContain('Filed report')
+    // Art. 50(1) first line; Art. 50(2) line for the model-written summary.
+    expect(result.message.startsWith("You're talking to Mushi Mushi's AI, not a person.\n\n")).toBe(true)
+    expect(result.message).toContain("AI-generated: Mushi Mushi's AI wrote the report summary.")
 
     const report = db.table('reports')[0]!
     expect(report).toMatchObject({
@@ -224,6 +227,8 @@ describe('ingestVoice', () => {
     expect(result.status).toBe('failed')
     expect(intake.voiceFailureCode(result.message)).toBe('rate_limited')
     expect(result.message).toContain('42')
+    // A failure keeps its leading reason code (routes parse it).
+    expect(result.message).not.toContain("You're talking to")
     expect(claimTenantRateLimit).toHaveBeenCalledWith(expect.anything(), `project:${PROJECT}:voice`, 30, 60)
     expect(db.table('voice_intake_sessions')).toHaveLength(0)
   })
@@ -234,6 +239,7 @@ describe('ingestVoice', () => {
     expect(result.status).toBe('refused')
     expect(result.message).toContain('I heard: "please deploy the fix to production"')
     expect(result.message).toContain('deploy')
+    expect(result.message.startsWith("You're talking to Mushi Mushi's AI, not a person.")).toBe(true)
     expect(db.table('reports')).toHaveLength(0)
     expect(db.table('voice_intake_sessions')[0]).toMatchObject({ status: 'refused', refusal_reason: expect.stringContaining('deploy') })
     expect(classifyVoiceIntent).not.toHaveBeenCalled()
@@ -254,7 +260,8 @@ describe('ingestVoice', () => {
     expect(result.action).toBe('open_draft_pr')
     expect(result.confirmToken?.startsWith('vc_')).toBe(true)
     expect(result.reportId).toBeDefined()
-    expect(result.message).toBe('Voice request (verbatim): fix the footer alignment on checkout\n\nAction: open a draft PR. Reply confirm to proceed.')
+    // EU AI Act Art. 50(1): the reply first says an AI is answering.
+    expect(result.message).toBe("You're talking to Mushi Mushi's AI, not a person.\n\nVoice request (verbatim): fix the footer alignment on checkout\n\nAction: open a draft PR. Reply confirm to proceed.")
 
     const session = db.table('voice_intake_sessions')[0]!
     expect(session.status).toBe('awaiting_confirm')
@@ -326,6 +333,34 @@ describe('ingestVoice', () => {
       expect(session.audio_duration_sec).toBe(12)
       expect(session.channel).toMatchObject({ telegramChatId: '123', telegramMessageId: 77, stt_model: 'gpt-transcribe' })
       expect(db.table('reports')[0]).toMatchObject({ voice_audio_path: null, voice_language: 'en', voice_audio_sha256: session.audio_sha256 })
+    })
+
+    // AG-F3: no model infers anything from the voice itself (EU AI Act Art.
+    // 5(1)(f), emotion recognition from biometric data). Speech-to-text is
+    // the only consumer of the audio; everything after it gets the transcript.
+    it('only speech-to-text receives the audio; the intent model and the report get text', async () => {
+      transcribeAudio.mockResolvedValueOnce({ text: 'The login button does nothing', language: 'en', durationSec: 12, model: 'gpt-transcribe', costUsd: 0.0009 })
+      const db = seededDb()
+      await intake.ingestVoice(asDb(db), {
+        projectId: PROJECT,
+        source: 'telegram',
+        externalId: 'telegram:stt-only',
+        audio: { bytes, mime: 'audio/ogg', filename: 'voice.oga', durationSec: 12 },
+      })
+      const carriesAudio = (v: unknown, seen = new Set<unknown>()): boolean => {
+        if (v instanceof Uint8Array || v instanceof ArrayBuffer || (typeof Blob !== 'undefined' && v instanceof Blob)) return true
+        if (!v || typeof v !== 'object' || seen.has(v)) return false
+        seen.add(v)
+        return Object.values(v as Record<string, unknown>).some((x) => carriesAudio(x, seen))
+      }
+      expect((transcribeAudio.mock.calls[0]![2] as { bytes: Uint8Array }).bytes).toEqual(bytes)
+      expect(classifyVoiceIntent).toHaveBeenCalled()
+      for (const call of classifyVoiceIntent.mock.calls) {
+        // Argument 0 is the database client; the rest is what the model sees.
+        expect(carriesAudio(call.slice(1))).toBe(false)
+        expect(JSON.stringify(call.slice(1))).toContain('login button')
+      }
+      expect(carriesAudio(db.table('reports'))).toBe(false)
     })
 
     it('retains inline audio in the bucket when the project sets a retention window', async () => {

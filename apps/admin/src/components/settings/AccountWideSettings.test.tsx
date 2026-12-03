@@ -16,6 +16,7 @@ const ent = vi.hoisted(() => ({ isSuperAdmin: false }))
 vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ent }))
 vi.mock('../ops/SlackBotCard', () => ({ SlackBotCard: ({ id }: { id?: string }) => createElement('p', { id }, 'slack-bot-card') }))
 vi.mock('./LifecycleEmailsToggle', () => ({ LifecycleEmailsToggle: () => createElement('p', null, 'onboarding-emails') }))
+vi.mock('../security/TwoStepSignInCard', () => ({ TwoStepSignInCard: ({ id }: { id?: string }) => createElement('p', { id }, 'two-step-card') }))
 
 import { ACCOUNT_WIDE_HEADING, AccountWideSettings } from './AccountWideSettings'
 
@@ -43,6 +44,8 @@ describe('AccountWideSettings', () => {
     expect(host.textContent).toContain('not only the app you have open')
     expect(host.textContent).toContain('onboarding-emails')
     expect(host.textContent).toContain('slack-bot-card')
+    // ADR 0093: your own two-step sign-in lives with the account-wide tools.
+    expect(host.querySelector('#two-step-sign-in')?.textContent).toBe('two-step-card')
   })
 
   // Re-check 2026-12-01 (U13): the help index serves every workspace, so it left one app's Settings.

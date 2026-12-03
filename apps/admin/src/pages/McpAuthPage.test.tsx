@@ -82,6 +82,16 @@ describe('McpAuthPage — a request that is no longer pending', () => {
     await renderWith({ status: 'approved', token_delivered: true })
     expect(host.textContent).toContain('Connection complete')
   })
+
+  it('a client with a metadata document shows the host it came from next to its name (ADR 0097)', async () => {
+    await renderWith({ status: 'pending', client_name: 'Claude', client_id_host: 'claude.ai' })
+    expect(host.querySelector('[data-testid="mcp-auth-client-host"]')?.textContent).toBe('claude.ai')
+  })
+
+  it('a dynamically registered client shows no host', async () => {
+    await renderWith({ status: 'pending' })
+    expect(host.querySelector('[data-testid="mcp-auth-client-host"]')).toBeNull()
+  })
 })
 
 describe('McpAuthPage', () => {
@@ -186,5 +196,59 @@ describe('McpAuthPage status line', () => {
     await render()
     expect(host.querySelector('h1')?.textContent).toContain('Connection complete')
     expect(statusText()).toContain('Return to your MCP client')
+  })
+})
+
+describe('McpAuthPage read-only sign-ins (ADR 0097)', () => {
+  function mockRequest(extra: Record<string, unknown>) {
+    const base = apiFetch.getMockImplementation()!
+    apiFetch.mockImplementation(async (path: string, init?: { body?: string }) => {
+      if (path.startsWith('/v1/mcp-oauth/request')) {
+        return {
+          ok: true,
+          data: { status: 'pending', client_name: 'Claude', granted_key_scopes: ['report:write', 'mcp:read', 'mcp:write'], redirect_host: 'claude.ai', ...extra },
+        }
+      }
+      return base(path, init)
+    })
+  }
+  const writeBox = () => host.querySelector<HTMLInputElement>('[data-testid="mcp-auth-allow-write"]')
+
+  it('a ?features=chat sign-in starts on one project, read only, and approves nothing until clicked', async () => {
+    mockRequest({ write_requested: true, read_only_url: true })
+    await render()
+    expect(radio('selected').checked).toBe(true)
+    expect(writeBox()?.checked).toBe(false)
+    expect(host.textContent).not.toContain('mcp:write')
+    // A new client is never approved by loading the page.
+    expect(apiFetch.mock.calls.some(([p]) => p === '/v1/mcp-oauth/approve')).toBe(false)
+    await act(async () => { button('Approve connection').click() })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'selected', project_ids: ['p1'], allow_write: false })
+  })
+
+  it('write on a chat sign-in is an explicit opt-in', async () => {
+    mockRequest({ write_requested: true, read_only_url: true })
+    await render()
+    act(() => writeBox()!.click())
+    expect(host.textContent).toContain('mcp:write')
+    await act(async () => { button('Approve connection').click() })
+    expect(approveBody()).toMatchObject({ allow_write: true })
+  })
+
+  it('a client that asked only to read gets no write box', async () => {
+    mockRequest({ write_requested: false, read_only_url: false, granted_key_scopes: ['mcp:read'] })
+    await render()
+    expect(writeBox()).toBeNull()
+    await act(async () => { button('Approve connection').click() })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'selected', project_ids: ['p1'], allow_write: false })
+  })
+
+  it('an editor sign-in that asked for write keeps all projects with write ticked', async () => {
+    mockRequest({ write_requested: true, read_only_url: false })
+    await render()
+    expect(radio('account').checked).toBe(true)
+    expect(writeBox()?.checked).toBe(true)
+    await act(async () => { button('Approve connection').click() })
+    expect(approveBody()).toEqual({ txn: TXN, access: 'account', allow_write: true })
   })
 })

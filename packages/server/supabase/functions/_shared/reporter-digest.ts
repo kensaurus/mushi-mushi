@@ -34,7 +34,8 @@ import {
   reporterEmailPageBase,
   unsubscribeUrl,
 } from './reporter-email.ts'
-import { reporterSafePayload, reporterTitle } from './reporter-copy.ts'
+import { reporterSafePayload, reporterTitle, reporterTitleByAi } from './reporter-copy.ts'
+import { AI_PART } from './ai-text-mark.ts'
 
 const digestLog = log.child('reporter-digest')
 
@@ -179,14 +180,17 @@ export async function sendReporterDigests(db: SupabaseClient, now: Date = new Da
     const reportIds = [...new Set(mine.map((r) => r.report_id))]
     const { data: reports } = await db.from('reports').select('id, title, summary, description').in('id', reportIds)
     const titles = new Map<string, string>()
+    const titlesByAi = new Set<string>()
     for (const r of (reports ?? []) as Array<{ id: string; title: string | null; summary: string | null; description: string | null }>) {
       titles.set(r.id, reporterTitle(r))
+      if (reporterTitleByAi(r)) titlesByAi.add(r.id)
     }
 
     const email = buildReporterDigestEmail({
       appName: settings.appName,
       items: mine.map((r) => ({
         reportTitle: titles.get(r.report_id) ?? null,
+        reportTitleByAi: titlesByAi.has(r.report_id),
         message: String(reporterSafePayload({
           id: r.id,
           report_id: r.report_id,
@@ -204,6 +208,8 @@ export async function sendReporterDigests(db: SupabaseClient, now: Date = new Da
       text: email.text,
       headers: email.headers,
       tags: { kind: 'reporter_digest' },
+      // The builder placed the line under the list; this adds the header.
+      ai: mine.some((r) => titlesByAi.has(r.report_id)) ? AI_PART.titles : undefined,
     })
 
     if (sent.ok) {

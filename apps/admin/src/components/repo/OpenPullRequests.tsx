@@ -10,6 +10,8 @@
  * Nothing merges on its own (ADR 0017): a person reads the confirmation and clicks Confirm.
  * A Mushi fix PR shows its AI review (ADR 0030); a hold disables Merge here and
  * points to the fix, whose merge dialog shows the findings and the override.
+ * Every merge runs the server's gates on the PR head (ADR 0088); a refusal
+ * lists them, and an owner or admin can merge anyway with a reason.
  *
  * The list is grouped by what the person can do (console journeys 2026-10-27):
  * Mergeable now, Needs a fix, Hold, then Waiting (CI or a review still running,
@@ -26,6 +28,8 @@ import { usePageData } from '../../lib/usePageData'
 import { uxRequiredChecks, type UxPullRequest } from '../../lib/uxRuns'
 import { fixDeepLinkPath } from '../../lib/fixDeepLink'
 import { reviewTone, type FixReviewState } from '../../lib/fixReview'
+import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
+import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 
@@ -247,6 +251,9 @@ function OpenPullRequestRow({
   const [merging, setMerging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [merged, setMerged] = useState(false)
+  const [refusal, setRefusal] = useState<MergeRefusal | null>(null)
+  const [override, setOverride] = useState(false)
+  const [overrideReason, setOverrideReason] = useState('')
   const inFlight = useRef(false)
   const checks = uxRequiredChecks(pr.checks)
   const blocker = openPrMergeBlocker(pr)
@@ -265,8 +272,8 @@ function OpenPullRequestRow({
       `/v1/admin/projects/${projectId}/pull-requests/${owner}/${repo}/${pr.number}/merge`,
       {
         method: 'POST',
-        // The fix's first review is still running: confirming here is the person's choice (ADR 0030).
-        body: JSON.stringify(reviewPending ? { method, confirmPendingReview: true } : { method }),
+        // An owner or admin merging past a refused gate sends the reason (ADR 0088).
+        body: JSON.stringify(override ? { method, override: true, overrideReason: overrideReason.trim() } : { method }),
       },
     )
     inFlight.current = false
@@ -274,7 +281,14 @@ function OpenPullRequestRow({
     if (res.ok && (res.data?.merged || res.data?.alreadyMerged)) {
       setMerged(true)
       setConfirming(false)
+      setRefusal(null)
       onMerged()
+      return
+    }
+    const refused = mergeRefusalFrom(res)
+    if (refused && refused.gates.length > 0) {
+      setRefusal(refused)
+      setError(null)
       return
     }
     setError((res.ok ? res.data?.message : res.error?.message) ?? 'GitHub did not merge the PR.')
@@ -301,7 +315,7 @@ function OpenPullRequestRow({
           {merged ? (
             <Badge tone="ok">Merged</Badge>
           ) : (
-            <Btn size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null) }}>
+            <Btn size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
               Merge
             </Btn>
           )}
@@ -319,7 +333,7 @@ function OpenPullRequestRow({
           <div className="flex flex-col gap-2">
             <p className="text-xs text-fg">
               Merge #{pr.number} into {pr.baseRef}?{' '}
-              {reviewPending ? 'Its AI review is still running; merging now skips it. ' : ''}Your repository’s CI runs on {pr.baseRef} after the merge; for a mobile app this can start a store release.
+              {reviewPending ? 'Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway. ' : ''}Your repository’s CI runs on {pr.baseRef} after the merge; for a mobile app this can start a store release.
             </p>
             <div className="flex flex-wrap items-end gap-2">
               <SelectField label="Merge method" value={method} disabled={merging} onChange={(e) => setMethod(e.target.value as MergeMethod)}>
@@ -327,13 +341,22 @@ function OpenPullRequestRow({
                 <option value="merge">Merge commit</option>
                 <option value="rebase">Rebase</option>
               </SelectField>
-              <Btn size="sm" variant="success" loading={merging} disabled={merging} onClick={() => void merge()}>
-                {merging ? 'Merging…' : 'Confirm merge'}
+              <Btn size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
+                {merging ? 'Merging…' : override ? 'Merge anyway' : 'Confirm merge'}
               </Btn>
               <Btn size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
                 Cancel
               </Btn>
             </div>
+            {refusal && (
+              <MergeGateRefusal
+                refusal={refusal}
+                override={override}
+                reason={overrideReason}
+                onOverrideChange={setOverride}
+                onReasonChange={setOverrideReason}
+              />
+            )}
           </div>
         </Callout>
       )}

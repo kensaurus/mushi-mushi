@@ -101,8 +101,10 @@ export const en: MushiLocale = {
     thinking: 'Thinking…',
     fileReportCta: 'File a report instead',
     stillStuckCta: 'Still stuck? File a report',
+    aiNotice: "You're chatting with an AI, not a person. Answers can be wrong.",
     errors: {
       noResponse: 'No response — check your connection and try again.',
+      notSetUp: "The assistant isn't set up yet.",
       generic: 'Could not reach the assistant. Try again in a moment.',
     },
   },
@@ -110,6 +112,7 @@ export const en: MushiLocale = {
     reports: {
       title: 'Your reports',
       loading: 'Loading reports…',
+      aiTitlesNote: 'Titles are written by AI.',
     },
     roadmap: {
       title: 'Community ideas',

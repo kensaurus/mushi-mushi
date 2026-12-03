@@ -79,6 +79,9 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['api/routes/work-audit.ts reporter_token_hash', 'sentinel'], // 'code-audit' (ADR 0050: a reproduced code-audit finding has no reporter)
   ['status-reconciler/index.ts reporter_token_hash', 'sentinel'], // 'cron:status-reconciler'
   ['webhooks-linear-agent/index.ts reporter_token_hash', 'sentinel'], // 'linear-agent'
+  ['_shared/security-check/run.ts reporter_token_hash', 'sentinel'], // 'cron:security-check' (ADR 0095): a finding the security check reproduced, no person reported it
+  ['_shared/triage-points.ts reporter_token_hash', 'stored'], // the report row's own value, read back and handed to awardPointsForEndUser
+  ['mcp/report-shapes.ts reporter_token_hash', 'stored'], // reads only: the ternary `r.reporter_token_hash : ''` skips 'cron:' reports in investigate_app; writes nothing
 ])
 
 /** Text between the parentheses of the call starting at `open`. */

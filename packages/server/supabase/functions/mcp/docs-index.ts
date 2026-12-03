@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 251 pages, generated from llms.txt. @internal Exported for tests. */
+/** 259 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -79,13 +79,22 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Spam & abuse page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.",
   },
   {
-    title: "Audit log",
+    title: "Waiting for your OK",
+    url: docUrl("/admin/approvals"),
+    route: "/admin/approvals",
+    markdown: "admin/approvals.md",
+    keywords: ["admin", "approvals", "waiting", "ok"],
+    headings: ["What you see", "The checks every merge passes", "Key switches", "From an agent or the terminal", "GitHub access per job"],
+    excerpt: "When a coding agent or the CLI asks to merge a fix or start a fix agent, a person on the project approves it first. Every merge passes the same checks.",
+  },
+  {
+    title: "Activity log",
     url: docUrl("/admin/audit"),
     route: "/admin/audit",
     markdown: "admin/audit.md",
-    keywords: ["admin", "audit", "log"],
-    headings: ["What's logged", "Columns", "Snapshot", "Filtering", "Expanding a row", "Export", "Common tasks", "Finding who merged a pull request"],
-    excerpt: "The Audit log in the Mushi Mushi console records admin actions and key events, like who minted or revoked an API key, changed settings or merged a pull request.",
+    keywords: ["admin", "audit", "activity", "log"],
+    headings: ["Why you can trust it", "What's logged", "Columns", "Snapshot", "Filtering", "Expanding a row", "Export", "MCP calls"],
+    excerpt: "The Activity log records API key, settings, merge and local agent actions. Entries cannot be edited or deleted, and a chain check shows the log is intact.",
   },
   {
     title: "Billing",
@@ -444,7 +453,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/portfolio",
     markdown: "admin/portfolio.md",
     keywords: ["admin", "portfolio", "apps", "all"],
-    headings: ["What you see", "When something could not be read", "Spend per app", "Daily digest", "Accounts and resilience", "From your editor", "Who can see it"],
+    headings: ["What you see", "When something could not be read", "Spend per app", "Break-even per app", "Where the cost comes from", "Price per payer", "Calibration", "A Supabase project shared by several apps"],
     excerpt: "The Apps page in Mushi Mushi shows every app in a team, with each app's worst recipe state, hole checks and SDK version, plus fixes that apply across apps.",
   },
   {
@@ -462,7 +471,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/prompt-lab",
     markdown: "admin/prompt-lab.md",
     keywords: ["admin", "prompt-lab", "prompt", "lab", "ai", "prompts"],
-    headings: ["The 4-step workflow", "Summary tiles", "Steps", "Prompt table columns", "Actions per row", "Common tasks", "Fixing wrong component classification", "Investigating a bad judge score"],
+    headings: ["The 4-step workflow", "Approvals", "Summary tiles", "Steps", "Prompt table columns", "Actions per row", "Common tasks", "Fixing wrong component classification"],
     excerpt: "The AI prompts page in the Mushi Mushi console lets you edit and A/B compare the prompts behind each AI step before you promote a new version.",
   },
   {
@@ -534,7 +543,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/releases",
     markdown: "admin/releases.md",
     keywords: ["admin", "releases"],
-    headings: ["What it generates", "Creating a release", "Release automatically when you ship", "Batch tab: what ships next", "Release fields", "Related pages"],
+    headings: ["What it generates", "The AI mark on drafted notes", "Creating a release", "Release automatically when you ship", "Batch tab: what ships next", "Release fields", "Related pages"],
     excerpt: "The Releases page in the Mushi Mushi console drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.",
   },
   {
@@ -574,6 +583,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Set up Mushi Mushi tester rewards from the console, with points for reporter activity, a tier ladder, and the perks your app grants at each tier.",
   },
   {
+    title: "Automatic safety stops",
+    url: docUrl("/admin/safety-stops"),
+    route: "/admin/safety-stops",
+    markdown: "admin/safety-stops.md",
+    keywords: ["admin", "safety-stops", "safety", "stops", "automatic"],
+    headings: ["When Mushi stops on its own", "Where the stop is checked", "Kill switches", "Resetting a stop", "Alerts", "Behaviour trend", "See also"],
+    excerpt: "Mushi Mushi pauses its own fixes, merges and local lanes when fixes keep breaking or AI spend jumps. Owners and admins reset stops or pause by hand.",
+  },
+  {
     title: "Screens",
     url: docUrl("/admin/screens"),
     route: "/admin/screens",
@@ -599,6 +617,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "sdk-upgrade-lockfile", "sdk", "upgrade", "lockfile", "helper"],
     headings: ["How it works", "Add the workflow", "What the action does", "Private registries", "Pinning", "Why Mushi Mushi does not write the lockfile or the workflow…", "Limits"],
     excerpt: "Add one workflow to your repo so Mushi Mushi's SDK upgrade PRs arrive with a refreshed lockfile and pass npm ci or pnpm install --frozen-lockfile.",
+  },
+  {
+    title: "Security check",
+    url: docUrl("/admin/security"),
+    route: "/admin/security",
+    markdown: "admin/security.md",
+    keywords: ["admin", "security", "check"],
+    headings: ["What it checks", "Live tests", "Two test logins", "What \"nothing found\" means", "Fixing a finding", "Proving it closed", "When it's meant to be this way", "From your editor (MCP)"],
+    excerpt: "Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.",
   },
   {
     title: "Security proof",
@@ -642,7 +669,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/sso",
     markdown: "admin/sso.md",
     keywords: ["admin", "sso", "single", "sign-on"],
-    headings: ["Supported protocols", "Registering an identity provider", "Providers table", "Disconnecting a provider", "Signing in", "API", "Related pages"],
+    headings: ["Supported protocols", "Registering an identity provider", "Verifying a domain", "Providers table", "Disconnecting a provider", "Signing in", "API", "Related pages"],
     excerpt: "Register a SAML 2.0 identity provider for Mushi Mushi in Supabase Auth, and record OIDC provider details, from the Single sign-on view of the console.",
   },
   {
@@ -1348,6 +1375,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "See where your tests run and why a Mushi Mushi fix waits. Tell a broken fix from a stopped test machine, and add your own machine as a runner safely.",
   },
   {
+    title: "Cost importer",
+    url: docUrl("/operating/cost-importer"),
+    route: "/operating/cost-importer",
+    markdown: "operating/cost-importer.md",
+    keywords: ["operating", "cost-importer", "cost", "importer"],
+    headings: ["What it reads", "Run it", "Your config", "Keep it private"],
+    excerpt: "Measure what each app really costs with your own Supabase, GitHub, Sentry and AWS keys, on your machine or in CI. Mushi Mushi never holds the keys.",
+  },
+  {
     title: "Deployment & releases",
     url: docUrl("/operating/deployment"),
     route: "/operating/deployment",
@@ -1497,7 +1533,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/plugins/slack",
     markdown: "plugins/slack.md",
     keywords: ["plugins", "slack", "app"],
-    headings: ["Setup", "What's on the card", "Acting from the channel", "Slash commands", "Package", "What gets posted", "Troubleshooting"],
+    headings: ["Setup", "What's on the card", "Acting from the channel", "Buttons act as your Mushi account", "Slash commands", "Package", "What gets posted", "Troubleshooting"],
     excerpt: "Triage Mushi Mushi bug reports from Slack. Add the app from the Integrations page, and each report posts as a card with buttons to fix, resolve or dismiss.",
   },
   {
@@ -1562,6 +1598,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["quickstart", "capacitor", "bug", "report", "widget", "ionic"],
     headings: ["Get your project ID and API key", "1. Install", "2. Configure", "3. Submit a report"],
     excerpt: "Free, open-source bug report widget for Capacitor and Ionic apps: install @mushi-mushi/capacitor for shake-to-report and screenshots on iOS, Android and web.",
+  },
+  {
+    title: "Use Mushi Mushi in Claude (web, Desktop and mobile)",
+    url: docUrl("/quickstart/claude"),
+    route: "/quickstart/claude",
+    markdown: "quickstart/claude.md",
+    keywords: ["quickstart", "claude", "use", "web", "desktop", "mobile"],
+    headings: ["Add the connector [#add-the-connector]", "Open the connector form", "Fill in the form", "Sign in and approve", "Ask Claude", "What the chat connection can do", "Run checks from Claude", "Report text is data"],
+    excerpt: "Add Mushi Mushi to Claude as a custom connector and ask \"what's broken in my app?\" on the web, Desktop or mobile. Sign in once, read-only by default.",
   },
   {
     title: "CLI ↔ console setup loop",
@@ -1767,7 +1812,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/assistant",
     markdown: "sdks/assistant.md",
     keywords: ["sdks", "assistant", "in-sdk", "ask"],
-    headings: ["What it does", "Enable it", "SDK surface (host app)", "Security (short)"],
+    headings: ["What it does", "AI disclosure", "Enable it", "SDK surface (host app)", "Security (short)"],
     excerpt: "The Mushi Mushi widget's Ask tab answers end users' questions from the current page and your knowledge corpus, using your own LLM key, with every turn logged.",
   },
   {
@@ -2065,7 +2110,34 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "security/data-residency.md",
     keywords: ["security", "data-residency", "data", "residency"],
     headings: ["Regions", "How the SDK routes", "Attestation", "Self-hosting", "GDPR notes"],
-    excerpt: "Where Mushi Mushi Cloud stores data today (Tokyo, ap-northeast-1), how the region picked at project creation works, and what the SDK does about regions.",
+    excerpt: "Where Mushi Mushi Cloud stores data (Tokyo, ap-northeast-1), why there is no region picker, and what the SDK does about regions.",
+  },
+  {
+    title: "Security for teams",
+    url: docUrl("/security/for-teams"),
+    route: "/security/for-teams",
+    markdown: "security/for-teams.md",
+    keywords: ["security", "for-teams", "teams"],
+    headings: ["Where your data goes", "How the AI agents are controlled", "Untrusted text stays data", "Agent code is checked by code, not only by models", "One merge gate for everyone", "Local agents run in a sandbox", "Prompts change only with a named approver", "Brakes that trip on their own"],
+    excerpt: "For teams evaluating Mushi Mushi: where report data goes, how AI agents are fenced, how merges and prompts are controlled, and what is not offered yet.",
+  },
+  {
+    title: "Sign-in and roles",
+    url: docUrl("/security/identity"),
+    route: "/security/identity",
+    markdown: "security/identity.md",
+    keywords: ["security", "identity", "sign-in", "roles"],
+    headings: ["Two-step sign-in", "Single sign-on on verified domains", "Who can change setup", "Slack buttons act as a person", "How agent commits are labelled"],
+    excerpt: "Who can sign in and who can change setup. Required two-step sign-in, single sign-on on verified domains, owner and admin roles, labelled agent commits.",
+  },
+  {
+    title: "How local agents are isolated",
+    url: docUrl("/security/local-agents"),
+    route: "/security/local-agents",
+    markdown: "security/local-agents.md",
+    keywords: ["security", "local-agents", "local", "agents", "are", "isolated"],
+    headings: ["What runs in the sandbox", "What the sandbox can and cannot do", "Allowed hosts", "Proved before it is used", "Sign the agent in for the sandbox", "How the fix is pushed", "Audit lanes are read-only", "Set it up"],
+    excerpt: "How mushi work and local workers run Cursor and Claude Code, and the code they write, in a sandbox with no access to your files, keys or the open internet.",
   },
   {
     title: "No client data leakage: what we promise and how we enforce it",
@@ -2082,7 +2154,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/security/prompt-injection",
     markdown: "security/prompt-injection.md",
     keywords: ["security", "prompt-injection", "prompt", "injection", "defence"],
-    headings: ["Defence layers", "1. Two-stage diagnosis (air gap)", "2. Text sanitizer for agent prompts", "3. Fenced user content", "4. Structured output", "5. Screenshots", "6. Regression suite", "What this does not cover"],
+    headings: ["Defence layers", "1. Two-stage diagnosis (air gap)", "2. Text sanitizer for agent prompts", "3. One fence for untrusted text", "4. Structured output", "5. Screenshots", "6. Regression suite", "What this does not cover"],
     excerpt: "How Mushi Mushi defends its LLM pipeline against prompt injection hidden in bug reports, screenshots and PR text, and the regression corpus that runs in CI.",
   },
   {
@@ -2092,7 +2164,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "security/soc2.md",
     keywords: ["security", "soc2", "soc", "readiness"],
     headings: ["Automated controls", "Audit dashboard", "Generating evidence manually", "Data retention policies", "DSAR (Data Subject Access Request)"],
-    excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence for access, retention, DSAR and availability controls, retention per project, DSAR tracking.",
+    excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, the audit log, DSAR lag and integrations, plus backups.",
   },
   {
     title: "What leaves the browser",

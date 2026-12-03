@@ -29,7 +29,7 @@ your browser, installs the SDK and writes your settings to `.env.local`.
 npx mushi-mushi
 ```
 
-**You'll see:** a report button in your app, and a new project in the [console](https://kensaur.us/mushi-mushi/admin).
+**You'll see:** a report button in your app, and a new project in the [console](https://mushi.kensaur.us).
 
 Prefer your AI editor to run it? Paste this into Cursor or Claude Code:
 

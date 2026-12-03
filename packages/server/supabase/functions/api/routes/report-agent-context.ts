@@ -22,7 +22,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { composeFixPacket, fixPacketContextFromReport, type FixPacketFile } from '../../_shared/fix-packet.ts';
-import { nativePlaybookForReport } from '../../_shared/native-config-db.ts';
+import { nativePlaybookForReport } from '../../_shared/native-playbook.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { canAccessReportProject, dbError, parseUuidParam } from '../shared.ts';

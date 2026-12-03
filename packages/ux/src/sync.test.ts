@@ -219,7 +219,7 @@ describe('syncProjectMismatch', () => {
 
 describe('consoleBaseUrl', () => {
   it('links to the hosted console unless MUSHI_CONSOLE_URL says otherwise', () => {
-    expect(consoleBaseUrl({})).toBe('https://kensaur.us/mushi-mushi/admin')
+    expect(consoleBaseUrl({})).toBe('https://mushi.kensaur.us')
     expect(consoleBaseUrl({ MUSHI_CONSOLE_URL: ' http://127.0.0.1:6465/ ' })).toBe('http://127.0.0.1:6465')
   })
 })

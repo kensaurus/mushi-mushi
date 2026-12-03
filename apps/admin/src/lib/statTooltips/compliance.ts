@@ -6,6 +6,7 @@
 import type { MetricTooltipData } from '../../components/ui'
 import type { ComplianceStats } from '../../components/compliance/types'
 import { metricTip } from '../metricTooltipBuilder'
+import { dataLocation } from '../dataLocation'
 
 export function controlsTooltip(stats: ComplianceStats): MetricTooltipData {
   const takeaway =
@@ -81,23 +82,17 @@ export function legalHoldsDetail(stats: ComplianceStats): string {
   return `${stats.policiesCount} retention polic${stats.policiesCount === 1 ? 'y' : 'ies'}`
 }
 
-export function clusterRegionTooltip(stats: ComplianceStats): MetricTooltipData {
-  const region = (stats.activeProjectRegion ?? stats.currentRegion).toUpperCase()
-  const takeaway =
-    stats.activeProjectRegion
-      ? `Project pinned to ${region} — data residency enforced for this project.`
-      : `Using cluster default region ${region} — pin a project region on Residency tab for GDPR alignment.`
-
+// Where the data is stored. The old per-project region pin moved no data, so
+// it is not shown as if it did (DPA review G-09).
+export function clusterRegionTooltip(_stats: ComplianceStats): MetricTooltipData {
+  const where = dataLocation()
   return metricTip(
-    'Effective data residency region for the active project or cluster default.',
-    'activeProjectRegion from project.data_residency_region when set; otherwise currentRegion from deployment config.',
-    takeaway,
-    !stats.activeProjectRegion
-      ? { tone: 'info', text: 'Default deployment region — set project pin for residency compliance.' }
-      : undefined,
+    'Where this project’s reports, screenshots and logs are stored.',
+    'Mushi Cloud runs one database and one file store. A self-hosted instance uses its own.',
+    where.long,
   )
 }
 
-export function clusterRegionDetail(stats: ComplianceStats): string {
-  return stats.activeProjectRegion ? 'Project pinned region' : 'Default deployment region'
+export function clusterRegionDetail(_stats: ComplianceStats): string {
+  return 'Data storage location'
 }

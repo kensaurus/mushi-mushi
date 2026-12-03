@@ -281,7 +281,10 @@ describe('connector routes', () => {
     const list = await app.call('GET', `/v1/admin/orgs/${ORG}/connectors`)
     expect(JSON.stringify(list.body)).not.toMatch(/vault:\/\/|sk-admin/)
     expect(list.body.data.instances[0].bindings).toEqual([{ projectId: P1, externalId: 'proj_abc', role: 'primary' }])
-    expect(list.body.data.planned).toEqual(expect.arrayContaining(['vercel', 'eas', 'stripe', 'posthog']))
+    expect(list.body.data.planned).toEqual(expect.arrayContaining(['vercel', 'eas', 'posthog']))
+    // Stripe is built now (read-only, ADR 0098): it is offered, not planned.
+    expect(list.body.data.planned).not.toContain('stripe')
+    expect(list.body.data.available.map((k: { kind: string }) => k.kind)).toContain('stripe')
   })
 
   it('refuses members, other teams, planned or legacy kinds, secrets in config, and act without a write credential', async () => {

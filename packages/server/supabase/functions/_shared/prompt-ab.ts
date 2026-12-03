@@ -2,33 +2,24 @@
  * FILE: prompt-ab.ts
  * PURPOSE: Prompt A/B testing infrastructure for staged classification pipeline.
  *
- * OVERVIEW:
- * - Supports A/B testing custom prompt templates per project and stage
- * - Traffic splitting based on configurable percentage on candidate prompts
- * - Running-average score tracking per prompt version via judge evaluations
- * - Automatic promotion of candidates that outperform the active prompt
- *
- * DEPENDENCIES:
- * - Supabase JS client (SupabaseClient from @supabase/supabase-js)
- * - `prompt_versions` table in Supabase
+ * OVERVIEW (ADR 0089):
+ * - A/B tests custom prompt templates per project and stage.
+ * - A candidate is served only after a named owner/admin approved its
+ *   traffic (approve_prompt_rollout, backed by a golden-set result).
+ * - Judge scores feed a running average per immutable prompt_versions row.
+ * - The lift rule files a "ready to promote" proposal; it never promotes.
  *
  * USAGE:
- *   import { getPromptForStage, recordPromptResult, checkPromotionEligibility, promoteCandidate } from '../_shared/prompt-ab.ts'
+ *   import { getPromptForStage, recordPromptResult, fileProposalIfReady } from '../_shared/prompt-ab.ts'
  *
- *   const { promptTemplate, promptVersion, isCandidate } = await getPromptForStage(db, projectId, 'stage1')
- *   await recordPromptResult(db, reportId, promptVersion, 0.87)
- *   const eligibility = await checkPromotionEligibility(db, projectId, 'stage1')
- *   if (eligibility.shouldPromote) await promoteCandidate(db, projectId, 'stage1', promptVersion)
- *
- * TECHNICAL DETAILS:
- * - getPromptForStage: queries active + candidate rows, routes traffic probabilistically
- * - recordPromptResult: incremental running-average update (no full re-scan)
- * - checkPromotionEligibility: requires >= 30 evals and > 5% score lift
- * - promoteCandidate: atomic swap of active/candidate flags
+ *   const sel = await getPromptForStage(db, projectId, 'stage1')
+ *   await recordPromptResult(db, reportId, sel.promptVersion, 0.87, { projectId, stage: 'stage1', promptVersionId: sel.promptVersionId })
+ *   await fileProposalIfReady(db, projectId, 'stage1')
  *
  * NOTES:
- * - Returns null promptTemplate when no prompt_versions row exists (caller keeps hardcoded default)
- * - project_id NULL rows act as global defaults (queried when no project-specific row found)
+ * - Returns null promptTemplate when no prompt_versions row applies (the
+ *   caller keeps its built-in default).
+ * - project_id NULL rows are the global defaults and the platform A/B arm.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -38,6 +29,12 @@ import {
   resolveJudgeWeights as pureResolveJudgeWeights,
   type JudgeRubric as PureJudgeRubric,
 } from './judge-rubric.ts'
+import {
+  JUDGED_STAGES,
+  planPromptSelection,
+  promotionProposalVerdict,
+  type PromptRowLike,
+} from './prompt-governance.ts'
 
 // Re-export the pure helpers so existing call-sites keep importing from
 // prompt-ab.ts while the vitest (Node) test suite can pull them from the
@@ -53,140 +50,87 @@ const log = rootLog.child('prompt-ab')
 export interface PromptSelection {
   promptTemplate: string | null
   promptVersion: string | null
+  /** The immutable prompt_versions row that was served (ADR 0089). */
+  promptVersionId: string | null
+  /** sha256 of the served content; equal ids always mean equal hashes. */
+  contentHash: string | null
   isCandidate: boolean
   judgeRubric: PureJudgeRubric | null
 }
 
-export interface PromotionEligibility {
-  shouldPromote: boolean
-  candidateScore: number
-  activeScore: number
-  reason: string
-}
-
-interface PromptVersionRow {
+interface PromptVersionRow extends PromptRowLike {
   id: string
   version: string
   prompt_template: string
-  is_active: boolean
-  is_candidate: boolean
-  traffic_percentage: number
-  rollout_paused?: boolean
-  rollout_canary_pct?: number
-  avg_judge_score: number | null
-  total_evaluations: number
+  content_hash: string | null
   judge_rubric?: PureJudgeRubric | null
 }
 
-const MIN_EVALUATIONS_FOR_PROMOTION = 30
-const MIN_SCORE_LIFT_PERCENT = 5
+const SELECT_COLUMNS =
+  'id, project_id, version, prompt_template, content_hash, is_active, is_candidate, traffic_percentage, rollout_paused, rollout_canary_pct, rollout_approved_at, archived_at, created_at, judge_rubric'
+
+const NONE: PromptSelection = {
+  promptTemplate: null,
+  promptVersion: null,
+  promptVersionId: null,
+  contentHash: null,
+  isCandidate: false,
+  judgeRubric: null,
+}
+
+function selectionOf(row: PromptVersionRow, isCandidate: boolean): PromptSelection {
+  return {
+    promptTemplate: row.prompt_template,
+    promptVersion: row.version,
+    promptVersionId: row.id,
+    contentHash: row.content_hash ?? null,
+    isCandidate,
+    judgeRubric: row.judge_rubric ?? null,
+  }
+}
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
 /**
  * Resolve which prompt template to use for a given project + stage.
- * Falls back to global defaults (project_id IS NULL) when no project-specific row exists.
- * Returns null fields when no prompt_versions rows exist at all (caller should keep its hardcoded prompt).
+ *
+ * ADR 0089: the baseline is the project's active row, else the global active
+ * row. A candidate is served only when a person approved its traffic
+ * (rollout_approved_at) and it is live; the pure rules live in
+ * prompt-governance.ts. Returns null fields when nothing applies (the caller
+ * keeps its built-in default).
  */
 export async function getPromptForStage(
   db: SupabaseClient,
   projectId: string,
   stage: string,
 ): Promise<PromptSelection> {
-  // Wave S (2026-04-23): include judge_rubric so callers (judge-batch) can
-  // honour per-prompt weight overrides without a second query. The column
-  // was added in migration 20260422110000 and is always selectable (nullable
-  // jsonb) — no conditional needed.
-  let { data: rows } = await db
-    .from('prompt_versions')
-    .select('id, version, prompt_template, is_active, is_candidate, traffic_percentage, rollout_paused, rollout_canary_pct, judge_rubric')
-    .eq('project_id', projectId)
-    .eq('stage', stage)
-    .or('is_active.eq.true,is_candidate.eq.true')
-
-  // Fall back to global defaults when no project-specific rows
-  if (!rows?.length) {
-    const { data: globalRows } = await db
+  const [{ data: projectRows }, { data: globalRows }] = await Promise.all([
+    db
       .from('prompt_versions')
-      .select('id, version, prompt_template, is_active, is_candidate, traffic_percentage, rollout_paused, rollout_canary_pct, judge_rubric')
+      .select(SELECT_COLUMNS)
+      .eq('project_id', projectId)
+      .eq('stage', stage)
+      .or('is_active.eq.true,is_candidate.eq.true'),
+    db
+      .from('prompt_versions')
+      .select(SELECT_COLUMNS)
       .is('project_id', null)
       .eq('stage', stage)
-      .or('is_active.eq.true,is_candidate.eq.true')
-    rows = globalRows
-  } else if (!rows.some((r) => (r as PromptVersionRow).is_active && !(r as PromptVersionRow).is_candidate)) {
-    // A project that has only cloned a candidate (Prompt Lab "Clone" saves it
-    // at 0% traffic) has no active row of its own. Its baseline is still the
-    // global active prompt, so traffic_percentage decides the split. Without
-    // this the clone was the only row and was served at 100% the moment it
-    // was saved.
-    const { data: globalActive } = await db
-      .from('prompt_versions')
-      .select('id, version, prompt_template, is_active, is_candidate, traffic_percentage, rollout_paused, rollout_canary_pct, judge_rubric')
-      .is('project_id', null)
-      .eq('stage', stage)
-      .eq('is_active', true)
-      .eq('is_candidate', false)
-      .limit(1)
-    if (globalActive?.length) rows = [...rows, ...globalActive]
-  }
+      .or('is_active.eq.true,is_candidate.eq.true'),
+  ])
 
-  if (!rows?.length) {
-    return { promptTemplate: null, promptVersion: null, isCandidate: false, judgeRubric: null }
-  }
+  const plan = planPromptSelection(
+    (projectRows ?? []) as unknown as PromptVersionRow[],
+    (globalRows ?? []) as unknown as PromptVersionRow[],
+    stage,
+  )
 
-  const active = rows.find((r) => (r as PromptVersionRow).is_active && !(r as PromptVersionRow).is_candidate) as PromptVersionRow | undefined
-  const candidate = rows.find((r) => (r as PromptVersionRow).is_candidate) as PromptVersionRow | undefined
-
-  if (!active) {
-    const first = rows[0] as PromptVersionRow
-    return {
-      promptTemplate: first.prompt_template,
-      promptVersion: first.version,
-      isCandidate: first.is_candidate,
-      judgeRubric: first.judge_rubric ?? null,
-    }
+  if (plan.candidate && Math.random() * 100 < plan.share) {
+    log.info('Routing to candidate prompt', { stage, version: plan.candidate.version, share: plan.share })
+    return selectionOf(plan.candidate, true)
   }
-
-  if (!candidate) {
-    return {
-      promptTemplate: active.prompt_template,
-      promptVersion: active.version,
-      isCandidate: false,
-      judgeRubric: active.judge_rubric ?? null,
-    }
-  }
-
-  if (candidate.rollout_paused) {
-    return {
-      promptTemplate: active.prompt_template,
-      promptVersion: active.version,
-      isCandidate: false,
-      judgeRubric: active.judge_rubric ?? null,
-    }
-  }
-
-  // `rollout_canary_pct` is NOT NULL DEFAULT 0, so a value of 0 means "unset" and
-  // falls back to the legacy traffic_percentage. To fully stop a candidate, set
-  // `rollout_paused` (handled above) — not a 0% canary, which would be ambiguous.
-  const canaryPct = candidate.rollout_canary_pct || candidate.traffic_percentage || 0
-  // Route traffic probabilistically based on canary percentage
-  const roll = Math.random() * 100
-  if (roll < canaryPct) {
-    log.info('Routing to candidate prompt', { stage, version: candidate.version, roll: roll.toFixed(1) })
-    return {
-      promptTemplate: candidate.prompt_template,
-      promptVersion: candidate.version,
-      isCandidate: true,
-      judgeRubric: candidate.judge_rubric ?? null,
-    }
-  }
-
-  return {
-    promptTemplate: active.prompt_template,
-    promptVersion: active.version,
-    isCandidate: false,
-    judgeRubric: active.judge_rubric ?? null,
-  }
+  return plan.baseline ? selectionOf(plan.baseline, false) : NONE
 }
 
 
@@ -208,9 +152,24 @@ export async function recordPromptResult(
   _reportId: string,
   promptVersion: string,
   judgeScore: number,
-  scope?: { projectId?: string | null; stage?: string },
+  scope?: { projectId?: string | null; stage?: string; promptVersionId?: string | null },
 ): Promise<void> {
   if (!promptVersion) return
+  // The judge never scores its own stage (ADR 0089).
+  if (scope?.stage === 'judge') return
+
+  // Reports classified since ADR 0089 carry the immutable row id: score that
+  // row (project or global) instead of matching a version string.
+  if (scope?.promptVersionId && scope.projectId) {
+    const { data: hit, error: idError } = await db.rpc('record_prompt_judge_score_by_id', {
+      p_prompt_version_id: scope.promptVersionId,
+      p_project_id: scope.projectId,
+      p_score: judgeScore,
+    })
+    if (idError) log.error('Failed to update prompt version score by id', { promptVersionId: scope.promptVersionId, error: idError.message })
+    else if (hit === 0) log.warn('prompt_versions row not found for id', { promptVersionId: scope.promptVersionId })
+    return
+  }
 
   const { data: matched, error } = await db.rpc('record_prompt_judge_score', {
     p_version: promptVersion,
@@ -235,102 +194,50 @@ export async function recordPromptResult(
 }
 
 /**
- * Atomically promote a candidate prompt to active, deactivating the previous
- * active row in the same Postgres transaction via the `promote_prompt_candidate`
- * RPC (migration 20260511120100).
- *
- * The previous two-step approach had a partial-failure window: if the Edge
- * Function was killed between the two UPDATEs, no row was active and every
- * subsequent prompt lookup silently fell through to the hardcoded default,
- * poisoning the A/B results without any error surfacing in logs.
- *
- * The RPC raises an exception when the candidate row is not found, so the
- * `error` returned here is always a real, actionable signal.
+ * ADR 0089: the lift rule (>= 30 judge grades, > 5% better than the active
+ * prompt) no longer promotes. It files one open "ready to promote" proposal
+ * per candidate; a named owner or admin promotes through
+ * approve_prompt_rollout, which also needs a golden-set result. Only stage1
+ * and stage2: the judge never grades or promotes its own stage.
  */
-export async function promoteCandidate(
+export async function fileProposalIfReady(
   db: SupabaseClient,
   projectId: string,
   stage: string,
-  candidateVersion: string,
-): Promise<void> {
-  const { error } = await db.rpc('promote_prompt_candidate', {
-    p_project_id: projectId,
-    p_stage: stage,
-    p_candidate_version: candidateVersion,
-  })
-
-  if (error) {
-    log.error('Failed to promote candidate (atomic RPC)', { projectId, stage, candidateVersion, error: error.message })
-  } else {
-    log.info('Candidate promoted to active (atomic)', { projectId, stage, candidateVersion })
+): Promise<{ filed: boolean; reason: string }> {
+  if (!(JUDGED_STAGES as readonly string[]).includes(stage)) {
+    return { filed: false, reason: 'The judge never grades its own stage' }
   }
-}
-
-/**
- * Check whether the candidate prompt for a project+stage is eligible for automatic promotion.
- * Requirements: >= 30 evaluations and > 5% score lift over the current active prompt.
- */
-export async function checkPromotionEligibility(
-  db: SupabaseClient,
-  projectId: string,
-  stage: string,
-): Promise<PromotionEligibility> {
   const { data: rows } = await db
     .from('prompt_versions')
-    .select('version, is_active, is_candidate, avg_judge_score, total_evaluations')
+    .select('id, project_id, version, content_hash, is_active, is_candidate, traffic_percentage, rollout_paused, rollout_canary_pct, rollout_approved_at, archived_at, created_at, avg_judge_score, total_evaluations')
     .eq('project_id', projectId)
     .eq('stage', stage)
     .or('is_active.eq.true,is_candidate.eq.true')
+  const list = (rows ?? []) as unknown as Array<PromptVersionRow & { avg_judge_score: number | null; total_evaluations: number | null }>
+  const plan = planPromptSelection(list, [], stage)
+  const candidate = plan.candidate
+  if (!candidate) return { filed: false, reason: 'No live candidate' }
+  const verdict = promotionProposalVerdict({ active: plan.baseline, candidate })
+  if (!verdict.propose) return { filed: false, reason: verdict.reason }
 
-  const noAction: PromotionEligibility = { shouldPromote: false, candidateScore: 0, activeScore: 0, reason: '' }
-
-  if (!rows?.length) return { ...noAction, reason: 'No prompt versions found' }
-
-  const active = rows.find((r) => (r as PromptVersionRow).is_active && !(r as PromptVersionRow).is_candidate) as PromptVersionRow | undefined
-  const candidate = rows.find((r) => (r as PromptVersionRow).is_candidate) as PromptVersionRow | undefined
-
-  if (!candidate) return { ...noAction, reason: 'No candidate prompt' }
-  if (!active) return { ...noAction, reason: 'No active prompt to compare against' }
-
-  const candidateScore = candidate.avg_judge_score ?? 0
-  const activeScore = active.avg_judge_score ?? 0
-  const candidateEvals = candidate.total_evaluations ?? 0
-
-  if (candidateEvals < MIN_EVALUATIONS_FOR_PROMOTION) {
-    return {
-      shouldPromote: false,
-      candidateScore,
-      activeScore,
-      reason: `Candidate has ${candidateEvals}/${MIN_EVALUATIONS_FOR_PROMOTION} required evaluations`,
-    }
+  const { error } = await db.from('prompt_promotion_proposals').insert({
+    project_id: projectId,
+    stage,
+    candidate_version_id: candidate.id,
+    candidate_content_hash: candidate.content_hash,
+    active_version_id: plan.baseline?.id ?? null,
+    candidate_score: verdict.candidateScore,
+    active_score: verdict.activeScore,
+    candidate_evals: candidate.total_evaluations ?? 0,
+    lift_pct: verdict.liftPct,
+    reason: verdict.reason,
+  })
+  // 23505: an open proposal for this candidate already exists.
+  if (error && error.code !== '23505') {
+    log.error('Failed to file promotion proposal', { projectId, stage, error: error.message })
+    return { filed: false, reason: error.message }
   }
-
-  if (activeScore <= 0) {
-    return {
-      shouldPromote: candidateScore > 0,
-      candidateScore,
-      activeScore,
-      reason: activeScore <= 0 && candidateScore > 0
-        ? 'Active prompt has no score data; candidate has positive score'
-        : 'Both prompts have no score data',
-    }
-  }
-
-  const liftPct = ((candidateScore - activeScore) / activeScore) * 100
-
-  if (liftPct > MIN_SCORE_LIFT_PERCENT) {
-    return {
-      shouldPromote: true,
-      candidateScore,
-      activeScore,
-      reason: `Candidate score ${candidateScore.toFixed(3)} is ${liftPct.toFixed(1)}% higher than active ${activeScore.toFixed(3)} (>${MIN_SCORE_LIFT_PERCENT}% threshold)`,
-    }
-  }
-
-  return {
-    shouldPromote: false,
-    candidateScore,
-    activeScore,
-    reason: `Score lift ${liftPct.toFixed(1)}% is below ${MIN_SCORE_LIFT_PERCENT}% threshold`,
-  }
+  if (!error) log.info('Filed prompt promotion proposal', { projectId, stage, version: candidate.version })
+  return { filed: !error, reason: verdict.reason }
 }

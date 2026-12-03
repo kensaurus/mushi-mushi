@@ -51,6 +51,7 @@ import { RowStatus, SettingsList, SettingsRow } from './SettingsRow';
 import { SpendDownSection } from './SpendDownSection';
 import { ReviewFollowupsSection } from './ReviewFollowupsSection';
 import { AiProviderSection, type AiProvider } from './AiProviderSection';
+import { AiPrivacySection } from './AiPrivacySection';
 import { StatusPill } from '../signal/StatusMark';
 import { CursorReachLine } from './CursorReachLine';
 import { consoleDate } from '../../lib/format';
@@ -987,6 +988,8 @@ export function ByokPanel() {
           );
         })}
       </SettingsList>
+
+      <AiPrivacySection />
 
       {moveTarget && (
         <ConfirmDialog

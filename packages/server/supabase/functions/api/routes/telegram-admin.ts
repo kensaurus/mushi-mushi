@@ -34,6 +34,7 @@ import { log as rootLog } from '../../_shared/logger.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { resolveOwnedProject, jsonOk, jsonError, dbError } from '../shared.ts'
 import { resolveTelegramBotToken, setTelegramWebhook } from '../../_shared/telegram.ts'
+import { requireOrgRole } from '../../_shared/org-role.ts'
 
 const log = rootLog.child('telegram-admin')
 
@@ -82,6 +83,8 @@ export function registerTelegramAdminRoutes(app: Hono<{ Variables: Variables }>)
     const db = getServiceClient()
     const resolved = await resolveOwnedProject(c, db, userId)
     if ('response' in resolved) return resolved.response
+    const roleDenied = requireOrgRole(c, resolved.project.organization_role, 'connect or disconnect Telegram')
+    if (roleDenied) return roleDenied
     const projectId = resolved.project.id
 
     const expiresAt = new Date(Date.now() + CODE_TTL_MS).toISOString()
@@ -109,6 +112,8 @@ export function registerTelegramAdminRoutes(app: Hono<{ Variables: Variables }>)
     const db = getServiceClient()
     const resolved = await resolveOwnedProject(c, db, userId)
     if ('response' in resolved) return resolved.response
+    const roleDenied = requireOrgRole(c, resolved.project.organization_role, 'connect or disconnect Telegram')
+    if (roleDenied) return roleDenied
     const projectId = resolved.project.id
 
     const token = await resolveTelegramBotToken(db, projectId)
@@ -183,6 +188,8 @@ export function registerTelegramAdminRoutes(app: Hono<{ Variables: Variables }>)
     const db = getServiceClient()
     const resolved = await resolveOwnedProject(c, db, userId)
     if ('response' in resolved) return resolved.response
+    const roleDenied = requireOrgRole(c, resolved.project.organization_role, 'connect or disconnect Telegram')
+    if (roleDenied) return roleDenied
     const projectId = resolved.project.id
 
     const { data, error } = await db

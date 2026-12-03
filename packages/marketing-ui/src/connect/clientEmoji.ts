@@ -16,6 +16,7 @@ const CLIENT_EMOJI: Record<McpClientId, string> = {
   zed: '⚡',
   any: '🌐',
   lovable: '💜',
+  claude: '🔸',
 }
 
 export function getConnectClientEmoji(id: McpClientId): string {

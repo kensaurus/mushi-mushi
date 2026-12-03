@@ -28,7 +28,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => ({}) }))
-vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ withSentry: (_n: string, h: unknown) => h }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ withSentry: (_n: string, h: unknown) => h, reportError: () => undefined }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
 vi.mock('../../supabase/functions/_shared/byok.ts', () => ({ resolveLlmKey: (...a: unknown[]) => mocks.resolveLlmKey(...a) }))
 // The platform keys reach the second review only through its KENSAURUS AI route.
@@ -213,6 +213,25 @@ describe('a fix whose every gate passes', () => {
     })
     expect(calls.finalize.mock.calls[0][2]).toMatchObject({ source: 'verified_auto_merge', prNumber: 194 })
     expect(db.table('fix_events').map((e) => e.kind)).toEqual(['verified', 'auto_merged'])
+    // ADR 0090: the merge's audit row is written before the merge.
+    expect(db.table('audit_logs')).toEqual([
+      expect.objectContaining({ action: 'fix.merge', project_id: P, actor_type: 'system', resource_id: FIX, metadata: expect.objectContaining({ stage: 'requested', source: 'verified_auto_merge', pr_number: 194, head_sha: HEAD }) }),
+    ])
+  })
+
+  it('does not merge when its audit row cannot be written (ADR 0090)', async () => {
+    db = makeFakeDb(
+      { fix_attempts: [attempt()], fix_reviews: [review()], fix_merge_gates: [], fix_regressions: [], fix_events: [], project_settings: [{ project_id: P, verified_auto_merge: true }], reports: [{ id: REPORT, project_id: P, status: 'fixing', summary: 'Cart total is NaN', description: 'x' }] },
+      {
+        autoId: true,
+        uniques: { fix_merge_gates: ['fix_attempt_id', 'head_sha'], fix_regressions: ['fix_attempt_id', 'signal'], fix_events: ['dedupe_key'] },
+        failWrite: (table, op) => (table === 'audit_logs' && op === 'insert' ? 'connection reset' : null),
+      },
+    )
+    const { d, calls } = deps()
+    await worker.runFixVerifier(db as never, {}, d)
+    expect(calls.merge).not.toHaveBeenCalled()
+    expect(db.table('fix_merge_gates')[0]).toMatchObject({ auto_merge_state: 'failed', auto_merge_detail: 'Not merged: the audit log could not record this merge.' })
   })
 
   it('is left for a person when automatic merge is off (the default)', async () => {

@@ -18,6 +18,13 @@
 
 /** Discovery metadata advertised to every client. */
 const SCOPES_SUPPORTED = ['mcp:read', 'mcp:write']
+/**
+ * The authorization server also lists offline_access: a client that sees it
+ * asks for it, and every grant comes with a rotating refresh token anyway
+ * (access tokens last one hour, ADR 0097). It maps to no key scope.
+ */
+const AS_SCOPES_SUPPORTED = [...SCOPES_SUPPORTED, 'offline_access']
+const GRANT_TYPES_SUPPORTED = ['authorization_code', 'refresh_token', 'client_credentials']
 const RESOURCE_DOCUMENTATION = 'https://kensaur.us/mushi-mushi/docs/quickstart/mcp'
 
 function publicBaseFromEnv(): string | null {
@@ -94,7 +101,9 @@ export function buildOAuthProtectedResourceMetadata(url: URL, headers: Headers):
     resource: bareResourceWithSlash ? `${base}/` : base,
     authorization_servers: [base],
     bearer_methods_supported: ['header'],
-    scopes_supported: SCOPES_SUPPORTED,
+    // A read-only URL's 401 points here with ?read_only=1: a client that
+    // ignores the 401's scope still asks for read access only (ADR 0097).
+    scopes_supported: url.searchParams.get('read_only') === '1' ? ['mcp:read'] : SCOPES_SUPPORTED,
     resource_documentation: RESOURCE_DOCUMENTATION,
   })
 }
@@ -118,10 +127,10 @@ function authorizationServerMetadata(url: URL, headers: Headers): Record<string,
     // ("requested path is invalid"). Access tokens are opaque `mushi_` API
     // keys — not JWTs — so the document at this URL is an empty key set.
     jwks_uri: `${issuer}/.well-known/jwks.json`,
-    scopes_supported: SCOPES_SUPPORTED,
+    scopes_supported: AS_SCOPES_SUPPORTED,
     response_types_supported: ['code'],
     response_modes_supported: ['query'],
-    grant_types_supported: ['authorization_code', 'client_credentials'],
+    grant_types_supported: GRANT_TYPES_SUPPORTED,
     token_endpoint_auth_methods_supported: ['client_secret_post', 'none'],
     code_challenge_methods_supported: ['S256'],
     // RFC 9207: every authorization response (code or error) carries `iss`,
@@ -129,9 +138,10 @@ function authorizationServerMetadata(url: URL, headers: Headers): Record<string,
     // one answered (mix-up defence). Issued by api/routes/mcp-oauth.ts and
     // the Smithery stub via mcpOAuthIssuerForResource.
     authorization_response_iss_parameter_supported: true,
-    // Not advertised: client_id_metadata_document_supported. Clients register
-    // dynamically (RFC 7591, /oauth/register); URL-shaped client_ids are not
-    // fetched or accepted.
+    // An https URL may stand in for a registered client_id (CIMD, ADR 0097;
+    // _shared/mcp-oauth-cimd.ts). Clients such as Claude use it only when this
+    // flag is set and 'none' is an accepted token endpoint auth method.
+    client_id_metadata_document_supported: true,
   }
 }
 
@@ -220,11 +230,51 @@ export function mcpOAuthIssuer(url: URL, headers: Headers): string {
 }
 
 /** RFC 9728 Protected Resource Metadata document URL for the resource this request addressed. */
-export function mcpProtectedResourceMetadataUrl(url: URL, headers: Headers): string {
-  return `${mcpResourceBase(url, headers)}/.well-known/oauth-protected-resource`
+export function mcpProtectedResourceMetadataUrl(url: URL, headers: Headers, opts: { readOnly?: boolean } = {}): string {
+  return `${mcpResourceBase(url, headers)}/.well-known/oauth-protected-resource${opts.readOnly ? '?read_only=1' : ''}`
 }
 
-/** MCP auth: 401 responses advertise where to read PRM (RFC 9728 §5.1). */
-export function bearerWwwAuthenticateResourceMetadata(metadataUrl: string): string {
-  return `Bearer resource_metadata="${metadataUrl}"`
+/**
+ * MCP auth: 401 responses advertise where to read PRM (RFC 9728 §5.1). When
+ * the request carried a token that was refused (expired, revoked, unknown),
+ * `error="invalid_token"` (RFC 6750 §3.1) tells the client to refresh.
+ */
+export function bearerWwwAuthenticateResourceMetadata(
+  metadataUrl: string,
+  opts: { invalidToken?: boolean; scope?: string } = {},
+): string {
+  // `scope`: what this URL needs. MCP clients ask for the scope named here
+  // before scopes_supported, so a read-only (?features=chat) URL signs in
+  // for mcp:read only (ADR 0097).
+  const scope = opts.scope ? `, scope="${opts.scope}"` : ''
+  const error = opts.invalidToken ? ', error="invalid_token"' : ''
+  return `Bearer resource_metadata="${metadataUrl}"${scope}${error}`
+}
+
+/**
+ * A resource indicator in comparable form: origin lower-cased, no trailing
+ * slash. The query is dropped, as mcpOAuthIssuerForResource does: a client may
+ * send the URL it was configured with (`?features=chat`) as its resource.
+ */
+export function normalizeResource(resource: string): string | null {
+  try {
+    const u = new URL(resource.trim())
+    return `${u.protocol}//${u.host}`.toLowerCase() + u.pathname.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * True when an RFC 8707 `resource` names this deployment's MCP endpoint (the
+ * public proxy base or the Supabase function URL). Tokens are issued only
+ * for these, so a token minted here is bound to this server's MCP endpoint.
+ */
+export function isOwnMcpResource(resource: string, fallbackOrigin: string): boolean {
+  const wanted = normalizeResource(resource)
+  if (!wanted) return false
+  const own = [publicBaseFromEnv(), mcpSupabaseFnBase(new URL(fallbackOrigin))]
+    .filter((v): v is string => Boolean(v))
+    .map((v) => normalizeResource(v))
+  return own.includes(wanted)
 }

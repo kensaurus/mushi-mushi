@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
+/**
+ * FILE: packages/server/supabase/functions/_shared/cursor-keys.ts
+ * PURPOSE: The order Mushi picks a Cursor key in, in one place: the cloud
+ *          dispatch (agent-adapters.ts), review follow-ups, the merge queue
+ *          and the Cursor health probe (integration-probes.ts) all read it, so
+ *          the key the console tests is the key that pays.
+ *
+ *          Kept out of agent-adapters.ts on purpose: the probe imports it, and
+ *          agent-adapters → cursor-cloud → integration-probes would be a cycle.
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { log } from './logger.ts'
+import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
+import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
+
+const klog = log.child('cursor-keys')
+
+/** Where a Cursor key came from: a `byok_keys` row, the app's Integrations field, or the self-host env. */
+export type CursorKeySource = 'pool' | 'legacy' | 'env'
+
+export interface CursorKeyPick {
+  key: string
+  /** `byok_keys.id` for a pool key; null for the Integrations key and env. */
+  keyId: string | null
+  source: CursorKeySource
+  /** The pool row's label, when it has one. Never the key itself. */
+  label?: string | null
+}
+
+export interface CursorKeyOptions {
+  /**
+   * Leave out the app's Integrations key (`project_settings.cursor_api_key_ref`).
+   * Set when Cursor refused it (401/403): the dispatch goes again on the pool,
+   * and the probe tests the key that dispatch then uses.
+   */
+  skipLegacy?: boolean
+  /** 'probe': a key check, which the monthly budget does not cover. */
+  purpose?: 'probe'
+}
+
+export async function resolveVaultRef(db: SupabaseClient, ref: string | null | undefined): Promise<string | null> {
+  if (!ref) return null
+  if (!ref.startsWith('vault://')) return ref.length > 0 ? ref : null
+  const id = ref.slice('vault://'.length)
+  const { data, error } = await db.rpc('vault_get_secret', { secret_id: id })
+  if (error) return null
+  return typeof data === 'string' && data.length > 0 ? data : null
+}
+
+/**
+ * Cursor key, in ADR 0023's order: the app's own pool row (`byok_keys`,
+ * provider 'cursor') → its legacy `project_settings.cursor_api_key_ref`
+ * (vault ref, what the Integrations page writes) → the organization's shared
+ * pool row → the universal keys of its organization's owners (ADR 0031) →
+ * env `CURSOR_API_KEY` (self-host).
+ *
+ * Until 2026-10-20 any pool row, shared included, came first, so adding a
+ * shared Cursor key moved every app with a legacy key onto it (mushi-mushi
+ * started billing another account). The spend-down worker reads the same
+ * order (`_shared/spend-down-db.ts`).
+ */
+export async function resolveCursorApiKey(db: SupabaseClient, projectId: string): Promise<string | null> {
+  return (await resolveCursorApiKeyWithSource(db, projectId))?.key ?? null
+}
+
+/**
+ * The same pick as resolveCursorApiKey, plus where it came from: the
+ * `byok_keys` id for a pool key, 'legacy' for the Integrations key, 'env'
+ * for the self-host fallback. Review follow-ups (ADR 0032) record the key id
+ * and poll the run with the same key.
+ */
+export async function resolveCursorApiKeyWithSource(
+  db: SupabaseClient,
+  projectId: string,
+  opts: CursorKeyOptions = {},
+): Promise<CursorKeyPick | null> {
+  const resolved = opts.purpose
+    ? await resolveLlmKey(db, projectId, 'cursor', { purpose: opts.purpose })
+    : await resolveLlmKey(db, projectId, 'cursor')
+  const label = resolved?.label ?? null
+  if (resolved?.source === 'byok' && resolved.key && !resolved.shared) {
+    return { key: resolved.key, keyId: resolved.keyId ?? null, source: 'pool', label }
+  }
+
+  if (!opts.skipLegacy) {
+    const { data } = await db
+      .from('project_settings')
+      .select('cursor_api_key_ref')
+      .eq('project_id', projectId)
+      .maybeSingle()
+    const ref = (data as { cursor_api_key_ref?: string | null } | null)?.cursor_api_key_ref ?? null
+    const fromRef = await resolveVaultRef(db, ref)
+    if (fromRef) return { key: fromRef, keyId: null, source: 'legacy' }
+  }
+
+  if (!resolved?.key) return null
+  return resolved.source === 'byok'
+    ? { key: resolved.key, keyId: resolved.keyId ?? null, source: 'pool', label }
+    : { key: resolved.key, keyId: null, source: 'env' }
+}
+
+async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
+  const { data, error } = await db
+    .from('byok_keys')
+    .select('id')
+    .eq('provider_slug', 'cursor')
+    .gt('exhausted_until', new Date().toISOString())
+  // Before the column exists every key counts as available.
+  if (error) return new Set()
+  return new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id))
+}
+
+/**
+ * The key for a new agent: the resolver's pick, or the next one when that one
+ * is used up or, given the fix's repo, its account cannot reach it
+ * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
+ * when every key with a known reach list is blocked from the repo: no agent
+ * would get far, so none is started.
+ */
+export async function cursorKeyForNewWork(
+  db: SupabaseClient,
+  projectId: string,
+  opts: { repoUrl?: string | null } & CursorKeyOptions = {},
+): Promise<CursorKeyPick | null> {
+  const { repoUrl, ...keyOpts } = opts
+  const first = await resolveCursorApiKeyWithSource(db, projectId, keyOpts)
+  if (!first?.keyId) return first
+  const [exhausted, reach] = await Promise.all([
+    exhaustedCursorKeyIds(db),
+    repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
+  ])
+  const blocked = (id: string) => canReach(reach.get(id) ?? null, repoUrl ?? null) === false
+  if (!exhausted.has(first.keyId) && !blocked(first.keyId)) return first
+  const pool = await resolveLlmKeys(db, projectId, 'cursor')
+  const next = pool.find((c) => c.keyId && !exhausted.has(c.keyId) && !blocked(c.keyId))
+  if (next) {
+    if (blocked(first.keyId)) klog.info('Cursor key cannot reach the repo; using the next key', { skipped: first.keyId, next: next.keyId })
+    return { key: next.key, keyId: next.keyId ?? null, source: 'pool', label: next.label ?? null }
+  }
+  // Every key that reaches the repo is used up: try the first that reaches anyway; Cursor answers for itself.
+  if (!blocked(first.keyId)) return first
+  const reaching = pool.find((c) => c.keyId && !blocked(c.keyId))
+  return reaching ? { key: reaching.key, keyId: reaching.keyId ?? null, source: 'pool', label: reaching.label ?? null } : null
+}
+
+/**
+ * Before a Cursor fix starts (fix-worker, ahead of the fix attempt): why no
+ * Cursor key can take it, or null when one can. Only a recorded "cannot
+ * reach" blocks; a key never checked is tried.
+ */
+export async function cursorReachBlock(db: SupabaseClient, projectId: string, repoUrl: string): Promise<string | null> {
+  const first = await resolveCursorApiKeyWithSource(db, projectId).catch(() => null)
+  if (!first?.keyId) return null
+  const picked = await cursorKeyForNewWork(db, projectId, { repoUrl }).catch(() => first)
+  return picked ? null : noReachMessage(repoKey(repoUrl) ?? repoUrl)
+}
+
+/**
+ * Cursor refused the key itself (HTTP 401 or 403). For the app's Integrations
+ * key this means the key is dead or revoked: the dispatch goes again on the
+ * pool (skipLegacy) instead of failing every fix. Duck-typed on `status` so
+ * this file does not import cursor-cloud.ts (which imports the probe).
+ */
+export function isCursorKeyRefused(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status
+  return (err as { name?: unknown } | null)?.name === 'CursorApiError' && (status === 401 || status === 403)
+}
+
+/**
+ * One Cursor call on the key `pick` gives. When Cursor refuses the app's
+ * Integrations key (401/403), the call goes once more on the key `pick` gives
+ * without it: the rule the cloud dispatch follows (agent-adapters.ts), for
+ * every other path that starts or reads a Cursor agent (review follow-ups,
+ * marketplace plugin dispatch). Null when `pick` has no key at all.
+ */
+export async function onCursorKey<T>(
+  pick: (opts: { skipLegacy: boolean }) => Promise<CursorKeyPick | null>,
+  call: (key: CursorKeyPick) => Promise<T>,
+): Promise<{ value: T; key: CursorKeyPick; legacyRefused: boolean } | null> {
+  const first = await pick({ skipLegacy: false })
+  if (!first?.key) return null
+  try {
+    return { value: await call(first), key: first, legacyRefused: false }
+  } catch (err) {
+    if (first.source !== 'legacy' || !isCursorKeyRefused(err)) throw err
+    const next = await pick({ skipLegacy: true })
+    if (!next?.key || next.source === 'legacy') throw err
+    klog.warn("Cursor refused the app's Integrations key; using the next key", { status: (err as { status?: number }).status, next: next.keyId })
+    return { value: await call(next), key: next, legacyRefused: true }
+  }
+}
+
+/** A short, secret-free name for the key a dispatch or probe used. */
+export function describeCursorKey(pick: Pick<CursorKeyPick, 'source' | 'label' | 'keyId'>): string {
+  if (pick.source === 'legacy') return "the app's Cursor key from Integrations"
+  if (pick.source === 'env') return 'the server Cursor key (CURSOR_API_KEY)'
+  return pick.label ? `the Cursor key "${pick.label}"` : 'a Cursor key from Settings → AI keys'
+}

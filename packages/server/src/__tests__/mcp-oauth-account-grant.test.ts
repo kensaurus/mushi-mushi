@@ -49,7 +49,7 @@ const CLIENT = '3000000a-0000-4000-8000-000000000000'
 const VERIFIER = 'test-verifier-0123456789-abcdefghijklmnopqrstuvwxyz'
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url')
 
-function seed(scope = 'mcp:read mcp:write'): FakeDb {
+function seed(scope = 'mcp:read mcp:write', opts: Parameters<typeof makeFakeDb>[1] = {}): FakeDb {
   return makeFakeDb({
     projects: [
       { id: P_OWNED, name: 'Owned', owner_id: USER, organization_id: null },
@@ -73,7 +73,7 @@ function seed(scope = 'mcp:read mcp:write'): FakeDb {
         user_id: USER,
       },
     ],
-  })
+  }, opts)
 }
 
 type Handler = (c: unknown, next?: () => Promise<void>) => unknown
@@ -114,6 +114,11 @@ function keys(): Array<Record<string, unknown>> {
   return (state.db as FakeDb).table('project_api_keys')
 }
 
+/** ADR 0090: the grant's audit rows are written to the database before the key. */
+function auditedProjects(): string[] {
+  return (state.db as FakeDb).table('audit_logs').map((r) => String(r.project_id))
+}
+
 beforeEach(() => {
   state.audits = []
 })
@@ -133,7 +138,7 @@ describe('POST /v1/mcp-oauth/approve — all my projects', () => {
 
     const txn = (state.db as FakeDb).table('mcp_oauth_requests')[0]
     expect(txn).toMatchObject({ status: 'approved', project_id: null, api_key_id: key.id })
-    expect(state.audits.map((a) => a.projectId).sort()).toEqual([P_OWNED, P_MEMBER].sort())
+    expect(auditedProjects().sort()).toEqual([P_OWNED, P_MEMBER].sort())
   })
 
   it('refuses when the approver has no project', async () => {
@@ -153,7 +158,16 @@ describe('POST /v1/mcp-oauth/approve — selected projects', () => {
     const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_MEMBER] } })
     expect(res.status).toBe(200)
     expect(keys()[0]).toMatchObject({ is_org_scoped: true, allowed_project_ids: [P_MEMBER], label: 'mcp-oauth-selected' })
-    expect(state.audits.map((a) => a.projectId)).toEqual([P_MEMBER])
+    expect(auditedProjects()).toEqual([P_MEMBER])
+  })
+
+  it('refuses with 503 and mints nothing when the audit rows cannot be written (ADR 0090)', async () => {
+    state.db = seed('mcp:read mcp:write', { failWrite: (t) => (t === 'audit_logs' ? 'connection reset' : null) })
+    const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_MEMBER] } })
+    expect(res.status).toBe(503)
+    expect(res.body.error?.code).toBe('AUDIT_UNAVAILABLE')
+    expect(keys()).toHaveLength(0)
+    expect((state.db as FakeDb).table('mcp_oauth_requests')[0]?.status).not.toBe('approved')
   })
 
   it('refuses a project the approver cannot reach and mints nothing', async () => {
@@ -250,5 +264,80 @@ describe('parseApproveRequest', () => {
   it('an account key never carries report:write (account keys cannot ingest)', () => {
     expect(routes.accountKeyScopes(['report:write', 'mcp:read', 'mcp:write'])).toEqual(['mcp:read', 'mcp:write'])
     expect(routes.accountKeyScopes(['report:write'])).toEqual(['mcp:read'])
+  })
+})
+
+describe('read-only sign-ins and the write opt-in (ADR 0097)', () => {
+  const CHAT = 'https://kensaur.us/mushi-mushi/hosted-mcp/?features=chat'
+  function seedChat(scope = 'mcp:read mcp:write', resource: string | null = CHAT): FakeDb {
+    const db = seed(scope)
+    db.table('mcp_oauth_requests')[0].resource = resource
+    return db
+  }
+
+  it('a ?features=chat sign-in mints a read-only key even when the client asked for write, unless write is ticked', async () => {
+    state.db = seedChat()
+    const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_OWNED] } })
+    expect(res.status).toBe(200)
+    expect(keys()[0].scopes).toEqual(['mcp:read'])
+
+    state.db = seedChat()
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'selected', project_ids: [P_OWNED], allow_write: true } })
+    expect(keys()[0].scopes).toEqual(['mcp:read', 'mcp:write'])
+  })
+
+  it('allow_write false drops write from any sign-in; allow_write true cannot add what the client never asked for', async () => {
+    state.db = seedChat('mcp:read mcp:write', null)
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: false } })
+    expect(keys()[0].scopes).toEqual(['mcp:read'])
+
+    state.db = seedChat('mcp:read', null)
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: true } })
+    expect(keys()[0].scopes).toEqual(['mcp:read'])
+  })
+
+  it('an editor sign-in from a console without the opt-in keeps write, as before', async () => {
+    state.db = seedChat('mcp:read mcp:write', 'https://kensaur.us/mushi-mushi/hosted-mcp/')
+    await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account' } })
+    expect(keys()[0].scopes).toEqual(['mcp:read', 'mcp:write'])
+  })
+
+  it('rejects a non-boolean allow_write', () => {
+    expect(routes.parseApproveRequest({ txn: TXN, access: 'account', allow_write: 'yes' }).ok).toBe(false)
+    expect(routes.parseApproveRequest({ txn: TXN, access: 'account', allow_write: false })).toEqual({ ok: true, txn: TXN, access: 'account', allowWrite: false })
+  })
+
+  it('the request tells the consent page whether write was asked for and whether the URL is read only', async () => {
+    state.db = seedChat()
+    const a = app()
+    const route = a.routes.find((r) => r.method === 'GET' && r.path === '/v1/mcp-oauth/request')!
+    const vars: Record<string, unknown> = { userId: USER }
+    const c = {
+      req: { query: (k: string) => (k === 'txn' ? TXN : undefined), header: () => undefined },
+      get: (k: string) => vars[k],
+      set: (k: string, v: unknown) => { vars[k] = v },
+      json: (body: unknown, status = 200) => ({ body, status }),
+    }
+    const res = (await route.handlers[route.handlers.length - 1](c)) as { body: { data: Record<string, unknown> } }
+    expect(res.body.data).toMatchObject({ write_requested: true, read_only_url: true })
+  })
+
+  it('the read-only presets match the MCP server, and resource parsing needs every feature to be read only', async () => {
+    const helpers = await import('../../supabase/functions/_shared/mcp-oauth-helpers.ts')
+    const groups = await import('../../supabase/functions/mcp/feature-groups.ts')
+    expect([...helpers.READ_ONLY_FEATURE_PRESETS]).toEqual([...groups.READ_ONLY_PRESETS])
+    expect(helpers.resourceAsksReadOnly(CHAT)).toBe(true)
+    expect(helpers.resourceAsksReadOnly('https://kensaur.us/mushi-mushi/hosted-mcp/?features=chat,triage')).toBe(false)
+    expect(helpers.resourceAsksReadOnly('https://kensaur.us/mushi-mushi/hosted-mcp/')).toBe(false)
+    expect(helpers.resourceAsksReadOnly('not a url')).toBe(false)
+    expect(helpers.resourceAsksReadOnly(null)).toBe(false)
+  })
+
+  it('a new client is never approved without the consent page: authorize only ever redirects to it', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../../supabase/functions/api/routes/mcp-oauth.ts', import.meta.url), 'utf8')
+    const authorize = src.slice(src.indexOf("app.get('/v1/mcp-oauth/authorize'"), src.indexOf('// ─── Consent page: read'))
+    expect(authorize).toContain('return c.redirect(consentPageUrl(txn.id), 302)')
+    expect(authorize).not.toMatch(/code:|authorization_code|issueRefreshToken|project_api_keys/)
   })
 })

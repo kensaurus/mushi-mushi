@@ -33,8 +33,9 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { apiKeyAuth, getOrgIdFromContext, jwtAuth, requireApiKeyScope, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
-import { mintProjectApiKey } from '../../_shared/api-key-mint.ts'
+import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { claimTenantRateLimit, claimTenantRateLimitStrict, logOrgAudit } from '../../_shared/tenant-observability.ts'
 import { verifySlackRequest } from '../../_shared/slack-verify.ts'
 import { createWebhookMiddleware, RateLimitError, ReplayAttackError } from '../../_shared/webhook-middleware.ts'
@@ -683,12 +684,23 @@ async function mintOpsKey(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const p = proj as { slug?: string | null; name?: string | null } | null
   const slug = ((p?.slug ?? p?.name ?? 'app').toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '') || 'app').slice(0, 56)
   const label = `ops:${slug}`
-  const mint = await deps.mintKey(db, { projectId, label, scopes: OPS_KEY_SCOPES })
+  // Audit first (ADR 0090): no key without its record.
+  const prepared = prepareApiKey()
+  const refused = await requireAudit(c as never, db as never, {
+    projectId,
+    actorId: userId,
+    action: 'api_key.created',
+    resourceType: 'project_api_key',
+    resourceId: prepared.id,
+    metadata: { source: 'ops_key', scopes: [...OPS_KEY_SCOPES], key_prefix: prepared.prefix, label },
+    actorType: 'user',
+  })
+  if (refused) return refused
+  const mint = await deps.mintKey(db, { projectId, label, scopes: OPS_KEY_SCOPES, prepared })
   if (!mint.ok) {
     olog.error('ops key mint failed', { projectId, err: mint.error.message })
     return jsonError(c, 'DB_ERROR', 'The ops key could not be created.', 500)
   }
-  void deps.logAudit(db as never, projectId, userId, 'api_key.created', 'project_api_key', mint.minted.id ?? undefined, { source: 'ops_key', scopes: [...OPS_KEY_SCOPES], key_prefix: mint.minted.prefix, label }, { actorType: 'user' })
   return c.json({ ok: true, data: { id: mint.minted.id, key: mint.minted.key, prefix: mint.minted.prefix, scopes: [...OPS_KEY_SCOPES], label } }, 201)
 }
 

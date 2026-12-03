@@ -67,7 +67,8 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
     },
     {
       label: 'Audit log',
-      included: Boolean(flags.audit_log),
+      // Every plan keeps one (ADR 0090), whatever the plan's flag says.
+      included: true,
     },
     {
       label: 'Weekly intelligence reports',

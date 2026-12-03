@@ -190,7 +190,8 @@ describe('every merge-detection path passes GitHub\'s merge time', () => {
   })
 
   it('the console merge keeps GitHub\'s time for a PR that was already merged', () => {
-    expect(read('api/routes/query-fixes-repo.ts')).toMatch(/mergedAt: mergeResult\.alreadyMerged \? mergeResult\.mergedAt \?\? null : null,/)
+    // The merge route's work moved to fix-merge-run.ts (shared with approvals, ADR 0088).
+    expect(read('api/routes/fix-merge-run.ts')).toMatch(/mergedAt: mergeResult\.alreadyMerged \? mergeResult\.mergedAt \?\? null : null,/)
   })
 })
 

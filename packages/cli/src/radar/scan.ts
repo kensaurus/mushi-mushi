@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isRepoScanPath, scanStorageSqlDelete, type StorageScanFinding } from './repo-scan-core.js'
-import { findSecrets, type SecretLabel, type SecretMatch } from './secret-patterns.js'
+import { findSecrets, jwtRole, type SecretLabel, type SecretMatch } from './secret-patterns.js'
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'out', 'coverage', '.turbo', '.expo', 'Pods', '.gradle', 'DerivedData', '.venv', 'venv', '__pycache__'])
 const MAX_FILES = 20_000
@@ -151,14 +151,8 @@ function findBundleRoots(root: string): string[] {
 export function isClientSafeMatch(m: Pick<SecretMatch, 'label' | 'value'>): boolean {
   if (m.label === 'Mushi API key') return true
   if (m.label !== 'JWT') return false
-  const payload = m.value.split('.')[1] ?? ''
-  try {
-    const json = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')
-    const role = (JSON.parse(json) as { role?: unknown }).role
-    return typeof role !== 'string' || role === 'anon' || role === 'authenticated'
-  } catch {
-    return true
-  }
+  const role = jwtRole(m.value)
+  return role === null || role === 'anon' || role === 'authenticated'
 }
 
 /**

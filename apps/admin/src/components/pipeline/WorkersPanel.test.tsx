@@ -38,7 +38,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { WorkersPanel } from './WorkersPanel'
+import { sandboxLine, WorkersPanel } from './WorkersPanel'
 import { commonLaneSettings, groupRecentRuns, queueDuplicates, recentGroupText } from './WorkerLaneCard'
 import { isWorkersTabLink } from './WorkerFlags'
 import { SendToWorkerButton } from './SendToWorkerButton'
@@ -154,6 +154,29 @@ describe('WorkersPanel', () => {
     expect(q('worker-host-h1-switch-account')).toBeNull()
     expect(q('worker-host-h1-checks')!.textContent).toContain('Claude Code account:')
     expect(q('worker-host-h1-checks')!.textContent).not.toContain('Cursor account')
+  })
+
+  it("a Claude Code worker's account line shows its Claude check, never Cursor's beside it (2026-12-02)", async () => {
+    const data = fixture()
+    data.hosts[0] = {
+      ...data.hosts[0]!,
+      status: {
+        ...data.hosts[0]!.status,
+        agent: 'claude',
+        checks: {
+          claude: { result: 'expected', ageSec: 30, detail: 'logged in (claude.ai)' },
+          cursor: { result: 'signed_out', ageSec: 30, detail: 'Not logged in', account: 'k***@e***.com' },
+        },
+      },
+    }
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const checks = q('worker-host-h1-checks')!.textContent
+    expect(checks).toContain('Claude Code account:')
+    expect(checks).toContain('signed in as expected')
+    expect(checks).toContain('logged in (claude.ai)')
+    expect(checks).not.toContain('signed out')
+    expect(checks).not.toContain('k***@e***.com')
   })
 
   it('reads this app and shows the machine, its lane, what it runs, its queue and its runs', async () => {
@@ -564,7 +587,9 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(q('worker-host-h1-slots')!.textContent).not.toContain('coding agent at work')
     // The account check's age counts from now, not from the last heartbeat.
     expect(q('worker-host-h1-checks')!.textContent).toContain('checked 35 h ago')
-    expect(pills(q('worker-host-h1-checks')!)).toEqual(['idle', 'idle'])
+    // Account, gh and (ADR 0087) the sandbox line: all idle on a machine that is offline.
+    expect(pills(q('worker-host-h1-checks')!)).toEqual(['idle', 'idle', 'idle'])
+    expect(pills(q('worker-host-h1-sandbox')!)).toEqual(['idle'])
     // The lane: its last heartbeat, never "Working on now" with a pulsing pill.
     expect(q('worker-lane-l1-now-heading')!.textContent).toContain('At its last heartbeat')
     const detail = q('worker-lane-l1-run-c9-detail')!
@@ -627,5 +652,14 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(recentGroupText(groups[1]!.runs)).toBe('2 runs opened a PR')
     expect(recentGroupText(groups[0]!.runs)).toBe('2 runs were already fixed')
     expect(recentGroupText([run('x', 'failed', 'e'), run('y', 'failed', 'e')])).toBe('2 runs ended with the same error')
+  })
+
+  it("says in plain words where each machine's coding agents run (ADR 0087)", () => {
+    expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } })).toMatchObject({ status: 'passed', label: 'on', text: expect.stringMatching(/run in a sandbox: they cannot read your files or keys/) })
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toMatchObject({ status: 'failed', label: 'off', text: expect.stringMatching(/no sandbox and can read this machine's files.*remove "sandbox": "off"/) })
+    expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'No sandbox, so no lane takes work. bubblewrap (bwrap) is not installed' })
+    // An older CLI sends nothing: never shown as safe.
+    expect(sandboxLine({})).toMatchObject({ status: 'idle', label: 'not reported' })
+    expect(sandboxLine(null).status).toBe('idle')
   })
 })

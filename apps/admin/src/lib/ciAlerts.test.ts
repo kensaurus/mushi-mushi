@@ -42,6 +42,33 @@ describe('rankCiAlerts', () => {
     expect(down.keys.at(-1)).toBe('machine:alienware-wsl')
   })
 
+  it('prints a fail percent from the failed runs and the total named in the same card', () => {
+    // 12/13 was shown as 100%, 3/5 as 75%, 3/7 as 50%: the percent came from failRate,
+    // which drops runs that never finished testing, while the sentence counts every run.
+    const o = ciOverviewFixture()
+    o.stats.byJob = [
+      jobType({ job: 'lint', runs: 13, codeFailures: 12, failRate: 1 }),
+      jobType({ job: 'test', runs: 5, codeFailures: 3, failRate: 0.75 }),
+      jobType({ job: 'e2e', runs: 7, codeFailures: 3, failRate: 0.5 }),
+    ]
+    const byTitle = new Map(rank(o).filter((a) => a.id.startsWith('fails:')).map((a) => [a.title, a]))
+    expect(byTitle.get('lint keeps failing')).toMatchObject({
+      detail: expect.stringContaining('12 of its last 13 runs failed'),
+      metric: { value: '92', unit: '% fail' },
+      rate: 12 / 13,
+    })
+    expect(byTitle.get('test keeps failing')).toMatchObject({
+      detail: expect.stringContaining('3 of its last 5 runs failed'),
+      metric: { value: '60', unit: '% fail' },
+      rate: 3 / 5,
+    })
+    expect(byTitle.get('e2e keeps failing')).toMatchObject({
+      detail: expect.stringContaining('3 of its last 7 runs failed'),
+      metric: { value: '43', unit: '% fail' },
+      rate: 3 / 7,
+    })
+  })
+
   it('flags a job that keeps failing, links its newest failing log, and lights its job and app', () => {
     const o = ciOverviewFixture()
     o.stats.byJob = [jobType({ job: 'test', runs: 4, codeFailures: 3, failRate: 0.75 })]
@@ -66,7 +93,9 @@ describe('rankCiAlerts', () => {
     const alerts = rank(o)
     const merged = alerts.filter((a) => a.title === 'Check Mushi SDK freshness keeps failing')
     expect(merged).toHaveLength(1)
-    expect(merged[0]).toMatchObject({ id: 'fails-many:check mushi sdk freshness', app: '2 apps', projectId: null, metric: { value: '100', unit: '% fail' } })
+    // 5 of 6 runs failed across the two apps: the big number is that share, not the worst app's rate.
+    expect(merged[0]).toMatchObject({ id: 'fails-many:check mushi sdk freshness', app: '2 apps', projectId: null, metric: { value: '83', unit: '% fail' } })
+    expect(merged[0]!.detail).toContain('5 of 6 runs failed')
     expect(merged[0]!.bars!.map((b) => [b.label, b.display])).toEqual([
       ['mushi-mushi', '75%'],
       ['yen-yen', '100%'],
@@ -130,6 +159,10 @@ describe('rankCiAlerts', () => {
     ]
     const waits = rank(o).filter((a) => a.label === 'Queue wait')
     expect(waits).toHaveLength(1)
+    // The minutes are the week's 1-in-20 waits. The title has to say so: "4 apps wait for a
+    // machine" read as the live queue (report a44c6697).
+    expect(waits[0]!.title).toBe('4 apps: 1 job in 20 waits 40 min')
+    expect(waits[0]!.detail).toBe('Over the last 7 days, 1 job in 20 waits this long for a machine.')
     expect(waits[0]!.bars!.map((b) => [b.label, b.display, b.severity])).toEqual([
       ['two', '40 min', 'critical'],
       ['one', '20 min', 'serious'],

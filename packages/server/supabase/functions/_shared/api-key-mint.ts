@@ -25,20 +25,38 @@ export interface MintedApiKey {
   prefix: string
 }
 
+/** A key's id, plaintext and prefix, made before it is stored. */
+export interface PreparedApiKey {
+  id: string
+  key: string
+  prefix: string
+}
+
+/**
+ * Make a key's id and plaintext without storing it, so a fail-closed audit row
+ * (ADR 0090) can name the key before it exists: audit first, then mint.
+ */
+export function prepareApiKey(): PreparedApiKey {
+  const key = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
+  return { id: crypto.randomUUID(), key, prefix: key.slice(0, 12) }
+}
+
 /**
  * Insert a new active project key with exactly `scopes` and return its
  * plaintext once. Scope validation is the caller's job (and the
- * project_api_keys.scopes CHECK's).
+ * project_api_keys.scopes CHECK's). Pass `prepared` to store a key made by
+ * prepareApiKey (the one an audit row already names).
  */
 export async function mintProjectApiKey(
   db: Db,
-  input: { projectId: string; label: string; scopes: readonly string[] },
+  input: { projectId: string; label: string; scopes: readonly string[]; prepared?: PreparedApiKey },
 ): Promise<{ ok: true; minted: MintedApiKey } | { ok: false; error: { message?: string; code?: string } }> {
-  const key = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
+  const key = input.prepared?.key ?? `mushi_${crypto.randomUUID().replace(/-/g, '')}`
   const prefix = key.slice(0, 12)
   const { data, error } = await db
     .from('project_api_keys')
     .insert({
+      ...(input.prepared ? { id: input.prepared.id } : {}),
       project_id: input.projectId,
       key_hash: await hashApiKey(key),
       key_prefix: prefix,
@@ -49,5 +67,5 @@ export async function mintProjectApiKey(
     .select('id')
     .single()
   if (error) return { ok: false, error }
-  return { ok: true, minted: { id: (data as { id?: string } | null)?.id ?? null, key, prefix } }
+  return { ok: true, minted: { id: (data as { id?: string } | null)?.id ?? input.prepared?.id ?? null, key, prefix } }
 }

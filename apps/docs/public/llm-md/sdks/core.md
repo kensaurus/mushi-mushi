@@ -20,7 +20,7 @@ pnpm add mushi-mushi
 ```
 
 Every SDK needs a project ID and an API key.
-[Create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=sdk-core)
+[Create a free account](https://mushi.kensaur.us/signup?src=sdk-core)
 (no card) and create a project to get both; [Project ID & API keys](/concepts/credentials)
 explains each one.
 
@@ -43,7 +43,7 @@ interface MushiConfig {
 ```
 
 Get both values in one step by running `mushi login` or by creating a project in
-the [Mushi Mushi console](https://kensaur.us/mushi-mushi/admin/projects). The ID and
+the [Mushi Mushi console](https://mushi.kensaur.us/projects). The ID and
 key are shown together on the success screen after project creation.
 
 Sampling + `beforeSend` examples: [`mushi-mushi`](/sdks/web#sampling--beforesend).

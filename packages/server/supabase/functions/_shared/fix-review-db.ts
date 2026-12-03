@@ -322,6 +322,9 @@ export function decidePrGate(found: PrReviews, currentHead: string | null, calle
   }
   const pending = found.rows.find((r) => isReviewPending(r, currentHead))
   if (pending) {
+    // ADR 0088: merging before the review finishes is an override like any
+    // other (console owner/admin, with a reason). `confirmPendingReview`
+    // from an older console no longer counts on its own.
     if (caller.authMethod !== 'jwt') {
       return {
         ok: false,
@@ -331,15 +334,17 @@ export function decidePrGate(found: PrReviews, currentHead: string | null, calle
         review,
       }
     }
-    if (!caller.confirmPendingReview) {
+    if (!caller.override) {
       return {
         ok: false,
         status: 409,
         code: 'REVIEW_PENDING',
-        message: 'The AI review of this pull request is still running. Confirm that you want to merge before it finishes.',
+        message: 'The AI review of this pull request is still running. Wait for it, or have an owner or admin merge anyway with a reason.',
         review,
       }
     }
+    const refusal = overrideRefusal({ authMethod: caller.authMethod, role: caller.role, reason: caller.overrideReason })
+    if (refusal) return { ok: false, ...refusal, review }
     return { ok: true, review, overridden: false, mergedBeforeReview: true, expectedHeadSha: currentHead, ...base }
   }
   const plain = mergeGate(shown, { currentHead })

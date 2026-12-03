@@ -1,4 +1,5 @@
 import { withPlainWriting } from '../../_shared/plain-writing.ts';
+import { textForModel } from '../../_shared/report-for-model.ts';
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts'
 import { streamSSE } from 'npm:hono@4/streaming';
@@ -214,7 +215,7 @@ async function resolveMentions(
           out.push({
             kind,
             id,
-            block: `<context-block kind="report" id="${data.id}">\n  description: ${escapeBlockText(String(data.description ?? '').slice(0, 500))}\n  category: ${escapeBlockText(data.category ?? '?')}\n  severity: ${data.severity ?? '?'}\n  status: ${data.status ?? '?'}\n  created_at: ${data.created_at ?? '?'}\n</context-block>`,
+            block: `<context-block kind="report" id="${data.id}">\n  description: ${escapeBlockText(textForModel(String(data.description ?? '')).slice(0, 500))}\n  category: ${escapeBlockText(data.category ?? '?')}\n  severity: ${data.severity ?? '?'}\n  status: ${data.status ?? '?'}\n  created_at: ${data.created_at ?? '?'}\n</context-block>`,
           });
         }
       } else if (kind === 'fix') {
@@ -396,7 +397,7 @@ async function loadAskMushiContextData(
         recent
           .map(
             (r, i) =>
-              `${i + 1}. [${r.severity ?? '?'}] ${r.category ?? '?'} — ${String(r.description ?? '').slice(0, 140)} (id: ${r.id.slice(0, 8)}, ${r.status})`,
+              `${i + 1}. [${r.severity ?? '?'}] ${r.category ?? '?'} — ${textForModel(String(r.description ?? '')).slice(0, 140)} (id: ${r.id.slice(0, 8)}, ${r.status})`,
           )
           .join('\n');
     }

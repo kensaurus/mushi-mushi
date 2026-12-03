@@ -52,10 +52,12 @@ export function stageVerdict(row: StageRow): { text: string; tone: 'ok' | 'warn'
   const c = row.candidate.avg_judge_score
   // A test at 0% of traffic is not running: no report reaches it, so no grade ever will.
   if (!(row.candidate.traffic_percentage > 0)) return { text: 'Not started: gets no reports', tone: 'warn' }
+  // ADR 0089: the share only applies once an owner or admin approved it.
+  if (row.candidate.rollout_approved_at === null) return { text: 'Waiting for approval: gets no reports yet', tone: 'warn' }
   if (c == null) return { text: `Testing on ${trafficWords(row.candidate.traffic_percentage)}, waiting for grades`, tone: 'muted' }
   if (a == null) return { text: 'Test has grades, the version in use has none', tone: 'muted' }
   const diff = Math.round((c - a) * 100)
-  if (diff > 0) return { text: `Test is ahead by ${diff} points: consider promoting it`, tone: 'ok' }
+  if (diff > 0) return { text: `Test is ahead by ${diff} points: ready for your approval`, tone: 'ok' }
   if (diff < 0) return { text: `Test is behind by ${-diff} points`, tone: 'warn' }
   return { text: 'Test and version in use grade the same', tone: 'muted' }
 }

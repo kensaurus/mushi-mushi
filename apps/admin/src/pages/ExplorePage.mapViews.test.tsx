@@ -14,6 +14,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+/** The stats route's ready label (project-codebase.ts), as a partial index words it. */
+const PARTIAL_LABEL = 'Partly indexed: 5,000 of 5,341 files indexed (plan limit 5,000). Answers only see those files.'
+const statsState = vi.hoisted(() => ({ label: '' }))
+
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
     data: path?.startsWith('/v1/admin/explore/stats')
@@ -21,7 +25,7 @@ vi.mock('../lib/usePageData', () => ({
           hasAnyProject: true,
           projectId: 'p1',
           topPriority: 'ready',
-          topPriorityLabel: 'Partly indexed: 12 of 40 files',
+          topPriorityLabel: statsState.label,
           codebaseIndexEnabled: true,
           indexedFiles: 12,
           withEmbeddings: 12,
@@ -58,6 +62,7 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  statsState.label = PARTIAL_LABEL
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -145,10 +150,22 @@ describe('Explore map controls on a phone', () => {
     expect(filtersButton()?.textContent).toMatch(/on$/)
   })
 
-  it('shortens the status banner on a phone map view', async () => {
+  it('keeps one short coverage line in the banner on a phone map view', async () => {
+    // Answers only cover the indexed files, so a partial index still says so;
+    // only the second sentence and the plan-limit aside go (team lead, 2026-12-02).
+    statsState.label = PARTIAL_LABEL
     setWidth(true)
     await renderAt('/explore?tab=layers&project=p1')
-    expect(container.textContent).not.toContain('Partly indexed: 12 of 40 files')
+    expect(container.textContent).toContain('Partly indexed: 5,000 of 5,341 files.')
+    expect(container.textContent).not.toContain('Answers only see those files')
+    expect(container.textContent).not.toContain('plan limit')
+  })
+
+  it('shows no counts line on a phone map view when the index is complete', async () => {
+    statsState.label = '12 files ready · 12 search chunks embedded.'
+    setWidth(true)
+    await renderAt('/explore?tab=layers&project=p1')
+    expect(container.textContent).not.toContain('files ready')
   })
 
   it('keeps the full controls and banner on a wide screen', async () => {
@@ -158,6 +175,6 @@ describe('Explore map controls on a phone', () => {
     expect(filenameBox()).not.toBeNull()
     expect(chip('UI')).toBeDefined()
     expect(container.textContent).toContain('Diff impact')
-    expect(container.textContent).toContain('Partly indexed: 12 of 40 files')
+    expect(container.textContent).toContain(PARTIAL_LABEL)
   })
 })

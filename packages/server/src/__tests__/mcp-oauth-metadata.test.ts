@@ -18,6 +18,9 @@
  */
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 type MetadataModule = typeof import('../../supabase/functions/_shared/mcp-oauth-metadata.ts')
 let meta: MetadataModule
@@ -202,13 +205,48 @@ describe('OpenID Connect discovery document', () => {
 })
 
 describe('RFC 9207 authorization response issuer', () => {
-  it('is advertised on both URLs, and CIMD is not (URL client_ids are never fetched)', () => {
+  it('is advertised on both URLs, with CIMD, refresh tokens and offline_access (ADR 0097)', () => {
     productionEnv()
     for (const headers of [DIRECT, VIA_CLOUDFRONT]) {
       const as = parse(meta.mcpOAuthDiscoveryDocument(runtimeUrl('/.well-known/oauth-authorization-server'), headers))
       expect(as.authorization_response_iss_parameter_supported).toBe(true)
-      expect(as).not.toHaveProperty('client_id_metadata_document_supported')
+      // Claude uses a client ID metadata document only when both hold.
+      expect(as.client_id_metadata_document_supported).toBe(true)
+      expect(as.token_endpoint_auth_methods_supported).toContain('none')
+      expect(as.grant_types_supported).toContain('refresh_token')
+      expect(as.scopes_supported).toContain('offline_access')
     }
+  })
+
+  it('matches the kensaur.us documents CloudFront serves (scripts/hosted-mcp-oauth-metadata.json)', () => {
+    productionEnv()
+    const pinned = JSON.parse(
+      readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../scripts/hosted-mcp-oauth-metadata.json'), 'utf8'),
+    ) as { authorizationServerMetadata: Record<string, unknown> }
+    const as = parse(meta.mcpOAuthDiscoveryDocument(runtimeUrl('/.well-known/oauth-authorization-server'), VIA_CLOUDFRONT))
+    // Endpoint URLs name the deployment; every capability must agree, or
+    // Claude (which reads the CloudFront copy) sees a different server.
+    const urlKeys = new Set(['issuer', 'authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'jwks_uri'])
+    const caps = (doc: Record<string, unknown>) => Object.fromEntries(Object.entries(doc).filter(([k]) => !urlKeys.has(k)))
+    expect(caps(as)).toEqual(caps(pinned.authorizationServerMetadata))
+    expect(Object.keys(as).sort()).toEqual(Object.keys(pinned.authorizationServerMetadata).sort())
+  })
+
+  it('binds tokens only to this server: own resource identifiers pass, others do not', () => {
+    productionEnv()
+    for (const own of [PUBLIC_BASE, `${PUBLIC_BASE}/`, FN_BASE, `${FN_BASE}/`, `${FN_BASE}?features=chat`, PUBLIC_BASE.toUpperCase().replace('/MUSHI-MUSHI/HOSTED-MCP', '/mushi-mushi/hosted-mcp')]) {
+      expect(meta.isOwnMcpResource(own, RUNTIME_ORIGIN)).toBe(true)
+    }
+    for (const foreign of ['https://evil.example/mushi-mushi/hosted-mcp', 'https://kensaur.us/other', 'not a url', '']) {
+      expect(meta.isOwnMcpResource(foreign, RUNTIME_ORIGIN)).toBe(false)
+    }
+  })
+
+  it('a refused token gets error="invalid_token" so the client refreshes; a missing one does not', () => {
+    expect(meta.bearerWwwAuthenticateResourceMetadata('https://x/.well-known/oauth-protected-resource', { invalidToken: true }))
+      .toBe('Bearer resource_metadata="https://x/.well-known/oauth-protected-resource", error="invalid_token"')
+    expect(meta.bearerWwwAuthenticateResourceMetadata('https://x/.well-known/oauth-protected-resource'))
+      .toBe('Bearer resource_metadata="https://x/.well-known/oauth-protected-resource"')
   })
 
   it('names the issuer of the URL the client discovered, from the resource it sent', () => {
@@ -235,5 +273,24 @@ describe('response headers', () => {
   it('declare the request headers the document varies on', () => {
     expect(meta.MCP_OAUTH_METADATA_HEADERS.Vary).toContain('X-Forwarded-Host')
     expect(meta.MCP_OAUTH_METADATA_HEADERS.Vary).toContain('X-Amz-Cf-Id')
+  })
+})
+
+describe('read-only URLs ask for read access only (ADR 0097)', () => {
+  it('the 401 of a read-only URL points at metadata that lists mcp:read only, with the same resource', () => {
+    productionEnv()
+    const url = meta.mcpProtectedResourceMetadataUrl(runtimeUrl(''), DIRECT, { readOnly: true })
+    expect(url).toBe(`${FN_BASE}/.well-known/oauth-protected-resource?read_only=1`)
+    const ro = parse(meta.mcpOAuthDiscoveryDocument(runtimeUrl('/.well-known/oauth-protected-resource?read_only=1'), DIRECT))
+    const full = parse(meta.mcpOAuthDiscoveryDocument(runtimeUrl('/.well-known/oauth-protected-resource'), DIRECT))
+    expect(ro.scopes_supported).toEqual(['mcp:read'])
+    expect(full.scopes_supported).toEqual(expect.arrayContaining(['mcp:read', 'mcp:write']))
+    expect(ro.resource).toBe(full.resource)
+  })
+
+  it('the WWW-Authenticate header names scope="mcp:read" when asked', () => {
+    expect(meta.bearerWwwAuthenticateResourceMetadata('https://x/.well-known/oauth-protected-resource', { scope: 'mcp:read' })).toBe(
+      'Bearer resource_metadata="https://x/.well-known/oauth-protected-resource", scope="mcp:read"',
+    )
   })
 })

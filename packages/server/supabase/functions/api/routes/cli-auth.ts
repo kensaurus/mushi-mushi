@@ -38,7 +38,7 @@
  *   - public.cli_auth_requests  (migration 20260620013015_cli_auth_requests.sql)
  *   - _shared/auth.ts jwtAuth
  *   - _shared/db.ts getServiceClient
- *   - _shared/audit.ts logAudit
+ *   - _shared/audit-required.ts requireAudit / logAuditRequired (key mint and revoke fail closed, ADR 0090)
  */
 
 import type { Context, Next } from 'npm:hono@4'
@@ -46,7 +46,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit, logAuditRequired } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
 import { dbError, callerCanAccessProject } from '../shared.ts'
 import { emitFunnelEvent } from '../../_shared/setup-funnel.ts'
@@ -57,6 +57,7 @@ import {
   parseClientId,
 } from '../../_shared/cli-auth-helpers.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
+import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 
 /** Generate a 9-char user-friendly code in the format XXXX-XXXX (RFC 8628 §6.1). */
 function generateUserCode(): string {
@@ -696,7 +697,8 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     // start`, and `mushi fixes merge`. mcp:write implies mcp:read at the gate, but
     // both are listed for explicit auditability. This endpoint is owner-gated, so
     // the key never carries more than the authenticated owner already has.
-    const WIZARD_SCOPES = requestedScopes ?? FULL_WIZARD_SCOPES
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088).
+    const WIZARD_SCOPES = withDispatchScope(requestedScopes ?? FULL_WIZARD_SCOPES)
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)
     const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawKey))
@@ -706,27 +708,30 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     const keyId = crypto.randomUUID()
 
     let apiKey: string | null = null
-    const { error: keyErr } = await db.from('project_api_keys').insert({
-      id: keyId,
-      project_id: data.id,
-      key_hash: keyHash,
-      key_prefix: prefix,
-      label: 'sdk-ingest',
-      scopes: WIZARD_SCOPES,
-      is_active: true,
-    })
+    // Audit first (ADR 0090): without its audit row the key is not minted.
+    // The project stays; the CLI reports no key and `mushi keys` mints one.
+    const audited = await logAuditRequired(db, {
+      projectId: data.id,
+      actorId: userId,
+      action: 'api_key.created',
+      resourceType: 'project_api_key',
+      resourceId: keyId,
+      metadata: { source: 'cli_create_automint', scopes: WIZARD_SCOPES, key_prefix: prefix },
+      actorType: 'cli',
+    }).then(() => true, () => false)
+    const { error: keyErr } = audited
+      ? await db.from('project_api_keys').insert({
+          id: keyId,
+          project_id: data.id,
+          key_hash: keyHash,
+          key_prefix: prefix,
+          label: 'sdk-ingest',
+          scopes: WIZARD_SCOPES,
+          is_active: true,
+        })
+      : { error: { message: 'audit row not written' } }
     if (!keyErr) {
       apiKey = rawKey
-      void logAudit(
-        db,
-        data.id,
-        userId,
-        'api_key.created',
-        'project_api_key',
-        keyId,
-        { source: 'cli_create_automint', scopes: WIZARD_SCOPES, key_prefix: prefix },
-        { actorType: 'cli' },
-      )
       void emitFunnelEvent(db, {
         userId,
         projectId: data.id,
@@ -815,6 +820,9 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       }
       scopes = [...new Set(body.scopes as string[])]
     }
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088):
+    // `mushi fix` asks to start a fix agent, and a person approves it.
+    scopes = withDispatchScope(scopes)
     const LABEL_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
     let label = 'cli-login'
     if (body.label !== undefined) {
@@ -840,6 +848,18 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       .join('')
     const keyId = crypto.randomUUID()
 
+    // Audit first (ADR 0090): no key without its record.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'api_key.created',
+      resourceType: 'project_api_key',
+      resourceId: keyId,
+      metadata: { source: 'cli_login_automint', scopes, key_prefix: prefix, label },
+      actorType: 'cli',
+    })
+    if (refused) return refused
+
     const { error: keyErr } = await db.from('project_api_keys').insert({
       id: keyId,
       project_id: projectId,
@@ -852,17 +872,6 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     if (keyErr) {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: keyErr.message } }, 500)
     }
-
-    void logAudit(
-      db,
-      projectId,
-      userId,
-      'api_key.created',
-      'project_api_key',
-      keyId,
-      { source: 'cli_login_automint', scopes, key_prefix: prefix, label },
-      { actorType: 'cli' },
-    )
 
     void emitFunnelEvent(db, {
       userId,
@@ -931,6 +940,17 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const revokedAt = new Date().toISOString()
+    // Audit first (ADR 0090): no revoke without its record.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'api_key.revoked',
+      resourceType: 'project_api_key',
+      resourceId: keyRow.id,
+      metadata: { source: 'cli_rotate', key_prefix: keyPrefix, revoked_at: revokedAt },
+      actorType: 'cli',
+    })
+    if (refused) return refused
     const { error: revokeErr } = await db
       .from('project_api_keys')
       .update({ is_active: false, revoked_at: revokedAt })
@@ -949,17 +969,6 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
         .eq('project_id', projectId)
       // Non-fatal if this update fails — the revoke already succeeded.
     }
-
-    void logAudit(
-      db,
-      projectId,
-      userId,
-      'api_key.revoked',
-      'project_api_key',
-      keyRow.id,
-      { source: 'cli_rotate', key_prefix: keyPrefix, revoked_at: revokedAt },
-      { actorType: 'cli' },
-    )
 
     return c.json({ ok: true, revoked: 1, revokedAt })
   })

@@ -21,6 +21,7 @@
  *       GET|POST|PATCH|DELETE /v1/admin/orgs/:orgId/accounts (AccountsRegisterCard)
  *       GET /v1/admin/orgs/:orgId/spend + bill imports (SpendLedgerCard)
  *       GET /v1/admin/orgs/:orgId/monetization (MonetizationCard)
+ *       GET|PUT /v1/admin/orgs/:orgId/break-even… (BreakEvenCard, ADR 0098)
  *       GET /v1/admin/ci/overview?days=7 (CiRunnersCard)
  * Empty, loading, error and "not checked yet" states are explicit; nothing
  * that was never checked renders as healthy. A read the server could not
@@ -55,6 +56,7 @@ import { ReleasesCard } from '../components/portfolio/ReleasesCard'
 import { FunnelCard } from '../components/portfolio/FunnelCard'
 import { AccountsRegisterCard } from '../components/portfolio/AccountsRegisterCard'
 import { SpendLedgerCard } from '../components/portfolio/SpendLedgerCard'
+import { BreakEvenCard } from '../components/portfolio/BreakEvenCard'
 import { CiRunnersCard } from '../components/portfolio/CiRunnersCard'
 import { PortfolioCardTile, PortfolioCompactRow } from '../components/portfolio/PortfolioCardTile'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -94,6 +96,8 @@ const PORTFOLIO_TABS = [
   { id: 'payments', label: 'Payments' },
   // "Spend", not "Spend & accounts": all five tabs fit a 390 px phone (round 2: Digest was off-screen).
   { id: 'spend', label: 'Spend' },
+  // Each app's paying-customer target (ADR 0098).
+  { id: 'break-even', label: 'Break-even' },
   { id: 'digest', label: 'Digest' },
 ] as const
 type PortfolioTab = (typeof PORTFOLIO_TABS)[number]['id']
@@ -482,6 +486,14 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
               <section id="portfolio-payments" aria-label="Payments" className="space-y-3" data-testid="portfolio-tab-payments">
                 <PanelErrorBoundary label="Payments across apps">
                   <MonetizationCard orgId={orgId} iconFor={iconFor} />
+                </PanelErrorBoundary>
+              </section>
+            )}
+
+            {tab === 'break-even' && (
+              <section id="portfolio-break-even-tab" aria-label="Break-even" className="space-y-3" data-testid="portfolio-tab-break-even">
+                <PanelErrorBoundary label="Break-even per app">
+                  <BreakEvenCard orgId={orgId} iconFor={iconFor} demoIds={demoIds} />
                 </PanelErrorBoundary>
               </section>
             )}

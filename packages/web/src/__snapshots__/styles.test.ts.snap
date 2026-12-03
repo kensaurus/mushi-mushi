@@ -517,6 +517,7 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     .mushi-send { min-width: 44px; padding: 0; font-size: 18px; }
     .mushi-thread-action-error { width: 100%; margin: 0; font-size: 12px; }
     .mushi-assistant-greeting { margin: 0; color: var(--_muted); }
+    .mushi-ai-notice { margin: 0; font-size: 12px; line-height: 1.45; font-weight: 600; color: var(--_fg); }
 
     .mushi-lb { margin: 0; padding: 0; list-style: none; }
     .mushi-lb-row { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--_border); font-size: 13px; }

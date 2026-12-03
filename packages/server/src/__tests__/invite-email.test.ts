@@ -13,7 +13,7 @@ const base = {
   inviterEmail: 'kenji@example.com',
   role: 'admin',
   note: null,
-  acceptUrl: 'https://kensaur.us/mushi-mushi/admin/invite/accept?token=abc',
+  acceptUrl: 'https://mushi.kensaur.us/invite/accept?token=abc',
 }
 
 describe('existingUserInviteEmail', () => {

@@ -535,8 +535,11 @@ export class MushiWidget {
       } else {
         this.assistantError = this.locale.assistant.errors.noResponse;
       }
-    } catch {
-      this.assistantError = this.locale.assistant.errors.generic;
+    } catch (err) {
+      this.assistantError =
+        (err as { code?: string } | null)?.code === 'ASSISTANT_NEEDS_KEY'
+          ? this.locale.assistant.errors.notSetUp
+          : this.locale.assistant.errors.generic;
     } finally {
       this.assistantSending = false;
       this.render();

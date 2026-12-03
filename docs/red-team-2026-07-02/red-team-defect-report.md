@@ -45,7 +45,7 @@ The third card in the landing page's "Where to start" grid promises *"Create a p
 
 `WhereToStartGrid` renders this as a raw `<a href>` (root-relative, ignoring the docs `basePath`), so it resolves to `kensaur.us/admin/onboarding`. The apex-redirect CloudFront Function ([`scripts/cloudfront-mushi-apex-redirect.js`](../../scripts/cloudfront-mushi-apex-redirect.js)) matches `/admin/` against its `DOCS_NESTED_PREFIXES` list *before* it ever checks `SPA_PREFIXES`, so this URL always 301s to `/mushi-mushi/docs/admin/onboarding` — the **documentation page about onboarding**, not the live console. A first-time operator clicks "operate the console" and lands on a doc page telling them what the console *would* look like.
 
-**Fix:** point the card at the fully-qualified live URL so the apex-redirect script (which only rewrites root-relative apex paths) never gets a chance to intercept it. `ADMIN_DEMO_BASE` (`'https://kensaur.us/mushi-mushi/admin'`) already exists for exactly this purpose and is used by `DocsMediaShowcase.tsx` and `AdminDocHero.tsx`. *(Fixed — see Remediation.)*
+**Fix:** point the card at the fully-qualified live URL so the apex-redirect script (which only rewrites root-relative apex paths) never gets a chance to intercept it. `ADMIN_DEMO_BASE` (`'https://mushi.kensaur.us'`) already exists for exactly this purpose and is used by `DocsMediaShowcase.tsx` and `AdminDocHero.tsx`. *(Fixed — see Remediation.)*
 
 ### #2 — Global "v0.8.0 · shipped" banner is stale by 14 minor versions
 

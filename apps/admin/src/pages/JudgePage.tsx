@@ -63,6 +63,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { BarCell } from '../components/signal/BarCell'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { VersionStateMark } from '../components/prompt-lab/VersionStateMark'
+import { PromptDriftCard } from '../components/prompt-lab/PromptDriftCard'
 import {
   canDrawTrend,
   groupJudgePrompts,
@@ -927,6 +928,9 @@ export function JudgePage() {
         )}
       </Section>
       )}
+
+      {/* Weekly grade per prompt version and model, with drops named (ADR 0089). */}
+      {activeTab === 'prompts' && <PromptDriftCard />}
 
       {activeTab === 'evaluations' && (
       <Section

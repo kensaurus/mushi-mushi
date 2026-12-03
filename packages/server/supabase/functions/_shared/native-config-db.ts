@@ -28,13 +28,16 @@ import { isCapacitorConfigPath, parseCapacitorConfig, type ParsedCapacitorConfig
 import { checkNativeConfig, nativeConfigPatternKey, pluginCandidates, reportForFinding, shippedPlatforms, type NativeConfigFinding, type NativeConfigUnknown } from './native-config/check.ts'
 import { pluginFacts, PLUGIN_FACTS_VERSION, type Platform, type PluginFacts } from './native-config/plugin-facts.ts'
 import { fetchPackageFiles, type Fetcher } from './native-config/tarball.ts'
-import { matchNativeErrorPlaybook, nativeErrorPlaybookSection, nativePlaybookText } from './native-error-playbook.ts'
+import { NATIVE_CONFIG_OPEN_STATUSES, NATIVE_CONFIG_SOURCE } from './native-playbook.ts'
+
+// The playbook reader lives in native-playbook.ts, which api and api-ext import
+// without this checker chain (their uploads sit at Supabase's size limit).
+export { NATIVE_CONFIG_OPEN_STATUSES, NATIVE_CONFIG_SOURCE, nativePlaybookForReport, openNativeConfigFindings } from './native-playbook.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
 const nlog = log.child('native-config')
 
-export const NATIVE_CONFIG_SOURCE = 'native_config'
 /** New tarballs read per project per run; the rest wait for the next run (facts are cached). */
 export const MAX_NEW_FETCHES = 15
 export const DAILY_LIMIT = 5
@@ -42,7 +45,6 @@ const MAX_CONFIG_BYTES = 256 * 1024
 const MAX_CONFIGS = 5
 /** A version the registry did not serve is tried again after this. */
 const RETRY_FAILED_MS = 7 * 24 * 3600_000
-export const NATIVE_CONFIG_OPEN_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened', 'fixing', 'in_progress'] as const
 const FIXED_STATUSES = ['fixed', 'verified', 'resolved']
 
 export interface NativeConfigDeps {
@@ -295,58 +297,4 @@ export async function runNativeConfigCheck(
   if (summary.capped) summary.warnings.push(`${summary.capped} more native config report${summary.capped === 1 ? '' : 's'} wait for tomorrow (limit ${DAILY_LIMIT} a day).`)
   nlog.info('native config check', { projectId: ctx.projectId, configs: summary.configs.length, checked: summary.checked, findings: summary.findings, filed: summary.filed, closed: summary.closed })
   return summary
-}
-
-/** Open native config findings of an app, for the known-error playbook (native-error-playbook.ts). */
-export async function openNativeConfigFindings(db: Db, projectId: string): Promise<Array<{ reportId: string; platforms: Platform[]; pluginId: string; key: string; title: string }>> {
-  const { data, error } = await db
-    .from('reports')
-    .select('id, summary, environment')
-    .eq('project_id', projectId)
-    .eq('source', NATIVE_CONFIG_SOURCE)
-    .in('status', [...NATIVE_CONFIG_OPEN_STATUSES])
-    .limit(20)
-  if (error) return []
-  return ((data ?? []) as Array<{ id: string; summary: string | null; environment: Record<string, unknown> | null }>).flatMap((r) => {
-    const env = r.environment ?? {}
-    if (typeof env.pluginId !== 'string' || typeof env.key !== 'string') return []
-    const platforms = (Array.isArray(env.platforms) ? env.platforms : []).filter((p): p is Platform => p === 'android' || p === 'ios')
-    return [{ reportId: r.id, platforms, pluginId: env.pluginId, key: env.key, title: r.summary ?? `${env.pluginId} ignores ${env.key}` }]
-  })
-}
-
-const PLAYBOOK_REPORT_COLUMNS = 'id, project_id, source, summary, description, console_logs'
-
-/**
- * The known native error section for a report's diagnosis or fix prompt (ADR
- * 0086 decision 7): '' when no signature matches, so an ordinary report costs
- * no database read. A row without `console_logs` (a caller that selected
- * fewer columns) is read again for the text. A match lists the app's open
- * native_config reports as step 1. Never throws: a failure means no section.
- *
- * `quoteEvidence`: false for Stage 2 (air gap: Mushi's own text only), true
- * where the prompt already holds the raw report (Stage 1, the fix prompts).
- */
-export async function nativePlaybookForReport(
-  db: Db,
-  row: Record<string, unknown>,
-  opts: { quoteEvidence: boolean },
-): Promise<string> {
-  try {
-    if (row.source === NATIVE_CONFIG_SOURCE) return ''
-    let report = row
-    if (!('console_logs' in row) && typeof row.id === 'string') {
-      const { data } = await db.from('reports').select(PLAYBOOK_REPORT_COLUMNS).eq('id', row.id).maybeSingle()
-      if (data) report = { ...(data as Record<string, unknown>), ...row }
-      if (report.source === NATIVE_CONFIG_SOURCE) return ''
-    }
-    const text = nativePlaybookText(report)
-    if (matchNativeErrorPlaybook(text).length === 0) return ''
-    const projectId = typeof report.project_id === 'string' ? report.project_id : null
-    const findings = projectId ? await openNativeConfigFindings(db, projectId) : []
-    return nativeErrorPlaybookSection({ text, nativeConfigFindings: findings, quoteEvidence: opts.quoteEvidence })
-  } catch (err) {
-    nlog.warn('native playbook section failed', { reportId: row.id, error: err instanceof Error ? err.message : String(err) })
-    return ''
-  }
 }

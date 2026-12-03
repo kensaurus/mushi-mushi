@@ -73,6 +73,17 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
     )
   }
 
+  if (stats.topPriority === 'domains_unverified') {
+    return (
+      <StatusBannerShell
+        tone="warn"
+        title="Verify your sign-in domains"
+        subtitle={label}
+        action={<Btn href="#sso-domains" size="sm" variant="ghost">Show DNS records</Btn>}
+      />
+    )
+  }
+
   if (stats.topPriority === 'no_providers') {
     return (
       <StatusBannerShell

@@ -2,18 +2,19 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-02 · **896** routes.
+> Generated: 2026-12-02 · **944** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 248 |
+| `adminOrApiKey` | 258 |
 | `apiKeyAuth` | 60 |
-| `jwtAuth` | 446 |
+| `docsTokenOrJwt` | 3 |
+| `jwtAuth` | 478 |
 | `jwtOrApiKey` | 1 |
-| `public` | 71 |
-| `unknown` | 70 |
+| `public` | 73 |
+| `unknown` | 71 |
 
 ## Routes by path
 
@@ -37,6 +38,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/anti-gaming/devices/:id/unflag` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/anti-gaming/events` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/anti-gaming/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
+| GET | `/v1/admin/approvals` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/approvals.ts` |
+| GET | `/v1/admin/approvals/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/approvals.ts` |
+| POST | `/v1/admin/approvals/:id/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/approvals.ts` |
+| POST | `/v1/admin/approvals/:id/decline` | `jwtAuth` | `packages/server/supabase/functions/api/routes/approvals.ts` |
 | POST | `/v1/admin/ask-mushi/feedback` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | GET | `/v1/admin/ask-mushi/mentions` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | POST | `/v1/admin/ask-mushi/messages` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
@@ -45,6 +50,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/ask-mushi/threads/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | GET | `/v1/admin/ask-mushi/threads/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | GET | `/v1/admin/audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
+| GET | `/v1/admin/audit/export` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
+| GET | `/v1/admin/audit/integrity` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
+| GET | `/v1/admin/audit/mcp-calls` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | GET | `/v1/admin/audit/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | GET | `/v1/admin/auth/manifest` | `public` | `packages/server/supabase/functions/api/routes/discovery.ts` |
 | POST | `/v1/admin/auth/register` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
@@ -65,6 +73,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PUT | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | POST | `/v1/admin/byok/:provider/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| GET | `/v1/admin/byok/ai-privacy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| PUT | `/v1/admin/byok/ai-privacy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | GET | `/v1/admin/byok/ai-provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | PATCH | `/v1/admin/byok/ai-provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | GET | `/v1/admin/byok/anthropic/models` | `jwtAuth` | `packages/server/supabase/functions/api/routes/anthropic-models.ts` |
@@ -127,6 +137,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/compliance/dsars` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/compliance/dsars` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | PATCH | `/v1/admin/compliance/dsars/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
+| POST | `/v1/admin/compliance/dsars/:id/erase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/dsar-actions.ts` |
+| POST | `/v1/admin/compliance/dsars/:id/export` | `jwtAuth` | `packages/server/supabase/functions/api/routes/dsar-actions.ts` |
 | GET | `/v1/admin/compliance/evidence` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/admin/compliance/evidence/refresh` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/compliance/retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
@@ -272,6 +284,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/lessons` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | PATCH | `/v1/admin/lessons/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
+| POST | `/v1/admin/lessons/:id/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id/reports` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | POST | `/v1/admin/lessons/query` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lessons.ts` |
@@ -283,9 +296,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | POST | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | DELETE | `/v1/admin/merge-queue/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
-| GET | `/v1/admin/migrations/progress` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
-| DELETE | `/v1/admin/migrations/progress/:guide_slug` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
-| PUT | `/v1/admin/migrations/progress/:guide_slug` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| POST | `/v1/admin/migrations/docs-token` | `jwtAuth` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| GET | `/v1/admin/migrations/progress` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| DELETE | `/v1/admin/migrations/progress/:guide_slug` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
+| PUT | `/v1/admin/migrations/progress/:guide_slug` | `docsTokenOrJwt` | `packages/server/supabase/functions/api/routes/migration-progress.ts` |
 | GET | `/v1/admin/modernization` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
 | POST | `/v1/admin/modernization/:id/dismiss` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
 | POST | `/v1/admin/modernization/:id/dispatch` | `jwtAuth` | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
@@ -303,6 +317,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/ops/slack-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | PUT | `/v1/admin/ops/slack-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | POST | `/v1/admin/ops/slack-settings/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
+| GET | `/v1/admin/org/:id/mcp-log-retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
+| PUT | `/v1/admin/org/:id/mcp-log-retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | GET | `/v1/admin/org/integrations/platform/:kind` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | PUT | `/v1/admin/org/integrations/platform/:kind` | `jwtAuth` | `packages/server/supabase/functions/api/routes/integrations.ts` |
 | GET | `/v1/admin/orgs/:orgId/accounts` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
@@ -310,6 +326,12 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/admin/orgs/:orgId/accounts/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
 | PATCH | `/v1/admin/orgs/:orgId/accounts/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
 | GET | `/v1/admin/orgs/:orgId/accounts/export` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
+| GET | `/v1/admin/orgs/:orgId/break-even` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| PUT | `/v1/admin/orgs/:orgId/break-even/apps/:projectId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| POST | `/v1/admin/orgs/:orgId/break-even/lines` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| PUT | `/v1/admin/orgs/:orgId/break-even/overrides` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| GET | `/v1/admin/orgs/:orgId/break-even/sources` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| PUT | `/v1/admin/orgs/:orgId/break-even/team` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/break-even.ts` |
 | GET | `/v1/admin/orgs/:orgId/connector-actions` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | POST | `/v1/admin/orgs/:orgId/connector-actions` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | GET | `/v1/admin/orgs/:orgId/connectors` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/connectors.ts` |
@@ -419,6 +441,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/journeys/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/journeys.ts` |
 | POST | `/v1/admin/projects/:id/keys` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | DELETE | `/v1/admin/projects/:id/keys/:keyId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
+| PATCH | `/v1/admin/projects/:id/keys/:keyId/scopes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | POST | `/v1/admin/projects/:id/keys/rotate` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | GET | `/v1/admin/projects/:id/local-followups` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/projects/:id/ops-key` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
@@ -464,6 +487,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/search-ranks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
 | PUT | `/v1/admin/projects/:id/search-ranks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
 | POST | `/v1/admin/projects/:id/search-ranks/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/search-rank.ts` |
+| GET | `/v1/admin/projects/:id/security-check` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| POST | `/v1/admin/projects/:id/security-check/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| PUT | `/v1/admin/projects/:id/security-check/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| POST | `/v1/admin/projects/:id/security-check/verify` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | GET | `/v1/admin/projects/:id/security-proof` | `unknown` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/admin/projects/:id/security-workflow` | `unknown` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
@@ -528,10 +555,14 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/qa-stories/:sid/run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
 | GET | `/v1/admin/projects/:pid/qa-stories/:sid/runs` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
 | GET | `/v1/admin/projects/:pid/qa-stories/:sid/runs/:rid/evidence` | `jwtAuth` | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
+| GET | `/v1/admin/projects/:pid/safety` | `unknown` | `packages/server/supabase/functions/api/routes/safety.ts` |
+| PATCH | `/v1/admin/projects/:pid/safety/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
+| POST | `/v1/admin/projects/:pid/safety/stops/:id/reset` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
+| PUT | `/v1/admin/projects/:pid/safety/switches` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
 | POST | `/v1/admin/projects/:pid/sdk-upgrade` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | DELETE | `/v1/admin/projects/:pid/sdk-upgrade/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | GET | `/v1/admin/projects/:pid/sdk-upgrade/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
-| POST | `/v1/admin/projects/:pid/sdk-upgrade/:id/merge` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
+| POST | `/v1/admin/projects/:pid/sdk-upgrade/:id/merge` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | GET | `/v1/admin/projects/:pid/sdk-upgrade/:id/stream` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | POST | `/v1/admin/projects/:pid/sdk-upgrade/:id/sync` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | GET | `/v1/admin/projects/:pid/sdk-upgrade/in-flight` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
@@ -570,9 +601,14 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:projectId/support-tickets/linkable` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/projects/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/prompt-lab` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
+| GET | `/v1/admin/prompt-lab/drift` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
+| GET | `/v1/admin/prompt-lab/governance` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
 | POST | `/v1/admin/prompt-lab/prompts` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
 | DELETE | `/v1/admin/prompt-lab/prompts/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
 | PATCH | `/v1/admin/prompt-lab/prompts/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
+| POST | `/v1/admin/prompt-lab/prompts/:id/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
+| POST | `/v1/admin/prompt-lab/prompts/:id/eval` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
+| POST | `/v1/admin/prompt-lab/proposals/:id/dismiss` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab-governance.ts` |
 | GET | `/v1/admin/prompt-lab/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
 | GET | `/v1/admin/published-apps/:projectId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
 | PUT | `/v1/admin/published-apps/:projectId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/published-apps.ts` |
@@ -681,6 +717,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/rewards/webhooks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | DELETE | `/v1/admin/rewards/webhooks/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | POST | `/v1/admin/rewards/webhooks/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| PUT | `/v1/admin/safety/platform` | `jwtAuth` | `packages/server/supabase/functions/api/routes/safety.ts` |
 | POST | `/v1/admin/sentry/verdict-backfill` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | GET | `/v1/admin/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | PATCH | `/v1/admin/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
@@ -690,9 +727,17 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/setup` | `jwtAuth` | `packages/server/supabase/functions/api/routes/onboarding-setup.ts` |
 | GET | `/v1/admin/setup-gaps` | `jwtAuth` | `packages/server/supabase/functions/api/routes/setup-gaps.ts` |
 | GET | `/v1/admin/skill-runs` | `jwtAuth` | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
+| GET | `/v1/admin/slack/link` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
+| POST | `/v1/admin/slack/link` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
+| GET | `/v1/admin/slack/links` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
+| DELETE | `/v1/admin/slack/links/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/slack-link.ts` |
 | GET | `/v1/admin/sso` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | POST | `/v1/admin/sso` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | DELETE | `/v1/admin/sso/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
+| GET | `/v1/admin/sso/domains` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| POST | `/v1/admin/sso/domains` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| DELETE | `/v1/admin/sso/domains/:domain` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| POST | `/v1/admin/sso/domains/verify` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
 | GET | `/v1/admin/sso/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | GET | `/v1/admin/stats` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/dashboard.ts` |
 | GET | `/v1/admin/storage` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
@@ -764,6 +809,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/intake/voice/:id/confirm` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
 | GET | `/v1/intake/voice/sessions` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
 | POST | `/v1/intake/voice/upload-url` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
+| POST | `/v1/internal/approvals/:id/approve` | `public` | `packages/server/supabase/functions/api/routes/approvals.ts` |
 | POST | `/v1/internal/ops/sentry` | `public` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | POST | `/v1/internal/ux-site-check/tick` | `public` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/invitations/accept` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
@@ -793,6 +839,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | DELETE | `/v1/org/:id/members/:userId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | PATCH | `/v1/org/:id/members/:userId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | GET | `/v1/org/:id/members/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
+| GET | `/v1/org/:id/security` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
+| PATCH | `/v1/org/:id/security` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
 | GET | `/v1/public/diagrams/:owner/:repo` | `public` | `packages/server/supabase/functions/api/routes/repo-diagram.ts` |
 | GET | `/v1/public/email/unsubscribe` | `public` | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/public/email/unsubscribe` | `unknown` | `packages/server/supabase/functions/api/routes/public.ts` |
@@ -842,6 +890,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/sdk/discovery` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/sdk/erase-subject` | `public` | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
 | POST | `/v1/sdk/events` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/events.ts` |
+| POST | `/v1/sdk/export-subject` | `public` | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
 | GET | `/v1/sdk/hall-of-fame` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | GET | `/v1/sdk/latest-version` | `public` | `packages/server/supabase/functions/api/routes/public.ts` |
 | DELETE | `/v1/sdk/me` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |

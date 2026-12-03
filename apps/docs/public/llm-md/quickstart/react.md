@@ -31,7 +31,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
   both values to `.env.local`.
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-react)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-react)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.
@@ -156,7 +156,7 @@ soon as `` initialises.
 
 ## 4. Verify
 
-Tap the report button in your app and write one sentence. Then open the console at [kensaur.us/mushi-mushi/admin](https://kensaur.us/mushi-mushi/admin) (or your self-hosted
+Tap the report button in your app and write one sentence. Then open the console at [mushi.kensaur.us](https://mushi.kensaur.us) (or your self-hosted
 instance).
 
 **You'll see:** your report on the **Bugs** page within seconds, and its plain-English diagnosis shortly after.

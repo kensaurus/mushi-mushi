@@ -17,7 +17,7 @@ which one they want if it is not clear.
 The user needs a Mushi Mushi project. If they have none, tell them to run
 `npx mushi-mushi` in their app's folder (it signs them in through the browser
 and creates a free project), or to sign up at
-https://kensaur.us/mushi-mushi/admin/signup.
+https://mushi.kensaur.us/signup.
 
 Never invent a key. If you need one, ask the user to mint it: console →
 **Manage apps** → **Generate API key** → preset **MCP read-only** (scope

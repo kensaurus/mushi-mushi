@@ -134,7 +134,7 @@ When the wizard starts the browser sign-in step, you will see a box like this:
   └──────────────────────────────────────────────────────────┘
 
   If the browser didn't open, visit this URL and approve:
-    https://kensaur.us/mushi-mushi/admin/cli-auth?code=TGKX-PBXP
+    https://mushi.kensaur.us/cli-auth?code=TGKX-PBXP
 
   ⏳ Waiting for browser approval… (Ctrl+C to cancel)
 ```
@@ -193,7 +193,7 @@ them with `GET /v1/sync/whoami` before reinstalling anything.
 
 | Environment | Admin console | Notes |
 | --- | --- | --- |
-| **Hosted (production)** | [kensaur.us/mushi-mushi/admin](https://kensaur.us/mushi-mushi/admin) | Default for external apps |
+| **Hosted (production)** | [mushi.kensaur.us](https://mushi.kensaur.us) | Default for external apps |
 | **Local monorepo dev** | `http://localhost:6464` | Run `pnpm dev` from the mushi-mushi repo |
 | **Override** | Set `MUSHI_CONSOLE_URL` | CLI hints + browser opens use this base when set |
 
@@ -214,8 +214,8 @@ To get the values manually:
 
 | Value | Where to find it |
 |---|---|
-| `projectId` | The app's UUID on [Manage apps](https://kensaur.us/mushi-mushi/admin/projects), or on the success panel shown after you create a project |
-| `apiKey` | [Set up → Test it](https://kensaur.us/mushi-mushi/admin/onboarding?tab=verify) → **Generate API key**, or **Manage apps → Generate API key** with the **SDK ingest** preset (scope: `report:write`) |
+| `projectId` | The app's UUID on [Manage apps](https://mushi.kensaur.us/projects), or on the success panel shown after you create a project |
+| `apiKey` | [Set up → Test it](https://mushi.kensaur.us/onboarding?tab=verify) → **Generate API key**, or **Manage apps → Generate API key** with the **SDK ingest** preset (scope: `report:write`) |
 
   **Settings → AI keys** is for your own LLM and Firecrawl keys, not SDK ingest
   keys. Make `report:write` project keys on **Set up → Test it** or **Manage apps**.
@@ -249,7 +249,7 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 | Terminal exits immediately after showing code | Browser tab didn't open; terminal was closed | Keep the terminal open. Open the URL from the banner manually if the tab didn't open. |
 | "Wizard opens wrong console URL" | Hosted default while you meant local dev | Run `pnpm dev`, or set `MUSHI_CONSOLE_URL=http://localhost:6464` |
 | "Invalid project ID" | Pasted name instead of UUID | Copy the app's UUID from **Manage apps** |
-| 401 / whoami failure | Wrong key or revoked key | Mint a new key on [Set up → Test it](https://kensaur.us/mushi-mushi/admin/onboarding?tab=verify) |
+| 401 / whoami failure | Wrong key or revoked key | Mint a new key on [Set up → Test it](https://mushi.kensaur.us/onboarding?tab=verify) |
 | "Browser sign-in timed out" | 10-minute code expired before approval | Run `npx mushi-mushi` again; a new code is generated |
 | `--write-env` unknown or ignored | An older global CLI | Upgrade: `npm i -g @mushi-mushi/cli@latest`, or use `npx mushi-mushi connect` |
 | Non-interactive hang in CI | TTY prompts with partial flags | Pass `--yes --project-id  --api-key mushi_xxx` |

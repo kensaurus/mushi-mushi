@@ -40,6 +40,8 @@ const MUSHI_CHECK_SOURCES: ReadonlySet<string> = new Set([
   'ux_scorecard',
   // Config keys the installed native plugin never reads (ADR 0086).
   'native_config',
+  // The security check for Supabase apps (ADR 0095).
+  'security_check',
 ])
 
 /**

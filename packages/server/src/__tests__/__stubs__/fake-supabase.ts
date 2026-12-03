@@ -40,6 +40,13 @@ interface FakeDbOptions {
    */
   failRead?: (table: string) => string | { code: string; message: string } | null
   /**
+   * Make a write fail the same way: return a message (code XX000) or
+   * `{ code, message }` to fail `insert` / `upsert` / `update` / `delete` on a
+   * table, or null to let it run. The fail-closed audit suites use it to prove
+   * an action refuses when its audit row cannot be written (ADR 0090).
+   */
+  failWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete') => string | { code: string; message: string } | null
+  /**
    * PostgREST `max_rows`: no select returns more rows than this, whatever
    * `limit` / `range` ask for (1,000 on Supabase). Unset = no cap.
    */
@@ -112,6 +119,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     if (this.op !== 'select') this.returning = true
     if (opts?.count) this._count = true
     if (opts?.head) this._head = true
+    return this
+  }
+
+  /** supabase-js `.returns<T>()`: a type cast only, no runtime effect. */
+  returns(): this {
     return this
   }
   insert(payload: Row | Row[]): this {
@@ -314,6 +326,13 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
 
   private exec(): { data: unknown; error: { code?: string; message: string } | null; count?: number | null } {
     const rows = this.db.table(this.table)
+    if (this.op !== 'select') {
+      const failure = this.db.options.failWrite?.(this.table, this.op) ?? null
+      if (failure) {
+        const error = typeof failure === 'string' ? { code: 'XX000', message: failure } : failure
+        return { data: null, error, count: null }
+      }
+    }
     switch (this.op) {
       case 'select': {
         const failure = this.db.options.failRead?.(this.table) ?? null
@@ -418,6 +437,19 @@ export class FakeDb {
       }
       return { data: rows, error: null }
     }
+    if (fn === 'safety_check' || fn === 'safety_gate') {
+      // A suite's own rpc answer wins; otherwise the seeded safety_stops and
+      // automation_switches rows decide (migration 20261202230000; the real
+      // rules run on PGlite in automatic-safety-stops.runtime.test.ts).
+      let custom: unknown = null
+      try {
+        custom = this.options.rpc?.(fn, args)
+      } catch {
+        custom = null
+      }
+      if (custom && typeof custom === 'object' && typeof (custom as { allowed?: unknown }).allowed === 'boolean') return { data: custom, error: null }
+      return { data: this.safetyGate(args), error: null }
+    }
     if (fn === 'project_latest_reports' && !this.options.rpc) return this.projectLatestReports(args)
     if (fn === 'local_followup_inputs' && !this.options.rpc) return this.localFollowupInputs(args)
     return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
@@ -488,6 +520,28 @@ export class FakeDb {
    * tables: owner, then organization member, then project member, else null.
    * It fails when `failRead` fails any table the SQL reads, as one query would.
    */
+  /** `public.safety_gate` over the seeded rows (no evaluation: seed the stop you want). */
+  private safetyGate(args: Record<string, unknown>): Record<string, unknown> {
+    const project = args.p_project
+    const action = String(args.p_action)
+    const lane = args.p_lane ?? null
+    const flag = action === 'dispatch' ? 'dispatch_paused' : action === 'fix' || action === 'lane' ? 'fix_paused' : action === 'llm' ? 'llm_paused' : 'merge_paused'
+    const switches = this.table('automation_switches').filter((r) => (r.project_id == null || r.project_id === project) && r[flag] === true)
+    const sw = switches.find((r) => r.project_id == null) ?? switches[0]
+    if (sw) {
+      const platform = sw.project_id == null
+      return { allowed: false, code: platform ? 'PLATFORM_PAUSED' : 'PROJECT_PAUSED', reason: platform ? 'Paused for every app by the Mushi operator.' : 'Paused for this app.', tripped: [] }
+    }
+    if (action === 'merge' || action === 'llm') return { allowed: true, tripped: [] }
+    const stop = this.table('safety_stops').find(
+      (s) =>
+        s.project_id === project && s.reset_at == null &&
+        (s.scope === 'project' || (s.scope === 'cloud' && (action === 'dispatch' || action === 'fix')) || (action === 'lane' && lane != null && s.scope === `lane:${lane}`)),
+    )
+    if (stop) return { allowed: false, code: 'SAFETY_STOP', stop_id: stop.id ?? null, reason: `${stop.message ?? 'Stopped.'} An owner or admin can reset it in Health > Safety stops.`, tripped: [] }
+    return { allowed: true, tripped: [] }
+  }
+
   private projectAccessRole(args: Record<string, unknown>): { data: unknown; error: { code: string; message: string } | null } {
     for (const t of ['projects', 'organization_members', 'project_members']) {
       const failure = this.options.failRead?.(t) ?? null

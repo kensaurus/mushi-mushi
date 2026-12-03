@@ -23,11 +23,13 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { parsePrRepoRef } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { fetchPullRequestDetails, type GithubRepoRef } from '../../_shared/github.ts'
 import { checkRuns, connectedRepoRefs, prTitle, repoTokenResolver, requiredChecks, sameRepo, stripCiSkips } from '../../_shared/github-pr-checks.ts'
+import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
 import {
@@ -466,6 +468,16 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     // it can name any PR of a connected repo, a held fix PR included. Merge
     // through the one gated merge (_shared/gated-merge.ts) like every route.
     const db = getServiceClient()
+    // Audit first (ADR 0090): no merge without its record.
+    const refused = await requireAudit(c, db, {
+      projectId: ctx.projectId,
+      actorId: ctx.userId,
+      action: 'ux_run.merged',
+      resourceType: 'ux_run',
+      resourceId: ctx.run.id,
+      metadata: { stage: 'requested', pr_number: ctx.number, method: body.data.method, override: body.data.override === true },
+    })
+    if (refused) return refused
     let outcome
     try {
       outcome = await gatedMergePullRequest(db, {
@@ -492,7 +504,8 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
       return jsonError(c, 'UPSTREAM_ERROR', `GitHub did not merge: ${(err as Error).message.slice(0, 200)}`, 502)
     }
     if (!outcome.ok) {
-      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message }, data: { review: outcome.review } }, outcome.status)
+      // Every gate that refused, and whether this person may merge anyway (ADR 0088).
+      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message }, data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true } }, outcome.status)
     }
     const result = outcome.result
     if (!result.merged) return jsonError(c, result.headMoved ? 'HEAD_MOVED' : 'MERGE_REJECTED', result.message ?? 'GitHub refused the merge.', 409)
@@ -500,6 +513,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     const { error } = await db.from('ux_runs').update({ pr_state: 'merged', pr_merged_at: mergedAt }).eq('id', ctx.run.id)
     if (error) return dbError(c, error)
     await logAudit(db, ctx.projectId, ctx.userId, 'ux_run.merged', 'ux_run', ctx.run.id, {
+      stage: 'merged',
       pr_number: ctx.number,
       method: body.data.method,
       already_merged: result.alreadyMerged,
@@ -610,7 +624,9 @@ async function prContext(c: Context<{ Variables: Variables }>, opts: { write?: b
   if (!own.some((r) => sameRepo(r, ref))) {
     return { response: jsonError(c, 'FORBIDDEN', `${ref.owner}/${ref.repo} is not connected to this project.`, 403) }
   }
-  const token = await (await repoTokenResolver(db, projectId))(ref)
+  // The merge (write) gets a token limited to this repo and the merge's permissions (ADR 0088).
+  const token = await (await repoTokenResolver(db, projectId, opts.write ? { job: 'merge' } : {}))(ref).catch((err) => err instanceof GithubAppScopeError ? err : Promise.reject(err))
+  if (token instanceof GithubAppScopeError) return { response: jsonError(c, token.code, token.message, 409) }
   if (!token) return { response: jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this project (App or token) to see and merge its pull requests.', 409) }
   return { userId, projectId, run: row, token, ref, number: row.pr_number, role: access.role ?? null }
 }

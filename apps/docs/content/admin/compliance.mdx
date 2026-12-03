@@ -18,7 +18,7 @@ Without it the Team tab is hidden, and opening the address shows which plan incl
 
 > **Scenario 1:** A customer asks how you handle security before signing. You want
 > to show the current control status and retention settings in one place, and
-> export the audit log as a CSV (Team → Audit), without a meeting. Mushi Mushi is
+> download the audit log with its chain seal (Team → Activity log), without a meeting. Mushi Mushi is
 > not SOC 2 certified; it collects evidence toward it.
 >
 > **Scenario 2:** A user emails saying they want all their data deleted (GDPR Article
@@ -71,15 +71,11 @@ for the page, so you can save it as a PDF.
 
 ## Data residency
 
-Each project can be pinned to a region: `us`, `eu`, `jp` or `self`.
-
-<Callout type="warning">
-Pinning records the region; it does not move data today. Mushi Mushi cloud runs on a
-single Supabase project, and the regional hostnames are reserved for future routing, so
-every region currently resolves to the same API. Once pinned, a project cannot be
-re-pinned from the console (the API answers 409); moving regions means contacting
-support.
-</Callout>
+The **Residency** tab says where the data is stored. On Mushi Mushi Cloud that is
+Tokyo, Japan (AWS `ap-northeast-1`) for every project. There is no region to choose:
+the console used to show a region picker, but it moved no data, so it was removed. A
+self-hosted instance stores data wherever you run its database and file storage. See
+[Data residency](/security/data-residency).
 
 ---
 
@@ -122,8 +118,17 @@ The request appears in the DSAR table with status `pending`.
 | Status | Action | When |
 |--------|--------|------|
 | `pending` | **Start triage** | Soon after receipt |
+| any open | **Export data** | Downloads everything the project holds about the subject as JSON (needs the subject user ID) |
+| open deletion | **Erase data…** | Erases the subject's reports, comments, screenshots, voice notes, sessions and model-call traces; you type the user ID to confirm, and the request is marked completed |
 | `in_progress` | **Complete** | When data export/deletion is done |
 | `in_progress` | **Reject…** | Only with a valid legal basis; you must give a **Rejection reason** |
+
+**Export data** and **Erase data…** are for project owners and admins. Each writes an
+audit row before it runs (`compliance.dsar.exported`, `compliance.dsar.erased`); if the
+audit log cannot be written, nothing happens. Both need the **Subject user ID**: the
+user's ID in your app, the one the SDK sends. Reports are filed under that ID, not under
+an email address. Model-call traces are deleted from Langfuse asynchronously, usually
+within 15 minutes.
 
 **Age** turns amber at 21 days and shows **overdue** at 30 days for an open request.
 Open requests 21 days old or older also appear under the **Failing** chip.
@@ -141,15 +146,20 @@ Open requests 21 days old or older also appear under the **Failing** chip.
 ### Responding to a deletion request (GDPR Article 17)
 1. Choose **Deletion**, enter the subject email, then **File DSAR**.
 2. Click **Start triage**.
-3. Delete the user's data. Filing a DSAR does not delete anything by itself; your
-   backend can call `POST /v1/sdk/erase-subject` for that end user.
-4. Click **Complete** once deletion is done.
+3. Click **Erase data…** and type the user ID to confirm. Filing a DSAR does not delete
+   anything by itself. Your backend can also call `POST /v1/sdk/erase-subject` for that
+   end user (for example when the account is deleted in your app).
+4. **Erase data…** marks the request completed. If you erased from your backend, click
+   **Complete**.
 5. The DSAR row stays as your compliance record.
 
-### Checking a project's recorded region
-1. Open the **Residency** tab.
-2. Find the project and its pinned region. Remember that pinning is a record today, not
-   a separate data location (see [Data residency](#data-residency)).
+### Answering an access or export request (GDPR Articles 15 and 20)
+1. File the DSAR with the **Subject user ID**.
+2. Click **Export data**. The JSON file holds the subject's reports, comments, follows,
+   notification settings, sessions, support tickets, assistant messages, voice notes and
+   screenshot links (each link works for one hour).
+3. Send the file to the person, then click **Complete**. Your backend can get the same
+   export with `POST /v1/sdk/export-subject` and a token with purpose `export-subject`.
 
 ---
 
@@ -164,6 +174,8 @@ PUT   /v1/admin/compliance/retention/:projectId    { reports_retention_days, aud
 GET   /v1/admin/compliance/dsars
 POST  /v1/admin/compliance/dsars                   { projectId, request_type, subject_email, subject_id, notes }
 PATCH /v1/admin/compliance/dsars/:id               { status, rejection_reason, evidence_url, notes }
+POST  /v1/admin/compliance/dsars/:id/export        owner/admin; audit row first
+POST  /v1/admin/compliance/dsars/:id/erase         { confirm: "<subject user id>" }; owner/admin; audit row first
 GET   /v1/admin/residency
 PUT   /v1/admin/residency/:projectId               { region }
 ```

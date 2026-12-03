@@ -7,6 +7,9 @@
  *          - an expiry countdown is a warning (amber), not a failure;
  *          - an expired Cursor key has no live switch; a key no app uses
  *            reads as an amber "Unused" pill, not a sentence;
+ *          - the status line says every expiring key is being spent only
+ *            when each Cursor key that still has credits is in its window
+ *            and an app sends bugs through it;
  *          - Firecrawl apps are one status table, worst first, with the last
  *            audit drawn as a pill ("4 failing" red, "Passed" green only when
  *            a run passed, hollow when never run).
@@ -85,6 +88,96 @@ export function spendDownSwitchLocked(k: Pick<KeyLike, 'state' | 'enabled' | 'cr
 /** On, and no app sends bugs through it: the amber "Unused" pill. */
 export function spendDownUnused(k: Pick<KeyLike, 'state' | 'projects' | 'otherApps' | 'idleNote'>): boolean {
   return k.state === 'active' && k.projects.length === 0 && (k.otherApps ?? 0) === 0 && !k.idleNote
+}
+
+/** @internal Exported for tests. On, inside the window, and an app sends bugs through it. */
+export function spendDownPaying(k: Pick<KeyLike, 'state' | 'projects' | 'otherApps'>): boolean {
+  return k.state === 'active' && (k.projects.length > 0 || (k.otherApps ?? 0) > 0)
+}
+
+type ExpiringCard = Pick<CreditCountdown, 'id' | 'provider' | 'name' | 'daysLeft' | 'verb'>
+type ExpiringKey = Pick<KeyLike, 'state' | 'projects' | 'otherApps' | 'idleNote'> & { id: string }
+
+function dayCount(days: number): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}`
+}
+
+function joinClauses(parts: string[]): string {
+  if (parts.length <= 1) return parts[0] ?? ''
+  if (parts.length === 2) return `${parts[0]}, and ${parts[1]}`
+  return `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`
+}
+
+function soonestLine(pool: readonly Pick<CreditCountdown, 'name' | 'daysLeft' | 'verb'>[]): string {
+  const soonest = [...pool].sort((a, b) => a.daysLeft - b.daysLeft)[0]
+  return `The soonest, ${soonest.name}, ${soonest.verb} in ${dayCount(soonest.daysLeft)}.`
+}
+
+/**
+ * The status line once no key is simply waiting for spend-down to be turned
+ * on. "Every key with an expiry date is being spent" only when each Cursor
+ * key that still has credits is paying for an app. An unused key, or one
+ * whose credits have ended, is not being spent.
+ */
+export function expiringSpendStatus(
+  cards: readonly ExpiringCard[],
+  keys: readonly ExpiringKey[],
+): { sentence: string; tone: 'ok' | 'warn' | 'neutral' } {
+  const cursor = cards.filter((c) => c.provider === 'cursor')
+  if (cursor.length === 0) {
+    return { sentence: `Every key with an expiry date is being spent. ${soonestLine(cards)}`, tone: 'ok' }
+  }
+
+  const ended = (c: Pick<CreditCountdown, 'verb' | 'daysLeft'>) => c.verb === 'expires' && c.daysLeft === 0
+  const byId = new Map(keys.map((k) => [k.id, k]))
+  const live = cursor.filter((c) => !ended(c))
+  const spending = live.filter((c) => {
+    const k = byId.get(c.id)
+    return k != null && spendDownPaying(k)
+  })
+  const endedCards = cursor.filter(ended)
+
+  if (live.length > 0 && spending.length === live.length) {
+    const pool = cards.filter((c) => !(c.provider === 'cursor' && ended(c)))
+    const lead = endedCards.length > 0
+      ? 'Every Cursor key that still has credits is being spent.'
+      : 'Every key with an expiry date is being spent.'
+    return { sentence: `${lead} ${soonestLine(pool)}`, tone: 'ok' }
+  }
+
+  const held = { unused: 0, notStarted: 0, paused: 0, other: 0 }
+  const spendingIds = new Set(spending.map((c) => c.id))
+  for (const c of live) {
+    if (spendingIds.has(c.id)) continue
+    const k = byId.get(c.id)
+    if (k && spendDownUnused(k)) held.unused += 1
+    else if (k?.state === 'not_started') held.notStarted += 1
+    else if (k?.state === 'key_unusable') held.paused += 1
+    else held.other += 1
+  }
+  const parts: string[] = []
+  if (held.unused) parts.push(`${held.unused} ${held.unused === 1 ? 'is' : 'are'} unused`)
+  if (held.notStarted) parts.push(`${held.notStarted} ${held.notStarted === 1 ? 'has' : 'have'} not started`)
+  if (held.paused) parts.push(`${held.paused} ${held.paused === 1 ? 'is' : 'are'} paused`)
+  if (held.other) parts.push(`${held.other} ${held.other === 1 ? 'is' : 'are'} not spending`)
+  if (endedCards.length) parts.push(`${endedCards.length} ${endedCards.length === 1 ? "key's credits have" : "keys' credits have"} ended`)
+  const why = joinClauses(parts)
+
+  if (spending.length === 0) {
+    return {
+      sentence: why ? `No Cursor key with an expiry date is being spent: ${why}.` : 'No Cursor key with an expiry date is being spent.',
+      tone: live.length > 0 ? 'warn' : 'neutral',
+    }
+  }
+
+  const spendingCards = cards.filter((c) => spendingIds.has(c.id))
+  const noun = live.length === 1 ? 'key' : 'keys'
+  const verb = spending.length === 1 ? 'is' : 'are'
+  const detail = why ? ` ${why[0].toUpperCase()}${why.slice(1)}.` : ''
+  return {
+    sentence: `${spending.length} of ${live.length} Cursor ${noun} with credits left ${verb} being spent.${detail} ${soonestLine(spendingCards)}`,
+    tone: 'warn',
+  }
 }
 
 export interface AuditLike {

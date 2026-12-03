@@ -429,13 +429,26 @@ export async function readCursorSwitch(hostId: string): Promise<{ ok: true; data
   return res.ok && res.data ? { ok: true, data: res.data } : { ok: false, message: res.error?.message ?? 'Could not read the switch.' }
 }
 
-/** A worker key (worker:run) for these apps; the key comes back once. */
-export async function createWorkerKey(projectIds: string[], label: string): Promise<{ ok: true; key: string } | { ok: false; message: string }> {
-  const res = await apiFetch<{ key: string }>(KEY_PATH, {
+/** The lifetimes a worker key may be given (the server's WORKER_KEY_EXPIRY_DAYS); null = until it is revoked. */
+export const WORKER_KEY_LIFETIMES: ReadonlyArray<{ days: number | null; label: string }> = [
+  { days: 1, label: '1 day' },
+  { days: 7, label: '7 days' },
+  { days: 30, label: '30 days' },
+  { days: 90, label: '90 days' },
+  { days: null, label: 'Never (until revoked)' },
+]
+
+/** A worker key (worker:run) for these apps; the key comes back once. `expiresInDays` null = no expiry. */
+export async function createWorkerKey(
+  projectIds: string[],
+  label: string,
+  expiresInDays: number | null = null,
+): Promise<{ ok: true; key: string; expiresAt: string | null } | { ok: false; message: string }> {
+  const res = await apiFetch<{ key: string; expiresAt?: string | null }>(KEY_PATH, {
     method: 'POST',
     scope: 'enumeration',
-    body: JSON.stringify({ projectIds, label }),
+    body: JSON.stringify({ projectIds, label, ...(expiresInDays != null ? { expiresInDays } : {}) }),
   })
   if (!res.ok || !res.data?.key) return { ok: false, message: res.error?.message ?? 'The key was not created.' }
-  return { ok: true, key: res.data.key }
+  return { ok: true, key: res.data.key, expiresAt: res.data.expiresAt ?? null }
 }

@@ -7,12 +7,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
+import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 import { useToast } from '../../lib/toast'
 import { useTesterStatus } from '../../lib/useTesterStatus'
 import { TesterHowItWorksFlow, TesterPointsEconomyStrip } from './TesterVisuals'
 import { TESTER_PANEL, TesterPrimaryCta } from './tester-ui'
 
-const MARKETPLACE_URL = '/mushi-mushi/testers/'
+// The public site, not the console's own origin (ADR 0091).
+const MARKETPLACE_URL = `${RESOLVED_PUBLIC_ORIGIN}/mushi-mushi/testers/`
 
 export function TesterWelcomeEnroll() {
   const toast = useToast()

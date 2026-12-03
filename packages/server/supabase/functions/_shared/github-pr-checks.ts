@@ -8,6 +8,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { parseGithubRepoUrl, projectReposWithInstallation, resolveProjectGithubToken, type GithubRepoRef } from './github.ts'
 import type { CheckRunLike } from './ux-runs.ts'
+import { githubJobScope, type GithubJob } from './github-job-scope.ts'
 
 export const githubJsonHeaders = (token: string) => ({
   Authorization: `Bearer ${token}`,
@@ -15,8 +16,9 @@ export const githubJsonHeaders = (token: string) => ({
   'X-GitHub-Api-Version': '2022-11-28',
 })
 
+/** Read from /pulls/{n}: a merge token holds Pull requests, not Issues (github-job-scope.ts). */
 export async function prTitle(token: string, ref: GithubRepoRef, n: number): Promise<string | null> {
-  const res = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}/issues/${n}`, { headers: githubJsonHeaders(token), signal: AbortSignal.timeout(10_000) })
+  const res = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${n}`, { headers: githubJsonHeaders(token), signal: AbortSignal.timeout(10_000) })
   if (!res.ok) return null
   return ((await res.json()) as { title?: string }).title ?? null
 }
@@ -70,8 +72,16 @@ export async function connectedRepoRefs(db: SupabaseClient, projectId: string): 
  * mints an App token only when handed an installation id, so a project with
  * the App installed and no stored token read as "not connected" (lets-talk,
  * 2026-10-14). Never the platform token. One mint per installation.
+ *
+ * With `opts.job` (a merge), each repo gets its own token limited to that
+ * repo and the job's permissions (githubJobScope); a mint the installation
+ * cannot grant throws GithubAppScopeError instead of using a stored token.
  */
-export async function repoTokenResolver(db: SupabaseClient, projectId: string): Promise<(ref: GithubRepoRef) => Promise<string | null>> {
+export async function repoTokenResolver(
+  db: SupabaseClient,
+  projectId: string,
+  opts: { job?: GithubJob } = {},
+): Promise<(ref: GithubRepoRef) => Promise<string | null>> {
   // Shared per-worker cache with resolveProjectGithubToken (github.ts).
   const data = await projectReposWithInstallation(db as never, projectId)
   const rows = (data as Array<{ repo_url: string | null; is_primary: boolean | null; github_app_installation_id: unknown }>).map((r) => ({
@@ -80,10 +90,22 @@ export async function repoTokenResolver(db: SupabaseClient, projectId: string): 
     installationId: Number(r.github_app_installation_id) > 0 ? Number(r.github_app_installation_id) : null,
   }))
   const primaryId = rows.find((r) => r.primary)?.installationId ?? null
-  const tokens = new Map<number | null, Promise<string | null>>()
+  const tokens = new Map<string, Promise<string | null>>()
   return (ref) => {
     const id = rows.find((r) => r.ref !== null && sameRepo(r.ref, ref))?.installationId ?? primaryId
-    if (!tokens.has(id)) tokens.set(id, resolveProjectGithubToken(db as never, projectId, id, { allowEnvFallback: false }))
-    return tokens.get(id)!
+    const repoName = `${ref.owner}/${ref.repo}`
+    const key = opts.job ? `${id}|${repoName.toLowerCase()}` : String(id)
+    if (!tokens.has(key)) {
+      tokens.set(
+        key,
+        resolveProjectGithubToken(
+          db as never,
+          projectId,
+          id,
+          opts.job ? { allowEnvFallback: false, scope: githubJobScope(opts.job, repoName) } : { allowEnvFallback: false },
+        ),
+      )
+    }
+    return tokens.get(key)!
   }
 }

@@ -50,6 +50,8 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { mintProjectApiKey } from '../../_shared/api-key-mint.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
+import { prepareApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit, logOrgAudit } from '../../_shared/tenant-observability.ts'
 import { buildCiCompare } from '../../_shared/ci-compare.ts'
 import { isMissingObject, loadCiCompareInput } from '../../_shared/ci-compare-load.ts'
@@ -166,21 +168,22 @@ async function mintRunnerKey(c: Context, deps: CiRouteDeps): Promise<Response> {
 
   // A narrower key derived from a wider one: the caller already holds
   // mcp:write (or a console session); the new key can only push runner data.
-  const mint = await deps.mintKey(db, { projectId, label: `runner:${label}`, scopes: RUNNER_KEY_SCOPES })
+  // Audit first (ADR 0090): no key without its record.
+  const prepared = prepareApiKey()
+  const refused = await requireAudit(c, db as never, {
+    projectId,
+    actorId: userId,
+    action: 'api_key.created',
+    resourceType: 'project_api_key',
+    resourceId: prepared.id,
+    metadata: { source: 'runner_key', scopes: [...RUNNER_KEY_SCOPES], key_prefix: prepared.prefix, label: `runner:${label}` },
+  })
+  if (refused) return refused
+  const mint = await deps.mintKey(db, { projectId, label: `runner:${label}`, scopes: RUNNER_KEY_SCOPES, prepared })
   if (!mint.ok) {
     clog.error('runner key mint failed', { projectId, err: mint.error.message })
     return jsonError(c, 'DB_ERROR', 'The runner key could not be created.', 500)
   }
-  void deps.logAudit(
-    db,
-    projectId,
-    userId,
-    'api_key.created',
-    'project_api_key',
-    mint.minted.id ?? undefined,
-    { source: 'runner_key', scopes: [...RUNNER_KEY_SCOPES], key_prefix: mint.minted.prefix, label: `runner:${label}` },
-    { actorType: c.get('authMethod') === 'apiKey' ? 'api_key' : 'user' },
-  )
   return c.json(
     {
       ok: true,

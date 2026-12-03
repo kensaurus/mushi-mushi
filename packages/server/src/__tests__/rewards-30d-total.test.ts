@@ -1,0 +1,132 @@
+/**
+ * FILE: packages/server/src/__tests__/rewards-30d-total.test.ts
+ * PURPOSE: The Rewards 30-day all-app total and the top tester's points are
+ *          the same window. A stored points_30d column that only ever grows,
+ *          or a sum cut off at PostgREST max_rows, must not be what the page shows.
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+
+const ORG = 'a0000000-0000-4000-8000-000000000001'
+const USER = 'c0000000-0000-4000-8000-000000000001'
+const PROJECT = 'b0000000-0000-4000-8000-000000000001'
+/** Tester #23ba: the stored column still says 9,787. */
+const TESTER = 'd0000000-0000-4000-8000-00000000023b'
+/** Earned the rest of the window. The stored column is far behind. */
+const CROWD = 'd0000000-0000-4000-8000-0000000000c1'
+/** High stored points_30d, no award in the window. */
+const WHALE = 'd0000000-0000-4000-8000-0000000000ee'
+
+const DAY = 24 * 60 * 60 * 1000
+const inWindow = new Date(Date.now() - 10 * DAY).toISOString()
+
+let db: FakeDb
+
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+  const pass = async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
+    c.set('userId', USER)
+    c.set('authMethod', 'jwt')
+    await next()
+  }
+  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
+})
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+
+let app: Hono
+
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+  const { registerRewardsRoutes } = await import('../../supabase/functions/api/routes/rewards.ts')
+  app = new Hono()
+  registerRewardsRoutes(app as never)
+})
+
+function pointsRow(id: string, points30d: number, external: string): Row {
+  return {
+    end_user_id: id,
+    organization_id: ORG,
+    total_points: points30d,
+    points_30d: points30d,
+    points_lifetime: points30d,
+    current_tier_id: null,
+    end_users: {
+      id,
+      external_user_id: external,
+      display_name: null,
+      anti_fraud_flags: [],
+      last_seen_at: inWindow,
+      first_seen_at: inWindow,
+    },
+    reward_tiers: null,
+  }
+}
+
+function seed() {
+  const activity: Row[] = []
+  for (let i = 0; i < 1231; i++) {
+    activity.push({
+      id: `a${String(i).padStart(6, '0')}`,
+      organization_id: ORG,
+      end_user_id: CROWD,
+      points_awarded: 1,
+      created_at: inWindow,
+    })
+  }
+  activity.push({
+    id: 'b000001',
+    organization_id: ORG,
+    end_user_id: TESTER,
+    points_awarded: 10,
+    created_at: inWindow,
+  })
+  db = makeFakeDb(
+    {
+      organizations: [{ id: ORG, name: 'Team' }],
+      organization_members: [{ organization_id: ORG, user_id: USER, role: 'owner' }],
+      projects: [{ id: PROJECT, organization_id: ORG, name: 'App' }],
+      project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
+      end_user_activity: activity,
+      end_user_points: [
+        pointsRow(TESTER, 9787, '23ba'),
+        pointsRow(CROWD, 50, 'crowd'),
+        pointsRow(WHALE, 5000, 'whale'),
+      ],
+    },
+    { maxRows: 1000 },
+  )
+}
+
+async function get(path: string) {
+  const res = await app.request(path, { headers: { 'X-Mushi-Org-Id': ORG } })
+  return { status: res.status, body: (await res.json()) as { ok: boolean; data: Record<string, any> } }
+}
+
+describe('rewards 30-day total vs top tester', () => {
+  it('counts every award in the window, and ranks testers by that sum', async () => {
+    seed()
+    const stats = await get('/v1/admin/rewards/stats')
+    const board = await get('/v1/admin/rewards/leaderboard?range=30d&limit=5&offset=0')
+    expect(stats.status).toBe(200)
+    expect(board.status).toBe(200)
+
+    const total = stats.body.data.pointsAwarded30d as number
+    const rows = board.body.data.data as Array<{ end_user_id: string; points_30d: number }>
+    const listed = rows.reduce((sum, row) => sum + row.points_30d, 0)
+
+    // 1,231 + 10. A .limit(10000) stops at max_rows (1,000) and reports 1,000.
+    expect(total).toBe(1241)
+    expect(stats.body.data.activeContributors30d).toBe(2)
+    // Tester #23ba's stored column is 9,787. The window awarded 10.
+    expect(rows.find((row) => row.end_user_id === TESTER)?.points_30d).toBe(10)
+    expect(rows.some((row) => row.end_user_id === WHALE)).toBe(false)
+    expect(rows[0]).toMatchObject({ end_user_id: CROWD, points_30d: 1231 })
+    expect(listed).toBe(total)
+    expect(total).toBeGreaterThanOrEqual(Math.max(...rows.map((row) => row.points_30d)))
+  })
+})

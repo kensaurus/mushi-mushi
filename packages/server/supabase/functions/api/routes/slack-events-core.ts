@@ -56,6 +56,15 @@ import { log as rootLog } from '../../_shared/logger.ts'
 import { reportError, reportMessage } from '../../_shared/sentry.ts'
 import { fetchWithTimeout } from '../../_shared/http.ts'
 import { sendBotMessage, buildReportDeepLink } from '../../_shared/slack.ts'
+import {
+  AI_INTERACTION_LINE,
+  AI_PART,
+  hasAiNotice,
+  slackTextAiBlocks,
+  stripPlainAiNotice,
+  withPlainAiNotice,
+  withSlackAiBlock,
+} from '../../_shared/ai-text-mark.ts'
 import { verifySlackRequest } from '../../_shared/slack-verify.ts'
 import { applyReportStatusTransition } from '../../_shared/report-transition.ts'
 import { sendSlackReporterReply } from '../../_shared/slack-reporter-reply.ts'
@@ -271,6 +280,8 @@ export function buildVoiceResultMessage(
     case 'awaiting_confirm': {
       const value = `${result.sessionId}:${result.confirmToken ?? ''}`
       const blocks: unknown[] = [
+        // EU AI Act Art. 50(1): say an AI answers before anything else.
+        { type: 'context', elements: [{ type: 'mrkdwn', text: AI_INTERACTION_LINE }] },
         {
           type: 'section',
           text: { type: 'mrkdwn', text: `:studio_microphone: *I heard:*\n${quoteBlock(transcript)}` },
@@ -312,14 +323,22 @@ export function buildVoiceResultMessage(
           ],
         },
       ]
-      return { text: `I heard: "${truncate(transcript, 200)}" — confirm?`, blocks }
+      // The proposed summary is the intent model's words (Art. 50(2)).
+      return {
+        text: `${AI_INTERACTION_LINE} I heard: "${truncate(transcript, 200)}" — confirm?`,
+        blocks: result.summary ? withSlackAiBlock(blocks, AI_PART.summary) : blocks,
+      }
     }
     case 'created': {
       const link = result.reportId ? buildReportDeepLink(result.reportId) : null
+      const aiSummary = hasAiNotice(result.message)
       const text =
-        `:white_check_mark: ${escapeSlackText(result.message)}` +
+        `:white_check_mark: ${escapeSlackText(aiSummary ? stripPlainAiNotice(result.message) : result.message)}` +
         (link ? ` <${link}|Open report>` : result.reportId ? ` (\`${result.reportId.slice(0, 8)}\`)` : '')
-      return { text }
+      // The line moves into the marked block; the fallback text keeps it too.
+      return aiSummary
+        ? { text: withPlainAiNotice(text, AI_PART.summary), blocks: slackTextAiBlocks(text, AI_PART.summary) }
+        : { text }
     }
     case 'refused':
       return {

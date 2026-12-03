@@ -21,7 +21,7 @@ Deno.test('heuristicStage1Classification uses description and intent', () => {
   assertEquals(result.severity, 'high');
   assertEquals(result.symptom.includes('Checkout'), true);
   assertEquals(result.action, 'Complete purchase');
-  assertEquals(result.emotion, '');
+  assertEquals('emotion' in result, false); // no emotion inference (AG-F3)
   assertEquals(result.confidence < 0.85, true);
 });
 

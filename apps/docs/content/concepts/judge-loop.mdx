@@ -36,24 +36,35 @@ status.
 ## 2. Prompt A/B testing
 
 Each classification stage carries a `stage1_prompt_version` and
-`stage2_prompt_version`. A candidate prompt runs on the traffic share set on its
-`prompt_versions` row (`traffic_percentage`, 0 by default).
+`stage2_prompt_version`, plus the id of the exact prompt row that served it.
+Grades are kept per row.
 
-Promotion is automatic when:
+A prompt version never changes. Editing one saves a new version, so every
+grade and check describes the text it measured.
 
-- the candidate has at least **30** judge evaluations, and
-- its mean judge score is more than **5%** higher than the active prompt's.
+A new version starts on **0%** of reports. To give it reports, or to make it
+the one in use, a project **owner or admin** approves it in
+[AI prompts](/admin/prompt-lab):
 
-There is no confidence-interval test yet; the 30-evaluation floor is the only
-guard against a lucky streak.
+1. Run its **golden-set check**: a fixed set of made-up reports with known
+   answers. It must reach the set's floor and score at least as well as the
+   version in use.
+2. Approve. The approval, the check's score and the approver's name go in the
+   audit log.
 
-All counters are project-scoped — your prompts never leak into another project's
-A/B experiment.
+An owner can approve without a passing check only with a written reason, which
+is also logged.
 
-<Callout type="info">
-  You can override the traffic slice, minimum sample size, and confidence threshold
-  per-project in **Settings → Classification → A/B testing**.
-</Callout>
+Nothing is promoted automatically. When a version under test has at least
+**30** grades and scores more than **5%** above the version in use, the nightly
+run files a **suggestion**. A person still runs the check and approves.
+
+The judge never grades its own prompts, and judge prompts are never A/B split:
+a new judge prompt is checked against the judge golden set and switched by an
+owner or admin.
+
+All counters are project-scoped. Your prompts never leak into another
+project's tests.
 
 ---
 
@@ -79,10 +90,15 @@ week's (`weekly_judge_scores`). If it dropped by more than **10%**, it posts a
 "Classification drift alert" to the project's Slack webhook. This is an early
 signal that a model update or prompt change has made diagnoses worse.
 
+It also compares each (stage, prompt version, model) on its own
+(`weekly_prompt_scores`), so one version or one model change going bad is
+named instead of averaged away. Judge and AI prompts show these weekly grades.
+
 | Signal | Threshold | Action |
 | ------ | --------- | ------ |
 | Weekly mean drop | > 10% vs. the previous week | Slack drift alert |
-| Candidate A/B win | ≥ 30 evaluations and > 5% higher mean | Auto-promote candidate |
+| One version or model drops | > 10% week over week, ≥ 5 grades each week | Slack alert naming the version and model |
+| Candidate A/B win | ≥ 30 evaluations and > 5% higher mean | A suggestion for an owner or admin to review |
 | Fine-tune validation | Must beat production mean | Promote or reject |
 
 ---

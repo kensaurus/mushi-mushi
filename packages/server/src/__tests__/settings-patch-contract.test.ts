@@ -68,8 +68,10 @@ describe('known_issues_search_enabled', () => {
 })
 
 describe('who may change settings', () => {
-  it('refuses viewers before reading any key', () => {
-    const gate = route.indexOf("denyViewerWrite(c, project.organization_role, 'change project settings')")
+  // ADR 0093: settings writes were open to members (only viewers were
+  // refused); now members are refused too, before any key is read.
+  it('refuses members and viewers before reading any key', () => {
+    const gate = route.indexOf("requireOrgRole(c, project.organization_role, 'change project settings')")
     expect(gate).toBeGreaterThan(0)
     expect(gate).toBeLessThan(route.indexOf('for (const [key, value] of Object.entries(body))'))
   })

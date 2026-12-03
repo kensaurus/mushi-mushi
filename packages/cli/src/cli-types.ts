@@ -103,14 +103,22 @@ export interface LessonRow {
 
 export type LessonListData = LessonRow[]
 
+/**
+ * .mushi/lessons.json. Schema 2 (ADR 0089 §11): a notice says the lessons are
+ * AI-generated data, and each lesson's text sits in a fenced
+ * `<mushi-data trust="untrusted">` block that the text cannot close.
+ */
 export interface LessonsJson {
-  schema_version: '1'
+  schema_version: '2'
+  notice: string
   project_id: string
   generated_at: string
   lessons: Array<{
-    id: string; rule: string; anti_pattern?: string
+    id: string
     severity: 'info' | 'warn' | 'critical'
     frequency: number; last_reinforced: string; cluster_id?: string
+    /** The rule (and anti-pattern), fenced as untrusted data. */
+    text: string
   }>
 }
 

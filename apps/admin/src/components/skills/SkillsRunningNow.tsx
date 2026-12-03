@@ -8,7 +8,10 @@
  *            - skill runs (ADR 0042, started from Spend credits): the round,
  *              and the bug that round is working on;
  *            - skill pipelines on a bug: the step it is on.
- *          With nothing running it shows the last run instead. The one action
+ *          With nothing running it shows the last run instead. A finished
+ *          skill run is titled "Last skill run". On the Pipeline Runs tab
+ *          the card says that run is not a pipeline run, so the empty
+ *          pipeline list does not read as missing history. The one action
  *          is "Run a skill on a bug", which opens the catalog on the bug-fix
  *          skill, where the bug is picked by title.
  */
@@ -91,6 +94,14 @@ export function runningItems(input: { projectId: string; skillRuns: readonly Ski
   return running.length > 0 ? running : items.slice(0, 1)
 }
 
+/** "Running now" while work is in flight. A finished skill run is not a pipeline run. */
+function runningHeading(items: readonly RunningItem[]): string {
+  if (items.some((i) => i.running)) return 'Running now'
+  if (items.length === 0) return 'Skill runs'
+  if (items.every((i) => i.kind === 'skill_run')) return 'Last skill run'
+  return 'Last run'
+}
+
 interface Props {
   projectId: string
   onRunOnBug: () => void
@@ -120,13 +131,13 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
 
   const ready = skillRuns != null && (pipelines.data != null || pipelines.error != null)
   const items = ready ? runningItems({ projectId, skillRuns: skillRuns ?? [], pipelines: pipelines.data?.data ?? [] }) : []
-  const anyRunning = items.some((i) => i.running)
+  const skillRunOnly = items.length > 0 && items.every((i) => i.kind === 'skill_run')
   if (hideWhenEmpty && ready && items.length === 0) return null
 
   return (
     <Card className="p-0" data-testid="skills-running-now">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2">
-        <h2 className="text-sm font-semibold text-fg">{anyRunning ? 'Running now' : items.length > 0 ? 'Last run' : 'Skill runs'}</h2>
+        <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items) : 'Skill runs'}</h2>
         <Btn size="sm" variant="primary" onClick={onRunOnBug}>
           Run a skill on a bug
         </Btn>
@@ -162,6 +173,15 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
           ))}
         </ul>
       )}
+      {hideWhenEmpty && skillRunOnly ? (
+        <p className="border-t border-edge-subtle px-3 py-2 text-2xs text-fg-muted">
+          This is a skill run from{' '}
+          <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
+            Spend credits
+          </Link>
+          . It is not a pipeline run, so the list below does not include it.
+        </p>
+      ) : null}
     </Card>
   )
 }

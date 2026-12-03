@@ -418,7 +418,14 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   app.post('/v1/reports', apiKeyAuth, async (c) => {
     try {
       const projectId = c.get('projectId') as string;
-      const body = await c.req.json();
+      // A body that is not JSON is the client's mistake: answer 400, and do
+      // not log it as an unhandled server error (Sentry MUSHI-MUSHI-SERVER-4E).
+      let body: Record<string, any>;
+      try {
+        body = await c.req.json();
+      } catch {
+        return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'Body must be valid JSON' } }, 400);
+      }
 
       // Validate structure early — return 400 before any DB work on structurally
       // invalid payloads.  IMPORTANT: validate-only — pass original `body` (not
@@ -502,14 +509,24 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       }
       return c.json({ ok: true, data: { reportId: result.reportId, status: 'submitted' } }, 201);
     } catch (err) {
+      // The detail stays in the server log; the caller gets a fixed message.
       log.error('Unhandled report submission error', { err: String(err) });
-      return c.json({ ok: false, error: { code: 'INTERNAL_ERROR', message: String(err) } }, 500);
+      return c.json({ ok: false, error: { code: 'INTERNAL_ERROR', message: 'The report could not be saved. Try again.' } }, 500);
     }
   });
 
   app.post('/v1/reports/batch', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    const { reports } = (await c.req.json()) as { reports: Record<string, any>[] };
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'Body must be valid JSON' } }, 400);
+    }
+    // Valid JSON that is not an object (null, a number) is a validation error below.
+    const reports = (body !== null && typeof body === 'object' ? (body as { reports?: unknown }).reports : undefined) as
+      | Record<string, any>[]
+      | undefined;
 
     if (!Array.isArray(reports) || reports.length === 0) {
       logReportRejected(projectId, 'batch', [{ path: ['reports'], code: Array.isArray(reports) ? 'too_small' : 'invalid_type' }]);

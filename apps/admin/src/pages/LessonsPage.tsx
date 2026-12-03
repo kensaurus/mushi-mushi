@@ -62,6 +62,8 @@ interface Lesson {
   last_reinforced_at: string
   promoted_at: string
   retired_at: string | null
+  /** Null: waiting for an owner or admin; agents don't see it (ADR 0089). */
+  approved_at?: string | null
   cluster_id: string | null
   mistake_clusters?: {
     name: string | null
@@ -132,12 +134,13 @@ function explicitLessonsTab(value: string | null): LessonsTabId | null {
 
 // ─── Lessons tab ─────────────────────────────────────────────
 
-function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canEditProject: boolean }) {
+function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChanged: () => void; canEditProject: boolean; canApproveLessons: boolean }) {
   const { data, loading, error, reload } = usePageData<{ data: Lesson[]; meta: { total: number } }>(
     '/v1/admin/lessons?limit=100',
   )
   const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null)
   const [retiring, setRetiring] = useState<string | null>(null)
+  const [approving, setApproving] = useState<string | null>(null)
   const toast = useToast()
   const [showRetired, setShowRetired] = useState<'active' | 'retired'>('active')
 
@@ -174,6 +177,24 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
       setRetiring(null)
     }
   }, [reload, reloadRetired, onChanged, toast])
+
+  const handleApprove = useCallback(async (id: string) => {
+    setApproving(id)
+    try {
+      const res = await apiFetch(`/v1/admin/lessons/${id}/approve`, { method: 'POST' })
+      if (!res.ok) {
+        toast.error('Could not approve lesson', apiErrorText(res.error, 'Try again in a moment.'))
+        return
+      }
+      toast.success('Lesson approved', 'Agents can read it now.')
+      reload()
+      onChanged()
+    } catch {
+      toast.error('Could not approve lesson', 'Check your connection and try again.')
+    } finally {
+      setApproving(null)
+    }
+  }, [reload, onChanged, toast])
 
   if (error) return <ErrorAlert message={error} />
 
@@ -213,6 +234,9 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
           canEdit={canEditProject}
           onRetire={(l) => handleRetire(l.id, !!l.retired_at)}
           onOpen={setSelectedLesson}
+          approving={approving}
+          onApprove={(l) => handleApprove(l.id)}
+          canApprove={canApproveLessons}
         />
       )}
 
@@ -255,6 +279,19 @@ function LessonsTab({ onChanged, canEditProject }: { onChanged: () => void; canE
               </div>
             )}
             <div className="pt-2 flex gap-2">
+              {!selectedLesson.retired_at && !selectedLesson.approved_at ? (
+                <Btn
+                  size="sm"
+                  disabled={!canApproveLessons || approving === selectedLesson.id}
+                  title={canApproveLessons ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
+                  onClick={() => {
+                    handleApprove(selectedLesson.id)
+                    setSelectedLesson(null)
+                  }}
+                >
+                  Approve lesson
+                </Btn>
+              ) : null}
               <Btn
                 size="sm"
                 variant={selectedLesson.retired_at ? 'ghost' : 'danger'}
@@ -559,7 +596,8 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
 export function LessonsPage() {
   const copy = usePageCopy('/lessons')
   const ux = useLessonsUx()
-  const { canEditProject } = useEntitlements()
+  const { canEditProject, projectRole } = useEntitlements()
+  const canApproveLessons = projectRole === 'owner' || projectRole === 'admin'
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
   const projectName = setup.activeProject?.project_name ?? null
@@ -671,8 +709,9 @@ export function LessonsPage() {
           {
             priority: POSTURE_PRIORITY.status,
             // The status sentence below says how things stand; the banner is
-            // only for a workspace with no project yet.
-            show: !stats.hasAnyProject,
+            // for a workspace with no project yet, and for lessons waiting for
+            // approval (ADR 0089 §11: agents read none of them until then).
+            show: !stats.hasAnyProject || stats.topPriority === 'lessons_waiting',
             children: (
               <LessonsStatusBanner
                 stats={stats}
@@ -680,6 +719,7 @@ export function LessonsPage() {
                 onRefresh={reloadStats}
                 refreshing={statsValidating}
                 plainBanner={ux.plainBanner}
+                canApprove={canApproveLessons}
               />
             ),
           },
@@ -711,7 +751,7 @@ export function LessonsPage() {
       />
       )}
 
-      {activeTab === 'lessons' && <LessonsTab onChanged={onLessonsChanged} canEditProject={canEditProject} />}
+      {activeTab === 'lessons' && <LessonsTab onChanged={onLessonsChanged} canEditProject={canEditProject} canApproveLessons={canApproveLessons} />}
       {activeTab === 'clusters' && <ClustersTab onChanged={onLessonsChanged} canEditProject={canEditProject} />}
       {activeTab === 'query' && <QuerySimTab lessonCount={stats.activeLessons} />}
 

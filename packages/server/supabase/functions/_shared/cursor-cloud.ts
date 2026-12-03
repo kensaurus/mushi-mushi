@@ -281,6 +281,24 @@ export function cursorModelForDispatch(
   return typeof projectDefault === 'string' && projectDefault.trim() !== '' ? projectDefault : undefined
 }
 
+/**
+ * Whether Cursor opens a pull request for one fix dispatch: the dispatch's
+ * own `auto_create_pr` (`mushi fix --no-auto-pr` sends false) wins, then the
+ * app's `project_settings.cursor_auto_create_pr`, else true. false is
+ * branch-only: the agent pushes a branch and a person opens the PR. Other
+ * agents always get true (GitHub's agent opens its own draft).
+ */
+export function cursorAutoCreatePrForDispatch(
+  agent: string,
+  dispatchMeta: Record<string, unknown> | null | undefined,
+  projectSetting: unknown,
+): boolean {
+  if (agent !== 'cursor_cloud') return true
+  const asked = dispatchMeta?.auto_create_pr
+  if (typeof asked === 'boolean') return asked
+  return projectSetting !== false
+}
+
 /** Wire body for POST /v1/agents — exported so tests can pin the exact shape. */
 export function buildCreateAgentV1Body(input: CreateCursorAgentV1Input): Record<string, unknown> {
   const body: Record<string, unknown> = {

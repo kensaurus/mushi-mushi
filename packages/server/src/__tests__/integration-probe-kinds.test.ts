@@ -8,6 +8,7 @@
  * row was ever written. Vercel had no probe at all.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createFakeDb } from './__stubs__/fake-query-recorder.ts'
 
 async function load() {
   vi.resetModules()
@@ -161,14 +162,15 @@ describe('hourly probe cron', () => {
 })
 
 describe('fix agent probes test the key a fix would use (2026-10-30)', () => {
-  it('Cursor and Claude Code probe the pooled key before the old per-app field', async () => {
+  it("Cursor and Claude Code probe the app's pooled key before the old per-app field", async () => {
     vi.resetModules()
     vi.stubGlobal('Deno', { env: { get: () => undefined } })
     vi.doMock('../../supabase/functions/_shared/byok.ts', () => ({
       resolveLlmKey: async (_db: unknown, _p: string, provider: string, opts: { purpose?: string }) => {
         expect(opts.purpose).toBe('probe')
-        return { key: provider === 'cursor' ? 'pooled-cursor' : 'pooled-anthropic' }
+        return provider === 'cursor' ? { key: 'pooled-cursor', source: 'byok', keyId: 'app-1' } : { key: 'pooled-anthropic' }
       },
+      resolveLlmKeys: async () => [],
     }))
     vi.doMock('../../supabase/functions/_shared/settings-secrets.ts', () => ({ dereferenceMaybeVault: async () => 'dead-legacy-key' }))
     const { probeIntegration } = await import('../../supabase/functions/_shared/integration-probes.ts')
@@ -177,13 +179,78 @@ describe('fix agent probes test the key a fix would use (2026-10-30)', () => {
       seen.push(init.headers.Authorization ?? init.headers['x-api-key'])
       return new Response('{"userEmail":"k@example.com"}', { status: 200 })
     }))
-    const cursor = await probeIntegration('cursor_cloud', {} as never, { cursor_api_key_ref: 'vault://old' } as never, {}, 'p1')
+    const { db } = createFakeDb(() => ({ data: null }))
+    const cursor = await probeIntegration('cursor_cloud', db as never, { cursor_api_key_ref: 'vault://old' } as never, {}, 'p1')
     const claude = await probeIntegration('claude_code_agent', {} as never, { claude_api_key_ref: 'vault://old' } as never, {}, 'p1')
     expect(cursor.status).toBe('ok')
     expect(claude.status).toBe('ok')
     expect(seen).toEqual(['Bearer pooled-cursor', 'pooled-anthropic'])
     vi.doUnmock('../../supabase/functions/_shared/byok.ts')
     vi.doUnmock('../../supabase/functions/_shared/settings-secrets.ts')
+  })
+})
+
+describe('the Cursor probe tests the key dispatch pays with (2026-12-02)', () => {
+  type Key = { key: string; source: 'byok'; keyId: string; shared?: boolean; label?: string }
+  async function loadWith(first: Key, pool: Key[]) {
+    vi.resetModules()
+    vi.stubGlobal('Deno', { env: { get: () => undefined } })
+    vi.doMock('../../supabase/functions/_shared/byok.ts', () => ({
+      resolveLlmKey: async () => first,
+      resolveLlmKeys: async () => pool,
+    }))
+    return import('../../supabase/functions/_shared/integration-probes.ts')
+  }
+  afterEach(() => vi.doUnmock('../../supabase/functions/_shared/byok.ts'))
+
+  const shared: Key = { key: 'shared-cursor', source: 'byok', keyId: 'shared-1', shared: true, label: 'Team key' }
+  /** An app with an Integrations key; `exhausted` = byok_keys ids Cursor refused for usage. */
+  const appDb = (exhausted: string[] = [], legacy = true) =>
+    createFakeDb((q) => {
+      if (q.table === 'project_settings') return { data: legacy ? { cursor_api_key_ref: 'vault://sec-old' } : null }
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'legacy-cursor' }
+      if (q.table === 'byok_keys') return { data: exhausted.map((id) => ({ id })) }
+      return { data: null }
+    }).db
+  const meAs = (refused: string[]) => {
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return refused.includes(init.headers.Authorization)
+        ? new Response('{}', { status: 401 })
+        : new Response('{"userEmail":"k@example.com"}', { status: 200 })
+    }))
+    return seen
+  }
+
+  it("probes the app's Integrations key before an organization's shared key, as dispatch pays", async () => {
+    const { probeIntegration } = await loadWith(shared, [shared])
+    const seen = meAs([])
+    const r = await probeIntegration('cursor_cloud', appDb() as never, { cursor_api_key_ref: 'vault://sec-old' } as never, {}, 'p1')
+    expect(seen).toEqual(['Bearer legacy-cursor'])
+    expect(r.status).toBe('ok')
+    expect(r.detail).toMatch(/Integrations/)
+  })
+
+  it('a refused Integrations key: probes the pool key dispatch then uses, and says which key and why', async () => {
+    const { probeIntegration } = await loadWith(shared, [shared])
+    const seen = meAs(['Bearer legacy-cursor'])
+    const r = await probeIntegration('cursor_cloud', appDb() as never, { cursor_api_key_ref: 'vault://sec-old' } as never, {}, 'p1')
+    expect(seen).toEqual(['Bearer legacy-cursor', 'Bearer shared-cursor'])
+    expect(r.status).toBe('ok')
+    expect(r.detail).toMatch(/"Team key"/)
+    expect(r.detail).toMatch(/refused/)
+    expect(r.httpStatus).toBe(200)
+  })
+
+  it('skips a used-up first key the way dispatch does', async () => {
+    const own: Key = { key: 'own-cursor', source: 'byok', keyId: 'own-1', label: 'Own key' }
+    const spare: Key = { key: 'spare-cursor', source: 'byok', keyId: 'spare-1', label: 'Spare key' }
+    const { probeIntegration } = await loadWith(own, [own, spare])
+    const seen = meAs([])
+    const r = await probeIntegration('cursor_cloud', appDb(['own-1'], false) as never, {} as never, {}, 'p1')
+    expect(seen).toEqual(['Bearer spare-cursor'])
+    expect(r.detail).toMatch(/"Spare key"/)
   })
 })
 

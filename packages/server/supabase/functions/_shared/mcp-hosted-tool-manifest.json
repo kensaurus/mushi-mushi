@@ -64,12 +64,19 @@
   },
   "merge_fix": {
     "scope": "mcp:write",
-    "description": "Squash-merge a fix PR into the repo's default branch and mark the report fixed. Destructive and irreversible from Mushi — there is no unmerge endpoint, only a manual revert PR outside this tool. A PR whose Opus review says hold is refused; only a person in the console can override it. Confirm CI is green and the diff is reviewed before calling.",
+    "description": "Squash-merge a fix PR into the repo's default branch and mark the report fixed. Destructive and irreversible from Mushi — there is no unmerge endpoint, only a manual revert PR outside this tool. Mushi merges only after CI passed and an AI review finished on the latest commit; with an API key a person approves each merge first (approval_required). Only a person in the console can merge past a failed check.",
     "method": "POST",
     "path": "/v1/admin/fixes/{fixId}/merge",
     "required": ["fixId"],
     "body": { "mergeMethod": "{mergeMethod|squash}" },
     "hints": { "destructive": true, "idempotent": true }
+  },
+  "get_approval": {
+    "scope": "mcp:read",
+    "description": "Read one request that waits for a person's OK (a merge_fix or dispatch_fix an API key asked for).",
+    "method": "GET",
+    "path": "/v1/admin/approvals/{approvalId}",
+    "required": ["approvalId"]
   },
   "refresh_ci": {
     "scope": "mcp:write",
@@ -418,9 +425,10 @@
   },
   "get_repo_digest": {
     "scope": "mcp:read",
-    "description": "Paste-ready repo digest (tree + files) at a pinned commit, cut to a token budget.",
+    "description": "Paste-ready repo digest (tree + files) at a pinned commit, cut to a token budget, in pages of at most 40,000 characters (cursor).",
     "method": "GET",
-    "path": "/v1/admin/projects/{projectId}/codebase/digest?budget={budgetTokens}&report_id={reportId}&path={path}&include={include}&exclude={exclude}&ref={ref}"
+    "path": "/v1/admin/projects/{projectId}/codebase/digest?budget={budgetTokens}&report_id={reportId}&path={path}&include={include}&exclude={exclude}&ref={ref}",
+    "transform": "repo_digest_page"
   },
   "get_repo_diagram": {
     "scope": "mcp:read",
@@ -434,6 +442,31 @@
     "description": "Start the hole checks for one project now (background; at most once per 10 minutes). Poll get_radar.",
     "method": "POST",
     "path": "/v1/admin/projects/{projectId}/radar/run",
+    "hints": { "destructive": false, "idempotent": false }
+  },
+  "run_security_check": {
+    "scope": "mcp:write",
+    "description": "Start the security check of the app's connected Supabase project (background; at most 6 an hour). Poll list_security_findings.",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/security-check/scan",
+    "body": {},
+    "hints": { "destructive": false, "idempotent": false }
+  },
+  "list_security_findings": {
+    "scope": "mcp:read",
+    "description": "The security check's findings, open first then worst first, with state, live-test evidence (never row data), proposed migration and proof when closed.",
+    "method": "GET",
+    "path": "/v1/admin/projects/{projectId}/security-check",
+    "requiresProject": true,
+    "hints": { "destructive": false, "idempotent": true }
+  },
+  "verify_fix": {
+    "scope": "mcp:write",
+    "description": "Re-test one security finding; it closes as closed_proven only when the re-test no longer reproduces it.",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/security-check/verify",
+    "required": ["reportId"],
+    "body": { "reportId": "{reportId}" },
     "hints": { "destructive": false, "idempotent": false }
   },
   "refresh_recipe": {

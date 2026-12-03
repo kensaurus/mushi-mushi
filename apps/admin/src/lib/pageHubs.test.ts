@@ -16,9 +16,10 @@ describe('page hubs', () => {
     expect(resolveHubView(APPS_HUB, 'growth', viewer({ isOperator: true }))).toBe('growth')
   })
 
+  // The Activity (audit) log is on every plan (ADR 0090); the server limits it to owners and admins.
   it('shows plan-gated Team views only to teams that have the feature', () => {
-    expect(visibleViews(TEAM_HUB, viewer()).map((v) => v.id)).toEqual(['billing', 'spend', 'storage'])
-    expect(visibleViews(TEAM_HUB, viewer({ flags: ['teams', 'sso'] })).map((v) => v.id)).toEqual(['members', 'billing', 'spend', 'sso', 'storage'])
+    expect(visibleViews(TEAM_HUB, viewer()).map((v) => v.id)).toEqual(['billing', 'spend', 'audit', 'storage'])
+    expect(visibleViews(TEAM_HUB, viewer({ flags: ['teams', 'sso'] })).map((v) => v.id)).toEqual(['members', 'billing', 'spend', 'audit', 'sso', 'storage'])
     expect(resolveHubView(TEAM_HUB, null, viewer())).toBe('billing')
     expect(visibleViews(TEAM_HUB, viewer({ isSuperAdmin: true }))).toHaveLength(TEAM_HUB.views.length)
   })

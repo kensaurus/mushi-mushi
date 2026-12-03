@@ -85,7 +85,7 @@ Examples:
       console.log(`Spend cap: ${capStr}`)
       console.log(`Period ends: ${s.periodEnd ? s.periodEnd.slice(0, 10) : '?'}`)
       if (s.overDiagnosisQuota) {
-        console.log('\n  Diagnoses paused — upgrade at https://kensaur.us/mushi-mushi/admin/billing')
+        console.log('\n  Diagnoses paused — upgrade at https://mushi.kensaur.us/billing')
       } else if (s.approachingDiagnosisQuota) {
         console.log('\n  You\'re at 80%+ of your included diagnoses. Consider upgrading.')
       }

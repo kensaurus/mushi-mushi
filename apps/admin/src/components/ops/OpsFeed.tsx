@@ -25,6 +25,7 @@ import {
   needsAck,
   opsAppName,
   slackChipShown,
+  lookRowCount,
   slackState,
   splitBodyCta,
   unackedIds,
@@ -276,12 +277,15 @@ export function OpsFeed({ events, apps, pinnedAbove, ...rest }: FeedProps & { pi
 export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> & { view: NeedsLookView }) {
   const ctx: RowCtx = { ...rest, byId: new Map(apps.map((a) => [a.id, a])), severityHeaded: true }
   if (view.count === 0) return null
-  const group = (tone: 'danger' | 'warn', items: FeedThreadItem[], noun: [string, string]) =>
-    items.length > 0 && (
+  const group = (tone: 'danger' | 'warn', items: FeedThreadItem[], noun: [string, string]) => {
+    if (items.length === 0) return null
+    // A follow-up in the same thread (a second failed build) is its own row: the heading counts it.
+    const n = lookRowCount(items)
+    return (
       <div data-testid={`ops-needs-look-${tone}`}>
         <h3 className={`mb-1 inline-flex items-center gap-1.5 text-xs font-bold ${tone === 'danger' ? 'text-danger-foreground' : 'text-warn-foreground'}`}>
           <StatusGlyph tone={tone} />
-          <span className="tabular-nums" data-testid={`ops-needs-look-${tone}-count`}>{items.length}</span> {noun[items.length === 1 ? 0 : 1]}
+          <span className="tabular-nums" data-testid={`ops-needs-look-${tone}-count`}>{n}</span> {noun[n === 1 ? 0 : 1]}
         </h3>
         <ol className={`divide-y divide-edge-subtle rounded-md border bg-surface-raised ${tone === 'danger' ? 'border-danger/40' : 'border-warn/40'}`}>
           {items.map((item) => (
@@ -292,6 +296,7 @@ export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> 
         </ol>
       </div>
     )
+  }
   return (
     <section aria-label={`Needs a look: ${view.count}`} id="ops-needs-look" data-testid="ops-needs-look" className="space-y-3">
       {group('danger', view.failures, ['failure', 'failures'])}

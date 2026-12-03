@@ -300,6 +300,7 @@ describe('confirmScrape', () => {
       timeout: sw.CONFIRM_TIMEOUT_MS,
       maxAge: 0,
       headers: { 'User-Agent': sw.SITE_WATCH_USER_AGENT },
+      storeInCache: false,
     })
     expect(sw.CONFIRM_WAIT_MS).toBeGreaterThanOrEqual(5_000)
     expect(sw.CONFIRM_WAIT_MS).toBeLessThanOrEqual(60_000)

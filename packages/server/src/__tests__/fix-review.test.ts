@@ -421,12 +421,14 @@ describe('merge gate', () => {
     }
   })
 
-  it('only a person in the console overrides, never a viewer, and always with a reason', () => {
+  it('only an owner or admin in the console overrides, never a key, a viewer or a member, and always with a reason (ADR 0088)', () => {
     expect(overrideRefusal({ authMethod: 'apiKey', role: 'admin', reason: 'checked' })).toMatchObject({ status: 403, code: 'OVERRIDE_NEEDS_CONSOLE' })
     expect(overrideRefusal({ authMethod: undefined, role: 'admin', reason: 'checked' })).toMatchObject({ status: 403 })
     expect(overrideRefusal({ authMethod: 'jwt', role: 'viewer', reason: 'checked' })).toMatchObject({ status: 403, code: 'FORBIDDEN' })
-    expect(overrideRefusal({ authMethod: 'jwt', role: 'member', reason: '  ' })).toMatchObject({ status: 400, code: 'OVERRIDE_REASON_REQUIRED' })
-    expect(overrideRefusal({ authMethod: 'jwt', role: 'member', reason: 'Checked by hand' })).toBeNull()
+    expect(overrideRefusal({ authMethod: 'jwt', role: 'member', reason: 'Checked by hand' })).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+    expect(overrideRefusal({ authMethod: 'jwt', role: 'owner', reason: '  ' })).toMatchObject({ status: 400, code: 'OVERRIDE_REASON_REQUIRED' })
+    expect(overrideRefusal({ authMethod: 'jwt', role: 'owner', reason: 'Checked by hand' })).toBeNull()
+    expect(overrideRefusal({ authMethod: 'jwt', role: 'admin', reason: 'Checked by hand' })).toBeNull()
   })
 
   it('describes a stored review for callers, marks model text untrusted, and labels a stale verdict', () => {

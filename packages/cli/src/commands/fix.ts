@@ -1,7 +1,66 @@
 import type { Command } from 'commander';
 import { loadConfig, type CliConfig } from '../config.js';
-import { apiCall, outputIsJson, requireConfig, requireUuid } from '../cli-shared.js';
+import { apiCall, outputIsJson, requireConfig, requireUuid, type ApiError } from '../cli-shared.js';
 import { MushiCliError } from '../errors.js';
+
+/**
+ * Exit status when a merge or fix dispatch waits for a person's OK (ADR 0088):
+ * not a failure, but nothing ran, so `mushi fix … && next-step` must not go on.
+ */
+const EXIT_AWAITING_APPROVAL = 4;
+
+interface CliApproval {
+  id: string;
+  kind?: string;
+  status?: string;
+  summary?: string;
+  url?: string;
+  expiresAt?: string;
+  result?: Record<string, unknown> | null;
+}
+
+/** The approval in a 409 APPROVAL_REQUIRED answer, or null. */
+function approvalOf(result: ApiError): CliApproval | null {
+  if (result.error.code !== 'APPROVAL_REQUIRED') return null;
+  const a = (result.data as { approval?: unknown } | undefined)?.approval as Record<string, unknown> | undefined;
+  if (!a || typeof a.id !== 'string' || !a.id) return null;
+  const str = (x: unknown) => (typeof x === 'string' ? x : undefined);
+  return { id: a.id, kind: str(a.kind), status: str(a.status), summary: str(a.summary), url: str(a.url), expiresAt: str(a.expiresAt) };
+}
+
+function printWaiting(approval: CliApproval): void {
+  console.error(`Waiting for a person's OK: ${approval.url ?? 'open the Mushi console → Waiting for your OK'}`);
+  if (approval.summary) console.error(`  ${approval.summary}`);
+  if (approval.expiresAt) console.error(`  The request waits until ${approval.expiresAt}. Nothing has run yet.`);
+}
+
+const APPROVAL_POLL_MS = 5_000;
+/** How long --wait waits for a person (the request itself waits 24 hours). */
+const APPROVAL_MAX_POLLS = 360; // 30 min
+
+/**
+ * Poll GET /v1/admin/approvals/:id until a person decides. Returns the
+ * decided approval, or null when --wait ran out first.
+ */
+async function waitForApproval(approvalId: string, cfg: CliConfig): Promise<CliApproval | null> {
+  for (let i = 0; i < APPROVAL_MAX_POLLS; i++) {
+    await new Promise((r) => setTimeout(r, APPROVAL_POLL_MS));
+    const res = await apiCall<{ approval?: CliApproval }>(`/v1/admin/approvals/${encodeURIComponent(approvalId)}`, cfg);
+    if (!res.ok) continue;
+    const approval = res.data.approval;
+    if (approval && approval.status && approval.status !== 'pending') return approval;
+  }
+  return null;
+}
+
+/** What a decided approval means, in one line; null when the action ran. */
+function approvalRefusal(approval: CliApproval): string | null {
+  if (approval.status === 'approved') return null;
+  if (approval.status === 'declined') return 'A person declined the request. Nothing ran.';
+  if (approval.status === 'expired') return 'Nobody approved the request in time. Nothing ran; ask again.';
+  const why = (approval.result as { message?: unknown } | null | undefined)?.message;
+  return `The request was approved, but Mushi refused to run it${typeof why === 'string' && why ? `: ${why}` : '.'}`;
+}
 
 /** `owner/name` of a GitHub repo URL, lower-cased; null when it is not one. */
 function githubOwnerName(url: string): string | null {
@@ -201,12 +260,35 @@ Examples:
       body: JSON.stringify(body),
     })
 
+    let dispatched: { dispatchId?: string; fixId?: string; status?: string; agentId?: string; runId?: string; prUrl?: string }
     if (!result.ok) {
-      console.error('Error dispatching fix:', result.error.message)
-      process.exit(1)
+      // An API key only asks: a person approves the fix in the console (ADR 0088).
+      const approval = approvalOf(result)
+      if (!approval) {
+        console.error('Error dispatching fix:', result.error.message)
+        process.exit(1)
+      }
+      emitEvent('dispatch.approval_required', { approvalId: approval.id, url: approval.url ?? null, expiresAt: approval.expiresAt ?? null })
+      printWaiting(approval)
+      if (!opts.wait) process.exit(EXIT_AWAITING_APPROVAL)
+      const decided = await waitForApproval(approval.id, cfg)
+      if (!decided) {
+        console.error('Nobody approved it within 30 minutes. The request still waits in the console.')
+        process.exit(EXIT_AWAITING_APPROVAL)
+      }
+      const refusal = approvalRefusal(decided)
+      if (refusal) {
+        console.error(refusal)
+        process.exit(1)
+      }
+      const approvedId = (decided.result as { dispatchId?: unknown } | null | undefined)?.dispatchId
+      dispatched = { dispatchId: typeof approvedId === 'string' ? approvedId : undefined, status: 'queued' }
+      emitEvent('dispatch.approved', { approvalId: decided.id, dispatchId: dispatched.dispatchId ?? null })
+    } else {
+      dispatched = result.data
     }
 
-    const { dispatchId, fixId, status, agentId, runId, prUrl } = result.data
+    const { dispatchId, fixId, status, agentId, runId, prUrl } = dispatched
     emitEvent('dispatch.ok', { dispatchId, fixId, status, agentId, runId, prUrl })
 
     if (!opts.wait) {
@@ -341,8 +423,9 @@ fixes
     '--override',
     'Not available here: the CLI signs in with an API key, and only a person in the Mushi console can override an AI review "hold" (with a reason)',
   )
+  .option('--wait', "When a person's OK is needed, wait (up to 30 minutes) for them to approve it")
   .option('--json', 'Machine-readable JSON output')
-  .action(async (fixId: string, opts: { method: string; override?: boolean; json?: boolean }) => {
+  .action(async (fixId: string, opts: { method: string; override?: boolean; wait?: boolean; json?: boolean }) => {
     const config = loadConfig()
     if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(1) }
     if (!config.endpoint) { console.error('No endpoint configured. Run `mushi init`'); process.exit(1) }
@@ -372,6 +455,27 @@ fixes
     })
 
     if (!result.ok) {
+      // An API key only asks: a person approves the merge in the console (ADR 0088).
+      const approval = approvalOf(result)
+      if (approval) {
+        if (opts.json) console.log(JSON.stringify({ ok: false, status: 'approval_required', approval }, null, 2))
+        else printWaiting(approval)
+        if (!opts.wait) process.exit(EXIT_AWAITING_APPROVAL)
+        const decided = await waitForApproval(approval.id, config)
+        if (!decided) {
+          console.error('Nobody approved it within 30 minutes. The request still waits in the console.')
+          process.exit(EXIT_AWAITING_APPROVAL)
+        }
+        const refusal = approvalRefusal(decided)
+        if (refusal) {
+          if (opts.json) console.log(JSON.stringify({ ok: false, approval: decided }, null, 2))
+          else console.error(refusal)
+          process.exit(1)
+        }
+        if (opts.json) console.log(JSON.stringify({ ok: true, approval: decided }, null, 2))
+        else console.log(`Approved and merged${typeof decided.result?.sha === 'string' ? ` (${decided.result.sha})` : ''}.`)
+        return
+      }
       if (opts.json) {
         console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
       } else {

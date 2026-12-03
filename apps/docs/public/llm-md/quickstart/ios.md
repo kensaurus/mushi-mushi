@@ -21,7 +21,7 @@ queue, automatic device context, a breadcrumb ring buffer and PII scrubbing.
 
 The SDK needs two values from a Mushi Mushi project.
 
-- **By hand:** [create a free account](https://kensaur.us/mushi-mushi/admin/signup?src=quickstart-ios)
+- **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-ios)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
   once. You can mint another under **Set up → Test it → Generate API key**.

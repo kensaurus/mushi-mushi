@@ -101,15 +101,17 @@ describe('featureRequestDispatchBlock', () => {
 
 describe('pipeline wiring', () => {
   it('both classifiers send the hint and apply the reporter category before writing', () => {
-    for (const fn of ['fast-filter/index.ts', 'classify-report/index.ts']) {
+    // The prompts are built in _shared since the prompt builders moved there.
+    for (const [fn, prompt] of [['fast-filter/index.ts', '_shared/stage1-prompt.ts'], ['classify-report/index.ts', '_shared/stage2-prompt.ts']]) {
       const src = read(fn)
-      expect(src).toMatch(/reporterCategoryHint\(scrubbedReport, \{ trusted: (true|false) \}\)/)
+      expect(read(prompt)).toMatch(/reporterCategoryHint\(scrubbedReport, \{ trusted: (true|false) \}\)/)
+      expect(src).toMatch(/buildStage[12]UserPrompt\(/)
       expect(src).toMatch(/classification = respectReporterCategory\(classification, scrubbedReport\)/)
       // No Dispatch button on the Slack card for a feature request.
       expect(src).toMatch(/autofixEnabled: \(psRes\.data\?\.autofix_enabled \?\? false\) && !isFeatureRequest\(report\)/)
     }
-    expect(read('fast-filter/index.ts')).toMatch(/\{ trusted: false \}/)
-    expect(read('classify-report/index.ts')).toMatch(/\{ trusted: true \}/)
+    expect(read('_shared/stage1-prompt.ts')).toMatch(/\{ trusted: false \}/)
+    expect(read('_shared/stage2-prompt.ts')).toMatch(/\{ trusted: true \}/)
   })
 
   it('a feature request cloned from a bug group head keeps other', () => {

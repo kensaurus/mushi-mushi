@@ -58,16 +58,38 @@ function loadTypescript() {
   return null
 }
 
+const DIRECTIVE_RE = /@deno-types|\/\/\/\s*<reference|@jsxImportSource|@ts-(ignore|expect-error|nocheck)/
+
+/**
+ * Text of every comment in the file, found the same way stripCommentsAndIndent
+ * finds the comments it drops (a comment this misses is never dropped either).
+ */
+function commentTexts(ts, sf, src) {
+  const seen = new Map()
+  const add = (ranges) => {
+    for (const r of ranges ?? []) seen.set(r.pos, src.slice(r.pos, r.end))
+  }
+  const visit = (node) => {
+    add(ts.getLeadingCommentRanges(src, node.pos))
+    add(ts.getTrailingCommentRanges(src, node.end))
+    for (const child of node.getChildren(sf)) visit(child)
+  }
+  visit(sf)
+  return [...seen.values()]
+}
+
 /** One file's upload bytes with comments removed (TypeScript) or whitespace removed (JSON). */
 export function compactSource(ts, rel, buf) {
   if (rel.endsWith('.json')) return Buffer.from(JSON.stringify(JSON.parse(buf.toString('utf8'))), 'utf8')
   if (!/\.(ts|tsx|mts)$/.test(rel)) return buf
   const src = buf.toString('utf8')
-  // Directives that live in comments (Deno pragmas, type-check suppressions):
-  // keep those files exactly as written.
-  if (/@deno-types|\/\/\/\s*<reference|@jsxImportSource|@ts-(ignore|expect-error|nocheck)/.test(src)) return buf
   const kind = rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.Latest, true, kind)
+  // Directives that live in comments (Deno pragmas, type-check suppressions):
+  // keep those files exactly as written. Only comments count: a string or
+  // regex that merely names a directive (a review prompt, a lint rule) does
+  // not stop the file from compacting.
+  if (DIRECTIVE_RE.test(src) && commentTexts(ts, sf, src).some((t) => DIRECTIVE_RE.test(t))) return buf
   const out = stripCommentsAndIndent(ts, sf, src)
   // Self-check: the compacted file must parse to the same tree with the same
   // literal text. If it does not, upload the file as written.

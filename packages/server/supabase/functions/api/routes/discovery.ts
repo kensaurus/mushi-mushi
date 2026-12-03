@@ -48,7 +48,7 @@ import {
   triggerClassification,
   type SdkConfigRow,
 } from '../helpers.ts';
-import { buildMcpServerCard, MCP_SERVER_CARD_HEADERS } from '../../_shared/mcp-server-card.ts';
+import { proxyToFunction } from '../../_shared/edge-proxy.ts';
 import { DEPLOY_INFO } from '../../_shared/deploy-info.ts';
 import { instanceMode } from '../../_shared/instance-mode.ts';
 
@@ -333,13 +333,14 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
   app.get('/.well-known/agent-card', (c) => agentCardResponse(c.req.raw));
 
   // Smithery / SEP-1649 static metadata when hosted MCP scan is blocked by auth.
-  app.get('/.well-known/mcp/server-card.json', (c) => {
-    void c;
-    return new Response(JSON.stringify(buildMcpServerCard(), null, 2), {
-      status: 200,
-      headers: MCP_SERVER_CARD_HEADERS,
-    });
-  });
+  // Served by the `mcp` function, which already bundles the tool catalog (about
+  // 240 KB) and answers any GET whose path ends in server-card.json. Building it
+  // here put that catalog in `api` past its upload budget (2026-12-02). The card
+  // now names the hosted MCP OAuth issuer, the same as the hosted card.
+  app.get('/.well-known/mcp/server-card.json', (c) =>
+    proxyToFunction(c.req.raw, 'mcp', '/v1/.well-known/mcp/server-card.json', {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+    }));
 
   // Convenience alias so consumers hitting `/v1/agent-card` (no leading dot) get
   // the same payload — useful for proxies that strip dotfiles.

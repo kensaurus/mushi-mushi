@@ -328,6 +328,13 @@ jobs:
       - name: Test root scripts
         run: pnpm test:scripts
 
+      # ADR 0089: a change to a default prompt, its schema, a golden set, or a
+      # stage's default/fallback model needs a regenerated eval record
+      # (`pnpm prompts:eval`, run by a developer with their own key). CI needs
+      # no secrets: it checks the record matches this code and passed.
+      - name: Check prompt eval record
+        run: node scripts/check-prompt-evals.mjs
+
       # Wave D D2: enforce that the public changelog is in sync with the
       # per-package CHANGELOGs and pending changesets. If a PR touches
       # changesets without regenerating, this fails with an actionable error.

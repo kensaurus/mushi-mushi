@@ -15,13 +15,17 @@ port = 54323
 
 [auth]
 enabled = true
-site_url = "https://kensaur.us/mushi-mushi/"
+# The hosted console has its own origin (ADR 0091). The live project's auth
+# settings are changed through the Management API, not this file; keep both
+# lists the same.
+site_url = "https://mushi.kensaur.us"
 additional_redirect_urls = [
+  "https://mushi.kensaur.us/**",
+  # Local dev only (this file configures `supabase start`):
   "http://localhost:5173/mushi-mushi/",
   # apps/admin dev server (vite.config.ts server.port; base "/" unless VITE_BASE_PATH is set)
   "http://localhost:6464/**",
   "http://localhost:3000",
-  "https://kensaur.us/mushi-mushi/**",
 ]
 
 [auth.email]
@@ -407,6 +411,18 @@ verify_jwt = false
 # POST /v1/admin/projects/:id/vulnerabilities/scan through the internal
 # caller token; requireServiceRoleAuth inside (ADR 0038).
 [functions.vuln-watch]
+verify_jwt = false
+
+# sso-domain-check is invoked by pg_cron (mushi-sso-domain-check, 04:52 UTC):
+# re-reads SSO domain TXT proofs and sets Supabase Auth domains to the
+# verified ones (ADR 0093). requireServiceRoleAuth inside.
+[functions.sso-domain-check]
+verify_jwt = false
+
+# security-check is invoked by pg_cron (mushi-security-check, 05:40 UTC), by
+# POST /v1/admin/projects/:id/security-check/scan through the internal caller
+# token, and when a security fix merges; requireServiceRoleAuth inside (ADR 0095).
+[functions.security-check]
 verify_jwt = false
 
 # 2026-09-22: the thirteen internal functions below were still deployed with

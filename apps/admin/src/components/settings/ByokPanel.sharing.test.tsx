@@ -73,7 +73,9 @@ function radio(label: string, within: ParentNode = document.body): HTMLButtonEle
   return r
 }
 /** Key-scope radios only: the "Run AI on" switch is a radio group of its own. */
-const scopeRadios = () => [...document.body.querySelectorAll('[role="radio"]')].filter((r) => !r.closest('#ai-provider'))
+// The AI provider and AI privacy choices are radios too; they are not key scope.
+const scopeRadios = () =>
+  [...document.body.querySelectorAll('[role="radio"]')].filter((r) => !r.closest('#ai-provider, #ai-privacy'))
 const calls = (path: string, method: string) =>
   mocks.apiFetch.mock.calls.filter(([url, init]) => url === path && (init as RequestInit)?.method === method)
 const bodyOf = (call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body))

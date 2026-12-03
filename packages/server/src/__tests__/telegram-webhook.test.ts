@@ -160,7 +160,16 @@ describe('/start <code> binding', () => {
     expect(projectId).toBe(PROJECT)
     expect(chatId).toBe(String(CHAT_ID))
     expect(text).toContain('Connected to Acme Console')
+    // EU AI Act Art. 50(1): the chat says an AI answers before the first voice note.
+    expect(text).toContain("You're talking to Mushi Mushi's AI, not a person.")
     expect(opts.replyToMessageId).toBe(77)
+  })
+
+  it('the proposal says an AI answers first, and marks the summary the intent model wrote', () => {
+    const text = handler.buildVoiceReplyText(awaitingResult as never)!
+    expect(text.startsWith("You're talking to Mushi Mushi's AI, not a person.")).toBe(true)
+    expect(text).toContain("Fix the login button\nAI-generated: Mushi Mushi's AI wrote the report summary.")
+    expect(handler.buildVoiceReplyText({ ...awaitingResult, summary: null } as never)).not.toContain('AI-generated:')
   })
 
   it('rejects expired, used, unknown and cross-project codes without binding', async () => {

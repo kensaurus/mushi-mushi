@@ -17,6 +17,7 @@
  */
 
 import { fetchWithTimeout } from './http.ts'
+import { AI_HEADER, aiHeaderValue, withHtmlAiNotice, withPlainAiNotice, type AiPart } from './ai-text-mark.ts'
 import { log } from './logger.ts'
 
 const RESEND_API = 'https://api.resend.com/emails'
@@ -38,6 +39,12 @@ export interface TransactionalEmail {
    * key and body returns the first send's result instead of sending again.
    */
   idempotencyKey?: string
+  /**
+   * The part of this mail an AI wrote (a report summary, a digest). Adds the
+   * `X-Mushi-AI-Generated` header and, unless the builder already placed it,
+   * the AI-generated line (EU AI Act Art. 50). Leave unset for templated mail.
+   */
+  ai?: AiPart
 }
 
 export type SendEmailResult =
@@ -82,10 +89,11 @@ export async function sendTransactionalEmail(email: TransactionalEmail): Promise
     to: [email.to],
     subject: email.subject,
   }
-  if (email.text) payload.text = email.text
-  if (email.html) payload.html = email.html
+  if (email.text) payload.text = email.ai ? withPlainAiNotice(email.text, email.ai) : email.text
+  if (email.html) payload.html = email.ai ? withHtmlAiNotice(email.html, email.ai) : email.html
   if (email.replyTo) payload.reply_to = email.replyTo
-  if (email.headers && Object.keys(email.headers).length > 0) payload.headers = email.headers
+  const headers = { ...(email.headers ?? {}), ...(email.ai ? { [AI_HEADER]: aiHeaderValue(email.ai) } : {}) }
+  if (Object.keys(headers).length > 0) payload.headers = headers
   if (email.tags && Object.keys(email.tags).length > 0) {
     payload.tags = Object.entries(email.tags).map(([name, value]) => ({ name, value }))
   }

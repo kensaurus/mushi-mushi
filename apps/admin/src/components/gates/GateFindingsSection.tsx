@@ -12,6 +12,9 @@
  *          The open error / warning totals lead (the same numbers the
  *          Full-stack audit stats count), checks with open findings follow,
  *          and checks with nothing open collapse into one disclosure.
+ *          The route includes every check's latest run, so a full page of
+ *          runs is not reported as a missing check. A full page of findings
+ *          (500) still makes the counted totals a floor.
  *          A check's disclosure names that check's open count. When the list
  *          is capped, it says how many of that count are shown, so it never
  *          disagrees with the "N open" badge.
@@ -30,7 +33,6 @@ import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { usePageData } from '../../lib/usePageData'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import {
-  FINDINGS_ROUTE_MAX_RUNS,
   findingsReadTruncated,
   groupFindingsByCheck,
   latestOpenFindings,
@@ -54,7 +56,7 @@ interface Props {
   refreshKey?: number
   /**
    * Exact open totals counted on the server (fullstack-audit/stats). The list
-   * route stops at 50 runs and 500 findings, so totals counted from it are a
+   * route stops at 500 findings, so totals counted from a full page are a
    * floor; when these are given they are shown instead, with no "at least".
    */
   totals?: { errors: number; warnings: number } | null
@@ -119,18 +121,13 @@ export function GateFindingsSection({ projectId, gate, neverRunText, limit = 50,
   if (loading && !data) return <Loading text="Reading the findings…" />
   if (!data) return null
 
-  // The route returns the newest 50 runs and 500 findings: past that, a check
-  // that last ran earlier is missing, so an all-clear cannot be claimed.
+  // The route appends every check's latest run past the newest 50, so a full
+  // page of runs is not a missing check. Only a full page of findings (500)
+  // cuts the list short, and then an all-clear cannot be claimed.
   const truncated = findingsReadTruncated(data)
   const latestByGate = latestRunPerGate(data.runs)
-  const truncatedNote = truncated ? (
-    // A note about the read, not a warning: neutral (round 3).
-    <p className="text-xs text-fg-muted" role="status">
-      Only the newest {FINDINGS_ROUTE_MAX_RUNS} runs were read; a check that last ran before them is not shown here.
-    </p>
-  ) : null
   if (latestByGate.size === 0) {
-    return truncatedNote ?? <p className="text-xs text-fg-muted">{neverRunText} This is not a pass.</p>
+    return <p className="text-xs text-fg-muted">{neverRunText} This is not a pass.</p>
   }
 
   const findings = latestOpenFindings(data)
@@ -149,7 +146,6 @@ export function GateFindingsSection({ projectId, gate, neverRunText, limit = 50,
 
   return (
     <div className="flex flex-col gap-2">
-      {truncatedNote}
       {errored.map((r) => (
         <p key={r.id} className="text-xs text-danger" role="status">
           The last {gateLabel(r.gate)} run could not finish, so its result is unknown.
@@ -160,13 +156,13 @@ export function GateFindingsSection({ projectId, gate, neverRunText, limit = 50,
       )}
       {errors + warnings > 0 && !(totalsShownAbove && totals) && (
         <p className="text-xs text-fg-secondary" data-testid="gate-findings-totals">
-          {/* Past the route's caps the list is cut short, so its totals are a floor. */}
+          {/* Past the 500-finding cap the list is cut short, so its totals are a floor. */}
           {floor ? 'At least ' : ''}
           <span className={errors > 0 ? 'font-semibold text-danger' : ''}>{errors.toLocaleString()} error{errors === 1 ? '' : 's'}</span>
           {' · '}
           <span className={warnings > 0 ? 'font-semibold text-warn' : ''}>{warnings.toLocaleString()} warning{warnings === 1 ? '' : 's'}</span>
           {' open'}
-          {/* A cut-short list can miss a whole check, so the check count is only given when the read is complete. */}
+          {/* A full findings page can omit one check's findings, so the check count is only given when the read is complete. */}
           {truncated ? '' : ` in ${withFindings} check${withFindings === 1 ? '' : 's'}`}
           {floor ? ' (only the newest 500 findings were read, so there may be more)' : ''}
         </p>

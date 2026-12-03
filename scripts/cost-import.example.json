@@ -1,0 +1,20 @@
+{
+  "github": { "user": "your-billing-user", "repos": { "repo-name": "app-slug" } },
+  "sentry": { "org": "your-org", "planUsd": 26, "projects": { "sentry-project": "app-slug" } },
+  "supabase": {
+    "apps": {
+      "app-slug": { "ref": "abcdefghijklmnopqrst", "tablePrefixes": ["app_"], "buckets": ["app-media"] }
+    }
+  },
+  "aws": { "tagKey": "project", "region": "ap-northeast-1", "buckets": { "app-media-bucket": "app-slug" } },
+  "appUsage": [
+    {
+      "app": "app-slug",
+      "supabaseRef": "abcdefghijklmnopqrst",
+      "sql": "select user_id, model, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens, count(*) as calls from app_ai_usage where created_at > now() - interval '30 days' group by user_id, model"
+    }
+  ],
+  "fixed": [
+    { "component": "crawler", "vendor": "crawler", "label": "Crawler plan", "monthlyUsd": 16, "formula": "Hobby plan, list price" }
+  ]
+}

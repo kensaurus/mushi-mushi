@@ -279,6 +279,31 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect((await failing.app.call('GET', '/v1/admin/projects/:id/home')).body.data!.partial).toEqual(['workers'])
   })
 
+  it('Needs you tells an owner or admin how many lessons wait for their approval (ADR 0089 §11); a member is not asked', async () => {
+    const { app, db } = setup()
+    const lesson = (id: string, over: Record<string, unknown>) => ({ id, project_id: P, rule_text: id, retired_at: null, approved_at: null, ...over })
+    db.tables.lessons = [
+      lesson('l1', {}),
+      lesson('l2', {}),
+      lesson('l3', { approved_at: ago(60) }),
+      lesson('l4', { retired_at: ago(60) }),
+      lesson('l5', { project_id: 'other-project' }),
+    ]
+    const needsOf = async () =>
+      ((await app.call('GET', '/v1/admin/projects/:id/home')).body.data!.needsYou.data as Array<{ id: string; text: string; count?: number; action: { to: string } }>)
+        .find((n) => n.id === 'lessons_waiting')
+    state.roles[P] = 'admin'
+    expect(await needsOf()).toEqual({
+      id: 'lessons_waiting',
+      impact: 60,
+      count: 2,
+      text: '2 lessons are waiting for your approval before agents can use them.',
+      action: { label: 'Review lessons', to: `/lessons?tab=lessons&project=${P}` },
+    })
+    state.roles[P] = 'member'
+    expect(await needsOf()).toBeUndefined()
+  })
+
   it('Fix these first (plan-simplicity Phase 1): root causes from the stored Health check, unconnected parts of a new app not among them', async () => {
     const at = '2026-10-27T11:00:00Z'
     const followups = followupKeyGap({ projectId: P, settings: { enabled: false, offReason: 'the Cursor key chosen for review follow-ups was deleted.', keyId: null } })

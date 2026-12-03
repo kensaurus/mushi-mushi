@@ -781,7 +781,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           // "/" still matches (DEFAULT_API_ENDPOINT has none).
           const where =
             apiEndpoint.replace(/\/$/, '') === DEFAULT_API_ENDPOINT
-              ? 'Get the correct values at: https://kensaur.us/mushi-mushi/admin/projects'
+              ? 'Get the correct values at: https://mushi.kensaur.us/projects'
               : "Get the correct values from your Mushi console's Projects page."
           console.error(
             '[Mushi] Credentials rejected. Check your projectId and apiKey (must have "report:write" scope). ' +

@@ -12,6 +12,7 @@ import {
 import type { NavStep, NavTarget } from '../lib/askMushiTypes'
 import { submitAssistFeedback } from '../lib/paletteAssist'
 import { ClarifyChips } from './ClarifyChips'
+import { AI_ATTR, AiPanelNotice } from '../lib/aiTextMark'
 
 export interface PaletteAssistViewProps {
   query: string
@@ -83,6 +84,8 @@ export function PaletteAssistView({
       </div>
 
       <div className="overflow-y-auto flex-1 min-h-0 px-3 py-3 space-y-3">
+        {/* EU AI Act Art. 50: shown from the first frame, before the answer. */}
+        <AiPanelNotice />
         {loading && (
           <p className="text-xs text-fg-muted animate-pulse">Thinking…</p>
         )}
@@ -90,7 +93,7 @@ export function PaletteAssistView({
           <p className="text-xs text-danger">{error}</p>
         )}
         {!loading && !error && text && (
-          <div className="prose prose-sm dark:prose-invert max-w-none text-fg text-xs">
+          <div className="prose prose-sm dark:prose-invert max-w-none text-fg text-xs" {...AI_ATTR}>
             <Streamdown
               linkSafety={STREAMDOWN_LINK_SAFETY}
               urlTransform={streamdownUrlTransform}
@@ -109,7 +112,7 @@ export function PaletteAssistView({
         )}
 
         {steps && steps.length > 0 && (
-          <ol className="space-y-2 text-xs text-fg">
+          <ol className="space-y-2 text-xs text-fg" {...AI_ATTR}>
             {steps.map((step, i) => (
               <li key={i} className="flex gap-2 items-start">
                 <span className="shrink-0 font-medium text-fg-muted w-5">{i + 1}.</span>

@@ -9,7 +9,7 @@
  * app", fixed in kensaurus/mushi-mushi#689.
  */
 
-const ADMIN = 'https://kensaur.us/mushi-mushi/admin'
+const ADMIN = 'https://mushi.kensaur.us'
 const APP = '67a6453c-375d-41d7-833a-b33471159442' // the mushi-mushi app
 const SITE = 'https://kensaur.us/mushi-mushi' // the public home page
 

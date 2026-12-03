@@ -90,7 +90,7 @@ function adminUrl(): string {
   const base =
     Deno.env.get('MUSHI_ADMIN_URL') ??
     Deno.env.get('SITE_URL') ??
-    'https://kensaur.us/mushi-mushi/admin'
+    'https://mushi.kensaur.us'
   return base.replace(/\/+$/, '')
 }
 

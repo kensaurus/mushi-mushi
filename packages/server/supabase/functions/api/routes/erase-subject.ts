@@ -29,18 +29,24 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log as rootLog } from '../../_shared/logger.ts';
 import { loadIdentitySecret, verifyHs256 } from '../../_shared/end-user-identity.ts';
-import { getStorageAdapter, getStorageSettings } from '../../_shared/storage.ts';
+import { deleteStoredObject, exportSubjectData } from '../../_shared/report-objects.ts';
+import { deleteLangfuseTraces, type LangfuseDeleteResult } from '../../_shared/langfuse-delete.ts';
 import {
   checkEraseClaims,
+  ERASE_SUBJECT_PURPOSE,
   ERASE_TOKEN_HEADER,
   type EraseClaims,
-  parseStoragePath,
+  EXPORT_SUBJECT_PURPOSE,
+  EXPORT_TOKEN_HEADER,
   peekProjectId,
 } from '../../_shared/subject-erasure.ts';
 
 const log = rootLog.child('erase-subject');
 
 const ERASE_MAX_PER_MINUTE = 30;
+
+/** Private bucket of voice-inbox audio (retention-sweep VOICE_INTAKE_BUCKET). */
+const VOICE_AUDIO_BUCKET = 'voice-intake';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -50,12 +56,22 @@ export interface EraseSubjectDeps {
   loadSecret: (db: Db, projectId: string) => Promise<string | null>;
   verify: (token: string, secret: string) => Promise<EraseClaims | null>;
   deleteObject: (db: Db, projectId: string, storagePath: string) => Promise<void>;
+  /** Langfuse trace delete; the shared helper when omitted. */
+  deleteTraces?: (traceIds: readonly string[]) => Promise<LangfuseDeleteResult>;
 }
 
 export type EraseSubjectResult =
   | {
       status: 200;
-      body: { ok: true; data: { erased: Record<string, unknown>; screenshots_deleted: number } };
+      body: {
+        ok: true;
+        data: {
+          erased: Record<string, unknown>;
+          screenshots_deleted: number;
+          voice_audio_deleted: number;
+          traces: { submitted: number; status: LangfuseDeleteResult['status'] };
+        };
+      };
     }
   | {
       status: 401 | 403 | 429 | 500 | 502;
@@ -70,40 +86,63 @@ function fail(
   return { status, body: { ok: false, error: { code, message } } };
 }
 
-/** Delete one stored screenshot. Supabase paths go straight to their bucket. */
-async function deleteStoredObject(db: Db, projectId: string, storagePath: string): Promise<void> {
-  const parsed = parseStoragePath(storagePath);
-  if (!parsed) throw new Error('unrecognised storage path');
-  if (parsed.provider === 'supabase') {
-    const { error } = await db.storage.from(parsed.bucket).remove([parsed.key]);
-    if (error) throw new Error(`supabase remove failed: ${error.message}`);
-    return;
-  }
-  // BYO storage: only the project's configured bucket is reachable.
-  const settings = await getStorageSettings(projectId);
-  const family = (p: string) => (p === 'gcs' ? 'gcs' : 's3');
-  if (
-    !settings ||
-    settings.bucket !== parsed.bucket ||
-    family(settings.provider) !== family(parsed.provider)
-  ) {
-    throw new Error(`no configured adapter for ${parsed.provider} bucket`);
-  }
-  await (await getStorageAdapter(projectId)).delete(parsed.key);
-}
+type SubjectTokenUse = {
+  purpose: typeof ERASE_SUBJECT_PURPOSE | typeof EXPORT_SUBJECT_PURPOSE;
+  header: string;
+  scope: string;
+  word: 'erase' | 'export';
+};
+
+const ERASE_USE: SubjectTokenUse = { purpose: ERASE_SUBJECT_PURPOSE, header: ERASE_TOKEN_HEADER, scope: 'sdk_erase_subject', word: 'erase' };
+const EXPORT_USE: SubjectTokenUse = { purpose: EXPORT_SUBJECT_PURPOSE, header: EXPORT_TOKEN_HEADER, scope: 'sdk_export_subject', word: 'export' };
 
 /** @internal Exported for tests (src/__tests__/erase-subject-route.test.ts). */
 export async function eraseSubject(
   token: string | null | undefined,
   deps: EraseSubjectDeps,
 ): Promise<EraseSubjectResult> {
+  const auth = await verifySubjectToken(token, deps, ERASE_USE);
+  if ('status' in auth) return auth;
+  return runSubjectErasure(deps.db, auth.projectId, auth.sub, auth.eraseIdentity, deps);
+}
+
+export type ExportSubjectResult =
+  | { status: 200; body: { ok: true; data: Record<string, unknown> } }
+  | EraseSubjectResult;
+
+/**
+ * POST /v1/sdk/export-subject (G-07): everything the project holds about one
+ * of the host's users, for an access or portability request. Same token as
+ * erase-subject but purpose "export-subject", sent in X-Mushi-Export-Token.
+ * @internal Exported for tests.
+ */
+export async function exportSubject(
+  token: string | null | undefined,
+  deps: Omit<EraseSubjectDeps, 'deleteObject'> & { exportSubject?: typeof exportSubjectData },
+): Promise<ExportSubjectResult> {
+  const auth = await verifySubjectToken(token, deps, EXPORT_USE);
+  if ('status' in auth) return auth;
+  try {
+    const data = await (deps.exportSubject ?? exportSubjectData)(deps.db, auth.projectId, auth.sub);
+    return { status: 200, body: { ok: true, data } };
+  } catch (err) {
+    log.error('export_subject_failed', { projectId: auth.projectId, err: String(err).slice(0, 200) });
+    return fail(500, 'EXPORT_FAILED', 'Export failed. Retry shortly.');
+  }
+}
+
+async function verifySubjectToken(
+  token: string | null | undefined,
+  deps: Pick<EraseSubjectDeps, 'db' | 'nowSecs' | 'loadSecret' | 'verify'>,
+  use: SubjectTokenUse,
+): Promise<{ projectId: string; sub: string; eraseIdentity: boolean } | EraseSubjectResult> {
   const unauthorized = fail(
     401,
     'ERASE_TOKEN_INVALID',
-    `Send a signed erase token in ${ERASE_TOKEN_HEADER}.`,
+    `Send a signed ${use.word} token in ${use.header}.`,
   );
   if (!token)
-    return fail(401, 'ERASE_TOKEN_REQUIRED', `Send a signed erase token in ${ERASE_TOKEN_HEADER}.`);
+    return fail(401, 'ERASE_TOKEN_REQUIRED', `Send a signed ${use.word} token in ${use.header}.`);
 
   const projectId = peekProjectId(token);
   if (!projectId) return unauthorized;
@@ -111,7 +150,7 @@ export async function eraseSubject(
   const { db } = deps;
   const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
     p_user_id: projectId,
-    p_scope: 'sdk_erase_subject',
+    p_scope: use.scope,
     p_max_per_window: ERASE_MAX_PER_MINUTE,
     p_window: '1 minute',
   });
@@ -120,10 +159,10 @@ export async function eraseSubject(
     // fault in the claim itself: fail closed, but say so and log it instead
     // of reporting throttling.
     if ((rateErr.message ?? '').includes('rate_limit_exceeded')) {
-      return fail(429, 'RATE_LIMITED', 'Too many erase requests. Retry in 60 seconds.');
+      return fail(429, 'RATE_LIMITED', `Too many ${use.word} requests. Retry in 60 seconds.`);
     }
     log.error('erase_rate_limit_failed', { projectId, error: rateErr.message });
-    return fail(500, 'ERASE_FAILED', 'Could not check the erase rate limit. Retry shortly.');
+    return fail(500, 'ERASE_FAILED', `Could not check the ${use.word} rate limit. Retry shortly.`);
   }
 
   // Same answer for "no secret configured" and "bad signature".
@@ -132,22 +171,47 @@ export async function eraseSubject(
   const claims = await deps.verify(token, secret);
   if (!claims) return unauthorized;
 
-  const check = checkEraseClaims(claims, projectId, deps.nowSecs());
+  const check = checkEraseClaims(claims, projectId, deps.nowSecs(), use.purpose);
   if (!check.ok) return fail(check.status, check.code, check.message);
+  return { projectId, sub: check.sub, eraseIdentity: check.eraseIdentity };
+}
 
-  const { data: targets, error: targetsErr } = await db.rpc('erase_subject_targets', {
-    p_project_id: projectId,
-    p_external_user_id: check.sub,
-  });
-  if (targetsErr) {
-    log.error('erase_subject_targets_failed', { projectId, error: targetsErr.message });
+/**
+ * The erasure itself, after the caller has proved it may erase this subject
+ * (a signed erase token here; an owner or admin in the console, dsar-actions.ts).
+ * Order matters: everything outside Postgres goes first, because the rows are
+ * the only record of where it is. Any failure there stops before a row is
+ * touched, so a retry finds everything again.
+ *   1. screenshots (Supabase or the project's own bucket);
+ *   2. voice-inbox audio linked to the subject's reports;
+ *   3. Langfuse traces of model calls about those reports (when Langfuse is set up);
+ *   4. erase_subject(): the rows.
+ */
+export async function runSubjectErasure(
+  db: Db,
+  projectId: string,
+  sub: string,
+  eraseIdentity: boolean,
+  deps: Pick<EraseSubjectDeps, 'deleteObject' | 'deleteTraces'>,
+): Promise<EraseSubjectResult> {
+  const [{ data: targets, error: targetsErr }, { data: extras, error: extrasErr }] = await Promise.all([
+    db.rpc('erase_subject_targets', { p_project_id: projectId, p_external_user_id: sub }),
+    db.rpc('erase_subject_extras', { p_project_id: projectId, p_external_user_id: sub }),
+  ]);
+  if (targetsErr || extrasErr) {
+    log.error('erase_subject_targets_failed', { projectId, error: (targetsErr ?? extrasErr)?.message });
     return fail(500, 'ERASE_FAILED', "Could not list the subject's stored files.");
   }
 
+  const x = (extras ?? {}) as {
+    voice_audio_paths?: string[] | null;
+    replay_paths?: string[] | null;
+    langfuse_trace_ids?: string[] | null;
+  };
+  // Screenshots and session replays (custom_metadata.replayPath).
   const paths = [
     ...new Set(
-      ((targets ?? []) as { screenshot_path: string | null }[])
-        .map((t) => t.screenshot_path)
+      [...((targets ?? []) as { screenshot_path: string | null }[]).map((t) => t.screenshot_path), ...(x.replay_paths ?? [])]
         .filter((p): p is string => typeof p === 'string' && p.length > 0),
     ),
   ];
@@ -160,29 +224,41 @@ export async function eraseSubject(
       log.warn('erase_subject_object_delete_failed', { projectId, err: String(err) });
     }
   }
+  const audio = (x.voice_audio_paths ?? []).filter((p) => typeof p === 'string' && p.length > 0);
+  if (audio.length > 0) {
+    const { error: audioErr } = await db.storage.from(VOICE_AUDIO_BUCKET).remove(audio);
+    if (audioErr) {
+      failed += audio.length;
+      log.warn('erase_subject_voice_audio_delete_failed', { projectId, err: audioErr.message });
+    }
+  }
   if (failed > 0) {
     return fail(
       502,
       'STORAGE_DELETE_FAILED',
-      `${failed} of ${paths.length} stored files could not be deleted; nothing else was erased. Retry.`,
+      `${failed} of ${paths.length + audio.length} stored files could not be deleted; nothing else was erased. Retry.`,
     );
+  }
+
+  let traces: LangfuseDeleteResult;
+  try {
+    traces = await (deps.deleteTraces ?? deleteLangfuseTraces)(x.langfuse_trace_ids ?? []);
+  } catch (err) {
+    log.warn('erase_subject_langfuse_delete_failed', { projectId, err: String(err).slice(0, 200) });
+    return fail(502, 'TRACE_DELETE_FAILED', 'Model-call traces could not be deleted; nothing else was erased. Retry.');
   }
 
   const { data: erased, error } = await db.rpc('erase_subject', {
     p_project_id: projectId,
-    p_external_user_id: check.sub,
-    p_erase_identity: check.eraseIdentity,
+    p_external_user_id: sub,
+    p_erase_identity: eraseIdentity,
   });
   if (error) {
     log.error('erase_subject_failed', { projectId, error: error.message });
     return fail(500, 'ERASE_FAILED', 'Erasure failed; nothing was committed. Retry.');
   }
 
-  log.info('erase_subject_done', {
-    projectId,
-    screenshots: paths.length,
-    eraseIdentity: check.eraseIdentity,
-  });
+  log.info('erase_subject_done', { projectId, screenshots: paths.length, voiceAudio: audio.length, traces: traces.submitted, eraseIdentity });
   return {
     status: 200,
     body: {
@@ -190,6 +266,9 @@ export async function eraseSubject(
       data: {
         erased: (erased ?? {}) as Record<string, unknown>,
         screenshots_deleted: paths.length,
+        voice_audio_deleted: audio.length,
+        // Langfuse deletes asynchronously, usually within 15 minutes.
+        traces: { submitted: traces.submitted, status: traces.status },
       },
     },
   };
@@ -203,6 +282,19 @@ export function registerEraseSubjectRoutes(app: Hono<{ Variables: Variables }>):
       loadSecret: loadIdentitySecret,
       verify: (token, secret) => verifyHs256<EraseClaims>(token, secret),
       deleteObject: deleteStoredObject,
+    });
+    return c.json(result.body, result.status);
+  });
+
+  // Host-backend export of one user's data (G-07). Export-token auth, same
+  // secret; X-Mushi-Export-Token is not in the /v1/sdk/* CORS allowHeaders,
+  // so only host servers can call it.
+  app.post('/v1/sdk/export-subject', async (c: Context) => {
+    const result = await exportSubject(c.req.header(EXPORT_TOKEN_HEADER), {
+      db: getServiceClient(),
+      nowSecs: () => Math.floor(Date.now() / 1000),
+      loadSecret: loadIdentitySecret,
+      verify: (token, secret) => verifyHs256<EraseClaims>(token, secret),
     });
     return c.json(result.body, result.status);
   });

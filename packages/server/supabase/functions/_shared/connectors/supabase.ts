@@ -41,17 +41,22 @@ export const SQL_APPLIED_MIGRATIONS = 'select version from supabase_migrations.s
 /**
  * The hosted MCP wraps query output in untrusted-data delimiters; the JSON
  * array sits between them. Returns null when no array can be read.
+ *
+ * 2026-12-02: the hosted MCP now answers `{"result": "<text with the
+ * untrusted-data block>"}`. The block inside that JSON string is escaped, so
+ * it is read from the decoded `result`, never from the raw text.
  */
-export function parseMcpSqlText(text: string): unknown[] | null {
-  const direct = (() => {
-    try {
-      const v = JSON.parse(text)
-      return Array.isArray(v) ? v : null
-    } catch {
-      return null
-    }
-  })()
-  if (direct) return direct
+export function parseMcpSqlText(text: string, depth = 0): unknown[] | null {
+  let parsed: unknown = undefined
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    parsed = undefined
+  }
+  if (Array.isArray(parsed)) return parsed
+  const wrapped = parsed && typeof parsed === 'object' ? (parsed as { result?: unknown }).result : undefined
+  if (Array.isArray(wrapped)) return wrapped
+  if (typeof wrapped === 'string') return depth < 2 ? parseMcpSqlText(wrapped, depth + 1) : null
   const inner = untrustedBlock(text)
   if (inner == null) return null
   try {

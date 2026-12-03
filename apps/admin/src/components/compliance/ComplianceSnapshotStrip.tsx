@@ -17,6 +17,7 @@ import {
   clusterRegionDetail,
 } from '../../lib/statTooltips/compliance'
 import { complianceLinks } from '../../lib/statCardLinks'
+import { dataLocation } from '../../lib/dataLocation'
 
 interface Props {
   stats: ComplianceStats
@@ -71,8 +72,8 @@ export function ComplianceSnapshotStrip({
     },
     {
       key: 'cluster',
-      label: statLabels?.cluster ?? 'Cluster',
-      value: (stats.activeProjectRegion ?? stats.currentRegion).toUpperCase(),
+      label: statLabels?.cluster ?? 'Stored in',
+      value: dataLocation().short,
       tooltip: clusterRegionTooltip(stats),
       detail: clusterRegionDetail(stats),
       to: complianceLinks.cluster,

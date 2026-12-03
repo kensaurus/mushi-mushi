@@ -34,6 +34,11 @@ export interface PromptVersion {
   auto_generated?: boolean
   auto_generation_metadata?: AutoGenerationMetadata | null
   parent_version_id?: string | null
+  /** sha256 of the text; evals and grades are tied to it (ADR 0089). Versions never change in place. */
+  content_hash?: string | null
+  /** Set when an owner or admin approved this version for reports. Unapproved candidates get none. */
+  rollout_approved_at?: string | null
+  rollout_approved_by?: string | null
 }
 
 export interface DatasetSample {

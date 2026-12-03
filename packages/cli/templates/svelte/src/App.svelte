@@ -13,7 +13,7 @@
   <button on:click={throwDemoError}>Throw a demo error</button>
   <p>
     Reports land in your
-    <a href="https://kensaur.us/mushi-mushi/admin" target="_blank" rel="noreferrer">
+    <a href="https://mushi.kensaur.us" target="_blank" rel="noreferrer">
       Mushi console</a
     >, diagnosed in plain English.
   </p>

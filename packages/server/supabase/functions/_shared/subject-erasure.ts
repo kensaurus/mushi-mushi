@@ -20,6 +20,9 @@
 
 export const ERASE_SUBJECT_PURPOSE = 'erase-subject';
 export const ERASE_TOKEN_HEADER = 'X-Mushi-Erase-Token';
+/** POST /v1/sdk/export-subject: same token shape, purpose "export-subject" (G-07). */
+export const EXPORT_SUBJECT_PURPOSE = 'export-subject';
+export const EXPORT_TOKEN_HEADER = 'X-Mushi-Export-Token';
 /** Longest lifetime an erase token may claim (exp - iat), and clock skew allowed on iat. */
 export const ERASE_TOKEN_MAX_TTL_SECS = 300;
 
@@ -69,13 +72,14 @@ export function checkEraseClaims(
   claims: EraseClaims,
   expectedProjectId: string,
   nowSecs: number,
+  purpose: typeof ERASE_SUBJECT_PURPOSE | typeof EXPORT_SUBJECT_PURPOSE = ERASE_SUBJECT_PURPOSE,
 ): EraseClaimCheck {
-  if (claims.purpose !== ERASE_SUBJECT_PURPOSE) {
+  if (claims.purpose !== purpose) {
     return {
       ok: false,
       status: 403,
       code: 'ERASE_PURPOSE_REQUIRED',
-      message: `Erase tokens must carry purpose "${ERASE_SUBJECT_PURPOSE}"; an end-user identity token cannot erase.`,
+      message: `This route needs a token with purpose "${purpose}"; an end-user identity token or a token for another purpose is refused.`,
     };
   }
   if (claims.projectId !== expectedProjectId) {

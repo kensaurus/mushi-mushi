@@ -19,6 +19,8 @@ export interface SsoStats {
   disabledCount: number
   activeCount: number
   domainCount: number
+  /** Requested sign-in domains without a DNS TXT proof yet (ADR 0093). */
+  unverifiedDomainCount?: number
   lastRegisteredAt: string | null
   defaultAcsUrl: string | null
   latestFailure: string | null
@@ -43,6 +45,7 @@ export const EMPTY_SSO_STATS: SsoStats = {
   disabledCount: 0,
   activeCount: 0,
   domainCount: 0,
+  unverifiedDomainCount: 0,
   lastRegisteredAt: null,
   defaultAcsUrl: null,
   latestFailure: null,

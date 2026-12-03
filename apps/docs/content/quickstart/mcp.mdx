@@ -5,6 +5,7 @@ description: Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read 
 
 import { Callout } from 'nextra/components'
 import { TroubleshootingAccordion } from '../../components/TroubleshootingAccordion'
+import { McpInstallBadges } from '../../components/McpInstallBadges'
 import { MCP_QUICKSTART_LEDE, PUBLIC_FAQ_MCP } from '@/lib/public-copy'
 
 # MCP server
@@ -27,8 +28,7 @@ import { MCP_QUICKSTART_LEDE, PUBLIC_FAQ_MCP } from '@/lib/public-copy'
 
 One click:
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](cursor://anysphere.cursor-deeplink/mcp/install?name=mushi&config=eyJ1cmwiOiJodHRwczovL2tlbnNhdXIudXMvbXVzaGktbXVzaGkvaG9zdGVkLW1jcC8ifQ%3D%3D)
-[![Add to VS Code](https://img.shields.io/badge/VS_Code-Add_Mushi_Mushi-0098FF?logo=visualstudiocode&logoColor=white)](vscode:mcp/install?%7B%22name%22%3A%22mushi%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fkensaur.us%2Fmushi-mushi%2Fhosted-mcp%2F%22%7D)
+<McpInstallBadges />
 
 Other editors: pick yours on the [Connect page](https://kensaur.us/mushi-mushi/docs/connect).
 No signup needed for the read-only demo. Or run one command:
@@ -93,6 +93,16 @@ connection reaches, and click **Approve**:
 | **Only the projects I pick** | An account key limited to the ticked projects | **Editor agents → Account keys** |
 | **One project** | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
 
+- **Tokens renew themselves.** The key a sign-in creates works for one hour;
+  the client swaps a single-use refresh token for a new one before then, so
+  you sign in once. Revoking the key in the console ends the connection, and
+  the client must sign in again.
+- **Connections made before the December 2026 sign-in update** had keys that
+  never expired. Each now expires 30 days after that update, so sign in again
+  once from your editor before then (in Claude Code, `/mcp`). The console's
+  **Editor agents** page shows the date.
+- Clients that publish a client metadata document (Claude and Claude Code do)
+  use its URL as their client ID; other clients register automatically.
 - An account key does in each project only what your role there allows. The
   agent calls `list_projects` and passes `projectId` (an id or the project's
   name) to project tools. The local server (`npx @mushi-mushi/mcp`) can skip
@@ -203,6 +213,11 @@ Self-hosting? Add one more line to `env`, pointing at your own server:
 On Mushi Mushi Cloud, leave it out.
 
 ## Manual setup: Claude Desktop
+
+Asking from Claude rather than coding? Add Mushi Mushi as a custom connector
+instead: no key, and it works in claude.ai and the mobile app too
+([Use Mushi Mushi in Claude](/quickstart/claude)). The config below runs the
+server on your computer with a key.
 
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
 (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):

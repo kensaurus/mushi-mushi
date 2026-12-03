@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { auditActorLabel, auditCountTone, auditPagerVisible, groupAuditRuns, type AuditRowLike } from './auditView'
+import {
+  auditActionLabel,
+  auditActorLabel,
+  auditCountTone,
+  auditPagerVisible,
+  auditResourceView,
+  groupAuditRuns,
+  type AuditRowLike,
+} from './auditView'
 
 const row = (id: string, over: Partial<AuditRowLike> = {}): AuditRowLike => ({
   id,
@@ -58,5 +66,57 @@ describe('audit helpers', () => {
     expect(auditCountTone('warning', 0)).toBe('neutral')
     expect(auditCountTone('failure', 2)).toBe('danger')
     expect(auditCountTone('warning', 1)).toBe('warn')
+  })
+})
+
+const REPORT = '0dd17364-9811-40c8-b190-12ac548db78a'
+const FIX = '84f3eba2-1111-4222-8333-444455556666'
+
+describe('auditActionLabel', () => {
+  it('names a fix review in plain English, including which request it was', () => {
+    expect(auditActionLabel('fix.reviewed')).toBe('Reviewed a fix')
+    expect(auditActionLabel('fix.reviewed', { requested: 'verification_rerun' })).toBe('Re-checked a fix')
+    expect(auditActionLabel('fix.reviewed', { requested: 'agent_pr_review_rerun' })).toBe('Re-ran the review of a fix')
+    expect(auditActionLabel('fix.merge')).toBe('Merged a fix')
+    expect(auditActionLabel('fix.failed')).toBe('A fix failed')
+  })
+
+  it('turns other event codes into words and keeps acronyms', () => {
+    expect(auditActionLabel('settings.updated')).toBe('Settings updated')
+    expect(auditActionLabel('api_key.created')).toBe('API key created')
+    expect(auditActionLabel('widget.theme_set')).toBe('Widget theme set')
+  })
+})
+
+describe('auditResourceView', () => {
+  it('names a fix by its pull request or report instead of the attempt id', () => {
+    const byReport = auditResourceView({
+      resource_type: 'fix_attempt',
+      resource_id: FIX,
+      metadata: { report_id: REPORT, requested: 'agent_pr_review_rerun' },
+    })
+    expect(byReport.label).toBe('Fix · report 0dd17364')
+    expect(byReport.href).toBe(`/reports/${REPORT}`)
+    expect(byReport.label).not.toContain('84f3eba2')
+    expect(byReport.title).toContain(FIX)
+
+    const byPr = auditResourceView({
+      resource_type: 'fix_attempt',
+      resource_id: FIX,
+      metadata: { report_id: REPORT, pr_number: 1284 },
+    })
+    expect(byPr.label).toBe('Fix · PR #1284')
+    expect(byPr.href).toBe(`/reports/${REPORT}`)
+  })
+
+  it('keeps a readable id and links a report row to that report', () => {
+    expect(auditResourceView({ resource_type: 'github_repo', resource_id: 'kensaurus/mushi-mushi' })).toEqual({
+      label: 'Repository · kensaurus/mushi-mushi',
+      title: 'github_repo kensaurus/mushi-mushi',
+      href: null,
+    })
+    expect(auditResourceView({ resource_type: 'report', resource_id: REPORT }).label).toBe('Report · 0dd17364')
+    expect(auditResourceView({ resource_type: 'report', resource_id: REPORT }).href).toBe(`/reports/${REPORT}`)
+    expect(auditResourceView({ resource_type: 'fix_attempt', resource_id: FIX }).label).toBe('Fix')
   })
 })

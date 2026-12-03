@@ -260,6 +260,7 @@ export function credentialHelp(kind: string, provider: string | null): Credentia
       ? { vendor: 'Anthropic', where: 'Create a new admin key at https://console.anthropic.com/settings/admin-keys, then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
       : { vendor: 'OpenAI', where: 'Create a new admin key at https://platform.openai.com/settings/organization/admin-keys, then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
     case 'revenuecat': return { vendor: 'RevenueCat', where: 'Create a new secret API key (v2, read-only) in the RevenueCat project settings, then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
+    case 'stripe': return { vendor: 'Stripe', where: 'Create a new restricted key with Read on Products, Prices, Subscriptions and Checkout Sessions at https://dashboard.stripe.com/apikeys, then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
     case 'play_console': return { vendor: 'Google Play', where: 'Create a new JSON key for the service account in Google Cloud (IAM → Service accounts → Keys), then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
     case 'app_store_connect': return { vendor: 'App Store Connect', where: 'Create a new team API key in App Store Connect (Users and Access → Integrations), then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
     case 'byok': {

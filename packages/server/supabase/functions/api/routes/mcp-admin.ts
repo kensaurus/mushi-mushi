@@ -23,8 +23,10 @@ import {
   resolveOwnedProject,
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
+import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -654,7 +656,8 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         400,
       )
     }
-    const scopes = rawScopes as typeof allowedScopes[number][]
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088).
+    const scopes = withDispatchScope(rawScopes as typeof allowedScopes[number][])
 
     // Sanity guard: no orphan account keys. "Has a project" means any project
     // the user can reach (direct owner, org member, project member) — the
@@ -705,7 +708,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
     const db = getServiceClient()
     const { data: keys, error } = await db
       .from('project_api_keys')
-      .select('id, key_prefix, label, scopes, allowed_project_ids, created_at, last_seen_at')
+      .select('id, key_prefix, label, scopes, allowed_project_ids, created_at, last_seen_at, expires_at')
       .eq('owner_user_id', userId)
       .eq('is_org_scoped', true)
       .eq('is_active', true)
@@ -720,6 +723,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       allowed_project_ids: string[] | null
       created_at: string
       last_seen_at: string | null
+      expires_at?: string | null
     }>
     // Names for limited keys, only for projects the user can still reach — in
     // every team, not just the one the console has selected.
@@ -732,9 +736,36 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       for (const p of (projects ?? []) as Array<{ id: string; name: string }>) names.set(p.id, p.name)
     }
 
+    // Editor connections made before refresh tokens (ADR 0097) carry a
+    // one-time expiry about 30 days out; current ones expire hourly and renew
+    // themselves. The earliest one-time expiry is the date to sign in again
+    // by, for one-project and account connections alike.
+    const soonIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+    let reauthBy: string | null = null
+    const { data: grants } = await db
+      .from('mcp_oauth_requests')
+      .select('api_key_id')
+      .eq('user_id', userId)
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false })
+      .limit(200)
+    const grantKeyIds = [...new Set(((grants ?? []) as Array<{ api_key_id: string | null }>).map((g) => g.api_key_id).filter((id): id is string => Boolean(id)))]
+    if (grantKeyIds.length > 0) {
+      const { data: legacy } = await db
+        .from('project_api_keys')
+        .select('expires_at')
+        .in('id', grantKeyIds)
+        .eq('is_active', true)
+        .gt('expires_at', soonIso)
+        .order('expires_at', { ascending: true })
+        .limit(1)
+      reauthBy = ((legacy ?? []) as Array<{ expires_at: string | null }>)[0]?.expires_at ?? null
+    }
+
     return c.json({
       ok: true,
       data: {
+        reauth_by: reauthBy,
         keys: rows.map((k) => ({
           id: k.id,
           prefix: k.key_prefix,
@@ -742,6 +773,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
           scopes: k.scopes ?? [],
           created_at: k.created_at,
           last_seen_at: k.last_seen_at,
+          expires_at: k.expires_at ?? null,
           all_projects: k.allowed_project_ids === null,
           projects: (k.allowed_project_ids ?? [])
             .filter((id) => names.has(id))
@@ -758,6 +790,30 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key does not exist.' } }, 404)
     }
     const db = getServiceClient()
+    // Audit first (ADR 0090): one row per project the key could reach (its
+    // limit, or every project its owner can reach), before it is revoked.
+    const { data: keyRow, error: keyErr } = await db
+      .from('project_api_keys')
+      .select('id, key_prefix, label, allowed_project_ids')
+      .eq('id', keyId)
+      .eq('owner_user_id', userId)
+      .eq('is_org_scoped', true)
+      .eq('is_active', true)
+      .maybeSingle()
+    if (keyErr) return dbError(c, keyErr)
+    if (keyRow) {
+      const limit = (keyRow.allowed_project_ids as string[] | null) ?? null
+      const reach = limit && limit.length > 0 ? limit : await accessibleProjectIds(db, userId, { strict: true })
+      const refused = await requireAudit(c, db, reach.map((projectId) => ({
+        projectId,
+        actorId: userId,
+        action: 'api_key.revoked' as const,
+        resourceType: 'project_api_key',
+        resourceId: keyId,
+        metadata: { source: 'account_key', key_prefix: keyRow.key_prefix ?? null, label: keyRow.label ?? null },
+      })))
+      if (refused) return refused
+    }
     const { data: revoked, error } = await db
       .from('project_api_keys')
       .update({ is_active: false, revoked_at: new Date().toISOString() })

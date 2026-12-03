@@ -367,7 +367,9 @@ Deno.test('voice gate: partial inputResponses re-issue input_required with a fre
 Deno.test('voice gate: legacy clients get an isError result naming the pending confirmation', () => {
   const r = legacyVoiceGateResult(session(), REPORT)
   assertEquals(r.isError, true)
-  const body = JSON.parse(r.content[0].text) as Record<string, unknown>
+  const first = r.content[0]
+  assertEquals(first?.type, 'text')
+  const body = JSON.parse(first?.type === 'text' ? first.text : '') as Record<string, unknown>
   assertEquals(body.code, 'VOICE_CONFIRM_REQUIRED')
   assertEquals(body.voiceSessionId, SESSION_ID)
 })

@@ -99,7 +99,7 @@ interface Setup {
   orgAudits: unknown[]
 }
 
-type DbOpts = Pick<NonNullable<Parameters<typeof makeFakeDb>[1]>, 'failRead' | 'rpcError'> & { rpc?: (fn: string, args: Record<string, unknown>) => unknown }
+type DbOpts = Pick<NonNullable<Parameters<typeof makeFakeDb>[1]>, 'failRead' | 'rpcError' | 'failWrite'> & { rpc?: (fn: string, args: Record<string, unknown>) => unknown }
 
 function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, dbOpts: DbOpts = {}): Setup {
   let db: FakeDb
@@ -113,6 +113,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, dbOpts
     {
       failRead: dbOpts.failRead,
       rpcError: dbOpts.rpcError,
+      failWrite: dbOpts.failWrite,
       rpc: (fn, args) => {
         if (dbOpts.rpc && fn !== 'ci_claim_live_sync') return dbOpts.rpc(fn, args)
         if (fn !== 'ci_claim_live_sync') return null
@@ -331,7 +332,19 @@ describe('POST /v1/admin/projects/:id/runner-key', () => {
     // Only the hash is stored, and it is the hash auth.ts looks keys up by.
     expect(rows[0].key_hash).toBe(await hashApiKey(res.body.data.key))
     expect(JSON.stringify(rows[0])).not.toContain(res.body.data.key)
-    expect(s.audits[0]?.[3]).toBe('api_key.created')
+    // ADR 0090: the audit row is written before the key, through the database
+    // (requireAudit), not the injected best-effort logAudit.
+    const audit = s.db.table('audit_logs')
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toMatchObject({ project_id: P1, action: 'api_key.created', resource_id: rows[0].id })
+  })
+
+  it('refuses with 503 and mints nothing when the audit row cannot be written (ADR 0090)', async () => {
+    const s = setup({}, { failWrite: (t) => (t === 'audit_logs' ? 'connection reset' : null) })
+    const res = await mint(s)
+    expect(res.status).toBe(503)
+    expect(res.body.error?.code).toBe('AUDIT_UNAVAILABLE')
+    expect(s.db.table('project_api_keys')).toHaveLength(0)
   })
 
   it('refuses viewers, projects the caller cannot reach, and more than 10 an hour', async () => {

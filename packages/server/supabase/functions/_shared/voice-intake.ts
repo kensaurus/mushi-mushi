@@ -41,6 +41,7 @@ import {
   type VoiceAction,
 } from './voice-intent.ts'
 import { dispatchFixForReport } from './dispatch.ts'
+import { AI_PART, withAiInteractionLine, withPlainAiNotice } from './ai-text-mark.ts'
 import { log as rootLog } from './logger.ts'
 
 const log = rootLog.child('voice-intake')
@@ -612,9 +613,10 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
         transcript: clean,
         action: 'unknown',
         summary: '',
-        message:
+        message: withAiInteractionLine(
           `I heard: "${clean}"\n\n` +
           `Refused: it mentions ${verdict.matched.join(', ')}. Voice intake never merges, deploys, deletes, or touches production or secrets — use the console for that.`,
+        ),
       }
     }
 
@@ -659,7 +661,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
         summary,
         confirmToken,
         reportId,
-        message: `Voice request (verbatim): ${clean}\n\nAction: open a draft PR. Reply confirm to proceed.`,
+        message: withAiInteractionLine(`Voice request (verbatim): ${clean}\n\nAction: open a draft PR. Reply confirm to proceed.`),
       }
     }
 
@@ -679,10 +681,15 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
       action: intent.intent,
       summary,
       reportId,
-      message:
+      // Art. 50(1): the person is told an AI answers; Art. 50(2): the
+      // summary is the intent model's words when it wrote one.
+      message: withAiInteractionLine(
         intent.intent === 'unknown'
           ? `Filed a report from: "${clean}"\n\n(I wasn't sure what you wanted done with it — review it in the console.)`
-          : `Filed report: ${summary}\n\nFrom: "${clean}"`,
+          : intent.summary
+            ? withPlainAiNotice(`Filed report: ${summary}\n\nFrom: "${clean}"`, AI_PART.summary)
+            : `Filed report: ${summary}\n\nFrom: "${clean}"`,
+      ),
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

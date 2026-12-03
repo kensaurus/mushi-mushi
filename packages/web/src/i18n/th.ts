@@ -101,8 +101,10 @@ export const th: MushiLocale = {
     thinking: 'กำลังคิด…',
     fileReportCta: 'ส่งรายงานแทน',
     stillStuckCta: 'ยังแก้ไม่ได้? ส่งรายงาน',
+    aiNotice: 'คุณกำลังคุยกับ AI ไม่ใช่คน คำตอบอาจผิดพลาดได้',
     errors: {
       noResponse: 'ไม่มีการตอบกลับ — ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
+      notSetUp: 'ผู้ช่วยยังไม่ได้ตั้งค่า',
       generic: 'เชื่อมต่อผู้ช่วยไม่ได้ ลองอีกครั้งในอีกสักครู่',
     },
   },
@@ -110,6 +112,7 @@ export const th: MushiLocale = {
     reports: {
       title: 'รายงานของคุณ',
       loading: 'กำลังโหลดรายงาน…',
+      aiTitlesNote: 'ชื่อรายงานเขียนโดย AI',
     },
     roadmap: {
       title: 'ไอเดียจากชุมชน',

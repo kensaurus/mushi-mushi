@@ -394,7 +394,7 @@ mushi billing cap 0                    # clear spend cap
 
 ### MCP Tools
 
-Full catalog: **147 tools** in [`packages/mcp/src/catalog.ts`](packages/mcp/src/catalog.ts) — generated docs at [`apps/docs/content/sdks/mcp-tools.mdx`](apps/docs/content/sdks/mcp-tools.mdx). Vibe-coder incident loop: [`apps/docs/content/quickstart/incident-loop.mdx`](apps/docs/content/quickstart/incident-loop.mdx) (`get_fix_context` → prompt `summarize_report_for_fix`).
+Full catalog: **154 tools** in [`packages/mcp/src/catalog.ts`](packages/mcp/src/catalog.ts) — generated docs at [`apps/docs/content/sdks/mcp-tools.mdx`](apps/docs/content/sdks/mcp-tools.mdx). Vibe-coder incident loop: [`apps/docs/content/quickstart/incident-loop.mdx`](apps/docs/content/quickstart/incident-loop.mdx) (`get_fix_context` → prompt `summarize_report_for_fix`).
 
 Core MCP tools (`mcp:read` scope): `get_recent_reports`, `get_report_detail`, `get_fix_context`, `query_lessons`, `list_lessons`, `list_qa_story_runs`, `get_qa_story_run`
 
@@ -844,7 +844,9 @@ setup before customizability.
 Now derives `short_id` from the UUID's first 8 hex chars and `title` from
 `summary` (falling back to a trimmed `description`). The web widget's My Reports
 tab, leaderboard (rank/points), account rank, and rewards "X pts to <next tier>"
-display consume this.
+display consume this. Since migration `20261202260000` it returns no `app_domain`
+(that came from another project's API-key telemetry) and reads only columns that
+exist; the widget shows the app's initials instead.
 
 ### Page-aware in-SDK assistant
 

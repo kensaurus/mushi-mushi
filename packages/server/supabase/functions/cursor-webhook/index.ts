@@ -196,7 +196,7 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
           summary: payload.summary ?? null,
           agentFinished: true,
         })
-      : await applyCloudAgentOutcome(db, target, { kind: 'completed_no_pr', summary: payload.summary ?? null })
+      : await applyCloudAgentOutcome(db, target, { kind: 'completed_no_pr', summary: payload.summary ?? null, ...(branch ? { branch } : {}) })
   } else if (status === 'ERROR' || status === 'EXPIRED' || status === 'CANCELLED') {
     result = await applyCloudAgentOutcome(db, target, {
       kind: 'failed',

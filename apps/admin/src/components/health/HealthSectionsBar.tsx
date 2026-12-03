@@ -15,7 +15,7 @@ import { useEdgeFade } from '../../lib/useEdgeFade'
 import { HEALTH_HUB } from '../../lib/pageHubs'
 import type { HealthTabId } from './HealthStatsTypes'
 
-export type HealthView = 'integrations' | 'code' | 'schema' | 'spikes'
+export type HealthView = 'integrations' | 'code' | 'schema' | 'spikes' | 'safety'
 export type HealthSection = HealthTabId | Exclude<HealthView, 'integrations'>
 
 const TAB_IDS: readonly HealthTabId[] = ['overview', 'llm', 'cron', 'activity']

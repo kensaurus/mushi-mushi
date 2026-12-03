@@ -15,7 +15,8 @@
  * Evidence, per merged PR into the default branch:
  *   (a) listed: its title lists the fix as "#N" inside "( … )" (the release
  *       convention), or its body says it folds / includes / ships #N, or a
- *       body bullet starts with #N. "Supersedes / Replaces / Reverts / Closes
+ *       body bullet starts with #N, or its body carries the fix's report as a
+ *       `Mushi report: <uuid>` line (the batch convention, 2026-12-02). "Supersedes / Replaces / Reverts / Closes
  *       #N" means replaced, not shipped.
  *   (b) commit: its commit list holds the fix PR's head commit.
  *   (c) content: the fix's added lines (blank and brace-only lines dropped,
@@ -47,6 +48,8 @@ export interface FixPrFacts {
   createdAt?: string | null
   /** Added lines per file; null or absent when not read. */
   addedLines?: AddedLines | null
+  /** The Mushi report the fix is for: a `Mushi report: <uuid>` line in a release body lists it. */
+  reportId?: string | null
 }
 
 export interface MergedPrFacts {
@@ -122,18 +125,45 @@ export function isRevertTitle(title: string): boolean {
 
 const escapeNum = (n: number) => String(Math.trunc(n))
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Does a PR body carry `Mushi report: <reportId>` on a line of its own (a
+ * bullet or a code span around it is fine)? The batch convention: a person
+ * who folds fix PRs into one batch PR lists each folded report this way, and
+ * every Mushi fix PR carries its own. A report URL ending in the id counts.
+ */
+export function listsMushiReport(body: string | null | undefined, reportId: string | null | undefined): boolean {
+  if (!reportId || !UUID_RE.test(reportId)) return false
+  return mushiReportIds(body).includes(reportId.toLowerCase())
+}
+
+/** Every report id a PR body lists (see listsMushiReport), lowercase, each once. */
+export function mushiReportIds(body: string | null | undefined): string[] {
+  const ids = new Set<string>()
+  for (const raw of (body ?? '').split('\n')) {
+    const m = /^\s*(?:[-*+]\s+)?`?\s*Mushi report:\s*(\S+?)`?\s*$/i.exec(raw)
+    if (!m) continue
+    const id = m[1].replace(/[`.,;)]+$/, '').toLowerCase().split('/').pop() ?? ''
+    if (UUID_RE.test(id)) ids.add(id)
+  }
+  return [...ids]
+}
+
 /**
  * How a merged PR's title and body refer to PR #n: 'listed' (it ships it),
  * 'replaced' (it supersedes, replaces, reverts or closes it), or null.
  * Replaced wins over listed.
  */
-export function prReference(title: string, body: string | null, n: number): 'listed' | 'replaced' | null {
+export function prReference(title: string, body: string | null, n: number, reportId?: string | null): 'listed' | 'replaced' | null {
   const num = escapeNum(n)
   const ref = new RegExp(`#${num}(?!\\d)`)
   const text = `${title}\n${body ?? ''}`
-  if (!ref.test(text)) return null
+  const byReport = listsMushiReport(body, reportId)
+  if (!ref.test(text)) return byReport ? 'listed' : null
   const replaced = new RegExp(`\\b(supersed\\w*|replac\\w*|revert\\w*|closes|closed|close|instead of)\\b[^\\n]{0,60}?#${num}(?!\\d)`, 'i')
   if (replaced.test(text)) return 'replaced'
+  if (byReport) return 'listed'
   // The release convention: "(#1210, #1211, #1214)" in the title.
   for (const m of title.matchAll(/\(([^()]*)\)/g)) {
     if (/#\d+/.test(m[1]) && ref.test(m[1])) return 'listed'
@@ -169,7 +199,7 @@ export function findShippingRelease(
     if (isRevertTitle(release.title)) continue
     if (Number.isFinite(created) && Date.parse(release.mergedAt) < created) continue
     if (fix.headSha && release.commitShas?.includes(fix.headSha)) return { release, evidence: 'commit', overlap: null }
-    const ref = prReference(release.title, release.body, fix.number)
+    const ref = prReference(release.title, release.body, fix.number, fix.reportId)
     if (ref === 'replaced') continue
     if (!fix.addedLines || !release.addedLines) continue
     const ov = contentOverlap(fix.addedLines, release.addedLines)

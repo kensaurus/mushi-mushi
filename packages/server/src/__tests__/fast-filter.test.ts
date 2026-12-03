@@ -18,7 +18,6 @@ interface Stage1Result {
   action: string
   expected: string
   actual: string
-  emotion?: string | null
   category: 'bug' | 'slow' | 'visual' | 'confusing' | 'other'
   severity: 'critical' | 'high' | 'medium' | 'low'
   confidence: number
@@ -52,7 +51,6 @@ const MOCK_CLASSIFICATION: Stage1Result = {
   action: 'Clicking the checkout button to complete purchase',
   expected: 'Navigate to payment page',
   actual: 'Nothing happens, no visual feedback',
-  emotion: 'frustrated',
   category: 'bug',
   severity: 'critical',
   confidence: 0.92,
@@ -140,7 +138,7 @@ describe('fast-filter (Stage 1)', () => {
     })
     expect(result.severity).toBe('high')
     expect(result.confidence).toBeLessThan(0.85)
-    expect(result.emotion).toBe('')
+    expect(result).not.toHaveProperty('emotion')
   })
 
   it('should classify a report with high confidence and mark as classified', async () => {
@@ -154,7 +152,6 @@ describe('fast-filter (Stage 1)', () => {
         action: classification.action,
         expected: classification.expected,
         actual: classification.actual,
-        emotion: classification.emotion,
       },
       stage1_classification: classification,
       category: classification.category,
@@ -221,7 +218,6 @@ describe('fast-filter (Stage 1)', () => {
       action: classification.action,
       expected: classification.expected,
       actual: classification.actual,
-      emotion: classification.emotion,
     }
 
     expect(extractedSymptoms.symptom).toBe('Checkout button is unresponsive')

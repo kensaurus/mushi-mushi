@@ -2,7 +2,9 @@
   BEFORE YOU OPEN THIS PR
   • Branch from master and target master — PRs to any other base are closed automatically.
   • Claim the issue first by commenting on it, so two people don't duplicate work.
-  • No automated / AI-generated / bulk submissions. One PR per issue, one issue per PR.
+  • No bulk or unreviewed automated submissions. An AI agent may write a PR, but say so
+    on the Author line below, and a person must review the whole diff before merge.
+    One PR per issue, one issue per PR.
   See .github/CONTRIBUTING.md §"What we don't accept" for the full policy.
 -->
 
@@ -18,9 +20,14 @@ Context and motivation.
 
 Implementation approach (if non-obvious).
 
+## Author
+
+**Written by:** <!-- `human`, or `AI agent: <tool name>, run by <person>` -->
+
 ## Checklist
 
-- [ ] **I am a human.** This PR was not generated or submitted by an automated script or bulk tool.
+- [ ] **Reviewer:** I read the whole diff, not only this description, and I approve it. (The reviewer ticks this, not the author. For an AI-agent PR, the reviewer is a person.)
+- [ ] **Not part of a bulk or scripted sweep.** One PR per issue.
 - [ ] **I read the linked issue** and my PR addresses what it actually asks for.
 - [ ] **This PR targets `master`** (not `main` or any other branch).
 - [ ] TypeScript compiles (`pnpm typecheck`)

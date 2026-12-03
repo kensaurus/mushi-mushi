@@ -66,3 +66,18 @@ describe('ops events key template', () => {
     expect(scopeBadgeTone('ops:write')).toBe(scopeBadgeTone('runner:write'))
   })
 })
+
+describe('merge and fix request scopes (ADR 0088)', () => {
+  it('shows fixes:merge and fixes:dispatch with the narrow-key tone, apart from mcp:write', () => {
+    expect(scopeBadgeTone('fixes:merge')).toBe(scopeBadgeTone('runner:write'))
+    expect(scopeBadgeTone('fixes:dispatch')).toBe(scopeBadgeTone('runner:write'))
+    expect(scopeBadgeTone('fixes:merge')).not.toBe(scopeBadgeTone('mcp:write'))
+  })
+
+  it('a new read + write key carries neither: the hint says how to turn them on', () => {
+    const write = SCOPE_PRESETS.find((p) => p.id === 'mcp-write')!
+    expect(write.scopes).toEqual(['mcp:write'])
+    expect(write.hint).toContain('Can ask to merge')
+    expect(write.hint).toContain('a person approves each one')
+  })
+})

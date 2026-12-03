@@ -17,16 +17,19 @@ const PR = 'https://github.com/acme/app/pull/42'
 
 const mocks = vi.hoisted(() => ({ merge: vi.fn() }))
 let db: FakeDb
+let auditDown = false
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
     c.set('userId', USER)
-    c.set('authMethod', 'apiKey')
+    // A console session: an SDK upgrade merges from the console only (ADR 0088).
+    c.set('authMethod', 'jwt')
     await next()
   }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
@@ -38,6 +41,9 @@ vi.mock('../../supabase/functions/_shared/github.ts', async (importOriginal) => 
     ...actual,
     resolveProjectGithubToken: async () => 'gh-token',
     fetchPullRequest: async () => ({ number: 42, draft: false, state: 'open', merged: false, headSha: 'head42' }),
+    // CI passed on the head and the PR bumps manifests only: the gates every merge gets (ADR 0088).
+    readCommitChecks: async () => ({ runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] }),
+    fetchPullRequestFiles: async () => ({ files: [{ filename: 'package.json', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-a\n+b' }], complete: true }),
   }
 })
 vi.mock('../../supabase/functions/_shared/fix-merge.ts', async (importOriginal) => {
@@ -58,6 +64,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  auditDown = false
   mocks.merge.mockReset().mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'm42' })
 })
 
@@ -67,6 +74,8 @@ function setup(reviews: Array<Record<string, unknown>>) {
     sdk_upgrade_jobs: [{ id: JOB, project_id: P, pr_url: PR, pr_state: 'open', commit_sha: 'c1', release_status: 'pr_opened' }],
     fix_attempts: [],
     fix_reviews: reviews,
+  }, {
+    failWrite: (table, op) => (auditDown && table === 'audit_logs' && op === 'insert' ? 'audit store unavailable' : null),
   })
 }
 
@@ -89,11 +98,26 @@ describe('POST /v1/admin/projects/:pid/sdk-upgrade/:id/merge — gated', () => {
     expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'pr_opened' })
   })
 
-  it('merges an ordinary upgrade PR as before', async () => {
+  it('merges an ordinary upgrade PR once CI passed, pinned to its head, after writing its audit row', async () => {
     setup([])
     const res = await merge()
     expect(res.status).toBe(200)
     expect(mocks.merge).toHaveBeenCalledTimes(1)
+    expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'head42' })
     expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'merged' })
+    expect(db.tables.audit_logs).toEqual([
+      // The route takes a console session only (jwtAuth, ADR 0088), so the row names the person.
+      expect.objectContaining({ action: 'pull_request.merged', resource_id: JOB, actor_id: USER, actor_type: 'user', metadata: expect.objectContaining({ stage: 'requested' }) }),
+    ])
+  })
+
+  it('does not merge when the audit row cannot be written (ADR 0090)', async () => {
+    setup([])
+    auditDown = true
+    const res = await merge()
+    expect(res.status).toBe(503)
+    expect(res.json.error.code).toBe('AUDIT_UNAVAILABLE')
+    expect(mocks.merge).not.toHaveBeenCalled()
+    expect(db.tables.sdk_upgrade_jobs[0]).toMatchObject({ release_status: 'pr_opened' })
   })
 })

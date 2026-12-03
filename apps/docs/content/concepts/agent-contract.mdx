@@ -117,7 +117,9 @@ against your own account.
 | Scope | What it grants |
 |-------|---------------|
 | `mcp:read` | All read tools and resources including `privacy://status`, `evolution://history` |
-| `mcp:write` | Everything in `mcp:read` plus `submit_fix_result`, `dispatch_fix` |
+| `mcp:write` | Everything in `mcp:read` plus `submit_fix_result` and status changes |
+| `fixes:dispatch` | Ask to start a fix agent (`dispatch_fix`); a person approves it ([Waiting for your OK](/admin/approvals)) |
+| `fixes:merge` | Ask to merge a fix (`merge_fix`); a person approves it. Not implied by `mcp:write` |
 
 Mint keys in Admin console → Settings → API Keys. Pick the smallest scope
 that works — `mcp:read` is enough for agents that only read context.

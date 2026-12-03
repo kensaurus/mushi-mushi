@@ -1,47 +1,56 @@
 /**
  * FILE: apps/admin/src/components/pipeline/WorkerKeyForm.tsx
- * PURPOSE: "Create a worker key": the apps a local worker may serve and a
- *          label, then the key once, with the install command that reads it
- *          from stdin. The key (scope worker:run) can take reports and record
- *          their fixes; it cannot merge, change settings or read keys.
+ * PURPOSE: "Create a worker key": the apps a local worker may serve, a label
+ *          and how long the key lives, then the key once, with the install
+ *          command that reads it from stdin. The key (scope worker:run) can
+ *          take reports and record their fixes; it cannot merge, change
+ *          settings or read keys. After its expiry it is refused like a
+ *          revoked key.
  */
 
 import { useState } from 'react'
-import { Btn, Callout, Checkbox, CodeValue, Input } from '../ui'
-import { createWorkerKey } from '../../lib/workers'
+import { Btn, Callout, Checkbox, CodeValue, Input, SelectField } from '../ui'
+import { createWorkerKey, WORKER_KEY_LIFETIMES } from '../../lib/workers'
 
 interface Props {
   projects: Array<{ id: string; name: string }>
   onCreated?: () => void
 }
 
+/** The default lifetime: a month, so a forgotten key stops working by itself. */
+const DEFAULT_DAYS = 30
+
 export function WorkerKeyForm({ projects, onCreated }: Props) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(projects.length === 1 ? [projects[0]!.id] : []))
   const [label, setLabel] = useState('')
+  const [days, setDays] = useState<number | null>(DEFAULT_DAYS)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [key, setKey] = useState<string | null>(null)
+  const [created, setCreated] = useState<{ key: string; expiresAt: string | null } | null>(null)
 
   const submit = async () => {
     setBusy(true)
     setError(null)
-    const res = await createWorkerKey([...chosen], label.trim() || 'host')
+    const res = await createWorkerKey([...chosen], label.trim() || 'host', days)
     setBusy(false)
     if (!res.ok) {
       setError(res.message)
       return
     }
-    setKey(res.key)
+    setCreated({ key: res.key, expiresAt: res.expiresAt })
     onCreated?.()
   }
 
-  if (key) {
+  if (created) {
     return (
       <div className="space-y-2" data-testid="worker-key-created">
         <Callout tone="warn" label="Shown once">
           Copy this key now. Mushi Mushi keeps only its hash, so it cannot show it again.
         </Callout>
-        <CodeValue value={key} />
+        <CodeValue value={created.key} />
+        <p className="text-xs text-fg-muted" data-testid="worker-key-expiry">
+          {created.expiresAt ? `Stops working ${new Date(created.expiresAt).toLocaleString()}.` : 'Works until you revoke it.'}
+        </p>
         <p className="text-xs text-fg-muted">On the machine, paste it into the install (it is read from stdin, so it stays out of your shell history):</p>
         <CodeValue value="mushi worker install --key-stdin --lane my-app --project <app id> --repo-dir ~/src/my-app" className="w-full" />
       </div>
@@ -71,6 +80,21 @@ export function WorkerKeyForm({ projects, onCreated }: Props) {
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-48">
           <Input id="worker-key-label-input" label="Machine name" placeholder="for example: alienware-wsl" value={label} maxLength={48} onChange={(e) => setLabel(e.target.value)} data-testid="worker-key-label" />
+        </div>
+        <div className="basis-40">
+          <SelectField
+            id="worker-key-expiry-input"
+            label="Expires in"
+            value={days == null ? 'never' : String(days)}
+            onChange={(e) => setDays(e.target.value === 'never' ? null : Number(e.target.value))}
+            data-testid="worker-key-expires"
+          >
+            {WORKER_KEY_LIFETIMES.map((l) => (
+              <option key={l.label} value={l.days == null ? 'never' : String(l.days)}>
+                {l.label}
+              </option>
+            ))}
+          </SelectField>
         </div>
         <Btn size="sm" variant="primary" loading={busy} disabled={chosen.size === 0} onClick={() => void submit()} data-testid="worker-key-create">
           Create worker key

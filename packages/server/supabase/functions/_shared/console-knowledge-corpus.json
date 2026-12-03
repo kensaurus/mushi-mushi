@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T15:47:21.286Z",
+  "generatedAt": "2026-12-02T13:48:49.923Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -174,6 +174,15 @@
       "content_hash": "d316528e67683faceef195b3d8cea2eb3dc5f35ebcaea7ebb8ce1049adf280d7"
     },
     {
+      "doc_path": "pages/approvals.md",
+      "section": "main",
+      "title": "Waiting for your OK",
+      "body": "# Waiting for your OK\n\nMerges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.\n\nRoute: /approvals\nSection: Do\n\nKeywords: approvals, approve, decline, waiting, ok, confirm, agent asked, mcp, merge request, human in the loop\n\nUse this page when the user asks about: approvals, approve, decline, waiting, ok, confirm",
+      "route_path": "/approvals",
+      "kind": "page",
+      "content_hash": "31c71a020eefbee4890deb7752c74372f33d3bcbd2cda72a6056d6a88b4397be"
+    },
+    {
       "doc_path": "pages/fixes--view-pipeline.md",
       "section": "main",
       "title": "Fix progress",
@@ -244,6 +253,15 @@
       "route_path": "/screens",
       "kind": "page",
       "content_hash": "80ae77989840849b8b245f3686100dc2c9bf66cc6ef5c27c1bdb39e8a10bbaf3"
+    },
+    {
+      "doc_path": "pages/security.md",
+      "section": "main",
+      "title": "Security",
+      "body": "# Security\n\nWhat your Supabase data leaves open (row level security, policies, buckets, secret keys), proven by a live test, fixed by a migration PR and re-tested until it's closed.\n\nRoute: /security\nSection: Check\n\nKeywords: security, security check, rls, row level security, policies, supabase, anon key, service role, leak, exposed data, storage bucket, scan\n\nUse this page when the user asks about: security, security check, rls, row level security, policies, supabase",
+      "route_path": "/security",
+      "kind": "page",
+      "content_hash": "0a1e4e0eb828859527b463a1bdcbe2e8568185041b83ef3e98ceec0e818b9dd7"
     },
     {
       "doc_path": "pages/journeys.md",
@@ -662,11 +680,11 @@
     {
       "doc_path": "pages/team--view-audit.md",
       "section": "main",
-      "title": "Audit log",
-      "body": "# Audit log\n\nWho changed what in this console, and when.\n\nRoute: /team?view=audit\nSection: Workspace\n\nKeywords: audit log, log, history, forensic, security, changes, who did what\n\nUse this page when the user asks about: audit log, log, history, forensic, security, changes",
+      "title": "Activity log",
+      "body": "# Activity log\n\nWho changed what in this console, and when. Owners and admins.\n\nRoute: /team?view=audit\nSection: Workspace\n\nKeywords: activity log, audit log, log, history, forensic, security, changes, who did what, mcp calls, export\n\nUse this page when the user asks about: activity log, audit log, log, history, forensic, security",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "04e7a67b2e8b96e7143af3ef5fe1ffbe9ad6c963d518195d5217316cee76c5f0"
+      "content_hash": "5623e5b20f71c26a9df10f44a29fb7500439734b6acfdf88e39f2381983bf9db"
     },
     {
       "doc_path": "pages/team--view-storage.md",

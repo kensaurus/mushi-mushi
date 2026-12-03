@@ -23,6 +23,7 @@ import { SsoProtocolGuide } from '../components/sso/SsoProtocolGuide';
 import { SsoStatusBanner } from '../components/sso/SsoStatusBanner';
 import { SsoSnapshotStrip } from '../components/sso/SsoSnapshotStrip';
 import { SsoReadout } from '../components/sso/SsoReadout';
+import { SsoDomainsCard } from '../components/sso/SsoDomainsCard';
 import { EMPTY_SSO_STATS, type SsoStats } from '../components/sso/types';
 import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
@@ -168,10 +169,10 @@ export function SsoPage() {
         helpWhatIsIt="Single Sign-On lets your team log in via your corporate identity provider (Okta, Azure AD, Google Workspace, etc.) instead of email + password."
         helpUseCases={[
           'Centrally enforce MFA, password policy, and offboarding',
-          'Automatically provision new admins when they join your IdP group',
+          'Send people with your email domain to your identity provider',
           'Pass an enterprise security review (SAML 2.0)',
         ]}
-        helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP and test with a non-admin user. OIDC is recorded for audit but cannot be auto-registered — it requires Supabase enterprise tier; contact support if you need it."
+        helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi does not offer SCIM: invite people from Team, or remove them there. OIDC is recorded for audit but cannot be auto-registered — it requires Supabase enterprise tier; contact support if you need it."
       />
 
       {/* Locked plan: the upgrade panel below is the page. A status banner with its own
@@ -317,6 +318,8 @@ export function SsoPage() {
                 : 'OIDC providers are stored for audit but Mushi Mushi cannot auto-register them — Supabase\u2019s GoTrue Admin API does not yet expose an OIDC endpoint. Submitting saves the issuer and client ID so you can quote them in a Supabase support ticket. For a fully self-service flow today, use SAML 2.0.'}
             </p>
           </Card>
+
+          <SsoDomainsCard onChanged={reloadStats} />
 
           {lastRegister?.status === 'registered' && (
             <Card className="p-3 border border-ok/30 bg-ok-muted/20 space-y-2">

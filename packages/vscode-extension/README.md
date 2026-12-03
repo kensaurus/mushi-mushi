@@ -24,7 +24,7 @@ to start a fix, without you leaving the editor.
    server automatically.
 3. The first time the agent uses a Mushi Mushi tool you'll be prompted for an API key.
    Mint a key with the `mcp:read` scope on the **Projects** page of the
-   [Mushi Mushi console](https://kensaur.us/mushi-mushi/admin) (API keys).
+   [Mushi Mushi console](https://mushi.kensaur.us) (API keys).
 
 ## Read-only demo mode
 

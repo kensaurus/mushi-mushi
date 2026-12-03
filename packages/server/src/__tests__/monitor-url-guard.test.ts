@@ -62,6 +62,7 @@ const PAGE_LOADERS: Record<string, 'watch' | 'audit' | 'qa'> = {
 const NO_CUSTOMER_PAGE_LOAD: Record<string, string> = {
   '_shared/known-issues.ts': 'searches the web for an error message',
   'fix-worker/index.ts': 'searches the web for a symptom',
+  '_shared/fix-worker-prompt.ts': 'only the FirecrawlSearchResult type: renders the results fix-worker already fetched',
   'library-modernizer/index.ts': 'reads package-registry changelogs (firecrawlScrapeChangelog)',
   'api/routes/settings-research.ts': 'manual research search',
   'search-rank/index.ts': 'reads search results; the app page is not loaded',

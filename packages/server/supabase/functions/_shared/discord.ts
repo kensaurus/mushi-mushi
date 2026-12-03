@@ -1,3 +1,4 @@
+import { aiNamedField, type AiPart } from './ai-text-mark.ts'
 import { log } from './logger.ts'
 
 const discordLog = log.child('discord')
@@ -17,6 +18,8 @@ export interface DiscordPayload {
   component?: string
   reportId: string
   reportUrl?: string
+  /** The part an AI wrote (the summary); adds the AI-generated field (EU AI Act Art. 50). */
+  ai?: AiPart
 }
 
 export async function sendDiscordNotification(
@@ -35,6 +38,7 @@ export async function sendDiscordNotification(
       { name: 'Severity', value: payload.severity ?? 'unset', inline: true },
       { name: 'Component', value: payload.component ?? 'unknown', inline: true },
       { name: 'Report ID', value: `\`${payload.reportId.slice(0, 8)}...\``, inline: true },
+      ...(payload.ai ? [aiNamedField(payload.ai)] : []),
     ],
     color: SEVERITY_COLORS[payload.severity ?? 'low'] ?? 0x7C3AED,
     timestamp: new Date().toISOString(),

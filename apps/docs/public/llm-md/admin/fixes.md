@@ -244,7 +244,9 @@ popover.
 **Already merged:** if GitHub shows merged but the webhook was missed, merge is
 idempotent — `finalizeFixMerge()` backfills `merged_at` and report status.
 
-From the CLI (requires `mcp:write` API key):
+From the CLI (a key with `fixes:merge`). The CLI only asks: a person approves
+the merge under [Waiting for your OK](/admin/approvals), and every check runs
+again on the PR's latest commit:
 
 ```bash
 mushi fixes merge <fixId>

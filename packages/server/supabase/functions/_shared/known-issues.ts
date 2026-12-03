@@ -56,6 +56,7 @@ function normalizeErrorText(text: string): string {
   const GONE = '\u0000';
   return text
     .replace(/https?:\/\/\S+/g, GONE)
+    .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+\.[A-Za-z]{2,}/g, GONE)
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, GONE)
     .replace(/\b[0-9a-f]{12,}\b/gi, GONE)
     .replace(/\b\d{4,}\b/g, GONE)
@@ -78,9 +79,12 @@ function firstConsoleError(consoleLogs: unknown): string | null {
 
 /**
  * The search for a report, or null when it has no error message worth
- * searching (feature requests, UX feedback, a one-word error).
+ * searching (feature requests, UX feedback, a one-word error). This is the
+ * only report-derived text that goes to Firecrawl: the error message with
+ * URLs, IDs and long numbers removed, never the summary or description
+ * (ADR 0096; Firecrawl has no data-processing agreement on Mushi's plan).
  */
-function knownIssueQuery(source: KnownIssueSource): string | null {
+export function knownIssueQuery(source: KnownIssueSource): string | null {
   return knownIssueSearch(source)?.query ?? null;
 }
 

@@ -110,6 +110,7 @@ export type McpClientId =
   | 'zed'
   | 'any'
   | 'lovable'
+  | 'claude'
 
 /** The install method determines which UI treatment the console/docs page renders. */
 export type McpInstallMethod = 'deeplink' | 'config-json' | 'cli-command' | 'remote-url'
@@ -181,6 +182,14 @@ export interface McpClientDef {
  * the tool list to what a builder uses (docs quickstart/lovable-mcp).
  */
 export const LOVABLE_MCP_URL = 'https://kensaur.us/mushi-mushi/hosted-mcp/?features=vibe'
+
+/**
+ * Claude's custom connector (claude.ai, Claude Desktop, Claude mobile) needs
+ * the kensaur.us hosted MCP URL for the same reason. `chat` lists the
+ * read-only investigation tools and makes the connection read-only
+ * (ADR 0097, docs quickstart/claude).
+ */
+export const CLAUDE_CONNECTOR_URL = 'https://kensaur.us/mushi-mushi/hosted-mcp/?features=chat'
 
 // ─── Shared low-level helpers ─────────────────────────────────────────────────
 
@@ -403,11 +412,38 @@ export const MCP_CLIENTS: McpClientDef[] = [
     },
   },
 
-  // ── Claude Desktop ───────────────────────────────────────────────────────────
+  // ── Claude (web, Desktop, mobile) ───────────────────────────────────────────
+  // A custom connector in Claude's Settings → Connectors, with OAuth: no key to
+  // copy. One connector reaches claude.ai, the Desktop app and the mobile app.
+  // Steps from docs quickstart/claude (support.claude.com article 11175166).
+  {
+    id: 'claude',
+    label: 'Claude (web, Desktop, mobile)',
+    description: `Add Mushi Mushi as a custom connector, then ask Claude "what's broken in my app?"`,
+    method: 'remote-url',
+    transport: 'http',
+    keyless: true,
+    build() {
+      return {
+        kind: 'remote-url',
+        url: CLAUDE_CONNECTOR_URL,
+        headerSnippet: '',
+        steps: [
+          'In Claude (web or Desktop), open Customize, then Connectors. Click + Add, then Add custom connector. On Team and Enterprise, an owner adds it once under Organization settings, then Connectors.',
+          'Name: Mushi Mushi. Remote MCP server URL: the URL above. Click Continue twice.',
+          'Authentication: Sign in now. OAuth client: Register automatically. Click Add.',
+          'Sign in to Mushi Mushi, choose the projects Claude may see, and click Approve. You never copy a key.',
+          `In a chat, click +, then Connectors, turn Mushi Mushi on and ask: "What's broken in my app right now?" It works in the Claude mobile app too.`,
+        ],
+      }
+    },
+  },
+
+  // ── Claude Desktop (local server) ────────────────────────────────────────────
   {
     id: 'claude-desktop',
-    label: 'Claude Desktop',
-    description: 'Copy config into claude_desktop_config.json',
+    label: 'Claude Desktop (local)',
+    description: 'Run the server on your computer from claude_desktop_config.json, with a key',
     method: 'config-json',
     transport: 'stdio',
     build({ projectId, projectName, apiKey, endpoint, features, pinSpec }) {

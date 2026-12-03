@@ -118,15 +118,24 @@ function reportRow(ctx: WidgetRenderCtx, r: MushiReporterReport): string {
     ? ctx.rc.ui.developerReplied.replace('{text}', r.last_event_preview)
     : st.canVerify && st.key !== 'fixed_next' ? st.detail : '';
   const title = reportTitle(r);
-  return `<button type="button" class="mushi-report-row${unread ? ' unread' : ''}" data-report-id="${esc(r.id)}" aria-label="${esc(`${st.label}: ${title}`)}"><span class="mushi-row-top">${statusPill(st.label, st.tone)}<span class="mushi-row-title">${esc(title)}</span><span class="mushi-row-when">${esc(formatRelativeTime(r.last_event_at ?? r.created_at))}</span></span>${meta ? `<span class="mushi-row-meta">${meta}</span>` : ''}${news ? `<span class="mushi-row-news">${esc(news)}</span>` : ''}</button>`;
+  const aiTitle = r.title_ai_generated ? ' data-ai-generated="true"' : '';
+  return `<button type="button" class="mushi-report-row${unread ? ' unread' : ''}" data-report-id="${esc(r.id)}" aria-label="${esc(`${st.label}: ${title}`)}"><span class="mushi-row-top">${statusPill(st.label, st.tone)}<span class="mushi-row-title"${aiTitle}>${esc(title)}</span><span class="mushi-row-when">${esc(formatRelativeTime(r.last_event_at ?? r.created_at))}</span></span>${meta ? `<span class="mushi-row-meta">${meta}</span>` : ''}${news ? `<span class="mushi-row-news">${esc(news)}</span>` : ''}</button>`;
 }
+
+/** English fallbacks for custom locales without the AI lines (EU AI Act Art. 50). */
+const AI_CHAT_NOTICE_EN = "You're chatting with an AI, not a person. Answers can be wrong.";
+const AI_TITLES_NOTE_EN = 'Titles are written by AI.';
 
 export function reportsView(ctx: WidgetRenderCtx): ViewRegions {
   const rc = ctx.rc;
   const rows = orderReports(ctx.reporterReports).map((r) => reportRow(ctx, r)).join('');
+  // A row whose title the classifier wrote is marked, and the list says so once.
+  const aiNote = rows && ctx.reporterReports.some((r) => r.title_ai_generated && !reporterStatus(r, ctx.lang).hidden)
+    ? `<p class="mushi-note" data-ai-generated="true">${esc(ctx.locale.flows.reports.aiTitlesNote || AI_TITLES_NOTE_EN)}</p>`
+    : '';
   const body = ctx.reporterError
-    ? `<p class="mushi-error-inline" role="alert">${esc(rc.ui.loadError)} ${btn('retry-list', esc(rc.ui.retry), 'mushi-link-btn')}</p>${rows}`
-    : rows || (ctx.listLoading ? skeleton(ctx.locale.flows.reports.loading) : `<p class="mushi-empty">${esc(rc.ui.empty)}</p>`);
+    ? `<p class="mushi-error-inline" role="alert">${esc(rc.ui.loadError)} ${btn('retry-list', esc(rc.ui.retry), 'mushi-link-btn')}</p>${rows}${aiNote}`
+    : rows ? `${rows}${aiNote}` : (ctx.listLoading ? skeleton(ctx.locale.flows.reports.loading) : `<p class="mushi-empty">${esc(rc.ui.empty)}</p>`);
   return { header: renderHeader(ctx, ctx.locale.flows.reports.title, true), lead: '', body: `<div class="mushi-report-list">${body}</div>`, footer: '' };
 }
 
@@ -216,13 +225,15 @@ export function assistantView(ctx: WidgetRenderCtx): ViewRegions {
   const report = (label: string, cls = 'mushi-link-btn') => btn('assistant-report', esc(label), cls);
   const turns = ctx.assistantTurns.length === 0
     ? `<p class="mushi-assistant-greeting">${esc(greeting)}</p>${chips(ctx.callbacks.assistantSuggestions ?? [])}`
-    : ctx.assistantTurns.map((turn) => `<div class="mushi-assistant-msg ${turn.role === 'user' ? 'mine' : 'dev'}">${esc(turn.text)}</div>${chips(turn.options ?? [])}${turn.offerReport ? report(t.fileReportCta, 'mushi-btn') : ''}`).join('');
+    : ctx.assistantTurns.map((turn) => `<div class="mushi-assistant-msg ${turn.role === 'user' ? 'mine' : 'dev'}"${turn.role === 'user' ? '' : ' data-ai-generated="true"'}>${esc(turn.text)}</div>${chips(turn.options ?? [])}${turn.offerReport ? report(t.fileReportCta, 'mushi-btn') : ''}`).join('');
   const thinking = ctx.assistantSending ? `<div class="mushi-assistant-msg dev" role="status" aria-live="polite">${esc(t.thinking)}</div>` : '';
   const error = ctx.assistantError ? `<p class="mushi-error-inline" role="alert">${esc(ctx.assistantError)} ${report(t.fileReportCta)}</p>` : '';
   const stuck = ctx.assistantTurns.length && !ctx.assistantSending && !ctx.assistantError ? report(t.stillStuckCta) : '';
   return {
     header: renderHeader(ctx, ctx.callbacks.assistantLabel || t.defaultLabel, true),
-    lead: '',
+    // EU AI Act Art. 50(1): always shown, outside the scrolling log, and never
+    // taken from operator config (label and greeting are; this is not).
+    lead: `<p class="mushi-ai-notice" role="note" data-ai-interaction-notice="true">${esc(t.aiNotice || AI_CHAT_NOTICE_EN)}</p>`,
     body: `<div class="mushi-assistant-log">${turns}${thinking}${error}${stuck}</div>`,
     footer: `<form class="mushi-thread-composer" data-action="assistant-send"><textarea class="mushi-input mushi-reply mushi-assistant-input" rows="1" placeholder="${esc(t.inputPlaceholder)}" aria-label="${esc(t.inputPlaceholder)}"${ctx.assistantSending ? ' disabled' : ''}></textarea><button type="submit" class="mushi-submit mushi-send" aria-label="${esc(t.sendAriaLabel)}"${ctx.assistantSending ? ' disabled' : ''}>↑</button></form>`,
   };

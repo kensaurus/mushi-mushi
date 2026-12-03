@@ -58,7 +58,7 @@ describe('every page has a place in the sidebar', () => {
 
   it('makes the sidebar the fix loop for every account (ADR 0069)', () => {
     // Screens joined 2026-11-30 (ADR 0069 amended).
-    expect(BUILDER_CORE_NAV_PATHS).toEqual(['/dashboard', '/reports', '/screens', '/fixes', '/connect', '/settings'])
+    expect(BUILDER_CORE_NAV_PATHS).toEqual(['/dashboard', '/reports', '/screens', '/fixes', '/security', '/connect', '/settings'])
   })
 
   it('keeps every top-level page that left the sidebar as a Lab, so it can be pinned again', () => {
@@ -87,6 +87,8 @@ describe('every page has a place in the sidebar', () => {
       '/billing/success', '/billing/cancel',
       // To-do, retired into the Fixes queue (ADR 0075 batch 2): redirects to /fixes.
       '/inbox',
+      // A one-time Slack account-link landing, reached only from a link Slack sends (ADR 0093).
+      '/slack/link',
     ])
     const bases = [...registryPaths].map((p) => p.split('?')[0] as string)
     const orphans = routes.filter(

@@ -87,17 +87,24 @@ export function DocScreenshot({
   const img = animated ? (
     <DocVideo name={src} label={alt} className="docs-screenshot__img" />
   ) : lightSrc ? (
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcSet={darkUrl} />
-        <source media="(prefers-color-scheme: light)" srcSet={lightUrl} />
+      // Both twins ship; globals.css shows the one matching the site theme
+      // (.dark on <html>), not the OS, since the site opens light on a dark OS.
+      <>
+        <img
+          src={lightUrl}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          className="docs-screenshot__img docs-screenshot__img--light"
+        />
         <img
           src={darkUrl}
           alt={alt}
           loading="lazy"
           decoding="async"
-          className="docs-screenshot__img"
+          className="docs-screenshot__img docs-screenshot__img--dark"
         />
-      </picture>
+      </>
     ) : (
       <img
         src={darkUrl}
@@ -228,11 +235,18 @@ export function DocScreenshot({
                       controls
                     />
                   ) : lightSrc ? (
-                    <picture>
-                      <source media="(prefers-color-scheme: dark)" srcSet={darkUrl} />
-                      <source media="(prefers-color-scheme: light)" srcSet={lightUrl} />
-                      <img src={darkUrl} alt={alt} className="docs-screenshot-lightbox__img" />
-                    </picture>
+                    <>
+                      <img
+                        src={lightUrl}
+                        alt={alt}
+                        className="docs-screenshot-lightbox__img docs-screenshot__img--light"
+                      />
+                      <img
+                        src={darkUrl}
+                        alt={alt}
+                        className="docs-screenshot-lightbox__img docs-screenshot__img--dark"
+                      />
+                    </>
                   ) : (
                     <img src={darkUrl} alt={alt} className="docs-screenshot-lightbox__img" />
                   )}

@@ -12,7 +12,7 @@ Admin console for Mushi Mushi — report triage, analytics dashboard, knowledge 
 
 ## Live Demo
 
-**https://kensaur.us/mushi-mushi/admin/** — sign up and explore. No setup required.
+**https://mushi.kensaur.us/** — sign up and explore. No setup required.
 
 ## Getting Started
 
@@ -43,12 +43,13 @@ The console detects a non-cloud `VITE_SUPABASE_URL` and switches to self-hosted 
 | `VITE_SUPABASE_ANON_KEY` | No | Supabase anonymous key. Defaults to cloud key |
 | `VITE_API_URL` | No | Override API base URL (defaults to Supabase functions) |
 | `VITE_INSTANCE_TYPE` | No | Force `self-hosted` mode (auto-detected otherwise) |
-| `VITE_BASE_PATH` | No | Public base path for the build. Defaults to `/`. The CloudFront deployment sets this to `/mushi-mushi/admin/` in `.github/workflows/deploy-admin.yml` |
+| `VITE_BASE_PATH` | No | Public base path for the build. Defaults to `/`. The hosted console is served from `/` on its own origin (`https://mushi.kensaur.us`, ADR 0091); set this only when you serve the console under a sub-path |
 
 ### Auth redirects and deep links
 
 - Local dev uses `http://localhost:6464/` with `BrowserRouter` basename `/`.
-- Hosted admin uses `https://kensaur.us/mushi-mushi/admin/` with basename `/mushi-mushi/admin/`.
+- Hosted admin uses `https://mushi.kensaur.us/` with basename `/`. Nothing else is served on that origin, so its sign-in storage is the console's alone (ADR 0091).
+- The old address `https://kensaur.us/mushi-mushi/admin/` serves `legacy-origin/index.html`: it clears the console's keys from that shared origin, retires the old service worker (`legacy-origin/sw.js`) and forwards to the same path on the new origin.
 - Protected deep links such as `/reports?project=...` redirect through `/login?next=...` and return to the original path after sign-in.
 - Supabase email confirmation redirects to the app root; password recovery redirects to `/reset-password` under the active basename.
 - The login form can remember the last email address on this device. It never stores passwords.
@@ -647,7 +648,7 @@ Phase 2 of the Migration Hub mounts a quiet "in-progress" card on two existing p
 
 ## Deployment
 
-The admin console is deployed to **S3 + CloudFront** at `kensaur.us/mushi-mushi/admin/`.
+The admin console is deployed to **S3 + CloudFront** at `mushi.kensaur.us/`.
 
 - **CI/CD**: `.github/workflows/deploy-admin.yml` — triggers on push to `master` when `apps/admin/**` changes
 - **S3 bucket**: `kensaur.us-mushi-mushi` (ap-northeast-1)

@@ -17,9 +17,27 @@ interface Props {
   plainBanner?: boolean
   /** The snapshot tiles below already show the file and chunk counts: do not repeat them. */
   hideCounts?: boolean
+  /**
+   * Phone map views: one short line, so the canvas starts higher. A partial
+   * index still says so (answers only cover those files); the rest goes.
+   */
+  compact?: boolean
 }
 
-export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false, hideCounts = false }: Props) {
+/**
+ * "Partly indexed: 5,000 of 5,341 files indexed (plan limit 5,000). Answers
+ * only see those files." → "Partly indexed: 5,000 of 5,341 files." Null for
+ * any other ready label (a complete index's counts).
+ */
+function partialCoverageLine(label: string | null | undefined): string | null {
+  if (!label?.startsWith('Partly indexed:')) return null
+  const counts = label.match(/^Partly indexed: (.+? of .+? files)\b/)
+  if (counts) return `Partly indexed: ${counts[1]}.`
+  const first = label.indexOf('. ')
+  return first > 0 ? label.slice(0, first + 1) : label
+}
+
+export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false, hideCounts = false, compact = false }: Props) {
   const copy = usePageCopy('/explore')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'workspace'
@@ -141,7 +159,9 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
       tone="ok"
       title={plainBanner ? 'Code map is ready' : `Atlas ready on ${projectLabel}`}
       subtitle={
-        hideCounts ? (
+        compact && partialCoverageLine(stats.topPriorityLabel) ? (
+          partialCoverageLine(stats.topPriorityLabel)
+        ) : hideCounts || compact ? (
           stats.lastIndexedAt ? (
             <>Indexed <RelativeTime value={stats.lastIndexedAt} /></>
           ) : undefined

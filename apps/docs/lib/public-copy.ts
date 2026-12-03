@@ -252,7 +252,7 @@ export const PRICING_TIERS: readonly PricingTierRow[] = [
     // collection toward it (nightly snapshots of five controls, see
     // /security/soc2), not a certification. Only the Tokyo cluster is live
     // (see /security/data-residency); no regional cluster or SLA is promised
-    // here. SCIM is omitted: no provisioning endpoint exists yet.
+    // here. SCIM is omitted: Mushi does not offer it (ADR 0093).
     highlights: 'SAML SSO, SOC 2 evidence collection (not a certification), priority support',
     cloudNotes:
       'SAML SSO, SOC 2 evidence collection, 365-day retention, managed in your own cloud account',

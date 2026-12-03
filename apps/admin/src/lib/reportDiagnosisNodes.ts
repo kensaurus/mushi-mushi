@@ -60,6 +60,7 @@ const SOURCE_LABEL: Record<string, { title: string; detail: string }> = {
   security_advisory: { title: 'From a security advisory', detail: 'a dependency is vulnerable' },
   security_scan: { title: 'Found by your CI security scan', detail: 'no user reported it' },
   native_config: { title: 'Found by the native config check', detail: 'a setting your plugin never reads' },
+  security_check: { title: 'Found by the security check', detail: 'your Supabase data is open' },
   library_modernizer: { title: 'Found by the library check', detail: 'outdated dependency' },
   skill_run: { title: 'Found by a skill run', detail: 'improvement round' },
   fresh_eyes: { title: 'Found by a first-user test', detail: 'new-user journey' },
@@ -287,6 +288,11 @@ const NO_MODEL_WORDS: Record<string, { title: string; detail: string; why: strin
     title: 'Written from a template: no AI needed',
     detail: 'native config check',
     why: 'Mushi Mushi read your Capacitor config and the published source of the plugin version your lockfile installs, and found a setting that plugin never reads. The report names the lines on both sides and the fix. No AI model was needed to find it.',
+  },
+  security_check: {
+    title: 'Written from a template: no AI needed',
+    detail: 'security check',
+    why: "Mushi Mushi read your Supabase project's settings and, where it could, tested them live with your public key. The report names the rule, what the test showed and a proposed migration. No AI model decided it; it closes only when the re-test proves it fixed.",
   },
   sdk_health: {
     title: 'Written from a template: no AI needed',

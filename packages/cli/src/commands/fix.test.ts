@@ -128,3 +128,77 @@ describe('mushi fixes verify', () => {
     expect(run.error?.code).toBe('E_INVALID_INPUT')
   })
 })
+
+const APPROVAL = {
+  id: '66666666-7777-4888-8999-aaaaaaaaaaaa',
+  kind: 'fix_dispatch',
+  status: 'pending',
+  summary: 'Start a fix agent on report 44444444',
+  url: 'https://console.test/mushi-mushi/admin/approvals?id=66666666-7777-4888-8999-aaaaaaaaaaaa',
+  expiresAt: '2026-12-03T00:00:00Z',
+}
+const approvalRequired = (approval: Record<string, unknown> = APPROVAL) => ({
+  status: 409,
+  body: {
+    ok: false,
+    error: { code: 'APPROVAL_REQUIRED', message: 'A person must OK this before Mushi will start a fix agent on this report.' },
+    data: { status: 'approval_required', approval },
+  },
+})
+
+describe("a key's fix or merge waits for a person's OK (ADR 0088)", () => {
+  it('mushi fix prints the console link and exits 4 without starting anything', async () => {
+    const run = await runCli(registerFixCommands, ['fix', REPORT], () => approvalRequired())
+    expect(run.calls).toHaveLength(1)
+    expect(run.stderr).toContain(`Waiting for a person's OK: ${APPROVAL.url}`)
+    expect(run.stderr).not.toContain('Error dispatching fix')
+    expect(run.exitCode).toBe(4)
+  })
+
+  it('mushi fix --wait polls the approval, then the dispatch it started', async () => {
+    const paths: string[] = []
+    const run = await runCli(registerFixCommands, ['fix', REPORT, '--wait'], (call) => {
+      paths.push(`${call.method} ${call.path}`)
+      if (call.method === 'POST') return approvalRequired()
+      if (call.path.startsWith('/v1/admin/approvals/')) {
+        return okReply({ approval: { ...APPROVAL, status: 'approved', result: { dispatchId: 'd-9' } } })
+      }
+      return okReply({ status: 'completed', pr_url: 'https://github.com/acme/app/pull/8' })
+    })
+    expect(paths).toEqual([
+      'POST /v1/admin/fixes/dispatch',
+      `GET /v1/admin/approvals/${APPROVAL.id}`,
+      'GET /v1/admin/fixes/dispatch/d-9',
+    ])
+    expect(run.exitCode).toBe(0)
+  }, 30_000)
+
+  it('mushi fix --wait exits 1 when a person declines', async () => {
+    const run = await runCli(registerFixCommands, ['fix', REPORT, '--wait'], (call) =>
+      call.method === 'POST' ? approvalRequired() : okReply({ approval: { ...APPROVAL, status: 'declined' } }))
+    expect(run.stderr).toContain('A person declined the request. Nothing ran.')
+    expect(run.exitCode).toBe(1)
+  }, 20_000)
+
+  it('mushi fixes merge prints the link and exits 4; a key without fixes:merge gets the server message', async () => {
+    const merge = { ...APPROVAL, kind: 'fix_merge', summary: 'Merge PR #195 in acme/app' }
+    const asked = await runCli(registerFixCommands, ['fixes', 'merge', FIX], () => approvalRequired(merge))
+    expect(asked.stderr).toContain(`Waiting for a person's OK: ${APPROVAL.url}`)
+    expect(asked.stderr).not.toContain('Merge failed')
+    expect(asked.exitCode).toBe(4)
+
+    const scope = 'This API key has "mcp:write" but merging a fix needs "fixes:merge", which mcp:write does not include.'
+    const refused = await runCli(registerFixCommands, ['fixes', 'merge', FIX], () => errorReply(403, 'INSUFFICIENT_SCOPE', scope))
+    expect(refused.stderr).toContain(scope)
+    expect(refused.exitCode).toBe(1)
+  })
+
+  it('mushi fixes merge --wait reports a merge Mushi refused after the approval', async () => {
+    const run = await runCli(registerFixCommands, ['fixes', 'merge', FIX, '--wait'], (call) =>
+      call.method === 'POST'
+        ? approvalRequired({ ...APPROVAL, kind: 'fix_merge' })
+        : okReply({ approval: { ...APPROVAL, status: 'failed', result: { code: 'CI_FAILED', message: 'CI failed on this commit: test.' } } }))
+    expect(run.stderr).toContain('Mushi refused to run it: CI failed on this commit: test.')
+    expect(run.exitCode).toBe(1)
+  }, 20_000)
+})

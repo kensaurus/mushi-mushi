@@ -176,7 +176,7 @@ export const MUSHI_TAGLINE = {
 export const MUSHI_CANONICAL_URLS = {
   home: 'https://kensaur.us/mushi-mushi',
   docs: 'https://kensaur.us/mushi-mushi/docs',
-  admin: 'https://kensaur.us/mushi-mushi/admin',
+  admin: 'https://mushi.kensaur.us',
   connect: 'https://kensaur.us/mushi-mushi/docs/connect',
   mcpQuickstart: 'https://kensaur.us/mushi-mushi/docs/quickstart/mcp',
   api: 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api',

@@ -2,12 +2,15 @@
  * FILE: apps/admin/src/components/audit/types.ts
  */
 
-export type AuditTabId = 'overview' | 'log' | 'breakdown'
+export type AuditTabId = 'overview' | 'log' | 'breakdown' | 'mcp'
 
 export interface AuditStats {
   projectId: string | null
   projectName: string | null
+  /** Always true since ADR 0090: every plan keeps an audit log. */
   auditLogEntitlement: boolean
+  /** False for members and viewers: only owners and admins read the log (ADR 0090). */
+  canReadAudit?: boolean
   planId: string
   planDisplayName: string
   projectCount: number
@@ -57,7 +60,7 @@ export function topActionLabel(stats: Pick<AuditStats, 'topAction7dCount' | 'top
 export const EMPTY_AUDIT_STATS: AuditStats = {
   projectId: null,
   projectName: null,
-  auditLogEntitlement: false,
+  auditLogEntitlement: true,
   planId: 'hobby',
   planDisplayName: 'Free',
   projectCount: 0,

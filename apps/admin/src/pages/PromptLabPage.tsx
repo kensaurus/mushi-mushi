@@ -4,7 +4,9 @@
  *          Prompt Lab. Operators can:
  *            - browse prompt versions ranked by judge score
  *            - clone a global default into a project-specific candidate
- *            - edit, A/B (traffic %), promote, or delete candidates
+ *            - edit (saves a new version), A/B (traffic %), switch, or archive candidates
+ *            - giving a version reports or switching to it needs an owner or
+ *              admin approval backed by a golden-set check (ADR 0089)
  *            - inspect the eval dataset (recent classified reports)
  *            - run vendor-side fine-tuning (export → validate → promote)
  *            - generate synthetic reports to validate prompt changes
@@ -44,6 +46,17 @@ import { STAGE_LABELS } from '../components/prompt-lab/types'
 import { trafficWords } from '../components/prompt-lab/VersionStateMark'
 import { promptTestSummary, reconcilePromptLabStats } from '../components/prompt-lab/promptLabCounts'
 import { opensFineTuning } from '../components/prompt-lab/fineTuneActions'
+import { RolloutApprovalDialog, type RolloutApproval } from '../components/prompt-lab/RolloutApprovalDialog'
+import { PromptProposalsCard } from '../components/prompt-lab/PromptProposalsCard'
+import { PromptDriftCard } from '../components/prompt-lab/PromptDriftCard'
+import { latestRunByVersion, trafficNeedsApproval, type PromptGovernanceData, type PromptProposal } from '../components/prompt-lab/rolloutApproval'
+
+interface PendingApproval {
+  prompt: PromptVersion
+  action: 'traffic' | 'activate'
+  pct?: number
+  proposalId?: string
+}
 
 export function PromptLabPage() {
   const { data, loading, error, errorCode, reload } = usePageData<PromptLabData>('/v1/admin/prompt-lab')
@@ -67,6 +80,10 @@ export function PromptLabPage() {
   const [trafficTarget, setTrafficTarget] = useState<PromptVersion | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<PromptVersion | null>(null)
   const [activateTarget, setActivateTarget] = useState<PromptVersion | null>(null)
+  const [approval, setApproval] = useState<PendingApproval | null>(null)
+  const [checking, setChecking] = useState(false)
+  const governance = usePageData<PromptGovernanceData>('/v1/admin/prompt-lab/governance')
+  const latestRuns = useMemo(() => latestRunByVersion(governance.data?.evalRuns), [governance.data])
   const toast = useToast()
 
   const grouped = useMemo(() => {
@@ -162,40 +179,81 @@ export function PromptLabPage() {
     setActivateTarget(p)
   }
 
-  async function commitActivatePrompt() {
+  function commitActivatePrompt() {
     if (!activateTarget) return
-    const p = activateTarget
+    setApproval({ prompt: activateTarget, action: 'activate' })
     setActivateTarget(null)
-    setBusy(p.id)
-    const res = await apiFetch(`/v1/admin/prompt-lab/prompts/${p.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ isActive: true }),
-    })
-    setBusy(null)
+  }
+
+  /** The lead's "Start on half of reports": opens the approval with that share. */
+  function startTest(p: PromptVersion, pct: number) {
+    setApproval({ prompt: p, action: 'traffic', pct })
+  }
+
+  function reviewProposal(proposal: PromptProposal) {
+    const p = data?.prompts.find((x) => x.id === proposal.candidate_version_id)
+    if (!p) {
+      toast.error('That version is no longer in the list', 'It may have been archived. Reload the page.')
+      return
+    }
+    setApproval({ prompt: p, action: 'activate', proposalId: proposal.id })
+  }
+
+  async function dismissProposal(proposal: PromptProposal) {
+    const res = await apiFetch(`/v1/admin/prompt-lab/proposals/${proposal.id}/dismiss`, { method: 'POST' })
     if (res.ok) {
-      toast.push({ tone: 'success', message: `${STAGE_LABELS[p.stage] ?? p.stage} now uses ${p.version} for every report` })
-      reload()
+      toast.push({ tone: 'success', message: 'Suggestion dismissed' })
+      governance.reload()
       reloadStats()
     } else {
-      const e = describeApiError(res.error, 'Could not activate the prompt')
+      const e = describeApiError(res.error, 'Could not dismiss the suggestion')
       toast.error(e.title, e.hint)
     }
   }
 
-  /** The lead's "Start on half of reports": the same PATCH as the traffic dialog. */
-  async function startTest(p: PromptVersion, pct: number) {
+  async function runCheck(p: PromptVersion) {
+    setChecking(true)
+    const res = await apiFetch<{ score: number; passed: boolean; baselineScore: number | null }>(
+      `/v1/admin/prompt-lab/prompts/${p.id}/eval`,
+      { method: 'POST' },
+    )
+    setChecking(false)
+    if (res.ok) {
+      governance.reload()
+    } else {
+      const e = describeApiError(res.error, 'Could not run the golden-set check')
+      toast.error(e.title, e.hint)
+    }
+  }
+
+  async function commitApproval(a: RolloutApproval) {
+    if (!approval) return
+    const { prompt: p, action, proposalId } = approval
     setBusy(p.id)
-    const res = await apiFetch(`/v1/admin/prompt-lab/prompts/${p.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ trafficPercentage: pct }),
+    const res = await apiFetch(`/v1/admin/prompt-lab/prompts/${p.id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({
+        action,
+        trafficPercentage: a.trafficPct,
+        evalRunId: a.evalRunId,
+        overrideReason: a.overrideReason,
+        proposalId: proposalId ?? null,
+      }),
     })
     setBusy(null)
     if (res.ok) {
-      toast.push({ tone: 'success', message: `Testing ${p.version} on ${trafficWords(pct)}` })
+      setApproval(null)
+      toast.push({
+        tone: 'success',
+        message: action === 'activate'
+          ? `${STAGE_LABELS[p.stage] ?? p.stage} now uses ${p.version} for every report`
+          : `Testing ${p.version} on ${trafficWords(a.trafficPct ?? 0)}`,
+      })
       reload()
       reloadStats()
+      governance.reload()
     } else {
-      const e = describeApiError(res.error, 'Could not start the test')
+      const e = describeApiError(res.error, action === 'activate' ? 'Could not switch the prompt' : 'Could not start the test')
       toast.error(e.title, e.hint)
     }
   }
@@ -222,6 +280,11 @@ export function PromptLabPage() {
     const p = trafficTarget
     const n = Number(raw)
     const pct = Math.max(0, Math.min(100, Math.round(n)))
+    if (trafficNeedsApproval(p.traffic_percentage, pct)) {
+      setTrafficTarget(null)
+      setApproval({ prompt: p, action: 'traffic', pct })
+      return
+    }
     setBusy(p.id)
     const res = await apiFetch(`/v1/admin/prompt-lab/prompts/${p.id}`, {
       method: 'PATCH',
@@ -250,10 +313,10 @@ export function PromptLabPage() {
     setBusy(null)
     setDeleteTarget(null)
     if (res.ok) {
-      toast.push({ tone: 'success', message: 'Prompt deleted' })
+      toast.push({ tone: 'success', message: 'Prompt archived' })
       reload()
     } else {
-      const e = describeApiError(res.error, 'Could not delete the prompt')
+      const e = describeApiError(res.error, 'Could not archive the prompt')
       toast.error(e.title, e.hint)
     }
   }
@@ -261,13 +324,14 @@ export function PromptLabPage() {
   async function saveEdit() {
     if (!editing) return
     setBusy(editing.id)
-    const res = await apiFetch(`/v1/admin/prompt-lab/prompts/${editing.id}`, {
+    const res = await apiFetch<{ id: string; version: string; newVersion: boolean }>(`/v1/admin/prompt-lab/prompts/${editing.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ promptTemplate: editing.prompt_template }),
     })
     setBusy(null)
     if (res.ok) {
-      toast.push({ tone: 'success', message: 'Prompt saved' })
+      // Versions never change in place: an edit is saved as a new version with no reports.
+      toast.push({ tone: 'success', message: res.data?.version ? `Saved as new version ${res.data.version}` : 'Prompt saved' })
       setEditing(null)
       reload()
     } else {
@@ -326,7 +390,7 @@ export function PromptLabPage() {
           'See who changed what, when, and how it graded',
           'Try a prompt change on test reports before real users see it',
         ]}
-        helpHowToUse="Open a step from the list at the top. Clone a version, edit it, give it a small share of traffic (for example 10%), wait for grades, then promote it if it grades higher than the one in use. Built-in versions are read-only; clone first."
+        helpHowToUse="Open a step from the list at the top. Clone a version and edit it (each save is a new version). Run its golden-set check, then approve a small share of reports (for example 10%). When it grades higher than the one in use, Mushi suggests switching; an owner or admin approves the switch. Built-in versions are read-only; clone first."
       />
 
       <PagePosture
@@ -400,6 +464,15 @@ export function PromptLabPage() {
         </div>
       )}
 
+      <PromptProposalsCard
+        proposals={governance.data?.proposals ?? []}
+        prompts={data.prompts}
+        onReview={reviewProposal}
+        onDismiss={(p) => void dismissProposal(p)}
+      />
+
+      <PromptDriftCard />
+
       <EvalDatasetCard
         total={data.dataset.total}
         labelled={data.dataset.labelled}
@@ -453,18 +526,32 @@ export function PromptLabPage() {
       {activateTarget && (
         <ConfirmDialog
           title={`Switch ${STAGE_LABELS[activateTarget.stage] ?? activateTarget.stage} to ${activateTarget.version}?`}
-          body={`Every new ${STAGE_LABELS[activateTarget.stage] ?? activateTarget.stage} report uses this version from now on, and the tests in this step stop. To undo, switch back to the previous version in this table.`}
-          confirmLabel="Switch to it"
+          body={`Every new ${STAGE_LABELS[activateTarget.stage] ?? activateTarget.stage} report uses this version from now on, and the tests in this step stop. Next you check it against the golden set and approve. To undo, switch back to the previous version in this table.`}
+          confirmLabel="Continue"
           onConfirm={commitActivatePrompt}
           onCancel={() => setActivateTarget(null)}
         />
       )}
 
+      {approval && (
+        <RolloutApprovalDialog
+          prompt={approval.prompt}
+          action={approval.action}
+          initialPct={approval.pct}
+          run={latestRuns.get(approval.prompt.id)}
+          checking={checking}
+          approving={busy === approval.prompt.id}
+          onRunCheck={() => void runCheck(approval.prompt)}
+          onApprove={(a) => void commitApproval(a)}
+          onCancel={() => setApproval(null)}
+        />
+      )}
+
       {deleteTarget && (
         <ConfirmDialog
-          title={`Delete prompt ${deleteTarget.version}?`}
-          body={`This removes "${deleteTarget.version}" from the prompt registry. Its historical evaluations stay in the dataset, but the prompt can no longer serve traffic. This cannot be undone.`}
-          confirmLabel="Delete prompt"
+          title={`Archive prompt ${deleteTarget.version}?`}
+          body={`"${deleteTarget.version}" leaves this list and stops getting reports. The version, its grades and its audit history are kept.`}
+          confirmLabel="Archive prompt"
           tone="danger"
           loading={busy === deleteTarget.id}
           onConfirm={commitDelete}

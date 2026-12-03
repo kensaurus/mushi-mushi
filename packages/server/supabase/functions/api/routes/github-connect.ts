@@ -41,6 +41,7 @@ import {
   type InstallationRepo,
 } from '../../_shared/github-connect.ts'
 import { dbError, jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { requireOrgRole } from '../../_shared/org-role.ts'
 
 const log = rootLog.child('github-connect')
 
@@ -82,8 +83,8 @@ async function requireEditor(c: Context<{ Variables: Variables }>, db: Db, proje
   if (!userId) return jsonError(c, 'UNAUTHORIZED', 'Sign in again.', 401)
   const access = await userCanAccessProject(db, userId, projectId)
   if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'This app is not in a team you belong to.', 404)
-  if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot change where this app’s code lives. Ask an owner or admin.', 403)
-  return null
+  // Connecting a repo is an integration write: owners and admins only (ADR 0093).
+  return requireOrgRole(c, access.role, 'change where this app’s code lives')
 }
 
 function notConfigured(c: Context, missing: string[]): Response {

@@ -97,6 +97,7 @@ const FORM: Record<string, { configKey?: string; configLabel?: string; configOpt
   app_store_connect: { bindingLabel: 'App Store app id (numbers)', credentialLabel: 'API key JSON: {"keyId","issuerId","privateKey"}' },
   play_console: { configKey: 'package', configLabel: 'Android package', bindingLabel: 'Android package name', credentialLabel: 'Service account key (JSON)' },
   revenuecat: { bindingLabel: 'RevenueCat project id', credentialLabel: 'v2 secret key (read-only)' },
+  stripe: { bindingLabel: 'App key (the `app` metadata on its Stripe prices or products)', credentialLabel: 'Restricted key, read-only (rk_…)' },
 }
 
 /** How each connector that can act names its actions and its write key. */

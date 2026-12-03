@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Streamdown } from 'streamdown'
+import { AI_ATTR, AiPanelNotice } from '../lib/aiTextMark'
 import {
   STREAMDOWN_LINK_SAFETY,
   streamdownUrlTransform,
@@ -198,6 +199,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
           id: uuid(),
           role: 'assistant',
           content: data.message.content,
+          aiGenerated: true,
           model: data.model,
           fallbackUsed: data.fallbackUsed,
           inputTokens: data.inputTokens,
@@ -257,7 +259,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         const assistantId = uuid()
         setMessages((prev) => [
           ...prev,
-          { id: assistantId, role: 'assistant', content: '', streaming: true },
+          { id: assistantId, role: 'assistant', content: '', streaming: true, aiGenerated: true },
         ])
         let accumulated = ''
         try {
@@ -448,6 +450,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         role: m.role,
         content:
           m.role === 'assistant' ? formatAssistantMarkdown(m.content) : m.content,
+        aiGenerated: m.role === 'assistant',
         model: m.model,
         fallbackUsed: m.fallback_used,
         inputTokens: m.input_tokens,
@@ -524,6 +527,9 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
       }
       footer={
         <div>
+          {/* EU AI Act Art. 50: always visible, so a seeded or resumed
+              thread shows it with the first answer too. */}
+          <AiPanelNotice className="ask-mushi-empty-hint px-3 pt-2" />
           {/* Persistent quick-actions strip — shown above the composer
               while a chat is in progress so the page's contributed
               actions stay one click away mid-conversation. */}
@@ -898,6 +904,7 @@ function MessageRow({ message, shikiTheme, onCopy, onClarifyPick, disabled }: Me
       <div
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
         className={`ask-mushi-msg ask-mushi-msg--${isUser ? 'user' : 'assistant'} max-w-[88%] rounded-sm px-2.5 py-2 leading-relaxed`}
+        {...(!isUser && message.aiGenerated ? AI_ATTR : {})}
       >
         {isUser ? (
           <span className="whitespace-pre-wrap">{message.content}</span>

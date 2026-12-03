@@ -348,6 +348,21 @@ describe('capture markup is valid XML and keeps the page whole', () => {
     expect(svg).toMatch(/id="gone"[^>]*display:none!important/);
   });
 
+  it('masks typed form values by default', async () => {
+    document.body.innerHTML = '<input id="q" value="typed words"><textarea id="n">a typed note</textarea>';
+    const svg = await capturedSvg();
+    expect(svg).toContain('id="q"');
+    expect(svg).not.toContain('typed words');
+    expect(svg).not.toContain('a typed note');
+  });
+
+  it('keeps typed form values when the host sets unmaskInputs', async () => {
+    document.body.innerHTML = '<input id="q" value="typed words"><textarea id="n">a typed note</textarea>';
+    const svg = await capturedSvg({ privacy: { unmaskInputs: true } });
+    expect(svg).toContain('typed words');
+    expect(svg).toContain('a typed note');
+  });
+
   it('falls back to the CSSOM when the sheet text cannot be fetched', async () => {
     document.body.innerHTML = '<p class="x">Hi</p>';
     const sheet = { href: 'https://app.example/a.css', ownerNode: document.createElement('link'), disabled: false, media: { mediaText: '' }, cssRules: [{ cssText: '.x { color: red; }' }] };

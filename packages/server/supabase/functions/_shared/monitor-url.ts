@@ -143,9 +143,11 @@ export function hasMonitorTag(url: string | null | undefined, kind?: MonitorJobK
  * A Firecrawl scrape or batch-scrape body for a customer page load: `url`
  * and every string in `urls` tagged, and the Mushi User-Agent added to
  * `headers` unless the caller set one. Returns a copy; `body` is not changed.
+ * `storeInCache: false` unless the caller set it: Firecrawl keeps no copy of
+ * the customer's page in its shared cache (its default keeps one; ADR 0096).
  */
 export function monitorScrapeBody<T extends Record<string, unknown>>(kind: MonitorJobKind, body: T): T {
-  const out: Record<string, unknown> = { ...body };
+  const out: Record<string, unknown> = { storeInCache: false, ...body };
   if (typeof out.url === 'string') out.url = tagMonitorUrl(out.url, kind);
   if (Array.isArray(out.urls)) {
     out.urls = out.urls.map((u) => (typeof u === 'string' ? tagMonitorUrl(u, kind) : u));

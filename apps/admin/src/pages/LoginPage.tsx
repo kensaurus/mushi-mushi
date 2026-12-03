@@ -28,6 +28,7 @@ import {
 } from '../lib/rememberedLogin'
 import { LOGIN_HERO } from '../lib/public-copy-shared'
 import { canUsePasskeys } from '../lib/passkeys'
+import { startSsoSignIn } from '../lib/ssoSignIn'
 import { useEnabledAuthProviders } from '../lib/authProviders'
 import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
 import {
@@ -235,6 +236,18 @@ export function LoginPage() {
     const result = await signInWithPasskey()
     if (result.error) setError(classifyAuthError(result.error))
     setLoading(false)
+  }
+
+  // Single sign-on (ADR 0093): the email's domain picks the team's provider.
+  const handleSsoSignIn = async () => {
+    setError('')
+    setSuccess(null)
+    setLoading(true)
+    const result = await startSsoSignIn(email, nextPath)
+    if (result.error) {
+      setError(result.error)
+      setLoading(false)
+    }
   }
 
   // GitHub is the emphasised sign-up button only where Google is not offered.
@@ -679,6 +692,20 @@ export function LoginPage() {
                 className="block w-full justify-center !px-0 !py-0 text-xs text-fg-muted hover:text-brand"
               >
                 Forgot your password?
+              </Btn>
+            )}
+
+            {mode === 'login' && track !== 'tester' && (
+              <Btn
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleSsoSignIn()}
+                disabled={loading}
+                className="block w-full justify-center !px-0 !py-0 text-xs text-fg-muted hover:text-brand"
+                data-testid="login-sso"
+              >
+                Sign in with SSO
               </Btn>
             )}
 

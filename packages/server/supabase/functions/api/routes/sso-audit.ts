@@ -5,8 +5,10 @@ import { log } from '../../_shared/logger.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { requireFeature, resolveActiveEntitlement } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit } from '../../_shared/audit-required.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
-import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
+import { dbError, resolveOwnedProject } from '../shared.ts';
+import { auditAdminOrgIds, auditAdminProjectIds, liveProjectIds } from './audit-trail.ts';
 import {
   AGENT_ACTOR_TYPES,
   AUDIT_FAIL_ACTIONS,
@@ -21,6 +23,9 @@ import {
 } from '../../_shared/audit-signals.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { oidcRecordFields } from '../../_shared/sso-oidc-record.ts';
+import { requireOrgRole } from '../../_shared/org-role.ts';
+import { domainChallenge, normalizeSsoDomain, routableDomains, verifiedDomainsForOrg } from '../../_shared/sso-domains.ts';
+import { ensureDomainChallenge } from '../../_shared/sso-domain-challenge.ts';
 
 export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
@@ -46,6 +51,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       disabledCount: 0,
       activeCount: 0,
       domainCount: 0,
+      unverifiedDomainCount: 0,
       lastRegisteredAt: null as string | null,
       defaultAcsUrl: null as string | null,
       latestFailure: null as string | null,
@@ -55,6 +61,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         | 'upgrade_required'
         | 'registration_failed'
         | 'pending_setup'
+        | 'domains_unverified'
         | 'no_providers'
         | 'healthy',
       topPriorityLabel: null as string | null,
@@ -112,6 +119,18 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     }
 
+    // Requested domains without a TXT proof do not route sign-in yet.
+    let unverifiedDomainCount = 0;
+    if (project.organization_id) {
+      const { data: proofs, error: proofsErr } = await db
+        .from('sso_domain_verifications')
+        .select('status')
+        .eq('organization_id', project.organization_id);
+      if (!proofsErr) {
+        unverifiedDomainCount = ((proofs ?? []) as Array<{ status: string }>).filter((p) => p.status !== 'verified').length;
+      }
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? null;
     const defaultAcsUrl =
       acsFromConfig ?? (supabaseUrl ? `${supabaseUrl}/auth/v1/sso/saml/acs` : null);
@@ -133,6 +152,9 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     } else if (pendingCount > 0 || manualRequiredCount > 0) {
       topPriority = 'pending_setup';
       topPriorityLabel = `${pendingCount + manualRequiredCount} provider${pendingCount + manualRequiredCount === 1 ? '' : 's'} waiting — paste ACS URL + Entity ID into your IdP and test login.`;
+    } else if (unverifiedDomainCount > 0) {
+      topPriority = 'domains_unverified';
+      topPriorityLabel = `${unverifiedDomainCount} sign-in domain${unverifiedDomainCount === 1 ? '' : 's'} not verified. Add the DNS TXT record shown below, then press Check.`;
     } else if (registeredCount === 0) {
       topPriority = 'no_providers';
       topPriorityLabel = 'Add your first SAML metadata URL below — OIDC can be saved for audit but needs support to go live.';
@@ -158,6 +180,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         disabledCount,
         activeCount,
         domainCount,
+        unverifiedDomainCount,
         lastRegisteredAt,
         defaultAcsUrl,
         latestFailure,
@@ -217,6 +240,8 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
+    const roleDenied = requireOrgRole(c, project.organization_role, 'set up single sign-on');
+    if (roleDenied) return roleDenied;
 
     if (!['saml', 'oidc'].includes(body.providerType)) {
       return c.json(
@@ -234,6 +259,36 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       );
     }
 
+    // Email domains route sign-in only once the team proves it controls them
+    // with a DNS TXT record (ADR 0093). Every requested domain gets a
+    // challenge; only verified ones go to Supabase Auth.
+    const requestedDomains: string[] = [];
+    for (const raw of Array.isArray(body.domains) ? body.domains : []) {
+      const d = normalizeSsoDomain(raw);
+      if (!d) {
+        return c.json(
+          { ok: false, error: { code: 'BAD_DOMAIN', message: `${String(raw).slice(0, 80)} is not a domain. Enter domains like example.com.` } },
+          400,
+        );
+      }
+      if (!requestedDomains.includes(d)) requestedDomains.push(d);
+    }
+    const orgId = project.organization_id ?? null;
+    if (requestedDomains.length > 0 && !orgId) {
+      return c.json({ ok: false, error: { code: 'NO_TEAM', message: 'This app is not in a team yet.' } }, 409);
+    }
+    const domainChallenges: Array<ReturnType<typeof domainChallenge> & { domain: string; status: string }> = [];
+    for (const d of requestedDomains) {
+      const challenge = await ensureDomainChallenge(db, orgId as string, d, userId);
+      if (!challenge.ok) {
+        const status = challenge.code === 'DOMAIN_CLAIMED' ? 409 : challenge.code === 'NOT_SET_UP' ? 503 : 500;
+        return c.json({ ok: false, error: { code: challenge.code, message: challenge.message } }, status);
+      }
+      domainChallenges.push({ domain: d, status: challenge.row.status, ...domainChallenge(d, challenge.row.token) });
+    }
+    const verified = orgId ? await verifiedDomainsForOrg(db, orgId) : new Set<string>();
+    const routedDomains = routableDomains(requestedDomains, verified);
+
     // OIDC keeps the issuer and client ID the admin typed (never the secret).
     let oidc: { metadata_url: string; entity_id: string } | null = null;
     if (body.providerType === 'oidc') {
@@ -244,18 +299,37 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       oidc = { metadata_url: record.metadata_url, entity_id: record.entity_id };
     }
 
+    // Audit first (ADR 0090): an SSO change is recorded before anything is
+    // stored or registered. The rows below record how it ended.
+    const configId = crypto.randomUUID();
+    const refused = await requireAudit(c, db, {
+      projectId: project.id,
+      actorId: userId,
+      action: 'settings.updated',
+      resourceType: 'sso',
+      resourceId: configId,
+      metadata: {
+        action: 'sso_requested',
+        providerType: body.providerType,
+        providerName: body.providerName,
+        domains: body.domains ?? [],
+      },
+    });
+    if (refused) return refused;
+
     // First persist a row in 'pending' so the UI sees state immediately even if
     // the GoTrue call fails. We update the row to 'registered' on success.
     const { data: configRow, error: insertErr } = await db
       .from('enterprise_sso_configs')
       .insert({
+        id: configId,
         project_id: project.id,
         provider_type: body.providerType,
         provider_name: body.providerName,
         metadata_url: oidc ? oidc.metadata_url : body.metadataUrl ?? null,
         entity_id: oidc ? oidc.entity_id : body.entityId ?? null,
         acs_url: body.acsUrl ?? null,
-        domains: body.domains ?? [],
+        domains: requestedDomains,
         registration_status: 'pending',
       })
       .select('id')
@@ -306,7 +380,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
             type: 'saml',
             metadata_url: body.metadataUrl,
             metadata_xml: body.metadataXml,
-            domains: body.domains ?? [],
+            domains: routedDomains,
             attribute_mapping: {
               keys: {
                 email: { name: 'email' },
@@ -365,6 +439,8 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
             acsUrl: `${supabaseUrl}/auth/v1/sso/saml/acs`,
             entityId: provider.saml?.entity_id,
             status: 'registered',
+            // Domains wait for their TXT record before they route sign-in.
+            domains: domainChallenges,
           },
         });
       } catch (err) {
@@ -414,6 +490,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         data: {
           id: configRow.id,
           status: 'manual_required',
+          domains: domainChallenges,
           hint: 'OIDC config saved for audit. Mushi cannot auto-register OIDC providers — open a Supabase support ticket and reference this config id, or switch to SAML 2.0 for self-service.',
         },
       },
@@ -431,6 +508,8 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
+    const deleteDenied = requireOrgRole(c, project.organization_role, 'turn off single sign-on');
+    if (deleteDenied) return deleteDenied;
 
     const { data: config } = await db
       .from('enterprise_sso_configs')
@@ -439,6 +518,17 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('project_id', project.id)
       .maybeSingle();
     if (!config) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+
+    // Audit first (ADR 0090): the SSO provider is not removed without its record.
+    const refused = await requireAudit(c, db, {
+      projectId: project.id,
+      actorId: userId,
+      action: 'settings.deleted',
+      resourceType: 'sso',
+      resourceId: configId,
+      metadata: { action: 'sso_disable_requested', providerId: config.sso_provider_id ?? null },
+    });
+    if (refused) return refused;
 
     if (config.sso_provider_id) {
       const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
@@ -473,17 +563,22 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     return c.json({ ok: true });
   });
 
-  app.get('/v1/admin/audit/stats', jwtAuth, requireEeLicense('audit-export'), async (c) => {
+  // ADR 0090: the audit log is on for every plan and needs no license key;
+  // only owners and admins read it.
+  app.get('/v1/admin/audit/stats', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
     const empty = {
       projectId: null as string | null,
       projectName: null as string | null,
-      auditLogEntitlement: false,
+      // Always true since ADR 0090 (every plan keeps an audit log). Kept so
+      // older consoles don't show an upgrade prompt.
+      auditLogEntitlement: true,
       planId: 'hobby',
       planDisplayName: 'Hobby',
       projectCount: 0,
+      canReadAudit: false,
       totalEvents: 0,
       events24h: 0,
       events7d: 0,
@@ -511,9 +606,13 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const entitlement = await resolveActiveEntitlement(c);
     const plan = entitlement?.plan;
-    const auditLogEntitlement = entitlement?.hasFeature('audit_log') ?? false;
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    // Owners and admins only (ADR 0090): members and viewers get the empty
+    // card with canReadAudit false, and the console says who can see it.
+    const { admin: projectIds } = await auditAdminProjectIds(c, db, userId);
+    if (projectIds.length === 0) {
+      return c.json({ ok: true, data: { ...empty, projectId: project.id, projectName: project.name ?? null } });
+    }
     const now = Date.now();
     const since24h = new Date(now - 24 * 60 * 60 * 1000).toISOString();
     const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -620,10 +719,11 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       data: {
         projectId: project.id,
         projectName: project.name,
-        auditLogEntitlement,
+        auditLogEntitlement: true,
         planId: plan?.id ?? 'hobby',
         planDisplayName: plan?.display_name ?? 'Hobby',
         projectCount: projectIds.length,
+        canReadAudit: true,
         totalEvents: totalEvents ?? 0,
         events24h: events24h ?? 0,
         events7d: events7d ?? 0,
@@ -645,10 +745,23 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     });
   });
 
-  app.get('/v1/admin/audit', jwtAuth, requireEeLicense('audit-export'), async (c) => {
+  app.get('/v1/admin/audit', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    // ADR 0090: owners and admins read every row of their projects. Members
+    // and viewers read only their own actions (actor_id = the caller); the
+    // scope is applied here, so no query parameter widens it.
+    const { readable, admin: projectIds } = await auditAdminProjectIds(c, db, userId);
+    const ownOnlyProjectIds = readable.filter((id) => !projectIds.includes(id));
+    const scope: 'all' | 'own' = projectIds.length === 0 && ownOnlyProjectIds.length > 0 ? 'own' : 'all';
+    // ?project=deleted: rows of projects that no longer exist, in orgs where
+    // the caller is an owner or admin. They are kept after a project delete.
+    const deletedOnly = c.req.query('project') === 'deleted';
+    let deletedScope: { orgIds: string[]; live: string[] } | null = null;
+    if (deletedOnly) {
+      const orgIds = await auditAdminOrgIds(db, userId);
+      deletedScope = { orgIds, live: await liveProjectIds(db, orgIds) };
+    }
 
     const action = c.req.query('action');
     const resourceType = c.req.query('resource_type');
@@ -669,12 +782,23 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     let query = db
       .from('audit_logs')
       .select(
-        'id, project_id, actor_id, actor_email, actor_type, action, resource_type, resource_id, metadata, created_at',
+        'id, project_id, project_name, chain_seq, actor_id, actor_email, actor_type, action, resource_type, resource_id, metadata, created_at',
         { count: 'exact' },
       )
-      .in('project_id', projectIds)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
+    if (deletedScope) {
+      query = query.in('organization_id', deletedScope.orgIds);
+      if (deletedScope.live.length > 0) query = query.not('project_id', 'in', postgrestList(deletedScope.live));
+    } else if (ownOnlyProjectIds.length === 0) {
+      query = query.in('project_id', projectIds);
+    } else if (projectIds.length === 0) {
+      query = query.in('project_id', ownOnlyProjectIds).eq('actor_id', userId);
+    } else {
+      // Admin on some projects, member on others: every row of the first,
+      // the caller's own rows of the second.
+      query = query.in('project_id', readable).or(`project_id.in.${postgrestList(projectIds)},actor_id.eq.${userId}`);
+    }
 
     if (action) query = query.eq('action', action);
     if (resourceType) query = query.eq('resource_type', resourceType);
@@ -712,7 +836,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         actor_display_email: r.actor_email ?? person?.email ?? null,
       };
     });
-    return c.json({ ok: true, data: { logs, count: count ?? 0 } });
+    return c.json({ ok: true, data: { logs, count: count ?? 0, scope } });
   });
 
 }

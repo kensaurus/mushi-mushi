@@ -25,7 +25,7 @@ export const SCOPE_PRESETS: Array<{ id: ScopePresetId; label: string; scopes: st
     id: 'mcp-write',
     label: 'MCP read + write',
     scopes: ['mcp:write'],
-    hint: 'Coding agent can start fixes, run judge, change status.',
+    hint: 'Coding agent can run judge and change status. Turn on "Can ask to merge" or "Can ask to start fixes" on the key to let it ask; a person approves each one.',
   },
   {
     id: 'voice',
@@ -59,6 +59,8 @@ export function isScopePresetId(value: string | null | undefined): value is Scop
 
 export function scopeBadgeTone(scope: string): string {
   if (scope === 'mcp:write') return CHIP_TONE.danger
+  // Asks to merge or start a fix (ADR 0088); a person approves each one.
+  if (scope === 'fixes:merge' || scope === 'fixes:dispatch') return CHIP_TONE.warn
   if (scope === 'mcp:read') return CHIP_TONE.info
   // Narrow write-only keys (a phone, a CI machine) share one tone.
   if (scope === 'voice:write' || scope === 'runner:write' || scope === 'worker:run' || scope === 'ops:write') return CHIP_TONE.warn

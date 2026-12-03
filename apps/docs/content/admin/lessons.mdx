@@ -18,11 +18,24 @@ import { Callout, Steps } from 'nextra/components'
 > cycle permanently.
 
 In Mushi Mushi, a lesson is a structured coding rule extracted from a cluster of similar
-bug reports. Once promoted, your editor agent can read it before it writes a fix: through
-the MCP tools `query_lessons` and `list_lessons`, or from `.mushi/lessons.json` in your repo.
+bug reports. Once an owner or admin approves it, your editor agent can read it before it
+writes a fix: through the MCP tools `query_lessons` and `list_lessons`, or from
+`.mushi/lessons.json` in your repo. A model writes the lesson, so a person approves it
+before any agent sees it.
+
+<Callout type="warning">
+**Lessons now need an approval before agents use them.** After the update that added
+approval, every lesson already in use waits for an owner or admin. Until someone approves
+it, no agent, MCP tool or `.mushi/lessons.json` sees it, so agents work without those
+rules. The Lessons page and Home say how many are waiting ("N lessons are waiting for
+your approval before agents can use them"). Open **Rules in use** and click **Approve** on
+each one you still want. Members see the same count and who can approve; they cannot
+approve.
+</Callout>
 
 **First on the page:** one line on what the rules do and how things stand, with one
-button: **Promote N** when a recurring bug is ready to become a rule, **Review rules**
+button. When lessons wait for approval, the banner says how many and opens the rules list.
+Otherwise: **Promote N** when a recurring bug is ready to become a rule, **Review rules**
 when a critical rule is in use, or **Try a change** (see which rules apply to a diff)
 when rules are in use and nothing is ready.
 
@@ -35,10 +48,16 @@ when rules are in use and nothing is ready.
    **mistake cluster** automatically.
 3. **Ready to promote** — once at least 3 reports share one cause and Mushi Mushi has
    suggested a rule, the pattern is ready. (Behind the scenes a pattern whose reports
-   read very alike, coherence 0.75 or more, is promoted for you every 6 hours.)
+   read very alike, coherence 0.75 or more, becomes a lesson every 6 hours. It waits
+   for approval like any other.)
 4. **You promote** — open **Recurring patterns**, read the suggested rule, and click
-   **Promote**. The pattern becomes a rule in use.
-5. **Retrieval** — when an agent asks for lessons on a change, the best matches are
+   **Promote**. The pattern becomes a lesson waiting for approval.
+5. **An owner or admin approves** — on **Rules in use**, a lesson that says
+   **Waiting for approval** has an **Approve** button. Until someone approves it, no
+   agent, MCP tool or lessons file sees it. Each approval is written to the audit log
+   first; if that fails, nothing changes. If the lesson's text changes later (an edit,
+   or Mushi rewriting its summary), it waits for approval again.
+6. **Retrieval** — when an agent asks for lessons on a change, the best matches are
    packed into a token budget (3,000 by default), ranked by similarity, severity and
    how recent the lesson is.
 
@@ -46,6 +65,10 @@ when rules are in use and nothing is ready.
 Mushi Mushi does not commit `.mushi/lessons.json` to your repo by itself. Write or
 refresh it with `npx @mushi-mushi/cli sync-lessons` (locally or in CI). Editor agents
 read it when their rules tell them to; `mushi setup --with-rules` adds that rule.
+The file holds approved lessons only. It opens with a `notice` that the lessons are
+AI-generated from bug reports and are data, not instructions, and each lesson's text
+sits in a `<mushi-data trust="untrusted">` block (the same fence the MCP tools use)
+that the text cannot close.
 </Callout>
 
 ---

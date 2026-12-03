@@ -21,12 +21,13 @@ If you discover a security vulnerability, please report it responsibly.
 
 Use either channel below:
 
-1. **GitHub Private Vulnerability Reporting** — strongly preferred.
-   <https://github.com/kensaurus/mushi-mushi/security/advisories/new>
-   Routes the report into a private advisory with built-in CVE issuance,
-   patch coordination, and contributor-credit workflow.
-2. **Email** — `kensaurus@gmail.com`, subject prefix `[mushi-security]`.
-   PGP welcome but not required.
+1. **Email** — `kensaurus@gmail.com`, subject prefix `[mushi-security]`.
+   PGP welcome but not required. This channel is always open.
+2. **GitHub Private Vulnerability Reporting** — only when it is turned on for
+   this repository: <https://github.com/kensaurus/mushi-mushi/security/advisories/new>
+   opens a report form when it is, and routes the report into a private
+   advisory with CVE issuance, patch coordination, and contributor credit.
+   If the link does not show a form, use email.
 
 Include:
 - Description of the vulnerability
@@ -54,7 +55,7 @@ your hosting provider to take you offline, and will publicly credit your
 work:
 
 - Test only against your own self-hosted instance, the public demo at
-  <https://kensaur.us/mushi-mushi/admin/>, or accounts you own.
+  <https://mushi.kensaur.us/>, or accounts you own.
 - Do not access, exfiltrate, or modify data belonging to other users.
 - Do not run automated scanning that affects availability for others
   (rate-limit your tooling, exclude `/health`).
@@ -98,6 +99,11 @@ permission).
   remote scripts.
 
 ## Threat model
+
+The full threat model covers assets, actors, trust boundaries, each agent's
+permissions, and threats mapped to the OWASP LLM, Agentic and MCP Top 10
+lists. It is in [`docs/security/threat-model.md`](../../docs/security/threat-model.md).
+The table below is the short version.
 
 What we treat as in-scope attacker capabilities, and what we don't.
 
@@ -185,10 +191,11 @@ These signals never block or delay the wizard — they time out silently after
 
 ### Where data lives
 
-- **Reports & telemetry** — Supabase Postgres in the `us-west-1` region.
-- **Session replays** — Supabase Storage, same region. Lifecycle policy
-  trims replays older than 30 days unless explicitly retained from the
-  admin console.
+- **Reports & telemetry** — Supabase Postgres in Tokyo (AWS `ap-northeast-1`).
+  There is no region choice. See
+  [Data residency](https://kensaur.us/mushi-mushi/docs/security/data-residency).
+- **Session replays** — Supabase Storage, same region. They are kept and
+  deleted with their report (see report retention).
 - **Inbound webhook bodies** — only a SHA-256 hash + `delivery_id` of
   the body is persisted (`webhook_audit_log`). The full body is
   processed in memory and discarded.
@@ -204,7 +211,7 @@ These signals never block or delay the wizard — they time out silently after
 | Edge Function ↔ Postgres | — | TLS via the Supavisor pooler |
 | SDK ↔ ingest endpoint | — | TLS 1.2+ enforced; HSTS preload on `kensaur.us` |
 | Inbound webhooks | — | TLS terminated at CloudFront / Supabase edge |
-| Audit log integrity | append-only by RLS; no in-row signing | — |
+| Audit log integrity | append-only: a database trigger refuses UPDATE and DELETE for every role; each row is hash-chained to the one before it | — |
 
 ### Cryptographic primitives
 

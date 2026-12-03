@@ -134,8 +134,8 @@ const GROUPS: FeatureGroup[] = [
       {
         key: 'audit_log',
         label: 'Audit log',
-        hint: 'Every admin action logged and exportable as CSV.',
-        render: p => Boolean(p.feature_flags?.audit_log),
+        hint: 'Every plan: admin actions and MCP calls, sealed so changes show, exportable.',
+        render: () => true,
       },
       {
         key: 'soc2',

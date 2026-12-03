@@ -69,6 +69,7 @@ import {
   type PullRequestFile,
 } from '../_shared/github.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
+import { githubJobScope } from '../_shared/github-job-scope.ts'
 import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
 
 /**
@@ -79,6 +80,7 @@ import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-a
  */
 const VERIFIED_FIX_AGENTS: ReadonlySet<string> = new Set([...DISPATCHABLE_CLOUD_AGENTS, ...FIX_WORKER_AGENTS, 'mcp'])
 import { gatedMergePullRequest } from '../_shared/gated-merge.ts'
+import { logAuditRequired } from '../_shared/audit-required.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import { reportFramePaths } from '../_shared/report-seeds.ts'
 import {
@@ -138,6 +140,8 @@ import {
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
+import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
+import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
 
 const log = rootLog.child('fix-verifier')
 
@@ -258,9 +262,17 @@ export interface VerifierRunOptions {
 // Default I/O
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A token limited to the fix PR's repo and the verifier's permissions: merge,
+ * revert PR, checks (github-job-scope.ts, ADR 0088).
+ */
 async function defaultResolveGithubToken(db: SupabaseClient, attempt: AttemptRow): Promise<string | null> {
+  const pr = parsePullRequestUrl(canonicalPrUrl(attempt.pr_url) ?? '')
+  if (!pr) return null
   const installationId = await installationIdForAttempt(db as never, attempt)
-  return resolveProjectGithubToken(db as never, attempt.project_id, installationId)
+  return resolveProjectGithubToken(db as never, attempt.project_id, installationId, {
+    scope: githubJobScope('fix_verifier', `${pr.owner}/${pr.repo}`),
+  })
 }
 
 async function defaultCallJudge(input: JudgeCallInput): Promise<JudgeCallResult> {
@@ -455,7 +467,7 @@ async function runSecondJudge(
     // Gate 3 passed before the second review runs.
     ci: 'passed',
     diff,
-    scrub: (t) => sanitizeForLLM(t).text,
+    scrub: (t) => sanitizeForLLM(textForModel(t)).text,
   })
   const usageFor = (model: string, keySource: 'byok' | 'env') => ({
     functionName: 'fix-verifier',
@@ -486,7 +498,9 @@ async function runSecondJudge(
   let result: JudgeCallResult
   try {
     if (resolved.key) {
-      result = await judgeOn(resolved.key, resolved.model)
+      // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
+      const ownKey = resolved.key
+      result = await runWithKeyPrivacy(ownKey, () => judgeOn(ownKey, resolved.model))
     } else {
       const { withPlatformRoute } = await import('../_shared/llm-failover.ts')
       const routed = await withPlatformRoute(ctx.db, attempt.project_id, { feature: 'fix-verifier-judge', tier: 'standard' }, {
@@ -585,7 +599,7 @@ export async function verifyOne(ctx: RunContext, candidate: Candidate): Promise<
     let report: Record<string, unknown> | null = null
     if (attempt.report_id) {
       const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).maybeSingle()
-      report = (data as Record<string, unknown> | null) ?? null
+      report = reportForModel((data as Record<string, unknown> | null) ?? null)
     }
     const files: PrFile[] = (listed?.files ?? []).map((f) => ({ ...f, previous_filename: f.previousFilename ?? null }))
     const lockfiles = lockfileAllowance(files, report as DependencyReportLike | null)
@@ -684,6 +698,21 @@ async function mergeVerified(
     return 'failed'
   }
   const summary = (m.report?.summary as string | null | undefined) ?? m.attempt.summary ?? m.details.title ?? null
+  // Audit first (ADR 0090): an automatic merge does not run without its row.
+  try {
+    await logAuditRequired(db as never, {
+      projectId: m.attempt.project_id,
+      actorId: '00000000-0000-0000-0000-000000000000',
+      actorType: 'system',
+      email: 'fix-verifier@mushi-mushi',
+      action: 'fix.merge',
+      resourceType: 'fix_attempt',
+      resourceId: m.attempt.id,
+      metadata: { stage: 'requested', source: 'verified_auto_merge', pr_number: m.prNumber, repo: `${m.ref.owner}/${m.ref.repo}`, head_sha: m.headSha },
+    })
+  } catch {
+    return fail('Not merged: the audit log could not record this merge.')
+  }
   let outcome: Awaited<ReturnType<typeof gatedMergePullRequest>>
   try {
     outcome = await (deps.merge ?? gatedMergePullRequest)(db, {

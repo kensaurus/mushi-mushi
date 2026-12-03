@@ -91,6 +91,8 @@ A lane's **mode** says what it does:
 
 A lane change reaches the machine at its next heartbeat, within a minute. The machine opens no port: it asks Mushi Mushi for its settings, and the settings are values (a model id, a number, a date), never a command or a path. Viewers can read this tab but cannot change it.
 
+Each machine also shows its **Sandbox**: **on** (agents and the code they write run in a sandbox with no access to the machine's files or keys, and reach only allowed hosts), **off** (turned off in the worker config; agents can read the machine's files), **missing** (no working sandbox, so no lane takes work; the line says why) or **not reported** (an older CLI; update it). See [How local agents are isolated](/security/local-agents).
+
 ### When a worker stops doing useful work
 
 Anything that stops a worker from fixing bugs is listed at the top of the tab, worst first, and never folded away. An **agent space** is one coding agent running at a time; each machine allows a set number at once (**Agents at once** in its limits). When every space is taken, other lanes wait.

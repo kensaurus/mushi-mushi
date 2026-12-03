@@ -5,6 +5,7 @@ import {
   STREAMDOWN_LINK_SAFETY,
   streamdownUrlTransform,
 } from '../../lib/streamdownSafety'
+import { AI_ATTR, AiPanelNotice } from '../../lib/aiTextMark'
 import {
   Btn,
   Card,
@@ -465,6 +466,8 @@ export function ExploreChatPanel({
           </p>
         ) : null}
 
+        {/* EU AI Act Art. 50: always visible, before and with every answer. */}
+        <AiPanelNotice className="text-2xs text-fg-muted px-0.5" />
         <ChatComposer>
           <form
             className="flex gap-2 items-end"
@@ -582,15 +585,17 @@ function ChatTurnCard({
       {isUser ? (
         <p className="text-sm leading-relaxed text-fg whitespace-pre-wrap break-words">{turn.content}</p>
       ) : (
-        <Streamdown
-          className="prose-mushi prose-mushi-chat"
-          parseIncompleteMarkdown={Boolean(turn.streaming)}
-          shikiTheme={theme === 'light' ? ['github-light', 'github-light'] : ['github-dark', 'github-dark']}
-          linkSafety={STREAMDOWN_LINK_SAFETY}
-          urlTransform={streamdownUrlTransform}
-        >
-          {turn.content || (turn.streaming ? '…' : '')}
-        </Streamdown>
+        <div {...(turn.content ? AI_ATTR : {})}>
+          <Streamdown
+            className="prose-mushi prose-mushi-chat"
+            parseIncompleteMarkdown={Boolean(turn.streaming)}
+            shikiTheme={theme === 'light' ? ['github-light', 'github-light'] : ['github-dark', 'github-dark']}
+            linkSafety={STREAMDOWN_LINK_SAFETY}
+            urlTransform={streamdownUrlTransform}
+          >
+            {turn.content || (turn.streaming ? '…' : '')}
+          </Streamdown>
+        </div>
       )}
       {turn.error ? (
         <p className="mt-1 text-2xs text-danger" role="alert">

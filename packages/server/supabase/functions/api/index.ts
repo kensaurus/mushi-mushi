@@ -1,6 +1,7 @@
 import { Hono } from 'npm:hono@4';
 import { cors } from 'npm:hono@4/cors';
 import { PUBLIC_CORS_MAX_AGE_SECONDS } from '../_shared/cors.ts';
+import { adminOriginAllowlist, migrationsProgressOrigins, originEnvFromDeno, originMatcher } from './cors-origins.ts';
 import type { Variables } from './types.ts';
 
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
@@ -19,6 +20,7 @@ import {
 } from './routes/discovery.ts';
 import { registerEnterpriseIntegrationsRoutes } from './routes/enterprise-integrations.ts';
 import { registerFixDispatchRoutes } from './routes/fix-dispatch.ts';
+import { registerApprovalsRoutes } from './routes/approvals.ts';
 import { registerMigrationProgressRoutes } from './routes/migration-progress.ts';
 import { registerOrganizationRoutes } from './routes/organizations.ts';
 import { registerPublicRoutes } from './routes/public.ts';
@@ -122,43 +124,11 @@ app.use('/v1/*', stdioMcpUsage());
 // data. `origin: '*'` + `credentials: true` is forbidden by the browser, and
 // even without credentials a wildcard invites cross-origin XHR from anywhere
 // to drain the admin JSON surface post-login via leaked tokens. We restrict
-// those to an env-driven allowlist, defaulting to the production admin host.
-const ADMIN_ORIGIN_ALLOWLIST = ((): string[] => {
-  const raw = (Deno.env.get('MUSHI_ADMIN_ORIGIN_ALLOWLIST') ?? '').trim();
-  const defaults = [
-    'https://kensaur.us',
-    'https://www.kensaur.us',
-    // Local dev for the admin Vite server. `apps/admin/README.md` pins the
-    // canonical dev port to 6464; the legacy 5173 entries are kept for
-    // operators who overrode Vite's port. Extend via
-    // MUSHI_ADMIN_ORIGIN_ALLOWLIST for anything else.
-    'http://localhost:6464',
-    'http://127.0.0.1:6464',
-    'http://localhost:6465',
-    'http://127.0.0.1:6465',
-    'http://localhost:6466',
-    'http://127.0.0.1:6466',
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    // Common alternate Vite ports when 6464 is occupied.
-    'http://localhost:5180',
-    'http://127.0.0.1:5180',
-    // Dev-only: paired dogfood app (glot.it) runs on Next.js :3000 and
-    // occasionally hits admin debug endpoints when the `local` target is
-    // selected. The same origin is re-validated by JWT + RLS server-side,
-    // so CORS is not the only gate — but without this entry the browser
-    // would block the response even with a valid token.
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-  ];
-  const extra = raw
-    ? raw
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : [];
-  return Array.from(new Set([...defaults, ...extra]));
-})();
+// those to an env-driven allowlist, defaulting to the console's own origin
+// (ADR 0091; api/cors-origins.ts). localhost dev ports need an explicit
+// MUSHI_ALLOW_LOCALHOST_ORIGINS=1; the shared kensaur.us origin is not trusted.
+const CORS_ORIGIN_ENV = originEnvFromDeno();
+const ADMIN_ORIGIN_ALLOWLIST = adminOriginAllowlist(CORS_ORIGIN_ENV);
 
 // Public SDK / widget / webhook paths: Access-Control-Allow-Origin: *
 // Note: 'baggage' and 'sentry-trace' are W3C / Sentry tracing headers emitted
@@ -416,31 +386,8 @@ app.use(
 // matcher (Hono evaluates middleware in registration order; first match
 // wins) and use a strictly wider-but-still-allowlisted origin set, so the
 // rest of the admin surface remains pinned to the admin allowlist.
-const DOCS_ORIGIN_ALLOWLIST = ((): string[] => {
-  const raw = (Deno.env.get('MUSHI_DOCS_ORIGIN_ALLOWLIST') ?? '').trim();
-  const defaults = [
-    // Public docs static export at kensaur.us/mushi-mushi/docs
-    'https://kensaur.us',
-    'https://www.kensaur.us',
-    // Local dev for the docs Next.js server. Nextra dev defaults to :3000;
-    // operators sometimes pin to :3001 to coexist with the dogfood app.
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'http://localhost:3001',
-    'http://127.0.0.1:3001',
-  ];
-  const extra = raw
-    ? raw
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : [];
-  return Array.from(new Set([...defaults, ...extra]));
-})();
-
-const MIGRATIONS_PROGRESS_ORIGINS = Array.from(
-  new Set([...ADMIN_ORIGIN_ALLOWLIST, ...DOCS_ORIGIN_ALLOWLIST]),
-);
+// The docs site (kensaur.us) syncs migration checklists with a docs-only token.
+const MIGRATIONS_PROGRESS_ORIGINS = migrationsProgressOrigins(CORS_ORIGIN_ENV);
 
 // ADMIN_ALLOWED_HEADERS / ADMIN_EXPOSE_HEADERS are declared further up, above
 // the /v1/tester and /v1/me entries — the first cors() entries the console's
@@ -449,7 +396,7 @@ const MIGRATIONS_PROGRESS_ORIGINS = Array.from(
 app.use(
   '/v1/admin/migrations/*',
   cors({
-    origin: (origin) => (MIGRATIONS_PROGRESS_ORIGINS.includes(origin) ? origin : null),
+    origin: originMatcher(MIGRATIONS_PROGRESS_ORIGINS),
     // The docs sync hook also sends X-Mushi-Project-Id when the user is
     // syncing project-scoped progress. The admin's apiFetch unconditionally
     // appends X-Mushi-Org-Id whenever an org is active (see
@@ -471,7 +418,7 @@ app.use(
 app.use(
   '/v1/admin/*',
   cors({
-    origin: (origin) => (ADMIN_ORIGIN_ALLOWLIST.includes(origin) ? origin : null),
+    origin: originMatcher(ADMIN_ORIGIN_ALLOWLIST),
     allowHeaders: ADMIN_ALLOWED_HEADERS,
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -486,7 +433,7 @@ app.use(
 app.use(
   '/v1/super-admin/*',
   cors({
-    origin: (origin) => (ADMIN_ORIGIN_ALLOWLIST.includes(origin) ? origin : null),
+    origin: originMatcher(ADMIN_ORIGIN_ALLOWLIST),
     allowHeaders: ADMIN_ALLOWED_HEADERS,
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -500,7 +447,7 @@ app.use(
     // X-Mushi-Org-Id on every apiFetch call (so caches stay scoped per
     // org+project), even on /v1/org endpoints. Both must be in the
     // allowlist or the browser drops the preflight.
-    origin: (origin) => (ADMIN_ORIGIN_ALLOWLIST.includes(origin) ? origin : null),
+    origin: originMatcher(ADMIN_ORIGIN_ALLOWLIST),
     allowHeaders: ADMIN_ALLOWED_HEADERS,
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -510,7 +457,7 @@ app.use(
 app.use(
   '/v1/invitations/*',
   cors({
-    origin: (origin) => (ADMIN_ORIGIN_ALLOWLIST.includes(origin) ? origin : null),
+    origin: originMatcher(ADMIN_ORIGIN_ALLOWLIST),
     allowHeaders: ADMIN_ALLOWED_HEADERS,
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     // GET is for /v1/invitations/preview which resolves a token into the
@@ -533,7 +480,7 @@ app.use(
 app.use(
   '/v1/support/*',
   cors({
-    origin: (origin) => (ADMIN_ORIGIN_ALLOWLIST.includes(origin) ? origin : null),
+    origin: originMatcher(ADMIN_ORIGIN_ALLOWLIST),
     allowHeaders: ADMIN_ALLOWED_HEADERS,
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
@@ -550,7 +497,7 @@ app.use(
 app.use(
   '/v1/marketplace/*',
   cors({
-    origin: (origin) => (ADMIN_ORIGIN_ALLOWLIST.includes(origin) ? origin : null),
+    origin: originMatcher(ADMIN_ORIGIN_ALLOWLIST),
     allowHeaders: ADMIN_ALLOWED_HEADERS,
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
@@ -570,7 +517,7 @@ app.use(
 app.use(
   '*',
   cors({
-    origin: (origin) => (ADMIN_ORIGIN_ALLOWLIST.includes(origin) ? origin : null),
+    origin: originMatcher(ADMIN_ORIGIN_ALLOWLIST),
     allowHeaders: [
       ...ADMIN_ALLOWED_HEADERS,
       'X-Mushi-Api-Key',
@@ -622,6 +569,16 @@ forwardToApiLoop([
   '/v1/public/diagrams/:owner/:repo',
 ]);
 
+// Prompt Lab governance (ADR 0089: golden-set checks, approvals, proposals, drift):
+// served by api-loop, since the golden sets and eval core don't fit api's budget.
+forwardToApiLoop([
+  '/v1/admin/prompt-lab/prompts/:id/eval',
+  '/v1/admin/prompt-lab/prompts/:id/approve',
+  '/v1/admin/prompt-lab/governance',
+  '/v1/admin/prompt-lab/proposals/:id/dismiss',
+  '/v1/admin/prompt-lab/drift',
+]);
+
 registerReportsDashboardRoutes(app);
 
 registerSettingsResearchRoutes(app);
@@ -650,7 +607,12 @@ registerSdkAssistantRoutes(app);
 
 registerQueryFixesRepoRoutes(app);
 
+// "Waiting for your OK": merges and fix dispatches a key asked for (ADR 0088).
+registerApprovalsRoutes(app);
+
 registerOrganizationRoutes(app);
+// identity.ts (ADR 0093): team sign-in rules and SSO domain proof; api-loop (api size budget).
+forwardToApiLoop(['/v1/org/:id/security', '/v1/admin/sso/domains', '/v1/admin/sso/domains/verify', '/v1/admin/sso/domains/:domain']);
 
 registerEnterpriseIntegrationsRoutes(app);
 
@@ -749,6 +711,8 @@ forwardToApiLoop([
 // policy above matches this path, but X-Mushi-Erase-Token is not in its
 // allowHeaders, so a browser preflight fails: only host servers can call it.
 registerEraseSubjectRoutes(app);
+// Owner/admin export and erase for a DSAR (G-14) run in api-loop: api is near its upload budget.
+forwardToApiLoop(['/v1/admin/compliance/dsars/:id/export', '/v1/admin/compliance/dsars/:id/erase']);
 
 // RFC 8628 device-auth (CLI login) + CLI-authenticated project endpoints.
 registerCliAuthRoutes(app);
@@ -788,6 +752,16 @@ registerMcpAdminRoutes(app);
 registerDriftRoutes(app);
 registerExperimentsRoutes(app);
 registerAnomaliesRoutes(app);
+// Automatic safety stops and kill switches (ADR 0092): safety.ts is served by
+// api-loop (api size budget, 2026-12-02). The stops themselves are read in
+// _shared/safety-stops.ts, which every gated path here still imports.
+forwardToApiLoop([
+  '/v1/admin/projects/:pid/safety',
+  '/v1/admin/projects/:pid/safety/stops/:id/reset',
+  '/v1/admin/projects/:pid/safety/switches',
+  '/v1/admin/projects/:pid/safety/settings',
+  '/v1/admin/safety/platform',
+]);
 registerCostsRoutes(app);
 registerEvolutionRoutes(app);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,
@@ -890,6 +864,15 @@ registerPortfolioFunnelRoutes(app);
 // spend-ledger.ts (the org's bill imports): served by api-ext for the same
 // reason; a few calls a day.
 forwardToApiExt(['/v1/admin/orgs/:orgId/spend', '/v1/admin/orgs/:orgId/spend/imports', '/v1/admin/orgs/:orgId/spend/imports/:importId']);
+// break-even.ts (ADR 0098, each app's paying-customer target): served by api-loop (api size budget, 2026-12-02).
+forwardToApiLoop([
+  '/v1/admin/orgs/:orgId/break-even',
+  '/v1/admin/orgs/:orgId/break-even/sources',
+  '/v1/admin/orgs/:orgId/break-even/apps/:projectId',
+  '/v1/admin/orgs/:orgId/break-even/team',
+  '/v1/admin/orgs/:orgId/break-even/overrides',
+  '/v1/admin/orgs/:orgId/break-even/lines',
+]);
 // Store reviews as reports (store-review-intake.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop([
   '/v1/admin/projects/:id/store/reviews',
@@ -1037,6 +1020,8 @@ forwardToApiLoop([
 forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
 // Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
+// The security check for Supabase apps (ADR 0095); api size budget.
+forwardToApiLoop(['/v1/admin/projects/:id/security-check', '/v1/admin/projects/:id/security-check/*']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.
@@ -1057,6 +1042,8 @@ forwardToApiLoop(['/v1/worker/*', '/v1/admin/work/*']);
 // repo-housekeeping.ts (ADR 0051, console ops plan P4): repo clean-up from /repo; deploy size limit, 2026-10-27;
 // api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id/repo-cleanup/*']);
+// slack-link.ts (ADR 0093): link a Slack user to your Mushi account; api-loop (api size budget).
+forwardToApiLoop(['/v1/admin/slack/link', '/v1/admin/slack/links', '/v1/admin/slack/links/:id']);
 
 registerA2ATaskRoutes(app);
 

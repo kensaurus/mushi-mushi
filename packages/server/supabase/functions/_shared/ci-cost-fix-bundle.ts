@@ -38,6 +38,7 @@ import {
   COST_FIX_PR_LABELS,
   COST_FIX_STALE_MS,
   costFixPrTitle,
+  costFixToken,
   defaultCostFixDeps,
   findProjectRepo,
   KIND_TITLE,
@@ -215,8 +216,10 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
   try {
     const repo = await findProjectRepo(db, first.project_id, first.repo)
     if (!repo) return await failAll('NO_REPO')
-    const token = await deps.resolveToken(db, first.project_id, repo.installationId)
-    if (!token) return await failAll('GITHUB_NOT_CONNECTED')
+    // A token limited to this repo and the cost fix's permissions (ADR 0088).
+    const access = await costFixToken(deps, db, first.project_id, repo)
+    if (!('token' in access)) return await failAll(access.code, access.detail)
+    const token = access.token
     let base: { branch: string; sha: string }
     try {
       base = await deps.baseBranch(token, repo.ref, repo.defaultBranch)

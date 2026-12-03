@@ -64,6 +64,8 @@ export const HEALTH_HUB: PageHub = {
     { id: 'code', label: 'Code size', legacyPath: '/code-health' },
     { id: 'schema', label: 'Schema changes', legacyPath: '/drift' },
     { id: 'spikes', label: 'Unusual spikes', legacyPath: '/anomalies' },
+    // ADR 0092: automatic safety stops, kill switches and the behaviour trend.
+    { id: 'safety', label: 'Safety stops', legacyPath: null },
   ],
 }
 
@@ -74,7 +76,8 @@ export const TEAM_HUB: PageHub = {
     { id: 'members', label: 'Members', legacyPath: '/organization/members', requiresFeature: 'teams' },
     { id: 'billing', label: 'Billing', legacyPath: '/billing' },
     { id: 'spend', label: 'AI spend', legacyPath: '/cost' },
-    { id: 'audit', label: 'Audit log', legacyPath: '/audit', requiresFeature: 'audit_log' },
+    // Every plan keeps an audit log (ADR 0090); the server limits it to owners and admins.
+    { id: 'audit', label: 'Activity log', legacyPath: '/audit' },
     { id: 'sso', label: 'Single sign-on', legacyPath: '/sso', requiresFeature: 'sso' },
     { id: 'compliance', label: 'Compliance', legacyPath: '/compliance', requiresFeature: 'soc2' },
     { id: 'storage', label: 'Storage', legacyPath: '/storage' },

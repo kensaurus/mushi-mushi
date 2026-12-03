@@ -37,7 +37,10 @@ import {
   type KeyScope,
 } from './byok-scope.ts';
 import { assertLlmBudget, isBudgetedProvider, LlmBudgetUnavailableError } from './llm-budget.ts';
+import { assertLlmNotPaused } from './safety-stops.ts';
 import { aiProviderForProject } from './ai-provider.ts';
+import { isOpenRouterBaseUrl } from './openai-model-id.ts';
+import { parseOpenRouterPrivacy, type OpenRouterPrivacy } from './openrouter-privacy.ts';
 
 const log = rootLog.child('byok');
 
@@ -96,6 +99,52 @@ export interface ResolvedKey {
   model?: string;
   routePriority?: number;
   routeParams?: Record<string, unknown>;
+  /**
+   * The project's OpenRouter data policy (openrouter-privacy.ts), set on the
+   * app's own keys whose host is OpenRouter. Callers that run a key outside
+   * withLlmFailover wrap the call in `runWithKeyPrivacy(key, …)`.
+   */
+  openRouterPrivacy?: OpenRouterPrivacy;
+}
+
+/** project id → its OpenRouter data policy, for 30 s per isolate. */
+const PRIVACY_TTL_MS = 30_000;
+const privacyByProject = new Map<string, { level: OpenRouterPrivacy; expiresAt: number }>();
+
+/**
+ * The project's AI privacy setting for OpenRouter (`project_settings.openrouter_privacy`,
+ * ADR 0096): 'off' unless the project chose a level. A failed read is logged
+ * as an error and reads as 'off' for this call only (not cached).
+ */
+export async function projectOpenRouterPrivacy(db: SupabaseClient, projectId: string): Promise<OpenRouterPrivacy> {
+  const hit = privacyByProject.get(projectId);
+  if (hit && hit.expiresAt > Date.now()) return hit.level;
+  try {
+    const { data, error } = await db
+      .from('project_settings')
+      .select('openrouter_privacy')
+      .eq('project_id', projectId)
+      .maybeSingle();
+    // Before migration 20261202270000 the column is missing: nothing was set.
+    if (error && error.code !== '42703') throw new Error(error.message);
+    const level = error ? 'off' : parseOpenRouterPrivacy((data as { openrouter_privacy?: unknown } | null)?.openrouter_privacy);
+    privacyByProject.set(projectId, { level, expiresAt: Date.now() + PRIVACY_TTL_MS });
+    return level;
+  } catch (err) {
+    log.error('Could not read the AI privacy setting', { projectId, err: String(err).slice(0, 200) });
+    return 'off';
+  }
+}
+
+/** Forget cached privacy settings (tests, and after the setting changes in this isolate). */
+export function clearOpenRouterPrivacyCache(projectId?: string): void {
+  if (projectId) privacyByProject.delete(projectId);
+  else privacyByProject.clear();
+}
+
+/** True for a key whose calls go to OpenRouter (an OpenRouter key, or an OpenAI key pointed there). */
+function onOpenRouter(k: ResolvedKey): boolean {
+  return k.provider === 'openrouter' || isOpenRouterBaseUrl(k.baseUrl);
 }
 
 /**
@@ -181,10 +230,13 @@ export async function resolveLlmKey(
 }
 
 /**
- * Enforce the project's monthly LLM budget before any provider call
- * (_shared/llm-budget.ts). Over budget throws LlmBudgetExceededError. A
- * failed budget read is logged to Sentry and the call proceeds: one failed
- * read must not stop triage, and it must not pass unnoticed either.
+ * Before any provider call: the AI kill switches (platform, then this app;
+ * ADR 0092, safety-stops.ts) and the project's monthly LLM budget
+ * (_shared/llm-budget.ts). A switched-off app throws LlmPausedError; over
+ * budget throws LlmBudgetExceededError. Both checks fail closed: a switch or
+ * budget that cannot be read stops the call with a clear message
+ * (LlmSwitchUnavailableError / LlmBudgetUnavailableError) and is logged.
+ * Stage 1 triage then falls back to its heuristics (isStage1LlmUnavailable).
  */
 const unpricedBudgetWarned = new Set<string>();
 
@@ -194,6 +246,7 @@ export async function enforceLlmBudget(
   provider: LlmProvider,
 ): Promise<void> {
   if (!isBudgetedProvider(provider)) return;
+  await assertLlmNotPaused(db, projectId);
   try {
     const state = await assertLlmBudget(db, projectId);
     // Unpriced calls count at a conservative estimate from the price book
@@ -212,8 +265,8 @@ export async function enforceLlmBudget(
     }
   } catch (err) {
     if (err instanceof LlmBudgetUnavailableError) {
-      log.error('LLM budget check failed; call proceeds unchecked', { projectId, provider, err: err.message });
-      return;
+      // Fail closed (ADR 0092): an unread budget is not an unlimited one.
+      log.error('LLM budget check failed; call refused', { projectId, provider, err: err.message });
     }
     throw err;
   }
@@ -259,12 +312,19 @@ export async function resolveLlmKeys(
     shared.push(...router.shared.map((c) => ({ ...c, provider: 'openrouter' as const })));
     universal.push(...router.universal.map((c) => ({ ...c, provider: 'openrouter' as const })));
   }
+  const legacy = own.length > 0 ? [] : await legacyCandidates(db, projectId, provider);
+  const appKeys = [...(own.length > 0 ? own : legacy), ...shared, ...universal];
+  // The AI privacy setting (ADR 0096): it rides on the app's own OpenRouter
+  // keys, and 'zero_retention' leaves Mushi's own keys out entirely.
+  const mayUseEnv = appKeys.length === 0 && !opts.ownOnly && (provider === 'openai' || provider === 'openrouter');
+  const privacy = appKeys.some(onOpenRouter) || mayUseEnv ? await projectOpenRouterPrivacy(db, projectId) : 'off';
+  const tag = (k: ResolvedKey): ResolvedKey => (privacy !== 'off' && onOpenRouter(k) ? { ...k, openRouterPrivacy: privacy } : k);
   return orderCandidates({
-    own,
-    legacy: own.length > 0 ? [] : await legacyCandidates(db, projectId, provider),
-    shared,
-    universal,
-    env: () => (opts.ownOnly ? [] : envCandidates(projectId, provider)),
+    own: own.map(tag),
+    legacy: legacy.map(tag),
+    shared: shared.map(tag),
+    universal: universal.map(tag),
+    env: () => (opts.ownOnly || (privacy === 'zero_retention' && mayUseEnv) ? [] : envCandidates(projectId, provider)),
   });
 }
 
@@ -355,7 +415,7 @@ export async function resolveLlmKeySources(
     if (sourceFlags.organization) return 'organization';
     if (sourceFlags.universal) return 'owner_universal';
     // Same answer as resolveLlmKeys: no platform Claude key outside a route.
-    if (provider !== 'anthropic' && Deno.env.get(ENV_VAR[provider])) return 'env';
+    if (provider !== 'anthropic' && provider !== 'cursor' && Deno.env.get(ENV_VAR[provider])) return 'env';
     return null;
   });
 }
@@ -668,6 +728,10 @@ function envCandidates(projectId: string, provider: LlmProvider): ResolvedKey[] 
   // (platformRouteKey), so which vendor and model a platform call uses is the
   // route row's choice, never a caller's (CONTRACT, 2026-11-21).
   if (provider === 'anthropic') return [];
+  // A Cursor job runs as the account that owns the key: a platform
+  // CURSOR_API_KEY would run a customer's agent on the operator's account
+  // and repo access. Cursor always needs the app's own key (DPA review SP-6).
+  if (provider === 'cursor') return [];
   const env = Deno.env.get(ENV_VAR[provider]);
   if (env) {
     log.warn('BYOK call using platform env key — BYOK not configured for this project', {
@@ -686,6 +750,29 @@ function envCandidates(projectId: string, provider: LlmProvider): ResolvedKey[] 
 
 /** Together's OpenAI-compatible API root, for a route row that names provider 'together'. */
 const TOGETHER_BASE_URL = 'https://api.together.xyz/v1';
+
+/**
+ * Model vendors the privacy policy names as subprocessors for platform-key
+ * calls (DPA review SP-2/SP-3/G-16). A KENSAURUS AI route row is edited on
+ * another service, so a row naming any other vendor is dropped here, on the
+ * server, before a report reaches it. A vendor joins this list only together
+ * with the privacy policy; MUSHI_EXTRA_ROUTE_PROVIDERS (comma-separated) is
+ * the switch for a self-host or for that same release.
+ */
+export const PUBLISHED_ROUTE_PROVIDERS: readonly string[] = ['openai', 'openrouter', 'anthropic'];
+
+export function routeProviderAllowed(
+  provider: string,
+  get: (name: string) => string | undefined = (n) => Deno.env.get(n),
+): boolean {
+  const p = provider.trim().toLowerCase();
+  if (PUBLISHED_ROUTE_PROVIDERS.includes(p)) return true;
+  const extra = (get('MUSHI_EXTRA_ROUTE_PROVIDERS') ?? '')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(p);
+}
 
 /** Route providers mushi can run on the platform key, and their secrets. */
 const ROUTE_PROVIDER_SECRET: Record<string, string> = {
@@ -707,6 +794,7 @@ export function platformRouteKey(
   projectId: string,
   candidate: { provider: string; model: string; priority: number; params?: Record<string, unknown> },
 ): (ResolvedKey & { provider: LlmProvider }) | null {
+  if (!routeProviderAllowed(candidate.provider)) return null;
   const secretOverride = candidate.params?.secret_name;
   const secret = typeof secretOverride === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(secretOverride)
     ? secretOverride

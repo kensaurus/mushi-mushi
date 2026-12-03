@@ -1,10 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * The docs bridge hands the user's access token to the docs window that
- * opened it. It must only do so for an allowed docs origin, never post to a
- * local dev server from a production console, and never post without an
- * explicit Allow click.
+ * The docs bridge hands a docs sync token to the docs window that opened
+ * it. It must only do so for an allowed docs origin, never post to a local
+ * dev server from a production console, never post without an explicit
+ * Allow click, and never post the console's own session token: the docs
+ * live on kensaur.us, an origin shared with other apps (ADR 0091).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +21,13 @@ const SESSION = {
 }
 
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: SESSION, loading: false }) }))
+const DOCS_TOKEN = 'mdt_docs-only-token.sig'
+const apiFetch = vi.fn(async (_path: string, _opts?: unknown) => ({
+  ok: true as const,
+  data: { token: DOCS_TOKEN, expiresAt: 1_900_000_000 },
+}))
 vi.mock('../lib/supabase', () => ({
+  apiFetch: (path: string, opts?: unknown) => apiFetch(path, opts),
   supabase: {
     auth: {
       getSession: vi.fn(async () => ({ data: { session: SESSION } })),
@@ -62,6 +69,7 @@ describe('DocsBridgePage consent', () => {
 
   beforeEach(() => {
     postMessage.mockClear()
+    apiFetch.mockClear()
     Object.defineProperty(window, 'opener', { value: { postMessage }, configurable: true, writable: true })
     vi.spyOn(window, 'close').mockImplementation(() => {})
     container = document.createElement('div')
@@ -95,6 +103,7 @@ describe('DocsBridgePage consent', () => {
     expect(container.textContent).toContain('Sign in to the docs as dev@example.com?')
     expect(container.textContent).toContain('https://kensaur.us')
     expect(postMessage).not.toHaveBeenCalled()
+    expect(apiFetch).not.toHaveBeenCalled()
 
     await act(async () => {
       button('Allow')!.click()
@@ -102,7 +111,28 @@ describe('DocsBridgePage consent', () => {
     expect(postMessage).toHaveBeenCalledTimes(1)
     const [payload, origin] = postMessage.mock.calls[0]
     expect(origin).toBe('https://kensaur.us')
-    expect(payload).toMatchObject({ type: 'mushi:docs-bridge:token', nonce: 'n1', accessToken: 'fake-access-token' })
+    expect(payload).toMatchObject({ type: 'mushi:docs-bridge:token', nonce: 'n1', accessToken: DOCS_TOKEN })
+  })
+
+  it('hands the docs a docs-only token, never the console session', async () => {
+    await render('https://kensaur.us')
+    await act(async () => {
+      button('Allow')!.click()
+    })
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+    expect(apiFetch.mock.calls[0]![0]).toBe('/v1/admin/migrations/docs-token')
+    expect(apiFetch.mock.calls[0]![1]).toMatchObject({ method: 'POST', cache: 'no-store' })
+    expect(JSON.stringify(postMessage.mock.calls)).not.toContain(SESSION.access_token)
+  })
+
+  it('posts nothing when the docs token cannot be made', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: false, error: { code: 'NOT_CONFIGURED', message: 'x' } } as never)
+    await render('https://kensaur.us')
+    await act(async () => {
+      button('Allow')!.click()
+    })
+    expect(postMessage).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('could not be made right now')
   })
 
   it('posts nothing when the user cancels', async () => {

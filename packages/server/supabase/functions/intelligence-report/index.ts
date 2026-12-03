@@ -4,6 +4,7 @@ import { openAiProvider } from '../_shared/openai-compat.ts';
 import { generateText } from 'npm:ai@4';
 import { getServiceClient } from '../_shared/db.ts';
 import { sendSlackNotification } from '../_shared/slack.ts';
+import { AI_PART } from '../_shared/ai-text-mark.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { log } from '../_shared/logger.ts';
 import { startCronRun, logLlmInvocation } from '../_shared/telemetry.ts';
@@ -292,6 +293,8 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
         if (settings?.slack_webhook_url) {
           await sendSlackNotification(settings.slack_webhook_url, {
             text: `Weekly Bug Intelligence — ${project.name}\n\n${digest.slice(0, 2000)}`,
+            // A model wrote the digest (EU AI Act Art. 50(2)).
+            ai: AI_PART.digest,
           }).catch((e) =>
             intelLog.error('Slack delivery failed', { err: sanitizeLlmError(String(e)) }),
           );

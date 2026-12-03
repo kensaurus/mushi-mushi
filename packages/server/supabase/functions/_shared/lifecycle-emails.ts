@@ -115,7 +115,7 @@ export function isTesterOnlyAccount(
 
 export interface LifecycleEmailInput {
   key: LifecycleEmailKey
-  /** Console base, e.g. https://kensaur.us/mushi-mushi/admin (no trailing slash). */
+  /** Console base, e.g. https://mushi.kensaur.us (no trailing slash). */
   adminUrl: string
   /** Signed one-click link; required for every key. */
   unsubscribeUrl?: string | null

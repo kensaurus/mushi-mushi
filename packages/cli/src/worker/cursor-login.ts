@@ -56,11 +56,15 @@ export function findLoginLink(text: string): string | null {
   return stripVTControlCharacters(text).match(LINK_RE)?.[0] ?? null
 }
 
-/** `cursor-agent login` with NO_OPEN_BROWSER=1, no shell; the link is read from what it prints. */
-function spawnCursorLogin(): LoginProcess {
+/**
+ * `cursor-agent login` with NO_OPEN_BROWSER=1, no shell; the link is read from
+ * what it prints. `how` is the sandbox's command (Sandbox.agentSpawn), so the
+ * sign-in lands where the sandboxed runs read it (ADR 0087).
+ */
+export function spawnCursorLogin(how?: { file: string; args: string[]; env: NodeJS.ProcessEnv }): LoginProcess {
   // On Windows the shim needs a shell: start the CLI's own node.exe instead (ENOENT on k, 2026-12-01).
-  const [file, argv] = cursorAgentCommand(['login'])
-  const child = spawn(file, argv, { env: { ...process.env, NO_OPEN_BROWSER: '1' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const [file, argv] = how ? [how.file, how.args] : cursorAgentCommand(['login'])
+  const child = spawn(file, argv, { env: how ? how.env : { ...process.env, NO_OPEN_BROWSER: '1' }, stdio: ['ignore', 'pipe', 'pipe'] })
   let seen = ''
   let resolveUrl: (u: string | null) => void = () => {}
   const url = new Promise<string | null>((r) => {

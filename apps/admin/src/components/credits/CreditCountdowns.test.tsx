@@ -79,6 +79,43 @@ describe('CreditCountdowns', () => {
 
 // Fresh-eyes 2026-11-18: an expired key led with "0 days", an empty bar and
 // "0 of 100 fixes sent today".
+// The status line said every expiring key was being spent when the rows showed
+// an unused key and an expired key with spend-down no longer running.
+describe('CreditCountdowns spend summary', () => {
+  it('does not say every expiring key is being spent when one is unused and one has ended', async () => {
+    const unused = {
+      ...KEY,
+      id: 'spare',
+      label: 'spare',
+      enabled: true,
+      state: 'active' as const,
+      creditsExpireAt: '2026-11-15T00:00:00Z',
+      projects: [],
+      otherApps: 0,
+      idleNote: null,
+    }
+    const ended = {
+      ...KEY,
+      id: 'old',
+      label: 'old-key',
+      enabled: false,
+      state: 'expired' as const,
+      creditsExpireAt: '2026-10-01T00:00:00Z',
+      projects: [],
+    }
+    await act(async () => {
+      root.render(
+        createElement(MemoryRouter, null, createElement(CreditCountdowns, { keys: [unused, ended], balance: null, canManageOrg: true, now: NOW, onChanged: vi.fn() })),
+      )
+    })
+    const status = container.querySelector('[aria-label="Expiring credits"]')!
+    expect(status.textContent).not.toContain('Every key with an expiry date is being spent')
+    expect(status.textContent).toContain('No Cursor key with an expiry date is being spent')
+    expect(status.textContent).toContain('1 is unused')
+    expect(status.textContent).toContain("1 key's credits have ended")
+  })
+})
+
 describe('CreditCountdowns expired key', () => {
   it('says Credits ended with a hatched bar, after the live keys', async () => {
     const expired = { ...KEY, id: 'old', label: 'old-key', creditsExpireAt: '2026-10-27T00:00:00Z' } as SpendDownKeyStatus

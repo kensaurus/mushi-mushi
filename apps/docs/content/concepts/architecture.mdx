@@ -155,14 +155,12 @@ out-of-band config.
 
 ## Data residency
 
-Each project pins to a region (`us` / `eu` / `jp`). The gateway has
-`307 Temporary Redirect` middleware (`regionRouter`) for requests that reach the
-wrong cluster, and the Core SDK can resolve and cache a project's endpoint in
-`localStorage`.
-
-Today there is one production project, in Tokyo (`ap-northeast-1`). No other
-regional endpoint is configured, so the middleware never redirects and every
-region is served there. See [Data residency](/security/data-residency).
+Hosted Mushi Mushi runs one production project, in Tokyo (`ap-northeast-1`),
+and there is no region to choose. The gateway keeps `307 Temporary Redirect`
+middleware (`regionRouter`) and the Core SDK can resolve and cache a project's
+endpoint in `localStorage`, for when a second cluster exists; today no other
+regional endpoint is configured, so nothing redirects. See
+[Data residency](/security/data-residency).
 
 ## Storage
 

@@ -8,6 +8,8 @@
  * Data: GET  /v1/admin/projects/:pid/ux-runs/:localRunId/pull-request
  *       POST /v1/admin/projects/:pid/ux-runs/:localRunId/merge { method }
  * Polls the PR every 30 s while a check is still running.
+ * The server runs every merge gate on the PR head (ADR 0088); a refusal lists
+ * them, and an owner or admin can merge anyway with a reason.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -17,6 +19,8 @@ import { PR_STATE_TONE_KEY } from '../../lib/chipTone'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { uxMergeBlocker, uxRequiredChecks, type UxCheckResult, type UxPullRequest, type UxRunListItem } from '../../lib/uxRuns'
+import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
+import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 type PrState = UxPullRequest['state']
@@ -60,6 +64,9 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
   const [merging, setMerging] = useState(false)
   const [mergedHere, setMergedHere] = useState(false)
   const [mergeError, setMergeError] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<MergeRefusal | null>(null)
+  const [override, setOverride] = useState(false)
+  const [overrideReason, setOverrideReason] = useState('')
   const inFlight = useRef(false)
 
   const data = pr.data
@@ -86,14 +93,22 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
     setMergeError(null)
     const res = await apiFetchMutate<{ merged: boolean; alreadyMerged: boolean; sha?: string; message?: string }>(`${base}/merge`, {
       method: 'POST',
-      body: JSON.stringify({ method }),
+      // An owner or admin merging past a refused gate sends the reason (ADR 0088).
+      body: JSON.stringify(override ? { method, override: true, overrideReason: overrideReason.trim() } : { method }),
     })
     inFlight.current = false
     setMerging(false)
     if (res.ok && (res.data?.merged || res.data?.alreadyMerged)) {
       setMergedHere(true)
       setConfirming(false)
+      setRefusal(null)
       onMerged()
+      return
+    }
+    const refused = mergeRefusalFrom(res)
+    if (refused && refused.gates.length > 0) {
+      setRefusal(refused)
+      setMergeError(null)
       return
     }
     setMergeError((res.ok ? res.data?.message : res.error?.message) ?? 'GitHub did not merge the PR.')
@@ -145,7 +160,7 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
         <Callout tone="ok">Merged{data?.baseRef ? ` into ${data.baseRef}` : ''}. Your repository’s CI runs on it now.</Callout>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Btn size="sm" variant="success" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setMergeError(null) }}>
+          <Btn size="sm" variant="success" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setMergeError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
             Merge to {baseRef}
           </Btn>
           {blocker && <span className="text-2xs text-fg-secondary">{blocker}</span>}
@@ -168,13 +183,22 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
                 <option value="merge">Merge commit</option>
                 <option value="rebase">Rebase</option>
               </SelectField>
-              <Btn size="sm" variant="success" loading={merging} disabled={merging} onClick={() => void merge()}>
-                {merging ? 'Merging…' : 'Confirm merge'}
+              <Btn size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
+                {merging ? 'Merging…' : override ? 'Merge anyway' : 'Confirm merge'}
               </Btn>
               <Btn size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
                 Cancel
               </Btn>
             </div>
+            {refusal && (
+              <MergeGateRefusal
+                refusal={refusal}
+                override={override}
+                reason={overrideReason}
+                onOverrideChange={setOverride}
+                onReasonChange={setOverrideReason}
+              />
+            )}
           </div>
         </Callout>
       )}

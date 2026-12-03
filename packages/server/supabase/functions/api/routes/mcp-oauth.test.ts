@@ -62,7 +62,8 @@ Deno.test('isAllowedRedirectUri rejects remote http and dangerous schemes', () =
 // ── Scope mapping ─────────────────────────────────────────────────────────────
 
 Deno.test('mapOAuthScopeToKeyScopes grants the full CLI-login set for mcp:write', () => {
-  assertEquals(mapOAuthScopeToKeyScopes('mcp:read mcp:write'), ['report:write', 'mcp:read', 'mcp:write'])
+  // fixes:dispatch is written out on the key, never implied (ADR 0088).
+  assertEquals(mapOAuthScopeToKeyScopes('mcp:read mcp:write'), ['report:write', 'mcp:read', 'mcp:write', 'fixes:dispatch'])
 })
 
 Deno.test('mapOAuthScopeToKeyScopes degrades to read-only otherwise', () => {

@@ -36,12 +36,17 @@ describe('design refresh runs and the route caps', () => {
     expect(out.map((f) => f.id)).toEqual(['f'])
   })
 
-  it('reports a read that hit the 50-run or 500-finding cap', () => {
+  it('a full page of runs never makes the read incomplete; a full page of findings still does', () => {
+    // The route appends every check's latest run, so 50 (or more) runs still
+    // show each check. Only the 500-finding cap cuts the list short.
     const runs = Array.from({ length: 50 }, (_, i) => ({ id: `r${i}`, gate: 'code_health', status: 'pass' }))
-    expect(findingsReadTruncated({ runs, findings: [] })).toBe(true)
+    const withOlderCheck = [...runs, { id: 'design-1', gate: 'design_drift', status: 'fail', summary: { phase: 'scan' } }]
+    expect(findingsReadTruncated({ runs, findings: [] })).toBe(false)
+    expect(findingsReadTruncated({ runs: withOlderCheck, findings: [] })).toBe(false)
     expect(findingsReadTruncated({ runs: runs.slice(0, 3), findings: [] })).toBe(false)
     const findings = Array.from({ length: 500 }, (_, i) => ({ id: `f${i}`, gate_run_id: 'r0', message: 'm' }))
     expect(findingsReadTruncated({ runs: runs.slice(0, 1), findings })).toBe(true)
+    expect(findingsReadTruncated({ runs: runs.slice(0, 1), findings: findings.slice(0, 499) })).toBe(false)
   })
 })
 

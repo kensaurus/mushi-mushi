@@ -74,6 +74,7 @@ import { consoleDate } from '../lib/format'
 const CodeHealthPage = lazy(() => import('./CodeHealthPage').then((m) => ({ default: m.CodeHealthPage })))
 const DriftPage = lazy(() => import('./DriftPage').then((m) => ({ default: m.DriftPage })))
 const AnomaliesPage = lazy(() => import('./AnomaliesPage').then((m) => ({ default: m.AnomaliesPage })))
+const SafetyStopsPage = lazy(() => import('./SafetyStopsPage').then((m) => ({ default: m.SafetyStopsPage })))
 
 interface LlmRecent {
   function_name: string
@@ -174,7 +175,7 @@ export function HealthPage() {
       {/* The one bar sits under the view's page title (ADR 0066). */}
       <PageHeaderTabsProvider tabs={<HealthSectionsBar tabLabels={HEALTH_TAB_LABELS} />}>
         <Suspense fallback={<Loading text="Loading…" />}>
-          {view === 'code' ? <CodeHealthPage /> : view === 'schema' ? <DriftPage /> : <AnomaliesPage />}
+          {view === 'code' ? <CodeHealthPage /> : view === 'schema' ? <DriftPage /> : view === 'safety' ? <SafetyStopsPage /> : <AnomaliesPage />}
         </Suspense>
       </PageHeaderTabsProvider>
     </div>

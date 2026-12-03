@@ -66,7 +66,7 @@ nginx serves it on port 3000 with the SPA fallback. Built without `VITE_SUPABASE
 ## After it is up
 
 1. Point the CLI at it, so `mushi login` signs in on your console, not Mushi Mushi Cloud: `npx mushi-mushi config consoleUrl https://mushi.example.com` (or pass `--console-url` to `selfhost up`).
-2. Set the function secrets `ADMIN_BASE_URL` to the same address (links in Slack, Discord and email, and the `mushi login` approval page, open it) and `MUSHI_ADMIN_ORIGIN_ALLOWLIST` to its origin (without it, the browser blocks the console's calls to the API, except on `localhost` dev ports). `selfhost up --console-url` does all three. Compose needs none of this: the console and the API share one origin.
+2. Set the function secrets `ADMIN_BASE_URL` to the same address (links in Slack, Discord and email, and the `mushi login` approval page, open it) and `MUSHI_ADMIN_ORIGIN_ALLOWLIST` to its origin (without it, the browser blocks the console's calls to the API). `localhost` dev servers are refused too unless you set `MUSHI_ALLOW_LOCALHOST_ORIGINS=1`, which is for local development only. `selfhost up --console-url` does all three. Compose needs none of this: the console and the API share one origin.
 3. Run `npx mushi-mushi selfhost doctor`: its **Console answers** line checks the address responds with the console page.
 
 Every `VITE_*` value is listed on [Environment variables](/self-hosting/environment#console-build-vite_). The console's own Sentry DSN is `VITE_SENTRY_DSN`; see [Observability](/self-hosting/observability).

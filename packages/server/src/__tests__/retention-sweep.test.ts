@@ -106,6 +106,9 @@ describe('deleteOldReportsBatch', () => {
     await expect(deleteOldReportsBatch(db as never, 'proj_1', '2026-04-01T00:00:00Z', 2)).resolves.toEqual({
       deleted: 2,
       error: null,
+      selected: 2,
+      screenshotsDeleted: 0,
+      keptIds: [],
     })
 
     expect(db.from).toHaveBeenCalledTimes(2)
@@ -120,6 +123,7 @@ describe('deleteOldReportsBatch', () => {
     await expect(deleteOldReportsBatch(db as never, 'proj_1', '2026-04-01T00:00:00Z')).resolves.toEqual({
       deleted: 0,
       error: null,
+      selected: 0,
     })
 
     expect(db.from).toHaveBeenCalledTimes(1)
@@ -135,7 +139,7 @@ describe('deleteOldReportsBatch', () => {
     const delErr = new QueryChain({ data: null, error: { message: 'delete failed' } })
     await expect(
       deleteOldReportsBatch(makeDb([select, delErr]) as never, 'proj_1', '2026-04-01T00:00:00Z'),
-    ).resolves.toEqual({ deleted: 0, error: 'delete failed' })
+    ).resolves.toEqual({ deleted: 0, error: 'delete failed', selected: 1, screenshotsDeleted: 0, keptIds: [] })
   })
 
   // Sentry MUSHI-MUSHI-SERVER-N: PostgREST occasionally returns
@@ -159,7 +163,7 @@ describe('deleteOldReportsBatch', () => {
         'proj_1',
         '2026-04-01T00:00:00Z',
       ),
-    ).resolves.toEqual({ deleted: 1, error: null })
+    ).resolves.toEqual({ deleted: 1, error: null, selected: 1, screenshotsDeleted: 0, keptIds: [] })
   })
 
   it('surfaces the error if the schema-cache miss persists across the retry', async () => {
@@ -192,7 +196,7 @@ describe('deleteOldReportsBatch', () => {
 
     await expect(
       deleteOldReportsBatch(makeDb([select, del]) as never, 'proj_1', '2026-04-01T00:00:00Z', 2, 'r1'),
-    ).resolves.toEqual({ deleted: 1, error: null })
+    ).resolves.toEqual({ deleted: 1, error: null, selected: 1, screenshotsDeleted: 0, keptIds: [] })
 
     expect(select.calls).toEqual(['select', 'eq', 'lt', 'neq:id=r1', 'order', 'limit'])
   })

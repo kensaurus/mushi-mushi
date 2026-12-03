@@ -1,7 +1,8 @@
 /**
  * FILE: _shared/ee-gate.ts
  * PURPOSE: Hono middleware applying the EE license gate to enterprise routes
- *          (SSO, audit export, retention policy CRUD, compliance exports).
+ *          (SSO, retention policy CRUD, compliance exports). The audit log is
+ *          not gated (ADR 0090).
  *
  * IMPORTANT: eval mode is NOT a hard-off — see _shared/ee-license.ts and
  * packages/server/ee/LICENSE §3. This middleware never returns 4xx for a
@@ -37,7 +38,7 @@ export function resetEeStatusCache(): void {
 
 /**
  * Gate an EE route. `feature` names the surface for the log line
- * (e.g. 'sso', 'audit-export', 'retention', 'compliance').
+ * (e.g. 'sso', 'retention', 'compliance').
  */
 export function requireEeLicense(feature: string) {
   return async function eeGate(c: Context, next: Next) {

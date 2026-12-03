@@ -145,10 +145,12 @@ describe('OpenPullRequests', () => {
     expect(host.textContent).toContain('Required check failing: gate.')
   })
 
-  it('confirms a merge while the fix PR\'s first review is still running', async () => {
+  // Changed for ADR 0088: confirming no longer skips a running review (confirmPendingReview is gone);
+  // the server refuses until it finishes, unless an owner or admin merges anyway with a reason.
+  it('a merge while the fix PR\'s first review runs sends no confirmPendingReview', async () => {
     render([{ ...pr(11, [check('gate', 'success')]), review: { state: 'queued', label: 'Review in progress', fixId: null, verdict: null } }])
     act(() => button('Merge')?.click())
-    expect(host.textContent).toContain('Its AI review is still running; merging now skips it.')
+    expect(host.textContent).toContain('Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway.')
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
     await act(async () => {
       button('Confirm merge')?.click()
@@ -156,14 +158,14 @@ describe('OpenPullRequests', () => {
     })
     expect(mocks.apiFetchMutate).toHaveBeenCalledWith(
       `/v1/admin/projects/${P}/pull-requests/o/web/11/merge`,
-      expect.objectContaining({ body: JSON.stringify({ method: 'squash', confirmPendingReview: true }) }),
+      expect.objectContaining({ body: JSON.stringify({ method: 'squash' }) }),
     )
   })
 
-  it('confirms when ANY linked review is pending, even if the one shown has a verdict', async () => {
+  it('says the review is running when ANY linked review is pending, even if the one shown has a verdict', async () => {
     render([{ ...pr(12, [check('gate', 'success')]), review: { state: 'merge', label: 'AI review: merge', fixId: null, verdict: 'merge', pending: true } }])
     act(() => button('Merge')?.click())
-    expect(host.textContent).toContain('Its AI review is still running; merging now skips it.')
+    expect(host.textContent).toContain('Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway.')
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
     await act(async () => {
       button('Confirm merge')?.click()
@@ -171,8 +173,42 @@ describe('OpenPullRequests', () => {
     })
     expect(mocks.apiFetchMutate).toHaveBeenCalledWith(
       `/v1/admin/projects/${P}/pull-requests/o/web/12/merge`,
-      expect.objectContaining({ body: JSON.stringify({ method: 'squash', confirmPendingReview: true }) }),
+      expect.objectContaining({ body: JSON.stringify({ method: 'squash' }) }),
     )
+  })
+
+  it('lists refused gates and sends an owner\'s or admin\'s "Merge anyway" with the reason (ADR 0088)', async () => {
+    render([pr(13, [check('gate', 'success')])])
+    act(() => button('Merge')?.click())
+    mocks.apiFetchMutate.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'REVIEW_MISSING', message: 'No AI review has finished on this pull request.' },
+      data: { overridable: true, gates: [{ code: 'REVIEW_MISSING', message: 'No AI review has finished on this pull request.', overridable: true }] },
+    })
+    await act(async () => {
+      button('Confirm merge')?.click()
+      await Promise.resolve()
+    })
+    const refusal = host.querySelector('[data-testid="merge-gate-refusal"]')!
+    expect(refusal.textContent).toContain('No AI review yet')
+    await act(async () => (refusal.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
+    expect(button('Merge anyway')?.disabled).toBe(true)
+    const reason = refusal.querySelector('input[type="text"], input:not([type])') as HTMLInputElement
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(reason, 'Release PR, reviewed by hand')
+      reason.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
+    await act(async () => {
+      button('Merge anyway')?.click()
+      await Promise.resolve()
+    })
+    expect(mocks.apiFetchMutate).toHaveBeenLastCalledWith(
+      `/v1/admin/projects/${P}/pull-requests/o/web/13/merge`,
+      expect.objectContaining({ body: JSON.stringify({ method: 'squash', override: true, overrideReason: 'Release PR, reviewed by hand' }) }),
+    )
+    expect(host.textContent).toContain('Merged')
   })
 
   // ADR 0030: a Mushi fix PR shows its AI review; a hold blocks Merge here.

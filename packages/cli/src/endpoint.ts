@@ -30,7 +30,7 @@ const DEFAULT_PUBLIC_ORIGIN = 'https://kensaur.us'
  * MUSHI_PUBLIC_ORIGIN, reduced to an http(s) origin. Unset or invalid → the
  * hosted default, so nothing changes unless an operator sets it.
  */
-export function resolvePublicOrigin(raw: string | undefined = process.env.MUSHI_PUBLIC_ORIGIN): string {
+function resolvePublicOrigin(raw: string | undefined = process.env.MUSHI_PUBLIC_ORIGIN): string {
   const v = raw?.trim()
   if (v) {
     try {

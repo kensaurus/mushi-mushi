@@ -55,10 +55,29 @@ export function clientIpOf(header: (name: string) => string | null | undefined):
   return xff?.length ? xff[xff.length - 1] : null
 }
 
-async function signClientIp(secret: string, ip: string): Promise<string> {
+async function hmacHex(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`client-ip:${ip}`))
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message))
   return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Label of the key that signs forwarded IPs. Changing it needs every signer and verifier deployed together. */
+const CLIENT_IP_KEY_LABEL = 'mushi-client-ip-v1'
+
+/**
+ * The key that signs a forwarded IP: HMAC(secret, label), so the raw
+ * service-role key never signs anything on the wire.
+ */
+export function clientIpKey(secret: string): Promise<string> {
+  return hmacHex(secret, CLIENT_IP_KEY_LABEL)
+}
+
+/**
+ * The signature `x-mushi-client-ip-sig` carries for `ip`. proxyToFunction
+ * sets it on a forward; the mcp function sets it on its OAuth proxy.
+ */
+export async function signClientIp(secret: string, ip: string): Promise<string> {
+  return hmacHex(await clientIpKey(secret), `client-ip:${ip}`)
 }
 
 /**

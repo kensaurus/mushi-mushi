@@ -194,6 +194,10 @@ describe('MCP protocol handshake', () => {
       'import_spend_bill',
       'remove_spend_import',
       'import_portfolio_resources',
+      // The security check for Supabase apps (ADR 0095): starting a run and
+      // re-testing a fix are writes; list_security_findings only reads.
+      'run_security_check',
+      'verify_fix',
     ])
     for (const t of tools) {
       expect(t.annotations, `${t.name} annotations`).toBeTruthy()
@@ -223,7 +227,8 @@ describe('MCP protocol handshake', () => {
   it('advertises the fix-plan / judge / triage prompts', async () => {
     const { prompts } = await client.listPrompts()
     const names = prompts.map(p => p.name).sort()
-    expect(names).toEqual(['explain_judge_result', 'mushi_setup', 'summarize_report_for_fix', 'triage_next_steps'])
+    // whats_broken and explain_report are the chat prompts (ADR 0097).
+    expect(names).toEqual(['explain_judge_result', 'explain_report', 'mushi_setup', 'summarize_report_for_fix', 'triage_next_steps', 'whats_broken'])
   })
 })
 

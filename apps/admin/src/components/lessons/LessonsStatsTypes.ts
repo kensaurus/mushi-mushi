@@ -7,6 +7,7 @@ export type LessonsTabId = 'overview' | 'lessons' | 'clusters' | 'query'
 
 type LessonsTopPriority =
   | 'no_project'
+  | 'lessons_waiting'
   | 'candidates_ready'
   | 'critical_lessons'
   | 'no_data'
@@ -21,6 +22,8 @@ export interface LessonsStats {
   activeLessons: number
   retiredLessons: number
   criticalLessons: number
+  /** Active lessons no owner or admin has approved yet: agents don't see them (ADR 0089). */
+  waitingApproval?: number
   candidateClusters: number
   promotedClusters: number
   readyToPromote: number

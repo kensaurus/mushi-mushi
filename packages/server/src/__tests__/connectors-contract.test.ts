@@ -48,6 +48,7 @@ const SETUP: Record<string, { credential: string; config: Record<string, unknown
   play_console: { credential: JSON.stringify({ client_email: 'sa@x.iam.gserviceaccount.com', private_key: rsa }), config: { package: 'com.glotit.app' }, bindings: [{ projectId: 'p1', externalId: 'com.glotit.app', role: 'android' }] },
   llm_usage: { credential: 'sk-admin-test', config: { provider: 'openai' }, bindings: [{ projectId: 'p1', externalId: 'proj_abc', role: 'spend' }] },
   revenuecat: { credential: 'sk_rc_test', config: {}, bindings: [{ projectId: 'p1', externalId: 'proj1a2b3c', role: 'billing' }] },
+  stripe: { credential: 'rk_test_read', config: {}, bindings: [{ projectId: 'p1', externalId: 'demo-app', role: 'billing' }] },
 }
 
 function ctx(kind: string, fetchImpl: (url: string, init?: RequestInit) => Promise<Response>, withCredential = true) {
@@ -114,6 +115,11 @@ function recorded(url: string, init?: RequestInit): Response {
     if (url.includes('/apps')) return json(200, { items: [{ type: 'app_store', app_store: { bundle_id: 'com.glotit.app' } }] })
     return json(200, { items: [] })
   }
+  if (url.includes('api.stripe.com')) {
+    if (url.includes('/products')) return json(200, { data: [{ id: 'prod_1', metadata: { app: 'demo-app' } }], has_more: false })
+    if (url.includes('/subscriptions')) return json(200, { data: [{ id: 'sub_1', items: { data: [{ price: { id: 'price_1', product: 'prod_1', metadata: {} } }] } }], has_more: false })
+    return json(200, { data: [], has_more: false })
+  }
   if (url.includes('rdap.org') || url.includes('crt.sh') || url.includes('itunes.apple.com') || url.includes('play.google.com')) return json(404, {})
   return json(404, {})
 }
@@ -121,12 +127,12 @@ function recorded(url: string, init?: RequestInit): Response {
 describe('connector contract', () => {
   it('every registered kind has a connector, and planned kinds are not faked', () => {
     const kinds = registry.listConnectors().map((c) => c.kind).sort()
-    expect(kinds).toEqual(['app_store_connect', 'github', 'http', 'llm_usage', 'play_console', 'public_probe', 'revenuecat', 'sentry', 'supabase'])
+    expect(kinds).toEqual(['app_store_connect', 'github', 'http', 'llm_usage', 'play_console', 'public_probe', 'revenuecat', 'sentry', 'stripe', 'supabase'])
     for (const k of registry.plannedKinds()) expect(() => registry.getConnector(k)).toThrow(registry.UnknownConnectorKind)
     expect(() => registry.getConnector('nope')).toThrow(registry.UnknownConnectorKind)
   })
 
-  for (const kind of ['github', 'supabase', 'sentry', 'http', 'public_probe', 'app_store_connect', 'play_console', 'llm_usage', 'revenuecat']) {
+  for (const kind of ['github', 'supabase', 'sentry', 'http', 'public_probe', 'app_store_connect', 'play_console', 'llm_usage', 'revenuecat', 'stripe']) {
     describe(kind, () => {
       it('probe without a credential is not_connected (or connected for public checks), never a throw', async () => {
         const c = registry.getConnector(kind)

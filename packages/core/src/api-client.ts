@@ -240,7 +240,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           // a copy-pasted Cloud URL with a trailing slash still counts as Cloud.
           const where =
             baseUrl === DEFAULT_API_ENDPOINT
-              ? 'Get the correct values at: https://kensaur.us/mushi-mushi/admin/projects'
+              ? 'Get the correct values at: https://mushi.kensaur.us/projects'
               : "Get the correct values from your Mushi console's Projects page.";
           console.error(
             `[Mushi] Credentials rejected (HTTP ${response.status}). ` +

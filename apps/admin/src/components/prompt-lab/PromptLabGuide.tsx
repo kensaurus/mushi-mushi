@@ -78,7 +78,7 @@ export function PromptLabGuide({ topPriority, stats }: Props) {
         <Link to="/judge" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Judge
         </Link>
-        . Never promote a candidate without a judge score ≥ 80%.
+        . Every approval goes in the audit log.
       </p>
     </FeatureExplainPanel>
   )

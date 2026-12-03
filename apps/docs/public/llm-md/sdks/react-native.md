@@ -156,6 +156,17 @@ The SDK captures **before** the bottom sheet overlays the screen. Users see a
 **thumbnail preview**, can **Remove** it before submit, and read an optional
 **privacy caption** under the image (0.19+).
 
+**Typed text is not masked on React Native.** The browser SDK covers what
+someone typed into a form before a screenshot leaves the page
+(`privacy.unmaskInputs` turns that off). React Native can't do the same:
+`react-native-view-shot`'s `captureScreen` returns one flat image of the
+native window, and the JavaScript SDK cannot find your `TextInput`s in it or
+paint over them without a native module. So whatever a text field shows is in
+the screenshot. Use what the SDK does have: the reporter sees the preview and
+can **Remove** it, the privacy caption reminds them to, and
+`capture.screenshot: false` turns capture off on screens with personal data
+(account, payment, health, messaging).
+
 ```tsx
 <MushiProvider
   config={{

@@ -41,6 +41,7 @@
  *   - Content truncated to Discord's practical 1900-char message budget.
  */
 
+import { AI_PART, aiNotice } from './ai-text-mark.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 
@@ -263,6 +264,8 @@ export interface TriageNotice {
   occurrenceCount?: number | null
   /** Set when this post is an escalation rather than a first sighting. */
   escalation?: boolean
+  /** False when no model wrote the summary (a heuristic classification). */
+  aiWritten?: boolean
 }
 
 /** Deep link into the console for this report, when ADMIN_BASE_URL is set. */
@@ -312,6 +315,8 @@ export async function notifyTriage(notice: TriageNotice): Promise<boolean> {
 
     const url = reportUrl(notice.reportId, notice.projectId)
     parts.push(url ?? `report id: \`${notice.reportId}\``)
+    // The summary is the classifier's (EU AI Act Art. 50(2)).
+    if (notice.aiWritten !== false && firstLine(notice.summary ?? '')) parts.push(`-# ${aiNotice(AI_PART.summary)}`)
 
     return await postTriageNotice(parts.join('\n'))
   } catch (err) {

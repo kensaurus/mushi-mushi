@@ -79,7 +79,7 @@ export function upgradeHintText(p: UpgradePlanHint): string {
   const parts: string[] = []
   if (p.included_diagnoses_per_month != null) parts.push(`${p.included_diagnoses_per_month.toLocaleString()} diagnoses a month`)
   parts.push(`${p.retention_days} days of history`)
-  if (p.feature_flags.audit_log) parts.push('an audit log')
+  // No "an audit log": every plan keeps one (ADR 0090), so it is not a reason to upgrade.
   if (p.feature_flags.email_support) parts.push('email support')
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
   return `Get ${list} on`

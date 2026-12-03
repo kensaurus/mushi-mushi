@@ -170,3 +170,26 @@ describe('GET /v1/sync/reports', () => {
     expect(filters[0]).toContain('100\\%\\_')
   })
 })
+
+describe('GET /v1/sync/lessons/:id (mushi lessons show)', () => {
+  // ADR 0089 §11: a lesson reaches the CLI only after an owner or admin approves it.
+  const lesson = (id: string, approved_at: string | null) => ({
+    id, project_id: P, rule_text: `rule ${id}`, anti_pattern: null, summary_paragraph: null, severity: 'warn',
+    frequency: 3, last_reinforced_at: '2026-12-01', cluster_id: null, promoted_at: '2026-12-01', retired_at: null,
+    approved_at, approved_by: approved_at ? 'u1' : null,
+  })
+  beforeEach(() => {
+    db = makeFakeDb({ reports: [], fixes: [], lessons: [lesson('l-ok', '2026-12-02'), lesson('l-wait', null)] })
+  })
+
+  it('returns an approved lesson', async () => {
+    const r = await get('/v1/sync/lessons/l-ok')
+    expect(r.status).toBe(200)
+    expect(r.json.data.rule_text).toBe('rule l-ok')
+  })
+
+  it('answers 404 for a lesson waiting for approval', async () => {
+    const r = await get('/v1/sync/lessons/l-wait')
+    expect(r.status).toBe(404)
+  })
+})

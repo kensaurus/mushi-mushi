@@ -52,6 +52,34 @@ export const SECRET_PATTERNS: ReadonlyArray<{ re: RegExp; label: SecretLabel }> 
   { re: /\bsb_secret_[A-Za-z0-9_-]{20,}/, label: 'Supabase secret key' },
 ]
 
+/**
+ * The `role` claim of a JWT, or null. atob, not Buffer, so the server (Deno)
+ * and the CLI (Node) run the same code.
+ * @public Read by the CLI's bundle scan and the server's security check.
+ */
+export function jwtRole(token: string): string | null {
+  const part = token.split('.')[1]
+  if (!part) return null
+  try {
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/')
+    const json = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))) as { role?: unknown }
+    return typeof json.role === 'string' ? json.role : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A Supabase key that skips row level security: an sb_secret_ key, or a JWT
+ * whose role is service_role. The anon key (role anon) and sb_publishable_
+ * keys are public by design.
+ * @public Read by the server's security check (ADR 0095).
+ */
+export function isSupabaseSecretKey(m: { label: string; value: string }): boolean {
+  if (m.label === 'Supabase secret key') return true
+  return m.label === 'JWT' && jwtRole(m.value) === 'service_role'
+}
+
 export interface SecretMatch {
   label: SecretLabel
   /** 1-based line of the match. */

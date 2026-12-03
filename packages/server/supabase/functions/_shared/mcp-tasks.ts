@@ -105,8 +105,11 @@ export interface VoiceIntakeSessionRow {
 
 export type McpTaskStatus = 'working' | 'input_required' | 'completed' | 'failed' | 'cancelled'
 
+/** A tool result content block: text, or an image such as a report's screenshot (ADR 0097). */
+export type ToolContentBlock = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+
 export interface CallToolResult extends Record<string, unknown> {
-  content: Array<{ type: 'text'; text: string }>
+  content: ToolContentBlock[]
   structuredContent?: Record<string, unknown>
   isError?: boolean
 }
@@ -687,7 +690,7 @@ export async function handleTasksUpdate(deps: TaskHandlerDeps, params: Record<st
   if (result.isError) {
     const task = voiceSessionToTask(confirmed, null, deps.now)
     task.status = 'failed'
-    task.error = { code: -32000, message: result.content[0]?.text ?? 'dispatch failed' }
+    task.error = { code: -32000, message: (result.content[0]?.type === 'text' ? result.content[0].text : undefined) ?? 'dispatch failed' }
     return envelope(task)
   }
   const fixId = typeof result.structuredContent?.fixId === 'string' ? result.structuredContent.fixId : null

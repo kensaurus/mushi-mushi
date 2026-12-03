@@ -8,6 +8,10 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { findSimilarReports, type SimilarReport } from './embeddings.ts'
 import { log } from './logger.ts'
+import { sanitizeForLLM } from './sanitize.ts'
+import { untrustedBlock } from './untrusted-fence.ts'
+
+const scrub = (t: string) => sanitizeForLLM(t).text
 
 export type McpToolCallRecord = {
   toolName: string
@@ -197,19 +201,21 @@ export async function gatherMcpTriageContext(
 export function formatMcpTriageContextForPrompt(ctx: McpTriageContext): string {
   const sections: string[] = []
 
+  // Other reports' descriptions and graph labels are written by reporters or
+  // derived from their words: fenced, so Stage 2's air gap holds.
   if (ctx.similarBugs.length > 0) {
     const lines = ctx.similarBugs.map(
       (s) =>
-        `- [${s.similarity.toFixed(2)}] ${s.reportId.slice(0, 8)}… ${s.category}: ${s.description.slice(0, 120)}`,
+        `- [${s.similarity.toFixed(2)}] ${s.reportId.slice(0, 8)}… ${String(s.category).slice(0, 40)}: ${String(s.description ?? '').slice(0, 120)}`,
     )
-    sections.push(`## Similar bugs (MCP get_similar_bugs)\n${lines.join('\n')}`)
+    sections.push(`## Similar bugs (MCP get_similar_bugs)\n${untrustedBlock('similar_reports', lines.join('\n'), { max: 4000, scrub })}`)
   }
 
   if (ctx.graphNodes.length > 0) {
     const nodeLines = ctx.graphNodes
       .slice(0, 15)
-      .map((n) => `- ${n.node_type}: ${n.label}`)
-    sections.push(`## Knowledge graph neighborhood (MCP get_knowledge_graph)\n${nodeLines.join('\n')}`)
+      .map((n) => `- ${String(n.node_type).slice(0, 40)}: ${String(n.label ?? '').slice(0, 200)}`)
+    sections.push(`## Knowledge graph neighborhood (MCP get_knowledge_graph)\n${untrustedBlock('similar_reports', nodeLines.join('\n'), { max: 4000, scrub })}`)
   }
 
   return sections.length > 0 ? `\n${sections.join('\n\n')}` : ''

@@ -79,9 +79,12 @@ describe('mcp http edge function — outputSchema parity (B3)', () => {
     expect(out.properties.results?.type).toBe('array')
   })
 
-  it('dispatch_fix advertises { fixId, status } — the dispatch route returns nothing else', () => {
-    const out = DISCOVERY.tools.dispatch_fix?.outputSchema as { properties: Record<string, unknown> }
-    expect(Object.keys(out.properties).sort()).toEqual(['fixId', 'status'])
+  it('dispatch_fix advertises { fixId, status }, or { status, approval, message } while a person must approve (ADR 0088), and nothing else', () => {
+    const out = DISCOVERY.tools.dispatch_fix?.outputSchema as { properties: Record<string, unknown>; required?: string[]; additionalProperties?: boolean }
+    expect(Object.keys(out.properties).sort()).toEqual(['approval', 'fixId', 'message', 'status'])
+    // fixId is absent while the dispatch waits for a person; status is always there.
+    expect(out.required).toEqual(['status'])
+    expect(out.additionalProperties).toBe(false)
   })
 
   it('handleToolsCall emits structuredContent when an outputSchema is defined', () => {

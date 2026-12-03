@@ -13,6 +13,8 @@ import {
   countdownDisplayTone,
   countdownStatusTone,
   creditsBlocker,
+  expiringSpendStatus,
+  spendDownPaying,
   spendDownSwitchLocked,
   spendDownUnused,
   watchSummary,
@@ -80,6 +82,59 @@ describe('spend-down switch rows', () => {
     expect(spendDownUnused({ state: 'active', projects: [{}], otherApps: 0 })).toBe(false)
     expect(spendDownUnused({ state: 'active', projects: [], otherApps: 2 })).toBe(false)
     expect(spendDownUnused({ state: 'off', projects: [], otherApps: 0 })).toBe(false)
+  })
+  it('counts a key as being spent only while an app sends bugs through it', () => {
+    expect(spendDownPaying({ state: 'active', projects: [{}], otherApps: 0 })).toBe(true)
+    expect(spendDownPaying({ state: 'active', projects: [], otherApps: 1 })).toBe(true)
+    expect(spendDownPaying({ state: 'active', projects: [], otherApps: 0 })).toBe(false)
+    expect(spendDownPaying({ state: 'expired', projects: [{}], otherApps: 0 })).toBe(false)
+  })
+})
+
+describe('expiring credits status line', () => {
+  const card = (id: string, daysLeft: number, provider: 'cursor' | 'firecrawl' = 'cursor') => ({
+    id,
+    provider,
+    name: id,
+    daysLeft,
+    verb: (provider === 'firecrawl' ? 'resets' : 'expires') as 'expires' | 'resets',
+  })
+  const key = (id: string, state: 'off' | 'active' | 'expired' | 'not_started' | 'key_unusable', projects: unknown[] = []) => ({
+    id,
+    state,
+    projects,
+    otherApps: 0,
+    idleNote: null,
+  })
+
+  it('does not call an unused key and an ended key being spent', () => {
+    const status = expiringSpendStatus(
+      [card('old', 0), card('spare', 18)],
+      [key('old', 'expired'), key('spare', 'active')],
+    )
+    expect(status.tone).toBe('warn')
+    expect(status.sentence).toBe("No Cursor key with an expiry date is being spent: 1 is unused, and 1 key's credits have ended.")
+    expect(status.sentence).not.toContain('Every key with an expiry date is being spent')
+  })
+
+  it('says every key is being spent only when each one still pays for an app', () => {
+    const status = expiringSpendStatus(
+      [card('a', 4), card('firecrawl', 11, 'firecrawl')],
+      [key('a', 'active', [{}])],
+    )
+    expect(status).toEqual({
+      tone: 'ok',
+      sentence: 'Every key with an expiry date is being spent. The soonest, a, expires in 4 days.',
+    })
+  })
+
+  it('names the soonest key that still has credits when another key has ended', () => {
+    const status = expiringSpendStatus(
+      [card('old', 0), card('live', 6)],
+      [key('old', 'expired'), key('live', 'active', [{}])],
+    )
+    expect(status.sentence).toBe('Every Cursor key that still has credits is being spent. The soonest, live, expires in 6 days.')
+    expect(status.sentence).not.toContain('0 days')
   })
 })
 

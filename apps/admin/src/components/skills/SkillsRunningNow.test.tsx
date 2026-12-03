@@ -133,4 +133,19 @@ describe('SkillsRunningNow', () => {
     })
     expect(host.textContent).toContain('Running now')
   })
+
+  it('does not call a finished skill run the last pipeline run on the Pipeline Runs tab', async () => {
+    state.runs = [run({ status: 'done', skill_slug: 'audit-ui-states', stop_reason: 'Finished.' })]
+    state.pipelines = []
+    await act(async () => {
+      root.render(
+        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, hideWhenEmpty: true })),
+      )
+    })
+    const heading = host.querySelector('[data-testid="skills-running-now"] h2')
+    expect(heading?.textContent).toBe('Last skill run')
+    expect(host.textContent).toContain('audit-ui-states')
+    expect(host.textContent).toContain('not a pipeline run')
+    expect(heading?.textContent).not.toBe('Last run')
+  })
 })

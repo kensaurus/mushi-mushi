@@ -83,6 +83,26 @@ export function scrubPii(text: string): string {
   return result
 }
 
+/**
+ * The narrower scrub for code-shaped text (stack traces, file paths, user
+ * agents, selectors): secret tokens and email addresses only. The SSN, card,
+ * IP and phone patterns are left out because they eat line:column pairs,
+ * epoch-ms timestamps and dotted version strings that a fix needs.
+ */
+const CODE_PATTERNS = PATTERNS.filter(({ replacement }) =>
+  !/^\[REDACTED_(SSN|CC|IP|IPV6|PHONE)\]$/.test(replacement),
+)
+
+export function scrubCode(text: string): string {
+  if (!text) return text
+  let result = text
+  for (const { regex, replacement } of CODE_PATTERNS) {
+    result = result.replace(new RegExp(regex.source, regex.flags), replacement)
+  }
+  return result
+}
+
+/** @deprecated Use reportForModel (report-for-model.ts): it covers every report field a prompt reads. */
 export function scrubReport(report: Record<string, any>): Record<string, any> {
   const r = { ...report }
   if (typeof r.description === 'string') r.description = scrubPii(r.description)

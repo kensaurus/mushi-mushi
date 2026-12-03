@@ -51,6 +51,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'connectors', register: 'registerConnectorRoutes', count: 4 },
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   { file: 'vulnerabilities', register: 'registerVulnerabilityRoutes', count: 4 },
+  // ADR 0095: the security check for Supabase apps (read, scan, verify, settings).
+  { file: 'security-check', register: 'registerSecurityCheckRoutes', count: 4 },
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
   // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.
   { file: 'sentry-policy', register: 'registerSentryPolicyRoutes', count: 2 },
@@ -65,6 +67,18 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
   { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
+  // 2026-12-02: Prompt Lab governance (ADR 0089) carries the golden sets and the eval core.
+  { file: 'prompt-lab-governance', register: 'registerPromptGovernanceRoutes', count: 5 },
+  // 2026-12-02: DSAR export/erase (G-14) added with api ~8 KB under its budget.
+  { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
+  // ADR 0093: link a Slack user to your Mushi account (GET/POST …/link, GET …/links, DELETE …/links/:id).
+  { file: 'slack-link', register: 'registerSlackLinkRoutes', count: 3 },
+  // ADR 0093: GET/PATCH /v1/org/:id/security and the three SSO domain paths (api size budget).
+  { file: 'identity', register: 'registerIdentityRoutes', count: 4 },
+  // 2026-12-02: the safety stops (ADR 0092) took api past its budget.
+  { file: 'safety', register: 'registerSafetyRoutes', count: 5 },
+  // 2026-12-02: the break-even card (ADR 0098).
+  { file: 'break-even', register: 'registerBreakEvenRoutes', count: 6 },
 ]
 
 describe('route groups that run in api-loop', () => {

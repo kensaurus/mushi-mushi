@@ -6,19 +6,20 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { loadConfig } from './config.js'
-import { resolvePublicOrigin } from './endpoint.js'
 
 /**
- * Canonical hosted admin console (VITE_BASE_PATH=/mushi-mushi/admin/) on the
- * public origin (MUSHI_PUBLIC_ORIGIN; MUSHI_CONSOLE_URL still wins below).
- * @internal Exported for tests only.
+ * The hosted console, on its own origin (ADR 0091). MUSHI_CONSOLE_URL and the
+ * saved consoleUrl still win below.
  */
-export const HOSTED_CONSOLE_BASE = `${resolvePublicOrigin()}/mushi-mushi/admin`
+export const HOSTED_CONSOLE_BASE = 'https://mushi.kensaur.us'
+
+/** Where the hosted console used to live; read as HOSTED_CONSOLE_BASE. */
+const LEGACY_HOSTED_CONSOLE_BASES = ['https://kensaur.us/mushi-mushi/admin', 'https://www.kensaur.us/mushi-mushi/admin']
 
 const LOCAL_ADMIN_URL = 'http://localhost:6464'
 const LOCAL_PROBE_MS = 800
 
-/** @internal Exported for tests only. */
+/** A console address without trailing slashes; the old hosted address reads as the new one. */
 export function normalizeConsoleBase(url: string): string {
   // Char-by-char trailing-slash trim (not `/\/+$/`) to avoid a ReDoS surface on
   // attacker-controlled console URLs and the CodeQL polynomial-regex alert that
@@ -26,7 +27,9 @@ export function normalizeConsoleBase(url: string): string {
   const trimmed = url.trim()
   let end = trimmed.length
   while (end > 0 && trimmed.charCodeAt(end - 1) === 47 /* '/' */) end--
-  return trimmed.slice(0, end)
+  const base = trimmed.slice(0, end)
+  // A config or env saved before the move still opens the console directly.
+  return LEGACY_HOSTED_CONSOLE_BASES.includes(base) ? HOSTED_CONSOLE_BASE : base
 }
 
 export function consoleUrl(base: string, route: string): string {

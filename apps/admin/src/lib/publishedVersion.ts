@@ -8,6 +8,10 @@
  * apps/admin changes, so a release never refreshed the constant. The chip now
  * follows the catalog and falls back to the build constant when the call
  * fails.
+ *
+ * NOTES (review round 2, PR #1288, finding 3): `usePublishedVersion` takes an
+ * `enabled` flag so a caller that doesn't display a package's version yet can
+ * defer the lookup instead of fetching it from every mount.
  */
 import { useEffect, useState } from 'react'
 import { apiFetch } from './supabase'
@@ -57,10 +61,16 @@ export function getPublishedVersion(pkg: string): Promise<string | null> {
   return pending
 }
 
-/** The published version of `pkg`; `fallback` until (or unless) the catalog answers. */
-export function usePublishedVersion(pkg: string, fallback: string): string {
+/**
+ * The published version of `pkg`; `fallback` until (or unless) the catalog
+ * answers. `enabled` (default `true`) defers the network call entirely until
+ * it flips true — a caller that doesn't display this package's version yet
+ * shouldn't start fetching it (review finding 3, PR #1288).
+ */
+export function usePublishedVersion(pkg: string, fallback: string, enabled = true): string {
   const [version, setVersion] = useState(fallback)
   useEffect(() => {
+    if (!enabled) return
     let alive = true
     void getPublishedVersion(pkg).then((v) => {
       if (alive) setVersion(pickPublishedVersion(v, fallback))
@@ -68,7 +78,7 @@ export function usePublishedVersion(pkg: string, fallback: string): string {
     return () => {
       alive = false
     }
-  }, [pkg, fallback])
+  }, [pkg, fallback, enabled])
   return version
 }
 

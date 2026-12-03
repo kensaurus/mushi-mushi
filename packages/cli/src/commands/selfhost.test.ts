@@ -290,13 +290,19 @@ describe('selfhost doctor', () => {
 
   it('console: no address is info, Cloud\u2019s console for a self-host warns, an HTML 200 passes', async () => {
     expect(await consoleCheck(undefined, SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'info' })
-    expect(await consoleCheck('https://kensaur.us/mushi-mushi/admin', SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'warn' })
+    expect(await consoleCheck('https://mushi.kensaur.us', SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'warn' })
     const ok = new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
     expect(await consoleCheck('https://mushi.example.com/', SELF, fakeFetch(ok))).toMatchObject({ status: 'pass', summary: 'https://mushi.example.com answers (HTTP 200).' })
     const notFound = new Response('nope', { status: 404, headers: { 'content-type': 'text/plain' } })
     expect(await consoleCheck('https://mushi.example.com', SELF, fakeFetch(notFound))).toMatchObject({ status: 'warn', summary: expect.stringContaining('HTTP 404') })
     expect(await consoleCheck('https://mushi.example.com', SELF, fakeFetch(new Error('ECONNREFUSED')))).toMatchObject({ status: 'warn', summary: expect.stringContaining('ECONNREFUSED') })
     expect(await consoleCheck(undefined, 'https://kensaur.us/mushi-mushi/api', fakeFetch(new Error('unused')))).toBeNull()
+  })
+
+  it('console: Cloud is matched by origin, so a look-alike host is the user’s own console', async () => {
+    expect(await consoleCheck('https://kensaur.us/mushi-mushi/admin/', SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'warn', summary: expect.stringContaining('Cloud') })
+    const ok = new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } })
+    expect(await consoleCheck('https://mushi.kensaur.us.example.com', SELF, fakeFetch(ok))).toMatchObject({ status: 'pass' })
   })
 
   it('server: an unstamped deploy is info, a self-host claiming Cloud warns, a stamped one passes', async () => {

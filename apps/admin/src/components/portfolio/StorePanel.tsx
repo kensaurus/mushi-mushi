@@ -9,7 +9,8 @@
  */
 
 import { useState } from 'react'
-import { Badge, Btn, Callout, CopyButton, Section, type BadgeTone } from '../ui'
+import { Badge, Btn, Callout, Section, type BadgeTone } from '../ui'
+import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { TimedLoading } from './TimedLoading'
 import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
@@ -86,7 +87,15 @@ export function StorePanel({ projectId }: { projectId: string }) {
                   {data.findings.filter((f) => f.rule_id === r.ruleId).map((f) => (
                     <div key={f.id} className="flex flex-col gap-1 rounded-md border border-edge-subtle p-2 text-xs sm:flex-row sm:items-start sm:justify-between">
                       <span className="min-w-0 text-fg">{f.message}</span>
-                      {f.suggested_fix?.fix && <CopyButton value={`${f.message}\n\nFix: ${f.suggested_fix.fix}`} label="Copy fix prompt" />}
+                      {f.suggested_fix?.fix && (
+                        <span className="shrink-0">
+                          <CopyPromptButton
+                            text={`${f.message}\n\nFix: ${f.suggested_fix.fix}`}
+                            label="Copy fix prompt"
+                            testId="copy-finding-prompt"
+                          />
+                        </span>
+                      )}
                     </div>
                   ))}
                 </li>

@@ -17,6 +17,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { AI_PART } from './ai-text-mark.ts'
 import { log } from './logger.ts'
 import { sendBotMessage, sendSlackText } from './slack.ts'
 import { sendDiscordNotification } from './discord.ts'
@@ -202,6 +203,8 @@ async function notifyTeamChannels(
       ? `${adminBase}/reports/${encodeURIComponent(reportId)}?project=${encodeURIComponent(projectId)}`
       : null
     const text = eventText(event, summary, details, reportUrl)
+    // The report summary is the classifier's (EU AI Act Art. 50(2)).
+    const ai = r?.summary?.trim() ? AI_PART.summary : undefined
 
     const tasks: Promise<unknown>[] = []
 
@@ -213,13 +216,14 @@ async function notifyTeamChannels(
           threadTs: r?.slack_message_ts ?? null,
           db,
           projectId,
+          ai,
         }).then((res) => {
           // Bot path unavailable (no token) — fall back to the webhook.
-          if (!res.ok && s.slack_webhook_url) return sendSlackText(s.slack_webhook_url, text)
+          if (!res.ok && s.slack_webhook_url) return sendSlackText(s.slack_webhook_url, text, ai)
         }),
       )
     } else if (s.slack_webhook_url) {
-      tasks.push(sendSlackText(s.slack_webhook_url, text))
+      tasks.push(sendSlackText(s.slack_webhook_url, text, ai))
     }
 
     if (s.discord_webhook_url) {
@@ -231,6 +235,7 @@ async function notifyTeamChannels(
           summary: toPlainText(text),
           reportId,
           reportUrl: reportUrl ?? undefined,
+          ai,
         }),
       )
     }
@@ -244,6 +249,7 @@ async function notifyTeamChannels(
           summary: toPlainText(text),
           reportId,
           reportUrl: reportUrl ?? undefined,
+          ai,
         }),
       )
     }

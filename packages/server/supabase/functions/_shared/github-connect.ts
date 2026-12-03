@@ -165,7 +165,7 @@ export interface GithubAppConfig {
   redirectUri: string
   /** HMAC key for state and grants. */
   secret: string
-  /** Console base, e.g. https://kensaur.us/mushi-mushi/admin */
+  /** Console base, e.g. https://mushi.kensaur.us */
   adminBase: string
 }
 

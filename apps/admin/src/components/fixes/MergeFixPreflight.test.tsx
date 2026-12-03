@@ -5,6 +5,10 @@
  * a hold disables the merge until "Merge anyway" is ticked, and then sends
  * override: true; fix-first findings show before merging; a PR with no review
  * says "Not reviewed" and merges as before.
+ *
+ * ADR 0088: every merge runs the server's gates. A refusal lists each gate;
+ * "Merge anyway" (with a reason) is offered only when the server says this
+ * person may override; the old confirmPendingReview flag is never sent.
  */
 
 import { act, createElement } from 'react'
@@ -59,10 +63,13 @@ const button = (text: string) => {
   return b as HTMLButtonElement
 }
 
-function respond(review: FixReview, merge: { ok: boolean; error?: { code: string; message: string } } = { ok: true }) {
+function respond(
+  review: FixReview,
+  merge: { ok: boolean; error?: { code: string; message: string }; data?: unknown } = { ok: true },
+) {
   mocks.apiFetch.mockImplementation(async (url: string) => {
     if (url.endsWith('/timeline')) return { ok: true, data: { review } }
-    if (url.endsWith('/merge')) return merge.ok ? { ok: true, data: { reportStatus: 'fixed' } } : { ok: false, error: merge.error }
+    if (url.endsWith('/merge')) return merge.ok ? { ok: true, data: { reportStatus: 'fixed' } } : { ok: false, error: merge.error, data: merge.data }
     return { ok: true, data: {} }
   })
 }
@@ -172,12 +179,62 @@ describe('MergeFixPreflight — AI review gate', () => {
     expect(button('Squash merge').disabled).toBe(false)
   })
 
-  it('while the first review runs, says so and sends the confirmation with the click', async () => {
+  // Changed for ADR 0088: a click no longer skips a running review (confirmPendingReview is gone);
+  // only an owner or admin can merge before it finishes, with a reason.
+  it('while the first review runs, says who can merge anyway and never sends confirmPendingReview', async () => {
     respond({ ...NOT_REVIEWED, state: 'queued', label: 'Review in progress' })
     await open()
-    expect(document.body.textContent).toContain('The AI review is still running. Merging now skips it')
+    expect(document.body.textContent).toContain('The AI review is still running. Wait a few minutes for it; an owner or admin can merge anyway')
     await act(async () => button('Squash merge').click())
-    expect(mergeBody()).toEqual({ mergeMethod: 'squash', confirmPendingReview: true })
+    expect(mergeBody()).toEqual({ mergeMethod: 'squash' })
+  })
+
+  it('lists the gates the server refused and lets an owner or admin merge anyway with a reason', async () => {
+    respond(NOT_REVIEWED, {
+      ok: false,
+      error: { code: 'REVIEW_MISSING', message: 'No AI review has finished on this pull request.' },
+      data: {
+        overridable: true,
+        gates: [
+          { code: 'REVIEW_MISSING', message: 'No AI review has finished on this pull request.', overridable: true },
+          { code: 'CI_FAILED', message: 'CI failed on this commit: test.', overridable: true },
+        ],
+      },
+    })
+    await open()
+    await act(async () => button('Squash merge').click())
+    const refusal = document.body.querySelector('[data-testid="merge-gate-refusal"]')!
+    expect(refusal.textContent).toContain('No AI review yet')
+    expect(refusal.textContent).toContain('CI failed on this commit: test.')
+    expect(onMerged).not.toHaveBeenCalled()
+
+    const box = refusal.querySelector('input[type="checkbox"]') as HTMLInputElement
+    await act(async () => box.click())
+    expect(button('Merge anyway').disabled).toBe(true)
+    const reason = refusal.querySelector('input[type="text"], input:not([type])') as HTMLInputElement
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(reason, 'CI is flaky; ran it by hand')
+      reason.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    mocks.apiFetch.mockClear()
+    respond(NOT_REVIEWED)
+    await act(async () => button('Merge anyway').click())
+    expect(mergeBody()).toEqual({ mergeMethod: 'squash', override: true, overrideReason: 'CI is flaky; ran it by hand' })
+    expect(onMerged).toHaveBeenCalledWith('fixed')
+  })
+
+  it('a member sees why and who can merge, with no "Merge anyway"', async () => {
+    respond(NOT_REVIEWED, {
+      ok: false,
+      error: { code: 'CI_FAILED', message: 'CI failed on this commit: test.' },
+      data: { overridable: false, gates: [{ code: 'CI_FAILED', message: 'CI failed on this commit: test.', overridable: true }] },
+    })
+    await open()
+    await act(async () => button('Squash merge').click())
+    const refusal = document.body.querySelector('[data-testid="merge-gate-refusal"]')!
+    expect(refusal.textContent).toContain('Only a project owner or admin can merge past this')
+    expect(refusal.querySelector('input[type="checkbox"]')).toBeNull()
   })
 
   it('re-runs the review on request, and offers no second run while one is going', async () => {

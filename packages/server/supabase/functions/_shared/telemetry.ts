@@ -6,27 +6,32 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
-import { priceLlmCall, type LlmCost } from './llm-cost.ts'
+import { normalizeTokenUsage, priceLlmCall, providerForModel, type LlmCost } from './llm-cost.ts'
 import { otlpSpan, setGenAiAttributes, type GenAiProvider } from './otlp-exporter.ts'
 
 const log = rootLog.child('telemetry')
 
 // -----------------------------------------------------------------------------
-// Anthropic cache usage extraction (AI SDK v4 + @ai-sdk/anthropic v1)
+// Prompt-cache usage extraction (AI SDK v4, @ai-sdk/anthropic v1, @ai-sdk/openai v1)
 //
 // LLM-5 (audit 2026-04-23): the cache-hit query returned 0/17 last 24 h. Root
 // cause: callers logged `usage.promptTokens/completionTokens` but never
-// reached into `providerMetadata` for the Anthropic-specific counters. The
-// `classify-report` Stage 2 path does read them (via `stream.providerMetadata`)
-// but `fast-filter`, `judge-batch`, `intelligence-report`, and `fix-worker`
-// all dropped them, so the cache-hit ratio silently read as zero and Billing
-// still assumed the cold-price per token. This helper centralises the
-// extraction so every stage can log cache metrics with one line.
+// reached into `providerMetadata` for the cache counters. This helper
+// centralises the extraction so every stage can log cache metrics with one line.
 //
-// AI SDK v4 exposes the data as `result.experimental_providerMetadata` on
+// Where each provider reports it:
+//   - Anthropic: `providerMetadata.anthropic.cacheReadInputTokens` /
+//     `cacheCreationInputTokens` (raw body: `usage.cache_read_input_tokens` /
+//     `usage.cache_creation_input_tokens`).
+//   - OpenAI and OpenRouter (through @ai-sdk/openai): `providerMetadata.openai.
+//     cachedPromptTokens`, read from `usage.prompt_tokens_details.cached_tokens`
+//     (Chat Completions) or `usage.input_tokens_details.cached_tokens`
+//     (Responses). Those cached tokens are INSIDE the reported input count;
+//     `normalizeTokenUsage` (llm-cost.ts) is the one place that accounts for it.
+//
+// AI SDK v4 exposes the metadata as `result.experimental_providerMetadata` on
 // `generateObject` / `generateText` results, and `await stream.providerMetadata`
-// on streamed results. v5 renamed it to `providerMetadata` (no prefix). We
-// read both so the helper keeps working through the v4 → v5 migration.
+// on streamed results. v5 renamed it to `providerMetadata` (no prefix).
 // -----------------------------------------------------------------------------
 
 export interface AnthropicCacheUsage {
@@ -34,25 +39,45 @@ export interface AnthropicCacheUsage {
   cacheReadInputTokens: number | null
 }
 
-export function extractAnthropicCacheUsage(
-  meta: unknown,
-): AnthropicCacheUsage {
-  const fallback: AnthropicCacheUsage = {
-    cacheCreationInputTokens: null,
-    cacheReadInputTokens: null,
+function tokenCount(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null
+}
+
+function objectAt(obj: unknown, key: string): Record<string, unknown> | null {
+  if (!obj || typeof obj !== 'object') return null
+  const v = (obj as Record<string, unknown>)[key]
+  return v && typeof v === 'object' ? (v as Record<string, unknown>) : null
+}
+
+/**
+ * Cache reads and writes from a call's provider metadata, or, failing that,
+ * from a raw provider body / usage object (`raw`). Null when the call says
+ * nothing about the cache.
+ */
+export function extractCacheUsage(meta: unknown, raw?: unknown): AnthropicCacheUsage {
+  const anthropic = objectAt(meta, 'anthropic')
+  if (anthropic) {
+    return {
+      cacheCreationInputTokens: tokenCount(anthropic.cacheCreationInputTokens),
+      cacheReadInputTokens: tokenCount(anthropic.cacheReadInputTokens),
+    }
   }
-  if (!meta || typeof meta !== 'object') return fallback
-  const anthropic = (meta as { anthropic?: unknown }).anthropic
-  if (!anthropic || typeof anthropic !== 'object') return fallback
-  const { cacheCreationInputTokens, cacheReadInputTokens } = anthropic as {
-    cacheCreationInputTokens?: number
-    cacheReadInputTokens?: number
-  }
+  const openai = objectAt(meta, 'openai')
+  const cachedPrompt = tokenCount(openai?.cachedPromptTokens)
+  if (cachedPrompt !== null) return { cacheCreationInputTokens: null, cacheReadInputTokens: cachedPrompt }
+  const usage = objectAt(raw, 'usage') ?? (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null)
+  if (!usage) return { cacheCreationInputTokens: null, cacheReadInputTokens: null }
+  const wireCached = tokenCount(objectAt(usage, 'prompt_tokens_details')?.cached_tokens)
+    ?? tokenCount(objectAt(usage, 'input_tokens_details')?.cached_tokens)
   return {
-    cacheCreationInputTokens: typeof cacheCreationInputTokens === 'number' ? cacheCreationInputTokens : null,
-    cacheReadInputTokens: typeof cacheReadInputTokens === 'number' ? cacheReadInputTokens : null,
+    cacheCreationInputTokens: tokenCount(usage.cache_creation_input_tokens),
+    cacheReadInputTokens: tokenCount(usage.cache_read_input_tokens) ?? wireCached,
   }
 }
+
+/** The name callers already use; reads every provider's cache fields, not only Anthropic's. */
+export const extractAnthropicCacheUsage = extractCacheUsage
+
 
 // -----------------------------------------------------------------------------
 // LLM invocations
@@ -182,6 +207,35 @@ export function logLlmInvocation(
   return done
 }
 
+/**
+ * The usage the hosted wallet is debited for. The wallet adds input and
+ * cached input together, so input must be the uncached part only: an OpenAI
+ * or OpenRouter input count already holds its cache hits (normalizeTokenUsage).
+ * Anthropic cache writes are billed at 1.25x, but the wallet price table has
+ * no cache-write rate, so they are folded into input at 1.0x: a small,
+ * deliberate undercharge rather than an unpriced call. Pure; exported for tests.
+ */
+export function hostedWalletUsage(rec: LlmInvocationRecord): {
+  inputTokens: number
+  outputTokens: number
+  cachedInputTokens: number
+  units: number | undefined
+} {
+  const t = normalizeTokenUsage(providerForModel(rec.usedModel), {
+    inputTokens: rec.inputTokens,
+    cacheReadTokens: rec.cacheReadInputTokens,
+    cacheWriteTokens: rec.cacheCreationInputTokens,
+  })
+  return {
+    inputTokens: t.uncachedInput + t.cacheWrite,
+    outputTokens: rec.outputTokens ?? 0,
+    cachedInputTokens: t.cacheRead,
+    // Non-token models (STT seconds, TTS chars) price off `units`. Left
+    // undefined for token models so the cost falls out of the token branch.
+    units: rec.billableUnits ?? undefined,
+  }
+}
+
 function recordInvocation(
   db: SupabaseClient,
   rec: LlmInvocationRecord,
@@ -230,19 +284,7 @@ function writeInvocation(
       feature: rec.stage ? `${rec.functionName}.${rec.stage}` : rec.functionName,
       provider: providerFromModel(rec.usedModel),
       model: rec.usedModel,
-      usage: {
-        // Anthropic reports cache-creation tokens separately from input
-        // tokens and bills them at 1.25x. The wallet price table has no
-        // cache-creation rate, so they are folded into input at 1.0x —
-        // a small, deliberate undercharge rather than an unpriced call.
-        inputTokens: (rec.inputTokens ?? 0) + (rec.cacheCreationInputTokens ?? 0),
-        outputTokens: rec.outputTokens ?? 0,
-        cachedInputTokens: rec.cacheReadInputTokens ?? 0,
-        // Non-token models (STT seconds, TTS chars) price off `units`. Left
-        // undefined for token models so the cost falls out of the token
-        // branch exactly as before.
-        units: rec.billableUnits ?? undefined,
-      },
+      usage: hostedWalletUsage(rec),
       traceId: rec.langfuseTraceId,
       metadata: {
         function_name: rec.functionName,

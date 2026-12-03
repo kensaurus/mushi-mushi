@@ -24,6 +24,8 @@ const NEXT_ROUTE_RE = /\bapp\.(?:get|post|put|patch|delete|use|all|on)\(/
 const HANDLER_RE = /(?:async\s*)?\(\s*c\b[^)]*\)\s*=>/
 
 const AUTH_PATTERNS = [
+  // migration-progress.ts: a docs sign-in token (mdt_) or the console JWT.
+  ['docsTokenOrJwtAuth', 'docsTokenOrJwt'],
   ['apiKeyAuth', 'apiKeyAuth'],
   ['jwtAuth', 'jwtAuth'],
   ['adminOrApiKey', 'adminOrApiKey'],

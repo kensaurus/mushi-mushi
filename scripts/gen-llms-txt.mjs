@@ -100,6 +100,7 @@ const lines = [
   curated("Lovable or Bolt (no terminal)", "/quickstart/lovable-bolt"),
   curated("MCP server", "/quickstart/mcp"),
   curated("Ask Lovable why it broke", "/quickstart/lovable-mcp"),
+  curated("Use Mushi Mushi in Claude", "/quickstart/claude"),
   curated(
     "Connect your AI client",
     "/connect",

@@ -12,6 +12,8 @@
 import { SlackBotCard } from '../ops/SlackBotCard'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { LifecycleEmailsToggle } from './LifecycleEmailsToggle'
+import { TwoStepSignInCard } from '../security/TwoStepSignInCard'
+import { SlackLinksCard } from '../security/SlackLinksCard'
 
 /** @internal Exported for tests. */
 export const ACCOUNT_WIDE_HEADING = 'For every app'
@@ -31,6 +33,10 @@ export function AccountWideSettings() {
         </h2>
         <p className="max-w-prose text-xs text-fg-muted">{ACCOUNT_WIDE_LINE}</p>
       </div>
+      {/* Your own sign-in: an authenticator app as a second step (ADR 0093). */}
+      <TwoStepSignInCard id={SETTINGS_SECTION_IDS.twoStep} />
+      {/* The Slack accounts whose button presses act as you (ADR 0093). */}
+      <SlackLinksCard id={SETTINGS_SECTION_IDS.slackLinks} />
       {/* Account-scoped; saves on toggle, independent of the app's form above. */}
       <LifecycleEmailsToggle />
       {/* The team's own Slack bot for Ops; one per team, not per app. */}

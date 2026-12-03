@@ -9,7 +9,7 @@
     "prebuild": "node ../../scripts/sync-docs-screenshots.mjs && node ../../scripts/generate-llms-full.mjs",
     "predev": "node ../../scripts/sync-docs-screenshots.mjs",
     "dev": "next dev --webpack -p 3000",
-    "build": "next build --webpack && pagefind --site out --output-subdir _pagefind",
+    "build": "next build --webpack && pagefind --site out --output-subdir _pagefind && node ../../scripts/docs-csp-hashes.mjs out",
     "start": "next start -p 3001",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

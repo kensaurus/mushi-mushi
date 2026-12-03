@@ -1504,6 +1504,8 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    // The Ask tests here save a transcript the next widget would resume.
+    sessionStorage.clear();
     document.querySelectorAll('[data-mushi-test-suppress]').forEach((el) => el.remove());
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -1725,6 +1727,59 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     key(q(w, '[role="menuitem"]')!, 'Escape');
     expect(q(w, '[role="menu"]')).toBeNull();
     expect(w.getIsOpen()).toBe(true);
+    w.destroy();
+  });
+
+  it('the assistant says it is an AI, even when the host sets its own greeting (EU AI Act Art. 50(1))', () => {
+    const w = new MushiWidget({}, { ...noopCallbacks, assistantEnabled: true, assistantGreeting: 'Hi! Ask me anything.' });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="toggle-more-nav"]')!.click();
+    q<HTMLButtonElement>(w, '[role="menuitem"][data-action="assistant"]')!.click();
+    expect(q(w, '[data-ai-interaction-notice]')!.textContent).toBe("You're chatting with an AI, not a person. Answers can be wrong.");
+    expect(q(w, '.mushi-assistant-greeting')!.textContent).toBe('Hi! Ask me anything.');
+    w.destroy();
+  });
+
+  it('marks titles an AI wrote, and says so once under the list (EU AI Act Art. 50(2))', async () => {
+    const rows = [
+      { id: 'r-ai', status: 'classified', title: 'Checkout button does nothing', title_ai_generated: true, created_at: '2026-10-01T00:00:00Z' },
+      { id: 'r-own', status: 'classified', title: 'my words', title_ai_generated: false, created_at: '2026-09-01T00:00:00Z' },
+    ];
+    const w = new MushiWidget({}, { ...noopCallbacks, onReporterReportsRequest: () => Promise.resolve(rows as never) });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="reports"]')!.click();
+    await vi.waitFor(() => expect(qa(w, '.mushi-report-row').length).toBe(2));
+    expect(qa(w, '.mushi-row-title').map((t) => t.dataset.aiGenerated ?? null)).toEqual(['true', null]);
+    expect(qa(w, '.mushi-report-list > p[data-ai-generated]').map((p) => p.textContent)).toEqual(['Titles are written by AI.']);
+    w.destroy();
+
+    const own = new MushiWidget({}, { ...noopCallbacks, onReporterReportsRequest: () => Promise.resolve([rows[1]] as never) });
+    own.mount();
+    own.open();
+    q<HTMLButtonElement>(own, '[data-action="reports"]')!.click();
+    await vi.waitFor(() => expect(qa(own, '.mushi-report-row').length).toBe(1));
+    expect(q(own, '[data-ai-generated]')).toBeNull();
+    own.destroy();
+  });
+
+  it("the assistant says it isn't set up when the app has no AI key, and still offers a report", async () => {
+    const onAssistantAsk = vi.fn().mockRejectedValue(Object.assign(new Error('needs key'), { code: 'ASSISTANT_NEEDS_KEY' }));
+    const w = new MushiWidget({}, { ...noopCallbacks, assistantEnabled: true, onAssistantAsk });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="toggle-more-nav"]')!.click();
+    q<HTMLButtonElement>(w, '[role="menuitem"][data-action="assistant"]')!.click();
+    await w.sendAssistantMessage('How do I export?');
+    const text = getShadow(w).textContent ?? '';
+    expect(text).toContain("The assistant isn't set up yet.");
+    expect(text).not.toContain('check your connection');
+    expect(text).toContain('File a report instead');
+
+    onAssistantAsk.mockRejectedValue(new Error('network'));
+    await w.sendAssistantMessage('Again?');
+    expect(getShadow(w).textContent).toContain('Could not reach the assistant');
     w.destroy();
   });
 
@@ -2006,5 +2061,68 @@ describe('MushiWidget — type tiles and inline validation (ADR 0070)', () => {
     expect(q(w, '.mushi-success-title')!.textContent).toBe('Got it');
     expect(q(w, '.mushi-success-sla svg')).not.toBeNull();
     w.destroy();
+  });
+});
+
+// EU AI Act Art. 50(1)/(2): the Ask tab says it is an AI, operators cannot
+// replace or hide that, and every AI reply is marked in the DOM.
+describe('Ask tab AI disclosure', () => {
+  afterEach(() => sessionStorage.clear());
+  const q = <T extends Element = HTMLElement>(w: MushiWidget, sel: string): T | null =>
+    (w as unknown as { shadow: ShadowRoot }).shadow.querySelector<T>(sel);
+
+  const askCallbacks = (reply: { kind: 'answer'; text: string }) => ({
+    ...noopCallbacks,
+    assistantEnabled: true,
+    assistantLabel: 'Help',
+    assistantGreeting: 'Hi! I am Sam from support.',
+    onAssistantAsk: vi.fn().mockResolvedValue({ ...reply, threadId: '11111111-2222-4333-8444-555555555555' }),
+  });
+
+  it('shows the AI notice at first view, even when the operator sets the label and greeting', () => {
+    const w = new MushiWidget({}, askCallbacks({ kind: 'answer', text: 'x' }));
+    w.mount();
+    w.openAssistantTab();
+    const notice = q(w, '.mushi-ai-notice');
+    expect(notice?.textContent).toBe("You're chatting with an AI, not a person. Answers can be wrong.");
+    expect(notice?.hasAttribute('data-ai-interaction-notice')).toBe(true);
+    // One notice only, outside the scrolling log.
+    expect((w as unknown as { shadow: ShadowRoot }).shadow.querySelectorAll('[data-ai-interaction-notice]')).toHaveLength(1);
+    expect(notice?.getAttribute('role')).toBe('note');
+    expect(q(w, '.mushi-title')?.textContent).toBe('Help');
+    expect(q(w, '.mushi-assistant-greeting')?.textContent).toBe('Hi! I am Sam from support.');
+    w.destroy();
+  });
+
+  it('keeps the notice after turns, and marks only AI replies with data-ai-generated', async () => {
+    const cbs = askCallbacks({ kind: 'answer', text: 'Tap Settings, then Profile.' });
+    const w = new MushiWidget({}, cbs);
+    w.mount();
+    w.openAssistantTab();
+    await w.sendAssistantMessage('How do I change my name?');
+    expect(q(w, '.mushi-ai-notice')).not.toBeNull();
+    const mine = q(w, '.mushi-assistant-msg.mine')!;
+    const ai = q(w, '.mushi-assistant-msg.dev')!;
+    expect(mine.hasAttribute('data-ai-generated')).toBe(false);
+    expect(ai.textContent).toBe('Tap Settings, then Profile.');
+    expect(ai.getAttribute('data-ai-generated')).toBe('true');
+    w.destroy();
+
+    // Same-tab reload: the restored reply is still marked.
+    const again = new MushiWidget({}, askCallbacks({ kind: 'answer', text: 'x' }));
+    again.mount();
+    again.openAssistantTab();
+    expect(q(again, '.mushi-assistant-msg.dev')?.getAttribute('data-ai-generated')).toBe('true');
+    expect(q(again, '.mushi-ai-notice')).not.toBeNull();
+    again.destroy();
+  });
+
+  it('every locale has its own AI notice that names AI', async () => {
+    const { getLocale, getAvailableLocales } = await import('./i18n');
+    for (const code of getAvailableLocales()) {
+      const notice = getLocale(code).assistant.aiNotice;
+      expect(notice, code).toMatch(/\bAI\b|\bIA\b|AI/);
+      if (code !== 'en') expect(notice, code).not.toBe(getLocale('en').assistant.aiNotice);
+    }
   });
 });

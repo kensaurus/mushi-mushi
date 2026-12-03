@@ -42,6 +42,9 @@ beforeAll(async () => {
       last_reinforced_at: '2026-10-01',
       retired_at: null,
       created_at: '2026-10-01',
+      // ADR 0089 §11: an API key is served approved lessons only.
+      approved_at: '2026-10-02',
+      approved_by: 'u1',
     })),
   })
 })

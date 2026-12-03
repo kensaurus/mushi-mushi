@@ -77,17 +77,47 @@ function count(n: number | null | undefined): number {
   return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 0
 }
 
+/** One call's prompt tokens, split the same way on every provider. */
+export interface NormalizedTokens {
+  /** Prompt tokens billed at the full input rate: no cache reads, no cache writes. */
+  uncachedInput: number
+  cacheRead: number
+  cacheWrite: number
+  /** Every prompt token the call sent. llm_invocations.total_input_tokens is the same rule in SQL. */
+  totalInput: number
+}
+
+/**
+ * Providers count prompt tokens two ways. Anthropic's `input_tokens` is only
+ * the uncached tail: cache reads and writes are reported beside it. OpenAI's
+ * and OpenRouter's `prompt_tokens` already include the cached tokens (and, on
+ * OpenRouter, cache writes). Every consumer that adds token kinds together
+ * (the price book, the hosted wallet, the total) goes through this one rule.
+ * The provider is `providerForModel`'s, so `anthropic/claude-*` through
+ * OpenRouter counts the OpenRouter way.
+ */
+export function normalizeTokenUsage(
+  provider: string,
+  input: Pick<LlmCostInput, 'inputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>,
+): NormalizedTokens {
+  const reported = count(input.inputTokens)
+  const cacheRead = count(input.cacheReadTokens)
+  const cacheWrite = count(input.cacheWriteTokens)
+  if (provider === 'anthropic') {
+    return { uncachedInput: reported, cacheRead, cacheWrite, totalInput: reported + cacheRead + cacheWrite }
+  }
+  return { uncachedInput: Math.max(0, reported - cacheRead - cacheWrite), cacheRead, cacheWrite, totalInput: reported }
+}
+
 /** The priceFor usage for one call. Pure; exported for tests and the re-cost script. */
 export function priceUsageFor(provider: string, input: LlmCostInput): PriceUsage {
-  const cachedRead = count(input.cacheReadTokens)
-  const inputTokens = count(input.inputTokens)
+  // Token kinds are additive in the price book, so input is the uncached part only.
+  const t = normalizeTokenUsage(provider, input)
   const usage: PriceUsage = {
-    // Token kinds are additive in the price book: OpenAI's input_tokens
-    // already includes the cached tokens, Anthropic's does not.
-    input: provider === 'anthropic' ? inputTokens : Math.max(0, inputTokens - cachedRead),
+    input: t.uncachedInput,
     output: count(input.outputTokens),
-    cachedRead,
-    cacheWrite5m: count(input.cacheWriteTokens),
+    cachedRead: t.cacheRead,
+    cacheWrite5m: t.cacheWrite,
   }
   // Units (audio seconds, characters) may be fractional; the book rounds the cost up.
   const units = input.units

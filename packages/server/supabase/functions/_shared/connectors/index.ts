@@ -14,6 +14,7 @@ import { playConsoleConnector } from './play-console.ts'
 import { publicProbeConnector } from './public-probe.ts'
 import { revenuecatConnector } from './revenuecat.ts'
 import { sentryConnector } from './sentry.ts'
+import { stripeConnector } from './stripe.ts'
 import { supabaseConnector } from './supabase.ts'
 import { CONNECTOR_KINDS, type ConnectorKind, type RecipeConnector } from './types.ts'
 
@@ -27,6 +28,7 @@ const REGISTRY: Partial<Record<ConnectorKind, RecipeConnector>> = {
   play_console: playConsoleConnector,
   llm_usage: llmUsageConnector,
   revenuecat: revenuecatConnector,
+  stripe: stripeConnector,
 }
 
 /** Kinds that read through the project's existing settings (no connector_instances row needed). */

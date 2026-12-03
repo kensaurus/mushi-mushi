@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/pages/AuditPage.tsx
- * PURPOSE: Append-only audit console — URL tabs, health banner, KPI strip,
- *          filterable log table, and actor/action breakdown.
+ * PURPOSE: Activity log (ADR 0090) — URL tabs, chain check, health banner,
+ *          KPI strip, filterable log table, actor/action breakdown and the
+ *          MCP call log. Owners and admins only; everyone else sees who can.
  */
 
 import { useCallback, useMemo, useState } from 'react'
@@ -16,6 +17,7 @@ import { NextStep } from '../components/NextStep'
 import { AuditStatusBanner, isAuditStatusBannerCritical } from '../components/audit/AuditStatusBanner'
 import { AuditSnapshotStrip } from '../components/audit/AuditSnapshotStrip'
 import { AuditReadout } from '../components/audit/AuditReadout'
+import { AuditAdminOnly, AuditExportButton, AuditIntegrityBadge, AuditMcpCalls } from '../components/audit/AuditTrailPanels'
 import {
   EMPTY_AUDIT_STATS,
   parseAuditOutcome,
@@ -56,9 +58,11 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { BarCell } from '../components/signal/BarCell'
 import {
   AUDIT_OVERVIEW_ROWS,
+  auditActionLabel,
   auditActorLabel,
   auditCountTone,
   auditPagerVisible,
+  auditResourceView,
   groupAuditRuns,
   type AuditGroup,
 } from '../lib/auditView'
@@ -151,6 +155,11 @@ const AUDIT_TABS: Array<{ id: AuditTabId; label: string; description: string }> 
     label: 'Breakdown',
     description: '24h actor mix and 7-day top actions across your owned projects.',
   },
+  {
+    id: 'mcp',
+    label: 'MCP calls',
+    description: 'Every MCP tool call on this project: tool, result and time taken.',
+  },
 ]
 
 const PAGE_SIZE = 50
@@ -191,8 +200,26 @@ function actionTone(action: string): string {
   return 'bg-surface-overlay text-fg-secondary'
 }
 
-function auditResourceLabel(e: AuditEntry): string {
-  return `${e.resource_type}${e.resource_id ? `:${e.resource_id.slice(0, 8)}` : ''}`
+function AuditResource({ entry }: { entry: AuditEntry }) {
+  const view = auditResourceView(entry)
+  const className = 'truncate text-xs text-fg-secondary'
+  if (!view.href) {
+    return (
+      <span className={className} title={view.title}>
+        {view.label}
+      </span>
+    )
+  }
+  return (
+    <Link
+      to={view.href}
+      title={view.title}
+      className={`${className} text-link hover:underline`}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {view.label}
+    </Link>
+  )
 }
 
 function isExpandable(g: AuditGroup<AuditEntry>): boolean {
@@ -219,7 +246,9 @@ function AuditGroupTime({ group }: { group: AuditGroup<AuditEntry> }) {
 function AuditGroupAction({ group }: { group: AuditGroup<AuditEntry> }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <Badge className={`${actionTone(group.first.action)} font-mono`}>{group.first.action}</Badge>
+      <Badge className={actionTone(group.first.action)} title={group.first.action}>
+        {auditActionLabel(group.first.action, group.first.metadata)}
+      </Badge>
       {group.entries.length > 1 ? (
         <span className="text-2xs font-semibold text-fg-secondary tabular-nums" title={`${group.entries.length} identical changes in a row`}>
           ×{group.entries.length}
@@ -435,11 +464,9 @@ export function AuditPage() {
       {
         id: 'resource',
         header: 'Resource',
-        accessorFn: (g) => `${g.first.resource_type}${g.first.resource_id ? `:${g.first.resource_id}` : ''}`,
+        accessorFn: (g) => auditResourceView(g.first).label,
         enableSorting: true,
-        cell: ({ row }) => (
-          <span className="font-mono text-2xs text-fg-secondary whitespace-nowrap">{auditResourceLabel(row.original.first)}</span>
-        ),
+        cell: ({ row }) => <AuditResource entry={row.original.first} />,
       },
       {
         id: 'expand',
@@ -499,6 +526,7 @@ export function AuditPage() {
         label: 'Breakdown',
         count: stats.failCount24h > 0 ? stats.failCount24h : undefined,
       },
+      { id: 'mcp' as const, label: 'MCP calls' },
     ],
     [total, stats.events24h, stats.failCount24h],
   )
@@ -521,7 +549,7 @@ export function AuditPage() {
           <option value="">All actions</option>
           {ACTION_OPTIONS.filter(Boolean).map((o) => (
             <option key={o} value={o}>
-              {o}
+              {auditActionLabel(o)}
             </option>
           ))}
         </SelectField>
@@ -533,7 +561,7 @@ export function AuditPage() {
           <option value="">All resources</option>
           {RESOURCE_OPTIONS.filter(Boolean).map((o) => (
             <option key={o} value={o}>
-              {o}
+              {auditResourceView({ resource_type: o, resource_id: null }).label}
             </option>
           ))}
         </SelectField>
@@ -585,7 +613,7 @@ export function AuditPage() {
                 arr.push({
                   key: 'action',
                   label: 'Action',
-                  value: action,
+                  value: auditActionLabel(action),
                   onClear: () => updateParam('action', ''),
                   tone: 'info',
                 })
@@ -595,8 +623,8 @@ export function AuditPage() {
                   label: 'Outcome',
                   value:
                     outcome === 'failure'
-                      ? `Failures (${(stats.failActions ?? []).join(', ') || 'failure actions'})`
-                      : `Warnings (${(stats.warnActions ?? []).join(', ') || 'warning actions'})`,
+                      ? `Failures (${(stats.failActions ?? []).map((a) => auditActionLabel(a)).join(', ') || 'failure actions'})`
+                      : `Warnings (${(stats.warnActions ?? []).map((a) => auditActionLabel(a)).join(', ') || 'warning actions'})`,
                   onClear: () => updateParam('outcome', ''),
                   tone: outcome === 'failure' ? 'danger' : 'warn',
                 })
@@ -604,7 +632,7 @@ export function AuditPage() {
                 arr.push({
                   key: 'resource_type',
                   label: 'Resource',
-                  value: resourceType,
+                  value: auditResourceView({ resource_type: resourceType, resource_id: null }).label,
                   onClear: () => updateParam('resource_type', ''),
                 })
               if (actorType)
@@ -710,8 +738,10 @@ export function AuditPage() {
                   <AuditGroupTime group={group} />
                 </span>
                 <span className="w-full truncate text-fg-muted">{auditActorLabel(group.first)}</span>
-                <span className="w-full truncate font-mono text-2xs text-fg-secondary">{auditResourceLabel(group.first)}</span>
               </button>
+              <div className="mt-1 max-w-full">
+                <AuditResource entry={group.first} />
+              </div>
               {open ? (
                 <div className="mt-2">
                   <AuditGroupDetail group={group} />
@@ -762,9 +792,9 @@ export function AuditPage() {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-audit">
         <PageHeaderBar
-          title={copy?.title ?? 'Audit log'}
+          title={copy?.title ?? 'Activity log'}
 
-          helpTitle={copy?.help?.title ?? 'About the Audit Log'}
+          helpTitle={copy?.help?.title ?? 'About the activity log'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??
             'An append-only history of consequential actions: who did what, to which resource, and when.'
@@ -778,7 +808,7 @@ export function AuditPage() {
           }
           helpHowToUse={
             copy?.help?.howToUse ??
-            'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for compliance bundles.'
+            'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for the current view, or download the full log with its chain seal for compliance bundles.'
           }
         />
         <NextStep
@@ -797,14 +827,24 @@ export function AuditPage() {
   if (statsError) {
     return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} />
   }
+  // ADR 0090: only owners and admins read the log. Everyone else is told who
+  // can, and sees the MCP calls made with their own keys.
+  if ((stats.projectId && stats.canReadAudit === false) || errorCode === 'AUDIT_ADMIN_ONLY') {
+    return (
+      <div className="space-y-4" data-testid="mushi-page-audit">
+        <PageHeaderBar title={copy?.title ?? 'Activity log'} projectScope={stats.projectName ?? undefined} />
+        <AuditAdminOnly />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
       <PageHeaderBar
-        title={copy?.title ?? 'Audit log'}
+        title={copy?.title ?? 'Activity log'}
         projectScope={stats.projectName ?? undefined}
 
-        helpTitle={copy?.help?.title ?? 'About the Audit Log'}
+        helpTitle={copy?.help?.title ?? 'About the activity log'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
           'An append-only history of consequential actions: who did what, to which resource, and when.'
@@ -818,14 +858,11 @@ export function AuditPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for compliance bundles.'
+          'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for the current view, or download the full log with its chain seal for compliance bundles.'
         }
       >
-        {stats.auditLogEntitlement ? (
-          <Badge tone="ok">Audit enabled</Badge>
-        ) : (
-          <Badge tone="warn">{stats.planDisplayName} — upgrade for audit</Badge>
-        )}
+        <AuditIntegrityBadge />
+        <AuditExportButton />
         <Btn variant="primary" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
           Export CSV
         </Btn>
@@ -885,6 +922,8 @@ export function AuditPage() {
         </>
       )}
 
+      {activeTab === 'mcp' && <AuditMcpCalls scope="project" />}
+
       {activeTab === 'breakdown' && (
         <Card className="p-4 space-y-4">
           {/* 24h, not 7-day: every count below is a *Count24h value. One list
@@ -914,7 +953,9 @@ export function AuditPage() {
             <h3 id="audit-top-action" className="text-xs font-semibold">Most frequent action (7d)</h3>
             {stats.topAction7d ? (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Badge className={`${actionTone(stats.topAction7d)} font-mono`}>{stats.topAction7d}</Badge>
+                <Badge className={actionTone(stats.topAction7d)} title={stats.topAction7d}>
+                  {auditActionLabel(stats.topAction7d)}
+                </Badge>
                 <span className="text-fg-muted">{topActionLabel(stats)}</span>
                 <ActionPill
                   tone="neutral"

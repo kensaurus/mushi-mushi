@@ -153,6 +153,25 @@ describe('CiPage', () => {
     for (const t of ['Runner map', 'Speed it up', 'Slow jobs', 'Stopped by the test machine', 'Where CI runs']) expect(hasHeading(t)).toBe(false)
   })
 
+  it('names the week\'s 1-in-20 wait on the queue card, so the minutes are not a live queue', async () => {
+    const base = ciOverviewFixture()
+    const r0 = base.repos[0]!
+    state.overview = {
+      ...base,
+      repos: [
+        { ...r0, repo: 'a/one', projectName: 'one', passRate: 0.95, queueP95s: 39 * 60, jobs7d: 40 },
+        { ...r0, repo: 'a/two', projectName: 'two', passRate: 0.95, queueP95s: 25 * 60, jobs7d: 40 },
+      ],
+    }
+    await render()
+    const card = q('ci-alert-queue-wait')!
+    expect(card).not.toBeNull()
+    expect(card.textContent).toContain('2 apps: 1 job in 20 waits 39 min')
+    expect(card.textContent).toContain('Over the last 7 days, 1 job in 20 waits this long for a machine.')
+    expect(card.textContent).not.toContain('wait for a machine')
+    expect(card.textContent).toContain('25 min')
+  })
+
   it('lists waiting jobs under one header per label they need, not the label on every row', async () => {
     await render()
     const nuc = q('ci-waiting-group-nuc')!
@@ -330,6 +349,8 @@ describe('CiPage', () => {
     expect(hasHeading('What broke in the last 2 hours')).toBe(false)
     const groups = Array.from(byApp.querySelectorAll('[data-testid^="ci-app-group-"]'))
     expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['mushi-mushi', 'glot.it'])
+    // The header's wait is the week's 1-in-20, beside the live "N waiting" pill.
+    expect(groups.find((g) => g.getAttribute('aria-label') === 'glot.it')!.textContent).toContain('1 in 20: 30 min')
     // Each app's live jobs sit under it; the machine that stopped reporting stays in the strip on top.
     expect(q('ci-app-live-p2')!.querySelector('[data-testid="ci-waiting-j4"]')).not.toBeNull()
     expect(q('ci-alert-stale:h-aw')).not.toBeNull()

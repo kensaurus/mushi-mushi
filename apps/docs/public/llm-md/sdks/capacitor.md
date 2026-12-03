@@ -65,6 +65,11 @@ await Mushi.report({ description, category: 'bug', ...(image ? { screenshot: ima
 Before 1.2.0, `report()` on iOS and Android captured a screenshot at submit
 without showing it.
 
+On iOS and Android, `captureScreenshot()` is a picture of the native window,
+so typed form values are **not** masked the way the browser SDK masks them.
+Take the screenshot only on screens without personal data, or leave
+`captureScreenshot` off, and keep the preview with Remove.
+
 ## Programmatic widget + listeners
 
 ```ts

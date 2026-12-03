@@ -47,6 +47,8 @@ const ROUTE_TO_MDX = {
   'first-user-test': 'ux-runs',
   // Personas set who the first-time user test plays; documented beside it.
   personas: 'ux-runs',
+  // ADR 0093: finishing a Slack link is documented with the Slack integration.
+  'slack/link': 'integrations',
 }
 
 function extractRoutes(appSrc) {

@@ -344,6 +344,14 @@ export interface CandidateSources {
    * every index path is the target's.
    */
   attribute?: (path: string) => RepoAttribution
+  /**
+   * Files the report itself names as the place to fix (a native_config
+   * report's config file, ADR 0086). Each goes first, in the order given,
+   * labelled with `why` and merged with any other evidence for the same path,
+   * and seeds the repo map (repo-map.ts), so the files that import it rank
+   * near it. A path another linked repo owns is dropped.
+   */
+  pinnedPaths?: ReadonlyArray<{ path: string; why: string }>
 }
 
 /**
@@ -402,12 +410,21 @@ export function rankContextCandidates(sources: CandidateSources): ContextCandida
       c.previews.push({ text: r.preview, lineStart: r.lineStart ?? null, lineEnd: r.lineEnd ?? null })
     }
   }
+  const pinOrder = new Map<string, number>()
+  for (const p of sources.pinnedPaths ?? []) {
+    if (attribute(p.path) === 'other') continue
+    const c = get(p.path)
+    if (pinOrder.has(c.path)) continue
+    c.pinned = p.why
+    pinOrder.set(c.path, pinOrder.size)
+  }
+  const pinRank = (c: ContextCandidate) => pinOrder.get(c.path) ?? pinOrder.size
   const score = (c: ContextCandidate) =>
     3 * Math.min(c.literals.length, 3) + (c.inStack ? 2 : 0) + (c.ragSimilarity ?? 0) -
     (isTestOrDocPath(c.path) ? TEST_OR_DOC_PENALTY : 0)
   return [...byPath.values()]
     .map((c, i) => ({ c, i, s: score(c) }))
-    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .sort((a, b) => pinRank(a.c) - pinRank(b.c) || b.s - a.s || a.i - b.i)
     .map(({ c }) => {
       c.previews.sort((a, b) => (a.lineStart ?? 0) - (b.lineStart ?? 0))
       return c
@@ -468,6 +485,12 @@ export interface FullContextOptions {
   repoMap?: (exclude: ReadonlySet<string>, maxBytes: number) => string
   /** Byte cap for the repo map (default 6 KB). */
   repoMapMaxBytes?: number
+  /**
+   * A section the prompt shows beside the files: the known native error
+   * playbook (ADR 0086). Its bytes come out of maxTotalBytes like the repo
+   * map's, at most a tenth; a longer one is cut at a line end and says so.
+   */
+  playbook?: string
 }
 
 export interface ContextFileOutcome {
@@ -487,6 +510,27 @@ export interface FullFileContext {
   states: Map<string, BaseFileState>
   /** Bytes of the repo-map section (0 when there is none). */
   repoMapBytes: number
+  /** The playbook as it fits the budget ('' when there is none): put this in the prompt. */
+  playbook: string
+  /** Bytes of `playbook`, counted in the total. */
+  playbookBytes: number
+}
+
+const SECTION_CUT_NOTE = '(The rest is cut to fit the context budget.)'
+
+/** `text` trimmed, cut at a line end to at most `maxBytes` with a note when it is longer. */
+function fitSection(text: string, maxBytes: number): string {
+  const t = text.trim()
+  if (!t || utf8Bytes(t) <= maxBytes) return t
+  const kept: string[] = []
+  let used = utf8Bytes(SECTION_CUT_NOTE)
+  for (const line of t.split('\n')) {
+    const bytes = utf8Bytes(line) + 1
+    if (used + bytes > maxBytes) break
+    kept.push(line)
+    used += bytes
+  }
+  return kept.length > 0 ? `${kept.join('\n')}\n${SECTION_CUT_NOTE}` : ''
 }
 
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length
@@ -600,12 +644,15 @@ export async function buildFullFileContext(
 
   const blocks: string[] = []
   const outcomes: ContextFileOutcome[] = []
-  // The repo map is written first so its bytes come out of the same budget.
+  // The repo map and the playbook are counted first, so their bytes come out
+  // of the same budget as the files (each at most a tenth of it).
   const mapText = opts.repoMap
     ? opts.repoMap(new Set(picked.map((c) => c.path)), Math.min(opts.repoMapMaxBytes ?? 6_000, Math.floor(maxTotalBytes / 10)))
     : ''
   const repoMapBytes = mapText ? utf8Bytes(mapText) : 0
-  let totalBytes = repoMapBytes
+  const playbook = fitSection(opts.playbook ?? '', Math.floor(maxTotalBytes / 10))
+  const playbookBytes = playbook ? utf8Bytes(playbook) : 0
+  let totalBytes = repoMapBytes + playbookBytes
 
   const fallback = (c: ContextCandidate, why: string, lines?: string[], verified: string[] = []) => {
     const excerpt = lines ? renderExcerpt(c, lines, verified, radius, Math.min(maxFileBytes, 20_000), why) : null
@@ -678,6 +725,8 @@ export async function buildFullFileContext(
     shownCount: outcomes.filter((o) => o.shown !== 'omitted').length,
     states,
     repoMapBytes,
+    playbook,
+    playbookBytes,
   }
 }
 
