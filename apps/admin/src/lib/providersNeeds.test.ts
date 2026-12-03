@@ -73,7 +73,7 @@ describe('providersLead', () => {
       account({ id: 'kenji:el', label: 'ElevenLabs', enabled: false }),
       account({ id: 'kenji:fal', label: 'fal.ai', enabled: false }),
     ])
-    expect(lead).toMatchObject({ sentence: 'The switched-on account is working. ElevenLabs, fal.ai are switched off.', tone: 'ok', turnOn: null })
+    expect(lead).toMatchObject({ sentence: 'The switched-on account passed its last check. ElevenLabs, fal.ai are switched off.', tone: 'ok', turnOn: null })
   })
 
   it('offers to turn one on only when every account is off', () => {
@@ -84,6 +84,13 @@ describe('providersLead', () => {
 
   it('says all are working when none needs a look', () => {
     const lead = providersLead([account({}, status({ state: 'ok' }))])
-    expect(lead).toMatchObject({ sentence: 'The switched-on account is working.', tone: 'ok', turnOn: null })
+    expect(lead).toMatchObject({ sentence: 'The switched-on account passed its last check.', tone: 'ok', turnOn: null })
+  })
+
+  // Scorecard 2026-12-02: "All 3 switched-on accounts are working" beside an open auth incident.
+  it('never gives an all-clear while an incident is open', () => {
+    const lead = providersLead([account({}, status({ state: 'ok' }))], 1)
+    expect(lead.tone).toBe('warn')
+    expect(lead.sentence).toContain('1 incident is still open')
   })
 })

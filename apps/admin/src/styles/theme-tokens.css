@@ -24,6 +24,10 @@
      a documented "the UI feels mushy" complaint from triage operators. */
   --color-edge: oklch(0.45 0.005 285);
   --color-edge-subtle: oklch(0.40 0.005 285);
+  /* ADR 0099: the rules that structure a flat page. `rule` sits on top of a
+     section, `rule-subtle` between rows and grid cells. */
+  --color-rule: oklch(0.48 0.005 285);
+  --color-rule-subtle: oklch(0.38 0.005 285);
 
   /* ── Foreground (text) ───────────────────────────────────────────────
      2026-05-07 contrast pass: bumped fg-faint from L=0.42 (~2.4:1, fails
@@ -292,18 +296,24 @@
   --z-top: 100;
 
   /* ── Border radius ─────────────────────────────────────────────────── */
-  --radius-xs: 0.25rem;
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
-  /* Cards and panels (ADR 0078): one radius for every surface that holds content. */
-  --radius-card: 0.75rem;
+  /* ADR 0099: radius belongs to small controls only (buttons, inputs, chips),
+     4–6 px. Layout blocks are square. The large steps are capped at 6 px so a
+     leftover `rounded-xl` on a control cannot balloon; `rounded-full` stays
+     for pills, dots and avatars. */
+  --radius-xs: 0.1875rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.375rem;
+  --radius-3xl: 0.375rem;
+  /* Retired (ADR 0099): sections and panels have no radius. */
+  --radius-card: 0;
   /* Hairline / micro — metric bars, SQL chips (replaces rounded-[1px|2px|3px]) */
   --radius-hairline: 1px;
   --radius-micro: 2px;
-  /* Diet / Supabase-style flat panels — border-first, no gradient lift */
-  --radius-panel: var(--radius-card);
-  --color-panel: var(--color-surface-raised);
+  --radius-panel: 0;
+  --color-panel: transparent;
   --color-panel-border: var(--color-edge-subtle);
   --shadow-panel: none;
   --chrome-row-height: 2.5rem;
@@ -318,30 +328,24 @@
   --shadow-editorial-key-fill: var(--mushi-elevation-key-fill);
   --shadow-editorial-key-ink: var(--mushi-elevation-key-ink);
 
-  /* ── Expressive layer (2026-07 expressive pass) ──────────────────────
-     Brand-derived gradient + glow tokens for the expressive control set.
-     Every value is derived from --color-brand via oklch relative-color
-     syntax, so a white-label brand override or theme swap cascades through
-     automatically and nothing hard-codes the amber hue. --shadow-* names
-     auto-generate `shadow-*` Tailwind utilities; --gradient-* are consumed
-     via the typed custom-property form (bg-(image:--gradient-brand)) — the
-     square-bracket form compiles to background-color and is dropped. */
-  --gradient-brand: linear-gradient(160deg, var(--color-brand-hover) 0%, var(--color-brand) 100%);
-  --gradient-brand-strong: linear-gradient(160deg, var(--color-brand) 0%, var(--color-brand-subtle) 100%);
-  --gradient-danger: linear-gradient(160deg, var(--color-danger) 0%, oklch(from var(--color-danger) 0.5 c h) 100%);
-  --gradient-ok: linear-gradient(160deg, var(--color-ok) 0%, oklch(from var(--color-ok) 0.55 c h) 100%);
-  --shadow-brand-glow: 0 0 0 3px oklch(from var(--color-brand) l c h / 0.18), 0 4px 16px -4px oklch(from var(--color-brand) l c h / 0.40);
-  --shadow-brand-glow-sm: 0 0 12px -2px oklch(from var(--color-brand) l c h / 0.38);
-  /* Filled brand controls (active segment, selected pill): card depth +
-     ambient brand glow in one layer, since Tailwind shadow utilities can't
-     stack (both set --tw-shadow). */
-  --shadow-brand-raised: 0 1px 2px oklch(0 0 0 / 0.4), 0 0 12px -2px oklch(from var(--color-brand) l c h / 0.34);
-  --shadow-glow-danger: 0 0 0 3px oklch(from var(--color-danger) l c h / 0.16), 0 4px 16px -4px oklch(from var(--color-danger) l c h / 0.38);
-  --shadow-glow-ok: 0 0 0 3px oklch(from var(--color-ok) l c h / 0.16), 0 4px 16px -4px oklch(from var(--color-ok) l c h / 0.38);
-  /* Accent-hued filled CTAs (integration connect, post comment) — same
-     expressive treatment as --gradient-brand, derived from --color-accent. */
-  --gradient-accent: linear-gradient(160deg, var(--color-accent-hover) 0%, var(--color-accent) 100%);
-  --shadow-accent-glow: 0 0 0 3px oklch(from var(--color-accent) l c h / 0.18), 0 4px 16px -4px oklch(from var(--color-accent) l c h / 0.40);
+  /* ── Flat controls (ADR 0099, 2026-12-02; was the 2026-07 expressive layer)
+     The owner called the glow, gradient and hover-lift "AI slop". The token
+     names stay so call sites compile, but every gradient is one flat colour
+     and every glow is none: a control states its intent by fill and ink.
+     --gradient-* are still consumed through the image-typed form
+     (bg-(image:--gradient-brand)); the square-bracket form compiles to
+     background-color and is dropped. */
+  --gradient-brand: linear-gradient(var(--color-brand), var(--color-brand));
+  --gradient-brand-strong: linear-gradient(var(--color-brand), var(--color-brand));
+  --gradient-danger: linear-gradient(var(--color-danger), var(--color-danger));
+  --gradient-ok: linear-gradient(var(--color-ok), var(--color-ok));
+  --shadow-brand-glow: none;
+  --shadow-brand-glow-sm: none;
+  --shadow-brand-raised: none;
+  --shadow-glow-danger: none;
+  --shadow-glow-ok: none;
+  --gradient-accent: linear-gradient(var(--color-accent), var(--color-accent));
+  --shadow-accent-glow: none;
 
   /* ── Navigation-specific ───────────────────────────────────────────────
      2026-05-07 contrast pass: section-label was L=0.38 against the L=0.145

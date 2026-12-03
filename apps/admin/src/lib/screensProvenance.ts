@@ -77,3 +77,18 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
     .filter(Boolean)
     .join(' · ')
 }
+
+/** Days after which a check is called out of date: about one release cycle. */
+const STALE_CHECK_DAYS = 7
+
+/**
+ * "This check is 11 days old." when the check is older than a week, else null. An 11-day-old
+ * check read as the app's current state (scorecard 2026-12-02).
+ */
+export function staleCheckNote(startedAt: string | null | undefined, now: number = Date.now()): string | null {
+  if (!startedAt) return null
+  const t = Date.parse(startedAt)
+  if (!Number.isFinite(t)) return null
+  const days = Math.floor((now - t) / 86_400_000)
+  return days >= STALE_CHECK_DAYS ? `This check is ${days} days old, so it may not show your app as it is now.` : null
+}

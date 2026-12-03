@@ -4,7 +4,7 @@
  *          one name, and a zero part is left out rather than shown as "0".
  */
 import { describe, expect, it } from 'vitest'
-import { fixQueueHeadline } from './fixQueue'
+import { fixQueueHeadline, queueRowsShown } from './fixQueue'
 
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
@@ -16,5 +16,15 @@ describe('fixQueueHeadline', () => {
   it('says nothing needs you, and leaves out empty parts', () => {
     expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug fixed by a Mushi fix in the last 30 days.')
     expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs you.')
+  })
+})
+
+// Scorecard 2026-12-02: twelve equal "Live" rows buried what needs you.
+describe('queueRowsShown', () => {
+  it('shows the newest three fixed rows until opened, and every row that needs you', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => i)
+    expect(queueRowsShown('done', twelve, false)).toEqual([0, 1, 2])
+    expect(queueRowsShown('done', twelve, true)).toHaveLength(12)
+    expect(queueRowsShown('needs_you', twelve, false)).toHaveLength(12)
   })
 })

@@ -5,8 +5,11 @@
  *          the start page, so the busiest paths read like a story.
  *
  * Rules:
- * - Edges with real moves are the skeleton dagre ranks on; links nobody
- *   used are drawn faint and do not shape the layout.
+ * - Edges with real moves are the skeleton dagre ranks on. Their line is
+ *   dagre's own polyline, so a move that skips a page goes around the
+ *   cards instead of crossing every other curve. Links nobody used do
+ *   not shape the layout, and the canvas draws one only while its page
+ *   is selected.
  * - An edge's width grows with its share of moves (log scale, 1–7 px).
  * - A move that does not follow a link on the page (`linked` false, with a
  *   scan) is dashed: people got there by the menu, back button or search.
@@ -24,9 +27,22 @@ import type { Edge, Node } from '@xyflow/react'
 import { nodeSeverity, type JourneyFinding, type JourneyMap, type JourneyNode, type JourneySeverity } from '../../lib/journeys'
 
 /** @internal Exported for tests. */
-export const JOURNEY_NODE_SIZE = { width: 196, height: 70 }
-const ROW_GAP = 26
-const COLUMN_GAP = 90
+export const JOURNEY_NODE_SIZE = { width: 196, height: 84 }
+const ROW_GAP = 36
+const COLUMN_GAP = 120
+/**
+ * The map never zooms out below 100%. Page names and edge counts use
+ * text-sm (14px), so they stay at least 14px. Fitting a wide map used to
+ * shrink them to about 6px.
+ * @internal Exported for tests.
+ */
+export const JOURNEY_MIN_ZOOM = 1
+/** @internal Exported for tests. text-sm. */
+export const JOURNEY_LABEL_FONT_PX = 14
+/** @internal Page name on a node, and the move count on an edge. */
+export const JOURNEY_LABEL_CLASS = 'font-mono text-sm leading-tight'
+/** Fit stops here so a short map does not blow up. Pinch can still go closer. */
+export const JOURNEY_FIT_MAX_ZOOM = 1.15
 /** @internal Exported for tests. Most siblings stacked in one column of the site hierarchy before it wraps. */
 export const SITEMAP_MAX_ROWS = 8
 
@@ -47,6 +63,17 @@ export interface JourneyEdgeData extends Record<string, unknown> {
   onIssue: boolean
   /** An edge of the site hierarchy (no visits yet), not a link or a move. */
   tree?: boolean
+  /**
+   * Dagre's polyline for a real move, in the same coordinates as the nodes.
+   * The canvas draws this, clipped to the gutter, instead of a curve from
+   * handle to handle.
+   */
+  points?: JourneyPoint[]
+}
+
+export interface JourneyPoint {
+  x: number
+  y: number
 }
 
 export interface JourneyLayout {
@@ -64,11 +91,60 @@ export function edgeWidth(moves: number, maxMoves: number): number {
   return Math.round((1 + (6 * Math.log1p(moves)) / Math.log1p(maxMoves)) * 10) / 10
 }
 
+/**
+ * A link nobody took stays off the map until one of its pages is selected.
+ * Moves, and the site-hierarchy lines, always draw.
+ * @internal Exported for tests.
+ */
+export function showJourneyEdge(data: { moves: number; tree?: boolean }, selected: string | null, from: string, to: string): boolean {
+  if (data.tree || data.moves > 0) return true
+  return selected != null && (selected === from || selected === to)
+}
+
+/**
+ * The line the canvas draws: the handle, dagre's points that sit in the
+ * gutter between the two cards, and the other handle. Points inside either
+ * card are dropped so the stroke does not cross the label.
+ * @internal Exported for tests.
+ */
+export function journeyRoute(raw: JourneyPoint[] | undefined, source: JourneyPoint, target: JourneyPoint): JourneyPoint[] {
+  const left = Math.min(source.x, target.x) + 4
+  const right = Math.max(source.x, target.x) - 4
+  const gutter = (raw ?? []).filter((p) => p.x > left && p.x < right)
+  const out: JourneyPoint[] = []
+  for (const p of [source, ...gutter, target]) {
+    const prev = out[out.length - 1]
+    if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) >= 1) out.push({ x: p.x, y: p.y })
+  }
+  return out
+}
+
+/** SVG path for a routed move, with the count sitting on the longest stretch. */
+export function journeyEdgePath(points: JourneyPoint[]): { path: string; labelX: number; labelY: number } {
+  if (points.length === 0) return { path: '', labelX: 0, labelY: 0 }
+  const at = (n: number) => Math.round(n * 10) / 10
+  if (points.length === 1) return { path: `M${at(points[0].x)} ${at(points[0].y)}`, labelX: points[0].x, labelY: points[0].y }
+  let path = `M${at(points[0].x)} ${at(points[0].y)}`
+  let best = -1
+  let labelX = points[0].x
+  let labelY = points[0].y
+  for (let i = 1; i < points.length; i++) {
+    path += `L${at(points[i].x)} ${at(points[i].y)}`
+    const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)
+    if (len > best) {
+      best = len
+      labelX = (points[i - 1].x + points[i].x) / 2
+      labelY = (points[i - 1].y + points[i].y) / 2
+    }
+  }
+  return { path, labelX, labelY }
+}
+
 export function buildJourneyLayout(map: JourneyMap, hasScan: boolean, findings: JourneyFinding[] = map.findings): JourneyLayout {
   const hasMoves = map.edges.some((e) => e.moves > 0 && e.from !== e.to)
   if (!hasMoves && map.nodes.length > 1) return sitemapLayout(map, hasScan, findings)
   const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: ROW_GAP, ranksep: COLUMN_GAP, marginx: 8, marginy: 8 })
+  g.setGraph({ rankdir: 'LR', nodesep: ROW_GAP, ranksep: COLUMN_GAP, edgesep: 20, marginx: 12, marginy: 12 })
   g.setDefaultEdgeLabel(() => ({}))
   const paths = new Set(map.nodes.map((n) => n.path))
   for (const n of map.nodes) g.setNode(n.path, { ...JOURNEY_NODE_SIZE })
@@ -120,10 +196,19 @@ export function buildJourneyLayout(map: JourneyMap, hasScan: boolean, findings: 
       hasScan,
       width: edgeWidth(e.moves, maxMoves),
       onIssue: issuePages.has(e.to) && e.moves > 0,
+      points: movePoints(e.from, e.to, e.moves),
     },
   }))
 
   return { mode: 'flow', nodes, edges, width: maxX, height: maxY }
+
+  function movePoints(from: string, to: string, moves: number): JourneyPoint[] | undefined {
+    if (moves <= 0) return undefined
+    const edge = g.edge(from, to) as { points?: { x: number; y: number }[] } | undefined
+    const raw = edge?.points
+    if (!raw || raw.length === 0) return undefined
+    return raw.map((p) => ({ x: p.x, y: p.y }))
+  }
 
   function toNode(n: JourneyNode, x: number, y: number): Node<JourneyNodeData> {
     return {

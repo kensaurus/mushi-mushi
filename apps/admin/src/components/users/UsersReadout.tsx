@@ -25,7 +25,8 @@ function fmtMrr(n: number): string {
 }
 
 interface Props {
-  stats: UsersStats
+  /** `null` while the metrics load: every signal reads "—", never a zero. */
+  stats: UsersStats | null
   fetchedAt: string | null
   isValidating?: boolean
 }
@@ -34,7 +35,9 @@ export function UsersReadout({ stats, fetchedAt, isValidating }: Props) {
   const metricsApi = `${RESOLVED_EXTERNAL_API_URL}/v1/super-admin/metrics`
   const usersApi = `${RESOLVED_EXTERNAL_API_URL}/v1/super-admin/users`
 
-  const rows: DetailRowItem[] = [
+  const rows: DetailRowItem[] = !stats
+    ? ['Total signups', 'Paid users', 'MRR', 'Signups (7d / 30d)', 'Churn (30d)'].map((label) => ({ label, value: '—', tone: 'muted' as const }))
+    : [
     {
       label: 'Total signups',
       value: String(stats.total_users),

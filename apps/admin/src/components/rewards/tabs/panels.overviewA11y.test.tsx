@@ -131,9 +131,10 @@ describe('rewards overview accessibility', () => {
     expect(toggle.textContent).toBe('Show all 7')
     await act(async () => { toggle.click() })
     expect(container.querySelectorAll('[data-testid="rewards-feed-group"]')).toHaveLength(7)
-    // The action keeps the spelling Activity rules and the Simulator use, on a neutral chip.
+    // Words on the chip. The raw key stays on the title so it still matches Activity rules.
     const chip = container.querySelector('[data-testid="rewards-feed-group"] span')
-    expect(chip!.textContent).toBe('session_minute')
+    expect(chip!.textContent).toBe('Session minute')
+    expect(chip!.getAttribute('title')).toBe('session_minute')
     expect(chip!.className).not.toContain('ok-')
     expect(container.textContent).toContain('all apps')
   })

@@ -45,7 +45,7 @@ describe('buildCheckCardViews', () => {
     }), NOW)
 
     expect(views['/qa-coverage']).toMatchObject({ state: 'not_set_up', chip: 'Not set up', setupTo: '/qa-coverage' })
-    expect(views['/health']).toMatchObject({ state: 'not_checked', chip: 'Not run yet' })
+    expect(views['/health']).toMatchObject({ state: 'watching', chip: 'No AI calls in 24h' })
     expect(views['/fullstack-audit']).toMatchObject({ state: 'pass', chip: 'Pass', detail: 'Last run 12h ago' })
     expect(views['/content']).toMatchObject({ state: 'findings', chip: '4 findings', detail: null })
 
@@ -290,6 +290,19 @@ describe('buildCheckCardViews', () => {
       health: { topPriority: 'llm_errors', lastLlmCallAt: RECENT, cronErrorCount: 0 },
     }), NOW)['/health']
     expect(llm).toMatchObject({ state: 'findings', chip: '1 finding', detail: 'Last run 12h ago' })
+  })
+
+  // Report 407c3ef4: /checks said "Not run yet" while /health showed its live readings.
+  it('an app with no AI calls in 24h is watched, never "Not run yet", and names its last call', () => {
+    const quiet = buildCheckCardViews(input({
+      health: { topPriority: 'idle', lastLlmCallAt: STALE },
+    }), NOW)['/health']
+    expect(quiet).toMatchObject({ state: 'watching', chip: 'No AI calls in 24h', detail: 'Last AI call 6d ago', tone: 'neutral' })
+
+    const never = buildCheckCardViews(input({ health: { topPriority: 'idle', lastLlmCallAt: null } }), NOW)['/health']
+    expect(never).toMatchObject({ state: 'watching', chip: 'No AI calls in 24h', detail: 'Waiting for the first AI call' })
+    expect(never?.chip).not.toBe('Not run yet')
+    expect(never?.chip).not.toBe('Pass')
   })
 
   it('no selected app leaves CI, design and the blueprint as Not set up', () => {

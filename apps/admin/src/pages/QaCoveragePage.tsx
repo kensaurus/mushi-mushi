@@ -7,7 +7,7 @@
  *
  * OVERVIEW:
  * - Story card grid: pass rate bar, last-run status chip, provider badge,
- *   "Run now" action that is disabled while a run is pending/queued.
+ *   "Run now" action (the words, with the play icon, at least 32 x 32 px) that is disabled while a run is pending/queued.
  *   Open and Run are sibling buttons: the card is not a button wrapped
  *   around Run (axe nested-interactive).
  * - Story drawer: auto-opens after "Run now" and auto-polls every 3 s
@@ -27,6 +27,8 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { useSetupStatus } from '../lib/useSetupStatus'
+import { readRememberedProjectName } from '../lib/projectPresence'
 import { RunStrip, type RunStripDay } from '../components/qa-coverage/RunStrip'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
@@ -212,15 +214,16 @@ export function StoryCard({
             <Btn
               size="sm"
               variant="ghost"
-              className="pointer-events-auto"
+              className="pointer-events-auto shrink-0 min-h-8 min-w-8"
               loading={isQueued}
               disabled={disabled}
               type="button"
               onClick={(e: React.MouseEvent) => { e.stopPropagation(); onRunNow(coverage.story_id) }}
-              aria-label={isQueued ? 'Run queued…' : `Run ${coverage.name} now`}
+              aria-label={isQueued ? `Queued…, ${coverage.name}` : `Run now, ${coverage.name}`}
               title={isQueued ? 'A run is already queued or in progress' : coverage.enabled ? 'Run it now' : 'Turn the test on first'}
             >
               {!isQueued && <IconPlay className="h-3 w-3" />}
+              {isQueued ? 'Queued…' : 'Run now'}
             </Btn>
           ) : null}
         </div>
@@ -858,6 +861,13 @@ interface PendingReviewStory {
 
 export function QaCoveragePage() {
   const projectId = useActiveProjectId()
+  const setup = useSetupStatus(projectId)
+  // One app's tests, including while All apps is selected. The header names
+  // that app from the last setup list so the scope is not blank for the
+  // whole load.
+  const appName = setup.data
+    ? (setup.activeProject?.project_name?.trim() || null)
+    : readRememberedProjectName(projectId)
   const { has, canEditProject } = useEntitlements()
   const inventoryEnabled = has('inventory_v2')
   const { success: toastSuccess, error: toastError } = useToast()
@@ -1028,7 +1038,7 @@ export function QaCoveragePage() {
       <PageHeaderBar
         title="Scheduled tests"
         icon={<IconQaCoverage />}
-        projectScope={null}
+        projectScope={appName}
         withPageHero={false}
         helpTitle="About Scheduled tests"
         helpWhatIsIt="Automated user-story tests that run on a schedule via Playwright (local), Browserbase (cloud), or Firecrawl. Each story is a natural-language prompt or a full Playwright script. Results appear in the run history with screenshots and console logs."

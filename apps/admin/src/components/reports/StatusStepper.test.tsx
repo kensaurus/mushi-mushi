@@ -141,17 +141,20 @@ describe('StatusStepper', () => {
   // Every step now prints its word and "n of 4" as text (keyboard and touch
   // users see it without a tooltip); the resting Classified step stays muted
   // (round-3 sweep 2026-11-19: "○ Classified" shouted on almost every row).
-  it('labels every table step with its word and "n of 4", Classified muted', () => {
+  it('labels every table step with its word and the next step, Classified muted', () => {
     act(() => root.render(createElement(StatusStepper, { status: 'classified', size: 'table' })))
     const word = host.querySelector('[data-testid="status-stepper-word"]')
     expect(word?.textContent).toBe('Classified')
     expect(word?.className).toContain('text-fg-muted')
-    expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('2 of 4')
+    // Scorecard 2026-12-02: "2 of 4" on every row never said what the steps were. It names the next one.
+    expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('next: Fixing')
     expect(accessibleNames(host)).toEqual(['Status: Classified, step 2 of 4'])
     act(() => root.render(createElement(StatusStepper, { status: 'fixing', size: 'table' })))
     expect(host.querySelector('[data-testid="status-stepper-word"]')?.className).not.toContain('text-fg-muted')
-    expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('3 of 4')
+    expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('next: Fixed')
     expect(host.querySelector('[data-testid="status-stepper-word"]')?.textContent).toBe('Fixing')
+    act(() => root.render(createElement(StatusStepper, { status: 'fixed', size: 'table' })))
+    expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('done')
   })
 
   // 2026-11-18: the step's word carries the status mark (colour plus glyph).

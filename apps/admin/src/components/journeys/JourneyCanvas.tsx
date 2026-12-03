@@ -6,22 +6,25 @@
  *          between pages, thicker for more moves, dashed when no link on
  *          the page leads there. Clicking a card selects the page so the
  *          page beside the map can show its findings.
+ *
+ *          Page names and move counts are text-sm and the map never zooms
+ *          below 100%, so they stay at 14px. Real moves follow dagre's
+ *          polyline. A link nobody used draws only while its page is selected.
  */
 
-import { createContext, memo, useContext, useMemo } from 'react'
-import { BaseEdge, EdgeLabelRenderer, Handle, Panel, Position, ReactFlow, ReactFlowProvider, getBezierPath, getSmoothStepPath, type EdgeProps, type NodeProps } from '@xyflow/react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { BaseEdge, EdgeLabelRenderer, Handle, Panel, Position, ReactFlow, ReactFlowProvider, getSmoothStepPath, useReactFlow, type EdgeProps, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { FlowCanvasBackground } from '../flow-primitives/FlowCanvasBackground'
 import { TONE_HEX } from '../flow-primitives/flowTokens'
 import { readVizToken } from '../../lib/vizTokens'
 import { KIND_LABEL, percent, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
-import { buildJourneyLayout, type JourneyEdgeData, type JourneyNodeData } from './journeyLayout'
+import { buildJourneyLayout, journeyEdgePath, journeyRoute, showJourneyEdge, JOURNEY_FIT_MAX_ZOOM, JOURNEY_LABEL_CLASS, JOURNEY_MIN_ZOOM, type JourneyEdgeData, type JourneyNodeData } from './journeyLayout'
 import { Badge } from '../ui'
 
 const HANDLE_CLS = '!h-1.5 !w-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent'
-// Nodes stay readable: fitting a long chain of pages used to shrink them to 12% (fresh-eyes 2026-11-18);
-// past this zoom the map pans instead.
-const FIT_VIEW_OPTIONS = { padding: 0.08, maxZoom: 1.1, minZoom: 0.5 }
+// Opens at 100% on the start page. A wide map pans; it does not shrink the type.
+const DEFAULT_VIEWPORT = { x: 16, y: 16, zoom: JOURNEY_MIN_ZOOM }
 const PRO_OPTIONS = { hideAttribution: true }
 
 interface Selection {
@@ -58,14 +61,14 @@ function PageNodeInner({ data }: NodeProps) {
         <span className="flex min-w-0 items-center gap-1">
           {isRoot && <Badge tone="brand" className="shrink-0">START</Badge>}
           {node.broken && <Badge tone="danger" className="shrink-0">BROKEN</Badge>}
-          <span className="min-w-0 truncate font-mono text-2xs text-fg">{node.path}</span>
+          <span className={`min-w-0 truncate text-fg ${JOURNEY_LABEL_CLASS}`}>{node.path}</span>
         </span>
-        <span className="flex items-center gap-2 text-3xs text-fg-muted">
+        <span className="flex items-center gap-2 text-xs leading-tight text-fg-muted">
           <span>{node.visits} {node.visits === 1 ? 'visit' : 'visits'}</span>
           {node.exitRate != null && <span>{percent(node.exitRate)} leave</span>}
           {node.depth != null && node.depth > 0 && <span>{node.depth} clicks</span>}
         </span>
-        <span className="min-w-0 truncate text-3xs">
+        <span className="min-w-0 truncate text-xs leading-tight">
           {issue ? (
             <span className={severity === 'high' ? 'text-danger' : severity === 'medium' ? 'text-warn' : 'text-fg-faint'}>
               {KIND_LABEL[issue]}
@@ -84,11 +87,16 @@ function PageNodeInner({ data }: NodeProps) {
 function JourneyEdgeInner({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps) {
   const d = data as JourneyEdgeData
   const sel = useContext(SelectionContext)
-  const [path, labelX, labelY] = d.tree
-    ? getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8 })
-    : getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
   const [from, to] = id.split('->')
   const focused = sel?.selected != null && (sel.selected === from || sel.selected === to)
+  if (!showJourneyEdge(d, sel?.selected ?? null, from, to)) return null
+  const route = d.points && d.points.length > 0 ? journeyRoute(d.points, { x: sourceX, y: sourceY }, { x: targetX, y: targetY }) : null
+  // A route with no gutter point would be a straight cut through the cards. Step around them instead.
+  const routed = route && route.length > 2 ? journeyEdgePath(route) : null
+  const [fallbackPath, fallbackX, fallbackY] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8, offset: 28 })
+  const path = routed?.path || fallbackPath
+  const labelX = routed?.labelX ?? fallbackX
+  const labelY = routed?.labelY ?? fallbackY
   const dimmed = sel?.selected != null && !focused
   const used = d.moves > 0
   const color = d.onIssue ? TONE_HEX.warn : used ? readVizToken('viz-flow-info') : readVizToken('viz-graph-muted')
@@ -99,14 +107,16 @@ function JourneyEdgeInner({ id, sourceX, sourceY, targetX, targetY, sourcePositi
         style={{
           stroke: color,
           strokeWidth: d.width,
+          strokeLinejoin: 'round',
+          strokeLinecap: 'round',
           opacity: dimmed ? 0.12 : used ? 0.75 : d.tree ? 0.55 : 0.35,
           strokeDasharray: used && d.hasScan && !d.linked ? '6 4' : !used && !d.tree ? '2 4' : undefined,
         }}
       />
-      {used && (focused || d.width >= 4) && (
+      {used && !dimmed && (
         <EdgeLabelRenderer>
           <span
-            className="pointer-events-none absolute rounded-sm border border-edge-subtle bg-surface-raised px-1 font-mono text-3xs text-fg-secondary"
+            className={`pointer-events-none absolute rounded-sm border border-edge-subtle bg-surface-raised px-1.5 py-px text-fg-secondary ${JOURNEY_LABEL_CLASS}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {d.moves}
@@ -115,6 +125,23 @@ function JourneyEdgeInner({ id, sourceX, sourceY, targetX, targetY, sourcePositi
       )}
     </>
   )
+}
+
+/** Fits a short map. A wide one stays at 100%, pinned to the start page, and pans. */
+function JourneyViewport({ width, height, frame }: { width: number; height: number; frame: RefObject<HTMLDivElement | null> }) {
+  const rf = useReactFlow()
+  useEffect(() => {
+    const pad = 16
+    const boxW = frame.current?.clientWidth ?? 0
+    const boxH = frame.current?.clientHeight ?? 0
+    const fit = boxW > 0 && boxH > 0 && width > 0 && height > 0
+      ? Math.min((boxW - pad * 2) / width, (boxH - pad * 2) / height, JOURNEY_FIT_MAX_ZOOM)
+      : JOURNEY_FIT_MAX_ZOOM
+    // Padding in fitView needs a little spare room. Otherwise stay at 100% on the start page.
+    if (fit >= 1.08) void rf.fitView({ padding: 0.08, minZoom: JOURNEY_MIN_ZOOM, maxZoom: JOURNEY_FIT_MAX_ZOOM, duration: 0 })
+    else void rf.setViewport({ x: pad, y: pad, zoom: JOURNEY_MIN_ZOOM })
+  }, [rf, frame, width, height])
+  return null
 }
 
 const NODE_TYPES = { 'journey-page': memo(PageNodeInner) }
@@ -131,19 +158,19 @@ interface Props {
 export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Props) {
   const layout = useMemo(() => buildJourneyLayout(map, hasScan, findings), [map, hasScan, findings])
   const selection = useMemo(() => ({ selected, onSelect }), [selected, onSelect])
-  // At the readable zoom the map is about half its laid-out height; the box follows it.
-  const height = Math.min(640, Math.max(260, Math.round(layout.height * 0.6) + 60))
+  const frame = useRef<HTMLDivElement>(null)
+  // At 100% zoom the frame shows the whole layout until 640px, then the rest pans.
+  const height = Math.min(640, Math.max(280, layout.height + 40))
   return (
     <SelectionContext.Provider value={selection}>
-      <div className="w-full overflow-hidden rounded-md border border-edge-subtle bg-surface" style={{ height }} data-testid="journey-canvas">
+      <div ref={frame} className="w-full overflow-hidden rounded-md border border-edge-subtle bg-surface" style={{ height }} data-testid="journey-canvas">
         <ReactFlowProvider>
           <ReactFlow
             nodes={layout.nodes}
             edges={layout.edges}
             nodeTypes={NODE_TYPES}
             edgeTypes={EDGE_TYPES}
-            fitView
-            fitViewOptions={FIT_VIEW_OPTIONS}
+            defaultViewport={DEFAULT_VIEWPORT}
             proOptions={PRO_OPTIONS}
             nodesDraggable={false}
             nodesConnectable={false}
@@ -153,10 +180,12 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Pr
             panOnScroll={false}
             zoomOnScroll={false}
             zoomOnPinch
-            minZoom={0.3}
+            zoomOnDoubleClick={false}
+            minZoom={JOURNEY_MIN_ZOOM}
             maxZoom={1.6}
             onPaneClick={() => onSelect(null)}
           >
+            <JourneyViewport width={layout.width} height={layout.height} frame={frame} />
             <FlowCanvasBackground />
             {layout.mode === 'sitemap' && (
               <Panel position="top-left">

@@ -19,7 +19,8 @@ import {
   type ChipToneKey,
 } from '../../lib/chipTone';
 import { ContainedBlock } from '../report-detail/ReportSurface';
-import { InsideCardContext } from '../../lib/insideCard';
+import { InsideCardContext, useInsideCard } from '../../lib/insideCard';
+import { flattenLayoutClasses } from '../../lib/flatLayout';
 import { InfoHint } from './fields';
 import { RelativeTime, formatRelative } from './metrics';
 
@@ -241,14 +242,19 @@ export function Card({
   children,
   className = '',
   interactive,
-  elevated,
-  variant,
+  elevated: _elevated,
+  variant: _variant,
   onClick,
   title,
   style,
   'data-testid': testId,
   id,
 }: CardProps) {
+  // ADR 0099: a card is a ruled section, not a box. Top level: a hairline over
+  // its heading, no fill, no side borders, no radius, no shadow. Inside another
+  // card: no rule of its own either, so a container never sits in a container.
+  // `variant` and `elevated` stay accepted for old call sites; every variant is flat.
+  const nested = useInsideCard()
   // When the card has an onClick handler we promote it to button semantics so
   // the keyboard story is honest — a div with a click handler isn't reachable.
   const interactiveProps = onClick
@@ -265,50 +271,16 @@ export function Card({
     : {}
   const interactiveCls =
     interactive || onClick
-      ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-safe:transition-[transform,opacity] motion-safe:duration-150 hover:border-edge hover:bg-surface-hover motion-safe:active:scale-[0.995]'
+      ? 'cursor-pointer hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60'
       : ''
-  const resolvedVariant = variant ?? (elevated ? 'elevated' : 'default')
-  if (resolvedVariant === 'elevated') {
-    return (
-      <div
-        className={`card-elevated ${interactiveCls} ${className}`}
-        style={style}
-        onClick={onClick}
-        title={title}
-        data-testid={testId}
-        id={id}
-        {...interactiveProps}
-      >
-        {/* What sits inside a card draws no box of its own (ADR 0081: no card-in-card). */}
-        <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
-      </div>
-    )
-  }
-  if (resolvedVariant === 'flat') {
-    return (
-      <div
-        className={`card-flat ${interactiveCls} ${className}`}
-        style={style}
-        onClick={onClick}
-        title={title}
-        data-testid={testId}
-        id={id}
-        {...interactiveProps}
-      >
-        {/* What sits inside a card draws no box of its own (ADR 0081: no card-in-card). */}
-        <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
-      </div>
-    )
-  }
   return (
     <div
-      // ADR 0078: a card is a clear white (dark: raised) panel with one radius and a soft lift,
-      // so it separates from the page by surface, not by a grey box outline.
-      className={`bg-surface-raised border border-edge-subtle rounded-card shadow-card ${interactiveCls} ${interactive || onClick ? 'hover:bg-surface-overlay' : ''} ${className}`}
+      className={`${nested ? 'layout-nested' : 'layout-section'} ${interactiveCls} ${flattenLayoutClasses(className)}`}
       style={style}
       onClick={onClick}
       title={title}
       data-testid={testId}
+      data-layout={nested ? 'nested' : 'section'}
       id={id}
       {...interactiveProps}
     >
@@ -326,7 +298,7 @@ export function Card({
  * NN/g #4 Consistency: one separator rhythm across the admin console.
  */
 
-// ADR 0078: white space separates a card's title from its content, not a rule.
+// ADR 0099: the section's own top rule separates it; the title needs no second line.
 const PANEL_HEADER_SEPARATOR = ''
 
 interface PanelHeaderProps {
@@ -350,13 +322,14 @@ export function PanelHeader({
   as: TitleTag = 'h3',
   level = 'card',
 }: PanelHeaderProps) {
-  // The card title (ADR 0078): 14 px semibold in the primary ink. It was 12 px grey, the
-  // same weight as the rows under it, so a card had no visible name.
+  // ADR 0099: a section title is 14 px semibold on the section's rule; a tile's
+  // title inside a section is a 13 px label in the secondary ink, so the two
+  // levels differ by weight and ink, not by a box.
   const titleCls = level === 'section' || !uppercase
-    ? `${level === 'section' ? 'text-base' : 'text-sm'} font-semibold text-fg`
-    : 'text-sm font-semibold text-fg'
+    ? 'text-sm font-semibold text-fg'
+    : 'text-xs font-medium text-fg-secondary'
   return (
-    <div className={`mb-3 ${PANEL_HEADER_SEPARATOR} ${className}`}>
+    <div className={`mb-2 ${PANEL_HEADER_SEPARATOR} ${className}`}>
       {/* flex-wrap + max-w-full: a wide action (a segmented control plus a
           search field on Spam & abuse) drops under the title on a phone
           instead of scrolling <main> sideways. */}
@@ -460,7 +433,7 @@ interface SectionProps {
 
 export function Section({ title, children, className = '', action, icon, freshness, id }: SectionProps) {
   return (
-    <Card id={id} className={`p-4 sm:p-5 scroll-mt-6 ${className}`}>
+    <Card id={id} className={`scroll-mt-6 ${className}`}>
       <PanelHeader
         title={title}
         icon={icon}
@@ -511,7 +484,7 @@ export function HelpBanner({
     <div
       role={role}
       data-testid={testId}
-      className={`flex items-start gap-3 rounded-card border px-4 py-3 ${HELP_BANNER_TONE[tone]} ${className}`}
+      className={`flex items-start gap-3 rounded-sm border px-3 py-2 ${HELP_BANNER_TONE[tone]} ${className}`}
     >
       {icon ? <span className="mt-0.5 shrink-0" aria-hidden>{icon}</span> : null}
       <div className="min-w-0 flex-1">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runBuildLabel, runProvenance, versionedLabel } from './screensProvenance'
+import { runBuildLabel, runProvenance, staleCheckNote, versionedLabel } from './screensProvenance'
 import { runPlatformLabel } from './uxScorecard'
 
 const base = { started_at: '2026-11-30T09:00:00Z', platform: 'android' as const }
@@ -41,5 +41,15 @@ describe('which build a check shows', () => {
     expect(runProvenance({ ...base, platform: 'web', start_url: 'https://example.com/', env_url: null, siteCheck }, 'Shop')).toBe('Shop 3.2.0 (32) (from reports) · Web · example.com/shop · captured 30 Nov')
     // The server also stores the version on the run: it still says where it was read.
     expect(runProvenance({ ...base, platform: 'web', app_version: '3.2.0', start_url: null, env_url: null, siteCheck }, 'Shop')).toBe('Shop 3.2.0 (from reports) · Web · example.com/shop · captured 30 Nov')
+  })
+})
+
+// Scorecard 2026-12-02: a check from 21 Nov was shown on 2 Dec as the current state, with no age.
+describe('staleCheckNote', () => {
+  const now = Date.parse('2026-12-02T12:00:00Z')
+  it('says how old a check over a week old is', () => {
+    expect(staleCheckNote('2026-11-21T22:03:00Z', now)).toBe('This check is 10 days old, so it may not show your app as it is now.')
+    expect(staleCheckNote('2026-11-30T12:00:00Z', now)).toBeNull()
+    expect(staleCheckNote(null, now)).toBeNull()
   })
 })

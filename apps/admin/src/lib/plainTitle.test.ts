@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plainTitle, plainTitleOr } from './plainTitle'
+import { bugTitle, plainTitle, plainTitleOr } from './plainTitle'
 
 const PLAIN_TITLE_MAX = 80
 
@@ -33,6 +33,14 @@ describe('plainTitle', () => {
   it('strips headings, quotes, links and __emphasis__', () => {
     expect(plainTitle('## __Fix__ the [cart](https://example.com) total')).toBe('Fix the cart total')
     expect(plainTitle('> quoted title')).toBe('quoted title')
+  })
+
+  // Scorecard 2026-12-02: Fixes rows showed "Title. — Description…" as one clipped line.
+  it('cuts a bug summary at the dash, and leaves a PR title with a dash whole', () => {
+    expect(bugTitle('Small icon-only controls are hard to identify — The controls are small icons')).toBe('Small icon-only controls are hard to identify')
+    expect(bugTitle('Across 12 pages, the copy control is an icon only. — The control is an icon')).toBe('Across 12 pages, the copy control is an icon only')
+    expect(bugTitle('A — b')).toBe('A — b')
+    expect(plainTitle('release: b10 — density, Cursor lanes')).toBe('release: b10 — density, Cursor lanes')
   })
 
   it('honours a smaller cap', () => {

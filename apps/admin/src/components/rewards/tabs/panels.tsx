@@ -64,7 +64,7 @@ import { WebhookSecretReveal, revealedSecretFromMeta, type RevealedWebhookSecret
 import { useConfirmAction } from '../useConfirmAction'
 import { describeWebhookTest, type WebhookTestSummary } from '../webhookTestOutcome'
 import { paginationWindow } from '../paginationWindow'
-import { metadataPairs } from './activityMetadata'
+import { activityActionLabel, metadataPairs } from './activityMetadata'
 import { StatusGlyph } from '../../signal/StatusGlyph'
 import { consoleDate } from '../../../lib/format'
 
@@ -265,9 +265,8 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
         {feedData && feedData.stats_24h.top_actions.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-1.5">
             {feedData.stats_24h.top_actions.map(({ action, count }) => (
-              <Badge tone="neutral" key={action}>
-                {/* The action's own name, as Activity rules and the Simulator spell it. */}
-                <span className="font-mono text-fg">{action}</span>
+              <Badge tone="neutral" key={action} title={action}>
+                <span className="text-fg">{activityActionLabel(action)}</span>
                 <span className="text-fg-faint">×{count}</span>
               </Badge>
             ))}
@@ -290,8 +289,11 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
               return (
                 <div key={g.key} className={`py-1.5 flex items-start gap-2 ${rejected ? 'opacity-50' : ''}`} data-testid="rewards-feed-group">
                   {/* A name, not a status: neutral (2026-11-19: green chips). */}
-                  <span className={`shrink-0 inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs font-mono mt-0.5 whitespace-nowrap bg-surface-overlay ${rejected ? 'text-fg-faint' : 'text-fg-secondary'}`}>
-                    {g.action}
+                  <span
+                    className={`shrink-0 inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs mt-0.5 max-w-64 break-words bg-surface-overlay ${rejected ? 'text-fg-faint' : 'text-fg-secondary'}`}
+                    title={g.action}
+                  >
+                    {activityActionLabel(g.action, ev.metadata)}
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 justify-between">
@@ -927,7 +929,8 @@ function ContributorDrawer({
               // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
               <div className="divide-y divide-edge-subtle text-xs max-h-[420px] overflow-y-auto">
                 {detail.activity.map((ev, i) => {
-                  const tone = ACTION_TONE[ev.action] ?? 'bg-surface-overlay text-fg-secondary'
+                  const toneKey = ev.action.replace(/:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '')
+                  const tone = ACTION_TONE[toneKey] ?? ACTION_TONE[ev.action] ?? 'bg-surface-overlay text-fg-secondary'
                   const rejected = !!ev.rejected_reason
                   const hasMeta = ev.metadata && Object.keys(ev.metadata).length > 0
                   return (
@@ -966,8 +969,8 @@ function ActivityEventRow({
   return (
     <div className={`py-2 ${rejected ? 'opacity-50' : ''}`}>
       <div className="flex items-start gap-2">
-        <Badge className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs font-mono shrink-0 mt-0.5 ${tone}`}>
-          {event.action.replace(/_/g, ' ')}
+        <Badge title={event.action} className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs shrink-0 mt-0.5 max-w-64 break-words ${tone}`}>
+          {activityActionLabel(event.action, event.metadata)}
         </Badge>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">

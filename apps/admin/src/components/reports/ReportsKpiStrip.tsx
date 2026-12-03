@@ -17,7 +17,8 @@ import { usePageData } from '../../lib/usePageData'
 import { useAdminMode } from '../../lib/mode'
 import { PageLoadError } from '../PageLoadError'
 import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
-import { Sparkline, StatLine, type StatLineItem } from '../ui'
+import { StatLine, type StatLineItem } from '../ui'
+import { DayBars } from '../charts/DayBars'
 
 type SeverityKey = 'critical' | 'high' | 'medium' | 'low'
 
@@ -167,9 +168,10 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
       active: isActive,
       onClick: () => onFilter(isActive ? '' : tile.key, windowDays),
       trailing: series.some((n) => n > 0) ? (
-        // Decoration: the counts and the hover text say it in words.
+        // ADR 0099: a per-day column chart with its busiest-day tick and a baseline, not a bare squiggle.
+        // Decoration for screen readers: the counts and the hover text say it in words.
         <span aria-hidden="true" className={`hidden sm:inline-flex ${severityTileSparkAccent(tile.key)}`}>
-          <Sparkline values={series} width={36} height={12} filled={false} />
+          <DayBars values={series} label={`${tile.label} bugs per day`} barWidth={2} height={14} />
         </span>
       ) : null,
       testId: `reports-kpi-${tile.key}`,

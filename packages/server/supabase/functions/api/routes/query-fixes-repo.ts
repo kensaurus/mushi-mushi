@@ -39,6 +39,7 @@ import {
   type MergeMethod,
 } from '../../_shared/fix-merge.ts';
 import {
+  ciCheckEvent,
   mergeStoredFixTimeline,
   pendingDispatchEvents,
   synthesizeFixTimeline,
@@ -1724,13 +1725,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         });
       }
       if (f.check_run_conclusion) {
-        const concl = f.check_run_conclusion.toLowerCase();
         events.push({
           ...base,
+          ...ciCheckEvent(f.check_run_conclusion),
           at: f.check_run_updated_at ?? f.completed_at ?? f.created_at,
-          kind: 'ci_resolved',
-          label: `CI ${concl}`,
-          status: concl === 'success' ? 'ok' : 'fail',
         });
       }
       if (f.status === 'completed') {

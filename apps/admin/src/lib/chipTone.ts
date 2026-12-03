@@ -54,7 +54,7 @@ export type ChipToneKey = keyof typeof CHIP_TONE
 
 /** Outlined neutral tag: panel fill, a hairline edge, 20 px tall, no tint. */
 export const BADGE_TAG =
-  'inline-flex min-h-5 max-w-full items-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised px-1.5 py-px text-2xs leading-tight font-medium text-fg-secondary'
+  'inline-flex min-h-5 max-w-full items-center gap-1 rounded-xs border border-rule bg-transparent px-1 py-px text-2xs leading-tight font-medium text-fg-secondary'
 
 /** Dot + word: no box, no fill. The dot carries the hue, the word the meaning. */
 export const BADGE_DOT_LABEL =

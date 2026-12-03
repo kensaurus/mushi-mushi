@@ -208,7 +208,11 @@ export const BUDGETS = [
   // `no-ad-hoc-tinted-chip` (ADR 0077), copied into both eslint.js and eslint.cjs like the
   // plugin's other rules. No new dependencies; measured 60.0 kB packed, 243.3 kB unpacked
   // (64 files) on the overseas PC.
-  { name: 'mushi-mushi', dir: 'packages/launcher', packed: 62_000, unpacked: 245_000 },
+  // 2026-12-03: packed 62 → 64 kB, unpacked 245 → 255 kB: the bundled ESLint rules gained
+  // `no-layout-box` (ADR 0099, the console's flat-layout ratchet) with its linear className
+  // scan, copied into both eslint.js and eslint.cjs like the plugin's other rules. No new
+  // dependencies; measured 62.3 kB packed, 250.4 kB unpacked (64 files) on the overseas PC.
+  { name: 'mushi-mushi', dir: 'packages/launcher', packed: 64_000, unpacked: 255_000 },
 ]
 
 const fmt = (n) => `${(n / 1000).toFixed(1)} kB`

@@ -6,7 +6,7 @@
  *          connecting "these reports" to "your project."
  *
  *          Renders something like:
- *            "Most bugs come from `next`: 6 reports in the last 14 days.
+ *            "The most reported area is `next`: 6 reports in the last 14 days.
  *             1 fix already merged and 2 more drafted."
  *          with the area name as a code chip (it is often a package name,
  *          and "next is your most fragile area" read as broken; 2026-11-18).

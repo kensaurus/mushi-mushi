@@ -100,7 +100,8 @@ describe('KpiTile hero emphasis + stagger forwarding', () => {
   it('does not span columns for variant="primary" alone', () => {
     const html = renderToStaticMarkup(<KpiTile label="Backlog" value="5" variant="primary" />)
     expect(html).not.toContain('lg:col-span-2')
-    expect(html).toContain('ring-1 ring-brand/25')
+    // ADR 0099: the lead tile is a brand rule on top, not a ring around a box.
+    expect(html).toContain('border-t-2 border-t-brand')
   })
 
   it('does not span columns for the default variant', () => {

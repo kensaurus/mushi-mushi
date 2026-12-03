@@ -47,6 +47,7 @@ vi.mock('./ProjectSnapshotMeta', () => ({ ProjectSnapshotMeta: () => null }))
 
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { ACTIVE_PROJECT_STORAGE_KEY } from '../lib/activeProject'
+import { rememberProjectNames } from '../lib/projectPresence'
 import { adoptLinkedAppScope, getStoredProjectScopeMode, requestOpenProjectSwitcher, setStoredProjectScopeMode } from '../lib/projectScope'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -190,6 +191,24 @@ describe('ProjectSwitcher — All apps', () => {
     expect(reload).toHaveBeenCalledOnce()
   })
 
+  it('names the app on Scheduled tests while the list is loading under All apps', async () => {
+    rememberProjectNames([{ id: PROJECT_B, name: 'yen-yen' }])
+    setStoredProjectScopeMode('all')
+    setup.value = { loading: true, error: null, data: null, reload: vi.fn() }
+    await render(`/qa-coverage?project=${PROJECT_B}&apps=all`)
+    expect(chip().textContent).toContain('yen-yen')
+    expect(chip().textContent).not.toContain('All apps')
+    expect(chip().getAttribute('aria-label')).toBe('App: yen-yen — switch app')
+  })
+
+  it('does not claim All apps on Scheduled tests while the list loads and the name is unknown', async () => {
+    setStoredProjectScopeMode('all')
+    setup.value = { loading: true, error: null, data: null, reload: vi.fn() }
+    await render(`/qa-coverage?apps=all`)
+    expect(host.textContent).not.toContain('All apps')
+    expect(host.querySelector('[aria-label="Loading app"]')).not.toBeNull()
+  })
+
   it('keeps the loading chip for one app until the list arrives', async () => {
     setup.value = { loading: true, error: null, data: null, reload: vi.fn() }
     await render(`/reports?project=${PROJECT_A}`)
@@ -211,6 +230,13 @@ describe('ProjectSwitcher — All apps', () => {
   it('keeps All apps in the header on account-wide pages', async () => {
     await render(`/portfolio?project=${PROJECT_A}&apps=all`)
     expect(chip().textContent).toContain('All apps')
+  })
+
+  it('keeps the open app on /checks and does not call that page one app', async () => {
+    await render(`/checks?project=${PROJECT_B}&apps=all`)
+    expect(chip().textContent).toContain('yen-yen')
+    expect(chip().textContent).not.toContain('All apps')
+    expect(chip().getAttribute('title')).not.toContain('one app at a time')
   })
 
   it('opens when the one-app notice asks it to', async () => {

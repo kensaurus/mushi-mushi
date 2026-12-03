@@ -39,7 +39,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
 }))
 
 import { FreshEyesPanel } from './FreshEyesPanel'
-import { formatSeconds, freshEyesStatus, isStartUrl, runHeadline, runMark, runNowBlocker, runnerFix, runnerMessage, stepNotes, ttfvTrend, type FreshEyesStep } from '../../lib/freshEyes'
+import { DEFAULT_FRESH_EYES_GOAL, formatSeconds, freshEyesGoalForMode, freshEyesStatus, isStartUrl, PRE_SIGNUP_FRESH_EYES_GOAL, runHeadline, runMark, runNowBlocker, runnerFix, runnerMessage, stepNotes, ttfvTrend, type FreshEyesStep } from '../../lib/freshEyes'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -134,7 +134,8 @@ describe('Run now', () => {
   it("starts from the app's own address and a plain goal: never Mushi Mushi's landing, goal or --mint-account", () => {
     render(GLOT)
     expect(field('Start page').value).toBe('https://glot.it/')
-    expect(field('What a new visitor came to do').value).toBe('sign up and start using the app')
+    // Look around stops at the sign-up page, so the default task does not ask the visitor to sign up.
+    expect(field('What a new visitor came to do').value).toBe(PRE_SIGNUP_FRESH_EYES_GOAL)
     const text = host.textContent ?? ''
     expect(text).not.toContain('kensaur.us/mushi-mushi')
     expect(text).not.toContain('--mint-account')
@@ -157,7 +158,7 @@ describe('Run now', () => {
     render(GLOT)
     await act(async () => button('Run now')!.click())
     expect(mocks.calls).toEqual([
-      { path: LIST, method: 'POST', body: { url: 'https://glot.it/', goal: 'sign up and start using the app', sessions: 3, successText: null, dryRun: true, withAccount: false } },
+      { path: LIST, method: 'POST', body: { url: 'https://glot.it/', goal: PRE_SIGNUP_FRESH_EYES_GOAL, sessions: 3, successText: null, dryRun: true, withAccount: false } },
     ])
     expect(host.textContent).toContain('Started.')
   })
@@ -172,7 +173,18 @@ describe('Run now', () => {
       done.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await act(async () => button('Run now')!.click())
-    expect(mocks.calls[0]!.body).toMatchObject({ dryRun: false, withAccount: false, successText: 'Your lessons' })
+    expect(mocks.calls[0]!.body).toMatchObject({ dryRun: false, withAccount: false, successText: 'Your lessons', goal: PRE_SIGNUP_FRESH_EYES_GOAL })
+  })
+
+  it('asks the visitor to sign up only in the mode that can, and puts the look-around task back', async () => {
+    render({ ...GLOT, canUseTestAccount: true })
+    expect(field('What a new visitor came to do').value).toBe(PRE_SIGNUP_FRESH_EYES_GOAL)
+    act(() => button('Sign up with test accounts')!.click())
+    expect(field('What a new visitor came to do').value).toBe(DEFAULT_FRESH_EYES_GOAL)
+    await act(async () => button('Run now')!.click())
+    expect(mocks.calls[0]!.body).toMatchObject({ goal: DEFAULT_FRESH_EYES_GOAL, withAccount: true, dryRun: false })
+    act(() => button('Look around, file nothing')!.click())
+    expect(field('What a new visitor came to do').value).toBe(PRE_SIGNUP_FRESH_EYES_GOAL)
   })
 
   it('offers test accounts only when the server says they work', async () => {
@@ -339,6 +351,34 @@ describe('tests in the list', () => {
     expect(mocks.calls).toEqual([{ path: `${LIST}/${QUEUED.local_run_id}/cancel`, method: 'POST', body: null }])
   })
 
+  it('a look-around that stops at sign-up is the end of that visit, not a failed signup', () => {
+    const look = {
+      ...RUN,
+      local_run_id: '20261028-100000-cd34',
+      dry_run: true,
+      reached: 0,
+      ttfv_seconds: null,
+      goal: PRE_SIGNUP_FRESH_EYES_GOAL,
+      stalled_at: { screen: '/signup', reason: 'signup_wall' as const, sessions: 1 },
+    }
+    const stall = {
+      index: 1,
+      outcome: 'stalled' as const,
+      stall: { step: 1, screen: '/signup', reason: 'signup_wall' as const, detail: 'The visitor has no account and the next step needs one.' },
+      ttfv_seconds: null,
+      app_seconds: 2,
+      read_seconds: 10,
+      model_seconds: 4,
+      backtracks: 0,
+      steps: [step(0), step(1, { screen: '/signup', path: '/signup' })],
+    }
+    render({ ...GLOT, runs: [look] }, { [`${LIST}/${look.local_run_id}`]: { run: { ...look, timeline: [stall] }, shots: {}, reports: [] } })
+    expect(host.querySelector('[data-testid="fresh-eyes-history"] button')!.textContent).toContain('Stopped at the sign-up page (/signup)')
+    const timeline = host.querySelector('[data-testid="fresh-eyes-timeline"]')!
+    expect(timeline.textContent).toContain('as far as looking around goes')
+    expect(timeline.querySelector('[data-stalled="true"]')).toBeNull()
+  })
+
   it('a look-around test shows in the list but never drives the numbers', () => {
     const look = { ...RUN, local_run_id: '20261028-100000-cd34', dry_run: true, reached: 0, ttfv_seconds: null, steps: 30 }
     render({ ...GLOT, runs: [look] }, { [`${LIST}/${look.local_run_id}`]: { run: { ...look, timeline: [] }, shots: {}, reports: [] } })
@@ -391,6 +431,12 @@ describe('freshEyes helpers', () => {
   it('summarize a test in one line, waiting and stopped ones too', () => {
     expect(runHeadline(RUN as never)).toBe('2 of 3 reached the goal · 6 min 12 s · 11 steps')
     expect(runHeadline({ ...RUN, reached: 0, stalled_at: { screen: '/x', reason: 'signup_wall', sessions: 3 } } as never)).toBe('Stalled at /x: needs an account to go on')
+    expect(runHeadline({ ...RUN, dry_run: true, reached: 0, stalled_at: { screen: '/signup', reason: 'signup_wall', sessions: 1 } } as never)).toBe('Stopped at the sign-up page (/signup), as far as looking around goes')
+    expect(freshEyesGoalForMode('look', DEFAULT_FRESH_EYES_GOAL)).toBe(PRE_SIGNUP_FRESH_EYES_GOAL)
+    expect(freshEyesGoalForMode('file', DEFAULT_FRESH_EYES_GOAL)).toBe(PRE_SIGNUP_FRESH_EYES_GOAL)
+    expect(freshEyesGoalForMode('account', DEFAULT_FRESH_EYES_GOAL)).toBe(DEFAULT_FRESH_EYES_GOAL)
+    expect(freshEyesGoalForMode('account', PRE_SIGNUP_FRESH_EYES_GOAL)).toBe(DEFAULT_FRESH_EYES_GOAL)
+    expect(freshEyesGoalForMode('look', 'get my first bug explained')).toBe('get my first bug explained')
     expect(runHeadline({ ...RUN, status: 'queued' } as never)).toBe('Waiting for your computer')
     expect(runHeadline({ ...RUN, status: 'stopped', detail: 'Cancelled before a computer started it.' } as never)).toBe('Cancelled before a computer started it.')
   })

@@ -1530,31 +1530,39 @@ function SourcesTab({
         <p className="text-sm font-semibold text-fg">Add skill source</p>
         <p className="text-xs text-fg-muted">Any GitHub repo containing <code className="font-mono">skills/*/SKILL.md</code> (skills.sh-compatible).</p>
         {/* Wraps at 390: the button spilled out of the card and the page scrolled sideways. */}
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {/* Bordered fields with a placeholder short enough for 390 px
-              ("kensaurus/ski" was cut, round-3 review 2026-11-19). */}
-          <div className="min-w-0 flex-1 basis-48">
-            <Input
-              type="text"
-              aria-label="GitHub repo (owner/repo)"
-              placeholder="owner/repo"
-              value={repoSlug}
-              onChange={(e) => setRepoSlug(e.target.value)}
-            />
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {/* Bordered fields with a placeholder short enough for 390 px
+                ("kensaurus/ski" was cut, round-3 review 2026-11-19).
+                The placeholder is not the name, and it disappears once a
+                value is entered, so the format stays in the hint below. */}
+            <div className="min-w-0 flex-1 basis-48">
+              <Input
+                type="text"
+                label="GitHub repository"
+                placeholder="owner/repo"
+                aria-describedby="skill-source-repo-format"
+                value={repoSlug}
+                onChange={(e) => setRepoSlug(e.target.value)}
+              />
+            </div>
+            <div className="w-24 shrink-0">
+              <Input
+                type="text"
+                label="Branch"
+                placeholder="main"
+                title="Git branch or tag (default: main)"
+                value={ref}
+                onChange={(e) => setRef(e.target.value)}
+              />
+            </div>
+            <Btn type="button" variant="primary" size="md" className="shrink-0 self-end whitespace-nowrap" onClick={addSource} disabled={adding || !repoSlug}>
+              {adding ? 'Adding…' : 'Add source'}
+            </Btn>
           </div>
-          <div className="w-24 shrink-0">
-            <Input
-              type="text"
-              placeholder="main"
-              title="Git branch or tag (default: main)"
-              aria-label="Git branch or tag"
-              value={ref}
-              onChange={(e) => setRef(e.target.value)}
-            />
-          </div>
-          <Btn type="button" variant="primary" size="md" className="shrink-0 whitespace-nowrap" onClick={addSource} disabled={adding || !repoSlug}>
-            {adding ? 'Adding…' : 'Add source'}
-          </Btn>
+          <p id="skill-source-repo-format" className="text-2xs text-fg-muted">
+            Format: owner/repo
+          </p>
         </div>
       </SurfacePanel>
 

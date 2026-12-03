@@ -605,3 +605,20 @@ export function screensDate(iso: string | null | undefined, opts: { time?: boole
   if (!opts.time) return day
   return `${day} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: opts.timeZone })}`
 }
+
+/**
+ * The download button's words. It zips every picture, so its number can be larger than the
+ * Screens count, which sets duplicates aside (scorecard 2026-12-02: "Screens 73" beside
+ * "Download all 74"). The extra pictures are named, so both numbers read true.
+ */
+export function downloadAllLabel(shots: ReadonlyArray<{ url: string | null; row: { sameAs?: string | null } | null }>): string {
+  const withUrl = shots.filter((s) => s.url)
+  if (withUrl.length === 0) return 'Download all'
+  const duplicates = withUrl.filter((s) => s.row?.sameAs).length
+  const unscored = withUrl.filter((s) => !s.row).length
+  const extra = [
+    duplicates ? `${duplicates} ${duplicates === 1 ? 'duplicate' : 'duplicates'}` : null,
+    unscored ? `${unscored} not scored` : null,
+  ].filter(Boolean)
+  return extra.length ? `Download all ${withUrl.length} (with ${extra.join(' and ')})` : `Download all ${withUrl.length}`
+}

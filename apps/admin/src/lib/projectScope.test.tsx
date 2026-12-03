@@ -19,6 +19,7 @@ import {
   getStoredProjectScopeMode,
   openAppOnly,
   resolveProjectScopeMode,
+  scopeChipTitle,
   setStoredProjectScopeMode,
   useProjectScope,
   useSetProjectScopeMode,
@@ -109,7 +110,8 @@ describe('allAppsSupportFor', () => {
     expect(allAppsSupportFor('/feedback')).toBe('account')
     // Report 5b386672: Ops lists every app's events, never one app's.
     expect(allAppsSupportFor('/ops')).toBe('account')
-    expect(allAppsSupportFor('/checks')).toBe('single')
+    // /checks mixes this app's tests with Providers (every app) and Mushi Mushi health.
+    expect(allAppsSupportFor('/checks')).toBe('mixed')
     expect(allAppsSupportFor('/projects/abc/qa-coverage/s1')).toBe('single')
     expect(allAppsSupportFor('/reports')).toBe('combined')
     expect(allAppsSupportFor('/reports/123')).toBe('single')
@@ -128,6 +130,25 @@ describe('allAppsSupportFor', () => {
     expect(allAppsSupportFor('/team', '?view=billing')).toBe('single')
     // The hub drops ?view= for its first view, Members.
     expect(allAppsSupportFor('/team', '')).toBe('account')
+  })
+})
+
+describe('scopeChipTitle', () => {
+  it('keeps the open app on /checks and does not call the page one app', () => {
+    const chip = scopeChipTitle('mixed', true, 'lets-talk')
+    expect(chip.name).toBe('lets-talk')
+    expect(chip.title).not.toContain('one app at a time')
+    expect(chip.title).toContain('lets-talk')
+  })
+
+  it('says All apps on a combined page and names the one app on a single page', () => {
+    expect(scopeChipTitle('combined', true, 'lets-talk').name).toBe('All apps')
+    expect(scopeChipTitle('account', true, 'lets-talk').name).toBe('All apps')
+    expect(scopeChipTitle('single', true, 'lets-talk')).toEqual({
+      name: 'lets-talk',
+      title: 'This page shows one app at a time: lets-talk. All apps stays on elsewhere.',
+    })
+    expect(scopeChipTitle('mixed', false, 'lets-talk')).toEqual({ name: 'lets-talk', title: 'App: lets-talk' })
   })
 })
 

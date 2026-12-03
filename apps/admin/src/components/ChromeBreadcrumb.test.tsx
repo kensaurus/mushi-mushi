@@ -13,7 +13,15 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { usePublishPageContext } from '../lib/pageContext'
 import { ChromeBreadcrumb } from './ChromeBreadcrumb'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+function NamedCrumb({ title }: { title: string }) {
+  usePublishPageContext({ route: '/users', title })
+  return createElement(ChromeBreadcrumb)
+}
 
 let container: HTMLDivElement
 let root: Root
@@ -57,7 +65,23 @@ describe('ChromeBreadcrumb', () => {
     expect(await trailAt('/graph')).toBe('Find & sort bugs›Bug clusters')
   })
 
-  it('says Console once on a page it does not know', async () => {
-    expect(await trailAt('/does-not-exist')).toBe('Console')
+  it('names a page it does not know, instead of a generic Console crumb', async () => {
+    // A missing URL used to read "Console", the same crumb as several real
+    // routes, so the tab location did not say which page was open.
+    expect(await trailAt('/this-page-does-not-exist')).toBe('Page not found')
+    expect(await trailAt('/does-not-exist')).toBe('Page not found')
+    // The super-admin directory uses the same crumb until it publishes its name.
+    expect(await trailAt('/users')).toBe('Page not found')
+  })
+
+  it('keeps Console on a redirect that is still a real address', async () => {
+    expect(await trailAt('/billing')).toBe('Console')
+  })
+
+  it('uses the name a hidden page publishes', async () => {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/users'] }, createElement(NamedCrumb, { title: 'All users' })))
+    })
+    expect((container.querySelector('nav')?.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe('All users')
   })
 })

@@ -32,6 +32,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
+import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensAdd } from '../components/screens/ScreensAdd'
@@ -45,12 +46,13 @@ import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { runProvenance } from '../lib/screensProvenance'
+import { runProvenance, staleCheckNote } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeDismissed,
   causeIsSerious,
   compareSummary,
+  downloadAllLabel,
   isNotLoaded,
   manyScreenCauses,
   PAGES_KNOWN_HINT,
@@ -290,6 +292,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
   const pagesLine = pagesKnownLine(run)
+  // The newest check only: an older one picked on purpose is already labelled with its date.
+  const staleNote = runId ? null : staleCheckNote(run.started_at)
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
     <ScreensRunningCheck
@@ -325,7 +329,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {header(
         <>
           <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
-            {zipping ? `Zipping ${zipping}` : shotsWithUrl.length ? `Download all ${shotsWithUrl.length}` : 'Download all'}
+            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens)}
           </Btn>
           <Btn size="sm" variant={failedLine || readyLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
         </>,
@@ -355,6 +359,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               ) : ''}
               {run.status !== 'done' ? ` · ${run.status}` : ''}
             </p>
+            {staleNote ? (
+              <p className="flex flex-wrap items-center gap-x-2 border-l-2 border-warn pl-2 text-xs text-fg" role="status" data-testid="screens-stale">
+                <span>{staleNote}</span>
+                <button type="button" className="font-medium text-link underline-offset-2 hover:underline" onClick={() => set({ view: 'add' })}>
+                  Check new screens
+                </button>
+              </p>
+            ) : null}
             {/* The check's numbers on one line (ADR 0081, owner 2026-12-02): they were five tiles
                 100 px tall. Each tile's sub-line is the hover text and is read after the number;
                 Serious and On many screens open the list below, filtered. */}
@@ -411,6 +423,24 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               ]}
             />
             {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
+            {/* ADR 0099: the score spread as a chart with an axis, not "11 need work · 31 OK · 31 good". */}
+            {counted.length > 1 ? (
+              <figure className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-1" data-testid="screens-score-spread">
+                <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
+                <figcaption className="text-2xs leading-relaxed text-fg-muted">
+                  <span className="block font-medium text-fg-secondary">Screens by score</span>
+                  <span className="block">
+                    <span className="text-danger-foreground">■</span> 1–4 need work {summary.bands.needsWork}
+                  </span>
+                  <span className="block">
+                    <span className="text-warn-foreground">■</span> 5–6 OK with problems {summary.bands.ok}
+                  </span>
+                  <span className="block">
+                    <span className="text-ok-foreground">■</span> 7–10 good {summary.bands.good}
+                  </span>
+                </figcaption>
+              </figure>
+            ) : null}
           </div>
           <ScreensCauses
             key={causeFilter}

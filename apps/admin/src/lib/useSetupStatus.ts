@@ -14,7 +14,7 @@ import type { ZodType } from 'zod'
 import { usePageData } from './usePageData'
 import { invalidateApiCache } from './supabase'
 import { SetupResponseSchema } from './apiSchemas'
-import { deriveHasAnyProject, readRememberedHasAnyProject, rememberHasAnyProject } from './projectPresence'
+import { deriveHasAnyProject, readRememberedHasAnyProject, rememberHasAnyProject, rememberProjectNames } from './projectPresence'
 
 export type SetupStepId =
   | 'project_created'
@@ -264,7 +264,10 @@ export function useSetupStatus(activeProjectId?: string | null): UseSetupStatusR
 
     const stepMap = new Map(activeProject?.steps.map(s => [s.id, s] as const) ?? [])
     const presence = deriveHasAnyProject(data, readRememberedHasAnyProject())
-    if (data) rememberHasAnyProject(data.has_any_project)
+    if (data) {
+      rememberHasAnyProject(data.has_any_project)
+      rememberProjectNames(projects.map((p) => ({ id: p.project_id, name: p.project_name })))
+    }
 
     return {
       data,

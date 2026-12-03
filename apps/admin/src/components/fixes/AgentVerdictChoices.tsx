@@ -40,7 +40,7 @@ async function closeReport(reportId: string, status: Close): Promise<{ ok: boole
   return res.ok ? { ok: true, message: status === 'fixed' ? 'Closed as fixed; its reporter is told.' : 'Closed; its reporter is told.' } : { ok: false, message: res.error?.message ?? 'The bug was not closed.' }
 }
 
-export function AgentVerdictChoices({ reportId, projectId, verdict, onDone }: { reportId: string; projectId: string | null; verdict: string; onDone: () => void }) {
+export function AgentVerdictChoices({ reportId, projectId, verdict, onDone, lead = true }: { reportId: string; projectId: string | null; verdict: string; onDone: () => void; /** Whether this row holds the section's one primary action (ADR 0099). */ lead?: boolean }) {
   const toast = useToast()
   const [asking, setAsking] = useState<Close | null>(null)
   const [busy, setBusy] = useState(false)
@@ -60,7 +60,7 @@ export function AgentVerdictChoices({ reportId, projectId, verdict, onDone }: { 
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="fixes-queue-decide">
       {order.map((status, i) => (
-        <Btn key={status} size="sm" variant={i === 0 ? 'primary' : 'ghost'} disabled={busy} onClick={() => setAsking(status)} data-testid={`fixes-queue-decide-${status}`}>
+        <Btn key={status} size="sm" variant={i === 0 && lead ? 'primary' : 'ghost'} disabled={busy} onClick={() => setAsking(status)} data-testid={`fixes-queue-decide-${status}`}>
           {ASK[status].title}
         </Btn>
       ))}

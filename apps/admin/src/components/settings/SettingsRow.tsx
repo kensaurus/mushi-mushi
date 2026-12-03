@@ -126,25 +126,32 @@ export function SettingsRow({
       (status as ReactNode)
     )
   return (
-    <div id={id} className="scroll-mt-6 py-3">
-      <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
+    // ADR 0099: a settings row is two columns from lg up (what it is on the
+    // left, its controls on the right), so a page of settings reads as one
+    // ruled form instead of a tall stack.
+    <div id={id} className="scroll-mt-6 py-2.5 lg:flex lg:items-start lg:gap-8">
+      <div className="flex min-w-0 items-start gap-2.5 lg:w-80 lg:shrink-0">
         {icon ? (
           <span
             // The row's title already names the service.
             aria-hidden="true"
-            className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md border border-edge-subtle bg-surface-raised text-fg-muted"
+            className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center text-fg-muted [&>svg]:h-4 [&>svg]:w-4"
           >
             {icon}
           </span>
         ) : null}
-        <div className="min-w-0 flex-1 basis-56">
+        <div className="min-w-0 flex-1">
           <h3 className="text-sm font-medium text-fg">{title}</h3>
           {purpose ? <RowPurpose purpose={purpose} /> : null}
-          {statusNode ? <div className="mt-1.5">{statusNode}</div> : null}
+          {statusNode ? <div className="mt-1">{statusNode}</div> : null}
         </div>
-        {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
       </div>
-      {children ? <div className={`mt-3 space-y-3 ${icon ? 'sm:pl-11' : ''}`}>{children}</div> : null}
+      {action || children ? (
+        <div className={`mt-2 min-w-0 flex-1 space-y-2.5 lg:mt-0 ${icon ? 'max-lg:pl-7.5' : ''}`}>
+          {action ? <div className="flex flex-wrap items-center gap-2 lg:justify-end">{action}</div> : null}
+          {children}
+        </div>
+      ) : null}
     </div>
   )
 }

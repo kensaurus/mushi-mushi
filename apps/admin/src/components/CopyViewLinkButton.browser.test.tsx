@@ -159,7 +159,7 @@ describe.skipIf(!enabled)('copy-link button in a crowded header (real browser)',
           return { name, left: r.left, right: r.right, top: r.top, bottom: r.bottom }
         }
         const header = document.querySelector('[data-page-header]')!
-        const copy = document.querySelector('button[aria-label="Copy link to this filtered view"]') as HTMLElement
+        const copy = document.querySelector('button[aria-label^="Copy link to this"]') as HTMLElement
         const label = copy.querySelector('span')!
         const r = copy.getBoundingClientRect()
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)

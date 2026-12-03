@@ -180,3 +180,40 @@ describe('api and api-ext read the playbook without the config checker', () => {
     expect(nc.NATIVE_CONFIG_SOURCE).toBe(thin.NATIVE_CONFIG_SOURCE)
   })
 })
+
+describe('api and api-ext read the playbook without the config checker', () => {
+  // Their uploads sit at Supabase's size limit (scripts/deploy-edge-function.test.mjs),
+  // and the checker chain (config parsing, plugin facts, the npm tarball reader) is ~75 KB.
+  const FN = resolve(__dirname, '../../supabase/functions')
+  /** Every file a module reaches through relative imports, `import type` included (the upload counts those too). */
+  const reach = (entry: string): string[] => {
+    const seen = new Set<string>()
+    const visit = (abs: string) => {
+      if (seen.has(abs)) return
+      seen.add(abs)
+      for (const m of readFileSync(abs, 'utf8').matchAll(/(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+\.ts)'/g)) visit(resolve(abs, '..', m[1]))
+    }
+    visit(resolve(FN, entry))
+    return [...seen].map((p) => p.slice(FN.length + 1).replaceAll('\\', '/'))
+  }
+
+  it('native-playbook.ts reaches no part of the checker', () => {
+    const files = reach('_shared/native-playbook.ts')
+    expect(files).toContain('_shared/native-error-playbook.ts')
+    expect(files.filter((f) => f.startsWith('_shared/native-config'))).toEqual([])
+  })
+
+  it('the fix packet and the local worker claim import the thin reader', () => {
+    for (const route of ['api/routes/report-agent-context.ts', 'api/routes/work.ts']) {
+      const s = readFileSync(resolve(FN, route), 'utf8')
+      expect(s).toMatch(/import \{ nativePlaybookForReport \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
+      expect(s).not.toContain('native-config-db.ts')
+    }
+  })
+
+  it('native-config-db.ts hands the workers the same reader', async () => {
+    const thin = await import('../../supabase/functions/_shared/native-playbook.ts')
+    expect(nc.nativePlaybookForReport).toBe(thin.nativePlaybookForReport)
+    expect(nc.NATIVE_CONFIG_SOURCE).toBe(thin.NATIVE_CONFIG_SOURCE)
+  })
+})

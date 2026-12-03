@@ -86,6 +86,16 @@ describe('GET /v1/admin/projects/stats', () => {
     expect(data.topPriority).toBe('healthy')
   })
 
+  it('does not say every project is ingesting only because none has never received a report', async () => {
+    db.table('project_api_keys').push({ project_id: B, is_active: true, scopes: ['report:write'], last_seen_at: now })
+    const data = await stats()
+    expect(data.neverIngestedCount).toBe(0)
+    expect(data.projectsWithReports).toBe(2)
+    expect(data.topPriority).toBe('healthy')
+    expect(data.topPriorityLabel).not.toMatch(/ingesting/i)
+    expect(data.topPriorityLabel).toMatch(/received a report/)
+  })
+
   it('does not count the public demo app (sample data) as missing an SDK', async () => {
     db.table('mushi_runtime_config').push({ key: 'demo_project_id', value: B })
     const data = await stats()

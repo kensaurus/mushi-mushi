@@ -59,7 +59,7 @@ describe('DogfoodNarrativeBanner', () => {
     const doc = new DOMParser().parseFromString(html(), 'text/html')
     const p = doc.querySelector('[data-testid="narrative-sentence"]')!
     expect(p.querySelector('code')?.textContent).toBe('next')
-    expect(p.textContent).toBe('Most bugs come from next: 6 reports in the last 14 days. 1 fix already merged and 2 more drafted.')
+    expect(p.textContent).toBe('The most reported area is next: 6 reports in the last 14 days. 1 fix already merged and 2 more drafted.')
     expect(doc.body.textContent).not.toContain('fragile')
   })
 
@@ -90,7 +90,7 @@ describe('DogfoodNarrativeBanner', () => {
       state.data = { topComponents: [{ component: 'next', count: 6, draftedFixes: 2, mergedFixes: 1 }] }
       const doc = new DOMParser().parseFromString(inlineHtml(), 'text/html')
       expect(doc.querySelector('[data-testid="narrative-sentence"]')?.textContent).toBe(
-        'Most bugs come from next: 6 reports in the last 14 days. 1 fix already merged and 2 more drafted.',
+        'The most reported area is next: 6 reports in the last 14 days. 1 fix already merged and 2 more drafted.',
       )
       expect(doc.querySelector('a')?.getAttribute('href')).toBe('/reports?component=next&status=new&sort=severity&dir=desc')
       expect(doc.querySelector('aside')).toBeNull()

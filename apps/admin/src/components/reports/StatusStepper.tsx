@@ -114,7 +114,11 @@ export function StatusStepper({
   const activeLabel = STEP_LABELS[STATUS_STEPS[activeIdx]]
   const isTable = size === 'table'
   const barHeight = size === 'full' ? 'h-2.5' : isTable ? 'h-2' : 'h-1.5'
-  const tableSummary = `${activeLabel} · step ${activeIdx + 1} of 4`
+  // The tooltip names every step, so "2 of 4" is never a count of unknown things.
+  const tableSummary = `${activeLabel} · step ${activeIdx + 1} of 4: ${STATUS_STEPS.map((s) => STEP_LABELS[s]).join(' → ')}`
+  const nextStep = STATUS_STEPS[activeIdx + 1]
+  // The row says what comes next, not "2 of 4" (scorecard 2026-12-02: the count was never explained).
+  const stepCaption = nextStep ? `next: ${STEP_LABELS[nextStep]}` : 'done'
   // The step's word carries the status mark: fixing pulses, fixed is ✓, reopened ✕.
   const runStatus = reportRunStatus(status)
 
@@ -153,8 +157,8 @@ export function StatusStepper({
   )
 
   if (isTable) {
-    // The word above the bar, the step count beside it: "Classified" then
-    // "▬▬▭▭ 2 of 4". A bare bar on the resting Classified step needed a
+    // The word above the bar, the next step beside it: "Classified" then
+    // "▬▬▭▭ next: Fixing". A bare bar on the resting Classified step needed a
     // legend (console UX pass 2026-11-22). That step stays muted, so the
     // ~900 open rows that rest there do not shout (round-3 sweep 2026-11-19);
     // the other steps carry their status ink and mark.
@@ -179,7 +183,7 @@ export function StatusStepper({
             className="shrink-0 whitespace-nowrap text-3xs leading-none tabular-nums text-fg-muted"
             data-testid="status-stepper-step"
           >
-            {activeIdx + 1} of 4
+            {stepCaption}
           </span>
         </div>
       </div>

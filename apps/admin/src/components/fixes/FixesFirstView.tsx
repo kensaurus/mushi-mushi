@@ -112,12 +112,25 @@ function stoppedReasons(fixes: FixAttempt[], agentsOut: boolean, pipelineHref: s
     .sort((a, b) => b.fixes.length - a.fixes.length)
 }
 
+/**
+ * Fix attempts /pipeline files as stuck somewhere other than "approved and green, not
+ * queued": a merge-queue row held on a conflict or a used-up key, an Opus hold, red CI.
+ * A green check summary does not make those ready (report e96a66a9, PR 303).
+ */
+function pipelineHeld(pipeline: PipelineData | null): Set<string> {
+  const out = new Set<string>()
+  for (const stage of pipeline?.stages ?? [])
+    for (const g of stage.groups) if (g.tone === 'stuck' && g.id !== 'not_queued') for (const i of g.items) out.add(i.id)
+  return out
+}
+
 /** Ready to merge, one row per PR. */
 function readyFixes(fixes: FixAttempt[], pipeline: PipelineData | null): FixAttempt[] {
   const approvedGreen = pipelineApprovedGreen(pipeline)
+  const held = pipelineHeld(pipeline)
   const seen = new Set<string>()
   return fixes.filter((f) => {
-    if (!isReadyToMerge(f, approvedGreen) || !f.pr_url || seen.has(f.pr_url)) return false
+    if (held.has(f.id) || !isReadyToMerge(f, approvedGreen) || !f.pr_url || seen.has(f.pr_url)) return false
     seen.add(f.pr_url)
     return true
   })

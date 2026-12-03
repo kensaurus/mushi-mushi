@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STATUS_OPTIONS, queueStageLabel, queueStatusLabel } from './types'
+import { STATUS_OPTIONS, queueEmptyLine, queueStageLabel, queueStatusLabel } from './types'
 
 describe('queueStatusLabel', () => {
   it('gives every status lane a human label', () => {
@@ -29,5 +29,15 @@ describe('queueStageLabel', () => {
 
   it('reads unknown stages as words', () => {
     expect(queueStageLabel('some_new_stage')).toBe('Some new stage')
+  })
+})
+
+// Scorecard 2026-12-02: the empty line read "Nothing in dead letter right now." under a select reading "Gave up".
+describe('queueEmptyLine', () => {
+  it('names every lane in plain words, never the raw lane id', () => {
+    expect(queueEmptyLine('dead_letter')).toBe('No job has given up after its retries.')
+    for (const lane of STATUS_OPTIONS) {
+      expect(queueEmptyLine(lane)).not.toMatch(/_|dead letter/)
+    }
   })
 })

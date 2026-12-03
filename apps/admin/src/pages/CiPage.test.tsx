@@ -24,6 +24,8 @@ const state = vi.hoisted(() => ({
   reloads: 0,
   summary: '' as string,
   syncs: [] as Array<{ path: string; scope?: string }>,
+  syncOk: true,
+  syncPending: false,
   debug: null as unknown,
   debugPaths: [] as string[],
 }))
@@ -37,7 +39,8 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
       return { ok: true, data: state.debug }
     }
     state.syncs.push({ path, scope: opts.scope })
-    return { ok: true, data: null }
+    if (state.syncPending) return new Promise(() => {})
+    return state.syncOk ? { ok: true, data: null } : { ok: false, error: { code: 'NETWORK_ERROR', message: 'Request failed' } }
   },
 }))
 
@@ -96,6 +99,8 @@ beforeEach(() => {
   state.projectId = 'p1'
   state.paths = []
   state.syncs = []
+  state.syncOk = true
+  state.syncPending = false
   state.error = null
   state.loading = false
   state.reloads = 0
@@ -251,6 +256,27 @@ describe('CiPage', () => {
     expect(state.syncs).toContainEqual({ path: '/v1/admin/ci/overview?project_id=p1&days=7&refresh=1', scope: 'project' })
     expect(state.syncs).toHaveLength(1)
     expect(q('ci-updated-ago')!.textContent).toBe('Updated 20 s ago')
+  })
+
+  it('says the refresh failed instead of showing an old time as current', async () => {
+    state.syncOk = false
+    await render()
+    const ago = q('ci-updated-ago')!
+    expect(ago.textContent).toBe('Updated 20 s ago · refresh failed')
+    expect(ago.getAttribute('data-failed')).toBe('true')
+  })
+
+  it('never spins the Refresh button for a background sync, only for one the person asked for', async () => {
+    state.syncPending = true
+    await render()
+    const btn = host.querySelector('button[aria-label="Refresh"]') as HTMLButtonElement
+    expect(btn.getAttribute('aria-busy')).toBeNull()
+    expect(btn.querySelector('svg')!.getAttribute('class') ?? '').not.toContain('animate-spin')
+    await act(async () => {
+      btn.click()
+    })
+    expect(btn.getAttribute('aria-busy')).toBe('true')
+    expect(btn.querySelector('svg')!.getAttribute('class') ?? '').toContain('animate-spin')
   })
 
   // 2026-11-18: the queue repeated every job "Running now" lists. Live jobs are listed once, under

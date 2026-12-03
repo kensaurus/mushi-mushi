@@ -8,7 +8,7 @@
  *
  * States: Not set up, Not run yet, Status unavailable, Watching, Pass, and a
  * result (N findings or Failed). Watching is a monitor with nothing open:
- * content checks and lessons run on their own all the time, so "Not run yet"
+ * content checks, lessons and Health with no AI calls in 24h run on their own all the time, so "Not run yet"
  * sent people looking for a Run button that does not exist (owner,
  * 2026-10-30). It is still never a Pass. Pass and a result include the last run time when
  * one was stored. Content issues and lesson reinforcements are not check
@@ -255,7 +255,13 @@ function fromHealth(health: CheckCardsInput['health'], now: number): CheckCardVi
   // amberCount fold those jobs in, so they are not used here either.
   const at = health.lastLlmCallAt ?? null
   const priority = health.topPriority
-  if (priority === 'no_project' || priority === 'idle') return NOT_CHECKED
+  if (priority === 'no_project') return NOT_CHECKED
+  // /health still shows live readings with no AI calls in its 24h window, so this is a quiet
+  // monitor, not a check that never ran (report 407c3ef4). Never a Pass.
+  if (priority === 'idle') {
+    const last = relativeTime(at, now)
+    return watching('No AI calls in 24h', last ? `Last AI call ${last}` : 'Waiting for the first AI call')
+  }
   // A platform job that errored or is late is not this app's failed run (never Failed, never
   // Pass), but "Not run yet" claimed nothing had run (console audit 2026-11-21). Say what happened.
   if (priority === 'cron_error') return PLATFORM_JOB_ERROR

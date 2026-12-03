@@ -17,6 +17,7 @@ import {
   type TruthReport,
 } from './fix-report-truth.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
+import { bugTitle } from './plain-title.ts'
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
@@ -74,10 +75,13 @@ export interface ReportTitleRow {
   component?: string | null
 }
 
-/** Plain-English title for a report: its summary, else the start of its description. */
+/**
+ * Plain-English title for a report: its summary as one line (bugTitle: an audit finding's
+ * "Title — Description" keeps the title), else the start of its description.
+ */
 export function reportTitle(row: Pick<ReportTitleRow, 'summary' | 'description'> | null | undefined): string | null {
   const summary = row?.summary?.trim()
-  if (summary) return summary
+  if (summary) return bugTitle(summary)
   const desc = row?.description?.trim()
   return desc ? desc.slice(0, 80) + (desc.length > 80 ? '…' : '') : null
 }

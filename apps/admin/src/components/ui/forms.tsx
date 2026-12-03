@@ -174,7 +174,7 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    *               not success: use `intent="triage"` (amber).
    *  - `fix` / `triage`: the intent fills; prefer the `intent` prop.
    */
-  variant?: 'primary' | 'accent' | 'ghost' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
+  variant?: 'primary' | 'accent' | 'ghost' | 'link' | 'cancel' | 'danger' | 'destructive' | 'success' | 'fix' | 'triage'
   /**
    * What the action does, mapped to one colour console-wide
    * (lib/actionIntent.ts): `fix` red, `triage` amber, `primary` brand,
@@ -208,7 +208,7 @@ const BTN_BASE =
   'inline-flex items-center justify-center font-medium rounded-md ' +
   'disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ' +
-  'motion-safe:transition-[transform,opacity] motion-safe:duration-150 motion-safe:active:scale-[0.97]'
+  'motion-safe:transition-opacity motion-safe:duration-150'
 
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
 // ADR 0078: a 40 px target on a phone (max-sm / coarse pointer). ADR 0081: at least 32 px on a desktop.
@@ -234,23 +234,26 @@ const BTN_VARIANTS = {
   // Keep `bg-brand` underneath so the button still has a solid, legible fill
   // if the gradient token is ever missing.
   primary:
-    'bg-brand bg-(image:--gradient-brand) text-brand-fg shadow-card hover:shadow-brand-glow hover:-translate-y-px',
+    'bg-brand bg-(image:--gradient-brand) text-brand-fg hover:brightness-95',
   accent:
-    'bg-accent bg-(image:--gradient-accent) text-fg-on-accent shadow-card hover:shadow-accent-glow hover:-translate-y-px',
+    'bg-accent bg-(image:--gradient-accent) text-fg-on-accent',
   ghost:
-    'border border-edge text-fg-secondary hover:bg-surface-overlay hover:text-fg hover:border-brand/40 hover:shadow-brand-glow-sm hover:-translate-y-px',
+    'border border-edge text-fg-secondary hover:bg-surface-overlay hover:text-fg hover:border-fg-muted',
+  // A secondary action as text (ADR 0099: one primary per section, the rest are links).
+  link:
+    'text-fg-secondary underline decoration-edge underline-offset-2 hover:text-fg hover:decoration-fg-muted px-0!',
   // Tinted buttons take the chip recipe (fill + ink + inset edge) and lift on hover.
-  cancel: `${CHIP_TONE.danger} hover:brightness-110 hover:-translate-y-px`,
-  danger: `${CHIP_TONE.danger} hover:shadow-glow-danger hover:-translate-y-px`,
-  success: `${CHIP_TONE.ok} hover:shadow-glow-ok hover:-translate-y-px`,
+  cancel: `${CHIP_TONE.danger} hover:brightness-110`,
+  danger: `${CHIP_TONE.danger}`,
+  success: `${CHIP_TONE.ok}`,
   // Intent fills (lib/actionIntent.ts): the severity hues as solid buttons.
   fix:
-    'bg-danger text-danger-fg font-semibold inset-ring inset-ring-danger-edge shadow-card hover:shadow-glow-danger hover:-translate-y-px',
+    'bg-danger text-danger-fg font-semibold inset-ring inset-ring-danger-edge',
   triage:
-    'bg-warn-fill text-warn-fill-fg font-semibold inset-ring inset-ring-warn-edge shadow-card hover:brightness-105 hover:-translate-y-px',
+    'bg-warn-fill text-warn-fill-fg font-semibold inset-ring inset-ring-warn-edge hover:brightness-105',
   // The confirm of a dialog that cannot be undone: a solid danger fill, so it never looks like Cancel.
   destructive:
-    'bg-danger text-danger-fg border border-danger/55 font-semibold shadow-card hover:shadow-glow-danger hover:-translate-y-px',
+    'bg-danger text-danger-fg border border-danger/55 font-semibold',
 }
 
 /**

@@ -9,7 +9,9 @@
  *             Plugins panel) when `useEntitlements().has(flag)` is false.
  *             Pre-empts the 402 round-trip by rendering an editorial
  *             explainer + plan-aware "Upgrade to <plan>" CTA that
- *             deep-links to /billing.
+ *             deep-links to /billing. The line under the button names
+ *             the caller's plan and, when `includedOn` is set, the plan
+ *             that includes the feature.
  *
  *          2. <UpgradePromptHost> — root-mounted listener for the
  *             `mushi:entitlement-blocked` event that apiFetch dispatches
@@ -48,10 +50,12 @@ export function upgradeCtaCopy(upgradeTo: UpgradeTarget | null | undefined): str
   return `Upgrade to ${upgradeTo.display_name} — $${upgradeTo.monthly_price_usd}/mo`
 }
 
-const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullets: string[] }> = {
+const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullets: string[]; includedOn?: string }> = {
   sso: {
     title: 'Single Sign-On',
     tagline: 'Wire your identity provider into Mushi Mushi.',
+    // pricing_plans.enterprise is the only plan with feature_flags.sso (20260806070334).
+    includedOn: 'Enterprise',
     bullets: [
       'SAML 2.0 + OIDC providers (Okta, Azure AD, Google Workspace).',
       'JIT user provisioning with role mapping from group claims.',
@@ -93,6 +97,8 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
   soc2: {
     title: 'SOC 2 controls',
     tagline: 'Trust-center pack: control mappings, evidence vault, vendor assessments.',
+    // Same catalog row as SSO: only Enterprise sets feature_flags.soc2.
+    includedOn: 'Enterprise',
     bullets: ['Pre-mapped to AICPA TSC.', 'Auditor-ready evidence export.', 'Vendor sub-processor list.'],
   },
   self_hosted: {
@@ -190,9 +196,14 @@ export function UpgradePrompt({ flag, currentPlan, upgradeTo }: InlineProps) {
         >
           {upgradeCtaCopy(upgradeTo)}
         </Link>
-        {currentPlan && (
+        {(currentPlan || copy.includedOn) && (
           <span className="text-xs text-fg-muted">
-            You're on <span className="font-medium text-fg">{currentPlan}</span>.
+            {currentPlan ? (
+              <>
+                You're on <span className="font-medium text-fg">{currentPlan}</span>.
+              </>
+            ) : null}
+            {copy.includedOn ? `${currentPlan ? ' ' : ''}${copy.includedOn} includes ${copy.title}.` : null}
           </span>
         )}
       </div>

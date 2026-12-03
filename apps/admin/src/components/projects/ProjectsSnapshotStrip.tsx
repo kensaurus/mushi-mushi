@@ -7,6 +7,7 @@
  */
 
 import { Card, InfoHint } from '../ui'
+import { APPS_WITH_REPORTS_LABEL, appsWithReportsHint } from './ingestClaim'
 import type { ProjectsStats } from './types'
 
 interface Props {
@@ -25,10 +26,10 @@ export function projectsSnapshotFigures(stats: ProjectsStats): Figure[] {
   return [
     { label: 'Apps', value: stats.projectCount, hint: 'Apps or environments tracked' },
     {
-      label: 'Ingesting',
+      label: APPS_WITH_REPORTS_LABEL,
       value: stats.projectsWithReports,
       accent: stats.projectsWithReports > 0 ? 'text-ok-foreground' : 'text-warn-foreground',
-      hint: `${stats.neverIngestedCount} never received a report`,
+      hint: appsWithReportsHint(stats),
     },
     {
       label: 'SDK connected',

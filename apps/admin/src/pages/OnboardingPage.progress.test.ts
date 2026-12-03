@@ -25,6 +25,13 @@ describe('Set up page progress', () => {
     expect(src).toContain('<SetupGapsSection')
   })
 
+  it('shows the setup-gaps warning on Set up and on Setup copilot', () => {
+    // The section sits above the tabs, so the Fix a problem tab (Setup copilot) shows it too.
+    expect(src.indexOf('<SetupGapsSection')).toBeLessThan(src.indexOf("effectiveTab === 'diagnose'"))
+    const app = readFileSync(join(__dirname, '../App.tsx'), 'utf8')
+    expect(app).toContain('setupCopilotRedirectTarget(search)')
+  })
+
   it('names its tabs in plain words', () => {
     const tabs = src.slice(src.indexOf('const ONBOARDING_TABS'), src.indexOf('function isOnboardingTab'))
     const labels = [...tabs.matchAll(/label: '([^']+)'/g)].map((m) => m[1])

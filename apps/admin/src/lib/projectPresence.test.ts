@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   deriveHasAnyProject,
   forgetHasAnyProject,
+  forgetProjectNames,
   readRememberedHasAnyProject,
+  readRememberedProjectName,
   rememberHasAnyProject,
+  rememberProjectNames,
   statsWithProjectPresence,
 } from './projectPresence'
 
@@ -40,6 +43,15 @@ describe('projectPresence (console audit 2026-10-20, B1)', () => {
   it('reads a value another tab wrote', () => {
     window.localStorage.setItem('mushi:has_any_project', '0')
     expect(readRememberedHasAnyProject()).toBe(false)
+  })
+
+  it('remembers an app name for the next load and forgets it on sign-out', () => {
+    expect(readRememberedProjectName('p1')).toBeNull()
+    rememberProjectNames([{ id: 'p1', name: '  glot.it  ' }, { id: '', name: 'skip' }, { id: 'p2', name: '   ' }])
+    expect(readRememberedProjectName('p1')).toBe('glot.it')
+    expect(readRememberedProjectName('p2')).toBeNull()
+    forgetProjectNames()
+    expect(readRememberedProjectName('p1')).toBeNull()
   })
 
   describe('statsWithProjectPresence', () => {

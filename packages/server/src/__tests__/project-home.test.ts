@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildActivity,
   buildNeedsYou,
+  withoutLiveAutofixCause,
   appAddresses,
   belongsToApp,
   buildSitemap,
@@ -70,6 +71,14 @@ describe('siteSignal', () => {
     const ok = siteSignal({ watch, brokenPages: 0, medianLatencyMs: 820, now: NOW })
     expect(ok.light).toBe('good')
     expect(ok.detail).toContain('820 ms')
+  })
+
+  // Report e25f588f: "Up" beside "Updated now" on an 11-hour-old check read as current.
+  it('says the site was up at the last check when that check is hours old', () => {
+    const old = siteSignal({ watch: { ...watch, last_checked_at: ago(11 * H) }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(old.light).toBe('good')
+    expect(old.headline).toBe('Up at last check')
+    expect(siteSignal({ watch, brokenPages: 0, medianLatencyMs: null, now: NOW }).headline).toBe('Up')
   })
 })
 
@@ -155,6 +164,14 @@ describe('ciSignal', () => {
 
   it('is busy while a job runs', () => {
     expect(ciSignal({ repo: 'o/r', branch: 'main', jobs: [job({ status: 'in_progress', conclusion: null })] }).light).toBe('busy')
+  })
+
+  // Report e25f588f: "Running" from a job that started hours ago and never reported back.
+  it('is amber, not running, when an unfinished job started hours ago', () => {
+    const s = ciSignal({ repo: 'o/r', branch: 'main', now: NOW, jobs: [job({ status: 'in_progress', conclusion: null, gh_created_at: ago(3 * H), completed_at: null })] })
+    expect(s.light).toBe('warn')
+    expect(s.headline).toBe('No result yet')
+    expect(s.detail).toContain('3 h ago')
   })
 })
 
@@ -252,16 +269,23 @@ describe('buildNeedsYou', () => {
     expect(buildNeedsYou({ projectId: 'p', health: [sig('site', 'bad', 'error')], criticalWaiting: null, pipeline: null, sdk: null })).toEqual([])
   })
 
-  it('carries local worker problems, at most two rows, the second counting the rest (ADR 0048 amendment 2026-10-28)', () => {
+  // Scorecard 2026-12-02: two worker rows ("Worker on your computer: k is offline", "… overloaded")
+  // pushed the bugs down Needs you, and the worker ran on another machine, not "your computer".
+  it('carries local worker problems in one row that counts the rest (ADR 0048 amendment 2026-10-28)', () => {
     const workers = [
       { id: 'run_stuck:c1', severity: 'danger' as const, title: 'glot: a run has held an agent space for 4 h' },
       { id: 'lanes_waiting:h1', severity: 'danger' as const, title: '6 lanes on alienware have waited 3 h for an agent space' },
       { id: 'account_check:h1', severity: 'warn' as const, title: 'The Cursor account check timed out on alienware' },
     ]
     const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: null, sdk: null, workers })
-    expect(items.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'worker_lanes_waiting:h1'])
-    expect(items[0]).toMatchObject({ text: 'Worker on your computer: glot: a run has held an agent space for 4 h.', action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' } })
-    expect(items[1]!.text).toBe('Worker on your computer: 6 lanes on alienware have waited 3 h for an agent space. (1 more worker problem on Workers)')
+    expect(items.map((i) => i.id)).toEqual(['worker_run_stuck:c1'])
+    expect(items[0]).toMatchObject({
+      text: 'Local worker: glot: a run has held an agent space for 4 h. (2 more worker problems on Workers)',
+      action: { label: 'Open Workers', to: '/pipeline?tab=workers&project=p1' },
+    })
+    expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: null, sdk: null, workers: workers.slice(0, 1) })[0]!.text).toBe(
+      'Local worker: glot: a run has held an agent space for 4 h.',
+    )
     // A stuck worker outranks a held PR: the PRs wait on it.
     const ranked = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: [stage('review', 4, 4, [group('hold', '4 PRs: The AI review says hold; a person decides', 4)])], sdk: null, workers: workers.slice(0, 1) })
     expect(ranked.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'pipeline_hold'])
@@ -285,6 +309,56 @@ describe('buildNeedsYou', () => {
       count: 4,
     })
     expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: pipeline.map((s) => ({ ...s, groups: s.groups.slice(0, 1) })), sdk: null, fixQueue: { needs_you: 0 } })).toEqual([])
+  })
+
+  it('names each Cursor key that stopped automatic fixes and shows its repair', () => {
+    const g = group('autofix_no_agent', '1 app: auto-fix is on but has no Cursor key to start fixes; no fix started in the last 2 days', 1)
+    g.items = [
+      {
+        id: 'p1',
+        projectId: 'p1',
+        reportId: null,
+        title: 'glot.it',
+        repo: null,
+        prNumber: null,
+        prUrl: null,
+        queueId: null,
+        since: '2026-10-27T00:00:00Z',
+        lastError: 'Automatic fixes are stopped. Key "main" is used up until 22 Nov.',
+        lastEventAt: null,
+        lastEventLabel: null,
+        failingChecks: [],
+        review: null,
+        blocked: {},
+        queueDetail: null,
+        repairs: ['Key "main": wait until 22 Nov, or add another Cursor key.'],
+      } as PipelineStage['groups'][number]['items'][number],
+    ]
+    const [row] = buildNeedsYou({
+      projectId: 'p1',
+      health: [],
+      criticalWaiting: 0,
+      pipeline: [stage('pr', 1, 1, [g])],
+      sdk: null,
+      fixQueue: { needs_you: 0 },
+    })
+    expect(row?.text).toContain('Automatic fixes are stopped.')
+    expect(row?.text).toContain('Key "main" is used up until 22 Nov.')
+    expect(row?.text).not.toMatch(/before it breaks|off or spend-down/)
+    expect((row as { steps?: string[] }).steps).toEqual(['Key "main": wait until 22 Nov, or add another Cursor key.'])
+    expect(row?.action).toEqual({ label: 'Fix keys', to: '/credits#cursor-fix-bugs' })
+    // A stored "Fix these first" row for the same cause does not hide the live repairs.
+    const withCause = buildNeedsYou({
+      projectId: 'p1',
+      health: [],
+      criticalWaiting: 0,
+      pipeline: [stage('pr', 1, 1, [{ ...g, rootCause: { checkId: 'autofix_agent_key', count: 1 } }])],
+      sdk: null,
+      fixQueue: { needs_you: 0 },
+      fixFirst: [{ id: 'autofix_agent_key' }],
+    })
+    expect(withCause[0]?.steps).toEqual(['Key "main": wait until 22 Nov, or add another Cursor key.'])
+    expect(withoutLiveAutofixCause([{ id: 'autofix_agent_key', key: 'autofix_agent_key', part: 'ai_keys', severity: 'critical', title: 'No Cursor key can start fixes', detail: '2 keys are off, used up, or have spend-down off.', affects: 1, fix: null }], withCause).map((f) => f.id)).toEqual([])
   })
 })
 

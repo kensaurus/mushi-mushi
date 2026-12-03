@@ -19,10 +19,10 @@ describe('renderDogfoodNarrative', () => {
         mergedFixes: 1,
       }),
     ).toEqual({
-      lead: 'Most bugs come from',
+      lead: 'The most reported area is',
       component: 'Checkout',
       rest: '6 reports in the last 14 days. 1 fix already merged and 2 more drafted.',
-      text: 'Most bugs come from Checkout: 6 reports in the last 14 days. 1 fix already merged and 2 more drafted.',
+      text: 'The most reported area is Checkout: 6 reports in the last 14 days. 1 fix already merged and 2 more drafted.',
     })
   })
 
@@ -35,7 +35,7 @@ describe('renderDogfoodNarrative', () => {
       mergedFixes: 0,
     })
     expect(sentence).toBe(
-      'Most bugs come from Checkout: 95 reports in the last 14 days. No fixes drafted yet: open one and let Mushi Mushi try.',
+      'The most reported area is Checkout: 95 reports in the last 14 days. No fixes drafted yet: open one and let Mushi Mushi try.',
     )
     expect(sentence).not.toContain('more drafted')
   })

@@ -67,8 +67,8 @@ export interface PageContext {
   title: string
   /** One-line summary of the page's current state ("12 new · 3 critical").
    *  Renders as a chip in the Ask Mushi header so the user can confirm
-   *  the assistant sees what they see. Also concatenated into the
-   *  browser tab title by `useDocumentTitle`, so keep it short. */
+   *  the assistant sees what they see. Never part of the browser tab
+   *  title: `useDocumentTitle` shows only `title`. */
   summary?: string
   /** Optional count of critical-severity items on this page. When > 0,
    *  `useFaviconBadge` draws a red dot on the favicon so the operator

@@ -24,10 +24,18 @@
 -- _shared/published-default-prompts.ts mirrors every text below that a
 -- project can clone; src/__tests__/published-default-prompts.test.ts checks
 -- each entry against this file.
+--
+-- Global defaults change only through a reviewed release, and this migration
+-- is one. The guard trigger from 20261202210000 keeps every version's text
+-- fixed for all other writers, so it is paused for sections 1 and 2 of this
+-- transaction only, and each changed row gets the content hash of its new text.
+
+alter table public.prompt_versions disable trigger trg_prompt_versions_guard;
 
 -- 1. Publish the hosted wording.
 update prompt_versions p
-   set prompt_template = v.published
+   set prompt_template = v.published,
+       content_hash = public.prompt_version_content_hash(v.published, p.judge_rubric)
   from (values
     ('judge', 'v1-baseline', '2b2039eae810cb5e68dd6772a656a447', $p$You are a senior QA engineer evaluating the quality of an automated bug classification. Be strict but fair.
 
@@ -102,7 +110,8 @@ You return ONLY structured JSON with the verdict, brief reasoning, and a suggest
 
 -- 2. Replace the stage1 placeholder with the triage prompt.
 update prompt_versions p
-   set prompt_template = v.published
+   set prompt_template = v.published,
+       content_hash = public.prompt_version_content_hash(v.published, p.judge_rubric)
   from (values
     ('stage1', 'v1-baseline', '4f0e65b2a8c47901972767256dbc49e3', $p$You are a bug report triage assistant. Extract structured symptoms from the user's report and classify the issue.
 
@@ -118,6 +127,8 @@ Rules:
    and p.stage = v.stage
    and p.version = v.version
    and md5(p.prompt_template) = v.previous_md5;
+
+alter table public.prompt_versions enable trigger trg_prompt_versions_guard;
 
 -- 3. Seed the missing v2-experiment candidates, parked at 0% traffic.
 insert into prompt_versions

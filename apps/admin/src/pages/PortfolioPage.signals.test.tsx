@@ -306,14 +306,14 @@ describe('the public demo (keep-but-hide)', () => {
     expect(container.querySelector('[data-app="demo"]')).toBeNull()
     expect(container.querySelector('[data-testid="fix-once-item-key_unused_90d"]')).toBeNull()
     expect(container.querySelector('[data-testid="fix-once-item-spend_cap_unset"]')).not.toBeNull()
-    // SDK versions and Missing setups are rows of the same list: none that only the demo had.
+    // SDK versions and missing setups share this list only when two or more apps still have them.
     const items = [...container.querySelectorAll('[data-testid^="fix-once-item-"]')].map((el) => el.getAttribute('data-testid')!)
-    expect(items.some((id) => id.startsWith('fix-once-item-sdk:') && id.includes('unknown'))).toBe(false)
+    expect(items.some((id) => id.startsWith('fix-once-item-sdk:'))).toBe(false)
     expect(container.querySelector('[data-testid="fix-once-item-hole:github"]')).toBeNull()
-    expect(container.querySelector('[data-testid="fix-once-item-hole:sentry"] [data-testid="app-icon-chips"]')!.getAttribute('data-count')).toBe('1')
-    // The header's Fix once count is the number of rows the list draws (budget, SDK behind, no Sentry).
-    expect(items).toHaveLength(3)
-    expect(container.querySelector('[data-testid="page-status"]')!.textContent).toContain('Fix once3')
+    expect(container.querySelector('[data-testid="fix-once-item-hole:sentry"]')).toBeNull()
+    // The header's Fix once count is the number of rows the list draws (the shared budget only).
+    expect(items).toHaveLength(1)
+    expect(container.querySelector('[data-testid="page-status"]')!.textContent).toContain('Fix once1')
   })
 })
 

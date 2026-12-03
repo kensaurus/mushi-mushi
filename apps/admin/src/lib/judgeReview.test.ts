@@ -1,12 +1,13 @@
 /**
  * FILE: apps/admin/src/lib/judgeReview.test.ts
- * PURPOSE: Triage grading as a review queue (2026-11-19): the lead's "Review N" count, and the
- *          PATCH bodies behind "Accept grader's view" / "Keep diagnosis".
+ * PURPOSE: Triage grading as a review queue (2026-11-19): the lead's "Review N" count, the
+ *          PATCH bodies behind "Accept grader's view" / "Keep diagnosis", and the line that
+ *          names the diagnosis and the grader on a disagreement.
  */
 
 import { describe, expect, it } from 'vitest'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from '../components/judge/JudgeStatsTypes'
-import { agreementSummary, firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
+import { agreementSummary, disagreementPositions, firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
 import { unreviewedFirst } from '../components/judge/JudgeReviewRows'
 
 const stats = (over: Partial<JudgeStats>): JudgeStats => ({
@@ -83,6 +84,22 @@ describe('patchWords and firstSentence', () => {
   it('names each change in plain words', () => {
     expect(patchWords({ category: 'visual', severity: 'high', component: 'Cart' })).toBe('Category → visual · Severity → high · Area → Cart')
     expect(patchWords(null)).toBe('')
+  })
+
+  it('names the diagnosis and the grader on each field they differ on', () => {
+    expect(
+      disagreementPositions({
+        report_category: 'bug',
+        report_severity: 'medium',
+        report_component: '/checkout',
+        grader_patch: { category: 'visual', severity: 'high', component: 'Cart' },
+      }),
+    ).toBe('Diagnosis: Category bug · Severity medium · Area /checkout. Grader: Category visual · Severity high · Area Cart.')
+    expect(
+      disagreementPositions({ report_category: 'bug', report_severity: '  ', grader_patch: { severity: 'high' } }),
+    ).toBe('Diagnosis: Severity not set. Grader: Severity high.')
+    expect(disagreementPositions({ report_category: 'bug', grader_patch: null })).toBeNull()
+    expect(disagreementPositions({ report_category: 'bug', grader_patch: {} })).toBeNull()
   })
 
   it('cuts the grader reason to its first sentence', () => {

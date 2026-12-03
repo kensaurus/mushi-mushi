@@ -7,12 +7,12 @@
  *          action that copies the fix prompt. Serious first, then by apps affected. The
  *          explanation opens under the row and is never shown by default.
  *
- * A real <table>: the app columns carry the app's icon with its name as tooltip and screen-
- * reader text, the problem cells are row headers, and each dot is named ("Fix key: glot.it").
- * It scrolls sideways inside its own box on a narrow screen, never the page.
+ * A real <table>: each app column is headed by its icon and its name, the problem cells are
+ * row headers, and each dot is named ("Fix key: glot.it"). It scrolls sideways inside its own
+ * box on a narrow screen, never the page.
  *
- * Round 2 (2026-11-18): the app columns are the app's icon alone (its name is the tooltip and
- * the screen-reader text). Rotated names were cut ("the-wanting-mi…") and made a ~150 px header.
+ * The name is visible and wraps inside the column (report 5a669afb). An icon alone could not
+ * be matched to an app, and a rotated name was cut ("the-wanting-mi…") under a ~150 px header.
  * The problem column fits its titles and the dot columns sit right beside it; the action column
  * takes the rest, its button right after the dots, so no empty gap opens between a problem
  * and its dots. A row whose action is a link (`to`: Upgrade, Connect) renders a link button.
@@ -50,13 +50,16 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
               Problem
             </th>
             {apps.map((id) => (
-              // The icon is the column head; the name is its tooltip and accessible name.
-              <th key={id} scope="col" className="w-6 px-0.5 py-1 text-center" title={nameOf(id)} data-testid={`fix-once-col-${id}`}>
-                <span className="inline-flex" aria-hidden="true">
-                  <ProjectFavicon {...iconFor(id)} size={14} />
-                </span>
-                <span className="sr-only" data-testid="fix-once-app-name">
-                  {nameOf(id)}
+              // Icon plus the full name. The name wraps in the column, so a long one stays
+              // whole instead of a clipped rotated label or a tooltip-only icon.
+              <th key={id} scope="col" className="w-16 px-0.5 py-1 align-bottom text-center" title={nameOf(id)} data-testid={`fix-once-col-${id}`}>
+                <span className="flex flex-col items-center gap-0.5">
+                  <span className="inline-flex" aria-hidden="true">
+                    <ProjectFavicon {...iconFor(id)} size={20} />
+                  </span>
+                  <span className="w-16 wrap-anywhere text-xs leading-tight font-semibold text-fg" data-testid="fix-once-app-name">
+                    {nameOf(id)}
+                  </span>
                 </span>
               </th>
             ))}

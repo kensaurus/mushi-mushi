@@ -40,7 +40,9 @@ import { usePageData } from '../../lib/usePageData'
 import { useRealtimeReload } from '../../lib/realtime'
 import { apiFetch } from '../../lib/supabase'
 import {
+  DEFAULT_FRESH_EYES_GOAL,
   formatSeconds,
+  freshEyesGoalForMode,
   freshEyesStatus,
   isStartUrl,
   runHeadline,
@@ -252,11 +254,13 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
     return asked && personas.some((p) => p.id === asked) ? asked : null
   })
   const persona = personas.find((p) => p.id === personaId) ?? null
+  const sourceGoal = () => persona?.goal ?? defaults?.goal ?? ''
   const [url, setUrl] = useState(defaults?.url ?? '')
-  const [goal, setGoal] = useState(() => persona?.goal ?? defaults?.goal ?? '')
+  const [goal, setGoal] = useState(() => freshEyesGoalForMode('look', persona?.goal ?? defaults?.goal ?? ''))
   // A goal the person typed is theirs; until then, picking a persona fills in what it came to do.
   const [goalTouched, setGoalTouched] = useState(false)
   const [userPicked, setUserPicked] = useState(false)
+  const [mode, setMode] = useState<Mode>('look')
   // The first paint can be an older cached list without a persona just added in the studio:
   // pick the asked-for one when the fresh list brings it, unless the person already chose.
   const asked = params.get('persona')
@@ -264,11 +268,10 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
   useEffect(() => {
     if (!askedPersona || userPicked || personaId === askedPersona.id) return
     setPersonaId(askedPersona.id)
-    if (!goalTouched) setGoal(askedPersona.goal ?? defaults?.goal ?? '')
-  }, [askedPersona, userPicked, personaId, goalTouched, defaults?.goal])
+    if (!goalTouched) setGoal(freshEyesGoalForMode(mode, askedPersona.goal ?? defaults?.goal ?? ''))
+  }, [askedPersona, userPicked, personaId, goalTouched, defaults?.goal, mode])
   const [successText, setSuccessText] = useState('')
   const [sessions, setSessions] = useState(String(defaults?.sessions ?? 3))
-  const [mode, setMode] = useState<Mode>('look')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [queued, setQueued] = useState<string | null>(null)
@@ -276,8 +279,10 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
   // The defaults arrive with the first read; a field the person already typed in keeps their words.
   useEffect(() => {
     if (defaults?.url) setUrl((u) => u || defaults.url!)
-    if (defaults?.goal) setGoal((g) => g || defaults.goal)
-  }, [defaults?.url, defaults?.goal])
+    // A goal already on screen, or one the person typed, stays. This only fills a blank field once defaults arrive.
+    if (goalTouched || !defaults?.goal) return
+    setGoal((g) => g || freshEyesGoalForMode(mode, persona?.goal ?? defaults.goal))
+  }, [defaults?.url, defaults?.goal, goalTouched, mode, persona?.goal])
 
   const status = runnerMessage(data.runner)
   const urlOk = isStartUrl(url)
@@ -291,7 +296,13 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
     setPersonaId(id)
     if (goalTouched) return
     const next = personas.find((p) => p.id === id) ?? null
-    setGoal(next?.goal ?? defaults?.goal ?? '')
+    setGoal(freshEyesGoalForMode(mode, next?.goal ?? defaults?.goal ?? ''))
+  }
+
+  function pickMode(next: Mode) {
+    setMode(next)
+    if (goalTouched) return
+    setGoal(freshEyesGoalForMode(next, sourceGoal()))
   }
 
   async function runNow() {
@@ -350,7 +361,7 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
             setGoalTouched(true)
             setGoal(e.target.value)
           }}
-          placeholder="sign up and start using the app"
+          placeholder={DEFAULT_FRESH_EYES_GOAL}
           maxLength={300}
         />
         <Input
@@ -380,10 +391,10 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
       )}
 
       <div className="flex flex-col gap-1">
-        <SegmentedControl<Mode> size="sm" wrap ariaLabel="What the test may do" value={mode} options={modes} onChange={setMode} className="self-start" />
+        <SegmentedControl<Mode> size="sm" wrap ariaLabel="What the test may do" value={mode} options={modes} onChange={pickMode} className="self-start" />
         <span className="text-2xs text-fg-muted">
           {mode === 'look' && 'The visitor reads and clicks but never sends a form, and nothing becomes a report. It stops at the sign-up page.'}
-          {mode === 'file' && 'Same visit; what stops the visitor (errors, dead ends, a step that needs a terminal or an inbox) is filed as a bug report.'}
+          {mode === 'file' && 'The visitor stops at the sign-up page. Errors, dead ends and a step that needs a terminal or an inbox are filed as a bug report.'}
           {mode === 'account' &&
             `Each visitor signs up with its own test account, made for this test${accounts?.mode === 'hook' ? " by your app's test-account hook" : ''} and deleted after a day.`}
         </span>
@@ -508,7 +519,7 @@ function FreshEyesRunView({
           onChange={setIndex}
         />
       )}
-      {session && <SessionTimeline session={session} shots={detail.shots} />}
+      {session && <SessionTimeline session={session} shots={detail.shots} designedStop={run.dry_run === true && session.stall?.reason === 'signup_wall'} />}
       {(run.status === 'done' || findings.length > 0) && (
         <section aria-label="Findings" className="flex flex-col gap-1">
           <h3 className="text-xs font-semibold text-fg">What it found</h3>
@@ -590,18 +601,22 @@ function SessionTimeSplit({ session }: { session: FreshEyesSession }) {
   )
 }
 
-function SessionTimeline({ session, shots }: { session: FreshEyesSession; shots: Record<string, string> }) {
+function SessionTimeline({ session, shots, designedStop = false }: { session: FreshEyesSession; shots: Record<string, string>; designedStop?: boolean }) {
   const maxMs = Math.max(1, ...session.steps.map((s) => s.app_ms + s.read_ms))
   const reached = session.outcome === 'reached'
   return (
     <div className="flex flex-col gap-2" data-testid="fresh-eyes-timeline">
       <Card className="flex flex-col gap-1.5 px-3 py-2 text-xs">
         <p className="flex items-start gap-2 font-semibold text-fg">
-          <StatusMark status={reached ? 'passed' : 'failed'} label={reached ? 'Reached the goal' : 'Stalled'} className="mt-0.5" />
+          <StatusMark status={reached ? 'passed' : designedStop ? 'idle' : 'failed'} label={reached ? 'Reached the goal' : designedStop ? 'Stopped at sign-up' : 'Stalled'} className="mt-0.5" />
           {reached ? (
             <span>
               Reached the goal in {session.steps.length - 1} steps,{' '}
               {session.ttfv_seconds == null ? 'but a wait hit the 20 s limit, so the time is not measured' : `${formatSeconds(session.ttfv_seconds)} to first value`}.
+            </span>
+          ) : designedStop ? (
+            <span>
+              Stopped at the sign-up page (<span className="font-mono">{session.stall?.screen}</span>), which is as far as looking around goes.
             </span>
           ) : (
             <span>
@@ -618,7 +633,7 @@ function SessionTimeline({ session, shots }: { session: FreshEyesSession; shots:
         {session.steps.map((st, i) => {
           const notes = stepNotes(st)
           const url = st.shot ? shots[st.shot] : undefined
-          const stalledHere = !!session.stall && st.n === session.stall.step && i === session.steps.length - 1
+          const stalledHere = !designedStop && !!session.stall && st.n === session.stall.step && i === session.steps.length - 1
           const goalHere = reached && i === session.steps.length - 1
           return (
             <li

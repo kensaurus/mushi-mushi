@@ -6,6 +6,8 @@ system of mushi console is broken … please fix thoroughly"). The owner reviews
 it after deploy. Supersedes decision 1 of
 [0071](0071-chips-have-an-edge-and-actions-take-an-intent-colour.md) for labels;
 0071's tone scale, intent colours and severity glyphs stand.
+Partly superseded 2026-12-02 by [0099](0099-the-console-is-flat-ruled-and-dense.md):
+the outlined tag keeps a lighter outline and loses its panel fill.
 Date: 2026-12-01
 
 Related:

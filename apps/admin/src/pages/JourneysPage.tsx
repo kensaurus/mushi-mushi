@@ -131,8 +131,7 @@ function JourneysBody({ projectId }: { projectId: string }) {
           )}
           {/* "Not scanned yet" is said by the score tile and by What to improve; no third banner (fresh-eyes 2026-11-18). */}
 
-          {/* The map's labels are small at normal width, so the top paths sit
-              beside it as a ranked list (owner, 2026-11-18). */}
+          {/* Top paths sit beside the map as a ranked list (owner, 2026-11-18). */}
           <div className="@container">
             <div className="grid grid-cols-1 gap-3 @4xl:grid-cols-3">
               <div className="min-w-0 @4xl:col-span-2">
@@ -187,7 +186,7 @@ function MapLegend({ hasScan }: { hasScan: boolean }) {
     <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-fg-muted" aria-label="Map legend">
       <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-1 w-6 rounded-full bg-viz-flow-info" />People moving (thicker = more)</li>
       {hasScan && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block w-6 border-t-2 border-dashed border-viz-flow-info" />Moved without a link on the page</li>}
-      {hasScan && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block w-6 border-t border-dotted border-fg-faint" />Link nobody used</li>}
+      {hasScan && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block w-6 border-t border-dotted border-fg-faint" />Link nobody used. Select a page to see it</li>}
       <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-3 w-3 rounded-sm border-2 border-danger/70" />Fix first</li>
       <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-3 w-3 rounded-sm border-2 border-warn/70" />Worth fixing</li>
       <li>Click a page to see its problems</li>

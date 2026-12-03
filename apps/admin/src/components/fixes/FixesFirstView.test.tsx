@@ -100,6 +100,23 @@ describe('FixesFirstView', () => {
     expect(container.querySelector('#fixes-ready')).toBeNull()
   })
 
+  // Report e96a66a9: PR 303 had green CI and an Opus merge, so the list showed it
+  // with "CI passed" while its merge-queue row was held on a conflict and a used-up key.
+  it('does not list a green PR the merge queue holds', async () => {
+    const green = { ...approvedSkippedSummary, check_run_conclusion: 'success' } as FixAttempt
+    const pipeline = pipelineWith([{ id: 'held_followups_off', items: ['fix-839'] }])
+    pipeline.stages[0].groups[0].items[0].queueId = 'q-1'
+    await render([green], pipeline)
+    expect(container.querySelector('[data-testid="fixes-ready-fix-839"]')).toBeNull()
+    expect(container.querySelector('#fixes-ready')).toBeNull()
+  })
+
+  it('still lists a green PR /pipeline has not read', async () => {
+    const green = { ...approvedSkippedSummary, check_run_conclusion: 'success' } as FixAttempt
+    await render([green], pipelineWith([]))
+    expect(container.querySelector('[data-testid="fixes-ready-fix-839"]')).not.toBeNull()
+  })
+
   it('titles Stopped with the status line total and says what the reasons cover', async () => {
     const stopped = attempt({ id: 'f1', report_fix_state: 'failed', is_latest_attempt: true, status: 'failed', error: 'boom' } as Partial<FixAttempt> & { id: string })
     await render([stopped], null, 2)

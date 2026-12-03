@@ -134,12 +134,14 @@ type CalloutTone = 'neutral' | 'info' | 'ok' | 'warn' | 'danger'
 
 // A banner is a tinted panel with a full edge in its tone, a 2px leading bar
 // and an icon (owner 2026-11-27: a tint alone read as highlighted text).
+// ADR 0099: a callout is a 2 px rule in its tone with a light tint, square, no
+// frame. Neutral has no tint: it is a note, not a warning.
 const CALLOUT_TONE: Record<CalloutTone, string> = {
-  neutral: 'border-neutral-edge/60 border-l-neutral-edge bg-surface-overlay',
-  info:    'border-info-edge/60 border-l-info-edge bg-info-muted',
-  ok:      'border-ok-edge/60 border-l-ok-edge bg-ok-muted',
-  warn:    'border-warn-edge/60 border-l-warn-edge bg-warn-muted',
-  danger:  'border-danger-edge/60 border-l-danger-edge bg-danger-muted',
+  neutral: 'border-l-neutral-edge',
+  info:    'border-l-info-edge bg-info-muted',
+  ok:      'border-l-ok-edge bg-ok-muted',
+  warn:    'border-l-warn-edge bg-warn-muted',
+  danger:  'border-l-danger-edge bg-danger-muted',
 }
 
 const CALLOUT_ICON_TONE: Record<CalloutTone, string> = {
@@ -179,7 +181,7 @@ export function Callout({ children, tone = 'neutral', label, icon, action, class
     <span aria-hidden="true" className={`mt-px shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5 ${CALLOUT_ICON_TONE[tone]}`}>{glyph}</span>
   ) : null
   return (
-    <div role={role} data-testid={testId} className={`rounded-md border border-l-2 px-2.5 py-2 ${CALLOUT_TONE[tone]} ${className}`}>
+    <div role={role} data-testid={testId} className={`border-l-2 px-2.5 py-2 ${CALLOUT_TONE[tone]} ${className}`}>
       {(label || action) && (
         <div className="mb-1.5 flex items-center justify-between gap-2">
           {label && (

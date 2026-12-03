@@ -34,12 +34,12 @@ function withStorage(db: FakeDb) {
   return { uploads, removed }
 }
 
-function fakeFetch(image: { type: string; bytes: number }, scrape: { status?: number; screenshot?: unknown; markdown?: string; pageStatus?: number } = {}) {
+function fakeFetch(image: { type: string; bytes: number }, scrape: { status?: number; screenshot?: unknown; markdown?: string; pageStatus?: number; error?: string } = {}) {
   return vi.fn(async (url: string | URL | Request) => {
     const u = String(url)
     if (u.startsWith('https://api.firecrawl.dev/')) {
       const status = scrape.status ?? 200
-      return new Response(JSON.stringify({ data: { screenshot: 'screenshot' in scrape ? scrape.screenshot : 'https://storage.example.com/shot.png', markdown: scrape.markdown ?? '# My app\n\nWelcome.', metadata: { statusCode: scrape.pageStatus ?? 200 } } }), { status })
+      return new Response(JSON.stringify({ data: { screenshot: 'screenshot' in scrape ? scrape.screenshot : 'https://storage.example.com/shot.png', markdown: scrape.markdown ?? '# My app\n\nWelcome.', metadata: { statusCode: scrape.pageStatus ?? 200, error: scrape.error } } }), { status })
     }
     return new Response(new Uint8Array(image.bytes), { status: 200, headers: { 'content-type': image.type } })
   }) as unknown as typeof fetch
@@ -74,6 +74,15 @@ describe('captureThumbnail', () => {
     // The screenshot load is marked as Mushi's traffic; the stored page_url stays bare (above).
     expect(body.url).toBe('https://glot.it?mushi_monitor=watch&utm_source=mushi-monitor&utm_medium=watch')
     expect(body.headers['User-Agent']).toMatch(/MushiSiteWatch\/1\.0/)
+  })
+
+  it('keeps the last picture when the crawler is blocked, and does not call that a page that failed to load', async () => {
+    const db = makeFakeDb({ project_home_thumbnails: [{ project_id: P, storage_path: `${P}/home.png` }] })
+    withStorage(db)
+    const fetchImpl = fakeFetch({ type: 'image/png', bytes: 100 }, { error: 'PDF scrape was prevented by anti-bot', markdown: '' })
+    await expect(captureThumbnail(db as never, P, 'https://glot.it', 'k', { fetchImpl, now: () => NOW })).rejects.toThrow(/crawler was blocked/)
+    expect(db.table('project_home_thumbnails')[0]?.last_error).toMatch(/crawler was blocked/)
+    expect(db.table('project_home_thumbnails')[0]?.last_error).not.toMatch(/failed to load/)
   })
 
   it('refuses anything but png, jpeg or webp, and records why', async () => {
@@ -133,6 +142,10 @@ describe('errorPageReason', () => {
     expect(errorPageReason(200, long, { title: 'Something went wrong' })).toMatch(/error/)
     expect(errorPageReason(200, long, { title: '502 Bad Gateway' })).toMatch(/error/)
     expect(errorPageReason(200, '', { error: 'net::ERR_NAME_NOT_RESOLVED' })).toMatch(/failed to load/)
+    // The crawler was blocked. That is not the page failing to load, even when nothing else came back.
+    expect(errorPageReason(200, long, { error: 'PDF scrape was prevented by anti-bot' })).toBeNull()
+    expect(errorPageReason(200, '', { error: 'Document scrape was prevented by anti-bot' })).toBeNull()
+    expect(errorPageReason(200, '', { error: 'The website is blocking automated access' })).toBeNull()
   })
 
   it('knows host and non-English error screens', () => {

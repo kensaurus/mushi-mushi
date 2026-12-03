@@ -76,6 +76,10 @@ const HOUR = 3600_000
 const DAY = 24 * HOUR
 
 export const SITE_STALE_MS = 3 * DAY
+/** A passing site check older than this reads "Up at last check", not "Up" (the watch runs daily by default). */
+export const SITE_FRESH_MS = 2 * HOUR
+/** An unfinished CI job that started longer ago than this is no longer read as running (the collector refreshes live jobs every 10 min). */
+export const CI_RUNNING_STALE_MS = 2 * HOUR
 /** Synthetic checks slower than this read "slow". */
 export const SLOW_MS = 3000
 export const SDK_QUIET_MS = DAY
@@ -124,7 +128,8 @@ export function siteSignal(input: SiteInput): HealthSignal {
   if (input.medianLatencyMs != null && input.medianLatencyMs > SLOW_MS) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Up, but slow', detail: speed, at, connect: null }
   }
-  return { ...base, status: 'ok', light: 'good', headline: 'Up', detail: speed ?? `No broken pages on ${hostOf(w.base_url)}.`, at, connect: null }
+  const headline = input.now.getTime() - Date.parse(at) > SITE_FRESH_MS ? 'Up at last check' : 'Up'
+  return { ...base, status: 'ok', light: 'good', headline, detail: speed ?? `No broken pages on ${hostOf(w.base_url)}.`, at, connect: null }
 }
 
 /**
@@ -224,6 +229,8 @@ export interface CiInput {
   branch: string | null
   /** Jobs on the default branch, any order. */
   jobs: CiJobRow[]
+  /** Without it, an unfinished job always reads "Running". */
+  now?: Date
 }
 
 const CI_FAIL = new Set(['failure', 'timed_out', 'startup_failure', 'action_required'])
@@ -254,7 +261,14 @@ export function ciSignal(input: CiInput): HealthSignal {
   if (red.length > 0) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Machine stopped', detail: 'The test machine stopped; the code was not tested.', at, connect: null }
   }
-  if (jobs.some((j) => j.status !== 'completed')) {
+  const live = jobs.filter((j) => j.status !== 'completed')
+  if (live.length > 0) {
+    const startedMs = Math.min(...live.map((j) => Date.parse(j.gh_created_at)))
+    const age = input.now ? input.now.getTime() - startedMs : 0
+    if (age > CI_RUNNING_STALE_MS) {
+      const ago = age < DAY ? `${Math.floor(age / HOUR)} h` : `${Math.floor(age / DAY)} d`
+      return { ...base, status: 'ok', light: 'warn', headline: 'No result yet', detail: `The latest run started ${ago} ago and has not reported a result since.`, at, connect: null }
+    }
     return { ...base, status: 'ok', light: 'busy', headline: 'Running', detail: `${plural(jobs.length, 'check')} on the latest commit.`, at, connect: null }
   }
   return { ...base, status: 'ok', light: 'good', headline: 'Passing', detail: `${plural(jobs.length, 'check')} green on the latest commit.`, at, connect: null }
@@ -367,6 +381,8 @@ export interface NeedsYouItem {
   action: ConnectHint
   /** The number in `text`, for "+3 since you last looked" (only the Fixes queue row has one). */
   count?: number
+  /** What to do about each Cursor key, when automatic fixes are already stopped. */
+  steps?: string[]
 }
 
 export const NEEDS_YOU_MAX = 5
@@ -434,8 +450,11 @@ export function lessonsWaitingSentence(n: number): string {
  */
 const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed'])
 
-/** Worker problems take at most this many Needs you rows; the rest are counted in the last one. */
-const WORKER_ITEMS_MAX = 2
+/**
+ * Worker problems take one Needs you row, the worst, and it counts the rest: two rows of one
+ * machine's troubles pushed the bugs that need you down the list (scorecard 2026-12-02).
+ */
+const WORKER_ITEMS_MAX = 1
 
 /** At most NEEDS_YOU_MAX items, highest impact first; each one sentence and one button. */
 export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
@@ -486,8 +505,23 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     for (const g of stage.groups) {
       if (g.tone !== 'stuck' || g.count === 0) continue
       if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
-      if (g.rootCause && shown.has(g.rootCause.checkId)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
+      // A live outage names each key and its repair. The pipeline group link
+      // only said a fix might not start, and listed every possible key problem.
+      if (g.id === 'autofix_no_agent') {
+        const mine = g.items.find((i) => i.projectId === input.projectId)
+        if (mine?.repairs && mine.repairs.length > 0 && mine.lastError) {
+          items.push({
+            id: `pipeline_${g.id}`,
+            impact: meta.impact,
+            text: mine.lastError,
+            steps: [...mine.repairs],
+            action: { label: 'Fix keys', to: '/credits#cursor-fix-bugs' },
+          })
+          continue
+        }
+      }
+      if (g.rootCause && shown.has(g.rootCause.checkId)) continue
       items.push({ id: `pipeline_${g.id}`, impact: meta.impact, text: `${g.label}.`, action: { label: meta.action, to: `${pipelineHref}&group=${encodeURIComponent(g.id)}` } })
     }
   }
@@ -496,7 +530,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const workersHref = `/pipeline?tab=workers&project=${encodeURIComponent(input.projectId)}`
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
-    items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Worker on your computer: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+    items.push({ id: `worker_${f.id}`, impact: f.severity === 'danger' ? 85 : 58, text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
   }
   if (input.lessonsWaiting && input.lessonsWaiting > 0) {
     items.push({
@@ -528,6 +562,15 @@ export interface FixFirstItem {
   /** "<N> are waiting on this", when counted. */
   affects: number | null
   fix: HealthFix | null
+}
+
+/**
+ * The live outage row already names each key and its repair. Drop the same
+ * cause from Fix these first so Home does not say it twice.
+ */
+export function withoutLiveAutofixCause(fixFirst: FixFirstItem[], needsYou: NeedsYouItem[]): FixFirstItem[] {
+  const live = needsYou.some((n) => n.id === 'pipeline_autofix_no_agent' && (n.steps?.length ?? 0) > 0)
+  return live ? fixFirst.filter((f) => f.id !== 'autofix_agent_key') : fixFirst
 }
 
 /** At most three root causes, worst and most waited-on first (health-checks.ts rootCauses). */

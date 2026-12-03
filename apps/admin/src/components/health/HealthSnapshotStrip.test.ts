@@ -1,10 +1,16 @@
 /**
  * /health summary tone (2026-11-18): never green while a background job is overdue.
+ * An empty AI-call window is not a measured 0% error rate (report 89d48185).
  */
 
-import { describe, expect, it } from 'vitest'
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+import { act, createElement, type ReactElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EMPTY_HEALTH_STATS, type HealthStats } from './HealthStatsTypes'
-import { healthLead, healthTone, healthVerdict } from './HealthSnapshotStrip'
+import { HealthSnapshotStrip, healthLead, healthTone, healthVerdict } from './HealthSnapshotStrip'
 
 const stats = (over: Partial<HealthStats>): HealthStats => ({ ...EMPTY_HEALTH_STATS, totalCalls: 14, cronJobCount: 3, cronHealthyCount: 3, ...over })
 
@@ -88,5 +94,61 @@ describe('never-run jobs and the verdict', () => {
     expect(healthVerdict(probes, healthLead({ stats: calm, failing: ['judge-batch'], overdue: [], window: '24h' }))).toBe('Something is failing')
     expect(healthVerdict(probes, healthLead({ stats: calm, failing: [], overdue: [], window: '24h' }))).toBe('All systems nominal')
     expect(healthVerdict({ redCount: 1, amberCount: 0 }, lead)).toBe('Critical probes failing')
+  })
+})
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+async function renderStrip(el: ReactElement) {
+  await act(async () => {
+    root.render(createElement(MemoryRouter, { initialEntries: ['/health'] }, el))
+  })
+}
+
+function metricValue(label: string): Element | undefined {
+  const item = [...container.querySelectorAll('dt')].find((dt) => dt.textContent?.includes(label))?.parentElement
+  return item?.querySelector('a') ?? undefined
+}
+
+describe('error rate with no AI calls', () => {
+  it('does not show 0% when the window has no calls', async () => {
+    await renderStrip(
+      createElement(HealthSnapshotStrip, {
+        stats: { ...EMPTY_HEALTH_STATS, hasAnyProject: true, topPriority: 'idle', totalCalls: 0, errorRatePct: 0 },
+        statsFetchedAt: null,
+        statLabels: { calls: 'AI calls', errors: 'Error rate' },
+        jobs: { ok: 3, total: 3, failed: 0 },
+      }),
+    )
+    expect(metricValue('AI calls')?.textContent).toBe('0')
+    const rate = metricValue('Error rate')
+    expect(rate?.textContent).toBe('—')
+    expect(rate?.className).not.toContain('text-ok')
+  })
+
+  it('still shows 0% when calls ran and none failed', async () => {
+    await renderStrip(
+      createElement(HealthSnapshotStrip, {
+        stats: { ...EMPTY_HEALTH_STATS, hasAnyProject: true, topPriority: 'healthy', totalCalls: 10, errorRatePct: 0 },
+        statsFetchedAt: null,
+        statLabels: { calls: 'AI calls', errors: 'Error rate' },
+        jobs: { ok: 3, total: 3, failed: 0 },
+      }),
+    )
+    const rate = metricValue('Error rate')
+    expect(rate?.textContent).toBe('0%')
+    expect(rate?.className).toContain('text-ok')
   })
 })

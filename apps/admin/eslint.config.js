@@ -1,5 +1,10 @@
 import baseConfig from '@mushi-mushi/eslint-config';
 import mushiPlugin from 'eslint-plugin-mushi-mushi';
+import { readFileSync } from 'node:fs';
+
+// ADR 0099 ratchet: rounded bordered boxes each file may still have. Lower a number
+// when a sweep removes boxes (src/design-system/flat-layout.test.tsx checks it).
+const layoutBoxBaseline = JSON.parse(readFileSync(new URL('./src/design-system/flat-layout-baseline.json', import.meta.url), 'utf8'));
 
 export default [
   ...baseConfig,
@@ -27,6 +32,8 @@ export default [
       // A label is a Badge / SeverityPill / StatusPill / CountBadge / ScoreBadge,
       // never a hand-rolled tinted span (ADR 0077, owner 2026-12-01).
       'mushi-mushi/no-ad-hoc-tinted-chip': 'error',
+      // The console is flat and ruled: no new rounded bordered layout boxes (ADR 0099).
+      'mushi-mushi/no-layout-box': ['error', { baseline: layoutBoxBaseline }],
       'mushi-mushi/no-card-elevated-outside-allowlist': [
         'warn',
         {

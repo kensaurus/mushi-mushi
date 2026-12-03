@@ -2,7 +2,9 @@
  * FILE: apps/admin/src/lib/judgeReview.ts
  * PURPOSE: Triage grading as a job to finish (console UX overhaul, 2026-11-19): the page leads with
  *          "7 of 12 diagnoses disagreed with the grader · Review 7", and each disagreement row
- *          offers "Accept grader's view" or "Keep diagnosis". Pure helpers, unit tested.
+ *          offers "Accept grader's view" or "Keep diagnosis". A disagreement row names both
+ *          positions (diagnosis now, grader's correction) and labels the grade percent.
+ *          Pure helpers, unit tested.
  *
  *          Both buttons PATCH the report (/v1/admin/reports/:id). Both send `category`, which
  *          stamps reports.category_confirmed_at: that is how the server knows a person reviewed
@@ -28,6 +30,8 @@ export interface GraderPatch {
 
 export interface ReviewRowFields {
   report_category?: string | null
+  report_severity?: string | null
+  report_component?: string | null
   grader_patch?: GraderPatch | null
   reviewed?: boolean
   judge_reasoning?: string | null
@@ -99,6 +103,31 @@ export function patchWords(patch: GraderPatch | null | undefined): string {
     .filter((k) => patch[k])
     .map((k) => `${FIELD_WORD[k]} → ${patch[k]}`)
     .join(' · ')
+}
+
+const DIAGNOSIS_FIELD: Record<keyof GraderPatch, 'report_category' | 'report_severity' | 'report_component'> = {
+  category: 'report_category',
+  severity: 'report_severity',
+  component: 'report_component',
+}
+
+/**
+ * Both sides of a disagreement, named. Only fields the grader would change.
+ * A missing diagnosis value is "not set", so a bare arrow never hides who holds which value.
+ * Null when the grader proposed nothing.
+ */
+export function disagreementPositions(row: ReviewRowFields): string | null {
+  const patch = row.grader_patch
+  if (!patch) return null
+  const keys = (Object.keys(FIELD_WORD) as Array<keyof GraderPatch>).filter((k) => patch[k])
+  if (keys.length === 0) return null
+  const phrase = (k: keyof GraderPatch, value: string | null | undefined) => {
+    const v = value?.trim()
+    return `${FIELD_WORD[k]} ${v || 'not set'}`
+  }
+  const diagnosis = keys.map((k) => phrase(k, row[DIAGNOSIS_FIELD[k]])).join(' · ')
+  const grader = keys.map((k) => phrase(k, patch[k])).join(' · ')
+  return `Diagnosis: ${diagnosis}. Grader: ${grader}.`
 }
 
 export type ReviewChoice = 'accept' | 'keep'

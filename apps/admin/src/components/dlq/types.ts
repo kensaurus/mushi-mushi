@@ -52,6 +52,22 @@ const STATUS_LABELS: Record<StatusFilter, string> = {
 }
 
 /** Human label for a queue lane; unknown values read as words, never `snake_case`. */
+const EMPTY_LANE: Record<StatusFilter, string> = {
+  dead_letter: 'No job has given up after its retries.',
+  failed: 'No job has failed.',
+  pending: 'No job is waiting to start.',
+  running: 'No job is running.',
+  completed: 'No job has finished yet.',
+}
+
+/**
+ * The empty list line, named the way the status filter names the lane. It printed the raw
+ * lane ("Nothing in dead letter right now.") under a select that read "Gave up" (scorecard 2026-12-02).
+ */
+export function queueEmptyLine(lane: StatusFilter): string {
+  return EMPTY_LANE[lane]
+}
+
 export function queueStatusLabel(value: string): string {
   const known = (STATUS_LABELS as Record<string, string | undefined>)[value]
   if (known) return known

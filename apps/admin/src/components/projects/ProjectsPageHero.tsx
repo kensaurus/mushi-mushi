@@ -8,6 +8,7 @@ import type { PageHeroDecide, PageHeroVerify } from '../PageHero'
 import type { PageAction } from '../PageActionBar'
 import type { ProjectsStats } from './types'
 import { missingAppsAreNew } from '../../lib/newApps'
+import { APPS_WITH_REPORTS_LABEL, appsWithReportsMetric, projectsAllClearCopy } from './ingestClaim'
 
 function heroSeverity(stats: ProjectsStats): PageHeroDecide['severity'] {
   switch (stats.topPriority) {
@@ -31,7 +32,7 @@ function heroDecideLabel(stats: ProjectsStats): string {
   ) return 'New app, setup left'
   switch (stats.topPriority) {
     case 'healthy':
-      return 'All apps ingesting'
+      return projectsAllClearCopy(stats).title
     case 'never_ingested':
       return 'No ingest yet'
     case 'no_sdk_heartbeat':
@@ -48,8 +49,7 @@ function heroDecideLabel(stats: ProjectsStats): string {
 }
 
 function heroMetric(stats: ProjectsStats): string {
-  if (stats.projectCount === 0) return '0 projects'
-  return `${stats.projectsWithReports}/${stats.projectCount} ingesting · ${stats.activeKeyCount} keys`
+  return appsWithReportsMetric(stats)
 }
 
 function heroAct(stats: ProjectsStats): PageAction | null {
@@ -86,7 +86,7 @@ function heroVerify(stats: ProjectsStats): PageHeroVerify {
   return {
     label: viewing ? 'Active context' : 'No app selected',
     detail: viewing
-      ? `${viewing} · ${stats.activeProjectHasReports ? 'ingesting' : 'no reports'} · ${
+      ? `${viewing} · ${stats.activeProjectHasReports ? 'has reports' : 'no reports'} · ${
           stats.activeProjectSdkConnected ? 'SDK live' : 'no heartbeat'
         }`
       : 'Pick an app on the Your apps tab — filters follow your selection.',
@@ -102,7 +102,7 @@ function heroVerify(stats: ProjectsStats): PageHeroVerify {
       items: [
         { label: 'Projects', value: stats.projectCount, tone: stats.projectCount > 0 ? 'ok' : 'warn' },
         {
-          label: 'Ingesting',
+          label: APPS_WITH_REPORTS_LABEL,
           value: stats.projectsWithReports,
           tone: stats.projectsWithReports === stats.projectCount && stats.projectCount > 0 ? 'ok' : 'warn',
         },

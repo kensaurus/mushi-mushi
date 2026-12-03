@@ -17,7 +17,9 @@
  *   - returns a 5xx, or a 4xx other than 401/403/407/429 (auth walls and
  *     rate limits are not breakage); every watched page was linked or listed
  *     by the site, so a 404 is a broken page or link;
- *   - fails to load (monitor status 'error');
+ *   - fails to load (monitor status 'error'), except when the error is
+ *     Firecrawl's own antibot block: that is the crawl being stopped, not
+ *     the page failing to load;
  *   - changed and the monitor's judge says the change matches the goal
  *     below (error screen, blank page, lost main content).
  * A page that left the site (unmapped, 404/410, nothing waiting to file) is
@@ -49,6 +51,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { crawlerAntibotError } from './home-thumbnail.ts';
 import { log as rootLog } from './logger.ts';
 import { MONITOR_USER_AGENT, hasMonitorTag, monitorScrapeBody, tagMonitorUrl, untagMonitorUrl } from './monitor-url.ts';
 
@@ -87,7 +90,9 @@ const NOT_BREAKAGE = new Set([401, 403, 407, 429]);
  * - the same page was already scraped under another address (a redirect, a
  *   UTM variant): glot.it's first check had 9 of these (2026-10-10);
  * - the site's robots.txt disallows it, as yen-yen does for /feedback on
- *   purpose (2026-10-10).
+ *   purpose (2026-10-10);
+ * - an antibot wall stopped the crawl (`crawlerAntibotError`). That is not
+ *   the page failing to load, and it does not close a finding that was real.
  */
 const NOT_FETCHED_ON_PURPOSE = /already scraped this url|prevent duplicate scrapes|blocked by the website's robots\.txt/i;
 
@@ -138,6 +143,8 @@ export function classifyPage(page: MonitorPage): PageProblem | null {
   const code = typeof page.statusCode === 'number' ? page.statusCode : null;
   if (page.status === 'error') {
     if (NOT_FETCHED_ON_PURPOSE.test(page.error ?? '')) return null;
+    // The crawl was blocked. Filing "does not load" would present that block as proof the page failed.
+    if (crawlerAntibotError(page.error)) return null;
     return { problem: 'load_error', statusCode: code, detail: page.error?.trim() || 'The page did not load.' };
   }
   if (code !== null && code >= 400 && !NOT_BREAKAGE.has(code)) {
@@ -1252,6 +1259,21 @@ export async function processCheck(
   for (const page of pages) {
     const problem = classifyPage(page);
     const row = existing.get(page.url);
+    if (!problem && crawlerAntibotError(page.error)) {
+      // Says nothing about the page. A real finding stays open. An unfiled
+      // load error from an earlier antibot block is dropped so it cannot
+      // file "does not load" on the next settle.
+      if (row && !row.resolved_at && !isFiled(row) && row.problem === 'load_error') {
+        await db
+          .from('site_watch_pages')
+          .update({ resolved_at: nowIso, fail_streak: 0, confirm_attempts: 0 })
+          .eq('id', row.id)
+          .is('confirmed_at', null)
+          .is('report_id', null)
+          .is('resolved_at', null);
+      }
+      continue;
+    }
     if (!problem) {
       if (row && !row.resolved_at && stillShowsJudgedBreak(row, page)) {
         result.broken++;
@@ -1559,6 +1581,8 @@ export async function settleSuspects(db: SupabaseClient, watch: SiteWatchRow, de
     if (sampled.length >= CONFIRM_SCRAPES_PER_WATCH) break;
     if (deps.budget.remaining <= 0 || now.getTime() + CONFIRM_WORST_CASE_MS > deps.budget.deadline) break;
     if (!confirmEligible(s, now, watch.base_url)) continue;
+    // An antibot block is not a load failure to confirm or to file.
+    if (s.problem === 'load_error' && crawlerAntibotError(s.detail)) continue;
     const attempts = s.confirm_attempts ?? 0;
     const { data: won, error: claimErr } = await db
       .from('site_watch_pages')
@@ -1677,6 +1701,7 @@ export async function settleSuspects(db: SupabaseClient, watch: SiteWatchRow, de
   for (const s of suspects) {
     if (toFile.has(s.id) || healthy.has(s.id)) continue;
     if (isHardProblem(s.problem) && (s.fail_streak ?? 0) >= 2) {
+      if (s.problem === 'load_error' && crawlerAntibotError(s.detail)) continue;
       toFile.set(s.id, {
         s,
         problem: suspectProblem(s),
@@ -1707,7 +1732,9 @@ export async function settleSuspects(db: SupabaseClient, watch: SiteWatchRow, de
 
   // 4. A sample stands for a burst of one kind.
   for (const hard of [true, false]) {
-    const kind = suspects.filter((s) => isHardProblem(s.problem) === hard && !healthy.has(s.id));
+    const kind = suspects.filter(
+      (s) => isHardProblem(s.problem) === hard && !healthy.has(s.id) && !(s.problem === 'load_error' && crawlerAntibotError(s.detail)),
+    );
     if (kind.length < OUTAGE_PAGE_THRESHOLD) continue;
     const ofKind = verdicts.filter((v) => isHardProblem(v.s.problem) === hard);
     const stillBroken = ofKind.filter((v) => v.verdict.outcome === 'broken').length;

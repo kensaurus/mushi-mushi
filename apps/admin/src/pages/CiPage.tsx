@@ -135,18 +135,25 @@ export function resolveCiView(viewParam: string | null, hash: string): CiView {
  * "Updated 12 s ago", ticking. While a sync runs, the Refresh button shows the spinner and a
  * polite live region says so once; the timestamp itself is never announced (it ticks every 5 s).
  * A loose "Updating…" used to replace it beside the button (owner, 2026-11-14).
+ * When the last sync with GitHub failed, the line says so: an old time read as current while
+ * the page looked busy (report f077623b, 2026-12-02).
  */
-function UpdatedAgo({ at, validating }: { at: string | null; validating: boolean }) {
+function UpdatedAgo({ at, validating, failed }: { at: string | null; validating: boolean; failed: boolean }) {
   const now = useNow(5_000)
   const secs = at ? Math.max(0, Math.round((now - Date.parse(at)) / 1000)) : null
   return (
     <>
       <span className="sr-only" role="status" aria-live="polite">
-        {validating ? 'Updating CI runners' : ''}
+        {validating ? 'Updating CI runners' : failed ? 'CI runners could not be refreshed' : ''}
       </span>
       {secs != null && (
-        <span className="text-2xs text-fg-muted tabular-nums" data-testid="ci-updated-ago">
-          Updated {formatSeconds(secs)} ago
+        <span
+          className={`text-2xs tabular-nums ${failed ? 'text-warn-foreground' : 'text-fg-muted'}`}
+          data-testid="ci-updated-ago"
+          data-failed={failed || undefined}
+          title={failed ? 'The last refresh from GitHub failed; the page tries again every 30 s.' : undefined}
+        >
+          Updated {formatSeconds(secs)} ago{failed ? ' · refresh failed' : ''}
         </span>
       )}
     </>
@@ -155,32 +162,43 @@ function UpdatedAgo({ at, validating }: { at: string | null; validating: boolean
 
 /**
  * Live-sync GitHub in the background, then re-read the stored overview. One
- * sync at a time; a failed sync still re-reads (the stored jobs are fine).
+ * sync at a time; a failed sync still re-reads (the stored jobs are fine) and
+ * sets `failed` until a sync succeeds. `manual` is true while a sync the
+ * person asked for runs: the 30 s background polls never spin the button.
  */
 function useBackgroundLiveSync(livePath: string, scope: 'project' | 'enumeration', reload: () => void) {
   const [syncing, setSyncing] = useState(false)
+  const [manual, setManual] = useState(false)
+  const [failed, setFailed] = useState(false)
   const busy = useRef(false)
   // Held in a ref so a new reload identity never re-runs the sync effect.
   const reloadRef = useRef(reload)
   reloadRef.current = reload
-  const sync = useCallback(async () => {
-    if (busy.current) return
-    busy.current = true
-    setSyncing(true)
-    try {
-      await apiFetch<CiOverview>(livePath, { scope, cache: 'no-store' })
-    } catch {
-      // The stored jobs still render; the next poll tries again.
-    } finally {
-      busy.current = false
-      setSyncing(false)
-      reloadRef.current()
-    }
-  }, [livePath, scope])
+  const sync = useCallback(
+    async (opts?: { manual?: boolean }) => {
+      if (opts?.manual) setManual(true)
+      if (busy.current) return
+      busy.current = true
+      setSyncing(true)
+      try {
+        const res = await apiFetch<CiOverview>(livePath, { scope, cache: 'no-store' })
+        setFailed(!res.ok)
+      } catch {
+        // The stored jobs still render; the next poll tries again.
+        setFailed(true)
+      } finally {
+        busy.current = false
+        setSyncing(false)
+        setManual(false)
+        reloadRef.current()
+      }
+    },
+    [livePath, scope],
+  )
   useEffect(() => {
     void sync()
   }, [sync])
-  return { syncing, sync }
+  return { syncing, manual, failed, sync }
 }
 
 export function CiPage() {
@@ -242,6 +260,8 @@ export function CiPage() {
   const data = useMemo(() => (page.data ? cleanCiOverview(page.data) : page.data), [page.data])
   const live = useBackgroundLiveSync(livePath, fetchScope, reload)
   useVisiblePolling(live.sync, POLL_MS)
+  // Only a refresh the person asked for spins the button and is announced.
+  const refreshing = live.manual && live.syncing && !page.loading
   // Never an endless "Reading your CI…" (390 All apps, 2026-11-18): after 10 s, "not checked" + Retry.
   const firstRead = useReadTimedOut(page.loading && !data && !page.error)
 
@@ -332,17 +352,17 @@ export function CiPage() {
         helpWhatIsIt="Every fix Mushi Mushi opens is tested by your CI before it can merge. This page shows the machines that run those tests, the jobs waiting for one, and why your fixes take as long as they do to land."
         helpHowToUse="Start with the queue: a long Waiting column means too few machines. A job marked “Test machine stopped” was not a code failure; re-run it. Speed it up lists changes with the evidence behind each one."
       >
-        <UpdatedAgo at={data?.refreshedAt ?? data?.generatedAt ?? null} validating={(live.syncing || page.isValidating) && !page.loading} />
+        <UpdatedAgo at={data?.refreshedAt ?? data?.generatedAt ?? null} validating={refreshing} failed={live.failed && !live.syncing} />
         {/* Icon buttons: the icon says what it does, the tooltip and label say it in words. */}
         <Btn
           size="sm"
           variant="ghost"
-          onClick={() => void live.sync()}
+          onClick={() => void live.sync({ manual: true })}
           aria-label="Refresh"
-          aria-busy={((live.syncing || page.isValidating) && !page.loading) || undefined}
+          aria-busy={refreshing || undefined}
           title="Read the latest jobs from GitHub now"
         >
-          <IconRefresh size={14} className={(live.syncing || page.isValidating) && !page.loading ? 'motion-safe:animate-spin' : ''} />
+          <IconRefresh size={14} className={refreshing ? 'motion-safe:animate-spin' : ''} />
         </Btn>
         {projectId && (
           <SegmentedControl<Scope> value={scope} options={SCOPE_OPTIONS} onChange={setScopeChoice} ariaLabel="Which apps" size="sm" />

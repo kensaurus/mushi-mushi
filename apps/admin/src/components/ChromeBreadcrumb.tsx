@@ -6,7 +6,8 @@
  *            - a page listed under a core page is "Parent › Page":
  *              "Apps › Overview", "Checks › Scheduled tests";
  *            - a page under "More pages" keeps its group: "Bugs › Bug clusters".
- *          Routes outside the sidebar keep "Console".
+ *          A URL that is not a page reads "Page not found". A redirect that
+ *          is still a real address keeps "Console".
  *
  * Until 2026-10-28 every page took its cycle section (ADR 0027), which the
  * flat sidebar no longer shows: Home read "Bugs › Home", Bugs "Bugs › Bugs",
@@ -18,7 +19,8 @@
  */
 
 import { Link, useLocation } from 'react-router-dom'
-import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, NAV_REGISTRY, routeFallbackTitle, routeSection } from '../lib/navRegistry'
+import { usePageContext } from '../lib/pageContext'
+import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, MISSING_PAGE_TITLE, NAV_REGISTRY, routeChromeLabel, routeFallbackTitle, routeSection } from '../lib/navRegistry'
 import { NAV_CHILDREN, activeParent, isNavPathActive } from '../lib/sidebarTree'
 
 function registryLabel(path: string): string | null {
@@ -47,8 +49,9 @@ function breadcrumbTrail(pathname: string, search: string): Trail {
     return { parent: { label: parentLabel, to: parent }, current: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console' }
   }
   const title = routeFallbackTitle(pathname)
-  // A page the console does not know (the 404 page) read "Console › Console".
-  if (!title) return { parent: null, current: 'Console' }
+  // A page the console does not know (the 404 page) read "Console", which
+  // did not say which page was open. A redirect keeps "Console".
+  if (!title) return { parent: null, current: routeChromeLabel(pathname) ?? 'Console' }
   // A sidebar page (Screens is one since 2026-11-30) names itself: it read "Verify › Screens" (live walk 2026-12-01).
   if (CORE_NAV_PATHS.includes(pathname) || BUILDER_CORE_NAV_PATHS.includes(pathname)) {
     const view = hubViewEntry(pathname, search)
@@ -60,7 +63,14 @@ function breadcrumbTrail(pathname: string, search: string): Trail {
 
 export function ChromeBreadcrumb() {
   const { pathname, search } = useLocation()
-  const { parent, current } = breadcrumbTrail(pathname, search)
+  const ctx = usePageContext()
+  const trail = breadcrumbTrail(pathname, search)
+  // /users has no public name, so it matches a missing page until the
+  // directory publishes "All users" for a super-admin.
+  const ctxMatches = !!ctx && (ctx.route === pathname || pathname.startsWith(`${ctx.route}/`))
+  const namedByPage = trail.current === MISSING_PAGE_TITLE && ctxMatches
+  const parent = namedByPage ? null : trail.parent
+  const current = namedByPage && ctx ? ctx.title : trail.current
 
   return (
     <nav

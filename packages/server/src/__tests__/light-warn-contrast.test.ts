@@ -58,7 +58,8 @@ describe('light warn contrast (BL-076)', () => {
     expect(contrastRatio(warn, surface)).toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(warn, raised)).toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(warn, overlay)).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(warn, surface)).toBe(5.5)
+    // ADR 0099 made the light page surface near-white, so warn text gained contrast (was 5.5).
+    expect(contrastRatio(warn, surface)).toBe(6)
   })
 
   it('clears 4.5:1 for warn-fg on the solid fill', () => {

@@ -20,6 +20,7 @@
  *          `skipped` is not green.
  */
 
+import { shortDay } from './agent-credits.ts'
 import { RESOLVED_REPORT_STATUSES } from './fix-report-truth.ts'
 import { ciHeadState, ciHeadStateWithChecks, followupTrigger, FOLLOWUP_REASONS, type CiHeadState, type CiJobForRepair, type PriorFollowup } from './review-followup.ts'
 import { LOCAL_FIX_AGENT, localHandoff } from './local-followup.ts'
@@ -100,6 +101,11 @@ export interface PipelineItem {
    * them disabled with that reason. {} when every action can be tried.
    */
   blocked: Partial<Record<PipelineAction, string>>
+  /**
+   * One repair per Cursor key that cannot start fixes. Set on the automatic-fix
+   * outage only, the same lines Set up shows.
+   */
+  repairs?: string[]
 }
 
 export interface PipelineGroup {
@@ -1122,6 +1128,40 @@ export interface OffKey {
   until?: string
 }
 
+function keyName(k: OffKey): string {
+  return k.label ? `Key "${k.label}"` : 'A key without a name'
+}
+
+/** "Key "main" is used up until 22 Nov." */
+export function offKeyProblem(k: OffKey): string {
+  if (k.issue === 'turned_off') return `${keyName(k)} is turned off.`
+  if (k.issue === 'used_up') return `${keyName(k)} is used up${k.until ? ` until ${shortDay(k.until)}` : ''}.`
+  return `${keyName(k)} has spend-down off.`
+}
+
+/** The one repair for that key, on the Credits page. */
+export function offKeyRepair(k: OffKey): string {
+  const name = keyName(k)
+  if (k.issue === 'turned_off') return `${name}: turn it back on, or add a new Cursor key.`
+  if (k.issue === 'used_up') return `${name}: wait${k.until ? ` until ${shortDay(k.until)}` : ' for its credits to come back'}, or add another Cursor key.`
+  return `${name}: turn on spend-down for it.`
+}
+
+/**
+ * Automatic fixes are stopped now. Names each key when the list is known,
+ * and gives that key's repair. A count with no list stays the generic line.
+ */
+export function autofixStoppedText(list: OffKey[], offCount: number): { text: string; repairs: string[] } {
+  if (list.length > 0) return { text: `Automatic fixes are stopped. ${list.map(offKeyProblem).join(' ')}`, repairs: list.map(offKeyRepair) }
+  if (offCount > 0) {
+    return {
+      text: `Automatic fixes are stopped. ${offCount} key${offCount === 1 ? ' is' : 's are'} off, used up, or have spend-down off.`,
+      repairs: [],
+    }
+  }
+  return { text: 'Automatic fixes are stopped. You have no Cursor key for this app.', repairs: ['Add a Cursor key for this app.'] }
+}
+
 /** Each serving key that cannot start fixes, with its own reason (first that applies). */
 export function offKeyReasons(keys: AgentKeyRow[], now: number): OffKey[] {
   const out: OffKey[] = []
@@ -1220,7 +1260,9 @@ export function buildDispatchers(input: DispatcherInput): DispatcherStatus[] {
       // Off, a local worker lane takes this app's reports, or someone started a fix: nothing is left unopened.
       problem = null
     } else if (agentKeys === 0) {
-      problem = `Auto-fix is on but has no Cursor key to start fixes${keys.length ? ` (${keys.length} Cursor key${keys.length === 1 ? '' : 's'} off or spend-down off)` : ''}; ${startedIn2Days(dispatches48h)}`
+      // Present tense, and the key that is actually off: "off or spend-down off"
+      // listed every possible problem and did not name the key.
+      problem = autofixStoppedText(server.offKeyList ?? [], keys.length - agentKeys).text
     } else {
       problem = 'Auto-fix has a Cursor key but started no fix in the last 2 days'
     }
@@ -1261,6 +1303,7 @@ export function dispatcherGroup(dispatchers: DispatcherStatus[], now: Date): Pip
     failingChecks: [],
     review: null,
     blocked: {},
+    ...(d.server.agentKeys === 0 ? { repairs: autofixStoppedText(d.server.offKeyList ?? [], d.server.offKeys).repairs } : {}),
     queueDetail:
       d.local.lanes > 0
         ? `${plural(d.local.lanes, 'local worker lane')} registered, none taking new reports (offline, paused, draining or past its stop date).`
@@ -1398,7 +1441,7 @@ export function intakeGroup(summary: IntakeSummary | null, names: Map<string, st
     id: 'intake_rejected',
     stage: 'reported',
     tone: 'stuck',
-    label: `${plural(total, 'report')}: refused by the server (400) in 7 days`,
+    label: `The server refused ${plural(total, 'report')} in 7 days`,
     count: total,
     // Counts, not waiting items: no age to report for the stage.
     oldestAt: null,

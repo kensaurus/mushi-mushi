@@ -9,6 +9,8 @@ the first bullet of decision 7 ("The overview is four big-number tiles") of
 and its desktop target floor (28 px → 32 px). 0078's type scale (14 px body,
 13 px secondary, 12 px metadata), its one page header and its phone targets
 stand. [0077](0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md) stands.
+Partly superseded 2026-12-02 by [0099](0099-the-console-is-flat-ruled-and-dense.md):
+decision 1's one `Card` per list (the rows now sit under the section's rule).
 Date: 2026-12-02
 
 Related:

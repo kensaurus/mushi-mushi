@@ -115,9 +115,14 @@ describe('buildJourneyMap from visits', () => {
     const loop = map.findings.find((f) => f.kind === 'loop')!
     expect(loop.pages).toEqual(['/billing', '/settings', '/invoices'])
     expect(loop.severity).toBe('low')
-    expect(loop.title).toBe('People open /billing by mistake and go to /invoices instead')
+    expect(loop.title).toBe('People open /billing, come straight back and then open /invoices')
     expect(loop.detail).toContain('5 times')
     expect(loop.detail).toContain('within 15 seconds')
+    // The visits show what people did, never why: no claim about their intent.
+    for (const text of [loop.title, loop.detail, loop.suggestion]) {
+      expect(text).not.toMatch(/by mistake|instead|not what they expected/)
+    }
+    expect(loop.detail).toContain('may not be what')
     const reload = map.findings.find((f) => f.kind === 'reload')!
     expect(reload.pages).toEqual(['/editor'])
     expect(map.nodes.find((n) => n.path === '/editor')!.issues).toContain('reload')

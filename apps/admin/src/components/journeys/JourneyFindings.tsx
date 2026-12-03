@@ -96,9 +96,8 @@ function FindingRow({ finding: f }: { finding: JourneyFinding }) {
 }
 
 /**
- * The most common paths as a ranked list (owner, 2026-11-18): the flow map's
- * labels are too small to read at normal width, so the top paths also read as
- * text, most visits first, each with a bar on the busiest path's scale.
+ * The most common paths as a ranked list (owner, 2026-11-18): most visits
+ * first, each with a bar on the busiest path's scale.
  */
 export function FlowsSection({ flows, totalSessions }: { flows: Array<{ pages: string[]; sessions: number }>; totalSessions: number }) {
   const ranked = rankedPaths(flows, totalSessions)

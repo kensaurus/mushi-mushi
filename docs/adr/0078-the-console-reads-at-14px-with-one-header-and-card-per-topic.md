@@ -9,6 +9,8 @@ Supersedes the "Stay dense" rule in `docs/DESIGN-SYSTEM.md` and the 2026-06-01 /
 Partly superseded 2026-12-02 by [0081](0081-lists-are-rows-and-numbers-are-one-line.md):
 decision 5 (StatCard tiles for a page's numbers), the first bullet of decision 7
 (Screens' big-number tiles) and the 28 px desktop target floor.
+Partly superseded 2026-12-02 by [0099](0099-the-console-is-flat-ruled-and-dense.md):
+decision 3 (raised cards with a radius and a shadow) and the 16 px section title.
 Date: 2026-12-01
 
 Related:

@@ -545,7 +545,7 @@ describe('Local workers on /credits', () => {
       const card = host.querySelector('[data-testid="credits-alert-credits-idle"]')!
       expect(card.getAttribute('data-severity')).toBe('critical')
       expect(card.textContent).toContain('Cursor credits idle for 7 h')
-      expect(card.textContent).toContain('7h idle')
+      expect(card.textContent).toContain('7 h idle')
       expect(card.querySelector('[data-testid="credits-idle"]')!.textContent).toContain('What blocks the work: glot: a run has held an agent space')
       expect(card.querySelector('a[href="/pipeline?tab=workers"]')!.textContent).toBe('Open Workers')
       expect(host.querySelectorAll('[data-testid="credits-idle"]')).toHaveLength(1)

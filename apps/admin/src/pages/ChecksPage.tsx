@@ -44,7 +44,7 @@ import { pluralizeWithCount, consoleDate } from '../lib/format'
 import type { RecipeElementSummary, RecipeResponse } from '../lib/recipeTypes'
 import type { FreshEyesListData } from '../lib/freshEyes'
 import { buildCheckCardViews, type CheckCardState, type CheckCardView, type ObservedElement } from '../lib/checkCardStatus'
-import { baselineSnapshot, checkAlerts, countChange, readBaseline, staleness, STALE_DAYS, writeBaseline, type CheckBaseline } from '../lib/checkSignals'
+import { baselineSnapshot, checkAlerts, countChange, readBaseline, staleness, STALE_DAYS, staleAlertCount, writeBaseline, type CheckBaseline } from '../lib/checkSignals'
 import { useNow } from '../lib/useNow'
 import { AlertCards } from '../components/signal/AlertCards'
 import { AgeCell, ChangeChip } from '../components/signal/AgeChips'
@@ -148,8 +148,8 @@ export function checkCounts(cards: readonly CheckCard[]): Record<CheckCardState,
 }
 
 /** The banner: one mark per non-empty problem state, worst first; the sentence when nothing needs you. */
-function CountMarks({ counts, fallback }: { counts: ReturnType<typeof checkCounts>; fallback: string }) {
-  const any = COUNT_MARKS.some((m) => counts[m.state] > 0) || counts.reading > 0
+function CountMarks({ counts, fallback, stale = 0 }: { counts: ReturnType<typeof checkCounts>; fallback: string; stale?: number }) {
+  const any = COUNT_MARKS.some((m) => counts[m.state] > 0) || counts.reading > 0 || stale > 0
   if (!any) return <span data-testid="checks-counts">{fallback}</span>
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="checks-counts">
@@ -160,6 +160,14 @@ function CountMarks({ counts, fallback }: { counts: ReturnType<typeof checkCount
           <span className="text-fg-secondary">{m.word}</span>
         </span>
       ))}
+      {/* An old pass has its own card above, so it is counted here too (one number per card). */}
+      {stale > 0 && (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap" data-testid="checks-count-stale">
+          <StatusGlyph tone="warn" />
+          <span className={`font-mono font-extrabold tabular-nums ${TONE_INK.warn}`}>{stale}</span>
+          <span className="text-fg-secondary">{stale === 1 ? 'run too old' : 'runs too old'}</span>
+        </span>
+      )}
       {counts.reading > 0 && (
         <span className="inline-flex items-center gap-1 whitespace-nowrap text-fg-secondary" data-testid="checks-count-reading">
           <StatusMark status="running" />
@@ -374,7 +382,7 @@ export function ChecksPage() {
               priority: POSTURE_PRIORITY.status,
               children: (
                 // Counts as marks; the alert cards below carry the names and the Open buttons.
-                <PageStatus ariaLabel="Checks status" tone={status.tone} marked sentence={<CountMarks counts={counts} fallback="No check needs you right now." />} data-testid="checks-status" />
+                <PageStatus ariaLabel="Checks status" tone={status.tone} marked sentence={<CountMarks counts={counts} stale={staleAlertCount(alerts)} fallback="No check needs you right now." />} data-testid="checks-status" />
               ),
             },
           ]}

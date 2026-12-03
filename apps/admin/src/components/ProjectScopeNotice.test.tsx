@@ -30,6 +30,7 @@ vi.mock('../lib/useSetupStatus', () => ({
 
 import { ProjectScopeNotice, isAllAppsHubView } from './ProjectScopeNotice'
 import { useActiveProjectId } from './ProjectSwitcher'
+import { rememberProjectNames } from '../lib/projectPresence'
 import { OPEN_PROJECT_SWITCHER_EVENT, setStoredProjectScopeMode } from '../lib/projectScope'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -76,8 +77,26 @@ describe('ProjectScopeNotice', () => {
   it('renders at first paint while setup loads, so the page below does not move', async () => {
     setupState.loaded = false
     await render(`/fixes?project=${PROJECT_B}&apps=all`)
-    expect(notice()!.textContent).toContain('This page shows one app at a time:')
+    expect(notice()!.textContent).toContain('This page shows one app at a time')
     expect(notice()!.textContent).not.toContain('yen-yen')
+    expect(notice()!.querySelector('[class*="animate-pulse"]')).toBeNull()
+  })
+
+  it('names the app on Scheduled tests while setup is still loading under All apps', async () => {
+    rememberProjectNames([{ id: PROJECT_B, name: 'yen-yen' }])
+    setupState.loaded = false
+    await render(`/qa-coverage?project=${PROJECT_B}&apps=all`)
+    expect(notice()!.textContent).toContain('This page shows one app at a time: yen-yen.')
+    expect(notice()!.querySelector('[class*="animate-pulse"]')).toBeNull()
+  })
+
+  it('does not leave a blank app name on Scheduled tests when the name is not known yet', async () => {
+    setupState.loaded = false
+    await render(`/qa-coverage?apps=all`)
+    const text = notice()!.textContent ?? ''
+    expect(text).toContain('This page shows one app at a time.')
+    expect(text).not.toMatch(/at a time:\s*\./)
+    expect(notice()!.querySelector('[class*="animate-pulse"]')).toBeNull()
   })
 
   it('also shows when All apps comes from storage', async () => {
@@ -108,6 +127,13 @@ describe('ProjectScopeNotice', () => {
     await render(`/reports?project=${PROJECT_A}&apps=all`)
     expect(notice()).toBeNull()
     await render(`/portfolio?project=${PROJECT_A}&apps=all`)
+    expect(notice()).toBeNull()
+  })
+
+  // /checks lists this app's tests beside Providers (every app) and Mushi Mushi
+  // health (the product). "one app at a time: <name>" names only the open app.
+  it('stays quiet on /checks, whose cards are not all one app', async () => {
+    await render(`/checks?project=${PROJECT_A}&apps=all`)
     expect(notice()).toBeNull()
   })
 

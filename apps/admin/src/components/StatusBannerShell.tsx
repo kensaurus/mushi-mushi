@@ -8,12 +8,14 @@ import { useHandOffBannerAction, usePageStatusShown } from '../lib/pageStatusPre
 
 export type StatusBannerTone = 'info' | 'brand' | 'danger' | 'warn' | 'ok'
 
-const BANNER_SHELL: Record<StatusBannerTone, { border: string; bg: string; dot: string; title: string }> = {
-  info: { border: 'border-info/30', bg: 'bg-surface-raised', dot: 'bg-info', title: 'text-info' },
-  brand: { border: 'border-brand/30', bg: 'bg-surface-raised', dot: 'bg-brand', title: 'text-brand' },
-  danger: { border: 'border-danger/30', bg: 'bg-surface-raised', dot: 'bg-danger', title: 'text-danger' },
-  warn: { border: 'border-warn/30', bg: 'bg-surface-raised', dot: 'bg-warn', title: 'text-warn' },
-  ok: { border: 'border-ok/30', bg: 'bg-surface-raised', dot: 'bg-ok', title: 'text-ok' },
+// ADR 0099: a banner is a 2 px rule in its tone at the start of the line, not
+// a framed box: the colour says how urgent it is, the page stays one surface.
+const BANNER_SHELL: Record<StatusBannerTone, { rule: string; dot: string; title: string }> = {
+  info: { rule: 'border-info', dot: 'bg-info', title: 'text-info' },
+  brand: { rule: 'border-brand', dot: 'bg-brand', title: 'text-brand' },
+  danger: { rule: 'border-danger', dot: 'bg-danger', title: 'text-danger' },
+  warn: { rule: 'border-warn', dot: 'bg-warn', title: 'text-warn' },
+  ok: { rule: 'border-ok', dot: 'bg-ok', title: 'text-ok' },
 }
 
 export function StatusBannerShell({
@@ -40,7 +42,7 @@ export function StatusBannerShell({
   return (
     <SpringChromeEnter>
     <div
-      className={`flex flex-col gap-3 rounded-md border px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between ${shell.border} ${shell.bg}`}
+      className={`flex flex-col gap-3 border-l-2 py-1.5 pl-3 sm:flex-row sm:items-center sm:justify-between ${shell.rule}`}
     >
       <div className="flex min-w-0 items-start gap-2">
         <span

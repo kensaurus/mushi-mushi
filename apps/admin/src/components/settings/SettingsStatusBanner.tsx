@@ -215,8 +215,13 @@ export function SettingsStatusBanner({
         <StatusBannerShell
           tone="info"
           title={`${plural(n, 'key')} to tidy up`}
-          subtitle="Replaced or saved twice. Nothing is broken; each row says which one to remove."
-          action={go('byok', 'Open AI keys')}
+          subtitle="Replaced or saved twice. Each row on AI keys says which one to remove."
+          // Housekeeping, not a fault: a link, never the page's primary button (scorecard 2026-12-02).
+          action={onTab ? (
+            <Btn size="sm" variant="link" onClick={() => onTab('byok')} data-testid="settings-banner-tidy">
+              Review keys
+            </Btn>
+          ) : null}
         />
       )
     }

@@ -68,7 +68,8 @@ describe('Badge', () => {
     const el = render(createElement(Badge, { children: 'Beta' }))
     expect(el.dataset.badge).toBe('tag')
     expect(el.className).not.toMatch(TINT)
-    for (const cls of ['border', 'border-edge-subtle', 'bg-surface-raised', 'px-1.5', 'min-h-5', 'rounded-sm']) {
+    // ADR 0099: a lighter outline (border-rule), no panel fill, a 3 px control radius.
+    for (const cls of ['border', 'border-rule', 'bg-transparent', 'px-1', 'min-h-5', 'rounded-xs']) {
       expect(el.className.split(/\s+/)).toContain(cls)
     }
     expect(el.querySelector('[data-testid="badge-dot"]')).toBeNull()
