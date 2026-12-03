@@ -365,11 +365,11 @@ function ItemRow({ item, group, props }: { item: PipelineItem; group: PipelineGr
           </a>
         )}
         {props.showApp && <Badge tone="neutral">{props.projectNames.get(item.projectId) ?? 'app'}</Badge>}
-        <span className="text-2xs tabular-nums text-fg-faint" title={new Date(item.since).toLocaleString()}>
+        <span className="text-sm tabular-nums text-fg-faint" title={new Date(item.since).toLocaleString()}>
           {ageLabel(item.since, props.now)} in stage
         </span>
         {item.lastEventAt && (
-          <span className="text-2xs text-fg-faint" title={new Date(item.lastEventAt).toLocaleString()} data-testid={`pipeline-item-${item.id}-last-event`}>
+          <span className="text-sm text-fg-faint" title={new Date(item.lastEventAt).toLocaleString()} data-testid={`pipeline-item-${item.id}-last-event`}>
             · last: {item.lastEventLabel ?? 'event'} ({ageLabel(item.lastEventAt, props.now)} ago)
           </span>
         )}
@@ -463,7 +463,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
         <span className="flex flex-wrap items-center gap-2 pl-5.5 sm:justify-end sm:pl-0" data-testid={`pipeline-group-${group.id}-side`}>
           {group.oldestAt && group.tone !== 'done' && (
             <span
-              className={`shrink-0 text-2xs tabular-nums ${stuck ? AGE_INK[bucket] : 'text-fg-muted'}`}
+              className={`shrink-0 text-sm tabular-nums ${stuck ? AGE_INK[bucket] : 'text-fg-muted'}`}
               title={stuck ? `Waiting ${AGE_BUCKET_LABELS[bucket]}` : undefined}
               data-testid={`pipeline-group-${group.id}-age`}
             >

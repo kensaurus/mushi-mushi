@@ -31,16 +31,21 @@ const STUCK_BAR: Partial<Record<SignalTone, string>> = {
   warn: 'bg-warn',
 }
 
-/** Grid tracks by how many stages are drawn as boxes (static class names for Tailwind). */
+/**
+ * Grid tracks by how many stages are drawn as boxes (static class names for Tailwind).
+ * Four across from the @md container up: at a 1440px desktop the page column is about
+ * 1100px, and eight columns left each stage under 140px, so the description and age
+ * rendered too small to read.
+ */
 const GRID_COLS: Record<number, string> = {
   1: 'grid-cols-1',
   2: 'grid-cols-2',
   3: 'grid-cols-2 @md:grid-cols-3',
   4: 'grid-cols-2 @md:grid-cols-4',
   5: 'grid-cols-2 @md:grid-cols-5',
-  6: 'grid-cols-2 @md:grid-cols-3 @4xl:grid-cols-6',
-  7: 'grid-cols-2 @md:grid-cols-4 @4xl:grid-cols-7',
-  8: 'grid-cols-2 @md:grid-cols-4 @4xl:grid-cols-8',
+  6: 'grid-cols-2 @md:grid-cols-3 @4xl:grid-cols-4',
+  7: 'grid-cols-2 @md:grid-cols-4',
+  8: 'grid-cols-2 @md:grid-cols-4',
 }
 
 /**
@@ -93,7 +98,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                     <span className="tabular-nums text-fg-faint">{i + 1}</span> {s.label}
                   </span>
                 </span>
-                <span className="line-clamp-2 text-3xs leading-tight text-fg-secondary" data-testid={`pipeline-stage-${s.id}-plain`}>
+                <span className="line-clamp-2 text-sm leading-snug text-fg-secondary" data-testid={`pipeline-stage-${s.id}-plain`}>
                   {STAGE_PLAIN[s.id]}
                 </span>
                 <span className={`font-mono text-lg leading-none font-extrabold tabular-nums ${s.count === 0 ? 'text-fg-faint' : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-count`}>
@@ -104,7 +109,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                     <span className={`h-full ${(tone && STUCK_BAR[tone]) || 'bg-fg-secondary'}`} style={{ width: `${stuckShare}%` }} />
                   </span>
                 </span>
-                <span className="flex min-h-4 flex-wrap items-center gap-x-1.5 text-3xs">
+                <span className="flex min-h-5 flex-wrap items-center gap-x-1.5 text-sm">
                   {s.stuck > 0 && s.id === 'triaged' ? (
                     // The backlog: bugs no fix has started on. Waiting, not a person's to-do: never coloured.
                     <span className="font-semibold text-fg-secondary" data-testid={`pipeline-stage-${s.id}-stuck`}>
@@ -168,7 +173,7 @@ export function FunnelLegend({ stages, selected = null }: { stages: PipelineStag
   const tones = Object.values(stageTones(stages))
   const anyStuck = boxes.some((s) => s.stuck > 0)
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-secondary" data-testid="pipeline-funnel-legend">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="pipeline-funnel-legend">
       {tones.includes('danger') && (
         <span className="inline-flex items-center gap-1">
           <StatusGlyph tone="danger" />

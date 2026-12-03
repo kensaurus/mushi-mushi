@@ -51,7 +51,7 @@ function Row({ label, buckets, unaged, unlisted, ramp, testId }: { label: string
               ) : null,
             )}
         </span>
-        <span className="flex flex-wrap gap-x-3 text-3xs text-fg-secondary" aria-hidden="true">
+        <span className="flex flex-wrap gap-x-3 text-sm text-fg-secondary" aria-hidden="true">
           {buckets.map((n, i) => n === 0 ? null : (
             <span key={i} className="inline-flex items-center gap-1">
               <span className={`${ramp[i]} inline-block h-2 w-2 rounded-xs`} />
@@ -82,7 +82,7 @@ export function StuckAgeBar({ ages }: { ages: StuckAges }) {
   if (!anyNeed && !anyWait) return null
   return (
     <figure className="@container min-w-0" data-testid="pipeline-age-bar">
-      <figcaption className="mb-1 text-3xs font-bold tracking-wider text-fg-secondary uppercase">How long stuck work has waited in its stage</figcaption>
+      <figcaption className="mb-1 text-sm font-semibold text-fg-secondary">How long stuck work has waited in its stage</figcaption>
       <ul className="space-y-1.5">
         {anyNeed && <Row label="Stuck" buckets={needYou} unaged={unaged.needYou} unlisted={unlisted.needYou} ramp={RED} testId="pipeline-age-need-you" />}
         {anyWait && <Row label="Waiting over 3 d" buckets={waiting} unaged={unaged.waiting} unlisted={unlisted.waiting} ramp={TEAL} testId="pipeline-age-waiting" />}

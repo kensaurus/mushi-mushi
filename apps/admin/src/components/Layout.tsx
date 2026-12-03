@@ -571,7 +571,7 @@ export function Layout({ children }: { children: ReactNode }) {
             {kids.map((cg) => (
               <div key={cg.id} className="space-y-0.5" data-testid={cg.title ? `nav-child-group-${cg.id}` : undefined}>
                 {cg.title ? (
-                  <p className="px-2 pt-1 text-3xs font-semibold uppercase tracking-wider text-fg-muted">{cg.title}</p>
+                  <p className="px-2 pt-1 text-sm font-semibold uppercase tracking-wider text-fg-muted">{cg.title}</p>
                 ) : null}
                 {cg.items.map((child) => renderNavLink(child, false))}
               </div>
@@ -792,7 +792,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         <div id="nav-more-pages" className="ml-3 space-y-1.5 border-l border-edge/40 pl-2" data-testid="nav-more-pages">
                           {moreGroups.map((group) => (
                             <div key={group.sectionId} className="space-y-0.5">
-                              <p className="px-2 pt-1 text-3xs font-semibold text-fg-secondary">{group.title}</p>
+                              <p className="px-2 pt-1 text-sm font-semibold text-fg-secondary">{group.title}</p>
                               {group.items.map((item) => {
                                 const kids = group.children[item.path]
                                 if (!kids || kids.length === 0) return renderNavLink(item, false)
