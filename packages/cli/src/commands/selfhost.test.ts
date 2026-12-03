@@ -299,6 +299,12 @@ describe('selfhost doctor', () => {
     expect(await consoleCheck(undefined, 'https://kensaur.us/mushi-mushi/api', fakeFetch(new Error('unused')))).toBeNull()
   })
 
+  it('console: Cloud is matched by origin, so a look-alike host is the user’s own console', async () => {
+    expect(await consoleCheck('https://kensaur.us/mushi-mushi/admin/', SELF, fakeFetch(new Error('unused')))).toMatchObject({ status: 'warn', summary: expect.stringContaining('Cloud') })
+    const ok = new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } })
+    expect(await consoleCheck('https://mushi.kensaur.us.example.com', SELF, fakeFetch(ok))).toMatchObject({ status: 'pass' })
+  })
+
   it('server: an unstamped deploy is info, a self-host claiming Cloud warns, a stamped one passes', async () => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     expect(await serverHealthCheck(SELF, fakeFetch(json({ status: 'ok', version: 'dev', mode: 'self-hosted' })))).toMatchObject({ status: 'info' })

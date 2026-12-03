@@ -1024,7 +1024,7 @@ describe('console pages load every script from a file', () => {
   for (const page of pages) {
     const html = readFileSync(join(root, page), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
     it(`${page}: no inline script, no inline event handler, no javascript: URL`, () => {
-      const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+      const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)];
       assert.ok(scripts.length >= 1, 'expected at least one <script src>');
       for (const [, attrs, body] of scripts) {
         assert.match(attrs, /\bsrc\s*=/, `inline <script${attrs}> in ${page}`);

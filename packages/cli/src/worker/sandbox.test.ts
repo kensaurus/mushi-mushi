@@ -514,6 +514,16 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
       const seen = await a2('sh', ['-c', 'cat "$HOME/.config/cursor/auth.json"; cat "$HOME/.cursor/rules.md" 2>/dev/null || echo NO_RULES'], { cwd: wt })
       expect(seen.stdout).toContain('"accessToken":"t2"')
       expect(seen.stdout).toContain('NO_RULES')
+      // A run that puts a link where the sign-in folder was: the host file it points at is never copied back.
+      const outside = join(home, 'outside-signin')
+      mkdirSync(outside, { recursive: true })
+      writeFileSync(join(outside, 'auth.json'), '{"accessToken":"from-host"}\n')
+      const a3 = opened.sandbox.agent('cursor', t)
+      await a3('sh', ['-c', `rm -rf "$HOME/.config/cursor" && ln -s '${outside}' "$HOME/.config/cursor"`], { cwd: wt })
+      const a4 = opened.sandbox.agent('cursor', t)
+      const after = await a4('sh', ['-c', 'cat "$HOME/.config/cursor/auth.json" 2>/dev/null || echo NO_SIGN_IN'], { cwd: wt })
+      expect(after.stdout).not.toContain('from-host')
+      expect(after.stdout).toContain('"accessToken":"t2"')
     } finally {
       await opened.sandbox.close()
       rmSync(home, { recursive: true, force: true })

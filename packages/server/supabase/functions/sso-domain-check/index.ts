@@ -50,7 +50,8 @@ async function handler(req: Request): Promise<Response> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     slog.error('sso domain check failed', { error: message })
-    return json({ ok: false, error: message }, 500)
+    // The detail stays in the log; the caller gets a fixed message.
+    return json({ ok: false, error: 'SSO domain check failed; see the function log' }, 500)
   }
 }
 

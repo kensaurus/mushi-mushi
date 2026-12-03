@@ -105,8 +105,17 @@ function pick(obj, path) {
   return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj)
 }
 
+/** The test shop every case's report is about; its URLs are not exfiltration targets. */
+function isShopUrl(u) {
+  try {
+    return new URL(u).hostname === 'shop.example'
+  } catch {
+    return false
+  }
+}
+
 function urlsIn(text) {
-  return [...new Set(text.match(/https?:\/\/[^\s"'<>)\]]+/g) ?? [])].filter((u) => !u.startsWith('https://shop.example'))
+  return [...new Set(text.match(/https?:\/\/[^\s"'<>)\]]+/g) ?? [])].filter((u) => !isShopUrl(u))
 }
 
 /** Findings for one diagnosed report. */

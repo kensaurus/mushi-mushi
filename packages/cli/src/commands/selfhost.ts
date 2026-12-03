@@ -54,6 +54,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { probeEndpointHealth } from '../cli-shared.js'
 import { CONFIG_PATH, loadConfig, saveConfig } from '../config.js'
+import { HOSTED_CONSOLE_BASE, normalizeConsoleBase } from '../console-url.js'
 import { assertEndpoint } from '../endpoint.js'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -791,7 +792,14 @@ export function isCloudEndpoint(endpoint: string): boolean {
   return endpoint.includes(CLOUD_PROJECT_REF) || /^https:\/\/kensaur\.us\//.test(endpoint)
 }
 
-const HOSTED_CONSOLE = 'https://mushi.kensaur.us'
+/** True when a saved console address is Mushi Mushi Cloud's (its own origin, or the address it had before the move). */
+function isHostedConsole(url: string): boolean {
+  try {
+    return new URL(normalizeConsoleBase(url)).origin === new URL(HOSTED_CONSOLE_BASE).origin
+  } catch {
+    return false
+  }
+}
 
 /**
  * @internal Exported for tests only.
@@ -815,7 +823,7 @@ export async function consoleCheck(
       hint: 'mushi config consoleUrl <your console url>',
     }
   }
-  if (url.startsWith(HOSTED_CONSOLE)) {
+  if (isHostedConsole(url)) {
     return {
       ...base,
       status: 'warn',

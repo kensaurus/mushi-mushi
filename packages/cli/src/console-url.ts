@@ -10,7 +10,6 @@ import { loadConfig } from './config.js'
 /**
  * The hosted console, on its own origin (ADR 0091). MUSHI_CONSOLE_URL and the
  * saved consoleUrl still win below.
- * @internal Exported for tests only.
  */
 export const HOSTED_CONSOLE_BASE = 'https://mushi.kensaur.us'
 
@@ -20,7 +19,7 @@ const LEGACY_HOSTED_CONSOLE_BASES = ['https://kensaur.us/mushi-mushi/admin', 'ht
 const LOCAL_ADMIN_URL = 'http://localhost:6464'
 const LOCAL_PROBE_MS = 800
 
-/** @internal Exported for tests only. */
+/** A console address without trailing slashes; the old hosted address reads as the new one. */
 export function normalizeConsoleBase(url: string): string {
   // Char-by-char trailing-slash trim (not `/\/+$/`) to avoid a ReDoS surface on
   // attacker-controlled console URLs and the CodeQL polynomial-regex alert that

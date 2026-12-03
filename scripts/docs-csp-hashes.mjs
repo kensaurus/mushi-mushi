@@ -39,7 +39,7 @@ export const DOCS_ORIGIN = 'https://kensaur.us'
 /** Kept in the page policy: Pagefind search compiles WebAssembly. */
 export const BASE_SCRIPT_SRC = ["'self'", "'wasm-unsafe-eval'"]
 const META_RE = /<meta\s+http-equiv=["']content-security-policy["'][^>]*>/gi
-const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
+const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi
 
 /** The hash a browser computes for an inline script (CR/CRLF read as LF). */
 export function scriptHash(body) {
@@ -121,7 +121,7 @@ export function imgAllowed(src, sources, origin = DOCS_ORIGIN) {
   return sources.some((s) => sourceAllows(s, url, origin))
 }
 
-const decodeAttr = (v) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
+const decodeAttr = (v) => v.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&')
 
 /** Every image URL the static HTML asks the browser to load. */
 export function pageImages(html) {

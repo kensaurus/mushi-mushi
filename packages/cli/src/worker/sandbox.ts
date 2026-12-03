@@ -34,9 +34,9 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MushiCliError } from '../errors.js'
 import type { LocalAgent } from '../commands/work-agents.js'
 import { DEFAULT_EGRESS_HOSTS, startEgressProxy, validEgressHost, type EgressProxy } from './egress-proxy.js'
@@ -648,6 +648,15 @@ const RUN_HOME_TTL_MS = 12 * 60 * 60_000
  */
 const SIGN_IN_FILES: Record<LocalAgent, readonly string[]> = { claude: [], cursor: ['.config/cursor/auth.json'] }
 
+/** A file's text, or null when it cannot be read (missing, a folder, no access). */
+function readTextOrNull(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
 /** Mushi's folders for the sandbox (under the hidden home, so the sandbox never sees them as they are). */
 function sandboxRoot(home = homedir()): string {
   return join(home, '.cache', 'mushi', 'sandbox')
@@ -919,23 +928,41 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     }
     return r
   }
-  /** Copies only the agent's sign-in out of a run's home (a token refresh), when it is a small JSON file and not a link. */
+  /**
+   * Copies only the agent's sign-in out of a run's home (a token refresh), when it is a small JSON file
+   * inside that home and not a link. Its folder must resolve inside the run's home (a run may have put a
+   * link in its place), and one handle opened without following links serves both the checks and the read.
+   */
   const keepSignIn = (agent: LocalAgent, runHome: string): void => {
+    const maxBytes = 64 * 1024
+    let homeReal: string
+    try {
+      homeReal = realpathSync(runHome)
+    } catch {
+      return
+    }
     for (const rel of SIGN_IN_FILES[agent]) {
-      const src = join(runHome, rel)
+      let fd: number | null = null
       try {
-        const st = lstatSync(src)
-        if (!st.isFile() || st.size > 64 * 1024) continue
-        const text = readFileSync(src, 'utf8')
+        const dir = realpathSync(dirname(join(runHome, rel)))
+        if (dir !== homeReal && !dir.startsWith(homeReal + sep)) continue
+        fd = openSync(join(dir, basename(rel)), fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
+        const st = fstatSync(fd)
+        if (!st.isFile() || st.size > maxBytes) continue
+        const bytes = readFileSync(fd)
+        if (bytes.length > maxBytes) continue
+        const text = bytes.toString('utf8')
         const parsed: unknown = JSON.parse(text)
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
         const dest = join(homes[agent], rel)
-        if (existsSync(dest) && readFileSync(dest, 'utf8') === text) continue
+        if (readTextOrNull(dest) === text) continue
         mkdirSync(dirname(dest), { recursive: true })
         rmSync(dest, { force: true })
         writeFileSync(dest, text, { mode: 0o600, flag: 'wx' })
       } catch {
         // No sign-in file, or not one we keep.
+      } finally {
+        if (fd !== null) closeSync(fd)
       }
     }
   }
