@@ -14,6 +14,7 @@ import {
   isCiOverviewEmpty,
   jobElapsedSeconds,
   jobOutcome,
+  listedFailRate,
   machineLabel,
   permissionsNotice,
   queuePositionForPr,
@@ -33,6 +34,15 @@ import { FIXTURE_JOBS, FIXTURE_NOW, ciOverviewFixture, emptyCiOverview } from '.
 
 const byId = (id: string) => FIXTURE_JOBS.find((j) => j.id === id)!
 const HOUR = 60 * 60 * 1000
+
+describe('listedFailRate', () => {
+  it('divides code failures by the runs listed beside them', () => {
+    expect(listedFailRate(12, 13)).toBeCloseTo(12 / 13)
+    expect(listedFailRate(3, 5)).toBeCloseTo(0.6)
+    expect(listedFailRate(3, 7)).toBeCloseTo(3 / 7)
+    expect(listedFailRate(0, 0)).toBeNull()
+  })
+})
 
 describe('formatSeconds', () => {
   it('reads seconds, minutes and hours in plain words', () => {

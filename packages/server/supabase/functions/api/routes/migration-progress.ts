@@ -2,6 +2,7 @@ import type { Hono, Context } from 'npm:hono@4';
 import type { Variables } from '../types.ts'
 
 import { jwtAuth } from '../../_shared/auth.ts';
+import { docsSyncSecret, docsSyncTokenOrJwt, mintDocsSyncToken } from '../../_shared/docs-sync-token.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { dbError, accessibleProjectIds, callerCanAccessProject } from '../shared.ts';
 import {
@@ -74,7 +75,31 @@ function parseProjectIdFilter(c: Context): { projectId: string | null; error?: R
   return { projectId: raw };
 }
 
+// The docs site (on the shared kensaur.us origin) syncs with a docs-only
+// token; the console keeps its normal session. See _shared/docs-sync-token.ts.
+const docsTokenOrJwtAuth = docsSyncTokenOrJwt(jwtAuth);
+
 export function registerMigrationProgressRoutes(app: Hono<{ Variables: Variables }>): void {
+  // ─────────────────────────────────────────────────────────────────────
+  // POST /v1/admin/migrations/docs-token
+  //
+  // Console only (a full session JWT): mints the short-lived token the
+  // /docs-bridge page hands to the docs site. It is accepted by the
+  // progress routes below and nothing else, so the docs origin never holds
+  // a token for the rest of the console API.
+  // ─────────────────────────────────────────────────────────────────────
+  app.post('/v1/admin/migrations/docs-token', jwtAuth, async (c) => {
+    if (c.get('authMethod') !== 'jwt') {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Sign in to the console first.' } }, 403);
+    }
+    const secret = docsSyncSecret();
+    if (!secret) {
+      return c.json({ ok: false, error: { code: 'NOT_CONFIGURED', message: 'Docs sync is not set up on this server.' } }, 503);
+    }
+    const { token, expiresAt } = await mintDocsSyncToken(secret, c.get('userId') as string);
+    return c.json({ ok: true, data: { token, expiresAt } });
+  });
+
   // ─────────────────────────────────────────────────────────────────────
   // GET /v1/admin/migrations/progress
   //
@@ -89,7 +114,7 @@ export function registerMigrationProgressRoutes(app: Hono<{ Variables: Variables
   //                  from every project member (admin card uses this on
   //                  ProjectsPage to surface teammates' in-progress work).
   // ─────────────────────────────────────────────────────────────────────
-  app.get('/v1/admin/migrations/progress', jwtAuth, async (c) => {
+  app.get('/v1/admin/migrations/progress', docsTokenOrJwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
@@ -192,7 +217,7 @@ export function registerMigrationProgressRoutes(app: Hono<{ Variables: Variables
   // RLS, so user_id = caller is set server-side and the body can never
   // spoof it.
   // ─────────────────────────────────────────────────────────────────────
-    app.put('/v1/admin/migrations/progress/:guide_slug', jwtAuth, async (c) => {
+    app.put('/v1/admin/migrations/progress/:guide_slug', docsTokenOrJwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const slug = c.req.param('guide_slug')!;
     if (!isKnownGuideSlug(slug)) {
@@ -293,7 +318,7 @@ export function registerMigrationProgressRoutes(app: Hono<{ Variables: Variables
   // localStorage copy in the docs is intentionally NOT touched — the
   // user can re-sync later if they want to.
   // ─────────────────────────────────────────────────────────────────────
-  app.delete('/v1/admin/migrations/progress/:guide_slug', jwtAuth, async (c) => {
+  app.delete('/v1/admin/migrations/progress/:guide_slug', docsTokenOrJwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const slug = c.req.param('guide_slug')!;
     if (!isKnownGuideSlug(slug)) {

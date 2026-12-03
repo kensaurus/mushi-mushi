@@ -19,7 +19,7 @@ export interface AdminScreenshotEntry {
   route: string
 }
 
-export const ADMIN_DEMO_BASE = 'https://kensaur.us/mushi-mushi/admin'
+export const ADMIN_DEMO_BASE = 'https://mushi.kensaur.us'
 
 /** Shared SDK dogfood tour — recorded on glot.it (kensaur.us/glot-it). */
 export const GLOTIT_DEMO_URL = 'https://kensaur.us/glot-it'
@@ -198,7 +198,7 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   mcp: {
     image: 'mcp-dark.png',
     alt: 'MCP install — one-click Cursor deeplink and tool catalog',
-    caption: '147 tools · Add to Cursor deeplink · read-only demo mode',
+    caption: '154 tools · Add to Cursor deeplink · read-only demo mode',
     route: '/mcp',
   },
   notifications: {

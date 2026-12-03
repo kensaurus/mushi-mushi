@@ -39,8 +39,8 @@ production**, free to read and to run for development/evaluation:
 | Capability | Where it lives today | EE in production |
 | ---------- | -------------------- | ---------------- |
 | SSO (SAML + OIDC self-service) | `supabase/functions/api/routes/sso-audit.ts`, `apps/admin/src/pages/SsoPage.tsx` | ✅ |
-| SCIM provisioning | Not yet built — roadmap, no endpoint exists today | ⏳ |
-| Audit-log ingest + export | audit ingest routes / tables | ✅ |
+| SCIM provisioning | Not offered (ADR 0093). Invite and remove people from Team. | — |
+| Audit log, its export and the MCP call log | Open core since [ADR 0090](../../../docs/adr/0090-tamper-evident-audit-trail.md): every plan, no license key | — |
 | Retention policy CRUD (beyond the free 7-day window) | retention routes | ✅ |
 | Region pinning / data residency | `global.region` / `global.peerRegions` (Helm); single production cluster today, see [`/security/data-residency`](../../../apps/docs/content/security/data-residency.mdx) | ✅ |
 | SOC 2 evidence + compliance exports | compliance routes | ✅ |
@@ -54,8 +54,8 @@ production**, free to read and to run for development/evaluation:
 ## The license gate (`MUSHI_EE_LICENSE_KEY`)
 
 Enforced at runtime by
-[`_shared/ee-gate.ts`](../supabase/functions/_shared/ee-gate.ts) on the SSO,
-audit-export, and retention routes:
+[`_shared/ee-gate.ts`](../supabase/functions/_shared/ee-gate.ts) on the SSO
+and retention routes (the audit log left the gate in ADR 0090):
 
 - **Unset / invalid / expired** → **eval mode**: EE routes still respond
   (development, testing, and evaluation are licensed uses), but every response

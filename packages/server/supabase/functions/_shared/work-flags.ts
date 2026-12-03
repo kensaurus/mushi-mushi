@@ -321,30 +321,38 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
       })
     }
 
-    // The Cursor account check, as the machine last ran it. While the machine
-    // switches accounts (asked from the console) another account is expected, not a problem.
-    const cur = checks.cursor
+    // The machine's own account check (its default agent's), as it last ran
+    // it. A Claude Code machine's is `claude auth status`, filed under
+    // `claude`: it is never worded as Cursor's (a CLI from before 2026-12-02
+    // filed it under `cursor` with no account). Cursor's check beside it on
+    // such a machine is optional and raises nothing here. While the machine
+    // switches accounts (asked from the console) another account is expected.
+    const claudeHost = s.agent === 'claude'
+    const cur = claudeHost ? (checks.claude ?? (checks.cursor && !checks.cursor.account ? checks.cursor : undefined)) : checks.cursor
+    const curAccount = !claudeHost ? checks.cursor?.account ?? null : null
+    const who = claudeHost ? 'Claude Code' : 'Cursor'
     if (cur && cur.result !== 'expected' && cur.result !== 'unclear' && state !== 'switching-account') {
       const danger = cur.result !== 'timed_out'
       const title =
         cur.result === 'other_account'
-          ? `Cursor on ${host.hostname} is signed in as another account`
+          ? `${who} on ${host.hostname} is signed in as another account`
           : cur.result === 'signed_out'
-            ? `Cursor on ${host.hostname} is signed out`
+            ? `${who} on ${host.hostname} is signed out`
             : cur.result === 'missing'
-              ? `The Cursor CLI is missing on ${host.hostname}`
-              : `The Cursor account check timed out on ${host.hostname}`
+              ? `The ${who} CLI is missing on ${host.hostname}`
+              : `The ${who} account check timed out on ${host.hostname}`
       const load = num(s.load1)
       const cores = num(s.cpus)
       const loadText = load !== null && cores ? ` under load ${load} on ${cores} cores` : ''
+      const statusCmd = claudeHost ? 'claude auth status' : 'cursor-agent status'
       const cause =
         cur.result === 'other_account'
-          ? `The lanes take nothing, so another account's credits are never spent${cur.account ? `: they must run as ${cur.account}` : ''}. Checked ${durationText(cur.ageSec)} ago.`
+          ? `The lanes take nothing, so another account's credits are never spent${curAccount ? `: they must run as ${curAccount}` : ''}. Checked ${durationText(cur.ageSec)} ago.`
           : cur.result === 'signed_out'
             ? `The lanes take nothing until it is signed in again. Checked ${durationText(cur.ageSec)} ago.`
             : cur.result === 'missing'
-              ? 'cursor-agent is not installed or not on the worker\'s PATH, so no lane can start an agent.'
-              : `\`cursor-agent status\` did not answer in time${loadText} ${durationText(cur.ageSec)} ago. The worker goes on, but it cannot confirm which account is spending the credits.`
+              ? `${claudeHost ? 'claude' : 'cursor-agent'} is not installed or not on the worker's PATH, so no lane can start an agent.`
+              : `\`${statusCmd}\` did not answer in time${loadText} ${durationText(cur.ageSec)} ago. The worker goes on, but it cannot confirm which account is spending the credits.`
       if (danger) blockers.push(title)
       flags.push({
         id: `account_check:${host.id}`,
@@ -355,9 +363,17 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         cause: cur.detail && cur.result !== 'missing' ? `${cause} It said: "${cur.detail}".` : cause,
         sinceSec: cur.ageSec,
         actions: [
-          ...(cur.result === 'other_account' || cur.result === 'signed_out' ? [{ kind: 'switch_account' as const, label: 'Switch account', hostId: host.id }] : []),
+          ...(!claudeHost && (cur.result === 'other_account' || cur.result === 'signed_out') ? [{ kind: 'switch_account' as const, label: 'Switch account', hostId: host.id }] : []),
           { kind: 'recheck_account', label: 'Re-check the account', hostId: host.id },
-          { kind: 'copy_command', label: cur.result === 'timed_out' ? 'Check it on the machine' : 'Sign in on the machine', command: cur.result === 'timed_out' ? 'cursor-agent status' : cur.result === 'missing' ? 'cursor-agent --version' : 'cursor-agent login' },
+          {
+            kind: 'copy_command',
+            label: cur.result === 'timed_out' ? 'Check it on the machine' : 'Sign in on the machine',
+            command: cur.result === 'timed_out'
+              ? statusCmd
+              : cur.result === 'missing'
+                ? (claudeHost ? 'claude --version' : 'cursor-agent --version')
+                : (claudeHost ? 'claude auth login' : 'cursor-agent login'),
+          },
         ],
       })
     }

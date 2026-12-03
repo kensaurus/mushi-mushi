@@ -5,7 +5,7 @@
 import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
-const PROD = 'https://kensaur.us/mushi-mushi/admin'
+const PROD = 'https://mushi.kensaur.us'
 const GLOT = '542b34e0-019e-41fe-b900-7b637717bb86'
 const STORY = '506596e5-374c-4e3b-8461-19451fa4103f'
 const OUT = 'C:/Users/kensa/.playwright-mcp'

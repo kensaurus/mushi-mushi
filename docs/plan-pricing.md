@@ -21,7 +21,7 @@ then test price.
 | Free Cloud | $0 | 50 diagnoses/mo, hard stop; 1 seat; 7-day retention | no BYOK (no own AI/Cursor key → no fix PRs, no reviews), no plugins, no audit log | `pricing_plans.free_cloud` |
 | Indie | $15/mo | 500 diagnoses, then $0.03 each, cap $50; 1 seat; 30 days | BYOK, plugins, audit log, 48 h email | `pricing_plans.indie` |
 | Pro | $49/mo | 2,000 diagnoses, then $0.025, cap $200; 5 seats; 90 days; also 50,000 reports then $0.002 | + teams, intelligence reports, inventory v2, 8 h | `pricing_plans.pro` |
-| Enterprise | $499/mo in the table, shown as "Contact us" | none | SSO, SCIM, self-host, SOC 2, residency, 4 h | `pricing_plans.enterprise` |
+| Enterprise | $499/mo in the table, shown as "Contact us" | none | SSO (SAML), self-host, SOC 2, residency, 4 h; no SCIM (ADR 0093) | `pricing_plans.enterprise` |
 | Hobby, Starter | inactive | — | legacy | |
 
 Inconsistencies found:
@@ -75,7 +75,7 @@ allowance alone rarely forces an upgrade; the number of apps does.
 | Free | first app, see it work | SDK + widget, plain-English diagnosis, **bring your own key allowed**, fix packet in the editor (MCP/CLI), first-time user test | 3 apps, 300 diagnoses (no cap with your own AI key), 30-day retention; plugins and usage alerts included (2026-11-19) | $0 | — |
 | Builder (recommended) | the solo vibe coder shipping to real users | everything in Free + automatic fix PRs with the Opus review gate, merge queue, Slack/Discord, Sentry on-ramp, site watch | 3 apps, 1,000 diagnoses then $0.03, cap you set; 90 days | $19–29 (test) | 2 months free |
 | Studio | the portfolio operator (ADR 0017) | everything in Builder + portfolio Home, local worker lanes, release trains, weekly report, 5 seats | 10 apps, 5,000 diagnoses then $0.02; 180 days | $59–79 (test) | 2 months free |
-| Enterprise | teams with compliance | SSO/SCIM, self-host, SOC 2 pack, residency, SLA | custom | **from $499/mo** shown | annual |
+| Enterprise | teams with compliance | SSO (SAML, verified domains, required two-step sign-in), self-host, SOC 2 pack, residency, SLA; no SCIM (ADR 0093) | custom | **from $499/mo** shown | annual |
 
 Add-on, not a tier: **hosted AI credits** for people who do not want to manage
 keys (Mushi's key, metered at about 2× token cost, user-set cap). It removes the

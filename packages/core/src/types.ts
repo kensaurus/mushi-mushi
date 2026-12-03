@@ -717,6 +717,13 @@ export interface MushiPrivacyConfig {
   redactSelectors?: string[];
   /** Let reporters remove an attached screenshot before submitting. Defaults to true. */
   allowUserRemoveScreenshot?: boolean;
+  /**
+   * Screenshots show what people typed into form fields (inputs, textareas,
+   * selects, contenteditable). Off by default: every typed value is replaced
+   * with dots of the same length. Set `true` only when your forms hold no
+   * personal data. Passwords and card fields stay blacked out either way.
+   */
+  unmaskInputs?: boolean;
 }
 
 export interface MushiProactiveConfig {
@@ -1505,6 +1512,13 @@ export interface MushiAssistantReply {
   options?: string[];
   /** Server-assigned thread id so the next turn continues the conversation. */
   threadId?: string;
+  /**
+   * Always true from the server: the reply was written by an AI model (EU AI
+   * Act Art. 50(2)). The widget marks each reply `data-ai-generated="true"`.
+   */
+  ai_generated?: boolean;
+  /** The model that wrote the reply, when the server reports it. */
+  model?: string;
 }
 
 export interface MushiSDKInstance {
@@ -2087,6 +2101,11 @@ export interface MushiReporterReport {
   severity?: string | null;
   /** Reporter-safe title (the summary, or the first line of the description). */
   title?: string | null;
+  /**
+   * True when an AI wrote `title` (the classifier's summary), not the
+   * reporter. Widgets mark it (EU AI Act Art. 50(2)). Absent from older servers.
+   */
+  title_ai_generated?: boolean;
   /** The type the reporter picked (`user_category`), if any. */
   user_category?: string | null;
   /** Page path the report was filed on. */

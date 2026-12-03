@@ -1,0 +1,333 @@
+/**
+ * FILE: apps/admin/src/pages/SafetyStopsPage.tsx
+ * PURPOSE: Health > Safety stops (ADR 0092). Shows why Mushi paused automatic
+ *          work for this app, lets an owner or admin reset a stop with a
+ *          reason, pause fixes, merges or AI calls by hand, tune when Mushi
+ *          stops, and read the behaviour trend in plain words. The Mushi
+ *          operator also sees the platform switches. Every change is checked
+ *          again and audited on the server (routes/safety.ts).
+ */
+import { useEffect, useState } from 'react'
+import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageLoadError } from '../components/PageLoadError'
+import { Btn, EmptyState, Input, Section, Textarea } from '../components/ui'
+import { PageStatus } from '../components/ui/page-status'
+import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { usePageData } from '../lib/usePageData'
+import { apiFetchMutate } from '../lib/supabase'
+import { useToast } from '../lib/toast'
+import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import {
+  SWITCH_LABELS,
+  THRESHOLD_LABELS,
+  checkThreshold,
+  driftRows,
+  driftSummary,
+  openStops,
+  safetyStatusLine,
+  scopeLabel,
+  type SafetyStop,
+  type SafetyView,
+  type SwitchState,
+} from '../lib/safetyStops'
+
+const SWITCH_KEYS = ['dispatch', 'fix', 'merge', 'llm'] as const
+type SwitchKey = (typeof SWITCH_KEYS)[number]
+
+const EVENT_WORDS: Record<string, string> = {
+  stop_tripped: 'Mushi stopped automatic work',
+  stop_reset: 'A stop was reset',
+  switch_changed: 'Pause switches changed',
+  settings_changed: 'Stop thresholds changed',
+}
+
+function when(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+function StopRow({ stop, canManage, onReset }: { stop: SafetyStop; canManage: boolean; onReset: (id: string, reason: string) => Promise<void> }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const short = reason.trim().length < 5
+  return (
+    <li className="space-y-2 rounded-sm border border-danger-edge bg-danger-muted/30 p-3" data-testid="safety-stop">
+      <p className="text-sm font-medium text-fg">{stop.message}</p>
+      <p className="text-xs text-fg-secondary">
+        Paused: {scopeLabel(stop.scope)} · since {when(stop.tripped_at)}
+      </p>
+      {canManage ? (
+        <div className="space-y-2">
+          <Textarea
+            label="Why is it safe to resume?"
+            value={reason}
+            rows={2}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="For example: the CI runner was broken, it is fixed now."
+          />
+          <Btn
+            size="sm"
+            variant="success"
+            disabled={short}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true)
+              await onReset(stop.id, reason.trim())
+              setBusy(false)
+            }}
+          >
+            Reset and resume
+          </Btn>
+        </div>
+      ) : (
+        <p className="text-xs text-fg-secondary">An owner or admin can reset this stop.</p>
+      )}
+    </li>
+  )
+}
+
+function SwitchEditor({
+  title,
+  state,
+  canEdit,
+  onSave,
+  testId,
+}: {
+  title: string
+  state: SwitchState
+  canEdit: boolean
+  onSave: (next: Record<SwitchKey, boolean>, reason: string) => Promise<void>
+  testId: string
+}) {
+  const [draft, setDraft] = useState<Record<SwitchKey, boolean>>(() => ({ dispatch: state.dispatch, fix: state.fix, merge: state.merge, llm: state.llm }))
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setDraft({ dispatch: state.dispatch, fix: state.fix, merge: state.merge, llm: state.llm }), [state.dispatch, state.fix, state.merge, state.llm])
+  const changed = SWITCH_KEYS.some((k) => draft[k] !== state[k])
+  return (
+    <div className="space-y-3" data-testid={testId}>
+      <p className="text-sm font-medium text-fg">{title}</p>
+      <ul className="space-y-2">
+        {SWITCH_KEYS.map((k) => (
+          <li key={k}>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={draft[k]}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.checked }))}
+              />
+              <span>
+                <span className="font-medium text-fg">Pause: {SWITCH_LABELS[k].label}</span>
+                <span className="block text-xs text-fg-secondary">{SWITCH_LABELS[k].hint}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {state.reason && <p className="text-xs text-fg-secondary">Last reason: {state.reason}</p>}
+      {canEdit && changed && (
+        <div className="space-y-2">
+          <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
+          <Btn
+            size="sm"
+            disabled={reason.trim().length < 5}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true)
+              await onSave(draft, reason.trim())
+              setBusy(false)
+              setReason('')
+            }}
+          >
+            Save switches
+          </Btn>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: Record<string, number | null>) => Promise<void> }) {
+  const keys = Object.keys(THRESHOLD_LABELS)
+  const initial = () => Object.fromEntries(keys.map((k) => [k, view.thresholds[k] == null ? '' : String(view.thresholds[k])]))
+  const [draft, setDraft] = useState<Record<string, string>>(initial)
+  const [busy, setBusy] = useState(false)
+  const checks = Object.fromEntries(keys.map((k) => [k, checkThreshold(k, draft[k] ?? '', view.bounds)]))
+  const changed = keys.filter((k) => (draft[k] ?? '') !== (view.thresholds[k] == null ? '' : String(view.thresholds[k])))
+  const invalid = changed.some((k) => !checks[k].ok)
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {keys.map((k) => {
+          const c = checks[k]
+          return (
+            <Input
+              key={k}
+              label={THRESHOLD_LABELS[k]}
+              inputMode="decimal"
+              value={draft[k] ?? ''}
+              disabled={!view.canManage}
+              error={c.ok ? undefined : c.message}
+              onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+            />
+          )
+        })}
+      </div>
+      <p className="text-xs text-fg-secondary">
+        Leave the monthly alert empty to turn it off. It only sends an alert; to stop AI calls at a set amount, set a monthly AI budget in Settings.
+      </p>
+      {view.canManage && changed.length > 0 && (
+        <Btn
+          size="sm"
+          disabled={invalid}
+          loading={busy}
+          onClick={async () => {
+            setBusy(true)
+            const patch: Record<string, number | null> = {}
+            for (const k of changed) {
+              const c = checks[k]
+              if (c.ok) patch[k] = c.value
+            }
+            await onSave(patch)
+            setBusy(false)
+          }}
+        >
+          Save thresholds
+        </Btn>
+      )}
+    </div>
+  )
+}
+
+export function SafetyStopsPage() {
+  const projectId = useActiveProjectId()
+  const toast = useToast()
+  const path = projectId ? `/v1/admin/projects/${projectId}/safety` : null
+  const { data, loading, error, errorCode, reload } = usePageData<SafetyView>(path, { deps: [projectId] })
+
+  async function send(label: string, url: string, method: string, body: unknown): Promise<void> {
+    const res = await apiFetchMutate(url, { method, body: JSON.stringify(body) })
+    if (res.ok) {
+      toast.success(label)
+      reload()
+    } else {
+      toast.error('Not saved', res.error?.message ?? 'Try again in a minute.')
+    }
+  }
+
+  if (!projectId) {
+    return (
+      <div className={PAGE_CONTENT_STACK}>
+        <PageHeaderBar title="Safety stops" />
+        <EmptyState title="No app selected" description="Pick an app to see its safety stops." />
+      </div>
+    )
+  }
+
+  const base = `/v1/admin/projects/${projectId}/safety`
+  const status = data ? safetyStatusLine(data) : null
+  const open = data ? openStops(data) : []
+
+  return (
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-safety-stops">
+      <PageHeaderBar
+        title="Safety stops"
+        helpTitle="About safety stops"
+        helpWhatIsIt="Mushi pauses its own automatic work for an app when merged fixes keep breaking things, when AI spend jumps far above the usual, or when fixes fail many times in a row. You can also pause fixes, merges or AI calls by hand."
+        helpHowToUse="Read why it stopped, fix the cause, then reset the stop with a short reason. Only an owner or admin can reset a stop or change a switch, and every change is recorded in the audit log."
+        helpFlowPath="/health?view=safety"
+      />
+
+      {error && <PageLoadError error={error} code={errorCode} resource="safety stops" onRetry={reload} />}
+      {loading && !data && <p className="text-sm text-fg-secondary">Loading…</p>}
+
+      {data && status && (
+        <>
+          <PageStatus ariaLabel="Safety status" tone={status.tone} sentence={status.text} data-testid="safety-status" />
+
+          <Section title={open.length ? 'Open safety stops' : 'Safety stops'}>
+            {open.length ? (
+              <ul className="space-y-3">
+                {open.map((s) => (
+                  <StopRow
+                    key={s.id}
+                    stop={s}
+                    canManage={data.canManage}
+                    onReset={(id, reason) => send('Stop reset. Automatic work resumes.', `${base}/stops/${id}/reset`, 'POST', { reason })}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-fg-secondary">No stops are on. Mushi checks every hour and before it starts or merges any fix.</p>
+            )}
+          </Section>
+
+          <Section title="Pause switches">
+            <div className="grid gap-6 md:grid-cols-2">
+              <SwitchEditor
+                testId="safety-switches-project"
+                title="This app"
+                state={data.switches.project}
+                canEdit={data.canManage}
+                onSave={(v, reason) => send('Switches saved.', `${base}/switches`, 'PUT', { ...v, reason })}
+              />
+              {(data.canManagePlatform || SWITCH_KEYS.some((k) => data.switches.platform[k])) && (
+                <SwitchEditor
+                  testId="safety-switches-platform"
+                  title="Every app (Mushi operator)"
+                  state={data.switches.platform}
+                  canEdit={data.canManagePlatform}
+                  onSave={(v, reason) => send('Platform switches saved.', '/v1/admin/safety/platform', 'PUT', { ...v, reason })}
+                />
+              )}
+            </div>
+          </Section>
+
+          <Section title="When Mushi stops on its own">
+            <ThresholdEditor key={JSON.stringify(data.thresholds)} view={data} onSave={(patch) => send('Thresholds saved.', `${base}/settings`, 'PATCH', patch)} />
+          </Section>
+
+          <Section title="Behaviour trend">
+            <p className="mb-2 text-sm text-fg" data-testid="safety-drift-summary">{driftSummary(data.drift)}</p>
+            {data.drift && (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-fg-secondary">
+                    <th className="px-3 py-2 text-left font-medium">Measure</th>
+                    <th className="px-3 py-2 text-right font-medium">Last 7 days</th>
+                    <th className="px-3 py-2 text-right font-medium">28 days before</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {driftRows(data.drift).map((r) => (
+                    <tr key={r.id} className={r.worse ? 'text-danger' : 'text-fg'}>
+                      <td className="px-3 py-2">{r.label}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{r.now}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{r.before}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+
+          <Section title="History">
+            {data.events.length ? (
+              <ul className="space-y-1 text-sm">
+                {data.events.map((e, i) => (
+                  <li key={`${e.created_at}-${i}`} className="text-fg">
+                    <span className="text-fg-secondary">{when(e.created_at)}</span> · {EVENT_WORDS[e.kind] ?? e.kind}
+                    {e.reason ? `: ${e.reason}` : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-fg-secondary">Nothing yet.</p>
+            )}
+          </Section>
+        </>
+      )}
+    </div>
+  )
+}

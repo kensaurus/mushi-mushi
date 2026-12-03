@@ -143,7 +143,7 @@ pseudo-event itself is never stored.
 ## The console: Users & Funnels
 
 Every project gets a **Users & Funnels** page at `/analytics` in the console
-([kensaur.us/mushi-mushi/admin/analytics](https://kensaur.us/mushi-mushi/admin/analytics)):
+([mushi.kensaur.us/analytics](https://mushi.kensaur.us/analytics)):
 
 | Tab | What it shows |
 |---|---|

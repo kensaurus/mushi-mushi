@@ -363,3 +363,33 @@ describe('the agent a worker runs (2026-11-20)', () => {
     expect(cleanStatus({ state: 'working', agent: 'rm -rf /' })).not.toHaveProperty('agent')
   })
 })
+
+describe('each agent sign-in under its own name (2026-12-02)', () => {
+  const beat = (status: Record<string, unknown>) =>
+    parseHeartbeat({ host: { hostId: 'a'.repeat(64), hostname: 'alienware', platform: 'wsl2', version: '0.31.0' }, status, lanes: [] })
+
+  it('keeps checks.claude, and moves an older CLI\'s Claude check out of checks.cursor', () => {
+    const fresh = beat({ state: 'idle', agent: 'claude', checks: { claude: { result: 'expected', ageSec: 5, detail: 'logged in (claude.ai)' }, cursor: { result: 'expected', ageSec: 9, detail: 'Logged in', account: 'k***@e***.com' } } })
+    expect(fresh.ok && fresh.value.status.checks).toEqual({
+      claude: { result: 'expected', ageSec: 5, detail: 'logged in (claude.ai)' },
+      cursor: { result: 'expected', ageSec: 9, detail: 'Logged in', account: 'k***@e***.com' },
+    })
+    const old = beat({ state: 'idle', agent: 'claude', checks: { cursor: { result: 'expected', ageSec: 5, detail: 'logged in (claude.ai)', account: null } } })
+    expect(old.ok && old.value.status.checks).toEqual({ claude: { result: 'expected', ageSec: 5, detail: 'logged in (claude.ai)' } })
+    // A Cursor machine's check stays Cursor's.
+    const cursor = beat({ state: 'idle', agent: 'cursor', checks: { cursor: { result: 'expected', ageSec: 5, detail: 'Logged in', account: null } } })
+    expect(cursor.ok && cursor.value.status.checks).toEqual({ cursor: { result: 'expected', ageSec: 5, detail: 'Logged in', account: null } })
+  })
+
+  it('a signed-out Claude Code is flagged as Claude Code, and Cursor\'s optional check beside it raises nothing', () => {
+    const flags = deriveWorkerFlags(input({
+      hosts: [host({ state: 'idle', agent: 'claude', checks: { claude: { result: 'signed_out', ageSec: 60, detail: 'not logged in' }, cursor: { result: 'missing', ageSec: 60, detail: '', account: null } } })],
+    }))
+    const acct = flags.filter((f) => f.kind === 'account_check')
+    expect(acct).toHaveLength(1)
+    expect(acct[0]).toMatchObject({ title: 'Claude Code on alienware is signed out' })
+    expect(JSON.stringify(acct[0]!.actions)).toContain('claude auth login')
+    expect(JSON.stringify(acct[0]!.actions)).not.toContain('switch_account')
+    expect(JSON.stringify(flags)).not.toMatch(/Cursor on alienware|cursor-agent/)
+  })
+})

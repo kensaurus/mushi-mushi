@@ -26,6 +26,8 @@
 
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
+import { sanitizeForLLM } from './sanitize.ts'
+import { codeFenceFor, fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 
 export interface FixPacketFile {
   path: string
@@ -75,6 +77,11 @@ const DEFAULT_MAX_TOTAL = 40_000
 /** Below this Stage-2 confidence we hedge instead of asserting a root cause. */
 const LOW_CONFIDENCE = 0.7
 
+/** Characters of the fenced diagnosis; the cut happens inside the fence. */
+const DIAG_MAX = 16_000
+
+const TRUNCATED = '_[fix packet truncated at budget limit]_'
+
 /**
  * Compose a self-contained, paste-ready fix prompt for a single report.
  * Returns markdown an agent in Cursor / Claude Code can act on directly.
@@ -86,30 +93,31 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
   const conf = ctx.confidence ?? null
   const isConfident = (conf == null || conf >= LOW_CONFIDENCE) && Boolean(ctx.rootCause || ctx.summary)
 
-  const sections: string[] = []
-
-  sections.push(`# Fix this Mushi report: ${ctx.id}`)
-
   // ── Diagnosis ──────────────────────────────────────────────────────────────
+  // Every field below is the reporter's words or a model's words about them
+  // (the SDK key is public), so the diagnosis sits in one <mushi_report>
+  // fence. The packet is also copied by hand into Cursor or Claude Code, where
+  // no other fence surrounds it.
+  const diag: string[] = []
   const meta = [
-    ctx.summary ? `**What broke:** ${ctx.summary}` : null,
-    ctx.severity ? `**Severity:** ${ctx.severity}` : null,
-    ctx.category ? `**Category:** ${ctx.category}` : null,
-    ctx.component ? `**Likely component:** \`${ctx.component}\`` : null,
-    conf != null ? `**Diagnosis confidence:** ${(conf * 100).toFixed(0)}%` : null,
+    ctx.summary ? `What broke: ${ctx.summary}` : null,
+    ctx.severity ? `Severity: ${ctx.severity}` : null,
+    ctx.category ? `Category: ${ctx.category}` : null,
+    ctx.component ? `Likely component: ${ctx.component}` : null,
+    conf != null ? `Diagnosis confidence: ${(conf * 100).toFixed(0)}%` : null,
   ].filter((x): x is string => Boolean(x))
-  if (meta.length > 0) sections.push(meta.join('  \n'))
+  if (meta.length > 0) diag.push(meta.join('\n'))
 
   if (isConfident && ctx.rootCause) {
-    sections.push(`## Most likely cause\n${ctx.rootCause}`)
+    diag.push(`Most likely cause:\n${ctx.rootCause}`)
   } else if (!isConfident) {
     const checks = [
-      ctx.component ? `the \`${ctx.component}\` component / page` : null,
+      ctx.component ? `the ${ctx.component} component / page` : null,
       ctx.rootCause || null,
       ctx.summary || null,
     ].filter((x): x is string => Boolean(x))
-    sections.push(
-      `## Not certain yet — check these first\n` +
+    diag.push(
+      `Not certain yet. Check these first:\n` +
         (checks.length > 0
           ? checks.map((c) => `- ${c}`).join('\n')
           : '- Reproduce it, then inspect the console + network evidence.'),
@@ -117,32 +125,36 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
   }
 
   if (ctx.reproductionSteps && ctx.reproductionSteps.length > 0) {
-    sections.push(
-      `## Reproduction\n${ctx.reproductionSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-    )
+    diag.push(`Reproduction:\n${ctx.reproductionSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`)
   }
 
   if (ctx.suggestedFix) {
-    sections.push(`## Suggested direction\n${ctx.suggestedFix}`)
+    diag.push(`Suggested direction:\n${ctx.suggestedFix}`)
   }
 
   if (ctx.blastRadius) {
-    sections.push(`## Blast radius\n${ctx.blastRadius}`)
-  }
-
-  if (ctx.ragFiles && ctx.ragFiles.length > 0) {
-    const ragLines = ctx.ragFiles.map(
-      (f) => `### \`${f.path}\`\n\`\`\`\n${f.snippet.slice(0, maxSnippet)}\n\`\`\``,
-    )
-    sections.push(`## Relevant code\n${ragLines.join('\n\n')}`)
-  }
-
-  if (ctx.nativePlaybook?.trim()) {
-    sections.push(ctx.nativePlaybook.trim())
+    diag.push(`Blast radius:\n${ctx.blastRadius}`)
   }
 
   if (ctx.bugOntologyTags && ctx.bugOntologyTags.length > 0) {
-    sections.push(`_Tags: ${ctx.bugOntologyTags.join(', ')}_`)
+    diag.push(`Tags: ${ctx.bugOntologyTags.join(', ')}`)
+  }
+  const diagText = diag.join('\n\n')
+
+  // ── Repo context: the project's own code and Mushi's playbook ──────────────
+  const rest: string[] = []
+  if (ctx.ragFiles && ctx.ragFiles.length > 0) {
+    const ragLines = ctx.ragFiles.map((f) => {
+      const snippet = f.snippet.slice(0, maxSnippet)
+      // A fence longer than any backtick run in the snippet: code cannot close it.
+      const fence = codeFenceFor(snippet)
+      return `### ${fenceUntrustedText(f.path, { max: 300, kind: 'code' }).replace(/\s+/g, ' ')}\n${fence}\n${snippet}\n${fence}`
+    })
+    rest.push(`## Relevant code\n${ragLines.join('\n\n')}`)
+  }
+
+  if (ctx.nativePlaybook?.trim()) {
+    rest.push(ctx.nativePlaybook.trim())
   }
 
   // ── The ask ─────────────────────────────────────────────────────────────────
@@ -164,13 +176,32 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
       ].join('\n')
   }
 
-  // Only the context is cut, so the task is never truncated. A handed-off
-  // packet ends with its task (the contract and the PR format), with the
-  // shared writing rules right before it (ADR 0084). One embedded in another
-  // prompt (`task: 'none'`) carries neither: that prompt adds them once.
-  const packet = sections.join('\n\n')
+  // Only the context is cut, so the task is never truncated, and the
+  // diagnosis is cut from inside its fence, so the closing tag always stays.
+  // A handed-off packet ends with its task (the contract and the PR format),
+  // with the shared writing rules right before it (ADR 0084). One embedded in
+  // another prompt (`task: 'none'`) carries neither: that prompt adds them once.
   const room = handOff ? Math.max(0, maxTotal - task.length) : maxTotal
-  const fitted = packet.length > room ? packet.slice(0, room) + '\n\n_[fix packet truncated at budget limit]_' : packet
+  const head = `# Fix this Mushi report: ${ctx.id}`
+  const note = untrustedNote(['mushi_report'])
+  const block = (max: number) => (diagText ? untrustedBlock('mushi_report', diagText, { max, scrub: (t) => sanitizeForLLM(t).text }) : '')
+  const full = [head, diagText ? note : '', block(DIAG_MAX), ...rest].filter(Boolean).join('\n\n')
+  let fitted = full
+  if (full.length > room) {
+    const shell = head.length + note.length + TRUNCATED.length + 120
+    const diagMax = Math.min(DIAG_MAX, room - shell)
+    if (!diagText || diagMax < 200) {
+      fitted = `${head}\n\n${TRUNCATED}`
+    } else {
+      let out = [head, note, block(diagMax)].join('\n\n')
+      // Whole sections only: a cut code block could leave its fence open.
+      for (const section of rest) {
+        if (out.length + section.length + TRUNCATED.length + 4 > room) break
+        out += `\n\n${section}`
+      }
+      fitted = `${out}\n\n${TRUNCATED}`
+    }
+  }
   return handOff ? `${withPlainWriting(fitted)}\n\n${task}` : fitted
 }
 

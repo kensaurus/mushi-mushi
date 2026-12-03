@@ -323,6 +323,20 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Do',
   },
   {
+    // ADR 0088: merges and fixes an API key asked for wait here for a person.
+    // The server links here (approvals?id=…); searchable, not a sidebar entry.
+    id: 'nav:approvals',
+    path: '/approvals',
+    label: 'Waiting for your OK',
+    inSidebar: false,
+    sectionId: 'do',
+    pdcaStage: 'do',
+    iconKey: 'fixes',
+    paletteDescription: 'Merges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.',
+    paletteKeywords: ['approvals', 'approve', 'decline', 'waiting', 'ok', 'confirm', 'agent asked', 'mcp', 'merge request', 'human in the loop'],
+    paletteGroup: 'Do',
+  },
+  {
     id: 'nav:pipeline',
     path: '/fixes?view=pipeline',
     label: 'Fix progress',
@@ -424,6 +438,21 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'camera',
     paletteDescription: "Every screen of your app on one map, each with Claude's review beside it; download them all; compare with the last check.",
     paletteKeywords: ['screens', 'screenshots', 'ui review', 'design review', 'emulator', 'zip', 'site map', 'claude review', 'ux'],
+    paletteGroup: 'Check',
+  },
+  {
+    // ADR 0095 (owner 2026-12-02): the security check for Supabase apps, in the
+    // sidebar for every builder (ADR 0069 amended again): prove it's open, fix
+    // it, prove it's closed.
+    id: 'nav:security',
+    path: '/security',
+    label: 'Security',
+    sectionId: 'check',
+    pdcaStage: 'check',
+    checkSubGroup: 'quality-gates',
+    iconKey: 'shield-check',
+    paletteDescription: "What your Supabase data leaves open (row level security, policies, buckets, secret keys), proven by a live test, fixed by a migration PR and re-tested until it's closed.",
+    paletteKeywords: ['security', 'security check', 'rls', 'row level security', 'policies', 'supabase', 'anon key', 'service role', 'leak', 'exposed data', 'storage bucket', 'scan'],
     paletteGroup: 'Check',
   },
   {
@@ -1000,14 +1029,14 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:audit',
     path: '/team?view=audit',
-    label: 'Audit log',
+    label: 'Activity log',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
+    // Every plan (ADR 0090); owners and admins read it.
     inSidebar: false,
     sectionId: 'workspace',
     iconKey: 'audit',
-    requiresFeature: 'audit_log',
-    paletteDescription: 'Who changed what in this console, and when.',
-    paletteKeywords: ['audit log', 'log', 'history', 'forensic', 'security', 'changes', 'who did what'],
+    paletteDescription: 'Who changed what in this console, and when. Owners and admins.',
+    paletteKeywords: ['activity log', 'audit log', 'log', 'history', 'forensic', 'security', 'changes', 'who did what', 'mcp calls', 'export'],
     paletteGroup: 'Workspace',
   },
   {
@@ -1284,7 +1313,7 @@ export const CORE_NAV_PATHS: readonly string[] = [
  * pages" and in ⌘K. Pipeline, Pull requests, To-do and Timeline are views of
  * Fixes (ADR 0075 batch 2).
  */
-export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/connect', '/settings']
+export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/security', '/connect', '/settings']
 
 /**
  * Operator pages that are also route-guarded (App.tsx OperatorRoute): Mushi

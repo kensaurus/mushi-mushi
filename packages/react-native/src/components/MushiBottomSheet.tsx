@@ -762,7 +762,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           ) : null}
         </TouchableOpacity>
       )
-    })]
+    }),
+    // An AI wrote these titles (EU AI Act Art. 50(2)).
+    ...(inboxReports.some((r) => r.title_ai_generated)
+      ? [
+          <Text key="mushi-ai-titles" testID="mushi-ai-titles" style={[{ color: colors.muted, fontSize: 12, marginTop: 8 }, font]}>
+            {t.flows.reports.aiTitlesNote || 'Titles are written by AI.'}
+          </Text>,
+        ]
+      : [])]
   }
 
   return (
@@ -842,6 +850,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           </View>
 
           {sheetTab === 'assistant' ? (
+            <>
+            {/* EU AI Act Art. 50(1): always shown above the thread; no prop can replace or hide it. */}
+            <Text
+              testID="mushi-ai-notice"
+              accessibilityRole="text"
+              style={[{ color: colors.fg, fontSize: 12, fontWeight: '600', paddingHorizontal: 16, paddingTop: 8 }, font]}
+            >
+              {t.assistant.aiNotice || "You're chatting with an AI, not a person. Answers can be wrong."}
+            </Text>
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled">
               {assistantTurns.length === 0 ? (
                 <>
@@ -914,6 +931,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 </TouchableOpacity>
               </View>
             </ScrollView>
+            </>
           ) : sheetTab === 'inbox' ? (
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               {selectedReportId ? renderThread() : renderInboxList()}

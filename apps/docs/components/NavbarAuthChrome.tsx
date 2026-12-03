@@ -12,8 +12,10 @@
  * unnecessarily (see apps/docs/lib/migrationProgress.ts §SECURITY POSTURE).
  * Instead, auth flows through the existing postMessage bridge
  * (`openAdminAuthBridge`, started from the migration checklist): a minimal
- * popup at `/mushi-mushi/admin/docs-bridge` posts a short-lived *access
- * token* back. Signed out, the navbar links straight to the console's
+ * popup at `https://mushi.kensaur.us/docs-bridge` (the console's own origin,
+ * ADR 0091) posts a one-hour docs sign-in token (`mdt_…`) back. Only the
+ * migration-progress API accepts it; the console session never leaves the
+ * console. Signed out, the navbar links straight to the console's
  * sign-up and login (BL-173). We store it in
  * tab-scoped `sessionStorage` and listen to `mushi:docs:auth-change` events
  * so every component that needs the session stays in sync.
@@ -22,7 +24,7 @@
  * ---------------
  * • `session.email`  — Supabase `user.email` forwarded verbatim by DocsBridgePage
  *   (apps/admin/src/pages/DocsBridgePage.tsx line 122)
- * • `session.expiresAt` — Supabase `session.expires_at` (Unix seconds, line 121)
+ * • `session.expiresAt` — the docs token's expiry (Unix seconds)
  * • Token lives in sessionStorage key `mushi:docs:auth` (see SESSION_KEY in
  *   migrationProgress.ts); expires with the browser tab.
  * • No `full_name` / `user_metadata` forwarded by bridge — only email is
@@ -53,6 +55,7 @@ import {
   signOutDocs,
   type DocsAuthSession,
 } from '../lib/migrationProgress'
+import { syncSignedInAttr } from '../lib/site-session-hint'
 
 // ── helpers ──────────────────────────────────────────────────────────────
 
@@ -87,6 +90,21 @@ export function NavbarAuthChrome() {
     const handleChange = () => setSession(getDocsAuthSession())
     window.addEventListener('mushi:docs:auth-change', handleChange)
     return () => window.removeEventListener('mushi:docs:auth-change', handleChange)
+  }, [])
+
+  // The <head> script read the console's hint cookie before paint. Re-read it
+  // when the tab comes back or the page is restored from the back-forward
+  // cache: the visitor may have signed in or out of the console meanwhile.
+  useEffect(() => {
+    const resync = () => {
+      if (document.visibilityState === 'visible') syncSignedInAttr()
+    }
+    document.addEventListener('visibilitychange', resync)
+    window.addEventListener('pageshow', resync)
+    return () => {
+      document.removeEventListener('visibilitychange', resync)
+      window.removeEventListener('pageshow', resync)
+    }
   }, [])
 
   const handleSignOut = useCallback(() => {
@@ -135,7 +153,8 @@ export function NavbarAuthChrome() {
           href={`${ADMIN_CONSOLE}/dashboard`}
           className="rounded-full bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] shadow-[inset_0_-1px_0_rgba(255,255,255,0.15)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
-          Console
+          <span className="sm:hidden">Console</span>
+          <span className="hidden sm:inline">Open console</span>
         </a>
 
         {/* Sign out — ghost, recedes behind the CTA */}
@@ -152,7 +171,17 @@ export function NavbarAuthChrome() {
     )
   }
 
-  // Signed-out state. A first-time visitor needs something to try before an
+  // No docs bridge session: the static export renders both groups below and
+  // globals.css shows one, from `data-mushi-signed-in` on <html>. The <head>
+  // script sets it before paint when the console's hint cookie says this
+  // browser has a console session (lib/site-session-hint.ts), so a signed-in
+  // visitor sees "Open console" and never the sign-in buttons, with no flash
+  // and no hydration mismatch. The hint carries no identity, so this group
+  // has no avatar. A stale hint costs one click: the console asks for sign-in.
+  // Below sm the button reads "Console": "Open console" pushed the logo 22px
+  // off the left edge at 360px (2026-12-02).
+  //
+  // Signed-out group. A first-time visitor needs something to try before an
   // account: "Free check" runs the no-account Production Check (/check).
   // "Start free" opens the console's sign-up form and "Sign in" its login
   // (BL-173). Checklist sync keeps its own sign-in on the checklist
@@ -161,25 +190,36 @@ export function NavbarAuthChrome() {
   // the logo, search and GitHub, and with it the logo ran off the left edge
   // (2026-11-14). Sign-up stays one click away on the landing and /check.
   return (
-    <div className="flex items-center gap-1">
-      <a
-        href={`${ADMIN_CONSOLE}/login`}
-        className="hidden whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-2xs uppercase sm:inline-block tracking-[0.16em] text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
-      >
-        Sign in
-      </a>
-      <a
-        href={`${ADMIN_CONSOLE}/signup?src=docs-nav`}
-        className="hidden whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-2xs uppercase xl:inline-block tracking-[0.16em] text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
-      >
-        Start free
-      </a>
-      <Link
-        href="/check"
-        className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
-      >
-        Free check
-      </Link>
-    </div>
+    <>
+      <div className="mushi-auth-signed-in flex items-center gap-1">
+        <a
+          href={`${ADMIN_CONSOLE}/dashboard`}
+          className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+        >
+          <span className="sm:hidden">Console</span>
+          <span className="hidden sm:inline">Open console</span>
+        </a>
+      </div>
+      <div className="mushi-auth-signed-out flex items-center gap-1">
+        <a
+          href={`${ADMIN_CONSOLE}/login`}
+          className="hidden whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-2xs uppercase sm:inline-block tracking-[0.16em] text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+        >
+          Sign in
+        </a>
+        <a
+          href={`${ADMIN_CONSOLE}/signup?src=docs-nav`}
+          className="hidden whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-2xs uppercase xl:inline-block tracking-[0.16em] text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+        >
+          Start free
+        </a>
+        <Link
+          href="/check"
+          className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+        >
+          Free check
+        </Link>
+      </div>
+    </>
   )
 }

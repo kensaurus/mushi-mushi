@@ -101,7 +101,7 @@ Fixes that score below the threshold are flagged for human review. High-confiden
 
 ### ⑤ Remember
 
-`mistake-clusterer` groups similar reports by embedding every hour. When a group has at least 3 reports and a judge rates it coherent (≥ 0.75), it is promoted to a lesson and `mistake-summarizer` writes the rule. `mushi sync-lessons` writes the promoted lessons to `.mushi/lessons.json` in your repo. The lesson includes:
+`mistake-clusterer` groups similar reports by embedding every hour. When a group has at least 3 reports and a judge rates it coherent (≥ 0.75), it becomes a lesson and `mistake-summarizer` writes the rule. The lesson waits until an owner or admin approves it: a model's score never puts advice in front of an agent by itself. `mushi sync-lessons` writes the approved lessons to `.mushi/lessons.json` in your repo, each one fenced as data. The lesson includes:
 
 - What pattern caused the bug
 - What fix resolved it

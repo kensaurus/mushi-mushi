@@ -4,11 +4,13 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit, logAuditRequired, AuditWriteError, AUDIT_UNAVAILABLE_MESSAGE } from '../../_shared/audit-required.ts';
 import { emitProductEvent } from '../../_shared/product-events.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { dbError, callerCanAccessProject } from '../shared.ts';
 import { parseRotateBody, pickRotationTarget, type RotatableKeyRow } from '../../_shared/api-key-rotation.ts';
-import { mintProjectApiKey } from '../../_shared/api-key-mint.ts';
+import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts';
+import { applyKeyScopeChange, parseKeyScopeChange, withDispatchScope } from '../../_shared/key-action-scopes.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,8 +25,10 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
   // host (migration 20261021111344, Plan 022). `worker:run` is a local
   // worker's key (`mushi work --daemon`, migration 20261027150000, ADR 0048).
   // `ops:write` is an app server's key for POST /v1/ops/events (the Ops hub,
-  // migration 20261117120000).
-  const ALLOWED_KEY_SCOPES = ['report:write', 'mcp:read', 'mcp:write', 'voice:write', 'runner:write', 'worker:run', 'ops:write'] as const;
+  // migration 20261117120000). `fixes:merge` / `fixes:dispatch` let a
+  // coding-agent key ASK to merge a fix / start a fix agent; a person approves
+  // each one (ADR 0088, migration 20261202200000).
+  const ALLOWED_KEY_SCOPES = ['report:write', 'mcp:read', 'mcp:write', 'voice:write', 'runner:write', 'worker:run', 'ops:write', 'fixes:merge', 'fixes:dispatch'] as const;
   type AllowedScope = (typeof ALLOWED_KEY_SCOPES)[number];
 
   function normaliseScopes(input: unknown): AllowedScope[] | { error: string } {
@@ -140,6 +144,26 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       .join('');
     const clientId = crypto.randomUUID();
 
+    // Audit first (ADR 0090): this is the only path where an existing API key
+    // can mint another one, so owners must see every minted client. No row,
+    // no key.
+    try {
+      await logAuditRequired(db, {
+        projectId: resolvedProjectId,
+        actorId: userId ?? '00000000-0000-0000-0000-000000000000',
+        action: 'api_key.created',
+        resourceType: 'project_api_key',
+        resourceId: clientId,
+        metadata: { source: 'oauth_dcr', client_name: clientName, scopes, key_prefix: prefix },
+        actorType: apiKeyProjectId ? 'api_key' : 'user',
+        ip: c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null,
+        userAgent: c.req.header('user-agent') ?? null,
+      });
+    } catch (err) {
+      if (!(err instanceof AuditWriteError)) throw err;
+      return c.json({ error: 'temporarily_unavailable', error_description: AUDIT_UNAVAILABLE_MESSAGE }, 503);
+    }
+
     const { error: insertErr } = await db.from('project_api_keys').insert({
       id: clientId,
       project_id: resolvedProjectId,
@@ -152,31 +176,6 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
     if (insertErr) {
       return c.json({ error: 'server_error', error_description: insertErr.message }, 500);
     }
-
-    // Audit trail for DCR is critical: this is the only path where an
-    // existing API key can mint another API key. If the initial-access
-    // token leaks, owners need to see every minted client to revoke.
-    // Failure here must not block the registration response — the key is
-    // already persisted and the operator needs the secret returned.
-    void logAudit(
-      db,
-      resolvedProjectId,
-      userId ?? '00000000-0000-0000-0000-000000000000',
-      'api_key.created',
-      'project_api_key',
-      clientId,
-      {
-        source: 'oauth_dcr',
-        client_name: clientName,
-        scopes,
-        key_prefix: prefix,
-      },
-      {
-        actorType: apiKeyProjectId ? 'api_key' : 'user',
-        ip: c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? undefined,
-        userAgent: c.req.header('user-agent') ?? undefined,
-      },
-    );
 
     const issuedAt = Math.floor(Date.now() / 1000);
     // RFC 7591 §3.2 response
@@ -238,7 +237,22 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
             ? 'mcp-readonly'
             : 'default';
 
-    const mint = await mintProjectApiKey(db, { projectId, label, scopes });
+    // mcp:write keys also carry fixes:dispatch, spelled out (ADR 0088).
+    const keyScopes = withDispatchScope(scopes);
+    // Audit first (ADR 0090): no key exists without its record.
+    const prepared = prepareApiKey();
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'api_key.created',
+      resourceType: 'project_api_key',
+      resourceId: prepared.id,
+      metadata: { source: 'console', key_prefix: prepared.prefix, scopes: [...keyScopes], label },
+      email: (c.get('userEmail') as string | undefined) ?? null,
+    });
+    if (refused) return refused;
+
+    const mint = await mintProjectApiKey(db, { projectId, label, scopes: keyScopes, prepared });
     if (!mint.ok) return dbError(c, mint.error);
     const { key: rawKey, prefix } = mint.minted;
     const inserted = { id: mint.minted.id };
@@ -248,11 +262,11 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       userId,
       eventName: 'key_minted',
       surface: 'server',
-      properties: { project_id: projectId, label, scopes: scopes.join(',') },
+      properties: { project_id: projectId, label, scopes: keyScopes.join(',') },
       dedupKey: `key_minted:${prefix}`,
     });
     // `id` lets the console rotate or revoke exactly this key later.
-    return c.json({ ok: true, data: { id: inserted?.id ?? null, key: rawKey, prefix, scopes, label } }, 201);
+    return c.json({ ok: true, data: { id: inserted?.id ?? null, key: rawKey, prefix, scopes: keyScopes, label } }, 201);
   });
 
   // Rotation endpoint advertised by the auth manifest.: previously a
@@ -340,6 +354,7 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
 
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`;
     const prefix = rawKey.slice(0, 12);
+    const newKeyId = crypto.randomUUID();
 
     const encoder = new TextEncoder();
     const hashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode(rawKey));
@@ -347,9 +362,29 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
 
+    // Audit first (ADR 0090): the rotation (new key + revoked keys) is
+    // recorded before either happens.
+    const userEmail = c.get('userEmail') as string | undefined;
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'api_key.created',
+      resourceType: 'api_key',
+      resourceId: newKeyId,
+      metadata: {
+        rotated: true,
+        single_key: Boolean(target),
+        key_prefix: prefix,
+        revokes_prefixes: existing.map((row) => row.key_prefix),
+      },
+      email: userEmail ?? null,
+    });
+    if (refused) return refused;
+
     const { data: newRow, error: insertError } = await db
       .from('project_api_keys')
       .insert({
+        id: newKeyId,
         project_id: projectId,
         key_hash: keyHash,
         key_prefix: prefix,
@@ -403,23 +438,15 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       dedupKey: `key_minted:${newRow?.id ?? prefix}`,
     });
 
-    const userEmail = c.get('userEmail') as string | undefined;
-    await logAudit(
-      db,
-      projectId,
-      userId,
-      'api_key.created',
-      'api_key',
-      newRow?.id,
-      {
+    if (revokeFailed) {
+      // The rotation was recorded before it ran; record that the old key
+      // stayed live.
+      await logAudit(db, projectId, userId, 'api_key.created', 'api_key', newRow?.id, {
         rotated: true,
-        single_key: Boolean(target),
-        revoked_count: revokeFailed ? 0 : existing.length,
-        revoked_prefixes: revokeFailed ? [] : existing.map((row) => row.key_prefix),
-        revoke_failed: revokeFailed,
-      },
-      { email: userEmail },
-    );
+        outcome: 'old_key_not_revoked',
+        revoke_failed: true,
+      }, { email: userEmail });
+    }
 
     return c.json(
       {
@@ -446,6 +473,92 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
     }); // withIdempotency
   });
 
+  // PATCH /v1/admin/projects/:id/keys/:keyId/scopes { add?, remove? }
+  //
+  // The console's "Can ask to merge" / "Can ask to start fixes" switches on a
+  // coding-agent key (ADR 0088). Only fixes:merge and fixes:dispatch can be
+  // switched here; neither is part of mcp:write, and a key holding one can
+  // only ASK (a person approves each request). Owner/admin only, audited.
+  app.patch('/v1/admin/projects/:id/keys/:keyId/scopes', jwtAuth, async (c) => {
+    const projectId = c.req.param('id')!;
+    const keyId = c.req.param('keyId')!;
+    const userId = c.get('userId') as string;
+    const db = getServiceClient();
+
+    const access = await callerCanAccessProject(c, db, userId, projectId);
+    if (!access.allowed) {
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404);
+    }
+    if (access.role !== 'owner' && access.role !== 'admin') {
+      return c.json(
+        { ok: false, error: { code: 'FORBIDDEN', message: 'Only a project owner or admin can change what a key may ask for.' } },
+        403,
+      );
+    }
+    if (!UUID_RE.test(keyId)) {
+      return c.json({ ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key does not exist.' } }, 404);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { add?: unknown; remove?: unknown };
+    const change = parseKeyScopeChange(body);
+    if ('error' in change) {
+      return c.json({ ok: false, error: { code: 'INVALID_SCOPES', message: change.error } }, 400);
+    }
+
+    const { data: row, error: readErr } = await db
+      .from('project_api_keys')
+      .select('id, scopes, key_prefix')
+      .eq('id', keyId)
+      .eq('project_id', projectId)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (readErr) return dbError(c, readErr);
+    if (!row) {
+      return c.json(
+        { ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key is revoked or belongs to another project. Refresh the key list.' } },
+        404,
+      );
+    }
+    const before = ((row as { scopes?: string[] | null }).scopes ?? []).map(String);
+    const next = applyKeyScopeChange(before, change);
+    if ('error' in next) {
+      return c.json({ ok: false, error: { code: 'INVALID_SCOPES', message: next.error } }, 400);
+    }
+    if (next.scopes.join(',') === before.join(',')) {
+      return c.json({ ok: true, data: { id: keyId, scopes: before } });
+    }
+    // Audit first (ADR 0090): a key's scopes change only once the record is written.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'api_key.scopes_changed',
+      resourceType: 'api_key',
+      resourceId: keyId,
+      metadata: {
+        key_prefix: (row as { key_prefix?: string | null }).key_prefix ?? null,
+        added: change.add,
+        removed: change.remove,
+        scopes_before: before,
+        scopes: next.scopes,
+      },
+    });
+    if (refused) return refused;
+    const { data: saved, error: saveErr } = await db
+      .from('project_api_keys')
+      .update({ scopes: next.scopes })
+      .eq('id', keyId)
+      .eq('project_id', projectId)
+      .eq('is_active', true)
+      .select('id, scopes');
+    if (saveErr) return dbError(c, saveErr);
+    if (!saved || saved.length === 0) {
+      return c.json(
+        { ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key was revoked meanwhile. Refresh the key list.' } },
+        404,
+      );
+    }
+    return c.json({ ok: true, data: { id: keyId, scopes: next.scopes } });
+  });
+
   app.delete('/v1/admin/projects/:id/keys/:keyId', jwtAuth, async (c) => {
     const projectId = c.req.param('id')!;
     const keyId = c.req.param('keyId')!;
@@ -467,6 +580,29 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
     if (!UUID_RE.test(keyId)) {
       return c.json({ ok: false, error: { code: 'KEY_NOT_FOUND', message: 'That key does not exist.' } }, 404);
     }
+    // Audit first (ADR 0090). Look the key up so the row names its prefix
+    // and a wrong id gets its 404 without an audit row.
+    const { data: keyRow, error: keyErr } = await db
+      .from('project_api_keys')
+      .select('id, key_prefix, label')
+      .eq('id', keyId)
+      .eq('project_id', projectId)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (keyErr) return dbError(c, keyErr);
+    if (keyRow) {
+      const refused = await requireAudit(c, db, {
+        projectId,
+        actorId: userId,
+        action: 'api_key.revoked',
+        resourceType: 'project_api_key',
+        resourceId: keyId,
+        metadata: { key_prefix: keyRow.key_prefix ?? null, label: keyRow.label ?? null },
+        email: (c.get('userEmail') as string | undefined) ?? null,
+      });
+      if (refused) return refused;
+    }
+
     const { data: revoked, error: revokeError } = await db
       .from('project_api_keys')
       .update({
@@ -513,7 +649,7 @@ async function keyMintRefusalDetails(
   email: string | undefined,
   role: string | null,
 ): Promise<KeyMintRefusal> {
-  const consoleBase = (Deno.env.get('MUSHI_CONSOLE_URL') ?? 'https://kensaur.us/mushi-mushi/admin').replace(/\/$/, '');
+  const consoleBase = (Deno.env.get('MUSHI_CONSOLE_URL') ?? 'https://mushi.kensaur.us').replace(/\/$/, '');
   const out: KeyMintRefusal = { signedInAs: email ?? null, role, organization: null, canPromote: [], teamUrl: `${consoleBase}/team` };
   try {
     const { data: project } = await db.from('projects').select('organization_id, organizations!projects_organization_id_fkey(name)').eq('id', projectId).maybeSingle();

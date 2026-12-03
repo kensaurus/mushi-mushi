@@ -23,6 +23,7 @@ import { billedMinutesOf, usdPerMinuteFor } from './ci-minutes.ts'
 import { runnerKindOf } from './ci-infra.ts'
 import { createPrFromFiles, fetchBaseFileState, resolveBaseBranch, type PrResult } from './github-pr.ts'
 import { fetchPullRequest, parseGithubRepoUrl, resolveProjectGithubToken, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { GithubAppScopeError, githubJobScope, type GithubTokenScope } from './github-job-scope.ts'
 import type { BaseFileState } from './fix-file-guard.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log as rootLog } from './logger.ts'
@@ -409,7 +410,8 @@ export async function fetchRequiredChecks(token: string, ref: GithubRepoRef, bra
 
 export interface CostFixDeps {
   now: () => Date
-  resolveToken: (db: SupabaseClient, projectId: string, installationId: number | null) => Promise<string | null>
+  /** `scope` limits an App token to the repo and the job's permissions (ADR 0088). */
+  resolveToken: (db: SupabaseClient, projectId: string, installationId: number | null, scope?: GithubTokenScope) => Promise<string | null>
   /** The default branch and its tip (stored name first, then GitHub's). */
   baseBranch: (token: string, ref: GithubRepoRef, stored: string | null) => Promise<{ branch: string; sha: string }>
   readFile: (token: string, ref: GithubRepoRef, branch: string, path: string) => Promise<BaseFileState>
@@ -421,7 +423,8 @@ export interface CostFixDeps {
 
 export const defaultCostFixDeps: CostFixDeps = {
   now: () => new Date(),
-  resolveToken: (db, projectId, installationId) => resolveProjectGithubToken(db as never, projectId, installationId),
+  resolveToken: (db, projectId, installationId, scope) =>
+    resolveProjectGithubToken(db as never, projectId, installationId, scope ? { scope } : {}),
   baseBranch: (token, ref, stored) => resolveBaseBranch(token, ref.owner, ref.repo, stored ?? 'main'),
   readFile: (token, ref, branch, path) => fetchBaseFileState(token, ref.owner, ref.repo, branch, path),
   requiredChecks: fetchRequiredChecks,
@@ -450,6 +453,28 @@ export const COST_FIX_ERRORS = {
   GITHUB_ERROR: 'GitHub did not open the pull request. Try again in a few minutes.',
 } as const
 export type CostFixErrorCode = keyof typeof COST_FIX_ERRORS
+
+/**
+ * The token for opening a cost-fix PR on `ref`: limited to that repo with
+ * Contents, Pull requests and Workflows write (github-job-scope.ts). A
+ * refused scoped mint comes back as the error code to store, with GitHub's
+ * reason as the detail; it never falls back to a broader token.
+ */
+export async function costFixToken(
+  deps: Pick<CostFixDeps, 'resolveToken'>,
+  db: SupabaseClient,
+  projectId: string,
+  repo: { ref: GithubRepoRef; installationId: number | null },
+): Promise<{ token: string } | { code: CostFixErrorCode; detail?: string }> {
+  try {
+    const token = await deps.resolveToken(db, projectId, repo.installationId, githubJobScope('ci_cost_fix', `${repo.ref.owner}/${repo.ref.repo}`))
+    return token ? { token } : { code: 'GITHUB_NOT_CONNECTED' }
+  } catch (err) {
+    if (!(err instanceof GithubAppScopeError)) throw err
+    const workflows = err.detail.missing?.some((m) => m.startsWith('workflows:')) ?? false
+    return { code: workflows ? 'GITHUB_WORKFLOWS_WRITE_MISSING' : 'GITHUB_NOT_CONNECTED', detail: err.message }
+  }
+}
 
 export async function runCiCostFixJob(db: SupabaseClient, jobId: string, deps: CostFixDeps = defaultCostFixDeps): Promise<CostFixRunResult> {
   const now = deps.now()
@@ -492,8 +517,9 @@ export async function runCiCostFixJob(db: SupabaseClient, jobId: string, deps: C
   try {
     const repo = await findProjectRepo(db, job.project_id, job.repo)
     if (!repo) return await fail('NO_REPO')
-    const token = await deps.resolveToken(db, job.project_id, repo.installationId)
-    if (!token) return await fail('GITHUB_NOT_CONNECTED')
+    const access = await costFixToken(deps, db, job.project_id, repo)
+    if (!('token' in access)) return await fail(access.code, access.detail)
+    const token = access.token
     let base: { branch: string; sha: string }
     try {
       base = await deps.baseBranch(token, repo.ref, repo.defaultBranch)
@@ -597,7 +623,10 @@ export async function refreshCostFixMeasurement(
   try {
     if (!mergedAt && job.pr_number) {
       const repo = await findProjectRepo(db, job.project_id, job.repo)
-      const token = repo ? await deps.resolveToken(db, job.project_id, repo.installationId) : null
+      // Reading the PR only: a read-only token for that repo (ADR 0088).
+      const token = repo
+        ? await deps.resolveToken(db, job.project_id, repo.installationId, githubJobScope('read', `${repo.ref.owner}/${repo.ref.repo}`))
+        : null
       const pr = token && repo ? await deps.fetchPr(token, repo.ref, job.pr_number) : null
       if (pr?.merged) {
         mergedAt = pr.mergedAt ?? now.toISOString()

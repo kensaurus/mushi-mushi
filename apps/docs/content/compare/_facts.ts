@@ -51,7 +51,7 @@ export interface Vendor {
 
 /** Signup CTA with the per-page attribution the console's signup form reads (`?src=`). */
 export function signupUrl(slug: string): string {
-  return `https://kensaur.us/mushi-mushi/admin/signup?src=compare-${slug}`
+  return `https://mushi.kensaur.us/signup?src=compare-${slug}`
 }
 
 const R = FACTS_REVIEWED_AT

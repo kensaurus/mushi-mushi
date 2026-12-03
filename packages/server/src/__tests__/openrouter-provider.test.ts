@@ -79,7 +79,7 @@ describe('max_completion_tokens on api.openai.com (2026-10-31)', () => {
   it('renames max_tokens on chat completions, keeping every other field', async () => {
     const { sent, fetch } = capture()
     await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'gpt-6.1-sol', max_tokens: 64000, temperature: 0 }) })
-    expect(sent[0].body).toEqual({ model: 'gpt-6.1-sol', max_completion_tokens: 64000, temperature: 0 })
+    expect(sent[0].body).toEqual({ model: 'gpt-6.1-sol', max_completion_tokens: 64000, temperature: 0, store: false })
   })
 
   it('keeps an explicit max_completion_tokens, and leaves other paths and bodies alone', async () => {
@@ -87,7 +87,7 @@ describe('max_completion_tokens on api.openai.com (2026-10-31)', () => {
     await fetch('https://api.openai.com/v1/chat/completions', { body: JSON.stringify({ max_tokens: 1, max_completion_tokens: 2 }) })
     await fetch('https://api.openai.com/v1/embeddings', { body: JSON.stringify({ max_tokens: 5 }) })
     await fetch('https://api.openai.com/v1/chat/completions', { body: 'not json' })
-    expect(sent.map((x) => x.body)).toEqual([{ max_completion_tokens: 2 }, { max_tokens: 5 }, 'not json'])
+    expect(sent.map((x) => x.body)).toEqual([{ max_completion_tokens: 2, store: false }, { max_tokens: 5 }, 'not json'])
   })
 
   it('only OpenAI itself gets max_completion_tokens; OpenRouter and other hosts keep max_tokens', async () => {

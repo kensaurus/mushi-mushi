@@ -23,6 +23,7 @@ import { ANTHROPIC_HAIKU, OPENAI_MINI } from './models.ts'
 import { createTrace } from './observability.ts'
 import { logLlmInvocation } from './telemetry.ts'
 import { log as rootLog } from './logger.ts'
+import { textForModel } from './report-for-model.ts'
 
 const log = rootLog.child('voice-intent')
 

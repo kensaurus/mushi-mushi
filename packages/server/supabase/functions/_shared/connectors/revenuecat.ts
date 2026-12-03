@@ -47,7 +47,18 @@ const READ_SCOPES = ['project_configuration:*:read']
 const OPTIONAL_READ_SCOPES = ['charts_metrics:overview:read (headline numbers)']
 
 export interface RcApp { id: string; name: string | null; type: string; storeId: string | null }
-export interface RcProduct { id: string; storeIdentifier: string; type: string; appId: string; state: string; displayName: string | null }
+export interface RcProduct {
+  id: string
+  storeIdentifier: string
+  type: string
+  appId: string
+  state: string
+  displayName: string | null
+  /** The store's list price RevenueCat reports (`indicative_price`); absent on older snapshots or when the store has none. */
+  price?: { currency: string; amount: number } | null
+  /** ISO 8601 duration of a subscription (P1M, P1Y); null for a one-time product. */
+  duration?: string | null
+}
 export interface RcPackage { id: string; lookupKey: string; displayName: string | null; productIds: string[]; truncated: boolean }
 export interface RcEntitlement { id?: string; lookupKey: string; name: string | null; productIds?: string[]; productsTruncated?: boolean }
 export interface RcOffering { id?: string; lookupKey: string; isCurrent: boolean; displayName?: string | null; paywallId?: string | null; packages?: RcPackage[]; packagesTruncated?: boolean }
@@ -97,8 +108,25 @@ function str(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null
 }
 
+/** A list price from `indicative_price.amount_micros`; null when it is missing or not a number. */
+function indicativePrice(v: unknown): RcProduct['price'] {
+  const ip = v as { currency?: unknown; amount_micros?: unknown } | null
+  const micros = Number(ip?.amount_micros)
+  if (!ip || typeof ip.currency !== 'string' || !Number.isFinite(micros) || micros <= 0) return null
+  return { currency: ip.currency.toUpperCase(), amount: micros / 1_000_000 }
+}
+
 function product(p: Record<string, any>): RcProduct {
-  return { id: String(p.id ?? ''), storeIdentifier: String(p.store_identifier ?? ''), type: String(p.type ?? ''), appId: String(p.app_id ?? ''), state: String(p.state ?? 'active'), displayName: str(p.display_name) }
+  return {
+    id: String(p.id ?? ''),
+    storeIdentifier: String(p.store_identifier ?? ''),
+    type: String(p.type ?? ''),
+    appId: String(p.app_id ?? ''),
+    state: String(p.state ?? 'active'),
+    displayName: str(p.display_name),
+    price: indicativePrice(p.indicative_price),
+    duration: str(p.subscription?.duration),
+  }
 }
 
 function nestedTruncated(list: unknown): boolean {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ciOverviewFixture, FIXTURE_NOW } from '../components/ci/__fixtures__/ciOverview'
 import type { CiJob, CiJobType, CiOverview } from './ciTypes'
-import { brokeLabel, buildCiStatus, estimateLine, groupFailureCauses, groupFailures, groupWaiting, machineOfJob, specificLabels } from './ciStatus'
+import { brokeLabel, buildCiStatus, estimateLine, groupFailureCauses, groupFailures, groupWaiting, machineOfJob, missingLabelLine, specificLabels } from './ciStatus'
 
 const GLOT = 'kensaurus/glot.it'
 
@@ -126,9 +126,26 @@ describe('why jobs wait', () => {
     expect(why).not.toMatch(/self-hosted|Linux|X64/)
   })
 
-  it('says when no machine ever ran the label, and when the wait is on GitHub', () => {
+  it('names an idle machine that already has the label, and does not say no runner is set up', () => {
+    const o = waitingForLocal()
+    // No job is running, but overseas-ci's runner is registered with the label.
+    o.jobs = o.jobs.filter((j) => j.id !== 'r1')
+    const s = buildCiStatus(o, FIXTURE_NOW)
+    const os = s.allMachines.find((m) => m.name === 'overseas-ci')!
+    expect(os.running).toBe(0)
+    expect(os.labels).toEqual(['kensaurus-local'])
+    expect(os.missingLabels).toEqual([])
+    expect(s.waitWhy).toBe('They need a “kensaurus-local” machine; only overseas-ci (idle) takes those. alienware-ci and alienwarex16 are idle but not set up for “kensaurus-local”.')
+    // The shared line names the machines that lack the label. It must not say no runner has it.
+    expect(missingLabelLine(['alienware-ci', 'alienwarex16'])).toBe(
+      'alienware-ci, alienwarex16 sit idle and are not set up for this label, which waiting jobs need.',
+    )
+  })
+
+  it('says when no machine has the label, and when the wait is on GitHub', () => {
     const o = waitingForLocal()
     o.jobs = o.jobs.filter((j) => j.id !== 'r1')
+    o.runners = []
     expect(buildCiStatus(o, FIXTURE_NOW).waitWhy).toMatch(/none ran such a job this week: check that a runner is set up for it\.$/)
     o.jobs = o.jobs.map((j) => ({ ...j, labels: ['ubuntu-latest'] }))
     expect(buildCiStatus(o, FIXTURE_NOW).waitWhy).toBe("They wait for GitHub's cloud (“ubuntu-latest”), not for your machines.")

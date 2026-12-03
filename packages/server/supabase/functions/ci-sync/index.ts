@@ -59,7 +59,7 @@ import {
   type GithubRepoRef,
 } from '../_shared/github.ts'
 import { finalizeFixClosedUnmerged, finalizeFixMerge, reconcileStuckFixingReports } from '../_shared/fix-merge.ts'
-import { BACKFILL_WINDOW_DAYS, reconcileReleaseShips, shipCheckClosedFix, type ShipAttemptRow } from '../_shared/fix-release-ship.ts'
+import { BACKFILL_WINDOW_DAYS, findFoldingPr, reconcileReleaseShips, shipCheckClosedFix, type ShipAttemptRow } from '../_shared/fix-release-ship.ts'
 import { ShipGithub } from '../_shared/release-ship-github.ts'
 import { syncRevertPrs } from '../_shared/revert-prs.ts'
 import { liveRevertGithub } from '../_shared/revert-prs-github.ts'
@@ -152,7 +152,13 @@ async function syncPrLifecycle(
       })
     }
   } else if (state === 'closed') {
-    await finalizeFixClosedUnmerged(db, attempt, { prNumber, closedAt: pr.closedAt ?? null, source: 'ci_sync' })
+    await finalizeFixClosedUnmerged(db, attempt, {
+      prNumber,
+      closedAt: pr.closedAt ?? null,
+      source: 'ci_sync',
+      // Folded into a batch PR that lists the report? Then it stays in Fixing (F8).
+      findFold: () => findFoldingPr(new ShipGithub((u, i) => fetch(u, i), token, 6), { ...attempt, pr_number: prNumber }, new Date()),
+    })
     // Closed because its change shipped inside a release PR? Then it is merged
     // (owner's release flow; #1214 shipped in #1217, live walk 2026-12-01).
     await shipCheckClosedFix(db, new ShipGithub((u, i) => fetch(u, i), token, 30), attempt, { now: new Date() })

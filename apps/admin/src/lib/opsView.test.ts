@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCoverageRows, freshness, opsAppName, needsLookView, nestThreads, paymentsToday, slackChipShown, slackState, splitBodyCta, splitOpsColumns } from './opsView'
+import { buildCoverageRows, freshness, lookRowCount, opsAppName, needsLookView, nestThreads, paymentsToday, slackChipShown, slackState, splitBodyCta, splitOpsColumns } from './opsView'
 import type { OpsCoverageResponse, OpsEvent } from './opsTypes'
 
 const NOW = Date.parse('2026-11-17T05:00:00Z')
@@ -122,7 +122,7 @@ describe('needsLookView', () => {
     const view = needsLookView(events)
     expect(view.failures.map((i) => i.thread.event.id)).toEqual(['u1', 'u2'])
     expect(view.warnings.map((i) => i.thread.event.id)).toEqual(['w'])
-    expect(view.count).toBe(view.failures.length + view.warnings.length)
+    expect(view.count).toBe(lookRowCount(view.failures) + lookRowCount(view.warnings))
     expect(view.count).toBe(3)
   })
 
@@ -144,6 +144,18 @@ describe('needsLookView', () => {
     const view = needsLookView(events)
     expect(view.failures.map((i) => [i.thread.event.id, i.lastEndedAt])).toEqual([['open', '2026-11-16T22:15:00Z']])
     expect(needsLookView([events[0]!]).failures[0]!.lastEndedAt).toBeNull()
+  })
+
+  it('counts each failed build listed in one thread, not the thread once', () => {
+    const events = [
+      ev({ id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed', facts: [{ label: 'Build', value: '100' }], thread_key: 'appstore:bundle', occurred_at: '2026-11-17T03:00:00Z' }),
+      ev({ id: 'b2', parent_id: 'b1', kind: 'app_store.submission_failed', title: 'App Store submission failed', facts: [{ label: 'Build', value: '101' }], thread_key: 'appstore:bundle', occurred_at: '2026-11-17T04:00:00Z' }),
+    ]
+    const view = needsLookView(events)
+    // One thread, two builds, each still its own row with its own acknowledge.
+    expect(view.failures.map((i) => i.thread.event.id)).toEqual(['b1'])
+    expect(view.failures[0].thread.replies.map((r) => r.id)).toEqual(['b2'])
+    expect(view.count).toBe(2)
   })
 })
 

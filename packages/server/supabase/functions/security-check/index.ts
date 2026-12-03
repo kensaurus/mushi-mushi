@@ -1,0 +1,94 @@
+// ============================================================
+// security-check — the security check for Supabase apps (ADR 0095).
+//
+// Trigger: POST {"projectId": "<uuid>", "trigger": "manual|mcp|fix_merged|verify_fix"}
+//          from an internal caller (the console's "Scan now", MCP
+//          run_security_check / verify_fix, a merged security fix), and
+//          pg_cron daily at 05:40 UTC (migration 20261202250000) with no
+//          projectId: the apps whose merged security fixes wait for proof.
+// Auth:    requireServiceRoleAuth (internal only).
+//
+// Each run reads the connected Supabase project's catalog through the hosted
+// MCP (read_only=true, the app's own token) and runs read-only live tests on
+// https://<ref>.supabase.co. Nothing is written to the customer's project.
+// Outbound hosts: mcp.supabase.com, <ref>.supabase.co, the app's own
+// deploy-target site (publicFetch, SSRF-guarded).
+// ============================================================
+
+import { getServiceClient } from '../_shared/db.ts'
+import { log } from '../_shared/logger.ts'
+import { withSentry } from '../_shared/sentry.ts'
+import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { resolveSupabasePat } from '../_shared/supabase-mcp-client.ts'
+import { dereferenceMaybeVault } from '../_shared/settings-secrets.ts'
+import { publicFetch } from '../_shared/safe-fetch.ts'
+import { dbSecurityLease, liveSecurityMcp, runSecurityCheck, SECURITY_CHECK_SOURCE, type SecurityCheckDeps, type SecurityCheckTriggerAll } from '../_shared/security-check/run.ts'
+
+declare const Deno: {
+  serve(handler: (req: Request) => Response | Promise<Response>): void
+}
+
+const slog = log.child('security-check')
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const TRIGGERS: readonly SecurityCheckTriggerAll[] = ['manual', 'mcp', 'fix_merged', 'verify_fix']
+const MAX_CRON_PROJECTS = 20
+const START_BUDGET_MS = 120_000
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+const deps: SecurityCheckDeps = {
+  now: () => new Date(),
+  lease: dbSecurityLease,
+  resolvePat: (db, projectId) => resolveSupabasePat(db as never, projectId),
+  mcpFor: liveSecurityMcp((u, init) => fetch(u, init)),
+  readSecret: (db, ref) => dereferenceMaybeVault(db as never, ref),
+  probeFetch: (u, init) => fetch(u, init),
+  fetchText: async (url) => {
+    const r = await publicFetch(url, { maxBytes: 5 * 1024 * 1024, accept: 'text/html,application/javascript,*/*' })
+    return { status: r.status, text: r.text }
+  },
+}
+
+async function handler(req: Request): Promise<Response> {
+  const authResp = requireServiceRoleAuth(req)
+  if (authResp) return authResp
+  const db = getServiceClient()
+  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown }) : {}
+
+  if (typeof body.projectId === 'string') {
+    if (!UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
+    const trigger = TRIGGERS.includes(body.trigger as SecurityCheckTriggerAll) ? (body.trigger as SecurityCheckTriggerAll) : 'manual'
+    const summary = await runSecurityCheck(db, body.projectId, deps, trigger)
+    return json({ ok: true, data: { status: summary.status, runId: summary.runId, findings: summary.findings.length, filed: summary.filed, closed: summary.closed.length } })
+  }
+
+  // Cron: apps with a merged security fix waiting for proof, oldest first.
+  const { data, error } = await db
+    .from('reports')
+    .select('project_id, updated_at')
+    .eq('source', SECURITY_CHECK_SOURCE)
+    .eq('status', 'fixed')
+    .order('updated_at', { ascending: true })
+    .limit(500)
+  if (error) return json({ ok: false, error: error.message }, 500)
+  const ids = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))].slice(0, MAX_CRON_PROJECTS)
+  const results: Array<Record<string, unknown>> = []
+  const t0 = Date.now()
+  for (const projectId of ids) {
+    if (Date.now() - t0 > START_BUDGET_MS) break
+    try {
+      const s = await runSecurityCheck(db, projectId, deps, 'cron')
+      results.push({ projectId, status: s.status, closed: s.closed.length, mergedStillOpen: s.mergedStillOpen })
+    } catch (err) {
+      slog.error('security check failed', { projectId, err: String((err as Error)?.message ?? err).slice(0, 300) })
+      results.push({ projectId, status: 'error' })
+    }
+  }
+  return json({ ok: true, data: { total: ids.length, checked: results.length, results } })
+}
+
+if (typeof Deno !== 'undefined') {
+  Deno.serve(withSentry('security-check', handler))
+}

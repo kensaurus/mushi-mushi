@@ -73,6 +73,12 @@
  *   confirmed + normal dispatch; decline ⇒ session cancelled + isError.
  *   Legacy clients get an isError result explaining the pending
  *   confirmation (they have no MRTR / tasks to answer with).
+ * - `merge_fix` / `dispatch_fix` from an API key need a person's OK
+ *   (ADR 0088, person-gate.ts). A 2026-07-28 client that declares
+ *   `elicitation` is asked in place (input_required); on accept the api call
+ *   carries a signed X-Mushi-Person-Confirmed for exactly that target and
+ *   key. Every other client gets the api's APPROVAL_REQUIRED as a normal
+ *   result with the console link; get_approval reads it back.
  *
  * What it does NOT implement
  * ──────────────────────────
@@ -131,6 +137,15 @@ import {
   similarityQueryOf,
   triageRecommendedActions,
   triageSummaryOf,
+  appHealthOf,
+  connectorDocDocumentOf,
+  connectorReportDocumentOf,
+  connectorSearchResultsOf,
+  parseConnectorId,
+  oversizedResultMessage,
+  screenshotBlocks,
+  CHAT_PROMPTS,
+  chatPromptText,
 } from './report-shapes.ts'
 import { SERVER_INFO_EXTENDED, MUSHI_ICON_SVG_INLINE } from '../_shared/mcp-branding.ts'
 import {
@@ -140,16 +155,19 @@ import {
   DEPRECATED_TOOL_ALIASES,
   ENABLEABLE_TOOLSETS,
   TOOL_FEATURE_MAP,
+  featuresImplyReadOnly,
+  CHAT_SERVER_INSTRUCTIONS,
   type FeatureFilter,
 } from './feature-groups.ts'
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
-import { buildMcpServerCard, MCP_DISCOVERY, MCP_SERVER_CARD_HEADERS } from '../_shared/mcp-server-card.ts'
+import { consolePageUrl } from '../_shared/console-page-url.ts'
+import { MCP_DISCOVERY } from '../_shared/mcp-server-card.ts'
+import { mcpServerCardResponse } from '../_shared/mcp-server-card-response.ts'
 import {
   buildOAuthProtectedResourceMetadata,
   bearerWwwAuthenticateResourceMetadata,
   mcpOAuthDiscoveryDocument,
-  mcpOAuthIssuer,
   mcpProtectedResourceMetadataUrl,
   MCP_OAUTH_METADATA_HEADERS,
 } from '../_shared/mcp-oauth-metadata.ts'
@@ -159,6 +177,7 @@ import {
   isSmitheryRedirectUri,
 } from '../_shared/mcp-oauth-smithery-stub.ts'
 import { readOAuthParams } from '../_shared/mcp-oauth-helpers.ts'
+import { CLIENT_IP_HEADER, CLIENT_IP_SIG_HEADER, signClientIp } from '../_shared/edge-proxy.ts'
 import {
   applyPinnedProject,
   instructionsForConnection,
@@ -221,6 +240,15 @@ import {
   type TaskHandlerDeps,
   type VoiceGatePayload,
 } from '../_shared/mcp-tasks.ts'
+import { PERSON_CONFIRMED_HEADER, signPersonConfirmation } from '../_shared/person-confirmation.ts'
+import {
+  approvalFromErrorData,
+  approvalRequiredData,
+  clientDeclaresElicitation,
+  evaluatePersonGate,
+  personGateTarget,
+  type PersonGatePayload,
+} from './person-gate.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -301,8 +329,17 @@ type ToolHandler = (
     listedTools?: () => string[]
     /** Names the caller's scope allows, listed or not (find_tools searches these). */
     callableTools?: () => string[]
+    /** The connection is a chat connection (`?features=chat`, ADR 0097). */
+    chatConnection?: boolean
   },
 ) => Promise<unknown>
+
+/**
+ * Extra content blocks a handler attaches to its result (a report's
+ * screenshot as an image). A symbol key: JSON.stringify and structuredContent
+ * never carry it; invokeToolAsResult moves it into the content array.
+ */
+const EXTRA_CONTENT = Symbol('extraContent')
 
 /**
  * A hand-written hosted tool: its scope and handler. Everything a client sees
@@ -329,6 +366,8 @@ interface ToolDef extends HostedTool {
    */
   outputSchema?: Record<string, unknown>
   annotations?: Record<string, unknown>
+  /** tools/list `_meta` (get_repo_digest: anthropic/maxResultSizeChars). */
+  _meta?: Record<string, unknown>
 }
 
 /** Scope a request to `projectId` when the caller named one (X-Mushi-Project-Id). */
@@ -475,7 +514,17 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       })
       // Documented fields (or every non-identity column with includeRaw) —
       // the same projection stdio returns (report-shapes.ts).
-      return { report: projectReportDetail(report, args.includeRaw === true) }
+      const out: Record<string | symbol, unknown> = { report: projectReportDetail(report, args.includeRaw === true) }
+      // The screenshot as an image: asked for, or on by default for a chat
+      // connection. Only this deployment's own Storage is fetched, with no
+      // credentials (report-shapes.ts screenshotFetchUrl).
+      const wantsScreenshot = typeof args.includeScreenshot === 'boolean' ? args.includeScreenshot : ctx.chatConnection === true
+      if (wantsScreenshot) {
+        const storageOrigin = Deno.env.get('SUPABASE_URL') ?? ''
+        const blocks = storageOrigin ? await screenshotBlocks(report?.screenshot_url, storageOrigin, fetch) : []
+        if (blocks.length > 0) out[EXTRA_CONTENT] = blocks
+      }
+      return out
     },
   },
   search_reports: {
@@ -1116,6 +1165,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       params.set('limit', String(Math.min((args.limit as number) ?? 50, 200)))
       if (typeof args.projectId === 'string') params.set('projectId', args.projectId)
       else if (ctx.projectIdHint) params.set('projectId', ctx.projectIdHint)
+      // Agents get approved lessons only, even over a passed-through console session (ADR 0089 §11).
+      params.set('approved', 'only')
       const lessons = await apiCall<unknown[]>(`/v1/admin/lessons?${params}`, { headers: ctx.authHeaders })
       return { lessons: Array.isArray(lessons) ? lessons : [] }
     },
@@ -1449,7 +1500,75 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     },
   },
 
+  // ChatGPT connector contract (ADR 0097): search returns ids with a URL to
+  // cite, fetch returns one in full. Same shaping as stdio (report-shapes.ts).
+  // Not in UNTRUSTED_TOOLS: ChatGPT parses the text item as plain JSON, so
+  // it carries no data delimiters; fetch marks report text as user-submitted.
+  search: {
+    scope: 'mcp:read',
+    handler: async (args, ctx) => {
+      requireString(args.query, 'query')
+      const query = (args.query as string).slice(0, 500)
+      const [similar] = await Promise.allSettled([
+        apiCall<{ results?: Array<Record<string, unknown>> }>(`/v1/admin/reports/similarity`, {
+          method: 'POST',
+          headers: ctx.authHeaders,
+          body: JSON.stringify({ query, k: 8, threshold: 0.2, ...(ctx.projectIdHint ? { projectId: ctx.projectIdHint } : {}) }),
+        }),
+      ])
+      const docs = searchMushiDocs(query, 3).map(({ title, url }) => ({ title, url }))
+      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : []
+      return connectorSearchResultsOf({ reports, docs, consoleUrl: consolePageUrl('') })
+    },
+  },
+  fetch: {
+    scope: 'mcp:read',
+    handler: async (args, ctx) => {
+      requireString(args.id, 'id')
+      const target = parseConnectorId(args.id as string)
+      if (!target) {
+        throw new McpError(ERR_INVALID_PARAMS, `"${String(args.id).slice(0, 80)}" is not an id from search. Call search first and pass one of its ids.`)
+      }
+      if (target.kind === 'report') {
+        const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`, {
+          headers: ctx.authHeaders,
+        })
+        return connectorReportDocumentOf(report, target.reportId, consolePageUrl(''))
+      }
+      const entry = findMushiDoc(target.page)
+      if (!entry) throw new McpError(ERR_INVALID_PARAMS, 'No docs page matches that id. Call search again.')
+      const res = await fetch(mushiDocMarkdownUrl(entry), {
+        headers: { Accept: 'text/markdown, text/plain;q=0.9' },
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!res.ok) {
+        throw new McpError(ERR_UPSTREAM_HTTP, `The docs site answered ${res.status} for ${entry.url}.`, { http: res.status })
+      }
+      return connectorDocDocumentOf(entry, await res.text())
+    },
+  },
+
   // ── Sentry-like triage + project context tools ─────────────────────────────
+
+  investigate_app: {
+    scope: 'mcp:read',
+    handler: async (args, ctx) => {
+      const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
+      if (!pid) throw new McpError(ERR_INVALID_PARAMS, 'projectId is required')
+      const headers = projectHeaders(ctx, pid)
+      const [dashboard, reports] = await Promise.allSettled([
+        apiCall<Record<string, unknown>>('/v1/admin/dashboard', { headers }),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>('/v1/admin/reports?limit=100', { headers }),
+      ])
+      if (dashboard.status === 'rejected' && reports.status === 'rejected') throw reports.reason
+      // Same shaping as stdio (report-shapes.ts appHealthOf).
+      return appHealthOf({
+        dashboard: dashboard.status === 'fulfilled' ? dashboard.value : null,
+        reports: reports.status === 'fulfilled' ? (reports.value.reports ?? []) : [],
+        projectId: pid,
+      })
+    },
+  },
 
   list_projects: {
     scope: 'mcp:read',
@@ -1925,6 +2044,16 @@ interface CallContext {
   meta?: ModernRequestMeta
 }
 
+/** A chat connection names the `chat` preset in ?features= (ADR 0097). */
+function isChatConnection(ctx: CallContext): boolean {
+  return ctx.features !== 'all' && ctx.features.includes('chat')
+}
+
+/** Server instructions: the chat wording for a chat connection, plus the account-mode sentence. */
+function serverInstructionsFor(ctx: CallContext): string {
+  return instructionsForConnection(isChatConnection(ctx) ? CHAT_SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS, ctx)
+}
+
 function effectiveScope(ctx: CallContext): 'mcp:read' | 'mcp:write' | null {
   if (!ctx.scope) return null
   if (ctx.readOnlyMode && ctx.scope === 'mcp:write') return 'mcp:read'
@@ -2011,7 +2140,7 @@ async function dispatchModernRpc(req: JsonRpcRequest, ctx: CallContext): Promise
     let result: unknown
     switch (req.method) {
       case 'server/discover':
-        result = buildServerDiscoverResult({ serverInfo: SERVER_INFO, instructions: instructionsForConnection(SERVER_INSTRUCTIONS, ctx) })
+        result = buildServerDiscoverResult({ serverInfo: SERVER_INFO, instructions: serverInstructionsFor(ctx) })
         break
       case 'tools/list':
         // The write-capable catalog differs per principal (scope filter), so
@@ -2078,7 +2207,7 @@ function handleInitialize(params: Record<string, unknown>, ctx: CallContext): un
       prompts: { listChanged: false },
     },
     serverInfo: SERVER_INFO,
-    instructions: instructionsForConnection(SERVER_INSTRUCTIONS, ctx),
+    instructions: serverInstructionsFor(ctx),
   }
 }
 
@@ -2146,6 +2275,68 @@ async function applyVoiceGate(
   }
 }
 
+let personGateCodecCache: RequestStateCodec<PersonGatePayload> | null | undefined
+
+function personGateCodec(): RequestStateCodec<PersonGatePayload> | null {
+  if (personGateCodecCache !== undefined) return personGateCodecCache
+  const secret = resolveRequestStateSecret(Deno.env)
+  personGateCodecCache = secret ? createRequestStateCodec<PersonGatePayload>({ secret }) : null
+  return personGateCodecCache
+}
+
+/**
+ * merge_fix / dispatch_fix from an API key (ADR 0088). A 2026-07-28 client
+ * that declared elicitation is asked in the client (input_required); on yes
+ * the api call carries a signed X-Mushi-Person-Confirmed for exactly this
+ * target and key. Every other caller goes on unchanged and, for a key, the
+ * api answers APPROVAL_REQUIRED (a normal result with the console link).
+ * A console JWT is a person already: no gate. Throws McpError for a bad
+ * requestState, like the voice gate.
+ */
+async function applyPersonGate(
+  name: string,
+  args: Record<string, unknown>,
+  params: Record<string, unknown>,
+  ctx: CallContext,
+): Promise<{ respond: Record<string, unknown> | null; ctx: CallContext }> {
+  const tool = DEPRECATED_TOOL_ALIASES[name] ?? name
+  const gate = personGateTarget(tool, args)
+  if (!gate) return { respond: null, ctx }
+  // The api records which client asked (shown on the approval).
+  const tagged: CallContext = { ...ctx, authHeaders: { ...ctx.authHeaders, 'X-Mushi-Client': 'mcp-hosted' } }
+  if (!ctx.apiKeyId || ctx.era.era !== 'modern' || !clientDeclaresElicitation(ctx.meta?.clientCapabilities)) {
+    return { respond: null, ctx: tagged }
+  }
+  const codec = personGateCodec()
+  if (!codec) return { respond: null, ctx: tagged }
+  const keyId = ctx.apiKeyId
+  const outcome = await evaluatePersonGate({
+    gate,
+    keyId,
+    params,
+    codec,
+    sign: (input) => signPersonConfirmation(input),
+  })
+  switch (outcome.kind) {
+    case 'ask':
+      return { respond: outcome.result, ctx: tagged }
+    case 'declined':
+      return {
+        respond: {
+          content: [{ type: 'text', text: JSON.stringify(outcome.result, null, 2) }],
+          ...(TOOLS[tool]?.outputSchema ? { structuredContent: outcome.result } : {}),
+        },
+        ctx: tagged,
+      }
+    case 'confirmed':
+      return { respond: null, ctx: { ...tagged, authHeaders: { ...tagged.authHeaders, [PERSON_CONFIRMED_HEADER]: outcome.confirmation } } }
+    case 'unavailable':
+      return { respond: null, ctx: tagged }
+    case 'error':
+      throw new McpError(outcome.code, outcome.message)
+  }
+}
+
 async function handleTasksMethod(
   method: 'tasks/get' | 'tasks/update' | 'tasks/cancel',
   params: Record<string, unknown>,
@@ -2198,6 +2389,7 @@ function handleToolsList(ctx: CallContext): { tools: Array<Record<string, unknow
       inputSchema: def.inputSchema,
       ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}),
       annotations: def.annotations,
+      ...(def._meta ? { _meta: def._meta } : {}),
     }))
   // 2026-07-28: tools/list SHOULD be deterministic so cacheable results
   // compare equal across isolates. Legacy keeps registration order.
@@ -2306,7 +2498,16 @@ async function handleToolsCall(
     }
   }
 
-  const result = await invokeToolAsResult(name, args, ctx, recordOutcome)
+  // A person's OK for merge_fix / dispatch_fix (ADR 0088, person-gate.ts).
+  // A key's request otherwise waits for an approval in the console.
+  const personGate = await applyPersonGate(name, args, params, ctx)
+  if (personGate.respond) {
+    recordOutcome('ok')
+    return personGate.respond
+  }
+  const callCtx = personGate.ctx
+
+  const result = await invokeToolAsResult(name, args, callCtx, recordOutcome)
 
   // Tasks extension: a client that declared io.modelcontextprotocol/tasks
   // gets the dispatch back as a task once the fix_dispatch_jobs row exists.
@@ -2330,8 +2531,11 @@ async function handleToolsCall(
 const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
   // Scanner findings and AI-review text come from the app's own CI (ADR 0074).
   'get_security_proof',
+  // Security check findings name the customer's tables, policies and buckets (ADR 0095).
+  'list_security_findings',
   'get_recent_reports',
   'get_report_detail',
+  'investigate_app',
   'get_report_timeline',
   'search_reports',
   'get_similar_bugs',
@@ -2410,8 +2614,12 @@ async function invokeToolAsResult(
       ownerUserId: ctx.ownerUserId,
       listedTools: () => handleToolsList(ctx).tools.map((t) => t.name),
       callableTools: () => callableToolNames(ctx),
+      chatConnection: isChatConnection(ctx),
     })
-    recordOutcome('ok')
+    const extra =
+      typeof data === 'object' && data !== null && EXTRA_CONTENT in data
+        ? ((data as Record<symbol, unknown>)[EXTRA_CONTENT] as CallToolResult['content'])
+        : []
     // Modern clients read structuredContent directly (no re-parse). Older
     // clients fall back to the text content. Only emit structuredContent
     // when the tool defines an outputSchema AND the data is an object —
@@ -2424,14 +2632,36 @@ async function invokeToolAsResult(
     const text = UNTRUSTED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? wrapUntrustedJson(data, name as string)
       : JSON.stringify(data, null, 2)
+    // On a chat connection a result past ~150k characters overflows the
+    // assistant's context: fail with how to narrow it instead (ADR 0097).
+    // Editor connections keep their larger results (codebase digests).
+    const oversized = isChatConnection(ctx) ? oversizedResultMessage(name, text.length) : null
+    if (oversized) {
+      recordOutcome('error', 'RESULT_TOO_LARGE')
+      return { content: [{ type: 'text', text: oversized }], isError: true }
+    }
+    recordOutcome('ok')
     const result: CallToolResult = {
-      content: [{ type: 'text', text }],
+      content: [{ type: 'text', text }, ...extra],
     }
     if (includeStructured) {
       result.structuredContent = data as Record<string, unknown>
     }
     return result
   } catch (err) {
+    // A request that waits for a person's OK (ADR 0088) is not a failure:
+    // nothing ran, and the agent gets the link to hand to the user.
+    const pending = err instanceof McpError && (err.data as { code?: string } | undefined)?.code === 'APPROVAL_REQUIRED'
+      ? approvalFromErrorData(err.data)
+      : null
+    if (pending) {
+      recordOutcome('ok')
+      const data = approvalRequiredData(DEPRECATED_TOOL_ALIASES[name] ?? name, pending)
+      return {
+        content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+        ...(def.outputSchema ? { structuredContent: data } : {}),
+      }
+    }
     const errorCode =
       err instanceof McpError ? String(err.code)
       : err instanceof Error && err.message ? err.message.slice(0, 120)
@@ -2494,6 +2724,8 @@ async function handleResourcesRead(params: Record<string, unknown>, ctx: CallCon
 function handlePromptsList(): Record<string, unknown> {
   return {
     prompts: [
+      // Chat prompts (ADR 0097), shared with stdio through report-shapes.ts.
+      ...CHAT_PROMPTS.map((p) => ({ name: p.name, title: p.title, description: p.description, arguments: p.arguments })),
       {
         name: 'summarize_report_for_fix',
         description: 'Turn a Mushi report into a one-line root cause + smallest file set + repro + blast radius.',
@@ -2520,13 +2752,14 @@ function handlePromptsGet(params: Record<string, unknown>): unknown {
   const reportId = typeof args.reportId === 'string' ? args.reportId : '<reportId>'
   const fixId = typeof args.fixId === 'string' ? args.fixId : '<fixId>'
   const text =
-    name === 'summarize_report_for_fix'
+    chatPromptText(name, args) ??
+    (name === 'summarize_report_for_fix'
       ? `Use the Mushi MCP tools to:\n1. Call get_fix_context for reportId "${reportId}".\n2. Call get_blast_radius if the report has a component node id.\n3. Call get_similar_bugs with the component or summary as the query.\n\nThen produce a markdown fix plan with: One-line root cause, files likely to change, reproduction steps, blast-radius warnings, confidence.`
       : name === 'explain_judge_result'
       ? `Use Mushi MCP tools:\n1. Call get_fix_timeline for fixId "${fixId}".\n\nThen write a short verdict: Recommendation: ship / iterate / dismiss. Why (1-2 sentences). If iterate: smallest next patch.`
       : name === 'triage_next_steps'
       ? `Use the Mushi MCP tools:\n1. Read project://dashboard.\n2. Call get_recent_reports with status="classified", limit=10.\n\nOutput exactly 5 prioritised bullets, each: "**Action** — why it matters — suggested tool call".`
-      : null
+      : null)
   if (text === null) throw new McpError(ERR_METHOD_NOT_FOUND, `unknown prompt: ${name}`)
   return {
     description: `Mushi prompt: ${name}`,
@@ -2562,11 +2795,14 @@ async function apiCall<T = unknown>(
     }
   }
   if (!res.ok) {
-    const env = body as { error?: { code?: string; message?: string } } | null
+    const env = body as { error?: { code?: string; message?: string }; data?: { approval?: unknown } } | null
+    // 409 APPROVAL_REQUIRED (ADR 0088) carries the approval the agent must
+    // point the person at; invokeToolAsResult turns it into a normal result.
+    const approval = env?.error?.code === 'APPROVAL_REQUIRED' ? env?.data?.approval : undefined
     throw new McpError(
       ERR_UPSTREAM_HTTP,
       env?.error?.message ?? `Upstream ${res.status}`,
-      { http: res.status, code: env?.error?.code ?? `HTTP_${res.status}` },
+      { http: res.status, code: env?.error?.code ?? `HTTP_${res.status}`, ...(approval ? { approval } : {}) },
     )
   }
   const env = body as { ok?: boolean; data?: T; error?: { code?: string; message?: string } } | null
@@ -2693,6 +2929,19 @@ class ConnectionConfigError extends McpError {
   }
 }
 
+/**
+ * The presented key is unknown, revoked or expired: the 401 carries
+ * error="invalid_token" so an OAuth client refreshes (RFC 6750 §3.1). Not
+ * used for an outage or a key without MCP scope, where refreshing would not
+ * help (ADR 0097).
+ */
+class InvalidTokenError extends McpError {
+  constructor(message: string) {
+    super(ERR_INVALID_REQUEST, message)
+    this.name = 'InvalidTokenError'
+  }
+}
+
 /** `?project=<uuid>` (mcp-connection-scope.ts), or a ConnectionConfigError. */
 function pinnedProjectFromUrl(url: URL): string | null {
   const pin = parsePinnedProject(url)
@@ -2709,7 +2958,7 @@ function authFailureResponse(req: Request, err: unknown): Response {
     )
   }
   const e = err as McpError
-  return unauthorizedJsonRpc(req, e.message, e.code)
+  return unauthorizedJsonRpc(req, e.message, e.code, err instanceof InvalidTokenError)
 }
 
 const PIN_CHECK_TTL_MS = 60_000
@@ -2744,12 +2993,15 @@ async function resolveAuth(
   meta?: ModernRequestMeta,
 ): Promise<CallContext> {
   const url = new URL(req.url)
-  const readOnlyMode = url.searchParams.get('read_only') === '1'
   // The bare URL is what every published config uses, so it gets the same
   // lean default as stdio; `?features=all` opts into the full surface.
   const features = url.searchParams.has('features')
     ? parseFeaturesParam(url.searchParams.get('features'))
     : DEFAULT_FEATURE_GROUPS
+  // `?read_only=1`, or a URL that names only read-only presets
+  // (`?features=chat`, ADR 0097): write tools are hidden and refused even for
+  // an mcp:write key, so a chat connection can only read.
+  const readOnlyMode = url.searchParams.get('read_only') === '1' || featuresImplyReadOnly(features)
   const pinnedProjectId = pinnedProjectFromUrl(url)
   // Project API keys arrive as X-Mushi-Api-Key (legacy configs) OR as an
   // OAuth bearer token — the token minted by the /oauth flow IS a `mushi_`
@@ -2772,16 +3024,22 @@ async function resolveAuth(
     // Minimal direct PostgREST query against project_api_keys. We don't
     // import @supabase/supabase-js here to keep the bundle tiny — the
     // table query is a single REST call.
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/project_api_keys?key_hash=eq.${encodeURIComponent(keyHash)}&is_active=eq.true&select=project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids`,
-      {
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          Accept: 'application/json',
+    const readKey = (columns: string) =>
+      fetch(
+        `${supabaseUrl}/rest/v1/project_api_keys?key_hash=eq.${encodeURIComponent(keyHash)}&is_active=eq.true&select=${columns}`,
+        {
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            Accept: 'application/json',
+          },
         },
-      },
-    )
+      )
+    let res = await readKey('project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids,expires_at')
+    // Before migration 20261202280000 there is no expires_at column (42703).
+    if (res.status === 400 && (await res.clone().text()).includes('42703')) {
+      res = await readKey('project_id,scopes,owner_user_id,id,is_org_scoped,allowed_project_ids')
+    }
     if (!res.ok) throw new McpError(ERR_INVALID_REQUEST, 'API key lookup failed')
     const rows = (await res.json()) as Array<{
       project_id: string | null
@@ -2790,9 +3048,15 @@ async function resolveAuth(
       id: string
       is_org_scoped?: boolean
       allowed_project_ids?: string[] | null
+      expires_at?: string | null
     }>
     const row = rows[0]
-    if (!row) throw new McpError(ERR_INVALID_REQUEST, 'Invalid or revoked API key')
+    if (!row) throw new InvalidTokenError('Invalid or revoked API key')
+    // MCP OAuth access tokens last one hour (ADR 0097); the 401 tells the
+    // client to use its refresh token.
+    if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) {
+      throw new InvalidTokenError('Access token expired: refresh it or sign in again')
+    }
     const scopes = row.scopes ?? []
     const scope: 'mcp:read' | 'mcp:write' | null = scopes.includes('mcp:write')
       ? 'mcp:write'
@@ -3036,6 +3300,14 @@ async function proxyMcpOauthPost(
   const xff = req.headers.get('x-forwarded-for')?.split(',').map((s) => s.trim()).filter(Boolean)
   const callerIp = req.headers.get('cf-connecting-ip') ?? (xff && xff[xff.length - 1])
   if (callerIp) headers['X-Forwarded-For'] = callerIp
+  // On this hop the api's cf-connecting-ip is this function's own outbound
+  // address, so the caller's IP goes in the header api uses on its own
+  // forwards (edge-proxy.ts), trusted only with a valid signature (ADR 0097).
+  const signingKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (callerIp && signingKey) {
+    headers[CLIENT_IP_HEADER] = callerIp
+    headers[CLIENT_IP_SIG_HEADER] = await signClientIp(signingKey, callerIp)
+  }
   try {
     const res = await fetch(`${supabaseOrigin}/functions/v1/api/v1/mcp-oauth/${endpoint}`, {
       method: 'POST',
@@ -3059,15 +3331,23 @@ async function proxyMcpOauthPost(
   }
 }
 
-function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_REQUEST): Response {
-  const metadataUrl = mcpProtectedResourceMetadataUrl(new URL(req.url), req.headers)
+function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_REQUEST, invalidToken = false): Response {
+  const reqUrl = new URL(req.url)
+  // A read-only URL (?features=chat or read_only=1) asks the client to sign in
+  // for mcp:read only, in the 401 and in the metadata it points at. Claude
+  // sends the metadata's resource (no query), so the scope is the signal the
+  // consent page sees.
+  const readOnlyUrl =
+    reqUrl.searchParams.get('read_only') === '1' ||
+    (reqUrl.searchParams.has('features') && featuresImplyReadOnly(parseFeaturesParam(reqUrl.searchParams.get('features'))))
+  const metadataUrl = mcpProtectedResourceMetadataUrl(reqUrl, req.headers, { readOnly: readOnlyUrl })
   return new Response(
     JSON.stringify({ jsonrpc: '2.0', id: null, error: { code, message } }),
     {
       status: 401,
       headers: {
         'Content-Type': 'application/json',
-        'WWW-Authenticate': bearerWwwAuthenticateResourceMetadata(metadataUrl),
+        'WWW-Authenticate': bearerWwwAuthenticateResourceMetadata(metadataUrl, { invalidToken, ...(readOnlyUrl ? { scope: 'mcp:read' } : {}) }),
         ...CORS_HEADERS,
       },
     },
@@ -3085,20 +3365,7 @@ async function handler(req: Request): Promise<Response> {
   if (req.method === 'GET' || req.method === 'HEAD') {
     const url = new URL(req.url)
     if (url.pathname.includes('server-card.json')) {
-      const card = JSON.stringify(
-        buildMcpServerCard({
-          authorizationServer: mcpOAuthIssuer(url, req.headers),
-          resourceMetadata: mcpProtectedResourceMetadataUrl(url, req.headers),
-        }),
-        null,
-        2,
-      )
-      return jsonResponse(
-        card,
-        200,
-        { ...MCP_SERVER_CARD_HEADERS, ...CORS_HEADERS },
-        req.method,
-      )
+      return mcpServerCardResponse(req, CORS_HEADERS)
     }
     // PRM, AS metadata, OpenID discovery and the (empty) JWKS. Each document
     // describes the URL this request came in on — see

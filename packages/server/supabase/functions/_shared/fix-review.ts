@@ -26,7 +26,9 @@
  */
 
 import { z } from 'npm:zod@3'
+import { AI_MARKDOWN_MARKER, AI_PART, aiNotice } from './ai-text-mark.ts'
 import { describeCiInfra, readFixCiInfra } from './ci-infra.ts'
+import { capUntrusted, neutralizeFenceTags, redactSecrets } from './untrusted-fence.ts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Verdict schema
@@ -373,15 +375,14 @@ export function revealInvisibleUnicode(text: string): string {
   return text.replace(INVISIBLE_RE, (ch) => `[U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`)
 }
 
-const FENCED_TAGS = ['bug_report', 'pull_request', 'pr_diff'] as const
-
-/** Keep untrusted text from closing (or opening) one of the prompt's data blocks. */
+/**
+ * Keep untrusted text from closing (or opening) any of Mushi's data blocks,
+ * in any spelling a model reads as the tag (fullwidth or lookalike brackets
+ * and letters, entities, invisible characters), and drop credential shapes.
+ * The shared fence (untrusted-fence.ts) does the work.
+ */
 export function fenceUntrusted(text: string): string {
-  let out = text
-  for (const tag of FENCED_TAGS) {
-    out = out.replace(new RegExp(`<\\s*(/?)\\s*${tag}`, 'gi'), (_m, slash: string) => `<${slash}${tag}_text`)
-  }
-  return out
+  return neutralizeFenceTags(redactSecrets(text))
 }
 
 export const AGENT_PR_REVIEW_SYSTEM_PROMPT = `You review pull requests that cloud coding agents (for example Cursor running Grok) opened to fix bugs that real users reported. A developer who did not write this code will decide whether to merge it from your verdict. You did not write it either, and you gain nothing if it merges.
@@ -456,9 +457,14 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     scrub(pr.body, 6000) || '(none)',
   ]
 
+  // File names are chosen by the agent under review: they are listed inside
+  // the fenced diff block, never in Mushi's own coverage line.
   const coverage = diff.truncated
-    ? `Diff coverage: ${diff.shownFiles} of ${diff.totalFiles} files shown${diff.fileListIncomplete ? '; GitHub listed only part of the file list' : ''}${diff.sourceOmitted.length ? `; source not shown in full: ${diff.sourceOmitted.slice(0, 20).map((f) => fenceUntrusted(f)).join(', ')}` : ''}. The rest was not reviewed.`
+    ? `Diff coverage: ${diff.shownFiles} of ${diff.totalFiles} files shown${diff.fileListIncomplete ? '; GitHub listed only part of the file list' : ''}${diff.sourceOmitted.length ? `; ${diff.sourceOmitted.length} source file(s) not shown in full, named at the top of the diff block` : ''}. The rest was not reviewed.`
     : `Diff coverage: every changed file is shown (${diff.generatedFiles} lock file(s) or root build output listed by name only).`
+  const omitted = diff.truncated && diff.sourceOmitted.length
+    ? `Source not shown in full: ${diff.sourceOmitted.slice(0, 20).map((f) => fenceUntrusted(revealInvisibleUnicode(f.slice(0, 300)).replace(/\s+/g, ' '))).join(', ')}\n\n`
+    : ''
 
   return [
     '<bug_report trust="untrusted">',
@@ -473,7 +479,9 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     coverage,
     '',
     '<pr_diff trust="untrusted">',
-    fenceUntrusted(revealInvisibleUnicode(diff.text)),
+    // buildReviewDiff already keeps the diff under its budget; the cap here
+    // holds for any caller, so the closing tag and the ask always follow.
+    omitted + fenceUntrusted(revealInvisibleUnicode(capUntrusted(diff.text, REVIEW_DIFF_MAX_CHARS + 5_000))),
     '</pr_diff>',
     '',
     'Review the pull request above against the bug report and return the review.',
@@ -630,12 +638,16 @@ export function formatReviewComment(
   const coverage = meta.diff.truncated
     ? `${meta.diff.shownFiles} of ${meta.diff.totalFiles} files reviewed (the rest was too large)`
     : `${meta.diff.totalFiles} file${meta.diff.totalFiles === 1 ? '' : 's'} reviewed`
+  // The review is model-written (EU AI Act Art. 50(2)): the line, then the
+  // machine-readable marker, then the upsert marker, which stays last.
+  const aiMark = `<sub>${aiNotice(AI_PART.review)}</sub>\n${AI_MARKDOWN_MARKER}`
   lines.push(
     `<sub>Reviewed by ${modelDisplayName(meta.model)} · commit ${meta.headSha ? meta.headSha.slice(0, 7) : 'unknown'} · ${coverage}. "Hold" means Mushi will not merge this until someone overrides it.</sub>`,
+    aiMark,
     REVIEW_COMMENT_MARKER,
   )
   const body = lines.join('\n')
-  return body.length > 60_000 ? `${body.slice(0, 59_000)}\n\n[comment cut at GitHub's size limit]\n${REVIEW_COMMENT_MARKER}` : body
+  return body.length > 60_000 ? `${body.slice(0, 59_000)}\n\n[comment cut at GitHub's size limit]\n${aiMark}\n${REVIEW_COMMENT_MARKER}` : body
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -881,23 +893,24 @@ export interface OverrideCaller {
 }
 
 /**
- * Who may override a hold: a person in the console. An API key (the CLI,
- * MCP, CI) cannot, viewers cannot, and the reason is required so the audit
- * log says why. Null when the override may proceed.
+ * Who may merge past a failed gate (a hold, a missing or stale review, CI,
+ * weakened tests; ADR 0030, 0088): a project owner or admin in the console,
+ * with a reason the audit log keeps. An API key (the CLI, MCP, CI) never
+ * can; members and viewers cannot. Null when the override may proceed.
  */
 export function overrideRefusal(caller: OverrideCaller): { status: 400 | 403; code: string; message: string } | null {
   if (caller.authMethod !== 'jwt') {
     return {
       status: 403,
       code: 'OVERRIDE_NEEDS_CONSOLE',
-      message: 'Only a person can override a hold: open the fix in the Mushi console, read the findings, and choose Merge anyway with a reason. API keys, the CLI and MCP cannot override.',
+      message: 'Only a person can merge past a failed check: open the fix in the Mushi console, read why, and choose Merge anyway with a reason. API keys, the CLI and MCP cannot.',
     }
   }
-  if (caller.role === 'viewer') {
-    return { status: 403, code: 'FORBIDDEN', message: 'Viewers cannot override a hold.' }
+  if (caller.role !== 'owner' && caller.role !== 'admin') {
+    return { status: 403, code: 'FORBIDDEN', message: 'Only a project owner or admin can merge past a failed check. Ask one of them.' }
   }
   if (!caller.reason || !caller.reason.trim()) {
-    return { status: 400, code: 'OVERRIDE_REASON_REQUIRED', message: 'Say why you are overriding the hold (overrideReason); it is kept in the audit log.' }
+    return { status: 400, code: 'OVERRIDE_REASON_REQUIRED', message: 'Say why you are merging anyway (overrideReason); it is kept in the audit log.' }
   }
   return null
 }

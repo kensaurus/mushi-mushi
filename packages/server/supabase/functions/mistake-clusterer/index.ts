@@ -15,12 +15,14 @@
  *     For each candidate cluster with size ≥ 3:
  *       - read top-5 reports
  *       - LLM judge rates semantic coherence 0-1
- *       - if coherence ≥ 0.75 → promote to lessons (calls mistake-summarizer)
+ *       - if coherence ≥ 0.75 → file a lesson that waits for an owner or
+ *         admin to approve it before agents see it (ADR 0089 §11)
  *
  * Cost discipline: every LLM call writes an llm_invocations row (recordLlmUsage).
  */
 
 import { openAiProvider } from '../_shared/openai-compat.ts'
+import { reportsForModel } from '../_shared/report-for-model.ts'
 import { generateObject } from 'npm:ai@4'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
@@ -243,7 +245,7 @@ Deno.serve(
 
         if (!members?.length) continue
 
-        const reportSummaries = members
+        const reportSummaries = reportsForModel(members)
           .map((m) => {
             const r = m.reports as { title?: string; description?: string; category?: string }
             return `- [${r.category ?? 'unknown'}] ${r.title ?? ''}: ${(r.description ?? '').slice(0, 200)}`
@@ -321,11 +323,15 @@ Rate the semantic coherence of this cluster and suggest how to name and summaris
 
           if (result.coherence_score >= COHERENCE_THRESHOLD) {
             updatePayload.status = 'promoted'
-            // Create the lesson
+            // File the lesson. It waits for an owner or admin to approve it
+            // (ADR 0089 §11): a model's coherence score never serves a lesson
+            // to agents on its own.
             const sampleIds = (members ?? []).map((m) => m.report_id as string)
             await db.from('lessons').insert({
               project_id: projectId,
               cluster_id: clusterId,
+              approved_at: null,
+              approved_by: null,
               rule_text: result.suggested_rule,
               anti_pattern: null,
               summary_paragraph: result.cluster_summary,

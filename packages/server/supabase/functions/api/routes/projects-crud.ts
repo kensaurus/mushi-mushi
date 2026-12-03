@@ -1,4 +1,5 @@
 import { readPublicPageStoreConfig, regeneratePublicSitemap, removeProjectPublicPage } from '../../_shared/public-page-store.ts';
+import { deleteProjectScreenshots } from '../../_shared/report-objects.ts';
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -13,6 +14,7 @@ import {
 import { ensureRepoDeclaredSdkObservation } from '../../_shared/sdk-repo-scan.ts';
 import { apiKeyAuth, jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { logAuditRequired, requireAudit } from '../../_shared/audit-required.ts';
 import { emitProductEvent } from '../../_shared/product-events.ts';
 import { dbError, enumerateAccessibleProjectIds } from '../shared.ts';
 import { resolvePlanForScope } from '../../_shared/entitlements.ts';
@@ -1060,15 +1062,30 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         .map((b) => b.toString(16).padStart(2, '0'))
         .join('');
       const keyId = crypto.randomUUID();
-      const { error: keyInsertErr } = await db.from('project_api_keys').insert({
-        id: keyId,
-        project_id: data.id,
-        key_hash: keyHash,
-        key_prefix: prefix,
-        label: 'sdk-ingest',
-        scopes: ['report:write'],
-        is_active: true,
-      });
+      // Audit first (ADR 0090): without its audit row the key is not minted.
+      // The project stays; the success panel offers "Create key" instead.
+      const audited = await logAuditRequired(db, {
+        projectId: data.id,
+        actorId: userId,
+        action: 'api_key.created',
+        resourceType: 'project_api_key',
+        resourceId: keyId,
+        metadata: { source: 'project_create_automint', scopes: ['report:write'], key_prefix: prefix },
+        actorType: 'user',
+        ip: c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null,
+        userAgent: c.req.header('user-agent') ?? null,
+      }).then(() => true, () => false);
+      const { error: keyInsertErr } = audited
+        ? await db.from('project_api_keys').insert({
+            id: keyId,
+            project_id: data.id,
+            key_hash: keyHash,
+            key_prefix: prefix,
+            label: 'sdk-ingest',
+            scopes: ['report:write'],
+            is_active: true,
+          })
+        : { error: { message: 'audit row not written' } };
       if (!keyInsertErr) {
         autoKey = rawKey;
         autoKeyPrefix = prefix;
@@ -1080,16 +1097,6 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           properties: { project_id: data.id, label: 'sdk-ingest', scopes: 'report:write' },
           dedupKey: `key_minted:${keyId}`,
         });
-        void logAudit(
-          db,
-          data.id,
-          userId,
-          'api_key.created',
-          'project_api_key',
-          keyId,
-          { source: 'project_create_automint', scopes: ['report:write'], key_prefix: prefix },
-          { actorType: 'user', ip: c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? undefined, userAgent: c.req.header('user-agent') ?? undefined },
-        );
       }
     } catch {
       // Non-fatal: key mint failure should not block project creation.
@@ -1199,9 +1206,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
   // so a stolen JWT or a broken FE can't blow away a project with a single
   // verb-only request.
   //
-  // Audit: `audit_logs` cascades with the project, so a row written there
-  // would die with the data it documents. Log the deletion event to Sentry
-  // (`category=project.deleted`) so monitoring keeps the receipt.
+  // Audit: the `project.deleted` row is written before anything is removed
+  // and the delete refuses without it (ADR 0090). Audit rows outlive the
+  // project (no cascade), keeping its name and organization.
   app.delete('/v1/admin/projects/:id', jwtAuth, async (c) => {
     const projectId = c.req.param('id')!;
     const userId = c.get('userId') as string;
@@ -1281,6 +1288,18 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       );
     }
 
+    // Audit first (ADR 0090): nothing is removed without its record.
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'project.deleted',
+      resourceType: 'project',
+      resourceId: projectId,
+      metadata: { slug: project.slug, name: project.name, organization_id: project.organization_id },
+      email: (c.get('userEmail') as string | undefined) ?? null,
+    });
+    if (refused) return refused;
+
     // The team's plan names the app it was bought from, and its billing rows
     // cascade with that app. Move them to another app in the team first; the
     // team's last app cannot go while the team still pays (cancel first).
@@ -1321,6 +1340,29 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           error: {
             code: 'PUBLIC_PAGE_REMOVAL_FAILED',
             message: "Could not remove this project's public diagram page. Try again in a minute, or unpublish it first.",
+          },
+        },
+        503,
+      );
+    }
+
+    // Report screenshots live in storage, outside the cascade, and the report
+    // rows are the only record of their keys: delete them first, and stop if
+    // any fails so a retry can still find them.
+    let shots: { deleted: number; failed: number };
+    try {
+      shots = await deleteProjectScreenshots(db, projectId);
+    } catch (err) {
+      log.error('project delete: screenshot listing failed', { project_id: projectId, error: String(err) });
+      shots = { deleted: 0, failed: 1 };
+    }
+    if (shots.failed > 0) {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: 'SCREENSHOT_REMOVAL_FAILED',
+            message: `Could not delete ${shots.failed} stored screenshot${shots.failed === 1 ? '' : 's'}. Nothing else was deleted. Try again in a minute.`,
           },
         },
         503,

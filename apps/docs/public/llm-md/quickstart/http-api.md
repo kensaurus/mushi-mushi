@@ -22,7 +22,7 @@ report. Mushi Mushi diagnoses it like a report from the widget.
 Run `npx mushi-mushi` in your app's folder. It signs you in through your
 browser and writes both values to `.env.local` (`*_MUSHI_PROJECT_ID` and
 `*_MUSHI_API_KEY`). No app folder? Open **Manage apps** in the
-[console](https://kensaur.us/mushi-mushi/admin), pick your project and click
+[console](https://mushi.kensaur.us), pick your project and click
 **Generate API key**.
 
 This key can only send reports. It cannot read them, so it is safe in a page
@@ -34,7 +34,7 @@ or a public script.
 curl -sS https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/v1/reports -H "Content-Type: application/json" -H "X-Mushi-Api-Key: $MUSHI_API_KEY" -d '{"projectId":"'"$MUSHI_PROJECT_ID"'","category":"bug","description":"The Save button on the settings page does nothing.","reporterToken":"curl-test-1","createdAt":"2026-11-18T09:00:00Z","environment":{"url":"https://example.com/settings","userAgent":"curl","platform":"server","language":"en","viewport":{"width":0,"height":0},"referrer":"","timestamp":"2026-11-18T09:00:00Z","timezone":"UTC"}}'
 ```
 
-**You'll see:** `{"ok":true,"data":{"reportId":"…","status":"submitted"}}`, then the report in the [console](https://kensaur.us/mushi-mushi/admin/reports) with a title, how serious it is and the likely cause, usually within a minute.
+**You'll see:** `{"ok":true,"data":{"reportId":"…","status":"submitted"}}`, then the report in the [console](https://mushi.kensaur.us/reports) with a title, how serious it is and the likely cause, usually within a minute.
 
 ### Check it
 
@@ -50,12 +50,15 @@ Every field below is required. The rest of the body is optional.
 
 | Field | What to send |
 | --- | --- |
-| `projectId` | Your project ID. It must match the key's project. |
 | `category` | `bug`, `slow`, `visual`, `confusing`, `other`, `feedback`, `question` or `feature` |
 | `description` | What the user saw, in their words. Up to 5,000 characters. |
 | `reporterToken` | A random ID for the person reporting, with no name or email in it. Reports with the same token group together. |
 | `createdAt` | The time, in ISO 8601 with a time zone, for example `2026-11-18T09:00:00Z`. |
 | `environment` | `url`, `userAgent`, `platform`, `language`, `viewport` (`width`, `height`), `referrer`, `timestamp`, `timezone`. Send `""` or `0` when you have no value. |
+
+`projectId` is optional. The key belongs to one project, and Mushi uses that
+project. If you send `projectId`, it must be the key's project, or you get 400
+`PROJECT_MISMATCH`.
 
 Optional fields that make the diagnosis better: `severity`
 (`low` to `critical`), `consoleLogs`, `networkLogs`, `screenshotDataUrl`

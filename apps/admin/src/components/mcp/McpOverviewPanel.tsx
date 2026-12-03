@@ -7,9 +7,10 @@
  */
 
 import { Btn, Card, CopyButton, formatRelative } from '../ui'
+import { consoleDate } from '../../lib/format'
 import { McpEndpointReadout } from './McpEndpointReadout'
 import { MCP_USE_CASES } from '../../lib/mcpPageHelpers'
-import { connectedEditors, keyHealthLine } from './connectedEditors'
+import { connectedEditors, distinctCallPhrases, keyHealthLine } from './connectedEditors'
 import type { McpKeyRow, McpStats } from './types'
 
 export interface McpOverviewPanelProps {
@@ -36,6 +37,11 @@ export function McpOverviewPanel({
   keyMixShown = false,
 }: McpOverviewPanelProps) {
   const editors = connectedEditors(keys ?? [])
+  const callPhrases = distinctCallPhrases(
+    editors.map((e) => e.lastCallAt),
+    formatRelative,
+    (iso) => consoleDate(iso, { time: true }),
+  )
   const showEditors = !(hideEmptyEditors && keys != null && editors.length === 0)
   return (
     <div className="space-y-4">
@@ -49,12 +55,14 @@ export function McpOverviewPanel({
           <p className="px-3 py-3 text-xs text-fg-muted">No editor has called Mushi Mushi from this app yet.</p>
         ) : (
           <ul aria-label="Connected editors" className="divide-y divide-edge-subtle">
-            {editors.map((e) => (
+            {editors.map((e, i) => (
               <li key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
                 <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-ok" />
                 <span className="min-w-0 flex-1 truncate text-sm text-fg">{e.name}</span>
                 <span className="shrink-0 text-2xs text-fg-muted">{e.canWrite ? 'Reads and fixes' : 'Reads only'}</span>
-                <span className="shrink-0 text-2xs text-fg-secondary">Last call {formatRelative(e.lastCallAt)}</span>
+                <time dateTime={e.lastCallAt} className="shrink-0 text-2xs text-fg-secondary">
+                  Last call {callPhrases[i]}
+                </time>
               </li>
             ))}
           </ul>

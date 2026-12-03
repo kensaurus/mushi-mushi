@@ -126,3 +126,81 @@ export async function runLlmBudgetAlerts(
   }
   return { checked: rows.length, sent, errors }
 }
+
+// ── The default monthly spend alert (ADR 0092) ──────────────────────────────
+//
+// An app with no budget used to get no warning at all, however much it spent.
+// `project_settings.monthly_llm_alert_usd` (default $50, null turns it off)
+// sends one alert per UTC month when this month's AI spend reaches it. It is
+// an alert, never a stop: only `monthly_llm_budget_usd` stops AI calls.
+// The month it was sent is kept in `llm_budget_alert_state.spend_alert_month`.
+
+export function spendAlertText(projectName: string, spendUsd: number, alertUsd: number): string {
+  return (
+    `${projectName} has used $${spendUsd.toFixed(2)} of AI this month, past the $${alertUsd.toFixed(0)} alert level. ` +
+    `Nothing was paused. To stop AI calls at a set amount, set a monthly AI budget in Settings.`
+  )
+}
+
+export async function runLlmSpendAlerts(
+  db: SupabaseClient,
+  deps: BudgetAlertDeps,
+  opts: { now?: Date; consoleUrl: string },
+): Promise<{ checked: number; sent: number; errors: number }> {
+  const now = opts.now ?? new Date()
+  const month = now.toISOString().slice(0, 7)
+  const readState = deps.readState ?? readLlmBudgetState
+  const { data, error } = await db
+    .from('project_settings')
+    .select('project_id, monthly_llm_alert_usd, llm_budget_alert_state, slack_channel_id, alert_email')
+    .is('monthly_llm_budget_usd', null)
+    .not('monthly_llm_alert_usd', 'is', null)
+  if (error) {
+    // Before the migration the column does not exist: nothing to alert on yet.
+    if ((error as { code?: string }).code === '42703') return { checked: 0, sent: 0, errors: 0 }
+    throw new Error(`spend alert settings read failed: ${error.message}`)
+  }
+  const rows = (data ?? []) as Array<{
+    project_id: string
+    monthly_llm_alert_usd: number | string
+    llm_budget_alert_state: Record<string, unknown> | null
+    slack_channel_id: string | null
+    alert_email: string | null
+  }>
+  let sent = 0
+  let errors = 0
+  for (const row of rows) {
+    try {
+      const alertUsd = Number(row.monthly_llm_alert_usd)
+      if (!(alertUsd > 0)) continue
+      if (row.llm_budget_alert_state?.spend_alert_month === month) continue
+      const state = await readState(db, row.project_id, now, undefined, alertUsd)
+      if (state.spendUsd < alertUsd) continue
+      const { data: project } = await db.from('projects').select('name').eq('id', row.project_id).maybeSingle()
+      const name = (project as { name?: string } | null)?.name ?? row.project_id
+      const text = spendAlertText(name, state.spendUsd, alertUsd)
+      const url = `${opts.consoleUrl}/settings?project=${row.project_id}`
+      const subject = `${name} passed $${alertUsd.toFixed(0)} of AI spend this month`
+      const to = row.alert_email ?? (await deps.ownerEmail(row.project_id))
+      const results = await Promise.allSettled([
+        to ? deps.email(to, subject, `${text}\n\n${url}`) : Promise.reject(new Error('no email')),
+        row.slack_channel_id ? deps.slack(row.project_id, row.slack_channel_id, `${text} <${url}|Open settings>`) : Promise.reject(new Error('no slack')),
+        deps.operator(
+          { projectId: row.project_id, projectName: name, tier: 50, spendUsd: state.spendUsd, budgetUsd: alertUsd, resetsAt: state.resetsAt, consoleUrl: url },
+          text,
+        ),
+      ])
+      if (results.every((r) => r.status === 'rejected')) throw new Error('every alert channel failed')
+      const { error: stampErr } = await db
+        .from('project_settings')
+        .update({ llm_budget_alert_state: { ...(row.llm_budget_alert_state ?? {}), spend_alert_month: month } })
+        .eq('project_id', row.project_id)
+      if (stampErr) throw new Error(`alert state write failed: ${stampErr.message}`)
+      sent++
+    } catch (err) {
+      errors++
+      console.warn(JSON.stringify({ scope: 'llm-spend-alerts', projectId: row.project_id, err: err instanceof Error ? err.message : String(err) }))
+    }
+  }
+  return { checked: rows.length, sent, errors }
+}

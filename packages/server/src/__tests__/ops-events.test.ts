@@ -81,7 +81,7 @@ function setup(seed: Record<string, Record<string, unknown>[]> = {}) {
     const custom = slackReplies[method]
     return new Response(JSON.stringify(custom ? custom(body) : { ok: true, ts: `${tsSeq++}.0001`, channel: body.channel }), { status: 200 })
   }) as unknown as typeof fetch
-  const deps = { fetchImpl, now: () => NOW, adminBaseUrl: 'https://kensaur.us/mushi-mushi/admin', sleep: async () => {} }
+  const deps = { fetchImpl, now: () => NOW, adminBaseUrl: 'https://mushi.kensaur.us', sleep: async () => {} }
   return { db, calls, deps, slackReplies }
 }
 

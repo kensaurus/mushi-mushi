@@ -4,7 +4,7 @@
  *
  * Prerequisites:
  *   - glot.it: NEXT_PUBLIC_MUSHI_* pointed at cloud dxptnwrhwsqckaftyymj
- *   - Console: localhost:6464 or https://kensaur.us/mushi-mushi/admin
+ *   - Console: localhost:6464 or https://mushi.kensaur.us
  *   - CLI: MUSHI_API_KEY, MUSHI_API_ENDPOINT, MUSHI_PROJECT_ID=542b34e0-...
  *
  * Flow:

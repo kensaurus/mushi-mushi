@@ -1,17 +1,29 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { reportError } from './sentry.ts'
 
 const auditLog = log.child('audit')
 
 export type AuditAction = 'report.created' | 'report.classified' | 'report.triaged' | 'report.fixed'
-  | 'api_key.created' | 'api_key.revoked' | 'settings.updated'
+  | 'api_key.created' | 'api_key.revoked' | 'api_key.scopes_changed' | 'settings.updated'
+  // ADR 0092: automatic safety stops and kill switches.
+  | 'safety_stop.tripped' | 'safety_stop.reset' | 'safety_switch.changed' | 'safety_settings.updated'
   | 'user.logged_in' | 'user.logged_out'
   | 'fix.attempted' | 'fix.reviewed' | 'fix.merge'
+  // A person's OK for an action a key asked for (ADR 0088)
+  | 'approval.approved' | 'approval.declined'
   | 'integration.synced' | 'plugin.executed'
   | 'billing.checkout_started' | 'billing.plan_changed' | 'billing.subscription_changed' | 'billing.payment_failed'
   | 'support.ticket_created' | 'support.ticket_status_changed' | 'support.ticket_cancelled'
   | 'compliance.retention.updated'
+  // Written by the daily retention-sweep, one row per project per run (zero deletions included).
+  | 'retention.sweep'
+  // retention-sweep's default windows for llm_invocations, fix_events and unattached voice
+  // transcripts; one row per project where something was removed or a delete failed.
+  | 'retention.ops_logs'
   | 'compliance.dsar.created' | 'compliance.dsar.updated'
+  // Console DSAR buttons (dsar-actions.ts); written before the action runs.
+  | 'compliance.dsar.exported' | 'compliance.dsar.erased'
   | 'compliance.soc2.evidence_refreshed'
   // v2 inventory + gates audit actions (whitepaper §4.1, §5)
   | 'inventory.ingest' | 'inventory.reconcile' | 'inventory.gates_run'
@@ -38,6 +50,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'ux_timeline.pinned'
   | 'ux_timeline.retention'
   | 'worker.cursor_account_switch'
+  // ADR 0093: a Slack click acted as a linked member; a member linked or unlinked a Slack user
+  | 'slack.action' | 'slack.linked' | 'slack.unlinked'
   | 'pull_request.merged'
   | 'mcp.tool_called'
   | 'mcp.tool_failed'
@@ -49,6 +63,27 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'project.created'
   | 'project.deleted'
   | 'report.reporter_replied'
+  // Prompt governance (ADR 0089). Approvals and promotions are written by
+  // approve_prompt_rollout in SQL as 'prompt.traffic_approved' / 'prompt.promoted'.
+  | 'prompt.version_created'
+  | 'prompt.traffic_reduced'
+  | 'prompt.deactivated'
+  | 'prompt.archived'
+  | 'prompt.eval_run'
+  | 'prompt.proposal_dismissed'
+  // A person approves an AI-written lesson before it is served (ADR 0089 §11).
+  | 'lesson.approved'
+  // ADR 0090: tamper-evident trail
+  | 'prompt.promoted'
+  | 'prompt.activated'
+  | 'audit.exported'
+  | 'audit.pruned'
+  | 'mcp_log.pruned'
+  | 'org.member_removed'
+  | 'queue.breaker_released'
+  // Written by the work_claims trigger (migration 20261202220000), never by code.
+  | 'agent_run.started'
+  | 'agent_run.finished'
 
 export async function logAudit(
   db: SupabaseClient,
@@ -69,18 +104,59 @@ export async function logAudit(
     ...(context?.ip ? { ip: context.ip } : {}),
   })
 
-  await db.from('audit_logs').insert({
-    project_id: projectId,
-    actor_id: actorId,
-    actor_email: context?.email,
-    actor_type: context?.actorType ?? 'user',
-    action,
-    resource_type: resourceType,
-    resource_id: resourceId,
-    metadata,
-    ip_address: context?.ip,
-    user_agent: context?.userAgent,
-  }).then(({ error }) => {
-    if (error) auditLog.error('Insert failed', { action, error: error.message })
+  let failure: string | null = null
+  try {
+    const { error } = await db.from('audit_logs').insert({
+      project_id: projectId,
+      actor_id: actorId,
+      actor_email: context?.email,
+      actor_type: context?.actorType ?? 'user',
+      action,
+      resource_type: resourceType,
+      resource_id: resourceId,
+      metadata,
+      ip_address: context?.ip,
+      user_agent: context?.userAgent,
+    })
+    if (error) failure = error.message || error.code || 'insert failed'
+  } catch (err) {
+    failure = err instanceof Error ? err.message : String(err)
+  }
+  if (failure !== null) noteAuditWriteFailure(action, projectId, failure)
+}
+
+/**
+ * A non-sensitive audit row that could not be written. The action already
+ * happened (sensitive actions use requireAudit in audit-required.ts and do not
+ * run without their row), so the failure must be loud, never silent: an
+ * error log every time, a per-worker counter, and a Sentry event at most once
+ * per action per 10 minutes per worker (the Sentry quota is fixed).
+ */
+const auditWriteFailures = new Map<string, number>()
+const lastReportedAt = new Map<string, number>()
+const REPORT_EVERY_MS = 10 * 60_000
+
+function noteAuditWriteFailure(action: string, projectId: string, detail: string): void {
+  const count = (auditWriteFailures.get(action) ?? 0) + 1
+  auditWriteFailures.set(action, count)
+  auditLog.error('Insert failed', { action, projectId, error: detail, failuresThisWorker: count })
+  const now = Date.now()
+  if (now - (lastReportedAt.get(action) ?? 0) < REPORT_EVERY_MS) return
+  lastReportedAt.set(action, now)
+  reportError(new Error(`Audit row for ${action} could not be written: ${detail}`), {
+    tags: { audit: 'write_failed', audit_action: action },
+    extra: { failuresThisWorker: count },
+    fingerprint: ['audit-write-failed', action],
   })
+}
+
+/** Failed non-sensitive audit writes on this worker, by action. @internal for tests and health. */
+export function auditWriteFailureCounts(): Record<string, number> {
+  return Object.fromEntries(auditWriteFailures)
+}
+
+/** @internal test hook */
+export function resetAuditWriteFailures(): void {
+  auditWriteFailures.clear()
+  lastReportedAt.clear()
 }

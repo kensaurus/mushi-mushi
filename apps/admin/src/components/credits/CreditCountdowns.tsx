@@ -9,6 +9,9 @@
  *          The page's one primary action sits in the status line: "Turn on
  *          spend-down" for the soonest-expiring Cursor key that is idle and
  *          that this user may change. Every other switch stays further down.
+ *          "Every key is being spent" is used only when each Cursor key that
+ *          still has credits is paying for an app. An unused key, or one
+ *          whose credits have ended, is not being spent.
  */
 
 import { useState } from 'react'
@@ -20,7 +23,7 @@ import type { SpendDownKeyStatus } from '../settings/spendDown'
 import { canChangeSpendDown } from './CursorLevers'
 import type { FirecrawlBalance } from './FirecrawlLevers'
 import { agentCreditsTitle, creditsBackLine, type AgentCreditsState } from '../../lib/agentCredits'
-import { countdownDisplayTone, countdownStatusTone } from '../../lib/creditsView'
+import { countdownDisplayTone, countdownStatusTone, expiringSpendStatus } from '../../lib/creditsView'
 
 interface Props {
   keys: SpendDownKeyStatus[] | null
@@ -104,9 +107,10 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
   // Only a key with credits left is "being spent": with every card ended, the line said "Every
   // key … is being spent. The soonest … expires in 0 days." over two "Credits ended" cards
   // (scorecard 2026-12-02).
-  const live = cards.filter((c) => !isExpired(c))
-  const allEnded = live.length === 0
-  const soonest = live[0] ?? cards[0]
+  const allEnded = cards.every((c) => isExpired(c))
+  // Spend-down on is not the same as credits being spent: an unused key and
+  // a key whose credits have ended are not fixing bugs (the rows already say so).
+  const spendStatus = !out && idle.length === 0 && !allEnded ? expiringSpendStatus(cards, keys) : null
   const sentence = out
     ? `${agentCreditsTitle(out)}. ${creditsBackLine(out) ?? ''} Spend-down cannot help until then; the card below says what to do now.`.replace('  ', ' ')
     : idle.length > 0
@@ -117,13 +121,13 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         }`
       : allEnded
         ? `The credits on ${cards.length === 1 ? 'your key with an expiry date have' : `all ${cards.length} keys with an expiry date have`} ended, so nothing is being spent. Add a new key or expiry date in Settings → AI keys.`
-        : `Every key with credits left is being spent. The soonest, ${soonest.name}, ${soonest.verb} in ${plural(soonest.daysLeft, 'day')}.`
+        : spendStatus!.sentence
 
   return (
     <div className="space-y-3" data-testid="credit-countdowns">
       <PageStatus
         // Spend-down off is a nudge (amber); only out of credits is a failure (red). Round-2 review.
-        tone={allEnded && !out ? 'warn' : countdownStatusTone(Boolean(out), idle.length)}
+        tone={allEnded && !out && idle.length === 0 ? 'warn' : spendStatus ? spendStatus.tone : countdownStatusTone(Boolean(out), idle.length)}
         sentence={sentence}
         ariaLabel="Expiring credits"
         action={

@@ -4,9 +4,20 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { callerProjectIds } from '../shared.ts';
-import { CUSTOMIZABLE_PROMPT_STAGES, isCustomizablePromptStage } from '../../_shared/prompt-stages.ts';
+import {
+  CUSTOMIZABLE_PROMPT_STAGES,
+  isCustomizablePromptStage,
+  promptLabVisibilityFilter,
+  promptTextForConsole,
+} from '../../_shared/prompt-stages.ts';
+import { projectConfigDenied } from '../helpers.ts';
+import { rolloutChange } from '../../_shared/prompt-governance.ts';
+import { approvePromptRollout } from '../../_shared/prompt-rollout.ts';
 
 export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): void {
+  // ADR 0089: golden-set checks, approvals, proposals and drift are
+  // prompt-lab-governance.ts, served by api-loop (api forwards them).
+
   // ============================================================
   // PROMPT LAB — manage prompt versions + view eval dataset.
   // Replaces the old "Fine-Tuning" page that nobody could complete.
@@ -55,10 +66,11 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const pid = projectRes.data?.id ?? projectIds[0]
     const projectName = projectRes.data?.name ?? null
 
-    const [promptsRes, evalRes] = await Promise.all([
+    const [promptsRes, evalRes, proposalsRes] = await Promise.all([
       db.from('prompt_versions')
         .select('id, stage, is_active, is_candidate, traffic_percentage, avg_judge_score')
         .or(`project_id.is.null,project_id.in.(${projectIds.join(',')})`)
+        .is('archived_at', null)
         .limit(200),
       // The judge writes `classification_evaluations` (judge-batch, the
       // Judge page). This read used a `judge_results` table that never
@@ -69,6 +81,13 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         .select('id, judge_score', { count: 'exact', head: false })
         .in('project_id', projectIds)
         .limit(1000),
+      // ADR 0089: "ready to promote" is a proposal judge-batch filed, never
+      // a score threshold read here.
+      db.from('prompt_promotion_proposals')
+        .select('id, stage, candidate_version_id')
+        .in('project_id', projectIds)
+        .eq('status', 'open')
+        .limit(100),
     ])
 
     const prompts = promptsRes.data ?? []
@@ -77,7 +96,8 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const candidatePrompts = prompts.filter((p) => p.is_candidate).length
     const abTestingCount = prompts.filter((p) => p.traffic_percentage !== null && p.traffic_percentage > 0 && p.traffic_percentage < 100).length
     const untestedAbCount = prompts.filter((p) => p.is_candidate && (p.avg_judge_score === null || p.avg_judge_score === 0)).length
-    const promoteReadyCount = prompts.filter((p) => p.is_candidate && p.avg_judge_score !== null && p.avg_judge_score > 0.8).length
+    const openProposals = proposalsRes.data ?? []
+    const promoteReadyCount = openProposals.length
 
     const bestPrompt = prompts
       .filter((p) => p.avg_judge_score !== null)
@@ -110,8 +130,8 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
       topPriorityTo = promptsLink((p) => p.is_candidate && (p.avg_judge_score === null || p.avg_judge_score === 0))
     } else if (promoteReadyCount > 0) {
       topPriority = 'promote_ready'
-      topPriorityLabel = `${promoteReadyCount} candidate${promoteReadyCount === 1 ? '' : 's'} scored ≥ 80% — review and promote to production traffic.`
-      topPriorityTo = promptsLink((p) => p.is_candidate && p.avg_judge_score !== null && p.avg_judge_score > 0.8)
+      topPriorityLabel = `${promoteReadyCount} candidate${promoteReadyCount === 1 ? ' beats' : 's beat'} the prompt in use. Run its golden-set check, then approve it.`
+      topPriorityTo = promptsLink((p) => openProposals.some((o) => o.candidate_version_id === p.id))
     } else if (abTestingCount > 0) {
       topPriority = 'ab_running'
       topPriorityLabel = `${abTestingCount} prompt${abTestingCount === 1 ? '' : 's'} in A/B — waiting for more judge evaluations.`
@@ -158,22 +178,23 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
 
-    // Prompts: include global defaults (project_id IS NULL) + this user's own.
+    // Prompts: global defaults (project_id IS NULL) + this user's own, and
+    // only for a caller with at least one project (promptLabVisibilityFilter).
     // §4: also expose auto-generated metadata + parent_version_id so the
     // Prompt Lab UI can surface auto candidates and diff them against parent.
-    let promptsQuery = db
-      .from('prompt_versions')
-      .select(
-        'id, project_id, stage, version, prompt_template, is_active, is_candidate, traffic_percentage, avg_judge_score, total_evaluations, created_at, updated_at, auto_generated, auto_generation_metadata, parent_version_id',
-      )
-      .order('stage', { ascending: true })
-      .order('version', { ascending: true })
-      .limit(100);
-    promptsQuery =
-      projectIds.length === 0
-        ? promptsQuery.is('project_id', null)
-        : promptsQuery.or(`project_id.is.null,project_id.in.(${projectIds.join(',')})`);
-    const { data: prompts } = await promptsQuery;
+    const promptFilter = promptLabVisibilityFilter(projectIds);
+    const { data: prompts } = promptFilter
+      ? await db
+          .from('prompt_versions')
+          .select(
+            'id, project_id, stage, version, prompt_template, content_hash, is_active, is_candidate, traffic_percentage, rollout_approved_at, rollout_approved_by, avg_judge_score, total_evaluations, created_at, updated_at, auto_generated, auto_generation_metadata, parent_version_id',
+          )
+          .is('archived_at', null)
+          .or(promptFilter)
+          .order('stage', { ascending: true })
+          .order('version', { ascending: true })
+          .limit(100)
+      : { data: [] };
 
     // §2: per-prompt-version cost rollup so the Prompt Lab modal can
     // show "$ per evaluation" alongside avg judge score. Reads directly from
@@ -201,7 +222,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const promptsWithCost = (prompts ?? []).map((p) => {
       const agg = promptCostByVersion.get(p.version);
       return {
-        ...p,
+        ...promptTextForConsole(p),
         cost_usd_total: agg ? Math.round(agg.totalCostUsd * 10000) / 10000 : 0,
         avg_cost_usd:
           agg && agg.calls > 0
@@ -319,6 +340,21 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
       );
     const projectId =
       body.projectId && projectIds.includes(body.projectId) ? body.projectId : projectIds[0];
+    // ADR 0089: prompts change what every report is classified with.
+    const denied = await projectConfigDenied(c, db, projectId, userId, 'change prompts');
+    if (denied) return denied;
+    if (Number(body.trafficPercentage ?? 0) > 0) {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: 'NEEDS_APPROVAL',
+            message: 'A new prompt version starts with no traffic. Save it, run its golden-set check, then approve traffic.',
+          },
+        },
+        409,
+      );
+    }
 
     const { data, error } = await db
       .from('prompt_versions')
@@ -329,15 +365,20 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         prompt_template: promptTemplate,
         is_candidate: true,
         is_active: false,
-        traffic_percentage: Math.max(0, Math.min(100, Number(body.trafficPercentage ?? 0))),
+        traffic_percentage: 0,
       })
-      .select('id')
+      .select('id, content_hash')
       .single();
-    if (error)
+    if (error) {
+      if (error.code === '23505') {
+        return c.json({ ok: false, error: { code: 'VERSION_TAKEN', message: `Version "${version}" already exists for this stage. Pick a new name: versions are never reused.` } }, 409);
+      }
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
-    await logAudit(db, projectId, userId, 'settings.updated', 'prompt_version', data!.id, {
+    }
+    await logAudit(db, projectId, userId, 'prompt.version_created', 'prompt_version', data!.id, {
       stage,
       version,
+      content_hash: (data as { content_hash?: string }).content_hash ?? null,
     });
     return c.json({ ok: true, data: { id: data!.id } });
   });
@@ -352,7 +393,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
 
     const { data: existing } = await db
       .from('prompt_versions')
-      .select('id, project_id, stage')
+      .select('id, project_id, stage, version, prompt_template, judge_rubric, content_hash, is_active, is_candidate, traffic_percentage, archived_at')
       .eq('id', id)
       .maybeSingle();
     if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
@@ -372,27 +413,102 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         409,
       );
     }
-
-    const updates: Record<string, unknown> = {};
-    if (typeof body.promptTemplate === 'string') updates.prompt_template = body.promptTemplate;
-    if (typeof body.trafficPercentage === 'number')
-      updates.traffic_percentage = Math.max(0, Math.min(100, body.trafficPercentage));
-    if (typeof body.isCandidate === 'boolean') updates.is_candidate = body.isCandidate;
-
-    // Activating a prompt is exclusive: only one active per (project_id, stage).
-    if (body.isActive === true) {
-      await db
-        .from('prompt_versions')
-        .update({ is_active: false, traffic_percentage: 0 })
-        .eq('project_id', existing.project_id)
-        .eq('stage', existing.stage);
-      updates.is_active = true;
-      updates.is_candidate = false;
-      if (updates.traffic_percentage == null) updates.traffic_percentage = 100;
-    } else if (body.isActive === false) {
-      updates.is_active = false;
+    // ADR 0089: prompt writes are for owners and admins.
+    const denied = await projectConfigDenied(c, db, existing.project_id, userId, 'change prompts');
+    if (denied) return denied;
+    if (existing.archived_at) {
+      return c.json({ ok: false, error: { code: 'ARCHIVED', message: 'This version is archived.' } }, 409);
     }
 
+    // An edit never rewrites a version: it saves a new one at 0% traffic, so
+    // every score and golden-set result keeps describing the text it graded.
+    if (typeof body.promptTemplate === 'string') {
+      const template = body.promptTemplate.trim();
+      if (!template) {
+        return c.json({ ok: false, error: { code: 'BAD_INPUT', message: 'promptTemplate required' } }, 400);
+      }
+      if (template === String(existing.prompt_template).trim()) {
+        return c.json({ ok: false, error: { code: 'NO_CHANGE', message: 'Nothing changed in this prompt.' } }, 409);
+      }
+      const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+      const requested = typeof body.newVersion === 'string' ? body.newVersion.trim().slice(0, 80) : '';
+      const newVersion = requested || `${existing.version}-edit-${stamp}`;
+      const { data: created, error: insertError } = await db
+        .from('prompt_versions')
+        .insert({
+          project_id: existing.project_id,
+          stage: existing.stage,
+          version: newVersion,
+          prompt_template: template,
+          judge_rubric: existing.judge_rubric ?? null,
+          parent_version_id: existing.id,
+          is_candidate: true,
+          is_active: false,
+          traffic_percentage: 0,
+        })
+        .select('id, version, content_hash')
+        .single();
+      if (insertError) {
+        if (insertError.code === '23505') {
+          return c.json({ ok: false, error: { code: 'VERSION_TAKEN', message: `Version "${newVersion}" already exists for this stage. Pick a new name.` } }, 409);
+        }
+        return c.json({ ok: false, error: { code: 'DB_ERROR', message: insertError.message } }, 400);
+      }
+      await logAudit(db, existing.project_id, userId, 'prompt.version_created', 'prompt_version', created!.id, {
+        stage: existing.stage,
+        version: newVersion,
+        parent_version_id: existing.id,
+        parent_version: existing.version,
+        parent_content_hash: existing.content_hash,
+        content_hash: (created as { content_hash?: string }).content_hash ?? null,
+      });
+      return c.json({ ok: true, data: { id: created!.id, version: newVersion, newVersion: true } });
+    }
+
+    const patch = {
+      trafficPercentage: typeof body.trafficPercentage === 'number' ? body.trafficPercentage : undefined,
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,
+      isCandidate: typeof body.isCandidate === 'boolean' ? body.isCandidate : undefined,
+    };
+    const change = rolloutChange(existing, patch);
+
+    // More exposure (traffic up, or activate) goes through the approval RPC:
+    // a named owner/admin, a golden-set result, an audit row.
+    if (change.raises) {
+      const answer = await approvePromptRollout(db, {
+        promptVersionId: id,
+        actorId: userId,
+        action: patch.isActive === true ? 'activate' : 'traffic',
+        trafficPct: typeof patch.trafficPercentage === 'number' ? Math.round(patch.trafficPercentage) : null,
+        evalRunId: typeof body.evalRunId === 'string' ? body.evalRunId : null,
+        overrideReason: typeof body.overrideReason === 'string' ? body.overrideReason : null,
+        proposalId: typeof body.proposalId === 'string' ? body.proposalId : null,
+      });
+      return c.json(answer.body, answer.status);
+    }
+
+    // Less exposure is always allowed, and audited.
+    const updates: Record<string, unknown> = {};
+    if (typeof patch.trafficPercentage === 'number') {
+      updates.traffic_percentage = Math.max(0, Math.min(100, Math.round(patch.trafficPercentage)));
+      if (updates.traffic_percentage === 0) updates.rollout_canary_pct = 0;
+    }
+    if (patch.isActive === false && existing.is_active) {
+      updates.is_active = false;
+      updates.traffic_percentage = 0;
+      updates.rollout_canary_pct = 0;
+    }
+    if (patch.isCandidate === false) {
+      updates.is_candidate = false;
+      updates.traffic_percentage = 0;
+      updates.rollout_canary_pct = 0;
+    } else if (patch.isCandidate === true && !existing.is_active) {
+      updates.is_candidate = true;
+    }
+    if (Object.keys(updates).length === 0) return c.json({ ok: true });
+
+    // Read before the write: the audit row records what the share was.
+    const trafficFrom = existing.traffic_percentage ?? 0;
     const { error } = await db.from('prompt_versions').update(updates).eq('id', id);
     if (error)
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
@@ -400,14 +516,22 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
       db,
       existing.project_id,
       userId,
-      'settings.updated',
+      patch.isActive === false ? 'prompt.deactivated' : 'prompt.traffic_reduced',
       'prompt_version',
       id,
-      updates,
+      {
+        stage: existing.stage,
+        version: existing.version,
+        content_hash: existing.content_hash,
+        traffic_from: trafficFrom,
+        ...updates,
+      },
     );
     return c.json({ ok: true });
   });
 
+  // ADR 0089: a version is archived, never deleted, so its name is never
+  // reused for different text and its results keep their meaning.
   app.delete('/v1/admin/prompt-lab/prompts/:id', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const id = c.req.param('id')!;
@@ -416,7 +540,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
     const { data: existing } = await db
       .from('prompt_versions')
-      .select('id, project_id, is_active')
+      .select('id, project_id, stage, version, content_hash, is_active, archived_at')
       .eq('id', id)
       .maybeSingle();
     if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
@@ -432,24 +556,26 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     if (!projectIds.includes(existing.project_id)) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
     }
+    const denied = await projectConfigDenied(c, db, existing.project_id, userId, 'change prompts');
+    if (denied) return denied;
     if (existing.is_active) {
       return c.json(
         { ok: false, error: { code: 'IN_USE', message: 'Deactivate before deleting.' } },
         409,
       );
     }
-    const { error } = await db.from('prompt_versions').delete().eq('id', id);
+    if (existing.archived_at) return c.json({ ok: true });
+    const { error } = await db
+      .from('prompt_versions')
+      .update({ archived_at: new Date().toISOString(), is_candidate: false, traffic_percentage: 0, rollout_canary_pct: 0 })
+      .eq('id', id);
     if (error)
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
-    await logAudit(
-      db,
-      existing.project_id,
-      userId,
-      'settings.updated',
-      'prompt_version_delete',
-      id,
-      {},
-    );
+    await logAudit(db, existing.project_id, userId, 'prompt.archived', 'prompt_version', id, {
+      stage: existing.stage,
+      version: existing.version,
+      content_hash: existing.content_hash,
+    });
     return c.json({ ok: true });
   });
 }

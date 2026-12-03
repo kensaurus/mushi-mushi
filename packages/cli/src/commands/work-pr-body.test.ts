@@ -24,7 +24,8 @@ describe('checkedLine', () => {
 describe('the PR mushi work opens', () => {
   const src = readFileSync(join(__dirname, 'work.ts'), 'utf8')
   it('builds its body with the shared template, never from the last lines of the chat', () => {
-    expect(src).toContain('const body = fixPrBody({')
+    // The template body gets the AI-generated line (ai-disclosure.ts) on top.
+    expect(src).toMatch(/const body = withAiGeneratedLine\(\s*fixPrBody\(\{/)
     expect(src).not.toMatch(/const last = run\.stdout\.trim\(\)\.split\('\\n'\)[^\n]*\n\s*await commitWithHooks\(wt, \['--quiet', '-m', prTitle/)
     expect(src).not.toContain("Mushi's AI review decides whether it merges.`")
   })
@@ -38,6 +39,7 @@ describe('the PR mushi work opens', () => {
     expect(body).toContain('checkedBy: [redGreenSaid,')
     expect(body).toContain('needsReview: redGreenConcern(redGreen)')
     // The agent's tests never see the worker's keys.
-    expect(body).toMatch(/run: \(cmd, args, cwd\) => runProc\(cmd, args, \{ cwd, env: agentEnv\(process\.env, empty\)/)
+    // ADR 0087: the tests are the agent's code, so they run in the sandbox (box), never with the host's environment.
+    expect(body).toMatch(/run: \(cmd, args, cwd\) => box\(cmd, args, \{ cwd,/)
   })
 })

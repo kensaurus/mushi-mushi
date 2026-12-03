@@ -63,7 +63,7 @@ describe('scoreboardRows + stageVerdict', () => {
     const [stage2, judge] = scoreboardRows(['stage2', 'judge'], grouped)
     expect(stage2!.active?.version).toBe('v3')
     expect(stage2!.candidate?.version).toBe('v4')
-    expect(stageVerdict(stage2!)).toEqual({ text: 'Test is ahead by 6 points: consider promoting it', tone: 'ok' })
+    expect(stageVerdict(stage2!)).toEqual({ text: 'Test is ahead by 6 points: ready for your approval', tone: 'ok' })
     expect(stageVerdict(judge!)).toEqual({ text: 'Nothing being tested', tone: 'muted' })
   })
 

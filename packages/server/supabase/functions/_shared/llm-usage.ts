@@ -20,7 +20,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { extractAnthropicCacheUsage, logLlmInvocation, type LlmInvocationRecord } from './telemetry.ts'
+import { extractCacheUsage, logLlmInvocation, type LlmInvocationRecord } from './telemetry.ts'
 import { sanitizeLlmError } from './llm-error-sanitize.ts'
 import { isKnownModel } from './llm-cost.ts'
 import { takeVendorCost } from './vendor-cost.ts'
@@ -138,8 +138,11 @@ export function buildLlmUsageRecord(ctx: LlmUsageContext, outcome: LlmUsageOutco
     providerMetadata?: unknown
     response?: { id?: unknown }
   } | null
-  const cache = extractAnthropicCacheUsage(
+  // Provider metadata first (AI SDK results), then a raw provider body
+  // (`usage.prompt_tokens_details.cached_tokens`, `usage.cache_read_input_tokens`).
+  const cache = extractCacheUsage(
     resultObj?.experimental_providerMetadata ?? resultObj?.providerMetadata,
+    resultObj,
   )
   const primaryModel = ctx.primaryModel ?? ctx.model
   const fallbackUsed = ctx.fallbackUsed ?? primaryModel !== ctx.model

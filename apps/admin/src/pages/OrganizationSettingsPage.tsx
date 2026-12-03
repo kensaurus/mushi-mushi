@@ -48,6 +48,7 @@ import {
   type MembersTabId,
 } from '../components/members/types'
 import { consoleDate } from '../lib/format'
+import { TeamSignInRulesCard } from '../components/security/TeamSignInRulesCard'
 
 // Undo window for soft-delete operations on this page. Long enough for the
 // "wait, that wasn't who I meant" reaction (Nielsen reports ~5-10 s for
@@ -162,7 +163,7 @@ const JOINED_VIA_META: Record<JoinedVia, { label: string; tooltip: string; tone:
   },
   sso: {
     label: 'SSO',
-    tooltip: 'Provisioned through your identity provider (SCIM/OIDC).',
+    tooltip: 'Joined by signing in through your SAML identity provider.',
     tone: 'bg-surface-overlay text-fg-muted',
   },
   direct_admin: {
@@ -832,6 +833,9 @@ export function OrganizationSettingsPage() {
           </div>
         )}
       </Card>
+
+      {/* Require two-step sign-in for every member (ADR 0093). */}
+      <TeamSignInRulesCard orgId={activeOrgId} />
 
       {/* Hand-over and leaving. There is no one-click transfer: ownership
           moves by promoting a teammate, then changing your own role. */}

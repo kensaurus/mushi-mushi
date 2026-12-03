@@ -20,6 +20,7 @@ import { safeFetch } from './inventory-guards.ts'
 import { isCodebaseIndexFailing } from './sweep-error-classifier.ts'
 import { dereferenceMaybeVault } from './settings-secrets.ts'
 import { resolveLlmKey } from './byok.ts'
+import { cursorKeyForNewWork, describeCursorKey, type CursorKeyPick } from './cursor-keys.ts'
 import { aiProviderForProject } from './ai-provider.ts'
 import { isSlackChannelUnusable } from './slack.ts'
 import { platformLangfuseHost } from './langfuse-host.ts'
@@ -563,37 +564,61 @@ export async function probeIntegration(
 
   // ── cursor_cloud ──────────────────────────────────────────────────────────
   if (kind === 'cursor_cloud') {
-    // The key a fix would use (the key pool first, cursorKeyForNewWork), then
-    // the old per-app field. Probing only the old field said "invalid or
-    // revoked" while every fix ran on a working pooled key (2026-10-30).
-    const apiKey =
-      (await pooledKey(db, projectId, 'cursor')) ||
-      (await dereferenceMaybeVault(db, settings.cursor_api_key_ref ?? null)) ||
-      Deno.env.get('CURSOR_API_KEY') ||
-      ''
-    if (!apiKey) {
+    // Test exactly the key a fix would be billed to: the dispatch's own pick
+    // (cursor-keys.ts cursorKeyForNewWork: the app's pool key, its
+    // Integrations key, the shared pool, used-up and can't-reach keys
+    // skipped). Probing `pool || Integrations` said "Connected" while the key
+    // that paid was dead (2026-12-02). When Cursor refuses the Integrations
+    // key, dispatch goes on the pool without it, so the probe does too.
+    const probeCursorKey = async (key: string) => {
+      // v1 key probe — same endpoint byok-validation.ts uses, so the
+      // Integrations page and the BYOK validator can never disagree.
+      // Response is ApiKeyInfo { apiKeyName, createdAt, userEmail?, … }.
+      const res = await fetch('https://api.cursor.com/v1/me', {
+        headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'mushi-mushi-health-probe/1.0' },
+        signal: AbortSignal.timeout(8_000),
+      })
+      const data = res.ok ? await res.json() as { apiKeyName?: string; userEmail?: string; email?: string } : null
+      return { status: res.status, ok: res.ok, who: data ? (data.userEmail ?? data.email ?? data.apiKeyName ?? 'Cursor account') : null }
+    }
+    const pickOpts = { repoUrl: settings.github_repo_url ?? null, purpose: 'probe' as const }
+    let pick: CursorKeyPick | null = null
+    if (projectId) {
+      pick = await cursorKeyForNewWork(db, projectId, pickOpts).catch(() => null)
+    } else {
+      const legacy = await dereferenceMaybeVault(db, settings.cursor_api_key_ref ?? null)
+      const env = Deno.env.get('CURSOR_API_KEY')
+      pick = legacy ? { key: legacy, keyId: null, source: 'legacy' } : env ? { key: env, keyId: null, source: 'env' } : null
+    }
+    if (!pick?.key) {
       status = 'unknown'
       detail = 'No Cursor API key configured. Paste your crsr_… key under Integrations → Cursor Cloud.'
     } else {
       try {
-        // v1 key probe — same endpoint byok-validation.ts uses, so the
-        // Integrations page and the BYOK validator can never disagree.
-        // Response is ApiKeyInfo { apiKeyName, createdAt, userEmail?, … }.
-        const res = await fetch('https://api.cursor.com/v1/me', {
-          headers: { Authorization: `Bearer ${apiKey}`, 'User-Agent': 'mushi-mushi-health-probe/1.0' },
-          signal: AbortSignal.timeout(8_000),
-        })
-        httpStatus = res.status
-        if (res.ok) {
-          const data = await res.json() as { apiKeyName?: string; userEmail?: string; email?: string }
+        let answer = await probeCursorKey(pick.key)
+        let refusedLegacy: number | null = null
+        if (pick.source === 'legacy' && (answer.status === 401 || answer.status === 403) && projectId) {
+          const next = await cursorKeyForNewWork(db, projectId, { ...pickOpts, skipLegacy: true }).catch(() => null)
+          if (next?.key) {
+            refusedLegacy = answer.status
+            pick = next
+            answer = await probeCursorKey(next.key)
+          }
+        }
+        httpStatus = answer.status
+        const tested = `Tested the key fixes use: ${describeCursorKey(pick)}.`
+        const legacyNote = refusedLegacy
+          ? ` Cursor refused the app's key from Integrations (HTTP ${refusedLegacy}), so fixes skip it; remove or replace it under Integrations → Cursor Cloud.`
+          : ''
+        if (answer.ok) {
           status = 'ok'
-          detail = `Connected as ${data.userEmail ?? data.email ?? data.apiKeyName ?? 'Cursor account'}`
-        } else if (res.status === 401 || res.status === 403) {
+          detail = `Connected as ${answer.who}. ${tested}${legacyNote}`
+        } else if (answer.status === 401 || answer.status === 403) {
           status = 'down'
-          detail = 'API key invalid or revoked. Regenerate at cursor.com/dashboard/integrations.'
+          detail = `API key invalid or revoked. Regenerate at cursor.com/dashboard/integrations. ${tested}${legacyNote}`
         } else {
           status = 'degraded'
-          detail = `HTTP ${res.status}`
+          detail = `HTTP ${answer.status}. ${tested}${legacyNote}`
         }
       } catch (err) {
         status = 'down'

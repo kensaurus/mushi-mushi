@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "about": "Mushi's own security check rules (ADR 0095). Each rule: what the check reads, its severity before any live test, the severity a live test can prove, why it matters in plain words, how to fix it, and how the re-test decides it is closed. No third-party rule packs. An app can turn a rule off or accept a table in the console; that is audited and shown, and never closes a finding.",
+  "rules": {
+    "rls_off_exposed": {
+      "title": "Table open to the internet",
+      "check": "A table in an API schema has row level security turned off, and the anon or signed-in role may read or write it.",
+      "severity": "high",
+      "provenSeverity": "critical",
+      "probe": "anon_read",
+      "why": "Your app's public key is in every copy of your app. With row level security off, anyone holding that key can read or change every row of this table.",
+      "fix": "Turn on row level security and add policies in the same migration, so your app keeps working. Rows that belong to a user get a policy that checks auth.uid() against the owner column.",
+      "retest": "Closed, proven, when row level security is on and a request with only the public key reads no rows."
+    },
+    "policy_public_read_user_data": {
+      "title": "Anyone can read user data",
+      "check": "A SELECT policy for anon or public is USING (true) on a table with a user owner column or personal-looking columns.",
+      "severity": "high",
+      "provenSeverity": "critical",
+      "probe": "anon_read",
+      "why": "The policy lets anyone with your public key read every row, including rows that belong to other users.",
+      "fix": "Replace USING (true) with a check on the owner, for example USING (auth.uid() = user_id). If some columns must be public, expose them through a view that selects only those columns.",
+      "retest": "Closed, proven, when the policy no longer allows everyone and a request with only the public key reads no rows."
+    },
+    "policy_signed_in_read_all": {
+      "title": "Any signed-in user can read everyone's rows",
+      "check": "A SELECT policy for authenticated is USING (true) on a table with a user owner column.",
+      "severity": "medium",
+      "provenSeverity": "critical",
+      "probe": "cross_user_read",
+      "why": "Anyone can sign up, so 'signed in' is not a protection. Each signed-in user can read the rows of every other user.",
+      "fix": "Replace USING (true) with USING (auth.uid() = <owner column>), or with a membership check when rows are shared within a team.",
+      "retest": "Closed, proven, when the policy checks the owner and test account A can no longer read test account B's rows."
+    },
+    "policy_open_write": {
+      "title": "Anyone can change rows",
+      "check": "An INSERT, UPDATE, DELETE or ALL policy for anon, public or authenticated uses (true), on a table the role may write.",
+      "severity": "high",
+      "provenSeverity": "high",
+      "probe": null,
+      "why": "The policy lets anyone add, change or delete rows they do not own. Mushi never tests writes on your live data, so this stays high, not critical.",
+      "fix": "Give the write policy a WITH CHECK (and USING for update and delete) that ties the row to auth.uid(). Writes only your server makes should go through an edge function with no client policy at all.",
+      "retest": "Closed, when the policy no longer uses (true) for that role."
+    },
+    "view_bypasses_rls": {
+      "title": "View skips row level security",
+      "check": "A view the anon or signed-in role may read runs as its owner (no security_invoker), so the tables' policies do not apply.",
+      "severity": "high",
+      "provenSeverity": "critical",
+      "probe": "anon_read",
+      "why": "A view runs with its creator's rights by default, so it can show rows the table's own policies would hide.",
+      "fix": "Recreate the view WITH (security_invoker = true), or revoke select on it from anon and authenticated.",
+      "retest": "Closed, proven, when the view runs as the caller or the role can no longer read it, and a request with only the public key reads no rows."
+    },
+    "supabase_advisor": {
+      "title": "Supabase security advisor",
+      "check": "A lint from Supabase's own security advisor for this project.",
+      "severity": "medium",
+      "provenSeverity": "medium",
+      "probe": null,
+      "why": "Supabase flags this setting as a security risk for your project.",
+      "fix": "Follow the advisor's remediation link for the exact steps.",
+      "retest": "Closed, when the advisor no longer lists it."
+    },
+    "secret_key_in_client": {
+      "title": "Secret key shipped to browsers",
+      "check": "A Supabase service_role key or sb_secret_ key appears in the JavaScript your live site serves.",
+      "severity": "high",
+      "provenSeverity": "critical",
+      "probe": "served_bundle",
+      "why": "A secret key skips every row level security policy. Anyone who opens your site can copy it and read or delete all your data.",
+      "fix": "Rotate the key in the Supabase dashboard now: it has already shipped. Then move the code that needs it into an edge function or server route, and keep the key out of any NEXT_PUBLIC_, VITE_ or EXPO_PUBLIC_ variable.",
+      "retest": "Closed, proven, when the live site's JavaScript no longer contains the key. Mushi cannot see whether the old key still works, so rotate it as well."
+    },
+    "bucket_public_listing": {
+      "title": "Anyone can list your files",
+      "check": "A public storage bucket has a SELECT policy that lets anon or public list its files.",
+      "severity": "medium",
+      "provenSeverity": "high",
+      "probe": "anon_list",
+      "why": "A public bucket serves files by URL. A listing policy also lets anyone list every file name, which often holds user ids or private names.",
+      "fix": "Drop the broad SELECT policy on storage.objects for this bucket. Public file URLs keep working without it.",
+      "retest": "Closed, proven, when a list request with only the public key returns no files."
+    }
+  }
+}

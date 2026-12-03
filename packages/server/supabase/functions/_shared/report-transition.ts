@@ -48,6 +48,8 @@ export interface TransitionActor {
   kind: 'admin' | 'slack' | 'system';
   /** Console user id, Slack user id, or automation name. */
   id: string;
+  /** For a Slack click: the Mushi member it acted as (ADR 0093). */
+  userId?: string;
 }
 
 /**
@@ -86,7 +88,7 @@ export function runStatusTransitionSideEffects(
       actor:
         input.actor.kind === 'admin'
           ? { kind: 'admin', userId: input.actor.id }
-          : { kind: input.actor.kind, id: input.actor.id },
+          : { kind: input.actor.kind, id: input.actor.id, ...(input.actor.userId ? { userId: input.actor.userId } : {}) },
     }).catch((e) =>
       transitionLog.warn('Plugin dispatch failed', {
         event: 'report.status_changed',

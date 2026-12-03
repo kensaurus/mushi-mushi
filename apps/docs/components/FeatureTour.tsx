@@ -8,7 +8,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
-const CONSOLE = 'https://kensaur.us/mushi-mushi/admin'
+const CONSOLE = 'https://mushi.kensaur.us'
 
 export interface Feature {
   id: string

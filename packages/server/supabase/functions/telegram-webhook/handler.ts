@@ -33,6 +33,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { AI_INTERACTION_LINE, AI_PART, aiNotice } from '../_shared/ai-text-mark.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { constantTimeEqual } from '../_shared/slack-verify.ts'
 import type { VoiceIngestInput, VoiceIngestResult } from '../_shared/voice-intake.ts'
@@ -164,7 +165,9 @@ const NOT_BOUND_TEXT =
   'Open the Mushi console → Settings → Voice intake → Telegram, generate a code, then send me:\n' +
   '/start <code>'
 
+// EU AI Act Art. 50(1): the chat says an AI answers before anything else.
 const HELP_TEXT =
+  `${AI_INTERACTION_LINE}\n\n` +
   'Send me a voice note (or type a request) and I will transcribe it, propose an action and ask you to confirm before anything runs.\n\n' +
   '/start <code> — connect this chat to a project\n' +
   '/help — this message'
@@ -175,9 +178,11 @@ export function buildVoiceReplyText(result: VoiceIngestResult, adminBaseUrl?: st
   const transcript = truncate((result.transcript ?? '').trim(), 2500)
   switch (result.status) {
     case 'awaiting_confirm':
+      // Art. 50(1) line first; the proposed summary is the intent model's (Art. 50(2)).
       return truncate(
-        `🎙 I heard:\n\n“${transcript}”\n\n` +
-          `Proposed action: ${result.action}\n${truncate(result.summary ?? '', 1000)}\n\n` +
+        `${AI_INTERACTION_LINE}\n\n🎙 I heard:\n\n“${transcript}”\n\n` +
+          `Proposed action: ${result.action}\n${truncate(result.summary ?? '', 1000)}\n` +
+          `${result.summary ? `${aiNotice(AI_PART.summary)}\n` : ''}\n` +
           'Confirm within 10 minutes, or cancel.',
         TELEGRAM_MESSAGE_MAX_CHARS,
       )
@@ -334,7 +339,7 @@ async function handleStart(
   const { data: project } = await deps.db.from('projects').select('name').eq('id', projectId).maybeSingle()
   const name = (project as { name?: string | null } | null)?.name ?? 'your project'
   log.info('telegram chat bound', { projectId, chatId })
-  await reply(`✅ Connected to ${name}.\n\nSend me a voice note or type what you want done — I will read it back and ask you to confirm.`)
+  await reply(`✅ Connected to ${name}.\n\n${AI_INTERACTION_LINE} Send me a voice note or type what you want done — I will read it back and ask you to confirm.`)
   return { handled: 'start_bound' }
 }
 

@@ -3,12 +3,14 @@ import type { Context, Hono } from 'npm:hono@4';
 import { isSpendLimitField, SPEND_LIMIT_FIELDS, validateSpendLimit } from '../../_shared/autofix-budget.ts';
 import type { Variables } from '../types.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
+import { requireOrgRole } from '../../_shared/org-role.ts';
 
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { jwtAuth, adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts';
 import { requireFeature } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { requireAudit, auditableSettingChanges } from '../../_shared/audit-required.ts';
 import { invalidateSetupGapsForKey, type KeyOwner as SetupGapKeyOwner } from '../../_shared/setup-gap-invalidate.ts';
 import { brandFooterDefaultForProject } from '../../_shared/brand-footer.ts';
 import {
@@ -282,10 +284,12 @@ import {
   type ByokKeyHealthInput,
 } from '../../_shared/byok-key-health.ts';
 import {
+  clearOpenRouterPrivacyCache,
   isLegacyByokProvider,
   LEGACY_BYOK_PROVIDERS,
   type LegacyByokProvider,
 } from '../../_shared/byok.ts';
+import { parseOpenRouterPrivacy } from '../../_shared/openrouter-privacy.ts';
 import { isOperatorProject } from '../../_shared/operator-gate.ts';
 import { fetchProviderCredits, isOpenRouterBaseUrl } from '../../_shared/provider-credits.ts';
 import { providerFromModel } from '../../_shared/hosted-llm-billing.ts';
@@ -703,9 +707,10 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
-    // Viewers read settings; every key below changes the project.
-    const viewerDenied = denyViewerWrite(c, project.organization_role, 'change project settings');
-    if (viewerDenied) return viewerDenied;
+    // Members and viewers read settings; every key below changes how the
+    // app is set up, so only team owners and admins write (ADR 0093).
+    const roleDenied = requireOrgRole(c, project.organization_role, 'change project settings');
+    if (roleDenied) return roleDenied;
 
     const allowed = [
       'slack_webhook_url',
@@ -1086,6 +1091,20 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         continue;
       }
       updates[key] = value;
+    }
+
+    // Audit first (ADR 0090): which settings change, and to what, except
+    // values that are secrets or secret-bearing URLs (only "set"/"cleared").
+    if (Object.keys(updates).length > 0) {
+      const refused = await requireAudit(c, db, {
+        projectId: project.id,
+        actorId: userId,
+        action: 'settings.updated',
+        resourceType: 'project_settings',
+        resourceId: project.id,
+        metadata: { changes: auditableSettingChanges(updates) },
+      });
+      if (refused) return refused;
     }
 
     const { error } = await db
@@ -2116,6 +2135,63 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
   });
 
   // ============================================================
+  // AI privacy (ADR 0096): which OpenRouter providers the project's own
+  // OpenRouter keys may reach. off | no_training | zero_retention. Mushi's
+  // own OpenRouter calls always ask for providers that don't train.
+  // ============================================================
+
+  app.get('/v1/admin/byok/ai-privacy', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string;
+    const db = getServiceClient();
+    const resolvedProject = await resolveOwnedProject(c, db, userId, {
+      noProjectResponse: () => c.json({ ok: true, data: { openRouterPrivacy: 'off' } }),
+    });
+    if ('response' in resolvedProject) return resolvedProject.response;
+    const { data, error } = await db
+      .from('project_settings')
+      .select('openrouter_privacy')
+      .eq('project_id', resolvedProject.project.id)
+      .maybeSingle();
+    // Before migration 20261202270000 the column is missing: report 'off'.
+    if (error && error.code !== '42703') return dbError(c, error);
+    const level = parseOpenRouterPrivacy((data as { openrouter_privacy?: unknown } | null)?.openrouter_privacy);
+    return c.json({ ok: true, data: { openRouterPrivacy: level } });
+  });
+
+  app.put('/v1/admin/byok/ai-privacy', jwtAuth, requireFeature('byok'), async (c) => {
+    const userId = c.get('userId') as string;
+    const body = (await c.req.json().catch(() => ({}))) as { openRouterPrivacy?: unknown };
+    const level = body.openRouterPrivacy;
+    if (level !== 'off' && level !== 'no_training' && level !== 'zero_retention') {
+      return c.json(
+        { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Pick off, no_training or zero_retention.' } },
+        400,
+      );
+    }
+    const db = getServiceClient();
+    const resolvedProject = await resolveOwnedProject(c, db, userId);
+    if ('response' in resolvedProject) return resolvedProject.response;
+    const viewerDenied = denyViewerWrite(c, resolvedProject.project.organization_role, 'change AI keys');
+    if (viewerDenied) return viewerDenied;
+    const projectId = resolvedProject.project.id;
+    const { error } = await db
+      .from('project_settings')
+      .upsert({ project_id: projectId, openrouter_privacy: level }, { onConflict: 'project_id' });
+    if (error?.code === 'PGRST204' || error?.code === '42703') {
+      return c.json(
+        { ok: false, error: { code: 'NOT_READY', message: 'This setting is not available yet. Try again after the next update.' } },
+        503,
+      );
+    }
+    if (error) return dbError(c, error);
+    clearOpenRouterPrivacyCache(projectId);
+    await logAudit(db, projectId, userId, 'settings.updated', 'byok', 'ai-privacy', {
+      openRouterPrivacy: level,
+    }).catch(() => {});
+    return c.json({ ok: true, data: { openRouterPrivacy: level } });
+  });
+
+  // ============================================================
   // Firecrawl BYOK admin endpoints
   //
   // Firecrawl is a non-LLM provider (web scraping / search) used by the new
@@ -2137,13 +2213,14 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
 
-    const { data } = await db
-      .from('project_settings')
-      .select(
-        'byok_firecrawl_key_ref, byok_firecrawl_key_hint, byok_firecrawl_key_added_at, byok_firecrawl_key_last_used_at, byok_firecrawl_test_status, byok_firecrawl_tested_at, firecrawl_allowed_domains, firecrawl_max_pages_per_call',
-      )
-      .eq('project_id', project.id)
-      .maybeSingle();
+    const firecrawlCols =
+      'byok_firecrawl_key_ref, byok_firecrawl_key_hint, byok_firecrawl_key_added_at, byok_firecrawl_key_last_used_at, byok_firecrawl_test_status, byok_firecrawl_tested_at, firecrawl_allowed_domains, firecrawl_max_pages_per_call';
+    const readFirecrawl = (cols: string) =>
+      db.from('project_settings').select(cols).eq('project_id', project.id).maybeSingle();
+    // firecrawl_zdr arrives with migration 20261202270000; read without it until then.
+    let firecrawlRead = await readFirecrawl(`${firecrawlCols}, firecrawl_zdr`);
+    if (firecrawlRead.error?.code === '42703') firecrawlRead = await readFirecrawl(firecrawlCols);
+    const data = firecrawlRead.data as Record<string, unknown> | null;
 
     return c.json({
       ok: true,
@@ -2156,6 +2233,8 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         testedAt: (data?.byok_firecrawl_tested_at as string | null) ?? null,
         allowedDomains: (data?.firecrawl_allowed_domains as string[] | null) ?? [],
         maxPagesPerCall: (data?.firecrawl_max_pages_per_call as number | null) ?? 5,
+        // Ask Firecrawl to keep nothing (needs a Firecrawl team with ZDR). ADR 0096.
+        zeroDataRetention: data?.firecrawl_zdr === true,
       },
     });
   });
@@ -2166,6 +2245,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       key?: string;
       allowedDomains?: string[];
       maxPagesPerCall?: number;
+      zeroDataRetention?: boolean;
     };
 
     const db = getServiceClient();
@@ -2224,10 +2304,18 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       );
     }
 
+    if (typeof body.zeroDataRetention === 'boolean') update.firecrawl_zdr = body.zeroDataRetention;
+
     const { error } = await db
       .from('project_settings')
       .upsert(update, { onConflict: 'project_id' });
     if (error) return dbError(c, error);
+
+    if ('firecrawl_zdr' in update) {
+      await logAudit(db, project.id, userId, 'settings.updated', 'byok', 'firecrawl', {
+        firecrawlZdr: update.firecrawl_zdr,
+      }).catch(() => {});
+    }
 
     if (update.byok_firecrawl_key_ref) {
       try {

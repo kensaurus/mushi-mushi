@@ -16,6 +16,14 @@
  * - The docs behavior uses cloudfront-mushi-docs-response.js (different fallback).
  *
  * NOTES:
+ * - Since ADR 0091 the console runs on https://mushi.kensaur.us (headers from
+ *   cloudfront-mushi-console-headers.js). /mushi-mushi/admin/* now serves
+ *   apps/admin/legacy-origin/: a page that clears the console's keys on this
+ *   shared origin and forwards. This function still covers it and the old
+ *   hashed assets that open tabs load.
+ * - script-src is 'self' only: the legacy page and the console build load
+ *   every script from a file (no inline script; guarded in
+ *   cloudfront-functions.test.mjs), so inline script never runs here.
  * - CSP allows connections to Supabase (*.supabase.co) for auth and API
  * - CSP allows Sentry and Langfuse for observability
  */
@@ -51,7 +59,7 @@ function handler(event) {
     // _shared/app-icon.ts) on Portfolio cards and the project switcher.
     // Google Play icons are already covered by *.googleusercontent.com.
     value:
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://www.google.com https://*.gstatic.com https://*.googleusercontent.com https://avatars.githubusercontent.com https://*.kensaur.us https://github.com https://*.mzstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://kensaur.us https://*.sentry.io https://*.cloud.langfuse.com; frame-src 'none'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://www.google.com https://*.gstatic.com https://*.googleusercontent.com https://avatars.githubusercontent.com https://*.kensaur.us https://github.com https://*.mzstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://kensaur.us https://*.sentry.io https://*.cloud.langfuse.com; frame-src 'none'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
   };
 
   if (status !== 403 && status !== 404) {

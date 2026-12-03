@@ -503,6 +503,15 @@ main :not(pre) > code {
   }
 }
 
+/* Header auth buttons (NavbarAuthChrome). The static HTML carries both
+   groups; the <head> script sets data-mushi-signed-in on <html> before paint
+   when the console's signed-in hint cookie is present
+   (lib/site-session-hint.ts). Unlayered, so it beats the `flex` utility. */
+html:not([data-mushi-signed-in]) .mushi-auth-signed-in,
+html[data-mushi-signed-in] .mushi-auth-signed-out {
+  display: none;
+}
+
 /* ---------------------------------------------------------------------------
  * 7. Editorial Hero (used by <EditorialHero /> on the index). The component
  *    is purely structural; all visual moves live here so the look stays in
@@ -1069,6 +1078,14 @@ main :not(pre) > code {
   height: auto;
   object-fit: cover;
   object-position: top center;
+}
+
+/* Screenshots with a light twin follow the site theme, not the OS: the site
+   opens light even on a dark OS (lib/theme.ts). The hidden twin is lazy and
+   display:none, so the browser does not fetch it. */
+html:not(.dark) .docs-screenshot__img--dark,
+html.dark .docs-screenshot__img--light {
+  display: none;
 }
 
 .docs-screenshot__expand-trigger {

@@ -14,7 +14,7 @@ const qs = (s: string) => new URLSearchParams(s)
 
 describe('one bar of health sections', () => {
   it('lists every section once: the AI & jobs tabs, then the other views', () => {
-    expect(healthSectionOptions().map((o) => o.label)).toEqual(['Overview', 'AI calls', 'Scheduled jobs', 'Recent traces', 'Code size', 'Schema changes', 'Unusual spikes'])
+    expect(healthSectionOptions().map((o) => o.label)).toEqual(['Overview', 'AI calls', 'Scheduled jobs', 'Recent traces', 'Code size', 'Schema changes', 'Unusual spikes', 'Safety stops'])
     expect(healthSectionOptions(undefined, { cron: 2 }).find((o) => o.id === 'cron')?.count).toBe(2)
   })
 

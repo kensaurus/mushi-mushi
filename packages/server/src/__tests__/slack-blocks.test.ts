@@ -27,7 +27,7 @@ let slack: SlackModule
 const envBackup = { ...process.env }
 
 beforeEach(async () => {
-  process.env.ADMIN_BASE_URL = 'https://kensaur.us/mushi-mushi/admin'
+  process.env.ADMIN_BASE_URL = 'https://mushi.kensaur.us'
   ;(globalThis as typeof globalThis & { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno = {
     env: { get: (key: string) => process.env[key] },
   }
@@ -50,13 +50,14 @@ function labels(blocks: unknown[]): string[] {
 const meta = (blocks: unknown[]) => (blocks[2] as { elements: Array<{ text: string }> }).elements[0].text
 
 describe('buildReportBlocks', () => {
-  it('uses compact header → summary → meta context → actions → id footer', () => {
+  it('uses compact header → summary → meta context → actions → id footer → AI-generated line', () => {
     const blocks = slack.buildReportBlocks(SAMPLE)
     expect(blockTypes(blocks)).toEqual([
       'header',
       'section',
       'context',
       'actions',
+      'context',
       'context',
     ])
   })
@@ -109,7 +110,7 @@ describe('buildReportBlocks', () => {
     const blocks = slack.buildReportBlocks({ ...SAMPLE, projectId: 'proj-uuid-1234' })
     const actions = (blocks[3] as { elements: Array<{ url?: string }> }).elements
     expect(actions[0].url).toBe(
-      `https://kensaur.us/mushi-mushi/admin/reports/${SAMPLE.reportId}?project=proj-uuid-1234`,
+      `https://mushi.kensaur.us/reports/${SAMPLE.reportId}?project=proj-uuid-1234`,
     )
   })
 
@@ -128,7 +129,7 @@ describe('buildReportBlocks', () => {
 
   it('adds an evidence context row only when there is evidence', () => {
     const bare = slack.buildReportBlocks(SAMPLE)
-    expect(blockTypes(bare)).toEqual(['header', 'section', 'context', 'actions', 'context'])
+    expect(blockTypes(bare)).toEqual(['header', 'section', 'context', 'actions', 'context', 'context'])
 
     const rich = slack.buildReportBlocks({
       ...SAMPLE,
@@ -138,7 +139,7 @@ describe('buildReportBlocks', () => {
       sdkPackage: '@mushi-mushi/react',
       sdkVersion: '2.1.0',
     })
-    expect(blockTypes(rich)).toEqual(['header', 'section', 'context', 'context', 'actions', 'context'])
+    expect(blockTypes(rich)).toEqual(['header', 'section', 'context', 'context', 'actions', 'context', 'context'])
     const evidence = (rich[3] as { elements: Array<{ text: string }> }).elements[0].text
     expect(evidence).toContain(':x: 3 console errors')
     expect(evidence).toContain(':no_entry: 1 failed request')

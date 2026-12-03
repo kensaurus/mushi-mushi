@@ -50,6 +50,7 @@ export type SsoTopPriority =
   | 'upgrade_required'
   | 'registration_failed'
   | 'pending_setup'
+  | 'domains_unverified'
   | 'no_providers'
   | 'healthy'
 
@@ -59,6 +60,7 @@ export function isSsoGuideExpanded(topPriority: SsoTopPriority | undefined): boo
     topPriority === 'upgrade_required' ||
     topPriority === 'registration_failed' ||
     topPriority === 'pending_setup' ||
+    topPriority === 'domains_unverified' ||
     topPriority === 'no_providers'
   )
 }

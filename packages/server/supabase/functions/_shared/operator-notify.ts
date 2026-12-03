@@ -18,7 +18,8 @@
  *     to the Kensaurus Bot channels (2026-11-17): SLACK_PAYMENTS_WEBHOOK_URL (#payments) or
  *     SLACK_ALERTS_WEBHOOK_URL (#alerts); OPERATOR_SLACK_WEBHOOK_URL stays as the fallback.
  *     Every Slack message starts with the app name, then one plain line, then the facts.
- *   - Discord incoming webhook (rich embeds, https://discord.com/api/webhooks/...)
+ *   - Discord incoming webhook (rich embeds, https://discord.com/api/webhooks/...). A notice
+ *     that carries personal data (a `slack` override) sends Discord the title and a pointer only.
  *   - Both auto-detected by URL host. Ship to whichever (or both) are set.
  *
  * GUARANTEES:
@@ -78,8 +79,8 @@ export interface NotifyArgs {
   category?: NotifyCategory
   /**
    * What Slack shows instead of `body` / `fields`, when those carry personal data (a support
-   * ticket's text and sender). Slack keeps 90 days of history in a shared workspace; Discord
-   * keeps the full version.
+   * ticket's text and sender). Slack keeps 90 days of history in a shared workspace. Discord
+   * then gets only the title, the footer (an id) and `url`.
    */
   slack?: { body: string; fields?: NotifyField[] }
   /** Ops hub: a machine name such as `payment.succeeded` (default `<category>.notice`). */
@@ -230,13 +231,17 @@ async function postDiscord(url: string, args: NotifyArgs): Promise<boolean> {
     return false
   }
 
+  // A notice with a `slack` override carries someone's personal data (a
+  // support ticket's text and sender). Discord is a third-party chat with its
+  // own retention, so it gets the title, the id (footer) and the link only.
+  const personal = !!args.slack
   const embed: Record<string, unknown> = {
     title: prefixForLevel(args.level) + args.title,
-    description: args.body,
+    description: personal ? 'Open the console to read it.' : args.body,
     color: COLORS[args.level].discordInt,
     timestamp: new Date().toISOString(),
   }
-  if (args.fields?.length) {
+  if (!personal && args.fields?.length) {
     embed.fields = args.fields.slice(0, 25).map((f) => ({
       name: f.label,
       value: f.value,

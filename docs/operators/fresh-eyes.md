@@ -52,7 +52,7 @@ mushi ux fresh-eyes --url https://kensaur.us/mushi-mushi/ --goal "get my first b
   (`%LOCALAPPDATA%` on Windows, else `$XDG_CONFIG_HOME` or `~/.config`; or
   `MUSHI_FRESH_EYES_PRESETS_FILE`), a JSON array of `{ "match": "<origin + path prefix>",
   "appHosts": [...], "successUrl", "successText", "terminal" }`. For Mushi itself that is
-  its Supabase project as an app host and a report page (`/mushi-mushi/admin/reports/*`)
+  its Supabase project as an app host and a report page (`https://mushi.kensaur.us/reports/*`)
   showing "Why it broke".
 - `--dry-run` creates no account, writes nothing to the app, files nothing and stops at
   the sign-up page; with `--sync` it still shows in the console, marked "look around only".

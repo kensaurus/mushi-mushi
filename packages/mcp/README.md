@@ -61,7 +61,7 @@ Claude Desktop does not expand `${VAR}` references in this file; Cursor and VS C
 | `diagnose_setup` | Explains a broken install and the one next step |
 | `search_mushi_docs` | Answers setup and API questions from the docs |
 
-The full catalog has 147 tools, plus 8 resources (`project://dashboard`, `project://stats`, …) and 4 prompts (`summarize_report_for_fix`, `triage_next_steps`, …). Every tool carries read-only and destructive hints, so your editor can ask before it changes anything. Full list: [MCP tool reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools).
+The full catalog has 154 tools, plus 8 resources (`project://dashboard`, `project://stats`, …) and 6 prompts (`summarize_report_for_fix`, `triage_next_steps`, …). Every tool carries read-only and destructive hints, so your editor can ask before it changes anything. Full list: [MCP tool reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools).
 
 **Tool groups.** New installs get a lean default: `triage`, `fixes`, `inventory`, `setup`, `docs`. Turn on more with `MUSHI_FEATURES=triage,qa,codebase` (stdio) or `?features=…` on the hosted URL, or everything with `all`. Groups: `qa`, `skills`, `codebase`, `rewards`, `admin`, `audit`, `usage`. For a chat tool such as Lovable, or an editor that caps how many tools it loads, `vibe` gives about a dozen tools for the core loop. Add `?read_only=1` to the hosted URL to hide every write tool.
 
@@ -71,7 +71,11 @@ The full catalog has 147 tools, plus 8 resources (`project://dashboard`, `projec
 | --- | --- | --- |
 | `report:write` | Send reports only. No admin access | Your app's SDK. Never an MCP client |
 | `mcp:read` | Every read tool and resource | Most agent loops |
-| `mcp:write` | Reads plus `dispatch_fix`, `merge_fix`, `transition_status` and other changes | Agents that should act on bugs |
+| `mcp:write` | Reads plus `transition_status` and other changes | Agents that should act on bugs |
+| `fixes:dispatch` | Ask to start a fix agent (`dispatch_fix`) | Agents that start fixes |
+| `fixes:merge` | Ask to merge a fix's PR (`merge_fix`). Not included in `mcp:write` | Agents that may propose merges |
+
+**A person approves every merge and fix an agent asks for.** With a key, `merge_fix` and `dispatch_fix` answer `approval_required` with a console link, and nothing runs until someone on the project approves it under *Waiting for your OK*; `get_approval` tells the agent what happened. On the hosted server, a client that supports MCP elicitation asks you in place instead. Mushi still checks CI and the AI review on the latest commit before any merge, and only a project owner or admin in the console can merge past a failed check. A project owner turns the `fixes:*` scopes on per key in the console (Projects → your app → Keys).
 
 A key without the needed scope gets a clear `INSUFFICIENT_SCOPE` error, never a silent failure. Your SDK key ships in your app's bundle, so it must never carry `mcp:write`; the console mints MCP keys separately. Never use a Supabase service-role key. If a laptop is lost, rotate the key in the console.
 
