@@ -14,12 +14,16 @@
  * regression in any of them fails here as well as in CI's plugin check.
  * The root `.mcp.json` stdio server must be an exact `@mushi-mushi/mcp`
  * version: `@latest` is the `mcp_unpinned` finding, and a caret range is
- * not a pin. `scripts/sync-mcp-pin.mjs` keeps that exact pin on release.
+ * not a pin. The release sync is checked by running
+ * `scripts/sync-mcp-pin.mjs` against a temporary config and reading back
+ * the exact version it writes.
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -257,10 +261,65 @@ describe('committed files', () => {
       args.find((arg) => typeof arg === 'string' && arg.startsWith('@mushi-mushi/mcp@')),
       `@mushi-mushi/mcp@${version}`,
     )
-    const sync = readFileSync(resolve(ROOT, 'scripts/sync-mcp-pin.mjs'), 'utf8')
-    const list = sync.match(/const EXACT_PINNED_FILES = \[([\s\S]*?)\]/)
-    assert.ok(list, 'EXACT_PINNED_FILES is missing')
-    assert.match(list[1], /'\.mcp\.json'/)
+  })
+
+  it('sync-mcp-pin writes the exact version into a temporary root .mcp.json', () => {
+    // A copy of the script makes its parent directory the root it edits, so
+    // the real repo stays untouched. The version here is not the published
+    // one: a run that reads the real package.json cannot satisfy the assert.
+    // Other pinned paths are filled from ENOENT, so a formatting change of
+    // the file list still reaches this write. Dropping `.mcp.json` from the
+    // exact-pin set leaves `@latest` in place and fails the assert.
+    const version = '9.8.7'
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-pin-'))
+    const script = join(dir, 'scripts', 'sync-mcp-pin.mjs')
+    const mcpPath = join(dir, '.mcp.json')
+    try {
+      mkdirSync(join(dir, 'scripts'), { recursive: true })
+      writeFileSync(script, readFileSync(resolve(ROOT, 'scripts/sync-mcp-pin.mjs')))
+      mkdirSync(join(dir, 'packages/mcp'), { recursive: true })
+      writeFileSync(join(dir, 'packages/mcp/package.json'), JSON.stringify({ version }))
+      writeFileSync(
+        mcpPath,
+        `${JSON.stringify(
+          {
+            mcpServers: {
+              'mushi-stdio': { command: 'npx', args: ['-y', '@mushi-mushi/mcp@latest'] },
+            },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+
+      let res
+      for (let i = 0; i < 40; i++) {
+        res = spawnSync(process.execPath, [script], { encoding: 'utf8', cwd: dir })
+        const missing = `${res.stderr ?? ''}`.match(/ENOENT: no such file or directory, open '([^']+)'/)
+        if (!missing) break
+        const abs = missing[1]
+        assert.ok(abs.startsWith(`${dir}/`), `sync script read outside the temp root: ${abs}`)
+        mkdirSync(dirname(abs), { recursive: true })
+        // JSON stubs also carry packagePin: the discovery catalog is rewritten
+        // only when that field is present. Other files only need a spec literal.
+        writeFileSync(
+          abs,
+          abs.endsWith('.json') ? '{"packagePin":"@mushi-mushi/mcp@0.0.0"}\n' : '@mushi-mushi/mcp@latest\n',
+        )
+      }
+
+      const out = `${res.stdout ?? ''}${res.stderr ?? ''}`
+      assert.equal(res.status, 0, out)
+      const raw = readFileSync(mcpPath, 'utf8')
+      const written = JSON.parse(raw)
+      assert.equal(
+        written.mcpServers['mushi-stdio'].args.find((arg) => typeof arg === 'string' && arg.startsWith('@mushi-mushi/mcp@')),
+        `@mushi-mushi/mcp@${version}`,
+        raw,
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('the Cursor manifest passes its own lint', () => {
