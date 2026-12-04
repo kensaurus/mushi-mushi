@@ -1,5 +1,21 @@
 # @mushi-mushi/vue
 
+## 1.0.6
+
+### Patch Changes
+
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [366fe80]
+- Updated dependencies [366fe80]
+- Updated dependencies [e63c3b1]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+  - @mushi-mushi/web@1.41.0
+  - @mushi-mushi/core@1.41.0
+
 ## 1.0.5
 
 ### Patch Changes

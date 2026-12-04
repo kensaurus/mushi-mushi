@@ -1,5 +1,39 @@
 # create-mushi-mushi
 
+## 0.6.21
+
+### Patch Changes
+
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- Updated dependencies [e0b44d8]
+- Updated dependencies [7e89bcc]
+- Updated dependencies [fa57067]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [fa57067]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [2ff6f6f]
+- Updated dependencies [fa57067]
+- Updated dependencies [bbe9af2]
+- Updated dependencies [366fe80]
+- Updated dependencies [366fe80]
+- Updated dependencies [e0b44d8]
+- Updated dependencies [fa57067]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [d91f4b2]
+- Updated dependencies [0a111be]
+- Updated dependencies [2ff6f6f]
+- Updated dependencies [e63c3b1]
+- Updated dependencies [fa57067]
+- Updated dependencies [032713a]
+- Updated dependencies [5d4bd0e]
+- Updated dependencies [0a111be]
+- Updated dependencies [d91f4b2]
+  - @mushi-mushi/cli@0.44.0
+
 ## 0.6.20
 
 ### Patch Changes

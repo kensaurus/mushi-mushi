@@ -1,5 +1,12 @@
 # mushi-mushi-react-demo
 
+## 0.0.24
+
+### Patch Changes
+
+- Updated dependencies [366fe80]
+  - @mushi-mushi/react@1.41.0
+
 ## 0.0.23
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @mushi-mushi/ux
 
+## 0.5.2
+
+### Patch Changes
+
+- fa57067: The hosted console now has its own address, `https://mushi.kensaur.us`. Links, sign-in pages and default console URLs point there. The CLI reads a saved `https://kensaur.us/mushi-mushi/admin` console URL as the new address, and the old address forwards to the same page.
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- d91f4b2: Screens scores flag AI-sounding copy in your app. The copy dimension now names generic, padded or AI-sounding text as a red flag: filler intros that could open any app, inflated words in place of what a thing does, the same decoration on every heading or card, and look-alike cards that say nothing specific. It counts only as a repeated pattern quoted from the page, never for one word. The rubric is `ux-scorecard-2026-12-02.2`, so pages scored on an older rubric are scored again instead of reused.
+- d91f4b2: Screens scores follow the evidence: a page's lowest dimension pulls its overall down only when a measured fact or a serious finding backs it (otherwise the overall is the mean), and the rubric (`ux-scorecard-2026-12-02.2`) asks every problem to say what the user misses. `upload --score` sends the settled screenshot's hash, so an unchanged page reuses its score.
+- 2ff6f6f: Phone captures taken by `mushi work --daemon` now record which build they show. The worker reads the app's version name and code from the emulator after it installs the build, and `mushi ux` now runs @mushi-mushi/ux 0.5.2 or later, the first that sends them with the upload. Before, the run said "version not recorded".
+
 ## 0.5.1
 
 ### Patch Changes

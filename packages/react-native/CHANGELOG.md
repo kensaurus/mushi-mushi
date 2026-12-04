@@ -1,5 +1,24 @@
 # @mushi-mushi/react-native
 
+## 0.26.2
+
+### Patch Changes
+
+- fa57067: The hosted console now has its own address, `https://mushi.kensaur.us`. Links, sign-in pages and default console URLs point there. The CLI reads a saved `https://kensaur.us/mushi-mushi/admin` console URL as the new address, and the old address forwards to the same page.
+- 366fe80: npm descriptions and READMEs now open with one sentence: "The bug button for apps built with AI." Each package then says what it is (ADR 0075). The MCP registry card matches the @mushi-mushi/mcp npm card, and the MCP docs index carries the new landing description.
+- fa57067: The Ask tab now always says it is an AI assistant ("You're chatting with an AI, not a person. Answers can be wrong.", translated in every SDK language), shown once above the thread, above the thread on web and React Native. Operators can still set the tab label and greeting; they cannot replace or hide this notice. Each AI reply in the web widget carries `data-ai-generated="true"`, and `MushiAssistantReply` gains optional `ai_generated` and `model` fields that the server now returns.
+- fa57067: The widget says when an AI is talking or wrote the text (EU AI Act Art. 50). The Ask assistant always shows "You're chatting with an AI, not a person." above the conversation, even when the host sets its own greeting, and its answers carry `data-ai-generated`. In "Your reports", a title the classifier wrote is marked, and one line under the list says the titles are written by AI. The lines come in English, Spanish, Japanese, Thai and Chinese; a custom locale without them falls back to English. `MushiReporterReport` gains the optional `title_ai_generated` field.
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [366fe80]
+- Updated dependencies [366fe80]
+- Updated dependencies [e63c3b1]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+- Updated dependencies [fa57067]
+  - @mushi-mushi/web@1.41.0
+  - @mushi-mushi/core@1.41.0
+
 ## 0.26.1
 
 ### Patch Changes
