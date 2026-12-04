@@ -20,7 +20,7 @@ Code: `_shared/quality-gate.ts` (pure: checks and verdict),
 roll back a release), `_shared/auto-decide.ts` (`gateQueue`),
 `merge-queue/auto-decide.ts` and `merge-queue/index.ts`,
 `fix-verifier/index.ts` (`liveQualityGate`), `api/routes/quality-gate.ts`
-(api-loop), `api/routes/work.ts` (claim model), CLI
+(api-more), `api/routes/work.ts` (claim model), CLI
 `commands/agent-identity.ts` and `worker/daemon.ts` (`Mushi-Model`), console
 `lib/qualityGate.ts`, `components/fixes/FixQualityPanel.tsx`,
 `QualityGateSettings.tsx`, `ReleaseRollbackList.tsx`,

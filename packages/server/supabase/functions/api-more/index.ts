@@ -30,6 +30,7 @@ import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
 import { registerAiProbeRoutes } from '../api/routes/ai-probes.ts'
+import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 
 ensureSentry('api-more')
 
@@ -45,6 +46,8 @@ registerSecurityCheckRoutes(app)
 registerAiScanRoutes(app)
 // Endpoint probes (ADR 0107).
 registerAiProbeRoutes(app)
+// The quality gate and rollback for AI-made fixes and releases (ADR 0102): api-ext was at its upload budget.
+registerQualityGateRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

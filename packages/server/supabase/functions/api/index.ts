@@ -742,9 +742,9 @@ forwardToApiLoop([
   '/v1/admin/releases/:id/publish',
   '/v1/sdk/me/credits',
 ]);
-// The quality gate and rollback (ADR 0102, quality-gate.ts): served by api-ext (api and api-loop size
-// budgets, 2026-12-04).
-forwardToApiExt([
+// The quality gate and rollback (ADR 0102, quality-gate.ts): served by api-more (api, api-ext and
+// api-loop upload budgets, 2026-12-04).
+forwardToApiMore([
   '/v1/admin/fixes/:id/quality',
   '/v1/admin/fixes/:id/quality/recheck',
   '/v1/admin/fixes/:id/quality/approve',

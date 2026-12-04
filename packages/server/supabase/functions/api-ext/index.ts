@@ -75,7 +75,6 @@ import { registerReportSentryRoutes } from '../api/routes/report-sentry.ts'
 import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
 import { registerSentryPolicyRoutes } from '../api/routes/sentry-policy.ts'
 import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
-import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
 import { registerProjectHomeRoutes } from '../api/routes/project-home.ts'
@@ -161,9 +160,6 @@ registerMcpConnectionRoutes(app)
 // Sentry issue import and Sentry intake settings (ADR 0076), moved from api-loop for its size budget (2026-12-04).
 registerSentryImportRoutes(app)
 registerSentryPolicyRoutes(app)
-// The quality gate and rollback for AI-made fixes and releases (ADR 0102, 2026-12-04): api-loop was
-// at its upload budget, so they live here.
-registerQualityGateRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

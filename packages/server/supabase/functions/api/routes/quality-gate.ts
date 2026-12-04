@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/quality-gate.ts
- * PURPOSE: The quality gate and rollback (ADR 0102), served by api-loop (api
- *          forwards these paths; api size budget).
+ * PURPOSE: The quality gate and rollback (ADR 0102), served by api-more (api
+ *          forwards these paths; api, api-ext and api-loop upload budgets).
  *
  *   GET  /v1/admin/fixes/:id/quality             who made the fix (agent, model, lane), its verdict for the
  *                                                PR head, the app's policy, and whether it can be reverted

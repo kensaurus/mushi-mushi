@@ -34,8 +34,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.
   { file: 'sentry-policy', register: 'registerSentryPolicyRoutes', count: 2 },
-  // 2026-12-04: the quality gate and rollback (ADR 0102); api-loop was at its upload budget.
-  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 7 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -98,6 +96,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'ai-scan', register: 'registerAiScanRoutes', count: 5 },
   // ADR 0107: endpoint probes (read, set up or remove, prove, run).
   { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 4 },
+  // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze).
+  { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 7 },
 ]
 
 describe('route groups that run in api-more', () => {
