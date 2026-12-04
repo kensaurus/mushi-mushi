@@ -16,6 +16,12 @@
  *   subscribes to INSERT/UPDATE events and re-fetches the run on change,
  *   keeping step status rings live without polling.
  *
+ * LOADING:
+ *   Stats that have not arrived are not "no project". Catalog and Sources
+ *   do not show a project or setup prompt from that placeholder. Pipeline
+ *   Runs keeps its skeleton until the first fetch settles, so a cached
+ *   empty list does not flash the empty state.
+ *
  * DEPENDENCIES:
  *   - useActiveProjectId, apiFetch, usePageData, useToast
  *   - skill_pipeline_runs, skill_pipeline_step_runs, agent_skills tables
@@ -194,6 +200,11 @@ export function SkillPipelinesPage() {
   const { data: skillsStatsData, lastFetchedAt: statsFetchedAt, isValidating: statsValidating } =
     usePageData<SkillsStats>(statsPath, { deps: [projectId] })
   const skillsStats = skillsStatsData ?? EMPTY_SKILLS_STATS
+  // EMPTY_SKILLS_STATS says hasAnyProject: false / "No project selected".
+  // Painting that while /skills/stats is still out (or failed) puts "Go to
+  // Setup" on Catalog and Sources over an app the header already shows.
+  // A resolved payload, including a real empty account, wins.
+  const bannerStats = skillsStatsData ?? (projectId ? null : EMPTY_SKILLS_STATS)
 
   // Quick mode opens the posture tab once; links and clicks then win.
   useQuickstartLandingTab({
@@ -265,10 +276,10 @@ export function SkillPipelinesPage() {
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
-            show: isSkillsBannerVisible(skillsStats),
-            children: (
-              <SkillsStatusBanner stats={skillsStats} onTab={setTab} plainBanner={ux.plainBanner} />
-            ),
+            show: bannerStats != null && isSkillsBannerVisible(bannerStats),
+            children: bannerStats ? (
+              <SkillsStatusBanner stats={bannerStats} onTab={setTab} plainBanner={ux.plainBanner} />
+            ) : null,
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
@@ -347,6 +358,7 @@ export function SkillPipelinesPage() {
               projectId={projectId}
               addToast={addToast}
               stats={skillsStats}
+              statsKnown={skillsStatsData != null}
               statsFetchedAt={statsFetchedAt}
               statsValidating={statsValidating}
               showEndpointReadout={!ux.hideEndpointReadout}
@@ -871,7 +883,7 @@ function PipelinesTab({
   const [loadingRunId, setLoadingRunId] = useState<string | null>(null)
   const [abortingId, setAbortingId] = useState<string | null>(null)
 
-  const { data, loading, error, reload } = usePageData<{ data: PipelineRun[]; total: number }>(
+  const { data, loading, error, reload, isValidating } = usePageData<{ data: PipelineRun[]; total: number }>(
     projectId ? `/v1/admin/skills/pipelines?project_id=${projectId}&limit=100` : null,
   )
 
@@ -888,6 +900,13 @@ function PipelinesTab({
 
   const runs = data?.data ?? []
   const runsTotal = data?.total ?? runs.length
+  // A cached empty list is not the answer while this visit's fetch is still
+  // running: the empty state flashed, then the runs appeared (runs tab).
+  // Once a fetch has settled, a later refresh keeps the empty line.
+  const [runsSettled, setRunsSettled] = useState(false)
+  useEffect(() => {
+    if (!loading && !isValidating) setRunsSettled(true)
+  }, [loading, isValidating])
 
   const isLgUp = useMediaMin(1024)
 
@@ -1005,7 +1024,7 @@ function PipelinesTab({
     }, [selectedRun]),
   )
 
-  if (loading) return <SkeletonRows count={5} />
+  if (loading || (!runsSettled && isValidating && runs.length === 0)) return <SkeletonRows count={5} />
   if (error) return <PageLoadError error={error} resource="pipeline runs" onRetry={reload} />
 
   return (
@@ -1390,6 +1409,7 @@ function SourcesTab({
   projectId,
   addToast,
   stats,
+  statsKnown,
   statsFetchedAt,
   statsValidating,
   showEndpointReadout,
@@ -1397,6 +1417,8 @@ function SourcesTab({
   projectId: string | null
   addToast: (t: { type: string; message: string }) => void
   stats: SkillsStats
+  /** False while stats are still the empty placeholder (catalogTotal 0). */
+  statsKnown: boolean
   statsFetchedAt: string | null
   statsValidating: boolean
   showEndpointReadout: boolean
@@ -1566,11 +1588,11 @@ function SourcesTab({
         </div>
       </SurfacePanel>
 
-      {sources.length === 0 ? (
+      {sources.length === 0 && statsKnown ? (
         <p className="text-xs text-fg-muted" data-testid="skill-sources-empty">
           {skillSourcesEmptyLine(stats.catalogTotal)}
         </p>
-      ) : (
+      ) : sources.length === 0 ? null : (
         sources.map((src) => (
           <SurfacePanel key={src.id} className="rounded-xl p-4 flex items-start gap-3">
             <div className="flex-1 min-w-0">
